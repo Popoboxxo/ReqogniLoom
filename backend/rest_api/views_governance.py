@@ -1742,8 +1742,8 @@ _IMPACT_CONTEXT_RESPONSE = inline_serializer(
         "latest_analysis": serializers.JSONField(
             allow_null=True,
             help_text="id, status, finished_at, algorithm_version, truncated, "
-            "llm_used, stale; null (plus impact_analysis_not_available) while "
-            "no run exists.",
+            "llm_used, stale; the latest completed run. Null (plus "
+            "impact_analysis_not_available) while no completed run exists.",
         ),
         "findings": serializers.ListField(
             child=serializers.JSONField(),

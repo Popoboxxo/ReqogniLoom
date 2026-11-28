@@ -16,6 +16,7 @@ from decimal import Decimal
 import pytest
 from django.utils import timezone
 
+from application.change_impact_engine import ChangeImpactEngine
 from application.change_request_impact_context_service import (
     CONTRACT_VERSION,
     DEFAULT_FINDINGS_PAGE_SIZE,
@@ -24,6 +25,12 @@ from application.change_request_impact_context_service import (
     MAX_FINDINGS_PAGE_SIZE,
     WARNING_CODES,
     ChangeRequestImpactContextService,
+)
+from application.tests._change_impact_engine_helpers import (
+    add_affected_item,
+    engine_env,
+    make_artifact,
+    make_link,
 )
 from auth_tenancy.context import AuthContext, AuthMethod
 from auth_tenancy.models import ROLE_VIEWER, UserRole
@@ -41,6 +48,7 @@ from persistence.models import (
     Workspace,
 )
 from persistence.tenancy import TenantContext
+from persistence.tests.factories import make_requirement
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -372,19 +380,157 @@ def test_no_run_yields_placeholder_and_warning(tenant, workspace, ctx):
     ]
 
 
-def test_latest_analysis_reports_run_fields(tenant, workspace, ctx):
-    cr = _change_request(tenant, workspace, "CR with run")
-    _run(tenant, cr, workspace, llm_used=True, algorithm_version="v1")
+def test_latest_analysis_reports_run_fields():
+    with engine_env() as env:
+        run, _requirement = _analyze(env)
+        payload = ChangeRequestImpactContextService().build(env.cr.id, env.ctx)
+        analysis = payload["latest_analysis"]
 
-    payload = _build(ctx, cr)
-    analysis = payload["latest_analysis"]
+        assert analysis["id"] == str(run.id)
+        assert analysis["status"] == "completed"
+        assert analysis["algorithm_version"] == run.algorithm_version
+        assert analysis["llm_used"] is False
+        assert analysis["truncated"] is False
+        assert analysis["stale"] is False
+        assert analysis["finished_at"] is not None
 
-    assert analysis["status"] == "completed"
-    assert analysis["algorithm_version"] == "v1"
-    assert analysis["llm_used"] is True
-    assert analysis["truncated"] is False
-    assert analysis["stale"] is False
-    assert analysis["finished_at"] is not None
+
+# ---------------------------------------------------------------------------
+# Staleness — the gate's fingerprint verdict, reused by the read
+# ---------------------------------------------------------------------------
+
+
+def _analyze(env) -> tuple[ChangeImpactRun, Requirement]:
+    """Create a root + a non-root frontier node and run the engine.
+
+    Mirrors ``workflow/tests/test_change_impact_gate_fingerprint.py``: the
+    requirement is one ``derives-from`` hop away from the change-set root, so a
+    content edit on it must invalidate the stored frontier without touching the
+    root.
+    """
+    requirement = make_requirement(env.workspace, title="frontier")
+    root = make_artifact(env, "root")
+    make_link(env, requirement.artifact, root, "derives-from")
+    add_affected_item(env, root)
+    return env.engine.analyze(env.cr.id, env.ctx), requirement
+
+
+def _failed_run(env) -> ChangeImpactRun:
+    return ChangeImpactRun.objects.create(
+        tenant=env.tenant,
+        change_request=env.cr,
+        workspace_id=env.workspace.id,
+        status=ChangeImpactRun.Status.FAILED,
+        finished_at=timezone.now(),
+        error="boom",
+    )
+
+
+def _codes(payload: dict) -> list[str]:
+    return [warning["code"] for warning in payload["warnings"]]
+
+
+def test_fresh_completed_run_is_not_stale():
+    with engine_env() as env:
+        run, _requirement = _analyze(env)
+        payload = ChangeRequestImpactContextService().build(env.cr.id, env.ctx)
+
+        assert payload["latest_analysis"]["id"] == str(run.id)
+        assert payload["latest_analysis"]["stale"] is False
+        assert "impact_analysis_stale" not in _codes(payload)
+
+
+def test_content_edit_on_non_root_frontier_node_is_stale():
+    with engine_env() as env:
+        run, requirement = _analyze(env)
+        # Baseline: the stored fingerprint matches the untouched graph.
+        assert ChangeImpactEngine().recheck_gate_fingerprint(run) is True
+
+        requirement.title = "edited after the run"
+        requirement.save(update_fields=["title"])
+
+        payload = ChangeRequestImpactContextService().build(env.cr.id, env.ctx)
+
+        assert payload["latest_analysis"]["stale"] is True
+        assert _codes(payload).count("impact_analysis_stale") == 1
+
+
+def test_missing_capture_is_stale():
+    with engine_env() as env:
+        _completed, requirement = _analyze(env)
+        # The stored frontier names this artifact; deleting it makes the
+        # re-check's capture incomplete, which must answer stale.
+        Artifact.unscoped.filter(id=requirement.artifact_id).delete()
+
+        payload = ChangeRequestImpactContextService().build(env.cr.id, env.ctx)
+
+        assert payload["latest_analysis"]["stale"] is True
+        assert "impact_analysis_stale" in _codes(payload)
+
+
+def test_recheck_exception_is_stale(monkeypatch):
+    with engine_env() as env:
+        _analyze(env)
+
+        def _boom(self, run):  # pragma: no cover - raises on purpose
+            raise RuntimeError("recheck blew up")
+
+        monkeypatch.setattr(
+            ChangeImpactEngine, "recheck_gate_fingerprint", _boom
+        )
+
+        payload = ChangeRequestImpactContextService().build(env.cr.id, env.ctx)
+
+        assert payload["latest_analysis"]["stale"] is True
+        assert "impact_analysis_stale" in _codes(payload)
+
+
+def test_no_completed_run_yields_placeholder_and_skips_recheck(monkeypatch):
+    with engine_env() as env:
+        _failed_run(env)
+
+        def _must_not_run(self, run):  # pragma: no cover - must not be reached
+            raise AssertionError("the re-check must not run without a completed run")
+
+        monkeypatch.setattr(
+            ChangeImpactEngine, "recheck_gate_fingerprint", _must_not_run
+        )
+
+        payload = ChangeRequestImpactContextService().build(env.cr.id, env.ctx)
+
+        assert payload["latest_analysis"] is None
+        assert {"code": "impact_analysis_not_available", "detail": None} in payload[
+            "warnings"
+        ]
+        assert "impact_analysis_stale" not in _codes(payload)
+
+
+def test_later_failed_run_does_not_invalidate_completed_run():
+    with engine_env() as env:
+        completed, _requirement = _analyze(env)
+        _failed_run(env)  # newer attempt, no fingerprint
+
+        payload = ChangeRequestImpactContextService().build(env.cr.id, env.ctx)
+        analysis = payload["latest_analysis"]
+
+        # The completed run stays the reported analysis and stays fresh.
+        assert analysis["id"] == str(completed.id)
+        assert analysis["status"] == "completed"
+        assert analysis["stale"] is False
+        assert "impact_analysis_stale" not in _codes(payload)
+
+
+def test_findings_list_uses_the_same_completed_run():
+    with engine_env() as env:
+        _completed, _requirement = _analyze(env)
+        _failed_run(env)  # newest attempt must not hide the completed findings
+
+        service = ChangeRequestImpactContextService()
+        page = service.list_findings(env.cr.id, env.ctx)
+        context = service.build(env.cr.id, env.ctx)
+
+        assert page["count"] >= 1
+        assert page["count"] == context["findings_count"]
 
 
 def test_truncated_run_raises_two_warnings(tenant, workspace, ctx):

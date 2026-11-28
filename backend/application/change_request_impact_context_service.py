@@ -30,9 +30,13 @@ Design notes (ADR-01, single entry point):
   The SE-Auditor runs at most once per :data:`AUDIT_CACHE_TTL_SECONDS` per
   workspace (module-level TTL cache) and is filtered to the CR's artifact set —
   never a workspace-wide run per request.
-* **Lazy S3/S4 wiring.** The stale verdict needs the engine's gate-fingerprint
-  helper, which is owned by slice S5. Until then ``latest_analysis.stale`` is
-  reported as ``False`` (see :meth:`_analysis_section`) instead of guessing.
+* **Staleness is the gate's verdict, never a second algorithm.**
+  ``latest_analysis.stale`` is derived from the run's ``gate_fingerprint``
+  through
+  :meth:`application.change_impact_engine.ChangeImpactEngine.recheck_gate_fingerprint`
+  — the same batch re-check over the stored frontier the gate uses. Only a
+  ``completed`` run carries a fingerprint; a mismatch, an incomplete capture or
+  any error reads as ``stale`` (fail-closed), see :meth:`_stale_verdict`.
 """
 
 from __future__ import annotations
@@ -45,6 +49,7 @@ from django.core.cache import cache
 from django.db.models import Max
 
 from application.base import NotFoundError, ServiceBase, ValidationError
+from application.change_impact_summary import latest_completed_run
 from application.change_request_service import ChangeRequestService
 
 # ---------------------------------------------------------------------------
@@ -196,8 +201,13 @@ class ChangeRequestImpactContextService(ServiceBase):
         affected_rows = self._change_requests.list_affected_items(cr.id, ctx)
         affected_rows = affected_rows[:MAX_AFFECTED_ITEMS]
 
-        # -- latest run + findings --------------------------------------
-        run = self._latest_run(cr)
+        # -- analysis run + findings ------------------------------------
+        # The analysis bundle (findings, truncation, freshness verdict) is the
+        # latest *completed* run, not the newest attempt: a later failed or
+        # in-flight run must not invalidate a valid analysis (spec §4.5 check 6,
+        # the ``latest_completed_run`` rule). The newest attempt stays visible
+        # through the ``impact_run`` resource.
+        run = latest_completed_run(cr.id)
         finding_rows = self._load_findings(run)
 
         # -- one bulk metadata lookup over the union ---------------------
@@ -325,7 +335,7 @@ class ChangeRequestImpactContextService(ServiceBase):
         page_size: int = DEFAULT_FINDINGS_PAGE_SIZE,
         disposition: str | None = None,
     ) -> dict[str, Any]:
-        """Return one page of the visible findings of the latest run.
+        """Return one page of the visible findings of the latest completed run.
 
         The envelope follows the project pagination shape
         ``{count, next, previous, page_size, max_page_size, results}`` plus
@@ -362,7 +372,7 @@ class ChangeRequestImpactContextService(ServiceBase):
         cr = self._load_change_request(cr_id, ctx)
         roles = self._assert_workspace_membership(cr, ctx)
 
-        run = self._latest_run(cr)
+        run = latest_completed_run(cr.id)
         finding_rows = self._load_findings(run)
 
         metadata = self._artifact_metadata(
@@ -505,19 +515,6 @@ class ChangeRequestImpactContextService(ServiceBase):
     # ------------------------------------------------------------------
     # Data loading
     # ------------------------------------------------------------------
-
-    @staticmethod
-    def _latest_run(cr: Any) -> Any:
-        """Return the newest run by ``(created_at DESC, id DESC)`` or ``None``."""
-        from persistence.models import ChangeImpactRun
-
-        return (
-            ChangeImpactRun.objects.filter(
-                change_request_id=cr.id, workspace_id=cr.workspace_id
-            )
-            .order_by("-created_at", "-id")
-            .first()
-        )
 
     @staticmethod
     def _load_findings(run: Any) -> list[Any]:
@@ -666,14 +663,14 @@ class ChangeRequestImpactContextService(ServiceBase):
     ) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
         """Return ``(latest_analysis, warnings)``.
 
-        ``stale`` is the one field this slice cannot answer: the verdict is
-        derived from the run's ``gate_fingerprint`` by the engine helper, which
-        arrives with slice S5. It is reported as ``False`` (a *stated* "not
-        checked yet" is out of the enum, and "always stale" would be worse)
-        and S5 replaces this with the fingerprint comparison — see the code
-        comment below. The warning set carries
-        ``impact_analysis_not_available`` while no run exists at all (plan
-        S2.7: the endpoint stays usable before S3/S4 land).
+        ``stale`` is the engine's gate-fingerprint verdict over the run's
+        *stored frontier* (see :meth:`_stale_verdict`): a changed node, a new
+        incident edge or a catalog/policy change invalidates the run, and any
+        incompleteness or error also answers stale (fail-closed). ``build``
+        passes the latest *completed* run, so a later ``failed``/``pending``
+        attempt can never invalidate a valid analysis (spec §4.5 check 6, the
+        ``latest_completed_run`` rule); the warning set carries
+        ``impact_analysis_not_available`` while no completed run exists.
         """
         warnings: list[dict[str, Any]] = []
         if run is None:
@@ -702,6 +699,16 @@ class ChangeRequestImpactContextService(ServiceBase):
                 )
             )
 
+        stale = self._stale_verdict(run)
+        if stale:
+            warnings.append(
+                _warning(
+                    WARNING_IMPACT_ANALYSIS_STALE,
+                    "The graph, the change set or the policy changed after "
+                    "this analysis ran; re-run it before relying on it.",
+                )
+            )
+
         return (
             {
                 "id": str(run.id),
@@ -710,14 +717,41 @@ class ChangeRequestImpactContextService(ServiceBase):
                 "algorithm_version": run.algorithm_version,
                 "truncated": bool(run.truncated),
                 "llm_used": bool(run.llm_used),
-                # TODO(S5): replace with the engine's gate-fingerprint
-                # comparison (``change_impact_engine`` helper). The engine
-                # module is out of scope for this slice and must not be
-                # imported here, so no verdict is guessed.
-                "stale": False,
+                "stale": stale,
             },
             warnings,
         )
+
+    @staticmethod
+    def _stale_verdict(run: Any) -> bool:
+        """Return whether *run* is stale, using the gate's own re-check.
+
+        The verdict comes from
+        :meth:`ChangeImpactEngine.recheck_gate_fingerprint`: a batched lookup
+        over the run's stored ``visited_node_ids`` plus their incident edges,
+        the current link catalog and the current policy — no full traversal, no
+        LLM, no write. No fingerprint internals and no node list leave this
+        method; only the boolean does.
+
+        Fail-closed in every direction: an unresolvable fingerprint, an
+        incomplete capture, a failed recomputation or any unexpected error
+        answers ``True``. A freshness question that cannot be answered must
+        never read as fresh.
+
+        A run that is not ``completed`` carries no ``gate_fingerprint``, so
+        this method refuses to manufacture a verdict for it and answers *not
+        stale* — the freshness question belongs to the latest completed
+        analysis, never to a newer failed/pending/running attempt.
+        """
+        from application.change_impact_engine import ChangeImpactEngine
+        from persistence.models import ChangeImpactRun
+
+        if getattr(run, "status", None) != ChangeImpactRun.Status.COMPLETED:
+            return False
+        try:
+            return not ChangeImpactEngine().recheck_gate_fingerprint(run)
+        except Exception:  # noqa: BLE001 — fail closed, never claim fresh
+            return True
 
     def _affected_item_dto(
         self, row: Any, metadata: dict[str, dict[str, Any]]
