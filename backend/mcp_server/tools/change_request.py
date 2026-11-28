@@ -20,6 +20,7 @@ from typing import Any
 
 from auth_tenancy.context import AuthContext
 from mcp_server.tools.base import (
+    ParameterError,
     ToolResult,
     mcp_audit_handoff,
     reject_unknown_params,
@@ -45,9 +46,134 @@ class ChangeRequestToolGroup(GenericCrudToolGroup):
         self._TOOL_MAP = {
             **self._TOOL_MAP,
             "change_request.submit_for_review": "_handle_submit_for_review",
+            "change_request.impact_context": "_handle_impact_context",
+            "change_request.impact_findings": "_handle_impact_findings",
+            "change_request.impact_run": "_handle_impact_run",
         }
         self._TOOL_SCHEMAS = [
             *self._TOOL_SCHEMAS,
+            {
+                "name": "change_request.impact_context",
+                "description": (
+                    "Read the approver impact context of a Change Request "
+                    "(read-only): CR header, change set with "
+                    "lock_version/revision/status, effective impact policy "
+                    "with per-key source, latest analysis, findings with "
+                    "their effect chains, impact statistics, requirement "
+                    "coverage, test evidence and the typed warnings, in ONE "
+                    "call. The audit section is empty unless the caller holds "
+                    "the approver or admin role (warning "
+                    "'audit_section_hidden'). Item-level read rules are "
+                    "applied; hidden rows are omitted and counted as "
+                    "'item_hidden'. Same fields as "
+                    "GET /api/v1/change-requests/{id}/impact-context/."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "id": {
+                            "type": "string",
+                            "description": "UUID of the Change Request.",
+                        },
+                        "workspace_id": {
+                            "type": "string",
+                            "description": (
+                                "UUID of the owning workspace (required: the "
+                                "call is gated against this workspace)."
+                            ),
+                        },
+                        "findings_page": {
+                            "type": "integer",
+                            "description": (
+                                "1-based page of the embedded findings "
+                                "section (default 1)."
+                            ),
+                        },
+                        "findings_page_size": {
+                            "type": "integer",
+                            "description": (
+                                "Findings per page (default 25, max 100)."
+                            ),
+                        },
+                    },
+                    "required": ["id", "workspace_id"],
+                },
+            },
+            {
+                "name": "change_request.impact_findings",
+                "description": (
+                    "List one page of the visible change-impact findings of "
+                    "the latest analysis run (read-only). Envelope: "
+                    "{count, next, previous, page, page_size, max_page_size, "
+                    "results} — default 25, max 100, 'count' is the filtered "
+                    "total of the visible projection and 'next'/'previous' "
+                    "are page numbers. Same fields as "
+                    "GET /api/v1/change-requests/{id}/impact-findings/."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "id": {
+                            "type": "string",
+                            "description": "UUID of the Change Request.",
+                        },
+                        "workspace_id": {
+                            "type": "string",
+                            "description": "UUID of the owning workspace (required).",
+                        },
+                        "page": {
+                            "type": "integer",
+                            "description": "1-based page number (default 1).",
+                        },
+                        "page_size": {
+                            "type": "integer",
+                            "description": "Rows per page (default 25, max 100).",
+                        },
+                        "disposition": {
+                            "type": "string",
+                            "enum": [
+                                "open",
+                                "accepted",
+                                "mitigated",
+                                "rejected",
+                                "waived",
+                            ],
+                            "description": "Filter on the finding disposition.",
+                        },
+                    },
+                    "required": ["id", "workspace_id"],
+                },
+            },
+            {
+                "name": "change_request.impact_run",
+                "description": (
+                    "Read one change-impact analysis run (read-only): status, "
+                    "counters, fingerprints, truncation, error and "
+                    "provenance. A run of another change request or workspace "
+                    "answers NOT_FOUND. The run stores only 'policy_hash' (not "
+                    "the typed policy), so no policy object is returned. Same "
+                    "fields as "
+                    "GET /api/v1/change-requests/{id}/impact-runs/{run_id}/."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "id": {
+                            "type": "string",
+                            "description": "UUID of the Change Request.",
+                        },
+                        "workspace_id": {
+                            "type": "string",
+                            "description": "UUID of the owning workspace (required).",
+                        },
+                        "run_id": {
+                            "type": "string",
+                            "description": "UUID of the analysis run to read.",
+                        },
+                    },
+                    "required": ["id", "workspace_id", "run_id"],
+                },
+            },
             {
                 "name": "change_request.submit_for_review",
                 "description": (
@@ -136,6 +262,92 @@ class ChangeRequestToolGroup(GenericCrudToolGroup):
         return ToolResult.ok(
             {"item_id": str(cr_id), "new_state": SUBMIT_TARGET_STATE, "version": cr.version}
         )
+
+    # ------------------------------------------------------------------
+    # P1-3 impact reads (spec 2026-11-28 §4.6/§4.7, plan slice S2).
+    #
+    # Read-only: neither tool writes an audit entry (the closed set of audited
+    # operations is the write/mutation set). `workspace_id` is required in all
+    # three schemas so the MCP dispatch gate narrows the caller's roles to that
+    # workspace; the service then fences the change request's *own* workspace
+    # membership independently, so a mismatching `workspace_id` can never widen
+    # visibility (AC-22).
+    # ------------------------------------------------------------------
+
+    def _handle_impact_context(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """change_request.impact_context — the one-read approval context."""
+        allowed = self.schema_param_names("change_request.impact_context")
+        if allowed:
+            reject_unknown_params(params, allowed, "change_request.impact_context")
+
+        cr_id = require_uuid(params, "id")
+        require_uuid(params, "workspace_id")
+        page = int(params.get("findings_page") or 1)
+        page_size = int(params.get("findings_page_size") or 25)
+
+        from application.change_request_impact_context_service import (
+            ChangeRequestImpactContextService,
+        )
+
+        payload = ChangeRequestImpactContextService().build(
+            cr_id,
+            auth_context,
+            findings_page=page,
+            findings_page_size=page_size,
+        )
+        return ToolResult.ok(payload)
+
+    def _handle_impact_findings(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """change_request.impact_findings — one page of the visible findings."""
+        allowed = self.schema_param_names("change_request.impact_findings")
+        if allowed:
+            reject_unknown_params(params, allowed, "change_request.impact_findings")
+
+        cr_id = require_uuid(params, "id")
+        require_uuid(params, "workspace_id")
+        page = int(params.get("page") or 1)
+        page_size = int(params.get("page_size") or 25)
+        disposition = params.get("disposition")
+        if disposition is not None and not isinstance(disposition, str):
+            raise ParameterError("'disposition' must be a string")
+
+        from application.change_request_impact_context_service import (
+            ChangeRequestImpactContextService,
+        )
+
+        payload = ChangeRequestImpactContextService().list_findings(
+            cr_id,
+            auth_context,
+            page=page,
+            page_size=page_size,
+            disposition=disposition,
+        )
+        return ToolResult.ok(payload)
+
+    def _handle_impact_run(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """change_request.impact_run — one analysis run of the change request."""
+        allowed = self.schema_param_names("change_request.impact_run")
+        if allowed:
+            reject_unknown_params(params, allowed, "change_request.impact_run")
+
+        cr_id = require_uuid(params, "id")
+        require_uuid(params, "workspace_id")
+        run_id = require_uuid(params, "run_id")
+
+        from application.change_request_impact_context_service import (
+            ChangeRequestImpactContextService,
+        )
+
+        payload = ChangeRequestImpactContextService().get_run(
+            cr_id, run_id, auth_context
+        )
+        return ToolResult.ok(payload)
 
 
 __all__ = ["ChangeRequestToolGroup", "SUBMIT_TARGET_STATE"]

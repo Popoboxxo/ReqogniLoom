@@ -1632,6 +1632,9 @@ def _cr_to_dict(cr: Any) -> dict[str, Any]:
         "title": cr.title,
         "description": getattr(cr, "description", ""),
         "impact_assessment": getattr(cr, "impact_assessment", ""),
+        # Spec 2026-11-28 §4.4 / S5.5: the addendum's audited justification is
+        # part of the CR read contract so a client can round-trip it.
+        "impact_override_reason": getattr(cr, "impact_override_reason", "") or "",
         "change_reason": getattr(cr, "change_reason", ""),
         "status": getattr(cr, "status", "draft"),
         "requestor_id": str(cr.requestor_id) if cr.requestor_id else None,
@@ -1661,6 +1664,141 @@ def _cr_detail_to_dict(cr: Any) -> dict[str, Any]:
     data["impact_source"] = getattr(cr, "impact_source", "none") or "none"
     data["impact_generated_at"] = getattr(cr, "impact_generated_at", None)
     return data
+
+
+# ---------------------------------------------------------------------------
+# Structured change impact — P1-3 read contract (spec 2026-11-28 §4.7, S2.4)
+#
+# Declared shapes so the published OpenAPI document is real instead of a bare
+# ``OpenApiTypes.OBJECT``. Nested rows are published as JSON objects on
+# purpose: the DTO carries the raw ``state_before``/``state_after`` snapshots
+# and the arbitrary ``count_by_type`` map, which no static serializer could
+# describe honestly.
+# ---------------------------------------------------------------------------
+
+#: Default page size of the embedded findings section (spec §4.6).
+_IMPACT_DEFAULT_FINDINGS_PAGE_SIZE = 25
+
+_IMPACT_WARNING = inline_serializer(
+    name="ChangeImpactWarning",
+    fields={
+        "code": serializers.CharField(
+            help_text=(
+                "Warning code (closed enum): impact_analysis_stale, "
+                "impact_analysis_not_available, graph_truncated, "
+                "findings_truncated, audit_section_hidden, item_hidden, "
+                "policy_clamped, finding_outdated, "
+                "change_set_item_without_trace, no_baseline, truncated_scope."
+            )
+        ),
+        "detail": serializers.CharField(allow_null=True, required=False),
+    },
+)
+
+_IMPACT_CHANGE_REQUEST_HEADER = inline_serializer(
+    name="ChangeImpactChangeRequestHeader",
+    fields={
+        "id": serializers.UUIDField(),
+        "title": serializers.CharField(),
+        "status": serializers.CharField(),
+        "change_reason": serializers.CharField(allow_blank=True),
+        "impact_source": serializers.CharField(),
+        "baseline_id": serializers.UUIDField(allow_null=True),
+    },
+)
+
+_IMPACT_CONTEXT_RESPONSE = inline_serializer(
+    name="ChangeRequestImpactContextResponse",
+    fields={
+        "contract_version": serializers.IntegerField(help_text="DTO version (1)."),
+        "change_request": _IMPACT_CHANGE_REQUEST_HEADER,
+        "affected_items": serializers.ListField(
+            child=serializers.JSONField(),
+            help_text=(
+                "Change set (max 200): artifact_id, entity_id, entity_type, "
+                "uid, title, status, lock_version, revision, change_action, "
+                "version_before, version_after, state_before, state_after, "
+                "removed_reason."
+            ),
+        ),
+        "policy": serializers.JSONField(
+            help_text='{"effective": {...}, "source": {key: workspace|global|default}}'
+        ),
+        "latest_analysis": serializers.JSONField(
+            allow_null=True,
+            help_text="id, status, finished_at, algorithm_version, truncated, "
+            "llm_used, stale; null (plus impact_analysis_not_available) while "
+            "no run exists.",
+        ),
+        "findings": serializers.ListField(
+            child=serializers.JSONField(),
+            help_text="Findings page with up to three effect chains each.",
+        ),
+        "findings_count": serializers.IntegerField(),
+        "findings_page": serializers.IntegerField(),
+        "findings_page_size": serializers.IntegerField(),
+        "findings_truncated": serializers.BooleanField(),
+        "graph_truncated": serializers.BooleanField(),
+        "impact_stats": serializers.JSONField(),
+        "coverage": serializers.JSONField(),
+        "test_evidence": serializers.JSONField(),
+        "audit_findings": serializers.ListField(
+            child=serializers.JSONField(),
+            help_text="Empty for non-Approver/Admin callers "
+            "(audit_section_hidden).",
+        ),
+        "baseline": serializers.JSONField(
+            allow_null=True, help_text="{id, name, drift} or null (no_baseline)."
+        ),
+        "warnings": serializers.ListField(child=_IMPACT_WARNING),
+    },
+)
+
+_IMPACT_FINDINGS_RESPONSE = inline_serializer(
+    name="ChangeRequestImpactFindingsResponse",
+    fields={
+        "count": serializers.IntegerField(
+            help_text="Filtered total of the visible projection."
+        ),
+        "next": serializers.IntegerField(
+            allow_null=True, help_text="Next page number, or null."
+        ),
+        "previous": serializers.IntegerField(
+            allow_null=True, help_text="Previous page number, or null."
+        ),
+        "page": serializers.IntegerField(),
+        "page_size": serializers.IntegerField(),
+        "max_page_size": serializers.IntegerField(),
+        "results": serializers.ListField(child=serializers.JSONField()),
+    },
+)
+
+_IMPACT_RUN_RESPONSE = inline_serializer(
+    name="ChangeImpactRunResponse",
+    fields={
+        "id": serializers.UUIDField(),
+        "change_request": serializers.UUIDField(),
+        "workspace_id": serializers.UUIDField(),
+        "baseline_id": serializers.UUIDField(allow_null=True),
+        "status": serializers.CharField(),
+        "trigger": serializers.CharField(),
+        "algorithm_version": serializers.CharField(),
+        "roots_source": serializers.CharField(),
+        "gate_eligible": serializers.BooleanField(),
+        "graph_fingerprint": serializers.CharField(allow_blank=True),
+        "gate_fingerprint": serializers.CharField(allow_blank=True),
+        "policy_hash": serializers.CharField(allow_blank=True),
+        "node_count": serializers.IntegerField(),
+        "edge_count": serializers.IntegerField(),
+        "path_count": serializers.IntegerField(),
+        "truncated": serializers.BooleanField(),
+        "truncated_reason": serializers.CharField(allow_blank=True),
+        "error": serializers.CharField(allow_blank=True),
+        "started_at": serializers.DateTimeField(allow_null=True),
+        "finished_at": serializers.DateTimeField(allow_null=True),
+        "created_at": serializers.DateTimeField(allow_null=True),
+    },
+)
 
 
 # ---------------------------------------------------------------------------
@@ -4584,6 +4722,11 @@ class ChangeRequestViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             extra_kwargs: dict[str, Any] = {}
             if "custom_fields" in data:
                 extra_kwargs["custom_fields"] = data["custom_fields"]
+            # Spec 2026-11-28 §4.4 / S5.5: forwarded only when the client sent
+            # it (the same presence pattern as custom_fields) so an unrelated
+            # PATCH cannot clear the audited override reason.
+            if "impact_override_reason" in data:
+                extra_kwargs["impact_override_reason"] = data["impact_override_reason"]
             item = self._svc().update_change_request(
                 cr_id=UUID(pk),
                 ctx=ctx,
@@ -4684,6 +4827,202 @@ class ChangeRequestViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         except Exception as exc:  # noqa: BLE001 — map any service error uniformly
             return _service_error_response(exc, lang)
         return Response(ChangeRequestSerializer(_cr_to_dict(item)).data)
+
+    # ------------------------------------------------------------------
+    # Structured change impact — P1-3 approver read (spec 2026-11-28 §4.6/§4.7,
+    # plan slice S2). Read-only; the write side (analyze/disposition/adopt/
+    # waiver) belongs to S4/S5 and is deliberately absent here.
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _impact_int_param(request: Request, name: str) -> int | None:
+        """Return an integer query parameter, ``None`` when absent.
+
+        A malformed value is a request-shape defect and answers 400 with the
+        service's ``VALIDATION_ERROR`` envelope (the service re-validates the
+        bounds, so transport and service cannot disagree).
+        """
+        raw = request.query_params.get(name)
+        if raw is None or raw == "":
+            return None
+        try:
+            return int(raw)
+        except (TypeError, ValueError) as exc:
+            raise ValidationError(f"'{name}' must be an integer") from exc
+
+    @extend_schema(
+        summary="Approver impact context of a change request (one read)",
+        description=(
+            "Returns the P1-3 approval context in one response: CR header, "
+            "change set with lock_version/revision/status, effective impact "
+            "policy with per-key source, latest analysis, findings with their "
+            "effect chains, impact statistics, requirement coverage, test "
+            "evidence, gated audit findings, baseline and the typed warning "
+            "list (`contract_version` 1). Read-only; viewers may read, the "
+            "audit section is empty for non-Approver/Admin callers."
+        ),
+        parameters=[
+            OpenApiParameter(
+                "findings_page", OpenApiTypes.INT, OpenApiParameter.QUERY,
+                required=False,
+                description="1-based page of the embedded findings section.",
+            ),
+            OpenApiParameter(
+                "findings_page_size", OpenApiTypes.INT, OpenApiParameter.QUERY,
+                required=False,
+                description="Findings per page (default 25, max 100).",
+            ),
+        ],
+        responses={
+            200: _IMPACT_CONTEXT_RESPONSE,
+            403: OpenApiResponse(description="Forbidden"),
+            404: OpenApiResponse(description="Change request not found"),
+        },
+    )
+    @action(detail=True, methods=["get"], url_path="impact-context")
+    def impact_context(self, request: Request, pk: str, **kwargs: Any) -> Response:
+        """GET /api/v1/change-requests/{pk}/impact-context/ — P1-3 read."""
+        from application.change_request_impact_context_service import (
+            ChangeRequestImpactContextService,
+        )
+
+        lang = detect_lang(request)
+        try:
+            ctx = get_auth_context(request)
+            findings_page = self._impact_int_param(request, "findings_page")
+            findings_page_size = self._impact_int_param(
+                request, "findings_page_size"
+            )
+            payload = ChangeRequestImpactContextService().build(
+                UUID(pk),
+                ctx,
+                findings_page=1 if findings_page is None else findings_page,
+                findings_page_size=(
+                    _IMPACT_DEFAULT_FINDINGS_PAGE_SIZE
+                    if findings_page_size is None
+                    else findings_page_size
+                ),
+            )
+        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
+            return _service_error_response(exc, lang)
+        except ValueError:
+            return Response(
+                build_error_response("NOT_FOUND", lang),
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(payload)
+
+    @extend_schema(
+        summary="One page of the change-impact findings of a change request",
+        description=(
+            "Returns the visible findings of the latest analysis run in the "
+            "project pagination envelope `{count, next, previous, page, "
+            "page_size, max_page_size, results}` (default 25, max 100). "
+            "`count` is the filtered total of the visible projection; "
+            "`next`/`previous` are page numbers (this sub-resource is not the "
+            "DRF list endpoint, so no absolute URLs are invented). Same field "
+            "names as `change_request.impact_findings` over MCP."
+        ),
+        parameters=[
+            OpenApiParameter(
+                "page", OpenApiTypes.INT, OpenApiParameter.QUERY, required=False,
+                description="1-based page number (default 1).",
+            ),
+            OpenApiParameter(
+                "page_size", OpenApiTypes.INT, OpenApiParameter.QUERY,
+                required=False,
+                description="Rows per page (default 25, max 100).",
+            ),
+            OpenApiParameter(
+                "disposition", OpenApiTypes.STR, OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Filter on the finding disposition: open | accepted | "
+                    "mitigated | rejected | waived."
+                ),
+            ),
+        ],
+        responses={
+            200: _IMPACT_FINDINGS_RESPONSE,
+            403: OpenApiResponse(description="Forbidden"),
+            404: OpenApiResponse(description="Change request not found"),
+        },
+    )
+    @action(detail=True, methods=["get"], url_path="impact-findings")
+    def impact_findings(self, request: Request, pk: str, **kwargs: Any) -> Response:
+        """GET /api/v1/change-requests/{pk}/impact-findings/?page=&page_size=."""
+        from application.change_request_impact_context_service import (
+            ChangeRequestImpactContextService,
+        )
+
+        lang = detect_lang(request)
+        try:
+            ctx = get_auth_context(request)
+            page = self._impact_int_param(request, "page")
+            page_size = self._impact_int_param(request, "page_size")
+            disposition = request.query_params.get("disposition") or None
+            payload = ChangeRequestImpactContextService().list_findings(
+                UUID(pk),
+                ctx,
+                page=1 if page is None else page,
+                page_size=(
+                    _IMPACT_DEFAULT_FINDINGS_PAGE_SIZE
+                    if page_size is None
+                    else page_size
+                ),
+                disposition=disposition,
+            )
+        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
+            return _service_error_response(exc, lang)
+        except ValueError:
+            return Response(
+                build_error_response("NOT_FOUND", lang),
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(payload)
+
+    @extend_schema(
+        summary="Read one change-impact analysis run",
+        description=(
+            "Returns one analysis run of the change request: status, "
+            "counters, fingerprints, truncation, error and provenance. A run "
+            "of another change request or workspace answers 404. The typed "
+            "effective policy of the run is not stored (only `policy_hash`), "
+            "so no policy object is fabricated here."
+        ),
+        responses={
+            200: _IMPACT_RUN_RESPONSE,
+            403: OpenApiResponse(description="Forbidden"),
+            404: OpenApiResponse(description="Change request or run not found"),
+        },
+    )
+    @action(
+        detail=True,
+        methods=["get"],
+        url_path=r"impact-runs/(?P<run_id>[^/.]+)",
+    )
+    def impact_run(
+        self, request: Request, pk: str, run_id: str, **kwargs: Any
+    ) -> Response:
+        """GET /api/v1/change-requests/{pk}/impact-runs/{run_id}/ — run read."""
+        from application.change_request_impact_context_service import (
+            ChangeRequestImpactContextService,
+        )
+
+        lang = detect_lang(request)
+        try:
+            ctx = get_auth_context(request)
+            payload = ChangeRequestImpactContextService().get_run(
+                UUID(pk), UUID(run_id), ctx
+            )
+        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
+            return _service_error_response(exc, lang)
+        except ValueError:
+            return Response(
+                build_error_response("NOT_FOUND", lang),
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(payload)
 
 
 

@@ -30,6 +30,7 @@ from django.db.models import F, QuerySet
 from application.artifact_service import _clean_custom_fields
 from application.artifact_version_service import ArtifactVersionService, snapshot_fields
 from application.base import (
+    ChangeImpactPolicyUnavailableError,
     NotFoundError,
     PermissionDeniedError,
     ServiceBase,
@@ -82,6 +83,22 @@ CCB_CLOSING_STATES = frozenset(
 #   extended : baselines=True,  approval_workflows=True
 FEATURE_BASELINES = "baselines"
 FEATURE_APPROVAL_WORKFLOWS = "approval_workflows"
+
+#: Spec 2026-11-28 §4.4/§4.5: in the ``extended`` rigor the free-text
+#: ``impact_assessment`` is only an *addendum* to the generated summary and is
+#: writable only together with an ``impact_override_reason``. Kept as a module
+#: constant (mirrors ``presets.registry.FEATURE_STRUCTURED_CHANGE_IMPACT``) so
+#: the rule above is readable without importing the presets subsystem here.
+FEATURE_STRUCTURED_CHANGE_IMPACT = "structured_change_impact"
+
+#: Addendum ceiling (plan S5.5 / REST serializer ``max_length``). Enforced in
+#: the service too, because the MCP transport has no serializer to cap it.
+IMPACT_ASSESSMENT_MAX_CHARS = 10_000
+
+#: ``impact_source`` values (persistence.models.ChangeRequest.impact_source).
+IMPACT_SOURCE_NONE = "none"
+IMPACT_SOURCE_ANALYSIS = "analysis"
+IMPACT_SOURCE_HYBRID = "hybrid"
 
 
 # ---------------------------------------------------------------------------
@@ -342,6 +359,7 @@ class ChangeRequestService(ServiceBase):
         affected_item_ids: Sequence[UUID | str] | None = None,
         expected_version: int | None = None,
         custom_fields: object = _UNSET,
+        impact_override_reason: str | None = None,
     ) -> ChangeRequest:
         """Update a ChangeRequest, incrementing its version (REQ-157).
 
@@ -350,7 +368,11 @@ class ChangeRequestService(ServiceBase):
             ctx: Resolved AuthContext.
             title: New title (optional).
             description: New description (optional).
-            impact_assessment: New impact assessment text (optional).
+            impact_assessment: New impact assessment text (optional). In the
+                ``extended`` rigor preset this is an *addendum*: a non-empty
+                value is only writable together with a non-empty
+                ``impact_override_reason`` and forces ``impact_source="hybrid"``
+                (spec 2026-11-28 §4.4, plan S5.5).
             change_reason: Update rationale for audit (optional).
             assigned_reviewer_id: New CCB reviewer UUID (optional).
             affected_item_ids: When not None, *replaces* the affected-item set
@@ -361,12 +383,20 @@ class ChangeRequestService(ServiceBase):
                 previous last-writer-wins behaviour.
             custom_fields: REQ-L2-AS-037 extended attributes. ``_UNSET`` leaves
                 the stored map untouched; ``{}`` clears it.
+            impact_override_reason: Audited justification for writing the
+                free-text addendum. Declared last on purpose so no positional
+                call site shifts. ``None`` leaves the stored value untouched.
 
         Returns:
             Updated ChangeRequest ORM instance.
 
         Raises:
             OptimisticLockError: *expected_version* does not match the stored one.
+            ValidationError: the ``extended`` addendum rule is violated (missing
+                override reason, addendum over 10,000 characters, or clearing
+                the reason while ``impact_source="hybrid"``).
+            ChangeImpactPolicyUnavailableError: the ``structured_change_impact``
+                feature could not be resolved (fail-closed, spec §4.5).
         """
         self._set_tenant_context(ctx)
         self._assert_write_permission(ctx)
@@ -397,8 +427,12 @@ class ChangeRequestService(ServiceBase):
                     "ChangeRequest description must not exceed 20,000 characters"
                 )
             cr.description = description
-        if impact_assessment is not None:
-            cr.impact_assessment = impact_assessment
+        if impact_assessment is not None or impact_override_reason is not None:
+            self._apply_impact_freetext_rule(
+                cr=cr,
+                impact_assessment=impact_assessment,
+                impact_override_reason=impact_override_reason,
+            )
         if change_reason is not None:
             cr.change_reason = change_reason
         if assigned_reviewer_id is not None:
@@ -449,6 +483,154 @@ class ChangeRequestService(ServiceBase):
             )
         )
         return cr
+
+    def _structured_change_impact_enabled(self, workspace_id: UUID) -> bool:
+        """Resolve the ``structured_change_impact`` flag strictly (S5.5).
+
+        The documented facade seam (``presets.services``) is imported *inside*
+        the method on purpose: the presets subsystem stays out of this module's
+        import graph, and a test can monkeypatch the seam to prove the
+        fail-closed mapping.
+
+        Args:
+            workspace_id: Workspace the change request belongs to.
+
+        Returns:
+            True only on the ``extended`` tier.
+
+        Raises:
+            ChangeImpactPolicyUnavailableError: The preset/feature lookup could
+                not be resolved — the addendum rule fails *closed* instead of
+                silently allowing the write.
+            presets.exceptions.CrossTenantWorkspaceError: Propagates unchanged
+                (SA-15 tenant guard, not a lookup miss).
+        """
+        from presets.exceptions import (
+            CrossTenantWorkspaceError,
+            PresetPolicyUnavailable,
+        )
+        from presets.services import structured_change_impact_enabled_strict
+
+        try:
+            return structured_change_impact_enabled_strict(str(workspace_id))
+        except CrossTenantWorkspaceError:
+            raise
+        except PresetPolicyUnavailable as exc:
+            raise ChangeImpactPolicyUnavailableError(
+                "The structured change-impact feature could not be resolved for "
+                "this workspace; the free-text addendum rule stays closed."
+            ) from exc
+
+    def _apply_impact_freetext_rule(
+        self,
+        *,
+        cr: ChangeRequest,
+        impact_assessment: str | None,
+        impact_override_reason: str | None,
+    ) -> None:
+        """Apply the spec §4.4 free-text addendum rule in place.
+
+        Spec 2026-11-28 §4.4/§4.5 + plan slice S5.5. Three tiers, three rules:
+
+        * ``extended`` (``structured_change_impact`` on): ``impact_assessment``
+          is an addendum. Writing a non-empty value requires a non-empty
+          effective override reason (the one supplied in this call or the stored
+          one), is capped at 10,000 characters, and sets
+          ``impact_source="hybrid"``. Clearing the addendum needs no reason and
+          detaches the ``hybrid`` provenance again: back to ``analysis`` when a
+          generated summary exists (``summary_run_id`` is set), else ``none``.
+          Writing the reason *alone* persists it without flipping
+          ``impact_source``. Clearing the reason while the row still claims
+          ``hybrid`` is refused — the DB CheckConstraint
+          (``ck_change_request_hybrid_override_reason``) must never be written
+          against.
+        * ``minimal``/``standard``: byte-identical to before — the addendum is
+          free text, no reason is required and ``impact_source`` is untouched.
+
+        Args:
+            cr: Locked ``ChangeRequest`` row being updated.
+            impact_assessment: Supplied addendum, or ``None`` when omitted.
+            impact_override_reason: Supplied override reason, or ``None`` when
+                omitted (``""`` is an explicit clear attempt).
+
+        Raises:
+            ValidationError: An ``extended`` rule is violated.
+            ChangeImpactPolicyUnavailableError: The feature lookup failed.
+        """
+        structured = self._structured_change_impact_enabled(cr.workspace_id)
+
+        supplied_reason = (
+            impact_override_reason.strip()
+            if isinstance(impact_override_reason, str)
+            else None
+        )
+        stored_source = getattr(cr, "impact_source", IMPACT_SOURCE_NONE)
+
+        if not structured:
+            # minimal/standard: no new requirement, no provenance change.
+            if impact_assessment is not None:
+                cr.impact_assessment = impact_assessment
+            if impact_override_reason is not None:
+                cr.impact_override_reason = impact_override_reason
+            return
+
+        if impact_assessment is not None:
+            if len(impact_assessment) > IMPACT_ASSESSMENT_MAX_CHARS:
+                raise ValidationError(
+                    "impact_assessment must not exceed "
+                    f"{IMPACT_ASSESSMENT_MAX_CHARS:,} characters in the "
+                    "'extended' rigor preset"
+                )
+
+            if impact_assessment.strip():
+                effective_reason = (
+                    supplied_reason
+                    if supplied_reason is not None
+                    else (getattr(cr, "impact_override_reason", "") or "").strip()
+                )
+                if not effective_reason:
+                    raise ValidationError(
+                        "impact_assessment is only an addendum in the 'extended' "
+                        "rigor preset: writing it requires a non-empty "
+                        "impact_override_reason (REQ-216, spec 2026-11-28 §4.4)."
+                    )
+                cr.impact_assessment = impact_assessment
+                if impact_override_reason is not None:
+                    cr.impact_override_reason = impact_override_reason
+                cr.impact_source = IMPACT_SOURCE_HYBRID
+                return
+
+            # Clearing the addendum: no reason required. Only a ``hybrid``
+            # provenance has to be detached, because it was justified by the
+            # very text that is now gone.
+            if supplied_reason == "" and stored_source == IMPACT_SOURCE_HYBRID:
+                raise ValidationError(
+                    "impact_override_reason cannot be cleared while "
+                    "impact_source is 'hybrid'; clear impact_assessment first "
+                    "to detach the addendum."
+                )
+            cr.impact_assessment = impact_assessment
+            if impact_override_reason is not None:
+                cr.impact_override_reason = impact_override_reason
+            if stored_source == IMPACT_SOURCE_HYBRID:
+                cr.impact_source = (
+                    IMPACT_SOURCE_ANALYSIS
+                    if getattr(cr, "summary_run_id", None)
+                    else IMPACT_SOURCE_NONE
+                )
+            return
+
+        # Reason only: persist it, never flip the provenance.
+        if supplied_reason:
+            cr.impact_override_reason = impact_override_reason
+            return
+        if stored_source == IMPACT_SOURCE_HYBRID:
+            raise ValidationError(
+                "impact_override_reason cannot be cleared while impact_source "
+                "is 'hybrid'; clear impact_assessment first to detach the "
+                "addendum."
+            )
+        cr.impact_override_reason = impact_override_reason
 
     @transaction.atomic
     def delete_change_request(

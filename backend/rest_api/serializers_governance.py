@@ -1432,6 +1432,22 @@ class ChangeRequestSerializer(
     description = SanitizedCharField(allow_blank=True, default="", max_length=20000)
     # #104: narrative CCB fields, unbounded before (DoS risk).
     impact_assessment = SanitizedCharField(allow_blank=True, default="", max_length=10000)
+    # Spec 2026-11-28 §4.4 / plan S5.5: audited justification for writing the
+    # free-text addendum. In the ``extended`` rigor preset a non-empty
+    # ``impact_assessment`` is only accepted together with this field (the
+    # service enforces that, not the serializer); the same 10,000-char ceiling
+    # applies. Writable and readable, so a client can round-trip it.
+    impact_override_reason = SanitizedCharField(
+        allow_blank=True,
+        required=False,
+        default="",
+        max_length=10000,
+        help_text=(
+            "Required non-empty when impact_assessment is written in the "
+            "'extended' rigor preset; setting it also sets "
+            "impact_source='hybrid'."
+        ),
+    )
     change_reason = SanitizedCharField(allow_blank=True, default="", max_length=2000)
     requestor_id = serializers.UUIDField(read_only=True, allow_null=True)
     assigned_reviewer_id = serializers.UUIDField(
