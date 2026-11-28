@@ -39,6 +39,7 @@ from .precondition_rules import (
     EC_TEST_STEPS_MISSING,
     EC_VERIFICATION_EVIDENCE_MISSING,
     EC_VERIFIES_LINK_MISSING,
+    check_change_impact_gate,
     check_document_gates,
     check_mandatory_fields,
     check_requirement_verification_evidence,
@@ -134,19 +135,23 @@ class ValidationResult:
         error_message: Human-readable explanation on failure.
         seal:          HMAC-SHA256 signature seal; non-None only when
                        valid=True and the transition had a SignatureGate.
-        details:       Optional machine-readable failure detail (list of
-                       ``{"gate": …, "message": …}`` entries for the document
-                       release gates, ``None`` for every other rule). Carried
-                       to the transport layers unchanged so a client can show
-                       *which* gate blocked the release instead of parsing a
-                       sentence.
+        details:       Optional machine-readable failure detail. Carried to the
+                       transport layers unchanged so a client can show *which*
+                       gate blocked the transition rather than parsing a
+                       sentence. Two shapes are published by the existing
+                       callers: a list of ``{"gate": …, "message": …}`` entries
+                       for the document release gates (Plan F F2-T4) and a
+                       ``dict`` for the structured change-impact gate (spec
+                       §4.5: ``reason``, ``run_id``/``status``,
+                       ``finding_ids``/``count``). ``None`` for every other
+                       rule.
     """
 
     valid: bool
     error_code: str | None = None
     error_message: str | None = None
     seal: str | None = None
-    details: list[dict] | None = None
+    details: dict | list[dict] | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -235,6 +240,9 @@ class TransitionValidator:
          analysis/demonstration.
       9. Document release gates G-1…G-4 (Plan F F2-T4): only when a ``Document``
          enters the state its workflow marks with ``freeze_on_enter``.
+      11. Structured change-impact gate (spec 2026-11-28 §4.5): only on
+         ``ChangeRequest`` edges marked ``change_impact_gate``/
+         ``change_impact_refresh``; fail-closed on an unresolvable policy.
       6. Verification evidence on "-> verified" transitions (V&V §3 "Passed").
       4. SignatureGate: credential present and valid.
 
@@ -445,6 +453,28 @@ class TransitionValidator:
                 valid=False,
                 error_code=EC_CHANGE_REASON_REQUIRED,
                 error_message=self._change_reason_message(ws_str, definition),
+            )
+
+        # ---- Rule 11: structured change-impact gate (spec §4.5, S5.2b) -------
+        # Only ChangeRequest edges the definition explicitly marks with
+        # ``change_impact_gate``/``change_impact_refresh``. Placed after the
+        # structural role/change_reason rules so an unauthorised caller sees
+        # PERMISSION_DENIED instead of an impact code (spec §4.5 precedence).
+        violation = check_change_impact_gate(
+            workspace_id=ws_str,
+            item_type=request.item_type,
+            item_id=request.item_id,
+            from_state=request.current_state,
+            to_state=request.target_state,
+            transition=transition,
+            actor_ctx=request,
+        )
+        if violation is not None:
+            return ValidationResult(
+                valid=False,
+                error_code=violation[0],
+                error_message=violation[1],
+                details=violation[2],
             )
 
         # ---- Rule 5: mandatory-field completeness (SE lever 1) ---------------

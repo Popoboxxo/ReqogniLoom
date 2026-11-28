@@ -31,6 +31,7 @@ from application.artifact_service import _clean_custom_fields
 from application.artifact_version_service import ArtifactVersionService, snapshot_fields
 from application.base import (
     ChangeImpactPolicyUnavailableError,
+    ChangeSetFrozenError,
     NotFoundError,
     PermissionDeniedError,
     ServiceBase,
@@ -449,6 +450,10 @@ class ChangeRequestService(ServiceBase):
         if assigned_reviewer_id is not None:
             cr.assigned_reviewer_id = assigned_reviewer_id
         if affected_item_ids is not None:
+            # Spec §4.5: the change set is frozen from the freeze edge on;
+            # this is the `affected_item_ids=` PATCH path, so only that write is
+            # gated (title/description edits stay possible).
+            self.assert_change_set_mutable(cr)
             self._replace_affected_items(
                 cr=cr, item_ids=affected_item_ids, tenant_id=ctx.tenant_id
             )
@@ -999,6 +1004,65 @@ class ChangeRequestService(ServiceBase):
 
     # ---------- Affected items (ISO 15288 §6.4.3/§6.4.9) ----------
 
+    # S5.6 will add ``adopt_finding`` here; it must call
+    # ``assert_change_set_mutable`` before creating/updating the affected-item
+    # row, so adopting an analysis finding after ``submitted`` answers
+    # ``CHANGE_SET_FROZEN`` (spec §4.5, plan S5.6). There is no adopt path yet.
+
+    @staticmethod
+    def assert_change_set_mutable(cr: ChangeRequest) -> None:
+        """Refuse a change-set write once the CR's freeze edge is crossed.
+
+        Spec 2026-11-28 §4.5 "Change-Set-Stabilität": from ``submitted`` on the
+        change set is frozen; changes need a new CR revision. The freeze edge is
+        **not** inferred from state names — it is the one transition the
+        workspace's ChangeRequest definition marks with
+        ``change_set_freeze`` (exactly one, verified at every definition write).
+
+        Mutation is allowed only while the item's current state equals that
+        transition's ``from_state`` (the stock graph: ``draft``). A workspace
+        without a resolvable ChangeRequest definition or without a
+        ``WorkflowItemState`` row is left untouched: creation already tolerates
+        that provisioning gap, and inventing a freeze there would break it.
+
+        Args:
+            cr: The ChangeRequest whose change set is about to be written.
+
+        Raises:
+            ChangeSetFrozenError: The change set is frozen (409).
+            ValidationError: The definition carries zero or several
+                ``change_set_freeze`` markers (fail-closed configuration bug).
+        """
+        from workflow import state_reader
+        from workflow.definition_store import (
+            WorkflowDefinitionError,
+            WorkflowDefinitionStore,
+        )
+
+        try:
+            definition = WorkflowDefinitionStore().get_definition(
+                str(cr.workspace_id), "ChangeRequest"
+            )
+        except WorkflowDefinitionError:
+            return
+
+        freeze_edges = [t for t in definition.transitions if t.change_set_freeze]
+        if len(freeze_edges) != 1:
+            raise ValidationError(
+                "The ChangeRequest workflow must mark exactly one transition "
+                f"with 'change_set_freeze'; this workspace has {len(freeze_edges)}."
+            )
+
+        current_state = state_reader.current_state("ChangeRequest", cr.id)
+        if current_state is None:
+            return
+        if current_state != freeze_edges[0].from_state:
+            raise ChangeSetFrozenError(
+                "The change set of change request "
+                f"{cr.id} is frozen in state '{current_state}'. Open a new "
+                "change-request revision to change its affected items."
+            )
+
     @transaction.atomic
     def set_affected_items(
         self,
@@ -1050,10 +1114,11 @@ class ChangeRequestService(ServiceBase):
         if cr is None:
             raise NotFoundError(f"ChangeRequest {cr_id} not found")
 
+        self.assert_change_set_mutable(cr)
+
         rows = self._replace_affected_items(
             cr=cr, item_ids=item_ids, tenant_id=ctx.tenant_id
         )
-
         # Exactly one bump and one event per call (spec §4.2.2): the diff above
         # touches individual impact rows, the CR itself changes once — its
         # change set.
@@ -1152,6 +1217,8 @@ class ChangeRequestService(ServiceBase):
         cr = ChangeRequest.objects.filter(id=cr_id, tenant_id=ctx.tenant_id).first()
         if cr is None:
             raise NotFoundError(f"ChangeRequest {cr_id} not found")
+
+        self.assert_change_set_mutable(cr)
 
         row = self._get_affected_item_row(cr, item_id, ctx)
         if row is None:

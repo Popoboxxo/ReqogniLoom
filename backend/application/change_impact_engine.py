@@ -287,6 +287,98 @@ def compute_gate_fingerprint(
     return _sha256(_canonical_json(payload))
 
 
+def frontier_gate_edges(
+    *,
+    tenant_id: UUID,
+    workspace_id: UUID,
+    visited_ids: Sequence[str],
+    catalog: Mapping[str, Mapping[str, Any]],
+    include_semantic: bool,
+) -> tuple[list[tuple[str, str, str, str, str]], list[tuple[str, str]], list[tuple[str, str, str, str, str, str]]]:
+    """Return the incident-edge image of a stored frontier (gate re-check).
+
+    The image is defined **only** over ``visited_ids`` — no traversal, no
+    discovery — so the S5 gate can recompute the persisted
+    ``gate_fingerprint`` without re-walking the graph. It is shared by the
+    writer (:meth:`ChangeImpactEngine._persist`) and the gate read
+    (:meth:`ChangeImpactEngine.recheck_gate_fingerprint`), which is what makes
+    the two hashes comparable by construction.
+
+    The edge set is the canonical *incident* image (every observed link whose
+    ``suspect_rule`` is not ``none`` touching the frontier, every hierarchy
+    child of a frontier node, and — when opted in — every semantic edge
+    touching it). The writer computes the same image, so a run that was just
+    persisted always re-checks as fresh.
+
+    Returns:
+        ``(edges, hierarchy_edges, semantic_edges)`` in exactly the tuple
+        shapes :func:`compute_gate_fingerprint` expects.
+    """
+    ids = [str(value) for value in visited_ids]
+    if not ids:
+        return [], [], []
+    uuids = [UUID(value) for value in ids]
+
+    edges: list[tuple[str, str, str, str, str]] = []
+    for link in (
+        TraceLink.unscoped.filter(
+            tenant_id=tenant_id,
+            source__workspace_id=workspace_id,
+            target__workspace_id=workspace_id,
+        )
+        .filter(Q(source_id__in=uuids) | Q(target_id__in=uuids))
+        .values("id", "source_id", "target_id", "link_type", "suspect_flagged_at")
+    ):
+        definition = catalog.get(link["link_type"]) or {}
+        if definition.get("suspect_rule", "none") == "none":
+            continue
+        edges.append(
+            (
+                str(link["id"]),
+                str(link["link_type"]),
+                str(link["source_id"]),
+                str(link["target_id"]),
+                _iso(link["suspect_flagged_at"]),
+            )
+        )
+
+    hierarchy_edges: list[tuple[str, str]] = [
+        (str(child["id"]), str(child["parent_id"]))
+        for child in Artifact.unscoped.filter(
+            tenant_id=tenant_id,
+            workspace_id=workspace_id,
+            parent_id__in=uuids,
+            artifact_type__in=sorted(HIERARCHY_ARTIFACT_TYPES),
+        ).values("id", "parent_id")
+    ]
+
+    semantic_edges: list[tuple[str, str, str, str, str, str]] = []
+    if include_semantic:
+        from context_graph.models import ContextEdge
+
+        for row in (
+            ContextEdge.unscoped.filter(
+                tenant_id=tenant_id,
+                source__workspace_id=workspace_id,
+                target__workspace_id=workspace_id,
+            )
+            .filter(Q(source_id__in=uuids) | Q(target_id__in=uuids))
+            .values("id", "source_id", "target_id", "edge_kind", "origin", "confidence")
+        ):
+            semantic_edges.append(
+                (
+                    str(row["id"]),
+                    str(row["edge_kind"]),
+                    str(row["origin"]),
+                    str(row["source_id"]),
+                    str(row["target_id"]),
+                    f"{float(row['confidence'] or 0.0):.4f}",
+                )
+            )
+
+    return edges, hierarchy_edges, semantic_edges
+
+
 def compute_path_hash(hops: Iterable[Any]) -> str:
     """Hash a canonical effect-chain path.
 
@@ -1102,6 +1194,138 @@ class ChangeImpactEngine(ServiceBase):
             )
         return nodes, None
 
+    def _capture_visited_states(
+        self,
+        ids: Sequence[str],
+        *,
+        tenant_id: UUID,
+        workspace_id: UUID,
+    ) -> tuple[dict[str, NodeState], str | None]:
+        """Capture current node states for a stored frontier (gate re-check).
+
+        Same capture semantics as :meth:`_capture_states` (content hash,
+        workflow state, lifecycle status, suspect flag) but driven by a stored
+        ``visited_node_ids`` list instead of a traversal plan. Any incompleteness
+        is reported, never silently patched: the gate turns it into
+        ``CHANGE_IMPACT_STALE`` (fail-closed).
+
+        Returns:
+            ``(nodes, error)`` — ``error`` is ``None`` on success, else a short
+            marker (``"capture_incomplete"``).
+        """
+        if not ids:
+            return {}, None
+        meta = self._artifact_meta(
+            ids, tenant_id=tenant_id, workspace_id=workspace_id
+        )
+        missing_meta = [value for value in ids if value not in meta]
+        if missing_meta:
+            logger.warning(
+                "Change-impact gate re-check incomplete: %s stored node(s) are "
+                "gone",
+                len(missing_meta),
+            )
+            return {}, "capture_incomplete"
+
+        delta_index = [
+            DeltaIndexTuple(item_id=value, version=0, entity_type="item")
+            for value in ids
+        ]
+        states = capture_states(delta_index, tenant_id)
+        if len(states) != len(ids):
+            return {}, "capture_incomplete"
+
+        workflow_states = self._workflow_states(
+            {value: meta[value][0] for value in ids}, tenant_id=tenant_id
+        )
+        nodes: dict[str, NodeState] = {}
+        for value in ids:
+            state = states[value]
+            artifact_type, lifecycle_status = meta[value]
+            content_hash = compute_content_hash(state)
+            workflow_state = workflow_states.get(value, "")
+            if not content_hash or not workflow_state:
+                return {}, "capture_incomplete"
+            nodes[value] = NodeState(
+                artifact_id=value,
+                artifact_type=artifact_type,
+                content_hash=content_hash,
+                lifecycle_status=lifecycle_status,
+                workflow_state=workflow_state,
+                suspect=bool(state.get("suspect", False)),
+            )
+        return nodes, None
+
+    def recheck_gate_fingerprint(self, run: ChangeImpactRun) -> bool:
+        """Return whether *run*'s stored ``gate_fingerprint`` still holds.
+
+        Recomputes the fingerprint over the **stored frontier only** —
+        ``visited_node_ids`` plus their incident edges, the current link
+        catalog and the current policy — exactly as the writer did (see
+        :func:`frontier_gate_edges`). No traversal, no LLM, no write: the
+        transition transaction may call this (spec §4.5 transaction boundary).
+
+        Fail-closed by design: an empty stored fingerprint, a missing capture
+        row, an unresolvable catalog/policy or any unexpected error answers
+        ``False`` (stale) instead of allowing the transition.
+
+        Args:
+            run: A persisted :class:`ChangeImpactRun`.
+
+        Returns:
+            ``True`` only when the recomputed hash equals the stored one.
+        """
+        if not run.gate_fingerprint:
+            return False
+        try:
+            visited = sorted({str(value) for value in (run.visited_node_ids or [])})
+            if not visited:
+                return False
+            nodes, error = self._capture_visited_states(
+                visited,
+                tenant_id=run.tenant_id,
+                workspace_id=run.workspace_id,
+            )
+            if error is not None:
+                return False
+
+            root_ids = sorted(
+                {
+                    str(value)
+                    for value in (run.root_item_ids or [])
+                }
+            )
+            roots = [nodes[value] for value in root_ids if value in nodes]
+
+            catalog = resolve_catalog(run.workspace_id)
+            policy = resolved_policy(
+                tenant_id=run.tenant_id, workspace_id=run.workspace_id
+            )
+            edges, hierarchy_edges, semantic_edges = frontier_gate_edges(
+                tenant_id=run.tenant_id,
+                workspace_id=run.workspace_id,
+                visited_ids=visited,
+                catalog=catalog,
+                include_semantic=bool(run.include_semantic),
+            )
+            recomputed = compute_gate_fingerprint(
+                algorithm_version=run.algorithm_version,
+                roots=roots,
+                nodes=[nodes[value] for value in visited],
+                edges=edges,
+                hierarchy_edges=hierarchy_edges,
+                semantic_edges=semantic_edges,
+                catalog_hash=compute_catalog_hash(catalog),
+                policy_hash_value=policy_hash(policy["effective"]),
+            )
+        except Exception:  # noqa: BLE001 — fail closed, never allow on a glitch
+            logger.exception(
+                "Change-impact gate re-check failed for run=%s — treating as stale",
+                getattr(run, "id", None),
+            )
+            return False
+        return recomputed == run.gate_fingerprint
+
     def _workflow_states(
         self, artifact_types: Mapping[str, str], *, tenant_id: UUID
     ) -> dict[str, str]:
@@ -1261,13 +1485,26 @@ class ChangeImpactEngine(ServiceBase):
             catalog_hash=catalog_hash,
             policy_hash_value=effective_policy_hash,
         )
+        # The gate image is the canonical *incident* image of the stored
+        # frontier (``frontier_gate_edges``), not the traversal-time observation
+        # set. Both differ only at the depth cap (a max-depth node is visited
+        # but never expanded), and the shared helper is what lets the gate read
+        # re-derive this hash from ``visited_node_ids`` alone (spec §4.5
+        # transaction boundary: no second graph walk).
+        gate_edges, gate_hierarchy_edges, gate_semantic_edges = frontier_gate_edges(
+            tenant_id=cr.tenant_id,
+            workspace_id=cr.workspace_id,
+            visited_ids=sorted(traversal.depth_of),
+            catalog=plan.catalog,
+            include_semantic=plan.include_semantic,
+        )
         gate_fingerprint = compute_gate_fingerprint(
             algorithm_version=self.ALGORITHM_VERSION,
             roots=root_nodes,
             nodes=nodes,
-            edges=edges,
-            hierarchy_edges=hierarchy_edges,
-            semantic_edges=semantic_edges,
+            edges=gate_edges,
+            hierarchy_edges=gate_hierarchy_edges,
+            semantic_edges=gate_semantic_edges,
             catalog_hash=catalog_hash,
             policy_hash_value=effective_policy_hash,
         )
@@ -1908,4 +2145,5 @@ __all__ = [
     "compute_gate_fingerprint",
     "compute_graph_fingerprint",
     "compute_path_hash",
+    "frontier_gate_edges",
 ]

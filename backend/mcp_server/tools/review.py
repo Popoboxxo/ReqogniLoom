@@ -50,6 +50,7 @@ import logging
 from typing import Any
 
 from application.base import (
+    ChangeImpactGateError,
     NotFoundError,
     OptimisticLockError,
     PermissionDeniedError,
@@ -459,6 +460,9 @@ class ReviewToolGroup(BaseToolGroup):
             # Same mapping as the generic *.update tools: a lost race is a
             # caller-retryable conflict, not an internal error.
             return ToolResult.error("VALIDATION_ERROR", f"Version conflict: {exc}")
+        except ChangeImpactGateError:
+            # Spec §4.5: keep the dedicated gate code/details (see approve).
+            raise
         except ValidationError as exc:
             return ToolResult.error("VALIDATION_ERROR", str(exc))
 
@@ -591,6 +595,13 @@ class ReviewToolGroup(BaseToolGroup):
             return ToolResult.error("PERMISSION_DENIED", str(exc))
         except OptimisticLockError as exc:
             return ToolResult.error("VALIDATION_ERROR", f"Version conflict: {exc}")
+        except ChangeImpactGateError:
+            # Spec §4.5 / plan S5.2b: a structured change-impact refusal must
+            # reach the caller with its dedicated code and structured details.
+            # ``execute_tool`` maps it via ``map_tool_exception``; swallowing it
+            # into the generic ValidationError branch below would degrade it to
+            # VALIDATION_ERROR.
+            raise
         except ValidationError as exc:
             return ToolResult.error("VALIDATION_ERROR", str(exc))
 

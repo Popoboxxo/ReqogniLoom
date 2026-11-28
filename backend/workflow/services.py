@@ -108,22 +108,26 @@ class WorkflowTransitionError(Exception):
     Attributes:
         error_code:    Short code (EC_* constants from transition_validator).
         error_message: Human-readable description.
-        details:       Optional machine-readable failure payload (Plan F
-                       F2-T4). Populated by the document release gates with a
-                       list of ``{"gate": ..., "message": ...}`` entries; empty
-                       for every other rule. The application layer forwards it
-                       to the transport layers unchanged.
+        details:       Optional machine-readable failure payload. Carried to
+                       the transport layers unchanged. The document release
+                       gates publish a list of ``{"gate": ..., "message": ...}``
+                       entries; the structured change-impact gate publishes a
+                       ``dict`` (``reason``, ``run_id``/``status``,
+                       ``finding_ids``/``count``). Empty for every other rule.
     """
 
     def __init__(
         self,
         error_code: str,
         error_message: str,
-        details: list[dict] | None = None,
+        details: dict | list[dict] | None = None,
     ) -> None:
         self.error_code = error_code
         self.error_message = error_message
-        self.details = details if details is not None else []
+        if details is None:
+            self.details: dict | list[dict] = []
+        else:
+            self.details = details
         super().__init__(error_message)
 
 
