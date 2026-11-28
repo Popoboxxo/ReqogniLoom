@@ -5,7 +5,7 @@ operation is a ``tools/call`` against the full server surface (``tools/list``),
 never a hardcoded subset. The surface measured on 2026-10-18, server
 ``1.8.0-beta.21``, was 248 tools in 39 groups; the current catalogue is
 whatever the committed manifest says
-(``docs/agent-templates/tool-manifest.json``: 314 tools, 50 groups at
+(``docs/agent-templates/tool-manifest.json``: 317 tools, 50 groups at
 ``1.9.0-beta.9``). Two things this module adds on top of the raw list:
 
 1. **A runtime catalogue.** :func:`fetch_catalogue` reads ``tools/list`` from
