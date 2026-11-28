@@ -219,6 +219,15 @@ inherits, so a mutation propagates into all of them.
   `allowed_roles`/`requires_change_reason`/`signature_gate` on
   `update_transition` keeps the stored value — the REST PATCH handler passes the
   fields through unchanged, so both transports behave identically.
+* **The three change-impact markers are read-only over MCP.** `change_impact_gate`,
+  `change_impact_refresh` and `change_set_freeze` are part of a transition's
+  *stored* rule metadata, so every read carries them (`workflow_default.get`, and
+  the graph `workflow_default.list` renders). They are **written only through the
+  REST workflow-definition editor**: `workflow_default.add_transition` /
+  `update_transition` do not declare them in the published `inputSchema` and
+  never read them out of `params`, so a marker sent to those tools is inert
+  (ignored, not an error). Pinned by
+  `backend/mcp_server/tests/test_workflow_default_transition_markers_readonly.py`.
 * **One graph shape.** The payload comes from
   `application.workflow_facade.global_graph_payload`, which the REST
   `_serialize_global_graph` delegates to; the only MCP-side transform is the

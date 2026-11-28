@@ -177,31 +177,99 @@ machen; Überschreitungen werden geklemmt und als `policy.clamped` gemeldet.
 
 ## Messbasis (S0.3)
 
-**Status: offen (nicht gemessen).** Es wurden keine Zahlen erfunden.
+**Status: offen (nicht gemessen).** Jede Zahl, die eine Messung behauptet, fehlt
+hier bewusst; es wurden keine Zahlen erfunden. Die drei Zielwerte
+(CR-Anzahl, Ø Affected-Item-Zahl je CR, Workspaces je Rigor-Tier) sind
+`offen (nicht gemessen)`.
+
+### Warum bisher nicht gemessen
 
 - `docker compose --env-file .env -f deploy/docker-compose.yml ps` liefert für
   dieses Compose-Projekt **keinen laufenden Service** — der Dev-Stack dieses
   Checkouts läuft nicht.
 - Der einzige erreichbare Backend-Container (`reqogniloom-backend-1`, Projekt
   `reqogniloom`) gehört zu einem **anderen Checkout** (Working Dir
-  `/home/hermes/reqogniloom-qs`); seine Aggregat-Abfrage ergab nur Nullen (0 CRs,
-  0 Affected Items, 0 Workspaces) und ist **keine Messbasis** für dieses
-  Repository.
-- CR-Anzahl, Ø Affected-Item-Zahl und Workspaces im `extended`-Rigor:
-  `offen (nicht gemessen)`.
+  `/home/hermes/reqogniloom-qs`). Seine Nullen (0 CRs, 0 Affected Items,
+  0 Workspaces) sind **keine Messbasis** für dieses Repository — und nach dem
+  RLS-Fallstrick unten sind sie nicht einmal ein Beleg für „leere Datenbank".
 
-Nachzuholen auf einem befüllten Dev-Stack dieses Checkouts:
+### Fallstrick, der die Messung schon einmal verfälscht hat (RLS)
+
+Die tenant-gescopten Tabellen (`as_change_request`,
+`as_change_request_affected_item`, `pl_workspace`, …) tragen `ENABLE` **und**
+`FORCE ROW LEVEL SECURITY` mit Policies auf `current_setting('app.current_tenant')`
+(z. B. `backend/application/migrations/0013_goal_adr_change_request_rls_policies.py`).
+Das Backend verbindet als Least-Privilege-App-Rolle
+(`DB_USER`, Default `reqogniloom_app`, siehe `deploy/docker-compose.yml`).
+
+**Folge:** Eine Aggregat-Abfrage über `manage.py shell` **ohne** gesetzten
+Tenant-GUC liefert `0` — unabhängig davon, wie viele Daten real vorhanden sind.
+Genau so entstand die irreführende 0/0/0-Zeile oben. Ein Messbefehl muss
+entweder als Cluster-Superuser laufen (umgeht RLS) oder je Tenant den GUC
+setzen. Der Befehl unten nimmt den ersten Weg und ist bewusst rein lesend.
+
+### Befehl (read-only, auf einem befüllten Deployment dieses Checkouts)
+
+Voraussetzungen: `.env` im Repo-Root, laufender `postgres`-Service; alle
+Statements sind `SELECT`, die Session ist auf read-only gesetzt.
 
 ```bash
-docker compose --env-file .env -f deploy/docker-compose.yml ps   # Backend "Up"?
-docker exec -i reqogniloom-backend-1 python manage.py shell <<'PY'
-from persistence.models import ChangeRequest as C, ChangeRequestAffectedItem as A, Workspace as W
-print("cr", C.objects.count(), "items", A.objects.count(),
-      "avg_items", round(A.objects.count() / max(C.objects.count(), 1), 2))
-print("tiers", [w.get("tier") or w.get("name")
-                for w in W.objects.values_list("preset", flat=True) if isinstance(w, dict)])
-PY
+docker compose --env-file .env -f deploy/docker-compose.yml \
+  exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' <<'SQL'
+SET default_transaction_read_only = on;
+
+-- 1) CR-Anzahl
+SELECT count(*) AS cr_total FROM as_change_request;
+
+-- 2) Ø Affected Items je CR
+SELECT round(count(*)::numeric
+             / GREATEST((SELECT count(*) FROM as_change_request), 1), 2)
+         AS avg_affected_items_per_cr,
+       count(*) AS affected_items_total
+  FROM as_change_request_affected_item;
+
+-- 3) Workspaces je Rigor-Tier (aktive und inaktive getrennt)
+SELECT COALESCE(c.active_tier, '(no preset row)') AS active_tier,
+       count(*)                                   AS workspaces,
+       count(*) FILTER (WHERE w.is_active)        AS active_workspaces
+  FROM pl_workspace w
+  LEFT JOIN pc_workspace_preset_config c ON c.workspace_id = w.id
+ GROUP BY 1
+ ORDER BY 2 DESC;
+SQL
 ```
+
+Warum diese Quellen: `active_tier` in `pc_workspace_preset_config` ist die
+verbindliche Tier-Angabe (`presets/gate.py` liest sie, nicht
+`pl_workspace.preset`); `as_change_request*` sind die Tabellennamen aus
+`persistence/migrations/0071_adopt_layer2_models.py`.
+`$POSTGRES_USER`/`$POSTGRES_DB` werden **im Container** expandiert (der
+`POSTGRES_USER` des offiziellen Postgres-Images ist der Cluster-Superuser und
+damit von RLS ausgenommen; nutzt ein Deployment dort eine andere Rolle, muss
+diese `BYPASSRLS` haben, sonst greift der Fallstrick). `manage.py shell -c`
+wäre der falsche Weg — die App-Rolle unterliegt `FORCE ROW LEVEL SECURITY`.
+
+### Zu erfassende Messwerte
+
+| Messwert | Quelle | Wert |
+|---|---|---|
+| CR-Anzahl (`cr_total`) | Query 1 | `offen (nicht gemessen)` |
+| Ø Affected Items je CR (`avg_affected_items_per_cr`) | Query 2 | `offen (nicht gemessen)` |
+| Affected Items gesamt | Query 2 | `offen (nicht gemessen)` |
+| Workspaces mit `active_tier = extended` | Query 3 | `offen (nicht gemessen)` |
+| Workspaces mit `active_tier = standard` / `minimal` | Query 3 | `offen (nicht gemessen)` |
+
+### Wohin die Ergebnisse gehören
+
+1. **Hierher**, in die Tabelle „Zu erfassende Messwerte" — jede Zelle
+   `offen (nicht gemessen)` wird durch die Zahl **plus** Messdatum und
+   `GIT_COMMIT_SHA` des Deployments ersetzt; die Statuszeile oben wird zu
+   „gemessen am `<Datum>` (Commit `<sha>`, Deployment `<Host/Projekt>")".
+2. **Plan** `docs/superpowers/plans/2026-11-28-change-artefakt-wirkketten.md`
+   §15 (Zeile „Messbasis (S0.3)") und §16.3 bekommen dieselbe Zahl mit
+   demselben Datum/SHA — nie eine Zahl ohne Provenienz.
+3. **Nicht** in die Feature-Doku als Kalibrierungsaussage: dort bleibt
+   §12 „offen/nicht gemessen", bis Punkt 1 belegt ist.
 
 Die Zahlen dienen der Cap-/`blocking`-Kalibrierung in S4 und ersetzen nicht die
 Fixture-Kalibrierung aus S0.6.

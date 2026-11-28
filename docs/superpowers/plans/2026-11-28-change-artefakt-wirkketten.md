@@ -387,6 +387,58 @@ optional LLM-annotiert.
 - LLM-Ausfall ändert die Findings-Menge nicht.
 - `truncated` ist bei Caps gesetzt, der Lauf endet erfolgreich.
 
+### Transaktionsgrenze des `on_submit`-Auslösers (Befund, nicht behoben)
+
+Die Doku (Feature-Doc §7, Plan S4.12/S5.2) sagt für `on_submit` „vor der
+Transition, in **eigener** Transaktion". Das gilt nicht auf allen fünf Pfaden.
+Exakt:
+
+- **Der eine Seam:** `WorkflowFacade.transition`
+  (`backend/application/workflow_facade.py`) ruft
+  `_maybe_auto_analyze_on_submit(...)` in Zeile 208 auf — **vor** dem
+  `with transaction.atomic()` der Fassade (Zeile 217). Die Analyse selbst öffnet
+  in `backend/workflow/change_impact_on_submit.py` ein eigenes
+  `with transaction.atomic()` (Zeile 120) um Graph-Walk, `bulk_create` und den
+  optionalen LLM-Aufruf.
+- **Wo das die äußerste Transaktion ist** — dort committet der Lauf wirklich
+  unabhängig, bevor die Transition committet: `/transitions/` über den
+  `WorkflowTransitionsMixin` (ruft `WorkflowFacade().transition` direkt, ohne
+  umschließendes `atomic`), `review.approve` (MCP, ebenfalls Fassade direkt) und
+  `artifact.bulk_transition`. Für diese drei Pfade gilt die Zusage „eigene
+  Transaktion". (`/transition/` ist nur für *andere* Entity-Typen ein
+  Mixin-Pfad; das Gate betrifft ausschließlich `ChangeRequest` — siehe den
+  nächsten Punkt.)
+- **Wo sie es nicht ist:** `/api/v1/change-requests/{pk}/transition/`
+  (`rest_api/views_governance.py` → `ChangeRequestService.transition_status`)
+  und `change_request.submit_for_review` (MCP →
+  `ChangeRequestService.transition_status`, `backend/mcp_server/tools/
+  change_request.py`) laufen in `ChangeRequestService.transition_status`, das
+  mit `@transaction.atomic` dekoriert ist
+  (`backend/application/change_request_service.py`). Der Fassaden-Aufruf liegt
+  damit **innerhalb** dieser Service-Transaktion; das `atomic` der Analyse ist
+  dort nur ein **Savepoint**.
+
+**Risiko (bewusst nicht als behoben dargestellt):** Scheitert die Transition
+nach dem Lauf (z. B. `CHANGE_IMPACT_STALE`/`CHANGE_IMPACT_OPEN_FINDINGS` aus der
+Precondition, ein Rollen-/SoD-Fehler oder ein Versionskonflikt (409)), wird die
+Service-Transaktion zurückgerollt — und mit ihr der gesamte Lauf samt Findings,
+Ketten und Summary. Ein mehrsekündiger bis zweiminütiger Analyse-Lauf
+hinterlässt dann keinen `ChangeImpactRun`, keine Audit-Evidenz und keinen
+`impact_run`-Eintrag; der Aufwand ist verpufft und der Vorgang sieht aus wie
+„nie analysiert". Zusätzlich bleibt die Service-Transaktion über die gesamte
+Analysedauer offen — Lauf-Zeilen, Findings und Ketten committen erst mit dem
+Submit oder verschwinden mit ihm.
+
+**Nächster Schritt (offen):** den Trigger entweder **oberhalb** der
+Service-`atomic` hoisten (Aufruf vor `ChangeRequestService.transition_status`
+bzw. in der View/Tool-Grenze, das Ergebnis per `run_id` in die Transition
+hereinreichen) oder einen Guard ergänzen, der einen bereits existierenden
+`pending`/`running`/`completed`-Lauf für denselben `gate_fingerprint`
+wiederverwendet, statt den Verlust zu wiederholen. Bis dahin gilt: die
+„eigene Transaktion" ist für `/transitions/`, `review.approve` und
+`artifact.bulk_transition` garantiert, für die zwei service-gerouteten Pfade
+nicht.
+
 ## 8. Slice S5 — Extended-Gate und generierte Summary
 
 **Ziel:** Im `extended`-Rigor ist die strukturierte Analyse der Nachweis; der
@@ -686,7 +738,7 @@ separaten Agenten.
 | REQ-Traceability | `REQ-216` (strukturierte Impact-Analyse + Extended-Gate), `REQ-217` (Smart Refinement), `REQ-218` (Delta-CR zu `REQ-157`) in `docs/REQUIREMENTS.md` |
 | ADR | `docs/se/ADR/ADR-033_change_impact_analysis_als_artefakt.md`, Status `proposed`, `affected_reqs: [REQ-216, REQ-217, REQ-157, REQ-218]` |
 | Policy-Keys (S0.4) | sieben `change_impact.*`-Keys, Ebenen `global` + `workspace`, **kein** `user`-Level, typisierte Auflösung; Tabelle in ADR-033 |
-| Messbasis (S0.3) | **offen (nicht gemessen)** — der Dev-Stack dieses Checkouts läuft nicht (`docker compose --env-file .env -f deploy/docker-compose.yml ps` leer); der erreichbare Backend-Container gehört zu `/home/hermes/reqogniloom-qs` und lieferte 0 CRs / 0 Affected Items / 0 Workspaces. Befehle zum Nachholen: ADR-033 §„Messbasis (S0.3)" |
+| Messbasis (S0.3) | **offen (nicht gemessen)** — der Dev-Stack dieses Checkouts läuft nicht (`docker compose --env-file .env -f deploy/docker-compose.yml ps` leer); der erreichbare Backend-Container gehört zu `/home/hermes/reqogniloom-qs` und lieferte 0 CRs / 0 Affected Items / 0 Workspaces (keine Messbasis, zudem RLS-Fallstrick). Operator-Befehl (read-only, Superuser-Session) + Messwert-Tabelle + Ablageort: ADR-033 §„Messbasis (S0.3)" |
 | S0.5 | teilweise: REQs angelegt und in ADR-033 verlinkt; Spec-Kopf in diesem Slice bewusst unverändert, REQ-157-Delta-CR ist ein Plattform-Artefakt (nicht Gegenstand dieses Slices) |
 | `blocking`-Fixtures (S0.6) | `backend/application/tests/fixtures/change_impact_calibration.py` (separater Agent, hier **nicht** geprüft) |
 
@@ -739,6 +791,7 @@ Zeile behauptet deshalb keine Testzahlen, die hier nicht belegbar sind.
 | Retention/GC (S7.9) | **umgesetzt**: täglicher Celery-Task, letzte 20 Läufe + 180 Tage TTL; `pinned`, `summary_run_id`, `truncation_waiver_run_id`, `inherited_from_run_id` und entschiedene Dispositionen sind geschützt. |
 | `latest_analysis.stale` | **behoben**: Der Kontext liest den letzten abgeschlossenen Lauf und berechnet `stale` über `recheck_gate_fingerprint` (frisch ⇒ `false`; Inhaltsänderung/Capture-Fehler/Helper-Exception ⇒ `true` + `impact_analysis_stale`). Ohne abgeschlossenen Lauf `null` + `impact_analysis_not_available`; ein späterer `failed`-Lauf entwertet den `completed`-Lauf nicht. Das Gate bleibt die verbindliche Frischeprüfung und führt dieselbe Prüfung erneut aus. |
 | Optionale `se_metrics`-Metrik | **nicht implementiert** (Future Work); nur `impact_stats.blocking_count` im Kontext. |
+| `on_submit`-Transaktionsgrenze | **offen, nicht behoben**: Der Trigger sitzt im einen Seam `WorkflowFacade.transition` vor der Fassaden-`atomic` (§7 „Transaktionsgrenze“). Für `/transitions/`, `review.approve`, `artifact.bulk_transition` ist das die äußerste Transaktion (Lauf committet eigenständig); für `/change-requests/{pk}/transition/` und `change_request.submit_for_review` läuft er innerhalb der `@transaction.atomic` von `ChangeRequestService.transition_status` als Savepoint — ein abgelehnter Submit rollt den Lauf mit zurück. |
 | S0.3-Messbasis / `blocking`-Kalibrierung | offen/nicht gemessen (siehe §15). |
 | Plan-Checkboxen | S1–S6 sind umgesetzt, die Kästchen in §4–§10 wurden während der Umsetzung aber nicht nachgeführt; §16 ist der Statusbeleg. |
 | ADR-033 | bleibt `proposed` (kein Statuswechsel in diesem Slice). |

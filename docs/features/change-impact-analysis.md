@@ -76,6 +76,22 @@ Markierungen `change_impact_gate` (genau eine Kante), `change_impact_refresh`
 für Gate und Freeze, `approved`/`approved → implemented` für den Re-Check.
 Kein Zustandsname ist im Code hartcodiert.
 
+**Marker sind über MCP nur lesbar.** Die drei Marker sind ausschließlich über
+den REST-Workflow-Definition-Editor schreibbar
+(`rest_api/serializers_governance.py` deklariert sie; die REST-Routen
+`/api/v1/workflows/definition/…` und `/api/v1/workflow-defaults/…` schreiben
+sie). Über MCP existiert **kein** Schreibweg: `workflow_default.get` (und der
+Graph, den `workflow_default.list` rendert) liefert alle drei Marker je
+Transition, aber `workflow_default.add_transition`/`update_transition`
+deklarieren sie nicht im `inputSchema` und lesen sie nicht aus `params` — ein
+mitgeschickter Marker ist wirkungslos, kein Fehler. Gepinnt in
+`backend/mcp_server/tests/test_workflow_default_transition_markers_readonly.py`.
+Wer die Markierung ändern will, muss den REST-Editor benutzen; die
+Invariante „genau eine Gate-, genau eine Freeze-Kante" prüft der Server bei
+diesem Write (`workflow.definition_store.validate_change_impact_markers`, auch
+beim Read) — ausgenommen eine noch transition-lose Definition, die `initialize`
+anlegt.
+
 **Präzedenz der Prüfungen:** Rollen/SoD → `RUNNING` → `INCOMPLETE` →
 `MISSING`/`STALE` → `OPEN_FINDINGS` → Summary. Ein unberechtigter Aufrufer
 sieht `PERMISSION_DENIED`, nicht einen Impact-Code.
@@ -164,9 +180,35 @@ ihre Quelle je Key stehen in `impact_context` und in der `analyze_impact`-Antwor
 | Trigger | Wann | Details |
 |---|---|---|
 | `manual` (**Default**) | Nur auf ausdrücklichen Aufruf. | Im `extended` blockiert `draft → submitted` mit `CHANGE_IMPACT_MISSING`, bis jemand startet. |
-| `on_submit` | Vor der Gate-Transition, in eigener Transaktion. | Synchron bis zum Knoten-Cap; Timeout ⇒ `CHANGE_IMPACT_TIMEOUT`. |
+| `on_submit` | Vor der Gate-Transition, in eigener Transaktion. | Synchron bis zum Knoten-Cap; Timeout ⇒ `CHANGE_IMPACT_TIMEOUT`. **Die „eigene Transaktion" gilt nur auf drei der fünf Pfade** — siehe die Einschränkung direkt unter dieser Tabelle. |
 | `on_write` | Nach CR-/Change-Set-Schreibzugriffen. | **60-s-Debounce pro CR** (`cache.add`, kein Lauf pro Feldspeicherung); Cache-Ausfall bricht den Schreibvorgang nicht. |
 | `scheduled` | Celery-Beat-Scan. | Tick alle 5 min; je Workspace gilt `schedule_interval_hours`. Kandidaten sind CRs in `draft`/`submitted` mit fehlendem, zu altem oder älterem Lauf als die letzte CR-Änderung. Ohne konfigurierten Agent-Key (`CHANGE_IMPACT_SCHEDULED_AGENT_KEY_ID`) bleibt der Scan deaktiviert. |
+
+**Transaktionsgrenze von `on_submit` (Einschränkung, nicht behoben):** Der
+Trigger sitzt an genau einer Stelle — `WorkflowFacade.transition`
+(`backend/application/workflow_facade.py`) ruft die Auto-Analyse **vor** seiner
+eigenen `with transaction.atomic()` auf; die Analyse
+(`backend/workflow/change_impact_on_submit.py`) öffnet dort ein eigenes
+`atomic`. Das ist nur dann eine echte eigene Transaktion, wenn die Fassade der
+äußerste Aufrufer ist:
+
+- **eigene Transaktion (Zusage hält):** `/transitions/`,
+  `review.approve`, `artifact.bulk_transition` rufen die Fassade direkt auf.
+- **nur Savepoint:** `/change-requests/{pk}/transition/` und
+  `change_request.submit_for_review` gehen über
+  `ChangeRequestService.transition_status`, das mit
+  `@transaction.atomic` dekoriert ist. Der Lauf liegt dann **in** dieser
+  Transaktion; lehnt die Precondition den Submit danach ab, wird der Lauf mit
+  zurückgerollt — es bleibt kein `ChangeImpactRun`, keine Findings, keine
+  Audit-Evidenz, und `impact_run`/`impact_context` sehen aus wie „nie
+  analysiert". Zusätzlich bleibt die Service-Transaktion über die **gesamte**
+  Analysedauer offen: Lauf-Zeilen, Findings und Ketten committen erst mit dem
+  Submit (oder verschwinden mit ihm).
+
+Der Plan (§7 „Transaktionsgrenze des `on_submit`-Auslösers") hält Befund,
+Risiko und den offenen nächsten Schritt fest (Trigger oberhalb der
+Service-`atomic` hoisten oder per Guard einen Lauf für denselben
+`gate_fingerprint` wiederverwenden).
 
 **Synchron oder asynchron:** Der Lauf läuft auf dem Request-Thread, solange die
 Workspace-Artefaktzahl die effektive `max_nodes`-Grenze nicht überschreitet.
@@ -442,7 +484,8 @@ und höchstens 30 Tage entfernt. Die Quittung ist bewusst getrennt von
 | Retention/GC (S7.9) | gebaut: täglicher Celery-Task, letzte 20 Läufe + 180 Tage TTL, `pinned`/Summary/Waiver/Inheritance/Disposition geschützt | Keine Größmetrik/Alarme auf hängende Läufe; die Retention ist rein alters-/anzahlbasiert. |
 | Optionale `se_metrics`-Metrik | nicht gebaut | Keine Zeitreihe „offene blockierende Findings"; nur der Momentwert im Kontext. |
 | E2E-Nachweis | CI baut den Branch | Keine lokale Playwright-Ausführung in diesem Slice. |
-| S0.3-Messbasis / `blocking`-Kalibrierung | offen/nicht gemessen | Cap- und Severity-Schwellen sind gesetzt, aber nicht gegen reale Workspace-Daten kalibriert. |
+| S0.3-Messbasis / `blocking`-Kalibrierung | offen/nicht gemessen | Cap- und Severity-Schwellen sind gesetzt, aber nicht gegen reale Workspace-Daten kalibriert. Read-only-Messbefehl, Messwert-Tabelle und Ablageort: ADR-033 §„Messbasis (S0.3)". |
+| `on_submit`-Transaktionsgrenze | offen, nicht behoben (§7) | Auf den zwei service-gerouteten Pfaden (`/change-requests/{pk}/transition/`, `change_request.submit_for_review`) läuft die Auto-Analyse im Savepoint der Service-Transaktion; ein abgelehnter Submit rollt den Lauf mit zurück. |
 
 ## 13. Weiterlesen
 
