@@ -1478,6 +1478,83 @@ def validate_change_impact_markers(
         )
 
 
+def inject_default_change_impact_markers(
+    item_type: str, workflow_json: dict[str, Any]
+) -> dict[str, Any]:
+    """Add the AC-24 markers to a ``ChangeRequest`` graph that has none.
+
+    The invariant in :func:`validate_change_impact_markers` is unconditional:
+    *every* ChangeRequest definition must carry exactly one
+    ``change_impact_gate`` and one ``change_set_freeze`` — not just the ones
+    provisioned from the dedicated ``ccb_approval`` preset. A generic preset
+    (``minimal`` / ``standard`` / ``extended``) has no such markers, so
+    provisioning ``item_type="ChangeRequest"`` from one of those presets would
+    otherwise fail the write-side check even though the graph itself is valid.
+
+    This helper derives the same defaults the ``ccb_approval`` preset
+    hard-codes, but from the graph's own shape:
+
+    * gate + freeze on the first transition out of ``states[0]`` (the
+      definition's initial state — the CR is analysed before it leaves its
+      initial state and the change set freezes from there on);
+    * ``change_impact_refresh`` on every transition INTO ``approved`` and on
+      ``approved -> implemented`` when that edge exists (the freshness of the
+      analysis is re-checked at the approval and implementation boundaries).
+
+    Other item types are returned untouched (a deep copy, never the input).
+    A graph that already carries a gate or freeze marker is also returned
+    unchanged: an authored marker configuration is authoritative, and the
+    validator decides whether it satisfies the invariant.
+
+    Args:
+        item_type: Workflow item type.
+        workflow_json: ``{"states": [...], "transitions": [...]}`` document.
+
+    Returns:
+        A marked deep copy, or an untouched deep copy when nothing is to be
+        injected (other item type, empty graph, or markers already present).
+    """
+    result = copy.deepcopy(workflow_json)
+    if item_type != CHANGE_IMPACT_ITEM_TYPE:
+        return result
+
+    transitions = list(result.get("transitions") or [])
+    if not transitions:
+        return result
+    if any(_marker_flags(t)[0] or _marker_flags(t)[2] for t in transitions):
+        # Already marked (the ccb_approval preset, or a hand-authored graph).
+        # Never second-guess an existing marker: the validator owns the verdict.
+        return result
+
+    states = list(result.get("states") or [])
+    initial_state = states[0] if states else transitions[0].get("from_state")
+    gate_index = next(
+        (
+            index
+            for index, t in enumerate(transitions)
+            if t.get("from_state") == initial_state
+        ),
+        None,
+    )
+    if gate_index is None:
+        # Nothing leaves the initial state — there is no submit edge to gate.
+        # Leave the graph as-is so the validator reports the real problem.
+        return result
+
+    for index, transition in enumerate(transitions):
+        is_gate_edge = index == gate_index
+        transition["change_impact_gate"] = is_gate_edge
+        transition["change_set_freeze"] = is_gate_edge
+        transition["change_impact_refresh"] = transition.get(
+            "to_state"
+        ) == "approved" or (
+            transition.get("from_state") == "approved"
+            and transition.get("to_state") == "implemented"
+        )
+    result["transitions"] = transitions
+    return result
+
+
 # ---------------------------------------------------------------------------
 # Helper: build DTO from ORM record
 # ---------------------------------------------------------------------------
@@ -1594,12 +1671,25 @@ class _PresetDefaultFactory:
                 tenant_id=str(resolved_tenant),
                 item_type=item_type,
                 preset=preset,
-                defaults={"workflow_json": copy.deepcopy(schema)},
+                defaults={
+                    # AC-24: a ChangeRequest global seeded from a generic
+                    # preset gets the same default markers as the workspace
+                    # copy, so inheritance cannot reintroduce a markerless graph.
+                    "workflow_json": inject_default_change_impact_markers(
+                        item_type, copy.deepcopy(schema)
+                    )
+                },
             )
             workflow_json = copy.deepcopy(global_def.workflow_json)
 
         # AC-24: provisioning is a definition write too — the resolved graph
         # (preset seed or inherited global) must satisfy the marker invariant.
+        # A ChangeRequest provisioned from a generic preset (minimal/standard/
+        # extended) inherits that preset's markerless graph, so the invariant
+        # is met by injecting the defaults; every other item type is untouched.
+        workflow_json = inject_default_change_impact_markers(
+            item_type, workflow_json
+        )
         validate_change_impact_markers(
             item_type, list(workflow_json.get("transitions", []))
         )

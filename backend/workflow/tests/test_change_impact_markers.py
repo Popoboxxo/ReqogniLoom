@@ -25,6 +25,7 @@ from workflow.definition_store import (
     WorkflowDefinitionError,
     WorkflowDefinitionStore,
     _dto_from_orm,
+    inject_default_change_impact_markers,
     validate_change_impact_markers,
 )
 from workflow.global_definition_store import GlobalWorkflowDefinitionStore
@@ -518,3 +519,62 @@ class TestBackfillMigration:
             workspace_id=other_ws, item_type="Requirement"
         ).workflow_json
         assert after == before
+
+
+# ---------------------------------------------------------------------------
+# Generic-preset provisioning
+# ---------------------------------------------------------------------------
+
+
+class TestGenericPresetInjection:
+    """A ChangeRequest provisioned from a generic preset gets the defaults.
+
+    ``create_default_workflow(..., item_type="ChangeRequest", preset="extended")``
+    is a legitimate configuration: the invariant is item-type-bound, not
+    preset-bound, so the resolved graph must carry the markers whatever preset
+    it came from.
+    """
+
+    @staticmethod
+    def _extended_graph() -> dict:
+        return copy.deepcopy(PRESET_SCHEMAS["extended"])
+
+    @staticmethod
+    def _marked_edges(workflow_json: dict, flag: str) -> list[tuple[str, str]]:
+        return [
+            (t["from_state"], t["to_state"])
+            for t in workflow_json["transitions"]
+            if t.get(flag)
+        ]
+
+    def test_extended_graph_gets_gate_freeze_and_refresh(self) -> None:
+        marked = inject_default_change_impact_markers(
+            _ITEM_TYPE, self._extended_graph()
+        )
+
+        assert self._marked_edges(marked, "change_impact_gate") == [
+            ("draft", "in_review")
+        ]
+        assert self._marked_edges(marked, "change_set_freeze") == [
+            ("draft", "in_review")
+        ]
+        assert set(self._marked_edges(marked, "change_impact_refresh")) == {
+            ("in_review", "approved"),
+            ("approved", "implemented"),
+        }
+        # The injected graph satisfies the same invariant the validator owns.
+        validate_change_impact_markers(_ITEM_TYPE, marked["transitions"])
+
+    def test_already_marked_graph_is_returned_unchanged(self) -> None:
+        ccb = _ccb_json()
+        assert inject_default_change_impact_markers(_ITEM_TYPE, ccb) == ccb
+
+    def test_other_item_types_are_untouched(self) -> None:
+        graph = self._extended_graph()
+        assert inject_default_change_impact_markers("Requirement", graph) == graph
+
+    def test_input_is_never_mutated(self) -> None:
+        graph = self._extended_graph()
+        before = copy.deepcopy(graph)
+        inject_default_change_impact_markers(_ITEM_TYPE, graph)
+        assert graph == before

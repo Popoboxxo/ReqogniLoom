@@ -42,6 +42,7 @@ from .definition_store import (
     StateReferencedError,
     WorkflowDefinitionError,
     WorkflowDefinitionStore,
+    inject_default_change_impact_markers,
     validate_change_impact_markers,
 )
 from .models import (
@@ -121,6 +122,10 @@ class GlobalWorkflowDefinitionStore:
             return existing
         schema = PRESET_SCHEMAS.get(preset)
         seed = copy.deepcopy(schema) if schema is not None else _empty_graph()
+        # AC-24: every ChangeRequest definition must satisfy the marker
+        # invariant, including a global default seeded from a generic preset
+        # (minimal/standard/extended carry no markers of their own).
+        seed = inject_default_change_impact_markers(item_type, seed)
         obj, _created = GlobalWorkflowDefinition.unscoped.get_or_create(
             tenant_id=tenant_id,
             item_type=item_type,
