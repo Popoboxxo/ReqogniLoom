@@ -780,6 +780,28 @@ def sweep_change_impact_runs() -> dict[str, int]:
         return {"swept": 0, "tenants": 0}
 
 
+@shared_task(name="application.purge_change_impact_runs")
+def purge_change_impact_runs() -> dict[str, int | bool]:
+    """Beat tick: delete old, unprotected change-impact runs (S7.9).
+
+    Bounds the ``as_change_impact_*`` tables (spec §5.2: newest N per change
+    request or TTL). Every decision is taken in
+    :func:`application.change_impact_retention.purge_runs`; this body is only
+    the transport. Errors are logged and swallowed so a transient database
+    outage never crashes the beat loop — the next tick retries.
+    """
+    from application.change_impact_retention import empty_summary, purge_runs
+
+    try:
+        summary = purge_runs()
+        if summary["runs"]:
+            logger.info("purge_change_impact_runs: %s", summary)
+        return summary
+    except Exception:  # noqa: BLE001 — beat task must never crash the loop
+        logger.exception("purge_change_impact_runs failed")
+        return empty_summary(enabled=True)
+
+
 @shared_task(name="application.scan_scheduled_change_impact")
 def scan_scheduled_change_impact() -> dict[str, int | bool]:
     """Beat tick: enqueue the ``scheduled`` analyses that are due (S4.12).

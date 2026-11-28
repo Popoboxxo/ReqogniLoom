@@ -863,6 +863,31 @@ CHANGE_IMPACT_SCHEDULE_TICK_MINUTES: int = config(
 CHANGE_IMPACT_SCHEDULED_AGENT_KEY_ID: str = config(
     "CHANGE_IMPACT_SCHEDULED_AGENT_KEY_ID", default=""
 ).strip()
+#: S7.9 retention/GC. ON by default: without it the run/finding/chain tables
+#: grow without bound (spec §5.2). Deletion is guarded — see
+#: ``application.change_impact_retention`` for the exact rule (both bounds must
+#: allow it, and pinned/decided/gate- or waiver-referenced runs are never
+#: touched). ``false`` makes the beat task a no-op.
+CHANGE_IMPACT_RETENTION_ENABLED: bool = config(
+    "CHANGE_IMPACT_RETENTION_ENABLED", default=True, cast=bool
+)
+#: Runs kept per change request regardless of age (spec §5.2: 20). ``<= 0``
+#: disables the bound; because the TTL bound must hold as well, that deletes
+#: nothing.
+CHANGE_IMPACT_RETENTION_KEEP_LAST: int = config(
+    "CHANGE_IMPACT_RETENTION_KEEP_LAST", default=20, cast=int
+)
+#: A run must be older than this many days to be deletable once it is beyond
+#: ``CHANGE_IMPACT_RETENTION_KEEP_LAST``. ``<= 0`` disables the bound (and thus
+#: deletes nothing).
+CHANGE_IMPACT_RETENTION_TTL_DAYS: int = config(
+    "CHANGE_IMPACT_RETENTION_TTL_DAYS", default=180, cast=int
+)
+#: Beat cadence of the retention sweep (daily by default); ``<= 0`` creates no
+#: beat entry at all.
+CHANGE_IMPACT_RETENTION_INTERVAL_MINUTES: int = config(
+    "CHANGE_IMPACT_RETENTION_INTERVAL_MINUTES", default=1440, cast=int
+)
 
 #: Issue #1578: QUAL-P1 emits at most this many individual findings per audit
 #: run, plus one summary finding naming the remainder.
@@ -1590,6 +1615,16 @@ _ARTIFACT_SUMMARY_BEAT_ENTRY = _artifact_summary_beat_entry(
 )
 if _ARTIFACT_SUMMARY_BEAT_ENTRY is not None:
     CELERY_BEAT_SCHEDULE["artifact-summary-sweep"] = _ARTIFACT_SUMMARY_BEAT_ENTRY
+
+# S7.9: the retention sweep exists only while it is switched on and its cadence
+# is positive (a non-positive interval would otherwise schedule a zero-length
+# tick). The task re-reads the flag, so a beat row left over from an older
+# deployment is inert rather than destructive.
+if CHANGE_IMPACT_RETENTION_ENABLED and CHANGE_IMPACT_RETENTION_INTERVAL_MINUTES > 0:
+    CELERY_BEAT_SCHEDULE["change-impact-retention"] = {
+        "task": "application.purge_change_impact_runs",
+        "schedule": timedelta(minutes=CHANGE_IMPACT_RETENTION_INTERVAL_MINUTES),
+    }
 
 
 # Use database scheduler for Celery Beat (REQ-030)
