@@ -666,7 +666,18 @@ def test_412_declared_only_on_conditional_operations(openapi_schema: dict) -> No
     operation, which would put a 412 on hundreds of routes and break the #1397
     gate. Only 400/401/403/404/405/415/500 may be global.
     """
-    from rest_api.conditional_requests import CONDITIONAL_REQUEST_OPERATIONS
+    from rest_api.conditional_requests import (
+        CONDITIONAL_POST_ENTITY_OPERATIONS,
+        CONDITIONAL_REQUEST_OPERATIONS,
+    )
+
+    # Plan S5.6: the entity-guarded POST actions (impact-findings adopt,
+    # waive-truncated-impact, both router spellings) honour If-Match against
+    # the entity ETag and answer 412, so they are part of the 412 contract
+    # exactly like the conditional PATCH operations.
+    expected_412 = (
+        set(CONDITIONAL_REQUEST_OPERATIONS) | set(CONDITIONAL_POST_ENTITY_OPERATIONS)
+    )
 
     declared_412: set[tuple[str, str]] = set()
     for path, path_item in openapi_schema.get("paths", {}).items():
@@ -676,9 +687,9 @@ def test_412_declared_only_on_conditional_operations(openapi_schema: dict) -> No
             if "412" in operation.get("responses", {}):
                 declared_412.add((path, method))
 
-    assert declared_412 == set(CONDITIONAL_REQUEST_OPERATIONS), (
-        f"412 drift: unexpected={declared_412 - set(CONDITIONAL_REQUEST_OPERATIONS)} "
-        f"missing={set(CONDITIONAL_REQUEST_OPERATIONS) - declared_412}"
+    assert declared_412 == expected_412, (
+        f"412 drift: unexpected={declared_412 - expected_412} "
+        f"missing={expected_412 - declared_412}"
     )
 
 

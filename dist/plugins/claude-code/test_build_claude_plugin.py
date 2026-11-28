@@ -167,6 +167,10 @@ def test_generated_agent_tool_refs_match_the_manifest(tmp_path):
     matched nothing. Deriving the expected identifiers from the committed
     manifest (rather than hardcoding them here) makes a renamed or added tool
     fail this check too.
+
+    The pinned total (159) counts every ``tools:`` entry across the seven role
+    files; the four ``change_request.impact_*`` refs added by the change-impact
+    audit took it from 155 to 159.
     """
     result = subprocess.run(
         [sys.executable, str(BUILD_DIR / "build_claude_plugin.py"),
@@ -193,7 +197,7 @@ def test_generated_agent_tool_refs_match_the_manifest(tmp_path):
         for ref in ref_re.findall(agent.read_text(encoding="utf-8")):
             seen += 1
             assert ref in expected, f"{agent.name}: unknown tool ref {ref}"
-    assert seen == 155, f"expected 155 tool refs across 7 agents, got {seen}"
+    assert seen == 159, f"expected 159 tool refs across 7 agents, got {seen}"
 
 
 def test_build_copies_hooks_scripts_and_commands(tmp_path):
