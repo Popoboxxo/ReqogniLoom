@@ -917,3 +917,79 @@ cannot call a path that is absent from the document.
 * `DELETE` on a fallback view keeps the conventional `204` (no body).
 * `PATCH /api/v1/baselines/{id}/` is the one operation without a 2xx: baselines
   are immutable and the route always answers `405` by design.
+
+---
+
+## 14. Change-impact routes: conditional writes and gate errors
+
+The structured change-impact surface (spec 2026-11-28, ADR-033, PR #2120) adds
+nested `ChangeRequest` actions under `/api/v1/change-requests/{id}/` (legacy
+alias `/api/v1/changerequests/{id}/` — both spellings reach the same view). The
+generic §1 grammar applies unchanged; this section only says which guard each
+route uses and which codes it may answer.
+
+### 14.1 Conditional writes — three kinds
+
+| Route | Method | Guarded value | `If-Match` mismatch | stale `expected_version` |
+|---|---|---|---|---|
+| `impact-findings/{finding_id}/` | `PATCH` | finding `version` (`ETag` emitted) | `412 PRECONDITION_FAILED` | `409 CONFLICT` |
+| `impact-chains/{chain_id}/` | `PATCH` | chain `version` (`ETag` emitted) | `412` | `409` |
+| `impact-findings/{finding_id}/adopt/` | `POST` | `ChangeRequest.version` (`ETag` emitted) | `412` | `409` |
+| `waive-truncated-impact/` | `POST` | `ChangeRequest.version` (`ETag` emitted) | `412` | `409` |
+
+Both spellings of each route are documented and gated identically. The two
+disposition `PATCH`es are the only nested (`{id}` + `{finding_id}` /
+`{chain_id}`) entries in `CONDITIONAL_REQUEST_OPERATIONS`; the two `POST`
+actions are the only entity-`ETag` entries in
+`CONDITIONAL_POST_ENTITY_OPERATIONS` (`backend/rest_api/conditional_requests.py`).
+Unlike the workflow-revision `POST` actions in §1, these two emit an `ETag` and
+really answer `412`.
+
+A malformed `If-Match` stays `400 INVALID_IF_MATCH` (same parser and grammar as
+§1); an absent header falls back to the body field; both absent means
+last-writer-wins.
+
+**Body keys.** The disposition `PATCH`es accept exactly `disposition`, `note`,
+`expected_version`; `disposition` is required, `note` is required for
+`mitigated`/`waived`/`rejected`, and `disposition: null` on a chain clears the
+override (the chain inherits the finding disposition again). `adopt` accepts
+only `expected_version`. The waiver accepts `run_id`, `reason`, `expires_at`,
+`expected_version` — all three content fields required; `expires_at` must be a
+future ISO-8601 datetime at most 30 days out. Unknown body keys are a `400`,
+never a silent no-op.
+
+### 14.2 `GET` reads — no conditional contract
+
+`impact-context/`, `impact-findings/` (page/page_size/disposition filter) and
+`impact-runs/{run_id}/` are plain reads: no `ETag`, no `If-Match`. The findings
+page uses the §6 envelope (`count`/`next`/`previous`/`page_size`/
+`max_page_size`/`results`) with page-size default 25 and maximum 100.
+
+### 14.3 Error catalog
+
+All gate refusals are `409` except `POLICY_FORBIDDEN` (`400`) and
+`RATE_LIMITED` (`429`). They are dedicated `ValidationError` subclasses in
+`backend/application/base.py`, registered in `_EXC_TO_HTTP`, `_EXC_TO_CODE` and
+`_ERROR_MESSAGES` (de/en) as well as the MCP catalogues.
+
+| Code | HTTP | Meaning | Client action |
+|---|---|---|---|
+| `CHANGE_IMPACT_MISSING` | 409 | No completed run (`details.reason` = `never`/`failed`). | Run `analyze-impact`. |
+| `CHANGE_IMPACT_STALE` | 409 | Graph/change set/policy changed since the run. | Re-run the analysis. |
+| `CHANGE_IMPACT_OPEN_FINDINGS` | 409 | Blocking findings open (`details.finding_ids`/`count`). | Set a disposition or adopt. |
+| `CHANGE_IMPACT_INCOMPLETE` | 409 | Empty change set, truncated run, or missing summary. | Fill the set, re-run, or waive truncation. |
+| `CHANGE_IMPACT_RUNNING` | 409 | A run is `pending`/`running` (`details.run_id`/`status`). | Poll `impact-runs/{run_id}/`. |
+| `CHANGE_IMPACT_TIMEOUT` | 409 | The run exceeded its budget; the watchdog marked it `failed`. | Re-run. |
+| `CHANGE_IMPACT_POLICY_FORBIDDEN` | 400 | Call parameters exceed the policy and were not clamped. | Lower the parameters. |
+| `CHANGE_IMPACT_POLICY_UNAVAILABLE` | 409 | The preset/feature lookup is unresolvable; fail-closed. | Fix the workspace policy; retrying does not open the gate. |
+| `CHANGE_SET_FROZEN` | 409 | Change-set write after `submitted`. | Open a new change-request revision. |
+| `CHANGE_IMPACT_RATE_LIMITED` | 429 | Workspace/key day budget or `force` limit (1/CR/hour) exhausted. | Retry after the window. |
+
+`bulk-transition` is the one documented deviation: it keeps its four-code
+envelope and surfaces an impact refusal as `VALIDATION_ERROR` with
+`details.change_impact_code` (spec §4.5). `analyze-impact` is additionally
+throttled by the DRF scope `change_impact_analyze` (default `200/day`, plus the
+workspace-scoped budget). Two 429 sources exist and the code names them: the
+per-caller DRF throttle answers the generic `RATE_LIMITED`, while the
+workspace/day budget and the `force` limit raise
+`CHANGE_IMPACT_RATE_LIMITED`.

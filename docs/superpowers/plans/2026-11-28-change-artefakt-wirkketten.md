@@ -2,7 +2,9 @@
 
 > **Status:** Entscheidungen D1–D18/O1/O3 sind getroffen (2026-11-28); die
 > Review-Matrix (Konzept, DB, API, Security, Backend, UI) ist durchlaufen und
-> die Auflagen sind eingearbeitet. **Re-Review vor G0**, keine Task begonnen.
+> die Auflagen sind eingearbeitet. Umsetzung: S1–S6 umgesetzt, S0 teilweise
+> (S0.3/S0.5/S0.6), S7 in Arbeit (PR #2120); Retention/GC (S7.9) umgesetzt.
+> Evidence: §16.
 > **Review-Protokoll:** [`../../reviews/2026-11-28-change-artefakt-wirkketten-review.md`](../../reviews/2026-11-28-change-artefakt-wirkketten-review.md).
 > **Spec:** [`../specs/2026-11-28-change-artefakt-wirkketten-design.md`](../specs/2026-11-28-change-artefakt-wirkketten-design.md)
 > **Basis:** `main` `c5b55108` (2026-11-28).
@@ -620,7 +622,7 @@ Freitext wird Addendum.
   (Drift-Test), **Workspace-Dimension** ergänzen (der bestehende Limiter
   kennt nur Tenant/User), Tagescap je Workspace, `force` 1/CR/h,
   `CHANGE_IMPACT_RATE_LIMITED` 429.
-- [ ] **S7.9** Retention/GC: Celery-Task löscht nur `pinned=false` und nur
+- [x] **S7.9** Retention/GC: Celery-Task löscht nur `pinned=false` und nur
   Läufe, die nicht von `summary_run_id`/`inherited_from_run_id`/Disposition
   referenziert werden; Größenmetrik und Alarm auf hängende `pending`/`running`.
 
@@ -687,3 +689,57 @@ separaten Agenten.
 | Messbasis (S0.3) | **offen (nicht gemessen)** — der Dev-Stack dieses Checkouts läuft nicht (`docker compose --env-file .env -f deploy/docker-compose.yml ps` leer); der erreichbare Backend-Container gehört zu `/home/hermes/reqogniloom-qs` und lieferte 0 CRs / 0 Affected Items / 0 Workspaces. Befehle zum Nachholen: ADR-033 §„Messbasis (S0.3)" |
 | S0.5 | teilweise: REQs angelegt und in ADR-033 verlinkt; Spec-Kopf in diesem Slice bewusst unverändert, REQ-157-Delta-CR ist ein Plattform-Artefakt (nicht Gegenstand dieses Slices) |
 | `blocking`-Fixtures (S0.6) | `backend/application/tests/fixtures/change_impact_calibration.py` (separater Agent, hier **nicht** geprüft) |
+
+## 16. Evidence (S0–S7)
+
+**Datum:** 2026-11-28 · **Branch:** `feat/change-artefakt-wirkketten` ·
+**Basis:** `main` `c5b55108` · **PR:** [#2120](https://github.com/Popoboxxo/ReqogniLoom/pull/2120) (offen) ·
+**Status:** S0–S6 umgesetzt, S7 in Arbeit.
+
+### 16.1 Commit-Bereich
+
+Die REQ-216/217-Arbeit liegt als zusammenhängender Bereich
+`5e87713d…a4239207` auf dem Branch (33 Commits, Basis `c5b55108`, zzgl. dieses
+Doku-Commits als letztem S7-Commit). Auszug nach
+Slice (Kurz-Hashes aus `git log --oneline`; PR-Nummern gibt es nur eine, #2120):
+
+| Slice | Commits |
+|---|---|
+| S0 / Spec | `9f6affae` (Spec), `5e87713d` (ADR-033 + S0-Evidence) |
+| S1 (REQ-217) | `72ffea32` (Akzeptanzkriterien + Verifikationsmethode) |
+| S2 (P1-3) | `6779455b` (Affected-Item-Diff + Detail-Reads), `d17ad4ca` (Impact-Context + Extended-Addendum), `59b55c28` (Serializer-/Zähler-Drift) |
+| S3 (Datenmodell) | `a8920f3d` (Run/Finding/Chain), `56d50b2a` (Preset-Feature), `8df1ebef` (Policy-Keys + Ceiling), `90401996` (Severity-Regel) |
+| S4/S5 (Engine/Gate) | `54b04fb9` (Engine), `a1e284f7` (Summary), `682acf58` (LLM-Annotation), `28a1f217` (Gate-Codes/Transport), `f1755eb6` (explizite Marker), `9895888d` (Gate-Read), `4b0746a8` (on_submit in Workflow-Layer), `80db77ca` (manueller Trigger), `51a568f9` (Async + Trigger) |
+| S5.6 (Dispositionen) | `d0f4060e` (Finding-/Ketten-Disposition, Adopt, Waiver) |
+| S6 (UI) | `23c71abd` (CR-Detailansicht), `0fd7418e` (Transitionen + Dispositionen) |
+| S7 (Doku) | `6c0f51ad` (Client-Pakete), `9b0b359e` (generierte Doku-Zähler), dieser Doku-Commit (Feature-Doc, REST/MCP-Surface, Spec-/Plan-Status, §16) |
+| S7 (Fehlerbild/Retention) | `45db79c9` (Marker-Injektion in generische CR-Workflows + Seed), `083fa05b` (`latest_analysis.stale` im Kontext-Read), `a4239207` (Retention/GC) |
+| CI-Reparaturen | `8c8d0103` (OpenAPI), `38c3290e` (Backend-Tests), `1692e3d6` (Rollback-Gate), `0801a48b` (Env/Hermes/OpenAPI), `2dbca6d3` (Hermes-Toolzahl) |
+
+### 16.2 Testnachweis
+
+Die Testmodule existieren im Baum: 27 `test_change_impact*.py` (u. a.
+Engine/Graph, Caps, Fingerprint, LLM, Policy, Triggers, Disposition/Inheritance,
+Race, Perf, E2E, Watchdog, RLS, Models, Summary), zusätzlich
+`test_change_request_affected_items_diff.py`, die REST-/MCP-Kataloge
+(`rest_api/tests/test_change_impact_error_codes.py`,
+`mcp_server/tests/test_change_impact_error_codes.py`,
+`test_change_impact_disposition_rest.py`) und
+`e2e/tests/change-request-impact.spec.ts`.
+
+**Lauf-Ergebnisse sind nicht im Repository persistiert.** Pro Slice wurden keine
+gezählten Grün-Stände committet; maßgeblich ist der CI-Lauf zu PR #2120. Diese
+Zeile behauptet deshalb keine Testzahlen, die hier nicht belegbar sind.
+
+### 16.3 Offene Punkte (ehrlich)
+
+| Punkt | Stand |
+|---|---|
+| E2E | Spec vorhanden; **CI baut den Branch**, keine lokale Playwright-Ausführung in diesem Slice. |
+| Retention/GC (S7.9) | **umgesetzt**: täglicher Celery-Task, letzte 20 Läufe + 180 Tage TTL; `pinned`, `summary_run_id`, `truncation_waiver_run_id`, `inherited_from_run_id` und entschiedene Dispositionen sind geschützt. |
+| `latest_analysis.stale` | **behoben**: Der Kontext liest den letzten abgeschlossenen Lauf und berechnet `stale` über `recheck_gate_fingerprint` (frisch ⇒ `false`; Inhaltsänderung/Capture-Fehler/Helper-Exception ⇒ `true` + `impact_analysis_stale`). Ohne abgeschlossenen Lauf `null` + `impact_analysis_not_available`; ein späterer `failed`-Lauf entwertet den `completed`-Lauf nicht. Das Gate bleibt die verbindliche Frischeprüfung und führt dieselbe Prüfung erneut aus. |
+| Optionale `se_metrics`-Metrik | **nicht implementiert** (Future Work); nur `impact_stats.blocking_count` im Kontext. |
+| S0.3-Messbasis / `blocking`-Kalibrierung | offen/nicht gemessen (siehe §15). |
+| Plan-Checkboxen | S1–S6 sind umgesetzt, die Kästchen in §4–§10 wurden während der Umsetzung aber nicht nachgeführt; §16 ist der Statusbeleg. |
+| ADR-033 | bleibt `proposed` (kein Statuswechsel in diesem Slice). |
+

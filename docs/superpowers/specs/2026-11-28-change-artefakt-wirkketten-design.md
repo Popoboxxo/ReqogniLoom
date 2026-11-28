@@ -1,8 +1,9 @@
 # Change-Artefakt als Wirkketten-Knoten — strukturierter Impact, automatische Wirkkettenanalyse und Requirements-Smart-Refinement
 
 > **Status:** Entscheidungen D1–D18/O1–O5 sind getroffen (2026-11-28); die
-> Architekturentscheidung liegt als ADR-033 (`proposed`) vor. Umsetzung **nicht
-> begonnen**.
+> Architekturentscheidung liegt als ADR-033 (`proposed`) vor. Umsetzung:
+> S1–S6 umgesetzt, S0 teilweise (S0.3/S0.5/S0.6), S7 in Arbeit (Branch
+> `feat/change-artefakt-wirkketten`, PR #2120); Retention/GC (S7.9) umgesetzt.
 > **Art:** Spezifikation. Der zugehörige Umsetzungsplan liegt unter
 > [`../plans/2026-11-28-change-artefakt-wirkketten.md`](../plans/2026-11-28-change-artefakt-wirkketten.md).
 > **Review-Protokoll:** [`../../reviews/2026-11-28-change-artefakt-wirkketten-review.md`](../../reviews/2026-11-28-change-artefakt-wirkketten-review.md).
