@@ -793,6 +793,8 @@ class ChangeRequestService(ServiceBase):
         ctx,
         change_reason: str | None = None,
         expected_version: int | None = None,
+        *,
+        capture_after_state: bool = True,
     ) -> ChangeRequest:
         """Transition a ChangeRequest's CCB workflow status (REQ-157).
 
@@ -822,6 +824,14 @@ class ChangeRequestService(ServiceBase):
                 transition answers 409 instead of silently overwriting the
                 winner (AUD-2026-09-282). ``None`` keeps the historical
                 last-writer-wins behaviour for callers that do not track it.
+            capture_after_state: When ``True`` (default) the affected-item
+                ``state_after``/``version_after`` snapshot is captured as part
+                of the closing transition. A caller that must run this
+                transition *before* its own artifact writes (baseline rollback:
+                the ``implemented`` edge's ``change_impact_refresh`` gate has to
+                see the pre-implementation graph) passes ``False`` and calls
+                :meth:`capture_affected_items_after` once its writes are in
+                place, so the snapshot still reflects the post-write state.
 
         Returns:
             Updated ChangeRequest ORM instance.
@@ -898,7 +908,8 @@ class ChangeRequestService(ServiceBase):
         cr.refresh_from_db(fields=["version", "change_reason"])
 
         if target_status in CCB_CLOSING_STATES:
-            self._capture_affected_items_after(cr=cr, tenant_id=ctx.tenant_id)
+            if capture_after_state:
+                self._capture_affected_items_after(cr=cr, tenant_id=ctx.tenant_id)
             self._link_baseline_if_enabled(cr=cr, ctx=ctx)
 
         self._audit(
@@ -1453,6 +1464,19 @@ class ChangeRequestService(ServiceBase):
                 exc_info=True,
             )
             return {}
+
+    def capture_affected_items_after(self, cr: ChangeRequest, ctx) -> None:
+        """Re-capture the affected-item ``state_after``/``version_after`` values.
+
+        Public seam for callers that run the closing transition **before** their
+        own artifact writes and pass
+        ``transition_status(..., capture_after_state=False)``: calling this once
+        the writes are in place makes the "after" snapshot describe the final,
+        persisted state while the gate on the transition still evaluated the
+        pre-implementation graph. Idempotent — a second call simply rewrites the
+        same columns.
+        """
+        self._capture_affected_items_after(cr=cr, tenant_id=ctx.tenant_id)
 
     def _capture_affected_items_after(
         self, cr: ChangeRequest, tenant_id: UUID
