@@ -494,6 +494,10 @@
       "patch"
     ],
     [
+      "/api/v1/change-requests/{id}/analyze-impact/",
+      "post"
+    ],
+    [
       "/api/v1/change-requests/{id}/impact-context/",
       "get"
     ],
@@ -544,6 +548,10 @@
     [
       "/api/v1/changerequests/{id}/",
       "patch"
+    ],
+    [
+      "/api/v1/changerequests/{id}/analyze-impact/",
+      "post"
     ],
     [
       "/api/v1/changerequests/{id}/impact-context/",

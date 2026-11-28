@@ -111,6 +111,11 @@ MUTATE_EXACT = frozenset(
         "ai_derivation.derive_requirements_from_need",
         "ai_derivation.derive_risks_from_architecture",
         "quality.assess",  # LLM assessment run, persists the assessment history
+        # REQ-216: the manual impact run walks the workspace graph and persists
+        # an analysis result (and spends the tenant's LLM budget); `analyze_impact`
+        # is not a known mutation verb, so it must be named here or the call
+        # would run past the write gate without a confirmation dialog.
+        "change_request.analyze_impact",
     }
 )
 
