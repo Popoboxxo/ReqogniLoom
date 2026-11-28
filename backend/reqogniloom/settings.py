@@ -853,7 +853,19 @@ QUAL_P1_MAX_FINDINGS: int = config(
 MEMORY_WEBHOOK_RATE: str = _throttle_rate(
     "MEMORY_WEBHOOK_RATE", prod="120/min", non_prod="20000/min"
 )
-
+# Spec 2026-11-28 §5.2 / plan S7.8: budget of the manual change-impact analysis
+# trigger (``POST /change-requests/{id}/analyze-impact/`` and
+# ``change_request.analyze_impact``). One run walks the workspace graph and may
+# spend the tenant's LLM budget, so the budget is **per workspace over the
+# window in this rate string** — shipped as a day, which is the "Tagescap je
+# Workspace" of §5.2. Consumed by
+# ``admin_ops.rate_limits.consume_change_impact_analyze_budget`` for both
+# transports; a forced run additionally has its own 1/CR/hour limit (a code
+# constant, not tunable). Like ``QUALITY_ASSESS_RATE``: an empty value means the
+# default, never unlimited.
+CHANGE_IMPACT_ANALYZE_RATE: str = config(
+    "CHANGE_IMPACT_ANALYZE_RATE", default="200/day"
+).strip()
 # ---------------------------------------------------------------------------
 # Django admin brute-force lockout (issue #1135)
 #
@@ -1062,6 +1074,12 @@ REST_FRAMEWORK = {
         # Plan A T-A4-7: inbound Honcho webhook receiver (HMAC-authenticated,
         # unauthenticated by JWT). See rest_api.throttling.
         "memory_webhook": MEMORY_WEBHOOK_RATE or None,
+        # Spec 2026-11-28 §5.2 / plan S7.8: the manual change-impact analysis
+        # trigger. ``or "200/day"`` (not ``or None``) — an unthrottled graph
+        # walk is a cost incident, not a load-test switch. Consumed with a
+        # WORKSPACE dimension by
+        # ``admin_ops.rate_limits.consume_change_impact_analyze_budget``.
+        "change_impact_analyze": CHANGE_IMPACT_ANALYZE_RATE or "200/day",
     },
 }
 

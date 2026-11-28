@@ -1,6 +1,6 @@
 {
   "generated_from": "reqogniloom==unknown",
-  "tool_count": 317,
+  "tool_count": 318,
   "tools": [
     {
       "name": "admin.backup_create",
@@ -2390,6 +2390,60 @@
         },
         "required": [
           "id"
+        ]
+      }
+    },
+    {
+      "name": "change_request.analyze_impact",
+      "prefix": "change_request",
+      "is_write": true,
+      "description": "Start (or reuse) a change-impact analysis for a Change Request (write, Editor+): walks the workspace graph from the change set and persists the run with its findings. The workspace policy is a ceiling — max_depth/max_nodes can only lower it and include_semantic/include_llm only be requested where the policy allows it; every narrowed parameter is listed in policy.clamped (warning 'policy_clamped'). 'force' re-runs an identical graph and requires the approver or admin role, at most once per Change Request per hour (CHANGE_IMPACT_RATE_LIMITED). expected_change_set_version is the Change Request's optimistic-lock counter; a stale value answers CONFLICT and starts no run. Same fields, codes and roles as POST /api/v1/change-requests/{id}/analyze-impact/.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the Change Request to analyse."
+          },
+          "workspace_id": {
+            "type": "string",
+            "description": "UUID of the owning workspace (required: the call is gated against this workspace and the analysis budget is charged to it)."
+          },
+          "root_item_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Explicit artifact roots for a draft pre-analysis. Omitted: the change set. A pre-analysis is not gate eligible."
+          },
+          "max_depth": {
+            "type": "integer",
+            "description": "Traversal depth; clamped down to the policy ceiling, never above it."
+          },
+          "max_nodes": {
+            "type": "integer",
+            "description": "Visited-node cap; clamped down to the policy ceiling, never above it."
+          },
+          "include_semantic": {
+            "type": "boolean",
+            "description": "Opt in to semantic edges; only effective if the policy allows semantic edges."
+          },
+          "include_llm": {
+            "type": "boolean",
+            "description": "Opt in to advisory LLM annotation; only effective if the policy allows it."
+          },
+          "force": {
+            "type": "boolean",
+            "description": "Create a new run even when an identical one exists. Approver/admin only; at most once per Change Request per hour."
+          },
+          "expected_change_set_version": {
+            "type": "integer",
+            "description": "Last-seen ChangeRequest.version; a stale value answers CONFLICT and starts no run."
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id"
         ]
       }
     },
@@ -10130,3 +10184,4 @@
     }
   ]
 }
+

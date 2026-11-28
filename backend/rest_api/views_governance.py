@@ -1816,6 +1816,92 @@ _IMPACT_RUN_RESPONSE = inline_serializer(
 )
 
 
+_IMPACT_ANALYZE_FINDING = inline_serializer(
+    name="ChangeImpactAnalyzeFinding",
+    fields={
+        "artifact_id": serializers.CharField(),
+        "entity_type": serializers.CharField(),
+        "hop_distance": serializers.IntegerField(),
+        "weight": serializers.FloatField(),
+        "severity": serializers.CharField(
+            help_text="info | warning | blocking (deterministic, never widened by the LLM)."
+        ),
+        "origin": serializers.CharField(help_text="deterministic | semantic."),
+        "via_link_types": serializers.ListField(child=serializers.CharField()),
+        "disposition": serializers.CharField(
+            help_text="open | accepted | mitigated | rejected | waived."
+        ),
+        "gate_open": serializers.BooleanField(
+            help_text="Whether the finding still blocks the gate (effective disposition)."
+        ),
+    },
+)
+
+#: A fresh warning serializer instance: DRF binds a field to its parent on first
+#: use, so reusing ``_IMPACT_WARNING`` in a second envelope would trip
+#: ``Field.__init__``'s "source is not meaningful on a child field" guard.
+_IMPACT_ANALYZE_WARNING = inline_serializer(
+    name="ChangeImpactAnalyzeWarning",
+    fields={
+        "code": serializers.CharField(
+            help_text="Typed warning code (closed enum), e.g. policy_clamped."
+        ),
+        "detail": serializers.CharField(allow_null=True, required=False),
+    },
+)
+
+class ChangeImpactAnalyzeSummarySerializer(serializers.Serializer):
+    """``summary`` block of the analyze response (gate-summary precondition).
+
+    Deliberately carries only the presence flag and the cited run id: the
+    Markdown itself is an aggregate gate artefact read through
+    ``impact_context`` (``impact_summary``), and repeating it in every analyze
+    answer would be a second representation to keep in sync.
+    """
+
+    present = serializers.BooleanField(
+        help_text=(
+            "Whether a non-empty impact summary now cites a completed run "
+            "(the gate's summary precondition is satisfied)."
+        )
+    )
+    summary_run_id = serializers.UUIDField(
+        allow_null=True,
+        help_text="Run the summary cites; null when nothing was generated.",
+    )
+
+
+_IMPACT_ANALYZE_RESPONSE = inline_serializer(
+    name="ChangeRequestAnalyzeImpactResponse",
+    fields={
+        "contract_version": serializers.IntegerField(help_text="DTO version (1)."),
+        "run": serializers.JSONField(
+            help_text=(
+                "The persisted run. Same field set as "
+                "GET /api/v1/change-requests/{id}/impact-runs/{run_id}/ "
+                "(ChangeImpactRunResponse): id, status, trigger, "
+                "algorithm_version, roots_source, gate_eligible, "
+                "root_item_ids, fingerprints, counters, truncated, "
+                "include_semantic, forced, llm_used, error and timestamps."
+            )
+        ),
+        "findings": serializers.ListField(
+            child=_IMPACT_ANALYZE_FINDING,
+            help_text="Compact findings, ordered by -weight then artifact_id.",
+        ),
+        "policy": serializers.JSONField(
+            help_text=(
+                '{"effective": {policy key: typed value}, "source": {policy '
+                'key: workspace|global|default}, "clamped": [request parameter '
+                "names narrowed to the ceiling]}"
+            )
+        ),
+        "warnings": serializers.ListField(child=_IMPACT_ANALYZE_WARNING),
+        "summary": ChangeImpactAnalyzeSummarySerializer(),
+    },
+)
+
+
 # ---------------------------------------------------------------------------
 # WorkspaceViewSet (read-only — list + retrieve, REQ-L1-017)
 # ---------------------------------------------------------------------------
@@ -5043,6 +5129,188 @@ class ChangeRequestViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
         return Response(payload)
 
+    # ------------------------------------------------------------------
+    # S4.9 / S5.8 — the manual analysis trigger
+    # ------------------------------------------------------------------
+
+    #: Accepted body keys of `POST .../analyze-impact/` (spec §4.6). Anything
+    #: else is refused instead of silently ignored (#459/#1376 class).
+    _ANALYZE_IMPACT_KEYS: frozenset[str] = frozenset(
+        {
+            "root_item_ids",
+            "max_depth",
+            "max_nodes",
+            "include_semantic",
+            "include_llm",
+            "force",
+            "expected_change_set_version",
+        }
+    )
+
+    def get_throttles(self) -> list[Any]:
+        """Add the paid-analysis scope to `analyze_impact` only.
+
+        The scope exists for the one route that walks the workspace graph; a
+        blanket throttle class would charge unrelated CR reads.
+        """
+        from rest_api.throttling import ChangeImpactAnalyzeRateThrottle
+
+        throttles = list(super().get_throttles())
+        if getattr(self, "action", None) == "analyze_impact":
+            throttles.append(ChangeImpactAnalyzeRateThrottle())
+        return throttles
+
+    @staticmethod
+    def _analyze_int_body(data: Mapping[str, Any], key: str) -> int | None:
+        """Return an optional integer body field, refusing bools and strings."""
+        value = data.get(key)
+        if value is None:
+            return None
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValidationError(f"{key} must be an integer")
+        return value
+
+    @staticmethod
+    def _analyze_bool_body(data: Mapping[str, Any], key: str) -> bool | None:
+        """Return an optional boolean body field."""
+        value = data.get(key)
+        if value is None:
+            return None
+        if not isinstance(value, bool):
+            raise ValidationError(f"{key} must be a boolean")
+        return value
+
+    @classmethod
+    def _analyze_body(cls, request: Request) -> dict[str, Any]:
+        """Validate the action body shape; unknown keys are a 400, not a no-op."""
+        data = request.data
+        if data in (None, "", {}):
+            return {}
+        if not isinstance(data, Mapping):
+            raise ValidationError("The request body must be a JSON object")
+        unknown = sorted(set(data) - cls._ANALYZE_IMPACT_KEYS)
+        if unknown:
+            raise ValidationError(
+                "Unknown field(s) in the request body: " + ", ".join(unknown)
+            )
+        return dict(data)
+
+    @extend_schema(
+        summary="Start a change-impact analysis for a change request",
+        description=(
+            "Triggers (or reuses) one manual change-impact run and returns the "
+            "run with its compact findings, the effective policy and the "
+            "warnings (`contract_version` 1).\n\n"
+            "The workspace policy is a **ceiling**: `max_depth`/`max_nodes` "
+            "can only lower it and `include_semantic`/`include_llm` only be "
+            "requested where the policy allows it. Every narrowed parameter "
+            "is listed in `policy.clamped` and reported by the "
+            "`policy_clamped` warning.\n\n"
+            "`force` re-runs even when an identical run exists; it requires "
+            "the **approver** or **admin** role (403 otherwise) and is limited "
+            "to one forced run per change request per hour (429 "
+            "`CHANGE_IMPACT_RATE_LIMITED`). The scope-level workspace budget "
+            "answers the same code. `expected_change_set_version` is the change "
+            "request's optimistic-lock counter (`version`); a stale value "
+            "answers 409 `CONFLICT` and starts no run."
+        ),
+        request=inline_serializer(
+            name="ChangeRequestAnalyzeImpact",
+            fields={
+                "root_item_ids": serializers.ListField(
+                    child=serializers.UUIDField(),
+                    required=False,
+                    help_text=(
+                        "Explicit artifact roots for a draft pre-analysis. "
+                        "Omitted: the change set. A pre-analysis is not gate "
+                        "eligible (roots must equal the change set)."
+                    ),
+                ),
+                "max_depth": serializers.IntegerField(
+                    required=False,
+                    help_text="Traversal depth; clamped to the policy ceiling.",
+                ),
+                "max_nodes": serializers.IntegerField(
+                    required=False,
+                    help_text="Visited-node cap; clamped to the policy ceiling.",
+                ),
+                "include_semantic": serializers.BooleanField(
+                    required=False,
+                    help_text="Opt in to semantic edges; only if policy allows it.",
+                ),
+                "include_llm": serializers.BooleanField(
+                    required=False,
+                    help_text="Opt in to LLM annotation; only if policy allows it.",
+                ),
+                "force": serializers.BooleanField(
+                    required=False,
+                    help_text="Approver/admin only; at most once per CR per hour.",
+                ),
+                "expected_change_set_version": serializers.IntegerField(
+                    required=False,
+                    help_text=(
+                        "Last-seen ChangeRequest.version; a stale value answers "
+                        "409 CONFLICT and starts no run."
+                    ),
+                ),
+            },
+        ),
+        responses={
+            200: _IMPACT_ANALYZE_RESPONSE,
+            400: OpenApiResponse(description="Invalid parameter or policy refusal"),
+            403: OpenApiResponse(
+                description="Viewer, or force without approver/admin"
+            ),
+            404: OpenApiResponse(description="Change request or workspace not found"),
+            409: OpenApiResponse(
+                description="Stale expected version, or gate refusal"
+            ),
+            429: OpenApiResponse(description="CHANGE_IMPACT_RATE_LIMITED"),
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="analyze-impact")
+    def analyze_impact(self, request: Request, pk: str, **kwargs: Any) -> Response:
+        """POST /api/v1/change-requests/{pk}/analyze-impact/ — S4.9/S5.8."""
+        from application.change_impact_analyze_service import (
+            ChangeImpactAnalyzeService,
+        )
+
+        lang = detect_lang(request)
+        try:
+            ctx = get_auth_context(request)
+            body = self._analyze_body(request)
+
+            root_item_ids = body.get("root_item_ids")
+            if root_item_ids is not None and not isinstance(
+                root_item_ids, list | tuple
+            ):
+                raise ValidationError("root_item_ids must be a list of UUIDs")
+
+            payload = ChangeImpactAnalyzeService().analyze(
+                UUID(pk),
+                ctx,
+                root_item_ids=(
+                    list(root_item_ids) if root_item_ids is not None else None
+                ),
+                max_depth=self._analyze_int_body(body, "max_depth"),
+                max_nodes=self._analyze_int_body(body, "max_nodes"),
+                include_semantic=self._analyze_bool_body(body, "include_semantic"),
+                include_llm=self._analyze_bool_body(body, "include_llm"),
+                force=bool(self._analyze_bool_body(body, "force")),
+                expected_change_set_version=self._analyze_int_body(
+                    body, "expected_change_set_version"
+                ),
+            )
+        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
+            return _service_error_response(exc, lang)
+        except OptimisticLockError as exc:
+            return _service_error_response(exc, lang)
+        except ValueError:
+            return Response(
+                build_error_response("NOT_FOUND", lang),
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(payload)
 
 
 # ---------------------------------------------------------------------------

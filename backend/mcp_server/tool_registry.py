@@ -578,6 +578,7 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
     _GroupSpec(
         prefix="change_request", group_key="change_request",
         write_tools=(
+            "change_request.analyze_impact",
             "change_request.create",
             "change_request.delete",
             "change_request.outdate",
@@ -589,6 +590,8 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
         # They must be declared here, otherwise the fail-closed
         # ``_is_write_tool`` default would class them as writes (a viewer could
         # not read them) and ``tools/list`` would advertise them as such.
+        # ``analyze_impact`` is deliberately NOT here: it is a write (plan
+        # S4.9) and stays in the fail-closed default with the other writes.
         read_only=frozenset({
             "change_request.impact_context",
             "change_request.impact_findings",

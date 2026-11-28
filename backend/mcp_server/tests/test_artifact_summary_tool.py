@@ -230,8 +230,8 @@ def test_manifest_lists_it_once_as_read_and_the_count_is_current() -> None:
     # prefix set; P1.8 / M-11 added the nine ``workflow_default`` tools
     # (302 -> 311, the 50th prefix); ADR-032 added ``suggestion.capture``
     # (313 -> 314); REQ-216 S2 added three change_request.impact_* tools
-    # (314 -> 317, no new prefix).
-    assert manifest["tool_count"] == 317
+    # (314 -> 318, no new prefix).
+    assert manifest["tool_count"] == 318
     assert manifest["tool_count"] == len(manifest["tools"])
 
 

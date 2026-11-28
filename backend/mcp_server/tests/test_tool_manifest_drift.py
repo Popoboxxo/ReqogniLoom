@@ -251,7 +251,7 @@ def _raw_schema_names() -> list[str]:
 
 
 def test_raw_names_equal_published_names_in_production_registry() -> None:
-    """Against the real registry: raw names == published names == 317."""
+    """Against the real registry: raw names == published names == 318."""
     raw_names = _raw_schema_names()
     assert len(raw_names) == len(set(raw_names)), "raw tool schemas contain a duplicate"
     published = [tool["name"] for tool in build_manifest()["tools"]]
@@ -259,8 +259,8 @@ def test_raw_names_equal_published_names_in_production_registry() -> None:
     # P1.8 / M-11: the ``workflow_default`` group added 9 tools (302 -> 311).
     # P2.8: ``work_item.outdate``/``work_item.reactivate`` added 2 (311 -> 313).
     # ADR-032: ``suggestion.capture`` added 1 (313 -> 314); REQ-216 S2 added
-    # the three ``change_request.impact_*`` read tools (314 -> 317).
-    assert len(raw_names) == len(published) == 317
+    # the three ``change_request.impact_*`` read tools (314 -> 318).
+    assert len(raw_names) == len(published) == 318
 
 
 # ---------------------------------------------------------------------------

@@ -187,6 +187,7 @@
     "baseline.rollback_apply",
     "baseline.rollback_request",
     "baseline.set_tags",
+    "change_request.analyze_impact",
     "change_request.create",
     "change_request.delete",
     "change_request.outdate",

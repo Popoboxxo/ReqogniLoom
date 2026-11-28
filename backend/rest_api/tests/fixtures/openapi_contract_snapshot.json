@@ -2208,6 +2208,28 @@
       ]
     },
     {
+      "method": "post",
+      "path": "/api/v1/change-requests/{id}/analyze-impact/",
+      "operationId": "change_requests_analyze_impact_create",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "409",
+        "415",
+        "429",
+        "500"
+      ]
+    },
+    {
       "method": "get",
       "path": "/api/v1/change-requests/{id}/impact-context/",
       "operationId": "change_requests_impact_context_retrieve",
@@ -2430,6 +2452,28 @@
         "404",
         "405",
         "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/changerequests/{id}/analyze-impact/",
+      "operationId": "changerequests_analyze_impact_create",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "409",
+        "415",
+        "429",
         "500"
       ]
     },
@@ -11480,10 +11524,15 @@
     "CanvasStrokeElement",
     "CanvasStrokeElementRequest",
     "CanvasStrokeResponse",
+    "ChangeImpactAnalyzeFinding",
+    "ChangeImpactAnalyzeSummary",
+    "ChangeImpactAnalyzeWarning",
     "ChangeImpactChangeRequestHeader",
     "ChangeImpactRunResponse",
     "ChangeImpactWarning",
     "ChangeRequest",
+    "ChangeRequestAnalyzeImpactRequest",
+    "ChangeRequestAnalyzeImpactResponse",
     "ChangeRequestImpactContextResponse",
     "ChangeRequestImpactFindingsResponse",
     "ChangeRequestRequest",

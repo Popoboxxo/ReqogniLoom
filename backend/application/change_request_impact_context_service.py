@@ -422,7 +422,7 @@ class ChangeRequestImpactContextService(ServiceBase):
             raise NotFoundError(
                 f"ChangeImpactRun {run_id} not found for ChangeRequest {cr_id}"
             )
-        return self._run_dto(run)
+        return self.run_dto(run)
 
     # ------------------------------------------------------------------
     # Fences
@@ -1112,8 +1112,13 @@ class ChangeRequestImpactContextService(ServiceBase):
         }
 
     @staticmethod
-    def _run_dto(run: Any) -> dict[str, Any]:
-        """Return the ``impact_run`` read shape (no fabricated policy object)."""
+    def run_dto(run: Any) -> dict[str, Any]:
+        """Return the ``impact_run`` read shape (no fabricated policy object).
+
+        Public (not ``_run_dto``): ``change_impact_analyze_service`` returns
+        the same run object on the `analyze_impact` response, and a second
+        projection would drift from this one (spec §4.6).
+        """
         return {
             "id": str(run.id),
             "change_request": str(run.change_request_id),

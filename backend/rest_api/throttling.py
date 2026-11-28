@@ -87,6 +87,7 @@ __all__ = [
     "ArtifactSummaryRateThrottle",
     "AuthContextAnonRateThrottle",
     "AuthContextUserRateThrottle",
+    "ChangeImpactAnalyzeRateThrottle",
     # Public because mcp_server.throttling builds on it: the MCP transport
     # endpoints are plain Django views and need the same settings-driven,
     # test-overridable rate resolution rather than a second mechanism.
@@ -566,6 +567,45 @@ class ArtifactSummaryRateThrottle(DynamicRateThrottle):
 
     def get_rate(self) -> str | None:
         """Settings rate for ``artifact_summary``, falling back to the default."""
+        return super().get_rate() or self.DEFAULT_RATE
+
+    def _refresh_rate(self, request: Any) -> None:
+        """Re-apply the default after the runtime layer, if that emptied it."""
+        super()._refresh_rate(request)
+        if not self.rate:
+            self.rate = self.DEFAULT_RATE
+            self.num_requests, self.duration = self.parse_rate(self.rate)
+
+    def get_cache_key(self, request: Request, view: Any) -> str | None:
+        ident = _auth_identity(request)
+        if ident is None:
+            return None
+        return self.cache_format % {"scope": self.scope, "ident": ident}
+
+
+class ChangeImpactAnalyzeRateThrottle(DynamicRateThrottle):
+    """Per-caller cap on the manual change-impact analysis (spec §5.2, S7.8).
+
+    ``POST /api/v1/change-requests/{id}/analyze-impact/`` walks the workspace
+    graph and may spend a paid LLM annotation call, so it carries its own scope
+    on top of the generic ``user`` throttle — the same reasoning as
+    :class:`QualityAssessRateThrottle`. The shipped value is ``200/day``; an
+    empty value means the default, never "unlimited" (an unthrottled graph walk
+    is a cost incident, not a switch).
+
+    .. note:: This is the **caller** dimension only. The **workspace** dimension
+       is the shared budget in
+       :func:`admin_ops.rate_limits.consume_change_impact_analyze_budget`,
+       which both transports call from the Layer-2 service — the workspace cap
+       would be wrong here, because DRF throttles run before the view knows
+       which change request (and therefore which workspace) is addressed.
+    """
+
+    scope = "change_impact_analyze"
+    DEFAULT_RATE = "200/day"
+
+    def get_rate(self) -> str | None:
+        """Settings rate for ``change_impact_analyze``, falling back to default."""
         return super().get_rate() or self.DEFAULT_RATE
 
     def _refresh_rate(self, request: Any) -> None:
