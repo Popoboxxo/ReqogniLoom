@@ -479,6 +479,38 @@ class ChangeImpactRateLimitedError(ChangeImpactGateError):
     )
 
 
+class ChangeImpactAdoptConflictError(ValidationError):
+    """A finding cannot be adopted into the change set (409 ``CONFLICT``).
+
+    Spec 2026-11-28 §4.5 / plan S5.6: adopting an analysis finding upserts the
+    ``(change_request, item_id)`` affected-item row. Re-adopting the same
+    finding is idempotent, but an existing row for that artifact in a state
+    that contradicts adoption (it is marked ``remove``, or it came from a
+    different origin with a different intent) is a genuine conflict: silently
+    overwriting it would destroy the recorded decision. Deliberately **not** a
+    :class:`ChangeImpactGateError` — this is not a gate refusal, it owns the
+    existing ``CONFLICT`` wire code.
+    """
+
+    error_code = "CONFLICT"
+    http_status = 409
+    default_message = (
+        "The finding cannot be adopted: the artifact already has an affected "
+        "item that conflicts with the adoption. Resolve or remove that row "
+        "first."
+    )
+
+    def __init__(
+        self,
+        message: str | None = None,
+        details: dict | None = None,
+    ) -> None:
+        resolved = message or self.default_message
+        super().__init__(resolved)
+        self.message = resolved
+        self.details = dict(details) if details else {}
+
+
 def is_producer_context(ctx: AuthContext) -> bool:
     """Return whether *ctx* is an authenticated, write-capable API-key producer.
 
@@ -982,6 +1014,7 @@ class ServiceBase:
 
 __all__ = [
     "BaselineGateBlockedError",
+    "ChangeImpactAdoptConflictError",
     "ChangeImpactGateError",
     "ChangeImpactIncompleteError",
     "ChangeImpactMissingError",

@@ -489,12 +489,20 @@ def test_findings_carry_at_most_three_chains(tenant, workspace, ctx, run_with_fi
     )
     assert len(target["chains"]) == MAX_CHAINS_PER_FINDING == 3
     chain = target["chains"][0]
+    # S5.6: the read exposes the addressable row id and its optimistic-lock
+    # counter (plus the recorded decision), so a client can PATCH the chain
+    # through .../impact-chains/{id}/ with If-Match/expected_version.
     assert set(chain) == {
+        "id",
         "path_hash",
         "weight",
         "path",
         "disposition",
         "effective_disposition",
+        "note",
+        "decided_by",
+        "decided_at",
+        "version",
         "inherited_from_run_id",
     }
     hop = chain["path"][0]

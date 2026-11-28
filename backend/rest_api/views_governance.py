@@ -1903,6 +1903,195 @@ _IMPACT_ANALYZE_RESPONSE = inline_serializer(
 
 
 # ---------------------------------------------------------------------------
+# S5.6 — disposition / adopt / truncation waiver (REST-only, spec §4.6)
+# ---------------------------------------------------------------------------
+
+_IMPACT_FINDING_DISPOSITION_REQUEST = inline_serializer(
+    name="ChangeImpactFindingDispositionRequest",
+    fields={
+        "disposition": serializers.ChoiceField(
+            choices=["open", "accepted", "mitigated", "rejected", "waived"],
+            help_text=(
+                "Human decision for this finding; the default for every "
+                "effect chain without its own override. A note is mandatory "
+                "for mitigated/waived/rejected."
+            ),
+        ),
+        "note": serializers.CharField(
+            required=False,
+            allow_blank=True,
+            help_text="Written justification (mandatory for the dismissing decisions).",
+        ),
+        "expected_version": serializers.IntegerField(
+            required=False,
+            help_text=(
+                "Last-seen finding `version`. A stale value answers 409 "
+                "CONFLICT; the optional If-Match header takes precedence and a "
+                "stale tag answers 412."
+            ),
+        ),
+    },
+)
+
+_IMPACT_CHAIN_DISPOSITION_REQUEST = inline_serializer(
+    name="ChangeImpactChainDispositionRequest",
+    fields={
+        "disposition": serializers.ChoiceField(
+            choices=["open", "accepted", "mitigated", "rejected", "waived"],
+            allow_null=True,
+            help_text=(
+                "Override for this one chain; null clears it so the chain "
+                "inherits the finding's disposition again."
+            ),
+        ),
+        "note": serializers.CharField(
+            required=False,
+            allow_blank=True,
+            help_text="Written justification (mandatory for the dismissing decisions).",
+        ),
+        "expected_version": serializers.IntegerField(
+            required=False,
+            help_text="Last-seen chain `version` (stale -> 409, stale If-Match -> 412).",
+        ),
+    },
+)
+
+def _impact_target_row(name: str):
+    """Build a fresh disposition-row serializer (never share one instance).
+
+    DRF binds a serializer instance to its parent on use, so embedding the
+    *same* instance in two envelopes leaves it pointing at the last parent.
+    """
+    return inline_serializer(
+        name=name,
+        fields={
+            "id": serializers.UUIDField(
+                help_text="Row id used by the PATCH routes."
+            ),
+            "artifact_id": serializers.CharField(),
+            "entity_type": serializers.CharField(required=False),
+            "hop_distance": serializers.IntegerField(required=False),
+            "weight": serializers.FloatField(required=False),
+            "severity": serializers.CharField(required=False),
+            "origin": serializers.CharField(required=False),
+            "via_link_types": serializers.ListField(
+                child=serializers.CharField(), required=False
+            ),
+            "disposition": serializers.CharField(allow_null=True),
+            "effective_disposition": serializers.CharField(
+                help_text=(
+                    "finding: its own disposition; chain: chain override or the "
+                    "finding's default (spec §4.2.5)."
+                )
+            ),
+            "gate_open": serializers.BooleanField(required=False),
+            "note": serializers.CharField(allow_blank=True, required=False),
+            "decided_by": serializers.UUIDField(allow_null=True, required=False),
+            "decided_at": serializers.DateTimeField(allow_null=True, required=False),
+            "inherited_from_run_id": serializers.UUIDField(
+                allow_null=True, required=False
+            ),
+            "version": serializers.IntegerField(
+                help_text="Optimistic-lock counter."
+            ),
+        },
+    )
+
+
+_IMPACT_FINDING_DISPOSITION_RESPONSE = inline_serializer(
+    name="ChangeImpactFindingDispositionResponse",
+    fields={
+        "finding": _impact_target_row("ChangeImpactFindingRow"),
+        "run_id": serializers.UUIDField(),
+        "change_request_id": serializers.UUIDField(),
+    },
+)
+
+_IMPACT_CHAIN_DISPOSITION_RESPONSE = inline_serializer(
+    name="ChangeImpactChainDispositionResponse",
+    fields={
+        "chain": _impact_target_row("ChangeImpactChainRow"),
+        "finding_id": serializers.UUIDField(),
+        "run_id": serializers.UUIDField(),
+        "change_request_id": serializers.UUIDField(),
+        "path_hash": serializers.CharField(),
+    },
+)
+
+_IMPACT_ADOPT_REQUEST = inline_serializer(
+    name="ChangeImpactAdoptRequest",
+    fields={
+        "expected_version": serializers.IntegerField(
+            required=False,
+            help_text=(
+                "Last-seen ChangeRequest.version. A stale value answers 409 "
+                "CONFLICT; a stale If-Match tag answers 412."
+            ),
+        ),
+    },
+)
+
+_IMPACT_ADOPT_AFFECTED_ITEM = inline_serializer(
+    name="ChangeImpactAdoptedAffectedItem",
+    fields={
+        "id": serializers.UUIDField(),
+        "item_id": serializers.CharField(
+            help_text="Artifact UUID of the adopted finding."
+        ),
+        "entity_type": serializers.CharField(),
+        "change_action": serializers.CharField(),
+        "origin": serializers.CharField(),
+        "version_before": serializers.IntegerField(allow_null=True),
+        "state_before": serializers.JSONField(allow_null=True),
+        "rationale": serializers.CharField(allow_blank=True),
+        "removed_reason": serializers.CharField(allow_blank=True),
+        "version": serializers.IntegerField(),
+    },
+)
+
+_IMPACT_ADOPT_RESPONSE = inline_serializer(
+    name="ChangeImpactAdoptResponse",
+    fields={
+        "created": serializers.BooleanField(
+            help_text="False on an idempotent re-adopt (the route answers 200)."
+        ),
+        "affected_item": _IMPACT_ADOPT_AFFECTED_ITEM,
+    },
+)
+
+_IMPACT_WAIVER_REQUEST = inline_serializer(
+    name="ChangeImpactTruncationWaiverRequest",
+    fields={
+        "run_id": serializers.UUIDField(
+            help_text="The truncated run; must be the latest completed run."
+        ),
+        "reason": serializers.CharField(
+            help_text="Mandatory written justification of the acknowledgement."
+        ),
+        "expires_at": serializers.DateTimeField(
+            help_text="Timezone-aware expiry, at most 30 days in the future."
+        ),
+        "expected_version": serializers.IntegerField(
+            required=False,
+            help_text="Last-seen ChangeRequest.version (stale -> 409).",
+        ),
+    },
+)
+
+_IMPACT_WAIVER_RESPONSE = inline_serializer(
+    name="ChangeImpactTruncationWaiverResponse",
+    fields={
+        "change_request_id": serializers.UUIDField(),
+        "run_id": serializers.UUIDField(),
+        "reason": serializers.CharField(),
+        "by": serializers.UUIDField(),
+        "expires_at": serializers.DateTimeField(),
+        "version": serializers.IntegerField(),
+    },
+)
+
+
+# ---------------------------------------------------------------------------
 # WorkspaceViewSet (read-only — list + retrieve, REQ-L1-017)
 # ---------------------------------------------------------------------------
 
@@ -5311,6 +5500,447 @@ class ChangeRequestViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 status=status.HTTP_404_NOT_FOUND,
             )
         return Response(payload)
+
+    # ------------------------------------------------------------------
+    # S5.6 — human dispositions, adoption and the truncation waiver
+    #
+    # REST-only on purpose (spec §4.6, AC-27): the MCP transport is
+    # API-key-only by construction and can never satisfy the human-session
+    # requirement, so no MCP tool exists for these four operations.
+    # ------------------------------------------------------------------
+
+    #: Accepted body keys per route; anything else is a 400, never a no-op.
+    _IMPACT_FINDING_PATCH_KEYS: frozenset[str] = frozenset(
+        {"disposition", "note", "expected_version"}
+    )
+    _IMPACT_CHAIN_PATCH_KEYS: frozenset[str] = frozenset(
+        {"disposition", "note", "expected_version"}
+    )
+    _IMPACT_ADOPT_KEYS: frozenset[str] = frozenset({"expected_version"})
+    _IMPACT_WAIVE_KEYS: frozenset[str] = frozenset(
+        {"run_id", "reason", "expires_at", "expected_version"}
+    )
+
+    @classmethod
+    def _impact_body(cls, request: Request, allowed: frozenset[str]) -> dict[str, Any]:
+        """Return the request body as a dict, refusing unknown keys.
+
+        A body-shape defect is a 400 ``VALIDATION_ERROR`` (issue #459 class):
+        silently ignoring a misspelled key would let a client believe it set a
+        disposition that never reached the service.
+        """
+        data = request.data
+        if data in (None, "", {}):
+            return {}
+        if not isinstance(data, Mapping):
+            raise ValidationError("The request body must be a JSON object")
+        unknown = sorted(set(data) - allowed)
+        if unknown:
+            raise ValidationError(
+                "Unknown field(s) in the request body: " + ", ".join(unknown)
+            )
+        return dict(data)
+
+    @staticmethod
+    def _impact_row_dto(
+        row: Any, *, kind: str, finding: Any | None = None
+    ) -> dict[str, Any]:
+        """Serialise a finding/chain disposition row (one contract for both)."""
+        if kind == "finding":
+            return {
+                "id": str(row.id),
+                "artifact_id": str(row.artifact_id),
+                "entity_type": row.entity_type,
+                "hop_distance": row.hop_distance,
+                "weight": float(row.weight),
+                "severity": row.severity,
+                "origin": row.origin,
+                "via_link_types": list(row.via_link_types or []),
+                "disposition": row.disposition,
+                "effective_disposition": row.disposition,
+                "gate_open": bool(row.gate_open),
+                "note": row.note or "",
+                "decided_by": str(row.decided_by_id) if row.decided_by_id else None,
+                "decided_at": row.decided_at,
+                "inherited_from_run_id": (
+                    str(row.inherited_from_run_id)
+                    if row.inherited_from_run_id
+                    else None
+                ),
+                "version": row.version,
+            }
+        assert finding is not None
+        return {
+            "id": str(row.id),
+            "artifact_id": str(finding.artifact_id),
+            "entity_type": finding.entity_type,
+            "weight": float(row.weight),
+            "severity": finding.severity,
+            "origin": row.origin,
+            "via_link_types": list(row.via_link_types or []),
+            "disposition": row.disposition,
+            "effective_disposition": row.disposition or finding.disposition,
+            "gate_open": bool(finding.gate_open),
+            "note": row.note or "",
+            "decided_by": str(row.decided_by_id) if row.decided_by_id else None,
+            "decided_at": row.decided_at,
+            "inherited_from_run_id": (
+                str(row.inherited_from_run_id) if row.inherited_from_run_id else None
+            ),
+            "version": row.version,
+        }
+
+    @staticmethod
+    def _affected_item_dto(row: Any) -> dict[str, Any]:
+        """Serialise an adopted affected-item row."""
+        return {
+            "id": str(row.id),
+            "item_id": str(row.item_id),
+            "entity_type": row.entity_type,
+            "change_action": row.change_action,
+            "origin": row.origin,
+            "version_before": row.version_before,
+            "state_before": row.state_before,
+            "rationale": row.rationale or "",
+            "removed_reason": row.removed_reason or "",
+            "version": row.version,
+        }
+
+    @extend_schema(
+        parameters=[_IF_MATCH_PARAMETER, _ETAG_RESPONSE_HEADER],
+        request=_IMPACT_FINDING_DISPOSITION_REQUEST,
+        summary="Set the human disposition of one change-impact finding",
+        description=(
+            "Approver/Admin only and **human-only**: the caller must be an "
+            "interactive login session (`api_key_id` is null), not a "
+            "'user'/relay API key — the latter answers 403 `PERMISSION_DENIED`. "
+            "`note` is mandatory for `mitigated`/`waived`/`rejected`. The "
+            "finding disposition is the default for every effect chain without "
+            "its own override (spec §4.2.5). `If-Match` mismatch answers 412, a "
+            "stale body `expected_version` 409; the response carries the new "
+            "`ETag`."
+        ),
+        responses={
+            200: _IMPACT_FINDING_DISPOSITION_RESPONSE,
+            400: OpenApiResponse(description="Invalid body, note or disposition"),
+            403: OpenApiResponse(
+                description="Not approver/admin, or not a human session"
+            ),
+            404: OpenApiResponse(description="Change request or finding not found"),
+            409: OpenApiResponse(description="Stale expected_version"),
+            412: _PRECONDITION_FAILED_RESPONSE,
+        },
+    )
+    @action(
+        detail=True,
+        methods=["patch"],
+        url_path=r"impact-findings/(?P<finding_id>[^/.]+)",
+    )
+    def impact_finding_disposition(
+        self, request: Request, pk: str, finding_id: str, **kwargs: Any
+    ) -> Response:
+        """PATCH /api/v1/change-requests/{pk}/impact-findings/{finding_id}/."""
+        from application.change_impact_disposition_service import (
+            ChangeImpactDispositionService,
+        )
+
+        lang = detect_lang(request)
+        invalid = self.if_match_parse_error(request)
+        if invalid is not None:
+            return invalid
+        try:
+            ctx = get_auth_context(request)
+            body = self._impact_body(request, self._IMPACT_FINDING_PATCH_KEYS)
+            if "disposition" not in body:
+                raise ValidationError("disposition is required")
+            expected = self.resolve_expected_version(request, body)
+            row = ChangeImpactDispositionService().set_finding_disposition(
+                UUID(pk),
+                UUID(finding_id),
+                disposition=body["disposition"],
+                note=body.get("note") or "",
+                ctx=ctx,
+                expected_version=expected,
+            )
+            run_id = row.run_id
+            cr_id = row.run.change_request_id
+        except (InvalidIfMatch, IfMatchMismatch) as exc:
+            return self.if_match_error(request, exc)
+        except OptimisticLockError as exc:
+            if self.uses_if_match(request):
+                return self.precondition_failed(request)
+            return _service_error_response(exc, lang)
+        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
+            return _service_error_response(exc, lang)
+        except ValueError:
+            return Response(
+                build_error_response("NOT_FOUND", lang),
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return self.with_etag(
+            Response(
+                {
+                    "finding": self._impact_row_dto(row, kind="finding"),
+                    "run_id": str(run_id),
+                    "change_request_id": str(cr_id),
+                }
+            ),
+            row,
+        )
+
+    @extend_schema(
+        parameters=[_IF_MATCH_PARAMETER, _ETAG_RESPONSE_HEADER],
+        request=_IMPACT_CHAIN_DISPOSITION_REQUEST,
+        summary="Set or clear the disposition override of one effect chain",
+        description=(
+            "Approver/Admin only and human-only (same rule as the finding "
+            "disposition). `disposition: null` clears the override so the chain "
+            "inherits the finding's disposition again. `note` is mandatory for "
+            "`mitigated`/`waived`/`rejected`. `If-Match` mismatch answers 412, a "
+            "stale body `expected_version` 409."
+        ),
+        responses={
+            200: _IMPACT_CHAIN_DISPOSITION_RESPONSE,
+            400: OpenApiResponse(description="Invalid body, note or disposition"),
+            403: OpenApiResponse(
+                description="Not approver/admin, or not a human session"
+            ),
+            404: OpenApiResponse(description="Change request or chain not found"),
+            409: OpenApiResponse(description="Stale expected_version"),
+            412: _PRECONDITION_FAILED_RESPONSE,
+        },
+    )
+    @action(
+        detail=True,
+        methods=["patch"],
+        url_path=r"impact-chains/(?P<chain_id>[^/.]+)",
+    )
+    def impact_chain_disposition(
+        self, request: Request, pk: str, chain_id: str, **kwargs: Any
+    ) -> Response:
+        """PATCH /api/v1/change-requests/{pk}/impact-chains/{chain_id}/."""
+        from application.change_impact_disposition_service import (
+            ChangeImpactDispositionService,
+        )
+
+        lang = detect_lang(request)
+        invalid = self.if_match_parse_error(request)
+        if invalid is not None:
+            return invalid
+        try:
+            ctx = get_auth_context(request)
+            body = self._impact_body(request, self._IMPACT_CHAIN_PATCH_KEYS)
+            if "disposition" not in body:
+                raise ValidationError("disposition is required")
+            expected = self.resolve_expected_version(request, body)
+            chain = ChangeImpactDispositionService().set_chain_disposition(
+                UUID(pk),
+                UUID(chain_id),
+                disposition=body["disposition"],
+                note=body.get("note") or "",
+                ctx=ctx,
+                expected_version=expected,
+            )
+            finding = chain.finding
+            finding_id = chain.finding_id
+            run_id = finding.run_id
+            cr_id = finding.run.change_request_id
+        except (InvalidIfMatch, IfMatchMismatch) as exc:
+            return self.if_match_error(request, exc)
+        except OptimisticLockError as exc:
+            if self.uses_if_match(request):
+                return self.precondition_failed(request)
+            return _service_error_response(exc, lang)
+        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
+            return _service_error_response(exc, lang)
+        except ValueError:
+            return Response(
+                build_error_response("NOT_FOUND", lang),
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return self.with_etag(
+            Response(
+                {
+                    "chain": self._impact_row_dto(
+                        chain, kind="chain", finding=finding
+                    ),
+                    "finding_id": str(finding_id),
+                    "run_id": str(run_id),
+                    "change_request_id": str(cr_id),
+                    "path_hash": chain.path_hash,
+                }
+            ),
+            chain,
+        )
+
+    @extend_schema(
+        parameters=[_IF_MATCH_PARAMETER, _ETAG_RESPONSE_HEADER],
+        request=_IMPACT_ADOPT_REQUEST,
+        summary="Adopt a change-impact finding into the change set",
+        description=(
+            "Editor+ only. Upserts the finding's artifact as a "
+            "`ChangeRequestAffectedItem` with `origin=analysis`, "
+            "`change_action=modify` and a freshly captured before-state "
+            "(AC-11). Idempotent: re-adopting answers 200 with `created=false`; "
+            "a contradicting existing row (a `remove` decision) answers 409 "
+            "`CONFLICT`. From `submitted` on the change set is frozen (409 "
+            "`CHANGE_SET_FROZEN`). `If-Match` guards `ChangeRequest.version` "
+            "(mismatch -> 412; stale body `expected_version` -> 409)."
+        ),
+        responses={
+            200: _IMPACT_ADOPT_RESPONSE,
+            201: _IMPACT_ADOPT_RESPONSE,
+            400: OpenApiResponse(description="Invalid body"),
+            403: OpenApiResponse(description="Not an editor in this workspace"),
+            404: OpenApiResponse(description="Change request or finding not found"),
+            409: OpenApiResponse(
+                description="CONFLICT (existing row) or CHANGE_SET_FROZEN"
+            ),
+            412: _PRECONDITION_FAILED_RESPONSE,
+        },
+    )
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path=r"impact-findings/(?P<finding_id>[^/.]+)/adopt",
+    )
+    def impact_adopt_finding(
+        self, request: Request, pk: str, finding_id: str, **kwargs: Any
+    ) -> Response:
+        """POST /api/v1/change-requests/{pk}/impact-findings/{finding_id}/adopt/."""
+        from application.change_impact_disposition_service import (
+            ChangeImpactDispositionService,
+        )
+
+        lang = detect_lang(request)
+        invalid = self.if_match_parse_error(request)
+        if invalid is not None:
+            return invalid
+        try:
+            ctx = get_auth_context(request)
+            body = self._impact_body(request, self._IMPACT_ADOPT_KEYS)
+            expected = self.resolve_expected_version(request, body)
+            row, created = ChangeImpactDispositionService().adopt_finding(
+                UUID(pk), UUID(finding_id), ctx, expected_version=expected
+            )
+            cr = self._svc().get_change_request(UUID(pk), ctx)
+        except (InvalidIfMatch, IfMatchMismatch) as exc:
+            return self.if_match_error(request, exc)
+        except OptimisticLockError as exc:
+            if self.uses_if_match(request):
+                return self.precondition_failed(request)
+            return _service_error_response(exc, lang)
+        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
+            return _service_error_response(exc, lang)
+        except ValueError:
+            return Response(
+                build_error_response("NOT_FOUND", lang),
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return self.with_etag(
+            Response(
+                {
+                    "created": created,
+                    "affected_item": self._affected_item_dto(row),
+                },
+                status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+            ),
+            cr,
+        )
+
+    @extend_schema(
+        parameters=[_IF_MATCH_PARAMETER, _ETAG_RESPONSE_HEADER],
+        request=_IMPACT_WAIVER_REQUEST,
+        summary="Acknowledge a truncated change-impact run",
+        description=(
+            "Approver/Admin only, human-only **and** second-factor: the session "
+            "must be an interactive login (`api_key_id` null) whose `amr` "
+            "contains `otp`. Records the approver's own audited receipt for a "
+            "truncated run (`truncation_waiver_*`), deliberately separate from "
+            "`impact_override_reason`. `run_id` must be the latest completed "
+            "run, `expires_at` must be in the future and at most 30 days out. "
+            "`truncation_waiver_by IS NULL` keeps meaning 'not acknowledged'."
+        ),
+        responses={
+            200: _IMPACT_WAIVER_RESPONSE,
+            400: OpenApiResponse(description="Blank reason, bad expiry or wrong run"),
+            403: OpenApiResponse(
+                description="Not approver/admin, not a human session, or no OTP"
+            ),
+            404: OpenApiResponse(description="Change request not found"),
+            409: OpenApiResponse(description="Stale expected_version"),
+            412: _PRECONDITION_FAILED_RESPONSE,
+        },
+    )
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="waive-truncated-impact",
+    )
+    def waive_truncated_impact(
+        self, request: Request, pk: str, **kwargs: Any
+    ) -> Response:
+        """POST /api/v1/change-requests/{pk}/waive-truncated-impact/."""
+        from django.utils.dateparse import parse_datetime
+
+        from application.change_impact_disposition_service import (
+            ChangeImpactDispositionService,
+        )
+
+        lang = detect_lang(request)
+        invalid = self.if_match_parse_error(request)
+        if invalid is not None:
+            return invalid
+        try:
+            ctx = get_auth_context(request)
+            body = self._impact_body(request, self._IMPACT_WAIVE_KEYS)
+            for key in ("run_id", "reason", "expires_at"):
+                if not body.get(key):
+                    raise ValidationError(f"{key} is required")
+            expires_at = body["expires_at"]
+            if isinstance(expires_at, str):
+                expires_at = parse_datetime(expires_at)
+                if expires_at is None:
+                    raise ValidationError("expires_at must be an ISO-8601 datetime")
+            expected = self.resolve_expected_version(request, body)
+            cr = ChangeImpactDispositionService().waive_truncated_impact(
+                UUID(pk),
+                run_id=body["run_id"],
+                reason=body["reason"],
+                expires_at=expires_at,
+                ctx=ctx,
+                expected_version=expected,
+            )
+        except (InvalidIfMatch, IfMatchMismatch) as exc:
+            return self.if_match_error(request, exc)
+        except OptimisticLockError as exc:
+            if self.uses_if_match(request):
+                return self.precondition_failed(request)
+            return _service_error_response(exc, lang)
+        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
+            return _service_error_response(exc, lang)
+        except ValueError:
+            return Response(
+                build_error_response("NOT_FOUND", lang),
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return self.with_etag(
+            Response(
+                {
+                    "change_request_id": str(cr.id),
+                    "run_id": str(cr.truncation_waiver_run_id),
+                    "reason": cr.impact_truncation_waiver_reason,
+                    "by": (
+                        str(cr.truncation_waiver_by_id)
+                        if cr.truncation_waiver_by_id
+                        else None
+                    ),
+                    "expires_at": cr.truncation_waiver_expires_at,
+                    "version": cr.version,
+                }
+            ),
+            cr,
+        )
 
 
 # ---------------------------------------------------------------------------

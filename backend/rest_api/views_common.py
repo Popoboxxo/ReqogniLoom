@@ -87,6 +87,7 @@ from application.base import (
     # Design §4.5 (plan S5.3): the ten structured change-impact gate refusals.
     # Same exact-type rule as the entries below — without their own entries a
     # gate refusal escapes as the generic 500 instead of the documented 409.
+    ChangeImpactAdoptConflictError,
     ChangeImpactIncompleteError,
     ChangeImpactMissingError,
     ChangeImpactOpenFindingsError,
@@ -569,6 +570,10 @@ _EXC_TO_HTTP: dict[type, int] = {
     ChangeImpactPolicyUnavailableError: status.HTTP_409_CONFLICT,
     ChangeSetFrozenError: status.HTTP_409_CONFLICT,
     ChangeImpactRateLimitedError: status.HTTP_429_TOO_MANY_REQUESTS,
+    # Plan S5.6: adopting a finding whose artifact already has a contradicting
+    # affected-item row is a state conflict (same wire code as every other
+    # CONFLICT, its own type so the exact-type lookup forwards the 409).
+    ChangeImpactAdoptConflictError: status.HTTP_409_CONFLICT,
 }
 
 
@@ -661,6 +666,7 @@ _EXC_TO_CODE: dict[type, str] = {
     ChangeImpactPolicyUnavailableError: "CHANGE_IMPACT_POLICY_UNAVAILABLE",
     ChangeSetFrozenError: "CHANGE_SET_FROZEN",
     ChangeImpactRateLimitedError: "CHANGE_IMPACT_RATE_LIMITED",
+    ChangeImpactAdoptConflictError: "CONFLICT",
 }
 
 

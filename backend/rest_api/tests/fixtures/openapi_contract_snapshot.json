@@ -2230,6 +2230,28 @@
       ]
     },
     {
+      "method": "patch",
+      "path": "/api/v1/change-requests/{id}/impact-chains/{chain_id}/",
+      "operationId": "change_requests_impact_chains_partial_update",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "409",
+        "412",
+        "415",
+        "500"
+      ]
+    },
+    {
       "method": "get",
       "path": "/api/v1/change-requests/{id}/impact-context/",
       "operationId": "change_requests_impact_context_retrieve",
@@ -2257,6 +2279,51 @@
         "403",
         "404",
         "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "patch",
+      "path": "/api/v1/change-requests/{id}/impact-findings/{finding_id}/",
+      "operationId": "change_requests_impact_findings_partial_update",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "409",
+        "412",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/change-requests/{id}/impact-findings/{finding_id}/adopt/",
+      "operationId": "change_requests_impact_findings_adopt_create",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "201",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "409",
+        "412",
         "415",
         "500"
       ]
@@ -2347,6 +2414,28 @@
         "403",
         "404",
         "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/change-requests/{id}/waive-truncated-impact/",
+      "operationId": "change_requests_waive_truncated_impact_create",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "409",
+        "412",
         "415",
         "500"
       ]
@@ -2478,6 +2567,28 @@
       ]
     },
     {
+      "method": "patch",
+      "path": "/api/v1/changerequests/{id}/impact-chains/{chain_id}/",
+      "operationId": "changerequests_impact_chains_partial_update",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "409",
+        "412",
+        "415",
+        "500"
+      ]
+    },
+    {
       "method": "get",
       "path": "/api/v1/changerequests/{id}/impact-context/",
       "operationId": "changerequests_impact_context_retrieve",
@@ -2505,6 +2616,51 @@
         "403",
         "404",
         "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "patch",
+      "path": "/api/v1/changerequests/{id}/impact-findings/{finding_id}/",
+      "operationId": "changerequests_impact_findings_partial_update",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "409",
+        "412",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/changerequests/{id}/impact-findings/{finding_id}/adopt/",
+      "operationId": "changerequests_impact_findings_adopt_create",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "201",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "409",
+        "412",
         "415",
         "500"
       ]
@@ -2595,6 +2751,28 @@
         "403",
         "404",
         "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/changerequests/{id}/waive-truncated-impact/",
+      "operationId": "changerequests_waive_truncated_impact_create",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "409",
+        "412",
         "415",
         "500"
       ]
@@ -11524,11 +11702,20 @@
     "CanvasStrokeElement",
     "CanvasStrokeElementRequest",
     "CanvasStrokeResponse",
+    "ChangeImpactAdoptRequestRequest",
+    "ChangeImpactAdoptResponse",
+    "ChangeImpactAdoptedAffectedItem",
     "ChangeImpactAnalyzeFinding",
     "ChangeImpactAnalyzeSummary",
     "ChangeImpactAnalyzeWarning",
+    "ChangeImpactChainDispositionResponse",
+    "ChangeImpactChainRow",
     "ChangeImpactChangeRequestHeader",
+    "ChangeImpactFindingDispositionResponse",
+    "ChangeImpactFindingRow",
     "ChangeImpactRunResponse",
+    "ChangeImpactTruncationWaiverRequestRequest",
+    "ChangeImpactTruncationWaiverResponse",
     "ChangeImpactWarning",
     "ChangeRequest",
     "ChangeRequestAnalyzeImpactRequest",
@@ -11753,6 +11940,8 @@
     "PatchedAttributeCatalogUpdateRequestRequest",
     "PatchedBaselineRequest",
     "PatchedBulkUpdateRequestRequest",
+    "PatchedChangeImpactChainDispositionRequestRequest",
+    "PatchedChangeImpactFindingDispositionRequestRequest",
     "PatchedChangeRequestRequest",
     "PatchedCommentRequest",
     "PatchedCreateFormConfigWriteRequest",
@@ -11940,5 +12129,5 @@
     "_SearchHit",
     "_SearchResponse"
   ],
-  "securitySchemes": "{\"BearerAuth\": {\"type\": \"http\", \"scheme\": \"bearer\", \"bearerFormat\": \"JWT\", \"description\": \"Bearer token authentication. Use 'Authorization: Bearer <token>' header. Two credentials are accepted, and the header order is the resolution order: 'X-API-Key: reqlo_\\u2026' takes precedence over 'Authorization: Bearer', which in turn takes precedence over the httpOnly reqogniloom_access cookie. A credential that is present but INVALID is rejected (401, code 'invalid_api_key') rather than skipped in favour of the next one \\u2014 a present-but-wrong X-API-Key is not ignored, and the Bearer credential is then never evaluated. An EMPTY X-API-Key header counts as absent. A reqlo_-prefixed key sent as 'Authorization: Bearer <key>' is a separate transport and keeps the generic catalogue text.\"}, \"cookieAuth\": {\"type\": \"apiKey\", \"in\": \"cookie\", \"name\": \"reqogniloom_access\", \"description\": \"httpOnly access-token cookie issued by ``POST /api/v1/auth/login/``. It is the lowest-precedence credential: ``X-API-Key`` and then ``Authorization: Bearer`` win when present.\"}}"
+  "securitySchemes": "{\"BearerAuth\": {\"bearerFormat\": \"JWT\", \"description\": \"Bearer token authentication. Use 'Authorization: Bearer <token>' header. Two credentials are accepted, and the header order is the resolution order: 'X-API-Key: reqlo_\\u2026' takes precedence over 'Authorization: Bearer', which in turn takes precedence over the httpOnly reqogniloom_access cookie. A credential that is present but INVALID is rejected (401, code 'invalid_api_key') rather than skipped in favour of the next one \\u2014 a present-but-wrong X-API-Key is not ignored, and the Bearer credential is then never evaluated. An EMPTY X-API-Key header counts as absent. A reqlo_-prefixed key sent as 'Authorization: Bearer <key>' is a separate transport and keeps the generic catalogue text.\", \"scheme\": \"bearer\", \"type\": \"http\"}, \"cookieAuth\": {\"description\": \"httpOnly access-token cookie issued by ``POST /api/v1/auth/login/``. It is the lowest-precedence credential: ``X-API-Key`` and then ``Authorization: Bearer`` win when present.\", \"in\": \"cookie\", \"name\": \"reqogniloom_access\", \"type\": \"apiKey\"}}"
 }

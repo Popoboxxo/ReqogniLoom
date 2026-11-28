@@ -624,6 +624,23 @@ _ETAG_HEADER_OPERATIONS = {
     ("/api/v1/baselines/{id}/", "get"): {"200"},
     ("/api/v1/baselines/", "post"): {"201"},
     ("/api/v1/workspaces/{workspace_pk}/baselines/", "post"): {"201"},
+    # Plan S5.6: the two disposition PATCHes emit the row's new tag, the adopt
+    # POST answers 201/200 and the truncation waiver emits the CR tag. Both
+    # router spellings of ChangeRequestViewSet document the same view.
+    ("/api/v1/change-requests/{id}/impact-findings/{finding_id}/", "patch"): {"200"},
+    ("/api/v1/change-requests/{id}/impact-chains/{chain_id}/", "patch"): {"200"},
+    ("/api/v1/changerequests/{id}/impact-findings/{finding_id}/", "patch"): {"200"},
+    ("/api/v1/changerequests/{id}/impact-chains/{chain_id}/", "patch"): {"200"},
+    (
+        "/api/v1/change-requests/{id}/impact-findings/{finding_id}/adopt/",
+        "post",
+    ): {"200", "201"},
+    (
+        "/api/v1/changerequests/{id}/impact-findings/{finding_id}/adopt/",
+        "post",
+    ): {"200", "201"},
+    ("/api/v1/change-requests/{id}/waive-truncated-impact/", "post"): {"200"},
+    ("/api/v1/changerequests/{id}/waive-truncated-impact/", "post"): {"200"},
 }
 
 

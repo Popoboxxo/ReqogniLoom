@@ -758,6 +758,7 @@ class ChangeRequestImpactContextService(ServiceBase):
         )[:MAX_CHAINS_PER_FINDING]
 
         return {
+            "id": str(finding.id),
             "artifact_id": str(finding.artifact_id),
             "entity_id": entry.get("entity_id"),
             "entity_type": finding.entity_type,
@@ -774,12 +775,18 @@ class ChangeRequestImpactContextService(ServiceBase):
             "disposition": finding.disposition,
             "effective_disposition": finding.disposition,
             "gate_open": bool(finding.gate_open),
+            "note": finding.note or "",
+            "decided_by": (
+                str(finding.decided_by_id) if finding.decided_by_id else None
+            ),
+            "decided_at": finding.decided_at,
             "inherited_from_run_id": (
                 str(finding.inherited_from_run_id)
                 if finding.inherited_from_run_id
                 else None
             ),
             "rationale": finding.rationale or "",
+            "version": finding.version,
         }
 
     def _chain_dto(
@@ -803,11 +810,16 @@ class ChangeRequestImpactContextService(ServiceBase):
             )
         effective = chain.disposition or finding.disposition
         return {
+            "id": str(chain.id),
             "path_hash": chain.path_hash,
             "weight": _as_float(chain.weight),
             "path": hops,
             "disposition": chain.disposition,
             "effective_disposition": effective,
+            "note": chain.note or "",
+            "decided_by": str(chain.decided_by_id) if chain.decided_by_id else None,
+            "decided_at": chain.decided_at,
+            "version": chain.version,
             "inherited_from_run_id": (
                 str(chain.inherited_from_run_id)
                 if chain.inherited_from_run_id
