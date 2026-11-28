@@ -18,8 +18,6 @@ Architecture:
 """
 from __future__ import annotations
 
-import logging
-import time
 from typing import Any
 from uuid import UUID
 
@@ -30,20 +28,8 @@ from auth_tenancy.context import AuthContext
 # Backward-compat alias used by tests that patch 'application.workflow_facade.TenantContext'
 TenantContext = AuthContext
 
-from application.base import (
-    PermissionDeniedError,
-    ServiceBase,
-    ValidationError,
-)
+from application.base import PermissionDeniedError, ServiceBase, ValidationError
 from application.preset_policy_service import get_preset_policy_service
-
-logger = logging.getLogger(__name__)
-
-#: Soft wall-clock budget for the ``on_submit`` auto-analysis. The traversal is
-#: already bounded by the node cap; this bound exists so a policy-induced slow
-#: run cannot silently pass for a fast one — a breach blocks (409
-#: ``CHANGE_IMPACT_TIMEOUT``) instead of allowing the transition.
-_ON_SUBMIT_ANALYSIS_BUDGET_SECONDS: float = 120.0
 
 
 def global_graph_payload(
@@ -289,102 +275,25 @@ class WorkflowFacade(ServiceBase):
         target_state: str,
         ctx: AuthContext,
     ) -> None:
-        """Run the ``on_submit`` change-impact analysis on the gate edge (S5.2b).
+        """Delegate the ``on_submit`` change-impact gate edge (S5.2b).
 
-        Spec §4.5: when the policy trigger is ``on_submit``, submitting a
-        ChangeRequest runs the analysis automatically; ``manual`` blocks with
-        ``CHANGE_IMPACT_MISSING`` until a human starts it, and
-        ``on_write``/``scheduled`` never run here.
-
-        Runs in its **own** transaction before the transition and therefore
-        contains the graph walk, ``bulk_create`` and any LLM call — the
-        transition transaction itself only re-checks the fingerprint.
-
-        Raises:
-            ChangeImpactMissingError: The run failed unexpectedly; the
-                transition is blocked rather than silently allowed.
-            ChangeImpactTimeoutError: The run exceeded the soft time budget.
-            PermissionDeniedError/NotFoundError: Propagate from the engine
-                unchanged (authorization/existence, not a gate verdict).
+        The analysis itself lives in
+        :func:`workflow.change_impact_on_submit.maybe_auto_analyze_on_submit`
+        so this facade does not import the change-impact engine: that edge
+        closed an application-internal import cycle (R2S-009). The import is
+        local so the facade still loads without the engine graph.
         """
-        if item_type != "ChangeRequest":
-            return
-
-        from workflow import state_reader
-        from workflow.definition_store import (
-            WorkflowDefinitionError,
-            WorkflowDefinitionStore,
+        from workflow.change_impact_on_submit import (
+            maybe_auto_analyze_on_submit,
         )
 
-        try:
-            current_state = state_reader.current_state("ChangeRequest", item_uuid)
-            if current_state is None:
-                return
-            definition = WorkflowDefinitionStore().get_definition(
-                str(ws_uuid), "ChangeRequest"
-            )
-        except WorkflowDefinitionError:
-            return
-
-        edge = definition.get_transition(current_state, target_state)
-        if edge is None or not edge.change_impact_gate:
-            return
-
-        from application.change_impact_policy import TRIGGER_KEY, resolved_policy
-
-        try:
-            policy = resolved_policy(
-                tenant_id=ctx.tenant_id, workspace_id=ws_uuid
-            )
-        except Exception:  # noqa: BLE001 — the gate answers POLICY_UNAVAILABLE
-            return
-        if policy["effective"].get(TRIGGER_KEY) != "on_submit":
-            return
-
-        from application.base import (
-            ChangeImpactMissingError,
-            ChangeImpactTimeoutError,
-            NotFoundError,
+        maybe_auto_analyze_on_submit(
+            item_uuid=item_uuid,
+            ws_uuid=ws_uuid,
+            item_type=item_type,
+            target_state=target_state,
+            ctx=ctx,
         )
-        from application.change_impact_engine import ChangeImpactEngine
-        from application.change_impact_summary import generate_summary, latest_completed_run
-
-        started = time.monotonic()
-        try:
-            with transaction.atomic():
-                run = ChangeImpactEngine().analyze(
-                    item_uuid, ctx, trigger="on_submit"
-                )
-                if run.status == "completed":
-                    # S5.4 generator: the gate requires the summary to belong to
-                    # the latest completed run, so a successful auto-run must
-                    # leave one behind.
-                    generate_summary(item_uuid, ctx=ctx, run_id=run.id)
-        except (PermissionDeniedError, NotFoundError):
-            raise
-        except Exception:  # noqa: BLE001 — a failed auto-run must block
-            logger.exception(
-                "workflow_facade: on_submit impact analysis failed for cr=%s",
-                item_uuid,
-            )
-            raise ChangeImpactMissingError(
-                "The automatic change-impact analysis for this change request "
-                "failed. Run the analysis manually before submitting."
-            ) from None
-
-        elapsed = time.monotonic() - started
-        if elapsed > _ON_SUBMIT_ANALYSIS_BUDGET_SECONDS:
-            raise ChangeImpactTimeoutError(
-                "The automatic change-impact analysis exceeded its time "
-                f"budget ({_ON_SUBMIT_ANALYSIS_BUDGET_SECONDS:.0f}s). Re-run "
-                "the analysis before submitting."
-            )
-
-        if run.status != "completed" and latest_completed_run(item_uuid) is None:
-            raise ChangeImpactMissingError(
-                "No completed change-impact analysis exists after the "
-                "automatic run. Re-run the analysis before submitting."
-            )
 
     def reactivate(
         self,
