@@ -628,6 +628,9 @@ class WorkflowDefinitionViewSet(BaseEntityViewSet):
                     "allowed_roles": list(tr.allowed_roles),
                     "requires_change_reason": tr.requires_change_reason,
                     "signature_gate": tr.signature_gate,
+                    "change_impact_gate": tr.change_impact_gate,
+                    "change_impact_refresh": tr.change_impact_refresh,
+                    "change_set_freeze": tr.change_set_freeze,
                 }
                 for tr in dto.transitions
             ],
@@ -885,6 +888,15 @@ class WorkflowDefinitionViewSet(BaseEntityViewSet):
                     request.data.get("requires_change_reason", False)
                 ),
                 signature_gate=bool(request.data.get("signature_gate", False)),
+                change_impact_gate=bool(
+                    request.data.get("change_impact_gate", False)
+                ),
+                change_impact_refresh=bool(
+                    request.data.get("change_impact_refresh", False)
+                ),
+                change_set_freeze=bool(
+                    request.data.get("change_set_freeze", False)
+                ),
             )
         except Exception as exc:  # noqa: BLE001
             return self._edit_error_response(exc, lang)
@@ -988,6 +1000,9 @@ class WorkflowDefinitionViewSet(BaseEntityViewSet):
                     allowed_roles=request.data.get("allowed_roles"),
                     requires_change_reason=request.data.get("requires_change_reason"),
                     signature_gate=request.data.get("signature_gate"),
+                    change_impact_gate=request.data.get("change_impact_gate"),
+                    change_impact_refresh=request.data.get("change_impact_refresh"),
+                    change_set_freeze=request.data.get("change_set_freeze"),
                 )
         except Exception as exc:  # noqa: BLE001
             return self._edit_error_response(exc, lang)

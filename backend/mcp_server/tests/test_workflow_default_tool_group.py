@@ -322,6 +322,9 @@ def test_the_write_lifecycle_returns_the_updated_graph_each_time(
             "allowed_roles": ["editor", "admin"],
             "requires_change_reason": True,
             "signature_gate": False,
+            "change_impact_gate": False,
+            "change_impact_refresh": False,
+            "change_set_freeze": False,
         }
     ]
     assert with_edge["propagated_workspace_count"] == 0
@@ -346,6 +349,9 @@ def test_the_write_lifecycle_returns_the_updated_graph_each_time(
             # unchanged, and this tool mirrors that.
             "requires_change_reason": True,
             "signature_gate": True,
+            "change_impact_gate": False,
+            "change_impact_refresh": False,
+            "change_set_freeze": False,
         }
     ]
 

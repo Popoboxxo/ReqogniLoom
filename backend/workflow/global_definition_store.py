@@ -42,6 +42,7 @@ from .definition_store import (
     StateReferencedError,
     WorkflowDefinitionError,
     WorkflowDefinitionStore,
+    validate_change_impact_markers,
 )
 from .models import (
     GlobalWorkflowDefinition,
@@ -179,6 +180,9 @@ class GlobalWorkflowDefinitionStore:
         every re-read goes through the ORM (see the fault-injection tests).
         """
         state_meta = dict((obj.workflow_json or {}).get("state_meta") or {})
+        # AC-24: the global default is a definition write too — validate the
+        # marker invariant before the row (and its inherited rows) change.
+        validate_change_impact_markers(obj.item_type, transitions)
         with transaction.atomic():
             workflow_json: dict[str, Any] = {
                 "states": states,
@@ -406,6 +410,9 @@ class GlobalWorkflowDefinitionStore:
         allowed_roles: list[str] | None = None,
         requires_change_reason: bool = False,
         signature_gate: bool = False,
+        change_impact_gate: bool = False,
+        change_impact_refresh: bool = False,
+        change_set_freeze: bool = False,
     ) -> tuple[GlobalWorkflowDefinition, int]:
         obj = self._require(tenant_id, item_type, preset)
         states, transitions = self._graph(obj)
@@ -428,6 +435,9 @@ class GlobalWorkflowDefinitionStore:
                 "allowed_roles": roles,
                 "requires_change_reason": bool(requires_change_reason),
                 "signature_gate": bool(signature_gate),
+                "change_impact_gate": bool(change_impact_gate),
+                "change_impact_refresh": bool(change_impact_refresh),
+                "change_set_freeze": bool(change_set_freeze),
             }
         )
         count = self._persist(obj, states, transitions)
@@ -444,6 +454,9 @@ class GlobalWorkflowDefinitionStore:
         allowed_roles: list[str] | None = None,
         requires_change_reason: bool | None = None,
         signature_gate: bool | None = None,
+        change_impact_gate: bool | None = None,
+        change_impact_refresh: bool | None = None,
+        change_set_freeze: bool | None = None,
     ) -> tuple[GlobalWorkflowDefinition, int]:
         obj = self._require(tenant_id, item_type, preset)
         states, transitions = self._graph(obj)
@@ -468,6 +481,12 @@ class GlobalWorkflowDefinitionStore:
             target["requires_change_reason"] = bool(requires_change_reason)
         if signature_gate is not None:
             target["signature_gate"] = bool(signature_gate)
+        if change_impact_gate is not None:
+            target["change_impact_gate"] = bool(change_impact_gate)
+        if change_impact_refresh is not None:
+            target["change_impact_refresh"] = bool(change_impact_refresh)
+        if change_set_freeze is not None:
+            target["change_set_freeze"] = bool(change_set_freeze)
         count = self._persist(obj, states, transitions)
         return obj, count
 

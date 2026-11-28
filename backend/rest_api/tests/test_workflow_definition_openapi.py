@@ -81,6 +81,9 @@ _TRANSITION_FIELDS = {
     "allowed_roles",
     "requires_change_reason",
     "signature_gate",
+    "change_impact_gate",
+    "change_impact_refresh",
+    "change_set_freeze",
 }
 
 #: The edit-mode actions that can reach a ``409`` as well as the shared
@@ -443,6 +446,9 @@ class TestEditModeOperations:
             "allowed_roles",
             "requires_change_reason",
             "signature_gate",
+            "change_impact_gate",
+            "change_impact_refresh",
+            "change_set_freeze",
         }
         assert {"from_state", "to_state"}.issubset(set(component["required"]))
 
@@ -459,6 +465,9 @@ class TestEditModeOperations:
             "allowed_roles",
             "requires_change_reason",
             "signature_gate",
+            "change_impact_gate",
+            "change_impact_refresh",
+            "change_set_freeze",
         }
 
 

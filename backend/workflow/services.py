@@ -1438,6 +1438,9 @@ def add_definition_transition(
     allowed_roles: list[str] | None = None,
     requires_change_reason: bool = False,
     signature_gate: bool = False,
+    change_impact_gate: bool = False,
+    change_impact_refresh: bool = False,
+    change_set_freeze: bool = False,
 ) -> WorkflowDefinitionDTO:
     """Add a transition between two existing states (REQ-177)."""
     return _persist_edit(
@@ -1449,6 +1452,9 @@ def add_definition_transition(
         allowed_roles,
         requires_change_reason,
         signature_gate,
+        change_impact_gate,
+        change_impact_refresh,
+        change_set_freeze,
     )
 
 
@@ -1461,6 +1467,9 @@ def update_definition_transition(
     allowed_roles: list[str] | None = None,
     requires_change_reason: bool | None = None,
     signature_gate: bool | None = None,
+    change_impact_gate: bool | None = None,
+    change_impact_refresh: bool | None = None,
+    change_set_freeze: bool | None = None,
 ) -> WorkflowDefinitionDTO:
     """Edit an existing transition's rule metadata (REQ-177)."""
     return _persist_edit(
@@ -1472,6 +1481,9 @@ def update_definition_transition(
         allowed_roles=allowed_roles,
         requires_change_reason=requires_change_reason,
         signature_gate=signature_gate,
+        change_impact_gate=change_impact_gate,
+        change_impact_refresh=change_impact_refresh,
+        change_set_freeze=change_set_freeze,
     )
 
 

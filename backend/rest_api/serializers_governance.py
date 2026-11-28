@@ -1748,6 +1748,30 @@ class WorkspaceWorkflowTransitionCreateRequestSerializer(
         default=False,
         help_text="When true a credential (password/TOTP) is required at runtime.",
     )
+    change_impact_gate = serializers.BooleanField(
+        required=False,
+        default=False,
+        help_text=(
+            "ChangeRequest only: this edge requires a fresh, complete "
+            "change-impact analysis. Exactly one transition may carry it."
+        ),
+    )
+    change_impact_refresh = serializers.BooleanField(
+        required=False,
+        default=False,
+        help_text=(
+            "ChangeRequest only: re-check the analysis freshness on this edge "
+            "(zero or more transitions)."
+        ),
+    )
+    change_set_freeze = serializers.BooleanField(
+        required=False,
+        default=False,
+        help_text=(
+            "ChangeRequest only: freeze the Change Set from this edge on. "
+            "Exactly one transition may carry it."
+        ),
+    )
 
 
 class WorkspaceWorkflowTransitionUpdateRequestSerializer(
@@ -1755,9 +1779,9 @@ class WorkspaceWorkflowTransitionUpdateRequestSerializer(
 ):
     """Body of ``PATCH /api/v1/workflows/definition/transitions/{from}__{to}/``.
 
-    All three rule fields are optional and nullable: an omitted key keeps the
-    stored value, an explicit ``null`` leaves it unchanged as well (only a
-    concrete value rewrites it).
+    All rule fields are optional and nullable: an omitted key keeps the stored
+    value, an explicit ``null`` leaves it unchanged as well (only a concrete
+    value rewrites it).
     """
 
     allowed_roles = serializers.ListField(
@@ -1767,6 +1791,9 @@ class WorkspaceWorkflowTransitionUpdateRequestSerializer(
         required=False, allow_null=True
     )
     signature_gate = serializers.BooleanField(required=False, allow_null=True)
+    change_impact_gate = serializers.BooleanField(required=False, allow_null=True)
+    change_impact_refresh = serializers.BooleanField(required=False, allow_null=True)
+    change_set_freeze = serializers.BooleanField(required=False, allow_null=True)
 
 
 class WorkflowTransitionGraphSerializer(serializers.Serializer):
@@ -1777,6 +1804,9 @@ class WorkflowTransitionGraphSerializer(serializers.Serializer):
     allowed_roles = serializers.ListField(child=serializers.CharField())
     requires_change_reason = serializers.BooleanField()
     signature_gate = serializers.BooleanField()
+    change_impact_gate = serializers.BooleanField()
+    change_impact_refresh = serializers.BooleanField()
+    change_set_freeze = serializers.BooleanField()
 
 
 class WorkflowDefinitionGraphSerializer(serializers.Serializer):

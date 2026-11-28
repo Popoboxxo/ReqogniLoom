@@ -108,6 +108,11 @@ def global_graph_payload(
                         t.get("requires_change_reason", False)
                     ),
                     "signature_gate": bool(t.get("signature_gate", False)),
+                    "change_impact_gate": bool(t.get("change_impact_gate", False)),
+                    "change_impact_refresh": bool(
+                        t.get("change_impact_refresh", False)
+                    ),
+                    "change_set_freeze": bool(t.get("change_set_freeze", False)),
                 }
                 for t in wf.get("transitions", [])
             ],
@@ -536,6 +541,9 @@ class WorkflowFacade(ServiceBase):
         allowed_roles: list[str] | None = None,
         requires_change_reason: bool = False,
         signature_gate: bool = False,
+        change_impact_gate: bool = False,
+        change_impact_refresh: bool = False,
+        change_set_freeze: bool = False,
     ):
         """Add a transition between two existing states (REQ-177)."""
         self._set_tenant_context(ctx)
@@ -549,6 +557,9 @@ class WorkflowFacade(ServiceBase):
             allowed_roles=allowed_roles,
             requires_change_reason=requires_change_reason,
             signature_gate=signature_gate,
+            change_impact_gate=change_impact_gate,
+            change_impact_refresh=change_impact_refresh,
+            change_set_freeze=change_set_freeze,
         )
         self._audit_definition(
             ctx, item_type, workspace_id, "transition.add",
@@ -567,6 +578,9 @@ class WorkflowFacade(ServiceBase):
         allowed_roles: list[str] | None = None,
         requires_change_reason: bool | None = None,
         signature_gate: bool | None = None,
+        change_impact_gate: bool | None = None,
+        change_impact_refresh: bool | None = None,
+        change_set_freeze: bool | None = None,
     ):
         """Edit an existing transition's rule metadata (REQ-177)."""
         self._set_tenant_context(ctx)
@@ -580,6 +594,9 @@ class WorkflowFacade(ServiceBase):
             allowed_roles=allowed_roles,
             requires_change_reason=requires_change_reason,
             signature_gate=signature_gate,
+            change_impact_gate=change_impact_gate,
+            change_impact_refresh=change_impact_refresh,
+            change_set_freeze=change_set_freeze,
         )
         self._audit_definition(
             ctx, item_type, workspace_id, "transition.update",
@@ -764,6 +781,9 @@ class WorkflowFacade(ServiceBase):
         allowed_roles: list[str] | None = None,
         requires_change_reason: bool = False,
         signature_gate: bool = False,
+        change_impact_gate: bool = False,
+        change_impact_refresh: bool = False,
+        change_set_freeze: bool = False,
     ):
         self._set_tenant_context(ctx)
         obj, count = self._global_store().add_transition(
@@ -775,6 +795,9 @@ class WorkflowFacade(ServiceBase):
             allowed_roles=allowed_roles,
             requires_change_reason=requires_change_reason,
             signature_gate=signature_gate,
+            change_impact_gate=change_impact_gate,
+            change_impact_refresh=change_impact_refresh,
+            change_set_freeze=change_set_freeze,
         )
         self._audit_global(
             ctx, item_type, preset, "transition.add",
@@ -793,6 +816,9 @@ class WorkflowFacade(ServiceBase):
         allowed_roles: list[str] | None = None,
         requires_change_reason: bool | None = None,
         signature_gate: bool | None = None,
+        change_impact_gate: bool | None = None,
+        change_impact_refresh: bool | None = None,
+        change_set_freeze: bool | None = None,
     ):
         self._set_tenant_context(ctx)
         obj, count = self._global_store().update_transition(
@@ -804,6 +830,9 @@ class WorkflowFacade(ServiceBase):
             allowed_roles=allowed_roles,
             requires_change_reason=requires_change_reason,
             signature_gate=signature_gate,
+            change_impact_gate=change_impact_gate,
+            change_impact_refresh=change_impact_refresh,
+            change_set_freeze=change_set_freeze,
         )
         self._audit_global(
             ctx, item_type, preset, "transition.update",

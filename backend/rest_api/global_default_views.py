@@ -234,6 +234,9 @@ class WorkflowTransitionDefinitionSerializer(serializers.Serializer):
     allowed_roles = serializers.ListField(child=serializers.CharField())
     requires_change_reason = serializers.BooleanField()
     signature_gate = serializers.BooleanField()
+    change_impact_gate = serializers.BooleanField()
+    change_impact_refresh = serializers.BooleanField()
+    change_set_freeze = serializers.BooleanField()
 
 
 class GlobalWorkflowGraphSerializer(serializers.Serializer):
@@ -365,12 +368,15 @@ class WorkflowTransitionCreateRequestSerializer(serializers.Serializer):
     )
     requires_change_reason = serializers.BooleanField(required=False)
     signature_gate = serializers.BooleanField(required=False)
+    change_impact_gate = serializers.BooleanField(required=False)
+    change_impact_refresh = serializers.BooleanField(required=False)
+    change_set_freeze = serializers.BooleanField(required=False)
 
 
 class WorkflowTransitionUpdateRequestSerializer(serializers.Serializer):
     """Body of ``PATCH …/transitions/{transition_id}/``.
 
-    All three fields are optional-and-nullable, and both transports treat them
+    All rule fields are optional-and-nullable, and both transports treat them
     identically: the store keeps the stored value when the key is ``None``, so
     an omitted key and an explicit ``null`` both leave the stored value
     unchanged.
@@ -383,6 +389,9 @@ class WorkflowTransitionUpdateRequestSerializer(serializers.Serializer):
         required=False, allow_null=True
     )
     signature_gate = serializers.BooleanField(required=False, allow_null=True)
+    change_impact_gate = serializers.BooleanField(required=False, allow_null=True)
+    change_impact_refresh = serializers.BooleanField(required=False, allow_null=True)
+    change_set_freeze = serializers.BooleanField(required=False, allow_null=True)
 
 
 class PermissionMismatchRowSerializer(serializers.Serializer):
@@ -724,6 +733,15 @@ class GlobalWorkflowTransitionsView(APIView):
                     request.data.get("requires_change_reason", False)
                 ),
                 signature_gate=bool(request.data.get("signature_gate", False)),
+                change_impact_gate=bool(
+                    request.data.get("change_impact_gate", False)
+                ),
+                change_impact_refresh=bool(
+                    request.data.get("change_impact_refresh", False)
+                ),
+                change_set_freeze=bool(
+                    request.data.get("change_set_freeze", False)
+                ),
             )
         except Exception as exc:  # noqa: BLE001
             return _map_workflow_error(exc, lang)
@@ -789,6 +807,9 @@ class GlobalWorkflowTransitionDetailView(APIView):
                 allowed_roles=request.data.get("allowed_roles"),
                 requires_change_reason=request.data.get("requires_change_reason"),
                 signature_gate=request.data.get("signature_gate"),
+                change_impact_gate=request.data.get("change_impact_gate"),
+                change_impact_refresh=request.data.get("change_impact_refresh"),
+                change_set_freeze=request.data.get("change_set_freeze"),
             )
         except Exception as exc:  # noqa: BLE001
             return _map_workflow_error(exc, lang)
