@@ -150,6 +150,47 @@ async function createChangeRequest(
 const UUID_PATTERN =
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
+/**
+ * Wait until the change request's latest impact run reached `completed`.
+ *
+ * On a workspace smaller than the policy's `max_nodes` ceiling (factory default
+ * 200) `analyze-impact` walks synchronously and the response already carries
+ * the completed run — this spec's isolated workspace holds a handful of
+ * artifacts, so that is the normal path. Above the ceiling the same endpoint
+ * dispatches a Celery run instead and answers a `pending` placeholder
+ * (`change_impact_dispatch.should_run_async`); findings only exist once the
+ * worker filled that row. Polling the context keeps the assertion below about
+ * findings rather than about scheduling timing, and needs no product change.
+ */
+async function waitForCompletedImpactRun(
+  request: APIRequestContext,
+  headers: Record<string, string>,
+  changeRequestId: string
+): Promise<void> {
+  const deadline = Date.now() + 30000;
+  for (;;) {
+    const resp = await request.get(
+      `${BACKEND_URL}/api/v1/change-requests/${changeRequestId}/impact-context/`,
+      { headers }
+    );
+    expect(
+      resp.ok(),
+      `impact-context failed: ${resp.status()} ${await resp.text()}`
+    ).toBeTruthy();
+    const body = (await resp.json()) as {
+      latest_analysis?: { status?: string } | null;
+    };
+    if (body.latest_analysis?.status === 'completed') return;
+    if (Date.now() > deadline) {
+      throw new Error(
+        `impact run did not reach 'completed' within 30s: ` +
+          `${JSON.stringify(body.latest_analysis)}`
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+}
+
 test.describe('[REQ-157] Change request impact → CCB decision (S6.11)', () => {
   test('gate refusal: CHANGE_IMPACT_MISSING copy + run-panel anchor', async ({
     page,
@@ -224,10 +265,25 @@ test.describe('[REQ-157] Change request impact → CCB decision (S6.11)', () => 
 
     try {
       // Change set: one affected requirement, traced three hops downstream.
-      // Hop 3 matters: a finding is `blocking` only within two hops
-      // (`classify_severity`), so the flow exercises the disposition/adopt
-      // path WITHOUT an open blocking finding that would (correctly) gate the
-      // approval — the gate-refusal case above covers that rule.
+      //
+      // Direction matters and follows the link-type catalog
+      // (`link_types/builtin.py`): `derives-from` is "source = the derived
+      // (child), target = the parent" with `suspect_rule =
+      // target_change_flags_source`. The impact engine propagates a change in
+      // the **target** to the **source** (`_expansion_hops`), i.e. a changed
+      // parent flags the children derived from it. The change set therefore
+      // holds the parent (the first item); every later requirement is created
+      // as the *source* of its `derives-from` link to the previous one.
+      // Declaring the links the other way round leaves the root with no
+      // outgoing propagation and yields a completed run with zero findings —
+      // that is catalog-correct behaviour, not a timing issue.
+      //
+      // Severity note: `derives-from` is not coverage-relevant and the edges
+      // are not suspect-flagged, so `classify_severity` returns `warning` for
+      // all three findings (blocking additionally requires
+      // `coverage_relevant or suspect`). The disposition/adopt writes below
+      // are exercised as the documented human decision path, not as a gate
+      // that would otherwise block the approval.
       const affected = await createRequirement(
         request,
         headers,
@@ -252,10 +308,11 @@ test.describe('[REQ-157] Change request impact → CCB decision (S6.11)', () => 
         workspaceId,
         `e2e-cr-flow-${suffix}-downstream`
       );
+      // [source (derived child), target (parent)] — parent → child propagation.
       const links: Array<[CreatedRequirement, CreatedRequirement]> = [
-        [affected, hop2],
-        [hop2, hop3],
-        [hop3, downstream],
+        [hop2, affected],
+        [hop3, hop2],
+        [downstream, hop3],
       ];
       for (const [source, target] of links) {
         const linkResp = await request.post(`${BACKEND_URL}/api/v1/tracelinks/`, {
@@ -290,6 +347,9 @@ test.describe('[REQ-157] Change request impact → CCB decision (S6.11)', () => 
         analyzeResp.ok(),
         `analyze-impact failed: ${analyzeResp.status()} ${await analyzeResp.text()}`
       ).toBeTruthy();
+      // See `waitForCompletedImpactRun`: a completed run is the precondition
+      // for findings to exist at all (sync here, polled for the async case).
+      await waitForCompletedImpactRun(request, headers, cr.id);
 
       // The CCB asks two different people: the requestor must not approve
       // their own CR, so drive the transitions as the fixture approver.
@@ -305,26 +365,33 @@ test.describe('[REQ-157] Change request impact → CCB decision (S6.11)', () => 
 
       // --- Findings + effect chains (S6.15: no opaque ids) ---------------
       const findingRow = page.locator('[data-testid="cr-impact-finding-row"]');
-      // A→B→C→D yields one finding per reached artifact (B, C and D).
+      // affected → hop2 → hop3 → downstream yields one finding per reached
+      // artifact (hop2, hop3 and downstream); the root itself is not a finding.
       await expect(findingRow).toHaveCount(3, { timeout: 15000 });
       const downstreamRow = page.locator('[data-testid="cr-impact-finding-row"]', {
         hasText: `e2e-cr-flow-${suffix}-downstream`,
       });
       await expect(downstreamRow).toHaveCount(1);
       await downstreamRow.locator('[data-testid="cr-impact-chain-toggle"]').click();
-      const chain = downstreamRow.locator('[data-testid="cr-impact-chains"]');
+      // The chain region is its own `<tr>` *sibling* of the finding row (a
+      // full-width `<td colSpan=7>`), not a descendant of it — so it is
+      // located at page scope. Only one region is open at a time here.
+      const chain = page.locator('[data-testid="cr-impact-chains"]');
+      await expect(chain).toHaveCount(1);
       await expect(chain).toBeVisible();
-      const hops = downstreamRow.locator('[data-testid="cr-impact-hop"]');
-      await expect(hops).toHaveCount(4);
+      // The chain lists the traversed *edges* (not the root node): three
+      // `derives-from` hops from the change set down to `downstream`.
+      const hops = chain.locator('[data-testid="cr-impact-hop"]');
+      await expect(hops).toHaveCount(3);
       for (const hop of await hops.all()) {
         expect(await hop.innerText()).not.toMatch(UUID_PATTERN);
       }
 
       // --- S5.6: disposition every finding (approver) --------------------
-      // Why all three: the approval edge is refused while any BLOCKING finding
-      // is gate-open, and hop-1/hop-2 findings classify as blocking. Accepting
-      // them is the documented human decision, and their disposition carries
-      // over into the post-adoption run.
+      // The write surface must accept a disposition per finding; the decision
+      // itself is the human's (`accepted` here). The findings are `warning`
+      // severity (see the fixture note above), so this is not a gate that
+      // would otherwise block the approval — it is the documented S5.6 path.
       for (let index = 0; index < 3; index += 1) {
         await findingRow
           .nth(index)
@@ -366,6 +433,7 @@ test.describe('[REQ-157] Change request impact → CCB decision (S6.11)', () => 
         reanalyze.ok(),
         `re-analyze-impact failed: ${reanalyze.status()} ${await reanalyze.text()}`
       ).toBeTruthy();
+      await waitForCompletedImpactRun(request, headers, cr.id);
       await page.locator('[data-testid="cr-impact-refresh"]').click();
       await expect(page.locator('[data-testid="cr-impact-state-completed"]')).toBeVisible({
         timeout: 20000,
@@ -384,8 +452,15 @@ test.describe('[REQ-157] Change request impact → CCB decision (S6.11)', () => 
         /submitted/i
       );
 
-      // --- submitted → under_review (approver triage, no reason) ---------
+      // --- submitted → under_review (approver triage) ---------------------
+      // `extended` gates every CCB edge on a change reason
+      // (`change_reason_policy=mandatory`), so this transition collects one too
+      // instead of firing on the bare click.
       await page.locator('[data-testid="change-request-transition-under_review"]').click();
+      await page
+        .locator('[data-testid="change-request-transition-reason-input"]')
+        .fill('Start CCB review of the analysed change');
+      await page.locator('[data-testid="change-request-transition-confirm"]').click();
       await expect(page.locator('[data-testid="change-request-status"]')).toHaveText(
         /under_review/i,
         { timeout: 15000 }
