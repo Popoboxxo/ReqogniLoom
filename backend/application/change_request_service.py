@@ -224,6 +224,7 @@ class ChangeRequestService(ServiceBase):
         assigned_reviewer_id: UUID | None = None,
         affected_item_ids: Sequence[UUID | str] | None = None,
         custom_fields: dict | None = None,
+        impact_override_reason: str = "",
     ) -> ChangeRequest:
         """Create a ChangeRequest in draft status (REQ-157).
 
@@ -241,6 +242,11 @@ class ChangeRequestService(ServiceBase):
                 tenant; the "before" state snapshot is captured immediately.
             custom_fields: REQ-L2-AS-037 extended attributes persisted on the
                 backing Artifact.
+            impact_override_reason: Audited justification for a manual impact
+                assessment (spec 2026-11-28 §4.4). The CR create/PATCH
+                transports declare it writable so a client can round-trip the
+                value; the ``impact_assessment`` side is decided by the
+                update-path rule.
 
         Returns:
             Persisted ChangeRequest ORM instance.
@@ -260,6 +266,11 @@ class ChangeRequestService(ServiceBase):
             title=title,
             description=description,
             impact_assessment=impact_assessment,
+            # S5.5/A-C: persisted on create so the MCP ``change_request.create``
+            # and REST POST /change-requests/ round-trip the attribute their
+            # schemas advertise. Reason-only writes never flip ``impact_source``
+            # (same rule as the update path's "reason only" branch).
+            impact_override_reason=impact_override_reason,
             change_reason=change_reason,
             requestor_id=requestor_id or ctx.user_id,
             assigned_reviewer_id=assigned_reviewer_id,

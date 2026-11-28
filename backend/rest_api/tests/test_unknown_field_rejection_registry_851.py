@@ -763,6 +763,27 @@ _EXEMPT_SERIALIZERS: dict[str, str] = {
         "(_edit_precheck) and returns its own envelope, so this class describes "
         "the body but never validates it"
     ),
+    # --- rest_api.serializers_governance (REQ-216 change impact, S2) --------
+    # The structured change-impact read surface is GET-only: the run/finding/
+    # chain rows are projected by these classes, and the routes' write paths
+    # (the run trigger and the waiver endpoint) never bind a request body to
+    # one of them.
+    "ChangeImpactRunSerializer": (
+        "read-only response serializer (impact run read contract); the list/"
+        "detail routes accept no request body"
+    ),
+    "ChangeImpactFindingSerializer": (
+        "read-only response serializer (impact finding read contract); the "
+        "list/detail routes accept no request body"
+    ),
+    "ChangeImpactChainSerializer": (
+        "read-only response serializer (impact chain read contract); the "
+        "list/detail routes accept no request body"
+    ),
+    "ChangeRequestDetailSerializer": (
+        "read-only detail subclass of the guarded ChangeRequestSerializer; "
+        "GET only — the create/PATCH surfaces use the guarded base class"
+    ),
 }
 
 #: Modules whose module-local ``*Serializer`` classes are part of the REST

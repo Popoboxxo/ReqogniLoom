@@ -1,6 +1,6 @@
 {
   "generated_from": "reqogniloom==unknown",
-  "tool_count": 314,
+  "tool_count": 317,
   "tools": [
     {
       "name": "admin.backup_create",
@@ -2439,6 +2439,11 @@
             "type": "object",
             "description": "Optional. 'custom_fields' as accepted by the change_request service."
           },
+          "impact_override_reason": {
+            "type": "string",
+            "description": "Optional. 'impact_override_reason' as accepted by the change_request service.",
+            "default": ""
+          },
           "owner": {
             "type": [
               "object",
@@ -2480,6 +2485,107 @@
         },
         "required": [
           "id"
+        ]
+      }
+    },
+    {
+      "name": "change_request.impact_context",
+      "prefix": "change_request",
+      "is_write": false,
+      "description": "Read the approver impact context of a Change Request (read-only): CR header, change set with lock_version/revision/status, effective impact policy with per-key source, latest analysis, findings with their effect chains, impact statistics, requirement coverage, test evidence and the typed warnings, in ONE call. The audit section is empty unless the caller holds the approver or admin role (warning 'audit_section_hidden'). Item-level read rules are applied; hidden rows are omitted and counted as 'item_hidden'. Same fields as GET /api/v1/change-requests/{id}/impact-context/.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the Change Request."
+          },
+          "workspace_id": {
+            "type": "string",
+            "description": "UUID of the owning workspace (required: the call is gated against this workspace)."
+          },
+          "findings_page": {
+            "type": "integer",
+            "description": "1-based page of the embedded findings section (default 1)."
+          },
+          "findings_page_size": {
+            "type": "integer",
+            "description": "Findings per page (default 25, max 100)."
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id"
+        ]
+      }
+    },
+    {
+      "name": "change_request.impact_findings",
+      "prefix": "change_request",
+      "is_write": false,
+      "description": "List one page of the visible change-impact findings of the latest analysis run (read-only). Envelope: {count, next, previous, page, page_size, max_page_size, results} — default 25, max 100, 'count' is the filtered total of the visible projection and 'next'/'previous' are page numbers. Same fields as GET /api/v1/change-requests/{id}/impact-findings/.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the Change Request."
+          },
+          "workspace_id": {
+            "type": "string",
+            "description": "UUID of the owning workspace (required)."
+          },
+          "page": {
+            "type": "integer",
+            "description": "1-based page number (default 1)."
+          },
+          "page_size": {
+            "type": "integer",
+            "description": "Rows per page (default 25, max 100)."
+          },
+          "disposition": {
+            "type": "string",
+            "enum": [
+              "open",
+              "accepted",
+              "mitigated",
+              "rejected",
+              "waived"
+            ],
+            "description": "Filter on the finding disposition."
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id"
+        ]
+      }
+    },
+    {
+      "name": "change_request.impact_run",
+      "prefix": "change_request",
+      "is_write": false,
+      "description": "Read one change-impact analysis run (read-only): status, counters, fingerprints, truncation, error and provenance. A run of another change request or workspace answers NOT_FOUND. The run stores only 'policy_hash' (not the typed policy), so no policy object is returned. Same fields as GET /api/v1/change-requests/{id}/impact-runs/{run_id}/.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the Change Request."
+          },
+          "workspace_id": {
+            "type": "string",
+            "description": "UUID of the owning workspace (required)."
+          },
+          "run_id": {
+            "type": "string",
+            "description": "UUID of the analysis run to read."
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "run_id"
         ]
       }
     },
@@ -2661,6 +2767,10 @@
           },
           "custom_fields": {
             "description": "Optional. 'custom_fields' as accepted by the change_request service."
+          },
+          "impact_override_reason": {
+            "type": "string",
+            "description": "Optional. 'impact_override_reason' as accepted by the change_request service."
           },
           "owner": {
             "type": [

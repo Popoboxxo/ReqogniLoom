@@ -4672,6 +4672,10 @@ class ChangeRequestViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 ctx=ctx,
                 description=data.get("description", ""),
                 impact_assessment=data.get("impact_assessment", ""),
+                # Spec 2026-11-28 §4.4 / S5.5: the addendum's audited
+                # justification is part of the write contract (the serializer
+                # declares it), so POST must persist it like PATCH does.
+                impact_override_reason=data.get("impact_override_reason", ""),
                 change_reason=data.get("change_reason", ""),
                 assigned_reviewer_id=data.get("assigned_reviewer_id"),
                 # REQ-L2-AS-037: extended attributes from the serializer.

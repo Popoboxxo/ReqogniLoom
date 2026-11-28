@@ -18,7 +18,8 @@ tenant-wide `workflow_default` group (2 reads, 7 writes, a governance
 namespace: 147 -> 154 writes, 98 -> 100 read names, +1 governance namespace;
 P2.8 added the two work_item soft-delete writes: 154 -> 156; ADR-032 declared
 the three `suggestion.*` writes explicitly, which the fail-closed default had
-already gated: 156 -> 159).
+already gated: 156 -> 159; REQ-216 S2 added the three read-only
+`change_request.impact_*` tools: 100 -> 103 read names).
 """
 from __future__ import annotations
 
@@ -72,7 +73,7 @@ def test_fail_closed_write_default_preserved() -> None:
 def test_write_tool_names_are_pinned() -> None:
     """The WRITE catalogue (an import-time tuple) is pinned too.
 
-    The 314-tool count itself is already gated by ``test_tool_manifest_drift``;
+    The 317-tool count itself is already gated by ``test_tool_manifest_drift``;
     this test only guards the policy set that consolidation rewrote.
     """
     assert isinstance(registry._WRITE_TOOL_PREFIXES, tuple)

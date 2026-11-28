@@ -1533,7 +1533,7 @@ class ChangeRequestDetailSerializer(ChangeRequestSerializer):
 # ---------------------------------------------------------------------------
 
 
-class ChangeImpactRunSerializer(UnknownFieldRejectionMixin, serializers.Serializer):
+class ChangeImpactRunSerializer(serializers.Serializer):
     """Read-only rendering of one :class:`ChangeImpactRun` (audit record).
 
     ``baseline_id`` is the FK attname (provenance, deliberately outside the
@@ -1576,7 +1576,7 @@ class ChangeImpactRunSerializer(UnknownFieldRejectionMixin, serializers.Serializ
     heartbeat_at = serializers.DateTimeField(read_only=True, allow_null=True)
 
 
-class ChangeImpactFindingSerializer(UnknownFieldRejectionMixin, serializers.Serializer):
+class ChangeImpactFindingSerializer(serializers.Serializer):
     """Read-only rendering of one :class:`ChangeImpactFinding`.
 
     ``effective_disposition`` is the finding-level effective disposition, which
@@ -1620,7 +1620,7 @@ class ChangeImpactFindingSerializer(UnknownFieldRejectionMixin, serializers.Seri
         return obj.disposition
 
 
-class ChangeImpactChainSerializer(UnknownFieldRejectionMixin, serializers.Serializer):
+class ChangeImpactChainSerializer(serializers.Serializer):
     """Read-only rendering of one :class:`ChangeImpactChain` (hop evidence).
 
     ``effective_disposition`` is ``chain.disposition or finding.disposition``
