@@ -11,6 +11,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 
 import { BaselineDriftBadge } from "../components/shared/BaselineDriftBadge/BaselineDriftBadge";
 
@@ -49,12 +50,14 @@ const DRIFTED_MEMBERSHIP = {
 
 function renderBadge(props: Partial<Parameters<typeof BaselineDriftBadge>[0]> = {}) {
   return render(
-    <BaselineDriftBadge
-      artifactId="a-1"
-      workspaceId="ws-1"
-      artifactTitle="Login requirement"
-      {...props}
-    />
+    <MemoryRouter>
+      <BaselineDriftBadge
+        artifactId="a-1"
+        workspaceId="ws-1"
+        artifactTitle="Login requirement"
+        {...props}
+      />
+    </MemoryRouter>
   );
 }
 
@@ -145,6 +148,10 @@ describe("BaselineDriftBadge (#399)", () => {
     );
     expect(await screen.findByTestId("baseline-drift-cr-status")).toBeInTheDocument();
     expect(onCreated).toHaveBeenCalledTimes(1);
+    // Plan S6.14: the created CR's id is kept and linked — the drift badge is
+    // the entry point into the CR detail view, not just a success toast.
+    const link = screen.getByTestId("baseline-drift-cr-link");
+    expect(link).toHaveAttribute("href", "/change-requests/cr-1");
   });
 
   it("surfaces a failed change-request creation", async () => {

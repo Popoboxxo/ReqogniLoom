@@ -78,6 +78,7 @@ from typing import Final
 
 __all__ = [
     "CONDITIONAL_ACTION_OPERATIONS",
+    "CONDITIONAL_POST_ENTITY_OPERATIONS",
     "CONDITIONAL_REQUESTS_DESCRIPTION",
     "CONDITIONAL_REQUEST_OPERATIONS",
     "UNSUPPORTED_CONDITIONAL_FAMILIES",
@@ -92,6 +93,9 @@ __all__ = [
 #: ``rest_api/urls.py`` registers ``testcases`` (legacy, un-hyphenated) and
 #: ``test-cases`` (canonical kebab-case, #1177) — and drf-spectacular documents
 #: both as separate paths. They are the *same* view, so both are honest.
+#: Plan S5.6 adds the two impact-disposition PATCHes (four paths: the
+#: ``ChangeRequestViewSet`` is routed twice), which guard the finding/chain
+#: ``version`` a client reads from the impact endpoints.
 CONDITIONAL_REQUEST_OPERATIONS: Final[frozenset[tuple[str, str]]] = frozenset(
     {
         ("/api/v1/baselines/{id}/", "patch"),
@@ -102,6 +106,35 @@ CONDITIONAL_REQUEST_OPERATIONS: Final[frozenset[tuple[str, str]]] = frozenset(
         ("/api/v1/test-cases/{id}/", "patch"),
         ("/api/v1/testcases/{id}/", "patch"),
         ("/api/v1/workspaces/{id}/", "patch"),
+        # Plan S5.6 (spec §4.6): the two disposition PATCHes guard the finding/
+        # chain `version`, which the impact read exposes per row
+        # (`impact-findings`/`impact-context` carry `id` and `version`). Both
+        # router spellings of ChangeRequestViewSet document the same view.
+        ("/api/v1/change-requests/{id}/impact-findings/{finding_id}/", "patch"),
+        ("/api/v1/change-requests/{id}/impact-chains/{chain_id}/", "patch"),
+        ("/api/v1/changerequests/{id}/impact-findings/{finding_id}/", "patch"),
+        ("/api/v1/changerequests/{id}/impact-chains/{chain_id}/", "patch"),
+    }
+)
+
+#: ``POST`` actions that guard the **entity** ``ETag`` (not the workflow
+#: revision) and therefore answer ``412`` on a stale ``If-Match``. They are a
+#: third kind next to the conditional PATCHes and the workflow-revision
+#: actions: ``If-Match`` is a method-independent HTTP precondition, so a POST
+#: that writes the change set / the truncation waiver can honour it exactly
+#: like a PATCH.
+CONDITIONAL_POST_ENTITY_OPERATIONS: Final[frozenset[tuple[str, str]]] = frozenset(
+    {
+        (
+            "/api/v1/change-requests/{id}/impact-findings/{finding_id}/adopt/",
+            "post",
+        ),
+        ("/api/v1/change-requests/{id}/waive-truncated-impact/", "post"),
+        (
+            "/api/v1/changerequests/{id}/impact-findings/{finding_id}/adopt/",
+            "post",
+        ),
+        ("/api/v1/changerequests/{id}/waive-truncated-impact/", "post"),
     }
 )
 
@@ -215,17 +248,25 @@ CONDITIONAL_REQUESTS_DESCRIPTION: Final[str] = (
     "their PATCH accepts an optional If-Match request header; a "
     "strong-comparison mismatch answers 412 "
     "PRECONDITION_FAILED and a malformed field-value answers 400 "
-    "INVALID_IF_MATCH. No other PATCH operation supports conditional requests: "
+    "INVALID_IF_MATCH. The two change-impact disposition PATCH operations "
+    "(impact-findings/{finding_id}/ and impact-chains/{chain_id}/, both router "
+    "spellings) follow the same contract for the finding/chain version, which "
+    "the impact endpoints expose per row. No other PATCH operation supports "
+    "conditional requests: "
     "the six core artifact families (ADR, architecture element, change "
     "request, issue, risk and stakeholder need) and glossary terms emit no "
     "ETag and ignore If-Match on PATCH, so they accept the "
     "expected_version body field instead (stale -> 409 CONFLICT). A 412 is "
-    "therefore only ever declared where If-Match is honoured on PATCH. Five "
+    "therefore only ever declared where If-Match is honoured. Five "
     "POST actions are separately conditional: adrs/{id}/supersede/, "
     "goals/{id}/outdate/, goals/{id}/reactivate/, main-goals/{id}/approve/ and "
     "change-requests/{id}/transition/ (plus its legacy changerequests/ alias) "
     "evaluate an optional If-Match header against the workflow revision, "
     "answering 400 INVALID_IF_MATCH for a malformed value and 409 CONFLICT for "
     "a lost precondition — never 412. They emit no ETag; the guarded workflow "
-    "revision is the version key of the corresponding transitions/ response."
+    "revision is the version key of the corresponding transitions/ response. "
+    "Two further POST actions — impact-findings/{finding_id}/adopt/ and "
+    "waive-truncated-impact/ — guard the ChangeRequest entity version and do "
+    "answer 412 for a stale strong If-Match tag (409 for the body "
+    "expected_version)."
 )

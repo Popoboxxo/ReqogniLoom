@@ -244,6 +244,28 @@ EXCLUDED_MODEL_FIELDS: frozenset[str] = frozenset(
 PER_ITEM_TYPE_EXCLUDED_FIELDS: dict[str, frozenset[str]] = {
     "Risk": frozenset({"owner_name"}),
     "TestCase": frozenset({"scenario_kind"}),
+    # REQ-216 (S3.7/S5.5): the structured change-impact columns are
+    # server-generated state, not client inputs. ``impact_summary`` and its
+    # provenance (``summary_run_id``/``impact_source``/``impact_generated_at``)
+    # are written only by the analysis pipeline, and the truncation-waiver
+    # block (``impact_truncation_waiver_reason``/``truncation_waiver_run_id``/
+    # ``truncation_waiver_by``/``truncation_waiver_expires_at``) is written
+    # only by the waiver endpoint. Introspecting them would advertise editable
+    # attributes no CR create/PATCH accepts. ``impact_override_reason`` is
+    # deliberately NOT listed: the client writes it and the serializer declares
+    # it.
+    "ChangeRequest": frozenset(
+        {
+            "impact_summary",
+            "summary_run_id",
+            "impact_source",
+            "impact_generated_at",
+            "impact_truncation_waiver_reason",
+            "truncation_waiver_run_id",
+            "truncation_waiver_by",
+            "truncation_waiver_expires_at",
+        }
+    ),
 }
 
 #: Attributes an interview must elicit ON TOP of the ``title``/``description``

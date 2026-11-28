@@ -360,3 +360,11 @@ als Icon, kein Play-Store-Paket, iOS nur in Emulation geprüft.
 | REQ-213 | [REQ-L2-RF-213](se/L1/Gesamtsystem/L2/ReactFrontendSystem/REQ-L2-RF-213_installierbare_pwa.md) | Integration / UI | Installierbare PWA mit Manifest, Icons und Installationsweg (M1, M3) | Teilweise | Kein Chrome-Install-Prompt / Android-Installationsnachweis |
 | REQ-214 | [REQ-L2-RF-214](se/L1/Gesamtsystem/L2/ReactFrontendSystem/REQ-L2-RF-214_service_worker_cache.md) | Security / Data | Service Worker cached keine Fachdaten und wird beim Logout geleert (M2) | Done | — |
 | REQ-215 | [REQ-L2-RF-215](se/L1/Gesamtsystem/L2/ReactFrontendSystem/REQ-L2-RF-215_mobiler_abnahme_nachweis.md) | Test / UI/UX | Mobiler Abnahme-Nachweis über Geräteprofile (M0, M9) | Teilweise | Keine gerenderten 390px-Screenshots; kein Android-Nachweis |
+
+## Change-Artefakt Wirkketten (2026-11-28)
+
+| REQ-ID | Kategorie | Titel | Autoritative Quelle | Status |
+|--------|-----------|-------|---------------------|--------|
+| REQ-216 | Functional | Strukturierte Wirkketten-Analyse und Extended-Gate für Change Requests | [Spec §4.2–4.5](superpowers/specs/2026-11-28-change-artefakt-wirkketten-design.md), [ADR-033](se/ADR/ADR-033_change_impact_analysis_als_artefakt.md), [Plan](superpowers/plans/2026-11-28-change-artefakt-wirkketten.md) | Proposed |
+| REQ-217 | Functional | Smart Refinement liefert Akzeptanzkriterien und Verifikationsmethode | [Spec §4.9, §7](superpowers/specs/2026-11-28-change-artefakt-wirkketten-design.md), [Plan](superpowers/plans/2026-11-28-change-artefakt-wirkketten.md) | Proposed |
+| REQ-218 | Change Request | CR zu REQ-157: `impact_assessment` wird Addendum im `extended`-Rigor | [Spec §4.4–4.5](superpowers/specs/2026-11-28-change-artefakt-wirkketten-design.md), [ADR-033](se/ADR/ADR-033_change_impact_analysis_als_artefakt.md) | Proposed |

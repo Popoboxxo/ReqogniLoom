@@ -19,6 +19,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 
 const MESSAGES = vi.hoisted(() => ({
   'baselines.rollback.title': 'Roll back to baseline',
@@ -144,10 +145,16 @@ const PREVIEW: RollbackPreview = {
   skipped_links: [],
 };
 
+// S6.10: the panel now links the CR to `/change-requests/:id`, so every render
+// needs a router context — the real mount (BaselinesView) always has one.
 const renderPanel = (
   props: Partial<Parameters<typeof BaselineRollbackPanel>[0]> = {}
 ): ReturnType<typeof render> =>
-  render(<BaselineRollbackPanel baselineId={BASELINE_ID} canEdit {...props} />);
+  render(
+    <MemoryRouter>
+      <BaselineRollbackPanel baselineId={BASELINE_ID} canEdit {...props} />
+    </MemoryRouter>
+  );
 
 /** Preview + draft reason + change request, ending in a `draft` CR. */
 async function arriveAtRequest(user: UserEvent): Promise<void> {
@@ -305,8 +312,8 @@ describe('BaselineRollbackPanel (F4.5)', () => {
   });
 
   // F-04: one open change request at a time. A second submit would replace it
-  // and leave the first (possibly approved) request unreachable — this SPA has
-  // no ChangeRequest view to find it again.
+  // and leave the first (possibly approved) request without a handle on this
+  // page, since only the open CR is linked.
   it('replaces the request form with an "already open" notice once a CR exists', async () => {
     const user = userEvent.setup();
     renderPanel();
@@ -362,8 +369,21 @@ describe('BaselineRollbackPanel (F4.5)', () => {
     expect(screen.queryByText(/must be approved \(implemented\)/)).not.toBeInTheDocument();
   });
 
-  // F-06: the CR id is the only handle to the request, so it needs a real
-  // copy control whose result is announced, not a `<code>` that looks clickable.
+  // S6.10: the CR id links to its detail route; the copy control stays for
+  // anyone who needs the raw id as text (F-06 announcing its result).
+  it('links the change request to its detail route', async () => {
+    const user = userEvent.setup();
+    renderPanel();
+
+    await arriveAtRequest(user);
+    const open = screen.getByTestId('baseline-rollback-cr-open');
+    expect(open).toHaveAttribute('href', `/change-requests/${CR_ID}`);
+    expect(open).toHaveTextContent(CR_ID);
+  });
+
+  // F-06: the CR id is the handle to the request beyond the link, so it needs a
+  // real copy control whose result is announced, not a `<code>` that looks
+  // clickable.
   it('copies the change request id through a real button', async () => {
     const user = userEvent.setup();
     renderPanel();

@@ -837,6 +837,58 @@ QUALITY_AUTO_ASSESS_INTERVAL_MINUTES: int = config(
 QUALITY_AUTO_ASSESS_SWEEP_BATCH: int = config(
     "QUALITY_AUTO_ASSESS_SWEEP_BATCH", default=50, cast=int
 )
+# ---------------------------------------------------------------------------
+# Change-impact analysis — async execution, watchdog and scheduled scan (S4.8/S4.12)
+# ---------------------------------------------------------------------------
+# A run that has not reached a terminal status within this window is marked
+# ``failed`` with ``error="timeout"`` by the watchdog. The graph walk is bounded
+# by the policy node cap, so this is a safety margin, not a budget.
+CHANGE_IMPACT_WATCHDOG_TIMEOUT_MINUTES: int = config(
+    "CHANGE_IMPACT_WATCHDOG_TIMEOUT_MINUTES", default=15, cast=int
+)
+#: Beat cadence of the watchdog sweep.
+CHANGE_IMPACT_WATCHDOG_TICK_MINUTES: int = config(
+    "CHANGE_IMPACT_WATCHDOG_TICK_MINUTES", default=5, cast=int
+)
+#: Beat cadence of the scheduled-scan tick. The *per-workspace* cadence
+#: (``change_impact.schedule_interval_hours``) is evaluated inside the task, so
+#: this is only how often beat asks "is any workspace due?".
+CHANGE_IMPACT_SCHEDULE_TICK_MINUTES: int = config(
+    "CHANGE_IMPACT_SCHEDULE_TICK_MINUTES", default=5, cast=int
+)
+#: Agent API key (``principal_type=agent``) a *scheduled* run executes as.
+#: Without an active key the scan is disabled (pattern
+#: ``QUALITY_AUTO_ASSESS_AGENT_KEY_ID``) — a scheduled run must never be
+#: attributed to, or authorized as, an arbitrary human user.
+CHANGE_IMPACT_SCHEDULED_AGENT_KEY_ID: str = config(
+    "CHANGE_IMPACT_SCHEDULED_AGENT_KEY_ID", default=""
+).strip()
+#: S7.9 retention/GC. ON by default: without it the run/finding/chain tables
+#: grow without bound (spec §5.2). Deletion is guarded — see
+#: ``application.change_impact_retention`` for the exact rule (both bounds must
+#: allow it, and pinned/decided/gate- or waiver-referenced runs are never
+#: touched). ``false`` makes the beat task a no-op.
+CHANGE_IMPACT_RETENTION_ENABLED: bool = config(
+    "CHANGE_IMPACT_RETENTION_ENABLED", default=True, cast=bool
+)
+#: Runs kept per change request regardless of age (spec §5.2: 20). ``<= 0``
+#: disables the bound; because the TTL bound must hold as well, that deletes
+#: nothing.
+CHANGE_IMPACT_RETENTION_KEEP_LAST: int = config(
+    "CHANGE_IMPACT_RETENTION_KEEP_LAST", default=20, cast=int
+)
+#: A run must be older than this many days to be deletable once it is beyond
+#: ``CHANGE_IMPACT_RETENTION_KEEP_LAST``. ``<= 0`` disables the bound (and thus
+#: deletes nothing).
+CHANGE_IMPACT_RETENTION_TTL_DAYS: int = config(
+    "CHANGE_IMPACT_RETENTION_TTL_DAYS", default=180, cast=int
+)
+#: Beat cadence of the retention sweep (daily by default); ``<= 0`` creates no
+#: beat entry at all.
+CHANGE_IMPACT_RETENTION_INTERVAL_MINUTES: int = config(
+    "CHANGE_IMPACT_RETENTION_INTERVAL_MINUTES", default=1440, cast=int
+)
+
 #: Issue #1578: QUAL-P1 emits at most this many individual findings per audit
 #: run, plus one summary finding naming the remainder.
 QUAL_P1_MAX_FINDINGS: int = config(
@@ -853,7 +905,19 @@ QUAL_P1_MAX_FINDINGS: int = config(
 MEMORY_WEBHOOK_RATE: str = _throttle_rate(
     "MEMORY_WEBHOOK_RATE", prod="120/min", non_prod="20000/min"
 )
-
+# Spec 2026-11-28 §5.2 / plan S7.8: budget of the manual change-impact analysis
+# trigger (``POST /change-requests/{id}/analyze-impact/`` and
+# ``change_request.analyze_impact``). One run walks the workspace graph and may
+# spend the tenant's LLM budget, so the budget is **per workspace over the
+# window in this rate string** — shipped as a day, which is the "Tagescap je
+# Workspace" of §5.2. Consumed by
+# ``admin_ops.rate_limits.consume_change_impact_analyze_budget`` for both
+# transports; a forced run additionally has its own 1/CR/hour limit (a code
+# constant, not tunable). Like ``QUALITY_ASSESS_RATE``: an empty value means the
+# default, never unlimited.
+CHANGE_IMPACT_ANALYZE_RATE: str = config(
+    "CHANGE_IMPACT_ANALYZE_RATE", default="200/day"
+).strip()
 # ---------------------------------------------------------------------------
 # Django admin brute-force lockout (issue #1135)
 #
@@ -1062,6 +1126,12 @@ REST_FRAMEWORK = {
         # Plan A T-A4-7: inbound Honcho webhook receiver (HMAC-authenticated,
         # unauthenticated by JWT). See rest_api.throttling.
         "memory_webhook": MEMORY_WEBHOOK_RATE or None,
+        # Spec 2026-11-28 §5.2 / plan S7.8: the manual change-impact analysis
+        # trigger. ``or "200/day"`` (not ``or None``) — an unthrottled graph
+        # walk is a cost incident, not a load-test switch. Consumed with a
+        # WORKSPACE dimension by
+        # ``admin_ops.rate_limits.consume_change_impact_analyze_budget``.
+        "change_impact_analyze": CHANGE_IMPACT_ANALYZE_RATE or "200/day",
     },
 }
 
@@ -1460,6 +1530,20 @@ CELERY_BEAT_SCHEDULE = {
         "task": "application.cleanup_expired_export_snapshots",
         "schedule": crontab(minute=30),
     },
+    # S4.8: fail hung ``pending``/``running`` change-impact runs with
+    # ``error="timeout"`` so an orphan can never block the gate or the
+    # idempotency unique forever (spec §4.2.3, index ``(status, created_at)``).
+    "change-impact-watchdog": {
+        "task": "application.sweep_change_impact_runs",
+        "schedule": timedelta(minutes=CHANGE_IMPACT_WATCHDOG_TICK_MINUTES),
+    },
+    # S4.12: one tick for every workspace; the per-workspace cadence
+    # (``change_impact.schedule_interval_hours``) is evaluated in the task, so a
+    # policy change never requires a beat-row resync.
+    "change-impact-scheduled-scan": {
+        "task": "application.scan_scheduled_change_impact",
+        "schedule": timedelta(minutes=CHANGE_IMPACT_SCHEDULE_TICK_MINUTES),
+    },
 }
 
 # T-A4-2: the dream entry exists only when the cadence is positive. Building the
@@ -1531,6 +1615,16 @@ _ARTIFACT_SUMMARY_BEAT_ENTRY = _artifact_summary_beat_entry(
 )
 if _ARTIFACT_SUMMARY_BEAT_ENTRY is not None:
     CELERY_BEAT_SCHEDULE["artifact-summary-sweep"] = _ARTIFACT_SUMMARY_BEAT_ENTRY
+
+# S7.9: the retention sweep exists only while it is switched on and its cadence
+# is positive (a non-positive interval would otherwise schedule a zero-length
+# tick). The task re-reads the flag, so a beat row left over from an older
+# deployment is inert rather than destructive.
+if CHANGE_IMPACT_RETENTION_ENABLED and CHANGE_IMPACT_RETENTION_INTERVAL_MINUTES > 0:
+    CELERY_BEAT_SCHEDULE["change-impact-retention"] = {
+        "task": "application.purge_change_impact_runs",
+        "schedule": timedelta(minutes=CHANGE_IMPACT_RETENTION_INTERVAL_MINUTES),
+    }
 
 
 # Use database scheduler for Celery Beat (REQ-030)

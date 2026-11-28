@@ -35,8 +35,9 @@ Failure policy — **fail-safe towards the last known good rate**:
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Final
 from uuid import UUID
 
 from django.core.cache import cache
@@ -44,7 +45,11 @@ from django.core.cache import cache
 logger = logging.getLogger(__name__)
 
 __all__ = [
+    "CHANGE_IMPACT_ANALYZE_SCOPE",
+    "CHANGE_IMPACT_FORCE_RATE",
+    "AnalyzeBudgetExceeded",
     "RATE_LIMIT_SCOPES",
+    "consume_change_impact_analyze_budget",
     "effective_rates",
     "invalidate",
     "resolve_rate",
@@ -77,6 +82,12 @@ RATE_LIMIT_SCOPES: tuple[str, ...] = (
     # ``resolve_rate`` skips the per-tenant layer -- a tenant-scoped row for this
     # scope is stored but inert.
     "memory_webhook",
+    # Spec 2026-11-28 §5.2 / plan S7.8: the manual change-impact analysis
+    # trigger. Unlike every other scope this one is consumed with a
+    # **workspace** dimension (see ``consume_change_impact_analyze_budget``),
+    # not a caller dimension; the value is the per-workspace budget over the
+    # window in the rate string (see ``CHANGE_IMPACT_ANALYZE_RATE``).
+    "change_impact_analyze",
 )
 
 #: Short enough that an out-of-band DB change is picked up quickly, long enough
@@ -259,3 +270,199 @@ def invalidate(tenant_id: UUID | None = None) -> None:
         _cache_delete(_GLOBAL_CACHE_KEY)
     else:
         _cache_delete(_TENANT_CACHE_KEY.format(tenant_id=tenant_id))
+
+
+# ---------------------------------------------------------------------------
+# Counting: the change-impact analysis budget (spec 2026-11-28 §5.2, plan S7.8)
+# ---------------------------------------------------------------------------
+#
+# Everything above resolves a *rate*; nothing counted. The DRF/MCP throttles
+# count per caller, which is the wrong dimension for the change-impact analysis:
+# one graph walk is a workspace-wide cost (it traverses the workspace graph and
+# may spend the tenant's LLM budget), so the budget has to be shared by every
+# caller of that workspace rather than multiplied by the number of editors.
+#
+# ``admin_ops`` is the one place every transport already asks "what rate
+# applies", so the counter lives here too instead of in a third mechanism that
+# could drift from the configured ceiling. REST and MCP both call
+# ``consume_change_impact_analyze_budget`` from the same Layer-2 service, so the
+# enforcement is shared by construction (AC-13/AC-25).
+
+#: Throttle scope of the manual change-impact analysis trigger.
+CHANGE_IMPACT_ANALYZE_SCOPE: Final = "change_impact_analyze"
+
+#: A forced run may happen at most once per change request per hour (spec §4.6).
+#: Deliberately a code constant, not a scope: this is a safety limit of the
+#: feature ("re-run on purpose"), not an organisational tuning knob.
+CHANGE_IMPACT_FORCE_RATE: Final = "1/hour"
+
+#: Shipped fallback when the scope is not configured (empty value included).
+#: The window is *daily* by intent; an operator that stores another period
+#: changes the window — documented in ``settings.CHANGE_IMPACT_ANALYZE_RATE``.
+CHANGE_IMPACT_ANALYZE_DEFAULT_RATE: Final = "200/day"
+
+
+class AnalyzeBudgetExceeded(Exception):
+    """A workspace or forced-run budget of the analysis trigger is spent.
+
+    Raised instead of returning a bool so the caller cannot silently ignore a
+    refusal: the Layer-2 service maps it to
+    :class:`application.base.ChangeImpactRateLimitedError` (429
+    ``CHANGE_IMPACT_RATE_LIMITED``).
+
+    Attributes:
+        dimension: ``"workspace"`` or ``"force"`` — which budget ran out.
+        scope: Throttle scope that supplied the limit.
+        limit: Number of runs the window allows.
+        window_seconds: Length of the window.
+        retry_after: Seconds until the oldest counted run leaves the window.
+    """
+
+    def __init__(
+        self,
+        *,
+        dimension: str,
+        scope: str,
+        limit: int,
+        window_seconds: int,
+        retry_after: float,
+    ) -> None:
+        self.dimension = dimension
+        self.scope = scope
+        self.limit = limit
+        self.window_seconds = window_seconds
+        self.retry_after = retry_after
+        super().__init__(
+            f"The change-impact analysis budget for this {dimension} is "
+            f"exhausted ({limit} per {window_seconds}s). Retry in "
+            f"{int(retry_after)}s."
+        )
+
+
+def _parse_rate(rate: str) -> tuple[int, int] | None:
+    """Parse ``"<count>/<period>"`` into ``(count, seconds)`` or ``None``.
+
+    Reuses DRF's parser (imported lazily: this module is imported by the MCP
+    transport before Django settings are fully ready in some test paths) so a
+    rate string means the same thing here as in a throttle.
+    """
+    from rest_framework.throttling import SimpleRateThrottle
+
+    try:
+        num_requests, duration = SimpleRateThrottle.parse_rate(None, rate)
+    except (ValueError, TypeError):
+        logger.warning(
+            "rate_limits: unparseable rate %r for scope %r; budget not enforced",
+            rate,
+            CHANGE_IMPACT_ANALYZE_SCOPE,
+        )
+        return None
+    if not num_requests or not duration:
+        return None
+    return int(num_requests), int(duration)
+
+
+def _consume_window(
+    key: str, *, limit: int, duration: int, dimension: str, scope: str
+) -> None:
+    """Count one run in a cache-backed sliding window, or raise.
+
+    The window is the same shape ``SimpleRateThrottle`` uses (a list of
+    timestamps of the runs still inside the period), but the key is ours: the
+    dimension is the workspace, not the caller.
+
+    Fail-open on a cache error, exactly like the throttles in
+    ``rest_api.throttling`` (see its module docstring): a Redis blip must not
+    turn a feature request into a 500, and the DML quotas, RBAC and item
+    permissions are enforced independently.
+    """
+    now = time.time()
+    try:
+        history = [
+            stamp for stamp in cache.get(key, []) if stamp > now - duration
+        ]
+    except Exception:  # noqa: BLE001 - documented fail-open policy
+        logger.warning(
+            "rate_limits: budget read failed for %s; allowing the run", key,
+            exc_info=True,
+        )
+        return
+
+    if len(history) >= limit:
+        oldest = min(history)
+        raise AnalyzeBudgetExceeded(
+            dimension=dimension,
+            scope=scope,
+            limit=limit,
+            window_seconds=duration,
+            retry_after=max(1.0, duration - (now - oldest)),
+        )
+
+    history.append(now)
+    try:
+        cache.set(key, history, duration)
+    except Exception:  # noqa: BLE001 - a failed write must not fail the request
+        logger.warning(
+            "rate_limits: budget write failed for %s; allowing the run", key,
+            exc_info=True,
+        )
+
+
+def consume_change_impact_analyze_budget(
+    *,
+    tenant_id: UUID,
+    workspace_id: UUID,
+    force_cr_id: UUID | None = None,
+) -> None:
+    """Count one manual analysis run against the workspace and forced-run budgets.
+
+    Args:
+        tenant_id: Tenant of the change request (part of every cache key).
+        workspace_id: Workspace whose shared budget is charged.
+        force_cr_id: Change request id when the caller asked for ``force``. A
+            forced run additionally charges its own 1/hour bucket; ``None``
+            leaves that bucket untouched.
+
+    Raises:
+        AnalyzeBudgetExceeded: The workspace budget or the forced-run budget is
+            spent.
+    """
+    from django.conf import settings as django_settings
+
+    configured = (
+        django_settings.REST_FRAMEWORK.get("DEFAULT_THROTTLE_RATES", {}).get(
+            CHANGE_IMPACT_ANALYZE_SCOPE
+        )
+        or CHANGE_IMPACT_ANALYZE_DEFAULT_RATE
+    )
+    rate = (
+        resolve_rate(
+            CHANGE_IMPACT_ANALYZE_SCOPE, tenant_id=tenant_id, default=configured
+        )
+        or CHANGE_IMPACT_ANALYZE_DEFAULT_RATE
+    )
+    parsed = _parse_rate(rate)
+    if parsed is not None:
+        limit, duration = parsed
+        _consume_window(
+            f"throttle:{CHANGE_IMPACT_ANALYZE_SCOPE}:workspace:{tenant_id}:{workspace_id}",
+            limit=limit,
+            duration=duration,
+            dimension="workspace",
+            scope=CHANGE_IMPACT_ANALYZE_SCOPE,
+        )
+
+    if force_cr_id is None:
+        return
+    forced = _parse_rate(CHANGE_IMPACT_FORCE_RATE)
+    if forced is None:  # pragma: no cover - the constant is a valid rate
+        return
+    limit, duration = forced
+    _consume_window(
+        f"throttle:{CHANGE_IMPACT_ANALYZE_SCOPE}:force:{tenant_id}:{force_cr_id}",
+        limit=limit,
+        duration=duration,
+        dimension="force",
+        scope=CHANGE_IMPACT_ANALYZE_SCOPE,
+    )
+

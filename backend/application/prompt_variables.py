@@ -131,6 +131,15 @@ PROMPT_VARIABLE_DEFAULTS: dict[str, PromptVariableSpec] = {
         "direction, hop, rationale); empty when nothing is linked.",
         "json",
     ),
+    # S4.6 (REQ-216): the minimized change-impact findings offered to the
+    # advisory annotation call (artifact id, entity type, local uid, via link
+    # types only -- deliberately no titles/descriptions/rationale text).
+    "findings_json": _data(
+        "findings_json",
+        "JSON array of minimized change-impact findings (artifact id, entity "
+        "type, local uid, via link types).",
+        "json",
+    ),
     # Issue #1793 (S5): the roster the periodic per-type summary reads.
     "items_json": _data(
         "items_json",

@@ -5,7 +5,7 @@
 **Name:** ReqogniLoom
 **Präfix:** ReqLo
 **Plattform:** Django 6.1+ (Backend) + React 19 + TypeScript 5.5+ (Frontend) + PostgreSQL 16 via pgvector/pgvector:pg16 (Django ORM + pgvector) + Redis 8 (Cache/Celery-Broker) + Celery 5.6+ (Async) + Docker Compose (9 Default-Services: postgres, postgres-backup, redis, backend, llm-preflight, migrate, celery, celery-beat, frontend; optionale Profile: honcho (+5 Services), qdrant (+1 Service))
-**Beschreibung:** AI-natives Requirements- und Test-Management-Tool mit MBSE-kompatibler Artefakt-Zerlegung, REST API + nativem MCP Server (50 Tool-Gruppen-Präfixe, 314 Tools), LLM-Adapter (Anthropic/OpenAI/Ollama/Azure/opencode_go/mock), Multi-Tenancy mit Row-Level-Isolation, 20 built-in Trace-Link-Typen (tenant-extensibler Katalog), Baselines (3 Scopes) mit Feld-Diff, AI-Long-Term-Memory (pgvector; optional Honcho/Qdrant), 3 Rigor-Presets (minimal/standard/extended) und i18n (DE/EN).
+**Beschreibung:** AI-natives Requirements- und Test-Management-Tool mit MBSE-kompatibler Artefakt-Zerlegung, REST API + nativem MCP Server (50 Tool-Gruppen-Präfixe, 318 Tools), LLM-Adapter (Anthropic/OpenAI/Ollama/Azure/opencode_go/mock), Multi-Tenancy mit Row-Level-Isolation, 20 built-in Trace-Link-Typen (tenant-extensibler Katalog), Baselines (3 Scopes) mit Feld-Diff, AI-Long-Term-Memory (pgvector; optional Honcho/Qdrant), 3 Rigor-Presets (minimal/standard/extended) und i18n (DE/EN).
 
 > Struktur: siehe Verzeichnisstruktur im Repo (`ls`/`find`); deklarativ: `.meta-config/project.yaml` → `variables.PROJECT_STRUCTURE`.
 
@@ -14,14 +14,14 @@
 backend/             # Django REST API (20 Apps in REQFLOW_APPS)
                      #   Layer 0: persistence, auth_tenancy, presets, audit
                      #   Layer 1: llm_adapter, traceability, workflow, link_types, attribute_definitions, baseline
-                     #   Layer 2: application (99 *_service.py)
+                     #   Layer 2: application (102 *_service.py)
                      #   Layer 3: rest_api, mcp_server
                      #   Ext: diagram, icd, context_graph, memory, se_metrics, resilience, admin_ops
 backend/reqogniloom/ # Django-Projekt (settings.py, urls.py, wsgi.py, asgi.py, version.py, health.py)
 frontend/            # React 19 + TS 5.5+ SPA (Vite 8, Vitest 5, ESLint 10)
                      #   src/api/  src/components/  src/config/  src/constants/  src/context/
                      #   src/hooks/  src/i18n/  src/queries/  src/styles/  src/types/  src/utils/
-e2e/                 # Playwright/Chromium E2E-Tests (79 Spec-Dateien, 4 CI-Shards)
+e2e/                 # Playwright/Chromium E2E-Tests (80 Spec-Dateien, 4 CI-Shards)
 docs/                # Anforderungen, Architektur, SE-Kaskade (docs/se/), Pläne (docs/plans/, docs/superpowers/), Konzepte, Release-Reports
 deploy/              # Deployment: docker-compose.yml (Basis), .override.yml (Dev), .minimal.yml, .env, README.md
 testing/             # docker-compose.test.yml (Standalone-Test-Stack, kein Overlay, kein Deployment-File)
@@ -46,11 +46,11 @@ scripts/build.sh                   — Release-Build mit APP_VERSION/GIT_COMMIT_
 
 **Besondere Patterns:**
 - Django REST Framework (DRF): 30 ViewSets über 35 Router-Registrierungen plus explizite APIView-Routen
-- MCP-Server (JSON-RPC 2.0) mit 50 Tool-Gruppen-Präfixen und 314 Tools (kanonisches Manifest:
+- MCP-Server (JSON-RPC 2.0) mit 50 Tool-Gruppen-Präfixen und 318 Tools (kanonisches Manifest:
   docs/agent-templates/tool-manifest.json, Drift-Gate: backend/mcp_server/tests/test_tool_manifest_drift.py);
   kanonischer Pfad /mcp/, /api/v1/mcp/ nur noch deprecated Alias
 - drf-spectacular für OpenAPI 3.0 (Schema, Swagger-UI, ReDoc)
-- Single-Entry-Point Pattern (ADR-01): Layer 2 application/ ist die einzige Domain-Fassade (99 *_service.py)
+- Single-Entry-Point Pattern (ADR-01): Layer 2 application/ ist die einzige Domain-Fassade (102 *_service.py)
 - TenantContext als Thread-Local Singleton + Row-Level-Security (ADR-03)
 - Configurable Rigor (ADR-04): 3 Presets (minimal/standard/extended) mit gleichem Datenmodell
 - LLM-Provider-Abstraktion (ADR-02): Capability-Interface mit graceful degradation

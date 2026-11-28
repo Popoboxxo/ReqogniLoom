@@ -121,6 +121,14 @@ const LinkTypeEditorPage = lazy(() =>
 const MemoryPage = lazy(() =>
   import("../Memory/MemoryPage").then((m) => ({ default: m.MemoryPage }))
 );
+// Plan S6.2: the CR detail surface. Registered here (not App.tsx) like every
+// other route. No CR list exists in v1 (O2) — the entry is a direct link from
+// the reviews queue or from the baseline drift affordance (#399).
+const ChangeRequestDetailView = lazy(() =>
+  import("../ChangeRequests").then((m) => ({
+    default: m.ChangeRequestDetailView,
+  }))
+);
 
 // ---------------------------------------------------------------------------
 // Shell layout — authenticated shell with sidebar
@@ -190,6 +198,7 @@ function AppShell(): JSX.Element {
               <Route path="/documents" element={<DocumentsView />} />
               <Route path="/documents/:id" element={<DocumentsView />} />
               <Route path="/reviews" element={<ReviewsView />} />
+              <Route path="/change-requests/:id" element={<ChangeRequestDetailView />} />
               <Route path="/adrs" element={<AdrEditors />} />
               <Route path="/adrs/:id" element={<AdrEditors />} />
               <Route path="/risks" element={<RiskEditors />} />

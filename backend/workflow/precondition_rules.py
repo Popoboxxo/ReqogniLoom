@@ -112,6 +112,22 @@ EC_TEST_STEPS_MISSING = "TEST_STEPS_MISSING"
 #: Plan F F2-T4 / ADR-026 §4.2: one or more of the document release gates
 #: (G-1…G-4) failed. ``details`` names each violated gate.
 EC_DOCUMENT_GATE_FAILED = "DOCUMENT_GATE_FAILED"
+#: Design §4.5 (plan S5.3): the structured change-impact gate's refusal codes.
+#: The values are identical to the wire codes of the matching
+#: ``application.base.ChangeImpactGateError`` subclasses, exactly like
+#: ``EC_DOCUMENT_GATE_FAILED`` above — that identity is what lets
+#: ``application.workflow_facade._remap_workflow_exc`` map a validator verdict
+#: onto its dedicated exception type without a second string table.
+EC_CHANGE_IMPACT_MISSING = "CHANGE_IMPACT_MISSING"
+EC_CHANGE_IMPACT_STALE = "CHANGE_IMPACT_STALE"
+EC_CHANGE_IMPACT_OPEN_FINDINGS = "CHANGE_IMPACT_OPEN_FINDINGS"
+EC_CHANGE_IMPACT_INCOMPLETE = "CHANGE_IMPACT_INCOMPLETE"
+EC_CHANGE_IMPACT_RUNNING = "CHANGE_IMPACT_RUNNING"
+EC_CHANGE_IMPACT_TIMEOUT = "CHANGE_IMPACT_TIMEOUT"
+EC_CHANGE_IMPACT_POLICY_FORBIDDEN = "CHANGE_IMPACT_POLICY_FORBIDDEN"
+EC_CHANGE_IMPACT_POLICY_UNAVAILABLE = "CHANGE_IMPACT_POLICY_UNAVAILABLE"
+EC_CHANGE_SET_FROZEN = "CHANGE_SET_FROZEN"
+EC_CHANGE_IMPACT_RATE_LIMITED = "CHANGE_IMPACT_RATE_LIMITED"
 #: Plan F F3-T2 / spec §4: a WorkItem can only enter ``blocked`` with a
 #: non-empty ``blocked_reason``.
 EC_WORK_ITEM_BLOCKED_REASON_REQUIRED = "WORK_ITEM_BLOCKED_REASON_REQUIRED"
@@ -1168,6 +1184,68 @@ def check_work_item_preconditions(
     )
 
 
+# ---------------------------------------------------------------------------
+# Rule 11 — structured change-impact gate (spec 2026-11-28 §4.5, S5.2b)
+# ---------------------------------------------------------------------------
+
+
+def check_change_impact_gate(
+    *,
+    workspace_id: str,
+    item_type: str,
+    item_id: UUID,
+    from_state: str,
+    to_state: str,
+    transition: object,
+    actor_ctx: object | None = None,
+) -> tuple[str, str, dict] | None:
+    """Evaluate the structured change-impact gate for one ChangeRequest edge.
+
+    Only ChangeRequest transitions that the workspace explicitly marks with
+    ``change_impact_gate`` or ``change_impact_refresh`` are gated (spec §4.5:
+    the markers, never a role/state heuristic, select the edge).
+
+    The heavy lifting lives in :mod:`application.change_impact_gate` (Layer 2);
+    this adapter is deliberately thin so ``TransitionValidator`` can compose it
+    with the other precondition rules. The import is lazy — the workflow layer
+    must not import the application layer at module load.
+
+    Args:
+        workspace_id: Workspace of the change request.
+        item_type: Entity type being transitioned (only ``ChangeRequest``).
+        item_id: ChangeRequest primary key.
+        from_state: Current workflow state.
+        to_state: Requested target state.
+        transition: Matched ``TransitionDefinitionDTO`` carrying the markers.
+        actor_ctx: Acting principal (``user_id``/``active_roles``), if any.
+
+    Returns:
+        ``None`` when the gate holds (or does not apply), otherwise
+        ``(error_code, message, details)``.
+    """
+    if item_type != "ChangeRequest":
+        return None
+    if not (
+        getattr(transition, "change_impact_gate", False)
+        or getattr(transition, "change_impact_refresh", False)
+    ):
+        return None
+
+    from application.change_impact_gate import evaluate_change_impact_gate
+
+    verdict = evaluate_change_impact_gate(
+        workspace_id=workspace_id,
+        item_id=item_id,
+        from_state=from_state,
+        to_state=to_state,
+        transition=transition,
+        actor=actor_ctx,
+    )
+    if verdict is None:
+        return None
+    return verdict.code, verdict.message, dict(verdict.details)
+
+
 def policy_fields_without_consumer(
     policy_fields: Iterable[str],
     *,
@@ -1234,6 +1312,16 @@ def policy_fields_without_consumer(
 
 
 __all__ = [
+    "EC_CHANGE_IMPACT_INCOMPLETE",
+    "EC_CHANGE_IMPACT_MISSING",
+    "EC_CHANGE_IMPACT_OPEN_FINDINGS",
+    "EC_CHANGE_IMPACT_POLICY_FORBIDDEN",
+    "EC_CHANGE_IMPACT_POLICY_UNAVAILABLE",
+    "EC_CHANGE_IMPACT_RATE_LIMITED",
+    "EC_CHANGE_IMPACT_RUNNING",
+    "EC_CHANGE_IMPACT_STALE",
+    "EC_CHANGE_IMPACT_TIMEOUT",
+    "EC_CHANGE_SET_FROZEN",
     "EC_DOCUMENT_GATE_FAILED",
     "EC_MANDATORY_FIELDS_MISSING",
     "EC_REQUIREMENT_VERIFICATION_MISSING",
@@ -1241,6 +1329,7 @@ __all__ = [
     "EC_VERIFICATION_EVIDENCE_MISSING",
     "EC_VERIFIES_LINK_MISSING",
     "EC_WORK_ITEM_BLOCKED_REASON_REQUIRED",
+    "check_change_impact_gate",
     "check_document_gates",
     "check_mandatory_fields",
     "check_requirement_verification_evidence",

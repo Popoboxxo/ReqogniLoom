@@ -5,7 +5,7 @@ operation is a ``tools/call`` against the full server surface (``tools/list``),
 never a hardcoded subset. The surface measured on 2026-10-18, server
 ``1.8.0-beta.21``, was 248 tools in 39 groups; the current catalogue is
 whatever the committed manifest says
-(``docs/agent-templates/tool-manifest.json``: 314 tools, 50 groups at
+(``docs/agent-templates/tool-manifest.json``: 317 tools, 50 groups at
 ``1.9.0-beta.9``). Two things this module adds on top of the raw list:
 
 1. **A runtime catalogue.** :func:`fetch_catalogue` reads ``tools/list`` from
@@ -111,6 +111,11 @@ MUTATE_EXACT = frozenset(
         "ai_derivation.derive_requirements_from_need",
         "ai_derivation.derive_risks_from_architecture",
         "quality.assess",  # LLM assessment run, persists the assessment history
+        # REQ-216: the manual impact run walks the workspace graph and persists
+        # an analysis result (and spends the tenant's LLM budget); `analyze_impact`
+        # is not a known mutation verb, so it must be named here or the call
+        # would run past the write gate without a confirmation dialog.
+        "change_request.analyze_impact",
     }
 )
 

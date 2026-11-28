@@ -46,6 +46,7 @@ from rest_framework.test import APIRequestFactory
 
 from rest_api.conditional_requests import (
     CONDITIONAL_ACTION_OPERATIONS,
+    CONDITIONAL_POST_ENTITY_OPERATIONS,
     CONDITIONAL_REQUEST_OPERATIONS,
     CONDITIONAL_REQUESTS_DESCRIPTION,
     UNSUPPORTED_CONDITIONAL_FAMILIES,
@@ -129,7 +130,11 @@ class TestAllowlistMatchesTheSchema:
     """Bidirectional: no undeclared ``412`` and no allowlist entry without one."""
 
     def test_allowlist_has_the_expected_path_method_pairs(self) -> None:
-        """Seven ViewSets, eight paths — ``testcases`` is routed twice."""
+        """Eight base paths plus the four S5.6 impact-disposition PATCHes.
+
+        ``testcases`` is routed twice; so is ``change-requests`` (its legacy
+        ``changerequests`` alias), which doubles the two new disposition paths.
+        """
         assert CONDITIONAL_REQUEST_OPERATIONS == {
             ("/api/v1/baselines/{id}/", "patch"),
             ("/api/v1/documents/{id}/", "patch"),
@@ -139,13 +144,20 @@ class TestAllowlistMatchesTheSchema:
             ("/api/v1/test-cases/{id}/", "patch"),
             ("/api/v1/testcases/{id}/", "patch"),
             ("/api/v1/workspaces/{id}/", "patch"),
+            ("/api/v1/change-requests/{id}/impact-findings/{finding_id}/", "patch"),
+            ("/api/v1/change-requests/{id}/impact-chains/{chain_id}/", "patch"),
+            ("/api/v1/changerequests/{id}/impact-findings/{finding_id}/", "patch"),
+            ("/api/v1/changerequests/{id}/impact-chains/{chain_id}/", "patch"),
         }
 
     def test_no_operation_declares_412_without_being_allowlisted(
         self, openapi_schema: dict
     ) -> None:
         declared = _operations_declaring(openapi_schema, "412")
-        assert declared - CONDITIONAL_REQUEST_OPERATIONS == set(), (
+        allowed = (
+            CONDITIONAL_REQUEST_OPERATIONS | CONDITIONAL_POST_ENTITY_OPERATIONS
+        )
+        assert declared - allowed == set(), (
             "these operations advertise a 412 that the allowlist does not cover"
         )
 
@@ -153,13 +165,16 @@ class TestAllowlistMatchesTheSchema:
         self, openapi_schema: dict
     ) -> None:
         declared = _operations_declaring(openapi_schema, "412")
-        assert CONDITIONAL_REQUEST_OPERATIONS - declared == set(), (
+        expected = CONDITIONAL_REQUEST_OPERATIONS | CONDITIONAL_POST_ENTITY_OPERATIONS
+        assert expected - declared == set(), (
             "these allowlisted operations no longer declare a 412"
         )
 
-    def test_the_schema_actually_has_eight_412_paths(self, openapi_schema: dict) -> None:
-        """#1397 (5) plus Document (F2-T5), WorkItem (F3-T5) and Milestone (B6-T2)."""
-        assert len(_operations_declaring(openapi_schema, "412")) == 8
+    def test_the_schema_actually_has_sixteen_412_paths(
+        self, openapi_schema: dict
+    ) -> None:
+        """Eight base + four disposition PATCHes + four S5.6 POST actions."""
+        assert len(_operations_declaring(openapi_schema, "412")) == 16
 
 
 # ---------------------------------------------------------------------------
@@ -222,7 +237,11 @@ class TestIfMatchParameterDeclared:
         ``TestActionOperations``.
         """
         declared = _operations_declaring_if_match(openapi_schema)
-        allowed = CONDITIONAL_REQUEST_OPERATIONS | set(CONDITIONAL_ACTION_OPERATIONS)
+        allowed = (
+            CONDITIONAL_REQUEST_OPERATIONS
+            | CONDITIONAL_POST_ENTITY_OPERATIONS
+            | set(CONDITIONAL_ACTION_OPERATIONS)
+        )
         assert declared - allowed == set(), (
             "these operations declare If-Match but are not allowlisted as "
             "honouring it; extend rest_api.conditional_requests in the same "
@@ -365,6 +384,51 @@ class TestActionOperations:
         assert {path for path, _ in CONDITIONAL_REQUEST_OPERATIONS} & _ACTION_PATHS == (
             set()
         )
+
+
+# ---------------------------------------------------------------------------
+# (c3) the S5.6 POST actions that guard the entity version — 412 is honest
+# ---------------------------------------------------------------------------
+
+
+class TestPostEntityOperations:
+    """Two POST actions honour ``If-Match`` against ``ChangeRequest.version``.
+
+    Plan S5.6: ``impact-findings/{finding_id}/adopt/`` and
+    ``waive-truncated-impact/`` write the change set / the truncation waiver,
+    i.e. the ChangeRequest entity. They are neither conditional PATCHes nor
+    workflow-revision actions, so they get their own machine-checkable set.
+    """
+
+    def test_the_set_has_both_actions_in_both_router_spellings(self) -> None:
+        assert CONDITIONAL_POST_ENTITY_OPERATIONS == {
+            (
+                "/api/v1/change-requests/{id}/impact-findings/{finding_id}/adopt/",
+                "post",
+            ),
+            ("/api/v1/change-requests/{id}/waive-truncated-impact/", "post"),
+            (
+                "/api/v1/changerequests/{id}/impact-findings/{finding_id}/adopt/",
+                "post",
+            ),
+            ("/api/v1/changerequests/{id}/waive-truncated-impact/", "post"),
+        }
+
+    @pytest.mark.parametrize(
+        ("path", "method"), sorted(CONDITIONAL_POST_ENTITY_OPERATIONS)
+    )
+    def test_each_declares_412_and_the_header(
+        self, openapi_schema: dict, path: str, method: str
+    ) -> None:
+        operation = openapi_schema["paths"][path][method]
+        assert "412" in operation.get("responses", {}), path
+        (parameter,) = _if_match_parameters(operation)
+        assert parameter.get("required", False) is False, path
+
+    def test_they_are_not_workflow_revision_actions(self) -> None:
+        assert CONDITIONAL_POST_ENTITY_OPERATIONS & set(
+            CONDITIONAL_ACTION_OPERATIONS
+        ) == set()
 
 
 # ---------------------------------------------------------------------------

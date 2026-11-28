@@ -131,6 +131,12 @@ const REVIEW_ACTION_CONFIG: Record<
   // defines for goal.delete (issue #216).
   goal: { approve: "Freigegeben", reject: "Archiviert" },
   "main-goal": { approve: "Freigegeben", reject: "Archiviert" },
+  // Plan S6.14 / O2: CCB approval lifecycle (workflow/definition_store.py
+  // ccb_approval). The queue lists `under_review` (see PENDING_STATE_OVERRIDES
+  // in useReviewsData.ts), whose two approver moves are exactly
+  // under_review → approved | rejected. Both require a change reason, which
+  // the review detail pane already collects.
+  "change-request": { approve: "approved", reject: "rejected" },
 };
 
 // REQ-168: the entity types the review queue can switch between, derived from
@@ -151,7 +157,13 @@ function toTitleCase(value: string): string {
 
 // REQ-167: map the workflow artifact type to the ArtifactDiff entity kind so
 // the shared diff renderer labels/routes correctly for every entity type.
-const DIFF_KIND: Record<WorkflowArtifactType, DiffEntityType> = {
+//
+// Plan S6.14: `change-request` is deliberately absent. `ChangeRequestViewSet`
+// exposes `transitions/` and `workflow-history/` but no `diff/` or `versions/`
+// endpoint (it is not an `ArtifactVersion`-backed entity), so offering the
+// diff toggle for a CR would only produce a broken request. The map is
+// partial and the button is not rendered for a kind without a diff contract.
+const DIFF_KIND: Partial<Record<WorkflowArtifactType, DiffEntityType>> = {
   requirement: "requirement",
   need: "stakeholderNeed",
   adr: "adr",
@@ -1135,19 +1147,21 @@ export default function ReviewsView({
             {selected.description}
           </p>
 
-          <button
-            type="button"
-            data-testid="review-view-diff-btn"
-            className={showDiff ? "btn-primary" : "btn-secondary"}
-            onClick={() => setShowDiff((v) => !v)}
-          >
-            {showDiff ? t("editor.hideDiff") : t("editor.viewDiff")}
-          </button>
+          {DIFF_KIND[selectedArtifactType] ? (
+            <button
+              type="button"
+              data-testid="review-view-diff-btn"
+              className={showDiff ? "btn-primary" : "btn-secondary"}
+              onClick={() => setShowDiff((v) => !v)}
+            >
+              {showDiff ? t("editor.hideDiff") : t("editor.viewDiff")}
+            </button>
+          ) : null}
 
-          {showDiff && (
+          {showDiff && DIFF_KIND[selectedArtifactType] ? (
             <ArtifactDiff
               entityId={selected.id}
-              entityType={DIFF_KIND[selectedArtifactType]}
+              entityType={DIFF_KIND[selectedArtifactType] as DiffEntityType}
               // GH-1200: Goal/MainGoal expose their revisions in the
               // `sequence_number` namespace (1..N); `version` is the
               // never-incremented optimistic-lock counter, so passing it made
@@ -1158,7 +1172,7 @@ export default function ReviewsView({
               versionsFetcher={versions}
               onClose={() => setShowDiff(false)}
             />
-          )}
+          ) : null}
 
           <div className={styles.changeReasonSlot}>
             <label

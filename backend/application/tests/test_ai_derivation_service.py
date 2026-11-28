@@ -182,12 +182,15 @@ def test_get_template_content_falls_back_workspace_then_global_then_factory(
         TenantContext.clear_tenant()
 
 
-def test_get_template_content_covers_all_eight_names():
+def test_get_template_content_covers_all_names():
     """PROMPT_TEMPLATE_DEFAULTS (module-local, extended) is exactly this name set.
 
     The set is deliberately enumerated instead of derived, so every new factory
     slot must be added here explicitly — that is the guard. It was extended last
-    by the four memory-free ``quality_*`` review slots (Plan B/B5-T2, #378 — see
+    by the ``change_impact_annotate`` slot (spec 2026-11-28 §4.5/§4.6, S4.6 —
+    the advisory change-impact finding annotation, see
+    ``application/change_impact_engine.ANNOTATION_PROMPT_SLOT``); before that by
+    the four memory-free ``quality_*`` review slots (Plan B/B5-T2, #378 — see
     the ``QUALITY_*_PROMPT_TEMPLATE`` constants in
     application/ai_derivation_service.py).
     """
@@ -218,6 +221,8 @@ def test_get_template_content_covers_all_eight_names():
         "quality_risk",
         # ADR-032: one stateless extraction call per captured message.
         "capture.extract",
+        # S4.6: advisory annotation of change-impact findings (spec §4.6).
+        "change_impact_annotate",
     }
 
 
@@ -249,8 +254,15 @@ def test_derive_requirements_from_need_returns_drafts(auth_context, workspace):
             "description",
             "rationale",
             "suggested_parent_id",
+            # S1 (REQ-217): structured criteria + method + completeness marker.
+            "acceptance_criteria",
+            "verification_method",
+            "incomplete_fields",
         }
         assert draft["suggested_parent_id"] == str(need.id)
+        assert draft["acceptance_criteria"]
+        assert draft["verification_method"] == "Test"
+        assert draft["incomplete_fields"] == []
 
 
 def test_derive_requirements_formats_prompt(auth_context, workspace, monkeypatch):
@@ -469,7 +481,14 @@ def test_decompose_next_level_returns_drafts(auth_context, workspace):
             "description",
             "rationale",
             "suggested_arch_element_id",
+            # S1 (REQ-217): structured criteria + method + completeness marker.
+            "acceptance_criteria",
+            "verification_method",
+            "incomplete_fields",
         }
+        assert draft["acceptance_criteria"]
+        assert draft["verification_method"] == "Test"
+        assert draft["incomplete_fields"] == []
     # The mock tags the first draft with an available architecture element id.
     assert result["drafts"][0]["suggested_arch_element_id"] == str(arch.id)
 

@@ -61,6 +61,8 @@ describe("reviewsApi.listPendingCount (#1193)", () => {
       diagram: "Diagram",
       goal: "Goal",
       "main-goal": "MainGoal",
+      // Plan S6.14: `ChangeRequestViewSet.workflow_item_type`.
+      "change-request": "ChangeRequest",
     });
   });
 });

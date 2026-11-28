@@ -183,6 +183,40 @@ There is **no automatic prune**: orphaned artifact-scope rows and type stands ou
 `summary_scopes` are cleaned up manually (shell/admin). Env table, cost example, stale rules and
 the manual cleanup procedure: **[`docs/AI-SUMMARIES-OPERATIONS.md`](../docs/AI-SUMMARIES-OPERATIONS.md)**.
 
+## Change-impact analysis: async execution, watchdog, scheduled scan and retention (S4.8/S4.12/S7.9)
+
+Structured change-impact runs are synchronous on small workspaces. Two things move a run to a Celery
+worker instead: an explicit `async_requested=true`, or a workspace with more artifacts than the
+effective `change_impact.max_nodes` ceiling (default `200`). The transport answers a `pending` run;
+the worker fills **that same run** and the caller polls it via `impact_context`/the run read, so a
+change request never ends up with two runs for one trigger.
+
+| Env var | Default | Meaning |
+|---|---|---|
+| `CHANGE_IMPACT_WATCHDOG_TIMEOUT_MINUTES` | `15` | A `pending`/`running` run older than this is marked `failed` with `error="timeout"`. |
+| `CHANGE_IMPACT_WATCHDOG_TICK_MINUTES` | `5` | Beat cadence of the watchdog sweep (index `(status, created_at)`). |
+| `CHANGE_IMPACT_SCHEDULE_TICK_MINUTES` | `5` | Beat cadence of the scheduled-scan tick; the per-workspace interval (`change_impact.schedule_interval_hours`, default 24) is evaluated inside the task. |
+| `CHANGE_IMPACT_SCHEDULED_AGENT_KEY_ID` | *(empty)* | Active `principal_type=agent` API key a **scheduled** run executes as. Unset ⇒ the scheduled scan is disabled (it never forges authority for a human user), mirroring `QUALITY_AUTO_ASSESS_AGENT_KEY_ID`. |
+| `CHANGE_IMPACT_RETENTION_ENABLED` | `true` | Switches the retention sweep (`application.purge_change_impact_runs`, beat key `change-impact-retention`) on or off. `false` makes the task a no-op. |
+| `CHANGE_IMPACT_RETENTION_KEEP_LAST` | `20` | Runs kept per change request **regardless of age**. `<= 0` disables this bound, which (both bounds must allow a delete) purges nothing. |
+| `CHANGE_IMPACT_RETENTION_TTL_DAYS` | `180` | A run must be **older** than this to be deletable. `<= 0` disables this bound, which purges nothing. |
+| `CHANGE_IMPACT_RETENTION_INTERVAL_MINUTES` | `1440` | Beat cadence of the retention sweep (daily). `<= 0` (or `CHANGE_IMPACT_RETENTION_ENABLED=false`) creates no beat entry; a leftover beat row is inert because the task re-reads the flag. |
+
+The `on_write` trigger is debounced per change request and 60 s (cache key
+`change_impact:on_write:<tenant>:<cr>`), so a burst of field saves enqueues exactly one run.
+Pinning a run (`pinned`) protects it from retention, **not** from the watchdog: a hung run has no
+verdict to protect.
+
+**Retention rule (S7.9).** A run is deleted only when **both** bounds allow it — it is *not* among the
+newest `CHANGE_IMPACT_RETENTION_KEEP_LAST` runs of its change request (`created_at DESC, id DESC`)
+**and** it is older than `CHANGE_IMPACT_RETENTION_TTL_DAYS` — and nothing protects it. Never deleted
+are runs that are `pinned=true`, that a change request names in `summary_run_id` (extended-rigor
+gate) or `truncation_waiver_run_id`, that a finding or chain names in `inherited_from_run_id`, or
+that carry a decided finding (`disposition != "open"` or `decided_by` set) or a chain override /
+chain decision. Deletion is a normal ORM delete, so findings and chains cascade; the task logs the
+`{runs, findings, chains, tenants}` summary. Every tenant is processed with its own RLS/tenant
+context, so nothing crosses a tenant boundary. The sweep is idempotent.
+
 ## Base images are pinned tag + digest (#1391)
 
 Every third-party base image used by the Dockerfiles and the Compose files documented in the table

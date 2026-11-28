@@ -167,7 +167,15 @@ def test_reset_single_slot_restores_default(pt_tenant):
 @override_settings(**_JWT_OVERRIDES)
 @pytest.mark.django_db
 def test_reset_all_restores_every_slot(pt_tenant):
-    """POST reset without a slot restores all slots to their defaults."""
+    """POST reset without a slot restores every slot this facade exposes.
+
+    The flat compat object is deliberately frozen at its historical four slots
+    (``settings_service._PROMPT_SLOT_FIELDS``) even though the factory-defaults
+    registry keeps growing (last: ``change_impact_annotate``, spec 2026-11-28
+    §4.6) — those newer slots are served by the per-slot API. So reset-all has
+    to restore the four flat slots *and* keep every factory default readable
+    through ``defaults_dict``.
+    """
     client = APIClient()
     _auth(client, _login(client, "ptadmin"))
 
@@ -184,8 +192,17 @@ def test_reset_all_restores_every_slot(pt_tenant):
     resp = client.post("/api/v1/prompt-templates/reset/", {}, format="json")
     assert resp.status_code == 200
     body = resp.json()
-    for slot, default in PROMPT_TEMPLATE_DEFAULTS.items():
-        assert body[slot] == default
+    flat_slots = (
+        "need_to_sysreq",
+        "sysreq_to_arch_assign",
+        "sysreq_decompose_next_level",
+        "goal_aggregate",
+    )
+    for slot in flat_slots:
+        assert body[slot] == PROMPT_TEMPLATE_DEFAULTS[slot]
+    # Every factory default — including slots outside the frozen flat surface —
+    # stays advertised, so a "reset everything" client never loses one.
+    assert body["defaults_dict"] == dict(PROMPT_TEMPLATE_DEFAULTS)
 
 
 @override_settings(**_JWT_OVERRIDES)

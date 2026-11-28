@@ -265,8 +265,9 @@ def test_manifest_keeps_48_prefixes_and_the_current_count() -> None:
     # the two ``saved_view`` read tools inside that same 48th prefix set
     # (299 -> 301), then #2016's ``change_request.submit_for_review`` (301 -> 302).
     # P1.8 / M-11 added the ``workflow_default`` group (9 tools, the 50th
-    # prefix: 302 -> 311); ADR-032 added ``suggestion.capture`` (313 -> 314).
-    assert manifest["tool_count"] == 314
+    # prefix: 302 -> 311); ADR-032 added ``suggestion.capture`` (313 -> 314);
+    # REQ-216 S2 added three ``change_request.impact_*`` tools (314 -> 318).
+    assert manifest["tool_count"] == 318
     assert manifest["tool_count"] == len(manifest["tools"])
     assert len({t["prefix"] for t in manifest["tools"]}) == 50
 

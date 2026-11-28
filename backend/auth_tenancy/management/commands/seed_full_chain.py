@@ -34,8 +34,14 @@ from django.core.management.base import BaseCommand
 
 from application.architecture_service import ArchitectureService
 from application.baseline_facade import BaselineFacade
+from application.change_impact_disposition_service import (
+    ChangeImpactDispositionService,
+)
+from application.change_impact_engine import ChangeImpactEngine
+from application.change_impact_summary import generate_summary
 from application.change_request_service import ChangeRequestService
 from application.goal_service import GoalService
+from application.models import ChangeImpactFinding
 from application.requirement_service import RequirementService
 from application.stakeholder_need_service import StakeholderNeedService
 from application.test_run_service import TestRunService
@@ -334,6 +340,37 @@ def _seed(tenant: Tenant, user: User) -> None:
             l2_requirements[1].artifact_id,
         ],
     )
+    # The CCB gate edge (draft -> submitted) requires a completed, current
+    # change-impact analysis plus a summary that belongs to that run
+    # (spec §4.5). The workspace policy trigger is the default ``manual``, so
+    # the fixture has to run the committed pipeline itself — the same
+    # engine + summary path a user's "Analyse starten" action exercises, not a
+    # gate bypass. Run once, up front: the gate re-checks the stored
+    # fingerprint on the post-approval refresh edge and the analysis stays
+    # valid because the change set does not change afterwards.
+    impact_run = ChangeImpactEngine().analyze(cr.id, ctx, trigger="manual")
+    if impact_run.status == "completed":
+        generate_summary(cr.id, ctx=ctx, run_id=impact_run.id)
+        # The change set is real: each affected L2 requirement has a verifying
+        # TestCase and an allocated component one hop away, which the
+        # deterministic severity rules classify as *blocking*
+        # (coverage-relevant, weight 1.0, hop 1 — spec §4.2.4). The gate stays
+        # closed until the board dispositions those findings (§4.5), so the
+        # fixture records the CCB decision through the same human disposition
+        # service the UI uses. "accepted" = the impact is known and taken into
+        # account; nothing is waived and no marker/threshold is changed.
+        disposition_svc = ChangeImpactDispositionService()
+        for finding in ChangeImpactFinding.objects.filter(
+            run_id=impact_run.id,
+            severity=ChangeImpactFinding.Severity.BLOCKING,
+        ).order_by("id"):
+            if finding.gate_open:
+                disposition_svc.set_finding_disposition(
+                    cr.id,
+                    finding.id,
+                    disposition="accepted",
+                    ctx=ctx,
+                )
     for target in ("submitted", "under_review", "approved"):
         cr = ChangeRequestService().transition_status(
             cr.id,

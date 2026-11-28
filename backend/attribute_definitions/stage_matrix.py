@@ -192,6 +192,22 @@ CORE_ATTRIBUTE_LABELS_DE: Mapping[str, str] = {
     "probability": "Wahrscheinlichkeit",
     "impact": "Auswirkung",
     "impact_assessment": "Auswirkungsanalyse",
+    # Change-Artefakt Wirkketten (REQ-216/REQ-218): the deterministic impact
+    # summary and its provenance fields. All are generator-written and
+    # read-only on the API surface, so each German term names the read-out,
+    # not an editor. ``impact_override_reason`` and
+    # ``impact_truncation_waiver_reason`` are kept distinct on purpose — the
+    # first justifies a manual edit of the assessment, the second acknowledges
+    # a truncated analysis run (a different decision, a different audit entry).
+    "impact_generated_at": "Auswirkungsanalyse erzeugt am",
+    "impact_override_reason": "Begründung der manuellen Auswirkungsanalyse",
+    "impact_source": "Herkunft der Auswirkungsanalyse",
+    "impact_summary": "Zusammenfassung der Auswirkungsanalyse",
+    "impact_truncation_waiver_reason": "Begründung der Vollständigkeits-Quittung",
+    "summary_run_id": "Analyse-Lauf der Zusammenfassung",
+    "truncation_waiver_by": "Quittiert von",
+    "truncation_waiver_expires_at": "Quittung gültig bis",
+    "truncation_waiver_run_id": "Quittierter Analyse-Lauf",
     # FMEA "Detection" — detectability of the failure mode.
     "detection": "Erkennbarkeit",
     # FMEA mitigation (the planned counter-measure) — deliberately NOT

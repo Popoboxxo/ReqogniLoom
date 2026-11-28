@@ -18,7 +18,6 @@ Architecture:
 """
 from __future__ import annotations
 
-import logging
 from typing import Any
 from uuid import UUID
 
@@ -29,14 +28,8 @@ from auth_tenancy.context import AuthContext
 # Backward-compat alias used by tests that patch 'application.workflow_facade.TenantContext'
 TenantContext = AuthContext
 
-from application.base import (
-    PermissionDeniedError,
-    ServiceBase,
-    ValidationError,
-)
+from application.base import PermissionDeniedError, ServiceBase, ValidationError
 from application.preset_policy_service import get_preset_policy_service
-
-logger = logging.getLogger(__name__)
 
 
 def global_graph_payload(
@@ -108,6 +101,11 @@ def global_graph_payload(
                         t.get("requires_change_reason", False)
                     ),
                     "signature_gate": bool(t.get("signature_gate", False)),
+                    "change_impact_gate": bool(t.get("change_impact_gate", False)),
+                    "change_impact_refresh": bool(
+                        t.get("change_impact_refresh", False)
+                    ),
+                    "change_set_freeze": bool(t.get("change_set_freeze", False)),
                 }
                 for t in wf.get("transitions", [])
             ],
@@ -201,6 +199,20 @@ class WorkflowFacade(ServiceBase):
         # REQ-L3-WF-001: preset-level role gate (IF-AS-INT-007)
         self._check_transition_roles(ctx, target_state, str(ws_uuid))
 
+        # Spec §4.5 / plan S5.2b: the ``on_submit`` auto-analysis runs BEFORE
+        # the transition transaction, in its own atomic block, only on the
+        # ChangeRequest gate edge. Every entry point (``/transition/``,
+        # ``/transitions/``, ``review.approve``, ``change_request.
+        # submit_for_review``, ``artifact.bulk_transition``) reaches the engine
+        # through this one seam. A failure/timeout blocks, never allows.
+        self._maybe_auto_analyze_on_submit(
+            item_uuid=item_uuid,
+            ws_uuid=ws_uuid,
+            item_type=item_type,
+            target_state=target_state,
+            ctx=ctx,
+        )
+
         # REQ-L3-WF-002 + REQ-L3-WF-006: atomic wrap
         with transaction.atomic():
             from workflow.services import transition as wf_transition
@@ -253,6 +265,35 @@ class WorkflowFacade(ServiceBase):
             )
 
         return result
+
+    def _maybe_auto_analyze_on_submit(
+        self,
+        *,
+        item_uuid: UUID,
+        ws_uuid: UUID,
+        item_type: str,
+        target_state: str,
+        ctx: AuthContext,
+    ) -> None:
+        """Delegate the ``on_submit`` change-impact gate edge (S5.2b).
+
+        The analysis itself lives in
+        :func:`workflow.change_impact_on_submit.maybe_auto_analyze_on_submit`
+        so this facade does not import the change-impact engine: that edge
+        closed an application-internal import cycle (R2S-009). The import is
+        local so the facade still loads without the engine graph.
+        """
+        from workflow.change_impact_on_submit import (
+            maybe_auto_analyze_on_submit,
+        )
+
+        maybe_auto_analyze_on_submit(
+            item_uuid=item_uuid,
+            ws_uuid=ws_uuid,
+            item_type=item_type,
+            target_state=target_state,
+            ctx=ctx,
+        )
 
     def reactivate(
         self,
@@ -536,6 +577,9 @@ class WorkflowFacade(ServiceBase):
         allowed_roles: list[str] | None = None,
         requires_change_reason: bool = False,
         signature_gate: bool = False,
+        change_impact_gate: bool = False,
+        change_impact_refresh: bool = False,
+        change_set_freeze: bool = False,
     ):
         """Add a transition between two existing states (REQ-177)."""
         self._set_tenant_context(ctx)
@@ -549,6 +593,9 @@ class WorkflowFacade(ServiceBase):
             allowed_roles=allowed_roles,
             requires_change_reason=requires_change_reason,
             signature_gate=signature_gate,
+            change_impact_gate=change_impact_gate,
+            change_impact_refresh=change_impact_refresh,
+            change_set_freeze=change_set_freeze,
         )
         self._audit_definition(
             ctx, item_type, workspace_id, "transition.add",
@@ -567,6 +614,9 @@ class WorkflowFacade(ServiceBase):
         allowed_roles: list[str] | None = None,
         requires_change_reason: bool | None = None,
         signature_gate: bool | None = None,
+        change_impact_gate: bool | None = None,
+        change_impact_refresh: bool | None = None,
+        change_set_freeze: bool | None = None,
     ):
         """Edit an existing transition's rule metadata (REQ-177)."""
         self._set_tenant_context(ctx)
@@ -580,6 +630,9 @@ class WorkflowFacade(ServiceBase):
             allowed_roles=allowed_roles,
             requires_change_reason=requires_change_reason,
             signature_gate=signature_gate,
+            change_impact_gate=change_impact_gate,
+            change_impact_refresh=change_impact_refresh,
+            change_set_freeze=change_set_freeze,
         )
         self._audit_definition(
             ctx, item_type, workspace_id, "transition.update",
@@ -764,6 +817,9 @@ class WorkflowFacade(ServiceBase):
         allowed_roles: list[str] | None = None,
         requires_change_reason: bool = False,
         signature_gate: bool = False,
+        change_impact_gate: bool = False,
+        change_impact_refresh: bool = False,
+        change_set_freeze: bool = False,
     ):
         self._set_tenant_context(ctx)
         obj, count = self._global_store().add_transition(
@@ -775,6 +831,9 @@ class WorkflowFacade(ServiceBase):
             allowed_roles=allowed_roles,
             requires_change_reason=requires_change_reason,
             signature_gate=signature_gate,
+            change_impact_gate=change_impact_gate,
+            change_impact_refresh=change_impact_refresh,
+            change_set_freeze=change_set_freeze,
         )
         self._audit_global(
             ctx, item_type, preset, "transition.add",
@@ -793,6 +852,9 @@ class WorkflowFacade(ServiceBase):
         allowed_roles: list[str] | None = None,
         requires_change_reason: bool | None = None,
         signature_gate: bool | None = None,
+        change_impact_gate: bool | None = None,
+        change_impact_refresh: bool | None = None,
+        change_set_freeze: bool | None = None,
     ):
         self._set_tenant_context(ctx)
         obj, count = self._global_store().update_transition(
@@ -804,6 +866,9 @@ class WorkflowFacade(ServiceBase):
             allowed_roles=allowed_roles,
             requires_change_reason=requires_change_reason,
             signature_gate=signature_gate,
+            change_impact_gate=change_impact_gate,
+            change_impact_refresh=change_impact_refresh,
+            change_set_freeze=change_set_freeze,
         )
         self._audit_global(
             ctx, item_type, preset, "transition.update",
@@ -971,18 +1036,60 @@ def _state_guard_message(exc: Exception) -> str | None:
 def _remap_workflow_exc(exc: Exception) -> None:
     """Re-raise workflow-domain exceptions as application-layer exceptions."""
     from application.base import (
+        ChangeImpactGateError,
+        ChangeImpactIncompleteError,
+        ChangeImpactMissingError,
+        ChangeImpactOpenFindingsError,
+        ChangeImpactPolicyForbiddenError,
+        ChangeImpactPolicyUnavailableError,
+        ChangeImpactRateLimitedError,
+        ChangeImpactRunningError,
+        ChangeImpactStaleError,
+        ChangeImpactTimeoutError,
+        ChangeSetFrozenError,
         DocumentGateFailedError,
         OptimisticLockError,
         PermissionDeniedError,
         ValidationError,
     )
     from workflow.lifecycle_manager import WorkflowConflictError
+    from workflow.precondition_rules import (
+        EC_CHANGE_IMPACT_INCOMPLETE,
+        EC_CHANGE_IMPACT_MISSING,
+        EC_CHANGE_IMPACT_OPEN_FINDINGS,
+        EC_CHANGE_IMPACT_POLICY_FORBIDDEN,
+        EC_CHANGE_IMPACT_POLICY_UNAVAILABLE,
+        EC_CHANGE_IMPACT_RATE_LIMITED,
+        EC_CHANGE_IMPACT_RUNNING,
+        EC_CHANGE_IMPACT_STALE,
+        EC_CHANGE_IMPACT_TIMEOUT,
+        EC_CHANGE_SET_FROZEN,
+    )
     from workflow.services import WorkflowTransitionError
     from workflow.transition_validator import (
         EC_AGENT_SELF_CONFIRM,
         EC_DOCUMENT_GATE_FAILED,
         EC_ROLE_NOT_ALLOWED,
     )
+
+    # Design §4.5 / plan S5.3: the structured change-impact gate is a
+    # precondition on the transition, so its verdict reaches this seam exactly
+    # like the document gates do. Without this table every gate refusal would
+    # degrade to the generic ``VALIDATION_ERROR`` / 400 branch below — losing
+    # both the dedicated code and the structured ``details``. The map is
+    # marker → concrete subclass, mirroring the EC_* values one-to-one.
+    change_impact_types: dict[str, type[ChangeImpactGateError]] = {
+        EC_CHANGE_IMPACT_MISSING: ChangeImpactMissingError,
+        EC_CHANGE_IMPACT_STALE: ChangeImpactStaleError,
+        EC_CHANGE_IMPACT_OPEN_FINDINGS: ChangeImpactOpenFindingsError,
+        EC_CHANGE_IMPACT_INCOMPLETE: ChangeImpactIncompleteError,
+        EC_CHANGE_IMPACT_RUNNING: ChangeImpactRunningError,
+        EC_CHANGE_IMPACT_TIMEOUT: ChangeImpactTimeoutError,
+        EC_CHANGE_IMPACT_POLICY_FORBIDDEN: ChangeImpactPolicyForbiddenError,
+        EC_CHANGE_IMPACT_POLICY_UNAVAILABLE: ChangeImpactPolicyUnavailableError,
+        EC_CHANGE_SET_FROZEN: ChangeSetFrozenError,
+        EC_CHANGE_IMPACT_RATE_LIMITED: ChangeImpactRateLimitedError,
+    }
 
     # DATA-06 (findings 171/180/186/227): the DB state guard fires where the
     # application-level edge check could not (a definition whose ``states`` no
@@ -993,6 +1100,15 @@ def _remap_workflow_exc(exc: Exception) -> None:
         raise ValidationError(state_guard) from exc
 
     if isinstance(exc, WorkflowTransitionError):
+        impact_type = change_impact_types.get(exc.error_code)
+        if impact_type is not None:
+            # Same treatment as EC_DOCUMENT_GATE_FAILED below: the dedicated
+            # type (still a ValidationError) is what lets REST and MCP answer
+            # the gate code and forward the structured ``details`` instead of
+            # one opaque sentence.
+            raise impact_type(
+                exc.error_message, details=getattr(exc, "details", None)
+            ) from exc
         if exc.error_code == EC_DOCUMENT_GATE_FAILED:
             # Plan F F2-T4: the document release gates are a business-rule
             # refusal with a per-gate payload. Keeping the dedicated type (still

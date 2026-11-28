@@ -23,6 +23,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 
 import { artifactsApi } from "../../../api/artifacts";
 import type { ArtifactBaselineMembership } from "../../../api/artifacts";
@@ -58,7 +59,11 @@ export function BaselineDriftBadge({
   const { t } = useTranslation();
   const [memberships, setMemberships] = useState<ArtifactBaselineMembership[] | null>(null);
   const [creating, setCreating] = useState(false);
-  const [created, setCreated] = useState(false);
+  // Plan S6.14: keep the created CR's id, not just a boolean. The badge is a
+  // drift *entry point*, so the user has to be able to reach the CR detail
+  // view (including its impact analysis) from here instead of hunting for the
+  // id in the CCB queue.
+  const [createdId, setCreatedId] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -107,12 +112,12 @@ export function BaselineDriftBadge({
     setCreating(true);
     setCreateError(null);
     try {
-      await changeRequestsApi.create({
+      const created = await changeRequestsApi.create({
         workspace_id: workspaceId,
         title: t("baseline.crTitle", { title: artifactTitle }),
         affected_item_ids: [artifactId],
       });
-      setCreated(true);
+      setCreatedId(created.id);
       onCreated?.();
     } catch (err) {
       setCreateError(toUserErrorMessage(err, t) || t("baseline.crFailed"));
@@ -150,9 +155,16 @@ export function BaselineDriftBadge({
       >
         {creating ? t("actions.saving", "Saving...") : t("baseline.raiseChangeRequest")}
       </button>
-      {created ? (
+      {createdId ? (
         <span role="status" className={styles.status} data-testid="baseline-drift-cr-status">
-          {t("baseline.crCreated")}
+          {t("baseline.crCreated")}{" "}
+          <Link
+            to={`/change-requests/${createdId}`}
+            className={styles.crLink}
+            data-testid="baseline-drift-cr-link"
+          >
+            {t("baseline.openChangeRequest")}
+          </Link>
         </span>
       ) : null}
       {createError ? (

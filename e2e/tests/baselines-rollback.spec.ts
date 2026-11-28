@@ -23,6 +23,7 @@ import {
   clearNotificationsSince,
   setWorkspaceId,
 } from '../helpers/auth';
+import { enableOnSubmitImpactAnalysis } from '../helpers/change-impact';
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
@@ -145,6 +146,14 @@ test.describe('[REQ-L1-018] Baseline rollback (F4.5)', () => {
     const changedTitle = `e2e-rollback-changed-${suffix}`;
 
     try {
+      // The `extended` preset enables `structured_change_impact`, so the CR's
+      // `-> submitted` edge is gated on a completed, gate-eligible change-impact
+      // run plus a matching summary. `on_submit` makes the committed S5.2b seam
+      // run both inside the submit transition (see the helper for why the manual
+      // analysis endpoint is deliberately not used here) — the CCB flow below is
+      // otherwise unchanged and the gate still decides.
+      await enableOnSubmitImpactAnalysis(request, headers, workspaceId);
+
       // --- Fixture: one artifact, captured by a project-scope baseline. ---
       const requirementResp = await request.post(
         `${BACKEND_URL}/api/v1/requirements/`,

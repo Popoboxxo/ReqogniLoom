@@ -86,3 +86,12 @@ app.conf.task_reject_on_worker_lost = True
 
 # Load task modules from all registered Django apps.
 app.autodiscover_tasks()
+
+# The change-impact Celery transports live outside ``application.tasks`` so the
+# change-impact cluster stays a sink of the application import graph (R2S-009
+# counts function-local imports, so the back-edge had to move out of ``tasks``).
+# Neither module is imported by ``application.tasks``, hence the explicit
+# discovery passes. The scheduled scan lives in its own module because that
+# module imports ``change_impact_dispatch`` (see ``change_impact_scheduler``).
+app.autodiscover_tasks(['application'], related_name='change_impact_tasks')
+app.autodiscover_tasks(['application'], related_name='change_impact_scheduler')

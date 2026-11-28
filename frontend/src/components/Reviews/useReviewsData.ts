@@ -38,6 +38,13 @@ export const REVIEW_STATE = "in_review";
 const PENDING_STATE_OVERRIDES: Partial<Record<WorkflowArtifactType, string>> = {
   goal: "Entwurf",
   "main-goal": "Entwurf",
+  // Plan S6.14 / O2: the CCB lifecycle
+  // (workflow/definition_store.py ccb_approval) is
+  // draft → submitted → under_review → approved|rejected → implemented, with
+  // the two decision moves (`approved` / `rejected`) leaving `under_review`.
+  // `submitted → under_review` is an approver triage move, not a decision, so
+  // the review queue lists the decidable state instead of the triage one.
+  "change-request": "under_review",
 };
 
 /** Which queue the review list shows. */

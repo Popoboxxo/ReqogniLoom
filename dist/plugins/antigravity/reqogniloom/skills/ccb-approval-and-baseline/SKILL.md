@@ -60,3 +60,22 @@ scopes referenced below.
    between ADR versions when a supersession relationship needs to be captured by hand).
 8. `artifact.search` locates the requirement/architecture/ADR/issue/Change Request you need when
    you don't have an exact ID.
+
+## Change-impact review (before you approve)
+
+- `change_request.impact_context` is the ONE read a reviewer needs: CR header, change set (with
+  `lock_version`/revision/status), effective impact policy, latest analysis, findings with their
+  effect chains, impact statistics, requirement coverage, test evidence and the typed warnings.
+  The audit section stays empty and warns `audit_section_hidden` unless you hold the approver or
+  admin role; item-level read rules are applied (`item_hidden` counts what was omitted).
+- Run `change_request.analyze_impact` before `change_request.submit_for_review` when no fresh run
+  exists for the current change set. In the `extended` preset the submit gate refuses a missing or
+  stale run and a run with open findings or an incomplete traversal
+  (`CHANGE_IMPACT_MISSING` / `CHANGE_IMPACT_STALE` / `CHANGE_IMPACT_OPEN_FINDINGS` /
+  `CHANGE_IMPACT_INCOMPLETE`); under `standard` and `minimal` the same call does not block.
+- `change_request.impact_findings` reads one page of the latest run's visible findings (filter by
+  `disposition`); `change_request.impact_run` reads a single run — status, counters, fingerprints,
+  truncation, error and provenance.
+- Dispositions, adopt and the truncation waiver are **REST-only and human-only**: they require an
+  interactive bearer session (the waiver additionally an OTP) and are **not** exposed over MCP.
+  Settle a finding from the UI, never by claiming an MCP call did it.

@@ -163,6 +163,10 @@ _DATA_VARIABLES_BY_SLOT: dict[str, tuple[str, ...]] = {
         *MEMORY_DATA_VARIABLES,
     ),
     "goal_aggregate": ("goals", *MEMORY_DATA_VARIABLES),
+    # S4.6 (REQ-216): advisory change-impact annotation. ``findings_json`` is
+    # the minimized finding block; the memory block stays (like every other
+    # content-generating slot) so the annotation can use earlier context.
+    "change_impact_annotate": ("findings_json", *MEMORY_DATA_VARIABLES),
     "testcase_derive": ("req_title", "req_description", *MEMORY_DATA_VARIABLES),
     "architecture_to_risk": ("ae_title", "ae_description", *MEMORY_DATA_VARIABLES),
     "workspace_to_glossary": ("workspace_text", *MEMORY_DATA_VARIABLES),

@@ -103,6 +103,11 @@ const CURATED_ROUTES: Array<[string, string]> = [
   ['test-runs', '/test-runs'],
   ['baselines', '/baselines'],
   ['reviews', '/reviews'],
+  // Plan S6.13: the CR detail route is dynamic, so the sweep exercises it
+  // without a fixture — the view renders its `not-found` state (still the real
+  // shell, header and EmptyState). A populated CR scan belongs to the E2E
+  // slice (S6.15), which can seed one.
+  ['change-request-detail', '/change-requests/00000000-0000-0000-0000-000000000000'],
   ['import', '/import'],
   ['workflows', '/workflows'],
   ['audit', '/audit'],

@@ -49,6 +49,16 @@ class TransitionDefinitionDTO:
             change_reason string.
         signature_gate: When True a credential (password or TOTP) is required
             before the transition is accepted (REQ-L2-WE-009).
+        change_impact_gate: When True this edge requires a fresh, complete
+            change-impact analysis before the transition is accepted (spec
+            §4.5). Exactly one transition of a ChangeRequest definition carries
+            it.
+        change_impact_refresh: When True the freshness of the change-impact
+            analysis is re-checked on this edge (zero or more transitions of a
+            ChangeRequest definition).
+        change_set_freeze: When True the Change Set is frozen from this edge on
+            (spec §4.5). Exactly one transition of a ChangeRequest definition
+            carries it.
     """
 
     from_state: str
@@ -56,6 +66,9 @@ class TransitionDefinitionDTO:
     allowed_roles: tuple[str, ...]
     requires_change_reason: bool = False
     signature_gate: bool = False
+    change_impact_gate: bool = False
+    change_impact_refresh: bool = False
+    change_set_freeze: bool = False
 
 
 @dataclass(frozen=True)
@@ -1036,15 +1049,28 @@ PRESET_SCHEMAS: dict[str, dict[str, Any]] = {
         # Role mapping uses existing RBAC roles (admin/editor/viewer/approver
         # from auth_tenancy/models.py). "requestor" maps to "editor" in the
         # existing role set since a dedicated requestor role does not exist.
+        #
+        # Spec §4.5 / AC-24: the change-impact gate, refresh and freeze edges
+        # are explicit markers, never inferred from roles or state names. The
+        # stock default puts the gate + freeze on "draft -> submitted" and the
+        # freshness re-check on the two post-approval edges. Every
+        # ChangeRequest definition must end up with exactly one
+        # ``change_impact_gate`` and exactly one ``change_set_freeze``
+        # (``change_impact_refresh`` may repeat or be absent).
         "states": ["draft", "submitted", "under_review", "approved", "rejected", "implemented"],
         "transitions": [
             {
-                # Requestor submits the CR for CCB review.
+                # Requestor submits the CR for CCB review. This is the gate
+                # edge: the analysis must be complete and fresh here, and the
+                # Change Set freezes from here on.
                 "from_state": "draft",
                 "to_state": "submitted",
                 "allowed_roles": ["editor", "admin"],
                 "requires_change_reason": True,
                 "signature_gate": False,
+                "change_impact_gate": True,
+                "change_impact_refresh": False,
+                "change_set_freeze": True,
             },
             {
                 # CCB reviewer takes the CR into active review.
@@ -1053,14 +1079,21 @@ PRESET_SCHEMAS: dict[str, dict[str, Any]] = {
                 "allowed_roles": ["approver", "admin"],
                 "requires_change_reason": False,
                 "signature_gate": False,
+                "change_impact_gate": False,
+                "change_impact_refresh": False,
+                "change_set_freeze": False,
             },
             {
                 # CCB approves the change. change_reason documents the rationale.
+                # The analysis freshness is re-checked on the approval edge.
                 "from_state": "under_review",
                 "to_state": "approved",
                 "allowed_roles": ["approver", "admin"],
                 "requires_change_reason": True,
                 "signature_gate": False,
+                "change_impact_gate": False,
+                "change_impact_refresh": True,
+                "change_set_freeze": False,
             },
             {
                 # CCB rejects the change. change_reason mandatory (REQ-157).
@@ -1069,14 +1102,21 @@ PRESET_SCHEMAS: dict[str, dict[str, Any]] = {
                 "allowed_roles": ["approver", "admin"],
                 "requires_change_reason": True,
                 "signature_gate": False,
+                "change_impact_gate": False,
+                "change_impact_refresh": False,
+                "change_set_freeze": False,
             },
             {
                 # Implementation team marks the approved CR as implemented.
+                # The analysis is re-checked once more before implementation.
                 "from_state": "approved",
                 "to_state": "implemented",
                 "allowed_roles": ["editor", "admin"],
                 "requires_change_reason": False,
                 "signature_gate": False,
+                "change_impact_gate": False,
+                "change_impact_refresh": True,
+                "change_set_freeze": False,
             },
             {
                 # Requestor reworks a rejected CR and resubmits for CCB.
@@ -1085,6 +1125,9 @@ PRESET_SCHEMAS: dict[str, dict[str, Any]] = {
                 "allowed_roles": ["editor", "admin"],
                 "requires_change_reason": False,
                 "signature_gate": False,
+                "change_impact_gate": False,
+                "change_impact_refresh": False,
+                "change_set_freeze": False,
             },
         ],
         "state_meta": {"rejected": {"is_outdated_equivalent": True}},
@@ -1368,13 +1411,167 @@ class StateReferencedError(WorkflowDefinitionError):
 
 
 # ---------------------------------------------------------------------------
+# ChangeRequest change-impact markers (spec §4.5 / AC-24)
+# ---------------------------------------------------------------------------
+
+#: The only item type whose definition carries the change-impact markers.
+CHANGE_IMPACT_ITEM_TYPE = "ChangeRequest"
+
+
+def _marker_flags(t: dict[str, Any]) -> tuple[bool, bool, bool]:
+    """Return (gate, refresh, freeze) flags of one transition dict."""
+    return (
+        bool(t.get("change_impact_gate", False)),
+        bool(t.get("change_impact_refresh", False)),
+        bool(t.get("change_set_freeze", False)),
+    )
+
+
+def validate_change_impact_markers(
+    item_type: str, transitions: list[dict[str, Any]]
+) -> None:
+    """Fail closed on an invalid change-impact marker configuration (AC-24).
+
+    Spec §4.5 fixes the invariant for ``item_type="ChangeRequest"``:
+
+    * exactly ONE transition carries ``change_impact_gate=True``;
+    * exactly ONE transition carries ``change_set_freeze=True``;
+    * ``change_impact_refresh`` may be set on zero or more transitions.
+
+    Other item types are unaffected and may carry zero markers.
+
+    The check runs on every definition WRITE (provisioning, custom-workflow
+    updates, the granular state/transition mutations and the global-default
+    editor) and on the definition READ (``_dto_from_orm``), so a stored
+    definition that violates the invariant never reaches the gate silently.
+
+    A definition with no transitions at all is not checked: the editor can
+    legitimately persist the empty/partial graph created by ``initialize`` and
+    the individual ``add_state`` steps before the first edge exists. The first
+    added transition must already satisfy the invariant (the create-transition
+    body carries the flags), so no gated edge can ever exist unmarked.
+
+    Raises:
+        WorkflowDefinitionError: 0 or >1 gate markers, or 0 or >1 freeze
+            markers, on a ChangeRequest definition with at least one
+            transition.
+    """
+    if item_type != CHANGE_IMPACT_ITEM_TYPE or not transitions:
+        return
+
+    gate_count = 0
+    freeze_count = 0
+    for t in transitions:
+        gate, _refresh, freeze = _marker_flags(t)
+        gate_count += 1 if gate else 0
+        freeze_count += 1 if freeze else 0
+
+    if gate_count != 1:
+        raise WorkflowDefinitionError(
+            "ChangeRequest workflow requires exactly one transition marked "
+            f"change_impact_gate=True (found {gate_count})"
+        )
+    if freeze_count != 1:
+        raise WorkflowDefinitionError(
+            "ChangeRequest workflow requires exactly one transition marked "
+            f"change_set_freeze=True (found {freeze_count})"
+        )
+
+
+def inject_default_change_impact_markers(
+    item_type: str, workflow_json: dict[str, Any]
+) -> dict[str, Any]:
+    """Add the AC-24 markers to a ``ChangeRequest`` graph that has none.
+
+    The invariant in :func:`validate_change_impact_markers` is unconditional:
+    *every* ChangeRequest definition must carry exactly one
+    ``change_impact_gate`` and one ``change_set_freeze`` — not just the ones
+    provisioned from the dedicated ``ccb_approval`` preset. A generic preset
+    (``minimal`` / ``standard`` / ``extended``) has no such markers, so
+    provisioning ``item_type="ChangeRequest"`` from one of those presets would
+    otherwise fail the write-side check even though the graph itself is valid.
+
+    This helper derives the same defaults the ``ccb_approval`` preset
+    hard-codes, but from the graph's own shape:
+
+    * gate + freeze on the first transition out of ``states[0]`` (the
+      definition's initial state — the CR is analysed before it leaves its
+      initial state and the change set freezes from there on);
+    * ``change_impact_refresh`` on every transition INTO ``approved`` and on
+      ``approved -> implemented`` when that edge exists (the freshness of the
+      analysis is re-checked at the approval and implementation boundaries).
+
+    Other item types are returned untouched (a deep copy, never the input).
+    A graph that already carries a gate or freeze marker is also returned
+    unchanged: an authored marker configuration is authoritative, and the
+    validator decides whether it satisfies the invariant.
+
+    Args:
+        item_type: Workflow item type.
+        workflow_json: ``{"states": [...], "transitions": [...]}`` document.
+
+    Returns:
+        A marked deep copy, or an untouched deep copy when nothing is to be
+        injected (other item type, empty graph, or markers already present).
+    """
+    result = copy.deepcopy(workflow_json)
+    if item_type != CHANGE_IMPACT_ITEM_TYPE:
+        return result
+
+    transitions = list(result.get("transitions") or [])
+    if not transitions:
+        return result
+    if any(_marker_flags(t)[0] or _marker_flags(t)[2] for t in transitions):
+        # Already marked (the ccb_approval preset, or a hand-authored graph).
+        # Never second-guess an existing marker: the validator owns the verdict.
+        return result
+
+    states = list(result.get("states") or [])
+    initial_state = states[0] if states else transitions[0].get("from_state")
+    gate_index = next(
+        (
+            index
+            for index, t in enumerate(transitions)
+            if t.get("from_state") == initial_state
+        ),
+        None,
+    )
+    if gate_index is None:
+        # Nothing leaves the initial state — there is no submit edge to gate.
+        # Leave the graph as-is so the validator reports the real problem.
+        return result
+
+    for index, transition in enumerate(transitions):
+        is_gate_edge = index == gate_index
+        transition["change_impact_gate"] = is_gate_edge
+        transition["change_set_freeze"] = is_gate_edge
+        transition["change_impact_refresh"] = transition.get(
+            "to_state"
+        ) == "approved" or (
+            transition.get("from_state") == "approved"
+            and transition.get("to_state") == "implemented"
+        )
+    result["transitions"] = transitions
+    return result
+
+
+# ---------------------------------------------------------------------------
 # Helper: build DTO from ORM record
 # ---------------------------------------------------------------------------
 
 
 def _dto_from_orm(record: WorkflowEngineDefinition) -> WorkflowDefinitionDTO:
-    """Convert an ORM record to a WorkflowDefinitionDTO (IF-WE-INT-001)."""
+    """Convert an ORM record to a WorkflowDefinitionDTO (IF-WE-INT-001).
+
+    Fail-closed read: a ChangeRequest definition whose stored markers violate
+    the AC-24 invariant raises ``WorkflowDefinitionError`` instead of handing
+    the caller an ungatable graph (the gate answers
+    ``CHANGE_IMPACT_POLICY_UNAVAILABLE``).
+    """
     wf = record.workflow_json
+    validate_change_impact_markers(
+        record.item_type, list(wf.get("transitions", []))
+    )
     transitions = tuple(
         TransitionDefinitionDTO(
             from_state=t["from_state"],
@@ -1382,6 +1579,9 @@ def _dto_from_orm(record: WorkflowEngineDefinition) -> WorkflowDefinitionDTO:
             allowed_roles=tuple(t.get("allowed_roles", [])),
             requires_change_reason=bool(t.get("requires_change_reason", False)),
             signature_gate=bool(t.get("signature_gate", False)),
+            change_impact_gate=bool(t.get("change_impact_gate", False)),
+            change_impact_refresh=bool(t.get("change_impact_refresh", False)),
+            change_set_freeze=bool(t.get("change_set_freeze", False)),
         )
         for t in wf.get("transitions", [])
     )
@@ -1471,9 +1671,28 @@ class _PresetDefaultFactory:
                 tenant_id=str(resolved_tenant),
                 item_type=item_type,
                 preset=preset,
-                defaults={"workflow_json": copy.deepcopy(schema)},
+                defaults={
+                    # AC-24: a ChangeRequest global seeded from a generic
+                    # preset gets the same default markers as the workspace
+                    # copy, so inheritance cannot reintroduce a markerless graph.
+                    "workflow_json": inject_default_change_impact_markers(
+                        item_type, copy.deepcopy(schema)
+                    )
+                },
             )
             workflow_json = copy.deepcopy(global_def.workflow_json)
+
+        # AC-24: provisioning is a definition write too — the resolved graph
+        # (preset seed or inherited global) must satisfy the marker invariant.
+        # A ChangeRequest provisioned from a generic preset (minimal/standard/
+        # extended) inherits that preset's markerless graph, so the invariant
+        # is met by injecting the defaults; every other item type is untouched.
+        workflow_json = inject_default_change_impact_markers(
+            item_type, workflow_json
+        )
+        validate_change_impact_markers(
+            item_type, list(workflow_json.get("transitions", []))
+        )
 
         defaults: dict[str, Any] = {
             "preset": preset,
@@ -1727,6 +1946,9 @@ class WorkflowDefinitionStore:
         self._assert_workflow_configurable(workspace_id)
         self._validate_custom_schema(states, transitions)
         self._validate_transition_states(states, transitions)
+        # AC-24: every ChangeRequest write must leave exactly one gate and one
+        # freeze marker behind (fail closed, same validation style).
+        validate_change_impact_markers(item_type, transitions)
 
         # Orphaned-state check before update (REQ-L3-WE001-003)
         existing = WorkflowEngineDefinition.objects.filter(
@@ -1953,6 +2175,9 @@ class WorkflowDefinitionStore:
                 "allowed_roles": list(t.allowed_roles),
                 "requires_change_reason": t.requires_change_reason,
                 "signature_gate": t.signature_gate,
+                "change_impact_gate": t.change_impact_gate,
+                "change_impact_refresh": t.change_impact_refresh,
+                "change_set_freeze": t.change_set_freeze,
             }
             for t in dto.transitions
         ]
@@ -2072,6 +2297,9 @@ class WorkflowDefinitionStore:
         allowed_roles: list[str] | None = None,
         requires_change_reason: bool = False,
         signature_gate: bool = False,
+        change_impact_gate: bool = False,
+        change_impact_refresh: bool = False,
+        change_set_freeze: bool = False,
     ) -> WorkflowDefinitionDTO:
         """Add a transition between two existing states (REQ-177)."""
         states, transitions = self._editable(workspace_id, item_type)
@@ -2090,6 +2318,9 @@ class WorkflowDefinitionStore:
                 "allowed_roles": self._normalized_roles(allowed_roles),
                 "requires_change_reason": bool(requires_change_reason),
                 "signature_gate": bool(signature_gate),
+                "change_impact_gate": bool(change_impact_gate),
+                "change_impact_refresh": bool(change_impact_refresh),
+                "change_set_freeze": bool(change_set_freeze),
             }
         )
         return self.validate_and_persist_custom(
@@ -2106,6 +2337,9 @@ class WorkflowDefinitionStore:
         allowed_roles: list[str] | None = None,
         requires_change_reason: bool | None = None,
         signature_gate: bool | None = None,
+        change_impact_gate: bool | None = None,
+        change_impact_refresh: bool | None = None,
+        change_set_freeze: bool | None = None,
     ) -> WorkflowDefinitionDTO:
         """Edit an existing transition's rule metadata (REQ-177).
 
@@ -2124,6 +2358,12 @@ class WorkflowDefinitionStore:
             target["requires_change_reason"] = bool(requires_change_reason)
         if signature_gate is not None:
             target["signature_gate"] = bool(signature_gate)
+        if change_impact_gate is not None:
+            target["change_impact_gate"] = bool(change_impact_gate)
+        if change_impact_refresh is not None:
+            target["change_impact_refresh"] = bool(change_impact_refresh)
+        if change_set_freeze is not None:
+            target["change_set_freeze"] = bool(change_set_freeze)
         return self.validate_and_persist_custom(
             workspace_id, item_type, states, transitions
         )

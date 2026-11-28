@@ -749,10 +749,16 @@ class BaselineRollbackService(ServiceBase):
            ``ROLLBACK_PLAN_STALE`` before any write (SEC-RB-02).
         7. R7 — WRITE per artifact the run will touch, before the first write.
         8. R3 — per item ``current_version == version_before``.
-        9. Writes in ``item_id`` order (R1/R4), then missing trace links whose
-           endpoints are all part of the affected set.
-        10. ``transition_status(..., "implemented", expected_version=<locked
-            version>)`` in the same transaction (R5) and one audit entry (R6).
+        9. ``transition_status(..., "implemented", expected_version=<locked
+           version>)`` in the same transaction (R5) — **before** the writes, so
+           the ``change_impact_refresh`` gate on that edge evaluates the same
+           pre-implementation graph the CCB approved, not the post-restore one.
+        10. Writes in ``item_id`` order (R1/R4), then missing trace links whose
+            endpoints are all part of the affected set, then the affected-item
+            "after" snapshot and one audit entry (R6).
+
+        The transition/write order is invisible to readers: both commit together
+        or roll back together.
 
         Lock order (SEC-RB-04): the CR row is locked first, per ADR-025 R5. The
         CCB path (``transition_status`` → the ``WorkflowItemState`` lock → the
@@ -921,6 +927,43 @@ class BaselineRollbackService(ServiceBase):
             f"Rollback to baseline '{detail.name}' (CR {cr.id})"
         )
 
+        # R5 step 4 + R6 — the closing transition runs BEFORE the artifact
+        # writes, still inside this one transaction.
+        #
+        # Why the order matters: the stock ``ccb_approval`` definition marks
+        # ``approved -> implemented`` with ``change_impact_refresh``, so the
+        # transition gate re-checks the stored analysis fingerprint. That
+        # fingerprint covers the affected artifacts' current state. Writing the
+        # restored versions first changes exactly those nodes, so the re-check
+        # would compare the *post-restore* frontier against a run that was
+        # approved against the *pre-restore* frontier and always answer
+        # 409 CHANGE_IMPACT_STALE — a rollback could never complete. Evaluating
+        # the edge first makes the gate see the same graph the CCB checked.
+        #
+        # The transaction makes the order invisible to every reader: transition
+        # and writes commit together or not at all (the outbox is
+        # transactional), so a failure at either step rolls both back and the CR
+        # stays ``approved``. ``capture_after_state=False`` defers the
+        # affected-item "after" snapshot to after the writes, so it still
+        # records the restored state rather than the pre-implementation one.
+        try:
+            ChangeRequestService().transition_status(
+                cr_id=cr.id,
+                target_status="implemented",
+                ctx=ctx,
+                change_reason=change_reason,
+                expected_version=wf_version,
+                capture_after_state=False,
+            )
+        except OperationalError as exc:
+            if not self._is_lock_conflict(exc):
+                raise
+            raise RollbackConflictError(
+                "The change request is being modified by a concurrent CCB "
+                "decision; retry the rollback.",
+                details={"change_request_id": str(cr.id)},
+            ) from exc
+
         restored = 0
         reactivated = 0
 
@@ -950,26 +993,9 @@ class BaselineRollbackService(ServiceBase):
 
         links_recreated = self._recreate_links(links_to_recreate, ctx)
 
-        # R5 step 4 + R6 — the closing transition carries the revision read
-        # under the lock; a concurrent CCB decision makes it fail (409). A
-        # deadlock with that opposite-ordered path is a conflict, not a 500
-        # (SEC-RB-04).
-        try:
-            ChangeRequestService().transition_status(
-                cr_id=cr.id,
-                target_status="implemented",
-                ctx=ctx,
-                change_reason=change_reason,
-                expected_version=wf_version,
-            )
-        except OperationalError as exc:
-            if not self._is_lock_conflict(exc):
-                raise
-            raise RollbackConflictError(
-                "The change request is being modified by a concurrent CCB "
-                "decision; retry the rollback.",
-                details={"change_request_id": str(cr.id)},
-            ) from exc
+        # R6 — the affected-item "after" snapshot, taken once the restored
+        # versions are already written (see the transition comment above).
+        ChangeRequestService().capture_affected_items_after(cr, ctx)
 
         # R6 — exactly ONE rollback-level audit entry, in this transaction.
         self._audit(

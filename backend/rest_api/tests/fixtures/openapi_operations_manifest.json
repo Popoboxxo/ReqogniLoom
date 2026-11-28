@@ -494,6 +494,34 @@
       "patch"
     ],
     [
+      "/api/v1/change-requests/{id}/analyze-impact/",
+      "post"
+    ],
+    [
+      "/api/v1/change-requests/{id}/impact-chains/{chain_id}/",
+      "patch"
+    ],
+    [
+      "/api/v1/change-requests/{id}/impact-context/",
+      "get"
+    ],
+    [
+      "/api/v1/change-requests/{id}/impact-findings/",
+      "get"
+    ],
+    [
+      "/api/v1/change-requests/{id}/impact-findings/{finding_id}/",
+      "patch"
+    ],
+    [
+      "/api/v1/change-requests/{id}/impact-findings/{finding_id}/adopt/",
+      "post"
+    ],
+    [
+      "/api/v1/change-requests/{id}/impact-runs/{run_id}/",
+      "get"
+    ],
+    [
       "/api/v1/change-requests/{id}/reactivate/",
       "post"
     ],
@@ -507,6 +535,10 @@
     ],
     [
       "/api/v1/change-requests/{id}/transitions/",
+      "post"
+    ],
+    [
+      "/api/v1/change-requests/{id}/waive-truncated-impact/",
       "post"
     ],
     [
@@ -534,6 +566,34 @@
       "patch"
     ],
     [
+      "/api/v1/changerequests/{id}/analyze-impact/",
+      "post"
+    ],
+    [
+      "/api/v1/changerequests/{id}/impact-chains/{chain_id}/",
+      "patch"
+    ],
+    [
+      "/api/v1/changerequests/{id}/impact-context/",
+      "get"
+    ],
+    [
+      "/api/v1/changerequests/{id}/impact-findings/",
+      "get"
+    ],
+    [
+      "/api/v1/changerequests/{id}/impact-findings/{finding_id}/",
+      "patch"
+    ],
+    [
+      "/api/v1/changerequests/{id}/impact-findings/{finding_id}/adopt/",
+      "post"
+    ],
+    [
+      "/api/v1/changerequests/{id}/impact-runs/{run_id}/",
+      "get"
+    ],
+    [
       "/api/v1/changerequests/{id}/reactivate/",
       "post"
     ],
@@ -547,6 +607,10 @@
     ],
     [
       "/api/v1/changerequests/{id}/transitions/",
+      "post"
+    ],
+    [
+      "/api/v1/changerequests/{id}/waive-truncated-impact/",
       "post"
     ],
     [

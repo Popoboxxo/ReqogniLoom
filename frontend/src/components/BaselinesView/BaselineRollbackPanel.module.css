@@ -157,6 +157,17 @@
   overflow-wrap: anywhere;
 }
 
+/* S6.10: the CR id is now a real link to its detail route. */
+.crRefLink {
+  color: var(--color-primary-text);
+  text-decoration: none;
+}
+
+.crRefLink:hover {
+  color: var(--color-link-hover);
+  text-decoration: underline;
+}
+
 .copyStatus {
   margin: 0;
   font-size: var(--font-size-sm);

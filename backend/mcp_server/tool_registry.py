@@ -578,6 +578,7 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
     _GroupSpec(
         prefix="change_request", group_key="change_request",
         write_tools=(
+            "change_request.analyze_impact",
             "change_request.create",
             "change_request.delete",
             "change_request.outdate",
@@ -585,6 +586,17 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
             "change_request.submit_for_review",
             "change_request.update",
         ),
+        # Spec 2026-11-28 §4.6 / plan S2.5: the three P1-3 impact reads.
+        # They must be declared here, otherwise the fail-closed
+        # ``_is_write_tool`` default would class them as writes (a viewer could
+        # not read them) and ``tools/list`` would advertise them as such.
+        # ``analyze_impact`` is deliberately NOT here: it is a write (plan
+        # S4.9) and stays in the fail-closed default with the other writes.
+        read_only=frozenset({
+            "change_request.impact_context",
+            "change_request.impact_findings",
+            "change_request.impact_run",
+        }),
     ),
     _GroupSpec(
         prefix="prompt_template", group_key="prompt_template",

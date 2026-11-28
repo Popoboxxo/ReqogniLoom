@@ -664,7 +664,8 @@
       "issue": "Issue",
       "architecture": "Architektur",
       "icd": "ICD",
-      "glossary": "Glossarbegriff"
+      "glossary": "Glossarbegriff",
+      "change-request": "Change Request"
     },
     "empty": "Keine Anforderungen zur Prüfung.",
     "selectPrompt": "Anforderung aus der Liste auswählen, um Details anzuzeigen.",
@@ -815,6 +816,7 @@
       "rejectedHint": "Der Änderungsantrag wurde abgelehnt — ein neuer Antrag muss geprüft werden.",
       "requestOpen": "Änderungsantrag {{status}} ist bereits offen. Ein neuer Antrag ist erst möglich, wenn dieser Plan veraltet ist.",
       "copyId": "ID des Änderungsantrags kopieren",
+      "openRequest": "Änderungsantrag öffnen",
       "copied": "ID des Änderungsantrags kopiert.",
       "copyFailed": "Kopieren fehlgeschlagen.",
       "columnItem": "Element",
@@ -3018,6 +3020,8 @@
     "discard": "Verwerfen",
     "empty": "Die KI hat keine Entwürfe vorgeschlagen – es gibt nichts zu prüfen.",
     "rationale": "Begründung",
+    "verificationMethod": "Verifikation",
+    "acceptanceCriteriaCount": "Akzeptanzkriterien: {{count}}",
     "selectHint": "Wähle die Entwürfe aus, die angelegt werden sollen.",
     "selectDraft": "Entwurf {{index}} auswählen",
     "caveat": "Angelegte Entwürfe erhalten den Status „Vorschlag“ und warten unter „Reviews“ → „Nur KI-Vorschläge“ auf deine Freigabe.",
@@ -3644,7 +3648,8 @@
     "raiseChangeRequest": "Change Request anlegen",
     "crCreated": "Change Request wurde angelegt und dieses Artefakt als betroffenes Element eingetragen.",
     "crFailed": "Change Request konnte nicht angelegt werden.",
-    "crTitle": "Änderung an \"{{title}}\""
+    "crTitle": "Änderung an \"{{title}}\"",
+    "openChangeRequest": "Change Request öffnen"
   },
   "treeDisplay": {
     "items": {
@@ -3998,5 +4003,254 @@
     "installHint": "Über das Teilen-Menü „Zum Home-Bildschirm“ wählen",
     "installDismiss": "Nicht mehr fragen",
     "installTitle": "ReqogniLoom installieren"
+  },
+  "changeRequests": {
+    "title": "Change Request",
+    "loading": "Change Request wird geladen …",
+    "notFoundTitle": "Change Request nicht gefunden",
+    "notFoundDescription": "Der Change Request existiert nicht, gehört zu einem anderen Workspace oder Sie sind kein Mitglied dieses Workspace. Aus Datenschutzgründen ist beides nicht unterscheidbar.",
+    "notFoundAction": "Zur Freigaben-Queue",
+    "loadFailedTitle": "Change Request konnte nicht geladen werden",
+    "loadFailedDescription": "Die Detailansicht ist nicht verfügbar. Bitte erneut versuchen.",
+    "retry": "Erneut versuchen",
+    "status": "Status",
+    "requestor": "Antragsteller",
+    "requestorUnknown": "Unbekannt",
+    "baseline": "Baseline",
+    "noBaseline": "Keine Baseline",
+    "changeReason": "Änderungsgrund",
+    "selfApprovalHint": "Sie sind selbst Antragsteller dieses Change Requests — das Vier-Augen-Prinzip bleibt serverseitig durchgesetzt.",
+    "provenance": {
+      "label": "Herkunft der Zusammenfassung",
+      "source": "Quelle",
+      "run": "Lauf",
+      "generatedAt": "Erzeugt",
+      "none": "Noch keine Zusammenfassung erzeugt"
+    },
+    "impactSource": {
+      "none": "Keine",
+      "analysis": "Analyse",
+      "manual": "Manuell",
+      "hybrid": "Hybrid (Analyse und Addendum)"
+    },
+    "summary": {
+      "heading": "Wirkungszusammenfassung",
+      "empty": "Für diesen Change Request wurde noch keine Zusammenfassung erzeugt.",
+      "addendumHeading": "Addendum (Freitext)",
+      "addendumNotGateRelevant": "nicht Gate-relevant",
+      "addendumEmpty": "Kein Addendum erfasst.",
+      "edit": "Addendum bearbeiten",
+      "save": "Addendum speichern",
+      "cancel": "Abbrechen",
+      "reasonLabel": "Begründung (Pflichtfeld)",
+      "reasonHint": "Das Addendum setzt die Wirkungsquelle auf hybrid und wird auditiert.",
+      "reasonRequired": "Bitte eine Begründung angeben.",
+      "saveFailed": "Addendum konnte nicht gespeichert werden.",
+      "saved": "Addendum gespeichert.",
+      "readOnly": "Nur Editor und Admin dürfen das Addendum ändern."
+    },
+    "stats": {
+      "heading": "Kennzahlen",
+      "blocking": "Blockierende Findings",
+      "coverage": "Abgedeckte Anforderungen",
+      "coverageValue": "{{covered}} von {{total}}",
+      "linkedTests": "Verknüpfte Testfälle",
+      "lastRun": "Letzter Testlauf",
+      "lastRunNone": "Kein abgeschlossener Lauf",
+    "auditHeading": "Geprüfte Audit-Findings",
+    "auditRule": "Regel",
+    "auditSeverity": "Severity",
+    "auditMessage": "Befund"
+    },
+    "tagline": "Wirkkettenanalyse (CR)",
+    "transitions": {
+      "heading": "Freigabe (CCB)",
+      "loading": "Verfügbare Statuswechsel werden geladen …",
+      "unavailable": "Der Statuswechsel konnte nicht geladen werden.",
+      "noActions": "Kein Statuswechsel verfügbar: abgeschlossener Zustand oder fehlende Rolle.",
+      "reasonLabel": "Begründung",
+      "reasonHint": "Der Wechsel verlangt eine Begründung (Workspace-Vorgabe).",
+      "reasonRequired": "Bitte eine Begründung angeben.",
+      "confirm": "Bestätigen",
+      "cancel": "Abbrechen",
+      "done": "Status geändert: {{state}}"
+    },
+    "gate": {
+      "analyze": "Wirkkettenanalyse: Editor oder Admin erforderlich.",
+      "analyzeUnwired": "Analyse starten ist in dieser Ansicht noch nicht verdrahtet — daher deaktiviert.",
+      "dispose": "Disposition: Approver oder Admin erforderlich.",
+      "adopt": "Finding übernehmen: Editor oder Admin erforderlich.",
+      "force": "Erzwingen: Approver oder Admin erforderlich.",
+      "transition": "Statuswechsel: Editor, Approver oder Admin erforderlich."
+    },
+    "changeSet": {
+      "title": "Change Set",
+      "summary": "{{count}} Artefakte",
+      "empty": "Für diesen Change Request ist kein Change Set erfasst.",
+      "columns": {
+        "artifact": "Artefakt",
+        "type": "Typ",
+        "action": "Aktion",
+        "state": "Workflow-Status",
+        "versionBefore": "Version vorher",
+        "versionAfter": "Version nachher",
+        "removedReason": "Entfernungsgrund"
+      },
+      "action": {
+        "add": "Hinzugefügt",
+        "modify": "Geändert",
+        "remove": "Entfernt",
+        "unknown": "Unbekannt"
+      },
+      "noValue": "—",
+      "untitled": "Ohne Titel"
+    },
+    "run": {
+      "title": "Wirkkettenanalyse",
+      "empty": "Noch keine Analyse gelaufen.",
+      "emptyHint": "Sobald eine Analyse existiert, erscheinen hier Status, Zähler und Policy.",
+      "statusLabel": "Status",
+      "status": {
+        "pending": "In der Warteschlange",
+        "running": "Läuft",
+        "completed": "Abgeschlossen",
+        "failed": "Fehlgeschlagen",
+        "unknown": "Unbekannt"
+      },
+      "counters": {
+        "findings": "Findings",
+        "blocking": "Blockierende Findings",
+        "maxWeight": "Höchstes Gewicht",
+        "fanOut": "Max. Fan-out"
+      },
+      "finishedAt": "Beendet",
+      "algorithm": "Algorithmus",
+      "llmUsed": "LLM beteiligt",
+      "yes": "Ja",
+      "no": "Nein",
+      "truncated": "Die Analyse wurde am Cap gestoppt: {{reason}}",
+      "truncatedNoReason": "Die Analyse wurde am Cap gestoppt; die Findings sind unvollständig.",
+      "failedReason": "Grund: {{reason}}",
+      "failedNoReason": "Der Lauf meldet keinen Grund.",
+      "failedHint": "Bitte erneut starten, sobald der Analyse-Endpunkt freigeschaltet ist.",
+      "stale": "Die Analyse ist veraltet — bitte neu starten.",
+      "restart": "Analyse neu starten",
+      "analyze": "Wirkkettenanalyse starten",
+      "refresh": "Aktualisieren",
+      "refreshing": "Wird aktualisiert …",
+    "refreshed": "Status aktualisiert.",
+      "force": "Analyse erzwingen",
+      "forceHint": "Erzwingen überspringt die Veraltet-Prüfung (Approver/Admin).",
+      "policy": {
+        "title": "Effektive Policy",
+        "key": "Schlüssel",
+        "value": "Wert",
+        "source": "Quelle",
+        "empty": "Keine Policy-Angaben erhalten.",
+        "keys": {
+          "trigger": "Auslöser",
+          "semantic_edges": "Semantische Kanten",
+          "max_depth": "Maximale Tiefe",
+          "max_nodes": "Maximale Knoten",
+          "min_weight": "Minimales Gewicht",
+          "llm_annotation": "LLM-Annotation"
+        },
+        "sourceValues": {
+          "workspace": "Workspace",
+          "global": "Global",
+          "default": "Standard"
+        }
+      }
+    },
+    "findings": {
+      "title": "Findings",
+      "summary": "{{count}} Findings",
+      "empty": "Keine Findings.",
+      "emptyHint": "Die Analyse hat für dieses Change Set keine betroffenen Artefakte gefunden.",
+      "truncated": "Es werden {{shown}} von {{total}} Findings gezeigt.",
+      "columns": {
+        "artifact": "Betroffenes Artefakt",
+        "severity": "Severity",
+        "weight": "Gewicht",
+        "hop": "Abstand",
+        "via": "Über Link-Typen",
+        "disposition": "Disposition",
+        "chains": "Wirkkette"
+      },
+      "severity": {
+        "info": "Info",
+        "warning": "Warnung",
+        "blocking": "Blockierend"
+      },
+      "origin": {
+        "deterministic": "Deterministisch",
+        "semantic": "Semantisch"
+      },
+      "disposition": {
+        "open": "Offen",
+        "accepted": "Akzeptiert",
+        "mitigated": "Abgemildert",
+        "rejected": "Abgelehnt",
+        "waived": "Gewaivert"
+      },
+      "chains": {
+        "show": "Ketten anzeigen",
+        "hide": "Ketten ausblenden",
+        "none": "Keine Kette gespeichert.",
+        "hopIndex": "Schritt {{index}}",
+        "effectiveInherited": "Effektiv (geerbt)",
+        "override": "Override",
+        "inheritedFrom": "aus Vorlauf übernommen",
+        "unknownArtifact": "Unbekanntes Artefakt",
+        "suspect": "suspect"
+      },
+      "dispose": "Disposition setzen",
+      "adopt": "Finding übernehmen",
+      "changeDisposition": "Disposition ändern",
+      "noteLabel": "Begründung",
+      "noteHint": "Für „abgemildert“, „gewaivert“ und „abgelehnt“ ist eine Begründung Pflicht.",
+      "noteRequired": "Bitte eine Begründung angeben.",
+      "save": "Übernehmen",
+      "cancel": "Abbrechen",
+      "inherit": "Effektiv (geerbt) — Finding-Disposition übernehmen",
+      "dispositionSaved": "Disposition gespeichert.",
+      "adoptConfirmTitle": "Finding übernehmen",
+      "adoptConfirmMessage": "Das Artefakt dieses Findings wird als betroffenes Element in das Change Set aufgenommen. Fortfahren?",
+      "adoptConfirm": "Übernehmen",
+      "adoptDone": "Finding übernommen.",
+      "adoptAlready": "Finding war bereits übernommen."
+    },
+    "warnings": {
+      "title": "Hinweise",
+      "unknown": "Unbekannter Hinweis ({{code}})",
+      "item_hidden": "Einzelne Artefakte sind durch Leseberechtigungen ausgeblendet.",
+      "audit_section_hidden": "Die Audit-Sektion ist für Ihre Rolle ausgeblendet.",
+      "policy_clamped": "Die Policy wurde auf die harten Obergrenzen begrenzt.",
+      "no_baseline": "Der Change Request hat keine Baseline.",
+      "finding_outdated": "Einzelne Findings zeigen auf gelöschte Artefakte.",
+      "truncated_scope": "Die Analyse hat an einem Cap gestoppt; die Findings sind unvollständig.",
+      "change_set_item_without_trace": "Einzelne Change-Set-Artefakte haben keine Trace-Verknüpfung.",
+      "impact_analysis_stale": "Die Wirkkettenanalyse ist veraltet.",
+      "impact_analysis_not_available": "Für diesen Change Request liegt noch keine Wirkkettenanalyse vor.",
+      "graph_truncated": "Der Wirkungsgraph wurde am Cap abgeschnitten.",
+      "findings_truncated": "Nicht alle Findings werden auf dieser Seite gezeigt."
+    },
+    "errors": {
+      "CHANGE_IMPACT_INCOMPLETE": "Die Analyse ist unvollständig. Analyse neu starten und die Hinweise prüfen.",
+      "CHANGE_IMPACT_MISSING": "Es liegt keine aktuelle Analyse vor. Analyse starten und danach erneut freigeben.",
+      "CHANGE_IMPACT_OPEN_FINDINGS": "Es sind blockierende Findings offen. Disposition im Abschnitt Findings setzen.",
+      "CHANGE_IMPACT_POLICY_FORBIDDEN": "Ihre Rolle darf die Wirkungs-Policy nicht ändern. Wenden Sie sich an den Workspace-Administrator.",
+      "CHANGE_IMPACT_POLICY_UNAVAILABLE": "Die Wirkungs-Policy ist nicht verfügbar. Später erneut versuchen.",
+      "CHANGE_IMPACT_RATE_LIMITED": "Zu viele Analysen in kurzer Zeit. Kurz warten und erneut starten.",
+      "CHANGE_IMPACT_RUNNING": "Es läuft bereits eine Analyse. Status aktualisieren statt neu starten.",
+      "CHANGE_IMPACT_STALE": "Die Analyse ist veraltet. Analyse neu starten.",
+      "CHANGE_IMPACT_TIMEOUT": "Die Analyse hat das Zeitlimit überschritten. Analyse neu starten.",
+      "CHANGE_SET_FROZEN": "Das Change Set ist eingefroren. Für Änderungen einen neuen Change Request anlegen.",
+      "CONFLICT": "Der Datensatz wurde zwischenzeitlich geändert. Neu laden und erneut versuchen.",
+      "PERMISSION_DENIED": "Ihre Rolle erlaubt diese Aktion nicht. Fehlende Rolle beim Workspace-Administrator anfragen.",
+      "PRECONDITION_FAILED": "Der Eintrag wurde zwischenzeitlich geändert (veraltete Version). Neu laden und erneut versuchen.",
+      "NOT_FOUND": "Der Change Request ist nicht (mehr) sichtbar. Zur Freigaben-Queue zurückkehren.",
+      "UNKNOWN": "Die Anfrage ist fehlgeschlagen. Bitte erneut versuchen."
+    }
   }
 }

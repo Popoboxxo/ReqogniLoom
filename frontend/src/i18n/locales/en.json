@@ -664,7 +664,8 @@
       "issue": "Issue",
       "architecture": "Architecture",
       "icd": "ICD",
-      "glossary": "Glossary Term"
+      "glossary": "Glossary Term",
+      "change-request": "Change Request"
     },
     "empty": "No requirements pending review.",
     "selectPrompt": "Select a requirement from the list to view details.",
@@ -815,6 +816,7 @@
       "rejectedHint": "The change request was rejected — a new request needs CCB review.",
       "requestOpen": "Change request {{status}} is already open. A new request becomes available once this plan is stale.",
       "copyId": "Copy change request id",
+      "openRequest": "Open change request",
       "copied": "Change request id copied.",
       "copyFailed": "Copy failed.",
       "columnItem": "Item",
@@ -3018,6 +3020,8 @@
     "discard": "Discard",
     "empty": "The AI proposed no drafts – there is nothing to review.",
     "rationale": "Rationale",
+    "verificationMethod": "Verification",
+    "acceptanceCriteriaCount": "Acceptance criteria: {{count}}",
     "selectHint": "Select the drafts to be created.",
     "selectDraft": "Select draft {{index}}",
     "caveat": "Created drafts are born with status \"proposed\" and await your approval under \"Reviews\" → \"AI proposals only\".",
@@ -3644,7 +3648,8 @@
     "raiseChangeRequest": "Create change request",
     "crCreated": "Change request created and this artifact registered as an affected item.",
     "crFailed": "The change request could not be created.",
-    "crTitle": "Change to \"{{title}}\""
+    "crTitle": "Change to \"{{title}}\"",
+    "openChangeRequest": "Open change request"
   },
   "treeDisplay": {
     "items": {
@@ -3998,5 +4003,254 @@
     "installHint": "Use “Add to Home Screen” from the share menu",
     "installDismiss": "Don't ask again",
     "installTitle": "Install ReqogniLoom"
+  },
+  "changeRequests": {
+    "title": "Change request",
+    "loading": "Loading change request …",
+    "notFoundTitle": "Change request not found",
+    "notFoundDescription": "The change request does not exist, belongs to another workspace, or you are not a member of this workspace. Both cases are indistinguishable by design.",
+    "notFoundAction": "Go to the reviews queue",
+    "loadFailedTitle": "The change request could not be loaded",
+    "loadFailedDescription": "The detail view is unavailable. Please try again.",
+    "retry": "Try again",
+    "status": "Status",
+    "requestor": "Requestor",
+    "requestorUnknown": "Unknown",
+    "baseline": "Baseline",
+    "noBaseline": "No baseline",
+    "changeReason": "Change reason",
+    "selfApprovalHint": "You are the requestor of this change request — the four-eyes principle is still enforced server-side.",
+    "provenance": {
+      "label": "Summary provenance",
+      "source": "Source",
+      "run": "Run",
+      "generatedAt": "Generated",
+      "none": "No summary generated yet"
+    },
+    "impactSource": {
+      "none": "None",
+      "analysis": "Analysis",
+      "manual": "Manual",
+      "hybrid": "Hybrid (analysis and addendum)"
+    },
+    "summary": {
+      "heading": "Impact summary",
+      "empty": "No summary has been generated for this change request yet.",
+      "addendumHeading": "Addendum (free text)",
+      "addendumNotGateRelevant": "not gate-relevant",
+      "addendumEmpty": "No addendum recorded.",
+      "edit": "Edit addendum",
+      "save": "Save addendum",
+      "cancel": "Cancel",
+      "reasonLabel": "Reason (required)",
+      "reasonHint": "The addendum sets the impact source to hybrid and is audited.",
+      "reasonRequired": "Please provide a reason.",
+      "saveFailed": "The addendum could not be saved.",
+      "saved": "Addendum saved.",
+      "readOnly": "Only editors and admins may change the addendum."
+    },
+    "stats": {
+      "heading": "Key figures",
+      "blocking": "Blocking findings",
+      "coverage": "Covered requirements",
+      "coverageValue": "{{covered}} of {{total}}",
+      "linkedTests": "Linked test cases",
+      "lastRun": "Latest test run",
+      "lastRunNone": "No completed run",
+    "auditHeading": "Gated audit findings",
+    "auditRule": "Rule",
+    "auditSeverity": "Severity",
+    "auditMessage": "Finding"
+    },
+    "tagline": "Effect-chain analysis (CR)",
+    "transitions": {
+      "heading": "Approval (CCB)",
+      "loading": "Loading available status changes …",
+      "unavailable": "The status changes could not be loaded.",
+      "noActions": "No status change available: terminal state or missing role.",
+      "reasonLabel": "Reason",
+      "reasonHint": "This change requires a reason (workspace policy).",
+      "reasonRequired": "Please give a reason.",
+      "confirm": "Confirm",
+      "cancel": "Cancel",
+      "done": "Status changed: {{state}}"
+    },
+    "gate": {
+      "analyze": "Impact analysis: editor or admin required.",
+      "analyzeUnwired": "Starting an analysis is not wired into this view yet — disabled for that reason.",
+      "dispose": "Disposition: approver or admin required.",
+      "adopt": "Adopt finding: editor or admin required.",
+      "force": "Force: approver or admin required.",
+      "transition": "Status change: editor, approver or admin required."
+    },
+    "changeSet": {
+      "title": "Change set",
+      "summary": "{{count}} artifacts",
+      "empty": "No change set recorded for this change request.",
+      "columns": {
+        "artifact": "Artifact",
+        "type": "Type",
+        "action": "Action",
+        "state": "Workflow status",
+        "versionBefore": "Version before",
+        "versionAfter": "Version after",
+        "removedReason": "Removal reason"
+      },
+      "action": {
+        "add": "Added",
+        "modify": "Modified",
+        "remove": "Removed",
+        "unknown": "Unknown"
+      },
+      "noValue": "—",
+      "untitled": "Untitled"
+    },
+    "run": {
+      "title": "Impact analysis",
+      "empty": "No analysis has run yet.",
+      "emptyHint": "Once an analysis exists, its status, counters and policy appear here.",
+      "statusLabel": "Status",
+      "status": {
+        "pending": "Queued",
+        "running": "Running",
+        "completed": "Completed",
+        "failed": "Failed",
+        "unknown": "Unknown"
+      },
+      "counters": {
+        "findings": "Findings",
+        "blocking": "Blocking findings",
+        "maxWeight": "Highest weight",
+        "fanOut": "Max fan-out"
+      },
+      "finishedAt": "Finished",
+      "algorithm": "Algorithm",
+      "llmUsed": "LLM involved",
+      "yes": "Yes",
+      "no": "No",
+      "truncated": "The analysis stopped at a cap: {{reason}}",
+      "truncatedNoReason": "The analysis stopped at a cap; the findings are incomplete.",
+      "failedReason": "Reason: {{reason}}",
+      "failedNoReason": "The run reports no reason.",
+      "failedHint": "Restart once the analysis endpoint is enabled.",
+      "stale": "The analysis is stale — please restart it.",
+      "restart": "Restart analysis",
+      "analyze": "Start impact analysis",
+      "refresh": "Refresh",
+      "refreshing": "Refreshing …",
+    "refreshed": "Status refreshed.",
+      "force": "Force analysis",
+      "forceHint": "Forcing bypasses the staleness check (approver/admin).",
+      "policy": {
+        "title": "Effective policy",
+        "key": "Key",
+        "value": "Value",
+        "source": "Source",
+        "empty": "No policy values received.",
+        "keys": {
+          "trigger": "Trigger",
+          "semantic_edges": "Semantic edges",
+          "max_depth": "Maximum depth",
+          "max_nodes": "Maximum nodes",
+          "min_weight": "Minimum weight",
+          "llm_annotation": "LLM annotation"
+        },
+        "sourceValues": {
+          "workspace": "Workspace",
+          "global": "Global",
+          "default": "Default"
+        }
+      }
+    },
+    "findings": {
+      "title": "Findings",
+      "summary": "{{count}} findings",
+      "empty": "No findings.",
+      "emptyHint": "The analysis found no affected artifacts for this change set.",
+      "truncated": "Showing {{shown}} of {{total}} findings.",
+      "columns": {
+        "artifact": "Affected artifact",
+        "severity": "Severity",
+        "weight": "Weight",
+        "hop": "Distance",
+        "via": "Via link types",
+        "disposition": "Disposition",
+        "chains": "Effect chain"
+      },
+      "severity": {
+        "info": "Info",
+        "warning": "Warning",
+        "blocking": "Blocking"
+      },
+      "origin": {
+        "deterministic": "Deterministic",
+        "semantic": "Semantic"
+      },
+      "disposition": {
+        "open": "Open",
+        "accepted": "Accepted",
+        "mitigated": "Mitigated",
+        "rejected": "Rejected",
+        "waived": "Waived"
+      },
+      "chains": {
+        "show": "Show chains",
+        "hide": "Hide chains",
+        "none": "No chain recorded.",
+        "hopIndex": "Step {{index}}",
+        "effectiveInherited": "Effective (inherited)",
+        "override": "Override",
+        "inheritedFrom": "carried over from a previous run",
+        "unknownArtifact": "Unknown artifact",
+        "suspect": "suspect"
+      },
+      "dispose": "Set disposition",
+      "adopt": "Adopt finding",
+      "changeDisposition": "Change disposition",
+      "noteLabel": "Reason",
+      "noteHint": "A reason is required for “mitigated”, “waived” and “rejected”.",
+      "noteRequired": "Please give a reason.",
+      "save": "Apply",
+      "cancel": "Cancel",
+      "inherit": "Effective (inherited) — follow the finding disposition",
+      "dispositionSaved": "Disposition saved.",
+      "adoptConfirmTitle": "Adopt finding",
+      "adoptConfirmMessage": "The finding's artifact is added to the change set as an affected item. Continue?",
+      "adoptConfirm": "Adopt",
+      "adoptDone": "Finding adopted.",
+      "adoptAlready": "Finding was already adopted."
+    },
+    "warnings": {
+      "title": "Notes",
+      "unknown": "Unknown note ({{code}})",
+      "item_hidden": "Some artifacts are hidden by read permissions.",
+      "audit_section_hidden": "The audit section is hidden for your role.",
+      "policy_clamped": "The policy was clamped to the hard ceilings.",
+      "no_baseline": "This change request has no baseline.",
+      "finding_outdated": "Some findings point at deleted artifacts.",
+      "truncated_scope": "The analysis stopped at a cap; the findings are incomplete.",
+      "change_set_item_without_trace": "Some change-set artifacts carry no trace link.",
+      "impact_analysis_stale": "The impact analysis is stale.",
+      "impact_analysis_not_available": "No impact analysis exists for this change request yet.",
+      "graph_truncated": "The impact graph was cut off at a cap.",
+      "findings_truncated": "Not all findings are shown on this page."
+    },
+    "errors": {
+      "CHANGE_IMPACT_INCOMPLETE": "The analysis is incomplete. Restart it and review the notes.",
+      "CHANGE_IMPACT_MISSING": "No current analysis exists. Start one, then approve again.",
+      "CHANGE_IMPACT_OPEN_FINDINGS": "Blocking findings are open. Set a disposition in the Findings section.",
+      "CHANGE_IMPACT_POLICY_FORBIDDEN": "Your role may not change the impact policy. Contact the workspace administrator.",
+      "CHANGE_IMPACT_POLICY_UNAVAILABLE": "The impact policy is unavailable. Try again later.",
+      "CHANGE_IMPACT_RATE_LIMITED": "Too many analyses in a short time. Wait a moment and restart.",
+      "CHANGE_IMPACT_RUNNING": "An analysis is already running. Refresh the status instead of restarting.",
+      "CHANGE_IMPACT_STALE": "The analysis is stale. Restart it.",
+      "CHANGE_IMPACT_TIMEOUT": "The analysis exceeded its time limit. Restart it.",
+      "CHANGE_SET_FROZEN": "The change set is frozen. Create a new change request for further changes.",
+      "CONFLICT": "The record changed in the meantime. Reload and try again.",
+      "PERMISSION_DENIED": "Your role does not allow this action. Request the missing role from the workspace administrator.",
+      "PRECONDITION_FAILED": "The row changed in the meantime (stale version). Reload and try again.",
+      "NOT_FOUND": "The change request is no longer visible. Return to the reviews queue.",
+      "UNKNOWN": "The request failed. Please try again."
+    }
   }
 }
