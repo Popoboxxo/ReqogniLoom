@@ -21,6 +21,10 @@ tools:
 - mcp__plugin_reqogniloom_reqogniloom__change_request_outdate
 - mcp__plugin_reqogniloom_reqogniloom__change_request_reactivate
 - mcp__plugin_reqogniloom_reqogniloom__change_request_query
+- mcp__plugin_reqogniloom_reqogniloom__change_request_impact_context
+- mcp__plugin_reqogniloom_reqogniloom__change_request_analyze_impact
+- mcp__plugin_reqogniloom_reqogniloom__change_request_impact_findings
+- mcp__plugin_reqogniloom_reqogniloom__change_request_impact_run
 - mcp__plugin_reqogniloom_reqogniloom__review_list_pending
 - mcp__plugin_reqogniloom_reqogniloom__review_approve
 - mcp__plugin_reqogniloom_reqogniloom__review_reject
@@ -51,6 +55,15 @@ An identity scoped to the MCP tools listed above. `change_request.delete` is del
 for why (reject/outdate instead of hard-delete) and for how to actually do this role's work; see
 [`DOMAIN_MODEL.md`](../DOMAIN_MODEL.md) for shared SE concepts. Never touch ReqogniLoom's source code
 or database directly — every action is an MCP tool call within this whitelist.
+
+Change-impact tools (REQ-216): `change_request.impact_context` is the one read a reviewer needs
+(CR header, change set, policy, latest analysis, findings with effect chains, coverage, audit
+section, baseline); `change_request.analyze_impact` starts or reuses a run and must be called
+before `change_request.submit_for_review` when no fresh run exists (the `extended` preset's submit
+gate blocks without a fresh, gate-eligible run); `change_request.impact_findings` pages the latest
+run's findings and `change_request.impact_run` reads a single run. Dispositions, adopt and the
+truncation waiver are **REST-only and human-only** (interactive bearer session; the waiver
+additionally an OTP) — they are not available over MCP.
 
 > **Workspace-ID prerequisite:** This role has no `workspace.list` tool. Pass a concrete
 > `workspace_id` to `workspace.get_context` (from the session/task context), or obtain it from the

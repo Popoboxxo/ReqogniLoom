@@ -53,6 +53,8 @@ EXPECTED_TOOLS_BY_ROLE = {
         "issue.reactivate",
         "change_request.read", "change_request.create", "change_request.update",
         "change_request.outdate", "change_request.reactivate", "change_request.query",
+        "change_request.impact_context", "change_request.analyze_impact",
+        "change_request.impact_findings", "change_request.impact_run",
         "review.list_pending", "review.approve", "review.reject", "review.request_changes",
         "baseline.create", "baseline.list", "baseline.get", "baseline.compare",
         "diagram.create", "diagram.get", "diagram.update", "diagram.query",

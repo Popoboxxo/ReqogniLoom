@@ -1440,3 +1440,97 @@ class TestSuggestionDecisionToolsAreWorkspaceScoped:
 
         assert result.success is True, result.message
         handler.assert_called_once()
+
+
+# ---------------------------------------------------------------------------
+# REQ-216 change-impact tools — explicit read/write + workspace_id pin
+# ---------------------------------------------------------------------------
+
+
+class TestChangeRequestImpactToolScope:
+    """REQ-216: pin the four change-impact tools against a silent regression.
+
+    The impact surface is deliberately split by *classification* and scoped by
+    a **required** ``workspace_id`` — not by a ``_TOOL_TARGETS`` entry:
+
+    * ``change_request.impact_context``, ``.impact_findings`` and
+      ``.impact_run`` are READS (a viewer must be able to call them);
+    * ``change_request.analyze_impact`` is a WRITE (it walks the graph, persists
+      a run and spends the workspace's analysis budget).
+
+    Both facts live in separate registries (the group's ``read_only`` set vs.
+    the per-tool schema), so one edit can flip one without the other. These
+    tests fail on that edit instead of shipping a viewer-visible write or a
+    write tool the fail-closed gate silently denies as unscoped. ``workspace_id``
+    being *required* is what lets the dispatcher gate every call: a target entry
+    is not needed and must not appear (a second, object-derived scope would
+    contradict it).
+    """
+
+    IMPACT_READ_TOOLS = (
+        "change_request.impact_context",
+        "change_request.impact_findings",
+        "change_request.impact_run",
+    )
+    IMPACT_WRITE_TOOLS = ("change_request.analyze_impact",)
+    IMPACT_TOOLS = IMPACT_READ_TOOLS + IMPACT_WRITE_TOOLS
+
+    def test_impact_tools_are_live_and_classified_as_documented(self) -> None:
+        tools = _live_tools()
+        for name in self.IMPACT_TOOLS:
+            assert name in tools, f"{name} is not a live tool"
+        for name in self.IMPACT_READ_TOOLS:
+            assert tools[name]["is_write"] is False, (
+                f"{name} is a read tool (plan S2.5) — a viewer must be able to "
+                "call it; classifying it as a write also advertises a write "
+                "in tools/list"
+            )
+        for name in self.IMPACT_WRITE_TOOLS:
+            assert tools[name]["is_write"] is True, (
+                f"{name} persists an analysis run and spends the workspace "
+                "budget (plan S4.9) — a read classification would run it past "
+                "the write gate"
+            )
+
+    def test_impact_tools_require_workspace_id(self) -> None:
+        """A required ``workspace_id`` is the scope mechanism for all four.
+
+        Optional would not do: the caller could omit it and the read gate would
+        fall back to the tenant-wide role union (the finding this module exists
+        for), and the write gate would deny the call as unscoped.
+        """
+        tools = _live_tools()
+        missing = sorted(
+            name
+            for name in self.IMPACT_TOOLS
+            if "workspace_id"
+            not in ((tools[name].get("inputSchema") or {}).get("required") or [])
+        )
+        assert not missing, (
+            f"change-impact tools without a required workspace_id: {missing} — "
+            "the dispatcher cannot gate them; make workspace_id required in the "
+            "tool schema. Do not relax this assertion."
+        )
+
+    def test_impact_tools_need_no_target_registry_entry(self) -> None:
+        """``workspace_id`` is the whole scope — no second, conflicting claim."""
+        from mcp_server.tool_registry import _INSTANCE_LEVEL_TOOLS
+        from mcp_server.workspace_scope import (
+            _TOOL_TARGETS,
+            TOOL_ENFORCED_WORKSPACE_SCOPE,
+        )
+
+        conflicting = {
+            "_TOOL_TARGETS": set(_TOOL_TARGETS),
+            "TENANT_SCOPED_READ_TOOLS": set(TENANT_SCOPED_READ_TOOLS),
+            "TENANT_SCOPED_WRITE_TOOLS": set(TENANT_SCOPED_WRITE_TOOLS),
+            "TOOL_ENFORCED_WORKSPACE_SCOPE": set(TOOL_ENFORCED_WORKSPACE_SCOPE),
+            "_INSTANCE_LEVEL_TOOLS": set(_INSTANCE_LEVEL_TOOLS),
+        }
+        for bucket_name, bucket in conflicting.items():
+            overlap = bucket & set(self.IMPACT_TOOLS)
+            assert not overlap, (
+                f"{bucket_name} claims change-impact tool(s) {sorted(overlap)} — "
+                "they are scoped by their required workspace_id alone; a second "
+                "mechanism would give two contradictory answers"
+            )

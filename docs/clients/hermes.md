@@ -24,7 +24,8 @@
 # `hermes config set` (env reference instead of a key):
 bash scripts/clients/install.sh --client hermes \
   --url "https://<host>" --key-env REQOGNILOOM_API_KEY
-hermes mcp test reqogniloom         # -> ✓ Connected, 302 tools
+hermes mcp test reqogniloom         # -> ✓ Connected
+# last QA run: 302 tools; current manifest: 318 tools — not re-run
 ```
 
 ### Agent / dashboard plugin
@@ -83,8 +84,8 @@ mcp_servers:
 ## 5. Verification
 
 - **Command:** `hermes mcp test reqogniloom`
-- **Expected:** `✓ Connected` (QA: 2232 ms, 302 tools); real calls: `requirement_query` → 49, `architecture_query` → 1.
-- **Tool-call result:** 302 tools; requirement_query = 49
+- **Expected:** `✓ Connected` (last QA run: 2232 ms, 302 tools); real calls: `requirement_query` → 49, `architecture_query` → 1. **Not re-run:** last QA run 302 tools, current manifest 318 tools — a live run through this client is outstanding.
+- **Tool-call result:** 302/318 tools — letzter QA-Lauf 302, aktuelles Manifest 318, nicht erneut ausgeführt (last QA run 302, current manifest 318, not re-run); requirement_query = 49
 
 ## 6. Pitfalls
 
