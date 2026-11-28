@@ -49,11 +49,11 @@
  * Viewer: read-only. Every disabled control shows its reason next to it —
  * nothing disappears, so an approver can see that the capability exists.
  *
- * Because the change-impact **write** path is wired up in S6.11 (not this
- * slice), analyze/adopt/dispose are disabled with the follow-up slice named as
- * the reason (`CR_IMPACT_WRITE_ENDPOINTS_AVAILABLE === false`, see
- * `api/change-requests.ts`). That is honest: a button that cannot complete its
- * preconditions yet is worse than a disabled one that says so.
+ * The S5.6 write surface is **REST-only because the MCP transport is
+ * API-key-only** (spec §4.6, AC-27) — not because the SPA lacks the routes.
+ * Finding/chain dispositions (`PATCH .../impact-findings|chains/{id}/`) and
+ * adoption (`POST .../adopt/`) are wired here; starting an analysis is a
+ * separate slice and stays disabled with `gate.analyzeUnwired` as its reason.
  *
  * ## Accessibility (baseline only — the WCAG verdict is `accessibility-specialist`'s)
  *
@@ -76,15 +76,20 @@ import { useTranslation } from "react-i18next";
 
 import {
   changeRequestsApi,
-  CR_IMPACT_WRITE_ENDPOINTS_AVAILABLE,
   type ChangeRequest,
   type ChangeRequestImpactContext,
+  type ImpactChain,
+  type ImpactDisposition,
+  type ImpactFinding,
 } from "../../api/change-requests";
+import type { WorkflowAllowedTransition, WorkflowTransitionsResponse } from "../../api/workflow-transitions";
 import { getApiErrorMeta } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import { useHasRole } from "../../hooks/useHasRole";
 import { resolveBadgeVariant } from "../../utils/statusBadge";
+import { getWorkflowStatusLabel } from "../../utils/workflowStatus";
 import { Badge } from "../shared/Badge";
+import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { EmptyState } from "../shared/EmptyState";
 import { PageHeader } from "../shared/PageHeader";
 import { ChangeSetTable } from "./ChangeSetTable";
@@ -92,7 +97,7 @@ import { ImpactFindingsTable } from "./ImpactFindingsTable";
 import { ImpactRunPanel } from "./ImpactRunPanel";
 import { ImpactWarnings } from "./ImpactWarnings";
 import { MarkdownText } from "./MarkdownText";
-import { resolveImpactErrorCopy } from "./error-copy";
+import { resolveImpactErrorCopy, impactAnchorTestId, type ImpactErrorAnchor } from "./error-copy";
 import styles from "./ChangeRequests.module.css";
 
 type ViewState =
@@ -130,11 +135,35 @@ export function ChangeRequestDetailView(): JSX.Element {
   const addendumHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const reasonInputRef = useRef<HTMLTextAreaElement | null>(null);
 
+  // S6.11 — the CCB lifecycle. The transitions GET is a separate, fail-soft
+  // read: losing it degrades the action block to "unavailable", never the page.
+  const [transitions, setTransitions] = useState<WorkflowTransitionsResponse | null>(null);
+  const [transitionsLoading, setTransitionsLoading] = useState(true);
+  const [pendingTransition, setPendingTransition] = useState<WorkflowAllowedTransition | null>(null);
+  const [transitionReason, setTransitionReason] = useState("");
+  const [transitionReasonMissing, setTransitionReasonMissing] = useState(false);
+  const [transitionBusy, setTransitionBusy] = useState(false);
+  const [transitionError, setTransitionError] = useState<unknown>(null);
+  const [transitionMessage, setTransitionMessage] = useState<string | null>(null);
+  const transitionsHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const transitionReasonRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // S5.6 write surface (REST-only): dispositions, chain overrides and adoption.
+  // One shared busy flag — the routes mutate the same run, so overlapping
+  // writes would race their own refetch.
+  const [impactWriteBusy, setImpactWriteBusy] = useState(false);
+  const [impactWriteError, setImpactWriteError] = useState<unknown>(null);
+  const [adoptTarget, setAdoptTarget] = useState<ImpactFinding | null>(null);
+
   const canAnalyze = hasRole("editor");
   const canAdopt = hasRole("editor");
   const canEditAddendum = hasRole("editor");
   const canDispose = hasRole("approver");
   const canForce = hasRole("approver");
+  // S6.11: the server already filters `allowed_transitions` by role, so this
+  // gate exists only to *explain* an empty list instead of leaving a silent
+  // gap. `admin` supersets both, per `useHasRole`.
+  const canTransition = hasRole("editor") || hasRole("approver");
 
   const load = useCallback(async (): Promise<void> => {
     if (!id) {
@@ -182,6 +211,192 @@ export function ChangeRequestDetailView(): JSX.Element {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const loadTransitions = useCallback(async (): Promise<void> => {
+    if (!id) {
+      setTransitions(null);
+      setTransitionsLoading(false);
+      return;
+    }
+    setTransitionsLoading(true);
+    try {
+      const response = await changeRequestsApi.getTransitions(id);
+      setTransitions(response ?? null);
+    } catch {
+      // Fail soft: the read surface above is still the point of the page.
+      setTransitions(null);
+    } finally {
+      setTransitionsLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    void loadTransitions();
+  }, [loadTransitions]);
+
+  // S6.11 / S6.12: a rejected transition (409 `CHANGE_IMPACT_*`,
+  // `CHANGE_SET_FROZEN`, stale workflow revision) is turned into its copy and
+  // the copy's anchor is focused, so the approver lands on the section that
+  // explains the refusal instead of on <body>.
+  const focusAnchor = useCallback((anchor: ImpactErrorAnchor): void => {
+    const headingId =
+      anchor === "run"
+        ? "cr-impact-run-heading"
+        : anchor === "findings"
+          ? "cr-impact-findings-heading"
+          : anchor === "change-set"
+            ? "cr-impact-change-set-heading"
+            : anchor === "addendum"
+              ? "change-request-addendum-heading"
+              : null;
+    queueMicrotask(() => {
+      const node = headingId
+        ? document.getElementById(headingId)
+        : (() => {
+            const testId = impactAnchorTestId(anchor);
+            return testId ? document.querySelector<HTMLElement>(`[data-testid="${testId}"]`) : null;
+          })();
+      if (!node) return;
+      if (!node.hasAttribute("tabindex")) node.setAttribute("tabindex", "-1");
+      node.focus();
+    });
+  }, []);
+
+  const postTransition = useCallback(
+    async (transition: WorkflowAllowedTransition, reason: string): Promise<void> => {
+      if (!id) return;
+      setTransitionBusy(true);
+      setTransitionError(null);
+      setTransitionMessage(null);
+      try {
+        await changeRequestsApi.postTransition(
+          id,
+          transition.target_state,
+          reason,
+          transitions?.version,
+        );
+        setPendingTransition(null);
+        setTransitionReason("");
+        setTransitionReasonMissing(false);
+        // Refetch both halves: the status/impact context actually changed, and
+        // the new state has a different allowed set.
+        await Promise.all([load(), loadTransitions()]);
+        setTransitionMessage(
+          t("changeRequests.transitions.done", {
+            state: getWorkflowStatusLabel(transition.target_state),
+          }),
+        );
+        queueMicrotask(() => transitionsHeadingRef.current?.focus());
+      } catch (err: unknown) {
+        setTransitionError(err);
+        focusAnchor(resolveImpactErrorCopy(err).anchor);
+      } finally {
+        setTransitionBusy(false);
+      }
+    },
+    [focusAnchor, id, load, loadTransitions, t, transitions?.version],
+  );
+
+  const onSelectTransition = useCallback(
+    (transition: WorkflowAllowedTransition): void => {
+      setTransitionError(null);
+      setTransitionMessage(null);
+      if (!transition.requires_change_reason) {
+        void postTransition(transition, "");
+        return;
+      }
+      setPendingTransition(transition);
+      setTransitionReason("");
+      setTransitionReasonMissing(false);
+      queueMicrotask(() => transitionReasonRef.current?.focus());
+    },
+    [postTransition],
+  );
+
+  const onConfirmTransition = useCallback((): void => {
+    if (!pendingTransition) return;
+    if (pendingTransition.requires_change_reason && transitionReason.trim() === "") {
+      setTransitionReasonMissing(true);
+      transitionReasonRef.current?.focus();
+      return;
+    }
+    void postTransition(pendingTransition, transitionReason.trim());
+  }, [pendingTransition, postTransition, transitionReason]);
+
+  // -- S5.6 dispositions / adoption ---------------------------------------
+  const runImpactWrite = useCallback(
+    async (operation: () => Promise<void>, anchor: ImpactErrorAnchor): Promise<void> => {
+      setImpactWriteBusy(true);
+      setImpactWriteError(null);
+      try {
+        await operation();
+      } catch (err: unknown) {
+        setImpactWriteError(err);
+        focusAnchor(anchor);
+      } finally {
+        setImpactWriteBusy(false);
+      }
+    },
+    [focusAnchor],
+  );
+
+  const onSetFindingDisposition = useCallback(
+    (finding: ImpactFinding, disposition: ImpactDisposition, note: string): void => {
+      if (!id) return;
+      void runImpactWrite(async () => {
+        await changeRequestsApi.setFindingDisposition(id, finding.id, {
+          disposition,
+          note,
+          expected_version: finding.version,
+        });
+        await load();
+        setAnnouncement(t("changeRequests.findings.dispositionSaved"));
+      }, "findings");
+    },
+    [id, load, runImpactWrite, t],
+  );
+
+  const onSetChainDisposition = useCallback(
+    (
+      _finding: ImpactFinding,
+      chain: ImpactChain,
+      disposition: ImpactDisposition | null,
+      note: string,
+    ): void => {
+      if (!id) return;
+      void runImpactWrite(async () => {
+        await changeRequestsApi.setChainDisposition(id, chain.id, {
+          disposition,
+          note,
+          expected_version: chain.version,
+        });
+        await load();
+        setAnnouncement(t("changeRequests.findings.dispositionSaved"));
+      }, "findings");
+    },
+    [id, load, runImpactWrite, t],
+  );
+
+  const onConfirmAdopt = useCallback((): void => {
+    if (!id || !adoptTarget || state.kind !== "ready") return;
+    const finding = adoptTarget;
+    setAdoptTarget(null);
+    void runImpactWrite(async () => {
+      const result = await changeRequestsApi.adoptFinding(
+        id,
+        finding.id,
+        state.detail.version,
+      );
+      await load();
+      setAnnouncement(
+        t(
+          result.created
+            ? "changeRequests.findings.adoptDone"
+            : "changeRequests.findings.adoptAlready",
+        ),
+      );
+    }, "change-set");
+  }, [adoptTarget, id, load, runImpactWrite, state, t]);
 
   // S6.13: after a completed action, put focus back on the section the action
   // changed. Without this a keyboard user lands on <body> once the control
@@ -317,17 +532,33 @@ export function ChangeRequestDetailView(): JSX.Element {
     impactSource === "hybrid"
       ? t(`changeRequests.impactSource.${impactSource}`)
       : impactSource;
-  const analyzeUnavailableReason = CR_IMPACT_WRITE_ENDPOINTS_AVAILABLE
-    ? null
-    : t("changeRequests.gate.writeUnavailable");
+  // The analysis write path is still unwired (a separate slice); the S5.6
+  // disposition/adopt routes ARE wired, so their gate is role-only now.
+  const analyzeUnavailableReason = canAnalyze
+    ? t("changeRequests.gate.analyzeUnwired")
+    : t("changeRequests.gate.analyze");
+  const forceUnavailableReason = canForce
+    ? t("changeRequests.gate.analyzeUnwired")
+    : t("changeRequests.gate.force");
+  const impactWriteErrorCopy = impactWriteError
+    ? resolveImpactErrorCopy(impactWriteError)
+    : null;
 
   const actionErrorCopy = actionError ? resolveImpactErrorCopy(actionError) : null;
+  const transitionErrorCopy = transitionError
+    ? resolveImpactErrorCopy(transitionError)
+    : null;
+  const transitionUnavailableReason = transitionsLoading
+    ? null
+    : canTransition
+      ? null
+      : t("changeRequests.gate.transition");
 
   return (
     <div className={styles.page} data-testid="change-request-detail">
       <PageHeader
         title={detail.title}
-        summary={`${t("changeRequests.status")}: ${header.status}`}
+        summary={`${t("changeRequests.status")}: ${header.status} · ${t("changeRequests.tagline")}`}
         testId="change-request-header"
       />
 
@@ -383,6 +614,160 @@ export function ChangeRequestDetailView(): JSX.Element {
           ) : null}
         </p>
       ) : null}
+
+      {/* -- CCB workflow transitions (S6.11) ----------------------------- */}
+      <section
+        className={styles.section}
+        aria-labelledby="change-request-transitions-heading"
+        data-testid="change-request-transitions"
+      >
+        <div className={styles.sectionHeadRow}>
+          <h2
+            id="change-request-transitions-heading"
+            ref={transitionsHeadingRef}
+            tabIndex={-1}
+            className={styles.sectionHeading}
+          >
+            {t("changeRequests.transitions.heading")}
+          </h2>
+          {transitions?.current_state ? (
+            <Badge variant={resolveBadgeVariant(transitions.current_state)}>
+              {transitions.current_state}
+            </Badge>
+          ) : null}
+        </div>
+
+        {transitionsLoading ? (
+          <p className={styles.muted} data-testid="change-request-transitions-loading">
+            {t("changeRequests.transitions.loading")}
+          </p>
+        ) : null}
+
+        {!transitionsLoading && transitions === null ? (
+          <p className={styles.gateNote} data-testid="change-request-transitions-unavailable">
+            {t("changeRequests.transitions.unavailable")}
+          </p>
+        ) : null}
+
+        {!transitionsLoading &&
+        transitions !== null &&
+        transitions.allowed_transitions.length === 0 ? (
+          <p className={styles.gateNote} data-testid="change-request-transitions-none">
+            {transitionUnavailableReason ?? t("changeRequests.transitions.noActions")}
+          </p>
+        ) : null}
+
+        {transitions && transitions.allowed_transitions.length > 0 ? (
+          <div className={styles.actionRow} data-testid="change-request-transition-actions">
+            {transitions.allowed_transitions.map((transition) => (
+              <button
+                key={transition.target_state}
+                type="button"
+                className={transition.target_state === "approved" ? "btn-primary" : "btn-secondary"}
+                data-testid={`change-request-transition-${transition.target_state}`}
+                aria-busy={transitionBusy || undefined}
+                disabled={transitionBusy}
+                onClick={() => onSelectTransition(transition)}
+              >
+                {getWorkflowStatusLabel(transition.target_state)}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        {transitionUnavailableReason && transitions && transitions.allowed_transitions.length > 0 ? (
+          <p className={styles.gateNote} data-testid="change-request-transitions-role-reason">
+            {transitionUnavailableReason}
+          </p>
+        ) : null}
+
+        {pendingTransition ? (
+          <div
+            className={styles.addendumEditor}
+            data-testid="change-request-transition-reason"
+          >
+            <label
+              className={styles.formLabel}
+              htmlFor="change-request-transition-reason-input"
+            >
+              {t("changeRequests.transitions.reasonLabel")}
+            </label>
+            <p className={styles.hint}>{t("changeRequests.transitions.reasonHint")}</p>
+            <textarea
+              id="change-request-transition-reason-input"
+              ref={transitionReasonRef}
+              className="field-textarea"
+              rows={2}
+              value={transitionReason}
+              aria-invalid={transitionReasonMissing}
+              data-testid="change-request-transition-reason-input"
+              onChange={(event) => {
+                setTransitionReason(event.target.value);
+                if (event.target.value.trim() !== "") setTransitionReasonMissing(false);
+              }}
+              required
+            />
+            {transitionReasonMissing ? (
+              <p
+                className={styles.stateError}
+                role="alert"
+                data-testid="change-request-transition-reason-error"
+              >
+                {t("changeRequests.transitions.reasonRequired")}
+              </p>
+            ) : null}
+            <div className={styles.actionRow}>
+              <button
+                type="button"
+                className="btn-primary"
+                data-testid="change-request-transition-confirm"
+                aria-busy={transitionBusy || undefined}
+                disabled={transitionBusy}
+                onClick={onConfirmTransition}
+              >
+                {t("changeRequests.transitions.confirm")}
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                data-testid="change-request-transition-cancel"
+                disabled={transitionBusy}
+                onClick={() => {
+                  setPendingTransition(null);
+                  setTransitionReason("");
+                  setTransitionReasonMissing(false);
+                }}
+              >
+                {t("changeRequests.transitions.cancel")}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {transitionErrorCopy ? (
+          <p
+            className={styles.stateError}
+            role="alert"
+            data-testid="change-request-transition-error"
+          >
+            {t(`changeRequests.errors.${transitionErrorCopy.key}`)}
+            {transitionErrorCopy.serverMessage ? (
+              <span className={styles.hint}> {transitionErrorCopy.serverMessage}</span>
+            ) : null}
+          </p>
+        ) : null}
+
+        {transitionMessage ? (
+          <p
+            className={styles.statusRegion}
+            role="status"
+            aria-live="polite"
+            data-testid="change-request-transition-status"
+          >
+            {transitionMessage}
+          </p>
+        ) : null}
+      </section>
 
       {/* -- summary + provenance ---------------------------------------- */}
       <section
@@ -585,6 +970,7 @@ export function ChangeRequestDetailView(): JSX.Element {
         canAnalyze={canAnalyze}
         canForce={canForce}
         analyzeUnavailableReason={analyzeUnavailableReason}
+        forceUnavailableReason={forceUnavailableReason}
         isBusy={isBusy}
         onRefresh={onRefresh}
       />
@@ -597,15 +983,31 @@ export function ChangeRequestDetailView(): JSX.Element {
         truncated={context.findings_truncated}
         canDispose={canDispose}
         canAdopt={canAdopt}
-        disposeReason={
-          canDispose
-            ? analyzeUnavailableReason
-            : t("changeRequests.gate.dispose")
+        disposeReason={canDispose ? null : t("changeRequests.gate.dispose")}
+        adoptReason={canAdopt ? null : t("changeRequests.gate.adopt")}
+        writeError={
+          impactWriteErrorCopy
+            ? t(`changeRequests.errors.${impactWriteErrorCopy.key}`)
+            : null
         }
-        adoptReason={
-          canAdopt ? analyzeUnavailableReason : t("changeRequests.gate.adopt")
-        }
+        isWriteBusy={impactWriteBusy}
+        onSetFindingDisposition={onSetFindingDisposition}
+        onSetChainDisposition={onSetChainDisposition}
+        onAdoptFinding={setAdoptTarget}
       />
+
+      {adoptTarget ? (
+        <ConfirmDialog
+          title={t("changeRequests.findings.adoptConfirmTitle")}
+          message={t("changeRequests.findings.adoptConfirmMessage")}
+          confirmLabel={t("changeRequests.findings.adoptConfirm")}
+          cancelLabel={t("changeRequests.findings.cancel")}
+          onConfirm={onConfirmAdopt}
+          onCancel={() => setAdoptTarget(null)}
+          testId="cr-impact-adopt-confirm"
+          isSubmitting={impactWriteBusy}
+        />
+      ) : null}
 
       {context.audit_findings.length > 0 ? (
         <section

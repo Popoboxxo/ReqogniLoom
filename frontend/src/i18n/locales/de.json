@@ -664,7 +664,8 @@
       "issue": "Issue",
       "architecture": "Architektur",
       "icd": "ICD",
-      "glossary": "Glossarbegriff"
+      "glossary": "Glossarbegriff",
+      "change-request": "Change Request"
     },
     "empty": "Keine Anforderungen zur Prüfung.",
     "selectPrompt": "Anforderung aus der Liste auswählen, um Details anzuzeigen.",
@@ -3647,7 +3648,8 @@
     "raiseChangeRequest": "Change Request anlegen",
     "crCreated": "Change Request wurde angelegt und dieses Artefakt als betroffenes Element eingetragen.",
     "crFailed": "Change Request konnte nicht angelegt werden.",
-    "crTitle": "Änderung an \"{{title}}\""
+    "crTitle": "Änderung an \"{{title}}\"",
+    "openChangeRequest": "Change Request öffnen"
   },
   "treeDisplay": {
     "items": {
@@ -4060,12 +4062,26 @@
     "auditSeverity": "Severity",
     "auditMessage": "Befund"
     },
+    "tagline": "Wirkkettenanalyse (CR)",
+    "transitions": {
+      "heading": "Freigabe (CCB)",
+      "loading": "Verfügbare Statuswechsel werden geladen …",
+      "unavailable": "Der Statuswechsel konnte nicht geladen werden.",
+      "noActions": "Kein Statuswechsel verfügbar: abgeschlossener Zustand oder fehlende Rolle.",
+      "reasonLabel": "Begründung",
+      "reasonHint": "Der Wechsel verlangt eine Begründung (Workspace-Vorgabe).",
+      "reasonRequired": "Bitte eine Begründung angeben.",
+      "confirm": "Bestätigen",
+      "cancel": "Abbrechen",
+      "done": "Status geändert: {{state}}"
+    },
     "gate": {
       "analyze": "Wirkkettenanalyse: Editor oder Admin erforderlich.",
+      "analyzeUnwired": "Analyse starten ist in dieser Ansicht noch nicht verdrahtet — daher deaktiviert.",
       "dispose": "Disposition: Approver oder Admin erforderlich.",
       "adopt": "Finding übernehmen: Editor oder Admin erforderlich.",
       "force": "Erzwingen: Approver oder Admin erforderlich.",
-      "writeUnavailable": "In dieser Ansicht noch nicht verdrahtet (Folge-Slice S6.11) — daher deaktiviert."
+      "transition": "Statuswechsel: Editor, Approver oder Admin erforderlich."
     },
     "changeSet": {
       "title": "Change Set",
@@ -4189,7 +4205,20 @@
         "suspect": "suspect"
       },
       "dispose": "Disposition setzen",
-      "adopt": "Finding übernehmen"
+      "adopt": "Finding übernehmen",
+      "changeDisposition": "Disposition ändern",
+      "noteLabel": "Begründung",
+      "noteHint": "Für „abgemildert“, „gewaivert“ und „abgelehnt“ ist eine Begründung Pflicht.",
+      "noteRequired": "Bitte eine Begründung angeben.",
+      "save": "Übernehmen",
+      "cancel": "Abbrechen",
+      "inherit": "Effektiv (geerbt) — Finding-Disposition übernehmen",
+      "dispositionSaved": "Disposition gespeichert.",
+      "adoptConfirmTitle": "Finding übernehmen",
+      "adoptConfirmMessage": "Das Artefakt dieses Findings wird als betroffenes Element in das Change Set aufgenommen. Fortfahren?",
+      "adoptConfirm": "Übernehmen",
+      "adoptDone": "Finding übernommen.",
+      "adoptAlready": "Finding war bereits übernommen."
     },
     "warnings": {
       "title": "Hinweise",
@@ -4219,6 +4248,7 @@
       "CHANGE_SET_FROZEN": "Das Change Set ist eingefroren. Für Änderungen einen neuen Change Request anlegen.",
       "CONFLICT": "Der Datensatz wurde zwischenzeitlich geändert. Neu laden und erneut versuchen.",
       "PERMISSION_DENIED": "Ihre Rolle erlaubt diese Aktion nicht. Fehlende Rolle beim Workspace-Administrator anfragen.",
+      "PRECONDITION_FAILED": "Der Eintrag wurde zwischenzeitlich geändert (veraltete Version). Neu laden und erneut versuchen.",
       "NOT_FOUND": "Der Change Request ist nicht (mehr) sichtbar. Zur Freigaben-Queue zurückkehren.",
       "UNKNOWN": "Die Anfrage ist fehlgeschlagen. Bitte erneut versuchen."
     }

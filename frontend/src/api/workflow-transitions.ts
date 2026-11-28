@@ -53,7 +53,14 @@ export type WorkflowArtifactType =
   // missing from this union, so the Reviews UI never offered them as a
   // selectable type and their 30 pending items never loaded.
   | "goal"
-  | "main-goal";
+  | "main-goal"
+  // Plan S6.14 / O2: the ChangeRequest is a workflow-backed entity (CCB
+  // lifecycle draft → submitted → under_review → approved|rejected →
+  // implemented) served by `ChangeRequestViewSet`, which mixes in the same
+  // `WorkflowTransitionsMixin`. Adding it here is what makes CRs appear in
+  // the reviews queue as their own type — there is deliberately no separate
+  // CR list view.
+  | "change-request";
 
 /**
  * Artifact types served by the two mixin-based ViewSets
@@ -214,6 +221,10 @@ const RESOURCE_PATH: Record<TransitionArtifactType, string> = {
   // DocumentViewSet → "documents", WorkItemViewSet → "work-items".
   document: "documents",
   "work-item": "work-items",
+  // S6.14: router registration (backend/rest_api/urls.py) —
+  // ChangeRequestViewSet → "change-requests" (canonical; the un-hyphenated
+  // `changerequests` spelling is a deprecated alias and is never used here).
+  "change-request": "change-requests",
 };
 
 const transitionsPath = (type: TransitionArtifactType, id: UUID): string =>

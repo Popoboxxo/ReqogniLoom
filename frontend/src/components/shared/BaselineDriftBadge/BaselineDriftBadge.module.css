@@ -17,6 +17,11 @@
   color: var(--color-text-muted);
 }
 
+.crLink {
+  color: var(--color-primary-text);
+  text-decoration: underline;
+}
+
 .error {
   font-size: var(--font-size-sm);
   color: var(--color-danger-text);

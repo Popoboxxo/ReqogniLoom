@@ -52,8 +52,13 @@ vi.mock("../../api/change-requests", () => ({
     getImpactFindings: vi.fn(),
     getImpactRun: vi.fn(),
     updateAddendum: vi.fn(),
+    getTransitions: vi.fn(),
+    postTransition: vi.fn(),
+    setFindingDisposition: vi.fn(),
+    setChainDisposition: vi.fn(),
+    adoptFinding: vi.fn(),
+    waiveTruncatedImpact: vi.fn(),
   },
-  CR_IMPACT_WRITE_ENDPOINTS_AVAILABLE: false,
 }));
 
 const auth = vi.hoisted(() => ({
@@ -121,6 +126,7 @@ function makeContext(
   over: Partial<ChangeRequestImpactContext> = {},
 ): ChangeRequestImpactContext {
   const finding: ImpactFinding = {
+    id: "finding-row-1",
     artifact_id: "finding-1",
     entity_id: "entity-2",
     entity_type: "TestCase",
@@ -134,6 +140,7 @@ function makeContext(
     chains: [],
     disposition: "open",
     effective_disposition: "open",
+    version: 1,
     gate_open: true,
     inherited_from_run_id: null,
     rationale: "",
@@ -288,16 +295,16 @@ describe("ChangeRequestDetailView — read fences", () => {
 });
 
 describe("ChangeRequestDetailView — role matrix", () => {
-  it("viewer: write controls are disabled and name the missing role", async () => {
+  it("viewer: write controls are absent and name the missing role", async () => {
     auth.roles = ["viewer"];
     await prime(makeContext());
     renderView();
 
     await screen.findByTestId("change-request-detail");
-    const dispose = screen.getByTestId("cr-impact-dispose");
-    const adopt = screen.getByTestId("cr-impact-adopt");
-    expect(dispose).toBeDisabled();
-    expect(adopt).toBeDisabled();
+    // No write affordance is rendered at all for a viewer...
+    expect(screen.queryByTestId("cr-impact-finding-dispose-toggle")).toBeNull();
+    expect(screen.queryByTestId("cr-impact-adopt-finding")).toBeNull();
+    // ...and the reason names the role instead of hiding the capability.
     expect(screen.getByTestId("cr-impact-dispose-reason")).toHaveTextContent(
       "changeRequests.gate.dispose",
     );
@@ -309,35 +316,35 @@ describe("ChangeRequestDetailView — role matrix", () => {
     );
   });
 
-  it("editor: the role allows adopt, the still-missing endpoint is the named blocker", async () => {
+  it("editor: adopt is enabled, disposition stays approver-only, analysis unwired", async () => {
     auth.roles = ["editor"];
     await prime(makeContext());
     renderView();
 
     await screen.findByTestId("change-request-detail");
-    expect(screen.getByTestId("cr-impact-adopt-reason")).toHaveTextContent(
-      "changeRequests.gate.writeUnavailable",
+    expect(screen.getByTestId("cr-impact-adopt-finding")).toBeEnabled();
+    expect(screen.queryByTestId("cr-impact-finding-dispose-toggle")).toBeNull();
+    expect(screen.getByTestId("cr-impact-dispose-reason")).toHaveTextContent(
+      "changeRequests.gate.dispose",
     );
     expect(screen.getByTestId("cr-impact-analyze-reason")).toHaveTextContent(
-      "changeRequests.gate.writeUnavailable",
+      "changeRequests.gate.analyzeUnwired",
     );
   });
 
-  it("approver: dispose is role-allowed, force is named separately", async () => {
+  it("approver: disposition is enabled, adopt stays editor-only", async () => {
     auth.roles = ["approver"];
     await prime(makeContext());
     renderView();
 
     await screen.findByTestId("change-request-detail");
-    // The role gate passes, so the reason switches from "needs approver" to the
-    // feature-flag blocker — the two are distinguishable in the DOM.
-    expect(screen.getByTestId("cr-impact-dispose-reason")).toHaveTextContent(
-      "changeRequests.gate.writeUnavailable",
+    expect(screen.getByTestId("cr-impact-finding-dispose-toggle")).toBeEnabled();
+    expect(screen.queryByTestId("cr-impact-adopt-finding")).toBeNull();
+    expect(screen.getByTestId("cr-impact-adopt-reason")).toHaveTextContent(
+      "changeRequests.gate.adopt",
     );
-    const force = screen.getByTestId("cr-impact-force");
-    expect(force).toBeDisabled();
     expect(screen.getByTestId("cr-impact-force-reason")).toHaveTextContent(
-      "changeRequests.gate.writeUnavailable",
+      "changeRequests.gate.analyzeUnwired",
     );
   });
 
@@ -360,6 +367,186 @@ describe("ChangeRequestDetailView — role matrix", () => {
     expect(
       await screen.findByTestId("change-request-self-approval-hint"),
     ).toBeInTheDocument();
+  });
+});
+
+describe("ChangeRequestDetailView — dispositions and adoption (S5.6)", () => {
+  it("saves an accepted finding disposition and refetches", async () => {
+    const user = userEvent.setup();
+    auth.roles = ["approver"];
+    await prime(makeContext());
+    api.setFindingDisposition.mockResolvedValue({} as never);
+    renderView();
+
+    await user.click(await screen.findByTestId("cr-impact-finding-dispose-toggle"));
+    await user.selectOptions(
+      screen.getByTestId("cr-impact-finding-disposition-select"),
+      "accepted",
+    );
+    await user.click(screen.getByTestId("cr-impact-finding-disposition-save"));
+
+    await waitFor(() =>
+      expect(api.setFindingDisposition).toHaveBeenCalledWith(
+        CR_ID,
+        "finding-row-1",
+        { disposition: "accepted", note: "", expected_version: 1 },
+      ),
+    );
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+    expect(await screen.findByTestId("cr-impact-status-region")).toHaveTextContent(
+      "changeRequests.findings.dispositionSaved",
+    );
+  });
+
+  it("requires a note for mitigated and does not call the API", async () => {
+    const user = userEvent.setup();
+    auth.roles = ["approver"];
+    await prime(makeContext());
+    renderView();
+
+    await user.click(await screen.findByTestId("cr-impact-finding-dispose-toggle"));
+    await user.selectOptions(
+      screen.getByTestId("cr-impact-finding-disposition-select"),
+      "mitigated",
+    );
+    await user.click(screen.getByTestId("cr-impact-finding-disposition-save"));
+
+    expect(await screen.findByTestId("cr-impact-write-validation")).toHaveTextContent(
+      "changeRequests.findings.noteRequired",
+    );
+    expect(api.setFindingDisposition).not.toHaveBeenCalled();
+  });
+
+  it("maps a 412 stale If-Match to its own copy (not CONFLICT)", async () => {
+    const user = userEvent.setup();
+    auth.roles = ["approver"];
+    await prime(makeContext());
+    api.setFindingDisposition.mockRejectedValue(
+      new ApiRequestError({ status: 412, code: "PRECONDITION_FAILED" }),
+    );
+    renderView();
+
+    await user.click(await screen.findByTestId("cr-impact-finding-dispose-toggle"));
+    await user.selectOptions(
+      screen.getByTestId("cr-impact-finding-disposition-select"),
+      "accepted",
+    );
+    await user.click(screen.getByTestId("cr-impact-finding-disposition-save"));
+
+    const alert = await screen.findByTestId("cr-impact-write-error");
+    expect(alert).toHaveAttribute("role", "alert");
+    expect(alert).toHaveTextContent("changeRequests.errors.PRECONDITION_FAILED");
+  });
+
+  it("maps a 409 CONFLICT to the conflict copy", async () => {
+    const user = userEvent.setup();
+    auth.roles = ["approver"];
+    await prime(makeContext());
+    api.setFindingDisposition.mockRejectedValue(
+      new ApiRequestError({ status: 409, code: "CONFLICT" }),
+    );
+    renderView();
+
+    await user.click(await screen.findByTestId("cr-impact-finding-dispose-toggle"));
+    await user.selectOptions(
+      screen.getByTestId("cr-impact-finding-disposition-select"),
+      "accepted",
+    );
+    await user.click(screen.getByTestId("cr-impact-finding-disposition-save"));
+
+    expect(await screen.findByTestId("cr-impact-write-error")).toHaveTextContent(
+      "changeRequests.errors.CONFLICT",
+    );
+  });
+
+  it("adopts after a confirm and reports the idempotent 200", async () => {
+    const user = userEvent.setup();
+    auth.roles = ["editor"];
+    await prime(makeContext());
+    api.adoptFinding.mockResolvedValue({ created: false } as never);
+    renderView();
+
+    await user.click(await screen.findByTestId("cr-impact-adopt-finding"));
+    expect(await screen.findByTestId("cr-impact-adopt-confirm")).toBeInTheDocument();
+    await user.click(screen.getByTestId("cr-impact-adopt-confirm-confirm"));
+
+    await waitFor(() =>
+      expect(api.adoptFinding).toHaveBeenCalledWith(CR_ID, "finding-row-1", 3),
+    );
+    expect(await screen.findByTestId("cr-impact-status-region")).toHaveTextContent(
+      "changeRequests.findings.adoptAlready",
+    );
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+  });
+
+  it("clears a chain override back to inherit (disposition: null)", async () => {
+    const user = userEvent.setup();
+    auth.roles = ["approver"];
+    const chain = {
+      id: "chain-row-1",
+      path_hash: "hash-1",
+      weight: 0.9,
+      path: [
+        {
+          artifact_id: "hop-1",
+          uid: "REQ-L1-007",
+          title: "Export must be CSV",
+          link_type: "verifies",
+          direction: "incoming",
+          suspect: false,
+          weight: 1,
+        },
+      ],
+      disposition: "accepted" as const,
+      effective_disposition: "accepted" as const,
+      version: 4,
+      inherited_from_run_id: null,
+    };
+    await prime(
+      makeContext({
+        findings: [
+          {
+            id: "finding-row-1",
+            artifact_id: "finding-1",
+            entity_id: "entity-2",
+            entity_type: "TestCase",
+            uid: "TC-12",
+            title: "Export test",
+            hop_distance: 1,
+            weight: 0.9,
+            severity: "blocking",
+            origin: "deterministic",
+            via_link_types: ["verifies"],
+            chains: [chain],
+            disposition: "open",
+            effective_disposition: "open",
+            version: 1,
+            gate_open: true,
+            inherited_from_run_id: null,
+            rationale: "",
+          },
+        ],
+      }),
+    );
+    api.setChainDisposition.mockResolvedValue({} as never);
+    renderView();
+
+    await user.click(await screen.findByTestId("cr-impact-chain-toggle"));
+    await user.click(screen.getByTestId("cr-impact-chain-dispose-toggle"));
+    // "inherit" is the default option for an override that is being cleared.
+    await user.selectOptions(
+      screen.getByTestId("cr-impact-chain-disposition-select"),
+      "inherit",
+    );
+    await user.click(screen.getByTestId("cr-impact-chain-disposition-save"));
+
+    await waitFor(() =>
+      expect(api.setChainDisposition).toHaveBeenCalledWith(
+        CR_ID,
+        "chain-row-1",
+        { disposition: null, note: "", expected_version: 4 },
+      ),
+    );
   });
 });
 

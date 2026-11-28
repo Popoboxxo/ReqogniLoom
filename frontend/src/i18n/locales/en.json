@@ -664,7 +664,8 @@
       "issue": "Issue",
       "architecture": "Architecture",
       "icd": "ICD",
-      "glossary": "Glossary Term"
+      "glossary": "Glossary Term",
+      "change-request": "Change Request"
     },
     "empty": "No requirements pending review.",
     "selectPrompt": "Select a requirement from the list to view details.",
@@ -3647,7 +3648,8 @@
     "raiseChangeRequest": "Create change request",
     "crCreated": "Change request created and this artifact registered as an affected item.",
     "crFailed": "The change request could not be created.",
-    "crTitle": "Change to \"{{title}}\""
+    "crTitle": "Change to \"{{title}}\"",
+    "openChangeRequest": "Open change request"
   },
   "treeDisplay": {
     "items": {
@@ -4060,12 +4062,26 @@
     "auditSeverity": "Severity",
     "auditMessage": "Finding"
     },
+    "tagline": "Effect-chain analysis (CR)",
+    "transitions": {
+      "heading": "Approval (CCB)",
+      "loading": "Loading available status changes …",
+      "unavailable": "The status changes could not be loaded.",
+      "noActions": "No status change available: terminal state or missing role.",
+      "reasonLabel": "Reason",
+      "reasonHint": "This change requires a reason (workspace policy).",
+      "reasonRequired": "Please give a reason.",
+      "confirm": "Confirm",
+      "cancel": "Cancel",
+      "done": "Status changed: {{state}}"
+    },
     "gate": {
       "analyze": "Impact analysis: editor or admin required.",
+      "analyzeUnwired": "Starting an analysis is not wired into this view yet — disabled for that reason.",
       "dispose": "Disposition: approver or admin required.",
       "adopt": "Adopt finding: editor or admin required.",
       "force": "Force: approver or admin required.",
-      "writeUnavailable": "Not wired into this view yet (follow-up slice S6.11) — disabled for that reason."
+      "transition": "Status change: editor, approver or admin required."
     },
     "changeSet": {
       "title": "Change set",
@@ -4189,7 +4205,20 @@
         "suspect": "suspect"
       },
       "dispose": "Set disposition",
-      "adopt": "Adopt finding"
+      "adopt": "Adopt finding",
+      "changeDisposition": "Change disposition",
+      "noteLabel": "Reason",
+      "noteHint": "A reason is required for “mitigated”, “waived” and “rejected”.",
+      "noteRequired": "Please give a reason.",
+      "save": "Apply",
+      "cancel": "Cancel",
+      "inherit": "Effective (inherited) — follow the finding disposition",
+      "dispositionSaved": "Disposition saved.",
+      "adoptConfirmTitle": "Adopt finding",
+      "adoptConfirmMessage": "The finding's artifact is added to the change set as an affected item. Continue?",
+      "adoptConfirm": "Adopt",
+      "adoptDone": "Finding adopted.",
+      "adoptAlready": "Finding was already adopted."
     },
     "warnings": {
       "title": "Notes",
@@ -4219,6 +4248,7 @@
       "CHANGE_SET_FROZEN": "The change set is frozen. Create a new change request for further changes.",
       "CONFLICT": "The record changed in the meantime. Reload and try again.",
       "PERMISSION_DENIED": "Your role does not allow this action. Request the missing role from the workspace administrator.",
+      "PRECONDITION_FAILED": "The row changed in the meantime (stale version). Reload and try again.",
       "NOT_FOUND": "The change request is no longer visible. Return to the reviews queue.",
       "UNKNOWN": "The request failed. Please try again."
     }

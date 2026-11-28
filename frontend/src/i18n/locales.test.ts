@@ -175,6 +175,7 @@ const CHANGE_REQUESTS_TOP_KEYS = [
   "noBaseline",
   "changeReason",
   "selfApprovalHint",
+  "tagline",
 ];
 
 const CHANGE_REQUESTS_PROVENANCE_KEYS = ["label", "source", "run", "generatedAt", "none"];
@@ -217,7 +218,23 @@ const CHANGE_REQUESTS_GATE_KEYS = [
   "dispose",
   "adopt",
   "force",
-  "writeUnavailable",
+  "transition",
+  "analyzeUnwired",
+];
+
+// Plan S6.11/S6.12: the CCB transition block's own copy. Listed explicitly so a
+// half-translated action cannot ship (same rule as every other namespace).
+const CHANGE_REQUESTS_TRANSITION_KEYS = [
+  "heading",
+  "loading",
+  "unavailable",
+  "noActions",
+  "reasonLabel",
+  "reasonHint",
+  "reasonRequired",
+  "confirm",
+  "cancel",
+  "done",
 ];
 
 const CHANGE_REQUESTS_CHANGE_SET_KEYS = ["title", "summary", "empty", "noValue", "untitled"];
@@ -284,6 +301,19 @@ const CHANGE_REQUESTS_FINDINGS_KEYS = [
   "truncated",
   "dispose",
   "adopt",
+  "changeDisposition",
+  "noteLabel",
+  "noteHint",
+  "noteRequired",
+  "save",
+  "cancel",
+  "inherit",
+  "dispositionSaved",
+  "adoptConfirmTitle",
+  "adoptConfirmMessage",
+  "adoptConfirm",
+  "adoptDone",
+  "adoptAlready",
 ];
 
 const CHANGE_REQUESTS_FINDING_COLUMN_KEYS = [
@@ -348,6 +378,7 @@ const CHANGE_REQUESTS_ERROR_CODES = [
   "CHANGE_IMPACT_TIMEOUT",
   "CHANGE_SET_FROZEN",
   "CONFLICT",
+  "PRECONDITION_FAILED",
   "PERMISSION_DENIED",
   "NOT_FOUND",
   "UNKNOWN",
@@ -474,6 +505,13 @@ describe.each([
   it.each(CHANGE_REQUESTS_GATE_KEYS)("has changeRequests.gate.%s", (key) => {
     crKeys("gate", [key]);
   });
+
+  it.each(CHANGE_REQUESTS_TRANSITION_KEYS)(
+    "has changeRequests.transitions.%s",
+    (key) => {
+      crKeys("transitions", [key]);
+    },
+  );
 
   it.each(CHANGE_REQUESTS_CHANGE_SET_KEYS)("has changeRequests.changeSet.%s", (key) => {
     crKeys("changeSet", [key]);

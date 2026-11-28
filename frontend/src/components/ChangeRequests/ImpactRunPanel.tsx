@@ -81,6 +81,13 @@ export interface ImpactRunPanelProps {
   canForce: boolean;
   /** Why the analyze control is unavailable (write endpoint still missing). */
   analyzeUnavailableReason: string | null;
+  /**
+   * Why the forced-analysis control is unavailable. Separate from the analyze
+   * reason because the two controls have different role gates (editor vs
+   * approver): an approver may force but not analyze, so the forced control
+   * must not inherit the editor-gate copy.
+   */
+  forceUnavailableReason?: string | null;
   /** In-flight refresh/analysis — drives `aria-busy`. */
   isBusy: boolean;
   onAnalyze?: () => void;
@@ -114,6 +121,7 @@ export function ImpactRunPanel({
   canAnalyze,
   canForce,
   analyzeUnavailableReason,
+  forceUnavailableReason,
   isBusy,
   onAnalyze,
   onRefresh,
@@ -133,12 +141,14 @@ export function ImpactRunPanel({
   // top, not instead: an editor without the wiring still sees the reason that
   // applies to them.
   const analyzeDisabled = !canAnalyze || !onAnalyze || Boolean(analyzeUnavailableReason);
+  const forceDisabled =
+    !canForce || !onAnalyze || Boolean(forceUnavailableReason ?? analyzeUnavailableReason);
   const analyzeReason = !canAnalyze
     ? t("changeRequests.gate.analyze")
     : (analyzeUnavailableReason ?? null);
   const forceReason = !canForce
     ? t("changeRequests.gate.force")
-    : (analyzeUnavailableReason ?? null);
+    : (forceUnavailableReason ?? analyzeUnavailableReason ?? null);
 
   const policyEntries = Object.entries(policy.effective);
 
@@ -178,7 +188,7 @@ export function ImpactRunPanel({
             className="btn-secondary"
             data-testid="cr-impact-force"
             onClick={onAnalyze}
-            disabled={analyzeDisabled || !canForce}
+            disabled={forceDisabled}
           >
             {t("changeRequests.run.force")}
           </button>

@@ -1,6 +1,6 @@
 /**
  * ARCH-L1-001 ReactFrontend — <ImpactFindingsTable> (spec §4.7 / plan S6.2,
- * S6.4, S6.15).
+ * S6.4, S6.15; disposition wiring S5.6/S6.11 follow-up).
  *
  * One row per finding of the latest analysis run, expandable into its effect
  * chains. The chains are the actual answer to "why does this change reach that
@@ -19,16 +19,30 @@
  * - `inherited_from_run_id` renders as "carried over from a previous run" — the
  *   id itself is provenance for the audit log, not for the reader.
  *
+ * ## Write contract (S5.6, REST-only)
+ *
+ * The table is presentational: the parent owns the API calls and the refetch.
+ * It renders an inline editor per finding and per chain, gated by the caller's
+ * role (`canDispose` = approver/admin, `canAdopt` = editor/admin). `note` is
+ * mandatory for `mitigated`/`waived`/`rejected` (same rule the service
+ * enforces); clearing a chain override (`null`) is offered as "inherit".
+ * Every control is disabled while the parent reports `isWriteBusy`.
+ *
  * Accessibility baseline: real table (`th scope="col"`), a disclosure button
  * per row with `aria-expanded` + `aria-controls`, the expanded region carries
- * `role="group"` and an accessible name. No colour-only encoding: severity is
- * both a translated label and a `<Badge>`.
+ * `role="group"` and an accessible name, and a write failure is a
+ * `role="alert"` region inside this section. No colour-only encoding: severity
+ * is both a translated label and a `<Badge>`.
  */
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { ImpactChain, ImpactDisposition, ImpactFinding } from "../../api/change-requests";
+import type {
+  ImpactChain,
+  ImpactDisposition,
+  ImpactFinding,
+} from "../../api/change-requests";
 import { getTriLabel, type SupportedLang } from "../../constants/traceLinkLabels";
 import { Badge } from "../shared/Badge";
 import type { BadgeVariant } from "../../utils/statusBadge";
@@ -41,9 +55,29 @@ export interface ImpactFindingsTableProps {
   truncated: boolean;
   canDispose: boolean;
   canAdopt: boolean;
-  /** Why the write controls are unavailable (endpoint missing / role). */
+  /** Why the disposition controls are unavailable (role). */
   disposeReason: string | null;
+  /** Why the adopt control is unavailable (role). */
   adoptReason: string | null;
+  /** Copy of the last failed disposition/adopt write, if any. */
+  writeError?: string | null;
+  /** A write is in flight — every write control is disabled. */
+  isWriteBusy?: boolean;
+  /** Set a finding disposition (approver/admin). */
+  onSetFindingDisposition?: (
+    finding: ImpactFinding,
+    disposition: ImpactDisposition,
+    note: string,
+  ) => void;
+  /** Set or clear (null) a chain override (approver/admin). */
+  onSetChainDisposition?: (
+    finding: ImpactFinding,
+    chain: ImpactChain,
+    disposition: ImpactDisposition | null,
+    note: string,
+  ) => void;
+  /** Adopt a finding into the change set (editor/admin; confirm in parent). */
+  onAdoptFinding?: (finding: ImpactFinding) => void;
 }
 
 /** Severity is gate relevance, not workflow state — an explicit mapping. */
@@ -61,6 +95,13 @@ const DISPOSITIONS: readonly ImpactDisposition[] = [
   "waived",
 ];
 
+/** Server rule (`NOTE_REQUIRED_DISPOSITIONS` in the disposition service). */
+const NOTE_REQUIRED: ReadonlySet<ImpactDisposition> = new Set([
+  "mitigated",
+  "waived",
+  "rejected",
+]);
+
 export function ImpactFindingsTable({
   findings,
   totalCount,
@@ -69,10 +110,25 @@ export function ImpactFindingsTable({
   canAdopt,
   disposeReason,
   adoptReason,
+  writeError = null,
+  isWriteBusy = false,
+  onSetFindingDisposition,
+  onSetChainDisposition,
+  onAdoptFinding,
 }: ImpactFindingsTableProps): JSX.Element {
   const { t, i18n } = useTranslation();
   const lang: SupportedLang = i18n.language?.startsWith("de") ? "de" : "en";
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  // `finding.id` / `chain.id` of the open inline editor (one at a time).
+  const [disposeFindingId, setDisposeFindingId] = useState<string | null>(null);
+  const [disposeChainId, setDisposeChainId] = useState<string | null>(null);
+  const [draftDisposition, setDraftDisposition] = useState<ImpactDisposition>("open");
+  const [draftNote, setDraftNote] = useState("");
+  const [draftChainDisposition, setDraftChainDisposition] = useState<
+    ImpactDisposition | "inherit"
+  >("inherit");
+  const [draftChainNote, setDraftChainNote] = useState("");
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   const toggle = (key: string): void => {
     setExpanded((prev) => {
@@ -99,6 +155,113 @@ export function ImpactFindingsTable({
     // Fail visibly, not cryptically: a deleted artifact has no name left.
     return t("changeRequests.findings.chains.unknownArtifact");
   };
+
+  const openFindingEditor = (finding: ImpactFinding): void => {
+    setDisposeChainId(null);
+    setValidationError(null);
+    setDraftDisposition(finding.disposition);
+    setDraftNote(finding.note ?? "");
+    setDisposeFindingId(finding.id);
+  };
+
+  const saveFinding = (finding: ImpactFinding): void => {
+    if (NOTE_REQUIRED.has(draftDisposition) && draftNote.trim() === "") {
+      setValidationError(t("changeRequests.findings.noteRequired"));
+      return;
+    }
+    setValidationError(null);
+    setDisposeFindingId(null);
+    onSetFindingDisposition?.(finding, draftDisposition, draftNote.trim());
+  };
+
+  const openChainEditor = (chain: ImpactChain): void => {
+    setDisposeFindingId(null);
+    setValidationError(null);
+    setDraftChainDisposition(chain.disposition ?? "inherit");
+    setDraftChainNote(chain.note ?? "");
+    setDisposeChainId(chain.id);
+  };
+
+  const saveChain = (finding: ImpactFinding, chain: ImpactChain): void => {
+    const clears = draftChainDisposition === "inherit";
+    if (!clears && NOTE_REQUIRED.has(draftChainDisposition) && draftChainNote.trim() === "") {
+      setValidationError(t("changeRequests.findings.noteRequired"));
+      return;
+    }
+    setValidationError(null);
+    setDisposeChainId(null);
+    onSetChainDisposition?.(
+      finding,
+      chain,
+      clears ? null : draftChainDisposition,
+      clears ? "" : draftChainNote.trim(),
+    );
+  };
+
+  const dispositionEditor = (finding: ImpactFinding): JSX.Element => (
+    <div className={styles.addendumEditor} data-testid="cr-impact-finding-disposition-editor">
+      <label className={styles.formLabel} htmlFor={`cr-impact-disposition-${finding.id}`}>
+        {t("changeRequests.findings.changeDisposition")}
+      </label>
+      <select
+        id={`cr-impact-disposition-${finding.id}`}
+        className="field-select"
+        data-testid="cr-impact-finding-disposition-select"
+        value={draftDisposition}
+        disabled={isWriteBusy}
+        onChange={(event) =>
+          setDraftDisposition(event.target.value as ImpactDisposition)
+        }
+      >
+        {DISPOSITIONS.map((value) => (
+          <option key={value} value={value}>
+            {dispositionLabel(value)}
+          </option>
+        ))}
+      </select>
+      <label className={styles.formLabel} htmlFor={`cr-impact-note-${finding.id}`}>
+        {t("changeRequests.findings.noteLabel")}
+      </label>
+      <p className={styles.hint}>{t("changeRequests.findings.noteHint")}</p>
+      <textarea
+        id={`cr-impact-note-${finding.id}`}
+        className="field-textarea"
+        rows={2}
+        data-testid="cr-impact-finding-note"
+        value={draftNote}
+        aria-invalid={validationError !== null}
+        disabled={isWriteBusy}
+        onChange={(event) => {
+          setDraftNote(event.target.value);
+          if (event.target.value.trim() !== "") setValidationError(null);
+        }}
+      />
+      <div className={styles.actionRow}>
+        <button
+          type="button"
+          className="btn-primary"
+          data-testid="cr-impact-finding-disposition-save"
+          aria-busy={isWriteBusy || undefined}
+          disabled={isWriteBusy}
+          onClick={() => saveFinding(finding)}
+        >
+          {t("changeRequests.findings.save")}
+        </button>
+        <button
+          type="button"
+          className="btn-secondary"
+          data-testid="cr-impact-finding-disposition-cancel"
+          disabled={isWriteBusy}
+          onClick={() => {
+            setDisposeFindingId(null);
+            setValidationError(null);
+          }}
+        >
+          {t("changeRequests.findings.cancel")}
+        </button>
+      </div>
+    </div>
+  );
 
   if (findings.length === 0) {
     return (
@@ -131,24 +294,6 @@ export function ImpactFindingsTable({
             {t("changeRequests.findings.summary", { count: totalCount })}
           </span>
         </h2>
-        <div className={styles.actionRow}>
-          <button
-            type="button"
-            className="btn-secondary"
-            data-testid="cr-impact-dispose"
-            disabled={!canDispose || Boolean(disposeReason)}
-          >
-            {t("changeRequests.findings.dispose")}
-          </button>
-          <button
-            type="button"
-            className="btn-secondary"
-            data-testid="cr-impact-adopt"
-            disabled={!canAdopt || Boolean(adoptReason)}
-          >
-            {t("changeRequests.findings.adopt")}
-          </button>
-        </div>
       </div>
 
       {truncated ? (
@@ -171,6 +316,22 @@ export function ImpactFindingsTable({
         </p>
       ) : null}
 
+      {writeError ? (
+        <p className={styles.stateError} role="alert" data-testid="cr-impact-write-error">
+          {writeError}
+        </p>
+      ) : null}
+
+      {validationError ? (
+        <p
+          className={styles.stateError}
+          role="alert"
+          data-testid="cr-impact-write-validation"
+        >
+          {validationError}
+        </p>
+      ) : null}
+
       <div className={styles.tableScroll}>
         <table className={styles.table}>
           <caption className="visually-hidden">{t("changeRequests.findings.title")}</caption>
@@ -187,9 +348,10 @@ export function ImpactFindingsTable({
           </thead>
           <tbody>
             {findings.map((finding, rowIndex) => {
-              const rowKey = finding.artifact_id;
+              const rowKey = finding.id;
               const regionId = `cr-impact-chains-${rowIndex}`;
               const isOpen = expanded.has(rowKey);
+              const disposeOpen = disposeFindingId === finding.id;
               return [
                 <tr key={rowKey} data-testid="cr-impact-finding-row">
                   <td>
@@ -227,6 +389,39 @@ export function ImpactFindingsTable({
                         {t("changeRequests.findings.chains.inheritedFrom")}
                       </span>
                     ) : null}
+                    {finding.note ? (
+                      <span className={styles.secondaryText}>{finding.note}</span>
+                    ) : null}
+                    <div className={styles.actionRow}>
+                      {canDispose ? (
+                        <button
+                          type="button"
+                          className="btn-ghost"
+                          data-testid="cr-impact-finding-dispose-toggle"
+                          aria-expanded={disposeOpen}
+                          aria-controls={`cr-impact-disposition-${finding.id}`}
+                          disabled={isWriteBusy}
+                          onClick={() =>
+                            disposeOpen
+                              ? setDisposeFindingId(null)
+                              : openFindingEditor(finding)
+                          }
+                        >
+                          {t("changeRequests.findings.changeDisposition")}
+                        </button>
+                      ) : null}
+                      {canAdopt ? (
+                        <button
+                          type="button"
+                          className="btn-ghost"
+                          data-testid="cr-impact-adopt-finding"
+                          disabled={isWriteBusy || Boolean(adoptReason)}
+                          onClick={() => onAdoptFinding?.(finding)}
+                        >
+                          {t("changeRequests.findings.adopt")}
+                        </button>
+                      ) : null}
+                    </div>
                   </td>
                   <td>
                     <button
@@ -243,6 +438,11 @@ export function ImpactFindingsTable({
                     </button>
                   </td>
                 </tr>,
+                disposeOpen ? (
+                  <tr key={`${rowKey}-dispose`}>
+                    <td colSpan={7}>{dispositionEditor(finding)}</td>
+                  </tr>
+                ) : null,
                 isOpen ? (
                   <tr key={`${rowKey}-chains`}>
                     <td colSpan={7}>
@@ -258,65 +458,169 @@ export function ImpactFindingsTable({
                             {t("changeRequests.findings.chains.none")}
                           </p>
                         ) : (
-                          finding.chains.map((chain, chainIndex) => (
-                            <div
-                              key={`${chain.path_hash}-${chainIndex}`}
-                              className={styles.chain}
-                              data-testid="cr-impact-chain"
-                            >
-                              <p className={styles.chainHead}>
-                                <span className={styles.numeric}>
-                                  {t("changeRequests.findings.columns.weight")}: {chain.weight}
-                                </span>
-                                {chain.disposition === null ? (
-                                  <span data-testid="cr-impact-chain-inherited">
-                                    {t("changeRequests.findings.chains.effectiveInherited")}:{" "}
-                                    {dispositionLabel(chain.effective_disposition)}
+                          finding.chains.map((chain, chainIndex) => {
+                            const chainOpen = disposeChainId === chain.id;
+                            return (
+                              <div
+                                key={`${chain.path_hash}-${chainIndex}`}
+                                className={styles.chain}
+                                data-testid="cr-impact-chain"
+                              >
+                                <p className={styles.chainHead}>
+                                  <span className={styles.numeric}>
+                                    {t("changeRequests.findings.columns.weight")}: {chain.weight}
                                   </span>
-                                ) : (
-                                  <span data-testid="cr-impact-chain-override">
-                                    {t("changeRequests.findings.chains.override")}:{" "}
-                                    {dispositionLabel(chain.effective_disposition)}
-                                  </span>
-                                )}
-                                {chain.inherited_from_run_id ? (
-                                  <span className={styles.secondaryText}>
-                                    {t("changeRequests.findings.chains.inheritedFrom")}
-                                  </span>
-                                ) : null}
-                              </p>
-                              <ol className={styles.hopList}>
-                                {chain.path.map((hop, hopIndex) => (
-                                  <li
-                                    key={`${hop.artifact_id}-${hopIndex}`}
-                                    className={styles.hop}
-                                    data-testid="cr-impact-hop"
-                                  >
-                                    <span className="visually-hidden">
-                                      {t("changeRequests.findings.chains.hopIndex", {
-                                        index: hopIndex + 1,
-                                      })}
-                                      {": "}
+                                  {chain.disposition === null ? (
+                                    <span data-testid="cr-impact-chain-inherited">
+                                      {t("changeRequests.findings.chains.effectiveInherited")}:{" "}
+                                      {dispositionLabel(chain.effective_disposition)}
                                     </span>
-                                    <span className={styles.mono}>{hopLabel(hop)}</span>
-                                    {hop.uid && hop.title ? (
-                                      <span className={styles.secondaryText}>{hop.title}</span>
-                                    ) : null}
-                                    {hop.link_type ? (
-                                      <span className={styles.secondaryText}>
-                                        {getTriLabel(hop.link_type, lang, "neutral")}
+                                  ) : (
+                                    <span data-testid="cr-impact-chain-override">
+                                      {t("changeRequests.findings.chains.override")}:{" "}
+                                      {dispositionLabel(chain.effective_disposition)}
+                                    </span>
+                                  )}
+                                  {chain.inherited_from_run_id ? (
+                                    <span className={styles.secondaryText}>
+                                      {t("changeRequests.findings.chains.inheritedFrom")}
+                                    </span>
+                                  ) : null}
+                                  {canDispose ? (
+                                    <button
+                                      type="button"
+                                      className="btn-ghost"
+                                      data-testid="cr-impact-chain-dispose-toggle"
+                                      aria-expanded={chainOpen}
+                                      disabled={isWriteBusy}
+                                      onClick={() =>
+                                        chainOpen
+                                          ? setDisposeChainId(null)
+                                          : openChainEditor(chain)
+                                      }
+                                    >
+                                      {t("changeRequests.findings.changeDisposition")}
+                                    </button>
+                                  ) : null}
+                                </p>
+                                <ol className={styles.hopList}>
+                                  {chain.path.map((hop, hopIndex) => (
+                                    <li
+                                      key={`${hop.artifact_id}-${hopIndex}`}
+                                      className={styles.hop}
+                                      data-testid="cr-impact-hop"
+                                    >
+                                      <span className="visually-hidden">
+                                        {t("changeRequests.findings.chains.hopIndex", {
+                                          index: hopIndex + 1,
+                                        })}
+                                        {": "}
                                       </span>
+                                      <span className={styles.mono}>{hopLabel(hop)}</span>
+                                      {hop.uid && hop.title ? (
+                                        <span className={styles.secondaryText}>{hop.title}</span>
+                                      ) : null}
+                                      {hop.link_type ? (
+                                        <span className={styles.secondaryText}>
+                                          {getTriLabel(hop.link_type, lang, "neutral")}
+                                        </span>
+                                      ) : null}
+                                      {hop.suspect ? (
+                                        <Badge variant="warning">
+                                          {t("changeRequests.findings.chains.suspect")}
+                                        </Badge>
+                                      ) : null}
+                                    </li>
+                                  ))}
+                                </ol>
+                                {chainOpen ? (
+                                  <div
+                                    className={styles.addendumEditor}
+                                    data-testid="cr-impact-chain-disposition-editor"
+                                  >
+                                    <label
+                                      className={styles.formLabel}
+                                      htmlFor={`cr-impact-chain-disposition-${chain.id}`}
+                                    >
+                                      {t("changeRequests.findings.changeDisposition")}
+                                    </label>
+                                    <select
+                                      id={`cr-impact-chain-disposition-${chain.id}`}
+                                      className="field-select"
+                                      data-testid="cr-impact-chain-disposition-select"
+                                      value={draftChainDisposition}
+                                      disabled={isWriteBusy}
+                                      onChange={(event) =>
+                                        setDraftChainDisposition(
+                                          event.target.value as ImpactDisposition | "inherit",
+                                        )
+                                      }
+                                    >
+                                      <option value="inherit">
+                                        {t("changeRequests.findings.inherit")}
+                                      </option>
+                                      {DISPOSITIONS.map((value) => (
+                                        <option key={value} value={value}>
+                                          {dispositionLabel(value)}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    {draftChainDisposition !== "inherit" ? (
+                                      <>
+                                        <label
+                                          className={styles.formLabel}
+                                          htmlFor={`cr-impact-chain-note-${chain.id}`}
+                                        >
+                                          {t("changeRequests.findings.noteLabel")}
+                                        </label>
+                                        <p className={styles.hint}>
+                                          {t("changeRequests.findings.noteHint")}
+                                        </p>
+                                        <textarea
+                                          id={`cr-impact-chain-note-${chain.id}`}
+                                          className="field-textarea"
+                                          rows={2}
+                                          data-testid="cr-impact-chain-note"
+                                          value={draftChainNote}
+                                          aria-invalid={validationError !== null}
+                                          disabled={isWriteBusy}
+                                          onChange={(event) => {
+                                            setDraftChainNote(event.target.value);
+                                            if (event.target.value.trim() !== "")
+                                              setValidationError(null);
+                                          }}
+                                        />
+                                      </>
                                     ) : null}
-                                    {hop.suspect ? (
-                                      <Badge variant="warning">
-                                        {t("changeRequests.findings.chains.suspect")}
-                                      </Badge>
-                                    ) : null}
-                                  </li>
-                                ))}
-                              </ol>
-                            </div>
-                          ))
+                                    <div className={styles.actionRow}>
+                                      <button
+                                        type="button"
+                                        className="btn-primary"
+                                        data-testid="cr-impact-chain-disposition-save"
+                                        aria-busy={isWriteBusy || undefined}
+                                        disabled={isWriteBusy}
+                                        onClick={() => saveChain(finding, chain)}
+                                      >
+                                        {t("changeRequests.findings.save")}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="btn-secondary"
+                                        data-testid="cr-impact-chain-disposition-cancel"
+                                        disabled={isWriteBusy}
+                                        onClick={() => {
+                                          setDisposeChainId(null);
+                                          setValidationError(null);
+                                        }}
+                                      >
+                                        {t("changeRequests.findings.cancel")}
+                                      </button>
+                                    </div>
+                                  </div>
+                                ) : null}
+                              </div>
+                            );
+                          })
                         )}
                       </div>
                     </td>

@@ -18,27 +18,29 @@
  * the server validates the ids workspace-/tenant-scoped
  * (`ChangeRequestService._validate_affected_items`).
  *
- * ## What this module deliberately does NOT call
+ * ## Write surface
  *
- * The change-impact write side (start an analysis, set a finding/chain
- * disposition, adopt a finding) belongs to slices S4/S5 and is wired up in
- * S6.11. `POST /api/v1/change-requests/{pk}/analyze-impact/` exists, but this
- * module deliberately declares no function for it yet: the S6 slice is the
- * read surface, and a half-wired write path (button → 404/409 because a
- * precondition like `expected_change_set_version` is not collected) is worse
- * than a disabled control that names the follow-up.
+ * S5.6 dispositions/adoption are REST-only **because the MCP transport is
+ * API-key-only and these routes require a human session** (spec §4.6, AC-27) —
+ * the SPA is a REST client, so it calls them directly:
+ * `PATCH .../impact-findings|impact-chains/{id}/` and `POST .../adopt/` (plus
+ * the truncation waiver, declared for the follow-up UI).
  *
- * The **types** those operations will carry (`ImpactDisposition`,
- * `AnalyzeImpactPayload`) are declared, so the S6.11 slice adds calls without
- * reshaping the view's params. `CR_IMPACT_WRITE_ENDPOINTS_AVAILABLE` is the
- * single flag the view gates on.
+ * Starting an analysis (`POST .../analyze-impact/`) is still not called from
+ * this module: that control names its follow-up slice instead of sending a
+ * request whose preconditions (policy ceiling, change-set revision) the view
+ * does not collect yet.
  *
- * The one write that *is* exposed and used here is `updateAddendum`: the CR
- * `PATCH` accepts `impact_assessment` + `impact_override_reason` (spec §4.4 /
- * S5.5, `ChangeRequestService.update_change_request`).
+ * `updateAddendum` remains the free-text addendum write (`PATCH` accepting
+ * `impact_assessment` + `impact_override_reason`, spec §4.4 / S5.5).
  */
 
 import { apiClient } from "./client";
+import {
+  workflowTransitionsApi,
+  type WorkflowTransitionsResponse,
+  type WorkflowTransitionResult,
+} from "./workflow-transitions";
 import type { ISODateTime, UUID } from "../types";
 
 // ---------------------------------------------------------------------------
@@ -243,6 +245,8 @@ export interface ImpactChainHop {
 
 /** One effect chain (path) from the change set to the finding's artifact. */
 export interface ImpactChain {
+  /** Persisted chain row id — the address of `PATCH .../impact-chains/{id}/`. */
+  id: UUID;
   path_hash: string;
   weight: number;
   path: ImpactChainHop[];
@@ -250,12 +254,18 @@ export interface ImpactChain {
   disposition: ImpactDisposition | null;
   /** Chain disposition, or the finding's when the chain has none. */
   effective_disposition: ImpactDisposition;
+  /** Audit note of the override (S5.6). */
+  note?: string;
+  /** Optimistic-lock counter of the chain row (the `If-Match` source). */
+  version: number;
   /** Set when the chain was carried over from an earlier run. */
   inherited_from_run_id: UUID | null;
 }
 
 /** One finding row with at most three chains (server-side cap). */
 export interface ImpactFinding {
+  /** Persisted finding row id — the address of the S5.6 write routes. */
+  id: UUID;
   artifact_id: UUID;
   entity_id: UUID | null;
   entity_type: string;
@@ -269,6 +279,10 @@ export interface ImpactFinding {
   chains: ImpactChain[];
   disposition: ImpactDisposition;
   effective_disposition: ImpactDisposition;
+  /** Audit note of the disposition (S5.6). */
+  note?: string;
+  /** Optimistic-lock counter of the finding row (the `If-Match` source). */
+  version: number;
   gate_open: boolean;
   inherited_from_run_id: UUID | null;
   rationale: string;
@@ -414,20 +428,99 @@ export interface AnalyzeImpactPayload {
   force?: boolean;
 }
 
+// ---------------------------------------------------------------------------
+// S5.6 write contracts — dispositions, adoption, truncation waiver
+// ---------------------------------------------------------------------------
+
 /**
- * `true` once **this view** calls the change-impact write path.
+ * One persisted disposition row as the write routes return it
+ * (`PATCH .../impact-findings/{id}/`, `PATCH .../impact-chains/{id}/`).
  *
- * Deliberately `false` for the S6 slice: the CR detail view renders the impact
- * read model, while starting an analysis / setting a disposition / adopting a
- * finding belong to S6.11 and the S4/S5 services behind it. The flag gates the
- * *wiring*, not the server's capability — `POST .../analyze-impact/` exists (S4),
- * so flipping this to `true` is the whole change once the S6.11 slice lands.
- *
- * Kept as a single constant so the view gates on one named fact instead of
- * scattering `false` through three buttons (spec S6.4: "disabled controls with
- * a reason, not hidden ones").
+ * `version` is the row's optimistic-lock counter and the source of the value
+ * to echo as `If-Match` on the next write: `If-Match: "<version>"` answers
+ * **412** on a mismatch, a stale body `expected_version` answers **409**.
  */
-export const CR_IMPACT_WRITE_ENDPOINTS_AVAILABLE = false;
+export interface ImpactDispositionRow {
+  id: UUID;
+  artifact_id: UUID;
+  entity_type: string;
+  disposition: ImpactDisposition | null;
+  /** Chain only: the finding's disposition when the chain has no override. */
+  effective_disposition: ImpactDisposition;
+  note: string;
+  decided_by: UUID | null;
+  decided_at: ISODateTime | null;
+  inherited_from_run_id: UUID | null;
+  version: number;
+  weight?: number;
+  severity?: ImpactSeverity;
+  origin?: ImpactFindingOrigin;
+  via_link_types?: string[];
+  gate_open?: boolean;
+  hop_distance?: number;
+}
+
+/** Body of the finding/chain disposition PATCH. `null` clears a chain override. */
+export interface SetImpactDispositionPayload {
+  disposition: ImpactDisposition | null;
+  note?: string;
+  /** Fallback when the caller cannot send `If-Match`. */
+  expected_version?: number;
+}
+
+/** `PATCH .../impact-findings/{finding_id}/` response. */
+export interface SetFindingDispositionResult {
+  finding: ImpactDispositionRow;
+  run_id: UUID;
+  change_request_id: UUID;
+}
+
+/** `PATCH .../impact-chains/{chain_id}/` response. */
+export interface SetChainDispositionResult {
+  chain: ImpactDispositionRow;
+  finding_id: UUID;
+  run_id: UUID;
+  change_request_id: UUID;
+  path_hash: string;
+}
+
+/** One adopted affected-item row (`POST .../adopt/`). */
+export interface AdoptedAffectedItem {
+  id: UUID;
+  item_id: UUID;
+  entity_type: string;
+  change_action: string;
+  origin: string;
+  version_before: number | null;
+  state_before: Record<string, unknown> | null;
+  rationale: string;
+  removed_reason: string;
+  version: number;
+}
+
+/**
+ * `POST .../impact-findings/{finding_id}/adopt/` response. `created` is
+ * `false` on an **idempotent** re-adopt (the route answers 200 then, 201 on
+ * creation); a contradicting existing row answers 409 `CONFLICT`.
+ */
+export interface AdoptFindingResult {
+  created: boolean;
+  affected_item: AdoptedAffectedItem;
+}
+
+/** Body of `POST .../waive-truncated-impact/`. */
+export interface WaiveTruncatedImpactPayload {
+  run_id: UUID;
+  reason: string;
+  /** ISO-8601, future-dated, at most 30 days out. */
+  expires_at: string;
+  expected_version?: number;
+}
+
+/** Build the `If-Match` header for a disposition row's `version`. */
+function ifMatchHeader(version: number | undefined): Record<string, string> | undefined {
+  return version === undefined ? undefined : { "If-Match": `"${version}"` };
+}
 
 // ---------------------------------------------------------------------------
 // Client
@@ -518,6 +611,116 @@ export const changeRequestsApi = {
   getImpactRun(id: UUID, runId: UUID): Promise<ImpactRun> {
     return apiClient.get<ImpactRun>(
       `/change-requests/${id}/impact-runs/${runId}/`,
+    );
+  },
+
+  /**
+   * S5.6: set the human disposition of one finding.
+   *
+   * Approver/Admin and **human-session only** on the server (an API-key
+   * principal is refused with 403). `note` is mandatory for
+   * `mitigated`/`waived`/`rejected`. Sends `If-Match: "<row.version>"` so a
+   * lost race answers 412; a stale body `expected_version` would be a 409.
+   */
+  setFindingDisposition(
+    id: UUID,
+    findingId: UUID,
+    payload: SetImpactDispositionPayload,
+  ): Promise<SetFindingDispositionResult> {
+    return apiClient.patch<SetFindingDispositionResult>(
+      `/change-requests/${id}/impact-findings/${findingId}/`,
+      payload,
+      undefined,
+      ifMatchHeader(payload.expected_version),
+    );
+  },
+
+  /**
+   * S5.6: set or clear one effect chain's disposition override.
+   *
+   * `disposition: null` clears the override, so the chain inherits the
+   * finding's disposition again. Same If-Match / note rules as the finding.
+   */
+  setChainDisposition(
+    id: UUID,
+    chainId: UUID,
+    payload: SetImpactDispositionPayload,
+  ): Promise<SetChainDispositionResult> {
+    return apiClient.patch<SetChainDispositionResult>(
+      `/change-requests/${id}/impact-chains/${chainId}/`,
+      payload,
+      undefined,
+      ifMatchHeader(payload.expected_version),
+    );
+  },
+
+  /**
+   * S5.6: adopt a finding's artifact into the change set (Editor+).
+   *
+   * Idempotent: re-adopting answers 200 with `created: false`. A contradicting
+   * existing row is 409 `CONFLICT`; a frozen change set is 409
+   * `CHANGE_SET_FROZEN`. `expectedVersion` guards `ChangeRequest.version`
+   * (sent as `expected_version`, since `apiClient.post` carries no headers).
+   */
+  adoptFinding(
+    id: UUID,
+    findingId: UUID,
+    expectedVersion?: number,
+  ): Promise<AdoptFindingResult> {
+    return apiClient.post<AdoptFindingResult>(
+      `/change-requests/${id}/impact-findings/${findingId}/adopt/`,
+      expectedVersion === undefined ? {} : { expected_version: expectedVersion },
+    );
+  },
+
+  /**
+   * S5.6: acknowledge a truncated run (Approver/Admin, human session **with
+   * OTP**). Not wired into the SPA yet — the waiver UI is a separate slice.
+   * Declared so that slice adds no new transport vocabulary.
+   */
+  waiveTruncatedImpact(
+    id: UUID,
+    payload: WaiveTruncatedImpactPayload,
+  ): Promise<unknown> {
+    return apiClient.post(
+      `/change-requests/${id}/waive-truncated-impact/`,
+      payload,
+    );
+  },
+
+  /**
+   * S6.11: the CCB workflow's current state and the moves allowed from it.
+   *
+   * The server filters `allowed_transitions` by the caller's role and folds
+   * the workspace-preset change_reason rule into each entry's
+   * `requires_change_reason`, so the view never has to guess either (REQ-169).
+   * Addresses the generic `/change-requests/{id}/transitions/` route through
+   * the shared `workflowTransitionsApi` path table — one URL source of truth.
+   */
+  getTransitions(id: UUID): Promise<WorkflowTransitionsResponse> {
+    return workflowTransitionsApi.getTransitions("change-request", id);
+  },
+
+  /**
+   * S6.11: perform one CCB transition.
+   *
+   * `expectedVersion` is the **workflow revision** from `getTransitions`
+   * (`version`), not the CR entity version — on this route a stale value is a
+   * 409 CONFLICT (workflow_transitions.py's CR-08 note).
+   */
+  postTransition(
+    id: UUID,
+    targetState: string,
+    changeReason?: string,
+    expectedVersion?: number,
+  ): Promise<WorkflowTransitionResult> {
+    return workflowTransitionsApi.transition(
+      "change-request",
+      id,
+      targetState,
+      changeReason,
+      undefined,
+      expectedVersion,
     );
   },
 };

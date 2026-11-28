@@ -59,12 +59,19 @@ const COPY_KEYS: Record<string, ImpactErrorCopy> = {
   CHANGE_IMPACT_TIMEOUT: { key: "CHANGE_IMPACT_TIMEOUT", anchor: "run" },
   CHANGE_SET_FROZEN: { key: "CHANGE_SET_FROZEN", anchor: "change-set" },
   CONFLICT: { key: "CONFLICT", anchor: null },
+  // A stale `If-Match` is a lost race, not a content conflict: the row changed
+  // under the caller. Kept distinct from CONFLICT because the next step
+  // differs — reload THIS row rather than reconcile someone else's edit.
+  PRECONDITION_FAILED: { key: "PRECONDITION_FAILED", anchor: null },
   PERMISSION_DENIED: { key: "PERMISSION_DENIED", anchor: null },
   NOT_FOUND: { key: "NOT_FOUND", anchor: null },
 };
 
 /** HTTP statuses that mean "someone else changed the row". */
-const CONFLICT_STATUSES = new Set([409, 412]);
+const CONFLICT_STATUSES = new Set([409]);
+
+/** HTTP 412 — an `If-Match` precondition failed (a stale row revision). */
+const PRECONDITION_FAILED_STATUS = 412;
 
 /**
  * Resolve a caught API error into a translated copy key plus its anchor.
@@ -77,6 +84,10 @@ export function resolveImpactErrorCopy(err: unknown): ImpactErrorCopy {
   const code = typeof meta.code === "string" ? meta.code : undefined;
 
   if (code && COPY_KEYS[code]) return COPY_KEYS[code];
+
+  if (meta.status === PRECONDITION_FAILED_STATUS) {
+    return COPY_KEYS.PRECONDITION_FAILED;
+  }
 
   if (meta.status !== undefined && CONFLICT_STATUSES.has(meta.status)) {
     return COPY_KEYS.CONFLICT;

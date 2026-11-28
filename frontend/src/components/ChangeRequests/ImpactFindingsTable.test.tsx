@@ -40,6 +40,7 @@ const UUID = "3f7a1c92-0000-4000-8000-000000000001";
 
 function makeChain(over: Partial<ImpactChain> = {}): ImpactChain {
   return {
+    id: "chain-row-1",
     path_hash: "hash-1",
     weight: 0.9,
     path: [
@@ -55,6 +56,7 @@ function makeChain(over: Partial<ImpactChain> = {}): ImpactChain {
     ],
     disposition: null,
     effective_disposition: "open",
+    version: 1,
     inherited_from_run_id: null,
     ...over,
   };
@@ -62,6 +64,7 @@ function makeChain(over: Partial<ImpactChain> = {}): ImpactChain {
 
 function makeFinding(over: Partial<ImpactFinding> = {}): ImpactFinding {
   return {
+    id: "finding-row-1",
     artifact_id: "finding-artifact-1",
     entity_id: "entity-1",
     entity_type: "TestCase",
@@ -75,6 +78,7 @@ function makeFinding(over: Partial<ImpactFinding> = {}): ImpactFinding {
     chains: [makeChain()],
     disposition: "open",
     effective_disposition: "open",
+    version: 1,
     gate_open: true,
     inherited_from_run_id: null,
     rationale: "",
@@ -104,12 +108,54 @@ describe("ImpactFindingsTable — severities and gating", () => {
     expect(within(row).getByText("changeRequests.findings.severity.blocking")).toBeInTheDocument();
   });
 
-  it("disables both write controls and names the missing role", () => {
+  it("renders no write controls for a viewer but names the missing role", () => {
     renderTable();
-    expect(screen.getByTestId("cr-impact-dispose")).toBeDisabled();
-    expect(screen.getByTestId("cr-impact-adopt")).toBeDisabled();
+    expect(screen.queryByTestId("cr-impact-finding-dispose-toggle")).toBeNull();
+    expect(screen.queryByTestId("cr-impact-adopt-finding")).toBeNull();
     expect(screen.getByTestId("cr-impact-dispose-reason")).toHaveTextContent(
       "changeRequests.gate.dispose",
+    );
+  });
+
+  it("offers disposition to an approver and adopt to an editor", () => {
+    const { unmount } = renderTable({
+      canDispose: true,
+      canAdopt: true,
+      disposeReason: null,
+      adoptReason: null,
+    });
+    expect(screen.getByTestId("cr-impact-finding-dispose-toggle")).toBeEnabled();
+    expect(screen.getByTestId("cr-impact-adopt-finding")).toBeEnabled();
+    unmount();
+  });
+
+  it("requires a note for the dismissing dispositions before calling back", async () => {
+    const user = userEvent.setup();
+    const onSetFindingDisposition = vi.fn();
+    renderTable({
+      canDispose: true,
+      disposeReason: null,
+      onSetFindingDisposition,
+    });
+
+    await user.click(screen.getByTestId("cr-impact-finding-dispose-toggle"));
+    await user.selectOptions(
+      screen.getByTestId("cr-impact-finding-disposition-select"),
+      "rejected",
+    );
+    await user.click(screen.getByTestId("cr-impact-finding-disposition-save"));
+
+    expect(screen.getByTestId("cr-impact-write-validation")).toHaveTextContent(
+      "changeRequests.findings.noteRequired",
+    );
+    expect(onSetFindingDisposition).not.toHaveBeenCalled();
+
+    await user.type(screen.getByTestId("cr-impact-finding-note"), "not applicable");
+    await user.click(screen.getByTestId("cr-impact-finding-disposition-save"));
+    expect(onSetFindingDisposition).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "finding-row-1" }),
+      "rejected",
+      "not applicable",
     );
   });
 });
@@ -168,8 +214,7 @@ describe("ImpactFindingsTable — chains", () => {
     expect(region.textContent).not.toContain("11111111-2222-4333-8444-555555555555");
   });
 
-  it("never renders a raw artifact UUID, not even for an unresolvable hop", async () => {
-    const user = userEvent.setup();
+  it("never renders a raw artifact UUID, not even for an unresolvable hop", async () => {    const user = userEvent.setup();
     renderTable({
       findings: [
         makeFinding({
@@ -196,6 +241,53 @@ describe("ImpactFindingsTable — chains", () => {
     const hop = screen.getByTestId("cr-impact-hop");
     expect(hop).toHaveTextContent("changeRequests.findings.chains.unknownArtifact");
     expect(screen.getByTestId("cr-impact-chains").textContent).not.toContain(UUID);
+  });
+
+  it("keeps every multi-hop chain free of opaque ids (S6.15 bulk ink)", async () => {
+    const user = userEvent.setup();
+    const second = "3f7a1c92-0000-4000-8000-000000000002";
+    renderTable({
+      findings: [
+        makeFinding({
+          chains: [
+            makeChain({
+              path: [
+                {
+                  artifact_id: UUID,
+                  uid: "REQ-L1-007",
+                  title: "Export must be CSV",
+                  link_type: "verifies",
+                  direction: "incoming",
+                  suspect: false,
+                  weight: 1,
+                },
+                {
+                  artifact_id: second,
+                  uid: "ARCH-004",
+                  title: "Export component",
+                  link_type: "allocated-to",
+                  direction: "outgoing",
+                  suspect: false,
+                  weight: 0.6,
+                },
+              ],
+            }),
+          ],
+        }),
+      ],
+    });
+    await user.click(screen.getByTestId("cr-impact-chain-toggle"));
+
+    const hops = screen.getAllByTestId("cr-impact-hop");
+    expect(hops).toHaveLength(2);
+    expect(hops[0]).toHaveTextContent("REQ-L1-007");
+    expect(hops[1]).toHaveTextContent("ARCH-004");
+    // The server resolved uid/title in one bulk lookup; none of the ids it
+    // used as a key may leak into the rendered chain.
+    const uuidPattern = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+    for (const hop of hops) {
+      expect(hop.textContent ?? "").not.toMatch(uuidPattern);
+    }
   });
 });
 
