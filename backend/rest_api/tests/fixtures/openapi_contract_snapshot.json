@@ -2208,6 +2208,54 @@
       ]
     },
     {
+      "method": "get",
+      "path": "/api/v1/change-requests/{id}/impact-context/",
+      "operationId": "change_requests_impact_context_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
+      "path": "/api/v1/change-requests/{id}/impact-findings/",
+      "operationId": "change_requests_impact_findings_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
+      "path": "/api/v1/change-requests/{id}/impact-runs/{run_id}/",
+      "operationId": "change_requests_impact_runs_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
       "method": "post",
       "path": "/api/v1/change-requests/{id}/reactivate/",
       "operationId": "change_requests_reactivate_create",
@@ -2374,6 +2422,54 @@
         "application/x-www-form-urlencoded",
         "multipart/form-data"
       ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
+      "path": "/api/v1/changerequests/{id}/impact-context/",
+      "operationId": "changerequests_impact_context_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
+      "path": "/api/v1/changerequests/{id}/impact-findings/",
+      "operationId": "changerequests_impact_findings_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
+      "path": "/api/v1/changerequests/{id}/impact-runs/{run_id}/",
+      "operationId": "changerequests_impact_runs_retrieve",
+      "requestContentTypes": [],
       "responseCodes": [
         "200",
         "400",
@@ -11384,7 +11480,12 @@
     "CanvasStrokeElement",
     "CanvasStrokeElementRequest",
     "CanvasStrokeResponse",
+    "ChangeImpactChangeRequestHeader",
+    "ChangeImpactRunResponse",
+    "ChangeImpactWarning",
     "ChangeRequest",
+    "ChangeRequestImpactContextResponse",
+    "ChangeRequestImpactFindingsResponse",
     "ChangeRequestRequest",
     "Comment",
     "CommentRequest",
