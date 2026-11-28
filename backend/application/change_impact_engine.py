@@ -8,8 +8,11 @@ This is the Layer-2 service that turns one :class:`ChangeRequest`'s change set
 into an auditable :class:`ChangeImpactRun` with deterministic findings and
 effect chains. It is deliberately *not* an LLM feature: severity is derived
 exclusively by :func:`application.change_impact_severity.classify_severity`, and
-the advisory LLM annotation (S4.6), Celery triggers (S4.8/S4.12) and the
-REST/MCP trigger surface (S4.9) live outside this slice.
+the S4.6 LLM annotation is strictly **advisory** — exactly one optional provider
+call annotates the already persisted findings with a rationale, never creates a
+finding or a chain and never touches ``severity``/``disposition`` (spec §4.3
+step 7 + §5.1). Celery triggers (S4.8/S4.12) and the REST/MCP trigger surface
+(S4.9) still live outside this slice.
 
 Design notes and documented deviations
 --------------------------------------
@@ -59,12 +62,14 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Final
 from uuid import UUID, uuid4
 
+from django.core.exceptions import FieldDoesNotExist
 from django.db import connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 
 from application.base import NotFoundError, ServiceBase, ValidationError
 from application.change_impact_policy import (
+    LLM_ANNOTATION_KEY,
     MAX_DEPTH_KEY,
     MAX_NODES_KEY,
     MAX_PATHS_PER_FINDING,
@@ -87,6 +92,7 @@ from baseline.state_capture import capture_states
 from baseline.types import DeltaIndexTuple
 from link_types.catalog import resolve_catalog
 from persistence.artifact_backing import model_for
+from persistence.free_text import find_free_text_violation
 from persistence.models import Artifact, TraceLink
 from workflow import state_reader
 
@@ -127,6 +133,31 @@ TRUNCATION_DEPTH: Final = "depth"
 TRUNCATION_NODES: Final = "nodes"
 TRUNCATION_PATHS: Final = "paths"
 TRUNCATION_SCOPE: Final = "scope"
+
+# ---------------------------------------------------------------------------
+# S4.6 — advisory LLM annotation (spec §4.3 step 7, §5.1)
+# ---------------------------------------------------------------------------
+
+#: The one prompt slot this engine renders (factory default lives in
+#: ``persistence.models.PROMPT_TEMPLATE_DEFAULTS``).
+ANNOTATION_PROMPT_SLOT: Final = "change_impact_annotate"
+
+#: Stored on ``ChangeImpactRun.prompt_version`` when the annotation succeeded.
+ANNOTATION_PROMPT_VERSION: Final = "v1"
+
+#: How many findings are offered to the model (minimized fields only).
+ANNOTATION_MAX_FINDINGS: Final = 50
+
+#: Hard cap applied to every returned rationale before it is stored.
+ANNOTATION_RATIONALE_MAX_CHARS: Final = 500
+
+#: Severity ranking for the deterministic "most important first" annotation
+#: order (blocking > warning > info). Unknown values sort last.
+_SEVERITY_RANK: Final[Mapping[str, int]] = {
+    "blocking": 3,
+    "warning": 2,
+    "info": 1,
+}
 
 _QUANTUM: Final = Decimal("0.0001")
 _ZERO: Final = Decimal("0")
@@ -469,15 +500,19 @@ class ChangeImpactEngine(ServiceBase):
             max_nodes: Requested node cap; likewise ceiling-limited.
             include_semantic: Requested semantic-edge opt-in; the policy
                 ceiling decides whether it can be enabled at all.
-            include_llm: Accepted for API symmetry with the transport layer;
-                LLM annotation is S4.6 and is not executed here.
+            include_llm: Requested advisory LLM annotation (S4.6). The policy
+                key ``change_impact.llm_annotation`` is a ceiling, so a call
+                can only decline it, never enable what the policy forbids
+                (default: off).
             force: Create a new run even when an identical one exists.
             trigger: ``manual``/``on_submit``/``on_write``/``scheduled``.
 
         Returns:
             The persisted :class:`ChangeImpactRun`; an existing run when
             ``(change_request, graph_fingerprint)`` is unchanged and
-            ``force=False``.
+            ``force=False``. A freshly completed run is annotated once when the
+            effective ``include_llm`` is true — an advisory, failure-tolerant
+            step that never changes the status.
 
         Raises:
             NotFoundError: No such change request in the caller's tenant.
@@ -517,9 +552,10 @@ class ChangeImpactEngine(ServiceBase):
             include_semantic=include_semantic,
             include_llm=include_llm,
         )
-        # S4.6 (LLM annotation) is out of this slice: ``clamp_parameters``
-        # resolves and clamps ``change_impact.llm_annotation`` so the transport
-        # contract is complete, but nothing calls a provider here.
+        # S4.6: ``clamp_parameters`` has already resolved the policy ceiling
+        # (``change_impact.llm_annotation``, default off), so ``parameters`` is
+        # the single authority for whether the annotation may run at all — a
+        # call parameter can only narrow, never widen it.
         catalog = resolve_catalog(cr.workspace_id)
         roots = self._resolve_roots(
             cr, ctx=ctx, root_item_ids=root_item_ids
@@ -549,7 +585,7 @@ class ChangeImpactEngine(ServiceBase):
                 error=capture_error,
             )
 
-        return self._persist(
+        run, created = self._persist(
             cr=cr,
             ctx=ctx,
             plan=plan,
@@ -557,6 +593,13 @@ class ChangeImpactEngine(ServiceBase):
             trigger=trigger,
             force=force,
         )
+        if (
+            created
+            and run.status == ChangeImpactRun.Status.COMPLETED
+            and parameters[LLM_ANNOTATION_KEY]
+        ):
+            self._annotate_findings(run=run, cr=cr, ctx=ctx)
+        return run
 
     # ------------------------------------------------------------------
     # Roots
@@ -1182,8 +1225,14 @@ class ChangeImpactEngine(ServiceBase):
         content_states: Mapping[str, NodeState],
         trigger: str,
         force: bool,
-    ) -> ChangeImpactRun:
-        """Compute the fingerprints and write run/findings/chains atomically."""
+    ) -> tuple[ChangeImpactRun, bool]:
+        """Compute the fingerprints and write run/findings/chains atomically.
+
+        Returns:
+            ``(run, created)`` — *created* is ``False`` when the idempotency
+            check reused an existing run, which is what keeps the S4.6
+            annotation to at most one provider call per run.
+        """
         traversal = plan.traversal
         nodes = [content_states[value] for value in sorted(content_states)]
         root_nodes = [
@@ -1245,7 +1294,7 @@ class ChangeImpactEngine(ServiceBase):
                     .first()
                 )
                 if existing is not None:
-                    return existing
+                    return existing, False
 
             predecessor = (
                 ChangeImpactRun.objects.filter(
@@ -1389,7 +1438,7 @@ class ChangeImpactEngine(ServiceBase):
                     "modified_at",
                 ]
             )
-            return run
+            return run, True
 
     def _persist_failed(
         self,
@@ -1432,6 +1481,235 @@ class ChangeImpactEngine(ServiceBase):
             "Change-impact run %s failed for CR %s: %s", run.id, cr.id, error
         )
         return run
+
+    # ------------------------------------------------------------------
+    # S4.6 — advisory LLM annotation
+    # ------------------------------------------------------------------
+
+    def _annotate_findings(
+        self, *, run: ChangeImpactRun, cr: ChangeRequest, ctx: Any
+    ) -> None:
+        """Annotate the persisted findings with an advisory rationale (S4.6).
+
+        Contract (spec §4.3 step 7 + §5.1):
+
+        * Exactly **one** provider call per run (``max_retries=0``).
+        * Only :data:`ANNOTATION_MAX_FINDINGS` findings in a deterministic
+          order, with **minimized** fields — ``artifact_id``, ``entity_type``,
+          ``uid`` and ``via_link_types``. No title, description, rationale,
+          note, change-request text or any other full text leaves the process.
+        * The only write is ``ChangeImpactFinding.rationale`` for the ids the
+          model actually echoed back; ``severity``, ``disposition``,
+          ``weight``, ``path_hash``, the chains and the finding set are
+          untouchable.
+        * Any failure (provider error, invalid JSON, no usable entry, budget or
+          capability denial) is swallowed: a warning is logged, ``llm_used``
+          stays ``False`` and the run stays ``completed`` with unchanged
+          findings.
+        """
+        try:
+            findings = self._annotation_findings(run)
+            if not findings:
+                return
+            payload = self._annotation_payload(
+                findings=findings, tenant_id=run.tenant_id
+            )
+            from application.ai_derivation_service import AiDerivationService
+
+            # Reuse the one existing LLM seam: the resolver (slot + catalog
+            # config + memory + language directive) and the shared JSON-list
+            # completion, which owns provider resolution, the daily token
+            # budget, the sync timeout and the audit log. No second provider
+            # abstraction.
+            service = AiDerivationService()
+            prompt = service._resolve_and_render(  # noqa: SLF001 - shared seam
+                ctx,
+                ANNOTATION_PROMPT_SLOT,
+                run.workspace_id,
+                append_language_directive=True,
+                findings_json=json.dumps(payload, ensure_ascii=False),
+            )
+            entries, is_mock_fallback = service._complete_json_list(  # noqa: SLF001
+                prompt,
+                purpose=ANNOTATION_PROMPT_SLOT,
+                artifact_id=cr.id,
+                max_retries=0,
+            )
+            if is_mock_fallback:
+                # An unplanned degradation is not an annotation: the mock
+                # placeholder must never be stored as if a model had said it.
+                raise ValueError("LLM provider degraded to the mock fallback")
+
+            offered = {finding.artifact_id for finding in findings}
+            rationales = self._usable_rationales(entries, offered=offered)
+            if not rationales:
+                raise ValueError("no usable annotation entry in the response")
+
+            updated = [
+                finding
+                for finding in findings
+                if finding.artifact_id in rationales
+            ]
+            for finding in updated:
+                finding.rationale = rationales[finding.artifact_id]
+            ChangeImpactFinding.objects.bulk_update(
+                updated, ["rationale"], batch_size=200
+            )
+
+            provider_name, model = self._annotation_provenance()
+            run.llm_used = True
+            run.llm_provider = provider_name
+            run.llm_model = model
+            run.prompt_version = ANNOTATION_PROMPT_VERSION
+            run.save(
+                update_fields=[
+                    "llm_used",
+                    "llm_provider",
+                    "llm_model",
+                    "prompt_version",
+                    "modified_at",
+                ]
+            )
+        except Exception:  # noqa: BLE001 - advisory step must never fail a run
+            logger.warning(
+                "Change-impact LLM annotation failed for run %s; the run "
+                "stays completed with unannotated findings.",
+                run.id,
+                exc_info=True,
+            )
+            self._clear_llm_provenance(run)
+
+    def _annotation_findings(
+        self, run: ChangeImpactRun
+    ) -> list[ChangeImpactFinding]:
+        """Return the top findings in the deterministic annotation order."""
+        findings = list(ChangeImpactFinding.objects.filter(run=run))
+        findings.sort(key=_annotation_sort_key)
+        return findings[:ANNOTATION_MAX_FINDINGS]
+
+    def _annotation_payload(
+        self,
+        *,
+        findings: Sequence[ChangeImpactFinding],
+        tenant_id: UUID,
+    ) -> list[dict[str, Any]]:
+        """Build the minimized finding block handed to the model."""
+        uids = self._artifact_uids(findings, tenant_id=tenant_id)
+        return [
+            {
+                "artifact_id": finding.artifact_id,
+                "entity_type": finding.entity_type,
+                "uid": uids.get(finding.artifact_id, ""),
+                "via_link_types": list(finding.via_link_types or []),
+            }
+            for finding in findings
+        ]
+
+    def _artifact_uids(
+        self,
+        findings: Sequence[ChangeImpactFinding],
+        *,
+        tenant_id: UUID,
+    ) -> dict[str, str]:
+        """Return ``{artifact_id: local uid}`` batched per entity type.
+
+        One query per distinct entity type (at most a handful), never one per
+        finding. A type without a ``uid`` column, an unbacked type or a bare
+        Artifact without its domain row simply resolves to ``""`` — the
+        annotation block is informational, an unknown uid is not an error.
+        """
+        by_type: dict[str, list[str]] = defaultdict(list)
+        for finding in findings:
+            by_type[finding.entity_type].append(finding.artifact_id)
+
+        resolved: dict[str, str] = {}
+        for entity_type in sorted(by_type):
+            try:
+                model = model_for(entity_type)
+                model._meta.get_field("uid")
+            except (KeyError, FieldDoesNotExist):
+                continue
+            rows = model.unscoped.filter(
+                tenant_id=tenant_id,
+                artifact_id__in=[UUID(value) for value in by_type[entity_type]],
+            ).values_list("artifact_id", "uid")
+            resolved.update(
+                {str(artifact_id): str(uid) for artifact_id, uid in rows if uid}
+            )
+        return resolved
+
+    @staticmethod
+    def _usable_rationales(
+        entries: Sequence[Any], *, offered: set[str]
+    ) -> dict[str, str]:
+        """Filter the model's entries down to the storable rationales.
+
+        Drops everything that is not an object carrying a string
+        ``artifact_id`` (a real offered UUID) and a string ``rationale``.
+        Rationales are stripped, capped at
+        :data:`ANNOTATION_RATIONALE_MAX_CHARS` and run through the project's
+        free-text policy (``persistence.free_text``): markup or a
+        script-capable URI scheme makes the entry unusable. That policy is
+        *reject, never strip* (#269/#820), so an unsafe rationale is discarded
+        instead of being silently rewritten into text the model never said.
+        """
+        rationales: dict[str, str] = {}
+        for entry in entries:
+            if not isinstance(entry, Mapping):
+                continue
+            raw_id = entry.get("artifact_id")
+            raw_text = entry.get("rationale")
+            if not isinstance(raw_id, str) or not isinstance(raw_text, str):
+                continue
+            try:
+                artifact_id = str(UUID(raw_id.strip()))
+            except (AttributeError, ValueError):
+                continue
+            if artifact_id not in offered:
+                # Unknown/foreign/hallucinated id: never invent a finding.
+                continue
+            text = raw_text.strip()[:ANNOTATION_RATIONALE_MAX_CHARS].strip()
+            if not text:
+                continue
+            if find_free_text_violation(text) is not None:
+                logger.warning(
+                    "Dropped a change-impact rationale with disallowed "
+                    "free text (artifact %s).",
+                    artifact_id,
+                )
+                continue
+            rationales[artifact_id] = text
+        return rationales
+
+    @staticmethod
+    def _annotation_provenance() -> tuple[str, str]:
+        """Return ``(provider, model)`` of the currently effective provider.
+
+        Mirrors ``QualityAssessmentService._provider_provenance`` and reuses
+        the shared resolution core, so provenance names the provider that
+        actually answered instead of the static env default.
+        """
+        from application.llm_provider_resolution import resolve_provider
+
+        provider, provider_name, _error = resolve_provider()
+        model = getattr(provider, "model_name", None) or getattr(
+            provider, "MODEL_NAME", ""
+        )
+        return provider_name, str(model or "")
+
+    @staticmethod
+    def _clear_llm_provenance(run: ChangeImpactRun) -> None:
+        """Reset the LLM provenance columns without touching any counter."""
+        ChangeImpactRun.objects.filter(id=run.id).update(
+            llm_used=False,
+            llm_provider="",
+            llm_model="",
+            prompt_version="",
+        )
+        run.llm_used = False
+        run.llm_provider = ""
+        run.llm_model = ""
+        run.prompt_version = ""
 
     # ------------------------------------------------------------------
     # Findings
@@ -1536,6 +1814,22 @@ def _iso(value: datetime | None) -> str:
     return value.isoformat() if value is not None else ""
 
 
+def _annotation_sort_key(
+    finding: ChangeImpactFinding,
+) -> tuple[int, Decimal, int, str]:
+    """Rank findings for the annotation call: severity, weight, hop, id.
+
+    Deterministic by construction, so two runs over the same frontier offer the
+    model the same 50 findings in the same order.
+    """
+    return (
+        -_SEVERITY_RANK.get(finding.severity, 0),
+        -finding.weight,
+        finding.hop_distance,
+        finding.artifact_id,
+    )
+
+
 def _hop_allowed(hop: Hop, action: str) -> bool:
     """Apply the change-action semantics to one oriented hop.
 
@@ -1593,6 +1887,10 @@ def _acquire_change_request_lock(cr_id: UUID) -> None:
 __all__ = [
     "ADD_REQUIRED_LINK_TYPES",
     "ALGORITHM_VERSION",
+    "ANNOTATION_MAX_FINDINGS",
+    "ANNOTATION_PROMPT_SLOT",
+    "ANNOTATION_PROMPT_VERSION",
+    "ANNOTATION_RATIONALE_MAX_CHARS",
     "CONTENT_HASH_EXCLUDED_KEYS",
     "ChangeImpactEngine",
     "HIERARCHY_ARTIFACT_TYPES",

@@ -1,0 +1,26 @@
+# Prompt-regression scenarios for the `change_impact_annotate` slot (S4.6).
+# Case files are owned by plan D (backend/application/prompt_testing/cases.py).
+slot: change_impact_annotate
+scenarios:
+  - name: findings-without-memory
+    data:
+      findings_json: >-
+        [{"artifact_id": "0b0f8a7e-4a1e-4f2a-9e0e-2c3f5a6b7c8d",
+        "entity_type": "Requirement", "uid": "REQ-L1-042",
+        "via_link_types": ["derives-from"]}]
+      memory_context: ""
+    assert:
+      - {type: contains, value: "Only annotate the findings that are offered"}
+      - {type: contains, value: "REQ-L1-042"}
+      - {type: contains, value: "at most 500 characters"}
+      - {type: contains, value: "Severity and disposition are NOT your decision"}
+  - name: findings-with-memory
+    data:
+      findings_json: >-
+        [{"artifact_id": "0b0f8a7e-4a1e-4f2a-9e0e-2c3f5a6b7c8d",
+        "entity_type": "Requirement", "uid": "REQ-L1-042",
+        "via_link_types": ["derives-from"]}]
+      memory_context: "Memory: payment requirements are owned by the billing team."
+    assert:
+      - {type: contains, value: "REQ-L1-042"}
+      - {type: contains, value: "payment requirements are owned by the billing team"}
