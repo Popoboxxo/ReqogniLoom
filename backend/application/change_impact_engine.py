@@ -11,8 +11,11 @@ exclusively by :func:`application.change_impact_severity.classify_severity`, and
 the S4.6 LLM annotation is strictly **advisory** — exactly one optional provider
 call annotates the already persisted findings with a rationale, never creates a
 finding or a chain and never touches ``severity``/``disposition`` (spec §4.3
-step 7 + §5.1). Celery triggers (S4.8/S4.12) and the REST/MCP trigger surface
-(S4.9) still live outside this slice.
+step 7 + §5.1). The asynchronous execution path (S4.8) runs *this same* engine
+from a worker: the caller-visible ``pending`` row is written into via
+``resume_run_id``, so the async path has no second traversal implementation. The
+trigger plumbing itself (debounce, beat scan, watchdog) lives in
+:mod:`application.change_impact_dispatch` / ``_async`` / ``_scheduler``.
 
 Design notes and documented deviations
 --------------------------------------
@@ -578,6 +581,7 @@ class ChangeImpactEngine(ServiceBase):
         include_llm: bool | None = None,
         force: bool = False,
         trigger: str = "manual",
+        resume_run_id: UUID | None = None,
     ) -> ChangeImpactRun:
         """Run (or reuse) a change-impact analysis and return its run.
 
@@ -598,6 +602,11 @@ class ChangeImpactEngine(ServiceBase):
                 (default: off).
             force: Create a new run even when an identical one exists.
             trigger: ``manual``/``on_submit``/``on_write``/``scheduled``.
+            resume_run_id: S4.8 async execution. The caller (the Celery worker)
+                has already created the ``pending`` placeholder row it returned
+                to the transport; the engine writes the computed result **into
+                that row** instead of creating a second one, so "one run" holds
+                for the async path as well. ``None`` is the synchronous path.
 
         Returns:
             The persisted :class:`ChangeImpactRun`; an existing run when
@@ -607,7 +616,8 @@ class ChangeImpactEngine(ServiceBase):
             step that never changes the status.
 
         Raises:
-            NotFoundError: No such change request in the caller's tenant.
+            NotFoundError: No such change request in the caller's tenant, or
+                ``resume_run_id`` names no run of this change request.
             ValidationError: Unknown trigger, or explicit roots outside the
                 change request's workspace.
             PermissionDeniedError: The caller lacks write authority.
@@ -675,6 +685,7 @@ class ChangeImpactEngine(ServiceBase):
                 trigger=trigger,
                 force=force,
                 error=capture_error,
+                resume_run_id=resume_run_id,
             )
 
         run, created = self._persist(
@@ -684,6 +695,7 @@ class ChangeImpactEngine(ServiceBase):
             content_states=content_states,
             trigger=trigger,
             force=force,
+            resume_run_id=resume_run_id,
         )
         if (
             created
@@ -1449,6 +1461,7 @@ class ChangeImpactEngine(ServiceBase):
         content_states: Mapping[str, NodeState],
         trigger: str,
         force: bool,
+        resume_run_id: UUID | None = None,
     ) -> tuple[ChangeImpactRun, bool]:
         """Compute the fingerprints and write run/findings/chains atomically.
 
@@ -1515,22 +1528,33 @@ class ChangeImpactEngine(ServiceBase):
         with transaction.atomic():
             _acquire_change_request_lock(cr.id)
 
+            resumed = self._load_resumable_run(
+                resume_run_id=resume_run_id, cr=cr, ctx=ctx
+            )
+
             if not force:
-                existing = (
-                    ChangeImpactRun.objects.filter(
-                        change_request_id=cr.id,
-                        graph_fingerprint=graph_fingerprint,
-                        forced=False,
-                        status__in=[
-                            ChangeImpactRun.Status.PENDING,
-                            ChangeImpactRun.Status.RUNNING,
-                            ChangeImpactRun.Status.COMPLETED,
-                        ],
-                    )
-                    .order_by("-created_at", "-id")
-                    .first()
+                existing_query = ChangeImpactRun.objects.filter(
+                    change_request_id=cr.id,
+                    graph_fingerprint=graph_fingerprint,
+                    forced=False,
+                    status__in=[
+                        ChangeImpactRun.Status.PENDING,
+                        ChangeImpactRun.Status.RUNNING,
+                        ChangeImpactRun.Status.COMPLETED,
+                    ],
                 )
+                if resumed is not None:
+                    # The async placeholder is not a candidate for reuse: it
+                    # carries a provisional fingerprint and no findings.
+                    existing_query = existing_query.exclude(id=resumed.id)
+                existing = existing_query.order_by("-created_at", "-id").first()
                 if existing is not None:
+                    if resumed is not None:
+                        # A concurrent run already produced the identical
+                        # result. The placeholder never produced a verdict and
+                        # nothing references it, so it is dropped instead of
+                        # being left behind as a second (stale) row.
+                        resumed.delete()
                     return existing, False
 
             predecessor = (
@@ -1545,32 +1569,46 @@ class ChangeImpactEngine(ServiceBase):
                 predecessor
             )
 
-            run = ChangeImpactRun.objects.create(
-                tenant_id=ctx.tenant_id,
-                change_request=cr,
-                workspace_id=cr.workspace_id,
-                baseline_id=cr.baseline_id,
-                status=ChangeImpactRun.Status.RUNNING,
-                trigger=trigger,
-                algorithm_version=self.ALGORITHM_VERSION,
-                root_item_ids=sorted(traversal.roots),
-                roots_source=plan.roots.source,
-                gate_eligible=plan.roots.gate_eligible,
-                graph_fingerprint=graph_fingerprint,
-                gate_fingerprint=gate_fingerprint,
-                affected_items_hash=affected_items_hash,
-                catalog_hash=catalog_hash,
-                policy_hash=effective_policy_hash,
-                visited_node_ids=sorted(traversal.depth_of),
-                node_count=len(traversal.depth_of),
-                edge_count=len(edges) + len(hierarchy_edges) + len(semantic_edges),
-                path_count=0,
-                truncated=traversal.truncated,
-                truncated_reason=traversal.truncated_reason,
-                include_semantic=plan.include_semantic,
-                forced=bool(force),
-                started_at=timezone.now(),
-            )
+            run_fields: dict[str, Any] = {
+                "baseline_id": cr.baseline_id,
+                "status": ChangeImpactRun.Status.RUNNING,
+                "trigger": trigger,
+                "algorithm_version": self.ALGORITHM_VERSION,
+                "root_item_ids": sorted(traversal.roots),
+                "roots_source": plan.roots.source,
+                "gate_eligible": plan.roots.gate_eligible,
+                "graph_fingerprint": graph_fingerprint,
+                "gate_fingerprint": gate_fingerprint,
+                "affected_items_hash": affected_items_hash,
+                "catalog_hash": catalog_hash,
+                "policy_hash": effective_policy_hash,
+                "visited_node_ids": sorted(traversal.depth_of),
+                "node_count": len(traversal.depth_of),
+                "edge_count": len(edges)
+                + len(hierarchy_edges)
+                + len(semantic_edges),
+                "path_count": 0,
+                "truncated": traversal.truncated,
+                "truncated_reason": traversal.truncated_reason,
+                "include_semantic": plan.include_semantic,
+                "forced": bool(force),
+                "started_at": timezone.now(),
+                "error": "",
+            }
+            if resumed is not None:
+                # S4.8: write into the placeholder the transport already
+                # returned, so the caller's run id stays the one that carries
+                # the verdict (never a second row per async trigger).
+                run_fields["modified_at"] = timezone.now()
+                ChangeImpactRun.objects.filter(id=resumed.id).update(**run_fields)
+                run = ChangeImpactRun.objects.get(id=resumed.id)
+            else:
+                run = ChangeImpactRun.objects.create(
+                    tenant_id=ctx.tenant_id,
+                    change_request=cr,
+                    workspace_id=cr.workspace_id,
+                    **run_fields,
+                )
 
             # Bulk inserts, not one INSERT per finding/chain: the persistence
             # cost must stay flat for a 500-node run (the traversal guarantee is
@@ -1686,38 +1724,75 @@ class ChangeImpactEngine(ServiceBase):
         trigger: str,
         force: bool,
         error: str,
+        resume_run_id: UUID | None = None,
     ) -> ChangeImpactRun:
         """Write a ``failed`` run and persist no findings (fail-closed)."""
         traversal = plan.traversal
         with transaction.atomic():
             _acquire_change_request_lock(cr.id)
-            run = ChangeImpactRun.objects.create(
-                tenant_id=ctx.tenant_id,
-                change_request=cr,
-                workspace_id=cr.workspace_id,
-                baseline_id=cr.baseline_id,
-                status=ChangeImpactRun.Status.FAILED,
-                trigger=trigger,
-                algorithm_version=self.ALGORITHM_VERSION,
-                root_item_ids=sorted(traversal.roots),
-                roots_source=plan.roots.source,
-                gate_eligible=False,
-                visited_node_ids=sorted(traversal.depth_of),
-                node_count=len(traversal.depth_of),
-                edge_count=0,
-                path_count=0,
-                truncated=traversal.truncated,
-                truncated_reason=traversal.truncated_reason,
-                include_semantic=plan.include_semantic,
-                forced=bool(force),
-                error=error,
-                started_at=timezone.now(),
-                finished_at=timezone.now(),
+            resumed = self._load_resumable_run(
+                resume_run_id=resume_run_id, cr=cr, ctx=ctx
             )
+            fields: dict[str, Any] = {
+                "status": ChangeImpactRun.Status.FAILED,
+                "trigger": trigger,
+                "root_item_ids": sorted(traversal.roots),
+                "roots_source": plan.roots.source,
+                "gate_eligible": False,
+                "visited_node_ids": sorted(traversal.depth_of),
+                "node_count": len(traversal.depth_of),
+                "edge_count": 0,
+                "path_count": 0,
+                "truncated": traversal.truncated,
+                "truncated_reason": traversal.truncated_reason,
+                "include_semantic": plan.include_semantic,
+                "forced": bool(force),
+                "graph_fingerprint": "",
+                "gate_fingerprint": "",
+                "error": error,
+                "started_at": timezone.now(),
+                "finished_at": timezone.now(),
+            }
+            if resumed is not None:
+                fields["modified_at"] = timezone.now()
+                ChangeImpactRun.objects.filter(id=resumed.id).update(**fields)
+                run = ChangeImpactRun.objects.get(id=resumed.id)
+            else:
+                run = ChangeImpactRun.objects.create(
+                    tenant_id=ctx.tenant_id,
+                    change_request=cr,
+                    workspace_id=cr.workspace_id,
+                    baseline_id=cr.baseline_id,
+                    algorithm_version=self.ALGORITHM_VERSION,
+                    **fields,
+                )
         logger.error(
             "Change-impact run %s failed for CR %s: %s", run.id, cr.id, error
         )
         return run
+
+    def _load_resumable_run(
+        self, *, resume_run_id: UUID | None, cr: ChangeRequest, ctx: Any
+    ) -> ChangeImpactRun | None:
+        """Return the async placeholder row to write into, or ``None``.
+
+        Tenant- and change-request-fenced on purpose: a ``resume_run_id`` that
+        names another CR's row (or another tenant's) is a programming error,
+        not a widening of scope.
+        """
+        if resume_run_id is None:
+            return None
+        resumed = ChangeImpactRun.objects.filter(
+            id=resume_run_id,
+            change_request_id=cr.id,
+            tenant_id=ctx.tenant_id,
+        ).first()
+        if resumed is None:
+            raise NotFoundError(
+                f"ChangeImpactRun {resume_run_id} not found for change request "
+                f"{cr.id}"
+            )
+        return resumed
 
     # ------------------------------------------------------------------
     # S4.6 — advisory LLM annotation

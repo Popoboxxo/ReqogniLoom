@@ -142,6 +142,7 @@ class ChangeImpactAnalyzeService(ServiceBase):
         include_llm: bool | None = None,
         force: bool = False,
         expected_change_set_version: int | None = None,
+        async_requested: bool = False,
     ) -> dict[str, Any]:
         """Trigger (or reuse) one manual analysis run.
 
@@ -162,12 +163,20 @@ class ChangeImpactAnalyzeService(ServiceBase):
                 or admin only, at most once per CR per hour.
             expected_change_set_version: Last-seen ``ChangeRequest.version``. A
                 stale value answers 409 ``CONFLICT`` and starts no run.
+            async_requested: Dispatch the run to a Celery worker and answer the
+                ``pending`` run instead of walking the graph on this thread
+                (plan S4.8). Independent of the automatic size heuristic — a
+                workspace larger than the effective ``max_nodes`` ceiling is
+                dispatched asynchronously even when this is ``False``.
 
         Returns:
             ``{run, findings, policy, warnings, summary, contract_version}`` —
             see the module docstring and the plan's §4.6 contract. ``summary``
             reports only ``{present, summary_run_id}`` (the Markdown itself is
-            the gate artefact read through ``impact_context``).
+            the gate artefact read through ``impact_context``). For an
+            asynchronously dispatched run ``run.status`` is ``pending``, the
+            findings list is empty (the worker writes them) and the additive
+            ``async`` key names the dispatched run.
 
         Raises:
             NotFoundError: Unknown CR, foreign workspace, or no membership.
@@ -206,6 +215,18 @@ class ChangeImpactAnalyzeService(ServiceBase):
             CLAMPED_PARAMETER_NAMES.get(key, key) for key in clamped
         )
 
+        warnings: list[dict[str, Any]] = []
+        if clamped_parameters:
+            warnings.append(
+                {
+                    "code": WARNING_POLICY_CLAMPED,
+                    "detail": (
+                        "The workspace policy is a ceiling; narrowed: "
+                        + ", ".join(clamped_parameters)
+                    ),
+                }
+            )
+
         # Budget is consumed before the graph walk: the walk is the expensive
         # part, and a refused run must not be retried for free.
         from admin_ops.rate_limits import (
@@ -232,6 +253,62 @@ class ChangeImpactAnalyzeService(ServiceBase):
                     "retry_after": int(exc.retry_after),
                 },
             ) from exc
+
+        # S4.8: above the effective node ceiling (or on an explicit
+        # ``async=true``) the walk belongs on a worker — the transport answers
+        # the ``pending`` placeholder and the caller polls the run. Small runs
+        # keep the synchronous path unchanged.
+        from application.change_impact_dispatch import (
+            dispatch_async_run,
+            should_run_async,
+        )
+
+        if should_run_async(
+            cr=cr, effective=effective, async_requested=async_requested
+        ):
+            pending = dispatch_async_run(
+                cr,
+                ctx,
+                trigger="manual",
+                parameters=parameters,
+                root_item_ids=root_item_ids,
+                force=force,
+            )
+            self._audit(
+                ctx=ctx,
+                operation="impact.analyze",
+                entity_type="ChangeRequest",
+                entity_id=cr.id,
+                details={
+                    "run_id": str(pending.id),
+                    "workspace_id": str(cr.workspace_id),
+                    "trigger": pending.trigger,
+                    "roots_source": pending.roots_source,
+                    "root_item_ids": list(pending.root_item_ids or []),
+                    "force": bool(force),
+                    "policy": dict(effective),
+                    "policy_hash": policy_hash(effective),
+                    "clamped": clamped_parameters,
+                    "truncated": False,
+                    "summary_run_id": None,
+                    "async": True,
+                },
+            )
+            return {
+                "run": _run_dto(pending),
+                "findings": [],
+                "policy": {
+                    "effective": dict(effective),
+                    "source": dict(policy["source"]),
+                    "clamped": clamped_parameters,
+                },
+                "warnings": warnings,
+                "summary": {"present": False, "summary_run_id": None},
+                # Additive: tells a client why the run is `pending` and where to
+                # poll, without changing the run shape it already parses.
+                "async": {"dispatched": True, "run_id": str(pending.id)},
+                "contract_version": CONTRACT_VERSION,
+            }
 
         run = self._get_engine().analyze(
             cr.id,

@@ -837,6 +837,33 @@ QUALITY_AUTO_ASSESS_INTERVAL_MINUTES: int = config(
 QUALITY_AUTO_ASSESS_SWEEP_BATCH: int = config(
     "QUALITY_AUTO_ASSESS_SWEEP_BATCH", default=50, cast=int
 )
+# ---------------------------------------------------------------------------
+# Change-impact analysis — async execution, watchdog and scheduled scan (S4.8/S4.12)
+# ---------------------------------------------------------------------------
+# A run that has not reached a terminal status within this window is marked
+# ``failed`` with ``error="timeout"`` by the watchdog. The graph walk is bounded
+# by the policy node cap, so this is a safety margin, not a budget.
+CHANGE_IMPACT_WATCHDOG_TIMEOUT_MINUTES: int = config(
+    "CHANGE_IMPACT_WATCHDOG_TIMEOUT_MINUTES", default=15, cast=int
+)
+#: Beat cadence of the watchdog sweep.
+CHANGE_IMPACT_WATCHDOG_TICK_MINUTES: int = config(
+    "CHANGE_IMPACT_WATCHDOG_TICK_MINUTES", default=5, cast=int
+)
+#: Beat cadence of the scheduled-scan tick. The *per-workspace* cadence
+#: (``change_impact.schedule_interval_hours``) is evaluated inside the task, so
+#: this is only how often beat asks "is any workspace due?".
+CHANGE_IMPACT_SCHEDULE_TICK_MINUTES: int = config(
+    "CHANGE_IMPACT_SCHEDULE_TICK_MINUTES", default=5, cast=int
+)
+#: Agent API key (``principal_type=agent``) a *scheduled* run executes as.
+#: Without an active key the scan is disabled (pattern
+#: ``QUALITY_AUTO_ASSESS_AGENT_KEY_ID``) — a scheduled run must never be
+#: attributed to, or authorized as, an arbitrary human user.
+CHANGE_IMPACT_SCHEDULED_AGENT_KEY_ID: str = config(
+    "CHANGE_IMPACT_SCHEDULED_AGENT_KEY_ID", default=""
+).strip()
+
 #: Issue #1578: QUAL-P1 emits at most this many individual findings per audit
 #: run, plus one summary finding naming the remainder.
 QUAL_P1_MAX_FINDINGS: int = config(
@@ -1477,6 +1504,20 @@ CELERY_BEAT_SCHEDULE = {
     "cleanup-export-snapshots": {
         "task": "application.cleanup_expired_export_snapshots",
         "schedule": crontab(minute=30),
+    },
+    # S4.8: fail hung ``pending``/``running`` change-impact runs with
+    # ``error="timeout"`` so an orphan can never block the gate or the
+    # idempotency unique forever (spec §4.2.3, index ``(status, created_at)``).
+    "change-impact-watchdog": {
+        "task": "application.sweep_change_impact_runs",
+        "schedule": timedelta(minutes=CHANGE_IMPACT_WATCHDOG_TICK_MINUTES),
+    },
+    # S4.12: one tick for every workspace; the per-workspace cadence
+    # (``change_impact.schedule_interval_hours``) is evaluated in the task, so a
+    # policy change never requires a beat-row resync.
+    "change-impact-scheduled-scan": {
+        "task": "application.scan_scheduled_change_impact",
+        "schedule": timedelta(minutes=CHANGE_IMPACT_SCHEDULE_TICK_MINUTES),
     },
 }
 

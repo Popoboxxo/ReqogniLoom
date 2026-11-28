@@ -183,6 +183,26 @@ There is **no automatic prune**: orphaned artifact-scope rows and type stands ou
 `summary_scopes` are cleaned up manually (shell/admin). Env table, cost example, stale rules and
 the manual cleanup procedure: **[`docs/AI-SUMMARIES-OPERATIONS.md`](../docs/AI-SUMMARIES-OPERATIONS.md)**.
 
+## Change-impact analysis: async execution, watchdog and scheduled scan (S4.8/S4.12)
+
+Structured change-impact runs are synchronous on small workspaces. Two things move a run to a Celery
+worker instead: an explicit `async_requested=true`, or a workspace with more artifacts than the
+effective `change_impact.max_nodes` ceiling (default `200`). The transport answers a `pending` run;
+the worker fills **that same run** and the caller polls it via `impact_context`/the run read, so a
+change request never ends up with two runs for one trigger.
+
+| Env var | Default | Meaning |
+|---|---|---|
+| `CHANGE_IMPACT_WATCHDOG_TIMEOUT_MINUTES` | `15` | A `pending`/`running` run older than this is marked `failed` with `error="timeout"`. |
+| `CHANGE_IMPACT_WATCHDOG_TICK_MINUTES` | `5` | Beat cadence of the watchdog sweep (index `(status, created_at)`). |
+| `CHANGE_IMPACT_SCHEDULE_TICK_MINUTES` | `5` | Beat cadence of the scheduled-scan tick; the per-workspace interval (`change_impact.schedule_interval_hours`, default 24) is evaluated inside the task. |
+| `CHANGE_IMPACT_SCHEDULED_AGENT_KEY_ID` | *(empty)* | Active `principal_type=agent` API key a **scheduled** run executes as. Unset ⇒ the scheduled scan is disabled (it never forges authority for a human user), mirroring `QUALITY_AUTO_ASSESS_AGENT_KEY_ID`. |
+
+The `on_write` trigger is debounced per change request and 60 s (cache key
+`change_impact:on_write:<tenant>:<cr>`), so a burst of field saves enqueues exactly one run.
+Pinning a run (`pinned`) protects it from retention, **not** from the watchdog: a hung run has no
+verdict to protect.
+
 ## Base images are pinned tag + digest (#1391)
 
 Every third-party base image used by the Dockerfiles and the Compose files documented in the table

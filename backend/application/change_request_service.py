@@ -498,7 +498,22 @@ class ChangeRequestService(ServiceBase):
                 payload={"change_reason": change_reason, "version": cr.version},
             )
         )
+        self._queue_on_write_analysis(cr, ctx)
         return cr
+
+    def _queue_on_write_analysis(self, cr: ChangeRequest, ctx) -> None:
+        """S4.12 ``on_write`` trigger: one debounced analysis per CR window.
+
+        Delegates to the Layer-2 dispatch module (policy gate, 60 s cache
+        debounce, ``on_commit`` task dispatch). Never raises: the CR write has
+        already succeeded, and an automatic analysis is not part of its
+        contract.
+        """
+        from application.change_impact_dispatch import (
+            maybe_enqueue_on_write_analysis,
+        )
+
+        maybe_enqueue_on_write_analysis(cr, ctx)
 
     def _structured_change_impact_enabled(self, workspace_id: UUID) -> bool:
         """Resolve the ``structured_change_impact`` flag strictly (S5.5).
@@ -1151,6 +1166,7 @@ class ChangeRequestService(ServiceBase):
                 payload={"affected_item_count": len(rows)},
             )
         )
+        self._queue_on_write_analysis(cr, ctx)
         return rows
 
     @transaction.atomic
@@ -1260,6 +1276,7 @@ class ChangeRequestService(ServiceBase):
             entity_id=row.id,
             details={"fields": changed, "change_request_id": str(cr.id)},
         )
+        self._queue_on_write_analysis(cr, ctx)
         return row
 
     def _get_affected_item_row(

@@ -679,3 +679,119 @@ def cleanup_expired_export_snapshots() -> int:
     except Exception:  # noqa: BLE001 — beat task must never crash the loop
         logger.exception("cleanup_expired_export_snapshots: purge failed")
         return 0
+
+
+# ---------------------------------------------------------------------------
+# Change-impact analysis (plan S4.8 / S4.12)
+# ---------------------------------------------------------------------------
+
+
+@shared_task(name="application.run_change_impact_analysis")
+def run_change_impact_analysis(
+    tenant_id: str,
+    workspace_id: str,
+    user_id: str,
+    cr_id: str,
+    run_id: str,
+    *,
+    auth_method: str | None = None,
+    api_key_id: str | None = None,
+    trigger: str | None = None,
+    max_depth: int | None = None,
+    max_nodes: int | None = None,
+    include_semantic: bool | None = None,
+    include_llm: bool | None = None,
+    root_item_ids: list[str] | None = None,
+    force: bool = False,
+) -> dict[str, Any]:
+    """Execute one ``pending`` change-impact run inside a worker (S4.8).
+
+    The transport already persisted and returned the ``pending`` run, so this
+    task fills *that* row (``resume_run_id``) rather than creating a second one;
+    status is read back through the normal ``impact_run`` / ``impact_context``
+    projection.
+
+    Only ids cross the queue boundary (ADR-03) — never the credential. The
+    worker re-arms both isolation layers and rebuilds the caller's context: from
+    the API-key row when ``api_key_id`` was propagated (scheduled runs), or from
+    the user's roles in the workspace (a human ``async=true`` run).
+
+    The run is **terminal, not retried**: the worker marks a failure ``failed``
+    with its error text (so the caller gets a verdict instead of a ``running``
+    row forever) and swallows it. A replayed message (``task_acks_late``) finds
+    a completed/failed row and returns it unchanged.
+    """
+    from uuid import UUID
+
+    from application.change_impact_async import ChangeImpactRunWorker, armed_tenant
+    from auth_tenancy.context import AuthContext
+    from auth_tenancy.services.authorization import AuthorizationService
+
+    with armed_tenant(tenant_id):
+        tenant_uuid = UUID(str(tenant_id))
+        workspace_uuid = UUID(str(workspace_id))
+        if api_key_id:
+            ctx = _resolve_agent_context(tenant_id, api_key_id)
+        else:
+            user_uuid = UUID(str(user_id))
+            ctx = AuthContext(
+                user_id=user_uuid,
+                tenant_id=tenant_uuid,
+                active_roles=AuthorizationService().active_roles_for(
+                    user_id=user_uuid, workspace_id=workspace_uuid
+                ),
+                auth_method=_coerce_auth_method(auth_method),
+                api_key_id=None,
+                workspace_id=workspace_uuid,
+            )
+        run = ChangeImpactRunWorker().execute(
+            UUID(str(run_id)),
+            ctx,
+            trigger=trigger,
+            max_depth=max_depth,
+            max_nodes=max_nodes,
+            include_semantic=include_semantic,
+            include_llm=include_llm,
+            root_item_ids=root_item_ids,
+            force=force,
+        )
+        return {
+            "run_id": str(run.id),
+            "change_request_id": str(run.change_request_id),
+            "status": run.status,
+            "error": run.error,
+        }
+
+
+@shared_task(name="application.sweep_change_impact_runs")
+def sweep_change_impact_runs() -> dict[str, int]:
+    """Watchdog: fail ``pending``/``running`` runs older than the timeout (S4.8).
+
+    Registered as a short-interval beat task. Errors are logged and swallowed so
+    a transient database outage never crashes the beat loop — the next tick
+    sweeps the same rows.
+    """
+    from application.change_impact_async import sweep_stale_runs
+
+    try:
+        return sweep_stale_runs()
+    except Exception:  # noqa: BLE001 — beat task must never crash the loop
+        logger.exception("sweep_change_impact_runs failed")
+        return {"swept": 0, "tenants": 0}
+
+
+@shared_task(name="application.scan_scheduled_change_impact")
+def scan_scheduled_change_impact() -> dict[str, int | bool]:
+    """Beat tick: enqueue the ``scheduled`` analyses that are due (S4.12).
+
+    The per-workspace interval is evaluated inside
+    :func:`application.change_impact_scheduler.scan_all_workspaces`, so this
+    single beat entry serves every workspace and cadence.
+    """
+    from application.change_impact_scheduler import scan_all_workspaces
+
+    try:
+        return scan_all_workspaces()
+    except Exception:  # noqa: BLE001 — beat task must never crash the loop
+        logger.exception("scan_scheduled_change_impact failed")
+        return {"enqueued": 0, "skipped": 0, "budget": 0, "workspaces": 0}
