@@ -162,3 +162,37 @@ def test_audit_archive_task_is_autodiscovered():
     assert "audit.archive_lifecycle_manager" in app.tasks, sorted(
         name for name in app.tasks if name.startswith("audit.")
     )
+
+
+def test_change_impact_tasks_are_autodiscovered():
+    """R2S-009: the traffic moved out of ``application.tasks`` must stay wired.
+
+    The change-impact transports live in ``application.change_impact_tasks`` and
+    ``application.change_impact_scheduler`` (the former would close the
+    ``dispatch -> transport -> scheduler -> dispatch`` cycle). ``autodiscover_tasks()``
+    only imports ``<app>.tasks``, so both modules need their own discovery pass in
+    ``reqogniloom.celery`` — without it a beat message is delivered to a task no
+    worker registered (same failure class as AUD-2026-09-125).
+    """
+    from reqogniloom.celery import app
+
+    # Import the task modules the way a worker start does (autodiscover hooks).
+    app.loader.import_default_modules()
+
+    expected = {
+        "application.run_change_impact_analysis": "application.change_impact_tasks",
+        "application.sweep_change_impact_runs": "application.change_impact_tasks",
+        "application.purge_change_impact_runs": "application.change_impact_tasks",
+        "application.scan_scheduled_change_impact": (
+            "application.change_impact_scheduler"
+        ),
+    }
+    registered = {
+        name: app.tasks[name].__module__ for name in expected if name in app.tasks
+    }
+    assert registered == expected, sorted(
+        name for name in app.tasks if "change_impact" in name
+    )
+    assert "application.run_change_impact_analysis" not in __import__(
+        "application.tasks", fromlist=["__dict__"]
+    ).__dict__, "the cycle back-edge is back in application.tasks"

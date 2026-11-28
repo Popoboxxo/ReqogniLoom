@@ -480,13 +480,20 @@ LAYER0_TO_APPLICATION_ALLOWLIST: dict[str, tuple[str, str, frozenset[str]]] = {
     ),
     "auth_tenancy.management.commands.seed_full_chain": (
         "2026-11-17",
-        "Seed/management command; seeds are legitimate exemptions (S4.2 WP-A).",
+        "Seed/management command; seeds are legitimate exemptions (S4.2 WP-A). "
+        "REQ-216 (2026-11-28): the seed also injects the change-impact markers and "
+        "runs one impact analysis, so it reads the engine/summary/disposition "
+        "seams and the shared persistence models directly.",
         frozenset(
             {
                 "application.architecture_service",
                 "application.baseline_facade",
+                "application.change_impact_disposition_service",
+                "application.change_impact_engine",
+                "application.change_impact_summary",
                 "application.change_request_service",
                 "application.goal_service",
+                "application.models",
                 "application.requirement_service",
                 "application.stakeholder_need_service",
                 "application.test_run_service",

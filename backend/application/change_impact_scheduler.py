@@ -51,6 +51,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
+from celery import shared_task
 from django.conf import settings
 from django.core.cache import cache
 from django.utils import timezone
@@ -306,11 +307,37 @@ def scan_all_workspaces(*, now: datetime | None = None) -> dict[str, int | bool]
     return totals
 
 
+# ---------------------------------------------------------------------------
+# Celery transport (S4.12)
+# ---------------------------------------------------------------------------
+#
+# Registered here rather than in ``application.change_impact_tasks``: this
+# module imports ``change_impact_dispatch`` (it creates and enqueues the pending
+# runs), so a transport module that imported it back would close the cycle
+# ``dispatch -> transport -> scheduler -> dispatch`` (R2S-009). The task name is
+# referenced by ``CELERY_BEAT_SCHEDULE`` and must not change.
+
+
+@shared_task(name="application.scan_scheduled_change_impact")
+def scan_scheduled_change_impact() -> dict[str, int | bool]:
+    """Beat tick: enqueue the ``scheduled`` analyses that are due (S4.12).
+
+    The per-workspace interval is evaluated inside :func:`scan_all_workspaces`,
+    so this single beat entry serves every workspace and cadence.
+    """
+    try:
+        return scan_all_workspaces()
+    except Exception:  # noqa: BLE001 — beat task must never crash the loop
+        logger.exception("scan_scheduled_change_impact failed")
+        return {"enqueued": 0, "skipped": 0, "budget": 0, "workspaces": 0}
+
+
 __all__ = [
     "LAST_SCAN_KEY_TEMPLATE",
     "MAX_ENQUEUED_PER_WORKSPACE",
     "SCANNED_STATES",
     "scan_all_workspaces",
+    "scan_scheduled_change_impact",
     "scan_workspace",
     "scheduled_agent_key_id",
 ]

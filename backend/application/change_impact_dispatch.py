@@ -156,7 +156,7 @@ def enqueue_pending_run(
     Only ids cross the queue boundary (ADR-03): the worker rebuilds the caller's
     context from ``user_id``/``api_key_id`` and re-resolves the roles.
     """
-    from application.tasks import run_change_impact_analysis
+    from application.change_impact_tasks import run_change_impact_analysis
 
     payload = {
         "tenant_id": str(ctx.tenant_id),

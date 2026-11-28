@@ -37,7 +37,7 @@ from application.change_impact_dispatch import (
 from application.change_impact_scheduler import scan_workspace
 from application.change_request_service import ChangeRequestService
 from application.models import ChangeImpactRun, ChangeRequest, ChangeRequestAffectedItem
-from application.tasks import run_change_impact_analysis
+from application.change_impact_tasks import run_change_impact_analysis
 from auth_tenancy.models import (
     PREFERENCE_SCOPE_WORKSPACE,
     ApiKey,
