@@ -22,8 +22,9 @@
  *
  * One CR at a time (F4.5 review F-04): once the panel has opened a change
  * request, the request form is replaced by an "already opened" notice, so a
- * second submit cannot silently orphan an approved CR that this SPA has no
- * view for. The form only returns after the server reports
+ * second submit cannot silently orphan an approved CR, because only the open
+ * one is linked (and the form is gone). The form only returns after the server
+ * reports
  * `ROLLBACK_PLAN_STALE` — the one case in which the opened CR is no longer
  * the applicable request.
  *
@@ -54,6 +55,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { ClipboardCopy } from 'lucide-react';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { useRequiredValidation } from '../shared/useRequiredValidation';
@@ -319,9 +321,10 @@ export function BaselineRollbackPanel({
   ]);
 
   /**
-   * F-06: put the CR id on the clipboard. This SPA has no ChangeRequest view,
-   * so the id is the only handle an operator can carry to the CCB tooling —
-   * it needs a real control, not a `<code>` that merely looks selectable.
+   * F-06: put the CR id on the clipboard — the handle for CCB tooling and for
+   * pasting the id into a chat. The panel now also *links* the CR (S6.10), but
+   * a link is not a clipboard: an operator who wants the id as text still needs
+   * a real control, not a `<code>` that merely looks selectable.
    */
   const copyChangeRequestId = useCallback(async (): Promise<void> => {
     const id = changeRequest?.id;
@@ -533,8 +536,8 @@ export function BaselineRollbackPanel({
 
           {canEdit && changeRequest && !allowNewRequest && (
             /* F-04: one open CR at a time — a second submit would replace it
-               and leave the first (possibly already approved) request
-               unreachable, since this SPA has no CR view. */
+               and leave the first (possibly already approved) request without
+               a handle on this page (only the open CR is linked). */
             <p
               data-testid="baseline-rollback-request-locked"
               className={styles.requestLocked}
@@ -547,12 +550,19 @@ export function BaselineRollbackPanel({
 
       {changeRequest && (
         <div className={styles.changeRequest}>
-          {/* The CR reference. This SPA has no ChangeRequest view, so the id
-              (plus the copy control next to it) is the only handle — no route
-              is invented for it. */}
+          {/* The CR reference. S6.10: the change-request detail route exists
+              (`/change-requests/:id`), so the id links to it; the copy control
+              next to it stays for anyone who needs the raw id as text. */}
           <div className={styles.crRefRow}>
             <p data-testid="baseline-rollback-cr-link" className={styles.crRef}>
-              <code title={changeRequest.id}>{changeRequest.id}</code>
+              <Link
+                to={`/change-requests/${changeRequest.id}`}
+                className={styles.crRefLink}
+                title={t('baselines.rollback.openRequest')}
+                data-testid="baseline-rollback-cr-open"
+              >
+                <code>{changeRequest.id}</code>
+              </Link>
             </p>
             <button
               type="button"
