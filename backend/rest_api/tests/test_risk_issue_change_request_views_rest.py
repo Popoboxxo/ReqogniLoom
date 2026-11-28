@@ -333,9 +333,27 @@ def test_cr_transition_without_target_status_returns_400() -> None:
 
 
 def test_cr_transition_moves_through_the_ccb_workflow() -> None:
-    """draft -> submitted rides the workflow engine with its role/gates."""
-    _tenant, user, workspace = _scenario()
+    """draft -> submitted rides the workflow engine with its role/gates.
+
+    Since S5.2b the extended tier's ``draft -> submitted`` edge is the
+    structured change-impact gate edge (spec 2026-11-28 §4.5), so the CR needs a
+    real change set and a completed analysis whose summary cites that run —
+    otherwise the transition answers 409 ``CHANGE_IMPACT_INCOMPLETE`` before it
+    can move.
+    """
+    from application.change_impact_summary import generate_summary
+    from auth_tenancy.context import AuthContext, AuthMethod
+    from persistence.tests.factories import make_requirement
+
+    tenant, user, workspace = _scenario()
     client = _client(user)
+
+    # The change set needs a real Artifact; the factory needs an armed tenant.
+    set_request_tenant(tenant.id)
+    try:
+        requirement = make_requirement(workspace, title="Affected requirement")
+    finally:
+        clear_request_tenant()
 
     # The workflow graph must exist before the item is created, so the engine
     # finds a WorkflowItemState to transition.
@@ -352,11 +370,35 @@ def test_cr_transition_moves_through_the_ccb_workflow() -> None:
             "workspace_id": str(workspace.id),
             "title": "RI change request",
             "change_reason": "the board asked for it",
+            "affected_item_ids": [str(requirement.artifact_id)],
         },
         format="json",
     )
     assert created.status_code == 201, created.content
     cr_id = created.json()["id"]
+
+    # Analysis through the published route...
+    analyzed = client.post(
+        f"/api/v1/change-requests/{cr_id}/analyze-impact/", {}, format="json"
+    )
+    assert analyzed.status_code == 200, analyzed.content
+    assert analyzed.json()["run"]["status"] == "completed", analyzed.content
+
+    # ...and the summary for that very run. NOTE: the analyse route does not
+    # generate it and no REST/MCP route for ``generate_summary`` exists yet, so
+    # this fixture calls the S5.4 service directly. The gate compares the
+    # summary's ``summary_run_id`` with the latest completed run, so a manual
+    # (default policy ``trigger=manual``) analysis cannot satisfy it through
+    # REST alone — that gap is reported with this change.
+    ctx = AuthContext(
+        user_id=user.id,
+        tenant_id=tenant.id,
+        active_roles=("admin",),
+        auth_method=AuthMethod.BEARER_TOKEN,
+        workspace_id=workspace.id,
+    )
+    run_id = analyzed.json()["run"]["id"]
+    generate_summary(uuid.UUID(cr_id), ctx=ctx, run_id=uuid.UUID(run_id))
 
     resp = client.post(
         f"/api/v1/change-requests/{cr_id}/transition/",

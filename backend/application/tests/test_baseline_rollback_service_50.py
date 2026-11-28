@@ -1043,10 +1043,20 @@ def test_fenced_api_key_outside_workspace_is_denied(env):
 def test_apply_rejects_swapped_affected_items(env):
     """SEC-RB-02 (i) — a set swapped after approval is refused, nothing runs.
 
-    ``set_affected_items`` is callable in any state and re-captures
-    ``version_before``, so the R3 check alone cannot detect the swap — the
-    re-derived plan must be compared with the CR's rows.
+    Two layers are proven:
+
+    * the S5.6 freeze edge makes the swap **unreachable through the service**:
+      ``set_affected_items`` refuses an ``approved`` change request with
+      ``CHANGE_SET_FROZEN`` (the change set is frozen from ``submitted`` on);
+    * the defence-in-depth R2 check still refuses a swapped set that reaches the
+      table by another route (here: a direct ORM write, i.e. a legacy or
+      bypassing writer). ``version_before`` is re-captured by any such write, so
+      the R3 check alone cannot detect the swap — the re-derived plan must be
+      compared with the CR's rows.
     """
+    from application.base import ChangeSetFrozenError
+    from application.models import ChangeRequestAffectedItem
+
     first = _make_requirement(env, title="A")
     second = _make_requirement(env, title="B")
     bystander = _make_requirement(env, title="C")
@@ -1058,10 +1068,25 @@ def test_apply_rejects_swapped_affected_items(env):
         baseline_id, env.ctx, change_reason="restore"
     )
     _approve_cr(env, cr.id)
-    # The swap the finding describes: an approved set replaced with an item
-    # that was never part of the plan, with fresh version_before values.
-    ChangeRequestService().set_affected_items(
-        cr_id=cr.id, item_ids=[bystander.artifact_id], ctx=env.ctx
+
+    # Layer 1 — the service refuses to swap the approved set at all.
+    with pytest.raises(ChangeSetFrozenError) as frozen:
+        ChangeRequestService().set_affected_items(
+            cr_id=cr.id, item_ids=[bystander.artifact_id], ctx=env.ctx
+        )
+    assert frozen.value.error_code == "CHANGE_SET_FROZEN"
+
+    # Layer 2 — simulate a writer that bypassed the service: an approved set
+    # replaced with an item that was never part of the plan, with fresh
+    # version_before values.
+    ChangeRequestAffectedItem.objects.filter(change_request_id=cr.id).delete()
+    ChangeRequestAffectedItem.objects.create(
+        tenant=env.tenant,
+        change_request_id=cr.id,
+        item_id=str(bystander.artifact_id),
+        entity_type="item",
+        change_action="modify",
+        version_before=Requirement.objects.get(id=bystander.id).version,
     )
     version_a = Requirement.objects.get(id=first.id).version
     version_b = Requirement.objects.get(id=second.id).version
@@ -1342,3 +1367,187 @@ def test_lock_conflict_classifier_maps_deadlocks_only():
     assert not BaselineRollbackService._is_lock_conflict(
         _wrapped("server closed the connection unexpectedly")
     )
+
+
+# ---------------------------------------------------------------------------
+# 30–31 — the extended-tier ``change_impact_refresh`` gate on "implemented"
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def extended_env(db) -> SimpleNamespace:
+    """Tenant + ``extended`` workspace + requestor and a separate CCB approver.
+
+    ``extended`` enables ``structured_change_impact`` (so the CCB edges carry the
+    gate/refresh markers) and ``approval_workflows`` (so separation of duties
+    forbids the requestor from approving). The two principals are therefore
+    distinct users, both with a real ``UserRole`` row so
+    ``BaselineRollbackService._authorize_workspace`` resolves them from the DB.
+    """
+    from auth_tenancy.models import ROLE_ADMIN, UserRole
+
+    tenant = Tenant.objects.create(
+        name=f"f44x-{uuid.uuid4().hex[:6]}", slug=f"f44x-{uuid.uuid4().hex[:6]}"
+    )
+    TenantContext.set_tenant(tenant.id)
+    workspace = Workspace.objects.create(
+        tenant=tenant, name=f"ws-f44x-{uuid.uuid4().hex[:6]}", preset={"name": "extended"}
+    )
+
+    def _user(prefix: str) -> User:
+        user = User.objects.create(
+            username=f"{prefix}-{uuid.uuid4().hex[:6]}",
+            email=f"{prefix}-{uuid.uuid4().hex[:6]}@example.com",
+            tenant=tenant,
+        )
+        UserRole.objects.create(
+            tenant=tenant, user=user, workspace=workspace, role=ROLE_ADMIN
+        )
+        return user
+
+    requestor = _user("f44x-req")
+    approver = _user("f44x-app")
+    requestor_ctx = AuthContext(
+        user_id=requestor.id,
+        tenant_id=tenant.id,
+        active_roles=("admin",),
+        auth_method=AuthMethod.BEARER_TOKEN,
+        workspace_id=workspace.id,
+    )
+    approver_ctx = AuthContext(
+        user_id=approver.id,
+        tenant_id=tenant.id,
+        active_roles=("admin",),
+        auth_method=AuthMethod.BEARER_TOKEN,
+        workspace_id=workspace.id,
+    )
+    _provision_workflows(tenant, workspace)
+    return SimpleNamespace(
+        tenant=tenant,
+        workspace=workspace,
+        requestor=requestor,
+        approver=approver,
+        requestor_ctx=requestor_ctx,
+        approver_ctx=approver_ctx,
+        # ``_rename_requirement`` and friends address the acting context as
+        # ``env.ctx``; the requestor is the human who edits the artifacts.
+        ctx=requestor_ctx,
+    )
+
+
+def _request_and_approve_extended(env: SimpleNamespace, baseline_id):
+    """Approved rollback CR on an extended workspace, gate-eligible throughout.
+
+    The ``draft -> submitted`` and ``under_review -> approved`` edges are gated
+    (``change_impact_gate`` / ``change_impact_refresh``), so a completed run
+    bound to the change set and its summary must exist before the CCB path
+    starts — exactly what an extended workspace requires in production.
+    """
+    from application.tests._change_impact_gate_helpers import make_gate_ready
+
+    service = ChangeRequestService()
+    cr = BaselineRollbackService().request(
+        baseline_id, env.requestor_ctx, change_reason="restore the baseline"
+    )
+    make_gate_ready(cr, env.requestor_ctx)
+    service.transition_status(
+        cr.id, "submitted", env.requestor_ctx, change_reason="please review"
+    )
+    service.transition_status(
+        cr.id, "under_review", env.approver_ctx, change_reason="picked up"
+    )
+    service.transition_status(
+        cr.id, "approved", env.approver_ctx, change_reason="approved"
+    )
+    return cr
+
+
+def test_extended_rollback_passes_the_refresh_gate_and_restores(extended_env):
+    """The ``approved -> implemented`` refresh gate sees the pre-write graph.
+
+    Regression for the rollback-blocker: applying the restored versions *first*
+    changed the very nodes the stored analysis fingerprint covers, so the gate
+    always answered ``CHANGE_IMPACT_STALE``. The transition now precedes the
+    writes inside the same transaction.
+    """
+    from persistence.models import ChangeRequestAffectedItem
+    from workflow.models import WorkflowItemState
+
+    env = extended_env
+    requirement = _make_requirement(env, title="Original")
+    baseline_id = _baseline(env)
+    _rename_requirement(env, requirement, "Changed")
+    revisions_before = _revisions(requirement.artifact_id)
+    cr = _request_and_approve_extended(env, baseline_id)
+
+    state = WorkflowItemState.objects.get(item_id=cr.id, item_type="ChangeRequest")
+    assert state.current_state == "approved"
+    approved_revision = state.version
+
+    result = BaselineRollbackService().apply(baseline_id, cr.id, env.approver_ctx)
+
+    assert result.change_request_status == "implemented"
+    assert _cr_status(cr.id) == "implemented"
+    requirement.refresh_from_db()
+    assert requirement.title == "Original"
+    assert _revisions(requirement.artifact_id) == revisions_before + 1
+    # Exactly one implementation: the closing edge ran once, not twice.
+    state.refresh_from_db()
+    assert state.version == approved_revision + 1
+
+    affected = ChangeRequestAffectedItem.objects.get(
+        change_request_id=cr.id, item_id=str(requirement.artifact_id)
+    )
+    # The "after" snapshot was deferred until the writes landed.
+    assert affected.state_after is not None
+    assert affected.state_after["title"] == "Original"
+    assert affected.version_after == affected.version_before + 1
+
+
+def test_extended_rollback_write_failure_rolls_back_the_transition(
+    extended_env, monkeypatch
+):
+    """Atomicity — a write error after the ``implemented`` transition persists nothing."""
+    from application.change_request_service import ChangeRequestService
+    from workflow.models import WorkflowItemState
+
+    env = extended_env
+    requirement = _make_requirement(env, title="Original")
+    baseline_id = _baseline(env)
+    _rename_requirement(env, requirement, "Changed")
+    version_before = Requirement.objects.get(id=requirement.id).version
+    revisions_before = _revisions(requirement.artifact_id)
+    cr = _request_and_approve_extended(env, baseline_id)
+
+    state = WorkflowItemState.objects.get(item_id=cr.id, item_type="ChangeRequest")
+    approved_revision = state.version
+
+    order: list[str] = []
+    real_transition = ChangeRequestService.transition_status
+
+    def _spy_transition(self, *args, **kwargs):
+        order.append("transition")
+        return real_transition(self, *args, **kwargs)
+
+    monkeypatch.setattr(ChangeRequestService, "transition_status", _spy_transition)
+
+    service = BaselineRollbackService()
+
+    def _boom(member, ctx, change_reason):
+        order.append("write")
+        raise RuntimeError("simulated artifact write failure")
+
+    monkeypatch.setattr(service, "_restore_item", _boom)
+
+    with pytest.raises(RuntimeError, match="simulated artifact write failure"):
+        service.apply(baseline_id, cr.id, env.approver_ctx)
+
+    # The transition ran first, then the write failed — and both rolled back.
+    assert order == ["transition", "write"]
+    requirement.refresh_from_db()
+    assert requirement.title == "Changed"
+    assert requirement.version == version_before
+    assert _revisions(requirement.artifact_id) == revisions_before
+    assert _cr_status(cr.id) == "approved"
+    state.refresh_from_db()
+    assert state.version == approved_revision

@@ -107,6 +107,41 @@ def analyze(env: GateEnv, *, generate: bool = True, ctx=None):
     return run
 
 
+def make_gate_ready(cr, ctx, *, engine: ChangeImpactEngine | None = None):
+    """Make an *existing* change request satisfy the impact gate.
+
+    For fixtures that build their own CR through ``ChangeRequestService`` (and
+    therefore have no :class:`GateEnv`): runs the real engine over the persisted
+    change set and, when the run completed, generates the summary for that very
+    run. That is exactly the state the gate's ``(b)``–``(h)`` checks accept —
+    ``gate_eligible`` roots bound to the change set, a fresh fingerprint and a
+    summary that cites the latest completed run.
+
+    Args:
+        cr: The persisted ChangeRequest (must already have affected items).
+        ctx: AuthContext with write authority in the CR's workspace.
+        engine: Optional pre-built engine (defaults to a fresh one).
+
+    Returns:
+        The persisted ``ChangeImpactRun``.
+
+    Raises:
+        AssertionError: The run did not reach ``completed`` — the caller's
+            fixture is not expressible as a gate-eligible scenario.
+    """
+    from application.models import ChangeImpactRun
+
+    run = (engine or ChangeImpactEngine()).analyze(cr.id, ctx)
+    if run.status != ChangeImpactRun.Status.COMPLETED:
+        raise AssertionError(
+            "make_gate_ready: analysis did not complete "
+            f"(status={run.status!r}, error={run.error!r})"
+        )
+    generate_summary(cr.id, ctx=ctx, run_id=run.id)
+    cr.refresh_from_db(fields=["impact_summary", "summary_run_id"])
+    return run
+
+
 def valid_waiver(env: GateEnv, run) -> None:
     """Record a valid truncation waiver on the CR (named run + user + expiry)."""
     from datetime import timedelta
@@ -156,6 +191,7 @@ __all__ = [
     "evaluate",
     "gate_env",
     "make_artifact",
+    "make_gate_ready",
     "make_link",
     "transition_dto",
     "valid_waiver",

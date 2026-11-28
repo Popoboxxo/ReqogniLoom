@@ -97,6 +97,23 @@ def _truncation_waiver_valid(
     return expires_at is not None and expires_at > now
 
 
+def _actor_roles(actor: Any) -> tuple[str, ...]:
+    """Return the acting principal's effective roles, whatever carrier it is.
+
+    The gate is reachable from two seams: services pass an ``AuthContext``
+    (``active_roles``), while ``TransitionValidator`` passes its own
+    ``TransitionRequest`` (``user_roles``). The canonical SoD rule in
+    ``ChangeRequestService`` reads ``ctx.active_roles``; reading only that here
+    silently disabled the admin override on the validator path and denied an
+    admin where the mirrored rule allows it (proven by
+    ``test_admin_may_override_the_assigned_reviewer``).
+    """
+    roles = getattr(actor, "active_roles", None)
+    if roles is None:
+        roles = getattr(actor, "user_roles", None)
+    return tuple(roles or ())
+
+
 def _separation_of_duties(
     cr: ChangeRequest, *, to_state: str, actor: Any
 ) -> GateVerdict | None:
@@ -135,8 +152,7 @@ def _separation_of_duties(
 
     reviewer_id = getattr(cr, "assigned_reviewer_id", None)
     if reviewer_id is not None and str(actor_id) != str(reviewer_id):
-        roles = tuple(getattr(actor, "active_roles", ()) or ())
-        if not any(str(role).lower() == "admin" for role in roles):
+        if not any(str(role).lower() == "admin" for role in _actor_roles(actor)):
             return GateVerdict(
                 code=EC_ROLE_DENIED,
                 message=(

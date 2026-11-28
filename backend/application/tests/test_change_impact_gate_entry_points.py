@@ -141,9 +141,55 @@ def test_bulk_transition_blocks_and_names_the_impact_code() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Green case — a fresh analysis lets the same entry point through
+# Separation of duties — the admin override must survive both actor carriers
 # ---------------------------------------------------------------------------
 
+
+def test_sod_admin_override_works_for_the_validator_actor_carrier() -> None:
+    """The admin override must read the carrier the validator actually passes.
+
+    ``TransitionValidator`` hands the gate its own ``TransitionRequest``
+    (``user_id``/``user_roles``), while services hand an ``AuthContext``
+    (``active_roles``). Reading only ``active_roles`` made the mirrored SoD rule
+    deny an admin that ``ChangeRequestService._enforce_separation_of_duties``
+    allows — the gate evaluated the role override against an empty tuple. Both
+    carriers are covered here, and the second assertion also pins the spec's
+    precedence: SoD runs *before* the impact codes.
+    """
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from application.change_impact_gate import EC_ROLE_DENIED
+    from application.models import ChangeRequest
+    from workflow.precondition_rules import EC_CHANGE_IMPACT_MISSING
+
+    from ._change_impact_gate_helpers import evaluate
+
+    with gate_env() as env:
+        add_affected(env, make_artifact(env, "root"))
+        ChangeRequest.objects.filter(id=env.cr.id).update(
+            assigned_reviewer_id=uuid4()
+        )
+        env.cr.refresh_from_db(fields=["assigned_reviewer_id"])
+
+        # A foreign approver (no admin role) is denied on the SoD rule.
+        stranger = SimpleNamespace(user_id=uuid4(), user_roles=("approver",))
+        denied = evaluate(env, to_state="approved", actor=stranger)
+        assert denied is not None
+        assert denied[0] == EC_ROLE_DENIED
+        assert denied[2]["reason"] == "separation_of_duties"
+
+        # An admin with the same carrier passes SoD and only then trips the
+        # next gate in the precedence (no analysis exists yet).
+        admin = SimpleNamespace(user_id=uuid4(), user_roles=("approver", "admin"))
+        verdict = evaluate(env, to_state="approved", actor=admin)
+        assert verdict is not None
+        assert verdict[0] == EC_CHANGE_IMPACT_MISSING
+
+
+# ---------------------------------------------------------------------------
+# Green case — a fresh analysis lets the same entry point through
+# ---------------------------------------------------------------------------
 
 def test_slash_transitions_route_passes_with_a_fresh_analysis() -> None:
     with gate_env() as env:

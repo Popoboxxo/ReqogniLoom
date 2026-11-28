@@ -114,11 +114,21 @@ def _clear_preset_cache():
 
 
 def _requirement_artifact(tenant: Tenant, workspace: Workspace, title: str) -> Artifact:
-    """Create a Requirement plus its backing Artifact and return the Artifact."""
+    """Create a Requirement plus its backing Artifact and return the Artifact.
+
+    ``artifact_type`` is the PascalCase ``"Requirement"``: that is what
+    ``RequirementService`` writes and what live data carries. The lowercase form
+    matches no workflow item type — the change-impact engine's state capture
+    then cannot resolve a workflow state and fails the run as
+    ``capture_incomplete`` (see ``persistence.tests.factories.make_requirement``).
+    The *baseline* snapshot label stays lowercase (``state_capture`` normalizes
+    it by design), so assertions on ``state_before`` still read
+    ``"requirement"``.
+    """
     TenantContext.set_tenant(tenant.id)
     try:
         artifact = Artifact.objects.create(
-            tenant=tenant, workspace=workspace, artifact_type="requirement"
+            tenant=tenant, workspace=workspace, artifact_type="Requirement"
         )
         Requirement.objects.create(tenant=tenant, artifact=artifact, title=title)
         return artifact
@@ -162,7 +172,9 @@ class TestAffectedItems:
         assert row.entity_type == "item"
         assert row.tenant_id == tenant.id
         # State snapshot comes from baseline.state_capture — same curated field
-        # set the baseline snapshots use.
+        # set the baseline snapshots use. Its ``artifact_type`` label is the
+        # normalized lowercase form by design (baseline/state_capture.py), while
+        # the ``Artifact`` row itself keeps PascalCase ``"Requirement"``.
         assert row.state_before["artifact_type"] == "requirement"
         assert row.state_before["title"] == "Login must be 2FA"
         assert row.version_before == row.state_before["version"]
@@ -405,9 +417,18 @@ def _ctx_for(user_id, tenant: Tenant, roles: tuple[str, ...]) -> AuthContext:
 
 
 class TestSeparationOfDuties:
-    """Extended tier (``approval_workflows`` enabled) — full CCB path."""
+    """Extended tier (``approval_workflows`` enabled) — full CCB path.
+
+    Extended is also the only tier that enables ``structured_change_impact``,
+    so every ``draft -> submitted`` edge is gated: the fixture has to leave a
+    gate-eligible completed run + summary behind (``make_gate_ready``) before
+    the CCB path starts, otherwise the gate refuses the submission and the
+    separation-of-duties assertion never runs.
+    """
 
     def _submitted_cr(self, tenant, workspace, requestor_ctx, artifact, **kwargs):
+        from application.tests._change_impact_gate_helpers import make_gate_ready
+
         svc = ChangeRequestService()
         cr = svc.create_change_request(
             workspace_id=workspace.id,
@@ -416,6 +437,9 @@ class TestSeparationOfDuties:
             affected_item_ids=[artifact.id],
             **kwargs,
         )
+        # Gate eligibility (spec 2026-11-28 §4.5): the change set is recorded,
+        # the analysis completed over it and the summary cites that run.
+        make_gate_ready(cr, requestor_ctx)
         svc.transition_status(
             cr_id=cr.id,
             target_status="submitted",
@@ -543,6 +567,19 @@ class TestSeparationOfDuties:
     def test_extended_tier_rejects_approval_without_affected_items(
         self, tenant, extended_workspace, ctx
     ):
+        """Extended refuses a CR with an empty change set — at the gate edge.
+
+        Until S5.2b an ``approved`` transition was refused by
+        ``_enforce_affected_items_recorded``. Since the structured-impact gate
+        (spec 2026-11-28 §4.5) guards ``draft -> submitted`` on the same tier,
+        the refusal now happens one edge earlier and with its own code — the
+        CCB never sees an impact-less change request at all. The service-level
+        defence is still asserted directly below (it must keep holding for a CR
+        that reached ``under_review`` before the gate existed; see also
+        ``test_change_request_change_set_freeze``).
+        """
+        from application.base import ChangeImpactIncompleteError
+
         _provision_ccb(extended_workspace, tenant)
         svc = ChangeRequestService()
         cr = svc.create_change_request(
@@ -550,26 +587,22 @@ class TestSeparationOfDuties:
             title="Impact-less change",
             ctx=ctx,
         )
-        svc.transition_status(
-            cr_id=cr.id,
-            target_status="submitted",
-            ctx=ctx,
-            change_reason="ready",
-        )
-        approver_ctx = _ctx_for(uuid.uuid4(), tenant, ("approver",))
-        svc.transition_status(
-            cr_id=cr.id,
-            target_status="under_review",
-            ctx=approver_ctx,
-            change_reason="reviewing",
-        )
 
-        with pytest.raises(ValidationError, match="without recorded affected items"):
+        with pytest.raises(ChangeImpactIncompleteError) as excinfo:
             svc.transition_status(
                 cr_id=cr.id,
-                target_status="approved",
-                ctx=approver_ctx,
-                change_reason="approve anyway",
+                target_status="submitted",
+                ctx=ctx,
+                change_reason="ready",
+            )
+        assert excinfo.value.error_code == "CHANGE_IMPACT_INCOMPLETE"
+        assert excinfo.value.details["reason"] == "change_set"
+        assert _engine_status(cr.id) == "draft"
+
+        # Defence line unchanged: an empty change set can never be approved.
+        with pytest.raises(ValidationError, match="without recorded affected items"):
+            ChangeRequestService._enforce_affected_items_recorded(
+                cr=cr, target_status="approved"
             )
 
 
