@@ -8,12 +8,17 @@ example. A pinned reference keeps a human-readable tag but appends
 This module intentionally checks the *format* of every pin (64 lowercase hex
 digits). The concrete digest values are resolved from the registry and recorded
 inline next to each image; the drift they guard against is a naked/moving tag,
-not a specific build.
+not a specific build. Whether the tag and digest name a *published* release —
+the #2135 blind spot, because Docker resolves by digest — is checked against
+``deploy/first-party-release.json`` here and against GHCR by
+``scripts/image_pin_registry.py --check``.
 """
 
 from __future__ import annotations
 
+import importlib.util
 import re
+import sys
 from pathlib import Path
 from typing import Callable
 
@@ -150,17 +155,40 @@ def test_honcho_runtime_patch_is_wired_into_both_engine_services() -> None:
         assert anchor in text, f"patch script lost anchor {anchor!r}"
 
 
-def test_first_party_image_tags_match_version() -> None:
-    """#2076: the compose tag must equal VERSION, not the previous release."""
-    version = (REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip()
-    paths = [REPO_ROOT / "deploy" / "docker-compose.yml", REPO_ROOT / "deploy" / "docker-compose.minimal.yml"]
-    for path in paths:
-        for value in _image_values(path):
-            if FIRST_PARTY_PREFIX not in value:
-                continue
-            reference = value.split("@", 1)[0]
-            default = re.search(r"\$\{REQOGNILOOM_VERSION:-([^}]+)\}", reference)
-            tag = default.group(1) if default else reference.rsplit(":", 1)[-1]
-            assert tag == version, (
-                f"{path.name}: first-party image tagged {tag!r}, VERSION is {version!r} (#2076)"
-            )
+def _load_registry_gate():
+    """Load ``scripts/image_pin_registry.py`` (the #2135 gate) from its path."""
+    spec = importlib.util.spec_from_file_location(
+        "image_pin_registry_pins", REPO_ROOT / "scripts" / "image_pin_registry.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    # dataclasses resolve string annotations through sys.modules.
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_first_party_image_tags_match_the_published_release() -> None:
+    """#2076/#2135: a pin must name a release whose bytes exist on GHCR.
+
+    The tag is checked against ``deploy/first-party-release.json`` — the
+    checked-in record of the published release — instead of blindly against
+    ``VERSION``. Docker resolves ``tag@digest`` **by digest**, so a pin that
+    names the release the repo is *cut* from while its images are not published
+    is exactly the #2135 regression: the tag is decorative and the stack runs
+    the older build. ``VERSION`` may run ahead of the record only when it is
+    declared in ``unpublished_version``; the registry half of the gate
+    (``scripts/image_pin_registry.py --check``) then proves via GHCR that the
+    pinned tag exists with the pinned digest and that the declared release is
+    still unpublished.
+    """
+    gate = _load_registry_gate()
+    problems = gate.verify_record(
+        gate.collect_pins(),
+        gate.load_record(),
+        gate.read_version(),
+        gate.read_env_example_version(),
+    )
+    assert not problems, "first-party image pins are inconsistent:\n" + "\n".join(
+        f"  - {problem}" for problem in problems
+    )

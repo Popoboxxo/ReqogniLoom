@@ -443,8 +443,23 @@ jobs:
           scripts/tests/test_adr_naming.py
           scripts/tests/test_deploy_image_pins.py
           scripts/test_release_digests.py
+          scripts/tests/test_image_pin_registry.py
           scripts/tests/test_compose_resource_limits.py
           scripts/tests/test_honcho_patch.py
+
+      - name: Verify first-party image pins against GHCR (#2135)
+        # Docker resolves `repo:tag@sha256:<digest>` BY DIGEST, so a pin whose
+        # tag names an unpublished release (or whose manifest moved) silently
+        # runs an older build — the beta.9-with-beta.2-bytes regression. The
+        # offline half of this gate is covered by test_image_pin_registry.py;
+        # this step adds the registry truth: the tag must exist and its
+        # manifest digest must equal the pin. It fails CLOSED — an unreachable
+        # registry is an error, not a skip. GITHUB_TOKEN raises the anonymous
+        # pull-token rate limit and is optional (public packages also resolve
+        # anonymously).
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/image_pin_registry.py --check
 
       - name: Check .env.example covers every compose/settings key
         # #1737: a key used by Compose or read by settings.py must be documented
