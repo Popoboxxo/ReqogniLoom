@@ -296,8 +296,8 @@
 .footer .footerBtn,
 .scrollContent .optionalToggleBtn,
 .workspaceSwitcherWrapper .switcherToggleBtn,
-.workspaceList .workspaceOption,
-.workspaceList .workspaceOptionActive,
+.workspaceListbox .workspaceOption,
+.workspaceListbox .workspaceOptionActive,
 .dropdownList .searchResultButton {
   min-height: var(--btn-h-md);
 }
@@ -605,21 +605,75 @@
   transition: var(--transition-fast);
 }
 
-.workspaceList {
+/* Issue #2102: the switcher popup is a filter field plus a scrolling listbox.
+ * With 77+ workspaces the old flat `ul` (240 px, no filter, no keyboard) was
+ * unusable; the list now scrolls inside a fixed frame and the filter narrows
+ * it. Position is unchanged (anchored above the pinned footer wrapper). */
+.workspacePopover {
   position: absolute;
   bottom: calc(100% + var(--space-2));
   left: var(--space-2);
   right: var(--space-2);
-  list-style: none;
-  margin: 0;
-  padding: var(--space-1);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2);
   background: var(--color-nav-bg);
   border: 1px solid var(--color-nav-border);
   border-radius: var(--radius-md);
   box-shadow: 0 8px 24px var(--color-nav-overlay-shadow);
-  max-height: 240px;
-  overflow-y: auto;
   z-index: 100;
+}
+
+.workspaceFilterInput {
+  width: 100%;
+  /* Same md tier as the trigger it sits above (#1258), so the two stacked
+   * controls read as one group. */
+  min-height: var(--btn-h-md);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-nav-border);
+  background: transparent;
+  color: var(--color-nav-text);
+  font-size: var(--font-size-sm);
+  font-family: inherit;
+  box-sizing: border-box;
+}
+
+.workspaceFilterInput::placeholder {
+  color: var(--color-nav-text-muted);
+}
+
+.workspaceFilterInput:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.workspaceListbox {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  margin: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.workspaceSectionHeading {
+  padding: var(--space-1) var(--space-3);
+  color: var(--color-nav-text-muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.workspaceNoResults {
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-nav-text-muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
 }
 
 .workspaceOption {
@@ -675,6 +729,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   flex: 1;
+}
+
+/* Keyboard cursor (`aria-activedescendant` target, issue #2102). Distinct from
+ * `.workspaceOptionActive`, which marks the workspace currently in use: the
+ * cursor says "Enter picks this", the check mark says "you are here". */
+.workspaceOptionCursor {
+  background: var(--color-nav-hover-bg);
+  outline: 1px solid var(--color-primary);
+  outline-offset: -1px;
 }
 
 .workspaceOptionCheck {

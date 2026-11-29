@@ -15,7 +15,7 @@ import React from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { InstallAppEntry } from "../shared/InstallApp/InstallAppEntry";
 import { useTranslation } from "react-i18next";
-import { Check, ChevronDown, Menu, X } from "lucide-react";
+import { ChevronDown, Menu, X } from "lucide-react";
 import { APP_NAME } from "../../config/app-name";
 import { useWorkspace, DEFAULT_WORKSPACE } from "../../context/WorkspaceContext";
 import { useAuth } from "../../context/AuthContext";
@@ -33,6 +33,7 @@ import {
 import { versionApi, type VersionInfo } from "../../api/version";
 import { workspacesApi } from "../../api/workspaces";
 import { CreateWorkspaceModal } from "./CreateWorkspaceModal";
+import { WorkspaceSwitcherListbox } from "./WorkspaceSwitcherListbox";
 import type { Workspace } from "../../types";
 import {
   usePatchPreferenceLevel,
@@ -85,6 +86,21 @@ const COLLAPSED_GROUPS_PREFERENCE_KEY = "ui.sidebar.collapsed_groups";
 // Stable module-level fallback: `usePreferenceValue` returns it verbatim while
 // loading/on error, so it must never be mutated by a toggle.
 const NO_COLLAPSED_GROUPS: readonly string[] = [];
+
+// ---------------------------------------------------------------------------
+// Workspace switcher recents (issue #2102)
+// ---------------------------------------------------------------------------
+
+// Same Q1 mechanism as the collapsed groups above: a user-level `str_list`
+// preference (no workspace/global level — "recently used" is per person), so
+// the order follows the user across devices instead of living in one browser's
+// localStorage. Structure only; the switcher listbox renders it as the
+// "Zuletzt verwendet" group.
+const RECENT_WORKSPACES_PREFERENCE_KEY = "ui.workspace.recent_ids";
+// Five is the smallest number that still answers "the two or three I flip
+// between" while keeping the group shorter than the visible list frame.
+const RECENT_WORKSPACES_LIMIT = 5;
+const NO_RECENT_WORKSPACES: readonly string[] = [];
 
 interface NavItem {
   path: string;
@@ -222,6 +238,9 @@ export function SidebarNavigation(): JSX.Element {
   // media query defined in SidebarNavigation.module.css (issue #160).
   const [isMobileNavOpen, setIsMobileNavOpen] = React.useState<boolean>(false);
   const switcherRef = React.useRef<HTMLDivElement | null>(null);
+  // The trigger is both the `aria-haspopup` control and the focus-return
+  // target for Escape/close (issue #2102).
+  const switcherTriggerRef = React.useRef<HTMLButtonElement | null>(null);
 
   // ---- Mobile drawer modality (M-1) ---------------------------------------
   // The drawer is a modal dialog only while it is both mobile and open; the
@@ -531,6 +550,61 @@ export function SidebarNavigation(): JSX.Element {
     });
   };
 
+  // ---- Workspace switcher recents + close helpers (issue #2102) ---------
+  // Read: user-level preference, `[]` while loading and on error — the
+  // switcher then simply shows one flat list.
+  const savedRecentWorkspaces = usePreferenceValue<readonly string[]>(
+    RECENT_WORKSPACES_PREFERENCE_KEY,
+    NO_RECENT_WORKSPACES
+  );
+  const recentWorkspaceIds: readonly string[] = Array.isArray(savedRecentWorkspaces)
+    ? savedRecentWorkspaces.filter((id): id is string => typeof id === "string")
+    : NO_RECENT_WORKSPACES;
+  const patchRecentWorkspaces = usePatchPreferenceLevel("user");
+
+  /**
+   * Closes the popup; `restoreFocus` hands focus back to the trigger.
+   *
+   * `afterRemount` exists because selecting a *different* workspace remounts
+   * this whole subtree: `App.tsx` keys `WorkspaceTreeStateProvider` on
+   * `activeWorkspace.id` (issue #665), so the trigger button that holds the
+   * ref is detached and a fresh one already exists by the time the deferred
+   * callback runs. Measured on the real app before this: `activeElement`
+   * was `<body>` after a workspace switch. The synchronous ref focus is kept
+   * (it is the only correct target for Escape, where nothing remounts), and
+   * only the selection path pays for the deferred re-query — a blanket
+   * deferred focus would also steal focus back after a click-outside dismiss.
+   */
+  const closeSwitcher = (options?: {
+    restoreFocus?: boolean;
+    afterRemount?: boolean;
+  }): void => {
+    setIsSwitcherOpen(false);
+    if (!options?.restoreFocus) return;
+    switcherTriggerRef.current?.focus();
+    if (options.afterRemount) {
+      window.setTimeout(() => {
+        document
+          .querySelector<HTMLButtonElement>('[data-testid="workspace-switcher"]')
+          ?.focus();
+      }, 0);
+    }
+  };
+
+  const handleWorkspaceSelect = (workspace: Workspace): void => {
+    setActiveWorkspace(workspace);
+    // Newest first, deduplicated, capped. A failed PATCH is not surfaced: the
+    // switch already happened, and the recents list is a convenience, not a
+    // data statement (matching the collapsed-groups write).
+    patchRecentWorkspaces.mutate({
+      [RECENT_WORKSPACES_PREFERENCE_KEY]: [
+        workspace.id,
+        ...recentWorkspaceIds.filter((id) => id !== workspace.id),
+      ].slice(0, RECENT_WORKSPACES_LIMIT),
+    });
+    closeSwitcher({ restoreFocus: true, afterRemount: true });
+  };
+
   // ---- Optional-artifacts master toggle (REQ-L1-027) -------------------
   const handleHideAllToggle = (): void => {
     void setHideAllOptional(!hideAllOptional);
@@ -827,11 +901,17 @@ export function SidebarNavigation(): JSX.Element {
       {activeWorkspace && !isLoadingWorkspace && (
         <div ref={switcherRef} className={styles.workspaceSwitcherWrapper}>
           <button
+            ref={switcherTriggerRef}
             type="button"
             data-testid="workspace-switcher"
             aria-haspopup="listbox"
             aria-expanded={isSwitcherOpen}
-            onClick={() => setIsSwitcherOpen((open) => !open)}
+            onClick={() => {
+              // Clicking the trigger while open is a plain dismiss; focus is
+              // already on the button.
+              if (isSwitcherOpen) closeSwitcher();
+              else setIsSwitcherOpen(true);
+            }}
             className={`btn-secondary ${styles.switcherToggleBtn}`}
           >
             <span className={styles.switcherLabel} title={activeWorkspace.name}>
@@ -864,40 +944,13 @@ export function SidebarNavigation(): JSX.Element {
           {/* Dropdown — show empty state if no other workspaces available */}
           {isSwitcherOpen && (
             workspaces.length > 0 ? (
-              <ul
-                data-testid="workspace-list"
-                role="listbox"
-                aria-label={t("nav.workspaceSwitcher")}
-                className={styles.workspaceList}
-              >
-                {workspaces.map((ws) => {
-                  const isActive = ws.id === activeWorkspace.id;
-                  return (
-                    <li key={ws.id}>
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={isActive}
-                        data-testid="workspace-switcher-option"
-                        onClick={() => {
-                          setActiveWorkspace(ws);
-                          setIsSwitcherOpen(false);
-                        }}
-                        className={`btn-ghost ${isActive ? styles.workspaceOptionActive : styles.workspaceOption}`}
-                      >
-                        <span className={styles.workspaceOptionLabel} title={ws.name}>
-                          {ws.name}
-                        </span>
-                        {isActive && (
-                          <span aria-hidden="true" className={styles.workspaceOptionCheck}>
-                            <Check size={14} />
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+              <WorkspaceSwitcherListbox
+                workspaces={workspaces}
+                activeWorkspaceId={activeWorkspace.id}
+                recentIds={recentWorkspaceIds}
+                onSelect={handleWorkspaceSelect}
+                onClose={closeSwitcher}
+              />
             ) : (
               <div data-testid="workspace-empty-state" className={styles.workspaceEmptyState}>
                 {/* Issues #654/#651: the old key was `workspace.noOthers`, a

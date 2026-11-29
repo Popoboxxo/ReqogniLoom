@@ -140,6 +140,10 @@
     "mainNavigation": "Main navigation",
     "searchResults": "Search results",
     "workspaceSwitcher": "Switch workspace",
+    "workspaceSearchLabel": "Filter workspaces",
+    "workspaceSearchPlaceholder": "Search workspaces…",
+    "recentWorkspaces": "Recently used",
+    "noWorkspaceMatches": "No matches",
     "noOtherWorkspaces": "No other workspaces available"
   },
   "systemHealth": {

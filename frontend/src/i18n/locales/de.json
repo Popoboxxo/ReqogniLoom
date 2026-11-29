@@ -140,6 +140,10 @@
     "mainNavigation": "Hauptnavigation",
     "searchResults": "Suchergebnisse",
     "workspaceSwitcher": "Workspace wechseln",
+    "workspaceSearchLabel": "Workspaces filtern",
+    "workspaceSearchPlaceholder": "Workspace suchen…",
+    "recentWorkspaces": "Zuletzt verwendet",
+    "noWorkspaceMatches": "Keine Treffer",
     "noOtherWorkspaces": "Keine weiteren Workspaces vorhanden"
   },
   "systemHealth": {
