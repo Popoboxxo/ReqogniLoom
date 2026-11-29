@@ -33,6 +33,7 @@
     "restoreCaptchaPrompt": "Type \"{{captcha}}\" to confirm — current data will be overwritten.",
     "restoreConfirm": "Restore now",
     "tableCaption": "Backups",
+    "tableScrollHint": "Scroll sideways to reach every column and action.",
     "columnActions": "Actions"
   },
   "aiPrompts": {

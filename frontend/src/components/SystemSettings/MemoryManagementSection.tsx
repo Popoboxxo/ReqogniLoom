@@ -109,69 +109,81 @@ export function MemoryManagementSection(): JSX.Element {
       )}
 
       {rows.length > 0 && (
-        <table className={styles.table} data-testid="memory-management-table">
-          <caption className="visually-hidden">
-            {t("systemSettings.memory.caption")}
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">{t("systemSettings.memory.colWorkspace")}</th>
-              <th scope="col">{t("systemSettings.memory.colEnabled")}</th>
-              <th scope="col">{t("systemSettings.memory.colWorkspaceEntries")}</th>
-              <th scope="col">{t("systemSettings.memory.colUserEntries")}</th>
-              <th scope="col">{t("systemSettings.memory.colArtifactEntries")}</th>
-              <th scope="col">{t("systemSettings.memory.colContributors")}</th>
-              <th scope="col">{t("systemSettings.memory.colStatus")}</th>
-              <th scope="col">{t("systemSettings.memory.colLastConsolidated")}</th>
-              <th scope="col">
-                <span className="visually-hidden">
-                  {t("systemSettings.memory.colActions")}
-                </span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.workspace_id} data-testid={`memory-row-${row.workspace_id}`}>
-                <td>{row.workspace_name}</td>
-                <td>
-                  {row.enabled ? <Check aria-hidden="true" size={14} /> : "—"}
+        /* Issue #2106: nine columns of workspace statistics are far wider than
+           a phone card, and the section is not a scroll container — the table
+           used to widen the document to 809px at 390px. It scrolls inside this
+           box instead; `position: relative` anchors the absolutely positioned
+           `.visually-hidden` header cells, which otherwise resolved against the
+           initial containing block and grew `documentElement.scrollWidth` even
+           while the table itself was clipped. */
+        <div
+          className={styles.tableScroll}
+          data-testid="memory-management-table-scroll"
+        >
+          <table className={styles.table} data-testid="memory-management-table">
+            <caption className="visually-hidden">
+              {t("systemSettings.memory.caption")}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">{t("systemSettings.memory.colWorkspace")}</th>
+                <th scope="col">{t("systemSettings.memory.colEnabled")}</th>
+                <th scope="col">{t("systemSettings.memory.colWorkspaceEntries")}</th>
+                <th scope="col">{t("systemSettings.memory.colUserEntries")}</th>
+                <th scope="col">{t("systemSettings.memory.colArtifactEntries")}</th>
+                <th scope="col">{t("systemSettings.memory.colContributors")}</th>
+                <th scope="col">{t("systemSettings.memory.colStatus")}</th>
+                <th scope="col">{t("systemSettings.memory.colLastConsolidated")}</th>
+                <th scope="col">
                   <span className="visually-hidden">
-                    {row.enabled ? t("common.yes", "Yes") : t("common.no", "No")}
+                    {t("systemSettings.memory.colActions")}
                   </span>
-                </td>
-                <td>{row.workspace_entry_count}</td>
-                <td>{row.user_entry_count}</td>
-                <td data-testid={`memory-artifact-count-${row.workspace_id}`}>
-                  {row.by_scope?.artifact ?? 0}
-                </td>
-                <td data-testid={`memory-contributor-count-${row.workspace_id}`}>
-                  {row.contributor_count}
-                </td>
-                <td data-testid={`memory-status-${row.workspace_id}`}>
-                  {row.degraded
-                    ? t("systemSettings.memory.statusDegraded", "Beeinträchtigt")
-                    : t("systemSettings.memory.statusOk", "OK")}
-                </td>
-                <td>{formatDate(row.last_consolidated_at)}</td>
-                <td>
-                  <button
-                    type="button"
-                    className="btn-danger"
-                    data-testid={`memory-delete-btn-${row.workspace_id}`}
-                    aria-label={`${t("systemSettings.memory.deleteButton")} – ${row.workspace_name}`}
-                    onClick={() => {
-                      setDeleteError(null);
-                      setPendingDelete(row);
-                    }}
-                  >
-                    {t("systemSettings.memory.deleteButton")}
-                  </button>
-                </td>
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.workspace_id} data-testid={`memory-row-${row.workspace_id}`}>
+                  <td>{row.workspace_name}</td>
+                  <td>
+                    {row.enabled ? <Check aria-hidden="true" size={14} /> : "—"}
+                    <span className="visually-hidden">
+                      {row.enabled ? t("common.yes", "Yes") : t("common.no", "No")}
+                    </span>
+                  </td>
+                  <td>{row.workspace_entry_count}</td>
+                  <td>{row.user_entry_count}</td>
+                  <td data-testid={`memory-artifact-count-${row.workspace_id}`}>
+                    {row.by_scope?.artifact ?? 0}
+                  </td>
+                  <td data-testid={`memory-contributor-count-${row.workspace_id}`}>
+                    {row.contributor_count}
+                  </td>
+                  <td data-testid={`memory-status-${row.workspace_id}`}>
+                    {row.degraded
+                      ? t("systemSettings.memory.statusDegraded", "Beeinträchtigt")
+                      : t("systemSettings.memory.statusOk", "OK")}
+                  </td>
+                  <td>{formatDate(row.last_consolidated_at)}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="btn-danger"
+                      data-testid={`memory-delete-btn-${row.workspace_id}`}
+                      aria-label={`${t("systemSettings.memory.deleteButton")} – ${row.workspace_name}`}
+                      onClick={() => {
+                        setDeleteError(null);
+                        setPendingDelete(row);
+                      }}
+                    >
+                      {t("systemSettings.memory.deleteButton")}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       {pendingDelete && (

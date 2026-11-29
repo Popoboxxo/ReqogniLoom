@@ -33,6 +33,7 @@
     "restoreCaptchaPrompt": "\"{{captcha}}\" eingeben, um zu bestätigen — die aktuellen Daten werden überschrieben.",
     "restoreConfirm": "Jetzt wiederherstellen",
     "tableCaption": "Sicherungen",
+    "tableScrollHint": "Seitlich scrollen, um alle Spalten und Aktionen zu sehen.",
     "columnActions": "Aktionen"
   },
   "aiPrompts": {
