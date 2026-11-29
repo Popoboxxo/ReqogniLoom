@@ -560,23 +560,24 @@
   --color-level-l2: var(--palette-cyan-500);
   --color-level-l3: var(--palette-emerald-500);
   --color-level-l4: var(--palette-slate-400);
-  /* Same contrast-audit follow-up: workspace-tree.tsx's level badge
-     hardcoded `color: 'white'` for all 5 backgrounds above. Recomputed WCAG
-     contrast (all 5 are frozen, theme-independent) found only L0 (sky-800,
-     7.97:1) clears AA with white — L1/L2/L3/L4 measure 3.68/2.43/2.54/2.56:1
-     with white but 5.71/8.65/8.29/8.19:1 with black. */
-  --color-level-l0-text: var(--palette-white);
-  --color-level-l1-text: var(--palette-black);
-  --color-level-l2-text: var(--palette-black);
-  --color-level-l3-text: var(--palette-black);
-  --color-level-l4-text: var(--palette-black);
-
-  /* AI-derive action gradient (TraceLinkPanel "Ableiten" button). Theming
-     phase 2, checkpoint 1: was a hardcoded gradient literal, always the
-     same regardless of theme, so fixed across themes like the tokens
-     above. */
-  --color-gradient-ai-start: var(--palette-royal-500);
-  --color-gradient-ai-end: var(--palette-purple-600);
+  /* The five `--color-level-l*-text` companions that used to live here were
+     removed in #2122 (design-token sprawl). Their only consumer was
+     workspace-tree.tsx's coloured level badge, which dropped the colour
+     entirely when it converged on the deliberately neutral shared
+     `<LevelBadge>` (see that file's header comment) — measured at removal
+     time: zero `var()` references anywhere in `src/`, and the five values were
+     duplicates of `--color-on-primary`/`--color-print-text` (white) and
+     `--palette-black` anyway. The contrast finding they encoded is kept as
+     history: only L0 (sky-800, 7.97:1) clears AA with white — L1/L2/L3/L4
+     measure 3.68/2.43/2.54/2.56:1 with white but 5.71/8.65/8.29/8.19:1 with
+     black, so any future level badge that paints its own colours must use the
+     dark text: var(--color-print-text).
+     src/test/design-token-sprawl.test.ts keeps these names on a forbidden
+     list so they cannot silently reappear. */
+  /* `--color-gradient-ai-start`/`-end` were removed here in #2122 for the same
+     reason: the only consumer was the `.aiGradientButton` gradient mark, which
+     #1092 deleted in favour of one titled `<AiActionSection>` (see
+     AiActionSection.module.css's header). Zero references at removal time. */
 
   /* Diagram/workflow edge colors (GraphEdge.tsx, TransitionEdge.tsx),
      theming phase 2, checkpoint 2. Both files carried a pre-existing code
@@ -1055,22 +1056,16 @@
   /* Keyboard focus ring (issue #158) — darker for AA contrast on white */
   --color-focus: var(--palette-indigo-600);
 
-  /* Level badge ramp + AI-derive gradient — identical to the dark block
-     above by design (theming phase 2, checkpoint 1): both were fixed,
-     theme-independent hex literals before this migration. See the dark
-     block's comment for the full rationale, including the L2 exception. */
+  /* Level badge ramp (L0-L4) — identical to the dark block above by design
+     (theming phase 2, checkpoint 1): fixed, theme-independent hex literals
+     before the migration. See the dark block's comment, including why the L2
+     exception exists. The `-text` companions and the AI-derive gradient that
+     used to sit below the ramp were removed in #2122. */
   --color-level-l0: var(--palette-sky-800);
   --color-level-l1: var(--palette-blue-500);
   --color-level-l2: var(--palette-cyan-500);
   --color-level-l3: var(--palette-emerald-500);
   --color-level-l4: var(--palette-slate-400);
-  --color-level-l0-text: var(--palette-white);
-  --color-level-l1-text: var(--palette-black);
-  --color-level-l2-text: var(--palette-black);
-  --color-level-l3-text: var(--palette-black);
-  --color-level-l4-text: var(--palette-black);
-  --color-gradient-ai-start: var(--palette-royal-500);
-  --color-gradient-ai-end: var(--palette-purple-600);
 
   /* Diagram/workflow edge colors — identical to the dark block above by
      design (theming phase 2, checkpoint 2): fixed, theme-independent hex
@@ -1268,13 +1263,6 @@
   --color-level-l2: var(--palette-cyan-500);
   --color-level-l3: var(--palette-emerald-500);
   --color-level-l4: var(--palette-slate-400);
-  --color-level-l0-text: var(--palette-white);
-  --color-level-l1-text: var(--palette-black);
-  --color-level-l2-text: var(--palette-black);
-  --color-level-l3-text: var(--palette-black);
-  --color-level-l4-text: var(--palette-black);
-  --color-gradient-ai-start: var(--palette-royal-500);
-  --color-gradient-ai-end: var(--palette-purple-600);
 
   /* Diagram/workflow edge colors — frozen, identical to `dark`. */
   --color-diagram-edge-primary: var(--palette-indigo-500);
@@ -1448,13 +1436,6 @@
   --color-level-l2: var(--palette-cyan-500);
   --color-level-l3: var(--palette-emerald-500);
   --color-level-l4: var(--palette-slate-400);
-  --color-level-l0-text: var(--palette-white);
-  --color-level-l1-text: var(--palette-black);
-  --color-level-l2-text: var(--palette-black);
-  --color-level-l3-text: var(--palette-black);
-  --color-level-l4-text: var(--palette-black);
-  --color-gradient-ai-start: var(--palette-royal-500);
-  --color-gradient-ai-end: var(--palette-purple-600);
 
   /* Diagram/workflow edge colors — frozen, identical to `dark`. */
   --color-diagram-edge-primary: var(--palette-indigo-500);
@@ -1636,13 +1617,6 @@
   --color-level-l2: var(--palette-cyan-500);
   --color-level-l3: var(--palette-emerald-500);
   --color-level-l4: var(--palette-slate-400);
-  --color-level-l0-text: var(--palette-white);
-  --color-level-l1-text: var(--palette-black);
-  --color-level-l2-text: var(--palette-black);
-  --color-level-l3-text: var(--palette-black);
-  --color-level-l4-text: var(--palette-black);
-  --color-gradient-ai-start: var(--palette-royal-500);
-  --color-gradient-ai-end: var(--palette-purple-600);
 
   /* Diagram/workflow edge colors — frozen, identical to `dark`. */
   --color-diagram-edge-primary: var(--palette-indigo-500);

@@ -130,7 +130,7 @@
   background: var(--color-surface);
   box-shadow: var(--shadow-md);
   color: var(--color-text);
-  font-size: 0.875rem;
+  font-size: var(--font-size-sm);
   font-weight: 400;
 }
 

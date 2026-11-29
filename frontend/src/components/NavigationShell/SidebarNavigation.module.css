@@ -188,7 +188,7 @@
 .logoText {
   color: var(--color-nav-text);
   font-weight: 700;
-  font-size: 1.25rem;
+  font-size: var(--font-size-xl);
   letter-spacing: 0.01em;
 }
 
