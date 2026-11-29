@@ -131,8 +131,8 @@ export function DocumentList({
   });
 
   const statusOptions = useMemo(
-    () => buildStatusFilterOptions(items, statusFilter),
-    [items, statusFilter]
+    () => buildStatusFilterOptions(items, statusFilter, t),
+    [items, statusFilter, t]
   );
 
   const kindOptions = useMemo(
@@ -275,7 +275,7 @@ export function DocumentList({
                 idFallback={document.id.slice(0, 8)}
                 title={document.title || t("documents.untitled")}
                 status={document.status}
-                statusLabel={getWorkflowStatusLabel(document.status)}
+                statusLabel={getWorkflowStatusLabel(document.status, t)}
                 version={document.version}
                 outdated={isOutdatedState(document.status)}
                 selected={isSelected}

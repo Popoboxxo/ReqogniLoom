@@ -17,6 +17,12 @@ import type {
   SortTerm,
   TableViewState,
 } from "../../../api/table-views";
+import type { TFunction } from "i18next";
+
+import {
+  enumDomainForAttribute,
+  optionText,
+} from "../../../utils/enumLabels";
 
 export interface TableColumn {
   name: string;
@@ -155,4 +161,50 @@ export function normaliseSort(
   return sort.filter(
     (term) => sortable.has(term.field) && (term.dir === "asc" || term.dir === "desc")
   );
+}
+
+export function formatValue(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "boolean") return value ? "true" : "false";
+  if (Array.isArray(value)) return value.map(formatValue).join(", ");
+  if (typeof value === "object") return "";
+  return String(value);
+}
+
+/**
+ * #2116 — a table cell must show the same label the form and the filter show.
+ *
+ * The table used to print the raw value of every non-`status` column, so the
+ * requirement table read "Functional", "SyReq", "1", "derived_type" next to a
+ * correctly labelled status. Enum columns now resolve through the one registry
+ * in `utils/enumLabels.ts` (or, for an unregistered attribute, through the
+ * definition's own option label) — never the wire token.
+ */
+export function formatCell(
+  column: TableColumn,
+  value: unknown,
+  t: TFunction,
+  language: string
+): string {
+  // `enumDomainForAttribute` is consulted for EVERY column, not only for
+  // `type === "enum"`: `Requirement.category` is a free `CharField` that some
+  // workspace definitions still type as `text` (issue #889), so gating on the
+  // column type would keep showing "Functional" in the table.
+  const isEnumColumn = column.type === "enum" || column.type === "multi-enum";
+  if (enumDomainForAttribute(column.name) || isEnumColumn) {
+    const entries = Array.isArray(value) ? value : [value];
+    return entries
+      .map((entry) => {
+        if (entry === null || entry === undefined || entry === "") return "";
+        const raw = String(entry);
+        const option =
+          column.options?.find((candidate) => candidate.value === raw) ?? {
+            value: raw,
+          };
+        return optionText(t, column.name, option, language);
+      })
+      .filter(Boolean)
+      .join(", ");
+  }
+  return formatValue(value);
 }

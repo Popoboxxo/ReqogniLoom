@@ -15,7 +15,8 @@ import { useTranslation } from "react-i18next";
 import type { FilterConstraint } from "../../../api/table-views";
 import type { TableColumn } from "./columnModel";
 import { constraintsFor, withConstraints } from "./filters";
-import { filterControlFor, optionLabel } from "./fieldComponents";
+import { optionText } from "../../../utils/enumLabels";
+import { filterControlFor } from "./fieldComponents";
 import styles from "./ArtifactTable.module.css";
 
 export interface ColumnFilterPopoverProps {
@@ -101,7 +102,7 @@ export function ColumnFilterPopover({
                   emit(next.length ? [{ op: "in", value: next }] : []);
                 }}
               />
-              {optionLabel(option, i18n.language)}
+              {optionText(t, column.name, option, i18n.language)}
             </label>
           );
         })}

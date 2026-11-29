@@ -211,7 +211,10 @@ describe("ArtifactRow", () => {
       />,
     );
     expect(screen.getByTestId("adr-row-id")).toHaveTextContent("ADR-004");
-    expect(screen.getByTestId("adr-row-status")).toHaveTextContent("Approved");
+    // #2116: the row renders the translated status label — this file mocks
+    // `react-i18next` against `de.json`, so `Approved` reads "Freigegeben".
+    expect(screen.getByTestId("adr-row-status")).toHaveTextContent("Freigegeben");
+    expect(screen.getByTestId("adr-row-status")).not.toHaveTextContent("Approved");
     expect(screen.getByTestId("version-badge")).toHaveTextContent("v2");
     expect(screen.queryByTestId("adr-row-level")).not.toBeInTheDocument();
     expect(screen.getByText("Use PostgreSQL for persistence")).toBeInTheDocument();

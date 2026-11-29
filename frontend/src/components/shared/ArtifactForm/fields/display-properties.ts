@@ -10,12 +10,18 @@
  * pre-WS3 rendering.
  */
 
+import type { TFunction } from "i18next";
+
 import type {
   AttributeDisplayFormat,
   AttributeMask,
   AttributeReveal,
   AttributeSpec,
 } from "../../../../api/attribute-definitions";
+import {
+  normalizeEnumValue,
+  optionText,
+} from "../../../../utils/enumLabels";
 import { optionLabel } from "./FieldShell";
 
 export interface ResolvedDisplayProps {
@@ -60,12 +66,17 @@ export interface FormattedAttributeValue {
 function formatScalar(
   attribute: AttributeSpec,
   value: unknown,
-  language: string
+  language: string,
+  t?: TFunction
 ): string {
   if (value == null || value === "") return "";
   if (attribute.type === "enum" || attribute.type === "multi-enum") {
-    const raw = String(value);
+    const raw = normalizeEnumValue(value) ?? "";
     const option = attribute.options.find((entry) => entry.value === raw);
+    // #2116: one shared resolver — registry -> definition option label -> raw.
+    // Without `t` (a caller that has no label context) the definition's own
+    // option label is the best available answer, exactly as before.
+    if (t) return optionText(t, attribute.name, option ?? { value: raw }, language);
     return option ? optionLabel(option, language) : raw;
   }
   return String(value);
@@ -75,17 +86,20 @@ function formatScalar(
  * Render any attribute value as text plus an optional list of chips. Lists
  * (`multi-enum`, repeated actors) become one chip per entry; everything else
  * becomes a single string. Enum values are mapped to their localized option
- * labels, mirroring the editable controls.
+ * labels, mirroring the editable controls. Pass `t` to resolve the shared
+ * `utils/enumLabels.ts` registry (the read-only `DisplayField` path always
+ * does, #2116).
  */
 export function formatAttributeValue(
   attribute: AttributeSpec,
   value: unknown,
-  language: string
+  language: string,
+  t?: TFunction
 ): FormattedAttributeValue {
   if (Array.isArray(value)) {
-    const chips = value.map((entry) => formatScalar(attribute, entry, language));
+    const chips = value.map((entry) => formatScalar(attribute, entry, language, t));
     return { text: chips.join(", "), chips };
   }
-  const text = formatScalar(attribute, value, language);
+  const text = formatScalar(attribute, value, language, t);
   return { text, chips: text ? [text] : [] };
 }

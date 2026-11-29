@@ -362,8 +362,8 @@ function getDisabledReason(
   if (allowed) return undefined;
   if (transitions && transitions.current_state === targetState) {
     return t("reviews.disabledAlreadyInState", {
-      state: getWorkflowStatusLabel(targetState),
-      defaultValue: `Already ${getWorkflowStatusLabel(targetState)}.`,
+      state: getWorkflowStatusLabel(targetState, t),
+      defaultValue: `Already ${getWorkflowStatusLabel(targetState, t)}.`,
     });
   }
   return t(
@@ -382,11 +382,11 @@ function getActionLabels(
     approveLabel:
       approveTarget === "approved"
         ? t("reviews.approve", "Approve")
-        : getWorkflowStatusLabel(approveTarget),
+        : getWorkflowStatusLabel(approveTarget, t),
     rejectLabel:
       rejectTarget === "draft"
         ? t("reviews.reject", "Reject")
-        : getWorkflowStatusLabel(rejectTarget),
+        : getWorkflowStatusLabel(rejectTarget, t),
   };
 }
 

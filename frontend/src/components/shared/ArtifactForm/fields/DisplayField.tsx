@@ -30,9 +30,9 @@ export function DisplayField({
   errors,
   testId,
 }: DisplayFieldProps): JSX.Element {
-  const { i18n } = useTranslation();
+  const { i18n, t } = useTranslation();
   const display = resolveDisplayProps(attribute);
-  const formatted = formatAttributeValue(attribute, value, i18n.language);
+  const formatted = formatAttributeValue(attribute, value, i18n.language, t);
   // The display path renders no labelable control, so the label is associated
   // via `aria-labelledby` on the value; help/error are wired the same way the
   // editable fields wire them through `ariaProps` (FieldShell.tsx).

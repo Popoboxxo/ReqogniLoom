@@ -43,6 +43,7 @@ import {
 } from "../../api/workflow-transitions";
 import { useRequiredValidation } from "../shared/useRequiredValidation";
 import { getStatusBadgeStyle } from "../../utils/statusBadge";
+import { getWorkflowStatusLabel } from "../../utils/workflowStatus";
 import styles from "./WorkflowStatusEditor.module.css";
 import { toUserErrorMessage } from "../../utils/userErrorMessage";
 
@@ -254,6 +255,12 @@ export function WorkflowStatusEditor({
     fontWeight: 600,
   } as const;
 
+  // #2116: every status the control shows (badge text and both aria-labels) is
+  // the translated label, never the raw machine value (`draft`).
+  const currentStateLabel = currentState
+    ? getWorkflowStatusLabel(currentState, t)
+    : "";
+
   return (
     <div
       className={styles.root + (className ? ' ' + className : '')}
@@ -286,7 +293,7 @@ export function WorkflowStatusEditor({
               className={styles.spinner}
             />
           )}
-          {currentState || "—"}
+          {currentStateLabel || "—"}
         </span>
 
         {/* Transition trigger (only when interactive) */}
@@ -305,11 +312,10 @@ export function WorkflowStatusEditor({
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             aria-label={t("workflowEditor.changeStatusFrom", {
-              from: currentState,
-              defaultValue: `Change status (current: ${currentState})`,
+              from: currentStateLabel,
             })}
           >
-            {t("workflowEditor.changeStatus", "Change status")}
+            {t("workflowEditor.changeStatus")}
             <ChevronDown size={14} aria-hidden="true" />
           </button>
         )}
@@ -333,9 +339,8 @@ export function WorkflowStatusEditor({
                 onClick={() => selectTransition(tr)}
                 onMouseEnter={() => setActiveIndex(idx)}
                 aria-label={t("workflowEditor.transitionTo", {
-                  from: currentState,
-                  to: tr.target_state,
-                  defaultValue: `Change status from ${currentState} to ${tr.target_state}`,
+                  from: currentStateLabel,
+                  to: getWorkflowStatusLabel(tr.target_state, t),
                 })}
                 className={
                   'btn-ghost ' +
@@ -346,11 +351,11 @@ export function WorkflowStatusEditor({
                     : styles.menuItemInactive)
                 }
               >
-                <span>{`→ ${tr.target_state}`}</span>
+                <span>{`→ ${getWorkflowStatusLabel(tr.target_state, t)}`}</span>
                 {tr.requires_change_reason && (
                   <span
                     aria-hidden="true"
-                    title={t("workflowEditor.reasonRequired", "Reason required")}
+                    title={t("workflowEditor.reasonRequired")}
                     className={styles.reasonMark}
                   >
                     *
@@ -368,7 +373,7 @@ export function WorkflowStatusEditor({
           data-testid="workflow-not-initialized"
           className={styles.hint}
         >
-          {t("workflowEditor.notInitialized", "Workflow not initialized")}
+          {t("workflowEditor.notInitialized")}
         </span>
       )}
 
@@ -378,7 +383,7 @@ export function WorkflowStatusEditor({
           data-testid="workflow-no-transitions"
           className={styles.hint}
         >
-          {t("workflowEditor.noTransitions", "No transitions available")}
+          {t("workflowEditor.noTransitions")}
         </span>
       )}
 
@@ -393,8 +398,9 @@ export function WorkflowStatusEditor({
             className={styles.reasonLabel}
           >
             {t("workflowEditor.reasonFor", {
-              to: pendingReason.target_state,
-              defaultValue: `Reason for → ${pendingReason.target_state}`,
+              to: pendingReason.target_state
+                ? getWorkflowStatusLabel(pendingReason.target_state, t)
+                : pendingReason.target_state,
             })}
           </label>
           <textarea

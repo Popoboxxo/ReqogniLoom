@@ -31,6 +31,10 @@
  * for the (separate) test-run execution states.
  */
 
+import type { TFunction } from 'i18next';
+
+import { enumLabelOrNull, humanizeEnumValue } from './enumLabels';
+
 /**
  * Canonical lifecycle ordering, lowercased. Used only for sorting, so it may
  * span all entity vocabularies at once: two states from different entities
@@ -97,10 +101,7 @@ const STATUS_LABELS: Readonly<Record<string, string>> = {
 
 /** Fallback humanizer: `in_review` / `in review` -> `In Review`. */
 function humanizeStatus(status: string): string {
-  return status
-    .split(/[\s_]+/)
-    .map((word) => (word ? word[0].toUpperCase() + word.slice(1) : word))
-    .join(' ');
+  return humanizeEnumValue(status);
 }
 
 /**
@@ -108,10 +109,24 @@ function humanizeStatus(status: string): string {
  *
  * The backend sends the machine value (`draft`, `in_review`, `Approved`); this
  * is the only place a list or badge turns it into display text.
+ *
+ * Pass the component's `t` whenever a label is RENDERED (#2116): without it
+ * this returns the language-independent Title-Case form ("Draft", "In Review")
+ * that leaked into a German UI. The translated label comes from the single
+ * `workflowStatus.*` registry in `utils/enumLabels.ts`; a state that registry
+ * does not know (a workspace-defined one) keeps the humanized form instead of
+ * a raw value. Callers that only ORDER states (or unit tests of this module)
+ * keep calling it without `t` and keep the English shape.
  */
-export function getWorkflowStatusLabel(status: string): string {
-  const key = status.trim().toLowerCase();
-  return STATUS_LABELS[key] ?? humanizeStatus(status.trim());
+export function getWorkflowStatusLabel(status: string, t?: TFunction): string {
+  const trimmed = status.trim();
+  if (!trimmed) return trimmed;
+  if (t) {
+    const translated = enumLabelOrNull(t, 'workflow_status', trimmed);
+    if (translated) return translated;
+  }
+  const key = trimmed.toLowerCase();
+  return STATUS_LABELS[key] ?? humanizeStatus(trimmed);
 }
 
 /**
@@ -159,6 +174,7 @@ export interface WorkflowStatusOption {
 export function buildStatusFilterOptions(
   items: readonly { status?: string | null }[],
   activeValue?: string,
+  t?: TFunction,
 ): WorkflowStatusOption[] {
   const seen = new Set<string>();
   for (const item of items) {
@@ -169,5 +185,5 @@ export function buildStatusFilterOptions(
   if (active) seen.add(active);
   return [...seen]
     .sort(compareWorkflowStatus)
-    .map((value) => ({ value, label: getWorkflowStatusLabel(value) }));
+    .map((value) => ({ value, label: getWorkflowStatusLabel(value, t) }));
 }

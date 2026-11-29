@@ -20,6 +20,7 @@ import { risksApi } from "../../../api/risks";
 import { stakeholderNeedApi } from "../../../api/stakeholder-need";
 import { testcasesApi } from "../../../api/testcases";
 import type { TableRow } from "../../../api/table-views";
+import { optionText } from "../../../utils/enumLabels";
 import type { TableColumn } from "./columnModel";
 import styles from "./ArtifactTable.module.css";
 
@@ -92,7 +93,7 @@ export function InlineCellEditor({
   onSave,
   onCancel,
 }: InlineCellEditorProps): JSX.Element | null {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [value, setValue] = useState<string>(() => {
     const current = row.values[column.name];
     return current === null || current === undefined ? "" : String(current);
@@ -158,7 +159,7 @@ export function InlineCellEditor({
           <option value="">—</option>
           {column.options.map((option) => (
             <option key={option.value} value={option.value}>
-              {option.label_en || option.value}
+              {optionText(t, column.name, option, i18n.language)}
             </option>
           ))}
         </select>

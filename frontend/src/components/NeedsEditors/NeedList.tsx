@@ -9,6 +9,7 @@
  */
 import { useMemo, useCallback, useRef, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { useNavigate } from 'react-router-dom';
 import { useArtifactList } from '../../hooks/useArtifactList';
 import { useNeedListFilters, type NeedSortKey } from './use-need-list-filters';
@@ -111,7 +112,7 @@ function sortNeeds(
 }
 
 /** Map a StakeholderNeed to a WorkspaceTreeNode (flat — no hierarchy). */
-function needToNode(need: StakeholderNeed): WorkspaceTreeNode {
+function needToNode(need: StakeholderNeed, t: TFunction): WorkspaceTreeNode {
   const style = getStatusBadgeStyle(need.status);
   return {
     id: need.id,
@@ -121,7 +122,7 @@ function needToNode(need: StakeholderNeed): WorkspaceTreeNode {
     parentId: null,
     outdated: isOutdatedState(need.status),
     badge: {
-      text: getWorkflowStatusLabel(need.status),
+      text: getWorkflowStatusLabel(need.status, t),
       bg: style.background as string,
       color: style.color as string,
     },
@@ -205,15 +206,15 @@ export function NeedList({
     filter,
     sortItems: sortNeeds,
     sortKey,
-    toNode: needToNode,
+    toNode: (need) => needToNode(need, t),
   });
 
   // GH-453: options are derived from the loaded items, so their values are
   // exactly what `need.status !== statusFilter` compares against — the shared
   // hardcoded list never matched StakeholderNeed's lowercase vocabulary.
   const statusOptions = useMemo(
-    () => buildStatusFilterOptions(needs, statusFilter),
-    [needs, statusFilter],
+    () => buildStatusFilterOptions(needs, statusFilter, t),
+    [needs, statusFilter, t],
   );
 
   const hasActiveListControls = Boolean(listSearch || statusFilter);

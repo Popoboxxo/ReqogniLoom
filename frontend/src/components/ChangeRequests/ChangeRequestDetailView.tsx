@@ -283,7 +283,7 @@ export function ChangeRequestDetailView(): JSX.Element {
         await Promise.all([load(), loadTransitions()]);
         setTransitionMessage(
           t("changeRequests.transitions.done", {
-            state: getWorkflowStatusLabel(transition.target_state),
+            state: getWorkflowStatusLabel(transition.target_state, t),
           }),
         );
         queueMicrotask(() => transitionsHeadingRef.current?.focus());
@@ -669,7 +669,7 @@ export function ChangeRequestDetailView(): JSX.Element {
                 disabled={transitionBusy}
                 onClick={() => onSelectTransition(transition)}
               >
-                {getWorkflowStatusLabel(transition.target_state)}
+                {getWorkflowStatusLabel(transition.target_state, t)}
               </button>
             ))}
           </div>

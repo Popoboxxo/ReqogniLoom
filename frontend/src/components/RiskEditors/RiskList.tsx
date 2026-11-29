@@ -103,8 +103,8 @@ export function RiskList({
   // exactly what `it.status !== statusFilter` compares against — the shared
   // hardcoded list never matched Risk's vocabulary.
   const statusOptions = useMemo(
-    () => buildStatusFilterOptions(items, statusFilter),
-    [items, statusFilter],
+    () => buildStatusFilterOptions(items, statusFilter, t),
+    [items, statusFilter, t],
   );
 
   const hasActiveListControls = Boolean(listSearch || statusFilter);
@@ -190,7 +190,7 @@ export function RiskList({
                 idFallback={risk.id.slice(0, 8)}
                 title={risk.title || t('risks.untitled', 'Untitled')}
                 status={risk.status}
-                statusLabel={getWorkflowStatusLabel(risk.status)}
+                statusLabel={getWorkflowStatusLabel(risk.status, t)}
                 version={risk.version}
                 outdated={isOutdatedState(risk.status)}
                 selected={isSelected}

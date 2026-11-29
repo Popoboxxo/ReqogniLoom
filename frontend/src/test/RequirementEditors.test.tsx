@@ -442,9 +442,13 @@ describe("RequirementEditors (COMP-RF-003 / REQ-L2-RF-003)", () => {
 
     const head = await screen.findByTestId("requirement-artifact-head");
     expect(within(head).getByTestId("requirement-detail-id")).toBeInTheDocument();
-    expect(within(head).getByTestId("requirement-detail-status")).toHaveTextContent(
-      MOCK_REQUIREMENT.status,
+    // #2116: the head badge renders the translated label, never the raw
+    // API value (the German UI showed a bare "draft" before this fix).
+    const statusBadge = within(head).getByTestId("requirement-detail-status");
+    expect(statusBadge).toHaveTextContent(
+      getWorkflowStatusLabel(MOCK_REQUIREMENT.status, i18n.t),
     );
+    expect(statusBadge).not.toHaveTextContent(MOCK_REQUIREMENT.status);
   });
 
   // -------------------------------------------------------------------------

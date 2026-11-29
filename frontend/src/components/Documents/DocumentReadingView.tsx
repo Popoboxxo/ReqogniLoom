@@ -198,7 +198,7 @@ export function DocumentReadingView({
             </span>
             <span aria-hidden="true">·</span>
             <span data-testid="document-detail-status">
-              {getWorkflowStatusLabel(reading.status)}
+              {getWorkflowStatusLabel(reading.status, t)}
             </span>
             <span aria-hidden="true">·</span>
             <span data-testid="document-detail-version">

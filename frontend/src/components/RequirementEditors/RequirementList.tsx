@@ -57,6 +57,7 @@ import {
   compareWorkflowStatus,
   getWorkflowStatusLabel,
 } from '../../utils/workflowStatus';
+import { enumLabel } from '../../utils/enumLabels';
 import { isOutdatedState } from '../../utils/outdatedStates';
 import { useRequirementDelete } from './use-requirement-delete';
 
@@ -462,8 +463,8 @@ export const RequirementList: React.FC<RequirementListProps> = ({
   // states additionally vary per rigor preset (minimal/standard/extended),
   // which no single hardcoded list could ever cover.
   const statusOptions = useMemo(
-    () => buildStatusFilterOptions(requirements, statusFilter),
-    [requirements, statusFilter],
+    () => buildStatusFilterOptions(requirements, statusFilter, t),
+    [requirements, statusFilter, t],
   );
 
   // V6: the four level options are fixed — the backend accepts exactly 1..4
@@ -548,7 +549,12 @@ export const RequirementList: React.FC<RequirementListProps> = ({
             id: 'category',
             allLabel: t('editor.allCategories'),
             value: categoryFilter,
-            options: REQ_CATEGORIES.map((cat) => ({ value: cat, label: cat })),
+            options: REQ_CATEGORIES.map((cat) => ({
+              value: cat,
+              // #2116: the category filter rendered the raw wire value
+              // ("non-functional"). One shared registry, same as the form.
+              label: enumLabel(t, 'category', cat),
+            })),
             onChange: setCategoryFilter,
           },
           {
@@ -755,8 +761,13 @@ export const RequirementList: React.FC<RequirementListProps> = ({
             const attributes: ArtifactRowAttribute[] = [
               {
                 label: t('editor.category'),
+                // #2116: `Requirement.category` is a free CharField and older
+                // rows carry "Functional" while the vocabulary emits
+                // "functional"; the shared registry is case-insensitive, so
+                // both resolve to the translated label instead of leaking the
+                // raw value (and its `categories.Functional` missing key).
                 value: req.category
-                  ? t(`categories.${req.category}`, { defaultValue: req.category })
+                  ? enumLabel(t, 'category', req.category)
                   : null,
               },
               {
@@ -771,10 +782,12 @@ export const RequirementList: React.FC<RequirementListProps> = ({
               },
               {
                 label: t('editor.verificationMethod'),
+                // #2116: the shared registry (case-insensitive) instead of a
+                // dynamic `verificationMethod.${value}` key — a definition that
+                // emits the lowercase wire value ("analysis") would otherwise
+                // miss its key and print the raw token.
                 value: req.verification_method
-                  ? t(`verificationMethod.${req.verification_method}`, {
-                      defaultValue: req.verification_method,
-                    })
+                  ? enumLabel(t, 'verification_method', req.verification_method)
                   : null,
               },
               {
@@ -807,7 +820,7 @@ export const RequirementList: React.FC<RequirementListProps> = ({
                     title={req.title || t('editor.untitled')}
                     suspect={req.suspect}
                     status={req.status}
-                    statusLabel={getWorkflowStatusLabel(req.status)}
+                    statusLabel={getWorkflowStatusLabel(req.status, t)}
                     version={req.version}
                     outdated={isOutdatedState(req.status)}
                     attributes={attributes}

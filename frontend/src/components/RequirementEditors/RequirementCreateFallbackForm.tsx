@@ -21,6 +21,7 @@ import { useTranslation } from "react-i18next";
 
 import { SAVE_SHORTCUT_ARIA, useSaveShortcut } from "../../hooks/useSaveShortcut";
 import { REQ_CATEGORIES } from "../../types";
+import { enumLabel } from "../../utils/enumLabels";
 import { FormField } from "../shared/FormField";
 import { useRequiredValidation } from "../shared/useRequiredValidation";
 import fieldHints from "../shared/FieldHints.module.css";
@@ -172,7 +173,8 @@ export function RequirementCreateFallbackForm({
         <option value="">{t('editor.categoryPlaceholder')} --</option>
         {REQ_CATEGORIES.map((cat) => (
           <option key={cat} value={cat}>
-            {cat}
+            {/* #2116: the create dialog rendered the raw wire value. */}
+            {enumLabel(t, 'category', cat)}
           </option>
         ))}
       </select>

@@ -95,7 +95,10 @@ export function InterviewList({
     getKey: artifactId,
   });
 
-  const statusOptions = useMemo(() => buildStatusFilterOptions(items, statusFilter), [items, statusFilter]);
+  const statusOptions = useMemo(
+    () => buildStatusFilterOptions(items, statusFilter, t),
+    [items, statusFilter, t]
+  );
 
   const hasActiveListControls = Boolean(listSearch || statusFilter);
 
@@ -170,7 +173,7 @@ export function InterviewList({
                 idFallback={session.id.slice(0, 8)}
                 title={t(`interviews.forType.${session.artifact_type}`, session.artifact_type)}
                 status={session.status}
-                statusLabel={getWorkflowStatusLabel(session.status)}
+                statusLabel={getWorkflowStatusLabel(session.status, t)}
                 selected={isSelected}
                 testId={`interview-row-${session.id}`}
               />

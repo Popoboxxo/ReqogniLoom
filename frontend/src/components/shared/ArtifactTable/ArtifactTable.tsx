@@ -20,7 +20,7 @@ import { Lock } from "lucide-react";
 
 import type { SortTerm, TableRow } from "../../../api/table-views";
 import { StatusBadge } from "../StatusBadge";
-import type { TableColumn } from "./columnModel";
+import { formatCell, formatValue, type TableColumn } from "./columnModel";
 import styles from "./ArtifactTable.module.css";
 
 export const SORT_LIMIT = 5;
@@ -82,14 +82,6 @@ function ariaSortFor(column: string, sort: SortTerm[]): "ascending" | "descendin
   return term.dir === "asc" ? "ascending" : "descending";
 }
 
-function formatValue(value: unknown): string {
-  if (value === null || value === undefined) return "";
-  if (typeof value === "boolean") return value ? "true" : "false";
-  if (Array.isArray(value)) return value.map(formatValue).join(", ");
-  if (typeof value === "object") return "";
-  return String(value);
-}
-
 export function ArtifactTable({
   columns,
   rows,
@@ -103,7 +95,7 @@ export function ArtifactTable({
   activeFilterFields,
   loading,
 }: ArtifactTableProps): JSX.Element {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const scrollRef = useRef<HTMLDivElement>(null);
   const virtualize = rows.length > VIRTUALIZE_THRESHOLD;
 
@@ -205,14 +197,15 @@ export function ArtifactTable({
           data-testid={`cell-${row.id}-${column.name}`}
           onClick={() => onStartInlineEdit?.(row.id, column.name)}
         >
-          {formatValue(row.values[column.name]) || t("table.emptyCell")}
+          {formatCell(column, row.values[column.name], t, i18n.language) ||
+            t("table.emptyCell")}
         </button>
       );
     }
 
     return (
       <span className={styles.cellText}>
-        {formatValue(row.values[column.name])}
+        {formatCell(column, row.values[column.name], t, i18n.language)}
       </span>
     );
   }

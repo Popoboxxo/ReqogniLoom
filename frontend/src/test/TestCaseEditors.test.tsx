@@ -666,7 +666,10 @@ describe("TestCaseEditors — inspector shell mount (#1762 M2)", () => {
 
     const head = await screen.findByTestId("tc-artifact-head");
     expect(head).toHaveTextContent(TC_WITH_ARTIFACT.uid);
-    expect(screen.getByTestId("tc-detail-status")).toHaveTextContent(TEST_CASE.status);
+    // #2116: the badge renders the translated label, never the raw API value.
+    const statusBadge = screen.getByTestId("tc-detail-status");
+    expect(statusBadge).toHaveTextContent(getWorkflowStatusLabel(TEST_CASE.status, i18n.t));
+    expect(statusBadge).not.toHaveTextContent(TEST_CASE.status);
   });
 
   it("uses the concept split layout with the trace footer as a sibling (DoD 6)", async () => {
