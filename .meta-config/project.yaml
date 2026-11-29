@@ -474,7 +474,6 @@ variables:
     - NODE_ENV=test
   E2E_TEST_COMMAND: npx playwright test
   PORT: '8001'
-  VOLUME_NAME: postgres_data
 orchestrator:
   enabled: true
   handoff:
