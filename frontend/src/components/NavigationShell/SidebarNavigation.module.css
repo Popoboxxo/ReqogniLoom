@@ -207,81 +207,18 @@
   color: var(--color-nav-text);
 }
 
-.searchWrapper {
-  position: relative;
-  margin-bottom: var(--space-4);
-}
-
-.searchInput {
-  width: 100%;
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-nav-overlay-hover);
-  border: 1px solid var(--color-nav-overlay-hover-border);
-  border-radius: var(--radius-md);
-  color: var(--color-nav-text);
-  font-size: var(--font-size-sm);
-  box-sizing: border-box;
-  font-family: inherit;
-  outline: none;
-}
-
-.dropdownList {
-  position: absolute;
-  top: calc(100% + var(--space-1));
-  left: 0;
-  right: 0;
-  list-style: none;
-  margin: 0;
-  padding: var(--space-1);
-  background: var(--color-nav-bg);
-  border: 1px solid var(--color-nav-border);
-  border-radius: var(--radius-md);
-  box-shadow: 0 8px 24px var(--color-nav-overlay-shadow);
-  max-height: 320px;
-  overflow-y: auto;
-  z-index: 100;
-}
-
-.dropdownLoadingItem {
-  padding: var(--space-2) var(--space-3);
-  color: var(--color-nav-text-muted);
-  font-size: var(--font-size-sm);
-}
-
-.searchResultButton {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  width: 100%;
-  /* #1258: the height comes from the button scale, not from 2x8px padding.
-   * The tier itself is pinned in the shared md block below, at two-class
-   * specificity — a local single-class `min-height` would tie with the
-   * composed `.btn-ghost` base. */
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-btn);
-  border: none;
-  background: transparent;
-  color: var(--color-nav-text);
-  font-size: var(--font-size-sm);
-  font-weight: 500;
-  font-family: inherit;
-  cursor: pointer;
-  text-align: left;
-  transition: var(--transition-fast);
-}
-
-.searchResultButton:hover {
-  background: var(--color-nav-hover-bg);
-}
+/* The global search styles moved to components/GlobalSearch/GlobalSearch.module.css
+ * with the component (issue #2103). They were the only consumers of
+ * --color-nav-overlay-hover-border; that token now lives there. */
 
 /* Sidebar button tier (C1 / #1258). Every dense action in this always-rendered
- * chrome — the search hit row, the optional-artifacts switch, the workspace
- * switcher, the workspace options and the pinned footer row — is the button
- * scale's **md** tier. The tier is expressed through the composed
- * `.btn-ghost` / `.btn-secondary` base, which already declares
- * `min-height: var(--btn-h-md)`; the elements therefore carry no `btn-sm`
- * modifier.
+ * chrome — the optional-artifacts switch, the workspace switcher, the
+ * workspace options and the pinned footer row — is the button scale's **md**
+ * tier. (The search hit row uses the identical tier in
+ * GlobalSearch.module.css since issue #2103 moved it there.) The tier is
+ * expressed through the composed `.btn-ghost` / `.btn-secondary` base, which
+ * already declares `min-height: var(--btn-h-md)`; the elements therefore carry
+ * no `btn-sm` modifier.
  *
  * It is REPEATED here at two-class specificity on purpose: a single-class
  * `min-height` on the component rule ties with the base rule at (0,1,0), so
@@ -297,23 +234,8 @@
 .scrollContent .optionalToggleBtn,
 .workspaceSwitcherWrapper .switcherToggleBtn,
 .workspaceListbox .workspaceOption,
-.workspaceListbox .workspaceOptionActive,
-.dropdownList .searchResultButton {
+.workspaceListbox .workspaceOptionActive {
   min-height: var(--btn-h-md);
-}
-
-.searchResultTitle {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-}
-
-.searchResultType {
-  font-size: 0.7rem;
-  color: var(--color-nav-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .navGroupsWrapper {

@@ -390,6 +390,9 @@ class _SearchResponseSerializer(serializers.Serializer):
     limit = serializers.IntegerField()
     query = serializers.CharField()
     mode = serializers.CharField()
+    #: Issue #2103: the pass that actually served the request (may differ from
+    #: the requested ``mode`` when no semantic leg could run).
+    mode_used = serializers.CharField()
     vector_backend = serializers.CharField()
     degraded = serializers.BooleanField()
     degraded_reason = serializers.CharField(allow_blank=True)
@@ -472,6 +475,21 @@ class SearchViewSet(viewsets.ViewSet):
                 ),
             ),
             OpenApiParameter(
+                name="min_score",
+                type=float,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                default=0.0,
+                description=(
+                    "Relevance floor in [0, 1]; 0 (default) applies no "
+                    "filtering. Hits below the floor are dropped before "
+                    "total_count and pagination. relevance_score is a "
+                    "relative rank, so a meaningful floor is caller-supplied "
+                    "(the global search UI applies its own default). An "
+                    "out-of-range or non-numeric value answers 400."
+                ),
+            ),
+            OpenApiParameter(
                 name="include_summary",
                 type=bool,
                 location=OpenApiParameter.QUERY,
@@ -523,6 +541,9 @@ class SearchViewSet(viewsets.ViewSet):
           page          — page number (default 1)
           limit         — page size (default 20, max 100)
           mode          — hybrid (default) | keyword | vector
+          min_score     — relevance floor in [0, 1] (default 0 = no floor);
+                          hits below it are dropped before total_count and
+                          pagination (issue #2103)
           include_summary — opt-in AI summary of the returned hits (default false)
           include_outdated — include outdated (soft-deleted) hits (default false)
           include_deleted — deprecated alias of include_outdated, supported
@@ -539,6 +560,11 @@ class SearchViewSet(viewsets.ViewSet):
         semantic leg also answers 200, with
         ``degraded_reason="cross_type_query_failed"``, and the results are then
         partial (the other passes still ran).
+
+        Since issue #2103 the response also echoes ``mode`` (as requested) and
+        ``mode_used`` (the pass that actually served it — ``"keyword"`` when no
+        semantic leg could run), and ``min_score`` filters hits like the
+        service-level parameter does.
         """
         lang = detect_lang(request)
 
@@ -569,6 +595,30 @@ class SearchViewSet(viewsets.ViewSet):
         # Parse type filter (may be repeated)
         type_filter = request.query_params.getlist("type") or None
         mode = (request.query_params.get("mode") or "hybrid").strip().lower()
+        # Issue #2103: optional relevance floor. Parsed and validated here (not
+        # silently coerced to the default) so a typo'd value answers 400
+        # instead of the search running without the floor the caller believed
+        # it had set. The chained comparison also rejects nan/inf.
+        try:
+            min_score = float((request.query_params.get("min_score") or "0").strip())
+        except ValueError:
+            return Response(
+                build_error_response(
+                    "VALIDATION_ERROR",
+                    lang,
+                    message="min_score must be a number in [0, 1]",
+                ),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not 0.0 <= min_score <= 1.0:
+            return Response(
+                build_error_response(
+                    "VALIDATION_ERROR",
+                    lang,
+                    message="min_score must be in [0, 1]",
+                ),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         # P6 / D13: an unparseable include_outdated/include_deleted value must
         # answer 400 instead of silently collapsing into "false".
         error = validate_include_flag(request, lang)
@@ -609,6 +659,7 @@ class SearchViewSet(viewsets.ViewSet):
                 page=page,
                 limit=limit,
                 mode=mode,
+                min_score=min_score,
                 include_outdated=include_outdated,
             )
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
@@ -637,6 +688,8 @@ class SearchViewSet(viewsets.ViewSet):
             "limit": result.limit,
             "query": result.query,
             "mode": mode,
+            # Issue #2103: the pass that actually served the request.
+            "mode_used": getattr(result, "mode_used", mode),
             # T-A2-7: additive contract; a Qdrant outage still answers 200.
             "vector_backend": result.vector_backend,
             "degraded": result.degraded,

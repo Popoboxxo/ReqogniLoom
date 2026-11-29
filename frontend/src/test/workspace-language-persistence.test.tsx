@@ -44,11 +44,19 @@ vi.mock("../api/preferences", () => ({
   OPTIONAL_FEATURES: ["adr", "risk", "issue", "diagrams", "icds", "metrics"] as const,
 }));
 
-vi.mock("../api/search", () => ({
-  // SidebarNavigation imports this bound for the search input's maxLength.
-  MAX_SEARCH_QUERY_LENGTH: 2000,
-  searchApi: { search: vi.fn(async () => ({ results: [], total_count: 0, page: 1, limit: 10, query: "" })) },
-}));
+// Issue #2103: the global search moved into components/GlobalSearch, which
+// imports more of this module than the input bound. `importOriginal` keeps the
+// real constants/helpers (DEFAULT_SEARCH_MIN_SCORE, MAX_SEARCH_QUERY_LENGTH,
+// searchFallback) while only the HTTP call is stubbed.
+vi.mock("../api/search", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../api/search")>();
+  return {
+    ...actual,
+    searchApi: {
+      search: vi.fn(async () => ({ results: [], total_count: 0, page: 1, limit: 10, query: "" })),
+    },
+  };
+});
 
 vi.mock("../api/version", () => ({
   versionApi: { getVersion: vi.fn(async () => ({ app_version: "0.0.0", commit_short: "abc" })) },

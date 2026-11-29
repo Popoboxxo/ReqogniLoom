@@ -1,0 +1,167 @@
+/* Global search surface (issue #2103).
+ *
+ * Moved out of SidebarNavigation.module.css with the component: every rule
+ * here paints on the sidebar's permanently-dark chrome, so it uses the
+ * --color-nav-* tokens (never --color-surface/--color-text, which are tuned
+ * for a light surface and measured below AA contrast here).
+ *
+ * Deliberately no `display` on `.popup`: the element is toggled with the
+ * `hidden` attribute, and a class-level `display` would defeat the UA's
+ * `[hidden] { display: none }`.
+ */
+
+.searchWrapper {
+  position: relative;
+  margin-bottom: var(--space-4);
+}
+
+.searchInput {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-nav-overlay-hover);
+  border: 1px solid var(--color-nav-overlay-hover-border);
+  border-radius: var(--radius-md);
+  color: var(--color-nav-text);
+  font-size: var(--font-size-sm);
+  box-sizing: border-box;
+  font-family: inherit;
+  outline: none;
+}
+
+.popup {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  right: 0;
+  padding: var(--space-1);
+  background: var(--color-nav-bg);
+  border: 1px solid var(--color-nav-border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px var(--color-nav-overlay-shadow);
+  z-index: 100;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.statusRow {
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-nav-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.resultButton {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  /* #1258: the height comes from the button scale, not from 2x8px padding.
+   * The tier itself is pinned at two-class specificity in the `.list
+   * .resultButton` block below. */
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-btn);
+  border: none;
+  background: transparent;
+  color: var(--color-nav-text);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: var(--transition-fast);
+}
+
+.resultButton:hover,
+.resultButtonActive {
+  background: var(--color-nav-hover-bg);
+}
+
+/* C-L20 (same defect class as `.footerBtn` in SidebarNavigation.module.css):
+ * the global `.btn-ghost:hover:not(:disabled)` paints `--color-surface-raised`
+ * — white in the light theme — over this permanently dark chrome, and the
+ * light nav label then vanishes. This rule matches that selector's (0,3,0)
+ * specificity so the row stays on the nav palette.
+ * Measured in the #2103 E2E screenshot before this rule: white fill with a
+ * near-white label. */
+.list .resultButton:hover:not(:disabled) {
+  background: var(--color-nav-hover-bg);
+  color: var(--color-nav-text);
+}
+
+/* The keyboard-active row. Declared after the hover rule so an active row that
+ * is also under the pointer keeps the stronger active fill, and painted with
+ * `--color-nav-active-bg` (not the 5%-white hover overlay) because the APG
+ * combobox contract requires the active option to be *visibly* distinct —
+ * `aria-selected` alone is invisible to sighted keyboard users. */
+.list .resultButtonActive,
+.list .resultButtonActive:hover:not(:disabled) {
+  background: var(--color-nav-active-bg);
+  color: var(--color-nav-text);
+}
+
+/* Sidebar button tier (C1 / #1258): the same md tier the pre-#2103 rule
+ * pinned for this row. It is repeated at two-class specificity on purpose —
+ * a single-class `min-height` ties with the `.btn-ghost` base at (0,1,0) and
+ * the winner would be decided by stylesheet injection order. */
+.list .resultButton {
+  min-height: var(--btn-h-md);
+}
+
+.resultTitle {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.resultType {
+  font-size: 0.7rem;
+  color: var(--color-nav-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* Issue #2103: the muted "which pass served this" line. Same muted token the
+ * sidebar's other secondary chrome uses (7.62:1 in every theme). */
+.modeNote {
+  margin: 0;
+  padding: var(--space-1) var(--space-3) 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-nav-text-muted);
+}
+
+/* "Alle Treffer anzeigen" — secondary action of the popup, not a hit row. */
+.floorToggle {
+  display: block;
+  width: 100%;
+  margin-top: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  border-top: 1px solid var(--color-nav-border);
+  background: transparent;
+  border-left: none;
+  border-right: none;
+  border-bottom: none;
+  color: var(--color-nav-text-muted);
+  font-family: inherit;
+  font-size: var(--font-size-xs);
+  text-align: left;
+  cursor: pointer;
+  transition: var(--transition-fast);
+}
+
+.floorToggle:hover {
+  color: var(--color-nav-text);
+}
+
+.hintNote {
+  margin: var(--space-1) 0 0;
+  padding: 0 var(--space-3);
+  font-size: var(--font-size-xs);
+  color: var(--color-nav-text-muted);
+}

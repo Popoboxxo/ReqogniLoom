@@ -25,11 +25,7 @@ import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useFocusTrap } from "../shared/Dialog";
 import { useTheme } from "../../context/ThemeContext";
 import { i18n } from "../../i18n/index";
-import {
-  searchApi,
-  MAX_SEARCH_QUERY_LENGTH,
-  type SearchHit,
-} from "../../api/search";
+import { GlobalSearch } from "../GlobalSearch/GlobalSearch";
 import { versionApi, type VersionInfo } from "../../api/version";
 import { workspacesApi } from "../../api/workspaces";
 import { CreateWorkspaceModal } from "./CreateWorkspaceModal";
@@ -262,17 +258,6 @@ export function SidebarNavigation(): JSX.Element {
     triggerRef: burgerRef,
   });
 
-  // ---- Global search state (REQ-L1-020) -----------------------------------
-  const [searchQuery, setSearchQuery] = React.useState<string>("");
-  // Issue #1971: set when the input bound actually clipped what the user
-  // typed/pasted, so the truncation is visible instead of silent.
-  const [searchTruncated, setSearchTruncated] = React.useState<boolean>(false);
-  const [searchResults, setSearchResults] = React.useState<SearchHit[]>([]);
-  const [isSearching, setIsSearching] = React.useState<boolean>(false);
-  const [isSearchOpen, setIsSearchOpen] = React.useState<boolean>(false);
-  const searchRef = React.useRef<HTMLDivElement | null>(null);
-  const debounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-
   // ---- Workspace create modal (REQ-D25: moved out of the nav tree) -------
   const [showCreateWorkspace, setShowCreateWorkspace] = React.useState<boolean>(false);
 
@@ -325,101 +310,6 @@ export function SidebarNavigation(): JSX.Element {
       cancelled = true;
     };
   }, []);
-
-  // Click-outside handler for search dropdown
-  React.useEffect(() => {
-    if (!isSearchOpen) return;
-    const handler = (event: MouseEvent): void => {
-      if (
-        searchRef.current &&
-        !searchRef.current.contains(event.target as Node)
-      ) {
-        setIsSearchOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [isSearchOpen]);
-
-  // Debounced search execution
-  const runSearch = React.useCallback(
-    (query: string): void => {
-      if (!activeWorkspace || !query.trim()) {
-        setSearchResults([]);
-        setIsSearching(false);
-        return;
-      }
-      setIsSearching(true);
-      searchApi
-        .search(query.trim(), activeWorkspace.id, { limit: 10 })
-        .then((resp) => {
-          setSearchResults(resp.results);
-          setIsSearchOpen(true);
-        })
-        .catch(() => {
-          setSearchResults([]);
-        })
-        .finally(() => {
-          setIsSearching(false);
-        });
-    },
-    [activeWorkspace]
-  );
-
-  const handleSearchChange = (
-    event: React.ChangeEvent<HTMLInputElement>
-  ): void => {
-    const raw = event.target.value;
-    // The input already carries maxLength (so ordinary typing stops at the
-    // bound). Clipping here as well covers paste and programmatic changes,
-    // and raises a visible hint instead of dropping characters silently.
-    const value = raw.slice(0, MAX_SEARCH_QUERY_LENGTH);
-    setSearchTruncated(raw.length > MAX_SEARCH_QUERY_LENGTH);
-    setSearchQuery(value);
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    if (!value.trim()) {
-      setSearchResults([]);
-      setIsSearchOpen(false);
-      return;
-    }
-    debounceRef.current = setTimeout(() => runSearch(value), 300);
-  };
-
-  const handleSearchKeyDown = (
-    event: React.KeyboardEvent<HTMLInputElement>
-  ): void => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-      runSearch(searchQuery);
-    } else if (event.key === "Escape") {
-      setIsSearchOpen(false);
-    }
-  };
-
-  const handleHitClick = (hit: SearchHit): void => {
-    setIsSearchOpen(false);
-    setSearchQuery("");
-    setSearchTruncated(false);
-    setSearchResults([]);
-    const route =
-      hit.artifact_type === "Requirement"
-        ? `/requirements/${hit.id}`
-        : hit.artifact_type === "ArchitectureElement"
-        ? `/architecture/${hit.id}`
-        : hit.artifact_type === "Adr"
-        ? `/adrs/${hit.id}`
-        : hit.artifact_type === "Risk"
-        ? `/risks/${hit.id}`
-        : hit.artifact_type === "Issue"
-        ? `/issues/${hit.id}`
-        : hit.artifact_type === "TestCase"
-        ? `/testcases/${hit.id}`
-        : hit.artifact_type === "StakeholderNeed"
-        ? `/needs/${hit.id}`
-        : `/requirements/${hit.id}`;
-    navigate(route);
-  };
 
   // Click-outside handler — close dropdown when clicking outside
   React.useEffect(() => {
@@ -736,73 +626,10 @@ export function SidebarNavigation(): JSX.Element {
         <span className={styles.logoText}>{APP_NAME}</span>
       </div>
 
-      {/* Global search (REQ-L1-020) */}
-      <div ref={searchRef} className={styles.searchWrapper}>
-        <input
-          type="search"
-          // Issue #666: this is the project-wide search, so the label names its
-          // scope ("all artifacts") instead of the generic "Suchen..." that was
-          // indistinguishable from the section's own list filter right below.
-          placeholder={t("nav.searchPlaceholder")}
-          aria-label={t("nav.searchPlaceholder")}
-          data-testid="global-search"
-          value={searchQuery}
-          maxLength={MAX_SEARCH_QUERY_LENGTH}
-          aria-describedby={
-            searchTruncated || searchQuery.length >= MAX_SEARCH_QUERY_LENGTH
-              ? "global-search-limit-hint"
-              : undefined
-          }
-          onChange={handleSearchChange}
-          onKeyDown={handleSearchKeyDown}
-          onFocus={() => {
-            if (searchResults.length > 0) setIsSearchOpen(true);
-          }}
-          className={styles.searchInput}
-        />
-        {/* Show the hint both when a paste was clipped and when ordinary
-            typing reaches the bound (maxLength stops further input). */}
-        {(searchTruncated || searchQuery.length >= MAX_SEARCH_QUERY_LENGTH) && (
-          <p
-            id="global-search-limit-hint"
-            role="status"
-            data-testid="global-search-limit-hint"
-            // Reuse the existing small, token-coloured sidebar chrome note:
-            // the search wrapper has no CSS module of its own and the write
-            // scope for #1971 stays inside this component file.
-            className={styles.langNotice}
-          >
-            {t("nav.searchLimitHint", { max: MAX_SEARCH_QUERY_LENGTH })}
-          </p>
-        )}
-        {isSearchOpen && (searchResults.length > 0 || isSearching) && (
-          <ul role="listbox" aria-label={t("nav.searchResults")} className={styles.dropdownList}>
-            {isSearching && (
-              <li className={styles.dropdownLoadingItem}>
-                {t("nav.searching", "Suche läuft...")}
-              </li>
-            )}
-            {!isSearching &&
-              searchResults.map((hit) => (
-                <li key={hit.id}>
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={false}
-                    data-testid="global-search-result"
-                    onClick={() => handleHitClick(hit)}
-                    className={`btn-ghost ${styles.searchResultButton}`}
-                  >
-                    <span className={styles.searchResultTitle} title={hit.title}>
-                      {hit.title}
-                    </span>
-                    <span className={styles.searchResultType}>{hit.artifact_type}</span>
-                  </button>
-                </li>
-              ))}
-          </ul>
-        )}
-      </div>
+      {/* Global search (REQ-L1-020). Issue #2103: extracted into its own
+          component — relevance floor, fallback note, empty state and the ARIA
+          combobox contract live there. */}
+      <GlobalSearch />
 
       {/* Nav links — grouped into logical sections (issue #317) so ~20
           entries no longer read as one flat, unoriented scrolling list.
