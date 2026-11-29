@@ -1,9 +1,16 @@
 """DOC-008 drift guard: the numbers written in the docs must match the code.
 
 ``scripts/generate_doc_counts.py`` is the single source of truth. This test
-parses the numbers *actually written* in CODEBASE_OVERVIEW.md, project.yaml and
-AGENTS.md and compares them to the freshly measured values. It checks the docs
-instead of rewriting them, so CI can never silently "fix" a drifted claim.
+parses the numbers *actually written* in CODEBASE_OVERVIEW.md, project.yaml,
+AGENTS.md and CLAUDE.md and compares them to the freshly measured values. It
+checks the docs instead of rewriting them, so CI can never silently "fix" a
+drifted claim.
+
+Since #2130 it does not only look at hand-picked lines:
+``test_every_count_claim_matches_ssot`` and ``test_count_claim_inventory`` scan
+project.yaml and CLAUDE.md *whole* for every figure the SSOT measures, so a claim
+cannot escape the guard by moving to another block, and a new claim has to be
+recorded with its own inventory entry before it is accepted.
 
 Before the S6.1-C fix every assertion here failed: the docs claimed 16 L2
 systems, 16+5 / 16+2 ViewSets, 1041 / 396 / 71 test files and 68 services /
@@ -27,6 +34,7 @@ COUNTS = _doc_counts.generate_counts()
 OVERVIEW = REPO_ROOT / "docs" / "CODEBASE_OVERVIEW.md"
 PROJECT_YAML = REPO_ROOT / ".meta-config" / "project.yaml"
 AGENTS = REPO_ROOT / "AGENTS.md"
+CLAUDE = REPO_ROOT / "CLAUDE.md"
 
 
 def _line(path: Path, *needles: str) -> str:
@@ -82,6 +90,121 @@ def test_project_yaml_test_and_tool_counts() -> None:
         COUNTS["e2e_specs"],
         COUNTS["mcp_tools"],
     )
+
+
+# --- Every count claim in project.yaml, not just the `variables` block ------
+#
+# #2130: the test above reads exactly one line -- `_line(PROJECT_YAML,
+# "Backend-Testdateien")`, which lives in the `variables` block at the bottom of
+# the file -- while the same figures are written five more times in
+# `PROJECT_STRUCTURE` with different values. Those five were unguarded, so they
+# drifted to "97 *_service.py" and "75 Spec-Dateien"; commit 1431c1cd then bumped
+# the guarded line (86 -> 94 specs) and left the structure block stale, with a
+# green guard.
+#
+# The two tests below close that by construction instead of by adding five more
+# `_line` calls: they scan the whole file for every figure the SSOT measures, so
+# a claim cannot escape the guard by moving to a different block, and a NEW
+# claim cannot be introduced without being reviewed.
+#
+# Scope, stated honestly: these patterns cover the figures
+# `generate_doc_counts.py` measures. The file also carries deployment-topology
+# numbers (9 default services, 5 minimal services) and the MCP group count (50),
+# which the SSOT does not measure -- guarding those would mean inventing a
+# measurement for them, which is a different change.
+
+# metric key -> the shape a claim of that figure takes in a doc file.
+_COUNT_CLAIM_PATTERNS: tuple[tuple[str, str], ...] = (
+    ("backend_test_files", r"(?P<n>\d+) Backend-Testdateien"),
+    ("e2e_specs", r"(?P<n>\d+) (?:E2E-)?Spec-Dateien"),
+    ("frontend_test_files", r"(?P<n>\d+) Frontend-Testdateien"),
+    ("django_apps", r"(?P<n>\d+) Django-Apps"),
+    ("mcp_tools", r"(?P<n>\d+) Tools"),
+    ("service_files", r"(?P<n>\d+) \*_service\.py"),
+    ("viewset_classes", r"(?P<n>\d+) ViewSets"),
+    ("viewset_registrations", r"(?P<n>\d+) Router-Registrierungen"),
+)
+
+# How many claims of each figure each scanned file carries today -- the
+# completeness half. A NEW occurrence is a place nobody is thinking about yet, so
+# it has to be reviewed and recorded here. Fixing the number alone is not enough:
+# that is precisely how the five stale places survived for months.
+#
+# CLAUDE.md is scanned too because it is the same defect one level up: it repeats
+# the structure block by hand (outside the agent-meta managed markers, so no sync
+# regenerates it) and carried "101 *_service.py" / "75 Spec-Dateien" while
+# AGENTS.md next to it was already correct. A guard that covers one of two
+# sibling files is how that happens.
+#
+# CODEBASE_OVERVIEW.md is deliberately NOT in this table. It numbers the MCP
+# tools per group ("11 Tools" in the suggestion group, and so on), so the generic
+# `N Tools` pattern matches a dozen legitimate per-group counts there; that file
+# keeps its precise `_line`-anchored tests above instead.
+_CLAIM_INVENTORIES: dict[Path, dict[str, int]] = {
+    PROJECT_YAML: {
+        "backend_test_files": 1,  # variables/ VERSION_DIST_BEHAVIOUR, line 419
+        "django_apps": 0,  # only CODEBASE_OVERVIEW / AGENTS.md carry this one
+        "e2e_specs": 3,  # PROJECT_STRUCTURE x2, variables x1
+        "frontend_test_files": 1,  # variables/ VERSION_DIST_BEHAVIOUR, line 419
+        "mcp_tools": 4,  # description, PROJECT_STRUCTURE x2, patterns x1
+        "service_files": 3,  # PROJECT_STRUCTURE x2, patterns/ ADR-01 x1
+        "viewset_classes": 2,  # description, patterns
+        "viewset_registrations": 2,  # description, patterns
+    },
+    CLAUDE: {
+        "backend_test_files": 0,
+        "django_apps": 0,
+        "e2e_specs": 1,  # PROJECT_STRUCTURE block
+        "frontend_test_files": 0,
+        "mcp_tools": 2,  # description, patterns
+        "service_files": 2,  # PROJECT_STRUCTURE block, patterns/ ADR-01
+        "viewset_classes": 1,  # patterns
+        "viewset_registrations": 1,  # patterns
+    },
+}
+
+
+def _count_claims(path: Path) -> list[tuple[int, str, int, str]]:
+    """Every guarded count claim in ``path``, as (line_no, metric, value, text)."""
+    claims: list[tuple[int, str, int, str]] = []
+    for line_no, line in enumerate(
+        path.read_text(encoding="utf-8").splitlines(), start=1
+    ):
+        for metric, pattern in _COUNT_CLAIM_PATTERNS:
+            for match in re.finditer(pattern, line):
+                claims.append((line_no, metric, int(match.group("n")), line.strip()))
+    return claims
+
+
+def test_every_count_claim_matches_ssot() -> None:
+    """No figure anywhere in a scanned doc may disagree with the SSOT."""
+    mismatches = [
+        f"  {path.name} line {line_no}: {metric} = {value}, "
+        f"SSOT says {COUNTS[metric]} -- {text}"
+        for path in _CLAIM_INVENTORIES
+        for line_no, metric, value, text in _count_claims(path)
+        if value != COUNTS[metric]
+    ]
+    assert not mismatches, (
+        f"{len(mismatches)} count claim(s) disagree with "
+        "scripts/generate_doc_counts.py:\n" + "\n".join(mismatches)
+    )
+
+
+def test_count_claim_inventory() -> None:
+    """A new claim of a guarded figure has to be reviewed, not just written."""
+    for path, inventory in _CLAIM_INVENTORIES.items():
+        found: dict[str, int] = dict.fromkeys(
+            (metric for metric, _ in _COUNT_CLAIM_PATTERNS), 0
+        )
+        for _, metric, _, _ in _count_claims(path):
+            found[metric] += 1
+        assert found == inventory, (
+            f"the set of guarded count claims in {path.name} changed: "
+            f"{found!r} != {inventory!r}. A new occurrence of a figure is a place "
+            "that can drift unobserved (that is exactly what #2130 was) -- check "
+            "it against the SSOT and record it in _CLAIM_INVENTORIES."
+        )
 
 
 def test_agents_service_file_counts() -> None:

@@ -23,6 +23,23 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 # Canonical measurement commands. Each one reproduces the value of its key
 # when run from REPO_ROOT (verified at base commit aac32bb2).
+#
+# WHY THESE BASES — `service_files` is the one figure that is easy to measure
+# four different ways, and #2130 was caused by quoting a value from a different
+# basis than the one this module uses. All four are "correct" measurements of
+# four different questions; only #3 is the SSOT. Do not quote the others:
+#
+#   #1  ls backend/application/*_service.py | wc -l                     =  93
+#       non-recursive, and only the top level of one app: misses the
+#       *_service.py living in sub-packages (diagram/, icd/, memory/, ...).
+#   #2  find backend/application -name '*_service.py' | wc -l           = 158
+#       recursive but still one app, and still includes test fixtures.
+#   #3  find backend -name '*_service.py' -not -path '*/tests/*' | wc -l = 102
+#       THIS ONE: every app's service layer, test helpers excluded, which is
+#       what "Layer 2 is the single domain façade" actually claims.
+#   #4  find backend -name '*_service.py' | wc -l                       = 178
+#       includes the *_service.py written for tests; those are not part of
+#       the production façade.
 COUNT_COMMANDS: dict[str, str] = {
     "django_apps": r"""sed -n '/^REQFLOW_APPS = \[/,/^\]/p' backend/reqogniloom/settings.py | grep -cP '^\s+"[a-z_]+",'""",
     "viewset_classes": (
