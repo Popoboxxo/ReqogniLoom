@@ -4,7 +4,7 @@
 // artifact a finding is about, and an empty state that stopped at "no
 // findings".
 //
-// This case pins the guidance that was added, at the level a user observes it:
+// These cases pin the guidance that was added, at the level a user observes it:
 //
 //   1. the page explains itself (severity meaning + what the actions do) in one
 //      guidance block, before the findings;
@@ -15,21 +15,29 @@
 //   4. a run without findings says what that means AND offers the re-run action
 //      instead of stopping at a bare sentence.
 //
-// The workspace is read-only here: the auditor is an advisory read path and
-// nothing in this case mutates it.
+// The audit itself is never mutated: the findings case is read-only against the
+// seeded workspace, and the empty-state case creates (and removes) a workspace
+// of its own instead of relying on that workspace happening to be clean.
 
 import { test, expect, type Page } from '@playwright/test';
-import { loginAsAdmin, setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
+import {
+  createIsolatedWorkspace,
+  deleteWorkspace,
+  getAuthToken,
+  loginAsAdmin,
+  setWorkspaceId,
+  SEEDED_WORKSPACE_ID,
+} from '../helpers/auth';
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
 
 /** Editor routes an affected-artifact link may legitimately land on. */
 const EDITOR_ROUTE = /^\/(requirements|architecture|testcases|needs|adrs|risks|issues|goals|icds)\//;
 
-async function openAudit(page: Page): Promise<void> {
+async function openAudit(page: Page, workspaceId: string = SEEDED_WORKSPACE_ID): Promise<void> {
   // WorkspaceContext reads the active workspace from sessionStorage, so the id
   // must be seeded before the first navigation.
-  await setWorkspaceId(page, SEEDED_WORKSPACE_ID);
+  await setWorkspaceId(page, workspaceId);
   await loginAsAdmin(page);
   await page.goto(`${FRONTEND_URL}/audit`);
   await expect(page.getByTestId('audit-dashboard')).toBeVisible({ timeout: 20000 });
@@ -55,16 +63,15 @@ test.describe('SE-Auditor guidance (#2123)', () => {
     await openAudit(page);
     const state = await waitForRunSettled(page);
 
-    if (state === 'empty') {
-      // No findings in this workspace: the empty state must still guide.
-      const empty = page.getByTestId('audit-empty');
-      await expect(empty).toBeVisible();
-      await expect(page.getByTestId('audit-empty-rerun')).toBeEnabled();
-      test.skip(
-        true,
-        'the workspace has no audit findings — the guidance case needs a finding to navigate from'
-      );
-    }
+    // Guidance exists only for a run that produced something, so this case
+    // needs at least one finding. The seeded workspace carries them; the
+    // finding-free branch is not a degraded variant of this case but a
+    // separate one, pinned unconditionally below against a workspace this
+    // spec provisions itself.
+    test.skip(
+      state === 'empty',
+      'the seeded workspace run produced no findings — there is nothing to guide through or navigate from'
+    );
 
     // 1. One guidance block: what a blocker means, what a warning means, and
     //    what Adopt/Modify/Waive do.
@@ -117,23 +124,32 @@ test.describe('SE-Auditor guidance (#2123)', () => {
     expect(new URL(page.url()).pathname).toMatch(EDITOR_ROUTE);
   });
 
+  // Unconditional by construction: instead of hoping the seeded workspace
+  // happens to be finding-free, this case provisions its own workspace. A
+  // freshly created workspace holds no artifacts at all, so every audit rule
+  // (all of them read artifacts) evaluates to nothing and the run is empty by
+  // definition — no skip, no branch, no dependence on another spec's data.
   test('the empty state names the next action instead of stopping at "no findings"', async ({
     page,
   }) => {
-    await openAudit(page);
-    const state = await waitForRunSettled(page);
+    const token = await getAuthToken();
+    const workspaceName = `e2e-audit-empty-${Date.now()}-${Math.random()
+      .toString(36)
+      .slice(2, 8)}`;
+    const workspaceId = await createIsolatedWorkspace(token, workspaceName);
 
-    test.skip(
-      state !== 'empty',
-      'this workspace has findings — the empty-state branch cannot be observed on it'
-    );
+    try {
+      await openAudit(page, workspaceId);
 
-    // What is missing, what that means, and the one action that applies: a
-    // re-run, because "nothing found" is a statement about the last run.
-    const empty = page.getByTestId('audit-empty');
-    await expect(empty).toBeVisible();
-    const text = (await empty.innerText()).trim();
-    expect(text.length).toBeGreaterThan(40);
-    await expect(page.getByTestId('audit-empty-rerun')).toBeEnabled();
+      // What is missing, what that means, and the one action that applies: a
+      // re-run, because "nothing found" is a statement about the last run.
+      const empty = page.getByTestId('audit-empty');
+      await expect(empty).toBeVisible({ timeout: 30000 });
+      const text = (await empty.innerText()).trim();
+      expect(text.length).toBeGreaterThan(40);
+      await expect(page.getByTestId('audit-empty-rerun')).toBeEnabled();
+    } finally {
+      await deleteWorkspace(token, workspaceId, workspaceName);
+    }
   });
 });
