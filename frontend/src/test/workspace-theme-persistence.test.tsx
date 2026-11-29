@@ -17,6 +17,7 @@ import { AuthProvider } from "../context/AuthContext";
 import { WorkspaceProvider } from "../context/WorkspaceContext";
 import { ThemeProvider } from "../context/ThemeContext";
 import { SidebarNavigation } from "../components/NavigationShell/SidebarNavigation";
+import { i18n } from "../i18n/index";
 import { themePalettesApi } from "../api/themePalettes";
 import type { Workspace } from "../types";
 
@@ -185,7 +186,7 @@ describe("Workspace theme decoupling (Theme Presets)", () => {
     renderApp();
 
     await waitFor(() => {
-      expect(screen.getByText("Dashboard")).toBeInTheDocument();
+      expect(screen.getByText(i18n.t("nav.dashboard"))).toBeInTheDocument();
     });
     await waitFor(() => {
       expect(document.documentElement.dataset.themeMode).toBe("dark");
@@ -198,7 +199,7 @@ describe("Workspace theme decoupling (Theme Presets)", () => {
     renderApp();
 
     await waitFor(() => {
-      expect(screen.getByText("Dashboard")).toBeInTheDocument();
+      expect(screen.getByText(i18n.t("nav.dashboard"))).toBeInTheDocument();
     });
     // Concrete signal instead of a wall-clock sleep: wait until the theme
     // effect has applied the tenant default to the document root. Every

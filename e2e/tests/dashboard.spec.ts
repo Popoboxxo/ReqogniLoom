@@ -14,6 +14,16 @@ test.describe('[COMP-RF-002] DashboardViews', () => {
     // Navigate to dashboard root
     await page.goto(`${FRONTEND_URL}/`);
 
+    // #2117: the route names itself after what it is — a workspace selector,
+    // not a project overview. Locale-tolerant (DE "Workspace-Auswahl" /
+    // EN "Workspace selection") so the assertion survives a language switch
+    // while still failing on a rollback to the old wording.
+    await expect(page.locator('h1')).toHaveText(/Workspace-Auswahl|Workspace selection/);
+    // The sidebar entry that leads here must carry the same wording.
+    await expect(
+      page.getByRole('link', { name: /Workspace-Auswahl|Workspace selection/ })
+    ).toBeVisible();
+
     // Workspace list container must be visible
     const list = page.locator('[data-testid="workspace-list"]');
     await expect(list).toBeVisible({ timeout: 10000 });

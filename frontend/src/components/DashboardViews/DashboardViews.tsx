@@ -103,6 +103,26 @@ export default function DashboardViews(): JSX.Element {
 
   return (
     <div>
+      {/*
+       * Issue #2117 (S3-01) — naming decision, not a functional change:
+       * this route is a WORKSPACE SELECTOR. It lists every workspace of the
+       * tenant as a card and a click switches the active workspace and
+       * navigates to `/requirements`; it aggregates nothing across
+       * projects. The promise implied by the former name ("Übersicht" /
+       * "Dashboard" = project overview with cross-project status and
+       * activity) was split off into #2131 and is tracked as a feature
+       * there, so the visible name now says what the page does
+       * ("Workspace-Auswahl" / "Workspace selection").
+       *
+       * What IS implemented is the complete L3 set of REQ-L2-RF-002 and
+       * stays untouched: REQ-L3-RF002-001 (workspace card list with
+       * metrics), REQ-L3-RF002-002 (terminology-profile-aware label) and
+       * REQ-L3-RF002-003 (navigation from the card to the workspace
+       * detail). Only the label key `nav.dashboard` changed value — the
+       * feature flag key, the route, the component/file names and the REQ
+       * annotations above stay exactly as they are, so traceability is
+       * unaffected.
+       */}
       <PageHeader
         title={t("nav.dashboard")}
         summary={
