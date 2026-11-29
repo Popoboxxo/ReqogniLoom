@@ -424,6 +424,14 @@
  * Applied to the drawer's links and to the group disclosures that share the
  * same column, so a phone/tablet tap target is never below --btn-h-lg. */
 @media (pointer: coarse) {
+  /* #2108: the drawer trigger is itself a touch target on the viewports where
+   * it is displayed (≤1024px). Its box is fixed in `--btn-h-md` above, which
+   * outranks the shared `.btn-icon` coarse floor, so it is raised here. */
+  .burgerButton {
+    width: var(--btn-h-lg);
+    height: var(--btn-h-lg);
+  }
+
   .navLink,
   .navLinkActive {
     display: flex;

@@ -446,3 +446,17 @@
   color: var(--color-danger-text);
   font-size: var(--font-size-sm);
 }
+
+/* #2108: the audit filter selects and the rule-id disclosure sit on
+   content-driven boxes (30px) and the 24px icon rung — both below the 44px
+   touch recommendation. Coarse pointers get the shared touch rung; the mouse
+   keeps the dense audit table. */
+@media (pointer: coarse) {
+  .select {
+    min-height: var(--btn-h-lg);
+  }
+
+  .groupRuleId {
+    min-height: var(--btn-h-lg);
+  }
+}

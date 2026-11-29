@@ -18,3 +18,12 @@
   align-items: center;
   min-height: var(--space-6);
 }
+
+/* #2108: the personal-access-token link was floored at --space-6 (24px) for
+   WCAG AA. A touch user gets the 44px rung; the inline text flow is
+   unchanged because only `min-height` grows. */
+@media (pointer: coarse) {
+  .tokenLink {
+    min-height: var(--btn-h-lg);
+  }
+}

@@ -41,6 +41,15 @@
   font-weight: 400;
 }
 
+/* #2108: the copy trigger is an icon-tier control (24px) inside a dense table
+   row. A touch user gets the 44px hit area; a mouse keeps the dense row. */
+@media (pointer: coarse) {
+  .copyButton {
+    min-width: var(--btn-h-lg);
+    min-height: var(--btn-h-lg);
+  }
+}
+
 /* Copy outcome. `aria-live` does the announcing; the colour only keeps the
    message legible next to the muted identifier. */
 .status {

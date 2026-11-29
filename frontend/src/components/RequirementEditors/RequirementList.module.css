@@ -75,6 +75,18 @@
   composes: deleteButton;
 }
 
+/* #2108: the row triggers sit on the 24px icon rung (--btn-h-xs), which is the
+   WCAG AA floor but below the 44px touch recommendation. On coarse pointers
+   they grow into the shared touch rung; a mouse keeps the dense 24px row
+   (the #2107 sticky column and the table row height are untouched because
+   this block never applies to a fine pointer). */
+@media (pointer: coarse) {
+  .deleteButton {
+    min-width: var(--btn-h-lg);
+    min-height: var(--btn-h-lg);
+  }
+}
+
 /* #1668: "unallocated" indicator in the toolbar. Text-only, no border — it is
    a read-out next to the filter, not a second control. Muted so it does not
    compete with the primary create action. */

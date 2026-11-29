@@ -365,3 +365,51 @@ input, select, textarea {
     font-size: var(--control-font-size-touch);
   }
 }
+
+/* GitHub #2108 — WCAG 2.2 SC 2.5.8 / 2.5.5 touch targets.
+ *
+ * The desktop button scale (--btn-h-md = 36px, --btn-h-sm = 32px) clears the
+ * 24px AA floor, but a finger needs the platform-recommended 44px. Rather than
+ * growing the desktop chrome (the measured 36/32px density is deliberate, see
+ * the "Unified button system" note above), the *touch* contract is applied
+ * here, in one place, on coarse pointers only — the same split the sidebar
+ * already uses for its dense rail (#2113) and the mobile sheets use for their
+ * 44px controls (plan §3.5).
+ *
+ * Scope is the shared primitives, so a component does not have to re-derive
+ * geometry: `.btn-*`, `.btn-icon`, `.btn-tab`, the field standard, and any
+ * `<label>` that wraps a checkbox/radio. The label rule is the hit area, not
+ * the 13px glyph (ENT-G4=A): the glyph stays native, the row the finger lands
+ * on is 44px tall. Components that hard-code their own box below the rung are
+ * floored in their own module's `@media (pointer: coarse)` block, because a
+ * module rule wins over this sheet in source order. */
+@media (pointer: coarse) {
+  .btn-primary,
+  .btn-secondary,
+  .btn-danger,
+  .btn-ghost,
+  .btn-sm,
+  .btn-lg,
+  .btn-tab {
+    min-height: var(--btn-h-lg);
+  }
+
+  .btn-icon {
+    width: var(--btn-h-lg);
+    min-width: var(--btn-h-lg);
+    min-height: var(--btn-h-lg);
+  }
+
+  .field-input,
+  .field-select,
+  .field-textarea {
+    min-height: var(--btn-h-lg);
+  }
+
+  /* Checkbox/radio hit area. `> input` (not a descendant combinator) keeps the
+   * rule from matching a label that merely contains a nested form row. */
+  label:has(> input[type="checkbox"]:not([disabled])),
+  label:has(> input[type="radio"]:not([disabled])) {
+    min-height: var(--btn-h-lg);
+  }
+}
