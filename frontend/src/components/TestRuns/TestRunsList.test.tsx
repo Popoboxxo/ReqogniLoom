@@ -94,7 +94,12 @@ describe("TestRunsList (REQ-L1-040 Phase 3, REQ-L2-AS-030)", () => {
   });
 
   it("renders exactly one <h1> without an active workspace (#2124)", () => {
-    vi.mocked(workspaceContext.useWorkspace).mockReturnValue({ activeWorkspace: null } as any);
+    // Typed as the hook's own return type rather than cast to a bare `any` —
+    // the explicit-any ratchet (src/test/explicit-any.baseline.json) only ever
+    // moves down.
+    vi.mocked(workspaceContext.useWorkspace).mockReturnValue({
+      activeWorkspace: null,
+    } as ReturnType<typeof workspaceContext.useWorkspace>);
 
     renderList();
 

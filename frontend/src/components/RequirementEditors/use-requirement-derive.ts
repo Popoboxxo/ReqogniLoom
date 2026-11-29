@@ -94,6 +94,9 @@ export function useRequirementDerive({
       .catch((err: unknown) => {
         // Non-fatal: the select simply stays empty and the submit reports the
         // missing element. Same degradation as the panel's own load.
+        // Dev-only diagnostic, matching the enum-registry pattern
+        // (`utils/enumLabels.ts`): a production build must not log.
+        if (!import.meta.env.DEV) return;
         console.warn(
           'Failed to load ArchitectureElements for the derive form:',
           (err as ApiErrorShape)?.error?.message ?? String(err)

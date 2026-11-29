@@ -2865,7 +2865,8 @@
       "initializeWorkflow": "Workflow initialisieren",
       "stateAriaLabel": "Zustand: {{name}}, Typ {{type}}, {{count}} ausgehende Übergänge",
       "transitionAriaLabel": "Übergang: {{name}} von {{from}} nach {{to}}",
-      "fitClamped": "Der Workflow ist größer als der Canvas: Die Übersicht ist bereits auf die kleinstmögliche Stufe gezoomt. Zoomen Sie hinein oder vergrößern Sie das Fenster."
+      "fitClamped": "Der Workflow ist größer als der Canvas: Die Übersicht ist bereits auf die kleinstmögliche Stufe gezoomt. Zoomen Sie hinein oder vergrößern Sie das Fenster.",
+      "zoomTooSmall": "Ansicht zu klein zum Lesen — verwenden Sie „An Ansicht anpassen“ (Strg/Cmd+Umschalt+F) oder zoomen Sie hinein."
     },
     "statusBar": {
       "summary": "{{entityType}} Workflow · {{stateCount}} Zustände · {{transitionCount}} Übergänge · {{mode}}",

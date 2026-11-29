@@ -55,6 +55,36 @@ export function fitMinZoomFor(mode: ViewMode): number {
   return mode === "overview" ? FIT_MIN_ZOOM : MIN_CANVAS_ZOOM;
 }
 
+/**
+ * Tolerance for the zoom values React Flow reports from a live viewport: its
+ * own `clamp`/tween maths leaves float residue (`0.9999999`), which must not
+ * read as "below the floor".
+ */
+export const ZOOM_FLOOR_EPSILON = 1e-3;
+
+/**
+ * Issue #2111 (review) — should the "too small to read" notice be shown for a
+ * *live* viewport zoom?
+ *
+ * The React Flow instance floor has to stay at {@link FIT_MIN_ZOOM}, otherwise
+ * `setViewport` clamps the explicit overview fit back to the readable floor and
+ * the "fit to view" button becomes a no-op again (that was the #2111 defect).
+ * The readable floor is therefore no longer guaranteed by the instance; it is
+ * guaranteed for the landing framing by {@link planFitViewport} and here, at
+ * the gesture boundary: a user-initiated move that lands below
+ * {@link MIN_CANVAS_ZOOM} is reported instead of being left silent.
+ *
+ * `programmatic` suppresses the notice for a move the canvas itself started —
+ * the overview fit deliberately goes below the readable floor, so warning about
+ * it would be wrong.
+ */
+export function shouldShowZoomFloorNotice(
+  zoom: number,
+  programmatic: boolean
+): boolean {
+  return !programmatic && zoom < MIN_CANVAS_ZOOM - ZOOM_FLOOR_EPSILON;
+}
+
 /** The subset of React Flow's `FitViewOptions` this canvas uses. */
 export interface CanvasFitViewOptions {
   padding: number;

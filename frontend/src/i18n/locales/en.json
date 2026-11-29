@@ -2865,7 +2865,8 @@
       "initializeWorkflow": "Initialize Workflow",
       "stateAriaLabel": "State: {{name}}, type {{type}}, {{count}} outgoing transitions",
       "transitionAriaLabel": "Transition: {{name}} from {{from}} to {{to}}",
-      "fitClamped": "The workflow is larger than the canvas: the overview is already zoomed to its smallest sensible level. Zoom in or enlarge the window."
+      "fitClamped": "The workflow is larger than the canvas: the overview is already zoomed to its smallest sensible level. Zoom in or enlarge the window.",
+      "zoomTooSmall": "View too small to read — use \"Fit to view\" (Ctrl/Cmd+Shift+F) or zoom in."
     },
     "statusBar": {
       "summary": "{{entityType}} Workflow · {{stateCount}} states · {{transitionCount}} transitions · {{mode}}",

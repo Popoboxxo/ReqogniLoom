@@ -25,6 +25,7 @@ import {
   type Node,
   type NodeMouseHandler,
   type NodeTypes,
+  type Viewport,
 } from "@xyflow/react";
 import { AlertCircle, Pencil, Workflow } from "lucide-react";
 import type { WorkflowEntityType, WorkflowGraph } from "../../api/workflows";
@@ -39,6 +40,8 @@ import {
   fitMinZoomFor,
   fitViewOptionsFor,
   planFitViewport,
+  shouldShowZoomFloorNotice,
+  ZOOM_FLOOR_EPSILON,
   type ViewMode,
 } from "./fit-view";
 import type { StateFlowNode, TransitionFlowEdge } from "./layout";
@@ -93,8 +96,23 @@ function CanvasInner({
   const [gridVisible, setGridVisible] = useState(true);
   const [helpOpen, setHelpOpen] = useState(false);
   const [overviewClamped, setOverviewClamped] = useState(false);
+  // Issue #2111 (review): the instance floor is FIT_MIN_ZOOM so that
+  // `setViewport` can apply an explicit overview plan below MIN_CANVAS_ZOOM.
+  // That means a wheel/pinch gesture can reach the same depth, so the readable
+  // floor is enforced here at the gesture boundary instead.
+  const [subFloorZoom, setSubFloorZoom] = useState(false);
   const helpPanelRef = useRef<HTMLDivElement | null>(null);
   const helpTriggerRef = useRef<HTMLElement | null>(null);
+  // A programmatic fit (`setViewport`, possibly animated) emits the same
+  // `onMove` events as a user gesture, and the overview intent is *allowed* to
+  // land below the readable floor — so its own moves are suppressed. A deadline
+  // is used rather than a boolean because the tween's move stream outlives the
+  // call and an unflagged boolean would swallow the user's next gesture.
+  const programmaticMoveUntilRef = useRef(0);
+  // Zoom the canvas itself last applied. A pan (or any move) that does not
+  // change it is still showing the frame the user asked for, so it is not a
+  // gesture *zoom* and must not be reported.
+  const appliedZoomRef = useRef<number | null>(null);
 
   // Issue #2111 — which framing the user is currently looking at. A container
   // resize re-applies *this* framing (see the ResizeObserver below) instead of
@@ -172,6 +190,9 @@ function CanvasInner({
   const applyFit = useCallback(
     (mode: ViewMode, duration = 300): void => {
       viewModeRef.current = mode;
+      // The framing the canvas itself applies is intentional, whatever its
+      // zoom: never leave a "gesture zoomed too far" notice standing.
+      setSubFloorZoom(false);
       const el = wrapRef.current;
       if (!el) return;
       const { width, height } = el.getBoundingClientRect();
@@ -183,9 +204,39 @@ function CanvasInner({
         { padding: FIT_PADDING, minZoom: fitMinZoomFor(mode) }
       );
       setOverviewClamped(mode === "overview" && !plan.fits);
+      // Suppress the gesture notice for this fit's own move stream (the tween
+      // keeps emitting `onMove` after the call returns).
+      programmaticMoveUntilRef.current = Date.now() + duration + 150;
+      appliedZoomRef.current = plan.zoom;
       void setViewport({ x: plan.x, y: plan.y, zoom: plan.zoom }, { duration });
     },
     [setViewport]
+  );
+
+  /**
+   * Issue #2111 (review) — the readable floor for user gestures.
+   *
+   * `minZoom` on the instance is FIT_MIN_ZOOM (required for the explicit
+   * overview fit), so wheel/pinch can zoom below MIN_CANVAS_ZOOM, where a 24px
+   * CSS target renders at ~5px. Instead of silently accepting that, surface the
+   * existing live-region notice while the live zoom is sub-floor — and clear it
+   * again as soon as the zoom returns to the readable range.
+   */
+  const handleViewportMove = useCallback(
+    (_event: MouseEvent | TouchEvent | null, viewport: Viewport): void => {
+      const applied = appliedZoomRef.current;
+      // `applied !== null && equal` = the frame the canvas applied itself (a
+      // deliberate overview the user may now be panning); not a zoom gesture.
+      const untouchedFit =
+        applied !== null && Math.abs(viewport.zoom - applied) < ZOOM_FLOOR_EPSILON;
+      setSubFloorZoom(
+        shouldShowZoomFloorNotice(
+          viewport.zoom,
+          Date.now() < programmaticMoveUntilRef.current || untouchedFit
+        )
+      );
+    },
+    []
   );
 
   // Re-fit whenever the machine (node set) changes — at the readable floor, so
@@ -311,6 +362,11 @@ function CanvasInner({
   }, [applyFit, onSelect, editMode, selection, onDeleteSelection]);
 
   const isEmpty = graph.states.length === 0;
+  const fitNotice: "fit" | "zoom" | null = overviewClamped
+    ? "fit"
+    : subFloorZoom
+      ? "zoom"
+      : null;
 
   return (
     <div className={styles.canvasWrap} data-testid="workflow-canvas" ref={wrapRef}>
@@ -325,6 +381,8 @@ function CanvasInner({
         onPaneClick={handlePaneClick}
         onConnect={handleConnect}
         onNodeDragStop={handleNodeDragStop}
+        onMove={handleViewportMove}
+        onMoveEnd={handleViewportMove}
         fitView
         // Issue #2111: the landing framing is the *readable* one — it must
         // never drop below MIN_CANVAS_ZOOM, because axe measures the initial
@@ -334,9 +392,12 @@ function CanvasInner({
         // WCAG 2.2 SC 2.5.8: the 24px CSS floors on .edgeLabel/.stateNode are
         // flow pixels — React Flow's viewport scale(z) shrinks them on screen.
         // The landing view therefore stays at/above MIN_CANVAS_ZOOM; the
-        // instance-wide gesture floor allows the explicit overview fit below
-        // it (issue #2111 — a floor equal to the landing zoom made "fit to
-        // view" a no-op on tall graphs).
+        // instance-wide floor allows the explicit overview fit below it
+        // (issue #2111 — a floor equal to the landing zoom made "fit to
+        // view" a no-op on tall graphs, because `setViewport` clamps to this
+        // same value). Because the instance floor is now low, a gesture can
+        // reach it too — `onMove`/`onMoveEnd` report that (handleViewportMove)
+        // instead of letting the graph shrink silently.
         minZoom={fitMinZoomFor("overview")}
         maxZoom={FIT_MAX_ZOOM}
         nodesDraggable={editMode}
@@ -374,15 +435,23 @@ function CanvasInner({
         </div>
       )}
 
-      {/* Issue #2111: when even the overview floor cannot frame the graph, say
-          so instead of leaving the user with a dead-looking button. */}
-      {overviewClamped && (
+      {/* Issue #2111: two distinct "this view is not usable" conditions share
+          one live region — the explicit fit could not frame the graph even at
+          its own floor ("fit"), and a user gesture zoomed below the readable
+          floor ("zoom"). Announcing them separately would double-render the
+          same testid; `data-reason` lets a test tell them apart. */}
+      {fitNotice !== null && (
         <div
           className={styles.fitClampedNotice}
           role="status"
           data-testid="workflow-fit-clamped"
+          data-reason={fitNotice}
         >
-          {t("workflow.canvas.fitClamped")}
+          {t(
+            fitNotice === "zoom"
+              ? "workflow.canvas.zoomTooSmall"
+              : "workflow.canvas.fitClamped"
+          )}
         </div>
       )}
 
