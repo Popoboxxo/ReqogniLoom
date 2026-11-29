@@ -4,7 +4,7 @@
 // never checks: the document itself must not scroll sideways. Scrollable
 // tables are allowed to scroll *inside their own container* (Spec §7.3);
 // only `documentElement` is the failure signal here.
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /**
  * Assert that the page has no horizontal document overflow at the current
@@ -43,6 +43,70 @@ export const LIST_ROW_SELECTOR = [
 ].join(', ');
 
 /**
+ * Native controls *inside* a row. A click that lands on one is not a row
+ * click: `useSplitViewMobileState`'s delegation skips it outright
+ * (`findClickedListRow` treats a `button` as a control), and the control's own
+ * handler runs instead — e.g. the `<IdChip>` copy button, which deliberately
+ * stops propagation (#2115).
+ */
+const ROW_INNER_CONTROL_SELECTOR = 'button, input, select, textarea, a[href]';
+
+/**
+ * Candidate click points inside a row box, as fractions of its width/height.
+ * The leading line (the title, #807) comes first — that is what a user aims
+ * at — then the flanking positions, and the geometric centre last.
+ */
+const ROW_BODY_POINTS: ReadonlyArray<readonly [number, number]> = [
+  [0.5, 0.25],
+  [0.25, 0.25],
+  [0.75, 0.25],
+  [0.5, 0.5],
+];
+
+/**
+ * A point of the row that belongs to the row itself, not to a control it
+ * renders.
+ *
+ * Playwright's default click point is the element's geometric centre, and on a
+ * phone that point is NOT reliably row chrome: since #2108 the `<IdChip>` copy
+ * control of an `<ArtifactRow>` is a 44px touch target sitting on the
+ * identifier line, and the row's centre falls inside it — measured on Pixel 7:
+ * row `x 28..384, y 428..514` (centre `206, 471`) against the copy button
+ * `x 168..212, y 462..506`. The button does what it must (copies, stops
+ * propagation, #2115); the row therefore never opens. Whether the centre
+ * lands inside the control depends on the uid's rendered width, which is why
+ * only some routes failed.
+ *
+ * So the helper clicks the row body deliberately instead of assuming the
+ * centre is body: candidates are probed with `elementFromPoint` and the first
+ * one that resolves inside the row and outside an inner control is used.
+ */
+async function rowBodyPoint(row: Locator): Promise<{ x: number; y: number }> {
+  const point = await row.evaluate(
+    (element, { candidates, controlSelector }) => {
+      const rect = element.getBoundingClientRect();
+      for (const [xFraction, yFraction] of candidates) {
+        const x = Math.round(rect.width * xFraction);
+        const y = Math.round(rect.height * yFraction);
+        const hit = document.elementFromPoint(rect.left + x, rect.top + y);
+        if (hit === null || !element.contains(hit)) continue;
+        if (hit !== element && hit.closest(controlSelector) !== null) continue;
+        return { x, y };
+      }
+      return null;
+    },
+    { candidates: ROW_BODY_POINTS, controlSelector: ROW_INNER_CONTROL_SELECTOR },
+  );
+  if (point === null) {
+    throw new Error(
+      'openFirstListItem: no unobstructed point of the first row was found — ' +
+        'the row is covered by its own controls or clipped out of the viewport',
+    );
+  }
+  return point;
+}
+
+/**
  * Open the first genuine row of a list/tree and wait for the mobile detail.
  *
  * On a phone the detail replaces the list (Spec §4.1 / REQ-209): the list pane
@@ -57,7 +121,10 @@ export async function openFirstListItem(page: Page): Promise<void> {
   await expect(page.getByTestId('splitview-list')).toBeVisible();
   const row = page.locator(LIST_ROW_SELECTOR).first();
   await expect(row).toBeVisible();
-  await row.click();
+  // A default `click()` would aim at the row's centre, which an <ArtifactRow>
+  // spends on its 44px copy control on a phone (see `rowBodyPoint`).
+  await row.scrollIntoViewIfNeeded();
+  await row.click({ position: await rowBodyPoint(row) });
   await expect(page.getByTestId('splitview-detail')).toBeVisible();
   await expect(page.getByTestId('splitview-back')).toBeVisible();
 }
