@@ -189,6 +189,45 @@ describe("SplitView — concept contract", () => {
     expect(separator.getAttribute("aria-valuenow")).toBe("380");
   });
 
+  // Issue #2105: at 768×1024 the split row offers 720px. The previous fixed
+  // `lower` (320) plus divider (24) plus `detailMin` (448) needed 792px, so the
+  // detail pane's `min-width` overflowed and its right band — the inspector
+  // rail — was clipped away. The lower clamp now yields to the row.
+  it("yields the list lower clamp so list + divider + detailMin fit a 720px row", () => {
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      writable: true,
+      value: 768,
+    });
+    stubContentWidth(720);
+    renderSplit({ minWidths: [320, 448] });
+
+    const list = screen.getByTestId("splitview-list");
+    const separator = screen.getByTestId("tree-width-separator");
+    const DETAIL_MIN = 448;
+    const DIVIDER = 24;
+    const ROW = 720;
+    // 720 - 448 - 24 = 248
+    expect(separator.getAttribute("aria-valuemin")).toBe("248");
+    expect(separator.getAttribute("aria-valuemax")).toBe("248");
+    expect(list).toHaveStyle({ flex: "0 0 248px" });
+
+    const listWidth = parseFloat(list.style.flex.split(" ")[2]);
+    expect(listWidth + DIVIDER + DETAIL_MIN).toBeLessThanOrEqual(ROW);
+    expect(screen.getByTestId("splitview-detail")).toHaveStyle({
+      minWidth: `${DETAIL_MIN}px`,
+    });
+  });
+
+  it("leaves the fixed lower clamp in place when the row has room (976px+ content)", () => {
+    stubContentWidth(976);
+    renderSplit({ minWidths: [320, 448] });
+
+    // 976 - 448 - 24 = 504 > 320, so the configured lower clamp wins.
+    expect(screen.getByTestId("tree-width-separator").getAttribute("aria-valuemin")).toBe("320");
+    expect(screen.getByTestId("splitview-list")).toHaveStyle({ flex: "0 0 390px" });
+  });
+
   it("Enter and double-click reset to the module default", () => {
     renderSplit({ moduleType: "requirements" });
     const separator = screen.getByTestId("tree-width-separator");

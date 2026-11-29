@@ -19,7 +19,19 @@
   --inspector-w-default: 320px;
   --inspector-w-wide: 360px;
   --inspector-w-max: 520px;
-  --inspector-rail-w: calc(var(--btn-h-sm) + var(--space-1) * 2);
+  /* #2105: the rail width is a *preference* with a hard ceiling. The upper
+     bound is `100%` of the row the rail sits in, so a row that offers less
+     than the preferred 40 px narrows the rail instead of pushing it out of
+     its own container. Wherever the row offers at least 40 px the clamp
+     resolves to exactly the previous value, so nothing changes visually. The
+     beta.8 clip itself came from the split pane above the rail (see the
+     regression in `e2e/tests/inspector-rail-tablet.spec.ts`); this keeps the
+     inspector from ever contributing to that class of overflow. */
+  --inspector-rail-w: clamp(
+    var(--btn-h-sm),
+    calc(var(--btn-h-sm) + var(--space-1) * 2),
+    100%
+  );
   --inspector-tab-h: var(--btn-h-sm);
   --inspector-row-h: var(--btn-h-md);
   --inspector-resize-hit: var(--btn-h-xs);
@@ -50,6 +62,10 @@
 
 .shell[data-inspector-form="rail"] {
   width: var(--inspector-rail-w);
+  /* Shrink safety (#2105): the rail is the last column of the detail row, so
+     it also carries the upper bound — the rail can never claim more inline
+     size than the row actually offers (`.shell` already sets `min-width: 0`). */
+  max-width: 100%;
 }
 
 /* Sheet and full-screen do not take flow width: the sheet is an overlay over
@@ -207,6 +223,12 @@
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) 0;
+  /* #2105: the counters must never be clipped by their own container. A flex
+     column defaults to `min-width: auto`, whose min-content floor is the
+     widest button — `min-width: 0` lets the column shrink with its shell and
+     `max-width: 100%` keeps its inner box inside the row. */
+  min-width: 0;
+  max-width: 100%;
 }
 
 .railButton {

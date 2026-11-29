@@ -63,7 +63,10 @@ export interface SplitViewProps {
 
   /** [listPx, detailPx] CLAMP bounds. Default `[380, 520]`, matching
    *  `--list-min` / `--detail-min` in tokens.css. `minWidths[0]` is the lower
-   *  clamp (Home); `minWidths[1]` feeds the upper `effMax` formula. */
+   *  clamp (Home); it yields below that value when the row cannot hold
+   *  `minWidths[0] + divider + minWidths[1]` (issue #2105), so the detail
+   *  pane's `min-width` can never overflow the row. `minWidths[1]` feeds the
+   *  upper `effMax` formula. */
   minWidths?: [number, number];
 
   /** Classname for root container */
@@ -224,7 +227,13 @@ export const SplitView = React.forwardRef<HTMLDivElement, SplitViewProps>(
     const [contentWidth, setContentWidth] = React.useState(() =>
       typeof window === 'undefined' ? 0 : window.innerWidth,
     );
-    React.useEffect(() => {
+    // A LAYOUT effect, not a passive one: `window.innerWidth` overestimates the
+    // row whenever the page shell pads it (24px at 768×1024 → 768 vs 720), which
+    // makes the #2105 lower clamp too generous (296 instead of 248) and lets the
+    // detail pane's 448px `min-width` land 24px past the viewport. Measuring
+    // before paint closes that first-frame window; the ResizeObserver keeps it
+    // correct afterwards.
+    React.useLayoutEffect(() => {
       const root = listContainerRef.current?.parentElement;
       if (!root) return;
       const measure = (): void => {
@@ -247,8 +256,22 @@ export const SplitView = React.forwardRef<HTMLDivElement, SplitViewProps>(
       };
     }, [listContainerRef]);
 
-    const lower = minWidths[0];
     const detailMin = minWidths[1];
+    // Issue #2105: the list's lower clamp must yield when the row cannot hold
+    // `lower + divider + detailMin`. Without this the detail pane's own
+    // `min-width` overflows the row (720px available at 768×1024 vs
+    // 320 + 24 + 448 = 792) and the overflow is clipped, taking the inspector
+    // rail's hit-test area with it. On wide rows the expression is a no-op,
+    // so desktop geometry is unchanged. An unmeasured row (`contentWidth` 0,
+    // e.g. a pane inside a hidden tab) keeps the token floor instead of
+    // collapsing to 0 — the ResizeObserver corrects it once it is visible.
+    const lower =
+      contentWidth > 0
+        ? Math.min(
+            minWidths[0],
+            Math.max(0, contentWidth - detailMin - DIVIDER_TARGET_PX),
+          )
+        : minWidths[0];
     const effMax = computeTreeWidthEffMax(contentWidth, lower, detailMin);
     const ratioInitial = clampWidth((ratio[0] / 100) * contentWidth, lower, effMax);
 
