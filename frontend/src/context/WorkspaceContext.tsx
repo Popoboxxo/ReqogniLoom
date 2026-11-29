@@ -9,9 +9,10 @@
  *
  * Holds active workspace state and exposes preset/profile/helpers plus
  * per-user visibility overrides.  After login the provider loads the
- * real workspaces from GET /api/v1/workspaces/ and selects the first
- * one as active.  Falls back to DEFAULT_WORKSPACE only if the API call
- * fails or returns no workspaces (legacy / offline mode).
+ * real workspaces from GET /api/v1/workspaces/ and activates the persisted
+ * workspace — sessionStorage first, then localStorage (#2118) — falling back
+ * to the first one in the list.  Falls back to DEFAULT_WORKSPACE only if the
+ * API call fails or returns no workspaces (legacy / offline mode).
  *
  * plan Phase 5a (docs/plans/Archive/2026-10-15-frontend-audit-fixes.md, §5 bullet 5a;
  * FE-01/F-03): this file used to be a 588-LOC God-Component carrying three
@@ -49,7 +50,7 @@ import {
   type OptionalArtifactFeature,
 } from "../api/preferences";
 import { useAuth } from "./AuthContext";
-import { safeSessionStorage } from "../utils/safeStorage";
+import { safeLocalStorage, safeSessionStorage } from "../utils/safeStorage";
 import { useWorkspaceLanguage } from "../hooks/useWorkspaceLanguage";
 import { useWorkspacePreferences } from "../hooks/useWorkspacePreferences";
 // Theme Presets: WorkspaceContext no longer seeds a workspace `theme` into
@@ -121,7 +122,7 @@ function normalizePreset(ws: Workspace): Workspace {
 interface LoadedWorkspaces {
   list: Workspace[];
   selected: Workspace;
-  /** Only a real (non-placeholder) selection is persisted to sessionStorage. */
+  /** Only a real (non-placeholder) selection is persisted (both tiers). */
   persistSelection: boolean;
 }
 
@@ -152,12 +153,62 @@ export interface WorkspaceState {
 }
 
 // ---------------------------------------------------------------------------
+// Active-workspace persistence (#2118, audit finding S3-02)
+// ---------------------------------------------------------------------------
+
+/**
+ * The active workspace is remembered in TWO storage tiers, resolved in this
+ * strict order:
+ *
+ *   1. `sessionStorage["reqflow_workspace_id"]` — an explicit choice for
+ *      *this* tab. It is also the documented E2E bootstrap hook
+ *      (`e2e/helpers/auth.ts` → `setWorkspaceId`), so a pinned workspace must
+ *      keep overriding whatever a previous real session left behind.
+ *   2. `localStorage["reqflow_workspace_id_last"]` — the cross-tab and
+ *      cross-session memory added by #2118: before it, every new tab and
+ *      every browser restart bootstrapped into the *first* workspace.
+ *   3. The first workspace of the loaded list (unchanged fallback).
+ *
+ * Deliberately NOT a user preference (`ui.workspace.*`), and deliberately not
+ * `ui.workspace.recent_ids`:
+ *   - a preference costs a network round trip inside the workspace bootstrap
+ *     path (and the user-scope read is only readable once login resolved);
+ *   - `recent_ids` is the switcher's MRU list, and "recent" is not "active" —
+ *     reusing `recent_ids[0]` would corrupt that ordering without recording an
+ *     explicit activation.
+ * localStorage is the tier the app already uses for view preferences, so this
+ * needs no backend registration and no `PreferenceValueType` extension.
+ */
+const WORKSPACE_SESSION_KEY = "reqflow_workspace_id";
+const WORKSPACE_PERSISTED_KEY = "reqflow_workspace_id_last";
+
+/** Resolve the persisted workspace id: session tier first, then localStorage. */
+function readPersistedWorkspaceId(): string | null {
+  const sessionId = safeSessionStorage.getItem(WORKSPACE_SESSION_KEY);
+  if (sessionId) return sessionId;
+  const persisted = safeLocalStorage.getItem(WORKSPACE_PERSISTED_KEY);
+  // An empty string is not a usable id — it degrades like a missing key.
+  return persisted !== null && persisted !== "" ? persisted : null;
+}
+
+/** Write the active workspace id into both tiers (this tab + cross-session). */
+function persistActiveWorkspaceId(id: string): void {
+  safeSessionStorage.setItem(WORKSPACE_SESSION_KEY, id);
+  safeLocalStorage.setItem(WORKSPACE_PERSISTED_KEY, id);
+}
+
+// ---------------------------------------------------------------------------
 // Defaults (used until workspace loads / fallback)
 // ---------------------------------------------------------------------------
 
 // Allow E2E tests (and future workspace bootstrap) to override the workspace ID
 // by storing a real UUID in sessionStorage under "reqflow_workspace_id".
-const _storedWorkspaceId = safeSessionStorage.getItem("reqflow_workspace_id");
+// The placeholder stays session-only on purpose: it is rendered before any
+// workspace list has been authorised, so seeding it from a possibly foreign
+// previous session (localStorage) would point pre-load consumers at a workspace
+// the current user may not have access to. The real selection path
+// (`fetchWorkspaces`) resolves the full precedence chain above.
+const _storedWorkspaceId = safeSessionStorage.getItem(WORKSPACE_SESSION_KEY);
 
 // Exported (not just module-local) so callers outside this file — e.g. the
 // sidebar language toggle (F-04) — can reliably detect "no real workspace
@@ -222,7 +273,7 @@ export function WorkspaceProvider({
       // right — clear any override left over from the previous workspace.
       clearLanguageOverride();
       if (ws) {
-        safeSessionStorage.setItem("reqflow_workspace_id", ws.id);
+        persistActiveWorkspaceId(ws.id);
       }
     },
     [clearLanguageOverride]
@@ -243,8 +294,11 @@ export function WorkspaceProvider({
         const all = await workspacesApi.listAll();
         const list = all.map(normalizePreset);
         if (list.length > 0) {
-          const storedId = safeSessionStorage.getItem("reqflow_workspace_id");
+          const storedId = readPersistedWorkspaceId();
           const preferredId = selectId ?? storedId;
+          // An explicit `selectId` wins; otherwise the persisted id from either
+          // tier, and when it is stale (deleted workspace, revoked access) the
+          // `find` misses and the first workspace is used — unchanged fallback.
           const selected =
             (preferredId && list.find((w) => w.id === preferredId)) || list[0];
           return { list, selected, persistSelection: true };
@@ -262,7 +316,7 @@ export function WorkspaceProvider({
       setWorkspaces(list);
       setActiveWorkspaceState(selected);
       if (persistSelection) {
-        safeSessionStorage.setItem("reqflow_workspace_id", selected.id);
+        persistActiveWorkspaceId(selected.id);
       }
       setIsLoadingWorkspace(false);
       setIsWorkspaceReady(true);
