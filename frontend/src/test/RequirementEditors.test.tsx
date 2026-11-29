@@ -1788,8 +1788,10 @@ describe("RequirementEditors — row click opens the detail (#2115)", () => {
     vi.mocked(requirementsApi.list).mockResolvedValue({
       results: [requirement],
       count: 1,
-    } as any);
-    vi.mocked(requirementsApi.listAll).mockResolvedValue([requirement] as any);
+      next: null,
+      previous: null,
+    });
+    vi.mocked(requirementsApi.listAll).mockResolvedValue([requirement]);
     vi.mocked(requirementsApi.get).mockResolvedValue(MOCK_REQUIREMENT);
     vi.mocked(tracelinksApi.listForArtifact).mockResolvedValue({
       count: 0,
