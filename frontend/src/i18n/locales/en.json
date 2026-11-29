@@ -2558,8 +2558,18 @@
     "loading": "Loading...",
     "loadError": "Could not load audit findings.",
     "actionError": "The action failed. Please retry.",
-    "empty": "No findings — the trace graph is consistent for this scope.",
+    "empty": {
+      "title": "No findings in this scope.",
+      "description": "The trace graph satisfies every active rule for this scope. After changing requirements or architecture, re-run the audit to re-check.",
+      "action": "Re-run audit"
+    },
     "noFilterMatch": "No findings match the current filter.",
+    "resetFilters": "Reset filters",
+    "blockerSummary": "blocker findings prevent a baseline from being created. Resolve them (Adopt/Modify) or record a justified suppression.",
+    "guidance": {
+      "blocker": "blocker findings block the baseline, so they have to be resolved or covered by a justified suppression.",
+      "warning": "warnings are advisory: they block nothing, but they name a gap worth closing."
+    },
     "loadedOnlyCountsHint": "Counts only the findings loaded so far, not the full run.",
     "noWorkspace": "Select a workspace to run the SE-Auditor.",
     "severity": {
@@ -2574,6 +2584,13 @@
     "adoptConfirmMessage": "This applies the automatic correction for {{ruleId}} right away. There is no undo.",
     "modify": "Modify",
     "modifyReasonPrefix": "Not auto-fixable",
+    "autoReasonPrefix": "Auto-fixable",
+    "nextStepAutomatic": "Next step: “Adopt” applies the correction shown below automatically; alternatively open the affected artifact and fix it there.",
+    "nextStepManual": "Next step: open the affected artifact and correct it — the finding disappears on the next run.",
+    "artifactLink": {
+      "open": "Open affected artifact",
+      "unresolved": "No editor for this artifact type"
+    },
     "modifyHint": "Open the affected artifact to correct it manually.",
     "modifyNoTarget": "This finding references no artifact that can be opened — correct it via the affected artifacts listed above.",
     "actionLegend": "Adopt applies the correction the auditor derived automatically. Modify opens the affected artifact so you can correct it yourself — findings are recomputed from the trace graph, so they disappear once the artifact is fixed. Waive records a justified exception: the finding stays visible but stops blocking baselines.",
@@ -2589,6 +2606,8 @@
     "waive": "Waive",
     "waiving": "Waiving...",
     "waiveTitle": "Waive finding",
+    "waiveHint": "Hides the finding from the gate verdict for good — a justification is required.",
+    "waiveAriaLabel": "Waive finding permanently",
     "waiveReasonLabel": "Justification (required)",
     "waiveReasonPlaceholder": "Why is this blocker finding an accepted deviation?",
     "waiveExpiresLabel": "Expiry date (optional)",

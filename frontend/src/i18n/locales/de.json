@@ -2558,8 +2558,18 @@
     "loading": "Wird geladen...",
     "loadError": "Audit-Findings konnten nicht geladen werden.",
     "actionError": "Die Aktion ist fehlgeschlagen. Bitte erneut versuchen.",
-    "empty": "Keine Findings — der Trace-Graph ist für diesen Scope konsistent.",
+    "empty": {
+      "title": "Keine Findings in diesem Scope.",
+      "description": "Der Trace-Graph erfüllt für diesen Scope alle aktiven Regeln. Nach Änderungen an Requirements oder Architektur den Audit erneut ausführen, um den Stand zu bestätigen.",
+      "action": "Audit erneut ausführen"
+    },
     "noFilterMatch": "Keine Findings entsprechen dem aktuellen Filter.",
+    "resetFilters": "Filter zurücksetzen",
+    "blockerSummary": "Blocker-Findings verhindern die Erstellung einer Baseline. Behebe sie (Übernehmen/Anpassen) oder hinterlege eine begründete Unterdrückung.",
+    "guidance": {
+      "blocker": "Blocker verhindern die Baseline-Erstellung und müssen behoben oder durch eine begründete Unterdrückung abgedeckt sein.",
+      "warning": "Warnungen sind Hinweise: Sie blockieren nichts, benennen aber eine Lücke, die sich schließen lässt."
+    },
     "loadedOnlyCountsHint": "Zählt nur die bisher geladenen Findings, nicht den gesamten Lauf.",
     "noWorkspace": "Workspace auswählen, um den SE-Auditor auszuführen.",
     "severity": {
@@ -2574,6 +2584,13 @@
     "adoptConfirmMessage": "Die automatische Korrektur für {{ruleId}} wird sofort angewendet. Es gibt kein Rückgängig.",
     "modify": "Anpassen",
     "modifyReasonPrefix": "Nicht automatisch korrigierbar",
+    "autoReasonPrefix": "Automatisch korrigierbar",
+    "nextStepAutomatic": "Nächster Schritt: „Übernehmen“ wendet die unten genannte Korrektur automatisch an; alternativ das betroffene Artefakt öffnen und dort korrigieren.",
+    "nextStepManual": "Nächster Schritt: betroffenes Artefakt öffnen und korrigieren — das Finding verschwindet beim nächsten Lauf.",
+    "artifactLink": {
+      "open": "Betroffenes Artefakt öffnen",
+      "unresolved": "Kein Editor für diesen Artefakttyp"
+    },
     "modifyHint": "Betroffenes Artefakt öffnen, um es manuell zu korrigieren.",
     "modifyNoTarget": "Dieses Finding verweist auf kein öffenbares Artefakt — korrigiere es über die oben gelisteten betroffenen Artefakte.",
     "actionLegend": "Übernehmen wendet die Korrektur an, die der Auditor automatisch abgeleitet hat. Anpassen öffnet das betroffene Artefakt zur manuellen Korrektur — Findings werden aus dem Trace-Graph neu berechnet und verschwinden, sobald das Artefakt korrigiert ist. Unterdrücken hinterlegt eine begründete Ausnahme: Das Finding bleibt sichtbar, blockiert aber keine Baselines mehr.",
@@ -2589,6 +2606,8 @@
     "waive": "Unterdrücken",
     "waiving": "Wird unterdrückt...",
     "waiveTitle": "Finding unterdrücken",
+    "waiveHint": "Blendet das Finding dauerhaft aus der Gate-Bewertung aus — eine Begründung ist erforderlich.",
+    "waiveAriaLabel": "Finding dauerhaft unterdrücken",
     "waiveReasonLabel": "Begründung (Pflicht)",
     "waiveReasonPlaceholder": "Warum ist dieses Blocker-Finding eine akzeptierte Abweichung?",
     "waiveExpiresLabel": "Ablaufdatum (optional)",

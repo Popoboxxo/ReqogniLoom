@@ -89,6 +89,7 @@ import { Badge } from "../shared/Badge";
 import { PageHeader } from "../shared/PageHeader";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { Dialog } from "../shared/Dialog";
+import { EmptyState } from "../shared/EmptyState";
 import { primaryTarget } from "./use-finding-targets";
 import { findingIdentity, useAuditRun } from "./use-audit-run";
 import type { ActionState, ActionStateMap } from "./use-audit-run";
@@ -108,6 +109,8 @@ import {
   filterFindings,
   formatExpiry,
   groupFindingsByRule,
+  segmentMessage,
+  shortId,
 } from "./audit-dashboard.logic";
 import { useAuditActions } from "./use-audit-actions";
 import { useAuditScope } from "./use-audit-scope";
@@ -147,6 +150,7 @@ export function AuditDashboard(): JSX.Element {
     setArtifactTypeFilter,
     showSuppressed,
     setShowSuppressed,
+    resetClientFilters,
   } = useAuditFilters();
 
   // ---- Run state (#598 S2) ----
@@ -414,16 +418,24 @@ export function AuditDashboard(): JSX.Element {
 
       {/* Counts + tier. Issue #675: rendered through the shared <Badge> with
           its canonical variant semantics (blockers = danger, warnings =
-          warning, totals/tier = neutral) instead of a local colour map. */}
+          warning, totals/tier = neutral) instead of a local colour map.
+          #2123 (W3.3): the blocker count used to weigh as much as every other
+          pill — and less than the orange paging banner further down — although
+          it is the one number that decides whether a baseline can be created.
+          It therefore leads the row and is restated as a sentence when it is
+          non-zero; the paging note is now a neutral surface. */}
       <div className={styles.countsRow}>
-        <Badge variant="neutral" testId="audit-count-total">
-          {t("audit.counts.total", "Findings")}: {counts.total}
-        </Badge>
-        <Badge variant="danger" testId="audit-count-blockers">
+        <Badge
+          variant={counts.blockers > 0 ? "danger" : "neutral"}
+          testId="audit-count-blockers"
+        >
           {t("audit.counts.blockers", "Blockers")}: {counts.blockers}
         </Badge>
         <Badge variant="warning" testId="audit-count-warnings">
           {t("audit.counts.warnings", "Warnings")}: {counts.warnings}
+        </Badge>
+        <Badge variant="neutral" testId="audit-count-total">
+          {t("audit.counts.total", "Findings")}: {counts.total}
         </Badge>
         {/* #1150/#569: `counts.blockers` above is the *effective* count (a
             waiver already excludes the blocker there), and suppression is
@@ -444,6 +456,21 @@ export function AuditDashboard(): JSX.Element {
           </Badge>
         )}
       </div>
+
+      {/* #2123: the blocker verdict as the page's primary signal, with the
+          consequence spelled out. Shown only while blockers remain — a "0
+          blockers" headline would be noise. The number is rendered as its own
+          element (not a `{{count}}` placeholder) so the sentence stays a plain
+          translated string, not an interpolated one. */}
+      {!loadFailed && counts.blockers > 0 && (
+        <p
+          role="status"
+          data-testid="audit-blocker-summary"
+          className={styles.blockerSummary}
+        >
+          <strong>{counts.blockers}</strong> {t("audit.blockerSummary")}
+        </p>
+      )}
 
       {/* #569: every suppression, both lifecycles. The report only marks
           *active* ones, so an expired suppression would otherwise be
@@ -524,7 +551,7 @@ export function AuditDashboard(): JSX.Element {
         <div
           role="status"
           data-testid="audit-truncated-banner"
-          className={styles.truncatedBanner}
+          className={styles.pagingNote}
         >
           {loadedWindows > 1
             ? t("audit.truncatedWithMounted", {
@@ -540,17 +567,30 @@ export function AuditDashboard(): JSX.Element {
         </div>
       )}
 
-      {/* GitHub #451: "Adopt" vs "Modify" is not a per-rule quirk (TRACE-P5
-          showing "Adopt" while everything else showed "Modify" read like an
-          inconsistency) — it is the two outcomes of the backend's remediation
-          analysis. Stated once, here, instead of being folklore. */}
-      {findings.length > 0 && (
-        <p data-testid="audit-action-legend" className={styles.legend}>
-          {t(
-            "audit.actionLegend",
-            "Adopt applies the correction the auditor derived automatically. Modify opens the affected artifact so you can correct it yourself — findings are recomputed from the trace graph, so they disappear once the artifact is fixed.",
-          )}
-        </p>
+      {/* GitHub #451 + #2123: the page's reading guide. #451 asked for the
+          "Adopt" vs "Modify" distinction to be stated once instead of being
+          folklore; #2123 (W3) added that the severity itself was never
+          explained — a reader saw "Blocker" and "Warnung" pills without
+          knowing which one actually blocks a baseline. Both now live in one
+          guidance block that also names the next step for each severity.
+          Rendered only when a run produced something to guide through. */}
+      {!loadFailed && counts.total > 0 && (
+        <section data-testid="audit-guidance" className={styles.guidance}>
+          <p className={styles.guidanceItem}>
+            <Badge variant="danger">{t("audit.severity.blocker")}</Badge>{" "}
+            {t("audit.guidance.blocker")}
+          </p>
+          <p className={styles.guidanceItem}>
+            <Badge variant="warning">{t("audit.severity.warning")}</Badge>{" "}
+            {t("audit.guidance.warning")}
+          </p>
+          <p data-testid="audit-action-legend" className={styles.guidanceLegend}>
+            {t(
+              "audit.actionLegend",
+              "Adopt applies the correction the auditor derived automatically. Modify opens the affected artifact so you can correct it yourself — findings are recomputed from the trace graph, so they disappear once the artifact is fixed.",
+            )}
+          </p>
+        </section>
       )}
 
       {toast && (
@@ -578,13 +618,46 @@ export function AuditDashboard(): JSX.Element {
         <p data-testid="audit-loading">{t("audit.loading", "Loading...")}</p>
       ) : !loadFailed && grouped.length === 0 ? (
         artifactTypeFilter === "all" && counts.total === 0 ? (
-          <p data-testid="audit-empty" className={styles.mutedText}>
-            {t("audit.empty", "No findings — the trace graph is consistent for this scope.")}
-          </p>
+          /* #2123 (W3): the empty state used to be one sentence with no next
+             step at all. It now uses the shared <EmptyState> contract: what is
+             missing, what that means, and the one action that applies here
+             (re-run the audit, e.g. after fixing artifacts). */
+          <EmptyState
+            variant="empty"
+            testId="audit-empty"
+            title={t("audit.empty.title")}
+            description={t("audit.empty.description")}
+            actions={[
+              {
+                label: t("audit.empty.action"),
+                onClick: () => void load(),
+                testId: "audit-empty-rerun",
+              },
+            ]}
+          />
         ) : (
-          <p data-testid="audit-no-filter-match" className={styles.mutedText}>
-            {t("audit.noFilterMatch")}
-          </p>
+          <div>
+            {/* Kept as its own paragraph (testid + exact text) so the message
+                stays distinguishable from the action; the reset control is the
+                next step that was missing (#2123). EmptyState's `no-match`
+                variant cannot carry it here because resetting the *server-side*
+                artifact-type filter re-runs the audit rather than merely
+                re-rendering. */}
+            <p data-testid="audit-no-filter-match" className={styles.mutedText}>
+              {t("audit.noFilterMatch")}
+            </p>
+            <button
+              type="button"
+              data-testid="audit-reset-filters"
+              className="btn-secondary btn-sm"
+              onClick={() => {
+                resetClientFilters();
+                if (artifactTypeFilter !== "all") setArtifactTypeFilter("all");
+              }}
+            >
+              {t("audit.resetFilters")}
+            </button>
+          </div>
         )
       ) : (
         <div className={styles.groupsColumn}>
@@ -875,6 +948,7 @@ function FindingGroup({
             finding={finding}
             action={actionState[findingIdentity(finding)] ?? { status: "idle" }}
             target={primaryTarget(finding, targets)}
+            targets={targets}
             onAdopt={onAdopt}
             onModify={onModify}
             onWaive={onWaive}
@@ -894,6 +968,8 @@ interface FindingRowProps {
   action: ActionState;
   /** Editor target for the manual correction; `null` while unresolved/unresolvable. */
   target: FindingTarget | null;
+  /** Per-artifact targets, so every listed artifact can be opened, not just the primary one. */
+  targets: FindingTargetMap;
   onAdopt: (finding: AuditFinding) => void;
   onModify: (target: FindingTarget) => void;
   onWaive: (finding: AuditFinding) => void;
@@ -903,6 +979,7 @@ function FindingRow({
   finding,
   action,
   target,
+  targets,
   onAdopt,
   onModify,
   onWaive,
@@ -910,6 +987,7 @@ function FindingRow({
   const { t } = useTranslation();
   const isPending = action.status === "pending";
   const isSuppressed = finding.suppressed;
+  const isAutomatic = finding.remediation.automatic;
 
   return (
     <li
@@ -927,9 +1005,34 @@ function FindingRow({
         >
           {t(`audit.severity.${finding.severity}`, finding.severity)}
         </Badge>
-        <span className={styles.findingMessage}>{finding.message}</span>
+        <span className={styles.findingMessage}>
+          {segmentMessage(finding.message).map((segment, i) =>
+            segment.kind === "text" ? (
+              <span key={i}>{segment.value}</span>
+            ) : (
+              /* #2123 (W3.1): the server-composed message embeds raw UUIDs;
+                 they fragmented the line. The handle keeps the tail, the full
+                 id stays available as the tooltip. */
+              <abbr
+                key={i}
+                data-testid={`audit-finding-message-id-${finding.index}-${segment.value}`}
+                title={segment.value}
+                className={styles.messageId}
+              >
+                {segment.short}
+              </abbr>
+            )
+          )}
+        </span>
       </div>
 
+      {/* #2123 (W3.1): a finding's subjects were rendered as inert badges with
+          a full UUID inside, which broke mid-token and — worse — left the
+          reader no way to reach the artifact the finding is about. Each one is
+          now a short handle (`…8f3a`, full id in the tooltip and the
+          accessible name) and, wherever the artifact resolves to an editor
+          route, a real link into that editor. An id that does not resolve
+          stays a plain badge: no dead button, no broken link. */}
       {finding.artifact_ids.length > 0 && (
         <div
           data-testid={`audit-finding-artifacts-${finding.index}`}
@@ -938,17 +1041,32 @@ function FindingRow({
           <span className={styles.findingArtifactsLabel}>
             {t("audit.artifacts", "Affected artifacts")}:
           </span>
-          {finding.artifact_ids.map((id) => (
-            <Badge
-              key={id}
-              variant="neutral"
-              testId={`audit-finding-artifact-${finding.index}-${id}`}
-              title={id}
-              className={styles.artifactBadge}
-            >
-              {id.slice(0, 8)}…
-            </Badge>
-          ))}
+          {finding.artifact_ids.map((id) => {
+            const artifactTarget = targets[id] ?? null;
+            return artifactTarget ? (
+              <button
+                key={id}
+                type="button"
+                data-testid={`audit-finding-artifact-${finding.index}-${id}`}
+                className={`btn-ghost btn-sm ${styles.artifactLink}`}
+                title={id}
+                aria-label={`${t("audit.artifactLink.open")}: ${id}`}
+                onClick={() => onModify(artifactTarget)}
+              >
+                {shortId(id)}
+              </button>
+            ) : (
+              <Badge
+                key={id}
+                variant="neutral"
+                testId={`audit-finding-artifact-${finding.index}-${id}`}
+                title={`${t("audit.artifactLink.unresolved")}: ${id}`}
+                className={styles.artifactBadge}
+              >
+                {shortId(id)}
+              </Badge>
+            );
+          })}
         </div>
       )}
 
@@ -978,14 +1096,27 @@ function FindingRow({
         </div>
       )}
 
+      {/* #2123 (W3.2): every finding now says what to do next as visible text,
+          for BOTH remediation branches. The automatic branch used to carry its
+          reason only in the Adopt button's hover `title`, i.e. invisible to
+          keyboard, touch and screen-reader users — and its next step was
+          implied by a button label alone. */}
+      <p
+        data-testid={`audit-finding-next-step-${finding.index}`}
+        className={styles.findingNextStep}
+      >
+        {isAutomatic
+          ? t("audit.nextStepAutomatic")
+          : t("audit.nextStepManual")}
+      </p>
+
       <div className={styles.findingHeader}>
-        {finding.remediation.automatic ? (
+        {isAutomatic ? (
           <button
             type="button"
             data-testid={`audit-adopt-${finding.index}`}
             onClick={() => onAdopt(finding)}
             disabled={isPending || isSuppressed}
-            title={finding.remediation.reason}
             className="btn-primary"
           >
             {isPending ? t("audit.adopting", "Adopting...") : t("audit.adopt", "Adopt")}
@@ -1031,16 +1162,33 @@ function FindingRow({
             </span>
           </>
         )}
+        {/* #2123 (W3.2): the automatic branch's reason used to live only in the
+            Adopt button's hover `title`. It is visible text now — same content,
+            same place, no hover required. */}
+        {isAutomatic && (
+          <span
+            data-testid={`audit-finding-reason-${finding.index}`}
+            className={styles.modifyReason}
+          >
+            {t("audit.autoReasonPrefix")}: {finding.remediation.reason}
+          </span>
+        )}
         {/* #569: the third action. Visible for every non-suppressed finding;
             it opens the justification dialog. A suppressed finding gets no
-            Waive button (it already carries a suppression). */}
+            Waive button (it already carries a suppression).
+            #2123 (W3.2): this is the destructive path — it keeps a finding out
+            of every future gate verdict — so it is no longer styled like the
+            constructive secondary actions (`btn-secondary`): it uses the danger
+            outline, states its consequence in the accessible name, and its
+            dialog (below) requires a justification before it can be confirmed. */}
         {!isSuppressed && (
           <button
             type="button"
             data-testid={`audit-waive-${finding.index}`}
             onClick={() => onWaive(finding)}
-            title={t("audit.waiveTitle", "Waive finding")}
-            className="btn-secondary"
+            title={t("audit.waiveHint")}
+            aria-label={t("audit.waiveAriaLabel")}
+            className="btn-danger"
           >
             {t("audit.waive", "Waive")}
           </button>

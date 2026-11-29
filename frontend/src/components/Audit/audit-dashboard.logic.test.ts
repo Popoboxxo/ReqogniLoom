@@ -22,6 +22,8 @@ import {
   filterFindings,
   formatExpiry,
   groupFindingsByRule,
+  segmentMessage,
+  shortId,
   waiverErrorCode,
 } from "./audit-dashboard.logic";
 
@@ -220,5 +222,52 @@ describe("groupFindingsByRule", () => {
 
   it("returns no groups for an empty view", () => {
     expect(groupFindingsByRule([])).toEqual([]);
+  });
+});
+
+describe("shortId (#2123)", () => {
+  it("keeps the tail of a UUID and marks it as truncated", () => {
+    expect(shortId("11111111-1111-1111-1111-11111111ab8f")).toBe("…ab8f");
+  });
+
+  it("leaves a readable identifier alone instead of destroying its meaning", () => {
+    expect(shortId("REQ-1")).toBe("REQ-1");
+    expect(shortId("REQ-L1-007")).toBe("REQ-L1-007");
+    expect(shortId("abcd")).toBe("abcd");
+  });
+
+  it("returns an empty string for an empty/blank id instead of a lone ellipsis", () => {
+    expect(shortId("")).toBe("");
+    expect(shortId("   ")).toBe("");
+  });
+
+  it("honours an explicit handle length", () => {
+    expect(shortId("11111111-1111-1111-1111-11111111ab8f", 6)).toBe("…11ab8f");
+  });
+});
+
+describe("segmentMessage (#2123)", () => {
+  const uuid = "06dd4f06-aeff-40f3-a796-5dd721b7e1d8";
+
+  it("splits a message around every embedded UUID and shortens each one", () => {
+    const segments = segmentMessage(`Root (${uuid}) has no link to ${uuid.toUpperCase()}.`);
+
+    expect(segments).toEqual([
+      { kind: "text", value: "Root (" },
+      { kind: "id", value: uuid, short: "…e1d8" },
+      { kind: "text", value: ") has no link to " },
+      { kind: "id", value: uuid.toUpperCase(), short: "…E1D8" },
+      { kind: "text", value: "." },
+    ]);
+  });
+
+  it("returns one text segment when the message carries no UUID", () => {
+    expect(segmentMessage("Requirement REQ-1 has no derives-from link.")).toEqual([
+      { kind: "text", value: "Requirement REQ-1 has no derives-from link." },
+    ]);
+  });
+
+  it("does not invent a segment for an empty message", () => {
+    expect(segmentMessage("")).toEqual([]);
   });
 });
