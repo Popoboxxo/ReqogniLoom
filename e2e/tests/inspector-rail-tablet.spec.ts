@@ -22,10 +22,19 @@
 // green. It only fails while the rail is unreachable — which is the defect.
 //
 // Selection is route-based, not row-based: the requirement detail is opened via
-// `/requirements/<id>`, with the id resolved over REST. Clicking "the first list
-// row" is not deterministic in the shared demo workspace, where the first
-// `[role="treeitem"]` is a requirement **group** folder whose centre carries
-// group chrome instead of a selectable artifact.
+// `/requirements/<id>`, with the id of a requirement this spec **creates for
+// itself** over REST. Clicking "the first list row" is not deterministic in the
+// shared demo workspace, where the first `[role="treeitem"]` is a requirement
+// **group** folder whose centre carries group chrome instead of a selectable
+// artifact.
+//
+// The fixture requirement is created rather than looked up (CI shard 2, run
+// 46231313291): `seed_demo` provisions only tenant/user/workspace/roles — no
+// artifacts — and `seed_toothbrush` seeds a *different* workspace, so a freshly
+// seeded CI database has an empty demo workspace (`GET /requirements/
+// ?workspace_id=…` answered 200 with zero rows on all three attempts, 1.2 s
+// each). The beta.8 audit's "the seeded workspace contains a requirement" only
+// held on long-lived dev databases; a layout spec must not depend on that.
 //
 // The failure message names the clipping ancestor (first ancestor whose
 // `overflow-x` is not `visible` and whose content is wider than its box), so a
@@ -53,41 +62,77 @@ interface GeometryProblem {
 }
 
 /**
- * The id of one real requirement in the seeded workspace, resolved over REST.
- *
- * Why not "click the first list row": in the shared demo workspace the first
- * `[role="treeitem"]` of `/requirements` is a requirement **group** folder
- * (`WorkspaceTree` renders folders as `role="treeitem"` too, marked with
- * `data-group-folder="true"`), and its row centre sits on group chrome rather
- * than on a selectable artifact. Clicking it collapses/expands a folder and no
- * detail — hence no `inspector-shell` — is ever mounted. Selecting by a known
- * id removes that dependency entirely and also makes the test independent of
- * the list's remembered view (tree vs. table) and of demo data ordering.
+ * Title of the requirement this spec creates for itself. Constant on purpose:
+ * the spec deletes the fixture again, so no per-run suffix is needed.
  */
-async function resolveSeededRequirementId(): Promise<string> {
+const FIXTURE_TITLE = 'E2E #2105 inspector rail fixture';
+
+/**
+ * Create the requirement this spec inspects, over REST, in the seeded workspace.
+ *
+ * Why create instead of look up: on a freshly seeded database the demo
+ * workspace holds no requirements at all — `seed_demo` provisions
+ * tenant/user/workspace/roles only and `seed_toothbrush` seeds a different
+ * workspace. `POST /requirements/` into `SEEDED_WORKSPACE_ID` is exactly what
+ * `requirements.spec.ts` ("create requirement via API") already does against
+ * that same fresh database, so it is a proven precondition rather than an
+ * assumption about local demo data.
+ *
+ * The fixture is created (and later deleted) over REST, not through the UI: the
+ * UI path is what this spec measures, so using it as setup would make a broken
+ * layout fail with a misleading "setup" error.
+ */
+async function createFixtureRequirement(): Promise<string> {
   const token = await getAuthToken();
   const api = await request.newContext({ baseURL: BACKEND_URL });
   try {
-    const response = await api.get('/api/v1/requirements/', {
+    const response = await api.post('/api/v1/requirements/', {
       headers: { Authorization: `Bearer ${token}` },
-      params: { workspace_id: SEEDED_WORKSPACE_ID, page_size: 1 },
+      data: {
+        workspace_id: SEEDED_WORKSPACE_ID,
+        title: FIXTURE_TITLE,
+        description: 'Created by inspector-rail-tablet.spec.ts (#2105) and deleted again.',
+        category: 'Functional',
+      },
     });
     // Read the body exactly once: the failure message needs it, and the
     // payload is parsed from the same text.
     const text = await response.text();
     expect(
       response.status(),
-      `GET /api/v1/requirements/ must list the seeded requirements (body: ${text})`,
-    ).toBe(200);
+      `POST /api/v1/requirements/ must create the #2105 rail fixture (body: ${text})`,
+    ).toBe(201);
 
-    const body = JSON.parse(text) as { results?: Array<{ id: string }> } | Array<{ id: string }>;
-    const rows = Array.isArray(body) ? body : (body.results ?? []);
-    const id = rows[0]?.id;
+    const body = JSON.parse(text) as { id?: string };
+    expect(body.id, `the created requirement must carry its id (body: ${text})`).toBeTruthy();
+    return body.id as string;
+  } finally {
+    await api.dispose();
+  }
+}
+
+/**
+ * Delete the fixture again. Cleanup must never turn a green run red: a fixture
+ * that is already gone (404/410) is fine.
+ *
+ * `change_reason` is sent because the demo workspace's preset is not fixed:
+ * the Extended preset rejects a soft-delete without a reason
+ * ("change_reason is required by preset policy"), while the Standard preset
+ * accepts the field either way (`parse_change_reason` reads it straight from
+ * the body — it is not a serializer field, so sending it is never "unknown").
+ */
+async function deleteFixtureRequirement(requirementId: string): Promise<void> {
+  const token = await getAuthToken();
+  const api = await request.newContext({ baseURL: BACKEND_URL });
+  try {
+    const response = await api.delete(`/api/v1/requirements/${requirementId}/`, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: { change_reason: 'E2E cleanup (#2105 inspector rail spec)' },
+    });
     expect(
-      id,
-      `the seeded workspace ${SEEDED_WORKSPACE_ID} must contain at least one requirement`,
-    ).toBeTruthy();
-    return id as string;
+      [200, 202, 204, 404, 410],
+      `cleanup DELETE /api/v1/requirements/${requirementId}/ answered ${response.status()}`,
+    ).toContain(response.status());
   } finally {
     await api.dispose();
   }
@@ -202,13 +247,33 @@ async function inspectRail(page: Page): Promise<{
 }
 
 test.describe('Inspector rail at tablet width (#2105)', () => {
+  /** The requirement created in `beforeEach`; never null inside a test body. */
+  let fixtureRequirementId: string | null = null;
+
+  function requireFixtureId(): string {
+    if (fixtureRequirementId === null) {
+      throw new Error('beforeEach did not create the #2105 rail fixture requirement');
+    }
+    return fixtureRequirementId;
+  }
+
   test.beforeEach(async ({ page }) => {
     await setWorkspaceId(page, SEEDED_WORKSPACE_ID);
     await loginAsAdmin(page);
+    // Created after login so a setup failure names the fixture, not the login,
+    // and so the workspace context of the page is already the seeded one.
+    fixtureRequirementId = await createFixtureRequirement();
+  });
+
+  test.afterEach(async () => {
+    if (fixtureRequirementId !== null) {
+      await deleteFixtureRequirement(fixtureRequirementId);
+      fixtureRequirementId = null;
+    }
   });
 
   test('every rail action is inside the viewport and hit-tests to itself', async ({ page }) => {
-    await openRequirementWithRail(page, await resolveSeededRequirementId());
+    await openRequirementWithRail(page, requireFixtureId());
 
     const { viewportWidth, actions, clip } = await inspectRail(page);
     expect(actions.length, 'the rail must render its expand control and its counters').toBeGreaterThan(
@@ -258,7 +323,7 @@ test.describe('Inspector rail at tablet width (#2105)', () => {
   });
 
   test('neither the document nor the rail row scrolls horizontally', async ({ page }) => {
-    await openRequirementWithRail(page, await resolveSeededRequirementId());
+    await openRequirementWithRail(page, requireFixtureId());
 
     const doc = await page.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,
