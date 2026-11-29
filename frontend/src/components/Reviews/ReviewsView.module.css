@@ -190,6 +190,16 @@
   white-space: nowrap;
 }
 
+/* Issue #2121: the #1245 sentence is nowrap on purpose (it is a one-line badge
+   in the toolbar), but at 390px its min-content width (378px) is wider than the
+   viewport, so the toolbar — and with it the page — was pushed out. On a phone
+   the badge wraps onto its own lines instead of being clipped. */
+@media (max-width: 640px) {
+  .queueModeHint {
+    white-space: normal;
+  }
+}
+
 .paginationRow {
   display: flex;
   align-items: center;

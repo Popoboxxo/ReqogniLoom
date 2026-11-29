@@ -17,16 +17,38 @@
   height: calc(100vh - 3rem); /* fallback */
   height: calc(100dvh - 3rem);
   min-height: 0;
-  margin: -1.5rem;
+  /* Issue #2121: the full-bleed margins must cancel exactly the gutter <main>
+     actually applies, or this page is wider than the viewport and every child
+     inherits that overflow (measured: 414px inside a 390px main). <main>'s
+     padding lives in NavigationShell/AppShell.module.css — `--space-6` at
+     desktop, `--space-3` from the phone density step (640px). Keep the two
+     files in sync; publishing the gutter as one cross-file custom property
+     would be the DRY route, but the design-token ratchet requires every
+     referenced property to be declared in the same stylesheet that consumes it. */
+  margin-top: -1.5rem;
+  margin-bottom: -1.5rem;
+  margin-inline: calc(var(--space-6) * -1);
   background: var(--color-surface);
   color: var(--color-text);
   font-family: var(--font-sans);
+}
+
+/* Mirrors AppShell's phone density step (640px). */
+@media (max-width: 640px) {
+  .page {
+    margin-inline: calc(var(--space-3) * -1);
+  }
 }
 
 .layout {
   display: flex;
   flex-direction: row;
   flex: 1 1 auto;
+  /* Issue #2121: a row child of the column <main> must be allowed to shrink,
+     otherwise the fixed-width selector/inspector push it wider than the page
+     and the canvas is squeezed to zero instead of the row scrolling. */
+  width: 100%;
+  min-width: 0;
   min-height: 0;
 }
 
@@ -372,6 +394,11 @@
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
+  /* Issue #2121: the canvas (and the absolutely positioned toolbar inside it)
+     scrolls internally instead of pushing the document wider when the viewport
+     is narrower than the graph. React Flow already clips its own viewport;
+     `auto` here makes the overflow reachable rather than lost. */
+  overflow: auto;
   background: var(--color-surface);
 }
 
@@ -696,6 +723,12 @@
 .inspector {
   display: flex;
   flex-direction: column;
+  /* Issue #2121: width comes from the InspectorPanel inline custom property
+     (--wf-inspector-width) so the phone rules below can override it. */
+  width: var(--wf-inspector-width, 320px);
+  flex: 0 0 auto;
+  max-width: 100%;
+  box-sizing: border-box;
   background: var(--color-surface-raised);
   border-left: 1px solid var(--color-border);
   position: relative;
@@ -1391,5 +1424,47 @@
 @media (hover: none) {
   .handle {
     opacity: 1;
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * Phone layout (issue #2121)
+ *
+ * At 390px the row cannot hold the 200px entity selector AND the 320px
+ * inspector AND a canvas: the two fixed columns alone are wider than the
+ * viewport, so the canvas was squeezed to 0 and both panels stuck out past the
+ * right edge (measured: inspector right edge 508 at a 390px viewport). Stacking
+ * gives each region the full width and the canvas (which scrolls internally,
+ * see .canvasWrap) the vertical remainder.
+ *
+ * Same breakpoint as the shell's phone density step (AppShell.module.css).
+ * ------------------------------------------------------------------------ */
+@media (max-width: 640px) {
+  .layout {
+    flex-direction: column;
+    /* The stacked regions can be taller than the remaining height; scroll the
+       row instead of letting the page grow. `auto` on both axes on purpose —
+       an overflowing child stays reachable instead of being clipped. */
+    overflow: auto;
+  }
+
+  .entityPanel {
+    width: auto;
+    flex: 0 0 auto;
+    max-height: 200px;
+    border-right: none;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .canvasWrap {
+    flex: 1 1 auto;
+    min-height: 320px;
+  }
+
+  .inspector {
+    width: 100%;
+    max-height: 45%;
+    border-left: none;
+    border-top: 1px solid var(--color-border);
   }
 }

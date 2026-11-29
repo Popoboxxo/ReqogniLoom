@@ -161,10 +161,13 @@ export function InspectorPanel({
   }, [graph, selection]);
 
   const effectiveWidth = collapsed ? COLLAPSED_WIDTH_PX : width;
-  const asideStyle: CSSProperties = {
-    width: `${effectiveWidth}px`,
-    flex: `0 0 ${effectiveWidth}px`,
-  };
+  // Issue #2121: the width travels as a custom property instead of an inline
+  // `width`/`flex-basis` pair so the phone layout can clamp the panel to the
+  // viewport in WorkflowEditor.module.css without an `!important` fight
+  // against an inline style.
+  const asideStyle = {
+    "--wf-inspector-width": `${effectiveWidth}px`,
+  } as CSSProperties;
 
   if (collapsed) {
     return (
