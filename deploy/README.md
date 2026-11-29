@@ -629,6 +629,38 @@ The repo-root `Makefile` wraps the common cases (`make up`, `make down`, `make m
 full invocation — but the flags above are what those targets expand to, and are required if you
 call `docker compose` directly instead.
 
+## Compose project name: pinned to `reqogniloom` (#2134)
+
+Compose resolves the project name in this precedence: `-p` > `COMPOSE_PROJECT_NAME` (process env
+or `.env`) > `name:` in the file > the checkout **directory basename**. Left alone, that made the
+dev/minimal/wipe stacks depend on where the repo is cloned and on an exported
+`COMPOSE_PROJECT_NAME` — and `make wipe` runs `down -v`, so an un-pinned name deleted the volumes
+of whichever project it resolved to (a stack named `reqogniloom` running from a *different*
+checkout was reconciled by a `make up` from here).
+
+Both levels are pinned now:
+
+- `make up`, `make down`, `make minimal`, `make minimal-down`, `make honcho`, `make qdrant`,
+  `make qdrant-down` and `make wipe` pass `-p $(DEV_PROJECT)` (`reqogniloom` by default). `-p` is
+  the only level above `COMPOSE_PROJECT_NAME`, so the exported variable has no effect on them.
+  Compose interpolates `${COMPOSE_PROJECT_NAME}` from the *resolved* project name, so the dev
+  override's locally built images (`reqogniloom-backend:dev` / `-frontend:dev`) keep matching
+  their project (verified: exported `COMPOSE_PROJECT_NAME=eviscerate` + `-p reqogniloom` resolves
+  to `reqogniloom` and `reqogniloom-backend:dev`).
+- `deploy/docker-compose.yml`, `docker-compose.override.yml` and `docker-compose.minimal.yml`
+  declare `name: reqogniloom` as the fallback for a direct `docker compose -f deploy/...` call that
+  bypasses the Makefile. A `COMPOSE_PROJECT_NAME` in `.env` still outranks that fallback, which is
+  exactly why the Makefile `-p` exists — do not rely on `name:` alone for `make wipe`.
+
+A deliberate second checkout uses the explicit override knob, not the environment variable:
+
+```bash
+DEV_PROJECT=reqlo-second make up      # project reqlo-second, images reqlo-second-backend:dev
+```
+
+`COMPOSE_PROJECT_NAME` in `.env` is therefore inert for the make targets; keep it unset unless you
+invoke `docker compose` directly.
+
 ## Full stack — step by step
 
 1. From the repository root:

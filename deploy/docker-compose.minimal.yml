@@ -46,6 +46,12 @@
 x-tz-env: &tz-env
   TZ: ${TZ:-Europe/Berlin}
 
+# Compose project name (#2134). Pinned so a direct `docker compose -f deploy/...`
+# without the Makefile cannot fall back to the checkout's directory basename and
+# reconcile a foreign stack of the same name. Precedence: `-p` (Makefile
+# DEV_PROJECT) > COMPOSE_PROJECT_NAME > this `name:` > directory name.
+name: reqogniloom
+
 services:
   postgres:
     image: pgvector/pgvector:pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f

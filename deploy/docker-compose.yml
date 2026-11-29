@@ -298,6 +298,12 @@ x-qdrant-env: &qdrant-env
   # An optional, opt-in component must not phone home: telemetry hard-off.
   QDRANT__TELEMETRY_DISABLED: "true"
 
+# Compose project name (#2134). Pinned so a direct `docker compose -f deploy/...`
+# without the Makefile cannot fall back to the checkout's directory basename and
+# reconcile a foreign stack of the same name. Precedence: `-p` (Makefile
+# DEV_PROJECT) > COMPOSE_PROJECT_NAME > this `name:` > directory name.
+name: reqogniloom
+
 services:
   # ─────────────────────────────────────────────────────────
   # PostgreSQL — ARCH-L1-010 PersistenceLayer
