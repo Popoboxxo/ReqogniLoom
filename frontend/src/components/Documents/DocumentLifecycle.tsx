@@ -105,7 +105,7 @@ export function DocumentLifecycle({
     <div className={styles.lifecycle} data-testid="document-lifecycle">
       <StatusBadge
         status={currentState}
-        label={getWorkflowStatusLabel(currentState)}
+        label={getWorkflowStatusLabel(currentState, t)}
         testId="document-lifecycle-status"
       />
 
@@ -158,7 +158,7 @@ export function DocumentLifecycle({
             <option value="">{t("documents.transitionPlaceholder")}</option>
             {allowed.map((item) => (
               <option key={item.target_state} value={item.target_state}>
-                {getWorkflowStatusLabel(item.target_state)}
+                {getWorkflowStatusLabel(item.target_state, t)}
               </option>
             ))}
           </select>

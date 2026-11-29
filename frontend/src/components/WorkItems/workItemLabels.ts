@@ -46,7 +46,7 @@ export function workItemKindLabel(t: TFunction, kind: WorkItemKind): string {
 
 export function workItemStatusLabel(t: TFunction, status: string): string {
   const key = STATUS_LABEL_KEY[status.trim().toLowerCase()];
-  return key ? t(key) : getWorkflowStatusLabel(status);
+  return key ? t(key) : getWorkflowStatusLabel(status, t);
 }
 
 export function workItemKindVariant(kind: WorkItemKind): BadgeVariant {

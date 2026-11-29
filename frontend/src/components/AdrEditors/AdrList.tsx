@@ -104,8 +104,8 @@ export function AdrList({
   // exactly what `it.status !== statusFilter` compares against — the shared
   // hardcoded list never matched Adr's vocabulary.
   const statusOptions = useMemo(
-    () => buildStatusFilterOptions(items, statusFilter),
-    [items, statusFilter],
+    () => buildStatusFilterOptions(items, statusFilter, t),
+    [items, statusFilter, t],
   );
 
   const hasActiveListControls = Boolean(listSearch || statusFilter);
@@ -192,7 +192,7 @@ export function AdrList({
                 idFallback={adr.id.slice(0, 8)}
                 title={adr.title || t('adrs.untitled', 'Untitled')}
                 status={adr.status}
-                statusLabel={getWorkflowStatusLabel(adr.status)}
+                statusLabel={getWorkflowStatusLabel(adr.status, t)}
                 version={adr.version}
                 outdated={isOutdatedState(adr.status)}
                 selected={isSelected}

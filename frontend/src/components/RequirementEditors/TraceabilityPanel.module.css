@@ -42,7 +42,7 @@
 }
 
 .linkTypeBadge {
-  font-size: 0.75rem;
+  font-size: var(--font-size-xs);
   background: var(--color-badge-draft);
   color: var(--color-badge-draft-text);
   padding: 0.1rem 0.4rem;
@@ -51,7 +51,7 @@
 }
 
 .openButton {
-  font-size: 0.75rem;
+  font-size: var(--font-size-xs);
   cursor: pointer;
   opacity: 1;
   flex-shrink: 0;

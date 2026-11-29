@@ -14,6 +14,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import "../i18n/index";
 import { i18n } from "../i18n/index";
+import { getWorkflowStatusLabel } from "../utils/workflowStatus";
 
 // ---------------------------------------------------------------------------
 // Mock API modules (must precede component import)
@@ -435,7 +436,10 @@ describe("IssueEditors — inspector shell mount (#1762 M2)", () => {
 
     const head = await screen.findByTestId("issue-artifact-head");
     expect(head).toHaveTextContent(ISSUE.uid);
-    expect(screen.getByTestId("issue-detail-status")).toHaveTextContent(ISSUE.status);
+    // #2116: the badge renders the translated label, never the raw API value.
+    const statusBadge = screen.getByTestId("issue-detail-status");
+    expect(statusBadge).toHaveTextContent(getWorkflowStatusLabel(ISSUE.status, i18n.t));
+    expect(statusBadge).not.toHaveTextContent(ISSUE.status);
   });
 
   it("uses the concept split layout with the trace footer as a sibling (DoD 6)", async () => {

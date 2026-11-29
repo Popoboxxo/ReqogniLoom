@@ -97,6 +97,68 @@ export function decrement(value: number, by: number): number {
   return Math.max(0, value - by);
 }
 
+/**
+ * GitHub #2123 (beta.8 UI audit W3): a UUID rendered in full broke mid-token
+ * and shredded the line into unreadable fragments, so the row now shows a
+ * short handle.
+ *
+ * The *tail* is kept (`…8f3a`), not the head: for a UUID the trailing
+ * characters are the ones a user compares when two ids differ, and a leading
+ * ellipsis reads as "this is a truncated identifier". The full id stays in the
+ * element's `title` and its accessible name, so nothing is lost — the handle is
+ * only the visible form.
+ *
+ * Non-UUID values stay as they are: a readable identifier ("REQ-L1-007") is
+ * already short and loses its meaning when cut to four characters, so only
+ * opaque identifiers — anything at least as long as a UUID prefix
+ * (`MIN_OPAQUE_ID_LENGTH`) — are shortened.
+ */
+export function shortId(id: string, length = 4): string {
+  const value = (id ?? "").trim();
+  if (!value) return "";
+  if (value.length < MIN_OPAQUE_ID_LENGTH) return value;
+  return `…${value.slice(-length)}`;
+}
+
+/**
+ * Below this length an id is treated as a human-readable identifier rather than
+ * an opaque one; shortening it would destroy meaning instead of saving space.
+ */
+export const MIN_OPAQUE_ID_LENGTH = 16;
+
+/** A UUID as it appears inside a finding message. */
+const UUID_IN_TEXT = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+/**
+ * One run of a finding message — either prose or an embedded UUID.
+ *
+ * GitHub #2123 (W3.1): the *message* is server-composed text and is where most
+ * raw UUIDs on /audit appear ("… click target (06dd4f06-aeff-…-5dd721b7e1d8)
+ * has no link"). Those broke mid-token and fragmented the line. Splitting the
+ * message lets the row render each id as a short handle with the full id as its
+ * tooltip — presentation only, the message itself is never altered.
+ */
+export type MessageSegment =
+  | { kind: "text"; value: string }
+  | { kind: "id"; value: string; short: string };
+
+/** Split a finding message into prose runs and shortened UUID handles. */
+export function segmentMessage(message: string): MessageSegment[] {
+  const value = message ?? "";
+  const out: MessageSegment[] = [];
+  let cursor = 0;
+  for (const match of value.matchAll(UUID_IN_TEXT)) {
+    const start = match.index ?? 0;
+    if (start > cursor) {
+      out.push({ kind: "text", value: value.slice(cursor, start) });
+    }
+    out.push({ kind: "id", value: match[0], short: shortId(match[0]) });
+    cursor = start + match[0].length;
+  }
+  if (cursor < value.length) out.push({ kind: "text", value: value.slice(cursor) });
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Derived views over one run
 // ---------------------------------------------------------------------------

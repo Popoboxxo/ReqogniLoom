@@ -15,10 +15,13 @@
  *      in `layout.ts` — every label centre >=24px from every other label and
  *      >=12px (the axe circle radius) outside every state node box.
  *   3. The RENDERED-size invariant: React Flow scales nodes + the edge-label
- *      portal by the viewport zoom, so fitView's sub-1 zoom on the tall real
- *      graph shrinks a 24px CSS target below axe's rendered-px threshold. The
- *      canvas therefore pins `minZoom` to MIN_CANVAS_ZOOM (=1), making
- *      `TARGET_SIZE_MIN * zoom >= 24` hold in the browser.
+ *      portal by the viewport zoom, so a sub-1 landing zoom on the tall real
+ *      graph would shrink a 24px CSS target below axe's rendered-px threshold.
+ *      The canvas therefore frames its LANDING view at `MIN_CANVAS_ZOOM` (=1),
+ *      making `TARGET_SIZE_MIN * zoom >= 24` hold for the view axe scans.
+ *      Issue #2111 added the explicit "fit to view" action as a *separate*
+ *      intent with its own, lower floor — a user asking for the overview gets
+ *      the whole graph, while the page the a11y sweep loads stays readable.
  *
  * Limitation: jsdom does not lay out elements or apply the viewport transform,
  * so the CSS assertions are source assertions and the zoom arithmetic mirrors
@@ -29,8 +32,14 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import type { WorkflowState, WorkflowTransition } from "../api/workflows";
+import { createElement, type ComponentProps } from "react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type {
+  WorkflowGraph,
+  WorkflowState,
+  WorkflowTransition,
+} from "../api/workflows";
 import {
   computeEdgeLabelCenter,
   layoutWorkflow,
@@ -40,6 +49,43 @@ import {
   type StateFlowNode,
   type TransitionFlowEdge,
 } from "../components/WorkflowEditor/layout";
+import {
+  FIT_MIN_ZOOM,
+  FIT_PADDING,
+  boundsOfNodes,
+  fitMinZoomFor,
+  fitViewOptionsFor,
+  planFitViewport,
+  shouldShowZoomFloorNotice,
+} from "../components/WorkflowEditor/fit-view";
+import { WorkflowCanvas } from "../components/WorkflowEditor/WorkflowCanvas";
+import {
+  resetXyflowStub,
+  stubFlowProps,
+  stubViewports,
+} from "./xyflow-stub";
+
+// The canvas under test drives React Flow only through the props it hands
+// over, so a stub that captures `minZoom`/`fitViewOptions`/`onMove` and records
+// `setViewport` makes the fit behaviour observable in jsdom. The real module is
+// kept for everything else (notably `getViewportForBounds`, the single source of
+// truth for the padding maths used by `planFitViewport`).
+vi.mock("@xyflow/react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@xyflow/react")>();
+  // Imported inside the factory: this module is evaluated while `layout.ts` is
+  // still initialising, so a static import of the stub would be in TDZ here.
+  const { createXyflowStub } = await import("./xyflow-stub");
+  const stub = createXyflowStub();
+  return {
+    ...actual,
+    ReactFlow: stub.ReactFlow,
+    ReactFlowProvider: stub.ReactFlowProvider,
+    Background: stub.Background,
+    BackgroundVariant: stub.BackgroundVariant,
+    Handle: stub.Handle,
+    useReactFlow: stub.useReactFlow,
+  };
+});
 
 const SRC = join(__dirname, "..");
 const CSS_PATH = "components/WorkflowEditor/WorkflowEditor.module.css";
@@ -83,10 +129,10 @@ const EXTENDED_PAIRS: ReadonlyArray<readonly [string, string]> = [
   ["proposed", "rejected"],
 ];
 
-function graphFrom(
+function workflowFrom(
   names: readonly string[],
   pairs: ReadonlyArray<readonly [string, string]>
-): { nodes: StateFlowNode[]; edges: TransitionFlowEdge[] } {
+): WorkflowGraph {
   const outgoing: Record<string, number> = {};
   const incoming: Record<string, number> = {};
   for (const [, to] of pairs) incoming[to] = (incoming[to] ?? 0) + 1;
@@ -107,7 +153,22 @@ function graphFrom(
     change_reason_required: false,
     signature_gate: false,
   }));
-  return layoutWorkflow(states, transitions);
+  return {
+    entityType: "Requirement",
+    preset: "extended",
+    isCustom: false,
+    initialized: true,
+    states,
+    transitions,
+  };
+}
+
+function graphFrom(
+  names: readonly string[],
+  pairs: ReadonlyArray<readonly [string, string]>
+): { nodes: StateFlowNode[]; edges: TransitionFlowEdge[] } {
+  const graph = workflowFrom(names, pairs);
+  return layoutWorkflow(graph.states, graph.transitions);
 }
 
 /** Final (offset-applied) label centres, in the same flow coordinates React
@@ -314,12 +375,216 @@ describe("WorkflowEditor touch targets — rendered size at the zoom floor (SC 2
     expect(edges.length).toBeGreaterThanOrEqual(12);
   });
 
-  it("WorkflowCanvas pins ReactFlow minZoom to the AA floor", () => {
+  it("WorkflowCanvas frames the landing view at the AA floor (#2111)", () => {
+    // Until #2111 this asserted `minZoom={MIN_CANVAS_ZOOM}` on the React Flow
+    // instance. That floor was also applied to the explicit fit, which turned
+    // "fit to view" into a no-op on any graph taller than the canvas
+    // (`fitView` computed ~0.46, the floor clamped it back to 1). The floor is
+    // now attached to the *intent*: the landing framing keeps the readable
+    // zoom, the explicit overview fit may go below it.
     const src = readFileSync(
       join(SRC, "components/WorkflowEditor/WorkflowCanvas.tsx"),
       "utf-8"
     );
-    expect(src).toContain("minZoom={MIN_CANVAS_ZOOM}");
-    expect(src).not.toContain("minZoom={0.2}");
+    expect(src).toContain('fitViewOptions={fitViewOptionsFor("readable", 0)}');
+    expect(src).toContain('applyFit("readable"');
+    expect(fitMinZoomFor("readable")).toBe(MIN_CANVAS_ZOOM);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. The readable floor is BEHAVIOUR, not a string (#2111 review).
+//
+// The previous version of the test above asserted the *absence* of the literal
+// `minZoom={0.2}` — which a computed `minZoom={fitMinZoomFor("overview")}`
+// passes without enforcing anything. These tests replace that with what the
+// component actually does: the landing viewport it applies, the overview
+// viewport it applies on demand, and the guard at the gesture boundary.
+// ---------------------------------------------------------------------------
+
+describe("WorkflowCanvas readable floor — rendered behaviour (#2111)", () => {
+  const graph = workflowFrom(EXTENDED_STATES, EXTENDED_PAIRS);
+  const bounds = boundsOfNodes(layoutWorkflow(graph.states, graph.transitions).nodes);
+
+  function canvasProps(): ComponentProps<typeof WorkflowCanvas> {
+    return {
+      graph,
+      entityType: "Requirement",
+      workspaceId: undefined,
+      isLoading: false,
+      error: null,
+      selection: { kind: "none" },
+      onSelect: vi.fn(),
+      onCopyMermaid: vi.fn(),
+      editMode: false,
+      onConnectStates: vi.fn(),
+      onRenameState: vi.fn(),
+      onDeleteSelection: vi.fn(),
+      onAddStateRequest: vi.fn(),
+      onInitialize: vi.fn(),
+      initializing: false,
+    };
+  }
+
+  // jsdom reports a zero-size box for every element, and `applyFit` bails on a
+  // degenerate canvas. Give the wrapper the measured 1440px-viewport size from
+  // the #2111 audit (652x667) so the real plan maths runs.
+  const rect = {
+    x: 0,
+    y: 0,
+    width: 652,
+    height: 667,
+    top: 0,
+    left: 0,
+    right: 652,
+    bottom: 667,
+    toJSON: () => ({}),
+  } as DOMRect;
+
+  beforeEach(() => {
+    resetXyflowStub();
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(rect);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    resetXyflowStub();
+  });
+
+  it("applies a landing viewport at or above MIN_CANVAS_ZOOM", async () => {
+    render(createElement(WorkflowCanvas, canvasProps()));
+
+    // The mount fit runs on a short timeout (see the canvas' effect).
+    await waitFor(() => expect(stubViewports.length).toBeGreaterThan(0));
+    const landing = stubViewports[0];
+
+    // The real invariant: the view axe scans renders a 24px CSS target at
+    // >=24px, so the framing the user lands on may never go below the floor.
+    expect(landing.zoom).toBeGreaterThanOrEqual(MIN_CANVAS_ZOOM);
+    expect(TARGET_SIZE_MIN * landing.zoom).toBeGreaterThanOrEqual(24);
+
+    // …and React Flow's own landing path uses the same floor, not the overview
+    // one — this is what makes the page load readable without JS.
+    expect(stubFlowProps.fitViewOptions).toMatchObject(fitViewOptionsFor("readable", 0));
+  });
+
+  it("reaches fitMinZoomFor('overview') only through the explicit fit", async () => {
+    render(createElement(WorkflowCanvas, canvasProps()));
+    await waitFor(() => expect(stubViewports.length).toBeGreaterThan(0));
+
+    // The instance floor stays at FIT_MIN_ZOOM, otherwise `setViewport` clamps
+    // the overview plan back to the readable floor and the button is dead
+    // (#2111). It is a viewport API ceiling, not a gesture promise — the
+    // gesture floor is asserted by the test below.
+    expect(stubFlowProps.minZoom).toBe(fitMinZoomFor("overview"));
+    expect(fitMinZoomFor("overview")).toBe(FIT_MIN_ZOOM);
+
+    // Nothing the canvas does on its own (mount, resize, graph change) uses it.
+    expect(stubViewports.every((v) => v.zoom >= MIN_CANVAS_ZOOM)).toBe(true);
+
+    // The explicit fit is the one path that reaches below the readable floor,
+    // and it lands inside its own floor.
+    act(() => {
+      (screen.getByTestId("workflow-fit-view") as HTMLButtonElement).click();
+    });
+    const overview = stubViewports[stubViewports.length - 1];
+    expect(overview.zoom).toBeLessThan(MIN_CANVAS_ZOOM);
+    expect(overview.zoom).toBeGreaterThanOrEqual(FIT_MIN_ZOOM);
+
+    // Geometric cross-check against the pure plan for the same canvas: the
+    // applied viewport IS the overview plan for this graph, so a regression in
+    // either half fails here.
+    const plan = planFitViewport(bounds, 652, 667, {
+      padding: FIT_PADDING,
+      minZoom: fitMinZoomFor("overview"),
+    });
+    expect(overview.zoom).toBeCloseTo(plan.zoom, 5);
+  });
+
+  it("warns when a gesture zooms below the floor and clears the warning above it", async () => {
+    render(createElement(WorkflowCanvas, canvasProps()));
+    await waitFor(() => expect(stubViewports.length).toBeGreaterThan(0));
+    // The landing fit is intentional: no notice while it is below the floor.
+    expect(screen.queryByTestId("workflow-fit-clamped")).toBeNull();
+
+    const emitMove = (zoom: number): void => {
+      act(() => stubFlowProps.onMove?.(null, { x: 0, y: 0, zoom }));
+    };
+
+    // A user gesture below the readable floor — state nodes would render ~5px.
+    // The instance floor (FIT_MIN_ZOOM) allows it, so the guard must speak up.
+    // Retried because the landing fit's own move stream is suppressed for a
+    // short window after it is applied (`programmaticMoveUntilRef`).
+    await waitFor(
+      () => {
+        emitMove(0.5);
+        expect(screen.getByTestId("workflow-fit-clamped")).toBeInTheDocument();
+      },
+      { timeout: 2000 }
+    );
+    const notice = screen.getByTestId("workflow-fit-clamped");
+    expect(notice).toHaveAttribute("data-reason", "zoom");
+    expect(notice).toHaveAttribute("role", "status");
+    // Actionable, not just informative.
+    expect(notice.textContent).toContain("workflow.canvas.zoomTooSmall");
+
+    // Back at the floor the notice is withdrawn again.
+    emitMove(MIN_CANVAS_ZOOM);
+    expect(screen.queryByTestId("workflow-fit-clamped")).toBeNull();
+
+    // Float residue at the floor must not re-trigger it.
+    expect(shouldShowZoomFloorNotice(1 - 1e-9, false)).toBe(false);
+    expect(shouldShowZoomFloorNotice(0.99, false)).toBe(true);
+    // …and a programmatic overview move never warns, however deep it lands.
+    expect(shouldShowZoomFloorNotice(FIT_MIN_ZOOM, true)).toBe(false);
+  });
+
+  it("does not warn for the canvas' own overview fit", async () => {
+    render(createElement(WorkflowCanvas, canvasProps()));
+    await waitFor(() => expect(stubViewports.length).toBeGreaterThan(0));
+
+    act(() => {
+      (screen.getByTestId("workflow-fit-view") as HTMLButtonElement).click();
+    });
+    const overview = stubViewports[stubViewports.length - 1];
+    expect(overview.zoom).toBeLessThan(MIN_CANVAS_ZOOM);
+
+    // The tween's move stream is what a real canvas emits after `setViewport`.
+    await act(async () => {
+      stubFlowProps.onMove?.(null, { x: overview.x, y: overview.y, zoom: overview.zoom });
+      stubFlowProps.onMoveEnd?.(null, {
+        x: overview.x,
+        y: overview.y,
+        zoom: overview.zoom,
+      });
+    });
+    expect(screen.queryByTestId("workflow-fit-clamped")).toBeNull();
+
+    // Panning *within* the applied overview is not a zoom gesture either — the
+    // user is looking at the frame they asked for, so nothing is reported even
+    // once the programmatic-move window has lapsed.
+    await act(async () => {
+      stubFlowProps.onMove?.(null, {
+        x: overview.x + 120,
+        y: overview.y + 40,
+        zoom: overview.zoom,
+      });
+    });
+    expect(screen.queryByTestId("workflow-fit-clamped")).toBeNull();
+
+    // …but zooming away from it (still sub-floor) is reported. Retried because
+    // the programmatic-move window (fit duration + tail) is still open here.
+    await waitFor(
+      () => {
+        act(() =>
+          stubFlowProps.onMove?.(null, { x: 0, y: 0, zoom: overview.zoom - 0.05 })
+        );
+        expect(screen.getByTestId("workflow-fit-clamped")).toHaveAttribute(
+          "data-reason",
+          "zoom"
+        );
+      },
+      { timeout: 2000 }
+    );
   });
 });

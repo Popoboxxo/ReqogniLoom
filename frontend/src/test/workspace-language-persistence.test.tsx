@@ -298,7 +298,9 @@ describe("Workspace language persistence across navigation (BUG-01, REQ-133)", (
     renderApp();
 
     await waitFor(() => {
-      expect(screen.getByText("Dashboard")).toBeInTheDocument();
+      // Language-agnostic marker: the nav label follows the active language
+      // (`nav.dashboard` is "Dashboard" in EN and "Übersicht" in DE, #2116).
+      expect(screen.getByText(i18n.t("nav.dashboard"))).toBeInTheDocument();
     });
 
     await waitFor(() => {
@@ -350,7 +352,9 @@ describe("Workspace language persistence across navigation (BUG-01, REQ-133)", (
     renderApp();
 
     await waitFor(() => {
-      expect(screen.getByText("Dashboard")).toBeInTheDocument();
+      // Language-agnostic marker: the nav label follows the active language
+      // (`nav.dashboard` is "Dashboard" in EN and "Übersicht" in DE, #2116).
+      expect(screen.getByText(i18n.t("nav.dashboard"))).toBeInTheDocument();
     });
     await waitFor(() => {
       expect(i18n.language).toBe("en");
@@ -437,7 +441,9 @@ describe("Workspace-load-failure does not force English (F-03)", () => {
     renderApp();
 
     await waitFor(() => {
-      expect(screen.getByText("Dashboard")).toBeInTheDocument();
+      // Language-agnostic marker: the nav label follows the active language
+      // (`nav.dashboard` is "Dashboard" in EN and "Übersicht" in DE, #2116).
+      expect(screen.getByText(i18n.t("nav.dashboard"))).toBeInTheDocument();
     });
 
     // The restore effect must run and choose not to fire; advance deterministically.
@@ -450,7 +456,9 @@ describe("Workspace-load-failure does not force English (F-03)", () => {
     renderApp();
 
     await waitFor(() => {
-      expect(screen.getByText("Dashboard")).toBeInTheDocument();
+      // Language-agnostic marker: the nav label follows the active language
+      // (`nav.dashboard` is "Dashboard" in EN and "Übersicht" in DE, #2116).
+      expect(screen.getByText(i18n.t("nav.dashboard"))).toBeInTheDocument();
     });
 
     await flushPendingEffects(20);
@@ -496,7 +504,9 @@ describe("Sidebar language toggle — visible failure, no placeholder PATCH (F-0
     renderApp();
 
     await waitFor(() => {
-      expect(screen.getByText("Dashboard")).toBeInTheDocument();
+      // Language-agnostic marker: the nav label follows the active language
+      // (`nav.dashboard` is "Dashboard" in EN and "Übersicht" in DE, #2116).
+      expect(screen.getByText(i18n.t("nav.dashboard"))).toBeInTheDocument();
     });
 
     const toggle = await screen.findByTestId("lang-switch");
@@ -728,7 +738,9 @@ describe("Logout clears a local/unpersisted language override (R-02)", () => {
     fireEvent.click(screen.getByTestId("test-login-trigger"));
 
     await waitFor(() => {
-      expect(screen.getByText("Dashboard")).toBeInTheDocument();
+      // Language-agnostic marker: the nav label follows the active language
+      // (`nav.dashboard` is "Dashboard" in EN and "Übersicht" in DE, #2116).
+      expect(screen.getByText(i18n.t("nav.dashboard"))).toBeInTheDocument();
     });
     await waitFor(() => {
       expect(i18n.language).toBe("de");

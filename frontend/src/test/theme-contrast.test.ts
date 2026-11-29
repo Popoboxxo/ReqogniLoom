@@ -142,6 +142,11 @@ const CONTRAST_PAIRS: ReadonlyArray<readonly [fg: string, bg: string, backdrop: 
 interface CssBlock {
   /** `null` for a bare `:root {}` block, else the `data-theme` value. */
   theme: string | null;
+  /**
+   * `null` unless the block is a mode-qualified overlay
+   * (`:root[data-theme="x"][data-theme-mode="light"]`, issue #2112).
+   */
+  mode: "dark" | "light" | null;
   body: string;
 }
 
@@ -161,7 +166,8 @@ function collectCssBlocks(tokensCss: string): CssBlock[] {
   );
 
   const blocks: CssBlock[] = [];
-  const selectorPattern = /:root(?:\[data-theme="([a-zA-Z0-9_-]+)"\])?\s*\{/g;
+  const selectorPattern =
+    /:root(?:\[data-theme="([a-zA-Z0-9_-]+)"\])?(?:\[data-theme-mode="(dark|light)"\])?\s*\{/g;
   let match: RegExpExecArray | null;
   while ((match = selectorPattern.exec(withoutComments)) !== null) {
     const bodyStart = selectorPattern.lastIndex;
@@ -172,7 +178,11 @@ function collectCssBlocks(tokensCss: string): CssBlock[] {
       else if (withoutComments[i] === "}") depth--;
       i++;
     }
-    blocks.push({ theme: match[1] ?? null, body: withoutComments.slice(bodyStart, i - 1) });
+    blocks.push({
+      theme: match[1] ?? null,
+      mode: (match[2] as "dark" | "light" | undefined) ?? null,
+      body: withoutComments.slice(bodyStart, i - 1),
+    });
     selectorPattern.lastIndex = i;
   }
   return blocks;
@@ -201,7 +211,7 @@ function buildThemeMaps(tokensCss: string): Record<ThemeId, Map<string, string>>
 
   const base = new Map<string, string>();
   for (const block of blocks) {
-    if (block.theme !== null) continue;
+    if (block.theme !== null || block.mode !== null) continue;
     for (const [name, value] of collectDeclarations(block.body)) base.set(name, value);
   }
 
@@ -839,6 +849,137 @@ describe("A11Y-002 /workflows entity count contrast (axe .entityItemActive > .en
         `theme '${themeId}': --color-text on --color-card-active-bg over ` +
           `--color-surface-raised measures ${ratio}:1`,
       ).toBeGreaterThanOrEqual(AA_MIN_RATIO);
+    }
+  });
+});
+
+/* ==========================================================================
+ * Issue #2112 — the light-mode cascade of the TEXT-VARIANT semantics.
+ *
+ * The three readable-text tokens (`--color-primary-text` #1280,
+ * `--color-danger-text` #1258, `--color-warning-text`) and the glass pair
+ * (`--glass-bg` / `--glass-border`) are NOT part of the DB palette vocabulary
+ * (`admin_ops/models.py::CANONICAL_COLOR_TOKEN_KEYS` — the last three postdate
+ * it, the glass pair is deliberately outside the `--color-*` set), so a named
+ * palette's light mode resolves them from its CSS block — which for `nordic`
+ * is the DARK block. That is exactly the 1.85:1 `.btn-danger` label and the
+ * 1.43:1 workflow state node the issue reports.
+ *
+ * These assertions resolve what a browser resolves:
+ *   bare :root primitives
+ *   -> :root[data-theme="<palette>"]          (the dark-authored block)
+ *   -> :root[data-theme="<palette>"][data-theme-mode="light"]  (the overlay)
+ *   -> ThemeContext.applyPalette's inline props from the DB light palette
+ * and hold both the page surface and the raised card surface to AA (the
+ * `.btn-danger`/`.btn-ghost` labels render on both).
+ * ========================================================================== */
+
+/** `tokensCss` is read once and shared by the resolvers above. */
+const tokensCssSource = readFileSync(TOKENS_FILE, "utf-8");
+
+/**
+ * The effective `{token -> value}` map of a named palette rendered in LIGHT
+ * mode — the stylesheet cascade above, with the DB palette applied last
+ * (inline custom properties beat every stylesheet rule).
+ */
+function buildLightModeMap(paletteKey: string): Map<string, string> {
+  const blocks = collectCssBlocks(tokensCssSource);
+  const map = new Map<string, string>();
+
+  const apply = (body: string): void => {
+    for (const [name, value] of collectDeclarations(body)) map.set(name, value);
+  };
+  for (const block of blocks) if (block.theme === null && block.mode === null) apply(block.body);
+  for (const block of blocks) if (block.theme === paletteKey && block.mode === null) apply(block.body);
+  for (const block of blocks) if (block.theme === paletteKey && block.mode === "light") apply(block.body);
+  for (const [name, value] of Object.entries(LIGHT_TOKENS[paletteKey])) map.set(name, value);
+  return map;
+}
+
+describe.each(["bauhaus", "nordic", "sepia"])(
+  "%s light mode: text-variant tokens clear AA (issue #2112)",
+  (paletteKey) => {
+    const map = buildLightModeMap(paletteKey);
+    const backdrops = ["--color-surface", "--color-surface-raised"] as const;
+
+    it.each(["--color-primary-text", "--color-danger-text", "--color-warning-text"])(
+      "%s clears AA on both surfaces",
+      (token) => {
+        for (const backdropToken of backdrops) {
+          const backdrop = resolveBackdrop(map, backdropToken);
+          const fg = resolveRenderedColor(map, token, backdrop);
+          const ratio = Math.round(contrastRatio(fg, backdrop) * 100) / 100;
+          expect(
+            ratio,
+            `theme '${paletteKey}' in light mode: ${token} on ${backdropToken} measures ${ratio}:1 — a dark-authored value is leaking into the light mode (issue #2112)`,
+          ).toBeGreaterThanOrEqual(AA_MIN_RATIO);
+        }
+      },
+    );
+
+    it("paints --color-text and --color-text-muted on the LIGHT glass surface", () => {
+      // `.stateNode` in WorkflowEditor.module.css is `background: var(--glass-bg)`
+      // with `color: var(--color-text)` / `--color-text-muted` children — the
+      // node measured 3.63:1 / 1.43:1 before #2112.
+      const surface = resolveBackdrop(map, "--color-surface");
+      const glassRaw = parseColor(resolveRawValue(map, "--glass-bg"));
+      const glass = glassRaw.a < 1 ? compositeOver(glassRaw, surface) : glassRaw;
+
+      for (const token of ["--color-text", "--color-text-muted"]) {
+        const fg = resolveRenderedColor(map, token, glass);
+        const ratio = Math.round(contrastRatio(fg, glass) * 100) / 100;
+        expect(
+          ratio,
+          `theme '${paletteKey}' in light mode: ${token} on --glass-bg over --color-surface measures ${ratio}:1 — --glass-bg still carries the dark-mode value (issue #2112)`,
+        ).toBeGreaterThanOrEqual(AA_MIN_RATIO);
+      }
+    });
+  },
+);
+
+/* --------------------------------------------------------------------------
+ * Issue #2112 — the workflow scope-notice link.
+ *
+ * `--color-primary` is a FILL token: as text on the notice's
+ * `--color-badge-info-bg` tint it measured 2.18:1 in dark and 3.84:1 in
+ * nordic's light mode. The call site must paint with the notice's own readable
+ * pair (`--color-badge-info-text`, already AA-checked against
+ * `--color-badge-info-bg` via CONTRAST_PAIRS above), for the label AND for the
+ * non-text focus ring (SC 1.4.11, 3:1).
+ * ------------------------------------------------------------------------ */
+describe("issue #2112 /workflows scope-notice link contrast", () => {
+  const css = readFileSync(
+    join(COMPONENTS_DIR, "WorkflowEditor", "WorkflowEditor.module.css"),
+    "utf-8",
+  );
+
+  it("paints the label and the focus ring with --color-badge-info-text", () => {
+    const rule = cssBlock(css, ".scopeNoticeLink");
+    expect(rule).toMatch(/color:\s*var\(--color-badge-info-text\)/);
+    // `(?:^|;)` anchor: a bare /color: var(--color-primary);/ also matches
+    // inside `border-color:` / `outline:`-adjacent declarations.
+    expect(rule).not.toMatch(/(?:^|;)\s*color:\s*var\(--color-primary\)\s*;/);
+
+    const ring = cssBlock(css, ".scopeNoticeLink:focus-visible");
+    expect(ring).toMatch(/outline:\s*2px solid var\(--color-badge-info-text\)/);
+    expect(ring).not.toMatch(/outline:\s*2px solid var\(--color-primary\)/);
+  });
+
+  it("clears AA (text) and 3:1 (ring) on the notice tint in every theme", () => {
+    for (const themeId of THEME_IDS) {
+      const textRatio = measure(
+        themeId,
+        "--color-badge-info-text",
+        "--color-badge-info-bg",
+        "--color-surface",
+      );
+      expect(
+        textRatio,
+        `theme '${themeId}': --color-badge-info-text on --color-badge-info-bg measures ${textRatio}:1`,
+      ).toBeGreaterThanOrEqual(AA_MIN_RATIO);
+      // The ring is the same colour, so the text assertion is the stricter
+      // one; kept explicit so a future split of the two declarations fails here.
+      expect(textRatio).toBeGreaterThanOrEqual(NON_TEXT_MIN_RATIO);
     }
   });
 });

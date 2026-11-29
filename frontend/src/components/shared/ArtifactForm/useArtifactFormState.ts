@@ -58,6 +58,31 @@ import type {
 } from "./artifact-form-types";
 import { toUserErrorMessage } from "../../../utils/userErrorMessage";
 
+/**
+ * Issue #2109: is this attribute a required, editable value that carries
+ * nothing yet?
+ *
+ * The bootstrap rule is `required = not blank AND not has_default`, so a
+ * required attribute that declares a default is satisfiable without input — the
+ * backend applies the default for a field the create payload omits.
+ *
+ * Extracted so the pre-flight gate (`missingCreateAttributes`), the per-field
+ * blur check and the "typing fixed it" branch of `update` all answer the exact
+ * same question. Three copies of "empty" is how a field ends up reported as
+ * missing while it visibly holds a value.
+ */
+function isMissingRequiredValue(attribute: AttributeSpec, value: unknown): boolean {
+  if (!attribute.required || attribute.editable !== true || attribute.type === "widget") {
+    return false;
+  }
+  if (attribute.default != null) return false;
+  return (
+    value == null ||
+    (typeof value === "string" && !value.trim()) ||
+    (Array.isArray(value) && value.length === 0)
+  );
+}
+
 export interface UseArtifactFormStateArgs {
   itemType: AttributeItemType;
   artifactId: string | null;
@@ -93,6 +118,13 @@ export interface ArtifactFormState {
    * action names what is missing instead of being a silent disabled control.
    */
   missingCreateLabels: string[];
+  /**
+   * #2109: whether the create summary hint may render yet — only after the
+   * user has left a missing required field or submitted the form.
+   */
+  createHintVisible: boolean;
+  /** #2109: per-field blur validation, driven by the form's `onBlurCapture`. */
+  handleFieldBlur: (controlId: string) => void;
   /** Refs the shell attaches: the `<form>`, the error banner, the change-reason input. */
   formRef: React.RefObject<HTMLFormElement | null>;
   formErrorRef: React.RefObject<HTMLDivElement | null>;
@@ -213,6 +245,12 @@ export function useArtifactFormState({
 
   const [values, setValues] = useState<ArtifactFormValues>(initialValues);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
+  // Issue #2109: names of the fields the user has already visited (blurred) or
+  // that a submit had to report. Required messages are only raised for those —
+  // a pristine form, and a field the user is still typing in, stay quiet. The
+  // handle is the control's own DOM id (= its `data-testid`), so nothing has to
+  // be threaded through twelve field components.
+  const [touchedFields, setTouchedFields] = useState<Record<string, true>>({});
   // #1732: names whose current message came from the click-time required-field
   // check (as opposed to a server rejection). Editing the control clears those
   // again — a "this is required" message that stays after the user typed the
@@ -287,6 +325,9 @@ export function useArtifactFormState({
     // artifact the user clicks.
     setFieldErrors({});
     setFormError(null);
+    // #2109: the next artifact is pristine too — a touched marker (and the
+    // summary hint it drives) must not ride along.
+    setTouchedFields({});
     // A pending focus request belongs to the artifact that was open at the
     // time; keeping it would re-focus a control on the NEXT artifact the moment
     // the form re-renders.
@@ -466,6 +507,25 @@ export function useArtifactFormState({
     return [...attributes.values()];
   }, [sectionEntries, sectionMeta]);
 
+  /**
+   * #2109: control id -> attribute, for the form-level blur handler in
+   * `ArtifactForm`. Every field component renders its control with
+   * `id={testId}` (and the same value as `data-testid`), so a delegated
+   * `onBlurCapture` on the `<form>` can resolve the attribute without a
+   * per-component `onBlur` prop. An adapter's `fieldTestIds` rename is honoured
+   * here for exactly the same reason it is honoured in rendering.
+   */
+  const attributeByControlId = useMemo(() => {
+    const map = new Map<string, AttributeSpec>();
+    for (const attribute of renderedEditableAttributes) {
+      map.set(
+        fieldTestIds?.[attribute.name] ?? `artifact-field-${attribute.name}`,
+        attribute
+      );
+    }
+    return map;
+  }, [renderedEditableAttributes, fieldTestIds]);
+
   // A required select has no empty option: its displayed first option must
   // also be the value used by validation and submission, including custom fields.
   const formValues = useMemo(() => {
@@ -511,8 +571,12 @@ export function useArtifactFormState({
 
   const update = useCallback((attribute: AttributeSpec, next: unknown): void => {
     setValues((current) => writeValue(current, attribute, next));
-    // #1732: typing into a field clears its click-time "required" message.
+    // #1732/#2109: typing into a field clears its click-time "required"
+    // message — but only once the value is actually there. A whitespace-only
+    // prefix is still an empty required value, and dropping the message for it
+    // would claim the field is fine while the submit keeps refusing.
     if (clientRequiredFields.current[attribute.name]) {
+      if (isMissingRequiredValue(attribute, next)) return;
       delete clientRequiredFields.current[attribute.name];
       setFieldErrors((errors) => {
         if (!errors[attribute.name]) return errors;
@@ -522,6 +586,40 @@ export function useArtifactFormState({
       });
     }
   }, []);
+
+  /**
+   * Issue #2109: per-field validation on blur, the counterpart of the submit
+   * check below.
+   *
+   * Before this, the ONLY way a required-field message appeared was a submit —
+   * while a form-level summary announced the same fact on mount, i.e. before
+   * the user had acted at all (the S2-04 measurement: `statusHint` set,
+   * `alerts: 0`, `aria-invalid` count 0). Now each field speaks for itself the
+   * moment the user leaves it empty, and the summary waits for that too.
+   *
+   * Create mode only, deliberately: in edit mode a field can legitimately be
+   * empty (the definition's `required` governs create/bootstrap, and the
+   * approval gate is what demands a value later), so blurring an empty
+   * optional-looking field must not invent a message the save does not enforce.
+   */
+  const handleFieldBlur = useCallback(
+    (controlId: string): void => {
+      if (!isCreateMode) return;
+      const attribute = attributeByControlId.get(controlId);
+      if (!attribute) return;
+      setTouchedFields((current) =>
+        current[attribute.name] ? current : { ...current, [attribute.name]: true }
+      );
+      if (!isMissingRequiredValue(attribute, readValue(formValues, attribute))) return;
+      clientRequiredFields.current[attribute.name] = true;
+      setFieldErrors((errors) =>
+        errors[attribute.name]?.length
+          ? errors
+          : { ...errors, [attribute.name]: [t("validation.required")] }
+      );
+    },
+    [attributeByControlId, formValues, isCreateMode, t]
+  );
 
   const onChangeChangeReason = useCallback((value: string): void => {
     setChangeReason(value);
@@ -540,13 +638,9 @@ export function useArtifactFormState({
   // the backend applies the default for a field the create payload omits.
   const missingCreateAttributes = useMemo(() => {
     if (!isCreateMode) return [] as AttributeSpec[];
-    return renderedEditableAttributes.filter((attribute) => {
-      if (!attribute.required || attribute.editable !== true || attribute.type === "widget") return false;
-      if (attribute.default != null) return false;
-      const value = readValue(formValues, attribute);
-      return value == null || (typeof value === "string" && !value.trim()) ||
-        (Array.isArray(value) && value.length === 0);
-    });
+    return renderedEditableAttributes.filter((attribute) =>
+      isMissingRequiredValue(attribute, readValue(formValues, attribute))
+    );
   }, [isCreateMode, renderedEditableAttributes, formValues]);
   const missingCreateValue = missingCreateAttributes.length > 0;
   // #1595: the visible explanation the disabled Create button points at. The
@@ -555,6 +649,17 @@ export function useArtifactFormState({
   const missingCreateLabels = useMemo(
     () => missingCreateAttributes.map((attribute) => attributeLabel(attribute, i18n.language)),
     [missingCreateAttributes, i18n.language]
+  );
+  // #2109: the summary is not a pre-flight verdict on an untouched form. It
+  // appears once the user has actually left one of the missing required fields
+  // (blur) or asked for the verdict (submit) — the same two events that raise
+  // the per-field messages, so both channels always agree.
+  const createHintVisible = useMemo(
+    () =>
+      missingCreateAttributes.some(
+        (attribute) => touchedFields[attribute.name] === true
+      ),
+    [missingCreateAttributes, touchedFields]
   );
 
   const handleSave = useCallback(async (): Promise<void> => {
@@ -576,6 +681,14 @@ export function useArtifactFormState({
       for (const attribute of missingCreateAttributes) {
         clientRequiredFields.current[attribute.name] = true;
       }
+      // #2109: a submit is the user asking "is this ready?" — every field it
+      // had to report counts as visited, so the summary line matches the
+      // field-level messages the click just produced.
+      setTouchedFields((current) => {
+        const next = { ...current };
+        for (const attribute of missingCreateAttributes) next[attribute.name] = true;
+        return next;
+      });
       focusRequestRef.current += 1;
       setFocusRequest({
         nonce: focusRequestRef.current,
@@ -744,7 +857,7 @@ export function useArtifactFormState({
   // for existing callers — this is additive, not a behavioural rewrite.
   const actions: ArtifactFormActionState = {
     common: { isReadOnly, saving, missingCreateValue },
-    create: { artifactId, saveTestId, missingCreateLabels },
+    create: { artifactId, saveTestId, missingCreateLabels, hintVisible: createHintVisible },
     changeReason: {
       needed: changeReasonNeeded,
       value: changeReason,
@@ -782,6 +895,8 @@ export function useArtifactFormState({
     isCreateMode,
     missingCreateValue,
     missingCreateLabels,
+    createHintVisible,
+    handleFieldBlur,
     formRef,
     formErrorRef,
     changeReasonRef,

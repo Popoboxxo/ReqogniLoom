@@ -397,3 +397,20 @@
   color: var(--color-text-muted);
   white-space: nowrap;
 }
+
+/* #2108: the disclosure chevron fixes its box at 16px and only floors 24px
+   (the AA minimum) for a mouse. On touch hardware the row a finger hits gets
+   the 44px rung; the 16px glyph and the row's text alignment are unchanged,
+   because only the hit area grows (`justify-content: center` keeps it
+   optically centred in its column). */
+@media (pointer: coarse) {
+  .toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--btn-h-lg);
+    height: var(--btn-h-lg);
+    min-width: var(--btn-h-lg);
+    min-height: var(--btn-h-lg);
+  }
+}

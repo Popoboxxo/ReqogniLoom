@@ -108,9 +108,47 @@
   font-size: var(--font-size-sm);
 }
 
+/*
+ * Issue #2106: the backup table's min-content width (six columns incl. a
+ * monospace id and a locale date) is ~500px — wider than the card it sits in on
+ * a phone. Without a scroll container of its own it widened the page to 472px
+ * and made `<main>` scroll sideways at 390px. The box scrolls internally so the
+ * document stays at the viewport width and every column stays reachable.
+ *
+ * `position: relative` is part of the same fix: `.visuallyHidden` cells are
+ * `position: absolute`, and with no positioned ancestor they resolved against
+ * the initial containing block — outside `<main>`'s scroll area — so their
+ * static position (the far right of a 500px table) grew
+ * `documentElement.scrollWidth` even though the table itself was hidden.
+ */
+.tableScroll {
+  position: relative;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;
+}
+
+/*
+ * Issue #2106: the scroll hint belongs to the scrolling state, i.e. to the
+ * widths where the table cannot fit (phones). Hidden by default so the desktop
+ * geometry and content are unchanged; shown under the table on the same phone
+ * breakpoint the shell uses for its density step.
+ */
+.scrollHint {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .scrollHint {
+    display: block;
+    margin: var(--space-2) 0 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+  }
 }
 
 .th {
@@ -164,4 +202,23 @@
 
 .captchaLabel {
   font-size: var(--font-size-sm);
+}
+
+/* #2108: the backup fields and the per-row restore trigger are content-driven
+   (38-40px) and 32px respectively. Coarse pointers get the 44px touch rung. */
+@media (pointer: coarse) {
+  .input {
+    min-height: var(--btn-h-lg);
+  }
+
+  .restoreLinkButton {
+    min-height: var(--btn-h-lg);
+  }
+}
+
+/* #2108: `.createButton` also pins the md rung at module specificity. */
+@media (pointer: coarse) {
+  .createButton {
+    min-height: var(--btn-h-lg);
+  }
 }

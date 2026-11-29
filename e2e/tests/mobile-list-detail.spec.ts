@@ -158,3 +158,52 @@ test.describe('@mobile list/detail flow', () => {
     });
   }
 });
+
+// ---------------------------------------------------------------------------
+// #2115 on a phone — the identifier TEXT opens the detail, the copy control on
+// the same line does NOT.
+//
+// Pins the two contracts that make `openFirstListItem`'s body-click correct.
+// Since #2108 the `<IdChip>` copy trigger is a 44px touch target on coarse
+// pointers, and on an `<ArtifactRow>` it sits on the identifier line — for
+// these three lists the row's geometric centre falls inside it (the exact
+// offset depends on the rendered uid width). That is why the copy click must
+// stay standalone and the row body / id text must stay selectable, instead of
+// the helper quietly aiming at the centre.
+// ---------------------------------------------------------------------------
+const ID_LINE_ROUTES = ['/issues', '/risks', '/adrs'];
+
+test.describe('@mobile identifier line contracts (#2115)', () => {
+  for (const route of ID_LINE_ROUTES) {
+    test(`${route}: the id text opens the detail, the copy control does not`, { tag: '@mobile' }, async ({ page, request }: { page: Page; request: APIRequestContext }) => {
+      const token = await getAuthToken();
+      const ws = await seedRoute(request, page, route, token);
+
+      try {
+        await loginAsAdmin(page);
+        await page.goto(route);
+        await expect(page.getByTestId('splitview-list')).toBeVisible();
+
+        const row = page.locator(LIST_ROW_SELECTOR).first();
+        await expect(row, `${route}: seeded list row never became visible`).toBeVisible({ timeout: 10000 });
+
+        // 1. The copy control is a standalone interaction: it copies and never
+        //    selects the row, so the pane stays on the list (REQ-209 / #2115).
+        await row.locator('[data-testid$="-id-copy"]').click();
+        await expect(page, `${route}: the copy control must not open the detail`).toHaveURL(new RegExp(`${route}$`));
+        await expect(page.getByTestId('splitview-detail')).toBeHidden();
+
+        // 2. The readable identifier is row content, not a control: clicking
+        //    it selects the row and replaces the list with the detail. This is
+        //    the #2115 guarantee — on a phone, at the geometry the copy button
+        //    occupies.
+        await row.locator('[data-testid$="-id-value"]').click();
+        await expect(page).toHaveURL(new RegExp(`${route}/[^/]+$`));
+        await expect(page.getByTestId('splitview-list')).toBeHidden();
+        await expect(page.getByTestId('splitview-detail')).toBeVisible();
+      } finally {
+        await cleanupWorkspace(token, ws);
+      }
+    });
+  }
+});

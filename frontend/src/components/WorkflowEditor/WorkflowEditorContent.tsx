@@ -347,11 +347,20 @@ export function WorkflowEditorContent(
         data-testid="workflow-scope-notice"
       >
         <Info size={14} className={styles.scopeNoticeIcon} aria-hidden="true" />
-        <span>
+        {/* Issue #2111: the notice claimed "Sie bearbeiten …" even while the
+            editor was in read-only mode (the default, and the only mode a
+            non-admin ever sees). It now follows the edit-mode switch. The
+            text is a live region so the mode change is announced even when the
+            focus sits on the toggle's aria-checked state. */}
+        <span data-testid="workflow-scope-notice-text" aria-live="polite">
           {t(
             isGlobal
-              ? "workflow.scope.globalHint"
-              : "workflow.scope.workspaceHint"
+              ? editMode
+                ? "workflow.scope.globalHintEditing"
+                : "workflow.scope.globalHintReadOnly"
+              : editMode
+                ? "workflow.scope.workspaceHintEditing"
+                : "workflow.scope.workspaceHintReadOnly"
           )}
         </span>
         <Link
@@ -417,7 +426,7 @@ export function WorkflowEditorContent(
         }
       />
 
-      <StatusBar graph={graph} />
+      <StatusBar graph={graph} editMode={editMode} />
 
       {/* Page-level toast — hidden while a modal is open (the dialog shows its
           own inline error). */}

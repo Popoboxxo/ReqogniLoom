@@ -75,7 +75,7 @@ export function InterviewDetail({ interview, artifactType, onChanged }: Intervie
           </h2>
           <StatusBadge
             status={current.status}
-            label={getWorkflowStatusLabel(current.status)}
+            label={getWorkflowStatusLabel(current.status, t)}
             testId="interview-detail-status"
           />
         </div>

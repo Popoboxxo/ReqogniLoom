@@ -169,4 +169,50 @@ describe("ArtifactTable", () => {
     expect(screen.getByTestId("artifact-table-scroll")).toBeInTheDocument();
     expect(screen.queryAllByTestId(/^table-row-/).length).toBeLessThan(1000);
   });
+
+  describe("#2107 — the identifier column stays pinned", () => {
+    const COLUMNS_WITH_LEADING_METADATA = [
+      column({ name: "priority", label: "Priority", type: "enum", section: "classification" }),
+      column({ name: "title", label: "Title", section: "identification" }),
+      column({
+        name: "status",
+        label: "Status",
+        type: "enum",
+        editable: "workflow",
+        inlineEditable: false,
+        section: "classification",
+      }),
+    ];
+
+    it("marks the identification column, not the first or checkbox column", () => {
+      renderTable([row(1)], { columns: COLUMNS_WITH_LEADING_METADATA });
+
+      // Exactly one header and one cell per row carry the pin marker.
+      const markedHeaders = document.querySelectorAll(
+        "thead th[data-sticky-column]"
+      );
+      expect(markedHeaders).toHaveLength(1);
+      expect(markedHeaders[0]).toHaveAttribute("data-sticky-column", "title");
+      const markedCells = document.querySelectorAll(
+        "tbody td[data-sticky-column]"
+      );
+      expect(markedCells).toHaveLength(1);
+      expect(markedCells[0]).toHaveAttribute("data-sticky-column", "title");
+
+      // The checkbox column is a control column: pinning it would push the
+      // title right for no benefit.
+      const row_ = screen.getByTestId("table-row-row-1");
+      const firstCell = row_.querySelector("td");
+      expect(firstCell).not.toHaveAttribute("data-sticky-column");
+    });
+
+    it("falls back to the first column when no section is declared", () => {
+      renderTable([row(1)]);
+      const markedHeaders = document.querySelectorAll(
+        "thead th[data-sticky-column]"
+      );
+      expect(markedHeaders).toHaveLength(1);
+      expect(markedHeaders[0]).toHaveAttribute("data-sticky-column", "title");
+    });
+  });
 });

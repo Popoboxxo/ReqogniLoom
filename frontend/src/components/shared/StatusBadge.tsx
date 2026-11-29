@@ -16,12 +16,19 @@
  * detail views.
  */
 
+import { useTranslation } from "react-i18next";
+
 import { resolveBadgeVariant, type BadgeVariant } from "../../utils/statusBadge";
+import { getWorkflowStatusLabel } from "../../utils/workflowStatus";
 import { Badge } from "./Badge";
 
 interface StatusBadgeProps {
   status: string;
-  /** Optional override for the rendered label (defaults to the raw status). */
+  /**
+   * Optional override for the rendered label. Without it the badge renders the
+   * translated workflow-status label (#2116) — a raw machine value such as
+   * `draft` must never be the visible text of a badge.
+   */
   label?: string;
   /**
    * UI concept ch. 8.2.1: the semantic variant should come from the workflow
@@ -39,9 +46,17 @@ export function StatusBadge({
   badgeVariant,
   testId = "status-badge",
 }: StatusBadgeProps): JSX.Element {
+  const { t } = useTranslation();
+  // #2116 follow-up: the visible text is the translated label, so the raw
+  // state is exposed separately as `data-status` — an assertion can then prove
+  // which state is shown without pinning a slug into presentation text.
   return (
-    <Badge variant={resolveBadgeVariant(status, badgeVariant)} testId={testId}>
-      {label ?? status}
+    <Badge
+      variant={resolveBadgeVariant(status, badgeVariant)}
+      testId={testId}
+      dataStatus={status}
+    >
+      {label ?? getWorkflowStatusLabel(status, t)}
     </Badge>
   );
 }

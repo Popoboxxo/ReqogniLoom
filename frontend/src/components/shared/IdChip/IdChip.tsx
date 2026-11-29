@@ -210,7 +210,15 @@ export function IdChip({
           data-testid={`${testId}-copy`}
           aria-label={copyAriaLabel}
           title={copyAriaLabel}
-          onClick={handleCopy}
+          onClick={(event) => {
+            // Issue #2115: copying is a standalone interaction and must not
+            // also select the enclosing list/tree row. The guard lives here,
+            // on the control, instead of on a wrapper around the identifier
+            // text — a wrapper-sized guard turns the row's id area into a
+            // dead zone where a click neither copies nor opens the detail.
+            event.stopPropagation();
+            handleCopy();
+          }}
         >
           <ClipboardCopy aria-hidden="true" size={14} />
         </button>

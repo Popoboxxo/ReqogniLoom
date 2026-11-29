@@ -14,6 +14,8 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import "../i18n/index";
+import { i18n } from "../i18n/index";
+import { getWorkflowStatusLabel } from "../utils/workflowStatus";
 
 // ---------------------------------------------------------------------------
 // Mock API modules (must precede component import)
@@ -313,7 +315,10 @@ describe("NeedsEditors — inspector shell mount (#1762 M2)", () => {
 
     const head = await screen.findByTestId("need-artifact-head");
     expect(head).toHaveTextContent(NEED.uid);
-    expect(screen.getByTestId("need-detail-status")).toHaveTextContent(NEED.status);
+    // #2116: the badge renders the translated label, never the raw API value.
+    const statusBadge = screen.getByTestId("need-detail-status");
+    expect(statusBadge).toHaveTextContent(getWorkflowStatusLabel(NEED.status, i18n.t));
+    expect(statusBadge).not.toHaveTextContent(NEED.status);
   });
 
   it("uses the concept split layout with the trace footer as a sibling (DoD 6)", async () => {

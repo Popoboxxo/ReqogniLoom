@@ -272,6 +272,65 @@ describe("TraceabilityView (REQ-053 smoke tests)", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Issue #2124 — every state of the route carries exactly one <h1>
+// ---------------------------------------------------------------------------
+
+/**
+ * `/traceability` was the one route of 28 without an <h1>: the loading and
+ * error branches replaced the whole page (header included) instead of only
+ * its body, so the heading outline lost its entry point for as long as the
+ * trace-link walk ran. The settled page already rendered exactly one.
+ *
+ * The i18n stub in this file returns the *key* when no default value is
+ * given, so `t("nav.traceability")` renders as "nav.traceability" — asserted
+ * as a case-insensitive substring, which is all the level-1 contract needs.
+ */
+describe("TraceabilityView — one <h1> in every state (#2124)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupDefaultMocks();
+  });
+
+  it("renders exactly one <h1> while the first page is still loading", () => {
+    vi.mocked(tracelinksModule.tracelinksApi.listFirstPage).mockReturnValue(
+      new Promise<never>(() => {})
+    );
+    vi.mocked(tracelinksModule.tracelinksApi.listAllProgressively).mockReturnValue(
+      new Promise(() => {})
+    );
+
+    render(<TraceabilityView />);
+
+    const headings = screen.getAllByRole("heading", { level: 1 });
+    expect(headings).toHaveLength(1);
+    expect(headings[0]).toHaveTextContent(/traceability/i);
+  });
+
+  it("renders exactly one <h1> when the load failed", async () => {
+    vi.mocked(tracelinksModule.tracelinksApi.listFirstPage).mockRejectedValue({
+      error: { message: "internal server error" },
+    });
+    vi.mocked(tracelinksModule.tracelinksApi.listAllProgressively).mockRejectedValue({
+      error: { message: "internal server error" },
+    });
+
+    render(<TraceabilityView />);
+
+    await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
+    const headings = screen.getAllByRole("heading", { level: 1 });
+    expect(headings).toHaveLength(1);
+    expect(headings[0]).toHaveTextContent(/traceability/i);
+  });
+
+  it("renders exactly one <h1> once the data has settled", async () => {
+    render(<TraceabilityView />);
+
+    await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Issue #413 — readable endpoints + coverage
 // ---------------------------------------------------------------------------
 

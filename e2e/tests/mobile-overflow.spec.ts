@@ -73,6 +73,9 @@ const ROUTES = [
   '/interviews',
   '/glossary',
   '/adrs',
+  // Issue #2106: the default tab of the tenant-wide settings page (the
+  // backup/restore table is what widened the document to 485px at 390px).
+  '/system-settings',
 ] as const;
 
 /** Interactive controls — the subset rule 3 reports separately. */
@@ -188,6 +191,45 @@ async function collectOverflow(page: Page): Promise<OverflowReport> {
   );
 }
 
+/**
+ * The three guards, shared by every route/panel assertion below so a new
+ * surface cannot accidentally assert only two of them.
+ */
+function expectNoHorizontalOverflow(
+  report: OverflowReport,
+  route: string,
+  viewportLabel: string,
+): void {
+  expect(
+    report.docScrollWidth,
+    `${route} @ ${viewportLabel}: the document must not scroll horizontally ` +
+      `(scrollWidth ${report.docScrollWidth} > ${report.viewportWidth})`,
+  ).toBeLessThanOrEqual(report.viewportWidth + 1);
+
+  expect(
+    report.mainScrollWidth,
+    `${route} @ ${viewportLabel}: <main> must not scroll its own content ` +
+      `horizontally (scrollWidth ${report.mainScrollWidth} > clientWidth ` +
+      `${report.mainClientWidth}) — let the offending sub-region scroll instead`,
+  ).toBeLessThanOrEqual(report.mainClientWidth + 1);
+
+  expect(
+    report.offenders.slice(0, 10),
+    `${route} @ ${viewportLabel}: no element may be laid out past the right edge ` +
+      `(${report.viewportWidth}) unless a scroll container below <main> makes it ` +
+      `reachable. ${report.offenders.length} offender(s), worst first: ` +
+      JSON.stringify(report.offenders.slice(0, 10)),
+  ).toEqual([]);
+
+  expect(
+    report.interactiveOffenders.slice(0, 10),
+    `${route} @ ${viewportLabel}: interactive controls must end inside the viewport ` +
+      `(right edge <= ${report.viewportWidth}). ` +
+      `${report.interactiveOffenders.length} offender(s), worst first: ` +
+      JSON.stringify(report.interactiveOffenders.slice(0, 10)),
+  ).toEqual([]);
+}
+
 test.describe('Issue #2121 — no horizontal page overflow on narrow viewports', () => {
   test.beforeEach(async ({ page }) => {
     await setWorkspaceId(page, SEEDED_WORKSPACE_ID);
@@ -203,36 +245,64 @@ test.describe('Issue #2121 — no horizontal page overflow on narrow viewports',
         await page.goto(`${FRONTEND_URL}${route}`);
         await waitForRouteReady(page);
 
-        const report = await collectOverflow(page);
+        expectNoHorizontalOverflow(
+          await collectOverflow(page),
+          route,
+          viewport.label,
+        );
+      });
+    }
+  }
+});
 
-        expect(
-          report.docScrollWidth,
-          `${route} @ ${viewport.label}: the document must not scroll horizontally ` +
-            `(scrollWidth ${report.docScrollWidth} > ${report.viewportWidth})`,
-        ).toBeLessThanOrEqual(report.viewportWidth + 1);
+/**
+ * Issue #2106 — `/system-settings` is one route with eight tab panels behind a
+ * `?tab=` query param, and the route entry above only ever mounts the default
+ * one. Every panel is its own layout surface: a fixed-width inspector next to a
+ * list, two wide admin tables, a prompt-variable table that used to clip its
+ * right-hand columns, and the backup/restore table the issue measured. Assert
+ * each panel at both viewports instead of trusting the landing tab to represent
+ * the other seven.
+ *
+ * The panel is addressed by its own `data-testid` (the shell renders exactly
+ * one, `system-settings-panel-<tab>`), so the measurement never races the
+ * lazy-loaded section inside it.
+ */
+const SETTINGS_TABS = [
+  'administration',
+  'workflow-defaults',
+  'attribute-defaults',
+  'permission-defaults',
+  'display',
+  'prompts',
+  'memory',
+  'vector-store',
+] as const;
 
-        expect(
-          report.mainScrollWidth,
-          `${route} @ ${viewport.label}: <main> must not scroll its own content ` +
-            `horizontally (scrollWidth ${report.mainScrollWidth} > clientWidth ` +
-            `${report.mainClientWidth}) — let the offending sub-region scroll instead`,
-        ).toBeLessThanOrEqual(report.mainClientWidth + 1);
+test.describe('Issue #2106 — every system-settings panel fits narrow viewports', () => {
+  test.beforeEach(async ({ page }) => {
+    await setWorkspaceId(page, SEEDED_WORKSPACE_ID);
+    await loginAsAdmin(page);
+  });
 
-        expect(
-          report.offenders.slice(0, 10),
-          `${route} @ ${viewport.label}: no element may be laid out past the right edge ` +
-            `(${report.viewportWidth}) unless a scroll container below <main> makes it ` +
-            `reachable. ${report.offenders.length} offender(s), worst first: ` +
-            JSON.stringify(report.offenders.slice(0, 10)),
-        ).toEqual([]);
+  for (const viewport of VIEWPORTS) {
+    for (const tab of SETTINGS_TABS) {
+      const route = `/system-settings?tab=${tab}`;
+      test(`${route} fits ${viewport.label} without horizontal page overflow`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width: viewport.width, height: viewport.height });
+        await page.goto(`${FRONTEND_URL}${route}`);
+        await waitForRouteReady(page);
+        // The shell always renders the active panel's `data-testid`; waiting for
+        // it (instead of swallowing a timeout) keeps a broken/empty panel from
+        // passing the measurement vacuously.
+        await expect(
+          page.getByTestId(`system-settings-panel-${tab}`),
+          `${route}: the ${tab} panel must render before it is measured`,
+        ).toBeVisible({ timeout: 30000 });
 
-        expect(
-          report.interactiveOffenders.slice(0, 10),
-          `${route} @ ${viewport.label}: interactive controls must end inside the viewport ` +
-            `(right edge <= ${report.viewportWidth}). ` +
-            `${report.interactiveOffenders.length} offender(s), worst first: ` +
-            JSON.stringify(report.interactiveOffenders.slice(0, 10)),
-        ).toEqual([]);
+        expectNoHorizontalOverflow(await collectOverflow(page), route, viewport.label);
       });
     }
   }

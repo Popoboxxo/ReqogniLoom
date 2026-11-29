@@ -130,3 +130,12 @@
     animation: none;
   }
 }
+
+/* #2108: the empty-state CTA re-declares the md rung at module specificity,
+   so the shared `.btn-primary` coarse floor cannot reach it. Coarse pointers
+   get the 44px touch rung; desktop keeps the dense md tier. */
+@media (pointer: coarse) {
+  .primaryButton {
+    min-height: var(--btn-h-lg);
+  }
+}

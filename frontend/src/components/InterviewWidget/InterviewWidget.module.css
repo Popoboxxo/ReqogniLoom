@@ -166,3 +166,13 @@
   cursor: pointer;
   font-size: var(--font-size-xs);
 }
+
+/* #2108: the dock toggle is a 40px round button — just under the 44px touch
+   recommendation. A coarse pointer gets the full rung; desktop keeps 40px so
+   the dock's optical size above the composer is unchanged. */
+@media (pointer: coarse) {
+  .toggle {
+    width: var(--btn-h-lg);
+    height: var(--btn-h-lg);
+  }
+}

@@ -205,116 +205,143 @@ export function BackupRestoreSection(): JSX.Element {
           {t("adminOps.empty", "No backups yet.")}
         </p>
       ) : (
-        <table data-testid="backups-table" className={styles.table}>
-          <caption className={styles.visuallyHidden}>
-            {t("adminOps.tableCaption")}
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col" className={styles.th}>
-                {t("adminOps.id", "ID")}
-              </th>
-              <th scope="col" className={styles.th}>
-                {t("adminOps.type", "Type")}
-              </th>
-              <th scope="col" className={styles.th}>
-                {t("adminOps.status", "Status")}
-              </th>
-              <th scope="col" className={styles.th}>
-                {t("adminOps.size", "Size")}
-              </th>
-              <th scope="col" className={styles.th}>
-                {t("adminOps.created", "Created")}
-              </th>
-              <th scope="col" className={styles.th}>
-                <span className={styles.visuallyHidden}>
-                  {t("adminOps.columnActions")}
-                </span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {backups.map((backup) => (
-              <React.Fragment key={backup.id}>
-                <tr data-testid={`backup-row-${backup.id}`}>
-                  <td className={`${styles.td} ${styles.tdMono}`}>
-                    {backup.id.slice(0, 8)}…
-                  </td>
-                  <td className={styles.td}>{backup.backup_type}</td>
-                  <td className={styles.td}>{backup.status}</td>
-                  <td className={styles.td}>{formatBytes(backup.file_size_bytes)}</td>
-                  <td className={styles.td}>{formatDate(backup.created_at)}</td>
-                  <td className={`${styles.td} ${styles.tdRight}`}>
-                    {backup.is_restorable && (
-                      <button
-                        type="button"
-                        data-testid={`backup-restore-${backup.id}`}
-                        onClick={() => {
-                          setRestoreTargetId(
-                            restoreTargetId === backup.id ? null : backup.id
-                          );
-                          setConfirmationText("");
-                          setRestoreResult(null);
-                        }}
-                        className={`btn-ghost ${styles.restoreLinkButton}`}
-                      >
-                        {restoreTargetId === backup.id
-                          ? t("actions.cancel", "Cancel")
-                          : t("adminOps.restore", "Restore")}
-                      </button>
-                    )}
-                  </td>
-                </tr>
-                {restoreTargetId === backup.id && (
-                  <tr>
-                    <td colSpan={6} className={`${styles.td} ${styles.tdRaised}`}>
-                      <div
-                        data-testid="restore-confirm-box"
-                        className={styles.restoreConfirmRow}
-                      >
-                        <label
-                          htmlFor="restore-confirmation-input"
-                          className={styles.captchaLabel}
-                        >
-                          {t("adminOps.restoreCaptchaPrompt", {
-                            defaultValue:
-                              'Type "{{captcha}}" to confirm — current data will be overwritten.',
-                            captcha: RESTORE_CONFIRMATION_TEXT,
-                          })}
-                        </label>
-                        <input
-                          id="restore-confirmation-input"
-                          data-testid="restore-confirmation-input"
-                          type="text"
-                          value={confirmationText}
-                          onChange={(e) => setConfirmationText(e.target.value)}
-                          placeholder={RESTORE_CONFIRMATION_TEXT}
-                          disabled={isRestoring}
-                          aria-required="true"
-                          className={`${styles.input} ${styles.inputNarrow}`}
-                        />
+        /* Issue #2106: the table's min-content width (six columns, a date and a
+           monospace id) is wider than a phone card (~316px at 390px). The
+           section is not a scroll container, so the table used to widen the
+           whole page. It now scrolls inside this box instead, which keeps the
+           document and <main> at the viewport width while every column stays
+           reachable. `position: relative` also anchors the absolutely
+           positioned `.visuallyHidden` headers, the second half of the same
+           defect: with no positioned ancestor they resolved against the initial
+           containing block and pushed `documentElement.scrollWidth` out. */
+        <div className={styles.tableScroll} data-testid="backups-table-scroll">
+          <table data-testid="backups-table" className={styles.table}>
+            <caption className={styles.visuallyHidden}>
+              {t("adminOps.tableCaption")}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col" className={styles.th}>
+                  {t("adminOps.id", "ID")}
+                </th>
+                <th scope="col" className={styles.th}>
+                  {t("adminOps.type", "Type")}
+                </th>
+                <th scope="col" className={styles.th}>
+                  {t("adminOps.status", "Status")}
+                </th>
+                <th scope="col" className={styles.th}>
+                  {t("adminOps.size", "Size")}
+                </th>
+                <th scope="col" className={styles.th}>
+                  {t("adminOps.created", "Created")}
+                </th>
+                <th scope="col" className={styles.th}>
+                  <span className={styles.visuallyHidden}>
+                    {t("adminOps.columnActions")}
+                  </span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {backups.map((backup) => (
+                <React.Fragment key={backup.id}>
+                  <tr data-testid={`backup-row-${backup.id}`}>
+                    <td className={`${styles.td} ${styles.tdMono}`}>
+                      {backup.id.slice(0, 8)}…
+                    </td>
+                    <td className={styles.td}>{backup.backup_type}</td>
+                    <td className={styles.td}>{backup.status}</td>
+                    <td className={styles.td}>{formatBytes(backup.file_size_bytes)}</td>
+                    <td className={styles.td}>{formatDate(backup.created_at)}</td>
+                    <td className={`${styles.td} ${styles.tdRight}`}>
+                      {backup.is_restorable && (
                         <button
                           type="button"
-                          data-testid="restore-confirm-btn"
-                          onClick={() => void handleRestore()}
-                          disabled={
-                            isRestoring ||
-                            confirmationText !== RESTORE_CONFIRMATION_TEXT
-                          }
-                          className="btn-danger"
+                          data-testid={`backup-restore-${backup.id}`}
+                          onClick={() => {
+                            setRestoreTargetId(
+                              restoreTargetId === backup.id ? null : backup.id
+                            );
+                            setConfirmationText("");
+                            setRestoreResult(null);
+                          }}
+                          className={`btn-ghost ${styles.restoreLinkButton}`}
                         >
-                          {isRestoring
-                            ? "…"
-                            : t("adminOps.restoreConfirm", "Restore now")}
+                          {restoreTargetId === backup.id
+                            ? t("actions.cancel", "Cancel")
+                            : t("adminOps.restore", "Restore")}
                         </button>
-                      </div>
+                      )}
                     </td>
                   </tr>
-                )}
-              </React.Fragment>
-            ))}
-          </tbody>
-        </table>
+                  {restoreTargetId === backup.id && (
+                    <tr>
+                      <td colSpan={6} className={`${styles.td} ${styles.tdRaised}`}>
+                        <div
+                          data-testid="restore-confirm-box"
+                          className={styles.restoreConfirmRow}
+                        >
+                          <label
+                            htmlFor="restore-confirmation-input"
+                            className={styles.captchaLabel}
+                          >
+                            {t("adminOps.restoreCaptchaPrompt", {
+                              defaultValue:
+                                'Type "{{captcha}}" to confirm — current data will be overwritten.',
+                              captcha: RESTORE_CONFIRMATION_TEXT,
+                            })}
+                          </label>
+                          <input
+                            id="restore-confirmation-input"
+                            data-testid="restore-confirmation-input"
+                            type="text"
+                            value={confirmationText}
+                            onChange={(e) => setConfirmationText(e.target.value)}
+                            placeholder={RESTORE_CONFIRMATION_TEXT}
+                            disabled={isRestoring}
+                            aria-required="true"
+                            className={`${styles.input} ${styles.inputNarrow}`}
+                          />
+                          <button
+                            type="button"
+                            data-testid="restore-confirm-btn"
+                            onClick={() => void handleRestore()}
+                            disabled={
+                              isRestoring ||
+                              confirmationText !== RESTORE_CONFIRMATION_TEXT
+                            }
+                            className="btn-danger"
+                          >
+                            {isRestoring
+                              ? "…"
+                              : t("adminOps.restoreConfirm", "Restore now")}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {/* Issue #2106: the table above scrolls sideways on a phone. A scroll
+          container whose overflow is not announced is "hidden" horizontal
+          scrolling, so the hint is shown only at the widths where that happens
+          (and it is a text hint, not a decorative shadow, so it survives a
+          forced-colors theme too). */}
+      {!isLoading && backups.length > 0 && (
+        <p
+          data-testid="backups-table-scroll-hint"
+          className={styles.scrollHint}
+        >
+          {t(
+            "adminOps.tableScrollHint",
+            "Scroll sideways to reach every column and action.",
+          )}
+        </p>
       )}
     </section>
   );

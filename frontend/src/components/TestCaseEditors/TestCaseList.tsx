@@ -105,8 +105,8 @@ export function TestCaseList({
   // the values `it.status !== statusFilter` compares against — for whichever
   // vocabulary this workspace's TestCase workflow uses.
   const statusOptions = useMemo(
-    () => buildStatusFilterOptions(items, statusFilter),
-    [items, statusFilter],
+    () => buildStatusFilterOptions(items, statusFilter, t),
+    [items, statusFilter, t],
   );
 
   const hasActiveListControls = Boolean(listSearch || statusFilter);
@@ -192,7 +192,7 @@ export function TestCaseList({
                   idFallback={tc.id.slice(0, 8)}
                   title={tc.title || t('testcases.untitled', 'Untitled')}
                   status={tc.status}
-                  statusLabel={getWorkflowStatusLabel(tc.status)}
+                  statusLabel={getWorkflowStatusLabel(tc.status, t)}
                   version={tc.version}
                   outdated={isOutdatedState(tc.status)}
                   selected={isSelected}

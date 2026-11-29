@@ -33,6 +33,7 @@
     "restoreCaptchaPrompt": "\"{{captcha}}\" eingeben, um zu bestätigen — die aktuellen Daten werden überschrieben.",
     "restoreConfirm": "Jetzt wiederherstellen",
     "tableCaption": "Sicherungen",
+    "tableScrollHint": "Seitlich scrollen, um alle Spalten und Aktionen zu sehen.",
     "columnActions": "Aktionen"
   },
   "aiPrompts": {
@@ -75,7 +76,7 @@
     "remove": "Feld entfernen"
   },
   "nav": {
-    "dashboard": "Dashboard",
+    "dashboard": "Übersicht",
     "needs": "Bedarfe",
     "requirements": "Anforderungen",
     "architecture": "Architektur",
@@ -119,8 +120,8 @@
     "appVersion": "v{{version}}",
     "openMenu": "Navigationsmenü öffnen",
     "closeMenu": "Navigationsmenü schließen",
-    "groupOverview": "Übersicht",
-    "groupRequirements": "Requirements Engineering",
+    "groupOverview": "Allgemein",
+    "groupRequirements": "Anforderungsmanagement",
     "groupArchitecture": "Architektur & Traceability",
     "groupTest": "Test & Qualität",
     "groupAdmin": "Verwaltung",
@@ -403,6 +404,33 @@
     "noTransitions": "Keine Übergänge verfügbar",
     "confirm": "Bestätigen"
   },
+  "workflowStatus": {
+    "proposed": "Vorschlag",
+    "draft": "Entwurf",
+    "open": "Offen",
+    "identified": "Identifiziert",
+    "submitted": "Eingereicht",
+    "ready": "Prüfbereit",
+    "inProgress": "In Bearbeitung",
+    "inReview": "In Prüfung",
+    "underReview": "In Überprüfung",
+    "monitored": "Überwacht",
+    "approved": "Freigegeben",
+    "accepted": "Akzeptiert",
+    "mitigated": "Behandelt",
+    "resolved": "Behoben",
+    "implemented": "Umgesetzt",
+    "verified": "Verifiziert",
+    "done": "Erledigt",
+    "closed": "Geschlossen",
+    "rejected": "Abgelehnt",
+    "wontFix": "Wird nicht behoben",
+    "superseded": "Ersetzt",
+    "outdated": "Veraltet",
+    "archived": "Archiviert",
+    "deprecated": "Abgekündigt",
+    "deleted": "Gelöscht"
+  },
   "admin": {
     "attributeVisibility": "Attributkonfiguration",
     "attributeVisibilityDescription": "Konfigurieren Sie, welche Felder in den Editoren sichtbar und welche Pflichtfelder sind.",
@@ -504,7 +532,7 @@
     "verificationMethod": "Verifikationsmethode",
     "verificationMethodRequired": "Verifikationsmethode ist erforderlich.",
     "complexityFibonacci": "Komplexität (Fibonacci)",
-    "level": "V-Modell-Ebene",
+    "level": "Hierarchie-Ebene",
     "levelUnset": "-- Nicht gesetzt --",
     "selectOption": "Option auswählen",
     "exportPdf": "PDF Export",
@@ -2557,8 +2585,18 @@
     "loading": "Wird geladen...",
     "loadError": "Audit-Findings konnten nicht geladen werden.",
     "actionError": "Die Aktion ist fehlgeschlagen. Bitte erneut versuchen.",
-    "empty": "Keine Findings — der Trace-Graph ist für diesen Scope konsistent.",
+    "empty": {
+      "title": "Keine Findings in diesem Scope.",
+      "description": "Der Trace-Graph erfüllt für diesen Scope alle aktiven Regeln. Nach Änderungen an Requirements oder Architektur den Audit erneut ausführen, um den Stand zu bestätigen.",
+      "action": "Audit erneut ausführen"
+    },
     "noFilterMatch": "Keine Findings entsprechen dem aktuellen Filter.",
+    "resetFilters": "Filter zurücksetzen",
+    "blockerSummary": "Blocker-Findings verhindern die Erstellung einer Baseline. Behebe sie (Übernehmen/Anpassen) oder hinterlege eine begründete Unterdrückung.",
+    "guidance": {
+      "blocker": "Blocker verhindern die Baseline-Erstellung und müssen behoben oder durch eine begründete Unterdrückung abgedeckt sein.",
+      "warning": "Warnungen sind Hinweise: Sie blockieren nichts, benennen aber eine Lücke, die sich schließen lässt."
+    },
     "loadedOnlyCountsHint": "Zählt nur die bisher geladenen Findings, nicht den gesamten Lauf.",
     "noWorkspace": "Workspace auswählen, um den SE-Auditor auszuführen.",
     "severity": {
@@ -2573,6 +2611,13 @@
     "adoptConfirmMessage": "Die automatische Korrektur für {{ruleId}} wird sofort angewendet. Es gibt kein Rückgängig.",
     "modify": "Anpassen",
     "modifyReasonPrefix": "Nicht automatisch korrigierbar",
+    "autoReasonPrefix": "Automatisch korrigierbar",
+    "nextStepAutomatic": "Nächster Schritt: „Übernehmen“ wendet die unten genannte Korrektur automatisch an; alternativ das betroffene Artefakt öffnen und dort korrigieren.",
+    "nextStepManual": "Nächster Schritt: betroffenes Artefakt öffnen und korrigieren — das Finding verschwindet beim nächsten Lauf.",
+    "artifactLink": {
+      "open": "Betroffenes Artefakt öffnen",
+      "unresolved": "Kein Editor für diesen Artefakttyp"
+    },
     "modifyHint": "Betroffenes Artefakt öffnen, um es manuell zu korrigieren.",
     "modifyNoTarget": "Dieses Finding verweist auf kein öffenbares Artefakt — korrigiere es über die oben gelisteten betroffenen Artefakte.",
     "actionLegend": "Übernehmen wendet die Korrektur an, die der Auditor automatisch abgeleitet hat. Anpassen öffnet das betroffene Artefakt zur manuellen Korrektur — Findings werden aus dem Trace-Graph neu berechnet und verschwinden, sobald das Artefakt korrigiert ist. Unterdrücken hinterlegt eine begründete Ausnahme: Das Finding bleibt sichtbar, blockiert aber keine Baselines mehr.",
@@ -2588,6 +2633,8 @@
     "waive": "Unterdrücken",
     "waiving": "Wird unterdrückt...",
     "waiveTitle": "Finding unterdrücken",
+    "waiveHint": "Blendet das Finding dauerhaft aus der Gate-Bewertung aus — eine Begründung ist erforderlich.",
+    "waiveAriaLabel": "Finding dauerhaft unterdrücken",
     "waiveReasonLabel": "Begründung (Pflicht)",
     "waiveReasonPlaceholder": "Warum ist dieses Blocker-Finding eine akzeptierte Abweichung?",
     "waiveExpiresLabel": "Ablaufdatum (optional)",
@@ -2705,6 +2752,7 @@
       "zoomOut": "Verkleinern",
       "fitToView": "An Ansicht anpassen",
       "fitToViewTitle": "An Ansicht anpassen (Strg+Umschalt+F)",
+      "fitToViewClampedTitle": "An Ansicht anpassen — kleinstmögliche Übersicht (Strg+Umschalt+F)",
       "toggleGrid": "Raster umschalten",
       "copyMermaidDiagram": "Als Mermaid-Diagramm kopieren",
       "keyboardShortcuts": "Tastenkürzel"
@@ -2732,9 +2780,11 @@
       "WorkItem": "Work Item"
     },
     "scope": {
-      "workspaceHint": "Sie bearbeiten den Workflow dieses Workspaces. Tenant-weite Vorgaben werden separat verwaltet.",
+      "workspaceHintEditing": "Sie bearbeiten den Workflow dieses Workspaces. Tenant-weite Vorgaben werden separat verwaltet.",
+      "workspaceHintReadOnly": "Der Workflow dieses Workspaces wird im Nur-Lesen-Modus angezeigt. Zum Bearbeiten den Schalter im Kopfbereich aktivieren (Admin-Rolle erforderlich). Tenant-weite Vorgaben werden separat verwaltet.",
       "globalDefaultsLink": "Systemeinstellungen → Workflow-Vorgaben öffnen",
-      "globalHint": "Sie bearbeiten die tenant-weite Vorgabe für dieses Preset. Workspace-Workflow-Definitionen bleiben davon getrennt.",
+      "globalHintEditing": "Sie bearbeiten die tenant-weite Vorgabe für dieses Preset. Workspace-Workflow-Definitionen bleiben davon getrennt.",
+      "globalHintReadOnly": "Die tenant-weite Vorgabe für dieses Preset wird im Nur-Lesen-Modus angezeigt. Zum Bearbeiten den Schalter im Kopfbereich aktivieren (Admin-Rolle erforderlich). Workspace-Workflow-Definitionen bleiben davon getrennt.",
       "workspaceDefinitionsLink": "Workspace-Workflow-Verwaltung öffnen"
     },
     "invalidEntity": {
@@ -2814,10 +2864,14 @@
       "initializing": "Wird initialisiert…",
       "initializeWorkflow": "Workflow initialisieren",
       "stateAriaLabel": "Zustand: {{name}}, Typ {{type}}, {{count}} ausgehende Übergänge",
-      "transitionAriaLabel": "Übergang: {{name}} von {{from}} nach {{to}}"
+      "transitionAriaLabel": "Übergang: {{name}} von {{from}} nach {{to}}",
+      "fitClamped": "Der Workflow ist größer als der Canvas: Die Übersicht ist bereits auf die kleinstmögliche Stufe gezoomt. Zoomen Sie hinein oder vergrößern Sie das Fenster.",
+      "zoomTooSmall": "Ansicht zu klein zum Lesen — verwenden Sie „An Ansicht anpassen“ (Strg/Cmd+Umschalt+F) oder zoomen Sie hinein."
     },
     "statusBar": {
-      "summary": "{{entityType}} Workflow · {{stateCount}} Zustände · {{transitionCount}} Übergänge · Nur-Lesen",
+      "summary": "{{entityType}} Workflow · {{stateCount}} Zustände · {{transitionCount}} Übergänge · {{mode}}",
+      "modeReadOnly": "Nur-Lesen",
+      "modeEditing": "Bearbeitung",
       "emptyPrompt": "Workflow-Editor · Entitätstyp auswählen"
     },
     "modal": {
@@ -3342,7 +3396,8 @@
       "Adr": "Interview → ADR",
       "Issue": "Interview → Problem",
       "Goal": "Interview → Ziel"
-    }
+    },
+    "pickType": "Interviewtyp wählen"
   },
   "interview": {
     "start": {
@@ -3700,7 +3755,7 @@
     },
     "field": {
       "uid": "ID",
-      "level": "V-Modell-Ebene",
+      "level": "Hierarchie-Ebene",
       "status": "Status",
       "updated_at": "Zuletzt geändert",
       "category": "Kategorie",
@@ -3798,7 +3853,7 @@
     "all": "Alle",
     "reset": "Filter zurücksetzen",
     "counters": {
-      "total": "Gesamt",
+      "total": "Anforderungen + Elemente",
       "unallocated": "Nicht allokiert",
       "locked": "Gesperrt",
       "findings": "Befunde"

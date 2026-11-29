@@ -218,6 +218,12 @@ describe('BaselineRollbackPanel (F4.5)', () => {
     renderPanel();
 
     await arriveAtRequest(user);
+    // #2116 follow-up: the shown state is exposed as `data-status`, so the E2E
+    // spec can assert it without pinning the (translated) label to a slug.
+    expect(screen.getByTestId('baseline-rollback-cr-status')).toHaveAttribute(
+      'data-status',
+      'draft'
+    );
     expect(screen.getByTestId('baseline-rollback-cr-status')).toHaveTextContent('draft');
     expect(screen.queryByTestId('baseline-rollback-apply-btn')).not.toBeInTheDocument();
 
@@ -233,6 +239,12 @@ describe('BaselineRollbackPanel (F4.5)', () => {
 
     const apply = await screen.findByTestId('baseline-rollback-apply-btn');
     await waitFor(() => expect(screen.getByTestId('baseline-rollback-cr-status')).toHaveTextContent('approved'));
+    await waitFor(() =>
+      expect(screen.getByTestId('baseline-rollback-cr-status')).toHaveAttribute(
+        'data-status',
+        'approved'
+      )
+    );
     expect(apply).toBeEnabled();
   });
 

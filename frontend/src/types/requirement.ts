@@ -165,7 +165,10 @@ export type ReqCategory = typeof REQ_CATEGORIES[number];
  * create dialog (`REQ_CATEGORIES`) and the list filter only recognize these
  * values. Deriving the option list from `REQ_CATEGORIES` — rather than writing
  * a second literal — is what keeps create, edit and filter on ONE source.
- * Labels default to the value, exactly as the create dialog renders them.
+ * Labels default to the value; the rendered text never comes from here —
+ * `EnumSelect` resolves the `category` domain through
+ * `utils/enumLabels.ts` (#2116), and the create dialog / list filter call the
+ * same helper, so the label is translated while the value stays the wire token.
  */
 export const REQ_CATEGORY_OPTIONS: {
   value: string;

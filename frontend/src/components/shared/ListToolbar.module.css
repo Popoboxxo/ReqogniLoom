@@ -85,6 +85,22 @@
   color: var(--color-text-muted);
 }
 
+/* #2108: `.control` pins `height` to the dense 32px toolbar rung, which beats
+   the shared field coarse floor in source order (the module sheet loads after
+   global.css). A touch user gets the 44px rung; desktop density is unchanged.
+   `height` must be raised too — a fixed height ignores `min-height`. */
+@media (pointer: coarse) {
+  .control {
+    height: var(--btn-h-lg);
+    min-height: var(--btn-h-lg);
+    /* The filter row shares one line between five controls; at a tablet width
+       a select squeezed down to ~37px, i.e. below the touch size on BOTH axes.
+       `min-width` lets the row wrap (it is already `flex-wrap: wrap`) instead
+       of shrinking a control into an un-tappable sliver. */
+    min-width: var(--btn-h-lg);
+  }
+}
+
 /* Phone density (plan M6/REQ-211): filters wrap into two lines instead of
    shrinking selects below their readable width. */
 @media (max-width: 640px) {

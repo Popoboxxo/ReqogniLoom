@@ -448,10 +448,29 @@
   color: var(--color-text-muted);
 }
 
-/* Plan M6: a horizontally scrolled table keeps its identifier column. */
-.headerCell:first-child {
+/* #2107 / Plan M6: a horizontally scrolled table keeps its identifier column.
+   The marker is applied by `ArtifactTable.tsx` to the column from the
+   definition's `identification` section (falling back to the first column).
+   The previous `.headerCell:first-child` / `.bodyCell:first-child` selectors
+   never matched: the first `<th>`/`<td>` of a row is the checkbox cell, so the
+   rule was dead CSS (#2107). */
+.stickyColumn {
+  position: sticky;
   left: 0;
   z-index: 2;
+  /* Opaque by inheritance from the row: a fixed colour would mask the row's
+     own state (a locked row paints `--color-surface-muted`). */
+  background: inherit;
+  /* Hairline separator only — a real border would shift the column width. */
+  box-shadow: 1px 0 0 var(--color-border-subtle);
+}
+
+/* The identifier header is pinned on both axes: above the other headers
+   (z 1) and above its own body cells (z 2), and it must paint the header
+   surface itself because `inherit` resolves to the row, not the surface. */
+.headerCell.stickyColumn {
+  z-index: 3;
+  background: var(--color-surface-raised);
 }
 
 /* The sticky identifier column must paint whatever the row paints — a fixed
@@ -459,11 +478,4 @@
    background so `inherit` stays opaque while the cell is pinned (no gaps). */
 .table tbody tr {
   background: var(--color-surface);
-}
-
-.bodyCell:first-child {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  background: inherit;
 }

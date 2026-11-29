@@ -199,6 +199,18 @@
   color: var(--color-danger-text);
 }
 
+/*
+ * Issue #2110: the detail toolbar at the top of the scroll column. It carries
+ * the manual derive trigger and the route's AI actions. Deliberately NOT
+ * sticky: the pane's existing upper toolbar (`.artifactHead`) is ordinary flow
+ * content at the top of `.detailScroll`, and these are the actions a user
+ * takes right after opening the requirement — no second scroll container, no
+ * new stacking context over the inspector sheet.
+ */
+.detailActionBar {
+  margin-bottom: var(--space-4);
+}
+
 .selectPlaceholder {
   color: var(--color-text-muted);
   font-size: var(--font-size-lg);

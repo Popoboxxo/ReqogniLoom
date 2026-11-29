@@ -60,6 +60,15 @@
   font-size: var(--font-size-sm);
 }
 
+/* Issue #2106: the entry list does not fit a phone card; scroll it internally
+   so the document keeps the viewport width. `position: relative` keeps the
+   absolutely positioned `.visually-hidden` cells inside the scroll area. */
+.tableScroll {
+  position: relative;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;

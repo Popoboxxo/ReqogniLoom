@@ -103,8 +103,8 @@ export function IssueList({
   // exactly what `it.status !== statusFilter` compares against — the shared
   // hardcoded list never matched Issue's vocabulary.
   const statusOptions = useMemo(
-    () => buildStatusFilterOptions(items, statusFilter),
-    [items, statusFilter],
+    () => buildStatusFilterOptions(items, statusFilter, t),
+    [items, statusFilter, t],
   );
 
   const hasActiveListControls = Boolean(listSearch || statusFilter);
@@ -190,7 +190,7 @@ export function IssueList({
                 idFallback={issue.id.slice(0, 8)}
                 title={issue.title || t('issues.untitled', 'Untitled')}
                 status={issue.status}
-                statusLabel={getWorkflowStatusLabel(issue.status)}
+                statusLabel={getWorkflowStatusLabel(issue.status, t)}
                 version={issue.version}
                 outdated={isOutdatedState(issue.status)}
                 selected={isSelected}

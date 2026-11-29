@@ -17,8 +17,15 @@ describe("lists and tables on touch devices", () => {
 
   it("keeps the identifier column while a table scrolls", () => {
     const table = css("components/shared/ArtifactTable/ArtifactTable.module.css");
-    expect(table).toContain(".headerCell:first-child");
-    expect(table).toContain("position: sticky");
+    // #2107: the sticky marker is applied to the identification column by
+    // `ArtifactTable.tsx`; `:first-child` was dead CSS because the first cell
+    // of every row is the checkbox column.
+    expect(table).toContain(".stickyColumn");
+    expect(table).not.toMatch(/\.headerCell:first-child\s*\{/);
+    expect(table).toMatch(/\.stickyColumn\s*\{[^}]*position:\s*sticky/);
+    expect(table).toMatch(/\.stickyColumn\s*\{[^}]*left:\s*0/);
+    expect(table).toMatch(/\.stickyColumn\s*\{[^}]*z-index:\s*2/);
+    expect(table).toMatch(/\.headerCell\.stickyColumn\s*\{[^}]*z-index:\s*3/);
   });
 
   it("never hides touch actions behind hover", () => {

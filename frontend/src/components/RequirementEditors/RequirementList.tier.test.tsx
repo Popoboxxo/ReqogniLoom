@@ -61,7 +61,7 @@ vi.mock('react-i18next', () => ({
         'reqLevel.derivedAllocation': 'abgeleitet (Allokation)',
         'reqType.SyReq': 'System Requirement',
         'reqTypeShort.SyReq': 'System',
-        'editor.level': 'V-Modell-Ebene',
+        'editor.level': 'Hierarchie-Ebene',
       };
       return labels[key] ?? key;
     },
@@ -111,7 +111,7 @@ describe('RequirementList — tier display (P2.7)', () => {
     renderList([req]);
 
     const attrs = screen.getByTestId(`req-row-${req.id}-attributes`);
-    expect(attrs).toHaveTextContent('V-Modell-Ebene');
+    expect(attrs).toHaveTextContent('Hierarchie-Ebene');
     expect(attrs).toHaveTextContent('Montageebene');
     expect(attrs).toHaveTextContent('abgeleitet (Allokation)');
     expect(attrs).not.toHaveTextContent('L4 Präsentation');

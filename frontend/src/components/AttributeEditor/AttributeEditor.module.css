@@ -34,6 +34,24 @@
   align-items: flex-start;
 }
 
+/* Issue #2106: the list sits beside a fixed 320px inspector. On a phone card
+   (~276px at 390px) there is not enough room for both, and a flex row never
+   wraps, so the pair forced `<main>` into a horizontal scrollbar. Below the
+   shell's phone breakpoint the inspector moves under the list instead of
+   beside it; ≥ 641px the geometry is unchanged. */
+@media (max-width: 640px) {
+  .body {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .inspector {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+  }
+}
+
 .list {
   flex: 1 1 auto;
   display: flex;
@@ -56,6 +74,9 @@
   margin: 0 0 var(--space-2) 0;
   font-weight: var(--weight-semibold);
   color: var(--color-text);
+  /* Issue #2106: section title + four controls in a nowrap row measured 398px
+     inside a 292px header on a phone, so the row spilled past the card. Wrap. */
+  flex-wrap: wrap;
 }
 
 .row {
@@ -66,6 +87,12 @@
   padding: var(--space-2);
   border-radius: var(--radius-sm);
   cursor: pointer;
+  /* Issue #2106: the label badge and the per-row controls are two badge groups
+     that both refuse to shrink below their content. A phone card is narrower
+     than their sum, so they wrap onto a second line instead of widening the
+     page (desktop keeps them on one line — there is room). */
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
 .row:hover {
@@ -86,6 +113,11 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  /* Issue #2106: a badge group is a nowrap flex row with `min-width: auto`
+     items; on a phone it kept its full 398px and widened the card. Let it wrap
+     and shrink. */
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
 /* Task 12 (spec section 7): per-attribute type icon + origin badge. */

@@ -43,6 +43,10 @@
 .levelGroup {
   display: flex;
   gap: var(--space-3);
+  /* Issue #2106: three checkbox labels side by side are wider than a phone
+     card; a flex row does not wrap by default, so the group pushed past the
+     card edge. */
+  flex-wrap: wrap;
 }
 
 .checkboxLabel {

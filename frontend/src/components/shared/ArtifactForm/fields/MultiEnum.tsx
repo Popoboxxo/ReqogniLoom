@@ -1,11 +1,11 @@
 import { useTranslation } from "react-i18next";
 
+import { optionText } from "../../../../utils/enumLabels";
 import styles from "../ArtifactForm.module.css";
 import {
   FieldShell,
   ariaProps,
   isEffectiveRequired,
-  optionLabel,
   type FieldProps,
 } from "./FieldShell";
 
@@ -83,7 +83,7 @@ export function MultiEnum({
                 )
               }
             >
-              {optionLabel(option, i18n.language)}
+              {optionText(t, attribute.name, option, i18n.language)}
             </button>
           );
         })}

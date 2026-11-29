@@ -209,3 +209,13 @@
   color: var(--color-success);
   padding: var(--space-3);
 }
+
+/* #2108: the settings tab strip pins `--btn-h-md` at `.tablist .tab`
+   specificity, which outranks the shared `.btn-tab` coarse floor. Coarse
+   pointers get the 44px touch rung; the strip's border-bottom alignment is
+   unchanged because only the box height grows. */
+@media (pointer: coarse) {
+  .tablist .tab {
+    min-height: var(--btn-h-lg);
+  }
+}

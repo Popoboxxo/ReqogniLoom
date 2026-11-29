@@ -357,32 +357,37 @@ export function MemoryVisualizationSection(): JSX.Element {
 
           {!entriesLoading && entries.length > 0 && (
             <>
-              <table className={styles.table} data-testid="memory-viz-list-table">
-                <caption className="visually-hidden">
-                  {t("systemSettings.memory.viz.caption")}
-                </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">{t("systemSettings.memory.viz.colContent")}</th>
-                    <th scope="col">{t("systemSettings.memory.viz.colTimestamp")}</th>
-                    <th scope="col">{t("systemSettings.memory.viz.colConfidence")}</th>
-                    <th scope="col">{t("systemSettings.memory.viz.colOwner")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {entries.map((row) => (
-                    <tr key={row.id} data-testid={`memory-viz-row-${row.id}`}>
-                      <td className={styles.contentCell} title={row.content}>
-                        {truncate(row.content, SNIPPET_MAX_LEN)}
-                        <span className="visually-hidden">{row.content}</span>
-                      </td>
-                      <td>{formatDate(row.created_at)}</td>
-                      <td>{row.confidence.toFixed(2)}</td>
-                      <td>{row.owner_label}</td>
+              {/* Issue #2106: the four-column entry list is wider than a phone
+                  card; it scrolls inside this box (as do its
+                  `.visually-hidden` cells, which are positioned absolutely). */}
+              <div className={styles.tableScroll} data-testid="memory-viz-list-scroll">
+                <table className={styles.table} data-testid="memory-viz-list-table">
+                  <caption className="visually-hidden">
+                    {t("systemSettings.memory.viz.caption")}
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">{t("systemSettings.memory.viz.colContent")}</th>
+                      <th scope="col">{t("systemSettings.memory.viz.colTimestamp")}</th>
+                      <th scope="col">{t("systemSettings.memory.viz.colConfidence")}</th>
+                      <th scope="col">{t("systemSettings.memory.viz.colOwner")}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {entries.map((row) => (
+                      <tr key={row.id} data-testid={`memory-viz-row-${row.id}`}>
+                        <td className={styles.contentCell} title={row.content}>
+                          {truncate(row.content, SNIPPET_MAX_LEN)}
+                          <span className="visually-hidden">{row.content}</span>
+                        </td>
+                        <td>{formatDate(row.created_at)}</td>
+                        <td>{row.confidence.toFixed(2)}</td>
+                        <td>{row.owner_label}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
 
               {entriesCount > PAGE_SIZE && (
                 <div className={styles.pagination}>

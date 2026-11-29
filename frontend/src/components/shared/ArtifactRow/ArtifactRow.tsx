@@ -40,7 +40,6 @@
 
 import { useTranslation } from "react-i18next";
 import { TriangleAlert } from "lucide-react";
-import type { MouseEvent } from "react";
 
 import { useActivationKeys } from "../../../hooks/useActivationKeys";
 import { IdChip } from "../IdChip";
@@ -172,12 +171,6 @@ export function ArtifactRow({
   const activationProps = onClick
     ? { ...activation, role: "button" as const, "aria-pressed": selected }
     : {};
-  // Propagation guard only: a click on the id/copy area must not also select
-  // the row. It is not an activation and adds no keyboard behaviour, so it is
-  // kept as a plain props object rather than a second interaction contract.
-  const stopRowClick = {
-    onClick: (event: MouseEvent<HTMLSpanElement>): void => event.stopPropagation(),
-  };
   // `undefined` keeps the translated default; `null` explicitly opts out.
   const resolvedIdLabel =
     idLabel === undefined ? t("artifactId.shortLabel", "ID") : idLabel;
@@ -248,17 +241,17 @@ export function ArtifactRow({
       </div>
       <div className={styles.identity}>
         {/* Copy-to-clipboard is a standalone interaction (ch. 12.4) that
-            must not also trigger row selection. Issue #1257: the whole
-            identity group follows the configured `uid`, so a tree that hides
-            the readable id does not leave a dangling copy control behind. */}
+            must not also trigger row selection. Issue #2115: that guard lives
+            on the COPY CONTROL itself (`<IdChip>` stops propagation in its own
+            click handler), not on this whole identity group. Guarding the
+            group made the id text — and, at a phone/narrow width, the row's
+            geometric centre — a dead zone: the click never reached the row's
+            selection handler, so the detail never opened. Issue #1257: the
+            whole identity group follows the configured `uid`, so a tree that
+            hides the readable id does not leave a dangling copy control
+            behind. */}
         {showId && (
-          // Propagation guard only: stops a click on the id/copy area from
-          // also selecting the row. It adds no user-facing interaction of its
-          // own — the copy control inside is the real (button) interaction —
-          // so there is no keyboard equivalent to add (same pointer-only shape
-          // as RevealValue's convenience span). The handler arrives via a
-          // spread, so the a11y linter sees no inline click handler here.
-          <span className={styles.idGroup} {...stopRowClick}>
+          <span className={styles.idGroup}>
             {showIdLabel ? <span className={styles.idLabel}>{resolvedIdLabel}</span> : null}
             {/*
               Issue #1094: `<IdChip>` replaced `<ArtifactId>` here. The row

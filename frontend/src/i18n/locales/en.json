@@ -33,6 +33,7 @@
     "restoreCaptchaPrompt": "Type \"{{captcha}}\" to confirm — current data will be overwritten.",
     "restoreConfirm": "Restore now",
     "tableCaption": "Backups",
+    "tableScrollHint": "Scroll sideways to reach every column and action.",
     "columnActions": "Actions"
   },
   "aiPrompts": {
@@ -403,6 +404,33 @@
     "noTransitions": "No transitions available",
     "confirm": "Confirm"
   },
+  "workflowStatus": {
+    "proposed": "Proposed",
+    "draft": "Draft",
+    "open": "Open",
+    "identified": "Identified",
+    "submitted": "Submitted",
+    "ready": "Ready",
+    "inProgress": "In Progress",
+    "inReview": "In Review",
+    "underReview": "Under Review",
+    "monitored": "Monitored",
+    "approved": "Approved",
+    "accepted": "Accepted",
+    "mitigated": "Mitigated",
+    "resolved": "Resolved",
+    "implemented": "Implemented",
+    "verified": "Verified",
+    "done": "Done",
+    "closed": "Closed",
+    "rejected": "Rejected",
+    "wontFix": "Won't Fix",
+    "superseded": "Superseded",
+    "outdated": "Outdated",
+    "archived": "Archived",
+    "deprecated": "Deprecated",
+    "deleted": "Deleted"
+  },
   "admin": {
     "attributeVisibility": "Attribute Configuration",
     "attributeVisibilityDescription": "Configure which fields are visible and required in artifact editors.",
@@ -504,7 +532,7 @@
     "verificationMethod": "Verification Method",
     "verificationMethodRequired": "Verification method is required.",
     "complexityFibonacci": "Complexity (Fibonacci)",
-    "level": "V-Model Level",
+    "level": "Hierarchy level",
     "levelUnset": "-- Not set --",
     "selectOption": "Select Option",
     "exportPdf": "Export PDF",
@@ -2557,8 +2585,18 @@
     "loading": "Loading...",
     "loadError": "Could not load audit findings.",
     "actionError": "The action failed. Please retry.",
-    "empty": "No findings — the trace graph is consistent for this scope.",
+    "empty": {
+      "title": "No findings in this scope.",
+      "description": "The trace graph satisfies every active rule for this scope. After changing requirements or architecture, re-run the audit to re-check.",
+      "action": "Re-run audit"
+    },
     "noFilterMatch": "No findings match the current filter.",
+    "resetFilters": "Reset filters",
+    "blockerSummary": "blocker findings prevent a baseline from being created. Resolve them (Adopt/Modify) or record a justified suppression.",
+    "guidance": {
+      "blocker": "blocker findings block the baseline, so they have to be resolved or covered by a justified suppression.",
+      "warning": "warnings are advisory: they block nothing, but they name a gap worth closing."
+    },
     "loadedOnlyCountsHint": "Counts only the findings loaded so far, not the full run.",
     "noWorkspace": "Select a workspace to run the SE-Auditor.",
     "severity": {
@@ -2573,6 +2611,13 @@
     "adoptConfirmMessage": "This applies the automatic correction for {{ruleId}} right away. There is no undo.",
     "modify": "Modify",
     "modifyReasonPrefix": "Not auto-fixable",
+    "autoReasonPrefix": "Auto-fixable",
+    "nextStepAutomatic": "Next step: “Adopt” applies the correction shown below automatically; alternatively open the affected artifact and fix it there.",
+    "nextStepManual": "Next step: open the affected artifact and correct it — the finding disappears on the next run.",
+    "artifactLink": {
+      "open": "Open affected artifact",
+      "unresolved": "No editor for this artifact type"
+    },
     "modifyHint": "Open the affected artifact to correct it manually.",
     "modifyNoTarget": "This finding references no artifact that can be opened — correct it via the affected artifacts listed above.",
     "actionLegend": "Adopt applies the correction the auditor derived automatically. Modify opens the affected artifact so you can correct it yourself — findings are recomputed from the trace graph, so they disappear once the artifact is fixed. Waive records a justified exception: the finding stays visible but stops blocking baselines.",
@@ -2588,6 +2633,8 @@
     "waive": "Waive",
     "waiving": "Waiving...",
     "waiveTitle": "Waive finding",
+    "waiveHint": "Hides the finding from the gate verdict for good — a justification is required.",
+    "waiveAriaLabel": "Waive finding permanently",
     "waiveReasonLabel": "Justification (required)",
     "waiveReasonPlaceholder": "Why is this blocker finding an accepted deviation?",
     "waiveExpiresLabel": "Expiry date (optional)",
@@ -2705,6 +2752,7 @@
       "zoomOut": "Zoom out",
       "fitToView": "Fit to view",
       "fitToViewTitle": "Fit to view (Ctrl+Shift+F)",
+      "fitToViewClampedTitle": "Fit to view — smallest possible overview (Ctrl+Shift+F)",
       "toggleGrid": "Toggle grid",
       "copyMermaidDiagram": "Copy as Mermaid diagram",
       "keyboardShortcuts": "Keyboard shortcuts"
@@ -2732,9 +2780,11 @@
       "WorkItem": "Work Item"
     },
     "scope": {
-      "workspaceHint": "You are editing this workspace's workflow. Tenant-wide defaults are managed separately.",
+      "workspaceHintEditing": "You are editing this workspace's workflow. Tenant-wide defaults are managed separately.",
+      "workspaceHintReadOnly": "This workspace's workflow is shown in read-only mode. Turn on the switch in the header to edit it (admin role required). Tenant-wide defaults are managed separately.",
       "globalDefaultsLink": "Open System Settings → Workflow Defaults",
-      "globalHint": "You are editing the tenant-wide default for this preset. Workspace workflow definitions remain separate.",
+      "globalHintEditing": "You are editing the tenant-wide default for this preset. Workspace workflow definitions remain separate.",
+      "globalHintReadOnly": "The tenant-wide default for this preset is shown in read-only mode. Turn on the switch in the header to edit it (admin role required). Workspace workflow definitions remain separate.",
       "workspaceDefinitionsLink": "Open Workspace Workflow Management"
     },
     "invalidEntity": {
@@ -2814,10 +2864,14 @@
       "initializing": "Initializing…",
       "initializeWorkflow": "Initialize Workflow",
       "stateAriaLabel": "State: {{name}}, type {{type}}, {{count}} outgoing transitions",
-      "transitionAriaLabel": "Transition: {{name}} from {{from}} to {{to}}"
+      "transitionAriaLabel": "Transition: {{name}} from {{from}} to {{to}}",
+      "fitClamped": "The workflow is larger than the canvas: the overview is already zoomed to its smallest sensible level. Zoom in or enlarge the window.",
+      "zoomTooSmall": "View too small to read — use \"Fit to view\" (Ctrl/Cmd+Shift+F) or zoom in."
     },
     "statusBar": {
-      "summary": "{{entityType}} Workflow · {{stateCount}} states · {{transitionCount}} transitions · Read-only",
+      "summary": "{{entityType}} Workflow · {{stateCount}} states · {{transitionCount}} transitions · {{mode}}",
+      "modeReadOnly": "Read-only",
+      "modeEditing": "Editing",
       "emptyPrompt": "Workflow Editor · Select an entity type"
     },
     "modal": {
@@ -3342,7 +3396,8 @@
       "Adr": "Interview → ADR",
       "Issue": "Interview → Issue",
       "Goal": "Interview → Goal"
-    }
+    },
+    "pickType": "Choose an interview type"
   },
   "interview": {
     "start": {
@@ -3700,7 +3755,7 @@
     },
     "field": {
       "uid": "ID",
-      "level": "V-model level",
+      "level": "Hierarchy level",
       "status": "Status",
       "updated_at": "Last changed",
       "category": "Category",
@@ -3798,7 +3853,7 @@
     "all": "All",
     "reset": "Reset filters",
     "counters": {
-      "total": "Total",
+      "total": "Requirements + elements",
       "unallocated": "Unallocated",
       "locked": "Locked",
       "findings": "Findings"

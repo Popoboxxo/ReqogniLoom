@@ -13,6 +13,12 @@
  *
  * It is a test helper but lives under `src/` so the dynamic import resolves
  * from the same module graph; it is never imported by production code.
+ *
+ * Issue #2111 — the stub also captures the *viewport* side: the props React
+ * Flow would honour (`stubFlowProps`: `minZoom`, `maxZoom`, `fitViewOptions`,
+ * `onMove`, `onMoveEnd`) and every `setViewport` call (`stubViewports`). A test
+ * can therefore assert the framing numbers the canvas actually applies and can
+ * replay the `onMove` stream a wheel/pinch gesture produces.
  */
 
 import { createElement, type ReactNode } from "react";
@@ -51,6 +57,49 @@ interface StubReactFlowProps {
   onNodeClick?: (event: unknown, node: StubNode) => void;
   nodesConnectable?: boolean;
   children?: ReactNode;
+  minZoom?: number;
+  maxZoom?: number;
+  fitViewOptions?: { minZoom?: number; padding?: number; duration?: number };
+  onMove?: (event: unknown, viewport: StubViewport) => void;
+  onMoveEnd?: (event: unknown, viewport: StubViewport) => void;
+}
+
+/** Low-level viewport shape (React Flow's `Viewport`). */
+export interface StubViewport {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+/** One recorded `setViewport` call (issue #2111 fit wiring). */
+export interface StubViewportCall extends StubViewport {
+  duration?: number;
+}
+
+/**
+ * Viewport props the canvas handed to `<ReactFlow>` on the last render.
+ *
+ * The stub cannot measure anything, so the fit *numbers* are asserted through
+ * {@link stubViewports}; this capture is for the props React Flow itself would
+ * honour (`minZoom`, `fitViewOptions`) and for driving `onMove` from a test.
+ */
+export const stubFlowProps: {
+  minZoom?: number;
+  maxZoom?: number;
+  fitViewOptions?: { minZoom?: number; padding?: number; duration?: number };
+  onMove?: (event: unknown, viewport: StubViewport) => void;
+  onMoveEnd?: (event: unknown, viewport: StubViewport) => void;
+} = {};
+
+/** Every `setViewport` call the component made, oldest first. */
+export const stubViewports: StubViewportCall[] = [];
+
+/** Forget the captured props/viewports between tests. */
+export function resetXyflowStub(): void {
+  stubViewports.length = 0;
+  for (const key of Object.keys(stubFlowProps) as Array<keyof typeof stubFlowProps>) {
+    delete stubFlowProps[key];
+  }
 }
 
 interface StubHandleProps {
@@ -86,6 +135,14 @@ export function createXyflowStub(): Record<string, unknown> {
     const edges = props.edges ?? [];
     const nodeTypes = props.nodeTypes ?? {};
     const connectable = props.nodesConnectable !== false;
+
+    // Capture the props React Flow itself would honour, so a test can assert
+    // them and can drive the same `onMove` stream a real gesture produces.
+    stubFlowProps.minZoom = props.minZoom;
+    stubFlowProps.maxZoom = props.maxZoom;
+    stubFlowProps.fitViewOptions = props.fitViewOptions;
+    stubFlowProps.onMove = props.onMove;
+    stubFlowProps.onMoveEnd = props.onMoveEnd;
 
     return (
       <div
@@ -174,6 +231,19 @@ export function createXyflowStub(): Record<string, unknown> {
       fitView: () => undefined,
       zoomIn: () => undefined,
       zoomOut: () => undefined,
+      // The canvas applies its fit through `setViewport` (issue #2111); record
+      // the plan so a test asserts the numbers that were actually applied.
+      setViewport: (
+        viewport: StubViewport,
+        options?: { duration?: number }
+      ): void => {
+        stubViewports.push({
+          x: viewport.x,
+          y: viewport.y,
+          zoom: viewport.zoom,
+          duration: options?.duration,
+        });
+      },
     };
   }
 

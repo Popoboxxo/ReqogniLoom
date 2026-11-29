@@ -193,3 +193,12 @@
   cursor: pointer;
   font: inherit;
 }
+
+/* #2108: the preset badge is a real control (it opens the preset switch) and
+   pins `--btn-h-md` here. Coarse pointers get the 44px touch rung; it stays
+   absolutely positioned in the card corner, so the card layout is unchanged. */
+@media (pointer: coarse) {
+  .presetBadge {
+    min-height: var(--btn-h-lg);
+  }
+}

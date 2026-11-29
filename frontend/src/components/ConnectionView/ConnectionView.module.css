@@ -195,6 +195,18 @@
   gap: var(--space-3);
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
+  /* Issue #2113: the row is a flex item of `.filterRow`; without an explicit
+     zero minimum its automatic min-width is the *widest* single counter, so a
+     long label could push the row past the filter bar's edge instead of
+     wrapping inside it. Wrapping is the containment contract: a counter never
+     breaks mid-label or leaves the bar. */
+  min-width: 0;
+}
+
+.counter {
+  /* One counter is one unbreakable unit ("Anforderungen + Elemente: 157"), so
+     a narrow bar wraps between counters, never inside a number. */
+  white-space: nowrap;
 }
 
 .counter strong {

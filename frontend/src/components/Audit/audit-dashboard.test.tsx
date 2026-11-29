@@ -903,6 +903,10 @@ describe("AuditDashboard — paged findings (#596)", () => {
     expect(screen.getByTestId("audit-load-more-btn")).toBeInTheDocument();
   });
 
+  // #2123: every finding row now also carries its guidance block (next step +
+  // visible reason), so mounting all 250 findings of this paging case costs
+  // noticeably more DOM per row than before. The behaviour under test is
+  // unchanged; only the render budget needs to reflect the heavier row.
   it("appends the next window and drops the control once every finding is mounted", async () => {
     render(<AuditDashboard />);
 
@@ -926,7 +930,7 @@ describe("AuditDashboard — paged findings (#596)", () => {
     });
     expect(screen.queryByTestId("audit-load-more-btn")).not.toBeInTheDocument();
     expect(screen.queryByTestId("audit-truncated-banner")).not.toBeInTheDocument();
-  });
+  }, 15000);
 
   it("keeps the true totals in the count badges until every window is loaded", async () => {
     render(<AuditDashboard />);

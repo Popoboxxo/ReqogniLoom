@@ -20,7 +20,7 @@ import { Lock } from "lucide-react";
 
 import type { SortTerm, TableRow } from "../../../api/table-views";
 import { StatusBadge } from "../StatusBadge";
-import type { TableColumn } from "./columnModel";
+import { formatCell, formatValue, type TableColumn } from "./columnModel";
 import styles from "./ArtifactTable.module.css";
 
 export const SORT_LIMIT = 5;
@@ -82,14 +82,6 @@ function ariaSortFor(column: string, sort: SortTerm[]): "ascending" | "descendin
   return term.dir === "asc" ? "ascending" : "descending";
 }
 
-function formatValue(value: unknown): string {
-  if (value === null || value === undefined) return "";
-  if (typeof value === "boolean") return value ? "true" : "false";
-  if (Array.isArray(value)) return value.map(formatValue).join(", ");
-  if (typeof value === "object") return "";
-  return String(value);
-}
-
 export function ArtifactTable({
   columns,
   rows,
@@ -103,7 +95,7 @@ export function ArtifactTable({
   activeFilterFields,
   loading,
 }: ArtifactTableProps): JSX.Element {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const scrollRef = useRef<HTMLDivElement>(null);
   const virtualize = rows.length > VIRTUALIZE_THRESHOLD;
 
@@ -159,6 +151,20 @@ export function ArtifactTable({
 
   const columnCount = columns.length + 1;
 
+  /**
+   * #2107 — the column that carries the row's identity (the definition's
+   * `identification` section: title, uid, …) stays pinned to the left edge
+   * while the table scrolls horizontally. The first column is the fallback so
+   * a definition without an identification section still gets a pinned
+   * anchor. The checkbox cell is deliberately *not* the anchor: it is a
+   * control column, and pinning it would push the title 2.5rem to the right
+   * for no reader benefit.
+   */
+  const stickyColumn =
+    columns.find((column) => column.section === "identification")?.name ??
+    columns[0]?.name ??
+    null;
+
   function renderCell(column: TableColumn, row: TableRow): React.ReactNode {
     if (column.name === "status") {
       const status = formatValue(row.values[column.name]);
@@ -191,14 +197,15 @@ export function ArtifactTable({
           data-testid={`cell-${row.id}-${column.name}`}
           onClick={() => onStartInlineEdit?.(row.id, column.name)}
         >
-          {formatValue(row.values[column.name]) || t("table.emptyCell")}
+          {formatCell(column, row.values[column.name], t, i18n.language) ||
+            t("table.emptyCell")}
         </button>
       );
     }
 
     return (
       <span className={styles.cellText}>
-        {formatValue(row.values[column.name])}
+        {formatCell(column, row.values[column.name], t, i18n.language)}
       </span>
     );
   }
@@ -222,7 +229,12 @@ export function ArtifactTable({
               <th
                 key={column.name}
                 scope="col"
-                className={styles.headerCell}
+                className={`${styles.headerCell} ${
+                  column.name === stickyColumn ? styles.stickyColumn : ""
+                }`}
+                data-sticky-column={
+                  column.name === stickyColumn ? column.name : undefined
+                }
                 aria-sort={column.sortable ? ariaSortFor(column.name, sort) : undefined}
               >
                 {column.sortable ? (
@@ -310,7 +322,15 @@ export function ArtifactTable({
                   )}
                 </td>
                 {columns.map((column) => (
-                  <td key={column.name} className={styles.bodyCell}>
+                  <td
+                    key={column.name}
+                    className={`${styles.bodyCell} ${
+                      column.name === stickyColumn ? styles.stickyColumn : ""
+                    }`}
+                    data-sticky-column={
+                      column.name === stickyColumn ? column.name : undefined
+                    }
+                  >
                     {renderCell(column, row)}
                   </td>
                 ))}

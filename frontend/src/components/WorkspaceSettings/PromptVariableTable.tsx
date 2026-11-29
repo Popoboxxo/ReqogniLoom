@@ -36,7 +36,13 @@ const wrapperStyle: CSSProperties = {
   marginTop: "var(--space-2)",
   border: "1px solid var(--color-border)",
   borderRadius: "var(--radius-md)",
-  overflow: "hidden",
+  // Issue #2106: `overflow: hidden` clipped the right-hand columns of this
+  // six-column table on a phone (measured 640px of table in a ~276px card) —
+  // the values and the origin column were not merely off-screen, they were
+  // unreachable. Scroll internally instead: the rounded corners still clip, but
+  // every column stays reachable by scrolling this box.
+  overflowX: "auto",
+  overflowY: "hidden",
 };
 
 const tableStyle: CSSProperties = {

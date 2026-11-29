@@ -34,6 +34,14 @@ export interface ArtifactFormActionState {
     artifactId: string | null;
     saveTestId: string;
     missingCreateLabels: readonly string[];
+    /**
+     * #2109: may the "required fields are still empty" summary render? It is a
+     * verdict about a form the user has not necessarily touched, so it waits
+     * for a blur on a missing required field or a submit — rendering it on
+     * mount was the S2-04 measurement (`statusHint` set while `alerts` and
+     * `aria-invalid` were both still 0).
+     */
+    hintVisible: boolean;
   };
   /**
    * The mandatory-change-reason field. `invalid` is nested here on purpose:

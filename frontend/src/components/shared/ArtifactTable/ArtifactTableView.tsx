@@ -27,7 +27,7 @@ import { BulkActionBar } from "./BulkActionBar";
 import { ColumnFilterPopover } from "./ColumnFilterPopover";
 import { ColumnPicker } from "./ColumnPicker";
 import { SavedViewBar } from "./SavedViewBar";
-import { buildColumns } from "./columnModel";
+import { buildColumns, formatCell } from "./columnModel";
 import { InlineCellEditor, updateCellValue } from "./InlineCellEditor";
 import { constraintsFor, withConstraints } from "./filters";
 import { useTableViewState } from "./useTableViewState";
@@ -259,7 +259,10 @@ export function ArtifactTableView({ itemType }: ArtifactTableViewProps): JSX.Ele
               data-testid={`cell-${row.id}-${column.name}`}
               onClick={() => setEditing({ rowId: row.id, column: column.name })}
             >
-              {String(row.values[column.name] ?? "") || t("table.emptyCell")}
+              {/* #2116: the inline-editable cell renders the same translated
+                  label as the read-only cell — not the raw wire value. */}
+              {formatCell(column, row.values[column.name], t, i18n.language) ||
+                t("table.emptyCell")}
             </button>
           )
         }

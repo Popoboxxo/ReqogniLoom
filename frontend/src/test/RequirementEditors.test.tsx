@@ -20,7 +20,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useParams } from "react-router-dom";
 // Task 25: RequirementEditors now renders RequirementArtifactForm, whose
 // FieldShell reads `i18n.language` directly (`helpText()`, FieldShell.tsx) —
 // without the real i18next singleton initialised, `language` is `undefined`
@@ -442,9 +442,13 @@ describe("RequirementEditors (COMP-RF-003 / REQ-L2-RF-003)", () => {
 
     const head = await screen.findByTestId("requirement-artifact-head");
     expect(within(head).getByTestId("requirement-detail-id")).toBeInTheDocument();
-    expect(within(head).getByTestId("requirement-detail-status")).toHaveTextContent(
-      MOCK_REQUIREMENT.status,
+    // #2116: the head badge renders the translated label, never the raw
+    // API value (the German UI showed a bare "draft" before this fix).
+    const statusBadge = within(head).getByTestId("requirement-detail-status");
+    expect(statusBadge).toHaveTextContent(
+      getWorkflowStatusLabel(MOCK_REQUIREMENT.status, i18n.t),
     );
+    expect(statusBadge).not.toHaveTextContent(MOCK_REQUIREMENT.status);
   });
 
   // -------------------------------------------------------------------------
@@ -1001,8 +1005,13 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
   // #1732 (supersedes #1595): Requirement creates through the
   // definition-driven ArtifactForm. The submit stays active; a click reports
   // the still-empty required title at the control (role="alert" + aria wiring)
-  // and moves focus there. The proactive summary hint keeps naming the fields.
-  it("reports the empty required title at the field on click (#1732)", async () => {
+  // and moves focus there.
+  //
+  // #2109 (S2-04): the summary hint no longer renders on a pristine dialog —
+  // it was the pre-emptive `statusHint` the issue measured while `alerts` and
+  // `aria-invalid` were still 0. It now joins the field messages only after a
+  // blur or a submit, so both channels describe the same state.
+  it("reports the empty required title at the field on click (#1732, #2109)", async () => {
     const user = userEvent.setup();
     renderEditor();
 
@@ -1016,9 +1025,10 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
     const save = screen.getByTestId("req-new-save-btn");
 
     expect(save).toBeEnabled();
-    const hint = screen.getByTestId("artifact-form-create-hint");
-    expect(hint).toHaveAttribute("role", "status");
-    expect(hint.textContent?.trim().length).toBeGreaterThan(0);
+    // Nothing is announced before the user acts: no summary, no alert, and the
+    // control is not marked invalid.
+    expect(screen.queryByTestId("artifact-form-create-hint")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(input).toHaveAttribute("aria-invalid", "false");
 
     await user.click(save);
@@ -1031,6 +1041,10 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
       expect.stringContaining("req-new-title-input-error"),
     );
     expect(input).toHaveFocus();
+    // The submit is what asks for the verdict, so the summary names it now.
+    const hint = screen.getByTestId("artifact-form-create-hint");
+    expect(hint).toHaveAttribute("role", "status");
+    expect(hint.textContent?.trim().length).toBeGreaterThan(0);
 
     await user.type(input, "Ein Titel");
 
@@ -1038,6 +1052,36 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
     expect(screen.queryByTestId("artifact-form-create-hint")).not.toBeInTheDocument();
     expect(input).toHaveAttribute("aria-invalid", "false");
     expect(save).toBeEnabled();
+  });
+
+  // #2109: the same dialog, the blur half — leaving the empty title is enough
+  // to get its message; typing (which keeps the field quiet) is not.
+  it("reports the empty required title after the field is blurred (#2109)", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
+    );
+    await user.click(screen.getByTestId("create-req-btn"));
+    await screen.findByTestId("artifact-form");
+
+    const input = screen.getByTestId("req-new-title-input");
+    await user.click(input);
+    await user.type(input, " ");
+    // Mid-typing, still empty: nothing announced.
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByTestId("artifact-form-create-hint")).toBeNull();
+
+    await user.tab();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/required|erforderlich/i);
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByTestId("artifact-form-create-hint")).toHaveAttribute(
+      "role",
+      "status",
+    );
   });
 
   it("surfaces a refused list-level action in the page banner", async () => {
@@ -1725,5 +1769,108 @@ describe("RequirementEditors — Task 5 trace footer host migration", () => {
       expect(screen.getByTestId("trace-footer")).toBeInTheDocument();
       expect(screen.getByTestId("artifact-inspector")).toBeInTheDocument();
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// GitHub #2115 — clicking the row content must open the detail, exactly like
+// clicking the tree node does. S2-10: `req-row-<id>` was a dead hit area; only
+// `req-list-tree-node-<id>` navigated.
+// ---------------------------------------------------------------------------
+describe("RequirementEditors — row click opens the detail (#2115)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sessionStorage.clear();
+    // A readable uid is part of the fixture so the row's identity line — and
+    // the copy control inside it — are both rendered (a legacy row without a
+    // uid shows the opaque prefix and offers nothing to copy).
+    const requirement = { ...MOCK_REQUIREMENT, uid: "REQ-001" };
+    vi.mocked(requirementsApi.list).mockResolvedValue({
+      results: [requirement],
+      count: 1,
+      next: null,
+      previous: null,
+    });
+    vi.mocked(requirementsApi.listAll).mockResolvedValue([requirement]);
+    vi.mocked(requirementsApi.get).mockResolvedValue(MOCK_REQUIREMENT);
+    vi.mocked(tracelinksApi.listForArtifact).mockResolvedValue({
+      count: 0,
+      next: null,
+      previous: null,
+      results: [],
+    });
+    vi.mocked(testcasesApi.list).mockResolvedValue({
+      count: 0,
+      next: null,
+      previous: null,
+      results: [],
+    });
+  });
+
+  function RouteProbe(): JSX.Element {
+    const { id } = useParams<{ id: string }>();
+    return <div data-testid="route-probe">{id}</div>;
+  }
+
+  function renderWithProbe(): void {
+    sessionStorage.setItem("reqflow_token", "test-token");
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/requirements"]}>
+          <AuthProvider>
+            <ThemeProvider>
+              <WorkspaceProvider>
+                <Routes>
+                  <Route path="/requirements" element={<RequirementEditors />} />
+                  <Route path="/requirements/:id" element={<RouteProbe />} />
+                </Routes>
+              </WorkspaceProvider>
+            </ThemeProvider>
+          </AuthProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+  }
+
+  it("navigates to the detail route when the row body is clicked", async () => {
+    renderWithProbe();
+    const row = await screen.findByTestId(`req-row-${MOCK_REQUIREMENT.id}`);
+
+    fireEvent.click(row);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("route-probe")).toHaveTextContent(MOCK_REQUIREMENT.id);
+    });
+  });
+
+  it("navigates when the row's identifier line is clicked (dead zone, #2115)", async () => {
+    // The real-browser defect: a pointer click on the row's identifier line
+    // (where the row's geometric centre sits at phone/narrow widths) hit a
+    // wrapper span that stopped propagation, so neither the row nor the tree
+    // node ever saw it. The whole row body is one hit area now; only the copy
+    // control itself stays standalone.
+    renderWithProbe();
+    await screen.findByTestId(`req-row-${MOCK_REQUIREMENT.id}`);
+    const user = userEvent.setup();
+
+    await user.click(screen.getByTestId(`req-row-${MOCK_REQUIREMENT.id}-id`));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("route-probe")).toHaveTextContent(MOCK_REQUIREMENT.id);
+    });
+  });
+
+  it("does not navigate when the row's copy control is clicked", async () => {
+    // Copying must stay standalone: it neither selects the row nor opens its
+    // detail.
+    renderWithProbe();
+    await screen.findByTestId(`req-row-${MOCK_REQUIREMENT.id}`);
+    const user = userEvent.setup();
+
+    await user.click(screen.getByTestId(`req-row-${MOCK_REQUIREMENT.id}-id-copy`));
+
+    expect(screen.queryByTestId("route-probe")).not.toBeInTheDocument();
+    expect(screen.getByTestId(`req-row-${MOCK_REQUIREMENT.id}`)).toBeInTheDocument();
   });
 });

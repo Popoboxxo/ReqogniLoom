@@ -263,8 +263,15 @@
   flex: 0 0 auto;
 }
 
+/* Issue #2112: `--color-primary` is a FILL token (#1280) — painted as text on
+ * this notice's `--color-badge-info-bg` tint it measured 2.18:1 in dark and
+ * 3.84:1 in nordic's light mode. The notice already paints its icon with
+ * `--color-badge-info-text`, the readable variant of that same tint; the pair
+ * is held to AA on `--color-badge-info-bg` in every theme by
+ * src/test/theme-contrast.test.ts (5.27-7.62:1), so the link reuses it rather
+ * than introducing a link-only colour. */
 .scopeNoticeLink {
-  color: var(--color-primary);
+  color: var(--color-badge-info-text);
   font-weight: 600;
   text-decoration: none;
 }
@@ -274,7 +281,10 @@
 }
 
 .scopeNoticeLink:focus-visible {
-  outline: 2px solid var(--color-primary);
+  /* Same reasoning as the label above: the ring must clear SC 1.4.11's 3:1
+     against the notice tint, and --color-primary measures only 2.18:1 there
+     in dark (issue #2112). */
+  outline: 2px solid var(--color-badge-info-text);
   outline-offset: 2px;
   border-radius: var(--radius-btn);
 }
@@ -1073,6 +1083,25 @@
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   pointer-events: none;
+}
+
+/* Issue #2111 — the overview could not frame the whole graph even at its zoom
+   floor. Say so instead of leaving the fit button looking dead. */
+.fitClampedNotice {
+  position: absolute;
+  top: var(--space-3);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  max-width: min(90%, 420px);
+  padding: 6px var(--space-4);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  text-align: center;
 }
 
 /* Inspector edit action row. */

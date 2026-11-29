@@ -130,7 +130,7 @@
   background: var(--color-surface);
   box-shadow: var(--shadow-md);
   color: var(--color-text);
-  font-size: 0.875rem;
+  font-size: var(--font-size-sm);
   font-weight: 400;
 }
 
@@ -168,21 +168,62 @@
 .findingMessage {
   color: var(--color-text);
   font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+/* #2123 (W3.1): a UUID embedded in a server-composed message is shown as a
+ * short handle; the full id is its tooltip. Mono follows the app's identifier
+ * convention, and the decorative UA underline is dropped so it does not read as
+ * a link (this is information, not navigation — the artifact chips above are
+ * the navigable references). */
+.messageId {
+  font-family: var(--font-mono);
+  color: var(--color-text-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+/* #2123 (W3.4): the explanation/reason lines used to sit at the 12px `xs`
+ * rung and were packed tight, which is what made a 48k-character view
+ * unreadable. Everything that carries meaning is on the `sm` rung (14px) with
+ * a 1.5 line box; only genuinely peripheral metadata (the "Affected
+ * artifacts:" caption) stays one step down. */
+.findingNextStep {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
 }
 
 .findingArtifacts {
   display: flex;
+  align-items: center;
   gap: var(--space-1);
   flex-wrap: wrap;
 }
 
 .findingArtifactsLabel {
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   color: var(--color-text-muted);
 }
 
+/* #2123 (W3.1): a short UUID handle must never break inside the token. The
+ * old full-UUID badge wrapped mid-token and split the line into fragments. */
 .artifactBadge {
   font-family: var(--font-mono);
+  white-space: nowrap;
+  word-break: keep-all;
+}
+
+/* `btn-ghost btn-sm` owns the chrome (no local fill/border/geometry — see the
+ * design-system ratchet); this only makes the handle read as an identifier and
+ * as a link (SC 1.4.1: not by colour alone). */
+.artifactLink {
+  font-family: var(--font-mono);
+  white-space: nowrap;
+  word-break: keep-all;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
 }
 
 .suppressedBadge {
@@ -194,13 +235,15 @@
 
 .suppressionText {
   color: var(--color-text-muted);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
 }
 
 .modifyReason {
   color: var(--color-text-muted);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   font-style: italic;
+  line-height: 1.5;
 }
 
 /* Chrome (`btn-secondary`) owns fill, border, radius, padding and type scale;
@@ -215,11 +258,49 @@
   font-size: var(--font-size-xs);
 }
 
-.legend {
+/* #2123 (W3.3): the blocker verdict is the page's primary statement — it is
+ * the one number that decides whether a baseline can be created. Rendered as
+ * a danger-toned sentence, not another equal-weight pill. */
+.blockerSummary {
   margin: 0 0 var(--space-4) 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-xs);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-danger);
+  border-left-width: 4px;
+  border-radius: var(--radius-md);
+  background: var(--color-badge-danger-bg);
+  color: var(--color-badge-danger-text);
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-semibold);
   line-height: 1.5;
+}
+
+/* Global guidance block (#451 legend + #2123 severity explanation). One
+ * bordered surface so "what does the severity mean" and "what do the actions
+ * do" are read as one answer instead of scattered captions. */
+.guidance {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4) 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+}
+
+.guidanceItem,
+.guidanceLegend {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+.guidanceLegend {
+  /* #451: the action legend is instructions, not fine print. */
+  color: var(--color-text);
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-2);
 }
 
 .toast {
@@ -232,14 +313,18 @@
   font-size: var(--font-size-sm);
 }
 
-.truncatedBanner {
+/* #2123 (W3.3): the paging note was an orange (warning-toned) box and therefore
+ * drew more attention than the blocker count it sits next to. It is a neutral
+ * surface now: paging is housekeeping, the blocker verdict is the message. */
+.pagingNote {
   padding: var(--space-3) var(--space-4);
   margin-bottom: var(--space-4);
-  background: var(--color-badge-warning-bg);
-  border: 1px solid var(--color-warning);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  color: var(--color-badge-warning-text);
+  color: var(--color-text-muted);
   font-size: var(--font-size-sm);
+  line-height: 1.5;
 }
 
 .errorBanner {
@@ -360,4 +445,18 @@
   margin: 0;
   color: var(--color-danger-text);
   font-size: var(--font-size-sm);
+}
+
+/* #2108: the audit filter selects and the rule-id disclosure sit on
+   content-driven boxes (30px) and the 24px icon rung — both below the 44px
+   touch recommendation. Coarse pointers get the shared touch rung; the mouse
+   keeps the dense audit table. */
+@media (pointer: coarse) {
+  .select {
+    min-height: var(--btn-h-lg);
+  }
+
+  .groupRuleId {
+    min-height: var(--btn-h-lg);
+  }
 }

@@ -14,6 +14,16 @@
   margin-bottom: var(--space-4);
 }
 
+/* Issue #2106: nine columns do not fit a phone card; the table scrolls inside
+   this box so the document stays at the viewport width. `position: relative`
+   keeps the absolutely positioned `.visually-hidden` header cells inside the
+   box (see the component comment). */
+.tableScroll {
+  position: relative;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;

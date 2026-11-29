@@ -197,7 +197,7 @@ export function GoalsTree({
             value: statusFilter,
             options: goalStates.map((s) => ({
               value: s,
-              label: getWorkflowStatusLabel(s),
+              label: getWorkflowStatusLabel(s, t),
             })),
             onChange: setStatusFilter,
           },
@@ -251,7 +251,7 @@ export function GoalsTree({
               idFallback={goal.lineage_id.slice(0, 8)}
               title={goal.title || t("goals.untitled", "Ohne Titel")}
               status={goal.status}
-              statusLabel={getWorkflowStatusLabel(goal.status)}
+              statusLabel={getWorkflowStatusLabel(goal.status, t)}
               version={goal.sequence_number}
               selected={isSelected}
               testId={`goal-row-${goal.id}`}

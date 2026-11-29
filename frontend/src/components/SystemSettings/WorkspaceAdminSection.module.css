@@ -65,9 +65,20 @@
   display: flex;
   gap: var(--space-2);
   align-items: center;
+  /* Issue #2106: the sandbox name field plus the clone button exceed a phone
+     card, and a flex row never wraps by default — the row grew past the card
+     and pushed `<main>` into a horizontal scrollbar. Wrap, and let the input
+     shrink instead of holding its intrinsic width. Desktop keeps both on one
+     line because there is room for them. */
+  flex-wrap: wrap;
 }
 
 .cloneInput {
+  /* Issue #2106: `min-width: auto` on a flex item is its min-content width;
+     releasing it is what lets the field shrink to the card instead of
+     overflowing it. The width itself is untouched, so the desktop field keeps
+     its intrinsic size. */
+  min-width: 0;
   padding: var(--space-2);
   border-radius: var(--radius-md);
   border: 1px solid var(--color-border);
@@ -118,4 +129,12 @@
   margin: var(--space-1) 0 0;
   color: var(--color-danger-text);
   font-size: var(--font-size-sm);
+}
+
+/* #2108: the clone-name field is content-driven (~38px). Coarse pointers get
+   the shared 44px touch rung. */
+@media (pointer: coarse) {
+  .cloneInput {
+    min-height: var(--btn-h-lg);
+  }
 }
