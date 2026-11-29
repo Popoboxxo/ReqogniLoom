@@ -1513,6 +1513,47 @@
 }
 
 /* ==========================================================================
+ * Layer 2b — Mode override, `nordic` in LIGHT mode (issue #2112).
+ *
+ * `nordic` is the only named palette whose CSS block is authored entirely for
+ * a DARK surface: the three "text variant" semantics and the glass pair have no
+ * light counterpart. `ThemeContext.applyPalette` writes a DB palette's
+ * `light_tokens` as inline custom properties, but the canonical palette
+ * vocabulary (`admin_ops/models.py::CANONICAL_COLOR_TOKEN_KEYS`) only covers
+ * the `--color-*` semantics — and `--glass-bg`/`--glass-border` are not in it
+ * at all. So in nordic's light mode these five tokens kept the DARK block's
+ * values, which is what the issue's light-mode addendum measured:
+ *
+ *   --color-danger-text  = aurora-red-300 (#ddacb0)      1.85:1  (.btn-danger
+ *     "Workspace löschen", .btn-ghost "Wiederherstellen")
+ *   --color-primary-text = frost-300 (#b2c2d7)           ~1.6:1  (link text)
+ *   --glass-bg           = slate-800-a65 -> every workflow state node turned
+ *     into a translucent dark card: --color-text 3.63:1, --color-text-muted
+ *     1.43:1
+ *
+ * Scoped to (nordic AND light) on purpose: `bauhaus` and `sepia` ship
+ * light-authored CSS blocks whose dark-mode text variants already clear AA on
+ * their own light surfaces, so they need no override (asserted for all three
+ * palettes by src/test/theme-contrast.test.ts, which resolves exactly this
+ * cascade: themed block -> this overlay -> DB light palette).
+ * ========================================================================== */
+:root[data-theme="nordic"][data-theme-mode="light"] {
+  /* #1280 pattern: frost-600 is the palette's own primary and already clears
+     AA as text here (4.84:1), but one rung darker keeps the headroom the
+     text-variant token exists for — 6.51:1 on --color-surface, 6.98:1 on
+     --color-surface-raised. */
+  --color-primary-text: var(--palette-nordic-frost-700);
+  /* #1258 pattern: the light counterpart of the dark block's aurora-red-300 —
+     7.50:1 / 8.04:1. */
+  --color-danger-text: var(--palette-nordic-aurora-red-700);
+  /* Warning-text counterpart: 6.39:1 / 6.85:1. */
+  --color-warning-text: var(--palette-nordic-aurora-orange-700);
+  /* Light-mode glass, the same pair the `light`/`bauhaus`/`sepia` blocks use. */
+  --glass-bg: var(--palette-white-a70);
+  --glass-border: var(--palette-slate-900-a08);
+}
+
+/* ==========================================================================
  * Layer 2 — Semantics, theme `sepia` (Sepia Archive, light, #568 Phase 3).
  * Controller-proposed, user-approved anchors: cream surface, espresso text,
  * burnt-orange primary (WCAG-adjusted, see plan header note 1), brick/gold/
