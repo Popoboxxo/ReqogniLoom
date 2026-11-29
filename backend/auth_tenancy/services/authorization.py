@@ -662,10 +662,10 @@ class AuthorizationService:
             # one security-relevant decision, bypassing
             # `presets.services.get_preset`'s per-process cache
             # (`presets/gate.py`'s `_tier_cache`). The cache is invalidated
-            # only within the SAME worker process; in this project's
-            # multi-worker deployment (Dockerfile: `gunicorn --workers 4`),
-            # a tier downgrade handled by one worker would otherwise leave
-            # every OTHER worker serving a stale, more-permissive cached (or
+            # only within the SAME worker process; in a multi-process
+            # deployment (gunicorn, `BACKEND_WORKERS`, default 1 worker) a tier
+            # downgrade handled by one worker would otherwise leave every
+            # OTHER worker serving a stale, more-permissive cached (or
             # caller-supplied) tier for an unbounded window, incorrectly
             # ALLOWING an Approver assignment the current tier should
             # forbid. Every other preset read in the codebase still goes

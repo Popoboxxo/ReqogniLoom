@@ -759,11 +759,19 @@ services:
     # `limit_concurrency` — the stock uvicorn worker ignores the flag, so
     # without this line the cap would be a no-op. Together with DB_CONN_MAX_AGE=0
     # above, PostgreSQL backends per process are bounded by `--threads`.
+    #
+    # #2136: the default is ONE worker, not four. Each worker process loads its
+    # own copy of the embedding model (class-level lazy singleton in
+    # llm_adapter/embedding_service.py), so `BACKEND_WORKERS` multiplies memory
+    # demand against `BACKEND_MEM_LIMIT` — the 1536M default was measured
+    # WITHOUT the model loaded. Measured: 4 workers at 1536M were OOMKilled
+    # under embedding load, 1 worker stayed up. Raising the worker count logs a
+    # startup warning (reqogniloom.worker); raise BACKEND_MEM_LIMIT with it.
     command: >
       gunicorn reqogniloom.asgi:application
       -k reqogniloom.worker.BoundedUvicornWorker
       --bind 0.0.0.0:8000
-      --workers ${BACKEND_WORKERS:-4}
+      --workers ${BACKEND_WORKERS:-1}
       --threads ${BACKEND_THREADS:-16}
       --timeout 30
       --graceful-timeout 30

@@ -1896,10 +1896,39 @@ killed silently:
 
 | Service | Default | Measured |
 |---|---|---|
-| `backend` | `${BACKEND_MEM_LIMIT:-1536M}` | ~968 MiB |
+| `backend` | `${BACKEND_MEM_LIMIT:-1536M}` | ~968 MiB **without the embedding model loaded** (see below) |
 | `celery` | `${CELERY_MEM_LIMIT:-1024M}` | ~744 MiB |
 | `migrate` | `${MIGRATE_MEM_LIMIT:-1024M}` | index builds (FTS-GIN/HNSW) |
 | `postgres` | 384M + `${POSTGRES_SHM_SIZE:-256mb}` shared memory | ~86 MiB idle |
+
+### The embedding model is loaded once PER WORKER (#2136)
+
+`BACKEND_WORKERS` and `BACKEND_MEM_LIMIT` are one decision, not two:
+
+- `llm_adapter/embedding_service.py` keeps the `sentence-transformers` model in a
+  **class-level lazy singleton** — one copy per *process*. Gunicorn with N workers
+  holds N copies, so the container-wide limit has to cover all of them.
+- The model is loaded on the first request that needs an embedding, not at boot.
+  That is why the ~968 MiB figure above looks comfortable: an idle or
+  embedding-free stack never loads it. The 1536M default was derived from that
+  figure and therefore does **not** include any model copy.
+- Measured (issue #2136): with the default limit of 1536M, **4** workers were
+  `OOMKilled` and restart-looped under embedding load; **1** worker stayed up.
+  The per-worker model footprint itself was **not** measured, so no per-worker
+  megabyte figure is claimed here — measure it (`docker stats`, or
+  `docker inspect --format '{{.State.OOMKilled}}'`) before sizing a bigger stack.
+- Because of that, the default is **one** worker: `deploy/docker-compose.yml`
+  passes `--workers ${BACKEND_WORKERS:-1}` and the image CMD
+  (`backend/Dockerfile`, which the minimal stack runs) uses `--workers 1`.
+  Concurrency per worker is bounded by `BACKEND_THREADS` (default 16, #1166), so
+  the default stack serves 16 concurrent requests per process.
+- Raising `BACKEND_WORKERS` logs a warning at worker startup
+  (`reqogniloom/worker_memory.py` via `BoundedUvicornWorker`): it names the worker
+  count and the cgroup limit and states the multiplication. Raise
+  `BACKEND_MEM_LIMIT` in the same change; a worker that is OOM-killed is
+  SIGKILLed without a Python traceback, so the restart loop is the only symptom.
+- The dev stack (`make up`) is unaffected: `deploy/docker-compose.override.yml`
+  replaces the command with a single `uvicorn --reload` process.
 
 The migrate container intentionally gets more than its idle footprint: it runs
 the one-shot index builds (`CREATE INDEX ... USING GIN/HNSW`), which are the

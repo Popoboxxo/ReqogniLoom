@@ -2,7 +2,9 @@
 
 The problem
 -----------
-The production entry point runs ``gunicorn -k uvicorn.workers.UvicornWorker``.
+The production entry points (the image CMD in ``backend/Dockerfile`` and the
+base Compose command) run ``gunicorn -k reqogniloom.worker.BoundedUvicornWorker``
+— this class.
 Under ASGI, Django executes every sync view inside a thread-sensitive executor
 that asgiref creates *per request* (``django.core.handlers.asgi`` wraps the
 whole request in ``ThreadSensitiveContext``). There is therefore no fixed
@@ -34,9 +36,15 @@ opted in.
 """
 from __future__ import annotations
 
+import logging
 import os
 import warnings
 from typing import Any
+
+from reqogniloom.worker_memory import (
+    cgroup_memory_limit_bytes,
+    worker_memory_warning,
+)
 
 # uvicorn.workers emits its own DeprecationWarning pointing at the standalone
 # `uvicorn-worker` package; suppress only that one so importing this module does
@@ -67,6 +75,20 @@ class BoundedUvicornWorker(UvicornWorker):
             # Read by the HTTP protocol at connection time, so setting it before
             # ``_serve()`` constructs the Server is effective.
             self.config.limit_concurrency = limit
+
+        # #2136: the embedding model is a class-level lazy singleton, i.e. one
+        # copy per worker PROCESS — so `BACKEND_WORKERS` multiplies the
+        # container's memory demand against `BACKEND_MEM_LIMIT`. Default is 1
+        # worker (the measured-stable count); this warns as soon as an operator
+        # raises it, in the worker's own boot log, instead of leaving the stack
+        # to be OOM-killed on the first embedding requests.
+        warning = worker_memory_warning(
+            int(getattr(self.cfg, "workers", 1) or 1),
+            cgroup_memory_limit_bytes(),
+        )
+        if warning:
+            logger = getattr(self, "log", None) or logging.getLogger(__name__)
+            logger.warning(warning)
 
 
 __all__ = ["BoundedUvicornWorker"]

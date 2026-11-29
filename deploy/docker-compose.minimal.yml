@@ -127,6 +127,11 @@ services:
       retries: 5
       start_period: 30s
 
+  # No `command:` on purpose: the image CMD applies — gunicorn with ONE worker
+  # and `BoundedUvicornWorker` (#2136). Every gunicorn worker process loads its
+  # own copy of the embedding model, so a raised worker count multiplies memory
+  # demand against `BACKEND_MEM_LIMIT`; raise the limit with it
+  # (deploy/README.md, 'Resource requirements').
   backend:
     image: ghcr.io/popoboxxo/reqogniloom-backend:${REQOGNILOOM_VERSION:-1.9.0-beta.8}@sha256:4776dbbd44f67f6129405c97a7a9313843eaa1781328a51e7c5042c7e16d5445
     deploy:

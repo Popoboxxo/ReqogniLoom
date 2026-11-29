@@ -1205,7 +1205,7 @@ available transports instead of assuming one.
 **SSE requires an ASGI server.** The SSE view streams asynchronously; a WSGI
 server (including `manage.py runserver`) cannot serve it — Django buffers the
 whole async iterator, so the request never returns. Both the production image
-(`gunicorn -k uvicorn.workers.UvicornWorker`) and the dev stack
+(`gunicorn -k reqogniloom.worker.BoundedUvicornWorker`) and the dev stack
 (`uvicorn --reload`, see `deploy/docker-compose.override.yml`) run ASGI.
 
 ### SSE Sessions and Reconnecting

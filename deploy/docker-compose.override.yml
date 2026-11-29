@@ -32,7 +32,7 @@ services:
     # unusable in development.
     #
     # uvicorn matches the production entry point (see backend/Dockerfile:
-    # gunicorn -k uvicorn.workers.UvicornWorker) and `--reload` (WatchFiles)
+    # gunicorn -k reqogniloom.worker.BoundedUvicornWorker) and `--reload` (WatchFiles)
     # preserves the hot-reload that runserver provided.
     #
     # INFRA-05: same pitfall as INFRA-02 below, for the backend image. The

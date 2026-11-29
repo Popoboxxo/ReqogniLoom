@@ -242,10 +242,19 @@ USER app
 
 # Production: Gunicorn managing uvicorn ASGI workers (REQ-044).
 # ASGI is required so the async MCP SSE transport streams without blocking a
-# sync worker per connected client. Multi-worker deployment (4 workers).
+# sync worker per connected client.
+# #2136: ONE worker by default, not four. Every gunicorn worker process loads its
+# own copy of the embedding model (a class-level lazy singleton in
+# llm_adapter/embedding_service.py), so `BACKEND_WORKERS` multiplies memory demand
+# against `BACKEND_MEM_LIMIT` (compose default 1536M, measured WITHOUT the model
+# loaded). Measured: 4 workers under a 1536M limit were OOMKilled under embedding
+# load, 1 worker stayed up. This CMD is what the minimal stack runs (it sets no
+# `command:`); the base compose passes `--workers ${BACKEND_WORKERS:-1}`.
+# `BoundedUvicornWorker` (not the stock uvicorn worker) so `--threads` bounds
+# ASGI concurrency (#1166) and so a raised worker count warns at startup.
 # SA-49: Added timeout flags to prevent hung requests and allow graceful shutdown:
 #   --timeout: hard limit on a single request (30s)
 #   --graceful-timeout: soft limit before SIGKILL during shutdown (30s)
 #   --max-requests: recycle workers after N requests to prevent memory leaks (1000)
 #   --max-requests-jitter: randomize to avoid thundering herd (50)
-CMD ["gunicorn", "reqogniloom.asgi:application", "-k", "uvicorn.workers.UvicornWorker", "--bind", "0.0.0.0:8000", "--workers", "4", "--timeout", "30", "--graceful-timeout", "30", "--max-requests", "1000", "--max-requests-jitter", "50"]
+CMD ["gunicorn", "reqogniloom.asgi:application", "-k", "reqogniloom.worker.BoundedUvicornWorker", "--bind", "0.0.0.0:8000", "--workers", "1", "--timeout", "30", "--graceful-timeout", "30", "--max-requests", "1000", "--max-requests-jitter", "50"]
