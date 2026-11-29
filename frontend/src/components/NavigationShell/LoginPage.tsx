@@ -13,6 +13,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { Eye, EyeOff } from "lucide-react";
 import {
   LoginRequestError,
   useAuth,
@@ -63,6 +64,11 @@ export function LoginPage(): JSX.Element {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+
+  // #2119: lets the user check a typo before it costs an attempt. Purely
+  // presentational — the submitted payload is unchanged, and it is reset
+  // whenever the credentials step is left (see handleBackToCredentials).
+  const [showPassword, setShowPassword] = useState(false);
 
   // Second step (Plan E / WP E3.8, #1308): the password step returned a
   // challenge instead of a session.
@@ -182,6 +188,8 @@ export function LoginPage(): JSX.Element {
     setMfaCode("");
     setMfaError(null);
     setUseRecoveryCode(false);
+    // Re-entering step one must never show a previously revealed password.
+    setShowPassword(false);
   };
 
   const handleMfaSubmit = async (e: FormEvent): Promise<void> => {
@@ -209,6 +217,7 @@ export function LoginPage(): JSX.Element {
         // The challenge expired or was already used: start over at step 1.
         setMfaOutcome(null);
         setMfaCode("");
+        setShowPassword(false);
         setError(t("login.mfa.expired"));
       } else {
         setMfaError(t("login.mfa.invalidCode"));
@@ -396,22 +405,54 @@ export function LoginPage(): JSX.Element {
           <label htmlFor="password-input" className={styles.fieldLabel}>
             {t("login.passwordLabel")}
           </label>
-          <input
-            id="password-input"
-            data-testid="login-password-input"
-            type="password"
-            value={password}
-            onChange={(e) => {
-              setPassword(e.target.value);
-              if (error) setError(null);
-            }}
-            placeholder={t("login.passwordPlaceholder")}
-            autoComplete="current-password"
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? "login-error" : undefined}
-            disabled={isLoading}
-            className={styles.input}
-          />
+          <div className={styles.passwordField}>
+            <input
+              id="password-input"
+              data-testid="login-password-input"
+              // #2119: `text` while revealed so a typo is visible before it
+              // costs a login attempt.
+              type={showPassword ? "text" : "password"}
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (error) setError(null);
+              }}
+              placeholder={t("login.passwordPlaceholder")}
+              // Unchanged on purpose: the password manager must keep
+              // recognising this as the existing credential field whatever the
+              // reveal state, so it is deliberately not tied to `showPassword`.
+              autoComplete="current-password"
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? "login-error" : undefined}
+              disabled={isLoading}
+              className={`${styles.input} ${styles.passwordInput}`}
+            />
+            <button
+              type="button"
+              className={`btn-icon ${styles.passwordToggle}`}
+              data-testid="login-password-visibility-toggle"
+              // Two state cues on purpose: `aria-pressed` announces the toggle
+              // state reliably while focus stays on the button, and the
+              // accessible name names the resulting state so it reads
+              // "Passwort anzeigen" / "Passwort verbergen" — same pairing as
+              // shared/RevealValue's reveal control.
+              aria-pressed={showPassword}
+              aria-label={
+                showPassword ? t("login.passwordHide") : t("login.passwordShow")
+              }
+              title={
+                showPassword ? t("login.passwordHide") : t("login.passwordShow")
+              }
+              onClick={() => setShowPassword((current) => !current)}
+              disabled={isLoading}
+            >
+              {showPassword ? (
+                <EyeOff aria-hidden="true" size={16} />
+              ) : (
+                <Eye aria-hidden="true" size={16} />
+              )}
+            </button>
+          </div>
           <button
             type="submit"
             data-testid="login-submit-button"
@@ -420,6 +461,13 @@ export function LoginPage(): JSX.Element {
           >
             {isLoading ? t("loading") : t("login.submit")}
           </button>
+          {/* #2119: honest guidance instead of a "forgot password" dead end —
+              `/api/v1/auth/` exposes no reset endpoint, so a recovery link
+              could only lead nowhere. Deliberately roleless: this is durable
+              context, not a login error. */}
+          <p data-testid="login-help-hint" className={styles.helpHint}>
+            {t("login.helpHint")}
+          </p>
         </form>
       )}
     </div>

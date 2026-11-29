@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { LoginPage } from "./LoginPage";
@@ -6,6 +7,8 @@ import { bannersApi, type LoginBanner } from "../../api/banners";
 import { versionApi } from "../../api/version";
 import { useAuth, type LoginOutcome } from "../../context/AuthContext";
 import { MfaLoginError } from "../../api/mfa";
+import deLocale from "../../i18n/locales/de.json";
+import enLocale from "../../i18n/locales/en.json";
 
 vi.mock("../../api/banners", () => ({
   bannersApi: { getLoginBanner: vi.fn() },
@@ -45,6 +48,56 @@ function renderLoginPage(): void {
       <LoginPage />
     </MemoryRouter>
   );
+}
+
+/**
+ * Render and let the two non-blocking public fetches (version, login banner)
+ * settle inside `act`.
+ *
+ * The #2119 blocks assert synchronously right after mount; without this drain
+ * their post-render state updates land after the test body and React logs an
+ * `act(...)` console warning. A macrotask inside `act` is the deterministic
+ * way to flush those promise chains — asserting on a rendered marker instead
+ * would only settle whichever fetch happens to render something.
+ */
+async function renderLoginPageSettled(): Promise<void> {
+  renderLoginPage();
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+/**
+ * Mount-time stubs shared by the #2119 blocks: the version and login-banner
+ * endpoints are public and optional, and `useAuth` must exist before render.
+ */
+function stubPublicEndpoints(login: ReturnType<typeof vi.fn> = vi.fn()): void {
+  vi.clearAllMocks();
+  window.sessionStorage.clear();
+  vi.mocked(versionApi.getVersion).mockResolvedValue({
+    app_version: "1.0.0",
+    commit_short: "abc1234",
+  });
+  vi.mocked(bannersApi.getLoginBanner).mockResolvedValue(null);
+  vi.mocked(useAuth).mockReturnValue({
+    login,
+    completeMfaLogin: vi.fn(),
+  } as unknown as ReturnType<typeof useAuth>);
+}
+
+/**
+ * Read one `login.*` string out of a locale bundle.
+ *
+ * Narrowed explicitly rather than cast to `any` (the repo's explicit-any
+ * ratchet is one-way): a missing or non-string leaf yields `""` so the
+ * assertion message names the gap instead of throwing on property access.
+ */
+function readLoginString(locale: unknown, key: string): string {
+  if (typeof locale !== "object" || locale === null) return "";
+  const login = (locale as { login?: unknown }).login;
+  if (typeof login !== "object" || login === null) return "";
+  const value = (login as Record<string, unknown>)[key];
+  return typeof value === "string" ? value : "";
 }
 
 describe("LoginPage banner", () => {
@@ -150,6 +203,183 @@ describe("LoginPage banner", () => {
     expect(banner.querySelector("a")).toBeNull();
     expect(banner.querySelector("b")).toBeNull();
   });
+});
+
+describe("LoginPage password visibility toggle (#2119)", () => {
+  beforeEach(() => stubPublicEndpoints());
+
+  it("starts masked and keeps autoComplete=current-password", async () => {
+    await renderLoginPageSettled();
+
+    const field = screen.getByTestId("login-password-input");
+    expect(field).toHaveAttribute("type", "password");
+    // Regression guard: the reveal toggle must never cost the password
+    // manager its ability to recognise this as the existing credential field.
+    expect(field).toHaveAttribute("autoComplete", "current-password");
+  });
+
+  it("switches the field type password -> text -> password", async () => {
+    await renderLoginPageSettled();
+    const toggle = screen.getByTestId("login-password-visibility-toggle");
+
+    fireEvent.click(toggle);
+    expect(screen.getByTestId("login-password-input")).toHaveAttribute(
+      "type",
+      "text"
+    );
+
+    fireEvent.click(toggle);
+    expect(screen.getByTestId("login-password-input")).toHaveAttribute(
+      "type",
+      "password"
+    );
+  });
+
+  it("keeps the typed value and autoComplete while revealing", async () => {
+    await renderLoginPageSettled();
+    fireEvent.change(screen.getByTestId("login-password-input"), {
+      target: { value: "s3cret-typo" },
+    });
+
+    fireEvent.click(screen.getByTestId("login-password-visibility-toggle"));
+
+    const field = screen.getByTestId("login-password-input");
+    expect(field).toHaveValue("s3cret-typo");
+    expect(field).toHaveAttribute("autoComplete", "current-password");
+  });
+
+  it("describes the current state to assistive technology", async () => {
+    await renderLoginPageSettled();
+    const toggle = (): HTMLElement =>
+      screen.getByTestId("login-password-visibility-toggle");
+
+    expect(toggle()).toHaveAttribute("aria-pressed", "false");
+    expect(toggle()).toHaveAttribute("aria-label", "login.passwordShow");
+
+    fireEvent.click(toggle());
+
+    // Both cues flip together: `aria-pressed` for AT that announces the toggle
+    // state, the accessible name for the state itself ("Passwort verbergen").
+    expect(toggle()).toHaveAttribute("aria-pressed", "true");
+    expect(toggle()).toHaveAttribute("aria-label", "login.passwordHide");
+  });
+
+  it("is a plain button, never a submit control", async () => {
+    await renderLoginPageSettled();
+    expect(
+      screen.getByTestId("login-password-visibility-toggle")
+    ).toHaveAttribute("type", "button");
+  });
+
+  it.each([
+    ["Enter", "{Enter}"],
+    ["Space", " "],
+  ])(
+    "does not submit the form when %s activates the toggle",
+    async (_label, keys) => {
+      const login = vi.fn();
+      stubPublicEndpoints(login);
+
+      const user = userEvent.setup();
+      await renderLoginPageSettled();
+      // Filled in on purpose: with empty credentials a stray submit would only
+      // fail validation, which would make the assertion below vacuous.
+      fireEvent.change(screen.getByTestId("login-username-input"), {
+        target: { value: "somebody" },
+      });
+      fireEvent.change(screen.getByTestId("login-password-input"), {
+        target: { value: "secret-password" },
+      });
+
+      const toggle = screen.getByTestId("login-password-visibility-toggle");
+      toggle.focus();
+      expect(toggle).toHaveFocus();
+
+      await user.keyboard(keys);
+
+      expect(login).not.toHaveBeenCalled();
+      expect(screen.queryByRole("alert")).toBeNull();
+      // Proof the keystroke really activated the control — otherwise this test
+      // would pass just as well as if the keypress had been swallowed.
+      expect(
+        screen.getByTestId("login-password-visibility-toggle")
+      ).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByTestId("login-password-input")).toHaveAttribute(
+        "type",
+        "text"
+      );
+    }
+  );
+
+  it("does not exist on the MFA step", async () => {
+    stubPublicEndpoints(
+      vi.fn().mockResolvedValue({
+        kind: "mfa",
+        challenge: "signed-challenge",
+        methods: ["totp"],
+      } satisfies LoginOutcome)
+    );
+    await renderLoginPageSettled();
+
+    fireEvent.change(screen.getByTestId("login-username-input"), {
+      target: { value: "mfa-user" },
+    });
+    fireEvent.change(screen.getByTestId("login-password-input"), {
+      target: { value: "secret-password" },
+    });
+    fireEvent.click(screen.getByTestId("login-submit-button"));
+
+    await screen.findByTestId("login-mfa-step");
+    expect(screen.queryByTestId("login-password-input")).toBeNull();
+    expect(screen.queryByTestId("login-password-visibility-toggle")).toBeNull();
+  });
+});
+
+describe("LoginPage sign-in help (#2119)", () => {
+  beforeEach(() => stubPublicEndpoints());
+
+  it("points to the administration without rendering as an error", async () => {
+    await renderLoginPageSettled();
+
+    const hint = screen.getByTestId("login-help-hint");
+    expect(hint).toHaveTextContent("login.helpHint");
+    // Informational, not a failure: no alert/status role, so it is neither
+    // announced as an error nor competing with a real login error message.
+    expect(hint).not.toHaveAttribute("role");
+    expect(hint.closest('[role="alert"]')).toBeNull();
+  });
+
+  it("renders no password-recovery link (there is no reset endpoint)", async () => {
+    // Guards against re-introducing a dead-end "forgot password" affordance:
+    // `/api/v1/auth/` exposes no reset route, so such a link could only lead
+    // nowhere.
+    await renderLoginPageSettled();
+
+    const form = screen.getByTestId("login-username-input").closest("form");
+    expect(form).not.toBeNull();
+    expect(form?.querySelectorAll("a")).toHaveLength(0);
+    expect(screen.queryByText(/forgot/i)).toBeNull();
+    expect(screen.queryByText(/vergessen/i)).toBeNull();
+    expect(
+      screen.queryByRole("link", { name: /reset|zurücksetzen/i })
+    ).toBeNull();
+  });
+});
+
+describe("LoginPage login strings (#2119)", () => {
+  it.each(["passwordShow", "passwordHide", "helpHint"])(
+    "translates login.%s in both DE and EN",
+    (key) => {
+      const deValue = readLoginString(deLocale, key);
+      const enValue = readLoginString(enLocale, key);
+
+      expect(deValue, `de.json is missing login.${key}`).not.toBe("");
+      expect(enValue, `en.json is missing login.${key}`).not.toBe("");
+      // A copied-over German string would satisfy "present" but not
+      // "translated", so the two values must differ.
+      expect(deValue).not.toBe(enValue);
+    }
+  );
 });
 
 describe("LoginPage MFA second step", () => {
