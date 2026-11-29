@@ -12,7 +12,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { LoginPage } from "../components/NavigationShell/LoginPage";
@@ -38,6 +38,10 @@ i18n.use(initReactI18next).init({
         "login.passwordLabel": "Password",
         "login.passwordPlaceholder": "Enter password...",
         "login.passwordRequired": "Please enter a password.",
+        "login.passwordShow": "Show password",
+        "login.passwordHide": "Hide password",
+        "login.helpHint":
+          "Accounts are managed by administrators. If you cannot sign in, please contact your administrator.",
         "login.submit": "Sign In",
         "login.invalidCredentials": "Invalid credentials. Please try again.",
         loading: "Loading...",
@@ -249,5 +253,35 @@ describe("LoginPage (COMP-RF-001 / REQ-L2-RF-010)", () => {
         })
       );
     });
+  });
+
+  it("reveals the password on demand and names the toggle in English (#2119)", async () => {
+    const user = userEvent.setup();
+    renderLoginPage();
+
+    const passwordField = screen.getByLabelText("Password");
+    expect(passwordField).toHaveAttribute("type", "password");
+    expect(passwordField).toHaveAttribute("autoComplete", "current-password");
+
+    await user.click(screen.getByRole("button", { name: "Show password" }));
+
+    expect(screen.getByLabelText("Password")).toHaveAttribute("type", "text");
+    expect(
+      screen.getByRole("button", { name: "Hide password" })
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("points to the administrator instead of a password-reset link (#2119)", async () => {
+    renderLoginPage();
+    // Drain the mount-time /auth/me/ probe and the public fetches inside act,
+    // otherwise their post-render updates log an act() console warning.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(screen.getByTestId("login-help-hint")).toHaveTextContent(
+      "Accounts are managed by administrators."
+    );
+    expect(screen.queryByRole("link", { name: /forgot|reset/i })).toBeNull();
   });
 });

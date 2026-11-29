@@ -117,6 +117,50 @@
   font-size: var(--font-size-sm);
 }
 
+/* Issue #2119: the password field carries its reveal toggle inside its own
+   border so the control still reads as one field. The wrapper is a pure
+   positioning context — `.input` keeps the border, background and focus ring,
+   so nothing can paint a second ring around the pair. */
+.passwordField {
+  position: relative;
+  display: flex;
+}
+
+/* Reserve the toggle's footprint on the trailing edge (inset + width + a
+   breath of clearance), otherwise a long password scrolls underneath it. */
+.passwordInput {
+  flex: 1;
+  min-width: 0;
+  padding-right: calc(var(--space-1) + var(--btn-h-sm) + var(--space-2));
+}
+
+/* One step down from `.btn-icon`'s 36px base so the control clears the
+   field's 1px border and `.input`'s vertical padding instead of crowding
+   them. Focus ring comes from the global `:focus-visible` rule in
+   styles/global.css. */
+.passwordToggle {
+  position: absolute;
+  top: 50%;
+  right: var(--space-1);
+  transform: translateY(-50%);
+  width: var(--btn-h-sm);
+  min-width: var(--btn-h-sm);
+  height: var(--btn-h-sm);
+  min-height: var(--btn-h-sm);
+}
+
+/* Issue #2119: durable sign-in guidance under the form. Muted and small so it
+   never competes with a real error, but deliberately NOT faded with `opacity`
+   — unlike the decorative `.version` marker this is content that must stay at
+   `--color-text-muted`'s full contrast. */
+.helpHint {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  line-height: var(--leading-normal);
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
 .banner {
   position: fixed;
   top: 0;
