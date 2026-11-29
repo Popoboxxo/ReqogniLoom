@@ -2706,6 +2706,7 @@
       "zoomOut": "Zoom out",
       "fitToView": "Fit to view",
       "fitToViewTitle": "Fit to view (Ctrl+Shift+F)",
+      "fitToViewClampedTitle": "Fit to view — smallest possible overview (Ctrl+Shift+F)",
       "toggleGrid": "Toggle grid",
       "copyMermaidDiagram": "Copy as Mermaid diagram",
       "keyboardShortcuts": "Keyboard shortcuts"
@@ -2733,9 +2734,11 @@
       "WorkItem": "Work Item"
     },
     "scope": {
-      "workspaceHint": "You are editing this workspace's workflow. Tenant-wide defaults are managed separately.",
+      "workspaceHintEditing": "You are editing this workspace's workflow. Tenant-wide defaults are managed separately.",
+      "workspaceHintReadOnly": "This workspace's workflow is shown in read-only mode. Turn on the switch in the header to edit it (admin role required). Tenant-wide defaults are managed separately.",
       "globalDefaultsLink": "Open System Settings → Workflow Defaults",
-      "globalHint": "You are editing the tenant-wide default for this preset. Workspace workflow definitions remain separate.",
+      "globalHintEditing": "You are editing the tenant-wide default for this preset. Workspace workflow definitions remain separate.",
+      "globalHintReadOnly": "The tenant-wide default for this preset is shown in read-only mode. Turn on the switch in the header to edit it (admin role required). Workspace workflow definitions remain separate.",
       "workspaceDefinitionsLink": "Open Workspace Workflow Management"
     },
     "invalidEntity": {
@@ -2815,10 +2818,13 @@
       "initializing": "Initializing…",
       "initializeWorkflow": "Initialize Workflow",
       "stateAriaLabel": "State: {{name}}, type {{type}}, {{count}} outgoing transitions",
-      "transitionAriaLabel": "Transition: {{name}} from {{from}} to {{to}}"
+      "transitionAriaLabel": "Transition: {{name}} from {{from}} to {{to}}",
+      "fitClamped": "The workflow is larger than the canvas: the overview is already zoomed to its smallest sensible level. Zoom in or enlarge the window."
     },
     "statusBar": {
-      "summary": "{{entityType}} Workflow · {{stateCount}} states · {{transitionCount}} transitions · Read-only",
+      "summary": "{{entityType}} Workflow · {{stateCount}} states · {{transitionCount}} transitions · {{mode}}",
+      "modeReadOnly": "Read-only",
+      "modeEditing": "Editing",
       "emptyPrompt": "Workflow Editor · Select an entity type"
     },
     "modal": {

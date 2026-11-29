@@ -44,8 +44,16 @@ export interface TransitionEdgeData extends Record<string, unknown> {
 export type StateFlowNode = Node<StateNodeData, "stateNode">;
 export type TransitionFlowEdge = Edge<TransitionEdgeData, "transition">;
 
-const NODE_WIDTH = 200;
-const NODE_HEIGHT = 64;
+/**
+ * Rendered node box used for layout AND for the canvas' fit bounds
+ * (issue #2111). The CSS floors the box at 160px wide and caps it at 220px, so
+ * the dagre box (200x64) is the honest nominal size; using it keeps the fit
+ * computation deterministic instead of depending on React Flow's per-node
+ * `measured` state, which is not populated on the node objects handed back by
+ * `useReactFlow().getNodes()`.
+ */
+export const NODE_WIDTH = 200;
+export const NODE_HEIGHT = 64;
 
 /** WCAG 2.2 SC 2.5.8 minimum target size (CSS px); axe's `target-offset` check
  *  uses a 24px-diameter circle, i.e. a 12px radius around the target centre. */

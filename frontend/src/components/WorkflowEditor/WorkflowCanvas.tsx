@@ -30,9 +30,17 @@ import { AlertCircle, Pencil, Workflow } from "lucide-react";
 import type { WorkflowEntityType, WorkflowGraph } from "../../api/workflows";
 import {
   layoutWorkflow,
-  MIN_CANVAS_ZOOM,
   resolveEdgeLabelOffsets,
 } from "./layout";
+import {
+  FIT_MAX_ZOOM,
+  FIT_PADDING,
+  boundsOfNodes,
+  fitMinZoomFor,
+  fitViewOptionsFor,
+  planFitViewport,
+  type ViewMode,
+} from "./fit-view";
 import type { StateFlowNode, TransitionFlowEdge } from "./layout";
 import { StateNode } from "./StateNode";
 import { TransitionEdge } from "./TransitionEdge";
@@ -81,11 +89,20 @@ function CanvasInner({
   onAddStateRequest,
 }: CanvasInnerProps): JSX.Element {
   const { t } = useTranslation();
-  const { fitView } = useReactFlow();
+  const { setViewport } = useReactFlow();
   const [gridVisible, setGridVisible] = useState(true);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [overviewClamped, setOverviewClamped] = useState(false);
   const helpPanelRef = useRef<HTMLDivElement | null>(null);
   const helpTriggerRef = useRef<HTMLElement | null>(null);
+
+  // Issue #2111 — which framing the user is currently looking at. A container
+  // resize re-applies *this* framing (see the ResizeObserver below) instead of
+  // silently snapping back to the readable landing view: after stacking the
+  // layout at a narrow viewport an overview would otherwise leave the graph
+  // half-clipped again, which is the exact symptom the issue reports.
+  const viewModeRef = useRef<ViewMode>("readable");
+  const wrapRef = useRef<HTMLDivElement | null>(null);
 
   // WCAG 4.1.2 — move focus into the (non-modal) help panel when it opens and
   // restore it to the toggle button on close, so keyboard/screen-reader users
@@ -126,6 +143,11 @@ function CanvasInner({
     [base.nodes, selection, positions, editMode, onRenameState]
   );
 
+  // The fit reads the current positions without making every selection change
+  // re-create `applyFit` (which would re-fit on each click).
+  const nodesRef = useRef(nodes);
+  nodesRef.current = nodes;
+
   const edges: TransitionFlowEdge[] = useMemo(() => {
     const selected = base.edges.map((e) => ({
       ...e,
@@ -141,14 +163,74 @@ function CanvasInner({
     }));
   }, [base.edges, selection, nodes]);
 
-  // Re-fit whenever the machine (node set) changes.
+  // Issue #2111 — framing is computed here instead of delegating blindly to
+  // `fitView`: the React Flow instance's own fit is clamped by the instance
+  // `minZoom`, and on a tall graph the clamp made "fit to view" a no-op. The
+  // two intents therefore carry their own zoom floor (fit-view.ts) and the
+  // viewport is applied from an explicit plan, which keeps the numbers
+  // unit-testable.
+  const applyFit = useCallback(
+    (mode: ViewMode, duration = 300): void => {
+      viewModeRef.current = mode;
+      const el = wrapRef.current;
+      if (!el) return;
+      const { width, height } = el.getBoundingClientRect();
+      if (width <= 0 || height <= 0) return;
+      const plan = planFitViewport(
+        boundsOfNodes(nodesRef.current),
+        width,
+        height,
+        { padding: FIT_PADDING, minZoom: fitMinZoomFor(mode) }
+      );
+      setOverviewClamped(mode === "overview" && !plan.fits);
+      void setViewport({ x: plan.x, y: plan.y, zoom: plan.zoom }, { duration });
+    },
+    [setViewport]
+  );
+
+  // Re-fit whenever the machine (node set) changes — at the readable floor, so
+  // the landing view keeps every target >=24 rendered px (axe `target-size`).
+  // Applied without animation: the ReactFlow `fitView` prop already framed the
+  // first paint, so this only replaces it with the exact same (plan-based)
+  // numbers — a 300ms tween here read as a visible nudge.
   useEffect(() => {
-    const id = window.setTimeout(
-      () => void fitView({ padding: 0.2, duration: 300 }),
-      50
-    );
+    const id = window.setTimeout(() => applyFit("readable", 0), 50);
     return () => window.clearTimeout(id);
-  }, [base.nodes, fitView]);
+  }, [base.nodes, applyFit]);
+
+  // Issue #2111 — the canvas size is not stable: the inspector can be
+  // collapsed, the window resized, and below 640px the layout stacks. Without
+  // this the previous framing went stale and the graph was clipped or off
+  // screen with no way back except pressing fit again.
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let timer: number | null = null;
+    let lastWidth = el.clientWidth;
+    let lastHeight = el.clientHeight;
+    const observer = new ResizeObserver(() => {
+      const width = el.clientWidth;
+      const height = el.clientHeight;
+      if (width === lastWidth && height === lastHeight) return;
+      lastWidth = width;
+      lastHeight = height;
+      if (timer !== null) window.clearTimeout(timer);
+      // Debounced: a drag-resize fires continuously, and each fit animates.
+      timer = window.setTimeout(() => {
+        timer = null;
+        applyFit(viewModeRef.current, 0);
+      }, 120);
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [applyFit]);
+
+  const handleFitToView = useCallback((): void => {
+    applyFit("overview", 300);
+  }, [applyFit]);
 
   const handleNodeClick = useCallback<NodeMouseHandler<Node>>(
     (_e, node) => onSelect({ kind: "state", id: node.id }),
@@ -186,7 +268,6 @@ function CanvasInner({
 
   // Double-click on the empty pane → add state. Attached as a native listener
   // (not a JSX handler on the wrapper) so the container stays non-interactive.
-  const wrapRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
@@ -222,12 +303,12 @@ function CanvasInner({
         (e.key === "F" || e.key === "f")
       ) {
         e.preventDefault();
-        void fitView({ padding: 0.2, duration: 300 });
+        applyFit("overview", 300);
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [fitView, onSelect, editMode, selection, onDeleteSelection]);
+  }, [applyFit, onSelect, editMode, selection, onDeleteSelection]);
 
   const isEmpty = graph.states.length === 0;
 
@@ -245,12 +326,19 @@ function CanvasInner({
         onConnect={handleConnect}
         onNodeDragStop={handleNodeDragStop}
         fitView
-        fitViewOptions={{ padding: 0.2 }}
+        // Issue #2111: the landing framing is the *readable* one — it must
+        // never drop below MIN_CANVAS_ZOOM, because axe measures the initial
+        // view and the 24px CSS floors on .edgeLabel/.stateNode are flow px
+        // (see layout.ts). The explicit fit action uses the overview floor.
+        fitViewOptions={fitViewOptionsFor("readable", 0)}
         // WCAG 2.2 SC 2.5.8: the 24px CSS floors on .edgeLabel/.stateNode are
         // flow pixels — React Flow's viewport scale(z) shrinks them on screen.
-        // A zoom floor of 1 keeps them >=24 rendered px (see MIN_CANVAS_ZOOM).
-        minZoom={MIN_CANVAS_ZOOM}
-        maxZoom={2}
+        // The landing view therefore stays at/above MIN_CANVAS_ZOOM; the
+        // instance-wide gesture floor allows the explicit overview fit below
+        // it (issue #2111 — a floor equal to the landing zoom made "fit to
+        // view" a no-op on tall graphs).
+        minZoom={fitMinZoomFor("overview")}
+        maxZoom={FIT_MAX_ZOOM}
         nodesDraggable={editMode}
         nodesConnectable={editMode}
         elementsSelectable
@@ -273,6 +361,8 @@ function CanvasInner({
         onToggleGrid={() => setGridVisible((v) => !v)}
         onCopyMermaid={onCopyMermaid}
         onToggleHelp={() => setHelpOpen((v) => !v)}
+        onFit={handleFitToView}
+        fitClamped={overviewClamped}
         helpOpen={helpOpen}
         disabled={isEmpty}
       />
@@ -281,6 +371,18 @@ function CanvasInner({
         <div className={styles.editHint} data-testid="workflow-edit-hint">
           <Pencil size={12} aria-hidden="true" />
           {t("workflow.canvas.editHint")}
+        </div>
+      )}
+
+      {/* Issue #2111: when even the overview floor cannot frame the graph, say
+          so instead of leaving the user with a dead-looking button. */}
+      {overviewClamped && (
+        <div
+          className={styles.fitClampedNotice}
+          role="status"
+          data-testid="workflow-fit-clamped"
+        >
+          {t("workflow.canvas.fitClamped")}
         </div>
       )}
 

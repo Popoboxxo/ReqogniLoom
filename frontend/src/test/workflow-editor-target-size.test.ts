@@ -15,10 +15,13 @@
  *      in `layout.ts` — every label centre >=24px from every other label and
  *      >=12px (the axe circle radius) outside every state node box.
  *   3. The RENDERED-size invariant: React Flow scales nodes + the edge-label
- *      portal by the viewport zoom, so fitView's sub-1 zoom on the tall real
- *      graph shrinks a 24px CSS target below axe's rendered-px threshold. The
- *      canvas therefore pins `minZoom` to MIN_CANVAS_ZOOM (=1), making
- *      `TARGET_SIZE_MIN * zoom >= 24` hold in the browser.
+ *      portal by the viewport zoom, so a sub-1 landing zoom on the tall real
+ *      graph would shrink a 24px CSS target below axe's rendered-px threshold.
+ *      The canvas therefore frames its LANDING view at `MIN_CANVAS_ZOOM` (=1),
+ *      making `TARGET_SIZE_MIN * zoom >= 24` hold for the view axe scans.
+ *      Issue #2111 added the explicit "fit to view" action as a *separate*
+ *      intent with its own, lower floor — a user asking for the overview gets
+ *      the whole graph, while the page the a11y sweep loads stays readable.
  *
  * Limitation: jsdom does not lay out elements or apply the viewport transform,
  * so the CSS assertions are source assertions and the zoom arithmetic mirrors
@@ -40,6 +43,7 @@ import {
   type StateFlowNode,
   type TransitionFlowEdge,
 } from "../components/WorkflowEditor/layout";
+import { fitMinZoomFor } from "../components/WorkflowEditor/fit-view";
 
 const SRC = join(__dirname, "..");
 const CSS_PATH = "components/WorkflowEditor/WorkflowEditor.module.css";
@@ -314,12 +318,20 @@ describe("WorkflowEditor touch targets — rendered size at the zoom floor (SC 2
     expect(edges.length).toBeGreaterThanOrEqual(12);
   });
 
-  it("WorkflowCanvas pins ReactFlow minZoom to the AA floor", () => {
+  it("WorkflowCanvas frames the landing view at the AA floor (#2111)", () => {
+    // Until #2111 this asserted `minZoom={MIN_CANVAS_ZOOM}` on the React Flow
+    // instance. That floor was also applied to the explicit fit, which turned
+    // "fit to view" into a no-op on any graph taller than the canvas
+    // (`fitView` computed ~0.46, the floor clamped it back to 1). The floor is
+    // now attached to the *intent*: the landing framing keeps the readable
+    // zoom, the explicit overview fit may go below it.
     const src = readFileSync(
       join(SRC, "components/WorkflowEditor/WorkflowCanvas.tsx"),
       "utf-8"
     );
-    expect(src).toContain("minZoom={MIN_CANVAS_ZOOM}");
+    expect(src).toContain('fitViewOptions={fitViewOptionsFor("readable", 0)}');
+    expect(src).toContain('applyFit("readable"');
     expect(src).not.toContain("minZoom={0.2}");
+    expect(fitMinZoomFor("readable")).toBe(MIN_CANVAS_ZOOM);
   });
 });

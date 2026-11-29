@@ -2706,6 +2706,7 @@
       "zoomOut": "Verkleinern",
       "fitToView": "An Ansicht anpassen",
       "fitToViewTitle": "An Ansicht anpassen (Strg+Umschalt+F)",
+      "fitToViewClampedTitle": "An Ansicht anpassen — kleinstmögliche Übersicht (Strg+Umschalt+F)",
       "toggleGrid": "Raster umschalten",
       "copyMermaidDiagram": "Als Mermaid-Diagramm kopieren",
       "keyboardShortcuts": "Tastenkürzel"
@@ -2733,9 +2734,11 @@
       "WorkItem": "Work Item"
     },
     "scope": {
-      "workspaceHint": "Sie bearbeiten den Workflow dieses Workspaces. Tenant-weite Vorgaben werden separat verwaltet.",
+      "workspaceHintEditing": "Sie bearbeiten den Workflow dieses Workspaces. Tenant-weite Vorgaben werden separat verwaltet.",
+      "workspaceHintReadOnly": "Der Workflow dieses Workspaces wird im Nur-Lesen-Modus angezeigt. Zum Bearbeiten den Schalter im Kopfbereich aktivieren (Admin-Rolle erforderlich). Tenant-weite Vorgaben werden separat verwaltet.",
       "globalDefaultsLink": "Systemeinstellungen → Workflow-Vorgaben öffnen",
-      "globalHint": "Sie bearbeiten die tenant-weite Vorgabe für dieses Preset. Workspace-Workflow-Definitionen bleiben davon getrennt.",
+      "globalHintEditing": "Sie bearbeiten die tenant-weite Vorgabe für dieses Preset. Workspace-Workflow-Definitionen bleiben davon getrennt.",
+      "globalHintReadOnly": "Die tenant-weite Vorgabe für dieses Preset wird im Nur-Lesen-Modus angezeigt. Zum Bearbeiten den Schalter im Kopfbereich aktivieren (Admin-Rolle erforderlich). Workspace-Workflow-Definitionen bleiben davon getrennt.",
       "workspaceDefinitionsLink": "Workspace-Workflow-Verwaltung öffnen"
     },
     "invalidEntity": {
@@ -2815,10 +2818,13 @@
       "initializing": "Wird initialisiert…",
       "initializeWorkflow": "Workflow initialisieren",
       "stateAriaLabel": "Zustand: {{name}}, Typ {{type}}, {{count}} ausgehende Übergänge",
-      "transitionAriaLabel": "Übergang: {{name}} von {{from}} nach {{to}}"
+      "transitionAriaLabel": "Übergang: {{name}} von {{from}} nach {{to}}",
+      "fitClamped": "Der Workflow ist größer als der Canvas: Die Übersicht ist bereits auf die kleinstmögliche Stufe gezoomt. Zoomen Sie hinein oder vergrößern Sie das Fenster."
     },
     "statusBar": {
-      "summary": "{{entityType}} Workflow · {{stateCount}} Zustände · {{transitionCount}} Übergänge · Nur-Lesen",
+      "summary": "{{entityType}} Workflow · {{stateCount}} Zustände · {{transitionCount}} Übergänge · {{mode}}",
+      "modeReadOnly": "Nur-Lesen",
+      "modeEditing": "Bearbeitung",
       "emptyPrompt": "Workflow-Editor · Entitätstyp auswählen"
     },
     "modal": {

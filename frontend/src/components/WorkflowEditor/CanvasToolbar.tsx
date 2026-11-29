@@ -6,7 +6,6 @@
  * owned by the parent WorkflowCanvas.
  */
 
-import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useReactFlow } from "@xyflow/react";
 import {
@@ -24,6 +23,10 @@ interface CanvasToolbarProps {
   onToggleGrid: () => void;
   onCopyMermaid: () => void;
   onToggleHelp: () => void;
+  /** Issue #2111: the fit is owned by the canvas (mode + container size aware). */
+  onFit: () => void;
+  /** True when the last fit could not frame the graph even at its zoom floor. */
+  fitClamped: boolean;
   helpOpen: boolean;
   disabled: boolean;
 }
@@ -33,15 +36,13 @@ export function CanvasToolbar({
   onToggleGrid,
   onCopyMermaid,
   onToggleHelp,
+  onFit,
+  fitClamped,
   helpOpen,
   disabled,
 }: CanvasToolbarProps): JSX.Element {
   const { t } = useTranslation();
-  const { zoomIn, zoomOut, fitView } = useReactFlow();
-
-  const handleFit = useCallback(() => {
-    void fitView({ padding: 0.2, duration: 300 });
-  }, [fitView]);
+  const { zoomIn, zoomOut } = useReactFlow();
 
   return (
     <div
@@ -72,9 +73,13 @@ export function CanvasToolbar({
       <button
         type="button"
         className={`btn-icon ${styles.toolbarButton}`}
-        onClick={handleFit}
+        onClick={onFit}
         aria-label={t("workflow.toolbar.fitToView")}
-        title={t("workflow.toolbar.fitToViewTitle")}
+        title={
+          fitClamped
+            ? t("workflow.toolbar.fitToViewClampedTitle")
+            : t("workflow.toolbar.fitToViewTitle")
+        }
         data-testid="workflow-fit-view"
       >
         <Maximize2 size={16} />
