@@ -3805,7 +3805,7 @@
     "all": "Alle",
     "reset": "Filter zurücksetzen",
     "counters": {
-      "total": "Gesamt",
+      "total": "Anforderungen + Elemente",
       "unallocated": "Nicht allokiert",
       "locked": "Gesperrt",
       "findings": "Befunde"

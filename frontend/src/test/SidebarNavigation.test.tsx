@@ -852,3 +852,102 @@ describe("SidebarNavigation — bounded global search (#1971)", () => {
     expect(input).toHaveAttribute("aria-describedby", "global-search-limit-hint");
   });
 });
+
+// ---------------------------------------------------------------------------
+// Issue #2113 — navigation density and truncated section labels.
+//
+// jsdom has no layout engine, so the two halves of the contract are pinned the
+// same way the other stylesheet gates in this suite do it:
+//   - the DOM half: the *full* label is always reachable (visible text, plus a
+//     `title` carrying the same string), so a narrow rail can never turn a
+//     section into an ellipsis-only string without a way to read the rest;
+//   - the CSS half: the rules that produce the box — no re-uppercasing, the
+//     fine-pointer dense block, the coarse-pointer 44px floor — are asserted
+//     as declarations, because a rendered height cannot be measured here.
+// The real 1440x900 measurement lives in
+// e2e/tests/nav-density-counters-2113.spec.ts.
+// ---------------------------------------------------------------------------
+
+/** CSS with block comments removed — a rule's own docstring may *mention* the
+ * declaration that was removed (this file's whole point), which would
+ * otherwise satisfy both a positive and the negative assertion. */
+const SIDEBAR_CSS = readFileSync(
+  join(__dirname, "..", "components", "NavigationShell", "SidebarNavigation.module.css"),
+  "utf-8"
+).replace(/\/\*[\s\S]*?\*\//g, "");
+
+/** Body of the first rule for `selector` (same shape as the other CSS gates). */
+function sidebarRule(selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = new RegExp(`${escaped}\\s*\\{([^}]*)\\}`).exec(SIDEBAR_CSS);
+  if (match === null) throw new Error(`no rule for ${selector}`);
+  return match[1];
+}
+
+describe("SidebarNavigation — section labels stay readable (issue #2113)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    installLocalStorageStub();
+    sessionStorage.clear();
+    stubAuthFetch(["admin"]);
+    setListWorkspace(true);
+  });
+
+  it("renders every group header with its full name and a title tooltip", async () => {
+    renderSidebar(["/requirements"]);
+
+    const toggle = await screen.findByTestId("sidebar-group-toggle-requirements");
+    const label = toggle.querySelector("span") as HTMLElement;
+
+    // The whole string, not a prefix with an ellipsis baked into the DOM.
+    expect(label.textContent).toBe("Requirements Engineering");
+    expect(label.textContent).not.toMatch(/…|\.\.\./);
+    // The header's accessible name doubles as its tooltip, so a locale whose
+    // translation is longer than the rail still exposes the full section name.
+    expect(toggle).toHaveAttribute("title", "Requirements Engineering");
+    expect(toggle).toHaveAttribute(
+      "aria-label",
+      "Collapse Requirements Engineering"
+    );
+  });
+
+  it("keeps the uppercase-off / dense / touch-floor declarations in CSS", () => {
+    const groupLabel = sidebarRule(".navGroupLabel");
+    // Uppercase + 0.05em tracking made the two long names need 180-188px in a
+    // 132px box, so they were cut to a fragment. Sentence case fits.
+    expect(groupLabel).toMatch(/text-transform:\s*none/);
+    expect(groupLabel).not.toMatch(/text-transform:\s*uppercase/);
+
+    // The 4px inter-row margin was dead space at 26px rows.
+    expect(sidebarRule(".navListItem")).toMatch(/margin-bottom:\s*0/);
+
+    // Dense rail: fine pointer + desktop only, and only the vertical step
+    // shrinks. A blanket shrink would regress the touch contract below.
+    const denseBlock =
+      /@media\s*\(pointer:\s*fine\)\s*and\s*\(min-width:\s*1025px\)\s*\{([\s\S]*?)\n\}/.exec(
+        SIDEBAR_CSS
+      );
+    expect(denseBlock).not.toBeNull();
+    expect(denseBlock?.[1]).toMatch(/\.navLink/);
+    expect(denseBlock?.[1]).toMatch(/padding-top:\s*var\(--space-1\)/);
+    expect(denseBlock?.[1]).toMatch(/padding-bottom:\s*var\(--space-1\)/);
+
+    // Touch: every row and every group disclosure is floored at the 44px
+    // touch step (--btn-h-lg), which the interactive-hit-targets gate pins.
+    const coarseBlock =
+      /@media\s*\(pointer:\s*coarse\)\s*\{([\s\S]*?)\n\}/.exec(SIDEBAR_CSS);
+    expect(coarseBlock).not.toBeNull();
+    expect(coarseBlock?.[1]).toContain(".navLink");
+    expect(coarseBlock?.[1]).toContain(".navGroupLabel");
+    expect(coarseBlock?.[1]).toMatch(/min-height:\s*var\(--btn-h-lg\)/);
+  });
+
+  it("gives every nav link its full label as a tooltip", async () => {
+    renderSidebar(["/requirements"]);
+
+    await screen.findByTestId("workspace-switcher");
+    const link = await screen.findByRole("link", { name: "System Requirements" });
+    expect(link).toHaveAttribute("title", "System Requirements");
+    expect(link.textContent).toBe("System Requirements");
+  });
+});

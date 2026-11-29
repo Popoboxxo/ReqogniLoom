@@ -86,7 +86,13 @@
   background: var(--color-nav-bg);
   display: flex;
   flex-direction: column;
-  padding: var(--space-6) var(--space-4);
+  /* Issue #2113: the horizontal step dropped from --space-4 (16px) to
+     --space-3 (12px). At the 220px rail that is 8px of the scarce text width
+     back for every label — the group headers were clipping 48-56px of their
+     name (see .navGroupLabel) and long nav labels ("Workspace-Einstellungen")
+     were wrapping to a second line purely for want of those 8px. Vertical
+     padding is unchanged. */
+  padding: var(--space-6) var(--space-3);
   gap: var(--space-2);
   box-sizing: border-box;
   font-family: var(--font-sans);
@@ -245,7 +251,11 @@
 }
 
 .navGroup {
-  margin-bottom: var(--space-3);
+  /* Issue #2113: section gap narrowed from --space-3 to --space-2. With rows at
+     26px a 12px gap between sections read as an accidental extra row; 8px
+     still separates the groups (they also have their own header row) and gives
+     the list ~16px more of the fold back. */
+  margin-bottom: var(--space-2);
 }
 
 .navGroupLabel {
@@ -268,17 +278,29 @@
      the existing standard radius, not new chrome. */
   border-radius: var(--radius-btn);
   /* #1258: the vertical padding is 0 so the 24px box is the token's, not
-   * 2x4px padding plus an 11.2px line box. */
-  padding: 0 var(--space-3);
+   * 2x4px padding plus an 11.2px line box. Issue #2113: the horizontal step is
+   * --space-2 (was --space-3), same reason as .navRoot above — the header's
+   * text box had 132px for a 180-188px name. */
+  padding: 0 var(--space-2);
   background: transparent;
   border: 0;
   color: var(--color-nav-text-muted);
   font-family: inherit;
   font-size: 0.7rem;
   font-weight: 600;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.02em;
   text-align: left;
-  text-transform: uppercase;
+  /* Issue #2113 (measured 2026-11-29 at 1440x900, de-DE): with
+     `text-transform: uppercase` + 0.05em tracking the two long section names
+     needed 180px ("Requirements Engineering") and 188px ("Architektur &
+     Traceability") in a 132px text box — both were cut to a fragment
+     ("REQUIREMENTS ENG…", "ARCHITEKTUR & TRAC…"). The section header is an
+     eyebrow, not a shouting one: sentence case at the same 0.7rem/600 weight
+     needs 132px and 135px, i.e. it fits the box after the padding step above
+     without shrinking the font or wrapping into a second line (which would
+     break the #1258 height budget). The chevron still marks it as a
+     disclosure, and `title` on the button carries the full name. */
+  text-transform: none;
   cursor: pointer;
   transition: var(--transition-fast);
 }
@@ -330,12 +352,19 @@
 }
 
 .navListItem {
-  margin-bottom: var(--space-1);
+  /* Issue #2113: the 4px inter-row margin is gone; row rhythm now comes from
+     the link's own padding so the list is one continuous target column (the
+     hover fill of adjacent rows no longer has a gap that reads as a divider). */
+  margin-bottom: 0;
 }
 
 .navLink {
   display: block;
-  padding: var(--space-2) var(--space-3);
+  /* Issue #2113: the horizontal step is --space-2 (was --space-3), which gives
+     every label 8px more room in the 220px rail — enough that
+     "Workspace-Einstellungen" (measured 157px) stops wrapping onto a second
+     line. The 3px border slot stays accounted for in .navLinkActive below. */
+  padding: var(--space-2);
   border-radius: var(--radius-md);
   border-left: 3px solid transparent;
   text-decoration: none;
@@ -352,8 +381,8 @@
 
 .navLinkActive {
   display: block;
-  padding: var(--space-2) var(--space-3);
-  padding-left: calc(var(--space-3) - 3px);
+  padding: var(--space-2);
+  padding-left: calc(var(--space-2) - 3px);
   border-radius: var(--radius-md);
   border-left: 3px solid var(--color-primary);
   text-decoration: none;
@@ -362,6 +391,49 @@
   font-size: var(--font-size-sm);
   font-weight: 600;
   transition: var(--transition-fast);
+}
+
+/* Issue #2113 — dense desktop rail.
+ *
+ * Measured at 1440x900 before this rule: 10 of 30 links above the fold
+ * (scrollHeight 1658px vs 588px client height). A row was 34px (2x8px padding
+ * + 18px line box) plus a 4px margin = 38px. Halving the vertical padding to
+ * --space-1 and dropping the margin puts every row at 26px — still above the
+ * WCAG 2.2 SC 2.5.8 floor (24px) that the shared button scale's icon step
+ * (--btn-h-xs) already uses.
+ *
+ * The rule is gated on a *fine* pointer and the desktop breakpoint on purpose:
+ * this is mouse/trackpad density, not a blanket shrink. Touch input keeps the
+ * coarse-pointer block below, which floors every row at --btn-h-lg (44px) —
+ * the same touch contract as the mobile sheets (plan §3.5), so the drawer
+ * never becomes harder to hit than it was.
+ *
+ * Declaration order matters: both blocks sit AFTER .navLinkActive on purpose.
+ * At equal (0,1,0) specificity only source order decides, and an earlier
+ * block lost to `.navLinkActive`'s `padding` shorthand — the active row stayed
+ * 34px while its neighbours were 26px (measured 2026-11-29). */
+@media (pointer: fine) and (min-width: 1025px) {
+  .navLink,
+  .navLinkActive {
+    padding-top: var(--space-1);
+    padding-bottom: var(--space-1);
+  }
+}
+
+/* Touch contract (WCAG 2.2 AA is 24px; the project's mobile contract is 44px).
+ * Applied to the drawer's links and to the group disclosures that share the
+ * same column, so a phone/tablet tap target is never below --btn-h-lg. */
+@media (pointer: coarse) {
+  .navLink,
+  .navLinkActive {
+    display: flex;
+    align-items: center;
+    min-height: var(--btn-h-lg);
+  }
+
+  .navGroupLabel {
+    min-height: var(--btn-h-lg);
+  }
 }
 
 .optionalToggleBtn {

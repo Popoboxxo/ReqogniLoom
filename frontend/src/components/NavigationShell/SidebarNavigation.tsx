@@ -54,16 +54,24 @@ const NAV_GROUP_ORDER: NavGroupId[] = [
   "admin",
 ];
 
-// Issues #654/#651: `.navGroupLabel` applies `text-transform: uppercase` to
-// every one of these, so an all-caps group header ("ÜBERSICHT",
-// "ARCHITEKTUR", ...) next to normal-case items is the intended, consistent
-// pattern — not the capitalization outlier the UI audit read it as. The real
-// defect the audit saw was that the `architecture` group header rendered the
-// *same word* as the `/architecture` item nested directly beneath it
-// ("ARCHITEKTUR" / "Architektur"), which reads as a duplicate rather than as
-// a section. The group label now names what the section actually contains
-// (architecture plus its trace/interface/diagram views), matching the
-// existing "Test & Qualität" compound-label style.
+// Issues #654/#651: the group headers were styled as all-caps eyebrows so they
+// read as sections rather than as items. The real defect the audit saw was
+// that the `architecture` group header rendered the *same word* as the
+// `/architecture` item nested directly beneath it ("ARCHITEKTUR" /
+// "Architektur"), which reads as a duplicate rather than as a section. The
+// group label now names what the section actually contains (architecture plus
+// its trace/interface/diagram views), matching the existing "Test & Qualität"
+// compound-label style.
+//
+// Issue #2113 (measured 2026-11-29 at 1440x900, de-DE): all-caps plus 0.05em
+// tracking no longer fit the 220px rail. "Requirements Engineering" needed
+// 180px and "Architektur & Traceability" 188px in a 132px text box, so both
+// rendered as fragments ("REQUIREMENTS ENG…"). The header keeps its 0.7rem/600
+// eyebrow styling but is rendered in sentence case (see
+// `.navGroupLabel`/`text-transform: none`), which needs 132/135px — it fits
+// without shrinking the font or wrapping into a second line (which would break
+// the #1258 24px height budget). The section hierarchy is carried by the
+// muted colour, the weight and the disclosure chevron instead of by case.
 const NAV_GROUP_LABEL_KEYS: Record<NavGroupId, string> = {
   overview: "nav.groupOverview",
   requirements: "nav.groupRequirements",
@@ -659,6 +667,12 @@ export function SidebarNavigation(): JSX.Element {
                 className={styles.navGroupLabel}
                 aria-expanded={!isCollapsed}
                 aria-controls={panelId}
+                /* Issue #2113: the rail is 220px wide, so a section name is the
+                   first thing to lose a fight for space. At the measured
+                   viewport the two long names now fit (see .navGroupLabel), and
+                   this tooltip keeps the full name reachable for any locale
+                   whose translation is longer still. */
+                title={groupLabel}
                 aria-label={t(
                   isCollapsed ? "nav.groupExpand" : "nav.groupCollapse",
                   { group: groupLabel }
@@ -683,6 +697,11 @@ export function SidebarNavigation(): JSX.Element {
                       <NavLink
                         to={item.path}
                         end={item.path === "/"}
+                        /* Issue #2113: full label as a tooltip so a wrapped or
+                           differently-translated label is never information
+                           the user cannot reach. The visible text stays the
+                           whole label (no ellipsis on nav links). */
+                        title={t(item.labelKey)}
                         className={active ? styles.navLinkActive : styles.navLink}
                       >
                         {t(item.labelKey)}

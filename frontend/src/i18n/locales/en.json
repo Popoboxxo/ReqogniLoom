@@ -3805,7 +3805,7 @@
     "all": "All",
     "reset": "Reset filters",
     "counters": {
-      "total": "Total",
+      "total": "Requirements + elements",
       "unallocated": "Unallocated",
       "locked": "Locked",
       "findings": "Findings"

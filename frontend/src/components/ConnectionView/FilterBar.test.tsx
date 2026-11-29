@@ -173,6 +173,38 @@ describe("FilterBar — row 1 is always visible", () => {
   });
 });
 
+describe("FilterBar — counters carry their context (issue #2113)", () => {
+  it("renders each counter as a labelled unit, not a bare number", () => {
+    renderBar();
+
+    const total = screen.getByTestId("counter-total");
+    const totalUnit = total.closest("span") as HTMLElement;
+    // The number keeps its value...
+    expect(total).toHaveTextContent("4");
+    // ...and the unit around it says what is counted, in reading order
+    // label-then-value — a number alone is never the whole story.
+    expect(totalUnit).toHaveTextContent(/^Anforderungen \+ Elemente: 4$/);
+    expect(total).not.toHaveTextContent(/[A-Za-zÄÖÜäöü]/);
+
+    const unallocated = screen.getByTestId("counter-unallocated");
+    expect(unallocated.closest("span")).toHaveTextContent(
+      /^Nicht allokiert: 2$/
+    );
+    expect(screen.getByTestId("connection-counters")).toBeInTheDocument();
+  });
+
+  it("names the model-wide total instead of the bare word 'Gesamt'", () => {
+    // #2113: "Gesamt: 916" next to a /requirements total of 881 read like a
+    // contradiction. meta.total counts requirements AND architecture
+    // elements, so the label has to say so.
+    renderBar();
+
+    expect(screen.getByTestId("connection-counters")).toHaveTextContent(
+      "Anforderungen + Elemente: 4"
+    );
+  });
+});
+
 describe("FilterBar — the popover", () => {
   it("renders the free filters and the saved views when expanded", () => {
     renderBar({ expanded: true });
