@@ -60,6 +60,13 @@ jobs:
         working-directory: frontend
         run: npm run typecheck
 
+      # #2129: the build program above excludes every test file, so the test
+      # tree had no type gate at all. This runs the test program against the
+      # committed per-file baseline and fails only when a file gets worse.
+      - name: TypeScript typecheck (test tree ratchet)
+        working-directory: frontend
+        run: npm run typecheck:test
+
   backend-test:
     runs-on: ubuntu-latest
     # 10 min used to be enough on a warm pip cache, but set-3-mcp installs the

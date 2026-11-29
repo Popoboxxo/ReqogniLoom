@@ -1,0 +1,32 @@
+{
+  /*
+   * Type-checks the test tree (#2129).
+   *
+   * tsconfig.build.json deliberately excludes "*.test.*" and "*.spec.*", so the
+   * production typecheck never looked at a single test file: a stale fixture, a
+   * renamed field or an outdated signature could drift for months and only
+   * surface as a runtime test failure. This program covers exactly what the
+   * build program leaves out.
+   *
+   * Compiler options are inherited unchanged from tsconfig.json — including the
+   * "types" entry that brings in the Vitest globals, the jest-dom matchers and
+   * the Node builtins. Only "include" is narrowed: "extends" inherits the base
+   * "include", so it has to be restated here.
+   */
+  "extends": "./tsconfig.json",
+
+  // "src/test/**" is listed separately because that directory holds both test
+  // files and the non-test helpers they import (ratchet-framework.ts, setup.ts).
+  //
+  // The last pattern is not test code: it is the program's ambient surface, and
+  // without it the narrowed "include" invents 762 phantom errors — 281x TS2307
+  // for every "*.module.css" import (vite/client lives in src/vite-env.d.ts)
+  // and 495x TS2503 for "JSX.Element" (the compatibility shim in
+  // src/types/jsx-global.d.ts). A test file type-checks its imports, so the
+  // declarations those imports rely on have to be in the program.
+  //
+  // Run it directly with "npm run typecheck:test:raw". The gate itself is
+  // "npm run typecheck:test", which compares this program against the committed
+  // per-file baseline — see src/test/typecheck-test-ratchet.test.ts.
+  "include": ["src/**/*.test.ts", "src/**/*.test.tsx", "src/test/**/*", "src/**/*.d.ts"]
+}
