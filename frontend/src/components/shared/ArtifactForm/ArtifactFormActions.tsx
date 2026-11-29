@@ -25,8 +25,15 @@ import styles from "./ArtifactForm.module.css";
  * (a click validates and explains at the field itself), so the hint is a
  * proactive `role="status"` summary rather than the only explanation of a
  * greyed-out control.
+ *
+ * One literal, two consumers: the element's DOM `id` and its `data-testid`.
+ * The name deliberately carries "TESTID" (#1113): the static drift guard
+ * `backend/reqogniloom/tests/test_e2e_testid_drift_1113.py` resolves a testid
+ * only when the binding channel is named like one (`CREATE_HINT_ID` is an
+ * opaque name to it, so the rendered id looked absent from the frontend and
+ * `create-dialog-mobile.spec.ts` was reported as drifting).
  */
-const CREATE_HINT_ID = "artifact-form-create-hint";
+const CREATE_HINT_TESTID = "artifact-form-create-hint";
 
 export interface ArtifactFormActionsProps {
   /** Structured state of the whole action area — see `action-state.ts`. */
@@ -93,8 +100,8 @@ export function ArtifactFormActions({
           that pre-emptive `statusHint`). */}
       {!common.isReadOnly && create.hintVisible && create.missingCreateLabels.length > 0 ? (
         <p
-          id={CREATE_HINT_ID}
-          data-testid={CREATE_HINT_ID}
+          id={CREATE_HINT_TESTID}
+          data-testid={CREATE_HINT_TESTID}
           role="status"
           className={styles.createHint}
         >
