@@ -77,6 +77,8 @@ export function ArtifactForm({
     isSectionOpen,
     onToggleSection,
     update,
+    // #2109: per-field required validation on blur.
+    handleFieldBlur,
     // R2F-002: the action area's whole state arrives as ONE structured object.
     actions,
   } = useArtifactFormState({
@@ -153,6 +155,14 @@ export function ArtifactForm({
       // (#977). Without `noValidate` the browser bubble would pre-empt that
       // flow and the user would lose the in-place explanation.
       noValidate
+      // Issue #2109: one delegated blur handler for every field control. Each
+      // control carries `id={testId}`, so the hook can resolve the attribute
+      // from the event target and raise that field's own required message —
+      // no per-field `onBlur` prop threaded through twelve components.
+      onBlurCapture={(event) => {
+        const controlId = (event.target as HTMLElement | null)?.id;
+        if (controlId) handleFieldBlur(controlId);
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         void handleSave();

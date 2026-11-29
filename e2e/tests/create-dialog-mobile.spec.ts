@@ -252,6 +252,13 @@ test.describe('#2114 create dialog action row — phone viewport (390x844)', () 
     // The create-form hint ("Pflichtfelder fehlen noch: …") is the last block
     // before the action row; an over-tight sticky clamp used to pull the row
     // up over it by the body's bottom padding (measured 4px).
+    //
+    // #2109: the summary only renders once the user has acted on a missing
+    // required field, so blur the still-empty title first (it used to be there
+    // on mount, which is exactly what that issue measured as premature).
+    const title = page.getByTestId('req-new-title-input');
+    await title.focus();
+    await page.keyboard.press('Tab');
     await expect(page.getByTestId('artifact-form-create-hint')).toBeVisible();
 
     await page.evaluate(() => {
@@ -267,7 +274,9 @@ test.describe('#2114 create dialog action row — phone viewport (390x844)', () 
       const row = save.parentElement as HTMLElement;
       const hint = document.querySelector('[data-testid="artifact-form-create-hint"]');
       if (!hint) {
-        throw new Error('the create hint is missing — it must render above the pinned row');
+        throw new Error(
+          'the create hint is missing — a blurred, still-empty required title must render it (#2109)',
+        );
       }
       const hb = hint.getBoundingClientRect();
       const rb = row.getBoundingClientRect();
@@ -277,5 +286,48 @@ test.describe('#2114 create dialog action row — phone viewport (390x844)', () 
     // The title is still empty, so this hint is always the block right above
     // the row; it must be readable, not half-covered by the pinned bar.
     expect(overlap).toBe(0);
+  });
+});
+
+// #2109 (S2-04) — validation output must not precede the user's action.
+//
+// Measured on beta.8 against this exact dialog, opened empty: `aria-invalid`
+// count 0 and `alerts` 0, but the summary hint already read "Pflichtfelder
+// fehlen noch: Titel" — a required-field verdict about a form nobody had
+// touched. The unit tests pin the renderer's state machine; this case pins the
+// real dialog, because the timing only becomes visible once the definition has
+// loaded asynchronously and the adapter's `fieldTestIds` are applied.
+test.describe('#2109 create dialog — validation timing', () => {
+  test.use({ viewport: DESKTOP });
+
+  test('stays quiet until the field is blurred or the form submitted', async ({ page }) => {
+    await openCreateDialog(page);
+
+    const title = page.getByTestId('req-new-title-input');
+    const hint = page.getByTestId('artifact-form-create-hint');
+
+    // (a) pristine: no field message, no summary, no invalid control.
+    await expect(hint).toHaveCount(0);
+    await expect(page.getByTestId('req-new-title-input-error')).toHaveCount(0);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(title).not.toHaveAttribute('aria-invalid', 'true');
+
+    // (b) while typing an invalid (whitespace-only) prefix, the field keeps
+    // focus and nothing is announced yet.
+    await title.click();
+    await title.pressSequentially(' ');
+    await expect(hint).toHaveCount(0);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+
+    // (c) blur raises that field's own message.
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('req-new-title-input-error')).toBeVisible();
+    await expect(title).toHaveAttribute('aria-invalid', 'true');
+    await expect(hint).toBeVisible();
+
+    // (d) a submit still surfaces everything — and nothing was written.
+    await page.getByTestId(SAVE).click();
+    await expect(page.getByTestId('req-new-title-input-error')).toBeVisible();
+    await expect(page.getByTestId(DIALOG)).toBeVisible();
   });
 });

@@ -1785,6 +1785,7 @@ describe("ActionState contract (R2F-002)", () => {
         artifactId: "r-1",
         saveTestId: "artifact-form-save",
         missingCreateLabels: [],
+        hintVisible: false,
       },
       changeReason: {
         needed: true,
@@ -1871,5 +1872,145 @@ describe("ActionState contract (R2F-002)", () => {
       "alert"
     );
     expect(screen.getByTestId("artifact-form-deprecate-confirm")).toBeDisabled();
+  });
+});
+
+/**
+ * Issue #2109 (S2-04): validation output appeared before the user acted.
+ *
+ * Measured on beta.8 against the "Neue Anforderung" create dialog of an empty
+ * form: `ariaInvalid: 0, alerts: 0` but already `statusHint: "Pflichtfelder
+ * fehlen noch: Titel"` — a required-field message rendered while the user had
+ * not touched a single control. The per-field messages (and `aria-invalid`)
+ * only arrived after the click, i.e. the two channels disagreed about the same
+ * form state.
+ *
+ * The contract pinned here is the usual one, per field:
+ *   (a) nothing on first render,
+ *   (b) nothing while the still-invalid control has focus and is being typed in,
+ *   (c) the field-level message once it is blurred,
+ *   (d) every missing field at once when the form is submitted.
+ * Submit stays the gate: it is reachable at any time (#1732) and refuses the
+ * save until every required field is filled.
+ */
+describe("ArtifactForm validation timing (#2109)", () => {
+  beforeEach(() => {
+    vi.mocked(attributeDefinitionsApi.getWorkspace).mockReset();
+    vi.mocked(usersApi.list).mockReset();
+    vi.mocked(usersApi.list).mockResolvedValue([]);
+  });
+
+  function renderEmptyCreateForm(onSave = vi.fn().mockResolvedValue(undefined)) {
+    mockDefinition([
+      spec({ name: "title", required: true }),
+      spec({ name: "note", required: true, type: "textarea", order: 1, label: { de: "Notiz", en: "Note" } }),
+    ]);
+    render(
+      <ArtifactForm
+        itemType="Risk"
+        artifactId={null}
+        initialValues={{ title: "", note: "" }}
+        onSave={onSave}
+      />
+    );
+    return onSave;
+  }
+
+  it("(a) shows no validation output on first render", async () => {
+    renderEmptyCreateForm();
+    const title = await screen.findByTestId("artifact-field-title");
+
+    // No field-level message, no assertive alert and no summary hint before
+    // the user has done anything.
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByTestId("artifact-field-title-error")).toBeNull();
+    expect(screen.queryByTestId("artifact-field-note-error")).toBeNull();
+    expect(screen.queryByTestId("artifact-form-create-hint")).toBeNull();
+    expect(title).not.toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByTestId("artifact-field-note")).not.toHaveAttribute(
+      "aria-invalid",
+      "true"
+    );
+  });
+
+  it("(b) keeps a still-invalid field quiet while it has focus", async () => {
+    const user = userEvent.setup();
+    renderEmptyCreateForm();
+    const title = await screen.findByTestId("artifact-field-title");
+
+    await user.click(title);
+    // A whitespace-only prefix is still an empty required value — but the user
+    // is mid-typing, so nothing is announced yet.
+    await user.type(title, " ");
+
+    expect(title).toHaveFocus();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByTestId("artifact-form-create-hint")).toBeNull();
+  });
+
+  it("(c) reports the field after it is blurred", async () => {
+    const user = userEvent.setup();
+    renderEmptyCreateForm();
+    const title = await screen.findByTestId("artifact-field-title");
+
+    await user.click(title);
+    await user.tab();
+
+    const error = await screen.findByTestId("artifact-field-title-error");
+    expect(error).toHaveAttribute("role", "alert");
+    expect(title).toHaveAttribute("aria-invalid", "true");
+    expect(title).toHaveAttribute(
+      "aria-describedby",
+      expect.stringContaining("artifact-field-title-error")
+    );
+    // The field the user never visited says nothing yet.
+    expect(screen.queryByTestId("artifact-field-note-error")).toBeNull();
+    expect(screen.getByTestId("artifact-field-note")).not.toHaveAttribute(
+      "aria-invalid",
+      "true"
+    );
+  });
+
+  it("(d) still surfaces every missing required field on submit", async () => {
+    const user = userEvent.setup();
+    const onSave = renderEmptyCreateForm();
+    const title = await screen.findByTestId("artifact-field-title");
+    const note = await screen.findByTestId("artifact-field-note");
+
+    await user.click(screen.getByTestId("artifact-form-save"));
+
+    // The submit gate holds: nothing is saved …
+    expect(onSave).not.toHaveBeenCalled();
+    // … and every untouched required field reports itself, not only the one
+    // the user happened to interact with.
+    expect(await screen.findByTestId("artifact-field-title-error")).toHaveAttribute(
+      "role",
+      "alert"
+    );
+    expect(await screen.findByTestId("artifact-field-note-error")).toHaveAttribute(
+      "role",
+      "alert"
+    );
+    expect(title).toHaveAttribute("aria-invalid", "true");
+    expect(note).toHaveAttribute("aria-invalid", "true");
+    // The summary names both, now that a click has asked for the verdict.
+    const hint = await screen.findByTestId("artifact-form-create-hint");
+    expect(hint).toHaveAttribute("role", "status");
+  });
+
+  it("clears the field message only once the value is actually valid", async () => {
+    const user = userEvent.setup();
+    renderEmptyCreateForm();
+    const title = await screen.findByTestId("artifact-field-title");
+
+    await user.click(title);
+    await user.tab();
+    expect(await screen.findByTestId("artifact-field-title-error")).toBeInTheDocument();
+
+    // Back into the field and type a real value: the message goes away.
+    await user.click(title);
+    await user.type(title, "Ein Titel");
+    expect(screen.queryByTestId("artifact-field-title-error")).toBeNull();
+    expect(title).not.toHaveAttribute("aria-invalid", "true");
   });
 });

@@ -1001,8 +1001,13 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
   // #1732 (supersedes #1595): Requirement creates through the
   // definition-driven ArtifactForm. The submit stays active; a click reports
   // the still-empty required title at the control (role="alert" + aria wiring)
-  // and moves focus there. The proactive summary hint keeps naming the fields.
-  it("reports the empty required title at the field on click (#1732)", async () => {
+  // and moves focus there.
+  //
+  // #2109 (S2-04): the summary hint no longer renders on a pristine dialog —
+  // it was the pre-emptive `statusHint` the issue measured while `alerts` and
+  // `aria-invalid` were still 0. It now joins the field messages only after a
+  // blur or a submit, so both channels describe the same state.
+  it("reports the empty required title at the field on click (#1732, #2109)", async () => {
     const user = userEvent.setup();
     renderEditor();
 
@@ -1016,9 +1021,10 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
     const save = screen.getByTestId("req-new-save-btn");
 
     expect(save).toBeEnabled();
-    const hint = screen.getByTestId("artifact-form-create-hint");
-    expect(hint).toHaveAttribute("role", "status");
-    expect(hint.textContent?.trim().length).toBeGreaterThan(0);
+    // Nothing is announced before the user acts: no summary, no alert, and the
+    // control is not marked invalid.
+    expect(screen.queryByTestId("artifact-form-create-hint")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(input).toHaveAttribute("aria-invalid", "false");
 
     await user.click(save);
@@ -1031,6 +1037,10 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
       expect.stringContaining("req-new-title-input-error"),
     );
     expect(input).toHaveFocus();
+    // The submit is what asks for the verdict, so the summary names it now.
+    const hint = screen.getByTestId("artifact-form-create-hint");
+    expect(hint).toHaveAttribute("role", "status");
+    expect(hint.textContent?.trim().length).toBeGreaterThan(0);
 
     await user.type(input, "Ein Titel");
 
@@ -1038,6 +1048,36 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
     expect(screen.queryByTestId("artifact-form-create-hint")).not.toBeInTheDocument();
     expect(input).toHaveAttribute("aria-invalid", "false");
     expect(save).toBeEnabled();
+  });
+
+  // #2109: the same dialog, the blur half — leaving the empty title is enough
+  // to get its message; typing (which keeps the field quiet) is not.
+  it("reports the empty required title after the field is blurred (#2109)", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
+    );
+    await user.click(screen.getByTestId("create-req-btn"));
+    await screen.findByTestId("artifact-form");
+
+    const input = screen.getByTestId("req-new-title-input");
+    await user.click(input);
+    await user.type(input, " ");
+    // Mid-typing, still empty: nothing announced.
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByTestId("artifact-form-create-hint")).toBeNull();
+
+    await user.tab();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/required|erforderlich/i);
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByTestId("artifact-form-create-hint")).toHaveAttribute(
+      "role",
+      "status",
+    );
   });
 
   it("surfaces a refused list-level action in the page banner", async () => {

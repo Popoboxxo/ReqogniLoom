@@ -85,10 +85,13 @@ export function ArtifactFormActions({
         </label>
       ) : null}
 
-      {/* #1595, updated by #1732: an empty required field no longer disables
-          the create action — the click explains itself at each field. This
-          hint stays as a proactive summary of what is still missing. */}
-      {!common.isReadOnly && create.artifactId === null && common.missingCreateValue && create.missingCreateLabels.length > 0 ? (
+      {/* #1595, updated by #1732 and #2109: an empty required field no longer
+          disables the create action — the click explains itself at each field.
+          The summary stays, but only as the ANSWER to something the user did:
+          it renders once a missing required field has been blurred or the form
+          submitted, never on a pristine form (issue #2109 measured exactly
+          that pre-emptive `statusHint`). */}
+      {!common.isReadOnly && create.hintVisible && create.missingCreateLabels.length > 0 ? (
         <p
           id={CREATE_HINT_ID}
           data-testid={CREATE_HINT_ID}

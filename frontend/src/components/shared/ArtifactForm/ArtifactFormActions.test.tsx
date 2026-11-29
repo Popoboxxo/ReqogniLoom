@@ -48,7 +48,7 @@ function makeActions(): ArtifactFormActionState {
   const noop = (): void => undefined;
   return {
     common: { isReadOnly: false, saving: false, missingCreateValue: false },
-    create: { artifactId: null, saveTestId: SAVE_TEST_ID, missingCreateLabels: [] },
+    create: { artifactId: null, saveTestId: SAVE_TEST_ID, missingCreateLabels: [], hintVisible: false },
     changeReason: {
       needed: false,
       value: "",
