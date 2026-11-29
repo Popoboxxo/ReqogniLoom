@@ -216,6 +216,15 @@ describe("#2116 — StatusBadge renders translated statuses", () => {
     render(<StatusBadge status="Freigegeben" testId="status" />);
     expect(screen.getByTestId("status")).toHaveTextContent("Freigegeben");
   });
+
+  it("exposes the raw state as data-status next to the localized label", () => {
+    // #2116 follow-up: E2E specs must be able to prove *which* state a badge
+    // shows without pinning the localized text to a slug or to one language.
+    render(<StatusBadge status="in_review" testId="status" />);
+    const badge = screen.getByTestId("status");
+    expect(badge).toHaveAttribute("data-status", "in_review");
+    expect(badge).toHaveTextContent("In Prüfung");
+  });
 });
 
 describe("#2116 — requirement list row", () => {

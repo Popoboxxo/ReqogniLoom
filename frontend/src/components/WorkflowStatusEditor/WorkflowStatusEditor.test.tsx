@@ -68,6 +68,12 @@ describe("WorkflowStatusEditor (REQ-161)", () => {
     await waitFor(() =>
       expect(screen.getByTestId("workflow-current-status")).toHaveTextContent("draft")
     );
+    // The raw state travels alongside the (translated) label, so locale-aware
+    // consumers (E2E specs) never have to assert on presentation text.
+    expect(screen.getByTestId("workflow-current-status")).toHaveAttribute(
+      "data-status",
+      "draft"
+    );
     fireEvent.click(screen.getByTestId("workflow-transition-trigger"));
     expect(
       screen.getByTestId("workflow-transition-option-approved")

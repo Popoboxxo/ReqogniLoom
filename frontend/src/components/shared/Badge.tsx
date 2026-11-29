@@ -66,6 +66,16 @@ export interface BadgeProps {
   ariaLabel?: string;
   /** E2E hook. Omit for purely decorative badges. */
   testId?: string;
+  /**
+   * Machine-readable state behind the badge, rendered as `data-status`.
+   *
+   * The visible text is a translated label (#2116), so a test that pins the
+   * text to a raw enum value or to one language breaks on every locale change.
+   * `data-status` carries the stable wire value instead, so an assertion can
+   * prove "this badge shows the state `draft`" independently of presentation.
+   * Only semantic wrappers that own a state (`<StatusBadge>`) set it.
+   */
+  dataStatus?: string;
   className?: string;
   /**
    * Semantic style overrides that `BADGE_BASE_STYLE` must not own (font
@@ -81,6 +91,7 @@ export function Badge({
   title,
   ariaLabel,
   testId,
+  dataStatus,
   className,
   style,
 }: BadgeProps): JSX.Element {
@@ -92,6 +103,7 @@ export function Badge({
   return (
     <span
       data-testid={testId}
+      data-status={dataStatus}
       title={title}
       aria-label={ariaLabel}
       className={className}

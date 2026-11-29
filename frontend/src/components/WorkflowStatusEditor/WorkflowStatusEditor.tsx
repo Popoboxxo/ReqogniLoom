@@ -279,11 +279,14 @@ export function WorkflowStatusEditor({
           </span>
         )}
 
-        {/* Current state badge */}
+        {/* Current state badge. #2116 follow-up: the visible text is the
+            translated label, so the machine state travels alongside it as
+            `data-status` for locale-independent assertions. */}
         <span
           role="status"
           aria-busy={loading || busy}
           data-testid="workflow-current-status"
+          data-status={currentState || undefined}
           style={badgeStyle}
         >
           {(loading || busy) && (

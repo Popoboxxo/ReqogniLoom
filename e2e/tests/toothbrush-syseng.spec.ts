@@ -238,8 +238,15 @@ test.describe('Zahnbürste SysEng Demo', () => {
         await page.getByTestId('workflow-reason-confirm').click();
       }
 
-      // Check if updated in the status badge
-      await expect(page.getByTestId('workflow-current-status')).toContainText(targetState, { timeout: 30000 });
+      // Check the updated status. #2116 renders the *translated* label
+      // ("In Prüfung" in a German workspace), so the state is asserted on the
+      // stable machine attribute exposed next to the label — the visible text
+      // is a presentation concern and must not be pinned to the raw slug.
+      await expect(page.getByTestId('workflow-current-status')).toHaveAttribute(
+        'data-status',
+        new RegExp(`^${targetState}$`, 'i'),
+        { timeout: 30000 }
+      );
     } finally {
       // Run the delete now (the API context is not usable after the test ends),
       // but CAPTURE a failure instead of throwing it: throwing from `finally`

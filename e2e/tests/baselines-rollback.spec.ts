@@ -246,7 +246,13 @@ test.describe('[REQ-L1-018] Baseline rollback (F4.5)', () => {
 
       const crStatus = page.locator('[data-testid="baseline-rollback-cr-status"]');
       await expect(crStatus).toBeVisible({ timeout: 10000 });
-      await expect(crStatus).toHaveText(/draft/i);
+      // #2116: the badge renders the *translated* label ("Entwurf" in a German
+      // workspace), so the state is asserted on the stable machine attribute —
+      // not on the visible text, which is a presentation concern. The visible
+      // label is still checked against both languages so a badge that shows the
+      // wrong state (or nothing) cannot pass on the attribute alone.
+      await expect(crStatus).toHaveAttribute('data-status', 'draft');
+      await expect(crStatus).toHaveText(/^\s*(Entwurf|Draft)\s*$/);
       // No approval, no apply: the destructive action is not offered yet.
       await expect(page.locator('[data-testid="baseline-rollback-apply-btn"]')).toHaveCount(0);
 
@@ -277,7 +283,8 @@ test.describe('[REQ-L1-018] Baseline rollback (F4.5)', () => {
       await page.locator('[data-testid="baseline-rollback-cr-refresh"]').click();
       const applyBtn = page.locator('[data-testid="baseline-rollback-apply-btn"]');
       await expect(applyBtn).toBeVisible({ timeout: 10000 });
-      await expect(crStatus).toHaveText(/approved/i);
+      await expect(crStatus).toHaveAttribute('data-status', 'approved');
+      await expect(crStatus).toHaveText(/^\s*(Freigegeben|Approved)\s*$/);
 
       await applyBtn.click();
       const confirmDialog = page.locator('[data-testid="baseline-rollback-confirm"]');
