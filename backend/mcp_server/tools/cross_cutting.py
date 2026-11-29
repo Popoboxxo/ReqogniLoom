@@ -1924,6 +1924,8 @@ class CrossCuttingToolGroup(BaseToolGroup):
             "page": result.page,
             "limit": result.limit,
             "mode": mode,
+            # Issue #2103: the pass that actually served the request.
+            "mode_used": getattr(result, "mode_used", mode),
             # T-A2-7: additive output fields (NOT in the inputSchema, so the
             # tool manifest is unchanged). A Qdrant outage degrades to pgvector
             # and reports it here instead of failing the call.

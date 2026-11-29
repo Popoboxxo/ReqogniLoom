@@ -482,6 +482,15 @@ class SearchResult:
     degraded: bool = False
     vector_backend: str = "pgvector"
     degraded_reason: str = ""
+    #: Issue #2103: the pass that actually served this request, as opposed to
+    #: the ``mode`` the caller asked for. ``"keyword"`` here means no semantic
+    #: leg could contribute at all -- no query vector was produced, and both
+    #: :func:`_run_semantic_query` and :func:`_port_entity_hits` need one -- so
+    #: the result is the full-text + lexical merge only. Equal to the requested
+    #: ``mode`` in every other case; a *partial* semantic loss keeps the
+    #: requested mode and is reported through ``degraded``/``degraded_reason``
+    #: instead, because the semantic leg did contribute.
+    mode_used: str = "hybrid"
 
 
 # ---------- Query parser ----------
@@ -2109,6 +2118,17 @@ class SearchService(ServiceBase):
             semantic_limit,
             total_count,
         )
+        # Issue #2103: report the pass that actually served the request. With
+        # ``hybrid`` requested but no query vector available, NO semantic leg
+        # can contribute -- ``_run_semantic_query`` needs the vector and
+        # ``_port_entity_hits`` gates on it too -- so the result is the keyword
+        # merge and saying "hybrid" would misrepresent it. A partial loss
+        # (``cross_type_query_failed``) keeps ``hybrid``: the other legs did
+        # contribute and ``degraded``/``degraded_reason`` already report it.
+        if mode == "hybrid" and query_embedding is None:
+            mode_used = "keyword"
+        else:
+            mode_used = mode
         return SearchResult(
             results=page_hits,
             total_count=total_count,
@@ -2118,6 +2138,7 @@ class SearchService(ServiceBase):
             degraded=port.degraded,
             vector_backend=port.vector_backend,
             degraded_reason=port.degraded_reason,
+            mode_used=mode_used,
         )
 
     # ---------- Per-type search ----------

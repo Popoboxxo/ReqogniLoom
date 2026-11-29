@@ -45,6 +45,18 @@
   background: var(--color-surface-raised);
 }
 
+/* Issue #2121: four view buttons in an `inline-flex` do not shrink (measured
+   399px at a 390px viewport, pushing the whole toolbar past the right edge).
+   Below the phone step they wrap inside their own pill instead. The desktop
+   header already moved this group to its own line (`.header` wraps), so only
+   the switcher's own min-content width was the remaining problem. */
+@media (max-width: 640px) {
+  .viewSwitcher {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+}
+
 .viewButton {
   border: none;
   background: transparent;

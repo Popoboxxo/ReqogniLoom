@@ -139,7 +139,18 @@
     "searching": "Suche läuft...",
     "mainNavigation": "Hauptnavigation",
     "searchResults": "Suchergebnisse",
+    "searchNoResults": "Keine Treffer für „{{query}}“.",
+    "searchFailed": "Suche fehlgeschlagen. Bitte erneut versuchen.",
+    "searchShowAll": "Alle Treffer anzeigen",
+    "searchShowRelevantOnly": "Nur relevante Treffer anzeigen",
+    "searchModeKeywordOnly": "Semantische Suche nicht verfügbar — Stichwortsuche.",
+    "searchModeBackendFallback": "Semantische Suche über pgvector (Qdrant nicht verfügbar).",
+    "searchModePartial": "Semantische Treffer unvollständig — nicht alle Typen durchsucht.",
     "workspaceSwitcher": "Workspace wechseln",
+    "workspaceSearchLabel": "Workspaces filtern",
+    "workspaceSearchPlaceholder": "Workspace suchen…",
+    "recentWorkspaces": "Zuletzt verwendet",
+    "noWorkspaceMatches": "Keine Treffer",
     "noOtherWorkspaces": "Keine weiteren Workspaces vorhanden"
   },
   "systemHealth": {
@@ -625,7 +636,9 @@
     "allCoveredDescription": "Jede Anforderung hat mindestens einen verifizierenden Testfall.",
     "deleteConfirmTitle": "TraceLink löschen",
     "deleteConfirmMessage": "Diesen TraceLink löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
-    "cycleNode": "Bereits im Pfad enthalten (Zyklus)"
+    "cycleNode": "Bereits im Pfad enthalten (Zyklus)",
+    "pageIndicator": "Seite {{page}} von {{totalPages}} · Verknüpfungen {{start}}–{{end}} von {{total}}",
+    "progressLabel": "Traceability wird geladen"
   },
   "tracelinks": {
     "panelTitle": "Trace-Links",

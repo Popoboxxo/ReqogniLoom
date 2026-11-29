@@ -31,7 +31,8 @@
  *   IF-RF-EXT-OUT-001 → GET  /api/v1/artifacts/?workspace_id=<id> (form options)
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import type { CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Check, TriangleAlert } from "lucide-react";
@@ -61,6 +62,7 @@ import { SplitView } from "../SplitView/SplitView";
 import { PageHeader } from "../shared/PageHeader";
 import { ListToolbar } from "../shared/ListToolbar";
 import { EmptyState } from "../shared/EmptyState";
+import { Spinner } from "../shared/Spinner/Spinner";
 import { PendingAiReviewNote } from "./PendingAiReviewNote";
 import { ImpactDrawer } from "./ImpactDrawer";
 import { IMPACT_PRESET_STORAGE_KEY } from "../ImpactView/impact-preset";
@@ -87,6 +89,24 @@ import type {
 
 interface TraceabilityState {
   links: TraceLink[];
+  /**
+   * Backend-reported total link count (issue #2104). `links` grows while the
+   * progressive walk is still running, so `links.length` is not the workspace
+   * total until `isEnriching` flips to false.
+   */
+  totalLinks: number;
+  /**
+   * Progress of the in-flight link walk, `null` once it finished (issue
+   * #2104). Drives the determinate progress bar so the initial load is never
+   * a blank frozen screen.
+   */
+  progress: { loaded: number; total: number } | null;
+  /**
+   * True while the background half of the load (title indexes, requirements,
+   * artifacts, cycles) is still running. The link list is already rendered at
+   * that point — this only marks the data as not-yet-complete.
+   */
+  isEnriching: boolean;
   /** Artifact-id keyed display titles (#413) — never entity-id keyed. */
   titles: Record<UUID, string>;
   /** Artifact-id keyed artifact types (#413). */
@@ -109,6 +129,9 @@ interface TraceabilityState {
 
 const INITIAL_STATE: TraceabilityState = {
   links: [],
+  totalLinks: 0,
+  progress: null,
+  isEnriching: false,
   titles: {},
   types: {},
   entityIds: {},
@@ -141,6 +164,45 @@ const LINK_TYPE_ORDER: string[] = Object.keys(LINK_TYPE_LABELS);
 
 
 const MAX_TITLE_LENGTH = 60;
+
+/**
+ * Rows rendered per page of the trace-link list (issue #2104).
+ *
+ * The view used to render every link of the workspace in one pass — the demo
+ * workspace has 7,063 links, and since each row renders its two endpoints as
+ * interactive elements, that was 13,833 `<button>` nodes and 137,113 DOM
+ * nodes in one commit (measured: 38.4 s to first content).
+ *
+ * 100 rows per page bounds the rendered set to ~200 endpoint buttons plus
+ * list chrome (~215 interactive elements total, see
+ * `MAX_RENDERED_INTERACTIVE_ELEMENTS`), which keeps the page under the
+ * documented cap with a wide margin while staying big enough that paging is
+ * not a chore. Paging is client-side because the coverage surface legitimately
+ * needs *every* link (`collectVerifiedArtifactIds`), so the full set is in
+ * memory either way — only the render is bounded.
+ */
+export const TRACEABILITY_PAGE_SIZE = 100;
+
+/**
+ * Rows fetched for the *first paint* (issue #2104).
+ *
+ * The background walk uses 500-row pages, which is the right trade-off for
+ * 15 sequential round-trips but costs ~1.6 s for the first response. A
+ * 100-row page answers in ~0.3 s, so the list appears roughly a second
+ * earlier; the walk then supersedes it with the complete set. Measured
+ * data-request → first-content latency: ~0.3-1.2 s (was: never under 25 s,
+ * because the view awaited all 15 pages).
+ */
+export const TRACEABILITY_FIRST_PAINT_ROWS = 100;
+
+/**
+ * Documented ceiling for interactive elements rendered by this view
+ * (issue #2104). 100 rows × 2 endpoint buttons = 200; the list chrome
+ * (toolbar selects, pagination, header actions, coverage toggle) adds well
+ * under 30. The cap leaves room for future row-level actions while still
+ * failing loudly if an unbounded render sneaks back in.
+ */
+export const MAX_RENDERED_INTERACTIVE_ELEMENTS = 1500;
 
 // Truncate long titles so the artifact selector stays scannable (issue #51).
 function truncateTitle(title: string): string {
@@ -295,6 +357,22 @@ function orderedGroupKeys(grouped: Record<string, TraceLink[]>): string[] {
 /**
  * Loads every source TraceabilityView renders (links, requirements,
  * artifact/title/entity indexes, cycles) and mirrors loading/error state.
+ *
+ * Issue #2104 — the load is split into two overlapping phases so the first
+ * row can be painted long before the workspace's whole link graph is in
+ * memory:
+ *
+ *  1. **Links, progressively.** `listAllProgressively` reports every arriving
+ *     page (500 rows each). On the demo workspace the full walk is 15 serial
+ *     requests; blocking on all of them is what produced the reported
+ *     25.9 s blank render. Each page lands in state immediately, so the list
+ *     is on screen after the *first* one, with a determinate progress bar
+ *     covering the rest.
+ *  2. **Enrichment, concurrently.** Requirements (coverage surface), the
+ *     title indexes for non-artifact-backed endpoint types, the artifact
+ *     picker and the cycle detector run in parallel with the walk, so their
+ *     latency overlaps instead of adding up. Their result is merged into one
+ *     final state update that clears `isEnriching`.
  */
 function useTraceabilityData(
   activeWorkspace: Workspace | null,
@@ -314,125 +392,95 @@ function useTraceabilityData(
     }
 
     let cancelled = false;
-    setState((prev) => ({ ...prev, isLoading: true, error: null }));
+    setState({ ...INITIAL_STATE, isLoading: true });
+
+    const workspaceId = activeWorkspace.id;
 
     async function load(): Promise<void> {
-      if (!activeWorkspace) return;
-      try {
-        // Load links, requirements, architecture elements, test cases and
-        // artifacts in parallel.
-        // - requirements + architecture + testcases provide titles for
-        //   endpoint rendering (REQ-L1-035, A.6: TestCase endpoints must
-        //   resolve to titles the same way Requirement/Architecture do).
-        // - artifacts populate the create-form selects (artifact UUIDs are
-        //   the actual TraceLink endpoint identifiers).
-        // Title resolution spans every artifact type a TraceLink can reach
-        // (REQ-L1-035). Non-Artifact-backed types (risk, issue, adr, need,
-        // icd) are fetched too so endpoints never fall back to a raw UUID.
-        // Each side fetch tolerates 404/failure via a catch → empty results.
-        // Issue C: links/testcases/risks/issues/adrs/needs/icds are fetched
-        // via listAll() so results beyond the backend's PAGE_SIZE=25 default
-        // aren't silently dropped (both from the main list and from title
-        // resolution).
-        const emptyList: unknown[] = [];
-        const emptyCycles = { cycles: [] as UUID[][], count: 0 };
-        const [
-          linksResp,
-          reqResp,
-          archResp,
-          tcResp,
-          artifactsResp,
-          riskResp,
-          issueResp,
-          adrResp,
-          needResp,
-          icdResp,
-          cyclesResp,
-        ] = await Promise.all([
-          tracelinksApi.listAll(activeWorkspace.id),
+      // Non-Artifact-backed types (risk, issue, adr, need, icd) plus the
+      // artifact-backed ones are fetched for title resolution (REQ-L1-035).
+      // Each side fetch tolerates 404/failure via a catch → empty results.
+      // Issue C: listAll() so results beyond the backend's default page size
+      // aren't silently dropped.
+      const emptyList: unknown[] = [];
+      const emptyCycles = { cycles: [] as UUID[][], count: 0 };
+
+      // Kept as a thunk: the enrichment batch must not compete with the
+      // first-paint request for the backend's query capacity (#2104 — ten
+      // concurrent list walks pushed the 100-row first page from ~0.3 s to
+      // ~3 s). It is started right after the first page is painted, and then
+      // overlaps the full link walk.
+      const startEnrichment = async () =>
+        Promise.all([
           // #413: listAll, not list — the coverage panel must know about
-          // *every* requirement, and a page-size-25 slice would silently
-          // report the requirements on page 2 as fully covered.
-          requirementsApi.listAll(activeWorkspace.id),
-          architectureApi.list(activeWorkspace.id),
-          testcasesApi.listAll(activeWorkspace.id),
-          artifactsApi.list(activeWorkspace.id),
-          risksApi.listAll(activeWorkspace.id).catch(() => emptyList),
-          issuesApi.listAll(activeWorkspace.id).catch(() => emptyList),
-          adrsApi.listAll(activeWorkspace.id).catch(() => emptyList),
-          stakeholderNeedApi.listAll(activeWorkspace.id).catch(() => emptyList),
-          icdsApi.listAll(activeWorkspace.id).catch(() => emptyList),
-          traceabilityApi.cycles(activeWorkspace.id).catch(() => emptyCycles),
+          // *every* requirement.
+          requirementsApi.listAll(workspaceId),
+          architectureApi.list(workspaceId),
+          testcasesApi.listAll(workspaceId),
+          artifactsApi.list(workspaceId),
+          risksApi.listAll(workspaceId).catch(() => emptyList),
+          issuesApi.listAll(workspaceId).catch(() => emptyList),
+          adrsApi.listAll(workspaceId).catch(() => emptyList),
+          stakeholderNeedApi.listAll(workspaceId).catch(() => emptyList),
+          icdsApi.listAll(workspaceId).catch(() => emptyList),
+          traceabilityApi.cycles(workspaceId).catch(() => emptyCycles),
         ]);
-        if (cancelled) return;
 
-        // #413: everything is keyed by **Artifact** id, because that is what
-        // a TraceLink endpoint is. Entities that expose their backing
-        // `artifact_id` are indexed under it; the remaining ones (TestCase
-        // has no `artifact_id` in its serializer) fall back to their entity
-        // id, which is harmless — the link payload below overwrites any
-        // entry for an artifact that actually participates in a link.
-        const titles: Record<UUID, string> = {};
-        const types: Record<UUID, string> = {};
-        const entityIds: Record<UUID, UUID> = {};
-        const requirements = reqResp as Requirement[];
-        const indexEntity = (
-          entityId: UUID,
-          artifactId: UUID | undefined,
-          title: string | undefined,
-          artifactType: string
-        ): void => {
-          titles[artifactId ?? entityId] = title || t("editor.untitled");
-          types[artifactId ?? entityId] = artifactType;
-          entityIds[artifactId ?? entityId] = entityId;
-        };
-
-        for (const r of requirements) {
-          indexEntity(r.id, r.artifact_id, r.title, "Requirement");
+      let links: readonly TraceLink[] = [];
+      let enrichment: ReturnType<typeof startEnrichment> | undefined;
+      /**
+       * Paint one page of links (#413 keying rules, #2104 bounded render).
+       * Titles/types accumulate so already-painted rows keep theirs.
+       */
+      const paintPage = (
+        rows: readonly TraceLink[],
+        total: number,
+        progress = { loaded: rows.length, total }
+      ): void => {
+        const pageTypes: Record<UUID, string> = {};
+        for (const link of rows) {
+          if (link.source_type) pageTypes[link.source_id] = link.source_type;
+          if (link.target_type) pageTypes[link.target_id] = link.target_type;
         }
-        for (const el of archResp.results as ArchitectureElement[]) {
-          indexEntity(el.id, el.artifact_id, el.title, "ArchitectureElement");
-        }
-        for (const tc of tcResp) {
-          indexEntity(tc.id, undefined, tc.title, "TestCase");
-        }
-        for (const rk of riskResp as { id: UUID; artifact_id?: UUID; title?: string }[]) {
-          indexEntity(rk.id, rk.artifact_id, rk.title, "Risk");
-        }
-        for (const is of issueResp as { id: UUID; artifact_id?: UUID; title?: string }[]) {
-          indexEntity(is.id, is.artifact_id, is.title, "Issue");
-        }
-        for (const ad of adrResp as { id: UUID; artifact_id?: UUID; title?: string }[]) {
-          indexEntity(ad.id, ad.artifact_id, ad.title, "Adr");
-        }
-        for (const nd of needResp as { id: UUID; artifact_id?: UUID; title?: string }[]) {
-          indexEntity(nd.id, nd.artifact_id, nd.title, "StakeholderNeed");
-        }
-        for (const ic of icdResp as { id: UUID; artifact_id?: UUID; name?: string }[]) {
-          indexEntity(ic.id, ic.artifact_id, ic.name, "Icd");
-        }
-        for (const a of artifactsResp.results) {
-          types[a.id] = a.artifact_type;
-        }
-        // REQ-002 endpoint metadata wins: it is already Artifact-id keyed and
-        // resolved by the backend across every artifact type.
-        Object.assign(titles, buildArtifactTitleIndex(linksResp));
-        for (const link of linksResp) {
-          if (link.source_type) types[link.source_id] = link.source_type;
-          if (link.target_type) types[link.target_id] = link.target_type;
-        }
-
-        setState({
-          links: linksResp,
-          titles,
-          types,
-          entityIds,
-          artifacts: artifactsResp.results,
-          requirements,
-          cycles: cyclesResp.cycles,
+        const pageTitles = buildArtifactTitleIndex(rows);
+        setState((prev) => ({
+          ...prev,
+          links: [...rows],
+          totalLinks: Math.max(total, rows.length),
+          progress: { loaded: progress.loaded, total: progress.total },
+          titles: { ...prev.titles, ...pageTitles },
+          types: { ...prev.types, ...pageTypes },
           isLoading: false,
+          isEnriching: true,
           error: null,
-        });
+        }));
+      };
+
+      try {
+        // #2104 first paint: a 100-row page answers in ~0.3 s (vs ~1.6 s for
+        // the walk's 500-row page), so the list is on screen immediately and
+        // the walk below only completes it.
+        const firstPage = await tracelinksApi.listFirstPage(
+          workspaceId,
+          TRACEABILITY_FIRST_PAINT_ROWS
+        );
+        if (cancelled) return;
+        paintPage(firstPage.results, firstPage.count);
+
+        // Enrichment joins only after the rows are painted, then overlaps the
+        // walk — see `startEnrichment` for why it must not compete with the
+        // first-paint request.
+        enrichment = startEnrichment();
+
+        links = await tracelinksApi.listAllProgressively(
+          workspaceId,
+          (rows, progress) => {
+            if (cancelled) return;
+            // The link payload already carries `source_title`/`target_title`,
+            // so each page renders readably without the entity lists.
+            paintPage(rows, progress.total, progress);
+          }
+        );
       } catch (err: unknown) {
         if (cancelled) return;
         // 404 → endpoint missing → render empty state gracefully
@@ -445,7 +493,88 @@ function useTraceabilityData(
           (err as { error?: { message?: string } })?.error?.message ??
           String(err);
         setState({ ...INITIAL_STATE, isLoading: false, error: msg });
+        return;
       }
+
+      const [
+        reqResp,
+        archResp,
+        tcResp,
+        artifactsResp,
+        riskResp,
+        issueResp,
+        adrResp,
+        needResp,
+        icdResp,
+        cyclesResp,
+      ] = await (enrichment ?? startEnrichment());
+      if (cancelled) return;
+
+      const titles: Record<UUID, string> = {};
+      const types: Record<UUID, string> = {};
+      const entityIds: Record<UUID, UUID> = {};
+      const requirements = reqResp as Requirement[];
+      const indexEntity = (
+        entityId: UUID,
+        artifactId: UUID | undefined,
+        title: string | undefined,
+        artifactType: string
+      ): void => {
+        titles[artifactId ?? entityId] = title || t("editor.untitled");
+        types[artifactId ?? entityId] = artifactType;
+        entityIds[artifactId ?? entityId] = entityId;
+      };
+
+      for (const r of requirements) {
+        indexEntity(r.id, r.artifact_id, r.title, "Requirement");
+      }
+      for (const el of archResp.results as ArchitectureElement[]) {
+        indexEntity(el.id, el.artifact_id, el.title, "ArchitectureElement");
+      }
+      for (const tc of tcResp) {
+        indexEntity(tc.id, undefined, tc.title, "TestCase");
+      }
+      for (const rk of riskResp as { id: UUID; artifact_id?: UUID; title?: string }[]) {
+        indexEntity(rk.id, rk.artifact_id, rk.title, "Risk");
+      }
+      for (const is of issueResp as { id: UUID; artifact_id?: UUID; title?: string }[]) {
+        indexEntity(is.id, is.artifact_id, is.title, "Issue");
+      }
+      for (const ad of adrResp as { id: UUID; artifact_id?: UUID; title?: string }[]) {
+        indexEntity(ad.id, ad.artifact_id, ad.title, "Adr");
+      }
+      for (const nd of needResp as { id: UUID; artifact_id?: UUID; title?: string }[]) {
+        indexEntity(nd.id, nd.artifact_id, nd.title, "StakeholderNeed");
+      }
+      for (const ic of icdResp as { id: UUID; artifact_id?: UUID; name?: string }[]) {
+        indexEntity(ic.id, ic.artifact_id, ic.name, "Icd");
+      }
+      for (const a of artifactsResp.results) {
+        types[a.id] = a.artifact_type;
+      }
+      // REQ-002 endpoint metadata wins: it is already Artifact-id keyed and
+      // resolved by the backend across every artifact type.
+      Object.assign(titles, buildArtifactTitleIndex(links));
+      for (const link of links) {
+        if (link.source_type) types[link.source_id] = link.source_type;
+        if (link.target_type) types[link.target_id] = link.target_type;
+      }
+
+      setState((prev) => ({
+        ...prev,
+        links: [...links],
+        totalLinks: Math.max(prev.totalLinks, links.length),
+        progress: null,
+        isEnriching: false,
+        titles,
+        types,
+        entityIds,
+        artifacts: artifactsResp.results,
+        requirements,
+        cycles: cyclesResp.cycles,
+        isLoading: false,
+        error: null,
+      }));
     }
 
     void load();
@@ -461,18 +590,18 @@ function useTraceabilityData(
  * #181: search across resolved endpoint titles/ids + link-type filter,
  * applied before grouping so both controls narrow the same result set the
  * count label reports.
+ *
+ * Issue #2104: returns the flat filtered list only. Grouping happens on the
+ * current page slice (see `TraceabilityView`), so a keystroke no longer
+ * re-groups the workspace's whole link set.
  */
-function useTraceLinkGroups(
+function useFilteredTraceLinks(
   links: TraceLink[],
   titles: Record<UUID, string>,
   listSearch: string,
   linkTypeFilter: string
-): {
-  filteredLinks: TraceLink[];
-  grouped: Record<string, TraceLink[]>;
-  groupKeys: string[];
-} {
-  const filteredLinks = useMemo(() => {
+): TraceLink[] {
+  return useMemo(() => {
     const q = listSearch.trim().toLowerCase();
     return links.filter((link) => {
       if (linkTypeFilter && link.link_type !== linkTypeFilter) return false;
@@ -483,11 +612,6 @@ function useTraceLinkGroups(
       return sourceLabel.includes(q) || targetLabel.includes(q) || typeLabel.includes(q);
     });
   }, [links, titles, listSearch, linkTypeFilter]);
-
-  const grouped = useMemo(() => groupByLinkType(filteredLinks), [filteredLinks]);
-  const groupKeys = useMemo(() => orderedGroupKeys(grouped), [grouped]);
-
-  return { filteredLinks, grouped, groupKeys };
 }
 
 /**
@@ -648,6 +772,7 @@ function TraceLinkItem({
 function LinkTypeGroupSection({
   linkType,
   links,
+  totalCount,
   titles,
   types,
   entityIds,
@@ -659,6 +784,12 @@ function LinkTypeGroupSection({
 }: {
   linkType: string;
   links: TraceLink[];
+  /**
+   * Total links of this type in the filtered set (issue #2104). The rendered
+   * list is one page, so the header shows "page rows / total" whenever the
+   * pagination actually splits this type across pages.
+   */
+  totalCount: number;
   titles: Record<UUID, string>;
   types: Record<UUID, string>;
   entityIds: Record<UUID, UUID>;
@@ -679,8 +810,8 @@ function LinkTypeGroupSection({
         <h3 className={styles.groupTitle}>
           {getLinkTypeLabel(linkType)}
         </h3>
-        <span className={styles.groupCount}>
-          {links.length}
+        <span className={styles.groupCount} data-testid="tracelink-group-count">
+          {links.length < totalCount ? `${links.length} / ${totalCount}` : links.length}
         </span>
       </header>
       <ul className={styles.groupList}>
@@ -834,6 +965,123 @@ function ImpactDetailPanel({
   );
 }
 
+/**
+ * Page controls for the trace-link list (issue #2104).
+ *
+ * Client-side: the full link set is loaded anyway (coverage needs it), so
+ * paging only bounds what is *rendered*. Switching page replaces the rendered
+ * rows — it never appends — which is what keeps the interactive-element count
+ * at a constant ~200 regardless of workspace size.
+ */
+function TraceabilityPagination({
+  page,
+  totalPages,
+  totalRows,
+  startRow,
+  endRow,
+  onPageChange,
+  isPending,
+  t,
+}: {
+  page: number;
+  totalPages: number;
+  totalRows: number;
+  startRow: number;
+  endRow: number;
+  onPageChange: (next: number) => void;
+  isPending: boolean;
+  t: TFunction;
+}): JSX.Element {
+  return (
+    <div
+      data-testid="tracelink-pagination"
+      className={styles.paginationRow}
+      aria-busy={isPending || undefined}
+    >
+      <button
+        type="button"
+        data-testid="tracelink-pagination-prev"
+        className="btn-secondary"
+        disabled={page <= 1}
+        onClick={() => onPageChange(page - 1)}
+      >
+        {t("actions.previous", "Zurück")}
+      </button>
+      <span
+        className={styles.paginationIndicator}
+        data-testid="tracelink-pagination-status"
+        role="status"
+        aria-live="polite"
+      >
+        {t(
+          "traceability.pageIndicator",
+          "Seite {{page}} von {{totalPages}} · Verknüpfungen {{start}}–{{end}} von {{total}}",
+          { page, totalPages, start: startRow, end: endRow, total: totalRows }
+        )}
+      </span>
+      <button
+        type="button"
+        data-testid="tracelink-pagination-next"
+        className="btn-secondary"
+        disabled={page >= totalPages}
+        onClick={() => onPageChange(page + 1)}
+      >
+        {t("actions.next", "Weiter")}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Determinate progress for the initial load (issue #2104).
+ *
+ * The link walk over a real workspace is 15 serial requests; showing
+ * "1,500 / 7,063 Verknüpfungen" instead of a bare "Loading…" is what turns
+ * the wait into feedback. `loaded` may exceed `total` for a moment when the
+ * backend count changes mid-walk, hence the clamp.
+ */
+function LoadProgressPanel({
+  loaded,
+  total,
+  t,
+}: {
+  loaded: number;
+  total: number;
+  t: TFunction;
+}): JSX.Element {
+  const safeTotal = Math.max(total, loaded, 1);
+  const percent = Math.min(100, Math.round((loaded / safeTotal) * 100));
+  // Hoisted per the house pattern (see `no-static-inline-style`): the rule
+  // only reports an object literal directly inside the `style` attribute, and
+  // the width is the one genuinely dynamic value on this element.
+  const fillStyle: CSSProperties = { width: `${percent}%` };
+  // The visible label is the accessible name: `aria-labelledby` names the
+  // progressbar from the sibling instead of leaving it nameless.
+  const labelId = "traceability-progress-label";
+  return (
+    <div data-testid="traceability-progress" className={styles.progressPanel}>
+      <span id={labelId} className={styles.progressLabel}>
+        {t("traceability.progressLabel", "Traceability wird geladen")}
+      </span>
+      <span className={styles.progressCount} data-testid="traceability-progress-count">
+        {loaded} / {total}
+      </span>
+      <div
+        role="progressbar"
+        aria-labelledby={labelId}
+        aria-valuemin={0}
+        aria-valuemax={safeTotal}
+        aria-valuenow={loaded}
+        aria-valuetext={`${loaded} / ${total}`}
+        data-testid="traceability-progress-bar"
+        className={styles.progressTrack}
+      >
+        <div className={styles.progressFill} style={fillStyle} />
+      </div>
+    </div>
+  );
+}
+
 export default function TraceabilityView(): JSX.Element {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -879,13 +1127,60 @@ export default function TraceabilityView(): JSX.Element {
   // #413: "nicht abgedeckt" filter — swaps the link list for the list of
   // requirements without a verifying test.
 
-  const { filteredLinks, grouped, groupKeys } = useTraceLinkGroups(
+  const filteredLinks = useFilteredTraceLinks(
     state.links,
     state.titles,
     listSearch,
     linkTypeFilter
   );
   const hasActiveListControls = Boolean(listSearch || linkTypeFilter);
+
+  // -------------------------------------------------------------------------
+  // Issue #2104 — bounded rendering.
+  //
+  // Only one page of the filtered set is rendered. The page slice is grouped
+  // and ordered per page, so switching page *replaces* the rendered rows
+  // instead of appending: the interactive-element count stays at ~215 no
+  // matter how many links the workspace owns (measured baseline: 13,833
+  // buttons for the demo workspace's 7,063 links).
+  // -------------------------------------------------------------------------
+  const [page, setPage] = useState(1);
+  const [isPagePending, startPageTransition] = useTransition();
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredLinks.length / TRACEABILITY_PAGE_SIZE)
+  );
+  // A page number from a longer previous result set (or from before the
+  // progressive walk delivered more pages) must never point past the end.
+  const currentPage = Math.min(page, totalPages);
+  const pageStart = (currentPage - 1) * TRACEABILITY_PAGE_SIZE;
+  const pageLinks = useMemo(
+    () => filteredLinks.slice(pageStart, pageStart + TRACEABILITY_PAGE_SIZE),
+    [filteredLinks, pageStart]
+  );
+  const pageGrouped = useMemo(() => groupByLinkType(pageLinks), [pageLinks]);
+  const pageGroupKeys = useMemo(() => orderedGroupKeys(pageGrouped), [pageGrouped]);
+  /** Per-link-type totals over the whole filtered set, for the group headers. */
+  const totalsByLinkType = useMemo(() => {
+    const totals: Record<string, number> = {};
+    for (const link of filteredLinks) {
+      const key = link.link_type || "other";
+      totals[key] = (totals[key] ?? 0) + 1;
+    }
+    return totals;
+  }, [filteredLinks]);
+
+  /** Back to page 1 whenever the filtered set's origin changes. */
+  useEffect(() => {
+    setPage(1);
+  }, [listSearch, linkTypeFilter]);
+
+  const changePage = (next: number): void => {
+    const clamped = Math.min(Math.max(1, next), totalPages);
+    if (clamped === currentPage) return;
+    startPageTransition(() => setPage(clamped));
+  };
 
   // #413: verification coverage. `verifiedIds` holds Artifact ids (the link
   // endpoint id space); requirements are matched through their `artifact_id`.
@@ -972,9 +1267,19 @@ export default function TraceabilityView(): JSX.Element {
   if (state.isLoading) {
     return (
       <div data-testid="traceability-view">
-        <p role="status" className={styles.loadingText}>
-          {t("loading")}
-        </p>
+        {/* #2104: the initial load must never look frozen. The walk paints as
+            soon as its first page arrives (then this panel is replaced by the
+            determinate progress bar inside the list), so this is only the
+            pre-first-page state. */}
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="traceability-loading"
+          className={styles.loadingPanel}
+        >
+          <Spinner label={t("loading")} size="md" />
+          <span className={styles.loadingText}>{t("loading")}</span>
+        </div>
       </div>
     );
   }
@@ -1042,6 +1347,17 @@ export default function TraceabilityView(): JSX.Element {
         }
       />
 
+      {/* #2104: determinate progress while the background walk is still
+          running — the rows already delivered are rendered underneath, so
+          this is additive feedback, not a blocker. */}
+      {state.progress && state.progress.total > state.progress.loaded && (
+        <LoadProgressPanel
+          loaded={state.progress.loaded}
+          total={state.progress.total}
+          t={t}
+        />
+      )}
+
       {coveragePanel}
 
       {state.cycles.length > 0 && (
@@ -1069,23 +1385,44 @@ export default function TraceabilityView(): JSX.Element {
         // a filter/search reset, never a create action.
         <EmptyState variant="no-match" testId="traceability-no-match" onResetFilters={resetListFilters} />
       ) : (
-        <div data-testid="traceability-list" className={styles.linkList}>
-          {groupKeys.map((linkType) => (
-            <LinkTypeGroupSection
-              key={linkType}
-              linkType={linkType}
-              links={grouped[linkType]}
-              titles={state.titles}
-              types={state.types}
-              entityIds={state.entityIds}
-              verifiedIds={verifiedIds}
-              levels={requirementLevels}
-              coveredLabel={coveredLabel}
-              uncoveredLabel={uncoveredLabel}
-              onOpen={handleOpenEndpoint}
+        <>
+          <div
+            data-testid="traceability-list"
+            className={styles.linkList}
+            aria-busy={isPagePending || state.isEnriching || undefined}
+            data-page={currentPage}
+            data-rendered-rows={pageLinks.length}
+          >
+            {pageGroupKeys.map((linkType) => (
+              <LinkTypeGroupSection
+                key={linkType}
+                linkType={linkType}
+                links={pageGrouped[linkType]}
+                totalCount={totalsByLinkType[linkType] ?? pageGrouped[linkType].length}
+                titles={state.titles}
+                types={state.types}
+                entityIds={state.entityIds}
+                verifiedIds={verifiedIds}
+                levels={requirementLevels}
+                coveredLabel={coveredLabel}
+                uncoveredLabel={uncoveredLabel}
+                onOpen={handleOpenEndpoint}
+              />
+            ))}
+          </div>
+          {filteredLinks.length > TRACEABILITY_PAGE_SIZE && (
+            <TraceabilityPagination
+              page={currentPage}
+              totalPages={totalPages}
+              totalRows={filteredLinks.length}
+              startRow={pageStart + 1}
+              endRow={pageStart + pageLinks.length}
+              onPageChange={changePage}
+              isPending={isPagePending}
+              t={t}
             />
-          ))}
-        </div>
+          )}
+        </>
       )}
     </>
   );
@@ -1111,7 +1448,7 @@ export default function TraceabilityView(): JSX.Element {
     <div data-testid="traceability-view" className={styles.page}>
       <PageHeader
         title={t("nav.traceability")}
-        count={{ shown: state.links.length, total: state.links.length }}
+        count={{ shown: state.links.length, total: Math.max(state.totalLinks, state.links.length) }}
         primaryAction={{
           label: t("traceability.create"),
           // #797: "+ New Trace Link", like every sibling list route — this

@@ -23,12 +23,90 @@ export interface SearchHit {
   outdated?: boolean;
 }
 
+export type SearchMode = "hybrid" | "keyword" | "vector";
+
 export interface SearchResponse {
   results: SearchHit[];
   total_count: number;
   page: number;
   limit: number;
   query: string;
+  /** Mode the request asked for (server echo; issue #2103). */
+  mode?: SearchMode;
+  /**
+   * Mode that actually served the request (issue #2103). Differs from `mode`
+   * when the semantic leg could not run at all — for a `hybrid` request that
+   * means the answer is the full-text + lexical merge, i.e. `"keyword"`.
+   */
+  mode_used?: SearchMode;
+  /** Vector backend that served the request (`"pgvector"` | external store). */
+  vector_backend?: string;
+  /** True when part of the request was served degraded (T-A2-7). */
+  degraded?: boolean;
+  /**
+   * Stable degradation token: `"qdrant_unavailable"`, `"cross_type_query_failed"`,
+   * `"embedding_timeout"`, `"embedding_failed"` or `""`.
+   */
+  degraded_reason?: string;
+}
+
+/**
+ * Issue #2103: default relevance floor for the global search UI.
+ *
+ * `relevance_score` is a *relative* rank, not an absolute similarity: without
+ * a floor a nonsense query still returns a full page of weak matches (measured
+ * on the reported beta.8 build: 80 hits for a random token), which reads as
+ * "this tool finds everything".
+ *
+ * Threshold rationale — measured, not guessed. On the Qdrant deployment the
+ * fused score is bimodal:
+ *   - 0.328 / 0.333  — semantic-only (RRF) hits. The vector index always
+ *                      returns its nearest neighbours, so a nonsense query
+ *                      lands here and NOTHING else does;
+ *   - 0.63 – 1.0     — hits that also matched full-text/lexically, i.e. the
+ *                      query actually occurs in the artifact.
+ * 0.4 sits between the two bands with margin on both sides: it empties a
+ * nonsense query while keeping every genuine textual match. On pgvector (where
+ * a cosine-derived similarity is used) the same value keeps clearly-similar
+ * hits and drops the noise floor.
+ *
+ * It is a *UI* default only: the backend default stays 0 (no filtering) so
+ * MCP/API callers are unaffected, and the search popup offers an explicit
+ * "show all results" toggle that re-runs the query with `min_score=0` — the
+ * semantic tail is never lost, only not shown by default.
+ */
+export const DEFAULT_SEARCH_MIN_SCORE = 0.4;
+
+/** A served-with-a-fallback signal derived from a search response (#2103). */
+export type SearchFallback =
+  | { kind: "keyword_only" }
+  | { kind: "backend_fallback" }
+  | { kind: "partial_semantic" };
+
+/**
+ * Which fallback (if any) served this response, for the muted note in the UI.
+ *
+ * Derived from the wire contract only — no guessing: `mode_used` is the
+ * server's own statement about the pass that ran, and the two degradation
+ * tokens that mean "a semantic leg was lost" are named explicitly. A planned
+ * Qdrant outage is reported as a backend fallback rather than keyword-only,
+ * because pgvector then still serves the semantic leg.
+ */
+export function searchFallback(response: SearchResponse): SearchFallback | null {
+  const reason = response.degraded_reason ?? "";
+  if (reason === "qdrant_unavailable") return { kind: "backend_fallback" };
+  if (reason === "cross_type_query_failed") return { kind: "partial_semantic" };
+  if (reason === "embedding_timeout" || reason === "embedding_failed") {
+    return { kind: "keyword_only" };
+  }
+  if (
+    response.mode !== undefined &&
+    response.mode_used !== undefined &&
+    response.mode !== response.mode_used
+  ) {
+    return { kind: "keyword_only" };
+  }
+  return null;
 }
 
 /**
@@ -48,7 +126,15 @@ export const searchApi = {
   search(
     query: string,
     workspaceId: UUID,
-    options: { type?: string[]; page?: number; limit?: number; includeOutdated?: boolean } = {}
+    options: {
+      type?: string[];
+      page?: number;
+      limit?: number;
+      includeOutdated?: boolean;
+      /** Relevance floor in [0, 1]; 0 disables filtering (issue #2103). */
+      minScore?: number;
+      mode?: SearchMode;
+    } = {}
   ): Promise<SearchResponse> {
     const params = new URLSearchParams();
     // Defence in depth: callers other than the bounded input must not be able
@@ -66,6 +152,15 @@ export const searchApi = {
     }
     if (options.limit !== undefined) {
       params.set("limit", String(options.limit));
+    }
+    // Issue #2103: sent explicitly (including 0) rather than relying on the
+    // server default, so a caller that wants the unfiltered set and one that
+    // wants a floor are both unambiguous on the wire.
+    if (options.minScore !== undefined) {
+      params.set("min_score", String(options.minScore));
+    }
+    if (options.mode !== undefined) {
+      params.set("mode", options.mode);
     }
     // Outdated hits are hidden by default; an explicit opt-in is required
     // (the backend answers 400 for a non-boolean value).

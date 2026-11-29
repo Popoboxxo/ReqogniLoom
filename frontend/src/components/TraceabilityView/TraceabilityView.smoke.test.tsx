@@ -23,6 +23,8 @@ import React from "react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+import type { TraceLink } from "../../types";
+
 // ---------------------------------------------------------------------------
 // Module mocks (must precede component import)
 // ---------------------------------------------------------------------------
@@ -65,9 +67,14 @@ vi.mock("react-i18next", () => {
   };
   return { useTranslation: () => ({ t }) };
 });
-// Stub CreateTraceLinkDialog so it does not pull in more dependencies
+// Stub CreateTraceLinkDialog so it does not pull in more dependencies.
+// #2104: the stub honours `isOpen`, so the view-level wiring test can assert
+// that a closed dialog renders no body at all.
 vi.mock("../shared/CreateTraceLinkDialog", () => ({
-  CreateTraceLinkDialog: () => React.createElement("div", { "data-testid": "create-link-dialog-stub" }),
+  CreateTraceLinkDialog: ({ isOpen }: { isOpen: boolean }) =>
+    isOpen
+      ? React.createElement("div", { "data-testid": "create-link-dialog-stub" })
+      : null,
 }));
 
 import * as tracelinksModule from "../../api/tracelinks";
@@ -83,7 +90,10 @@ import * as needsModule from "../../api/stakeholder-need";
 import * as icdsModule from "../../api/icds";
 import * as workspaceContext from "../../context/WorkspaceContext";
 
-import TraceabilityView from "./TraceabilityView";
+import TraceabilityView, {
+  TRACEABILITY_PAGE_SIZE,
+  MAX_RENDERED_INTERACTIVE_ELEMENTS,
+} from "./TraceabilityView";
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -121,11 +131,36 @@ const EMPTY_LIST: unknown[] = [];
 // Helpers
 // ---------------------------------------------------------------------------
 
+/**
+ * Mock the progressive link walk (#2104).
+ *
+ * The view calls `tracelinksApi.listAllProgressively(workspaceId, onPage)`
+ * and paints every page the callback reports. This helper mirrors that
+ * contract: one page containing `rows`, then the merged array as return value.
+ * `total` lets a test decouple the reported backend total from the rows
+ * actually delivered (i.e. simulate "page 1 of 15 painted").
+ */
+function mockLinks(rows: TraceLink[], total: number = rows.length): void {
+  // #2104: the view paints `listFirstPage` first, then the progressive walk.
+  vi.mocked(tracelinksModule.tracelinksApi.listFirstPage).mockResolvedValue({
+    count: total,
+    next: null,
+    previous: null,
+    results: rows.slice(0, 100),
+  });
+  vi.mocked(tracelinksModule.tracelinksApi.listAllProgressively).mockImplementation(
+    async (_workspaceId, onPage) => {
+      onPage?.(rows, { loaded: rows.length, total, page: 1 });
+      return rows;
+    }
+  );
+}
+
 function setupDefaultMocks(): void {
   vi.mocked(workspaceContext.useWorkspace).mockReturnValue({
     activeWorkspace: MOCK_WORKSPACE,
   } as any);
-  vi.mocked(tracelinksModule.tracelinksApi.listAll).mockResolvedValue(EMPTY_LIST as any);
+  mockLinks(EMPTY_LIST as any);
   vi.mocked(requirementsModule.requirementsApi.listAll).mockResolvedValue(EMPTY_LIST as any);
   vi.mocked(archModule.architectureApi.list).mockResolvedValue(EMPTY_PAGE as any);
   vi.mocked(testcasesModule.testcasesApi.listAll).mockResolvedValue(EMPTY_LIST as any);
@@ -153,7 +188,12 @@ describe("TraceabilityView (REQ-053 smoke tests)", () => {
 
   it("[REQ-053] shows loading indicator initially while fetching trace data", () => {
     // Make the primary list call never resolve so loading stays true
-    vi.mocked(tracelinksModule.tracelinksApi.listAll).mockReturnValue(new Promise(() => {}));
+    vi.mocked(tracelinksModule.tracelinksApi.listFirstPage).mockReturnValue(
+      new Promise<never>(() => {})
+    );
+    vi.mocked(tracelinksModule.tracelinksApi.listAllProgressively).mockReturnValue(
+      new Promise(() => {})
+    );
 
     render(<TraceabilityView />);
 
@@ -182,7 +222,7 @@ describe("TraceabilityView (REQ-053 smoke tests)", () => {
   });
 
   it("[REQ-053] renders links grouped by type after data resolves", async () => {
-    vi.mocked(tracelinksModule.tracelinksApi.listAll).mockResolvedValue(MOCK_LINKS as any);
+    mockLinks(MOCK_LINKS);
     vi.mocked(requirementsModule.requirementsApi.listAll).mockResolvedValue([
       { id: "req-001", title: "Navigation accuracy <= 1m CEP", workspace_id: "ws-trace-001" },
     ] as any);
@@ -206,7 +246,10 @@ describe("TraceabilityView (REQ-053 smoke tests)", () => {
   });
 
   it("[REQ-053] renders error alert when API fetch fails with a non-404 error", async () => {
-    vi.mocked(tracelinksModule.tracelinksApi.listAll).mockRejectedValue(
+    vi.mocked(tracelinksModule.tracelinksApi.listFirstPage).mockRejectedValue(
+      { error: { message: "internal server error" } }
+    );
+    vi.mocked(tracelinksModule.tracelinksApi.listAllProgressively).mockRejectedValue(
       { error: { message: "internal server error" } }
     );
 
@@ -288,7 +331,7 @@ describe("TraceabilityView — readable endpoints and coverage (#413)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setupDefaultMocks();
-    vi.mocked(tracelinksModule.tracelinksApi.listAll).mockResolvedValue(COVERAGE_LINKS as any);
+    mockLinks(COVERAGE_LINKS);
     vi.mocked(requirementsModule.requirementsApi.listAll).mockResolvedValue(
       COVERAGE_REQUIREMENTS as any
     );
@@ -545,5 +588,183 @@ describe("TraceabilityView — impact drawer (Task 10)", () => {
       await user.tab();
       expect(drawer.contains(document.activeElement)).toBe(true);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Issue #2104 — bounded rendering (pagination + DOM/button cap) and the
+// "closed dialog renders nothing" contract of the create dialog.
+// ---------------------------------------------------------------------------
+
+/** `count` links spread over three link types, with distinct titles. */
+function makeLinks(count: number) {
+  const types = ["verifies", "allocated-to", "derives-from"];
+  return Array.from({ length: count }, (_, i) => ({
+    id: `tl-page-${i}`,
+    workspace_id: "ws-trace-001",
+    source_id: `art-src-${i}`,
+    source_title: `Source ${i}`,
+    source_type: "Requirement",
+    target_id: `art-tgt-${i}`,
+    target_title: `Target ${i}`,
+    target_type: "ArchitectureElement",
+    link_type: types[i % types.length],
+    version: 1,
+    created_at: "2026-03-01T08:00:00Z",
+  }));
+}
+
+describe("TraceabilityView — bounded rendering (#2104)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupDefaultMocks();
+  });
+
+  it("[#2104] renders at most one page of links, not the whole set", async () => {
+    const links = makeLinks(TRACEABILITY_PAGE_SIZE * 3 + 7);
+    mockLinks(links, links.length);
+
+    render(<TraceabilityView />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("traceability-list")).toBeInTheDocument();
+    });
+
+    // Only one page is mounted, even though 307 links were delivered.
+    expect(screen.getAllByTestId("tracelink-item")).toHaveLength(
+      TRACEABILITY_PAGE_SIZE
+    );
+    expect(screen.getByTestId("traceability-list")).toHaveAttribute(
+      "data-rendered-rows",
+      String(TRACEABILITY_PAGE_SIZE)
+    );
+  }, 30000);
+
+  it("[#2104] never mounts more interactive elements than the documented cap", async () => {
+    const links = makeLinks(TRACEABILITY_PAGE_SIZE * 4);
+    mockLinks(links, links.length);
+
+    const { container } = render(<TraceabilityView />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("traceability-list")).toBeInTheDocument();
+    });
+
+    const buttons = container.querySelectorAll(
+      "button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])"
+    );
+    // 4× the page size was delivered; the render must still be bounded.
+    expect(screen.getAllByTestId("tracelink-item")).toHaveLength(
+      TRACEABILITY_PAGE_SIZE
+    );
+    expect(buttons.length).toBeLessThanOrEqual(MAX_RENDERED_INTERACTIVE_ELEMENTS);
+  }, 30000);
+
+  it("[#2104] switching page replaces the rendered rows instead of appending", async () => {
+    const user = userEvent.setup();
+    const links = makeLinks(TRACEABILITY_PAGE_SIZE * 2);
+    mockLinks(links, links.length);
+
+    render(<TraceabilityView />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("tracelink-pagination")).toBeInTheDocument();
+    });
+
+    // Rows are grouped by link type, so assert on the rendered *set* rather
+    // than on a fixed first row.
+    const renderedText = (): string =>
+      screen
+        .getAllByTestId("tracelink-item")
+        .map((el) => el.textContent ?? "")
+        .join(" ");
+
+    expect(renderedText()).toContain("Source 0(");
+    expect(renderedText()).not.toContain(`Source ${TRACEABILITY_PAGE_SIZE}(`);
+
+    await user.click(screen.getByTestId("tracelink-pagination-next"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("traceability-list")).toHaveAttribute("data-page", "2");
+    });
+
+    // Still exactly one page — replacement, not accumulation.
+    expect(screen.getAllByTestId("tracelink-item")).toHaveLength(
+      TRACEABILITY_PAGE_SIZE
+    );
+    const secondPageText = renderedText();
+    expect(secondPageText).toContain(`Source ${TRACEABILITY_PAGE_SIZE}(`);
+    expect(secondPageText).not.toContain("Source 0(");
+    expect(screen.getByTestId("tracelink-pagination-status")).toHaveTextContent(
+      "Seite 2"
+    );
+
+    // Back to page 1 restores the original rows.
+    await user.click(screen.getByTestId("tracelink-pagination-prev"));
+    await waitFor(() => {
+      expect(screen.getByTestId("traceability-list")).toHaveAttribute("data-page", "1");
+    });
+    expect(renderedText()).toContain("Source 0(");
+  }, 30000);
+
+  it("[#2104] shows determinate progress while the background walk is running", async () => {
+    // 3 links delivered, 30 reported, and the walk never settles: this is the
+    // exact mid-flight state the progress bar exists for.
+    const partial = makeLinks(3);
+    vi.mocked(tracelinksModule.tracelinksApi.listFirstPage).mockResolvedValue({
+      count: 30,
+      next: null,
+      previous: null,
+      results: partial,
+    });
+    vi.mocked(tracelinksModule.tracelinksApi.listAllProgressively).mockImplementation(
+      async (_workspaceId, onPage) => {
+        onPage?.(partial, { loaded: partial.length, total: 30, page: 1 });
+        return new Promise<never>(() => {});
+      }
+    );
+
+    render(<TraceabilityView />);
+
+    // Rows are already on screen while progress continues — not a blank screen.
+    await waitFor(() => {
+      expect(screen.getAllByTestId("tracelink-item")).toHaveLength(3);
+    });
+    expect(screen.getByTestId("traceability-progress")).toBeInTheDocument();
+    expect(screen.getByTestId("traceability-progress-count")).toHaveTextContent("3 / 30");
+    const progressbar = screen.getByRole("progressbar");
+    expect(progressbar).toHaveAttribute("aria-valuenow", "3");
+    // A nameless progressbar is announced as "progress bar" only; the visible
+    // label is what names it.
+    expect(
+      screen.getByRole("progressbar", { name: "Traceability wird geladen" })
+    ).toBe(progressbar);
+  });
+
+  it("[#2104] hides the progress bar once the walk completed", async () => {
+    mockLinks(makeLinks(3), 3);
+
+    render(<TraceabilityView />);
+
+    await waitFor(() => {
+      expect(screen.getAllByTestId("tracelink-item")).toHaveLength(3);
+    });
+    expect(screen.queryByTestId("traceability-progress")).not.toBeInTheDocument();
+  });
+
+  it("[#2104] a closed create dialog renders no dialog body", async () => {
+    const user = userEvent.setup();
+    render(<TraceabilityView />);
+
+    await waitFor(() => {
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    });
+
+    // Mounted with isOpen=false — the dialog body must not exist in the DOM.
+    expect(screen.queryByTestId("create-link-dialog-stub")).not.toBeInTheDocument();
+
+    // …and it appears only when the explicit create action opens it.
+    await user.click(screen.getByTestId("tracelink-create-btn"));
+    expect(await screen.findByTestId("create-link-dialog-stub")).toBeInTheDocument();
   });
 });

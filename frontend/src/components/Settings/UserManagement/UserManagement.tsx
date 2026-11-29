@@ -261,61 +261,67 @@ export function UserManagement(): JSX.Element {
         {isLoading ? (
           <p>{t("loading")}</p>
         ) : (
-          <table data-testid="user-management-table" className={styles.table}>
-            <thead>
-              <tr className={styles.tableHeadRow}>
-                <th scope="col" className={styles.th}>{t("settings.userManagement.username")}</th>
-                <th scope="col" className={styles.th}>{t("settings.userManagement.email")}</th>
-                <th scope="col" className={styles.th}>{t("settings.userManagement.status")}</th>
-                <th scope="col" className={styles.th}>{t("settings.userManagement.tenantAdmin")}</th>
-                <th scope="col" className={styles.th} />
-              </tr>
-            </thead>
-            <tbody>
-              {users.length === 0 && (
-                <tr>
-                  <td colSpan={5} className={styles.emptyCell}>
-                    {t("settings.userManagement.noUsers")}
-                  </td>
+          /* Issue #2121: a five-column table with two action buttons per row has
+             a content minimum of ~800px, wider than the 720px a 768px viewport
+             leaves inside <main>. The table must scroll in its own box instead
+             of widening the page. */
+          <div className={styles.tableScroll} data-testid="user-management-table-scroll">
+            <table data-testid="user-management-table" className={styles.table}>
+              <thead>
+                <tr className={styles.tableHeadRow}>
+                  <th scope="col" className={styles.th}>{t("settings.userManagement.username")}</th>
+                  <th scope="col" className={styles.th}>{t("settings.userManagement.email")}</th>
+                  <th scope="col" className={styles.th}>{t("settings.userManagement.status")}</th>
+                  <th scope="col" className={styles.th}>{t("settings.userManagement.tenantAdmin")}</th>
+                  <th scope="col" className={styles.th} />
                 </tr>
-              )}
-              {users.map((u) => (
-                <tr key={u.id} data-testid={`user-management-row-${u.id}`} className={styles.row}>
-                  <td className={styles.td}>{u.username}</td>
-                  <td className={styles.td}>{u.email}</td>
-                  <td className={styles.td}>
-                    {u.is_active ? t("settings.userManagement.active") : t("settings.userManagement.inactive")}
-                  </td>
-                  <td
-                    className={styles.td}
-                    aria-label={u.is_tenant_admin ? t("common.yes", "Yes") : t("common.no", "No")}
-                  >
-                    {u.is_tenant_admin ? <Check aria-hidden="true" size={14} /> : "—"}
-                  </td>
-                  <td className={styles.tdActions}>
-                    <button
-                      type="button"
-                      data-testid={`user-management-toggle-active-${u.id}`}
-                      onClick={() => requestToggleActive(u)}
-                      className={`btn-secondary ${styles.actionButton}`}
+              </thead>
+              <tbody>
+                {users.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className={styles.emptyCell}>
+                      {t("settings.userManagement.noUsers")}
+                    </td>
+                  </tr>
+                )}
+                {users.map((u) => (
+                  <tr key={u.id} data-testid={`user-management-row-${u.id}`} className={styles.row}>
+                    <td className={styles.td}>{u.username}</td>
+                    <td className={styles.td}>{u.email}</td>
+                    <td className={styles.td}>
+                      {u.is_active ? t("settings.userManagement.active") : t("settings.userManagement.inactive")}
+                    </td>
+                    <td
+                      className={styles.td}
+                      aria-label={u.is_tenant_admin ? t("common.yes", "Yes") : t("common.no", "No")}
                     >
-                      {u.is_active ? t("settings.userManagement.deactivate") : t("settings.userManagement.activate")}
-                    </button>
-                    <button
-                      type="button"
-                      data-testid={`user-management-toggle-admin-${u.id}`}
-                      onClick={() => requestToggleTenantAdmin(u)}
-                      className={`btn-secondary ${styles.actionButton}`}
-                    >
-                      {u.is_tenant_admin
-                        ? t("settings.userManagement.revokeTenantAdmin")
-                        : t("settings.userManagement.grantTenantAdmin")}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                      {u.is_tenant_admin ? <Check aria-hidden="true" size={14} /> : "—"}
+                    </td>
+                    <td className={styles.tdActions}>
+                      <button
+                        type="button"
+                        data-testid={`user-management-toggle-active-${u.id}`}
+                        onClick={() => requestToggleActive(u)}
+                        className={`btn-secondary ${styles.actionButton}`}
+                      >
+                        {u.is_active ? t("settings.userManagement.deactivate") : t("settings.userManagement.activate")}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`user-management-toggle-admin-${u.id}`}
+                        onClick={() => requestToggleTenantAdmin(u)}
+                        className={`btn-secondary ${styles.actionButton}`}
+                      >
+                        {u.is_tenant_admin
+                          ? t("settings.userManagement.revokeTenantAdmin")
+                          : t("settings.userManagement.grantTenantAdmin")}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
 

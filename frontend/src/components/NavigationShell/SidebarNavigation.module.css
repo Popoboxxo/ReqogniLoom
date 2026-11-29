@@ -207,81 +207,18 @@
   color: var(--color-nav-text);
 }
 
-.searchWrapper {
-  position: relative;
-  margin-bottom: var(--space-4);
-}
-
-.searchInput {
-  width: 100%;
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-nav-overlay-hover);
-  border: 1px solid var(--color-nav-overlay-hover-border);
-  border-radius: var(--radius-md);
-  color: var(--color-nav-text);
-  font-size: var(--font-size-sm);
-  box-sizing: border-box;
-  font-family: inherit;
-  outline: none;
-}
-
-.dropdownList {
-  position: absolute;
-  top: calc(100% + var(--space-1));
-  left: 0;
-  right: 0;
-  list-style: none;
-  margin: 0;
-  padding: var(--space-1);
-  background: var(--color-nav-bg);
-  border: 1px solid var(--color-nav-border);
-  border-radius: var(--radius-md);
-  box-shadow: 0 8px 24px var(--color-nav-overlay-shadow);
-  max-height: 320px;
-  overflow-y: auto;
-  z-index: 100;
-}
-
-.dropdownLoadingItem {
-  padding: var(--space-2) var(--space-3);
-  color: var(--color-nav-text-muted);
-  font-size: var(--font-size-sm);
-}
-
-.searchResultButton {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  width: 100%;
-  /* #1258: the height comes from the button scale, not from 2x8px padding.
-   * The tier itself is pinned in the shared md block below, at two-class
-   * specificity — a local single-class `min-height` would tie with the
-   * composed `.btn-ghost` base. */
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-btn);
-  border: none;
-  background: transparent;
-  color: var(--color-nav-text);
-  font-size: var(--font-size-sm);
-  font-weight: 500;
-  font-family: inherit;
-  cursor: pointer;
-  text-align: left;
-  transition: var(--transition-fast);
-}
-
-.searchResultButton:hover {
-  background: var(--color-nav-hover-bg);
-}
+/* The global search styles moved to components/GlobalSearch/GlobalSearch.module.css
+ * with the component (issue #2103). They were the only consumers of
+ * --color-nav-overlay-hover-border; that token now lives there. */
 
 /* Sidebar button tier (C1 / #1258). Every dense action in this always-rendered
- * chrome — the search hit row, the optional-artifacts switch, the workspace
- * switcher, the workspace options and the pinned footer row — is the button
- * scale's **md** tier. The tier is expressed through the composed
- * `.btn-ghost` / `.btn-secondary` base, which already declares
- * `min-height: var(--btn-h-md)`; the elements therefore carry no `btn-sm`
- * modifier.
+ * chrome — the optional-artifacts switch, the workspace switcher, the
+ * workspace options and the pinned footer row — is the button scale's **md**
+ * tier. (The search hit row uses the identical tier in
+ * GlobalSearch.module.css since issue #2103 moved it there.) The tier is
+ * expressed through the composed `.btn-ghost` / `.btn-secondary` base, which
+ * already declares `min-height: var(--btn-h-md)`; the elements therefore carry
+ * no `btn-sm` modifier.
  *
  * It is REPEATED here at two-class specificity on purpose: a single-class
  * `min-height` on the component rule ties with the base rule at (0,1,0), so
@@ -296,24 +233,9 @@
 .footer .footerBtn,
 .scrollContent .optionalToggleBtn,
 .workspaceSwitcherWrapper .switcherToggleBtn,
-.workspaceList .workspaceOption,
-.workspaceList .workspaceOptionActive,
-.dropdownList .searchResultButton {
+.workspaceListbox .workspaceOption,
+.workspaceListbox .workspaceOptionActive {
   min-height: var(--btn-h-md);
-}
-
-.searchResultTitle {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-}
-
-.searchResultType {
-  font-size: 0.7rem;
-  color: var(--color-nav-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .navGroupsWrapper {
@@ -605,21 +527,75 @@
   transition: var(--transition-fast);
 }
 
-.workspaceList {
+/* Issue #2102: the switcher popup is a filter field plus a scrolling listbox.
+ * With 77+ workspaces the old flat `ul` (240 px, no filter, no keyboard) was
+ * unusable; the list now scrolls inside a fixed frame and the filter narrows
+ * it. Position is unchanged (anchored above the pinned footer wrapper). */
+.workspacePopover {
   position: absolute;
   bottom: calc(100% + var(--space-2));
   left: var(--space-2);
   right: var(--space-2);
-  list-style: none;
-  margin: 0;
-  padding: var(--space-1);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2);
   background: var(--color-nav-bg);
   border: 1px solid var(--color-nav-border);
   border-radius: var(--radius-md);
   box-shadow: 0 8px 24px var(--color-nav-overlay-shadow);
-  max-height: 240px;
-  overflow-y: auto;
   z-index: 100;
+}
+
+.workspaceFilterInput {
+  width: 100%;
+  /* Same md tier as the trigger it sits above (#1258), so the two stacked
+   * controls read as one group. */
+  min-height: var(--btn-h-md);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-nav-border);
+  background: transparent;
+  color: var(--color-nav-text);
+  font-size: var(--font-size-sm);
+  font-family: inherit;
+  box-sizing: border-box;
+}
+
+.workspaceFilterInput::placeholder {
+  color: var(--color-nav-text-muted);
+}
+
+.workspaceFilterInput:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.workspaceListbox {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  margin: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.workspaceSectionHeading {
+  padding: var(--space-1) var(--space-3);
+  color: var(--color-nav-text-muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.workspaceNoResults {
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-nav-text-muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
 }
 
 .workspaceOption {
@@ -675,6 +651,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   flex: 1;
+}
+
+/* Keyboard cursor (`aria-activedescendant` target, issue #2102). Distinct from
+ * `.workspaceOptionActive`, which marks the workspace currently in use: the
+ * cursor says "Enter picks this", the check mark says "you are here". */
+.workspaceOptionCursor {
+  background: var(--color-nav-hover-bg);
+  outline: 1px solid var(--color-primary);
+  outline-offset: -1px;
 }
 
 .workspaceOptionCheck {

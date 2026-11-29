@@ -162,6 +162,10 @@ const STRUCTURAL_INLINE_STYLE_TOKENS: ReadonlyMap<string, string> = new Map([
     "--tree-depth",
     "WorkspaceTree/workspace-tree.tsx sets it per row <li> from the node depth; workspace-tree.module.css uses it to offset connector lines (var(--tree-depth, 0)).",
   ],
+  [
+    "--wf-inspector-width",
+    "WorkflowEditor/InspectorPanel.tsx sets it inline on the inspector <aside> from the user's persisted/resized panel width (issue #2121); WorkflowEditor.module.css consumes it (var(--wf-inspector-width, 320px)) so the phone layout can clamp the panel to the viewport without !important against an inline width.",
+  ],
 ]);
 
 describe("design token existence (Task 7.1)", () => {

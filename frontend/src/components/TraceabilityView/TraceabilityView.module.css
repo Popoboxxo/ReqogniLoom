@@ -39,6 +39,73 @@
   padding: var(--space-6);
 }
 
+/* Issue #2104: initial-load feedback (spinner + label) and the determinate
+   progress bar for the background link walk. Both use tokens only. */
+.loadingPanel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-6);
+}
+
+.loadingPanel .loadingText {
+  padding: 0;
+}
+
+.progressPanel {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-4);
+  background: var(--color-surface-raised);
+  border-radius: var(--radius-md);
+}
+
+.progressLabel {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.progressCount {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.progressTrack {
+  grid-column: 1 / -1;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--color-border);
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  /* The design-system primary token is the only accent fill the token set
+     offers for an active/progress surface. Written as `background-color`
+     (the property a solid fill actually needs — no image reset) rather than
+     the `background` shorthand. */
+  background-color: var(--color-primary);
+  transition: width var(--transition-fast);
+}
+
+.paginationRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.paginationIndicator {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .errorPanel {
   background: var(--color-surface);
   border: 1px solid var(--color-danger);

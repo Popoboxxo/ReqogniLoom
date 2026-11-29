@@ -123,3 +123,30 @@
 .attributeValue {
   font-weight: var(--weight-medium);
 }
+
+/* Issue #2121: on a phone the attribute strip is wider than the row, and its
+   `flex-shrink: 0` items were laid out past the viewport (84 measured boxes at
+   390px on /requirements). Let the items yield instead: #804's single-line
+   contract — and therefore the row height `virtualRowHeight` is estimated
+   from — stays intact, the value just truncates with an ellipsis. Desktop
+   layout is untouched.
+   Same breakpoint as the shell's and the workflow editor's phone step. */
+@media (max-width: 640px) {
+  .attribute {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+
+  .attributeLabel {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .attributeValue {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

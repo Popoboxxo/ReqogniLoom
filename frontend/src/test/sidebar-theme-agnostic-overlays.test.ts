@@ -27,8 +27,25 @@ describe("SidebarNavigation.module.css theme-agnostic overlays", () => {
   it("consumes the --color-nav-overlay-* tokens for those call sites", () => {
     const css = readFileSync(CSS_FILE, "utf-8");
     expect(css).toContain("var(--color-nav-overlay-hover)");
-    expect(css).toContain("var(--color-nav-overlay-hover-border)");
     expect(css).toContain("var(--color-nav-overlay-shadow)");
+  });
+
+  /**
+   * Issue #2103: the global search input/popup moved to
+   * components/GlobalSearch — together with `--color-nav-overlay-hover-border`,
+   * which only that surface used. The guard follows the call site so the token
+   * cannot silently fall out of use.
+   */
+  it("keeps the global search surface on the same tokens", () => {
+    const globalSearchCss = readFileSync(
+      join(resolve(__dirname, ".."), "components/GlobalSearch/GlobalSearch.module.css"),
+      "utf-8"
+    );
+    expect(globalSearchCss).toContain("var(--color-nav-overlay-hover)");
+    expect(globalSearchCss).toContain("var(--color-nav-overlay-hover-border)");
+    expect(globalSearchCss).toContain("var(--color-nav-overlay-shadow)");
+    const rgbaWhiteOrBlack = /rgba\(\s*(255,\s*255,\s*255|0,\s*0,\s*0)\s*,/g;
+    expect(globalSearchCss.match(rgbaWhiteOrBlack) || []).toHaveLength(0);
   });
 
   /**

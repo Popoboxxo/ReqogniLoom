@@ -37,6 +37,17 @@
   border-collapse: collapse;
 }
 
+/* Issue #2121: the table's content minimum (~800px with the action column)
+   exceeds the card on narrower viewports; it scrolls inside this box rather
+   than pushing the document wide. `min-width: 0` keeps the box from inheriting
+   the table's intrinsic width through the flex/grid ancestor chain. */
+.tableScroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
 .tableHeadRow {
   text-align: left;
   color: var(--color-text-muted);

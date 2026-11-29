@@ -227,6 +227,19 @@ class TestRegistry:
         )
         assert sidebar.ui_editor is None
 
+        # Issue #2102: the workspace switcher's "Zuletzt verwendet" group is a
+        # personal recents list, so it is user-level only and its items are
+        # free-form workspace ids (no ``choices``).
+        recents = get_preference_key("ui.workspace.recent_ids")
+        assert (recents.value_type, recents.default, recents.mode) == (
+            "str_list",
+            [],
+            "override",
+        )
+        assert recents.levels == {"user"}
+        assert recents.choices is None
+        assert recents.ui_editor is None
+
     def test_all_preference_keys_is_sorted(self) -> None:
         keys = [spec.key for spec in all_preference_keys()]
         assert keys == sorted(keys)

@@ -676,9 +676,26 @@ export interface PaginatedAllResult<T> {
   results: T[];
 }
 
+/**
+ * Progress of an in-flight full pagination walk (issue #2104).
+ *
+ * `loaded` counts the rows delivered so far (de-duplicated, so it never
+ * exceeds `total`); `total` is the backend's own `count`. Handed to the
+ * `onPage` callback after every page so a caller can render incrementally
+ * instead of blocking until the last page arrives — a `/tracelinks/` walk over
+ * a real workspace is ~15 serial round-trips.
+ */
+export interface PageWalkProgress {
+  loaded: number;
+  total: number;
+  /** 1-based index of the page that just arrived. */
+  page: number;
+}
+
 async function walkAllPages<T extends { id: string }>(
   path: string,
-  params: Record<string, string>
+  params: Record<string, string>,
+  onPage?: (rows: readonly T[], progress: PageWalkProgress) => void
 ): Promise<PaginatedAllResult<T>> {
   const seen = new Set<string>();
   const all: T[] = [];
@@ -697,6 +714,7 @@ async function walkAllPages<T extends { id: string }>(
   });
   const count = resp.count;
   collect(resp);
+  onPage?.([...all], { loaded: all.length, total: count, page: 1 });
 
   let nextUrl: string | null = resp.next;
   let pageCount = 0;
@@ -707,6 +725,11 @@ async function walkAllPages<T extends { id: string }>(
       normalizeApiUrl(nextUrl)
     );
     collect(nextResp);
+    onPage?.([...all], {
+      loaded: all.length,
+      total: Math.max(count, all.length),
+      page: pageCount + 1,
+    });
     nextUrl = nextResp.next;
   }
 
@@ -739,4 +762,21 @@ export async function getAllPagesWithCount<T extends { id: string }>(
   params: Record<string, string> = {}
 ): Promise<PaginatedAllResult<T>> {
   return walkAllPages<T>(path, params);
+}
+
+/**
+ * Walk every page, reporting each arriving page (issue #2104).
+ *
+ * Same merge/de-duplication contract as `getAllPagesWithCount`, plus an
+ * `onPage` callback fired after every page. The first call happens as soon as
+ * page 1 lands, which is what lets a caller paint something useful while the
+ * remaining pages are still in flight (the traceability view's 7k-link walk
+ * used to leave a blank screen for ~38 s).
+ */
+export async function getAllPagesWithProgress<T extends { id: string }>(
+  path: string,
+  params: Record<string, string> = {},
+  onPage?: (rows: readonly T[], progress: PageWalkProgress) => void
+): Promise<PaginatedAllResult<T>> {
+  return walkAllPages<T>(path, params, onPage);
 }

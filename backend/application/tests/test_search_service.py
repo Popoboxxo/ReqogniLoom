@@ -977,6 +977,92 @@ class TestMinScoreFilter:
             self._run(self._hits([0.9]), min_score=1.5)
 
 
+# ---------- mode_used reporting (issue #2103) ----------
+
+
+class TestModeUsed:
+    """Issue #2103: the response must say which pass actually served it.
+
+    ``hybrid`` is what the caller asked for; ``keyword`` is what ran when no
+    query vector could be produced (no embedding provider / provider failure),
+    because without the vector neither the per-type semantic pass nor the
+    cross-type entity pass can contribute anything. A *partial* semantic loss
+    keeps ``hybrid`` -- ``degraded``/``degraded_reason`` already carry that
+    information, and claiming ``keyword`` would understate what ran.
+    """
+
+    pytestmark = pytest.mark.django_db
+
+    def _run(self, hits, *, types=None, embedding=None, **kwargs):
+        svc = SearchService()
+        ctx = MagicMock()
+        ctx.active_roles = ("viewer",)
+        ctx.tenant_id = uuid.uuid4()
+        ctx.user_id = uuid.uuid4()
+        with (
+            patch("application.search_service.TenantContext"),
+            patch(
+                "application.search_service.SearchService._search_entity_type",
+                return_value=hits,
+            ),
+            patch(
+                "application.search_service._generate_query_embedding",
+                return_value=(embedding, None),
+            ) as generate,
+        ):
+            result = svc.search(
+                query="req",
+                ctx=ctx,
+                type_filter=types or ["TestCase"],
+                **kwargs,
+            )
+        return result, generate
+
+    def _hits(self, scores=(0.9,)):
+        return [
+            SearchHit(
+                id=str(uuid.uuid4()),
+                artifact_type="TestCase",
+                title=f"Hit {i}",
+                description="",
+                relevance_score=score,
+                workspace_id=str(uuid.uuid4()),
+            )
+            for i, score in enumerate(scores)
+        ]
+
+    def test_hybrid_without_query_vector_reports_keyword(self):
+        """A non-embeddable type filter never produces a query vector."""
+        result, generate = self._run(self._hits(), mode="hybrid")
+        generate.assert_not_called()
+        assert result.mode_used == "keyword"
+
+    def test_hybrid_with_query_vector_reports_hybrid(self):
+        result, generate = self._run(
+            self._hits(),
+            types=["Requirement"],
+            embedding=[0.1] * 8,
+            mode="hybrid",
+        )
+        assert generate.called
+        assert result.mode_used == "hybrid"
+
+    def test_explicit_keyword_mode_reports_keyword(self):
+        result, generate = self._run(self._hits(), mode="keyword")
+        generate.assert_not_called()
+        assert result.mode_used == "keyword"
+
+    def test_vector_mode_reports_vector_even_without_a_vector(self):
+        """``vector`` is reported as requested: nothing was substituted."""
+        result, _generate = self._run(self._hits(), mode="vector")
+        assert result.mode_used == "vector"
+
+    def test_mode_used_defaults_to_hybrid_on_the_dataclass(self):
+        """Constructing a SearchResult without the new field stays valid
+        (MCP/REST tests and third-party callers build it positionally)."""
+        assert SearchResult(results=[], total_count=0, page=1, limit=20).mode_used == "hybrid"
+
+
 # ---------- Global ranking determinism (review finding F2) ----------
 
 

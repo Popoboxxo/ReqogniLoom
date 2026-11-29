@@ -128,6 +128,20 @@ def _register_q1_preference_keys() -> None:
             choices=("overview", "requirements", "architecture", "test", "admin"),
             owner="C4",
         ),
+        # Recently used workspaces for the sidebar switcher (issue #2102): the
+        # "Zuletzt verwendet" group. Personal, so only the user level is
+        # allowed — a workspace admin must not curate someone else's recents.
+        # Ids are free-form UUIDs, hence no ``choices``; the frontend drops ids
+        # that no longer resolve and caps the list itself.
+        PreferenceKey(
+            key="ui.workspace.recent_ids",
+            value_type="str_list",
+            default=[],
+            levels=frozenset({PREFERENCE_SCOPE_USER}),
+            mode="override",
+            ui_editor=None,
+            owner="UI",
+        ),
         # Saved connection-view documents (ordering plan, item 3): a personal
         # collection of JSON-encoded view documents, so only the user level is
         # allowed. Items are free-form JSON strings, hence no ``choices``.

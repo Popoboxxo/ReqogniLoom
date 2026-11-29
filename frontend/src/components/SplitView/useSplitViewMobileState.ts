@@ -87,6 +87,24 @@ function currentZone(): ResponsiveZone {
   );
 }
 
+export interface UseSplitViewMobileStateOptions {
+  /**
+   * Identity of the artifact the route currently selects (e.g. the `:id` URL
+   * parameter), or `null` when the route selects nothing.
+   *
+   * Issue #2101: a deep link must land on the detail pane on a phone, which is
+   * the one exception to the "a phone always enters on the list" rule. This is
+   * an identity signal, not a second pane state — it only feeds the existing
+   * `mobilePane` machine:
+   *  - a non-null key at mount opens the detail (deep link);
+   *  - a key that changes to a different non-null value opens it again (a new
+   *    selection, e.g. from "similar requirements");
+   *  - a key that changes to `null` returns to the list (browser back);
+   *  - `goBack` never changes the key, so pressing back is never undone.
+   */
+  detailKey?: string | null;
+}
+
 export interface UseSplitViewMobileStateResult {
   /** Active responsive band, recomputed on window resize. */
   zone: ResponsiveZone;
@@ -108,15 +126,25 @@ export interface UseSplitViewMobileStateResult {
  *
  * @param detail The controlled detail node; `null`/`undefined` means "no
  *   selection" and always leaves the phone in the list pane.
+ * @param options.detailKey Route-selected artifact identity — a deep link at
+ *   mount opens the detail pane on a phone (issue #2101). Omitted keeps the
+ *   PR #1888 rule: a phone enters on the list.
  */
 export function useSplitViewMobileState(
   detail: React.ReactNode | null,
+  options: UseSplitViewMobileStateOptions = {},
 ): UseSplitViewMobileStateResult {
   const hasDetail = detail !== null && detail !== undefined;
+  const detailKey = options.detailKey ?? null;
+  const isMobileViewport = (): boolean => currentZone() === 'mobile';
 
-  // PR #1888: a phone ALWAYS enters on the list — even for a deep link or a
-  // route-selected artifact that already provides `detail` at mount.
-  const [mobilePane, setMobilePane] = useState<MobilePane>('list');
+  // PR #1888: a phone enters on the list — unless the route itself selected an
+  // artifact (deep link, issue #2101). The `detailKey` identity is the only
+  // thing that may open the pane without a user action; the rest of the
+  // machine below is unchanged.
+  const [mobilePane, setMobilePane] = useState<MobilePane>(() =>
+    detailKey !== null && hasDetail && isMobileViewport() ? 'detail' : 'list',
+  );
   const listContainerRef = useRef<HTMLDivElement>(null);
   const backButtonRef = useRef<HTMLButtonElement>(null);
   const lastClickedRowRef = useRef<HTMLElement | null>(null);
@@ -129,6 +157,37 @@ export function useSplitViewMobileState(
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
+
+  // Issue #2101: the route's selected identity drives the pane on a phone.
+  // `goBack` never touches `detailKey`, so a back step is not undone by the
+  // next render; only a genuine selection change (or browser back to `null`)
+  // moves the pane.
+  const lastDetailKeyRef = useRef<string | null>(detailKey);
+  // A key change can arrive one render before the detail node does (the
+  // parent's fetch is still in flight). The intent is remembered here and
+  // consumed when `hasDetail` flips, instead of being swallowed by the
+  // `detailKey === previous` early return.
+  const pendingOpenRef = useRef(false);
+  useEffect(() => {
+    const previous = lastDetailKeyRef.current;
+    lastDetailKeyRef.current = detailKey;
+    if (detailKey === previous) return;
+    if (!isMobileViewport()) return;
+    if (detailKey === null) {
+      pendingOpenRef.current = false;
+      setMobilePane('list');
+      return;
+    }
+    if (hasDetail) {
+      pendingOpenRef.current = false;
+      setMobilePane('detail');
+      return;
+    }
+    // Route selected an artifact but there is no detail node yet: open the
+    // pane as soon as it appears.
+    pendingOpenRef.current = true;
+    setMobilePane('list');
+  }, [detailKey, hasDetail]);
 
   // Position memory (ch. 7.3): the list container stays mounted while a
   // detail is open, so scrollIntoView on the current row is all that is left.
@@ -150,6 +209,12 @@ export function useSplitViewMobileState(
   // inline <Detail/> identity on every parent render must not pop the detail
   // back open after the user pressed back.
   useEffect(() => {
+    // The deferred open a `detailKey` change asked for while the detail node
+    // was still absent: consume it the moment the node appears.
+    if (pendingOpenRef.current && hasDetail) {
+      pendingOpenRef.current = false;
+      if (isMobileViewport()) setMobilePane('detail');
+    }
     if (lastDetailRef.current === detail) return;
     lastDetailRef.current = detail;
     if (!hasDetail) setMobilePane('list');

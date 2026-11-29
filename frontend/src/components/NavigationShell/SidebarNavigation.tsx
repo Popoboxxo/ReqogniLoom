@@ -15,7 +15,7 @@ import React from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { InstallAppEntry } from "../shared/InstallApp/InstallAppEntry";
 import { useTranslation } from "react-i18next";
-import { Check, ChevronDown, Menu, X } from "lucide-react";
+import { ChevronDown, Menu, X } from "lucide-react";
 import { APP_NAME } from "../../config/app-name";
 import { useWorkspace, DEFAULT_WORKSPACE } from "../../context/WorkspaceContext";
 import { useAuth } from "../../context/AuthContext";
@@ -25,14 +25,11 @@ import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useFocusTrap } from "../shared/Dialog";
 import { useTheme } from "../../context/ThemeContext";
 import { i18n } from "../../i18n/index";
-import {
-  searchApi,
-  MAX_SEARCH_QUERY_LENGTH,
-  type SearchHit,
-} from "../../api/search";
+import { GlobalSearch } from "../GlobalSearch/GlobalSearch";
 import { versionApi, type VersionInfo } from "../../api/version";
 import { workspacesApi } from "../../api/workspaces";
 import { CreateWorkspaceModal } from "./CreateWorkspaceModal";
+import { WorkspaceSwitcherListbox } from "./WorkspaceSwitcherListbox";
 import type { Workspace } from "../../types";
 import {
   usePatchPreferenceLevel,
@@ -85,6 +82,21 @@ const COLLAPSED_GROUPS_PREFERENCE_KEY = "ui.sidebar.collapsed_groups";
 // Stable module-level fallback: `usePreferenceValue` returns it verbatim while
 // loading/on error, so it must never be mutated by a toggle.
 const NO_COLLAPSED_GROUPS: readonly string[] = [];
+
+// ---------------------------------------------------------------------------
+// Workspace switcher recents (issue #2102)
+// ---------------------------------------------------------------------------
+
+// Same Q1 mechanism as the collapsed groups above: a user-level `str_list`
+// preference (no workspace/global level — "recently used" is per person), so
+// the order follows the user across devices instead of living in one browser's
+// localStorage. Structure only; the switcher listbox renders it as the
+// "Zuletzt verwendet" group.
+const RECENT_WORKSPACES_PREFERENCE_KEY = "ui.workspace.recent_ids";
+// Five is the smallest number that still answers "the two or three I flip
+// between" while keeping the group shorter than the visible list frame.
+const RECENT_WORKSPACES_LIMIT = 5;
+const NO_RECENT_WORKSPACES: readonly string[] = [];
 
 interface NavItem {
   path: string;
@@ -222,6 +234,9 @@ export function SidebarNavigation(): JSX.Element {
   // media query defined in SidebarNavigation.module.css (issue #160).
   const [isMobileNavOpen, setIsMobileNavOpen] = React.useState<boolean>(false);
   const switcherRef = React.useRef<HTMLDivElement | null>(null);
+  // The trigger is both the `aria-haspopup` control and the focus-return
+  // target for Escape/close (issue #2102).
+  const switcherTriggerRef = React.useRef<HTMLButtonElement | null>(null);
 
   // ---- Mobile drawer modality (M-1) ---------------------------------------
   // The drawer is a modal dialog only while it is both mobile and open; the
@@ -242,17 +257,6 @@ export function SidebarNavigation(): JSX.Element {
     initialFocusRef: drawerCloseRef,
     triggerRef: burgerRef,
   });
-
-  // ---- Global search state (REQ-L1-020) -----------------------------------
-  const [searchQuery, setSearchQuery] = React.useState<string>("");
-  // Issue #1971: set when the input bound actually clipped what the user
-  // typed/pasted, so the truncation is visible instead of silent.
-  const [searchTruncated, setSearchTruncated] = React.useState<boolean>(false);
-  const [searchResults, setSearchResults] = React.useState<SearchHit[]>([]);
-  const [isSearching, setIsSearching] = React.useState<boolean>(false);
-  const [isSearchOpen, setIsSearchOpen] = React.useState<boolean>(false);
-  const searchRef = React.useRef<HTMLDivElement | null>(null);
-  const debounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ---- Workspace create modal (REQ-D25: moved out of the nav tree) -------
   const [showCreateWorkspace, setShowCreateWorkspace] = React.useState<boolean>(false);
@@ -306,101 +310,6 @@ export function SidebarNavigation(): JSX.Element {
       cancelled = true;
     };
   }, []);
-
-  // Click-outside handler for search dropdown
-  React.useEffect(() => {
-    if (!isSearchOpen) return;
-    const handler = (event: MouseEvent): void => {
-      if (
-        searchRef.current &&
-        !searchRef.current.contains(event.target as Node)
-      ) {
-        setIsSearchOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [isSearchOpen]);
-
-  // Debounced search execution
-  const runSearch = React.useCallback(
-    (query: string): void => {
-      if (!activeWorkspace || !query.trim()) {
-        setSearchResults([]);
-        setIsSearching(false);
-        return;
-      }
-      setIsSearching(true);
-      searchApi
-        .search(query.trim(), activeWorkspace.id, { limit: 10 })
-        .then((resp) => {
-          setSearchResults(resp.results);
-          setIsSearchOpen(true);
-        })
-        .catch(() => {
-          setSearchResults([]);
-        })
-        .finally(() => {
-          setIsSearching(false);
-        });
-    },
-    [activeWorkspace]
-  );
-
-  const handleSearchChange = (
-    event: React.ChangeEvent<HTMLInputElement>
-  ): void => {
-    const raw = event.target.value;
-    // The input already carries maxLength (so ordinary typing stops at the
-    // bound). Clipping here as well covers paste and programmatic changes,
-    // and raises a visible hint instead of dropping characters silently.
-    const value = raw.slice(0, MAX_SEARCH_QUERY_LENGTH);
-    setSearchTruncated(raw.length > MAX_SEARCH_QUERY_LENGTH);
-    setSearchQuery(value);
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    if (!value.trim()) {
-      setSearchResults([]);
-      setIsSearchOpen(false);
-      return;
-    }
-    debounceRef.current = setTimeout(() => runSearch(value), 300);
-  };
-
-  const handleSearchKeyDown = (
-    event: React.KeyboardEvent<HTMLInputElement>
-  ): void => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-      runSearch(searchQuery);
-    } else if (event.key === "Escape") {
-      setIsSearchOpen(false);
-    }
-  };
-
-  const handleHitClick = (hit: SearchHit): void => {
-    setIsSearchOpen(false);
-    setSearchQuery("");
-    setSearchTruncated(false);
-    setSearchResults([]);
-    const route =
-      hit.artifact_type === "Requirement"
-        ? `/requirements/${hit.id}`
-        : hit.artifact_type === "ArchitectureElement"
-        ? `/architecture/${hit.id}`
-        : hit.artifact_type === "Adr"
-        ? `/adrs/${hit.id}`
-        : hit.artifact_type === "Risk"
-        ? `/risks/${hit.id}`
-        : hit.artifact_type === "Issue"
-        ? `/issues/${hit.id}`
-        : hit.artifact_type === "TestCase"
-        ? `/testcases/${hit.id}`
-        : hit.artifact_type === "StakeholderNeed"
-        ? `/needs/${hit.id}`
-        : `/requirements/${hit.id}`;
-    navigate(route);
-  };
 
   // Click-outside handler — close dropdown when clicking outside
   React.useEffect(() => {
@@ -529,6 +438,61 @@ export function SidebarNavigation(): JSX.Element {
     patchCollapsedGroups.mutate({
       [COLLAPSED_GROUPS_PREFERENCE_KEY]: normalized,
     });
+  };
+
+  // ---- Workspace switcher recents + close helpers (issue #2102) ---------
+  // Read: user-level preference, `[]` while loading and on error — the
+  // switcher then simply shows one flat list.
+  const savedRecentWorkspaces = usePreferenceValue<readonly string[]>(
+    RECENT_WORKSPACES_PREFERENCE_KEY,
+    NO_RECENT_WORKSPACES
+  );
+  const recentWorkspaceIds: readonly string[] = Array.isArray(savedRecentWorkspaces)
+    ? savedRecentWorkspaces.filter((id): id is string => typeof id === "string")
+    : NO_RECENT_WORKSPACES;
+  const patchRecentWorkspaces = usePatchPreferenceLevel("user");
+
+  /**
+   * Closes the popup; `restoreFocus` hands focus back to the trigger.
+   *
+   * `afterRemount` exists because selecting a *different* workspace remounts
+   * this whole subtree: `App.tsx` keys `WorkspaceTreeStateProvider` on
+   * `activeWorkspace.id` (issue #665), so the trigger button that holds the
+   * ref is detached and a fresh one already exists by the time the deferred
+   * callback runs. Measured on the real app before this: `activeElement`
+   * was `<body>` after a workspace switch. The synchronous ref focus is kept
+   * (it is the only correct target for Escape, where nothing remounts), and
+   * only the selection path pays for the deferred re-query — a blanket
+   * deferred focus would also steal focus back after a click-outside dismiss.
+   */
+  const closeSwitcher = (options?: {
+    restoreFocus?: boolean;
+    afterRemount?: boolean;
+  }): void => {
+    setIsSwitcherOpen(false);
+    if (!options?.restoreFocus) return;
+    switcherTriggerRef.current?.focus();
+    if (options.afterRemount) {
+      window.setTimeout(() => {
+        document
+          .querySelector<HTMLButtonElement>('[data-testid="workspace-switcher"]')
+          ?.focus();
+      }, 0);
+    }
+  };
+
+  const handleWorkspaceSelect = (workspace: Workspace): void => {
+    setActiveWorkspace(workspace);
+    // Newest first, deduplicated, capped. A failed PATCH is not surfaced: the
+    // switch already happened, and the recents list is a convenience, not a
+    // data statement (matching the collapsed-groups write).
+    patchRecentWorkspaces.mutate({
+      [RECENT_WORKSPACES_PREFERENCE_KEY]: [
+        workspace.id,
+        ...recentWorkspaceIds.filter((id) => id !== workspace.id),
+      ].slice(0, RECENT_WORKSPACES_LIMIT),
+    });
+    closeSwitcher({ restoreFocus: true, afterRemount: true });
   };
 
   // ---- Optional-artifacts master toggle (REQ-L1-027) -------------------
@@ -662,73 +626,10 @@ export function SidebarNavigation(): JSX.Element {
         <span className={styles.logoText}>{APP_NAME}</span>
       </div>
 
-      {/* Global search (REQ-L1-020) */}
-      <div ref={searchRef} className={styles.searchWrapper}>
-        <input
-          type="search"
-          // Issue #666: this is the project-wide search, so the label names its
-          // scope ("all artifacts") instead of the generic "Suchen..." that was
-          // indistinguishable from the section's own list filter right below.
-          placeholder={t("nav.searchPlaceholder")}
-          aria-label={t("nav.searchPlaceholder")}
-          data-testid="global-search"
-          value={searchQuery}
-          maxLength={MAX_SEARCH_QUERY_LENGTH}
-          aria-describedby={
-            searchTruncated || searchQuery.length >= MAX_SEARCH_QUERY_LENGTH
-              ? "global-search-limit-hint"
-              : undefined
-          }
-          onChange={handleSearchChange}
-          onKeyDown={handleSearchKeyDown}
-          onFocus={() => {
-            if (searchResults.length > 0) setIsSearchOpen(true);
-          }}
-          className={styles.searchInput}
-        />
-        {/* Show the hint both when a paste was clipped and when ordinary
-            typing reaches the bound (maxLength stops further input). */}
-        {(searchTruncated || searchQuery.length >= MAX_SEARCH_QUERY_LENGTH) && (
-          <p
-            id="global-search-limit-hint"
-            role="status"
-            data-testid="global-search-limit-hint"
-            // Reuse the existing small, token-coloured sidebar chrome note:
-            // the search wrapper has no CSS module of its own and the write
-            // scope for #1971 stays inside this component file.
-            className={styles.langNotice}
-          >
-            {t("nav.searchLimitHint", { max: MAX_SEARCH_QUERY_LENGTH })}
-          </p>
-        )}
-        {isSearchOpen && (searchResults.length > 0 || isSearching) && (
-          <ul role="listbox" aria-label={t("nav.searchResults")} className={styles.dropdownList}>
-            {isSearching && (
-              <li className={styles.dropdownLoadingItem}>
-                {t("nav.searching", "Suche läuft...")}
-              </li>
-            )}
-            {!isSearching &&
-              searchResults.map((hit) => (
-                <li key={hit.id}>
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={false}
-                    data-testid="global-search-result"
-                    onClick={() => handleHitClick(hit)}
-                    className={`btn-ghost ${styles.searchResultButton}`}
-                  >
-                    <span className={styles.searchResultTitle} title={hit.title}>
-                      {hit.title}
-                    </span>
-                    <span className={styles.searchResultType}>{hit.artifact_type}</span>
-                  </button>
-                </li>
-              ))}
-          </ul>
-        )}
-      </div>
+      {/* Global search (REQ-L1-020). Issue #2103: extracted into its own
+          component — relevance floor, fallback note, empty state and the ARIA
+          combobox contract live there. */}
+      <GlobalSearch />
 
       {/* Nav links — grouped into logical sections (issue #317) so ~20
           entries no longer read as one flat, unoriented scrolling list.
@@ -827,11 +728,17 @@ export function SidebarNavigation(): JSX.Element {
       {activeWorkspace && !isLoadingWorkspace && (
         <div ref={switcherRef} className={styles.workspaceSwitcherWrapper}>
           <button
+            ref={switcherTriggerRef}
             type="button"
             data-testid="workspace-switcher"
             aria-haspopup="listbox"
             aria-expanded={isSwitcherOpen}
-            onClick={() => setIsSwitcherOpen((open) => !open)}
+            onClick={() => {
+              // Clicking the trigger while open is a plain dismiss; focus is
+              // already on the button.
+              if (isSwitcherOpen) closeSwitcher();
+              else setIsSwitcherOpen(true);
+            }}
             className={`btn-secondary ${styles.switcherToggleBtn}`}
           >
             <span className={styles.switcherLabel} title={activeWorkspace.name}>
@@ -864,40 +771,13 @@ export function SidebarNavigation(): JSX.Element {
           {/* Dropdown — show empty state if no other workspaces available */}
           {isSwitcherOpen && (
             workspaces.length > 0 ? (
-              <ul
-                data-testid="workspace-list"
-                role="listbox"
-                aria-label={t("nav.workspaceSwitcher")}
-                className={styles.workspaceList}
-              >
-                {workspaces.map((ws) => {
-                  const isActive = ws.id === activeWorkspace.id;
-                  return (
-                    <li key={ws.id}>
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={isActive}
-                        data-testid="workspace-switcher-option"
-                        onClick={() => {
-                          setActiveWorkspace(ws);
-                          setIsSwitcherOpen(false);
-                        }}
-                        className={`btn-ghost ${isActive ? styles.workspaceOptionActive : styles.workspaceOption}`}
-                      >
-                        <span className={styles.workspaceOptionLabel} title={ws.name}>
-                          {ws.name}
-                        </span>
-                        {isActive && (
-                          <span aria-hidden="true" className={styles.workspaceOptionCheck}>
-                            <Check size={14} />
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+              <WorkspaceSwitcherListbox
+                workspaces={workspaces}
+                activeWorkspaceId={activeWorkspace.id}
+                recentIds={recentWorkspaceIds}
+                onSelect={handleWorkspaceSelect}
+                onClose={closeSwitcher}
+              />
             ) : (
               <div data-testid="workspace-empty-state" className={styles.workspaceEmptyState}>
                 {/* Issues #654/#651: the old key was `workspace.noOthers`, a
