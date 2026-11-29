@@ -228,6 +228,44 @@
   justify-content: flex-end;
 }
 
+/* Issue #2114 — the create dialog's action row must not scroll away.
+   `<Dialog>` presents itself as a bottom sheet below 640px and its body
+   (`[data-dialog-body]`) is then the only scrolling region; because this row
+   lives at the end of the form, a long create form pushed "Abbrechen" and
+   "Erstellen" ~2,200px down — measuring 390x844: body `scrollHeight` 2076 vs
+   `clientHeight` 666, row at y≈2198, i.e. reachable only after a full
+   internal scroll. Pinning is the fix rather than moving the row into
+   `<Dialog footer>`: it has to stay a `type="submit"` control of the form it
+   belongs to (and it carries the change-reason field with it).
+   Scoped to the dialog body inside the sheet media query, so the desktop
+   dialog and a form embedded in an ordinary page keep their static row. */
+@media (max-width: 640px) {
+  :global([data-dialog-body]) .actions {
+    position: sticky;
+    /* The row's flow bottom already hangs `--space-5` below the body's
+       content box (its negative bottom margin), so the clamp has to be
+       shifted by the same amount — otherwise "stuck" pulls the row up over
+       the summary line above it. */
+    bottom: calc(-1 * var(--space-5));
+    /* Bleeds sideways over the body's own padding so the bar spans the sheet,
+       with a rule separating it from the fields scrolling underneath. The
+       bottom edge bleeds by exactly the body's `padding-bottom`
+       (`--space-5`) so the row sits flush on the sheet's lower edge instead
+       of floating above an empty strip. */
+    margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-5));
+    padding: var(--space-2) var(--space-4);
+    /* Opaque: fields scroll beneath the pinned row. */
+    background: var(--color-surface-raised);
+    border-top: 1px solid var(--color-border);
+  }
+
+  /* 44px touch targets — the same `--btn-h-lg` rung the sheet's own footer
+     buttons use (issue #874), so both action rows are the same height. */
+  :global([data-dialog-body]) .actions button {
+    min-height: var(--btn-h-lg);
+  }
+}
+
 /* #1595: visible explanation for the disabled create action — `margin: 0`
  * because the form is a gap-spaced column (same reasoning as `.errors`). */
 .createHint {

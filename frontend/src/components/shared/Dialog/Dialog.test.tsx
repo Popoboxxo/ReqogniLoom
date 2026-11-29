@@ -160,6 +160,22 @@ describe("<Dialog> — UI concept ch. 12.8", () => {
     );
   });
 
+  it("marks its body as the panel's scrolling region (#2114)", async () => {
+    const user = userEvent.setup();
+    render(<DialogHost />);
+    await user.click(screen.getByTestId("trigger"));
+
+    const dialog = screen.getByRole("dialog");
+    const bodies = dialog.querySelectorAll("[data-dialog-body]");
+    // Exactly one hook: the stylesheet that pins a body-owned action row
+    // (`ArtifactForm.module.css`) addresses this element by that attribute.
+    expect(bodies).toHaveLength(1);
+    const body = bodies[0] as HTMLElement;
+    expect(body).toContainElement(screen.getByTestId("inner-first"));
+    // The header and an explicit `footer` stay outside the scrolling body.
+    expect(body.contains(dialog.querySelector("h2"))).toBe(false);
+  });
+
   it("renders into document.body, not next to its trigger", async () => {
     const user = userEvent.setup();
     const { container } = render(<DialogHost />);

@@ -228,7 +228,16 @@ export function Dialog({
           </p>
         )}
 
-        <div className={styles.content}>{children}</div>
+        {/* Issue #2114: `data-dialog-body` marks this element as the panel's
+            single scrolling region, so a body that owns its own action row
+            (the definition-driven `<ArtifactForm>`, whose actions must stay
+            inside its `<form>` to remain the submit control) can pin that row
+            to the bottom of the sheet without the dialog naming the form's
+            classes. Inert above the sheet breakpoint: no stylesheet rule
+            outside the sheet media query reads it. */}
+        <div className={styles.content} data-dialog-body="">
+          {children}
+        </div>
 
         {footer && <div className={styles.footer}>{footer}</div>}
       </div>
