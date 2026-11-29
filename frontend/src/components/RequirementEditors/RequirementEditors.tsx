@@ -39,6 +39,7 @@ import {
   requirementLevelStorageKey,
 } from './useRequirementData';
 import { useRequirementAiDerivation } from './use-requirement-ai-derivation';
+import { useRequirementDerive } from './use-requirement-derive';
 import { useRequirementCreateForm } from './use-requirement-create-form';
 import { useRequirementRouteActions } from './use-requirement-route-actions';
 import { useHasRole } from '../../hooks/useHasRole';
@@ -70,6 +71,7 @@ import { useRequirementGroups } from './useRequirementGroups';
 import { RequirementArtifactForm, REQUIREMENT_ATTRIBUTE_OVERRIDES } from './RequirementArtifactForm';
 import { ArtifactForm, type ArtifactFormValues } from '../shared/ArtifactForm';
 import { ReqTraceLinkPanel } from './ReqTraceLinkPanel';
+import { DeriveRequirementForm } from '../shared/DeriveRequirementForm';
 import { AiActionSection, type AiActionDescriptor } from '../shared/AiActions';
 import { SimilarRequirementsPanel } from './SimilarRequirementsPanel';
 import { ArtifactMemoryPanel } from '../Memory/ArtifactMemoryPanel';
@@ -304,6 +306,17 @@ export default function RequirementEditors(): JSX.Element {
     handleAiDraftDecision,
     closeAiDeriveDialog,
   } = useRequirementAiDerivation(requirement, t, refresh);
+
+  // Issue #2110: the manual derive ("Ableiten") moved out of
+  // `ReqTraceLinkPanel`'s tail into the detail toolbar below — the state lives
+  // in the hook so the trigger can render far above the form while still
+  // navigating to the derived requirement and refreshing this route's list.
+  const requirementDerive = useRequirementDerive({
+    requirementId: requirement?.id,
+    workspaceId: activeWorkspace?.id,
+    onDerived: refresh,
+    t,
+  });
 
   // SysEng 2.0 N5 (test.derive_from_requirement): AI TestCase-draft copilot
 
@@ -675,6 +688,64 @@ export default function RequirementEditors(): JSX.Element {
           summary={requirement.baseline_drift}
         />
       )}
+
+      {/* Issue #2110 (#1092's placement follow-up): the route's derive/AI
+          actions live in the detail toolbar, directly under the artifact head.
+          They used to sit at the very end of this scroll column — after the
+          whole form, the custom fields and the trace-link panel — which put
+          them at y≈3000 of a 3791px scroll at 1440x900 (the beta.8 finding
+          measured y≈4660 on the extended demo workspace), i.e. only findable by
+          scrolling three screens. Placement, not behaviour: the same triggers,
+          labels, handlers and role gates, now where the pane opens. */}
+      <div className={styles.detailActionBar} data-testid="requirement-action-bar">
+        {canUseAi && (
+          <div className="detail-action-zone">
+            <DeriveRequirementForm
+              isOpen={requirementDerive.isOpen}
+              onOpen={requirementDerive.open}
+              onCancel={requirementDerive.cancel}
+              onSubmit={requirementDerive.submit}
+              title={requirementDerive.title}
+              onTitleChange={requirementDerive.setTitle}
+              architectureElements={requirementDerive.architectureElements}
+              architectureElementId={requirementDerive.architectureElementId}
+              onArchitectureElementChange={requirementDerive.setArchitectureElementId}
+              architectureRequired
+              isSubmitting={requirementDerive.isSubmitting}
+              error={requirementDerive.error}
+              testIdPrefix="req"
+            />
+          </div>
+        )}
+
+        {/* Issue #1092: ONE AI section per route. Both AI actions used to render
+            themselves where they happened to live — the derive action inside
+            ReqTraceLinkPanel's header row, the test-case draft in a section of
+            its own — so "the AI things on this page" had no single place.
+
+            Context awareness: the array is empty for a viewer (R2/T1 — a viewer
+            must not find these triggers in the DOM at all, not merely
+            disabled), and `<AiActionSection>` renders nothing at all for an
+            empty array. */}
+        <AiActionSection
+          title={t('aiActions.heading')}
+          hint={t('aiActions.hint')}
+          actions={aiActions}
+        />
+
+        {aiDeriveStatus && (
+          <div
+            role={aiDeriveIsError ? 'alert' : 'status'}
+            data-testid="req-ai-derive-status"
+            className={
+              styles.deriveStatus +
+              (aiDeriveIsError ? ' ' + styles.deriveStatusError : '')
+            }
+          >
+            {aiDeriveStatus}
+          </div>
+        )}
+      </div>
       <RequirementArtifactForm
         key={requirement.id}
         requirement={requirement}
@@ -714,35 +785,9 @@ export default function RequirementEditors(): JSX.Element {
           onLinksChanged={refresh}
         />
       )}
-      {aiDeriveStatus && (
-        <div
-          role={aiDeriveIsError ? 'alert' : 'status'}
-          data-testid="req-ai-derive-status"
-          className={
-            styles.deriveStatus +
-            (aiDeriveIsError ? ' ' + styles.deriveStatusError : '')
-          }
-        >
-          {aiDeriveStatus}
-        </div>
-      )}
-
-      {/* Issue #1092: ONE AI section per route. Both AI actions used to render
-          themselves where they happened to live — the derive action inside
-          ReqTraceLinkPanel's header row, the test-case draft in a section of
-          its own — so "the AI things on this page" had no single place. Both
-          now sit here, each carrying the shared flat AI icon.
-
-          Context awareness: the array is empty for a viewer (R2/T1 — a viewer
-          must not find these triggers in the DOM at all, not merely disabled),
-          and `<AiActionSection>` renders nothing at all for an empty array. So
-          this is the app's existing `useHasRole` capability gate, not a new
-          one. */}
-      <AiActionSection
-        title={t('aiActions.heading')}
-        hint={t('aiActions.hint')}
-        actions={aiActions}
-      />
+      {/* Issue #2110: the AI section, its status line and the manual derive
+          trigger moved into the detail toolbar at the top of this pane (see
+          above), so they are on screen when the requirement opens. */}
 
       {/* REQ-L2-VS-004: semantic similarity search */}
       <SimilarRequirementsPanel

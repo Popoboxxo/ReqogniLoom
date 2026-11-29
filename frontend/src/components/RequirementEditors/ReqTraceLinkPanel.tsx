@@ -28,7 +28,6 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { requirementsApi } from '../../api/requirements';
 import { tracelinksApi } from '../../api/tracelinks';
 import { testcasesApi } from '../../api/testcases';
 import { architectureApi } from '../../api/architecture';
@@ -42,7 +41,6 @@ import {
 } from '../../utils/traceEndpoints';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { CreateTraceLinkDialog } from '../shared/CreateTraceLinkDialog';
-import { DeriveRequirementForm } from '../shared/DeriveRequirementForm';
 import { RequirementTreeNode, type HierarchyNode } from './RequirementTreeNode';
 import { useHasRole } from '../../hooks/useHasRole';
 import { getLinkTypeLabel } from '../../constants/traceLinkLabels';
@@ -136,11 +134,6 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
   const [reloadKey, setReloadKey] = useState<number>(0);
   const [testCases, setTestCases] = useState<TestCase[]>([]);
   const [architectureElements, setArchitectureElements] = useState<ArchitectureElement[]>([]);
-  const [showDeriveForm, setShowDeriveForm] = useState<boolean>(false);
-  const [deriveTitle, setDeriveTitle] = useState<string>('');
-  const [deriveArchitectureElementId, setDeriveArchitectureElementId] = useState<string>('');
-  const [isDeriving, setIsDeriving] = useState<boolean>(false);
-  const [deriveError, setDeriveError] = useState<string | null>(null);
   // UI-09 (system audit P4): deleting a trace link is destructive and
   // irreversible — require explicit confirmation.
   const [pendingDeleteLinkId, setPendingDeleteLinkId] = useState<UUID | null>(null);
@@ -368,79 +361,35 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
     await handleDelete(linkId);
   };
 
-  const openDeriveForm = (): void => {
-    setDeriveTitle('');
-    setDeriveArchitectureElementId('');
-    setDeriveError(null);
-    setShowDeriveForm(true);
-  };
-
-  const cancelDeriveForm = (): void => {
-    setShowDeriveForm(false);
-    setDeriveError(null);
-  };
-
-  const submitDerive = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
-    e.preventDefault();
-    if (!deriveTitle.trim()) {
-      setDeriveError(t('traceability.deriveTitleRequired'));
-      return;
-    }
-    if (!deriveArchitectureElementId) {
-      setDeriveError(t('traceability.deriveArchitectureElementRequired'));
-      return;
-    }
-    setIsDeriving(true);
-    setDeriveError(null);
-    try {
-      const { requirement: created } = await requirementsApi.derive(requirementId, {
-        title: deriveTitle.trim(),
-        architecture_element_id: deriveArchitectureElementId,
-      });
-      setShowDeriveForm(false);
-      setDeriveTitle('');
-      setDeriveArchitectureElementId('');
-      onLinksChanged();
-      navigate(`/requirements/${created.id}`);
-    } catch (err: unknown) {
-      const apiErr = err as { error?: { message?: string } };
-      setDeriveError(apiErr?.error?.message ?? String(err));
-    } finally {
-      setIsDeriving(false);
-    }
-  };
-
   return (
     <div data-testid="req-tracelink-panel" className={styles.panel}>
       <div className={styles.panelHeader}>
         <h4 className={styles.panelTitle}>
           {t('arch.tracelinkPanelTitle')}
         </h4>
-        {!showDeriveForm && (
-          <div className={styles.actionRow}>
-            {canEdit && (
-              // Issue #926: same shared CreateTraceLinkDialog primitive as
-              // every other artifact type (REQ-005) — no more inline form.
-              <button
-                type="button"
-                data-testid="req-tracelink-create-btn"
-                className="btn-primary"
-                onClick={() => setShowDialog(true)}
-              >
-                {t('traceability.create')}
-              </button>
-            )}
+        <div className={styles.actionRow}>
+          {canEdit && (
+            // Issue #926: same shared CreateTraceLinkDialog primitive as
+            // every other artifact type (REQ-005) — no more inline form.
             <button
               type="button"
-              data-testid="req-tracelink-viewall-btn"
-              className="btn-secondary"
-              onClick={() => navigate('/traceability')}
-              title={t('nav.traceability')}
+              data-testid="req-tracelink-create-btn"
+              className="btn-primary"
+              onClick={() => setShowDialog(true)}
             >
-              {t('traceability.viewAll')}
+              {t('traceability.create')}
             </button>
-          </div>
-        )}
+          )}
+          <button
+            type="button"
+            data-testid="req-tracelink-viewall-btn"
+            className="btn-secondary"
+            onClick={() => navigate('/traceability')}
+            title={t('nav.traceability')}
+          >
+            {t('traceability.viewAll')}
+          </button>
+        </div>
       </div>
 
       {/* Issue #928: dedicated "Systemelement-Zuordnung" block, above the
@@ -731,27 +680,12 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
         </div>
       )}
 
-      {/* Derive a new Requirement from this one, allocated to an architecture
-          element — same trigger/form shell as Needs and Architecture. */}
-      <div className="detail-action-zone">
-        {canEdit && (
-        <DeriveRequirementForm
-          isOpen={showDeriveForm}
-          onOpen={openDeriveForm}
-          onCancel={cancelDeriveForm}
-          onSubmit={(e) => void submitDerive(e)}
-          title={deriveTitle}
-          onTitleChange={setDeriveTitle}
-          architectureElements={architectureElements}
-          architectureElementId={deriveArchitectureElementId}
-          onArchitectureElementChange={setDeriveArchitectureElementId}
-          architectureRequired
-          isSubmitting={isDeriving}
-          error={deriveError}
-          testIdPrefix="req"
-        />
-        )}
-      </div>
+      {/* Issue #2110: the manual "Ableiten" trigger moved OUT of this panel
+          into the route's detail toolbar (see `RequirementEditors` and
+          `useRequirementDerive`). Here it sat behind the whole detail form and
+          the complete link list — y≈3000 of a 3791px scroll at 1440x900 — so it
+          was only findable by scrolling the detail column. This panel is
+          trace-links only again. */}
 
       {pendingDeleteLinkId && (
         <ConfirmDialog

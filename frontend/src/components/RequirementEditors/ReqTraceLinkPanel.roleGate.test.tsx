@@ -8,6 +8,12 @@
  * Contract (same as SidebarNavigation.tsx / RequirementList.roleGate.test.tsx):
  * genuinely absent from the DOM for a viewer, not merely disabled.
  *
+ * Issue #2110: the third trigger named above (the manual derive form) moved out
+ * of this panel into the route's detail toolbar — it sat at the bottom of the
+ * detail scroll and was only reachable after three screens of scrolling. The
+ * panel no longer renders it for ANY role; this file still pins its absence,
+ * so a re-introduction inside the panel fails here.
+ *
  * leaf_id: COMP-RF-003-ReqTraceLinkPanel
  */
 
@@ -157,7 +163,7 @@ beforeEach(() => {
 });
 
 describe('ReqTraceLinkPanel — role-gated write triggers (R2/T1)', () => {
-  it('hides Create TraceLink, per-link Delete and the derive form from a viewer', async () => {
+  it('hides Create TraceLink and the per-link Delete from a viewer', async () => {
     mockRoles(['viewer']);
     renderPanel();
 
@@ -168,12 +174,15 @@ describe('ReqTraceLinkPanel — role-gated write triggers (R2/T1)', () => {
 
     expect(screen.queryByTestId('req-tracelink-create-btn')).not.toBeInTheDocument();
     expect(screen.queryAllByTestId('req-tracelink-delete-btn')).toHaveLength(0);
+    // Issue #2110: the manual derive trigger is no longer part of this panel at
+    // all — it moved to the route's detail toolbar (`RequirementEditors` ->
+    // `useRequirementDerive`), which keeps the same `useHasRole('editor')` gate.
     expect(screen.queryByTestId('req-derive-btn')).not.toBeInTheDocument();
     // The read-only "view all" navigation stays available to a viewer.
     expect(screen.getByTestId('req-tracelink-viewall-btn')).toBeInTheDocument();
   });
 
-  it('shows Create TraceLink, per-link Delete and the derive form to an editor', async () => {
+  it('shows Create TraceLink and the per-link Delete to an editor', async () => {
     mockRoles(['editor']);
     renderPanel();
 
@@ -181,7 +190,6 @@ describe('ReqTraceLinkPanel — role-gated write triggers (R2/T1)', () => {
     await waitFor(() => {
       expect(screen.getAllByTestId('req-tracelink-delete-btn').length).toBeGreaterThan(0);
     });
-    expect(screen.getByTestId('req-derive-btn')).toBeInTheDocument();
   });
 
   it('shows them to an admin too (superset of editor)', async () => {
@@ -189,6 +197,5 @@ describe('ReqTraceLinkPanel — role-gated write triggers (R2/T1)', () => {
     renderPanel();
 
     expect(await screen.findByTestId('req-tracelink-create-btn')).toBeInTheDocument();
-    expect(screen.getByTestId('req-derive-btn')).toBeInTheDocument();
   });
 });
