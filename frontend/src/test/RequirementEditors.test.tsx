@@ -20,7 +20,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useParams } from "react-router-dom";
 // Task 25: RequirementEditors now renders RequirementArtifactForm, whose
 // FieldShell reads `i18n.language` directly (`helpText()`, FieldShell.tsx) —
 // without the real i18next singleton initialised, `language` is `undefined`
@@ -1725,5 +1725,106 @@ describe("RequirementEditors — Task 5 trace footer host migration", () => {
       expect(screen.getByTestId("trace-footer")).toBeInTheDocument();
       expect(screen.getByTestId("artifact-inspector")).toBeInTheDocument();
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// GitHub #2115 — clicking the row content must open the detail, exactly like
+// clicking the tree node does. S2-10: `req-row-<id>` was a dead hit area; only
+// `req-list-tree-node-<id>` navigated.
+// ---------------------------------------------------------------------------
+describe("RequirementEditors — row click opens the detail (#2115)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sessionStorage.clear();
+    // A readable uid is part of the fixture so the row's identity line — and
+    // the copy control inside it — are both rendered (a legacy row without a
+    // uid shows the opaque prefix and offers nothing to copy).
+    const requirement = { ...MOCK_REQUIREMENT, uid: "REQ-001" };
+    vi.mocked(requirementsApi.list).mockResolvedValue({
+      results: [requirement],
+      count: 1,
+    } as any);
+    vi.mocked(requirementsApi.listAll).mockResolvedValue([requirement] as any);
+    vi.mocked(requirementsApi.get).mockResolvedValue(MOCK_REQUIREMENT);
+    vi.mocked(tracelinksApi.listForArtifact).mockResolvedValue({
+      count: 0,
+      next: null,
+      previous: null,
+      results: [],
+    });
+    vi.mocked(testcasesApi.list).mockResolvedValue({
+      count: 0,
+      next: null,
+      previous: null,
+      results: [],
+    });
+  });
+
+  function RouteProbe(): JSX.Element {
+    const { id } = useParams<{ id: string }>();
+    return <div data-testid="route-probe">{id}</div>;
+  }
+
+  function renderWithProbe(): void {
+    sessionStorage.setItem("reqflow_token", "test-token");
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/requirements"]}>
+          <AuthProvider>
+            <ThemeProvider>
+              <WorkspaceProvider>
+                <Routes>
+                  <Route path="/requirements" element={<RequirementEditors />} />
+                  <Route path="/requirements/:id" element={<RouteProbe />} />
+                </Routes>
+              </WorkspaceProvider>
+            </ThemeProvider>
+          </AuthProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+  }
+
+  it("navigates to the detail route when the row body is clicked", async () => {
+    renderWithProbe();
+    const row = await screen.findByTestId(`req-row-${MOCK_REQUIREMENT.id}`);
+
+    fireEvent.click(row);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("route-probe")).toHaveTextContent(MOCK_REQUIREMENT.id);
+    });
+  });
+
+  it("navigates when the row's identifier line is clicked (dead zone, #2115)", async () => {
+    // The real-browser defect: a pointer click on the row's identifier line
+    // (where the row's geometric centre sits at phone/narrow widths) hit a
+    // wrapper span that stopped propagation, so neither the row nor the tree
+    // node ever saw it. The whole row body is one hit area now; only the copy
+    // control itself stays standalone.
+    renderWithProbe();
+    await screen.findByTestId(`req-row-${MOCK_REQUIREMENT.id}`);
+    const user = userEvent.setup();
+
+    await user.click(screen.getByTestId(`req-row-${MOCK_REQUIREMENT.id}-id`));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("route-probe")).toHaveTextContent(MOCK_REQUIREMENT.id);
+    });
+  });
+
+  it("does not navigate when the row's copy control is clicked", async () => {
+    // Copying must stay standalone: it neither selects the row nor opens its
+    // detail.
+    renderWithProbe();
+    await screen.findByTestId(`req-row-${MOCK_REQUIREMENT.id}`);
+    const user = userEvent.setup();
+
+    await user.click(screen.getByTestId(`req-row-${MOCK_REQUIREMENT.id}-id-copy`));
+
+    expect(screen.queryByTestId("route-probe")).not.toBeInTheDocument();
+    expect(screen.getByTestId(`req-row-${MOCK_REQUIREMENT.id}`)).toBeInTheDocument();
   });
 });

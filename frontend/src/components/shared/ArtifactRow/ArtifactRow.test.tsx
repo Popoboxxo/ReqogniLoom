@@ -174,12 +174,19 @@ describe("ArtifactRow", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
-  it("does not select the row when the id's copy button is clicked", async () => {
+  it("selects the row when the identifier text is clicked, but not via its copy button (#2115)", async () => {
     const user = userEvent.setup();
     const onClick = vi.fn();
     render(<ArtifactRow id="G-1" title="Ziel" status="Entwurf" onClick={onClick} />);
+    // Issue #2115: the identifier line is part of the row's hit area. It used
+    // to be wrapped in a propagation guard, so a click there neither selected
+    // the row nor opened its detail — the row's geometric centre (which lands
+    // on this chip at narrow widths) was a dead zone.
     await user.click(screen.getByTestId("artifact-row-id"));
-    expect(onClick).not.toHaveBeenCalled();
+    expect(onClick).toHaveBeenCalledTimes(1);
+    // The copy CONTROL stays standalone: copying must not also select.
+    await user.click(screen.getByTestId("artifact-row-id-copy"));
+    expect(onClick).toHaveBeenCalledTimes(1);
   });
 
   it("is usable with a non-Goals artifact shape (ADR) via no Goals-specific props", () => {
