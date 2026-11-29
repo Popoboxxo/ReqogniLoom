@@ -824,6 +824,7 @@ export default function RequirementEditors(): JSX.Element {
               list and detail, so it stops scrolling with the form (I-13). */}
           <SplitView
             moduleType="requirements"
+            detailKey={selectedId ?? null}
             treeWidth={treeWidth}
             onTreeWidthChange={setTreeWidth}
             defaultTreeWidth={defaultTreeWidth}

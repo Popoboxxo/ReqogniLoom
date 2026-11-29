@@ -7,9 +7,11 @@
  * contract (list/detail/spine) owns the one back step; the state machine now
  * lives in the extracted `useSplitViewMobileState` hook.
  *
- * PR #1888 adds the mobile entry rule: a phone ALWAYS starts in the list pane,
- * even when a deep link / route selection already supplies a detail at mount.
- * Hiding the list at mount made every row invisible to the mobile E2E shards.
+ * PR #1888 adds the mobile entry rule: a phone starts in the list pane by
+ * default, so routes that do not select an artifact still show their rows at
+ * mount. Issue #2101 refines it: when the ROUTE selects an artifact
+ * (`detailKey`, e.g. a `/requirements/<id>` deep link), the detail pane opens
+ * instead — while `goBack` keeps the list even though the key is unchanged.
  *
  * The former legacy-contract cases (`leftPanel` / `rightPanel` /
  * `responsiveMode`) were removed in UI-001 / S3.2 WP-1 together with the
@@ -137,6 +139,71 @@ describe("SplitView mobile — concept contract", () => {
     expect(screen.getByTestId("splitview-list")).toBe(list);
     expect(list.scrollTop).toBe(123);
   });
+
+  // Issue #2101: a direct deep link (`/requirements/<id>`) must land on the
+  // detail pane, not the list. `detailKey` is the route identity — the same
+  // `mobilePane` machine owns the open step, only its entry value changes.
+  it("opens the detail pane for a route-selected artifact at mobile width", () => {
+    render(
+      <SplitView
+        list={conceptList}
+        detail={<div data-testid="concept-detail">Detail</div>}
+        detailKey="req-deep-link"
+      />
+    );
+
+    expect(screen.getByTestId("splitview-list").style.display).toBe("none");
+    expect(screen.getByTestId("splitview-detail").style.display).not.toBe("none");
+    expect(screen.getByTestId("splitview-back")).toBeTruthy();
+    // Focus follows the visible pane: the single back control is focused.
+    expect(document.activeElement?.getAttribute("data-testid")).toBe("splitview-back");
+  });
+
+  it("does not reopen the detail after back while the route key is unchanged", () => {
+    const { rerender } = render(
+      <SplitView
+        list={conceptList}
+        detail={<div data-testid="concept-detail">Detail</div>}
+        detailKey="req-deep-link"
+      />
+    );
+
+    fireEvent.click(screen.getByTestId("splitview-back"));
+    expect(screen.getByTestId("splitview-list").style.display).not.toBe("none");
+    expect(screen.getByTestId("splitview-detail").style.display).toBe("none");
+
+    // A parent re-render supplies a new inline detail identity with the same
+    // selection: the back step must survive it.
+    rerender(
+      <SplitView
+        list={conceptList}
+        detail={<div data-testid="concept-detail">Detail v2</div>}
+        detailKey="req-deep-link"
+      />
+    );
+    expect(screen.getByTestId("splitview-list").style.display).not.toBe("none");
+    expect(screen.getByTestId("splitview-detail").style.display).toBe("none");
+  });
+
+  it("follows a route key change back to the list and to another artifact", () => {
+    const { rerender } = render(
+      <SplitView
+        list={conceptList}
+        detail={<div data-testid="concept-detail">Detail</div>}
+        detailKey="req-1"
+      />
+    );
+    expect(screen.getByTestId("splitview-detail").style.display).not.toBe("none");
+
+    // Browser back / navigation to the index route: the key drops to null.
+    rerender(<SplitView list={conceptList} detail={<div data-testid="concept-detail">Detail</div>} detailKey={null} />);
+    expect(screen.getByTestId("splitview-list").style.display).not.toBe("none");
+    expect(screen.getByTestId("splitview-detail").style.display).toBe("none");
+
+    // A new route selection opens the detail again.
+    rerender(<SplitView list={conceptList} detail={<div data-testid="concept-detail">Detail</div>} detailKey="req-2" />);
+    expect(screen.getByTestId("splitview-detail").style.display).not.toBe("none");
+  });
 });
 
 describe("useSplitViewMobileState — extracted state machine", () => {
@@ -169,5 +236,54 @@ describe("useSplitViewMobileState — extracted state machine", () => {
       window.dispatchEvent(new Event("resize"));
     });
     expect(result.current.zone).toBe("desktop");
+  });
+
+  it("starts on the detail for a route-selected artifact and stays on the list after back", () => {
+    const detail = <div>Detail</div>;
+    const { result, rerender } = renderHook(
+      ({ detailKey }: { detailKey: string | null }) =>
+        useSplitViewMobileState(detail, { detailKey }),
+      { initialProps: { detailKey: "req-1" } },
+    );
+
+    expect(result.current.mobilePane).toBe("detail");
+    expect(result.current.isMobileReplace).toBe(true);
+
+    act(() => result.current.goBack());
+    expect(result.current.mobilePane).toBe("list");
+
+    // Same key on the next render (a new detail identity) must not reopen it.
+    rerender({ detailKey: "req-1" });
+    expect(result.current.mobilePane).toBe("list");
+
+    // A different route selection opens it again.
+    rerender({ detailKey: "req-2" });
+    expect(result.current.mobilePane).toBe("detail");
+  });
+
+  // Issue #2101 follow-up: the route key and the detail node arrive in
+  // separate renders (the parent fetches the artifact). A key change while
+  // `detail` is still absent must not be swallowed — the pane opens when the
+  // node appears.
+  it("opens the detail when the route key arrives before the detail node", () => {
+    const { result, rerender } = renderHook(
+      ({ detailKey, showDetail }: { detailKey: string | null; showDetail: boolean }) =>
+        useSplitViewMobileState(showDetail ? <div>Detail</div> : null, {
+          detailKey,
+        }),
+      { initialProps: { detailKey: null as string | null, showDetail: false } },
+    );
+
+    expect(result.current.mobilePane).toBe("list");
+
+    // Selection changes, but the parent's detail node is not there yet.
+    rerender({ detailKey: "req-1", showDetail: false });
+    expect(result.current.mobilePane).toBe("list");
+    expect(result.current.isMobileReplace).toBe(false);
+
+    // The node appears on the next render: the deferred open fires.
+    rerender({ detailKey: "req-1", showDetail: true });
+    expect(result.current.mobilePane).toBe("detail");
+    expect(result.current.isMobileReplace).toBe(true);
   });
 });

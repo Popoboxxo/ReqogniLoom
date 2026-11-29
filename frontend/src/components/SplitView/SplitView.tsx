@@ -73,6 +73,15 @@ export interface SplitViewProps {
   moduleType?: string;
 
   /**
+   * Issue #2101 — identity of the artifact the route selected (e.g. the URL
+   * `:id`), or `null` when nothing is selected. A non-null value opens the
+   * detail pane on a phone, so a deep link lands on the detail instead of the
+   * list. Omit it where selection is not route-driven: the phone then keeps
+   * the PR #1888 entry rule (always start on the list).
+   */
+  detailKey?: string | null;
+
+  /**
    * Task 9 seam — controlled tree width in px. When a number is supplied it
    * is authoritative (clamped to the current bounds). When omitted, this
    * component keeps a local fallback width. `undefined` = uncontrolled.
@@ -189,6 +198,7 @@ export const SplitView = React.forwardRef<HTMLDivElement, SplitViewProps>(
       minWidths = DEFAULT_MIN_WIDTHS,
       containerClassName,
       moduleType,
+      detailKey,
       treeWidth,
       onTreeWidthChange,
       defaultTreeWidth,
@@ -203,7 +213,7 @@ export const SplitView = React.forwardRef<HTMLDivElement, SplitViewProps>(
       listContainerRef,
       backButtonRef,
       goBack,
-    } = useSplitViewMobileState(detail);
+    } = useSplitViewMobileState(detail, { detailKey });
     // APG window-splitter: aria-controls must point to a REAL element id
     // (axe aria-valid-attr-value) — data-testid alone is not a valid idref.
     const listPaneId = React.useId();
