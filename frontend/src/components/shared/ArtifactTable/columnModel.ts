@@ -28,6 +28,14 @@ export interface TableColumn {
   filterable: boolean;
   sortable: boolean;
   inlineEditable: boolean;
+  /**
+   * The definition section the attribute belongs to (`identification`,
+   * `content`, `classification`, …). The grid uses it to find the column that
+   * carries the row's identity so it can stay pinned while the table scrolls
+   * horizontally (#2107). Optional because callers that only need the filter
+   * or sort capabilities do not care where a field lives.
+   */
+  section?: string;
 }
 
 /**
@@ -90,6 +98,7 @@ function toColumn(attr: AttributeSpec, language: string): TableColumn {
     sortable: attr.kind === "core" && attr.type !== "criteria-list" && attr.type !== "widget",
     inlineEditable:
       attr.editable === true && attr.kind === "core" && attr.type !== "widget",
+    section: attr.section,
   };
 }
 

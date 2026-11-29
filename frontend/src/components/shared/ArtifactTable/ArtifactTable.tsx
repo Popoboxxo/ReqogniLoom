@@ -159,6 +159,20 @@ export function ArtifactTable({
 
   const columnCount = columns.length + 1;
 
+  /**
+   * #2107 — the column that carries the row's identity (the definition's
+   * `identification` section: title, uid, …) stays pinned to the left edge
+   * while the table scrolls horizontally. The first column is the fallback so
+   * a definition without an identification section still gets a pinned
+   * anchor. The checkbox cell is deliberately *not* the anchor: it is a
+   * control column, and pinning it would push the title 2.5rem to the right
+   * for no reader benefit.
+   */
+  const stickyColumn =
+    columns.find((column) => column.section === "identification")?.name ??
+    columns[0]?.name ??
+    null;
+
   function renderCell(column: TableColumn, row: TableRow): React.ReactNode {
     if (column.name === "status") {
       const status = formatValue(row.values[column.name]);
@@ -222,7 +236,12 @@ export function ArtifactTable({
               <th
                 key={column.name}
                 scope="col"
-                className={styles.headerCell}
+                className={`${styles.headerCell} ${
+                  column.name === stickyColumn ? styles.stickyColumn : ""
+                }`}
+                data-sticky-column={
+                  column.name === stickyColumn ? column.name : undefined
+                }
                 aria-sort={column.sortable ? ariaSortFor(column.name, sort) : undefined}
               >
                 {column.sortable ? (
@@ -310,7 +329,15 @@ export function ArtifactTable({
                   )}
                 </td>
                 {columns.map((column) => (
-                  <td key={column.name} className={styles.bodyCell}>
+                  <td
+                    key={column.name}
+                    className={`${styles.bodyCell} ${
+                      column.name === stickyColumn ? styles.stickyColumn : ""
+                    }`}
+                    data-sticky-column={
+                      column.name === stickyColumn ? column.name : undefined
+                    }
+                  >
                     {renderCell(column, row)}
                   </td>
                 ))}
