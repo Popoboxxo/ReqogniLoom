@@ -81,6 +81,28 @@ describe("TestRunsList (REQ-L1-040 Phase 3, REQ-L2-AS-030)", () => {
     vi.mocked(testcasesModule.testcasesApi.listAll).mockResolvedValue([] as any);
   });
 
+  // Issue #2124: neither the no-workspace nor the loading precondition used to
+  // render the route header, so /test-runs had 0 <h1> in both states.
+  it("renders exactly one <h1> while the list is loading (#2124)", () => {
+    vi.mocked(testRunsModule.testRunsApi.listAll).mockReturnValue(new Promise<never>(() => {}));
+
+    renderList();
+
+    const headings = screen.getAllByRole("heading", { level: 1 });
+    expect(headings).toHaveLength(1);
+    expect(headings[0]).toHaveTextContent("nav.testRuns");
+  });
+
+  it("renders exactly one <h1> without an active workspace (#2124)", () => {
+    vi.mocked(workspaceContext.useWorkspace).mockReturnValue({ activeWorkspace: null } as any);
+
+    renderList();
+
+    const headings = screen.getAllByRole("heading", { level: 1 });
+    expect(headings).toHaveLength(1);
+    expect(headings[0]).toHaveTextContent("nav.testRuns");
+  });
+
   it("loads the test run list on mount", async () => {
     renderList();
 

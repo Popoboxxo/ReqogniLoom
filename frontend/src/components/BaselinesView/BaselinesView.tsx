@@ -295,9 +295,14 @@ export default function BaselinesView(): JSX.Element {
   // Render
   // ---------------------------------------------------------------------------
 
+  // Issue #2124: both page-level states used to render without the route's
+  // header, so /baselines had 0 <h1> while the first list response was in
+  // flight (and after a failed load). They keep the <PageHeader> and only
+  // swap the body, like the settled page.
   if (state.isLoading) {
     return (
       <div data-testid="baselines-view">
+        <PageHeader title={t("nav.baselines")} />
         <p role="status" className={styles.loadingText}>
           {t("loading")}
         </p>
@@ -307,11 +312,14 @@ export default function BaselinesView(): JSX.Element {
 
   if (state.error) {
     return (
-      <div data-testid="baselines-view" role="alert" className={styles.errorPanel}>
-        <p className={styles.errorText}>{state.error}</p>
-        <button onClick={() => void refreshList()} className={`btn-primary ${styles.reloadBtn}`}>
-          {t("actions.reload")}
-        </button>
+      <div data-testid="baselines-view">
+        <PageHeader title={t("nav.baselines")} />
+        <div role="alert" className={styles.errorPanel}>
+          <p className={styles.errorText}>{state.error}</p>
+          <button onClick={() => void refreshList()} className={`btn-primary ${styles.reloadBtn}`}>
+            {t("actions.reload")}
+          </button>
+        </div>
       </div>
     );
   }

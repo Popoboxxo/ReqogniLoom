@@ -70,6 +70,29 @@ describe("BaselinesView page header (#1405 R1-04)", () => {
     } as any);
   });
 
+  // Issue #2124: the page-level loading and error branches used to replace the
+  // whole page, header included, so /baselines had no <h1> in those states.
+  it("renders exactly one <h1> while the list is loading (#2124)", () => {
+    vi.mocked(baselinesModule.baselinesApi.list).mockReturnValue(new Promise<never>(() => {}));
+
+    renderBaselinesView();
+
+    const headings = screen.getAllByRole("heading", { level: 1 });
+    expect(headings).toHaveLength(1);
+    expect(headings[0]).toHaveTextContent("nav.baselines");
+  });
+
+  it("renders exactly one <h1> when the list request failed (#2124)", async () => {
+    vi.mocked(baselinesModule.baselinesApi.list).mockRejectedValue({ error: { message: "boom" } });
+
+    renderBaselinesView();
+
+    await screen.findByRole("alert");
+    const headings = screen.getAllByRole("heading", { level: 1 });
+    expect(headings).toHaveLength(1);
+    expect(headings[0]).toHaveTextContent("nav.baselines");
+  });
+
   it("shows the create action without opening the overflow menu", async () => {
     renderBaselinesView();
 

@@ -115,6 +115,29 @@ describe("IcdView (REQ-053 smoke tests)", () => {
     expect(screen.getByRole("status")).toBeInTheDocument();
   });
 
+  // Issue #2124: the loading and error branches used to replace the whole
+  // page, header included, leaving /icds without an <h1> in those states.
+  it("renders exactly one <h1> while the list is loading (#2124)", () => {
+    vi.mocked(icdsModule.icdsApi.list).mockReturnValue(new Promise(() => {}));
+
+    renderIcdView();
+
+    const headings = screen.getAllByRole("heading", { level: 1 });
+    expect(headings).toHaveLength(1);
+    expect(headings[0]).toHaveTextContent("icds.title");
+  });
+
+  it("renders exactly one <h1> when the list request failed (#2124)", async () => {
+    vi.mocked(icdsModule.icdsApi.list).mockRejectedValue({ error: { message: "boom" } });
+
+    renderIcdView();
+
+    await screen.findByRole("alert");
+    const headings = screen.getAllByRole("heading", { level: 1 });
+    expect(headings).toHaveLength(1);
+    expect(headings[0]).toHaveTextContent("icds.title");
+  });
+
   it("[REQ-053] renders ICD list after data resolves", async () => {
     vi.mocked(icdsModule.icdsApi.list).mockResolvedValue({ results: [MOCK_ICD] } as any);
 
@@ -184,10 +207,11 @@ describe("IcdView (REQ-053 smoke tests)", () => {
 
     renderIcdView();
 
-    await waitFor(() => {
-      expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    });
-    expect(screen.getByTestId("icd-list-search-input")).toBeInTheDocument();
+    // #2124: the <h1> now also exists in the loading state, so waiting on the
+    // heading no longer means "the list has rendered" — wait on the settled
+    // list surface instead, then pin the level-1 count.
+    await screen.findByTestId("icd-list-search-input");
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 
   it("[Task 5.1] shows the always-visible PageHeader summary", async () => {

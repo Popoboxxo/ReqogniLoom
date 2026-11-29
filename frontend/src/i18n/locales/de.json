@@ -3368,7 +3368,8 @@
       "Adr": "Interview → ADR",
       "Issue": "Interview → Problem",
       "Goal": "Interview → Ziel"
-    }
+    },
+    "pickType": "Interviewtyp wählen"
   },
   "interview": {
     "start": {

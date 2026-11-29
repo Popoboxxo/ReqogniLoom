@@ -1264,9 +1264,16 @@ export default function TraceabilityView(): JSX.Element {
   // Render
   // ---------------------------------------------------------------------------
 
+  // Issue #2124: this route had **no** <h1> until the whole trace-link walk
+  // had finished — the loading and error branches replaced the page instead of
+  // only its body, so a screen reader entering /traceability lost the heading
+  // outline's entry point exactly while the (pre-#2104: up to fifteen serial
+  // round-trip) first load was running. Both branches now render the same
+  // <PageHeader> as the settled page; only the body below it differs.
   if (state.isLoading) {
     return (
       <div data-testid="traceability-view">
+        <PageHeader title={t("nav.traceability")} />
         {/* #2104: the initial load must never look frozen. The walk paints as
             soon as its first page arrives (then this panel is replaced by the
             determinate progress bar inside the list), so this is only the
@@ -1287,6 +1294,7 @@ export default function TraceabilityView(): JSX.Element {
   if (state.error) {
     return (
       <div data-testid="traceability-view">
+        <PageHeader title={t("nav.traceability")} />
         <div role="alert" className={styles.errorPanel}>
           <p className={styles.errorText}>
             {state.error}

@@ -198,12 +198,25 @@ export function TestRunsList(): JSX.Element {
 
   const formError = createError;
 
+  // Issue #2124: neither precondition state rendered the route's header, so
+  // /test-runs had 0 <h1> until the list resolved (and while no workspace is
+  // selected). Both keep the <PageHeader>; only the body below it differs.
   if (!activeWorkspace) {
-    return <p>{t("workspace.selectPrompt")}</p>;
+    return (
+      <div className={styles.page}>
+        <PageHeader title={t("nav.testRuns", "Test Runs")} />
+        <p>{t("workspace.selectPrompt")}</p>
+      </div>
+    );
   }
 
   if (isLoading) {
-    return <p role="status">{t("loading")}</p>;
+    return (
+      <div className={styles.page}>
+        <PageHeader title={t("nav.testRuns", "Test Runs")} />
+        <p role="status">{t("loading")}</p>
+      </div>
+    );
   }
 
   return (

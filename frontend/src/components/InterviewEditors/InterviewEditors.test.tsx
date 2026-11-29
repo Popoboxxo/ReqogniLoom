@@ -14,7 +14,7 @@
  *     and only offered while `status === "in_progress"`.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -106,6 +106,54 @@ describe("InterviewEditors", () => {
     await waitFor(() => expect(screen.getByTestId("page-header-count")).toHaveTextContent("1"));
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Interviews");
+  });
+
+  // -------------------------------------------------------------------------
+  // Issue #2124 — the route keeps its single <h1> in every state, and the
+  // "New Interview" dialog exposes a proper role/name/heading level.
+  // -------------------------------------------------------------------------
+
+  it("keeps exactly one <h1> while the initial list load is in flight", () => {
+    vi.mocked(interviewsApi.listAll).mockReturnValue(new Promise<never>(() => {}));
+    renderPage();
+
+    const headings = screen.getAllByRole("heading", { level: 1 });
+    expect(headings).toHaveLength(1);
+    expect(headings[0]).toHaveTextContent("Interviews");
+  });
+
+  it("keeps exactly one <h1> when the list request failed", async () => {
+    vi.mocked(interviewsApi.listAll).mockRejectedValue({ error: { message: "boom" } });
+    renderPage();
+
+    await screen.findByTestId("interview-reload-btn");
+    const headings = screen.getAllByRole("heading", { level: 1 });
+    expect(headings).toHaveLength(1);
+    expect(headings[0]).toHaveTextContent("Interviews");
+  });
+
+  it("opens the picker as a labelled modal dialog whose title is the page's h2", async () => {
+    renderPage();
+    const user = userEvent.setup();
+    await user.click(await screen.findByTestId("create-interview-btn"));
+
+    const dialog = await screen.findByRole("dialog");
+    // Accessible name comes from the dialog's own title element
+    // (`aria-labelledby`), not from a duplicated string.
+    expect(dialog).toHaveAccessibleName("New Interview");
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+
+    // Heading order: page h1 -> dialog h2 (no skipped level, no second h1).
+    const h1s = screen.getAllByRole("heading", { level: 1 });
+    expect(h1s).toHaveLength(1);
+    const dialogHeading = within(dialog).getByRole("heading", { level: 2 });
+    expect(dialogHeading).toHaveTextContent("New Interview");
+    expect(dialogHeading.id).not.toBe("");
+
+    // The choice set is a named group, so the eight type buttons are not
+    // announced as an unlabelled run of buttons.
+    const group = within(dialog).getByRole("group", { name: /interview type|interviewtyp/i });
+    expect(within(group).getAllByRole("button").length).toBeGreaterThanOrEqual(8);
   });
 
   it("renders a session as a row with its status", async () => {

@@ -276,9 +276,13 @@ export default function IcdView(): JSX.Element {
 
   // ---- Render: loading / error states --------------------------------------
 
+  // Issue #2124: the loading and error states used to replace the whole page,
+  // header included — /icds therefore had 0 <h1> until the first list response
+  // arrived (and after a failed load). Both keep the <PageHeader> now.
   if (isLoading) {
     return (
       <div data-testid="icd-view">
+        <PageHeader title={t("icds.title")} />
         <p
           role="status"
           className={styles.viewLoading}
@@ -291,18 +295,17 @@ export default function IcdView(): JSX.Element {
 
   if (error && !routeId) {
     return (
-      <div
-        data-testid="icd-view"
-        role="alert"
-        className={styles.errorPanel}
-      >
-        <p className={styles.errorPanelText}>{error}</p>
-        <button
-          onClick={() => navigate(0)}
-          className={`btn-secondary ${styles.reloadButton}`}
-        >
-          {t("actions.reload")}
-        </button>
+      <div data-testid="icd-view">
+        <PageHeader title={t("icds.title")} />
+        <div role="alert" className={styles.errorPanel}>
+          <p className={styles.errorPanelText}>{error}</p>
+          <button
+            onClick={() => navigate(0)}
+            className={`btn-secondary ${styles.reloadButton}`}
+          >
+            {t("actions.reload")}
+          </button>
+        </div>
       </div>
     );
   }

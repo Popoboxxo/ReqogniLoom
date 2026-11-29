@@ -400,6 +400,72 @@ test.describe('[REQ-056] Automated axe gate (Phase 6.8) @a11y', () => {
   });
 
   // -------------------------------------------------------------------------
+  // Issue #2124 — one <h1> per route, and a dialog whose own heading follows
+  // the page's. `/traceability` was the one curated route without an <h1>
+  // while its (long) first trace-link walk ran; `/interviews` is the second
+  // route the issue names, via its "New Interview" picker dialog.
+  // -------------------------------------------------------------------------
+  test('[A11Y] /traceability keeps exactly one <h1> while it is still loading', async ({
+    page,
+  }) => {
+    // Hold the trace-link walk open, so the assertion runs against the exact
+    // state the issue reported (pre-first-page paint) instead of the settled
+    // page that already had a heading.
+    await page.route('**/api/v1/tracelinks**', () => {
+      /* never fulfils: the request stays pending for the duration of the test */
+    });
+
+    await page.goto(`${FRONTEND_URL}/traceability`, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('[data-testid="traceability-view"]')).toBeVisible({
+      timeout: 15000,
+    });
+    // The view's own pre-first-page marker (role="status" survives any markup
+    // change below it; the data-testid pins the #2104 panel when present).
+    await expect(page.locator('main').getByRole('status').first()).toBeVisible({
+      timeout: 15000,
+    });
+
+    const headings = page.getByRole('heading', { level: 1 });
+    await expect(headings).toHaveCount(1);
+    await expect(headings.first()).not.toBeEmpty();
+  });
+
+  test('[A11Y] interview dialog has an accessible name and a valid heading order', async ({
+    page,
+  }, testInfo) => {
+    await page.goto(`${FRONTEND_URL}/interviews`, { waitUntil: 'domcontentloaded' });
+    await settle(page);
+
+    // The page owns exactly one <h1>.
+    const pageHeadings = page.getByRole('heading', { level: 1 });
+    await expect(pageHeadings).toHaveCount(1);
+
+    await page.locator('[data-testid="create-interview-btn"]').click();
+
+    // Named dialog: the name comes from `aria-labelledby` -> its own title.
+    // Matched language-agnostically ("Neues Interview" / "New Interview").
+    const dialog = page.getByRole('dialog', { name: /interview/i });
+    await expect(dialog).toBeVisible({ timeout: 15000 });
+
+    // The dialog's title is the next heading level after the page's <h1> —
+    // no skipped level, and the dialog does not introduce a second <h1>.
+    const dialogHeading = dialog.getByRole('heading', { level: 2 });
+    await expect(dialogHeading).toHaveCount(1);
+    await expect(dialogHeading).not.toBeEmpty();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+
+    // No <h3>+ inside the dialog without its <h2> predecessor.
+    await expect(dialog.getByRole('heading', { level: 3 })).toHaveCount(0);
+
+    // The choice set is a named group, not a run of unlabelled buttons.
+    await expect(
+      dialog.getByRole('group', { name: /interviewtyp|interview type/i })
+    ).toBeVisible();
+
+    await expectNoBlockingViolations(page, testInfo, 'interview-dialog', '[role="dialog"]');
+  });
+
+  // -------------------------------------------------------------------------
   // A11Y-002: curated 24 routes × 5 themes. One test per theme, so a failure
   // names the theme; the 24 scans share one JSON attachment per theme.
   // -------------------------------------------------------------------------

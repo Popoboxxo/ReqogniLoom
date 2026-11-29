@@ -92,17 +92,30 @@ export default function InterviewEditors(): JSX.Element {
 
   const selectedSummary = items.find((s) => s.id === selectedId);
 
+  // Issue #2124: the page-level loading and error states used to replace the
+  // whole route, including its header — so this route (like every sibling
+  // list page) had 0 <h1> until the first list response arrived, and a
+  // screen-reader user entering the page lost the outline's entry point.
+  // Both states keep the header and only swap the body.
   if (isLoading && items.length === 0) {
-    return <p className={styles.statusMessage}>{t("loading", "Laden...")}</p>;
+    return (
+      <div data-testid="interviews-page" className={styles.page}>
+        <PageHeader title={t("nav.interviews", "Interviews")} />
+        <p className={styles.statusMessage}>{t("loading", "Laden...")}</p>
+      </div>
+    );
   }
 
   if (error && items.length === 0) {
     return (
-      <div role="alert" className={styles.errorMessage}>
-        <p className={styles.errorText}>{error.message}</p>
-        <button className="btn-secondary" onClick={refresh} data-testid="interview-reload-btn">
-          {t("actions.retry", "Retry")}
-        </button>
+      <div data-testid="interviews-page" className={styles.page}>
+        <PageHeader title={t("nav.interviews", "Interviews")} />
+        <div role="alert" className={styles.errorMessage}>
+          <p className={styles.errorText}>{error.message}</p>
+          <button className="btn-secondary" onClick={refresh} data-testid="interview-reload-btn">
+            {t("actions.retry", "Retry")}
+          </button>
+        </div>
       </div>
     );
   }
@@ -145,7 +158,19 @@ export default function InterviewEditors(): JSX.Element {
           testId="interview-start-dialog"
           initialFocusRef={firstTypeButtonRef}
         >
-          <div className={styles.typeGrid}>
+          {/* Issue #2124: the picker body is a *choice set*, not a form — the
+              accessible name of the surrounding dialog only describes the
+              dialog, so without a group name a screen-reader user tabbing into
+              the buttons heard eight unrelated type names. `role="group"` +
+              `aria-label` names the decision ("Pick an interview type") while
+              keeping the buttons' own names meaningful. The dialog's own title
+              stays an <h2> (page <h1> -> dialog <h2>, no skipped level). */}
+          <div
+            className={styles.typeGrid}
+            role="group"
+            aria-label={t("interviews.pickType", "Interviewtyp wählen")}
+            data-testid="interview-type-group"
+          >
             {INTERVIEW_ARTIFACT_TYPES.map((type, i) => (
               <button
                 key={type}
