@@ -59,7 +59,7 @@ KI-Ableitung liefert direkt testbare Akzeptanzkriterien.
   Preset-Feature, **gemeinsame Workflow-Precondition**, Workspace-/Item-Fence,
   human-only per Bearer-Session. Status `proposed`, `affected_reqs` mit echten
   REQ-IDs (nicht AC-IDs) verlinken.
-- [ ] **S0.3** Messbasis notieren: bestehende CR-Anzahl, durchschnittliche
+- [x] **S0.3** Messbasis notieren: bestehende CR-Anzahl, durchschnittliche
   Affected-Item-Zahl, Workspaces im `extended`-Rigor (nur Aggregate, keine
   Personendaten) — für die Cap- und `blocking`-Kalibrierung in S4.
 - [x] **S0.4** Policy-Keys und Ebenen festlegen (global = tenant-weit,
@@ -730,7 +730,7 @@ Verification-Pass und die Kosmetik.
 ## 15. Evidence (S0)
 
 **Datum:** 2026-11-28 · **Branch:** `feat/change-artefakt-wirkketten` ·
-**Status:** S0.1/S0.2/S0.4 abgeschlossen; S0.3 offen, S0.5 teilweise, S0.6 beim
+**Status:** S0.1/S0.2/S0.3/S0.4 abgeschlossen; S0.5 teilweise, S0.6 beim
 separaten Agenten.
 
 | Punkt | Stand |
@@ -738,7 +738,7 @@ separaten Agenten.
 | REQ-Traceability | `REQ-216` (strukturierte Impact-Analyse + Extended-Gate), `REQ-217` (Smart Refinement), `REQ-218` (Delta-CR zu `REQ-157`) in `docs/REQUIREMENTS.md` |
 | ADR | `docs/se/ADR/ADR-033_change_impact_analysis_als_artefakt.md`, Status `proposed`, `affected_reqs: [REQ-216, REQ-217, REQ-157, REQ-218]` |
 | Policy-Keys (S0.4) | sieben `change_impact.*`-Keys, Ebenen `global` + `workspace`, **kein** `user`-Level, typisierte Auflösung; Tabelle in ADR-033 |
-| Messbasis (S0.3) | **offen (nicht gemessen)** — der Dev-Stack dieses Checkouts läuft nicht (`docker compose --env-file .env -f deploy/docker-compose.yml ps` leer); der erreichbare Backend-Container gehört zu `/home/hermes/reqogniloom-qs` und lieferte 0 CRs / 0 Affected Items / 0 Workspaces (keine Messbasis, zudem RLS-Fallstrick). Operator-Befehl (read-only, Superuser-Session) + Messwert-Tabelle + Ablageort: ADR-033 §„Messbasis (S0.3)" |
+| Messbasis (S0.3) | **gemessen am 2026-11-29** (Commit `fe34e58`, Deployment `reqlo-s03`, **synthetischer Seed**): 10 CRs, 58 Affected Items, Ø 5,80 (min 1, median 5,5, max 12), Workspaces je Tier 1/1/1. RLS-These per Gegenprobe bestätigt (App-Rolle ohne GUC: 0/0/0, mit session-level GUC: 10/58/3). **Diese Zahlen sind Seed-Größen, keine Impact-Größen** und kalibrieren `max_nodes`/`max_depth` nicht — Begründung und Provenienz: ADR-033 §„Messbasis (S0.3)" |
 | S0.5 | teilweise: REQs angelegt und in ADR-033 verlinkt; Spec-Kopf in diesem Slice bewusst unverändert, REQ-157-Delta-CR ist ein Plattform-Artefakt (nicht Gegenstand dieses Slices) |
 | `blocking`-Fixtures (S0.6) | `backend/application/tests/fixtures/change_impact_calibration.py` (separater Agent, hier **nicht** geprüft) |
 
@@ -792,7 +792,8 @@ Zeile behauptet deshalb keine Testzahlen, die hier nicht belegbar sind.
 | `latest_analysis.stale` | **behoben**: Der Kontext liest den letzten abgeschlossenen Lauf und berechnet `stale` über `recheck_gate_fingerprint` (frisch ⇒ `false`; Inhaltsänderung/Capture-Fehler/Helper-Exception ⇒ `true` + `impact_analysis_stale`). Ohne abgeschlossenen Lauf `null` + `impact_analysis_not_available`; ein späterer `failed`-Lauf entwertet den `completed`-Lauf nicht. Das Gate bleibt die verbindliche Frischeprüfung und führt dieselbe Prüfung erneut aus. |
 | Optionale `se_metrics`-Metrik | **nicht implementiert** (Future Work); nur `impact_stats.blocking_count` im Kontext. |
 | `on_submit`-Transaktionsgrenze | **offen, nicht behoben**: Der Trigger sitzt im einen Seam `WorkflowFacade.transition` vor der Fassaden-`atomic` (§7 „Transaktionsgrenze“). Für `/transitions/`, `review.approve`, `artifact.bulk_transition` ist das die äußerste Transaktion (Lauf committet eigenständig); für `/change-requests/{pk}/transition/` und `change_request.submit_for_review` läuft er innerhalb der `@transaction.atomic` von `ChangeRequestService.transition_status` als Savepoint — ein abgelehnter Submit rollt den Lauf mit zurück. |
-| S0.3-Messbasis / `blocking`-Kalibrierung | offen/nicht gemessen (siehe §15). |
+| S0.3-Messbasis | **gemessen am 2026-11-29** (Commit `fe34e58`, `reqlo-s03`, synthetischer Seed): 10 CRs / 58 Items / Ø 5,80 / Tier 1-1-1. Die RLS-These ist per Gegenprobe bewiesen. Die Zahlen sind **Seed-Größen, keine Impact-Größen** und kalibrieren den Traversierungs-Cap nicht (siehe §15 und ADR-033). |
+| `blocking`-Kalibrierung | Fixtures aus S0.6; die S0.3-Zahlen ersetzen sie nicht. |
 | Plan-Checkboxen | S1–S6 sind umgesetzt, die Kästchen in §4–§10 wurden während der Umsetzung aber nicht nachgeführt; §16 ist der Statusbeleg. |
 | ADR-033 | bleibt `proposed` (kein Statuswechsel in diesem Slice). |
 

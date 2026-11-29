@@ -177,16 +177,20 @@ machen; Überschreitungen werden geklemmt und als `policy.clamped` gemeldet.
 
 ## Messbasis (S0.3)
 
-**Status: offen (nicht gemessen).** Jede Zahl, die eine Messung behauptet, fehlt
-hier bewusst; es wurden keine Zahlen erfunden. Die drei Zielwerte
-(CR-Anzahl, Ø Affected-Item-Zahl je CR, Workspaces je Rigor-Tier) sind
-`offen (nicht gemessen)`.
+**Status: gemessen am `2026-11-29` (Commit `fe34e58`, Deployment `reqlo-s03`,
+synthetischer Seed).** Die Werte stehen in der Tabelle unten — mit einer
+ausdrücklichen Einschränkung: sie messen **Seed-Größen**, nicht
+**Impact-Größen**, und kalibrieren `max_nodes`/`max_depth` deshalb **nicht**
+(siehe „Was diese Zahlen nicht sind").
 
-### Warum bisher nicht gemessen
+### Warum es bis 2026-11-29 nicht gemessen war (historisch)
 
-- `docker compose --env-file .env -f deploy/docker-compose.yml ps` liefert für
+Beide Punkte sind mit der Messung vom 2026-11-29 überholt und bleiben als
+Begründung stehen, warum die Zellen vorher `offen (nicht gemessen)` lauteten:
+
+- `docker compose --env-file .env -f deploy/docker-compose.yml ps` lieferte für
   dieses Compose-Projekt **keinen laufenden Service** — der Dev-Stack dieses
-  Checkouts läuft nicht.
+  Checkouts lief nicht.
 - Der einzige erreichbare Backend-Container (`reqogniloom-backend-1`, Projekt
   `reqogniloom`) gehört zu einem **anderen Checkout** (Working Dir
   `/home/hermes/reqogniloom-qs`). Seine Nullen (0 CRs, 0 Affected Items,
@@ -253,11 +257,58 @@ wäre der falsche Weg — die App-Rolle unterliegt `FORCE ROW LEVEL SECURITY`.
 
 | Messwert | Quelle | Wert |
 |---|---|---|
-| CR-Anzahl (`cr_total`) | Query 1 | `offen (nicht gemessen)` |
-| Ø Affected Items je CR (`avg_affected_items_per_cr`) | Query 2 | `offen (nicht gemessen)` |
-| Affected Items gesamt | Query 2 | `offen (nicht gemessen)` |
-| Workspaces mit `active_tier = extended` | Query 3 | `offen (nicht gemessen)` |
-| Workspaces mit `active_tier = standard` / `minimal` | Query 3 | `offen (nicht gemessen)` |
+| CR-Anzahl (`cr_total`) | Query 1 | **10** |
+| Ø Affected Items je CR (`avg_affected_items_per_cr`) | Query 2 | **5,80** |
+| Affected Items gesamt | Query 2 | **58** |
+| Workspaces mit `active_tier = extended` | Query 3 | **1** (1 aktiv) |
+| Workspaces mit `active_tier = standard` / `minimal` | Query 3 | **1 / 1** (je 1 aktiv) |
+
+Item-Verteilung je CR: `12, 8, 5, 1` (extended), `10, 6, 3` (standard),
+`7, 4, 2` (minimal) — min 1, median 5,5, max 12. Alle 58 Affected Items joinen
+auf ein reales `pl_artifact`.
+
+**Provenienz.** Messdatum `2026-11-29T21:06Z`; Deployment-Commit `fe34e58`
+(aus `GET /api/v1/version/`; der Checkout-HEAD `a4515b61` ist neuer);
+Image-Label `1.9.0-beta.2`; Compose-Projekt `reqlo-s03`, Migrationsstand
+`persistence.0152` (die neuen Impact-Spalten existieren dort noch nicht — die
+drei Queries sind migrationsunabhängig); Schreibweg **REST über die
+Anwendung**, kein rohes SQL; alle Seed-Artefakte tragen „S0.3 seed" im Titel und
+„Not a real requirement/element" in der Description.
+
+**RLS-These bestätigt.** Dieselbe Query unter `SET ROLE` der App-Rolle:
+
+| Session | CRs | Affected Items | Query 3 |
+|---|---|---|---|
+| Cluster-Superuser (kanonischer Befehl) | **10** | **58** | 3 Tier-Zeilen |
+| App-Rolle **ohne** Tenant-GUC | **0** | **0** | 0 Zeilen |
+| App-Rolle **mit** session-level `SET app.current_tenant` | **10** | **58** | 3 Tier-Zeilen |
+
+Damit ist belegt: die frühere 0/0/0-Zeile war ein **RLS-Artefakt**, kein leerer
+Datenbestand. `SET LOCAL`/`set_config(..., true)` ist **transaction-local** und
+liefert unter Autocommit in der Folgabfrage wieder 0 — für eine Messung muss
+session-level `SET` verwendet werden.
+
+### Was diese Zahlen nicht sind
+
+1. **Nicht zirkulärfrei.** Die Spanne 1…12 wurde konstruiert, um die
+   Query abzudecken; die 5,80 sind eine Design-Entscheidung, kein Befund über
+   reale Impact-Sets.
+2. **Nicht die Größe, die der Cap begrenzt.** `max_nodes` (100/200/500) und
+   `max_depth` (2–6) begrenzen eine **Graph-Traversierung** über Trace-Links,
+   nicht die Zahl der *direkt* betroffenen Items. Ein CR mit 12 Seeds kann bei
+   dichter Link-Struktur hunderte Knoten erreichen.
+3. **Nicht skalierend.** Die Workspace-Zahlen (1/1/1) sind auf einer frischen
+   Installation trivial.
+
+**Was die Messung tatsächlich belegt:** die drei Queries laufen korrekt auf
+einem befüllten Deployment **und** auf einem Pre-Feature-Schema; der
+RLS-Fallstrick ist reproduzierbar samt funktionierendem Gegenweg; direkte
+Impact-Sets bleiben klein (max 12 ≪ 500), `max_nodes = 200` ist für den Seed
+also keine unplausible Untergrenze.
+
+**Empfehlung für S4:** Cap-Kalibrierung aus den S0.6-Fixtures mit realistischer
+Link-Dichte und gemessener **Traversierungs-Fan-out** je Tiefe betreiben, nicht
+aus diesen Zahlen.
 
 ### Wohin die Ergebnisse gehören
 
