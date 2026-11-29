@@ -110,6 +110,33 @@ async function openSheetHost(page: Page): Promise<void> {
   });
 }
 
+/**
+ * Assert the mobile list/detail contract for a ROUTE-selected artifact.
+ *
+ * Issue #2101: once a requirement is selected, the route is
+ * `/requirements/<id>` and `SplitView` gets that id as `detailKey`. A phone
+ * therefore lands on the DETAIL pane — the list is hidden and the single back
+ * control is the way back. `forceTheme` reloads on exactly that URL, so every
+ * theme iteration of the sweep is a deep link and must be checked against this
+ * contract, not against the old "a phone starts on the list" rule.
+ *
+ * Waits for the pane to settle before asserting: the detail node mounts only
+ * after the requirement fetch, so sampling `isVisible()` right after a reload
+ * both races the render and yields a false "no detail" reading.
+ */
+async function expectRoutedDetailOpen(page: Page): Promise<void> {
+  await expect(page.getByTestId('splitview-detail')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByTestId('splitview-list')).toBeHidden();
+  const back = page.getByTestId('splitview-back');
+  await expect(back).toBeVisible();
+  // "Operable", not merely present: the single back control must be enabled
+  // and reachable by focus. Focus it without pressing it — a back step would
+  // close the detail pane the axe sweep is about to scan.
+  await expect(back).toBeEnabled();
+  await back.focus();
+  await expect(back).toBeFocused();
+}
+
 async function forceTheme(page: Page, theme: (typeof THEMES)[number]): Promise<void> {
   await page.evaluate((t) => {
     window.localStorage.setItem('reqflow-theme', t.id);
@@ -238,10 +265,20 @@ test.describe('@mobile sheets — single expanded sheet (plan §3.5)', () => {
     }
   );
 
+  // Resource budget, not a weakened assertion. The sweep does five full page
+  // reloads (each theme change is only applied on boot) plus five axe scans of
+  // the requirement editor, against the suite's 60s default. Measured on a
+  // pre-#2101 baseline the body already consumed 57s of that 60s (static
+  // build, idle machine); on a Vite dev server — what CI runs — it is ~72s
+  // including the isolated-workspace teardown. Every assertion below is
+  // unchanged and still mandatory.
   test(
     '400% reflow and 5-theme axe sweep on the open sheet',
     { tag: '@mobile' },
     async ({ page, request }: { page: Page; request: APIRequestContext }, testInfo: TestInfo) => {
+      // See the budget note above: five reloads + five axe scans do not fit
+      // the suite's 60s default; nothing below is relaxed.
+      test.setTimeout(150_000);
       const token = await getAuthToken();
       const ws = await seedRequirement(request, page, token);
       try {
@@ -258,13 +295,11 @@ test.describe('@mobile sheets — single expanded sheet (plan §3.5)', () => {
         const results: Array<{ theme: string; blocking: string[] }> = [];
         for (const theme of THEMES) {
           await forceTheme(page, theme);
-          // forceTheme reloads the page. The mobile list/detail machine often
-          // restores the detail pane already; re-running openSheetHost then
-          // clicks a row while the detail is open and never shows splitview-back.
-          // Re-open only when the detail is genuinely absent.
-          if (!(await page.getByTestId('splitview-detail').isVisible())) {
-            await openFirstListItem(page);
-          }
+          // forceTheme reloads on `/requirements/<id>`; issue #2101 opens the
+          // detail pane for that routed selection, so the list is hidden here.
+          // Assert the new contract instead of calling openFirstListItem(),
+          // whose "list must be visible" precondition is stale for a deep link.
+          await expectRoutedDetailOpen(page);
           const railOpen = page.getByTestId(SHEET_TEST_IDS.inspectorRailOpen);
           if (await railOpen.count()) {
             await railOpen.click();
