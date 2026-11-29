@@ -299,7 +299,8 @@ describe("Workspace language persistence across navigation (BUG-01, REQ-133)", (
 
     await waitFor(() => {
       // Language-agnostic marker: the nav label follows the active language
-      // (`nav.dashboard` is "Dashboard" in EN and "Übersicht" in DE, #2116).
+      // (`nav.dashboard` is "Workspace selection" in EN and "Workspace-Auswahl"
+      // in DE, #2117).
       expect(screen.getByText(i18n.t("nav.dashboard"))).toBeInTheDocument();
     });
 
@@ -353,7 +354,8 @@ describe("Workspace language persistence across navigation (BUG-01, REQ-133)", (
 
     await waitFor(() => {
       // Language-agnostic marker: the nav label follows the active language
-      // (`nav.dashboard` is "Dashboard" in EN and "Übersicht" in DE, #2116).
+      // (`nav.dashboard` is "Workspace selection" in EN and "Workspace-Auswahl"
+      // in DE, #2117).
       expect(screen.getByText(i18n.t("nav.dashboard"))).toBeInTheDocument();
     });
     await waitFor(() => {
@@ -442,7 +444,8 @@ describe("Workspace-load-failure does not force English (F-03)", () => {
 
     await waitFor(() => {
       // Language-agnostic marker: the nav label follows the active language
-      // (`nav.dashboard` is "Dashboard" in EN and "Übersicht" in DE, #2116).
+      // (`nav.dashboard` is "Workspace selection" in EN and "Workspace-Auswahl"
+      // in DE, #2117).
       expect(screen.getByText(i18n.t("nav.dashboard"))).toBeInTheDocument();
     });
 
@@ -457,7 +460,8 @@ describe("Workspace-load-failure does not force English (F-03)", () => {
 
     await waitFor(() => {
       // Language-agnostic marker: the nav label follows the active language
-      // (`nav.dashboard` is "Dashboard" in EN and "Übersicht" in DE, #2116).
+      // (`nav.dashboard` is "Workspace selection" in EN and "Workspace-Auswahl"
+      // in DE, #2117).
       expect(screen.getByText(i18n.t("nav.dashboard"))).toBeInTheDocument();
     });
 
@@ -505,7 +509,8 @@ describe("Sidebar language toggle — visible failure, no placeholder PATCH (F-0
 
     await waitFor(() => {
       // Language-agnostic marker: the nav label follows the active language
-      // (`nav.dashboard` is "Dashboard" in EN and "Übersicht" in DE, #2116).
+      // (`nav.dashboard` is "Workspace selection" in EN and "Workspace-Auswahl"
+      // in DE, #2117).
       expect(screen.getByText(i18n.t("nav.dashboard"))).toBeInTheDocument();
     });
 
@@ -739,7 +744,8 @@ describe("Logout clears a local/unpersisted language override (R-02)", () => {
 
     await waitFor(() => {
       // Language-agnostic marker: the nav label follows the active language
-      // (`nav.dashboard` is "Dashboard" in EN and "Übersicht" in DE, #2116).
+      // (`nav.dashboard` is "Workspace selection" in EN and "Workspace-Auswahl"
+      // in DE, #2117).
       expect(screen.getByText(i18n.t("nav.dashboard"))).toBeInTheDocument();
     });
     await waitFor(() => {

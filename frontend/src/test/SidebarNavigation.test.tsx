@@ -23,6 +23,7 @@ import {
 } from "../context/WorkspaceContext";
 import { ThemeProvider } from "../context/ThemeContext";
 import { SidebarNavigation } from "../components/NavigationShell/SidebarNavigation";
+import { i18n } from "../i18n/index";
 import { searchApi, MAX_SEARCH_QUERY_LENGTH, DEFAULT_SEARCH_MIN_SCORE } from "../api/search";
 import { themePalettesApi } from "../api/themePalettes";
 import type { Workspace } from "../types";
@@ -188,7 +189,7 @@ describe("SidebarNavigation — Goals nav item (REQ-L2-TE-020)", () => {
 
     await waitFor(() => {
       // Wait for some stable, always-visible item to confirm the nav rendered.
-      expect(screen.getByText("Dashboard")).toBeInTheDocument();
+      expect(screen.getByText(i18n.t("nav.dashboard"))).toBeInTheDocument();
     });
     expect(screen.queryByText("Goals")).not.toBeInTheDocument();
   });
@@ -198,7 +199,7 @@ describe("SidebarNavigation — Goals nav item (REQ-L2-TE-020)", () => {
     renderSidebar();
 
     await waitFor(() => {
-      expect(screen.getByText("Dashboard")).toBeInTheDocument();
+      expect(screen.getByText(i18n.t("nav.dashboard"))).toBeInTheDocument();
     });
     expect(screen.queryByText("Goals")).not.toBeInTheDocument();
   });
@@ -299,7 +300,7 @@ describe("SidebarNavigation — role-gated admin nav items (R2/T1)", () => {
     renderSidebar();
 
     await waitFor(() => {
-      expect(screen.getByText("Dashboard")).toBeInTheDocument();
+      expect(screen.getByText(i18n.t("nav.dashboard"))).toBeInTheDocument();
     });
     expect(screen.queryByText("Workspace Settings")).not.toBeInTheDocument();
     expect(screen.queryByText("System Settings")).not.toBeInTheDocument();
@@ -392,7 +393,10 @@ describe("SidebarNavigation — scroll region contains all nav items (#449/#720)
     // Items from every group, including the ones the bug reports named as
     // "unreachable below the fold" in the admin section.
     const expectedLabels = [
-      "Dashboard",
+      // #2117: the label itself is asserted by
+      // dashboard-workspace-selection-label.test.tsx; here it only has to
+      // be the current one so the loop can find the link.
+      i18n.t("nav.dashboard"),
       "Goals",
       "Stakeholder Needs",
       "System Requirements",
@@ -773,7 +777,7 @@ describe("SidebarNavigation — collapsible nav groups (T-C4-4)", () => {
     expect(
       screen.getByTestId("sidebar-group-toggle-overview")
     ).toBeInTheDocument();
-    expect(screen.getByText("Dashboard").closest("a")).toBeVisible();
+    expect(screen.getByText(i18n.t("nav.dashboard")).closest("a")).toBeVisible();
   });
 });
 
