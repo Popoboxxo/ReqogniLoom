@@ -12,6 +12,7 @@ import {
   asList,
   extractApiErrorMessage,
   extractErrorMessage,
+  getAllPagesWithProgress,
   resetUnauthorizedGuard,
   setUnauthorizedHandler,
   RequestTimeoutError,
@@ -690,5 +691,86 @@ describe("asList — pagination envelope tolerance (INT-05)", () => {
     expect(asList({ detail: "oops" })).toEqual([]);
     // An object with a non-array `results` must not be mistaken for an envelope.
     expect(asList({ results: "not-an-array" })).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// getAllPagesWithProgress — progressive full-pagination walk (issue #2104)
+// ---------------------------------------------------------------------------
+
+describe("getAllPagesWithProgress (issue #2104)", () => {
+  const page = (
+    results: Array<{ id: string }>,
+    next: string | null,
+    count = 3,
+  ) => ({ count, next, previous: null, results });
+
+  const envelopeResponse = (body: unknown): Response =>
+    ({ ok: true, status: 200, json: async () => body }) as Response;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("reports every page as it arrives and resolves the merged set", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        envelopeResponse(page([{ id: "a" }, { id: "b" }], "/api/v1/x/?page=2", 3)),
+      )
+      .mockResolvedValueOnce(envelopeResponse(page([{ id: "c" }], null, 3)));
+
+    const seen: Array<{ loaded: number; total: number; page: number; ids: string[] }> = [];
+    const result = await getAllPagesWithProgress<{ id: string }>(
+      "/tracelinks/",
+      { workspace_id: "ws-1", page_size: "2" },
+      (rows, progress) => {
+        seen.push({
+          loaded: progress.loaded,
+          total: progress.total,
+          page: progress.page,
+          ids: rows.map((r) => r.id),
+        });
+      },
+    );
+
+    expect(result.count).toBe(3);
+    expect(result.results.map((r) => r.id)).toEqual(["a", "b", "c"]);
+    // Two callbacks, one per page — the first one fires before the walk ends,
+    // which is what lets the view paint early.
+    expect(seen).toHaveLength(2);
+    expect(seen[0]).toMatchObject({ loaded: 2, total: 3, page: 1, ids: ["a", "b"] });
+    expect(seen[1]).toMatchObject({ loaded: 3, total: 3, page: 2, ids: ["a", "b", "c"] });
+  });
+
+  it("de-duplicates rows across pages before reporting progress", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        envelopeResponse(page([{ id: "a" }], "/api/v1/x/?page=2", 2)),
+      )
+      .mockResolvedValueOnce(envelopeResponse(page([{ id: "a" }], null, 2)));
+
+    const loaded: number[] = [];
+    const result = await getAllPagesWithProgress<{ id: string }>(
+      "/tracelinks/",
+      {},
+      (_rows, progress) => loaded.push(progress.loaded),
+    );
+
+    expect(result.results).toHaveLength(1);
+    expect(loaded).toEqual([1, 1]);
+  });
+
+  it("works without a progress callback (same contract as getAllPagesWithCount)", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      envelopeResponse(page([{ id: "a" }], null, 1)),
+    );
+
+    const result = await getAllPagesWithProgress<{ id: string }>("/tracelinks/");
+    expect(result.count).toBe(1);
+    expect(result.results.map((r) => r.id)).toEqual(["a"]);
   });
 });

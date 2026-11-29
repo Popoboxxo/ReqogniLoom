@@ -636,7 +636,9 @@
     "allCoveredDescription": "Every requirement has at least one verifying test case.",
     "deleteConfirmTitle": "Delete TraceLink",
     "deleteConfirmMessage": "Delete this trace link? This action cannot be undone.",
-    "cycleNode": "Already on this path (cycle)"
+    "cycleNode": "Already on this path (cycle)",
+    "pageIndicator": "Page {{page}} of {{totalPages}} · Links {{start}}–{{end}} of {{total}}",
+    "progressLabel": "Loading traceability"
   },
   "tracelinks": {
     "panelTitle": "Trace Links",

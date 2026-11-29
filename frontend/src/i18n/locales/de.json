@@ -636,7 +636,9 @@
     "allCoveredDescription": "Jede Anforderung hat mindestens einen verifizierenden Testfall.",
     "deleteConfirmTitle": "TraceLink löschen",
     "deleteConfirmMessage": "Diesen TraceLink löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
-    "cycleNode": "Bereits im Pfad enthalten (Zyklus)"
+    "cycleNode": "Bereits im Pfad enthalten (Zyklus)",
+    "pageIndicator": "Seite {{page}} von {{totalPages}} · Verknüpfungen {{start}}–{{end}} von {{total}}",
+    "progressLabel": "Traceability wird geladen"
   },
   "tracelinks": {
     "panelTitle": "Trace-Links",

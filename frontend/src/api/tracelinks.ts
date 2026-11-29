@@ -7,13 +7,16 @@
  * Wraps /api/v1/tracelinks/ endpoints.
  */
 
-import { apiClient, getAllPages, getList } from "./client";
+import { apiClient, getAllPages, getAllPagesWithProgress, getList } from "./client";
+import type { PageWalkProgress } from "./client";
 import type {
   TraceLink,
   PaginatedResponse,
   SimilarTraceLink,
   UUID,
 } from "../types";
+
+export type { PageWalkProgress } from "./client";
 
 /** A single artifact reachable in an impact analysis (REQ-L2-TE-019). */
 export interface ImpactNode {
@@ -96,6 +99,51 @@ export const tracelinksApi = {
       workspace_id: workspaceId,
       page_size: String(TRACELINK_PAGE_SIZE),
     });
+  },
+
+  /**
+   * Fetch only the first page of a workspace's trace links (issue #2104).
+   *
+   * Used as the *first paint* source: a 100-row page answers in ~0.3 s where
+   * the walk's 500-row page needs ~1.6 s (measured on the 7,063-link demo
+   * workspace), so the traceability view can render rows instead of a spinner
+   * that much earlier. The full walk (`listAllProgressively`) then supersedes
+   * this page with the complete set.
+   */
+  listFirstPage(
+    workspaceId: UUID,
+    pageSize = 100
+  ): Promise<PaginatedResponse<TraceLink>> {
+    return getList<TraceLink>("/tracelinks/", {
+      workspace_id: workspaceId,
+      page_size: String(pageSize),
+    });
+  },
+
+  /**
+   * Like `listAll`, but reports each arriving page (issue #2104).
+   *
+   * The traceability view has to paint its first page before the whole link
+   * graph is in memory: on the demo workspace the walk is 15 serial requests
+   * (~25-35 s), and waiting for all of them is what produced the reported
+   * 25.9 s blank render. `onPage` is called with the merged rows so far plus
+   * `{loaded, total, page}` so the caller can show determinate progress and
+   * render the rows it already has.
+   */
+  async listAllProgressively(
+    workspaceId: UUID,
+    onPage?: (links: readonly TraceLink[], progress: PageWalkProgress) => void
+  ): Promise<TraceLink[]> {
+    return (
+      await getAllPagesWithProgress<TraceLink>(
+        "/tracelinks/",
+        {
+          workspace_id: workspaceId,
+          page_size: String(TRACELINK_PAGE_SIZE),
+        },
+        onPage
+      )
+    ).results;
   },
 
   listForArtifact(
