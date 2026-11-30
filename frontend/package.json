@@ -8,10 +8,12 @@
     "dev": "vite",
     "build": "tsc -p tsconfig.build.json && vite build",
     "preview": "vite preview",
-    "test": "vitest run",
+    "test": "vitest run --exclude src/test/typecheck-test-ratchet.test.ts",
     "test:watch": "vitest",
     "lint": "eslint src --report-unused-disable-directives",
     "typecheck": "tsc --noEmit -p tsconfig.build.json",
+    "typecheck:test": "vitest run src/test/typecheck-test-ratchet.test.ts",
+    "typecheck:test:raw": "tsc --noEmit -p tsconfig.test.json",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

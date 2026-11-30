@@ -20,6 +20,23 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
 
+    /*
+     * Ambient types (#2129).
+     *
+     * `vite.config.ts` runs Vitest with `globals: true`, so `describe`, `it`,
+     * `expect`, `beforeEach` and `afterEach` are real globals in every test
+     * file — but without this entry TypeScript does not know them and reported
+     * 76 phantom errors (27x TS2582, 49x TS2304) across the test tree.
+     * `@testing-library/jest-dom` contributes the matcher augmentations
+     * (`toBeInTheDocument`, ...) and `node` the Node builtins the test tree
+     * imports (`node:fs`, `process`, ...).
+     *
+     * Declaring `types` explicitly disables TypeScript's automatic inclusion of
+     * every package under `node_modules/@types`, so a new ambient dependency
+     * has to be named here on purpose rather than arriving silently.
+     */
+    "types": ["vitest/globals", "@testing-library/jest-dom", "node"],
+
     /* Paths */
     "baseUrl": ".",
     "paths": {
