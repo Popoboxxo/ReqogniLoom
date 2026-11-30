@@ -13,6 +13,11 @@ als UNVERIFIED markiert. Die unten genannten GitHub-Issues wurden durch diesen A
 - **Dieses Verzeichnis (oberste Ebene)** — Pläne mit echter offener Arbeit sowie laufende Koordinations- und Entscheidungsdokumente.
 
 ## Oberste Ebene — offene Arbeiten
+## [2026-11-30-android-capture-app.md](2026-11-30-android-capture-app.md)
+**Proposal (2026-11-30, frontmatter `status: proposed`) — Umsetzungsplan zur freigegebenen Spec
+`SPEC-android-capture-app`; nichts implementiert.** Sechs Schnitte in Abhängigkeitsreihenfolge:
+**S0** Go/No-Go-Spike (Play-Kategorie E3, Mikrofon im projizierten Modus E4, Car-App-Library-Hello-World + DHU) als **Gate vor jeder Car-Arbeit**, **P1** Phone-Fundament (Kotlin/Compose, Server-URL + Host-Bindung, Login/Refresh, Keystore, Fehlermodell), **P2** Capture (On-Device-STT, `suggestion.capture` mit Capture-Key-Enrollment/Revoke, Vorschlag/Bestätigung/Inbox, Offline-Queue + Idempotenz + Konfliktliste), **P3** Interview & Suche (Multi-`start`/`state`/`chat`/`propose`/`formalize`, Offline-Turn-Queue max. 5 sequenziell, Suche ≤ 5 Treffer), **P4** Car-Surface nur bei S0=GO (Templates, TTS, ein Primär-Tap, „Später", `CarUxRestrictions`, Assistant-Fallback), **P5** Härtung/Abnahme (Gerätematrix, Threat-Model-Nachweise, kein-Audio-Nachweis, AC-1…AC-12-Mapping). Aufwand ~35–46 PT (ohne Car ~28–36). Einzige Backend-Änderung: `CAPTURE_CLIENTS` um `android`/`android_auto` (P2.1, empfohlener erster PR). Trace: `SPEC-android-capture-app`, REQ-Vorschläge `REQ-L2-AND-001…006`. Nicht geplant: Merge, Sprachdiagramm, voller Offline-Lesemodus, iOS, öffentliches Play-Listing, PKCE.
+
 ## [2026-11-27-ap0-claude-hooks-evidence.md](2026-11-27-ap0-claude-hooks-evidence.md)
 **Evidence (2026-11-27, `type: EVIDENCE`).** AP0-Probelauf für Claude Code 2.1.332: `UserPromptSubmit` feuert deterministisch (auch ohne gültige Modell-Auth), Payload und Env belegt; `async: true` blockiert nicht, aber der Hintergrundprozess wird beim Ende von `claude -p` gekillt; `type: http` funktioniert und blockiert (kein `async`); lokale Slash-Kommandos feuern nicht; Exit 2 blockiert, Exit 0/1 sind fail-open. Empfehlung D9: HTTP-Hook nur mit sofortiger 202-Antwort des Servers, sonst Relay mit persistenter Vormerkung.
 
