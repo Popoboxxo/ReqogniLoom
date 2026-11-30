@@ -223,6 +223,18 @@
   transition: var(--transition-fast);
 }
 
+/* The row's interactive element is a real <button> inside the <li> (a
+ * `<li role="button">` stops being a listitem and fails axe "list"). These
+ * resets keep the card's geometry and typography: full width, left aligned,
+ * and the surrounding type instead of the UA button font/size. Height and
+ * colour still come from `.item` + the tokens it reads. */
+.itemButton {
+  display: block;
+  width: 100%;
+  font: inherit;
+  text-align: left;
+}
+
 .item:hover:not(.itemSelected) {
   border-color: var(--color-border-hover);
 }
@@ -241,6 +253,9 @@
 }
 
 .itemCi {
+  /* A <span> now (a <button> may only hold phrasing content) — keep the
+   * block flow the former <p> had. */
+  display: block;
   margin: 0;
   margin-top: var(--space-1);
   font-size: var(--font-size-sm);
