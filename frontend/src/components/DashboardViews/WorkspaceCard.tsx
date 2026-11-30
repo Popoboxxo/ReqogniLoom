@@ -114,18 +114,18 @@ export function WorkspaceCard({
         <div className={styles.statsGrid}>
           <div className={styles.statColumn}>
             <strong className={styles.statValue}>
-              {workspace.requirement_count}
+              {workspace.open_requirements}
             </strong>
             <span className={styles.statLabel}>
-              {reqLabel}
+              {t("dashboard.metric.openTerm", { term: reqLabel })}
             </span>
           </div>
           <div className={styles.statColumn}>
             <strong className={styles.statValue}>
-              {workspace.open_item_count}
+              {workspace.open_issues}
             </strong>
             <span className={styles.statLabel}>
-              {t("dashboard.openItems")}
+              {t("dashboard.metric.openIssues")}
             </span>
           </div>
         </div>

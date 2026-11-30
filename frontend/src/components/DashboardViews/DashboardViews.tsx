@@ -10,7 +10,7 @@
  * Interfaces implemented:
  *   IF-RF-INT-001  ← NavigationShell activates this view
  *   IF-RF-INT-002  ← I18nService via useTranslation + TerminologyContext
- *   IF-RF-EXT-OUT-001 → GET /api/v1/requirements/ (for metrics)
+ *   IF-RF-EXT-OUT-001 → GET /api/v1/workspaces/overview/ (tenant-wide KPIs)
  */
 
 import { useMemo, useState } from "react";
@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useDashboardData } from "./useDashboardData";
 import { WorkspaceCard } from "./WorkspaceCard";
+import { DashboardStatsBar } from "./DashboardStatsBar";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import type { WorkspaceWithMetrics } from "../../types";
 import { ListToolbar } from "../shared/ListToolbar";
@@ -54,7 +55,7 @@ export default function DashboardViews(): JSX.Element {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { activeWorkspace, setActiveWorkspace } = useWorkspace();
-  const { workspaces, isLoading, error } = useDashboardData();
+  const { workspaces, totals, isLoading, error } = useDashboardData();
   const [search, setSearch] = useState("");
 
   // Client-side only: `useDashboardData` has already loaded the full list,
@@ -76,30 +77,6 @@ export default function DashboardViews(): JSX.Element {
     setActiveWorkspace(workspace);
     navigate("/settings");
   };
-
-  if (isLoading) {
-    return (
-      <p role="status" className={styles.loading}>
-        {t("loading")}
-      </p>
-    );
-  }
-
-  if (error) {
-    return (
-      <div role="alert" className={styles.errorBox}>
-        <p className={styles.errorText}>
-          {error}
-        </p>
-        <button
-          onClick={() => window.location.reload()}
-          className={`btn-secondary ${styles.reloadBtn}`}
-        >
-          {t("actions.reload")}
-        </button>
-      </div>
-    );
-  }
 
   return (
     <div>
@@ -123,48 +100,81 @@ export default function DashboardViews(): JSX.Element {
        * annotations above stay exactly as they are, so traceability is
        * unaffected.
        */}
+      {/*
+       * Issue #2131: the page head and the KPI strip render in EVERY state.
+       * They used to live behind the loading/error early returns, which meant
+       * a pending or failed data load deleted the route's only <h1> — the
+       * accessible name of the page disappeared exactly when a screen-reader
+       * user had least context (pinned by
+       * `src/test/dashboard-workspace-selection-label.test.tsx`, #2117).
+       * Only the body below switches between loading, error and content.
+       */}
       <PageHeader
         title={t("nav.dashboard")}
         summary={
-          // While a search is active the plain total would contradict what
-          // the grid shows, so the summary switches to "shown of total".
-          visibleWorkspaces.length === workspaces.length
-            ? t("dashboard.summary", { count: workspaces.length })
-            : t("dashboard.summaryFiltered", {
-                shown: visibleWorkspaces.length,
-                total: workspaces.length,
-              })
+          isLoading
+            ? // No count claim while the list is still unknown.
+              undefined
+            : // While a search is active the plain total would contradict what
+              // the grid shows, so the summary switches to "shown of total".
+              visibleWorkspaces.length === workspaces.length
+              ? t("dashboard.summary", { count: workspaces.length })
+              : t("dashboard.summaryFiltered", {
+                  shown: visibleWorkspaces.length,
+                  total: workspaces.length,
+                })
         }
       />
-      {workspaces.length > 0 && (
-        <div className={styles.searchRow}>
-          <ListToolbar
-            testIdPrefix="workspace"
-            searchValue={search}
-            onSearchChange={setSearch}
-            searchPlaceholder={t("dashboard.searchPlaceholder")}
-            countLabel={null}
-          />
-        </div>
-      )}
-      {visibleWorkspaces.length === 0 ? (
-        <p data-testid="workspace-list-empty" className={styles.emptyState}>
-          {workspaces.length === 0
-            ? t("dashboard.empty")
-            : t("dashboard.noSearchMatch", { query: search.trim() })}
+      <DashboardStatsBar totals={totals} />
+      {isLoading ? (
+        <p role="status" className={styles.loading}>
+          {t("loading")}
         </p>
-      ) : (
-        <div data-testid="workspace-list" className={styles.workspaceGrid}>
-          {visibleWorkspaces.map((ws) => (
-            <WorkspaceCard
-              key={ws.id}
-              workspace={ws}
-              onSelect={handleSelectWorkspace}
-              onOpenSettings={handleOpenSettings}
-              isActive={ws.id === activeWorkspace?.id}
-            />
-          ))}
+      ) : error ? (
+        <div role="alert" className={styles.errorBox}>
+          <p className={styles.errorText}>
+            {error}
+          </p>
+          <button
+            onClick={() => window.location.reload()}
+            className={`btn-secondary ${styles.reloadBtn}`}
+          >
+            {t("actions.reload")}
+          </button>
         </div>
+      ) : (
+        <>
+          {workspaces.length > 0 && (
+            <div className={styles.searchRow}>
+              <ListToolbar
+                testIdPrefix="workspace"
+                searchValue={search}
+                onSearchChange={setSearch}
+                searchPlaceholder={t("dashboard.searchPlaceholder")}
+                countLabel={null}
+              />
+            </div>
+          )}
+          {visibleWorkspaces.length === 0 ? (
+            <p data-testid="workspace-list-empty" className={styles.emptyState}>
+              {workspaces.length === 0
+                ? t("dashboard.empty")
+                : t("dashboard.noSearchMatch", { query: search.trim() })}
+            </p>
+          ) : (
+            <div data-testid="workspace-list" className={styles.workspaceGrid}>
+              {visibleWorkspaces.map((ws) => (
+                <WorkspaceCard
+                  key={ws.id}
+                  workspace={ws}
+                  onSelect={handleSelectWorkspace}
+                  onOpenSettings={handleOpenSettings}
+                  isActive={ws.id === activeWorkspace?.id}
+                />
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

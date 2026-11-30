@@ -38,7 +38,7 @@ test.describe('[COMP-RF-002] DashboardViews', () => {
     // Card text contains numeric metrics for requirements + open items
     const cardText = await firstCard.innerText();
     expect(cardText.length).toBeGreaterThan(0);
-    // Two <strong> values: requirement_count + open_item_count
+    // Two <strong> values: open_requirements + open_issues (#2131 overview)
     const strongCount = await firstCard.locator('strong').count();
     expect(strongCount).toBeGreaterThanOrEqual(2);
   });

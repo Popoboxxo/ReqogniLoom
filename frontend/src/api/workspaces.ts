@@ -16,6 +16,7 @@ import type {
   TerminologyProfile,
   UUID,
   Workspace,
+  WorkspaceOverview,
   WorkspacePreset,
 } from "../types";
 
@@ -40,6 +41,15 @@ export const workspacesApi = {
    */
   listAll(): Promise<Workspace[]> {
     return getAllPages<Workspace>("/workspaces/");
+  },
+
+  /**
+   * Issue #2131 — one tenant-wide aggregate read for the dashboard: per
+   * workspace KPIs plus tenant totals, in a single request. Replaces the
+   * N-per-workspace `requirementsApi.listAll(ws.id)` fan-out.
+   */
+  overview(): Promise<WorkspaceOverview> {
+    return apiClient.get<WorkspaceOverview>("/workspaces/overview/");
   },
 
   get(id: UUID): Promise<Workspace> {

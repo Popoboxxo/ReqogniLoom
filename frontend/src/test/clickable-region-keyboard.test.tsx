@@ -61,8 +61,10 @@ const WORKSPACE = {
   closed_by: null,
   created_at: "2026-01-01T00:00:00Z",
   updated_at: "2026-01-01T00:00:00Z",
-  requirement_count: 3,
-  open_item_count: 1,
+  open_requirements: 3,
+  open_issues: 1,
+  change_requests_awaiting_approval: 0,
+  last_activity_at: null,
 } as WorkspaceWithMetrics;
 
 function attr(overrides: Partial<AttributeSpec>): AttributeSpec {

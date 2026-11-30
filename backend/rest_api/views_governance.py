@@ -189,6 +189,10 @@ from application.services import (
 # persistence-layer exceptions).
 from application.trace_link_service import AgentSelfConfirmError
 
+# Issue #2131: tenant-wide dashboard KPI aggregation (one request, constant
+# query count — no per-workspace N+1).
+from application.workspace_overview_service import WorkspaceOverviewService
+
 # #1084: service-local exception of the workspace hard delete, imported from its
 # own module for the same reason as AgentSelfConfirmError above.
 from application.workspace_service import BaselineImmutabilityError
@@ -2109,6 +2113,38 @@ _WORKSPACE_LOCKS_RESPONSE = inline_serializer(
 )
 
 
+# ---------------------------------------------------------------------------
+# Issue #2131: GET /workspaces/overview/ response contract.
+# ---------------------------------------------------------------------------
+
+
+class WorkspaceOverviewRowSerializer(serializers.Serializer):
+    """One workspace's dashboard KPIs."""
+
+    workspace_id = serializers.UUIDField()
+    name = serializers.CharField()
+    open_requirements = serializers.IntegerField()
+    open_issues = serializers.IntegerField()
+    change_requests_awaiting_approval = serializers.IntegerField()
+    last_activity_at = serializers.DateTimeField(allow_null=True)
+
+
+class WorkspaceOverviewTotalsSerializer(serializers.Serializer):
+    """Tenant-wide sums over every workspace row."""
+
+    workspaces = serializers.IntegerField()
+    open_requirements = serializers.IntegerField()
+    open_issues = serializers.IntegerField()
+    change_requests_awaiting_approval = serializers.IntegerField()
+    active_workspaces_30d = serializers.IntegerField()
+
+
+class WorkspaceOverviewResponseSerializer(serializers.Serializer):
+    """Body of ``GET /api/v1/workspaces/overview/``."""
+
+    workspaces = WorkspaceOverviewRowSerializer(many=True)
+    totals = WorkspaceOverviewTotalsSerializer()
+
 
 class WorkspaceViewSet(BaseEntityViewSet):
     """ViewSet for Workspace lookup (REQ-L1-017).
@@ -2141,6 +2177,27 @@ class WorkspaceViewSet(BaseEntityViewSet):
         return self._paginate(
             request, items, lambda item: WorkspaceSerializer(_workspace_to_dict(item)).data
         )
+
+    @extend_schema(responses={200: WorkspaceOverviewResponseSerializer})
+    @action(detail=False, methods=["get"], url_path="overview")
+    def overview(self, request: Request, **kwargs: Any) -> Response:
+        """GET /api/v1/workspaces/overview/ — tenant-wide dashboard KPIs.
+
+        Issue #2131: replaces the dashboard's client-side N+1 (one
+        ``requirements/`` list per workspace) with one aggregate read. The
+        domain logic lives in ``application.workspace_overview_service`` (ADR-01
+        single entry point); this handler only maps the result to a response.
+        Read-only, so a ``viewer`` may call it.
+        """
+        lang = detect_lang(request)
+        try:
+            ctx = get_auth_context(request)
+            data = WorkspaceOverviewService().build_overview(ctx)
+        except (ValidationError, PermissionDeniedError) as exc:
+            return _service_error_response(exc, lang)
+        except Exception as exc:  # noqa: BLE001 — map any service error uniformly
+            return _service_error_response(exc, lang)
+        return Response(data)
 
     @extend_schema(parameters=[_ETAG_RESPONSE_HEADER])
     def retrieve(self, request: Request, pk: str, **kwargs: Any) -> Response:

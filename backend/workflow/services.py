@@ -42,6 +42,7 @@ Architecture:
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -1138,6 +1139,148 @@ def item_ids_with_status(
     return item_ids_in_state(item_type, status, tenant_id=tenant_id)
 
 
+@dataclass(frozen=True)
+class DerivedStateSets:
+    """The workflow states of one item type, grouped by what they mean for KPIs.
+
+    A single derivation feeds every "how many are still open?" question, so the
+    three sets can never disagree with each other:
+
+    * ``terminal_positive`` — states that count as *done, successfully* (what
+      :func:`terminal_positive_states` returns; SYSTEMAUDIT SA-56).
+    * ``outdated_equivalent`` — states flagged ``is_outdated_equivalent``
+      (e.g. "deprecated", "wontfix", "rejected"): dead ends, not completions.
+    * ``awaiting_approval`` — states that are neither the initial state, nor
+      terminal-positive, nor outdated-equivalent: work that has been submitted
+      and is waiting for a human decision (for ``ccb_approval`` that is exactly
+      ``{"submitted", "under_review"}``, for a review lifecycle ``in_review``).
+      Derived from the workspace's actual graph, never a hardcoded literal.
+    """
+
+    terminal_positive: frozenset[str]
+    outdated_equivalent: frozenset[str]
+    awaiting_approval: frozenset[str]
+
+
+def _terminal_positive_from_parts(
+    states: Sequence[str],
+    transitions: Iterable[tuple[str, str, Iterable[str]]],
+    workflow_json: dict,
+) -> frozenset[str]:
+    """Pure core of :func:`terminal_positive_states` (no DB access).
+
+    Args:
+        states:        Every state name declared by the definition.
+        transitions:   ``(from_state, to_state, allowed_roles)`` triples.
+        workflow_json: The raw definition document (for ``state_meta``).
+
+    Returns:
+        The terminal-positive subset of *states*.
+    """
+    if not states:
+        return frozenset()
+
+    transitions = list(transitions)
+
+    def _is_outdated_equivalent(state: str) -> bool:
+        return bool(get_state_meta(workflow_json, state).get("is_outdated_equivalent"))
+
+    adjacency: dict[str, list[str]] = {}
+    gate_targets: set[str] = set()
+    for from_state, to_state, allowed_roles in transitions:
+        adjacency.setdefault(from_state, []).append(to_state)
+        # Mirrors :func:`is_approval_gate` — a transition without "editor"
+        # is a genuine approver/admin sign-off.
+        if "editor" not in set(allowed_roles):
+            gate_targets.add(to_state)
+
+    def _reachable_from(start: str) -> set[str]:
+        seen = {start}
+        stack = [start]
+        while stack:
+            current = stack.pop()
+            for nxt in adjacency.get(current, ()):
+                if nxt not in seen:
+                    seen.add(nxt)
+                    stack.append(nxt)
+        return seen
+
+    if gate_targets:
+        candidates: set[str] = set()
+        for target in gate_targets:
+            candidates |= _reachable_from(target)
+    else:
+        candidates = {s for s in states if not adjacency.get(s)}
+
+    # SYSTEMAUDIT AP-7 review MEDIUM-2: a naive forward-reachability walk from
+    # each gate target is fooled by back-edges. If the workflow has a rework
+    # transition that leads from *any* state reachable-from-the-gate back to
+    # (or past) the initial_state — e.g. a ccb_approval-style
+    # "rejected -> draft" edge sitting downstream of "under_review -> rejected"
+    # — `_reachable_from(gate_target)` walks straight through it and pulls in
+    # practically the entire graph, because `_is_outdated_equivalent` only
+    # filters the literal "rejected"/"deprecated" state, not everything
+    # reachable *from* it. Such a state is not a genuine terminal-positive
+    # completion: it can still cycle back to square one, so it must keep
+    # counting as "open". Fix: drop every candidate from which initial_state
+    # is (still) reachable — i.e. every state that sits on a cycle back to the
+    # start, not just a true dead end. This also naturally excludes
+    # initial_state itself if it ever ended up in `candidates` (it trivially
+    # reaches itself), which is correct — the starting state is never
+    # terminal-positive. With the 3 current requirement presets this is a
+    # no-op (verified — no preset has a cycle back to its initial_state from
+    # gate-reachable territory), but it is one Workflow-Editor click away from
+    # silently breaking count_open_requirements (SA-56) for a custom/
+    # extended-tier workflow with a rework transition.
+    initial_state = states[0]
+    candidates = {s for s in candidates if initial_state not in _reachable_from(s)}
+
+    return frozenset(s for s in candidates if not _is_outdated_equivalent(s))
+
+
+def state_sets_from_workflow_json(workflow_json: dict) -> DerivedStateSets:
+    """Derive :class:`DerivedStateSets` from a raw ``workflow_json`` document.
+
+    Pure (no DB access) so a bulk reader can fetch every workspace definition
+    in ONE query and derive the per-workspace sets in memory — the constant-cost
+    path the workspace overview (Issue #2131) needs. An empty/unconfigured
+    document yields three empty sets, exactly like
+    :func:`terminal_positive_states` degrading to "nothing is terminal
+    positive".
+
+    Args:
+        workflow_json: A ``WorkflowEngineDefinition.workflow_json`` document.
+
+    Returns:
+        The derived state sets.
+    """
+    states = tuple(workflow_json.get("states", ()) or ())
+    if not states:
+        return DerivedStateSets(frozenset(), frozenset(), frozenset())
+
+    transitions = tuple(
+        (
+            t.get("from_state", ""),
+            t.get("to_state", ""),
+            t.get("allowed_roles", ()),
+        )
+        for t in workflow_json.get("transitions", ()) or ()
+    )
+    terminal = _terminal_positive_from_parts(states, transitions, workflow_json)
+    outdated = frozenset(
+        s
+        for s in states
+        if get_state_meta(workflow_json, s).get("is_outdated_equivalent")
+    )
+    initial_state = states[0]
+    awaiting = frozenset(
+        s
+        for s in states
+        if s != initial_state and s not in terminal and s not in outdated
+    )
+    return DerivedStateSets(terminal, outdated, awaiting)
+
+
 def terminal_positive_states(
     workspace_id: UUID | str, item_type: str
 ) -> frozenset[str]:
@@ -1195,59 +1338,11 @@ def terminal_positive_states(
         return frozenset()
 
     workflow_json = _get_store().get_workflow_json(workspace_id, item_type)
-
-    def _is_outdated_equivalent(state: str) -> bool:
-        return bool(get_state_meta(workflow_json, state).get("is_outdated_equivalent"))
-
-    adjacency: dict[str, list[str]] = {}
-    gate_targets: set[str] = set()
-    for t in definition.transitions:
-        adjacency.setdefault(t.from_state, []).append(t.to_state)
-        if is_approval_gate(t):
-            gate_targets.add(t.to_state)
-
-    def _reachable_from(start: str) -> set[str]:
-        seen = {start}
-        stack = [start]
-        while stack:
-            current = stack.pop()
-            for nxt in adjacency.get(current, ()):
-                if nxt not in seen:
-                    seen.add(nxt)
-                    stack.append(nxt)
-        return seen
-
-    if gate_targets:
-        candidates: set[str] = set()
-        for target in gate_targets:
-            candidates |= _reachable_from(target)
-    else:
-        candidates = {s for s in definition.states if not adjacency.get(s)}
-
-    # SYSTEMAUDIT AP-7 review MEDIUM-2: a naive forward-reachability walk from
-    # each gate target is fooled by back-edges. If the workflow has a rework
-    # transition that leads from *any* state reachable-from-the-gate back to
-    # (or past) the initial_state — e.g. a ccb_approval-style
-    # "rejected -> draft" edge sitting downstream of "under_review -> rejected"
-    # — `_reachable_from(gate_target)` walks straight through it and pulls in
-    # practically the entire graph, because `_is_outdated_equivalent` only
-    # filters the literal "rejected"/"deprecated" state, not everything
-    # reachable *from* it. Such a state is not a genuine terminal-positive
-    # completion: it can still cycle back to square one, so it must keep
-    # counting as "open". Fix: drop every candidate from which initial_state
-    # is (still) reachable — i.e. every state that sits on a cycle back to the
-    # start, not just a true dead end. This also naturally excludes
-    # initial_state itself if it ever ended up in `candidates` (it trivially
-    # reaches itself), which is correct — the starting state is never
-    # terminal-positive. With the 3 current requirement presets this is a
-    # no-op (verified — no preset has a cycle back to its initial_state from
-    # gate-reachable territory), but it is one Workflow-Editor click away from
-    # silently breaking count_open_requirements (SA-56) for a custom/
-    # extended-tier workflow with a rework transition.
-    initial_state = definition.initial_state
-    candidates = {s for s in candidates if initial_state not in _reachable_from(s)}
-
-    return frozenset(s for s in candidates if not _is_outdated_equivalent(s))
+    return _terminal_positive_from_parts(
+        definition.states,
+        ((t.from_state, t.to_state, t.allowed_roles) for t in definition.transitions),
+        workflow_json,
+    )
 
 
 def create_default_workflow(
@@ -1581,6 +1676,8 @@ __all__ = [
     "item_ids_with_status",
     "OUTDATED_STATUS",
     "terminal_positive_states",
+    "DerivedStateSets",
+    "state_sets_from_workflow_json",
     "create_default_workflow",
     "update_custom_workflow",
     "resolve_default_preset",

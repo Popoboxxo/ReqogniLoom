@@ -242,6 +242,12 @@ test.describe('[VISUAL] Route screenshots (isolated empty workspace)', () => {
             ...volatileMasks(page),
             page.locator('[data-testid="workspace-list"]'),
             page.locator('[data-testid="page-header-count"]'),
+            // Issue #2131: the KPI strip reports TENANT-wide totals
+            // (open requirements/issues/CRs across every workspace), so its
+            // numbers grow with unrelated E2E-created artifacts exactly like
+            // the card list above. Mask the strip; its presence and geometry
+            // stay covered by the snapshot's unmasked chrome.
+            page.locator('[data-testid="dashboard-stats-bar"]'),
           ],
           // Residual anti-aliasing/font-rendering variance across CI runs,
           // see the comment above (this route can never be pixel-perfect
@@ -290,6 +296,9 @@ test.describe('[VISUAL] Dialog screenshots', () => {
         ...volatileMasks(page),
         page.locator('[data-testid="workspace-list"]'),
         page.locator('[data-testid="page-header-count"]'),
+        // Issue #2131: tenant-wide KPI totals behind the overlay — same
+        // volatility as the card list, see the dashboard route test above.
+        page.locator('[data-testid="dashboard-stats-bar"]'),
       ],
     });
   });

@@ -35,8 +35,10 @@ function makeWorkspace(
     closed_by: null,
     created_at: "2026-01-01T00:00:00Z",
     updated_at: "2026-01-01T00:00:00Z",
-    requirement_count: 3,
-    open_item_count: 1,
+    open_requirements: 3,
+    open_issues: 1,
+    change_requests_awaiting_approval: 0,
+    last_activity_at: null,
     ...overrides,
   } as WorkspaceWithMetrics;
 }
@@ -116,6 +118,24 @@ describe("WorkspaceCard nested-interactive-elements a11y fix (GESAMTTEST_BERICHT
     fireEvent.click(screen.getByTestId("workspace-card-clickable-region"));
 
     expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("WorkspaceCard KPI values (Issue #2131)", () => {
+  it("renders the open-requirement and open-issue counts from the overview", () => {
+    render(
+      <WorkspaceCard
+        workspace={makeWorkspace({ open_requirements: 7, open_issues: 4 })}
+        onSelect={vi.fn()}
+        onOpenSettings={vi.fn()}
+        isActive={false}
+      />
+    );
+
+    const values = Array.from(
+      screen.getByTestId("workspace-card").querySelectorAll("strong")
+    ).map((node) => node.textContent);
+    expect(values).toEqual(["7", "4"]);
   });
 });
 
