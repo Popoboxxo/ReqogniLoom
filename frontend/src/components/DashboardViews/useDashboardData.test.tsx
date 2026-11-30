@@ -1,66 +1,66 @@
 /**
- * Unit tests for useDashboardData (REQ-119 TanStack Query migration).
+ * Unit tests for useDashboardData (Issue #2131 — single aggregate request).
  *
- * req_id: REQ-119, REQ-049
+ * req_id: REQ-119, REQ-049, REQ-L2-RF-002, REQ-L3-RF002-001
+ *
+ * The hook used to fan out one ``requirementsApi.listAll(ws.id)`` request PER
+ * workspace via ``useQueries`` — 77 requests on a tenant with 77 workspaces.
+ * It now issues exactly ONE ``workspacesApi.overview()`` request and attaches
+ * each workspace's KPIs from that single response.
  *
  * Verifies:
- *   - isLoading=true while workspace/requirement bootstrap is in-flight
- *   - workspaces enriched with requirement_count/open_item_count after load
- *   - per-workspace fetch failure degrades to zero metrics, not a global error
- *   - dashboard counts re-fetch when the shared requirementKeys.list cache
- *     entry is invalidated (the same key useCreateRequirement/
- *     useUpdateRequirement/useDeleteRequirement invalidate on success)
+ *   - exactly one overview request regardless of workspace count (no N+1)
+ *   - no per-workspace requirementsAPI list is issued
+ *   - each workspace row is enriched with its own numbers from the response
+ *   - isLoading while the (workspace bootstrap or overview) request is in flight
+ *   - empty tenant returns no rows and zeroed totals, no NaN
+ *   - a failed overview request surfaces as a page-level error
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
-import { useDashboardData } from "./useDashboardData";
-import { requirementKeys } from "../../queries/requirements";
+import { useDashboardData, EMPTY_OVERVIEW_TOTALS } from "./useDashboardData";
 
-// ---------------------------------------------------------------------------
-// Module mocks
-// ---------------------------------------------------------------------------
-
+vi.mock("../../api/workspaces");
 vi.mock("../../api/requirements");
 vi.mock("../../context/WorkspaceContext");
 
+import * as workspacesModule from "../../api/workspaces";
 import * as requirementsModule from "../../api/requirements";
 import * as workspaceContext from "../../context/WorkspaceContext";
 
-// ---------------------------------------------------------------------------
-// Fixtures
-// ---------------------------------------------------------------------------
-
-const MOCK_WORKSPACE = {
-  id: "ws-dash-001",
-  name: "Dashboard WS",
+const WORKSPACES = Array.from({ length: 5 }, (_, i) => ({
+  id: `ws-${i}`,
+  name: `Workspace ${i}`,
   preset: "standard",
-  terminology_profile: "dev_mode",
+  terminology_profile: "se_mode",
   language: "en",
   is_active: true,
   closed_at: null,
   closed_by: null,
   created_at: "2026-01-01T00:00:00Z",
   updated_at: "2026-01-01T00:00:00Z",
+}));
+
+const OVERVIEW = {
+  workspaces: WORKSPACES.map((ws, i) => ({
+    workspace_id: ws.id,
+    name: ws.name,
+    open_requirements: i + 1,
+    open_issues: i + 10,
+    change_requests_awaiting_approval: i,
+    last_activity_at: null,
+  })),
+  totals: {
+    workspaces: 5,
+    open_requirements: 15,
+    open_issues: 60,
+    change_requests_awaiting_approval: 10,
+    active_workspaces_30d: 0,
+  },
 };
-
-const MOCK_REQ = (id: string, status: string) => ({
-  id,
-  workspace_id: MOCK_WORKSPACE.id,
-  title: `Requirement ${id}`,
-  description: "",
-  category: "functional",
-  status,
-  version: 1,
-  created_at: "2026-01-01T00:00:00Z",
-  updated_at: "2026-01-01T00:00:00Z",
-});
-
-// ---------------------------------------------------------------------------
-// Wrapper factory
-// ---------------------------------------------------------------------------
 
 function createWrapper(queryClient: QueryClient) {
   return ({ children }: { children: React.ReactNode }) => (
@@ -74,22 +74,53 @@ function newQueryClient(): QueryClient {
   });
 }
 
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
-
-describe("useDashboardData (REQ-119)", () => {
+describe("useDashboardData (Issue #2131)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(workspaceContext.useWorkspace).mockReturnValue({
-      workspaces: [MOCK_WORKSPACE],
-      activeWorkspace: MOCK_WORKSPACE,
+      workspaces: WORKSPACES,
+      activeWorkspace: WORKSPACES[0],
       isLoadingWorkspace: false,
     } as any);
   });
 
-  it("[REQ-119] returns isLoading=true while the requirement query is in-flight", () => {
-    vi.mocked(requirementsModule.requirementsApi.listAll).mockReturnValue(
+  it("issues exactly ONE overview request for five workspaces (no N+1)", async () => {
+    vi.mocked(workspacesModule.workspacesApi.overview).mockResolvedValue(
+      OVERVIEW as any
+    );
+
+    const { result } = renderHook(() => useDashboardData(), {
+      wrapper: createWrapper(newQueryClient()),
+    });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(workspacesModule.workspacesApi.overview).toHaveBeenCalledTimes(1);
+    expect(requirementsModule.requirementsApi.listAll).not.toHaveBeenCalled();
+  });
+
+  it("enriches each workspace with its own numbers from the single response", async () => {
+    vi.mocked(workspacesModule.workspacesApi.overview).mockResolvedValue(
+      OVERVIEW as any
+    );
+
+    const { result } = renderHook(() => useDashboardData(), {
+      wrapper: createWrapper(newQueryClient()),
+    });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(result.current.workspaces).toHaveLength(5);
+    expect(result.current.workspaces[0].open_requirements).toBe(1);
+    expect(result.current.workspaces[0].open_issues).toBe(10);
+    expect(result.current.workspaces[4].open_requirements).toBe(5);
+    expect(result.current.workspaces[4].open_issues).toBe(14);
+    expect(result.current.totals.open_requirements).toBe(15);
+    expect(result.current.error).toBeNull();
+  });
+
+  it("is loading while the overview request is in flight", () => {
+    vi.mocked(workspacesModule.workspacesApi.overview).mockReturnValue(
       new Promise(() => {})
     );
 
@@ -101,27 +132,29 @@ describe("useDashboardData (REQ-119)", () => {
     expect(result.current.workspaces).toEqual([]);
   });
 
-  it("[REQ-119] enriches workspaces with requirement_count/open_item_count after load", async () => {
-    vi.mocked(requirementsModule.requirementsApi.listAll).mockResolvedValue([
-      MOCK_REQ("req-1", "draft"),
-      MOCK_REQ("req-2", "approved"),
-      MOCK_REQ("req-3", "draft"),
-    ] as any);
+  it("returns no rows and zeroed totals for an empty tenant", async () => {
+    vi.mocked(workspaceContext.useWorkspace).mockReturnValue({
+      workspaces: [],
+      activeWorkspace: null,
+      isLoadingWorkspace: false,
+    } as any);
+    vi.mocked(workspacesModule.workspacesApi.overview).mockResolvedValue({
+      workspaces: [],
+      totals: { ...EMPTY_OVERVIEW_TOTALS },
+    } as any);
 
     const { result } = renderHook(() => useDashboardData(), {
       wrapper: createWrapper(newQueryClient()),
     });
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.workspaces).toHaveLength(1);
-    expect(result.current.workspaces[0].requirement_count).toBe(3);
-    expect(result.current.workspaces[0].open_item_count).toBe(2);
-    expect(result.current.error).toBeNull();
+    expect(result.current.workspaces).toEqual([]);
+    expect(result.current.totals).toEqual(EMPTY_OVERVIEW_TOTALS);
   });
 
-  it("[REQ-119] degrades to zero metrics on a per-workspace fetch failure without a global error", async () => {
-    vi.mocked(requirementsModule.requirementsApi.listAll).mockRejectedValue(
-      new Error("workspace unreachable")
+  it("surfaces a failed overview request as a page-level error", async () => {
+    vi.mocked(workspacesModule.workspacesApi.overview).mockRejectedValue(
+      new Error("overview down")
     );
 
     const { result } = renderHook(() => useDashboardData(), {
@@ -129,35 +162,6 @@ describe("useDashboardData (REQ-119)", () => {
     });
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.workspaces[0].requirement_count).toBe(0);
-    expect(result.current.workspaces[0].open_item_count).toBe(0);
-    expect(result.current.error).toBeNull();
-  });
-
-  it("[REQ-119] re-fetches counts when requirementKeys.list cache is invalidated (mutation sync)", async () => {
-    const listAllMock = vi.mocked(requirementsModule.requirementsApi.listAll);
-    listAllMock.mockResolvedValueOnce([MOCK_REQ("req-1", "draft")] as any);
-
-    const queryClient = newQueryClient();
-    const { result } = renderHook(() => useDashboardData(), {
-      wrapper: createWrapper(queryClient),
-    });
-
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.workspaces[0].requirement_count).toBe(1);
-
-    // Simulate what useCreateRequirement/useUpdateRequirement/
-    // useDeleteRequirement do on success: invalidate the shared list key.
-    listAllMock.mockResolvedValueOnce([
-      MOCK_REQ("req-1", "draft"),
-      MOCK_REQ("req-2", "approved"),
-    ] as any);
-    await queryClient.invalidateQueries({
-      queryKey: requirementKeys.list(MOCK_WORKSPACE.id),
-    });
-
-    await waitFor(() =>
-      expect(result.current.workspaces[0].requirement_count).toBe(2)
-    );
+    expect(result.current.error).toBeTruthy();
   });
 });

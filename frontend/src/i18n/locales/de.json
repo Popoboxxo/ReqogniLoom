@@ -456,7 +456,6 @@
     "saved": "Konfiguration erfolgreich gespeichert."
   },
   "dashboard": {
-    "openItems": "Anforderungsentwürfe (Entwurf)",
     "preset": "Preset",
     "empty": "Kein Workspace gefunden.",
     "changeMode": "SE-Modus in Workspace-Einstellungen ändern",
@@ -464,7 +463,18 @@
     "summaryFiltered": "{{shown}} von {{total}} Workspace(s) angezeigt.",
     "searchPlaceholder": "Workspaces nach Namen filtern …",
     "noSearchMatch": "Kein Workspace passt zu „{{query}}“.",
-    "activeWorkspace": "Aktuell aktiv"
+    "activeWorkspace": "Aktuell aktiv",
+    "metric": {
+      "openTerm": "Offene {{term}}",
+      "openIssues": "Offene Issues"
+    },
+    "stats": {
+      "ariaLabel": "Kennzahlen des Tenants",
+      "openRequirements": "Offene Anforderungen",
+      "openIssues": "Offene Issues",
+      "crAwaiting": "CRs in Freigabe",
+      "activeWorkspaces": "Aktive Workspaces (30 T.)"
+    }
   },
   "editor": {
     "expandNode": "Ausklappen",

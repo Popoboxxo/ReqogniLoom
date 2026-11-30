@@ -456,7 +456,6 @@
     "saved": "Configuration saved successfully."
   },
   "dashboard": {
-    "openItems": "Draft Requirements",
     "preset": "Preset",
     "empty": "No workspace found.",
     "changeMode": "Change SE mode in workspace settings",
@@ -464,7 +463,18 @@
     "summaryFiltered": "Showing {{shown}} of {{total}} workspace(s).",
     "searchPlaceholder": "Filter workspaces by name …",
     "noSearchMatch": "No workspace matches \"{{query}}\".",
-    "activeWorkspace": "Currently active"
+    "activeWorkspace": "Currently active",
+    "metric": {
+      "openTerm": "Open {{term}}",
+      "openIssues": "Open issues"
+    },
+    "stats": {
+      "ariaLabel": "Tenant metrics",
+      "openRequirements": "Open requirements",
+      "openIssues": "Open issues",
+      "crAwaiting": "CRs awaiting approval",
+      "activeWorkspaces": "Active workspaces (30 d)"
+    }
   },
   "editor": {
     "expandNode": "Expand",

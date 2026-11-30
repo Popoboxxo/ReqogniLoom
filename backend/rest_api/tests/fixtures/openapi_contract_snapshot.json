@@ -10005,6 +10005,22 @@
       ]
     },
     {
+      "method": "get",
+      "path": "/api/v1/workspaces/overview/",
+      "operationId": "workspaces_overview_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
       "method": "delete",
       "path": "/api/v1/workspaces/{id}/",
       "operationId": "workspaces_destroy",
@@ -12114,6 +12130,9 @@
     "WorkspaceMemorySettingsResponse",
     "WorkspaceMemorySettingsWriteRequest",
     "WorkspaceMemorySlot",
+    "WorkspaceOverviewResponse",
+    "WorkspaceOverviewRow",
+    "WorkspaceOverviewTotals",
     "WorkspacePermissionDefinition",
     "WorkspacePermissionWriteRequest",
     "WorkspaceRequest",

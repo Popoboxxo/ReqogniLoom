@@ -83,3 +83,38 @@
   border-radius: var(--radius-lg);
   border: 1px dashed var(--color-border);
 }
+
+/* --- Issue #2131: tenant-wide KPI strip -------------------------------- */
+
+.statsBar {
+  display: grid;
+  /* auto-fit: a handful of tiles fill the row on a wide page and collapse to
+     one column on a narrow one; no fixed track count to keep in sync. */
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.statTile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.statTileValue {
+  font-size: var(--font-size-2xl);
+  font-weight: 700;
+  line-height: 1.1;
+  /* Same readable primary variant as the card stat value (#1280). */
+  color: var(--color-primary-text);
+}
+
+.statTileLabel {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}

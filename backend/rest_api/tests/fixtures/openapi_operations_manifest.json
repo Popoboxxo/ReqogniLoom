@@ -2250,6 +2250,10 @@
       "post"
     ],
     [
+      "/api/v1/workspaces/overview/",
+      "get"
+    ],
+    [
       "/api/v1/workspaces/{id}/",
       "delete"
     ],

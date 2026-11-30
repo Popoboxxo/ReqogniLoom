@@ -49,8 +49,40 @@ export interface Workspace {
 }
 
 export interface WorkspaceWithMetrics extends Workspace {
-  requirement_count: number;
-  open_item_count: number;
+  /** Issue #2131: KPIs come from the single `GET /workspaces/overview/` read. */
+  open_requirements: number;
+  open_issues: number;
+  change_requests_awaiting_approval: number;
+  last_activity_at: ISODateTime | null;
+}
+
+/**
+ * Issue #2131 — tenant-wide dashboard overview contract
+ * (`GET /api/v1/workspaces/overview/`).
+ *
+ * One aggregate request replaces the former per-workspace
+ * `requirementsApi.listAll(ws.id)` fan-out (N requests for N workspaces).
+ */
+export interface WorkspaceOverviewRow {
+  workspace_id: UUID;
+  name: string;
+  open_requirements: number;
+  open_issues: number;
+  change_requests_awaiting_approval: number;
+  last_activity_at: ISODateTime | null;
+}
+
+export interface WorkspaceOverviewTotals {
+  workspaces: number;
+  open_requirements: number;
+  open_issues: number;
+  change_requests_awaiting_approval: number;
+  active_workspaces_30d: number;
+}
+
+export interface WorkspaceOverview {
+  workspaces: WorkspaceOverviewRow[];
+  totals: WorkspaceOverviewTotals;
 }
 
 // ---------------------------------------------------------------------------

@@ -10,7 +10,7 @@
  * Interfaces implemented:
  *   IF-RF-INT-001  ← NavigationShell activates this view
  *   IF-RF-INT-002  ← I18nService via useTranslation + TerminologyContext
- *   IF-RF-EXT-OUT-001 → GET /api/v1/requirements/ (for metrics)
+ *   IF-RF-EXT-OUT-001 → GET /api/v1/workspaces/overview/ (tenant-wide KPIs)
  */
 
 import { useMemo, useState } from "react";
@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useDashboardData } from "./useDashboardData";
 import { WorkspaceCard } from "./WorkspaceCard";
+import { DashboardStatsBar } from "./DashboardStatsBar";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import type { WorkspaceWithMetrics } from "../../types";
 import { ListToolbar } from "../shared/ListToolbar";
@@ -54,7 +55,7 @@ export default function DashboardViews(): JSX.Element {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { activeWorkspace, setActiveWorkspace } = useWorkspace();
-  const { workspaces, isLoading, error } = useDashboardData();
+  const { workspaces, totals, isLoading, error } = useDashboardData();
   const [search, setSearch] = useState("");
 
   // Client-side only: `useDashboardData` has already loaded the full list,
@@ -136,6 +137,7 @@ export default function DashboardViews(): JSX.Element {
               })
         }
       />
+      <DashboardStatsBar totals={totals} />
       {workspaces.length > 0 && (
         <div className={styles.searchRow}>
           <ListToolbar
