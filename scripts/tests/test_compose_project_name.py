@@ -25,6 +25,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 import yaml
@@ -139,18 +140,33 @@ def test_make_dry_run_keeps_the_pin_with_the_variable_exported(target: str) -> N
     )
 
 
+class _ComposeProject(NamedTuple):
+    """Throwaway project directory: interpolation values + the service env file."""
+
+    env_file: Path
+    directory: Path
+
+
 def _compose_config(
     compose_files: list[str],
     *,
     pin: str | None,
-    env_file: Path,
+    project: _ComposeProject,
 ) -> dict:
-    command = ["docker", "compose", "--env-file", str(env_file)]
+    command = ["docker", "compose", "--env-file", str(project.env_file)]
     if pin is not None:
         command += ["-p", pin]
+    # Absolute paths: the assertions must run against THIS repository's real
+    # deploy files, not against a copy staged next to the throwaway directory.
     for compose_file in compose_files:
-        command += ["-f", compose_file]
-    command += ["--project-directory", ".", "config", "--format", "json"]
+        command += ["-f", str(REPO_ROOT / compose_file)]
+    command += [
+        "--project-directory",
+        str(project.directory),
+        "config",
+        "--format",
+        "json",
+    ]
     result = subprocess.run(
         command,
         cwd=REPO_ROOT,
@@ -164,8 +180,19 @@ def _compose_config(
 
 
 @pytest.fixture
-def compose_env_file(tmp_path: Path) -> Path:
-    """Throwaway values for the required (`:?`) Compose variables."""
+def compose_project(tmp_path: Path) -> _ComposeProject:
+    """Throwaway project directory standing in for the checkout root.
+
+    The deploy files read configuration through a service-level ``env_file: .env``,
+    which Compose resolves against the PROJECT directory and refuses to resolve at
+    all when the file is absent ("env file .../.env not found"). A fresh clone — and
+    every CI runner — has no ``.env`` (it is git-ignored and holds real secrets), so
+    a test that ran with ``--project-directory .`` passed only on a machine where a
+    developer happened to have one. The throwaway directory supplies both the
+    ``.env`` the services load and the values the ``:?`` interpolations demand; the
+    compose files themselves stay the real ones (absolute ``-f`` paths).
+    """
+    (tmp_path / ".env").write_text("COMPOSE_TEST_PLACEHOLDER=ci\n", encoding="utf-8")
     env_file = tmp_path / "compose.env"
     env_file.write_text(
         "SECRET_KEY=ci\n"
@@ -176,7 +203,7 @@ def compose_env_file(tmp_path: Path) -> Path:
         f"BACKUP_OFFHOST_DIR={tmp_path.as_posix()}/offhost\n",
         encoding="utf-8",
     )
-    return env_file
+    return _ComposeProject(env_file=env_file, directory=tmp_path)
 
 
 @pytest.mark.parametrize(
@@ -188,14 +215,14 @@ def compose_env_file(tmp_path: Path) -> Path:
     ],
 )
 def test_compose_resolves_the_pinned_name_over_the_environment(
-    compose_files: list[str], label: str, compose_env_file: Path
+    compose_files: list[str], label: str, compose_project: _ComposeProject
 ) -> None:
     """`-p` outranks an exported COMPOSE_PROJECT_NAME (the #2134 blast radius)."""
     if shutil.which("docker") is None:
         pytest.skip("docker is not installed")
 
     project = _dev_project()
-    config = _compose_config(compose_files, pin=project, env_file=compose_env_file)
+    config = _compose_config(compose_files, pin=project, project=compose_project)
 
     assert config["name"] == project, (
         f"{label}: -p {project} did not pin the project name, got {config['name']!r}"
@@ -206,7 +233,9 @@ def test_compose_resolves_the_pinned_name_over_the_environment(
         assert config["services"]["backend"]["image"] == f"{project}-backend:dev"
 
 
-def test_without_the_pin_the_environment_wins(compose_env_file: Path) -> None:
+def test_without_the_pin_the_environment_wins(
+    compose_project: _ComposeProject,
+) -> None:
     """Negative control: proves the assertion above can fail (#2134)."""
     if shutil.which("docker") is None:
         pytest.skip("docker is not installed")
@@ -214,7 +243,7 @@ def test_without_the_pin_the_environment_wins(compose_env_file: Path) -> None:
     config = _compose_config(
         ["deploy/docker-compose.yml", "deploy/docker-compose.override.yml"],
         pin=None,
-        env_file=compose_env_file,
+        project=compose_project,
     )
 
     assert config["name"] == "eviscerate"
