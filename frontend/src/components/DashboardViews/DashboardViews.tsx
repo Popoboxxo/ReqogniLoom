@@ -78,30 +78,6 @@ export default function DashboardViews(): JSX.Element {
     navigate("/settings");
   };
 
-  if (isLoading) {
-    return (
-      <p role="status" className={styles.loading}>
-        {t("loading")}
-      </p>
-    );
-  }
-
-  if (error) {
-    return (
-      <div role="alert" className={styles.errorBox}>
-        <p className={styles.errorText}>
-          {error}
-        </p>
-        <button
-          onClick={() => window.location.reload()}
-          className={`btn-secondary ${styles.reloadBtn}`}
-        >
-          {t("actions.reload")}
-        </button>
-      </div>
-    );
-  }
-
   return (
     <div>
       {/*
@@ -124,49 +100,81 @@ export default function DashboardViews(): JSX.Element {
        * annotations above stay exactly as they are, so traceability is
        * unaffected.
        */}
+      {/*
+       * Issue #2131: the page head and the KPI strip render in EVERY state.
+       * They used to live behind the loading/error early returns, which meant
+       * a pending or failed data load deleted the route's only <h1> — the
+       * accessible name of the page disappeared exactly when a screen-reader
+       * user had least context (pinned by
+       * `src/test/dashboard-workspace-selection-label.test.tsx`, #2117).
+       * Only the body below switches between loading, error and content.
+       */}
       <PageHeader
         title={t("nav.dashboard")}
         summary={
-          // While a search is active the plain total would contradict what
-          // the grid shows, so the summary switches to "shown of total".
-          visibleWorkspaces.length === workspaces.length
-            ? t("dashboard.summary", { count: workspaces.length })
-            : t("dashboard.summaryFiltered", {
-                shown: visibleWorkspaces.length,
-                total: workspaces.length,
-              })
+          isLoading
+            ? // No count claim while the list is still unknown.
+              undefined
+            : // While a search is active the plain total would contradict what
+              // the grid shows, so the summary switches to "shown of total".
+              visibleWorkspaces.length === workspaces.length
+              ? t("dashboard.summary", { count: workspaces.length })
+              : t("dashboard.summaryFiltered", {
+                  shown: visibleWorkspaces.length,
+                  total: workspaces.length,
+                })
         }
       />
       <DashboardStatsBar totals={totals} />
-      {workspaces.length > 0 && (
-        <div className={styles.searchRow}>
-          <ListToolbar
-            testIdPrefix="workspace"
-            searchValue={search}
-            onSearchChange={setSearch}
-            searchPlaceholder={t("dashboard.searchPlaceholder")}
-            countLabel={null}
-          />
-        </div>
-      )}
-      {visibleWorkspaces.length === 0 ? (
-        <p data-testid="workspace-list-empty" className={styles.emptyState}>
-          {workspaces.length === 0
-            ? t("dashboard.empty")
-            : t("dashboard.noSearchMatch", { query: search.trim() })}
+      {isLoading ? (
+        <p role="status" className={styles.loading}>
+          {t("loading")}
         </p>
-      ) : (
-        <div data-testid="workspace-list" className={styles.workspaceGrid}>
-          {visibleWorkspaces.map((ws) => (
-            <WorkspaceCard
-              key={ws.id}
-              workspace={ws}
-              onSelect={handleSelectWorkspace}
-              onOpenSettings={handleOpenSettings}
-              isActive={ws.id === activeWorkspace?.id}
-            />
-          ))}
+      ) : error ? (
+        <div role="alert" className={styles.errorBox}>
+          <p className={styles.errorText}>
+            {error}
+          </p>
+          <button
+            onClick={() => window.location.reload()}
+            className={`btn-secondary ${styles.reloadBtn}`}
+          >
+            {t("actions.reload")}
+          </button>
         </div>
+      ) : (
+        <>
+          {workspaces.length > 0 && (
+            <div className={styles.searchRow}>
+              <ListToolbar
+                testIdPrefix="workspace"
+                searchValue={search}
+                onSearchChange={setSearch}
+                searchPlaceholder={t("dashboard.searchPlaceholder")}
+                countLabel={null}
+              />
+            </div>
+          )}
+          {visibleWorkspaces.length === 0 ? (
+            <p data-testid="workspace-list-empty" className={styles.emptyState}>
+              {workspaces.length === 0
+                ? t("dashboard.empty")
+                : t("dashboard.noSearchMatch", { query: search.trim() })}
+            </p>
+          ) : (
+            <div data-testid="workspace-list" className={styles.workspaceGrid}>
+              {visibleWorkspaces.map((ws) => (
+                <WorkspaceCard
+                  key={ws.id}
+                  workspace={ws}
+                  onSelect={handleSelectWorkspace}
+                  onOpenSettings={handleOpenSettings}
+                  isActive={ws.id === activeWorkspace?.id}
+                />
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

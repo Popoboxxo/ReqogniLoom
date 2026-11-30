@@ -22,6 +22,8 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 import { useDashboardData, EMPTY_OVERVIEW_TOTALS } from "./useDashboardData";
+import type { WorkspaceState } from "../../context/WorkspaceContext";
+import type { Workspace, WorkspaceOverview } from "../../types";
 
 vi.mock("../../api/workspaces");
 vi.mock("../../api/requirements");
@@ -31,12 +33,13 @@ import * as workspacesModule from "../../api/workspaces";
 import * as requirementsModule from "../../api/requirements";
 import * as workspaceContext from "../../context/WorkspaceContext";
 
-const WORKSPACES = Array.from({ length: 5 }, (_, i) => ({
+const WORKSPACES: Workspace[] = Array.from({ length: 5 }, (_, i) => ({
   id: `ws-${i}`,
   name: `Workspace ${i}`,
   preset: "standard",
   terminology_profile: "se_mode",
   language: "en",
+  theme: "default",
   is_active: true,
   closed_at: null,
   closed_by: null,
@@ -44,7 +47,7 @@ const WORKSPACES = Array.from({ length: 5 }, (_, i) => ({
   updated_at: "2026-01-01T00:00:00Z",
 }));
 
-const OVERVIEW = {
+const OVERVIEW: WorkspaceOverview = {
   workspaces: WORKSPACES.map((ws, i) => ({
     workspace_id: ws.id,
     name: ws.name,
@@ -68,6 +71,35 @@ function createWrapper(queryClient: QueryClient) {
   );
 }
 
+const noop = (): void => undefined;
+
+/**
+ * Builds a fully typed `WorkspaceState` mock. `useDashboardData` consumes only
+ * `workspaces`, `activeWorkspace` and `isLoadingWorkspace`, but the hook's
+ * return type requires the whole surface — enumerating it here keeps the test
+ * type-checked instead of widening the mock to `any`.
+ */
+function workspaceState(overrides: Partial<WorkspaceState> = {}): WorkspaceState {
+  return {
+    activeWorkspace: null,
+    workspaces: [],
+    isLoadingWorkspace: false,
+    setActiveWorkspace: noop,
+    isFeatureVisible: () => true,
+    terminologyLabel: (key: string) => key,
+    reloadWorkspaces: async () => undefined,
+    userOverrides: null,
+    hideAllOptional: false,
+    setFeatureVisible: async () => undefined,
+    setHideAllOptional: async () => undefined,
+    resetFeatureOverride: async () => undefined,
+    isFeatureOverridden: () => false,
+    markLanguageOverrideActive: noop,
+    clearLanguageOverride: noop,
+    ...overrides,
+  };
+}
+
 function newQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -77,16 +109,14 @@ function newQueryClient(): QueryClient {
 describe("useDashboardData (Issue #2131)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(workspaceContext.useWorkspace).mockReturnValue({
-      workspaces: WORKSPACES,
-      activeWorkspace: WORKSPACES[0],
-      isLoadingWorkspace: false,
-    } as any);
+    vi.mocked(workspaceContext.useWorkspace).mockReturnValue(
+      workspaceState({ workspaces: WORKSPACES, activeWorkspace: WORKSPACES[0] })
+    );
   });
 
   it("issues exactly ONE overview request for five workspaces (no N+1)", async () => {
     vi.mocked(workspacesModule.workspacesApi.overview).mockResolvedValue(
-      OVERVIEW as any
+      OVERVIEW
     );
 
     const { result } = renderHook(() => useDashboardData(), {
@@ -101,7 +131,7 @@ describe("useDashboardData (Issue #2131)", () => {
 
   it("enriches each workspace with its own numbers from the single response", async () => {
     vi.mocked(workspacesModule.workspacesApi.overview).mockResolvedValue(
-      OVERVIEW as any
+      OVERVIEW
     );
 
     const { result } = renderHook(() => useDashboardData(), {
@@ -133,15 +163,11 @@ describe("useDashboardData (Issue #2131)", () => {
   });
 
   it("returns no rows and zeroed totals for an empty tenant", async () => {
-    vi.mocked(workspaceContext.useWorkspace).mockReturnValue({
-      workspaces: [],
-      activeWorkspace: null,
-      isLoadingWorkspace: false,
-    } as any);
+    vi.mocked(workspaceContext.useWorkspace).mockReturnValue(workspaceState());
     vi.mocked(workspacesModule.workspacesApi.overview).mockResolvedValue({
       workspaces: [],
       totals: { ...EMPTY_OVERVIEW_TOTALS },
-    } as any);
+    });
 
     const { result } = renderHook(() => useDashboardData(), {
       wrapper: createWrapper(newQueryClient()),
