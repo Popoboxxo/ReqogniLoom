@@ -24,8 +24,12 @@ const SCREENSHOTS  = process.env.SCREENSHOTS_DIR ||
   '/tmp/claude-1000/-home-dduchrow-Repos-ai-native-reqflow-POC/c6ffd178-9d77-4dc1-856a-c306204b4f92/scratchpad/screenshots';
 
 const SEEDED_WORKSPACE_ID = '6d20f0b9-d2cf-46a0-b916-79f8b417210f';
-const ADMIN_USER = 'admin';
-const ADMIN_PASS = 'admin12345';
+const ADMIN_USER = process.env.E2E_ADMIN_USER || 'admin';
+// A local `.env` with its own SYSTEM_ADMIN_PASSWORD makes the seed_demo
+// default invalid; the rest of the suite already honours E2E_ADMIN_PASSWORD
+// (helpers/auth.ts). Hardcoding it here produced a 401 that read like a
+// product bug in every such environment.
+const ADMIN_PASS = process.env.E2E_ADMIN_PASSWORD || 'admin12345';
 
 // ---------------------------------------------------------------------------
 // Helpers

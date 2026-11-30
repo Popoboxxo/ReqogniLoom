@@ -151,14 +151,17 @@ async function countScrollContainers(page: Page): Promise<number> {
  *    region (rendered outside it to avoid button-inside-button), so a prefix
  *    exclusion would also drop a legitimate button from the measurement.
  *  - Excluded: `EXCLUDED_CLICK_REGIONS` below — currently exactly one entry,
- *    `[data-testid^="testrun-item-"]`, the `<li role="button">` selectable row
- *    of the test-run list (`TestRunsList.tsx`). It is a content-sized
+ *    `[data-testid^="testrun-item-"]`, the selectable row control of the
+ *    test-run list (`TestRunsList.tsx`). It is a content-sized
  *    selectable list row, not a button-scale control: its height is the height
  *    of its text (a run with a CI job line renders 70 px, one without renders
- *    48 px) and its `--radius-lg` corner comes from the row card, exactly the
+ *    48 px) and its `--radius-md` corner comes from the row card, exactly the
  *    category the `-tree` rows and the workspace-card click region are already
  *    excluded under — "graph/navigation surfaces whose size is driven by their
- *    content (node label, row text), not by the button scale". Two consequences
+ *    content (node label, row text), not by the button scale". The row's
+ *    control is a real `<button>` inside the `<li>` (a `<li role="button">` is
+ *    not a listitem and fails axe "list"), and it carries the testid, so this
+ *    selector excludes exactly the row. Two consequences
  *    of that framing are enforced here on purpose:
  *      • it is matched with `el.matches(selector)`, i.e. the ROW ELEMENT only —
  *        NOT with `closest()` like the ancestor exclusions above. A control
@@ -216,9 +219,9 @@ const EXCLUDED_CLICK_REGIONS: { selector: string; reason: string }[] = [
   {
     selector: '[data-testid^="testrun-item-"]',
     reason:
-      'Selectable test-run list row (<li role="button">). Its height is driven by its content — ' +
-      '70 px with the CI job line, 48 px without — and its --radius-lg corner comes from the row ' +
-      'card, not from the button scale.',
+      'Selectable test-run list row control (<li> > <button data-testid="testrun-item-…">). ' +
+      'Its height is driven by its content — 70 px with the CI job line, 48 px without — and ' +
+      'its --radius-md corner comes from the row card, not from the button scale.',
   },
 ];
 

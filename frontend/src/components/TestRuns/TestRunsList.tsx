@@ -510,34 +510,32 @@ export function TestRunsList(): JSX.Element {
             {visibleItems.map((item) => {
               const isSelected = selectedId === item.id;
               return (
-                <li
-                  key={item.id}
-                  data-testid={`testrun-item-${item.id}`}
-                  role="button"
-                  tabIndex={0}
-                  aria-pressed={isSelected}
-                  onClick={() => setSelectedId(item.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      setSelectedId(item.id);
-                    }
-                  }}
-                  className={`${styles.item} ${isSelected ? styles.itemSelected : ""}`}
-                >
-                  <div
-                    className={styles.itemHeader}
+                <li key={item.id}>
+                  {/* The row itself is the control, and the control is a real
+                      <button>: a <li role="button"> is no longer a listitem and
+                      fails the axe "list" rule (24-route a11y gate), while a
+                      role="button" div inside the listitem loses the native
+                      Enter/Space handling and lets the row's content drive a
+                      non-button height into the C1 geometry gate. Keeping the
+                      testid on the button preserves the click contract of the
+                      row (unit tests and e2e specs click `testrun-item-<id>`). */}
+                  <button
+                    type="button"
+                    data-testid={`testrun-item-${item.id}`}
+                    aria-pressed={isSelected}
+                    onClick={() => setSelectedId(item.id)}
+                    className={`${styles.item} ${styles.itemButton} ${isSelected ? styles.itemSelected : ""}`}
                   >
-                    <strong>{item.name}</strong>
-                    <StatusBadge status={item.status} label={getTestRunStatusLabel(item.status)} />
-                  </div>
-                  {item.ci_job_id && (
-                    <p
-                      className={styles.itemCi}
-                    >
-                      CI: {item.ci_job_id}
-                    </p>
-                  )}
+                    <span className={styles.itemHeader}>
+                      <strong>{item.name}</strong>
+                      <StatusBadge status={item.status} label={getTestRunStatusLabel(item.status)} />
+                    </span>
+                    {item.ci_job_id && (
+                      <span className={styles.itemCi}>
+                        CI: {item.ci_job_id}
+                      </span>
+                    )}
+                  </button>
                 </li>
               );
             })}

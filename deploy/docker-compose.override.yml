@@ -119,12 +119,14 @@ services:
     # while the limit stays fixed. 2 children are enough to observe queue
     # routing across default/llm/events.
     #
-    # 768M is a deliberate safety margin for the dev case, not a figure derived
-    # from a formula. Reference points measured on this 4-core host: a 2-child
-    # dev worker idled at ~210 MiB, and the base file documents 14-44 MiB per
-    # child for the prod path. Dev is given the wider margin because it is the
-    # service the audit found OOM-killed and because an unused memory limit
-    # costs nothing. Lower it only together with CELERY_CONCURRENCY.
+    # 1536M (overridable via CELERY_MEM_LIMIT) is a deliberate safety margin
+    # for the dev case. 768M was measured to be too small on 2026-11-30: the
+    # memory/embedding stack preloads sentence-transformers
+    # (all-MiniLM-L6-v2) in the parent and per child, and the kernel killed
+    # the worker during startup — 220 restarts in ~3.5 h, `/health/` degraded,
+    # and every E2E run failed its precondition. The same run also needed the
+    # embedding columns realigned (768 -> 384) so the preloaded provider
+    # matched the schema. Lower it only together with CELERY_CONCURRENCY.
     #
     # INFRA-05 (see backend above): same stale-pinned-image fix, same shared
     # base image — the memory consolidation pipeline (MemoryProjector/
@@ -139,7 +141,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 768M
+          memory: ${CELERY_MEM_LIMIT:-1536M}
     environment:
       DJANGO_ENV: ${DJANGO_ENV:-development}
       DEBUG: ${DEBUG:-True}
