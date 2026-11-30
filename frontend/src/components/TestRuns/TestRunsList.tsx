@@ -510,34 +510,38 @@ export function TestRunsList(): JSX.Element {
             {visibleItems.map((item) => {
               const isSelected = selectedId === item.id;
               return (
-                <li
-                  key={item.id}
-                  data-testid={`testrun-item-${item.id}`}
-                  role="button"
-                  tabIndex={0}
-                  aria-pressed={isSelected}
-                  onClick={() => setSelectedId(item.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      setSelectedId(item.id);
-                    }
-                  }}
-                  className={`${styles.item} ${isSelected ? styles.itemSelected : ""}`}
-                >
+                <li key={item.id} data-testid={`testrun-item-${item.id}`}>
+                  {/* The row action lives on an inner element: a <li> carrying
+                      role="button" is not a listitem any more and fails the
+                      axe "list" rule (24-route a11y gate). The <li> stays the
+                      list item; the interactive control sits inside it. */}
                   <div
-                    className={styles.itemHeader}
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={isSelected}
+                    onClick={() => setSelectedId(item.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedId(item.id);
+                      }
+                    }}
+                    className={`${styles.item} ${isSelected ? styles.itemSelected : ""}`}
                   >
-                    <strong>{item.name}</strong>
-                    <StatusBadge status={item.status} label={getTestRunStatusLabel(item.status)} />
-                  </div>
-                  {item.ci_job_id && (
-                    <p
-                      className={styles.itemCi}
+                    <div
+                      className={styles.itemHeader}
                     >
-                      CI: {item.ci_job_id}
-                    </p>
-                  )}
+                      <strong>{item.name}</strong>
+                      <StatusBadge status={item.status} label={getTestRunStatusLabel(item.status)} />
+                    </div>
+                    {item.ci_job_id && (
+                      <p
+                        className={styles.itemCi}
+                      >
+                        CI: {item.ci_job_id}
+                      </p>
+                    )}
+                  </div>
                 </li>
               );
             })}
