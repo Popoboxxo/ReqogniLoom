@@ -50,8 +50,11 @@ test.describe('[REQ-L0-003] create stakeholder need via browser UI', () => {
     // Navigate to login page and submit form (sets React app auth state
     // so WorkspaceContext, nav, etc. render correctly).
     await page.goto(`${FRONTEND_URL}/login`);
-    await page.fill('#username-input', 'admin');
-    await page.fill('#password-input', 'admin12345');
+    await page.fill('#username-input', process.env.E2E_ADMIN_USER || 'admin');
+    await page.fill(
+      '#password-input',
+      process.env.E2E_ADMIN_PASSWORD || 'admin12345'
+    );
     await page.click('button[type="submit"]');
     // Wait for redirect away from /login (app renders nav shell)
     await page.waitForURL((url) => !url.pathname.includes('/login'), {
