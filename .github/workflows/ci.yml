@@ -1768,10 +1768,19 @@ jobs:
           all_text = '\n'.join(lines)
           referenced = set(re.findall(r'\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)', all_text))
 
+          # GITHUB_TOKEN is AMBIENT: GitHub injects it into every job of every
+          # workflow, and a caller neither can nor must pass it through
+          # `workflow_call.secrets` (#2137). Referencing it therefore carries no
+          # undeclared-secret risk, which is what this guard exists to stop
+          # (OPS-004). It is the only such name, and the set is deliberately a
+          # literal: widening it needs a change here, not a new reference.
+          AMBIENT_SECRETS = {'GITHUB_TOKEN'}
+          referenced -= AMBIENT_SECRETS
+
           errors = []
           if not declared:
               errors.append('no secrets declared under on.workflow_call')
-          if set(declared) != referenced:
+          if set(declared) - AMBIENT_SECRETS != referenced:
               errors.append(f"declared={sorted(declared)} referenced={sorted(referenced)} differ")
           for name, required in declared.items():
               if not required:
