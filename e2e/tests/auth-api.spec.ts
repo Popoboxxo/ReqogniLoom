@@ -1,6 +1,6 @@
 // REQ-L3-AT001-001/002/003/004: Auth & API surface error contract
 import { test, expect } from '@playwright/test';
-import { getAuthToken, SEEDED_WORKSPACE_ID } from '../helpers/auth';
+import { getAuthToken, SEEDED_WORKSPACE_ID, TEST_USER } from '../helpers/auth';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
 
@@ -44,7 +44,11 @@ test.describe('[COMP-AT-001] Auth API — error contract', () => {
     const headers = { Authorization: `Bearer ${token}` };
 
     // Step 1: List — should be empty initially
-    const listBefore = await request.get(`${BACKEND_URL}/api/v1/api-keys/`, { headers });
+    // `page_size=100` keeps this a single page; the count is read from the
+    // envelope because the default page (25) truncates a developer database
+    // that has accumulated keys from earlier runs — the old `length + 1`
+    // assertion failed there even though the key WAS created.
+    const listBefore = await request.get(`${BACKEND_URL}/api/v1/api-keys/?page_size=100`, { headers });
     expect(listBefore.status()).toBe(200);
     const keysBefore = await listBefore.json();
     // Tolerate both response shapes: bare array (w1) and StandardPagination
@@ -52,7 +56,8 @@ test.describe('[COMP-AT-001] Auth API — error contract', () => {
     const keysBeforeItems: Record<string, unknown>[] = Array.isArray(keysBefore)
       ? keysBefore
       : (keysBefore?.results ?? []);
-    const initialCount = keysBeforeItems.length;
+    const initialCount =
+      typeof keysBefore?.count === 'number' ? keysBefore.count : keysBeforeItems.length;
 
     // Step 2: Create — returns plaintext once
     const createResp = await request.post(`${BACKEND_URL}/api/v1/api-keys/`, {
@@ -69,13 +74,14 @@ test.describe('[COMP-AT-001] Auth API — error contract', () => {
     expect(created.warning).toBeDefined();
 
     // Step 3: List — should now have 1 more item
-    const listAfter = await request.get(`${BACKEND_URL}/api/v1/api-keys/`, { headers });
+    const listAfter = await request.get(`${BACKEND_URL}/api/v1/api-keys/?page_size=100`, { headers });
     expect(listAfter.status()).toBe(200);
     const keysAfter = await listAfter.json();
     const keysAfterItems: Record<string, unknown>[] = Array.isArray(keysAfter)
       ? keysAfter
       : (keysAfter?.results ?? []);
-    const afterCount = keysAfterItems.length;
+    const afterCount =
+      typeof keysAfter?.count === 'number' ? keysAfter.count : keysAfterItems.length;
     expect(afterCount).toBe(initialCount + 1);
 
     // Verify no plaintext in the list response
@@ -91,13 +97,20 @@ test.describe('[COMP-AT-001] Auth API — error contract', () => {
     );
     expect(revokeResp.status()).toBe(204);
 
-    // Step 5: List — key should still be present but revoked
-    const listFinal = await request.get(`${BACKEND_URL}/api/v1/api-keys/`, { headers });
+    // Step 5: List — key should still be present but revoked.
+    // `page_size=100` is required here too: revoking is a soft delete, so the
+    // row stays in the list and the default page (25) can push it onto page 2
+    // on a developer database that has accumulated keys from earlier runs.
+    const listFinal = await request.get(`${BACKEND_URL}/api/v1/api-keys/?page_size=100`, { headers });
     expect(listFinal.status()).toBe(200);
     const keysFinal = await listFinal.json();
     const finalList: Record<string, unknown>[] = Array.isArray(keysFinal)
       ? keysFinal
       : (keysFinal?.results ?? []);
+    // Revoke is a soft delete, so the count is unchanged by step 4.
+    const finalCount =
+      typeof keysFinal?.count === 'number' ? keysFinal.count : finalList.length;
+    expect(finalCount).toBe(afterCount);
     const revokedKey = finalList.find((k) => k.id === created.id);
     expect(revokedKey).toBeDefined();
     // revoked field could be boolean 'revoked: true' or the key is still present
@@ -136,7 +149,7 @@ test.describe('[COMP-AT-001] Auth API — error contract', () => {
 
   test('[REQ-L1-010] login success returns token + user + tenant_id + roles', async ({ request }) => {
     const response = await request.post(`${BACKEND_URL}/api/v1/auth/login/`, {
-      data: { username: 'admin', password: 'admin12345' },
+      data: { username: TEST_USER.username, password: TEST_USER.password },
     });
     expect(response.ok()).toBeTruthy();
     const body = await response.json();
