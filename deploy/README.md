@@ -229,7 +229,7 @@ digest makes the reference immutable, so a re-push of a moving tag (`python:3.15
 | `backend/Dockerfile` (builder + runtime) | `python:3.15-slim@sha256:65a65fc7…` |
 | `frontend/Dockerfile` | `node:26.13.1-slim@sha256:e6bedef2…`, `nginx:1.31-alpine@sha256:fed7e14b…` |
 | `deploy/docker-compose.yml` | `pgvector/pgvector:pg16@sha256:484e8380…` (×3), `redis:8-alpine@sha256:7958cfbb…` (×2) |
-| `deploy/docker-compose.yml` (first-party) | `ghcr.io/popoboxxo/reqogniloom-backend:${REQOGNILOOM_VERSION}@sha256:9e88a0dc…` (×5), `ghcr.io/popoboxxo/reqogniloom-frontend:${REQOGNILOOM_VERSION}@sha256:2568fcd7…` |
+| `deploy/docker-compose.yml` (first-party) | `ghcr.io/popoboxxo/reqogniloom-backend:${REQOGNILOOM_VERSION}@sha256:4776dbbd…` (×5), `ghcr.io/popoboxxo/reqogniloom-frontend:${REQOGNILOOM_VERSION}@sha256:023aa467…` |
 | `deploy/docker-compose.yml` (optional profiles) | `ghcr.io/plastic-labs/honcho:v3.6.1@sha256:2ced1a95…` (×3), `qdrant/qdrant:v1.20.1@sha256:d18c8e50…` |
 | `deploy/docker-compose.minimal.yml` | `pgvector/pgvector:pg16@sha256:484e8380…`, `redis:8-alpine@sha256:7958cfbb…`, first-party backend (×2)/frontend with the same tag+digest pairs as above |
 | `testing/docker-compose.test.yml` | `pgvector/pgvector:pg16@sha256:484e8380…`, `redis:8-alpine@sha256:7958cfbb…` |
@@ -239,6 +239,31 @@ First-party GHCR images are pinned too: the human-readable `${REQOGNILOOM_VERSIO
 release while the appended `@sha256:…` digest fixes the exact build (S5.1, enforced by
 `scripts/tests/test_deploy_image_pins.py`). Bump tag and digest together — the tag alone is never
 authority. The optional Honcho and Qdrant images follow the same tag + digest rule.
+
+### Tag and digest must name the same, published release (#2135)
+
+Docker resolves `repo:tag@sha256:<digest>` **by digest**. The tag is a label shown by `docker ps`;
+the digest is the only thing that decides which bytes run. Consequences:
+
+- Tag `X` and digest `Y` **must belong together**: tag `X` must be a release that exists on GHCR and
+  whose manifest digest is exactly `Y`. A tag that names a release nobody published is not a harmless
+  typo — the stack starts healthy and silently runs the older build (`GET /api/v1/version/` reports
+  the old `app_version`, and migrations added after it are simply absent). That is #2135: the release
+  cut rewrote only the tag text across four releases, so `1.9.0-beta.9` pulled `1.9.0-beta.2` bytes.
+- `REQOGNILOOM_VERSION` in `.env` changes the **label only**. Setting it to a release other than the
+  pinned digest does not change what runs; it only makes `docker ps` lie.
+- `deploy/first-party-release.json` is the checked-in record of the release the pins name
+  (`version`), its per-image digest (`images`) and — if `VERSION` is cut ahead of the publish — the
+  still-unpublished release (`unpublished_version`). `unpublished_version` must equal `VERSION`; it
+  is the only sanctioned way for the pins to lag behind `VERSION`, and the registry gate fails once
+  that tag appears on GHCR so the exemption cannot linger.
+- `scripts/image_pin_registry.py --check` is the gate (CI, and `--offline` for a local check): it
+  fails when a pinned tag is missing on GHCR, when its manifest digest differs from the pinned one,
+  or when the recorded state and the Compose files disagree. It fails closed — an unreachable
+  registry is an error, not a skip.
+- Release order: publish the images → `python3 scripts/release_digests.py resolve --version "$(cat
+  VERSION)"` (rewrites tag + digest and the record) → commit. A cut whose images are not published
+  yet keeps the last published pin and records `unpublished_version`.
 
 **Not covered yet (follow-up).** The claim above is scoped to the table. These still reference moving
 tags and are **not** pinned:
@@ -603,6 +628,38 @@ The repo-root `Makefile` wraps the common cases (`make up`, `make down`, `make m
 `make minimal-down`, `make honcho`, `make build`) so day-to-day use does not require typing the
 full invocation — but the flags above are what those targets expand to, and are required if you
 call `docker compose` directly instead.
+
+## Compose project name: pinned to `reqogniloom` (#2134)
+
+Compose resolves the project name in this precedence: `-p` > `COMPOSE_PROJECT_NAME` (process env
+or `.env`) > `name:` in the file > the checkout **directory basename**. Left alone, that made the
+dev/minimal/wipe stacks depend on where the repo is cloned and on an exported
+`COMPOSE_PROJECT_NAME` — and `make wipe` runs `down -v`, so an un-pinned name deleted the volumes
+of whichever project it resolved to (a stack named `reqogniloom` running from a *different*
+checkout was reconciled by a `make up` from here).
+
+Both levels are pinned now:
+
+- `make up`, `make down`, `make minimal`, `make minimal-down`, `make honcho`, `make qdrant`,
+  `make qdrant-down` and `make wipe` pass `-p $(DEV_PROJECT)` (`reqogniloom` by default). `-p` is
+  the only level above `COMPOSE_PROJECT_NAME`, so the exported variable has no effect on them.
+  Compose interpolates `${COMPOSE_PROJECT_NAME}` from the *resolved* project name, so the dev
+  override's locally built images (`reqogniloom-backend:dev` / `-frontend:dev`) keep matching
+  their project (verified: exported `COMPOSE_PROJECT_NAME=eviscerate` + `-p reqogniloom` resolves
+  to `reqogniloom` and `reqogniloom-backend:dev`).
+- `deploy/docker-compose.yml`, `docker-compose.override.yml` and `docker-compose.minimal.yml`
+  declare `name: reqogniloom` as the fallback for a direct `docker compose -f deploy/...` call that
+  bypasses the Makefile. A `COMPOSE_PROJECT_NAME` in `.env` still outranks that fallback, which is
+  exactly why the Makefile `-p` exists — do not rely on `name:` alone for `make wipe`.
+
+A deliberate second checkout uses the explicit override knob, not the environment variable:
+
+```bash
+DEV_PROJECT=reqlo-second make up      # project reqlo-second, images reqlo-second-backend:dev
+```
+
+`COMPOSE_PROJECT_NAME` in `.env` is therefore inert for the make targets; keep it unset unless you
+invoke `docker compose` directly.
 
 ## Full stack — step by step
 
@@ -1839,10 +1896,39 @@ killed silently:
 
 | Service | Default | Measured |
 |---|---|---|
-| `backend` | `${BACKEND_MEM_LIMIT:-1536M}` | ~968 MiB |
+| `backend` | `${BACKEND_MEM_LIMIT:-1536M}` | ~968 MiB **without the embedding model loaded** (see below) |
 | `celery` | `${CELERY_MEM_LIMIT:-1024M}` | ~744 MiB |
 | `migrate` | `${MIGRATE_MEM_LIMIT:-1024M}` | index builds (FTS-GIN/HNSW) |
 | `postgres` | 384M + `${POSTGRES_SHM_SIZE:-256mb}` shared memory | ~86 MiB idle |
+
+### The embedding model is loaded once PER WORKER (#2136)
+
+`BACKEND_WORKERS` and `BACKEND_MEM_LIMIT` are one decision, not two:
+
+- `llm_adapter/embedding_service.py` keeps the `sentence-transformers` model in a
+  **class-level lazy singleton** — one copy per *process*. Gunicorn with N workers
+  holds N copies, so the container-wide limit has to cover all of them.
+- The model is loaded on the first request that needs an embedding, not at boot.
+  That is why the ~968 MiB figure above looks comfortable: an idle or
+  embedding-free stack never loads it. The 1536M default was derived from that
+  figure and therefore does **not** include any model copy.
+- Measured (issue #2136): with the default limit of 1536M, **4** workers were
+  `OOMKilled` and restart-looped under embedding load; **1** worker stayed up.
+  The per-worker model footprint itself was **not** measured, so no per-worker
+  megabyte figure is claimed here — measure it (`docker stats`, or
+  `docker inspect --format '{{.State.OOMKilled}}'`) before sizing a bigger stack.
+- Because of that, the default is **one** worker: `deploy/docker-compose.yml`
+  passes `--workers ${BACKEND_WORKERS:-1}` and the image CMD
+  (`backend/Dockerfile`, which the minimal stack runs) uses `--workers 1`.
+  Concurrency per worker is bounded by `BACKEND_THREADS` (default 16, #1166), so
+  the default stack serves 16 concurrent requests per process.
+- Raising `BACKEND_WORKERS` logs a warning at worker startup
+  (`reqogniloom/worker_memory.py` via `BoundedUvicornWorker`): it names the worker
+  count and the cgroup limit and states the multiplication. Raise
+  `BACKEND_MEM_LIMIT` in the same change; a worker that is OOM-killed is
+  SIGKILLed without a Python traceback, so the restart loop is the only symptom.
+- The dev stack (`make up`) is unaffected: `deploy/docker-compose.override.yml`
+  replaces the command with a single `uvicorn --reload` process.
 
 The migrate container intentionally gets more than its idle footprint: it runs
 the one-shot index builds (`CREATE INDEX ... USING GIN/HNSW`), which are the

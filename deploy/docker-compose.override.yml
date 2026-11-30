@@ -6,6 +6,12 @@
 #
 # For production deployment, delete or rename this file so only docker-compose.yml is used.
 
+# Compose project name (#2134). Pinned so a direct `docker compose -f deploy/...`
+# without the Makefile cannot fall back to the checkout's directory basename and
+# reconcile a foreign stack of the same name. Precedence: `-p` (Makefile
+# DEV_PROJECT) > COMPOSE_PROJECT_NAME > this `name:` > directory name.
+name: reqogniloom
+
 services:
   postgres:
     # Development: lower resource limits OK
@@ -26,7 +32,7 @@ services:
     # unusable in development.
     #
     # uvicorn matches the production entry point (see backend/Dockerfile:
-    # gunicorn -k uvicorn.workers.UvicornWorker) and `--reload` (WatchFiles)
+    # gunicorn -k reqogniloom.worker.BoundedUvicornWorker) and `--reload` (WatchFiles)
     # preserves the hot-reload that runserver provided.
     #
     # INFRA-05: same pitfall as INFRA-02 below, for the backend image. The

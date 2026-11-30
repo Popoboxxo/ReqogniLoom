@@ -24,7 +24,8 @@
 # directory basename. Without the `-p`, an exported
 # `COMPOSE_PROJECT_NAME=reqogniloom` would resolve `make test-down` to the
 # PRODUCTION project and run `down --volumes --remove-orphans` against it —
-# exactly the blast radius #1387 exists to close.
+# exactly the blast radius #1387 exists to close. The dev/minimal/wipe stacks
+# follow the same rule since #2134 (DEV_PROJECT below; `make wipe` is `down -v`).
 #
 # WHY NOT `exec` INTO backend/frontend DIRECTLY: those services may be
 # running a prebuilt registry image with no source mount (see
@@ -38,8 +39,22 @@
 # and time-intensive and must be invoked explicitly via `make test-e2e`.
 
 COMPOSE ?= docker-compose
-DEV_COMPOSE := $(COMPOSE) -f deploy/docker-compose.yml -f deploy/docker-compose.override.yml --project-directory .
-MINIMAL_COMPOSE := $(COMPOSE) -f deploy/docker-compose.minimal.yml --project-directory .
+
+# One project name for the dev/minimal/wipe stacks, pinned with `-p` (#2134).
+# `-p` is the only precedence level above COMPOSE_PROJECT_NAME (process env or
+# .env), so an exported `COMPOSE_PROJECT_NAME` can no longer re-point `make up`,
+# `make minimal` or `make wipe` at another checkout's stack. `make wipe` runs
+# `down -v`: un-pinned it deleted the volumes of whatever project the name
+# resolved to. Compose interpolates `${COMPOSE_PROJECT_NAME}` from the RESOLVED
+# project name, so the dev override's locally built images
+# (`${COMPOSE_PROJECT_NAME}-backend:dev`) keep matching their project: with
+# `-p reqogniloom` exported and COMPOSE_PROJECT_NAME=eviscerate in the
+# environment, `config` still resolves `reqogniloom-backend:dev`.
+# DEV_PROJECT is the deliberate override knob (command line or env) for a second
+# checkout; COMPOSE_PROJECT_NAME is not, and must stay without effect here.
+DEV_PROJECT ?= reqogniloom
+DEV_COMPOSE := $(COMPOSE) -p $(DEV_PROJECT) -f deploy/docker-compose.yml -f deploy/docker-compose.override.yml --project-directory .
+MINIMAL_COMPOSE := $(COMPOSE) -p $(DEV_PROJECT) -f deploy/docker-compose.minimal.yml --project-directory .
 # Standalone: the test stack must NOT load deploy/docker-compose.yml (#1387).
 # Loading it made Compose resolve the same project name with a different file
 # set, which reconciled (relabelled/recreated) the running stack's
@@ -56,7 +71,7 @@ TEST_COMPOSE := $(COMPOSE) -p $(TEST_PROJECT) -f testing/docker-compose.test.yml
 # `make wipe` (plan D3.3, #792 point 13): the off-host overlay is mandatory for
 # a wipe, because `down -v` also deletes `postgres_backup_data` — only the copy
 # exported to BACKUP_OFFHOST_DIR survives.
-WIPE_COMPOSE := $(COMPOSE) -f deploy/docker-compose.yml -f deploy/docker-compose.offhost.yml --project-directory .
+WIPE_COMPOSE := $(COMPOSE) -p $(DEV_PROJECT) -f deploy/docker-compose.yml -f deploy/docker-compose.offhost.yml --project-directory .
 # `make` does not read .env, but the off-host destination normally lives there.
 # Command line/env wins; otherwise take the last uncommented value from .env so
 # the verification step inspects the same directory Compose writes to.

@@ -792,7 +792,7 @@ class McpHttpTransportView(CorsMixin, View):
                 # can only serve an async iterator by buffering it in full,
                 # which never terminates for an endless event stream. SSE only
                 # works because the server now runs ASGI unconditionally, both
-                # in production (`gunicorn -k uvicorn.workers.UvicornWorker`)
+                # in production (`gunicorn -k reqogniloom.worker.BoundedUvicornWorker`)
                 # and in dev (`uvicorn --reload`, see
                 # deploy/docker-compose.override.yml / reqogniloom/asgi.py). It is
                 # the transport every distributed plugin config ships with

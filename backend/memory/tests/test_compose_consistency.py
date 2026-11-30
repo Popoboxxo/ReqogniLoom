@@ -84,6 +84,31 @@ def test_memory_limits_are_env_driven() -> None:
     )
 
 
+def test_backend_defaults_to_one_gunicorn_worker() -> None:
+    """#2136: one worker by default — each worker loads its own embedding model.
+
+    The model is a class-level lazy singleton (``llm_adapter/embedding_service``),
+    so N workers hold N copies against the container's ``BACKEND_MEM_LIMIT``.
+    Measured: 4 workers at 1536M were OOMKilled under embedding load, 1 worker
+    stayed up. The minimal stack sets no ``command:`` and therefore runs the
+    image CMD, which must carry the same default.
+    """
+    base = BASE.read_text(encoding="utf-8")
+    assert "--workers ${BACKEND_WORKERS:-1}" in base
+    assert "--workers ${BACKEND_WORKERS:-4}" not in base
+    # The bounded worker is what turns `--threads` into a real ASGI concurrency
+    # cap (#1166) and what emits the worker/memory warning (#2136).
+    assert "-k reqogniloom.worker.BoundedUvicornWorker" in base
+
+    dockerfile = (REPO_ROOT / "backend" / "Dockerfile").read_text(encoding="utf-8")
+    assert '"--workers", "1"' in dockerfile
+    assert '"--workers", "4"' not in dockerfile
+    assert '"-k", "reqogniloom.worker.BoundedUvicornWorker"' in dockerfile
+
+    # The minimal stack runs that CMD: it must not grow a second default.
+    assert "command" not in _services(MINIMAL)["backend"]
+
+
 def test_tls_overlay_is_proxy_only_and_not_a_version_carrier() -> None:
     services = _services(TLS)
     assert set(services) == {"caddy"}

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
 
 SPEC = importlib.util.spec_from_file_location(
@@ -58,3 +59,30 @@ def test_check_reports_a_stale_digest() -> None:
 def test_check_accepts_a_fully_consistent_pin() -> None:
     text = release_digests.resolve(COMPOSE, "1.9.0-beta.9", lambda image: DIGEST)
     assert release_digests.check(text, "1.9.0-beta.9", lambda image: DIGEST) == []
+
+
+def test_write_record_clears_the_exemption_and_keeps_the_comment(tmp_path) -> None:
+    """#2135: resolving a release records it as published, exemption cleared."""
+    path = tmp_path / "first-party-release.json"
+    path.write_text(
+        json.dumps(
+            {
+                "_comment": ["contract text"],
+                "version": "1.9.0-beta.8",
+                "unpublished_version": "1.9.0-beta.9",
+                "images": {},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    release_digests.write_record("1.9.0-beta.9", lambda image: DIGEST, path=path)
+
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    assert payload["_comment"] == ["contract text"]
+    assert payload["version"] == "1.9.0-beta.9"
+    assert payload["unpublished_version"] is None
+    assert payload["images"] == {
+        "reqogniloom-backend": DIGEST,
+        "reqogniloom-frontend": DIGEST,
+    }

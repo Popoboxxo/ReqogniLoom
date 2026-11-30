@@ -6,7 +6,7 @@ It exposes the ASGI callable as a module-level variable named ``application``.
 This is the entry point for *both* deployments:
 
 * production — ``gunicorn reqogniloom.asgi:application -k
-  uvicorn.workers.UvicornWorker`` (see ``backend/Dockerfile``), and
+  reqogniloom.worker.BoundedUvicornWorker`` (see ``backend/Dockerfile``), and
 * development — ``uvicorn reqogniloom.asgi:application --reload`` (see
   ``deploy/docker-compose.override.yml``).
 

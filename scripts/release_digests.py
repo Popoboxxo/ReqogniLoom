@@ -8,11 +8,14 @@ tag is created (see docs/DEPLOY_RUNBOOK.md):
     python3 scripts/release_digests.py check   --version 1.9.0-beta.9
 
 ``resolve`` rewrites every first-party backend/frontend reference to
-``ghcr.io/popoboxxo/reqogniloom-<name>:<version>@sha256:<manifest digest>``.
+``ghcr.io/popoboxxo/reqogniloom-<name>:<version>@sha256:<manifest digest>`` and
+records the resolved digests in ``deploy/first-party-release.json``.
 ``check`` verifies that the tag equals VERSION and (when a registry lookup is
 possible) that the digest matches the published manifest. This closes the
 #2076 regression where a tag announced beta.8 while the pinned digest still
-pointed at beta.2.
+pointed at beta.2, and (#2135) it keeps the checked-in record in step with the
+pins so the CI gate ``scripts/image_pin_registry.py`` can see which release the
+pins claim to be.
 """
 from __future__ import annotations
 
@@ -26,6 +29,9 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = REPO_ROOT / "deploy" / "docker-compose.yml"
 VERSION_FILE = REPO_ROOT / "VERSION"
+#: Checked-in record of the release the pins name (#2135), read by
+#: ``scripts/image_pin_registry.py`` and the deploy/README tag+digest rule.
+RECORD = REPO_ROOT / "deploy" / "first-party-release.json"
 FIRST_PARTY = ("backend", "frontend")
 _REF = re.compile(
     r"(ghcr\.io/popoboxxo/reqogniloom-(?:backend|frontend))"
@@ -70,6 +76,38 @@ def resolve(text: str, version: str, digest_for=manifest_digest) -> str:
     return _REF.sub(_replace, text)
 
 
+def write_record(version: str, digest_for=manifest_digest, path: Path = RECORD) -> None:
+    """Record *version* and its manifest digests as the published pin state (#2135).
+
+    Rewrites ``deploy/first-party-release.json``: ``version``/``images`` become
+    the release just resolved and ``unpublished_version`` is cleared (the release
+    is published by definition — this runs after the push). An existing
+    ``_comment`` block is preserved so the file keeps its own explanation.
+
+    Args:
+        version: The release the images were just published under.
+        digest_for: Registry resolver, injectable for tests.
+        path: Record path (tests use a temporary file).
+    """
+    preserved: dict = {}
+    if path.is_file():
+        existing = json.loads(path.read_text(encoding="utf-8") or "{}")
+        if isinstance(existing, dict) and "_comment" in existing:
+            preserved["_comment"] = existing["_comment"]
+    payload = {
+        **preserved,
+        "version": version,
+        "unpublished_version": None,
+        "images": {
+            f"reqogniloom-{name}": digest_for(
+                f"ghcr.io/popoboxxo/reqogniloom-{name}:{version}"
+            )
+            for name in FIRST_PARTY
+        },
+    }
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+
 def check(text: str, version: str, digest_for=manifest_digest, *, registry: bool = True) -> list[str]:
     """Return a list of problems; an empty list means the pins are consistent."""
     problems: list[str] = []
@@ -108,6 +146,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         args.file.write_text(updated, encoding="utf-8")
         print(f"updated {args.file.relative_to(REPO_ROOT)} for {args.version}")
+        # #2135: the pins are only half the state — the record of WHICH release
+        # they name is what the CI gate reads, so keep the two in one step.
+        write_record(args.version)
+        print(f"updated {RECORD.relative_to(REPO_ROOT)} for {args.version}")
         return 0
 
     problems = check(text, args.version)
