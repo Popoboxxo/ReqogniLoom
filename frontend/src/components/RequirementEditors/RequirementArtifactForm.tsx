@@ -160,6 +160,9 @@ export function RequirementArtifactForm({
       attributeOverrides={REQUIREMENT_ATTRIBUTE_OVERRIDES}
       workflowArtifactType="requirement"
       requiresChangeReason={activeWorkspace?.preset === "extended"}
+      // #2168: the detail instance carries its own root selector, so a check for
+      // "the detail editor is mounted" cannot be satisfied by the create dialog.
+      testId="artifact-form-detail"
       headerActions={<QualityBadge latest={quality.latest} stale={quality.stale} open={quality.open} onToggle={quality.toggle} />}
       onDirtyChange={onDirtyChange}
       onSave={async (values) => {

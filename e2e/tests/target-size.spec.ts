@@ -737,7 +737,7 @@ test.describe('[REQ-056] WCAG 2.2 SC 2.5.8 target size, measured in the browser'
     // The editor navigates to the created artifact's own route; waiting for the
     // URL is what proves the detail route (not the list) is under test.
     await expect(page).toHaveURL(/\/requirements\/[0-9a-fA-F-]{36}$/, { timeout: 15000 });
-    await expect(page.locator('[data-testid="artifact-form"]')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('[data-testid="artifact-form-detail"]')).toBeVisible({ timeout: 15000 });
     await expect(page.locator('[data-testid="artifact-field-title"]')).toBeVisible({
       timeout: 15000,
     });
