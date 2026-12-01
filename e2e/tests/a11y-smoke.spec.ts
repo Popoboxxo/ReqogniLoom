@@ -140,6 +140,19 @@ const THEMES: ThemeDef[] = [
 ];
 
 /**
+ * Time budget for one 24-route theme sweep — all FIVE themes (dark, light,
+ * bauhaus, nordic, sepia) walk the same 24 routes. Measured warm on the dev
+ * stack: dark 159.7s, light 156.3s, bauhaus 154.2s, nordic 158.0s, sepia
+ * 153.4s, i.e. 153-160s — 86-89% of a 180s budget, so nothing was left for a
+ * cold Vite dev server: the first sweep pays the module-graph transform and
+ * overran 180s inside `AxeBuilder.analyze` while the four successors passed in
+ * the same run. 240s gives ~50% headroom over the warm measurement and absorbs
+ * that cold start. Shared by all five sweeps because they are one `test()`
+ * body inside the `THEMES` loop. Time only — no assertion is relaxed by it.
+ */
+const SWEEP_BUDGET_MS = 240_000;
+
+/**
  * Write the per-user preference through the real REST endpoint.
  *
  * `palette_key` is NOT NULL in the DB (`admin_ops/models.py:344`) even though
@@ -472,9 +485,11 @@ test.describe('[REQ-056] Automated axe gate (Phase 6.8) @a11y', () => {
   for (const theme of THEMES) {
     test(`[A11Y] 24-route axe sweep — theme=${theme.id}`, async ({ page }, testInfo) => {
       // 24 sequential AxeBuilder.analyze() calls exceed the 60s default once
-      // the trace footer + separator add DOM on every route. More time only —
-      // the blocking-violation assertion below stays exactly as strict.
-      test.setTimeout(180_000);
+      // the trace footer + separator add DOM on every route. See
+      // SWEEP_BUDGET_MS for the measured warm durations (153-160s per theme)
+      // and why the budget is 240s. More time only — the blocking-violation
+      // assertion below stays exactly as strict.
+      test.setTimeout(SWEEP_BUDGET_MS);
       await setTheme(page, theme);
 
       const routes: Array<{ slug: string; route: string } & AxeSummary> = [];
@@ -514,6 +529,21 @@ test.describe('[REQ-056] Automated axe gate (Phase 6.8) @a11y', () => {
   test('[A11Y] 320px viewport has no document-level horizontal overflow', async ({
     page,
   }, testInfo) => {
+    // Issue #2149: this scan walks all 24 curated routes sequentially, and each
+    // `settle()` spends up to its `networkIdleMs` (2000ms here) on the
+    // network-idle wait alone — 24 x 2s = 48s of the 60s default before a single
+    // route has even finished rendering. Measured on the dev stack: 107.7s for
+    // the loop, so the test could never pass inside the default budget. What
+    // surfaced was only the *shape* of that timeout: the runner killed the test
+    // while a `main[role="main"]` wait was pending, which reads like a broken
+    // locator at 320px (a transient blank #root from a Vite HMR reload racing
+    // `page.goto` looks identical). The layout itself is fine: all 24 routes,
+    // /requirements and /architecture included, render `<main role="main">` at
+    // 320x720 with scrollWidth == clientWidth == 320 (6/6 attempts at 320 and
+    // 1280px). 180s is this test's own headroom over that 107.7s loop; the five
+    // theme sweeps above carry their own, larger budget (SWEEP_BUDGET_MS). Only
+    // the time changes — the overflow assertion below is untouched.
+    test.setTimeout(180_000);
     await page.setViewportSize({ width: 320, height: 720 });
     const measurements: Array<{
       slug: string;
