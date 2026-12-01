@@ -180,7 +180,11 @@ services:
         max-size: "10m"
         max-file: "3"
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8000/health/ || exit 1"]
+      # `--max-time 5` must stay below `timeout: 10s` (see the long note on the
+      # same probe in docker-compose.yml): Docker kills only the `sh -c`
+      # wrapper, so a hung curl is orphaned and keeps its socket open, which
+      # stalls a reload's graceful shutdown indefinitely.
+      test: ["CMD-SHELL", "curl -f --max-time 5 --connect-timeout 2 http://localhost:8000/health/ || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -260,7 +264,10 @@ services:
         max-size: "10m"
         max-file: "3"
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8080/healthz || exit 1"]
+      # Same `--max-time` invariant as the backend probe above: the frontend
+      # image's curl is a `sh -c` child and would be orphaned by the wrapper
+      # timeout, so it must terminate itself first (5s < 10s).
+      test: ["CMD-SHELL", "curl -f --max-time 5 --connect-timeout 2 http://localhost:8080/healthz || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3

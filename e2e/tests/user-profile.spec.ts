@@ -36,8 +36,10 @@ test.describe('User Profile Settings', () => {
     
     // Wait for the reset button to become *enabled* (indicating the override
     // is active). Visibility alone is not enough: the button is always in the
-    // DOM but stays disabled until the toggle has been persisted, so under
-    // load the click below raced the persist and timed out (issue #947).
+    // DOM but stays disabled until the toggle is reflected in state. Under
+    // load a preference GET issued before the toggle could resolve after it
+    // and restore its pre-toggle snapshot, leaving this button disabled and the
+    // step below flaky (client state-sync ordering race, issue #2156).
     const resetBtn = page.locator('[data-testid="visibility-reset-diagrams"]');
     await expect(resetBtn).toBeEnabled({ timeout: 15000 });
     
