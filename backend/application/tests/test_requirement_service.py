@@ -315,9 +315,17 @@ class TestEmbeddingDimensionGuard:
 
     def _patch_provider(self, monkeypatch, dimensions: int) -> None:
         # Patched at the source module (not ``application.requirement_service``)
-        # because ``_generate_and_store_embedding`` imports
-        # ``generate_embedding`` lazily, inside the method body — there is no
-        # module-level name to intercept.
+        # because the write path imports these lazily, inside the method body —
+        # there is no module-level name to intercept.
+        #
+        # #2152 added the BATCH seam: the after-commit write is
+        # ``embed_rows`` → ``generate_embeddings``, so that is the seam that now
+        # drives the real write. Both are patched so this test cannot pass by
+        # accident while the two entry points disagree on the width.
+        monkeypatch.setattr(
+            "llm_adapter.embedding_service.generate_embeddings",
+            lambda texts: [[0.1] * dimensions for _ in texts],
+        )
         monkeypatch.setattr(
             "llm_adapter.embedding_service.generate_embedding",
             lambda text: [0.1] * dimensions,
