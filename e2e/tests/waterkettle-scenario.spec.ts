@@ -256,7 +256,14 @@ async function cleanupWaterkettleScenario(fix: SeededFixture): Promise<void> {
   const headers = { Authorization: `Bearer ${token}` };
 
   for (const id of Object.values(fix.requirementIds)) {
-    await apiCtx.delete(`/api/v1/requirements/${id}/`, { headers });
+    // `change_reason` is mandatory whenever the workspace runs the `extended`
+    // preset (#604). This fixture's isolated workspace defaults to `standard`
+    // (optional), so it is not required today — sent anyway so the call stays
+    // correct if the preset ever changes.
+    await apiCtx.delete(`/api/v1/requirements/${id}/`, {
+      headers,
+      data: { change_reason: 'E2E cleanup (waterkettle-scenario.spec.ts)' },
+    });
   }
   for (const id of Object.values(fix.architectureIds)) {
     await apiCtx.delete(`/api/v1/architecture/${id}/`, { headers });

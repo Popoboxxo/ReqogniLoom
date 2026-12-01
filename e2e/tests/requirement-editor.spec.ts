@@ -11,6 +11,9 @@ import { collapseInspector } from '../helpers/inspector';
 import { createAdrViaUI } from './wk-helpers';
 // #2169: unchecked writes are silent losses; see helpers/write-response.mjs.
 import { assertWriteOk } from '../helpers/write-response.mjs';
+// #947/#604: the shared helper sends the `change_reason` the extended preset
+// mandates on a requirement delete.
+import { deleteRequirement } from '../helpers/cleanup';
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
@@ -453,12 +456,11 @@ test.describe('[COMP-RF-003] RequirementEditors', () => {
         'PATCH',
         'preference restore'
       );
-      await assertWriteOk(
-        await request.delete(`${BACKEND_URL}/api/v1/requirements/${created.id}/`, {
-          headers,
-        }),
-        'DELETE',
-        'requirement cleanup'
+      await deleteRequirement(
+        request,
+        token,
+        created.id,
+        'E2E cleanup (requirement-editor.spec.ts)'
       );
     }
   });

@@ -2,8 +2,9 @@
 import { test, expect } from '@playwright/test';
 import { loginAsAdmin, getAuthToken, setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 import { collapseInspector } from '../helpers/inspector';
-// #2169: unchecked writes are silent losses; see helpers/write-response.mjs.
-import { assertWriteOk } from '../helpers/write-response.mjs';
+// #2169/#947: the shared helper sends the `change_reason` the extended preset
+// mandates on a delete (#604) and reports a non-2xx instead of swallowing it.
+import { deleteRequirement } from '../helpers/cleanup';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
@@ -48,14 +49,10 @@ test.describe('Requirements Management', () => {
     expect(body.id).toBeDefined();
     expect(body.title).toBe('E2E Test Requirement');
 
-    // Cleanup
-    await assertWriteOk(
-      await request.delete(`${BACKEND_URL}/api/v1/requirements/${body.id}/`, {
-        headers: { Authorization: `Bearer ${token}` },
-      }),
-      'DELETE',
-      'requirement cleanup'
-    );
+    // Cleanup. A body-less DELETE is answered with 400 under the seeded
+    // workspace's `extended` preset (#604), which is why the helper sends a
+    // reason.
+    await deleteRequirement(request, token, body.id, 'E2E cleanup (requirements.spec.ts)');
   });
 
   test('[REQ-L1-002] create and edit requirement via UI', async ({ page }) => {
