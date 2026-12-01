@@ -1099,7 +1099,7 @@ docker-compose exec backend python manage.py seed_demo
 
 ### Tests
 ```bash
-# Alle Backend-Tests (1195 Testdateien, `test_*.py` unter backend/, Dateizahl gemessen 2026-11-30)
+# Alle Backend-Tests (1196 Testdateien, `test_*.py` unter backend/, Dateizahl gemessen 2026-11-30)
 docker-compose exec backend pytest
 
 # Isolierter Test-Stack (verbindlicher Weg, siehe README/.meta-config)

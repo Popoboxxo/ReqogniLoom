@@ -95,7 +95,16 @@ test.describe('[P8/D18] Datenübernahme page', () => {
     expect(result.dry_run).toBe(true);
   });
 
+  // [D17] budget (#2147): POST /api/v1/admin/backups/ is SYNCHRONOUS by design
+  // (dumpdata -> gzip.compress -> sha256 inside one transaction; see
+  // backend/admin_ops/services/backup_service.py). Measured on the healthy
+  // stack: 201 in 44.08 s (43.83 s server-side, 13.2 MB gzip dump); historical
+  // rows range 17.8-49.5 s. Both POSTs would otherwise inherit the global
+  // actionTimeout of 15 s, so each gets an explicit 120 s budget, and the test
+  // gets 300 s because the 60 s per-test default cannot cover two such calls.
+  // The 120 s is a bounded budget, not "infinite": a real hang still fails.
   test('[D17] admin restore dry-run returns a checked plan; wrong captcha is refused', async ({ request }) => {
+    test.setTimeout(300_000);
     const token = await getAuthToken();
 
     const wrong = await request.post(`${BACKEND_URL}/api/v1/admin/restore/`, {
@@ -107,6 +116,7 @@ test.describe('[P8/D18] Datenübernahme page', () => {
     const backupResp = await request.post(`${BACKEND_URL}/api/v1/admin/backups/`, {
       headers: authHeaders(token),
       data: { backup_type: 'full' },
+      timeout: 120_000,
     });
     expect(backupResp.ok()).toBeTruthy();
     const backup = (await backupResp.json()).backup;
@@ -115,6 +125,7 @@ test.describe('[P8/D18] Datenübernahme page', () => {
     const dry = await request.post(`${BACKEND_URL}/api/v1/admin/restore/`, {
       headers: authHeaders(token),
       data: { backup_id: backup.id, confirmation_text: 'RESTORE', dry_run: true },
+      timeout: 120_000,
     });
     expect(dry.ok()).toBeTruthy();
     const report = (await dry.json()).restore;

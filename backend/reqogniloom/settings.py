@@ -9,6 +9,7 @@ Environment variables (see .env.example for full list):
   DATABASE_URL or individual DB_* vars
   SECRET_KEY
   ALLOWED_HOSTS
+  DJANGO_ALLOWED_HOSTS (overrides ALLOWED_HOSTS when non-empty; dev overlays)
   LLM_PROVIDER (mock|anthropic|openai|ollama)
   LLM_API_KEY
   DEBUG
@@ -17,6 +18,7 @@ Environment variables (see .env.example for full list):
 from __future__ import annotations
 
 import os
+import warnings
 from datetime import timedelta
 from pathlib import Path
 
@@ -174,6 +176,40 @@ def _validate_secret_strength(key: str, value: str, *, enforce: bool) -> None:
         f"For a non-production deployment set DJANGO_ENV=development|dev|local|test."
     )
 
+
+def _resolve_allowed_hosts(
+    *, override: str, hosts: list[str], django_env: str
+) -> list[str]:
+    """Resolve the effective ``ALLOWED_HOSTS`` list (#2145).
+
+    Pure helper on purpose: the decision must be testable without re-importing
+    Django settings (same reasoning as ``_is_weak_secret``).
+
+    ``DJANGO_ALLOWED_HOSTS`` exists as a *separate* variable because Compose
+    interpolation of ``ALLOWED_HOSTS`` always resolves the repo-root ``.env``
+    value first — the dev overlay could not widen the list through it. When
+    ``override`` carries entries they take precedence; otherwise the existing
+    ``ALLOWED_HOSTS`` list is used. Empty/whitespace entries are dropped on both
+    paths.
+
+    A ``"*"`` entry under ``DJANGO_ENV=production`` is tolerated but warns via
+    ``warnings.warn``: raising would break a dev box that is (legitimately)
+    labelled ``production``, and Django's ``LOGGING`` is not configured yet at
+    settings-import time, so a logger call would be swallowed.
+    """
+    override_entries = [entry.strip() for entry in override.split(",") if entry.strip()]
+    effective = override_entries or [host.strip() for host in hosts if host.strip()]
+    if "*" in effective and django_env == "production":
+        source = "DJANGO_ALLOWED_HOSTS" if override_entries else "ALLOWED_HOSTS"
+        warnings.warn(
+            f"{source} contains '*' while DJANGO_ENV=production: every Host "
+            "header is accepted. A wildcard is only intended for dev overlays "
+            "and local access — set an explicit host list in production.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+    return effective
+
 # ---------------------------------------------------------------------------
 # Paths
 # ---------------------------------------------------------------------------
@@ -225,8 +261,20 @@ SECURE_SSL_REDIRECT: bool = config("SECURE_SSL_REDIRECT", default=False, cast=bo
 SECURE_PROXY_SSL_HEADER: tuple[str, str] | None = (
     ("HTTP_X_FORWARDED_PROTO", "https") if SECURE_SSL_REDIRECT else None
 )
-ALLOWED_HOSTS: list[str] = config(
-    "ALLOWED_HOSTS", default="localhost,127.0.0.1", cast=Csv()
+# Host-header allowlist (REQ-115). ``DJANGO_ALLOWED_HOSTS`` is a separate,
+# deliberately overlay-only variable: Docker Compose interpolation resolves the
+# repo-root ``.env`` value of ``ALLOWED_HOSTS`` before an overlay can widen it,
+# so the dev overlay needs a distinct name to accept the machine's LAN address
+# (e.g. ``http://172.20.5.64:8001``), which cannot be known when ``.env`` is
+# written. Precedence: non-empty ``DJANGO_ALLOWED_HOSTS`` wins, otherwise the
+# ``ALLOWED_HOSTS`` list below is used. The production base compose file
+# (deploy/docker-compose.yml) does not set ``DJANGO_ALLOWED_HOSTS``, so REQ-115's
+# strict host list stays the production default. A ``*`` under
+# ``DJANGO_ENV=production`` warns at process start (see ``_resolve_allowed_hosts``).
+ALLOWED_HOSTS: list[str] = _resolve_allowed_hosts(
+    override=config("DJANGO_ALLOWED_HOSTS", default=""),
+    hosts=config("ALLOWED_HOSTS", default="localhost,127.0.0.1", cast=Csv()),
+    django_env=DJANGO_ENV,
 )
 
 # ---------------------------------------------------------------------------

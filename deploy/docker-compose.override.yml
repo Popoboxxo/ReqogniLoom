@@ -67,6 +67,19 @@ services:
       # cookie and login never succeeds. Same override pattern as DEBUG above
       # — an explicit AUTH_COOKIE_SECURE in .env still wins.
       AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-False}
+      # Issue #2145: the dev stack is reached through whatever LAN address the
+      # machine happens to have (e.g. http://172.20.5.64:8001), which cannot be
+      # known when the repo-root .env is written — the strict .env
+      # ALLOWED_HOSTS list then answers every such request with 400
+      # DisallowedHost. A SEPARATE variable is required because Compose
+      # interpolation of ALLOWED_HOSTS would resolve the strict .env value
+      # first; DJANGO_ALLOWED_HOSTS takes precedence in settings.
+      #
+      # Opt out with `DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,backend make up`
+      # (or by removing this line). The production base file
+      # (deploy/docker-compose.yml) does not set this — REQ-115's strict host
+      # list remains the production default.
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-*}
     volumes:
       # Hot-reload: mount source code
       - ./backend:/app
