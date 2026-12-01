@@ -23,6 +23,28 @@ const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
 const UPPER_GROUPS = ['overview', 'requirements', 'architecture'] as const;
 /** Groups collapsed by this case (the two that push everything down). */
 const COLLAPSED_GROUPS = ['admin', 'test'] as const;
+/**
+ * Every group this case reads or writes.
+ *
+ * WHY (#2143, measured 2026-12-01): the disclosure state is the *persisted*
+ * user preference `ui.sidebar.collapsed_groups`, so "everything above the
+ * folded sections is still reachable" only holds once those sections are open.
+ * This case used to normalise just the two groups it collapses and then
+ * asserted on `overview`..`architecture` exactly as found. The admin user's
+ * stored value in the dev database still carried `["overview"]` (row created
+ * 2026-11-02 22:23, `at_preference_value`, scope `user`), so the `overview`
+ * panel rendered `hidden` — `panel.locator('a')` then resolved to five links
+ * with no layout box at all and the first `scrollIntoViewIfNeeded()` of
+ * assertion 3 timed out after ~15 s with "element is not visible" (same
+ * signature in the runs of 2026-12-01T05:37:20Z and 2026-11-30T20:25:51Z). The
+ * link is hidden by design; the case was asserting on a section it never
+ * opened.
+ *
+ * Snapshotting/restoring the full set keeps the case independent of that
+ * leftover state (the #1762 M1 lesson, applied to every group it touches)
+ * without weakening anything it asserts.
+ */
+const TOUCHED_GROUPS: readonly string[] = [...UPPER_GROUPS, ...COLLAPSED_GROUPS];
 
 const SCROLL_CONTENT = '[data-testid="sidebar-nav-scroll-content"]';
 
@@ -92,6 +114,26 @@ async function collapseGroup(page: Page, groupId: string): Promise<void> {
 }
 
 /**
+ * Expand `groupId` unless it is already expanded.
+ *
+ * Prerequisite for assertion 3, and the counterpart of `collapseGroup` for the
+ * groups this case does not touch (see `TOUCHED_GROUPS`): a collapsed panel is
+ * `hidden` (`SidebarNavigation.tsx`'s `<ul hidden>`), so its links have no
+ * layout box at all and scrolling one into view can only time out — that was
+ * #2143. The group holding the active route is pinned open by the component
+ * (`containsActiveRoute`), and `aria-expanded` already reflects that, so this
+ * is a no-op there and never fights the guard.
+ */
+async function expandGroup(page: Page, groupId: string): Promise<void> {
+  const toggle = page.locator(`[data-testid="sidebar-group-toggle-${groupId}"]`);
+  await expect(toggle).toBeVisible({ timeout: 10000 });
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') {
+    await toggle.click();
+  }
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+}
+
+/**
  * Read the persisted disclosure state of the groups this case touches.
  *
  * WHY (#1762 M1 live run): that preference is stored per user and the nav is
@@ -146,7 +188,7 @@ test.describe('Sidebar collapsible groups (T-C4-4)', () => {
 
   test.afterEach(async ({ page }) => {
     if (!disclosureAsFound) return;
-    await restoreDisclosureState(page, COLLAPSED_GROUPS, disclosureAsFound);
+    await restoreDisclosureState(page, TOUCHED_GROUPS, disclosureAsFound);
     disclosureAsFound = null;
   });
 
@@ -163,20 +205,23 @@ test.describe('Sidebar collapsible groups (T-C4-4)', () => {
     await waitForNavSettled(page);
 
     const scrollContent = page.locator(SCROLL_CONTENT);
-    disclosureAsFound = await readDisclosureState(page, COLLAPSED_GROUPS);
+    disclosureAsFound = await readDisclosureState(page, TOUCHED_GROUPS);
+
+    // Open every group this case measures or asserts on. Without this the two
+    // steps below are only correct for the groups the case happens to collapse:
+    // the baseline would be taken with a *leftover* collapsed panel still
+    // folded (so it is not the "every group open" baseline the delta needs) and
+    // assertion 3 would scroll links that are `hidden` by design (#2143).
+    for (const groupId of TOUCHED_GROUPS) {
+      await expandGroup(page, groupId);
+    }
 
     // The height the two panels occupy while expanded — the amount of scroll
     // length the collapse has to give back. Measured before collapsing,
-    // because a hidden element has no layout and would report 0; a group left
-    // collapsed by an earlier run is expanded once for the measurement.
+    // because a hidden element has no layout and would report 0.
     let collapsedHeight = 0;
     for (const groupId of COLLAPSED_GROUPS) {
       const toggle = page.locator(`[data-testid="sidebar-group-toggle-${groupId}"]`);
-      await expect(toggle).toBeVisible({ timeout: 10000 });
-      if ((await toggle.getAttribute('aria-expanded')) === 'false') {
-        await toggle.click();
-        await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-      }
       const panelId = await toggle.getAttribute('aria-controls');
       collapsedHeight += await page
         .locator(`#${panelId}`)
