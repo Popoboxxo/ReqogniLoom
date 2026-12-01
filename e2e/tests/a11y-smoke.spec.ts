@@ -403,13 +403,30 @@ test.describe('[REQ-056] Automated axe gate (Phase 6.8) @a11y', () => {
       .fill(`A11Y smoke ${Date.now()}`);
     await page.locator('[data-testid="req-new-save-btn"]').click();
 
-    const form = page.locator('[data-testid="artifact-form"]');
+    // Issue #2168: the create dialog and the detail editor are two DIFFERENT
+    // ArtifactForm instances, so "an ArtifactForm is visible" says nothing about
+    // which one. On the one shared `artifact-form` testid this line passed while
+    // the create dialog was still mounted, and the failure surfaced 15 s later
+    // on the next line, as "artifact-field-title not found" — the wrong cause.
+    //
+    // The assertions below can only hold once the dialog is gone and the detail
+    // route is mounted: the URL is the created artifact's own route, the DETAIL
+    // instance is visible, and the CREATE instance plus the dialog are gone.
+    await expect(page).toHaveURL(/\/requirements\/[0-9a-fA-F-]{36}$/, { timeout: 15000 });
+    const form = page.locator('[data-testid="artifact-form-detail"]');
     await expect(form).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('[data-testid="artifact-form-create"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="req-new-dialog"]')).toHaveCount(0);
     await expect(page.locator('[data-testid="artifact-field-title"]')).toBeVisible({
       timeout: 15000,
     });
 
-    await expectNoBlockingViolations(page, testInfo, 'artifact-form', '[data-testid="artifact-form"]');
+    await expectNoBlockingViolations(
+      page,
+      testInfo,
+      'artifact-form',
+      '[data-testid="artifact-form-detail"]'
+    );
   });
 
   // -------------------------------------------------------------------------

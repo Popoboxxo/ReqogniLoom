@@ -1,6 +1,8 @@
 // REQ-L2-ICD-001: ICD Management CRUD API
 import { test, expect } from '@playwright/test';
 import { getAuthToken, SEEDED_WORKSPACE_ID } from '../helpers/auth';
+// #2169: unchecked writes are silent losses; see helpers/write-response.mjs.
+import { assertWriteOk } from '../helpers/write-response.mjs';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
 
@@ -141,7 +143,11 @@ test.describe('[REQ-L2-ICD-001] ICD CRUD API', () => {
     // first, so a child is never orphaned) so repeated runs against a
     // long-lived dev database don't accumulate them.
     for (const elementId of [...createdElementIds].reverse()) {
-      await request.delete(`${BACKEND_URL}/api/v1/architecture/${elementId}/`, { headers });
+      await assertWriteOk(
+        await request.delete(`${BACKEND_URL}/api/v1/architecture/${elementId}/`, { headers }),
+        'DELETE',
+        'architecture cleanup'
+      );
     }
   });
 });

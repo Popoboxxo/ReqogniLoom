@@ -2,6 +2,8 @@
 import { test, expect } from '@playwright/test';
 import { loginAsAdmin, getAuthToken, setWorkspaceId, createIsolatedWorkspace } from '../helpers/auth';
 import { collapseInspector } from '../helpers/inspector';
+// #2169: unchecked writes are silent losses; see helpers/write-response.mjs.
+import { assertWriteOk } from '../helpers/write-response.mjs';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
@@ -73,9 +75,13 @@ test.describe('Architecture Management', () => {
     expect(body.title).toBe('E2E Test Architecture Element');
 
     // Cleanup
-    await request.delete(`${BACKEND_URL}/api/v1/architecture/${body.id}/`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    await assertWriteOk(
+      await request.delete(`${BACKEND_URL}/api/v1/architecture/${body.id}/`, {
+        headers: { Authorization: `Bearer ${token}` },
+      }),
+      'DELETE',
+      'architecture cleanup'
+    );
   });
 
   test('[REQ-L1-004] create and save architecture element via UI', async ({ page }) => {

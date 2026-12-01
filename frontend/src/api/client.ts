@@ -15,6 +15,8 @@
  *   IS the refresh/login call). Parallel 401s share one refresh attempt and
  *   the unauthorized notification fires at most once per session.
  * - On 403 → throws ForbiddenError (permission error, no logout — REQ-051).
+ * - On 429 → a bounded retry that honours ``Retry-After`` (GitHub #2169),
+ *   then the normal typed error instead of a silently dropped write.
  * - Accepts/sends JSON; sends Accept-Language from i18n.
  */
 
@@ -199,6 +201,54 @@ function defaultTimeoutMsFor(path: string): number {
     : REQUEST_TIMEOUT_MS;
 }
 
+// ---------------------------------------------------------------------------
+// Rate-limit (HTTP 429) backoff — GitHub #2169
+// ---------------------------------------------------------------------------
+
+// A 429 is answered BEFORE the request is processed, so replaying it cannot
+// duplicate a write. The retry stays bounded anyway: at most two extra
+// attempts and at most ~5 s of added wait for the whole call. A sustained
+// throttle therefore surfaces as the normal typed 429 error (which
+// ``userErrorMessage`` renders as "rate limited") instead of stalling a form
+// for a minute — and never as a silently dropped save.
+const MAX_RATE_LIMIT_RETRIES = 2;
+const RATE_LIMIT_MAX_TOTAL_WAIT_MS = 5_000;
+/** First fallback delay when the server sends no usable ``Retry-After``. */
+const RATE_LIMIT_BASE_DELAY_MS = 250;
+
+/**
+ * Retry budget of ONE logical call (the original request plus its 401 refresh
+ * retry): the counter is carried through the 401 recursion, so the two paths
+ * cannot each spend their own 429 budget.
+ */
+interface RateLimitState {
+  /** 429 retries already spent. */
+  retries: number;
+  /** Wait already added by those retries, in ms. */
+  waitMs: number;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Parse a ``Retry-After`` header into milliseconds.
+ *
+ * Accepts both forms RFC 9110 allows: delta-seconds (``"120"``) and an
+ * HTTP-date (``"Wed, 21 Oct 2026 07:28:00 GMT"``). Returns ``null`` when the
+ * header is absent or unparseable, so the caller falls back to its own
+ * exponential delay instead of retrying immediately.
+ */
+export function parseRetryAfterMs(header: string | null | undefined): number | null {
+  if (typeof header !== "string") return null;
+  const value = header.trim();
+  if (!value) return null;
+  if (/^\d+$/.test(value)) return Number(value) * 1000;
+  const date = Date.parse(value);
+  return Number.isNaN(date) ? null : Math.max(0, date - Date.now());
+}
+
 /** Thrown when a request is aborted after exceeding its resolved timeout. */
 export class RequestTimeoutError extends Error {
   constructor(path: string, timeoutMs: number) {
@@ -267,7 +317,8 @@ function authenticationRequiredError(requestId?: string): ApiRequestError {
 async function apiFetch<T>(
   path: string,
   options: ApiFetchOptions = {},
-  _isRetryAfterRefresh = false
+  _isRetryAfterRefresh = false,
+  rateLimitState: RateLimitState = { retries: 0, waitMs: 0 }
 ): Promise<T> {
   const authSessionGeneration = _authSessionGeneration;
   const headers: Record<string, string> = {
@@ -303,10 +354,7 @@ async function apiFetch<T>(
   // installs our own abort — callers don't pass a `signal` today, but if one
   // is ever added it takes precedence.
   const timeoutMs = options.timeoutMs ?? defaultTimeoutMsFor(path);
-  const timeoutController = options.signal ? null : new AbortController();
-  const timeoutId = timeoutController
-    ? setTimeout(() => timeoutController.abort(), timeoutMs)
-    : null;
+  const hasCallerSignal = options.signal !== undefined && options.signal !== null;
 
   // `timeoutMs` is our own option, not a `RequestInit` field — strip it
   // before spreading into fetch()'s init object.
@@ -316,22 +364,50 @@ async function apiFetch<T>(
     ...fetchOptions
   } = options;
 
-  let response: Response;
-  try {
-    response = await fetch(`${BASE_URL}${path}`, {
-      ...fetchOptions,
-      // Send the httpOnly access cookie on same-origin requests (REQ-052).
-      credentials: "same-origin",
-      headers,
-      signal: options.signal ?? timeoutController?.signal,
-    });
-  } catch (err) {
-    if (timeoutController?.signal.aborted) {
-      throw new RequestTimeoutError(path, timeoutMs);
+  // Every attempt gets its own timeout controller/timer: a retried 429 must
+  // not inherit the deadline (or the already-cleared timer) of the attempt
+  // before it.
+  const fetchOnce = async (): Promise<Response> => {
+    const timeoutController = hasCallerSignal ? null : new AbortController();
+    const timeoutId = timeoutController
+      ? setTimeout(() => timeoutController.abort(), timeoutMs)
+      : null;
+
+    try {
+      return await fetch(`${BASE_URL}${path}`, {
+        ...fetchOptions,
+        // Send the httpOnly access cookie on same-origin requests (REQ-052).
+        credentials: "same-origin",
+        headers,
+        signal: options.signal ?? timeoutController?.signal,
+      });
+    } catch (err) {
+      if (timeoutController?.signal.aborted) {
+        throw new RequestTimeoutError(path, timeoutMs);
+      }
+      throw err;
+    } finally {
+      if (timeoutId !== null) clearTimeout(timeoutId);
     }
-    throw err;
-  } finally {
-    if (timeoutId !== null) clearTimeout(timeoutId);
+  };
+
+  let response = await fetchOnce();
+
+  // 429 → throttled before the request was processed. Retry within a small,
+  // fixed budget (#2169): honour Retry-After when the server sends one,
+  // otherwise back off exponentially. Two extra attempts at most, ~5 s of
+  // added wait overall; after that the normal typed error is thrown below.
+  while (response.status === 429 && rateLimitState.retries < MAX_RATE_LIMIT_RETRIES) {
+    const remainingMs = RATE_LIMIT_MAX_TOTAL_WAIT_MS - rateLimitState.waitMs;
+    if (remainingMs <= 0) break;
+    const retryAfterMs = parseRetryAfterMs(response.headers?.get?.("retry-after"));
+    const requestedMs =
+      retryAfterMs ?? RATE_LIMIT_BASE_DELAY_MS * 2 ** rateLimitState.retries;
+    const delayMs = Math.min(requestedMs, remainingMs);
+    rateLimitState.retries += 1;
+    rateLimitState.waitMs += delayMs;
+    await sleep(delayMs);
+    response = await fetchOnce();
   }
 
   // 401 → not authenticated. Before giving up, try a silent single-flight
@@ -352,7 +428,7 @@ async function apiFetch<T>(
     if (canTryRefresh) {
       const refreshed = await attemptRefresh(authSessionGeneration);
       if (refreshed && authSessionGeneration === _authSessionGeneration) {
-        return apiFetch<T>(path, options, true);
+        return apiFetch<T>(path, options, true, rateLimitState);
       }
     }
     if (authSessionGeneration !== _authSessionGeneration) {

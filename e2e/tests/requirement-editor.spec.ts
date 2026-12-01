@@ -9,6 +9,11 @@ import {
 } from '../helpers/auth';
 import { collapseInspector } from '../helpers/inspector';
 import { createAdrViaUI } from './wk-helpers';
+// #2169: unchecked writes are silent losses; see helpers/write-response.mjs.
+import { assertWriteOk } from '../helpers/write-response.mjs';
+// #947/#604: the shared helper sends the `change_reason` the extended preset
+// mandates on a requirement delete.
+import { deleteRequirement } from '../helpers/cleanup';
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
@@ -443,13 +448,20 @@ test.describe('[COMP-RF-003] RequirementEditors', () => {
       ).toHaveCount(0, { timeout: 10000 });
     } finally {
       // The admin account is shared by every spec — leave it as we found it.
-      await request.patch(`${BACKEND_URL}/api/v1/users/me/preference-values/`, {
-        headers,
-        data: { values: { 'ui.ids.show_readable': true } },
-      });
-      await request.delete(`${BACKEND_URL}/api/v1/requirements/${created.id}/`, {
-        headers,
-      });
+      await assertWriteOk(
+        await request.patch(`${BACKEND_URL}/api/v1/users/me/preference-values/`, {
+          headers,
+          data: { values: { 'ui.ids.show_readable': true } },
+        }),
+        'PATCH',
+        'preference restore'
+      );
+      await deleteRequirement(
+        request,
+        token,
+        created.id,
+        'E2E cleanup (requirement-editor.spec.ts)'
+      );
     }
   });
 });

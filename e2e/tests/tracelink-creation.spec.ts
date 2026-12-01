@@ -9,6 +9,8 @@ import {
   SEEDED_WORKSPACE_ID,
 } from '../helpers/auth';
 import { collapseInspector } from '../helpers/inspector';
+// #2169: unchecked writes are silent losses; see helpers/write-response.mjs.
+import { assertWriteOk } from '../helpers/write-response.mjs';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
@@ -108,6 +110,7 @@ test.describe('[COMP-RF-006] TraceLink Creation', () => {
         headers: authHeaders,
         data: { workspace_id: workspaceId, title },
       });
+      await assertWriteOk(resp, 'POST', 'createReq fixture');
       const body = await resp.json();
       return body.id as string;
     };

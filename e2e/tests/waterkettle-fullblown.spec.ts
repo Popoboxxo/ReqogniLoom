@@ -308,10 +308,73 @@ async function listPersistedRequirements(
 // =============================================================================
 
 test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Finding)', () => {
+  // #2168: the phases are ONE chain — each one reads ids an earlier phase
+  // recorded in this worker's memory. In parallel mode a retry (or a shard
+  // boundary) can start a second worker mid-file: `beforeAll` then provisions a
+  // NEW isolated workspace, the id map is empty, and phases 2b/3a/3c failed with
+  // "Phase 1f must have created A-HEAT" although Phase 1f had PASSED (43.8 s) in
+  // the previous worker. Serial mode keeps the chain in one worker and makes a
+  // failure stop the chain instead of mislabelling every later phase.
+  test.describe.configure({ mode: 'serial' });
   test.setTimeout(120_000); // Mehrere UI-Create-Aktionen brauchen Zeit
 
   let ids: ApiIds;
   let token: string;
+
+  /**
+   * What this worker currently carries (#2168).
+   *
+   * Recorded in `test.info().annotations` before every phase so a failure shows
+   * the carried state next to the assertion, instead of only the missing key.
+   */
+  function stateSnapshot(): Record<string, unknown> {
+    return {
+      workspaceId: ids?.workspaceId ?? null,
+      requirementIds: { ...(ids?.requirementIds ?? {}) },
+      architectureIds: { ...(ids?.architectureIds ?? {}) },
+      testCaseIds: { ...(ids?.testCaseIds ?? {}) },
+      testRunIds: { ...(ids?.testRunIds ?? {}) },
+      diagramIds: { ...(ids?.diagramIds ?? {}) },
+      icdIds: [...(ids?.icdIds ?? [])],
+    };
+  }
+
+  /** The id maps a phase can read a recorded artifact id from. */
+  const STATE_MAPS = [
+    'requirementIds',
+    'architectureIds',
+    'testCaseIds',
+    'testRunIds',
+    'diagramIds',
+  ] as const;
+
+  /**
+   * Read an id a previous phase was supposed to record — or say why it is gone.
+   *
+   * The previous form (`expect(ids.architectureIds['A-HEAT'], 'Phase 1f must
+   * have created A-HEAT').toBeTruthy()`) reported a *phase failure* for what is
+   * usually a *lost worker state*: `ids` lives only in worker memory, and
+   * `beforeAll` provisions a fresh isolated workspace on every worker start, so
+   * a restart empties the map while the producing phase legitimately passed.
+   * The message below names the missing key, the phase that owns it and that
+   * likely cause — never the wrong one. It throws, so nothing is skipped or
+   * swallowed and a genuinely failed phase still fails loudly.
+   */
+  function requireState(key: string, producedBy: string): string {
+    if (ids) {
+      for (const map of STATE_MAPS) {
+        const found = ids[map][key];
+        if (found) return found;
+      }
+    }
+    throw new Error(
+      `Phase state lost: "${key}" is not in this worker's id map (expected from ` +
+        `${producedBy}). Likely cause: the worker restarted after ${producedBy} ` +
+        `passed — \`beforeAll\` then created a fresh isolated workspace ` +
+        `(${ids?.workspaceId ?? '<none>'}) and every id recorded by an earlier ` +
+        `phase is gone. Carried state: ${JSON.stringify(stateSnapshot())}`
+    );
+  }
 
   test.beforeAll(async () => {
     token = await getAuthToken();
@@ -390,6 +453,12 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   });
 
   test.beforeEach(async ({ page }) => {
+    // #2168: what the chain carries into this phase — visible in the report on
+    // failure, so "state lost" is diagnosable without re-running the suite.
+    test.info().annotations.push({
+      type: 'wk-state',
+      description: JSON.stringify(stateSnapshot()),
+    });
     await setWorkspaceId(page, ids.workspaceId);
     await loginAsAdmin(page);
   });
@@ -592,23 +661,21 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   // PHASE 2 — Traceability über UI
   // ===========================================================================
   test('Phase 2a: derives-from Link zwischen Requirements über UI', async ({ page }) => {
-    const fromId = ids.requirementIds['L1-FUNC'];
-    const toId = ids.requirementIds['L2-CTRL-001'];
-    // Prerequisites come from Phase 1b in this serial scenario. Fail loudly if
-    // they are missing (a prior phase regressed) instead of skipping green.
-    expect(fromId, 'Phase 1b must have created L1-FUNC').toBeTruthy();
-    expect(toId, 'Phase 1b must have created L2-CTRL-001').toBeTruthy();
+    const fromId = requireState('L1-FUNC', 'Phase 1b');
+    const toId = requireState('L2-CTRL-001', 'Phase 1b');
+    // Prerequisites come from Phase 1b in this serial scenario. `requireState`
+    // fails loudly AND correctly if they are missing (#2168): a lost id map is
+    // reported as lost state, not as a Phase 1b regression.
     await createTraceLinkViaUI(page, fromId, toId, 'derives-from');
     await page.goto(`${FRONTEND_URL}/requirements/${fromId}`);
     await expect(page.locator('[data-testid="req-tracelink-panel"]')).toBeVisible({ timeout: 8000 });
   });
 
   test('Phase 2b: Requirement → Architektur allocated-to Links über UI', async ({ page }) => {
-    const archId = ids.architectureIds['A-HEAT'];
-    const reqId = ids.requirementIds['L1-PERF'];
-    // Phase 1f/1b own these IDs — a missing one is a real phase failure.
-    expect(archId, 'Phase 1f must have created A-HEAT').toBeTruthy();
-    expect(reqId, 'Phase 1b must have created L1-PERF').toBeTruthy();
+    const archId = requireState('A-HEAT', 'Phase 1f');
+    const reqId = requireState('L1-PERF', 'Phase 1b');
+    // Phase 1f/1b own these IDs — a missing one is reported as lost worker
+    // state, not as a phase failure (#2168).
     // link-types catalog migration (2026-09): 'satisfies' (ArchitectureElement
     // -> Requirement) was retired and folded into 'allocated-to', with the
     // endpoints swapped (Requirement -> ArchitectureElement) — see Task 17 of
@@ -634,8 +701,7 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   // ===========================================================================
   test('Phase 3a: ICD-Create-Form hat source/target Selects mit Arch-Elementen', async ({ page }) => {
     test.setTimeout(15_000);
-    const ctrlId = ids.architectureIds['A-CTRL'];
-    expect(ctrlId, 'Phase 1f must have created A-CTRL').toBeTruthy();
+    const ctrlId = requireState('A-CTRL', 'Phase 1f');
     await page.goto(`${FRONTEND_URL}/icds`);
     await page.locator('[data-testid="create-icd-btn"]').click();
     await page.locator('[data-testid="create-icd-form"]').waitFor({ timeout: 6000 });
@@ -674,10 +740,8 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   });
 
   test('Phase 3c: ICD zwischen Arch-Elementen über UI anlegen', async ({ page }) => {
-    const sourceId = ids.architectureIds['A-CTRL'];
-    const targetId = ids.architectureIds['A-SENSOR-T'];
-    expect(sourceId, 'Phase 1f must have created A-CTRL').toBeTruthy();
-    expect(targetId, 'Phase 1f must have created A-SENSOR-T').toBeTruthy();
+    const sourceId = requireState('A-CTRL', 'Phase 1f');
+    const targetId = requireState('A-SENSOR-T', 'Phase 1f');
     const icdId = await createIcdViaUI(page, {
       name: 'WK-ICD-001: MCU ↔ Temperatursensor',
       sourceArchId: sourceId,
@@ -762,14 +826,11 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   });
 
   test('Phase 4d: Diagramm editieren — erzeugt das eine neue Version?', async ({ page }) => {
-    const diagramId = ids.diagramIds['BLOCK'];
+    const diagramId = requireState('BLOCK', 'Phase 4a');
     // Issue #947 review F-7: a `test.skip` here turned "Phase 4a never produced
     // an id" — a hard, actionable failure — into a silently skipped test. The id
-    // is a hard precondition; assert it so the real breakage is reported.
-    expect(
-      diagramId,
-      'Phase 4d needs the diagram id from Phase 4a — Phase 4a did not record one'
-    ).toBeTruthy();
+    // is a hard precondition; `requireState` reports it as lost worker state
+    // rather than blaming Phase 4a (#2168).
 
     // Direkt über die ID ins Detail — kein Suchfeld, kein `.first()`.
     await page.goto(`${FRONTEND_URL}/diagrams`);
@@ -939,8 +1000,11 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   // ===========================================================================
   test('Phase 6e: 4 TestRuns mit Lifecycle open → in_progress → closed/failed über UI', async ({ page }) => {
     test.setTimeout(90_000);
-    const testCases = Object.values(ids.testCaseIds);
-    // Phase 6d owns the 4 TestCases — missing ones are a real phase failure.
+    const testCases = (['TC-001', 'TC-002', 'TC-003', 'TC-004'] as const).map((key) =>
+      requireState(key, 'Phase 6d')
+    );
+    // Phase 6d owns the 4 TestCases — a missing one is lost worker state, and
+    // every key is named individually instead of only counting the map (#2168).
     expect(testCases.length, 'Phase 6d must have created 4 TestCases').toBe(4);
 
     const runs = [
