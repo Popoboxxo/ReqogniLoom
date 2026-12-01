@@ -247,7 +247,7 @@ python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().
 vim .env
 ```
 
-**Why this is required:** `SECRET_KEY`, `AUTH_JWT_SECRET`, and `FIELD_ENCRYPTION_KEY` are critical for security and are not defaulted in production (`DJANGO_ENV=production`, the `.env.example` default). `DB_PASSWORD`/`DB_APP_PASSWORD` also need real values before first start. `SYSTEM_ADMIN_PASSWORD` is different — leaving it empty does not stop the stack from starting, it only skips auto-creating the admin user (see step 5) — but set it too unless you plan to create the admin another way (see `.env.example` for the full annotated list).
+**Why this is required:** `SECRET_KEY`, `AUTH_JWT_SECRET`, and `FIELD_ENCRYPTION_KEY` are critical for security and are not defaulted in production (production is the `settings.py` default when `DJANGO_ENV` is unset; the dev overlay sets `DJANGO_ENV=development`). `DB_PASSWORD`/`DB_APP_PASSWORD` also need real values before first start. `SYSTEM_ADMIN_PASSWORD` is different — leaving it empty does not stop the stack from starting, it only skips auto-creating the admin user (see step 5) — but set it too unless you plan to create the admin another way (see `.env.example` for the full annotated list).
 
 ### 3. Start the Stack
 
@@ -844,7 +844,7 @@ ReqogniLoom is designed for self-hosted deployment on Linux/Unix servers using D
 
    Key variables (see `.env.example` for the full annotated list):
    - `SECRET_KEY`, `AUTH_JWT_SECRET`, `FIELD_ENCRYPTION_KEY` — generate with Python (see [How to Start](#2-configure-secrets-required) above)
-   - `DEBUG=False`, `DJANGO_ENV=production` — disable debug mode (default in `.env.example`)
+   - `DEBUG=False`, `DJANGO_ENV=production` — disable debug mode (production is the `settings.py` default; pin it if you want it explicit)
    - `ALLOWED_HOSTS` — your server hostname(s)
    - `CORS_ALLOWED_ORIGINS` — your exact frontend origin(s), never `*`
    - `DB_PASSWORD`, `DB_APP_PASSWORD` — strong passwords (32+ chars, random)

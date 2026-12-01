@@ -17,6 +17,8 @@
 
 import { test, expect, Page, BrowserContext } from '@playwright/test';
 import { getLlmProvider, llmRequestTimeoutMs, llmSkipHint } from '../helpers/llm';
+// #2169: unchecked writes are silent losses; see helpers/write-response.mjs.
+import { assertWriteOk } from '../helpers/write-response.mjs';
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
 const BACKEND_URL  = process.env.BACKEND_URL  || 'http://localhost:8001';
@@ -41,6 +43,7 @@ async function getToken(): Promise<string> {
   const resp = await ctx.post('/api/v1/auth/login/', {
     data: { username: ADMIN_USER, password: ADMIN_PASS },
   });
+  await assertWriteOk(resp, 'POST', 'ui-test-campaign login');
   const body = await resp.json();
   await ctx.dispose();
   return body.token || body.access || body.access_token;
@@ -155,10 +158,14 @@ test.describe('[REQ-133] Workspace Language — UI Journey', () => {
 
   test('[REQ-133] switching language via UI → API confirms persistence', async ({ page, request }) => {
     // Reset to 'en' first
-    await request.patch(`${BACKEND_URL}/api/v1/workspaces/${SEEDED_WORKSPACE_ID}/`, {
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      data: { language: 'en' },
-    });
+    await assertWriteOk(
+      await request.patch(`${BACKEND_URL}/api/v1/workspaces/${SEEDED_WORKSPACE_ID}/`, {
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        data: { language: 'en' },
+      }),
+      'PATCH',
+      'workspace language reset'
+    );
 
     await injectWorkspace(page);
     await injectBearer(page, token);
@@ -315,9 +322,13 @@ test.describe('[REQ-134] API-Key Management — UI Journey', () => {
         if (key.revoked) continue;
         if ((key.name ?? '').includes('E2E') || (key.name ?? '').includes('UI-Campaign') ||
             (key.name ?? '').includes('Hermes') || (key.name ?? '').includes('REQ')) {
-          await ctx.delete(`/api/v1/api-keys/${key.id}/`, {
-            headers: { Authorization: `Bearer ${token}` },
-          });
+          await assertWriteOk(
+            await ctx.delete(`/api/v1/api-keys/${key.id}/`, {
+              headers: { Authorization: `Bearer ${token}` },
+            }),
+            'DELETE',
+            'api-key cleanup'
+          );
         }
       }
     }
@@ -503,10 +514,14 @@ test.describe('[REQ-135] change_reason Error Message — UI Journey', () => {
     // Reset to minimal preset so other tests are not affected
     const { request } = await import('@playwright/test');
     const ctx = await request.newContext({ baseURL: BACKEND_URL });
-    await ctx.patch(`/api/v1/workspaces/${SEEDED_WORKSPACE_ID}/preset/`, {
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      data: { preset: 'minimal' },
-    });
+    await assertWriteOk(
+      await ctx.patch(`/api/v1/workspaces/${SEEDED_WORKSPACE_ID}/preset/`, {
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        data: { preset: 'minimal' },
+      }),
+      'PATCH',
+      'workspace preset reset (afterAll)'
+    );
     await ctx.dispose();
   });
 
@@ -695,9 +710,13 @@ test.describe('[REQ-129] MCP Tools Deduplication', () => {
       for (const key of keys) {
         if (key.revoked) continue;
         if ((key.name ?? '').match(/E2E|MCP|REQ|Hermes|UI-Campaign/)) {
-          await ctx.delete(`/api/v1/api-keys/${key.id}/`, {
-            headers: { Authorization: `Bearer ${token}` },
-          });
+          await assertWriteOk(
+            await ctx.delete(`/api/v1/api-keys/${key.id}/`, {
+              headers: { Authorization: `Bearer ${token}` },
+            }),
+            'DELETE',
+            'api-key cleanup'
+          );
         }
       }
     }

@@ -17,6 +17,8 @@ import {
   deleteWorkspace,
   SEEDED_WORKSPACE_ID,
 } from '../helpers/auth';
+// #2169: unchecked writes are silent losses; see helpers/write-response.mjs.
+import { assertWriteOk } from '../helpers/write-response.mjs';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
 
@@ -97,17 +99,29 @@ test.describe('[SEC-02/03] Workspace fence', () => {
       );
       expect(allowed.status()).toBe(200);
     } finally {
-      await request.delete(`${BACKEND_URL}/api/v1/api-keys/${key.id}/`, {
-        headers: authHeaders,
-      });
-      await request.delete(`${BACKEND_URL}/api/v1/requirements/${ownReq.id}/`, {
-        headers: authHeaders,
-        data: { change_reason: 'e2e cleanup' },
-      });
-      await request.delete(`${BACKEND_URL}/api/v1/requirements/${foreignReq.id}/`, {
-        headers: authHeaders,
-        data: { change_reason: 'e2e cleanup' },
-      });
+      await assertWriteOk(
+        await request.delete(`${BACKEND_URL}/api/v1/api-keys/${key.id}/`, {
+          headers: authHeaders,
+        }),
+        'DELETE',
+        'api-key cleanup'
+      );
+      await assertWriteOk(
+        await request.delete(`${BACKEND_URL}/api/v1/requirements/${ownReq.id}/`, {
+          headers: authHeaders,
+          data: { change_reason: 'e2e cleanup' },
+        }),
+        'DELETE',
+        'requirement cleanup'
+      );
+      await assertWriteOk(
+        await request.delete(`${BACKEND_URL}/api/v1/requirements/${foreignReq.id}/`, {
+          headers: authHeaders,
+          data: { change_reason: 'e2e cleanup' },
+        }),
+        'DELETE',
+        'requirement cleanup'
+      );
       // #1347: remove the throwaway workspace as well (cascades its artifacts).
       await deleteWorkspace(token, foreignWorkspaceId, foreignWorkspaceName);
     }

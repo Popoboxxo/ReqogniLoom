@@ -1,6 +1,8 @@
 // REQ-L0-013, REQ-L2-RF-016: CSV Bulk Import E2E
 import { test, expect } from '@playwright/test';
 import { loginAsAdmin, getAuthToken, setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
+// #2169: unchecked writes are silent losses; see helpers/write-response.mjs.
+import { assertWriteOk } from '../helpers/write-response.mjs';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
@@ -92,9 +94,15 @@ test.describe('CSV Import', () => {
             (r: { title: string }) => r.title?.startsWith(CSV_TITLE_PREFIX)
           );
           for (const req of importedReqs) {
-            await request.delete(`${BACKEND_URL}/api/v1/requirements/${req.id}/`, {
-              headers: { Authorization: `Bearer ${token}` },
-            });
+            // #2169: still best-effort (see the catch below) — but the failure
+            // is now named instead of leaving the fixture behind silently.
+            await assertWriteOk(
+              await request.delete(`${BACKEND_URL}/api/v1/requirements/${req.id}/`, {
+                headers: { Authorization: `Bearer ${token}` },
+              }),
+              'DELETE',
+              'csv-import cleanup'
+            );
           }
         }
       } catch (err) {

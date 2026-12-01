@@ -2,6 +2,9 @@
 // Pure API tests — no browser required
 import { test, expect } from '@playwright/test';
 import { getAuthToken, setWorkspacePreset, createIsolatedWorkspace, SEEDED_WORKSPACE_ID } from '../helpers/auth';
+// #2169: unchecked writes are silent losses — Playwright does not throw on a
+// non-2xx `APIResponse`; see e2e/helpers/write-response.mjs.
+import { assertWriteOk } from '../helpers/write-response.mjs';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
 
@@ -48,10 +51,11 @@ test.describe('[REQ-L0-012] REST API Completeness', () => {
     expect(body.title).toBe('API Completeness E2E — Requirement');
 
     // Cleanup (extended preset requires change_reason on delete too, #604)
-    await request.delete(`${BACKEND_URL}/api/v1/requirements/${body.id}/`, {
+    const cleanupResp = await request.delete(`${BACKEND_URL}/api/v1/requirements/${body.id}/`, {
       headers: { Authorization: `Bearer ${token}` },
       data: { change_reason: 'e2e cleanup' },
     });
+    await assertWriteOk(cleanupResp, 'DELETE', 'requirement cleanup');
   });
 
   test('[REQ-L0-012] PATCH /api/v1/requirements/{id}/ updates title', async ({ request }) => {
@@ -102,10 +106,11 @@ test.describe('[REQ-L0-012] REST API Completeness', () => {
     expect(updated.title).toBe('PATCH Updated Requirement');
 
     // Cleanup (extended preset requires change_reason on delete too, #604)
-    await request.delete(`${BACKEND_URL}/api/v1/requirements/${created.id}/`, {
+    const cleanupResp = await request.delete(`${BACKEND_URL}/api/v1/requirements/${created.id}/`, {
       headers,
       data: { change_reason: 'e2e cleanup' },
     });
+    await assertWriteOk(cleanupResp, 'DELETE', 'requirement cleanup');
   });
 
   test('[REQ-L0-012] DELETE /api/v1/requirements/{id}/ soft-deletes requirement', async ({ request }) => {
@@ -193,7 +198,11 @@ test.describe('[REQ-L0-012] REST API Completeness', () => {
     expect(body.title).toBe('API Completeness E2E — Architecture Element');
 
     // Cleanup
-    await request.delete(`${BACKEND_URL}/api/v1/architecture/${body.id}/`, { headers });
+    await assertWriteOk(
+      await request.delete(`${BACKEND_URL}/api/v1/architecture/${body.id}/`, { headers }),
+      'DELETE',
+      'architecture cleanup'
+    );
   });
 
   test('[REQ-L0-012] DELETE /api/v1/architecture/{id}/ soft-deletes element', async ({ request }) => {
@@ -295,8 +304,16 @@ test.describe('[REQ-L0-012] REST API Completeness', () => {
       const errText = await linkResp.text();
       // Clean up first so a failing assertion cannot leak artifacts
       // (extended preset requires change_reason, #604).
-      await request.delete(`${BACKEND_URL}/api/v1/requirements/${req1.id}/`, { headers, data: { change_reason: 'e2e cleanup' } });
-      await request.delete(`${BACKEND_URL}/api/v1/requirements/${req2.id}/`, { headers, data: { change_reason: 'e2e cleanup' } });
+      await assertWriteOk(
+        await request.delete(`${BACKEND_URL}/api/v1/requirements/${req1.id}/`, { headers, data: { change_reason: 'e2e cleanup' } }),
+        'DELETE',
+        'requirement cleanup'
+      );
+      await assertWriteOk(
+        await request.delete(`${BACKEND_URL}/api/v1/requirements/${req2.id}/`, { headers, data: { change_reason: 'e2e cleanup' } }),
+        'DELETE',
+        'requirement cleanup'
+      );
       // A failed TraceLink POST is a real regression, not a skippable
       // environment condition. Fail loudly with the backend diagnostic instead
       // of reporting a false-green run (TEST-001/002/005).
@@ -316,8 +333,16 @@ test.describe('[REQ-L0-012] REST API Completeness', () => {
     expect([200, 204]).toContain(deleteResp.status());
 
     // Cleanup reqs (extended preset requires change_reason, #604)
-    await request.delete(`${BACKEND_URL}/api/v1/requirements/${req1.id}/`, { headers, data: { change_reason: 'e2e cleanup' } });
-    await request.delete(`${BACKEND_URL}/api/v1/requirements/${req2.id}/`, { headers, data: { change_reason: 'e2e cleanup' } });
+    await assertWriteOk(
+      await request.delete(`${BACKEND_URL}/api/v1/requirements/${req1.id}/`, { headers, data: { change_reason: 'e2e cleanup' } }),
+      'DELETE',
+      'requirement cleanup'
+    );
+    await assertWriteOk(
+      await request.delete(`${BACKEND_URL}/api/v1/requirements/${req2.id}/`, { headers, data: { change_reason: 'e2e cleanup' } }),
+      'DELETE',
+      'requirement cleanup'
+    );
   });
 
   // -------------------------------------------------------------------------

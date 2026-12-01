@@ -29,6 +29,8 @@ import {
   SEEDED_WORKSPACE_ID,
 } from '../helpers/auth';
 import { getLlmProvider, llmRequestTimeoutMs, llmSkipHint } from '../helpers/llm';
+// #2169: unchecked writes are silent losses; see helpers/write-response.mjs.
+import { assertWriteOk } from '../helpers/write-response.mjs';
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
@@ -339,10 +341,14 @@ test.describe('[REQ-133] Workspace Language — persists after save', () => {
     token = await getAuthToken();
     // Ensure workspace starts with a known language
     const ctx = await import('@playwright/test').then(m => m.request.newContext({ baseURL: BACKEND_URL }));
-    await ctx.patch(`/api/v1/workspaces/${SEEDED_WORKSPACE_ID}/`, {
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      data: { language: 'de' },
-    });
+    await assertWriteOk(
+      await ctx.patch(`/api/v1/workspaces/${SEEDED_WORKSPACE_ID}/`, {
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        data: { language: 'de' },
+      }),
+      'PATCH',
+      'workspace language reset (beforeAll)'
+    );
     await ctx.dispose();
   });
 
@@ -361,12 +367,16 @@ test.describe('[REQ-133] Workspace Language — persists after save', () => {
 
   test('[REQ-133] language is persisted — GET after PATCH returns same value', async ({ request }) => {
     // Set to 'en'
-    await request.patch(
-      `${BACKEND_URL}/api/v1/workspaces/${SEEDED_WORKSPACE_ID}/`,
-      {
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        data: { language: 'en' },
-      }
+    await assertWriteOk(
+      await request.patch(
+        `${BACKEND_URL}/api/v1/workspaces/${SEEDED_WORKSPACE_ID}/`,
+        {
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          data: { language: 'en' },
+        }
+      ),
+      'PATCH',
+      'workspace language reset'
     );
 
     // Retrieve — must still be 'en', not the default 'de'
@@ -387,6 +397,7 @@ test.describe('[REQ-133] Workspace Language — persists after save', () => {
         data: { language: 'de' },
       }
     );
+    await assertWriteOk(deResp, 'PATCH', 'workspace language → de');
     expect((await deResp.json()).language).toBe('de');
 
     // Set to en
@@ -397,6 +408,7 @@ test.describe('[REQ-133] Workspace Language — persists after save', () => {
         data: { language: 'en' },
       }
     );
+    await assertWriteOk(enResp, 'PATCH', 'workspace language → en');
     expect((await enResp.json()).language).toBe('en');
 
     // Back to de
@@ -407,6 +419,7 @@ test.describe('[REQ-133] Workspace Language — persists after save', () => {
         data: { language: 'de' },
       }
     );
+    await assertWriteOk(backResp, 'PATCH', 'workspace language → de (restore)');
     expect((await backResp.json()).language).toBe('de');
 
     // Final GET confirms persistence
@@ -419,10 +432,14 @@ test.describe('[REQ-133] Workspace Language — persists after save', () => {
   test('[REQ-133] language selector in workspace settings reflects API value', async ({ page }) => {
     // Set language to en via API first
     const ctx = await import('@playwright/test').then(m => m.request.newContext({ baseURL: BACKEND_URL }));
-    await ctx.patch(`/api/v1/workspaces/${SEEDED_WORKSPACE_ID}/`, {
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      data: { language: 'en' },
-    });
+    await assertWriteOk(
+      await ctx.patch(`/api/v1/workspaces/${SEEDED_WORKSPACE_ID}/`, {
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        data: { language: 'en' },
+      }),
+      'PATCH',
+      'workspace language reset'
+    );
     await ctx.dispose();
 
     await setWorkspaceId(page, SEEDED_WORKSPACE_ID);
@@ -449,10 +466,14 @@ test.describe('[REQ-133] Workspace Language — persists after save', () => {
   test('[REQ-133] language change via UI radio → persists on API reload', async ({ page }) => {
     // Reset to en first
     const ctx = await import('@playwright/test').then(m => m.request.newContext({ baseURL: BACKEND_URL }));
-    await ctx.patch(`/api/v1/workspaces/${SEEDED_WORKSPACE_ID}/`, {
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      data: { language: 'en' },
-    });
+    await assertWriteOk(
+      await ctx.patch(`/api/v1/workspaces/${SEEDED_WORKSPACE_ID}/`, {
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        data: { language: 'en' },
+      }),
+      'PATCH',
+      'workspace language reset'
+    );
     await ctx.dispose();
 
     await setWorkspaceId(page, SEEDED_WORKSPACE_ID);

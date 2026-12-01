@@ -18,6 +18,8 @@ import {
   setWorkspaceId,
   SEEDED_WORKSPACE_ID,
 } from '../helpers/auth';
+// #2169: unchecked writes are silent losses; see helpers/write-response.mjs.
+import { assertWriteOk } from '../helpers/write-response.mjs';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
@@ -49,9 +51,13 @@ test.beforeEach(async ({ request }) => {
 
 test.afterEach(async ({ request }) => {
   const token = await getAuthToken();
-  await request.delete(`${BACKEND_URL}/api/v1/requirements/${fixture.id}/`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  await assertWriteOk(
+    await request.delete(`${BACKEND_URL}/api/v1/requirements/${fixture.id}/`, {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+    'DELETE',
+    'requirement cleanup'
+  );
 });
 
 /** Open /requirements narrowed to the one fixture row. */

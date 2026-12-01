@@ -23,6 +23,8 @@ import {
   loginAsAdmin,
   setWorkspaceId,
 } from '../helpers/auth';
+// #2169: unchecked writes are silent losses; see helpers/write-response.mjs.
+import { assertWriteOk } from '../helpers/write-response.mjs';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
@@ -104,10 +106,14 @@ test.describe('Connection view — trees (default mode)', () => {
     // overlay hidden and the "exactly one edge per allocation" assertions fail
     // for the wrong reason. Same pattern as the readable-id restore in
     // `requirement-editor.spec.ts`.
-    await request.patch(`${BACKEND_URL}/api/v1/users/me/preference-values/`, {
-      headers: { Authorization: `Bearer ${token}` },
-      data: { values: { 'ui.connection_view.show_edges': true } },
-    });
+    await assertWriteOk(
+      await request.patch(`${BACKEND_URL}/api/v1/users/me/preference-values/`, {
+        headers: { Authorization: `Bearer ${token}` },
+        data: { values: { 'ui.connection_view.show_edges': true } },
+      }),
+      'PATCH',
+      'preference restore'
+    );
     await deleteWorkspace(token, workspaceId, workspaceName);
   });
 

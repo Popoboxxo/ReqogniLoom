@@ -1,4 +1,6 @@
 import { Page, request } from '@playwright/test';
+// #2169: unchecked writes are silent losses; see helpers/write-response.mjs.
+import { assertWriteOk } from './write-response.mjs';
 
 const BASE_URL = process.env.BACKEND_URL || 'http://localhost:8001';
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
@@ -584,9 +586,13 @@ export async function revokeAllApiKeys(token: string): Promise<void> {
       if (!isE2eKey) {
         continue; // not created by the E2E suite — never touch it
       }
-      await ctx.delete(`/api/v1/api-keys/${key.id}/`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      await assertWriteOk(
+        await ctx.delete(`/api/v1/api-keys/${key.id}/`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        'DELETE',
+        'revoke leftover E2E API key'
+      );
     }
   } finally {
     await ctx.dispose();
