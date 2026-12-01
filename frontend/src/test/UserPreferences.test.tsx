@@ -117,7 +117,10 @@ let nextUpdateReturn: Wrapped | null = null;
 let holdGets = false;
 const pendingGetResolvers: Array<(value: Wrapped | null) => void> = [];
 
-const mockGet = vi.fn(async () => {
+// The workspace id is recorded but not used to vary the answer (see above);
+// declaring it keeps `mock.calls` typed as `[string][]`, which is what lets a
+// test inspect WHICH workspace a read was issued for.
+const mockGet = vi.fn(async (_workspaceId: string) => {
   if (!holdGets) return nextGetReturn;
   return new Promise<Wrapped | null>((resolve) => {
     pendingGetResolvers.push(resolve);
@@ -132,8 +135,12 @@ const mockUpdate = vi.fn(
 
 vi.mock("../api/preferences", () => ({
   preferencesApi: {
-    get: (...args: unknown[]) => mockGet(...args),
-    update: (...args: unknown[]) => mockUpdate(...args),
+    // Mirror the real signatures (preferencesApi.get/update) instead of
+    // spreading an `unknown[]`: a signature-less spread cannot be checked
+    // against the zero-parameter `vi.fn` above.
+    get: (workspaceId: string) => mockGet(workspaceId),
+    update: (workspaceId: string, visibility: Partial<Record<RawKey, boolean>>) =>
+      mockUpdate(workspaceId, visibility),
   },
   OPTIONAL_FEATURES: ["adr", "risk", "issue", "diagrams", "icds", "metrics"] as const,
 }));

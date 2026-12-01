@@ -755,7 +755,11 @@ describe("ConnectionView — filter writes never overwrite newer intent (#2155)"
     // `allocated=false` therefore looks exactly like the E2E failure: an empty
     // matrix instead of the refetched rows.
     vi.mocked(allocationViewApi.view).mockImplementation(
-      async (_workspaceId, query) => {
+      // `view`'s second parameter is defaulted (`query: AllocationViewQuery = {}`),
+      // so `Parameters<typeof view>` makes it optional and a mock implementation
+      // sees `AllocationViewQuery | undefined`. Restate the default here instead
+      // of narrowing the body: every real call site relies on that default.
+      async (_workspaceId, query = {}) => {
         if (query.kind === "element") {
           return {
             ...RESPONSE,
@@ -814,8 +818,13 @@ describe("ConnectionView — filter writes never overwrite newer intent (#2155)"
 
     const requirementReads = vi
       .mocked(allocationViewApi.view)
-      .mock.calls.filter(([, query]) => query.kind === "requirement");
-    const lastRequirementRead = requirementReads[requirementReads.length - 1][1];
+      .mock.calls.filter(([, query]) => query?.kind === "requirement");
+    const lastRequirementRead = requirementReads[requirementReads.length - 1]?.[1];
+    if (lastRequirementRead === undefined) {
+      // Both a guard and an assertion: without a requirement read the rest of
+      // this test would silently pass on an empty call log.
+      throw new Error("no requirement read was issued by the connection view");
+    }
     expect(lastRequirementRead.allocated).toBeUndefined();
 
     // The matrix renders the refetched, unfiltered rows.
