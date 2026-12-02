@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import json
+import logging
 import os
 from uuid import uuid4
 
@@ -34,6 +36,27 @@ from .conftest import active_tenant
 # ---------------------------------------------------------------------------
 # Fixtures local to this file
 # ---------------------------------------------------------------------------
+
+# Issue #2151: structured per-phase timing tail of the backup log lines.
+_BACKUP_LOGGER = "admin_ops.services.backup_service"
+_PHASES_MARKER = "phases_ms="
+
+
+def _phase_records(caplog, prefix: str) -> list[logging.LogRecord]:
+    """Return the captured records whose message starts with ``prefix``."""
+    return [
+        record
+        for record in caplog.records
+        if record.name == _BACKUP_LOGGER
+        and record.getMessage().startswith(prefix)
+    ]
+
+
+def _phases_from(record: logging.LogRecord) -> dict[str, float]:
+    """Parse the ``phases_ms={...}`` JSON tail of one log record."""
+    message = record.getMessage()
+    assert _PHASES_MARKER in message, message
+    return json.loads(message.split(_PHASES_MARKER, 1)[1].strip())
 
 
 @pytest.fixture
@@ -173,6 +196,80 @@ def test_create_backup_persists_row_and_file(
         assert len(stored) == row.file_size_bytes
         with gzip.open(abs_path, "rb") as fh:
             assert fh.read() == fake_dumpdata
+
+
+@pytest.mark.django_db
+def test_create_backup_logs_phase_timings(
+    svc, admin_ctx, admin_user, tenant_a, tmp_backups_dir, fake_dumpdata, caplog
+):
+    """Issue #2151: the success line carries a per-phase ``phases_ms`` split.
+
+    A 44 s synchronous backup must say *where* the time went. The existing
+    ``created backup id=… size=…`` prefix stays intact (log greps), the
+    phase breakdown is appended as JSON.
+    """
+    with caplog.at_level(logging.INFO, logger=_BACKUP_LOGGER):
+        with active_tenant(tenant_a):
+            row = svc.create_backup(admin_ctx, backup_type=BackupType.FULL)
+
+    records = _phase_records(caplog, "BackupService: created backup")
+    assert len(records) == 1, [r.getMessage() for r in records]
+    message = records[0].getMessage()
+    # The pre-existing wording is the prefix — unchanged for greps.
+    assert message.startswith(f"BackupService: created backup id={row.id} size=")
+    assert records[0].levelno == logging.INFO
+
+    phases = _phases_from(records[0])
+    assert set(phases) == {"dumpdata", "gzip", "sha256", "persist", "total"}
+    for name, value in phases.items():
+        assert isinstance(value, int | float), (name, value)
+        assert value >= 0, (name, value)
+    assert phases["total"] >= max(
+        value for name, value in phases.items() if name != "total"
+    )
+
+
+@pytest.mark.django_db
+def test_create_backup_logs_phase_timings_when_gzip_fails(
+    svc, admin_ctx, admin_user, tenant_a, tmp_backups_dir, fake_dumpdata,
+    monkeypatch, caplog,
+):
+    """Issue #2151: a *failing* backup still logs the phases seen so far.
+
+    A backup that is slow and then dies is exactly the case the phase split
+    has to make diagnosable, so the generic failure path logs the same
+    ``phases_ms`` shape — including the phase that raised.
+    """
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("simulated gzip failure")
+
+    monkeypatch.setattr(
+        "admin_ops.services.backup_service.gzip.compress", boom
+    )
+
+    with caplog.at_level(logging.WARNING, logger=_BACKUP_LOGGER):
+        with active_tenant(tenant_a):
+            with pytest.raises(RuntimeError):
+                svc.create_backup(admin_ctx)
+
+    records = _phase_records(caplog, "BackupService: backup ")
+    failed = [r for r in records if "failed phases_ms=" in r.getMessage()]
+    assert len(failed) == 1, [r.getMessage() for r in records]
+    assert failed[0].levelno == logging.WARNING
+
+    phases = _phases_from(failed[0])
+    # ``dumpdata`` finished, ``gzip`` is the phase that raised (reported with
+    # the time it ran before failing), ``total`` covers the whole attempt.
+    assert "dumpdata" in phases
+    assert "gzip" in phases
+    assert "total" in phases
+    assert phases["total"] >= max(
+        value for name, value in phases.items() if name != "total"
+    )
+
+    # Failure accounting is untouched.
+    assert BackupMetadata.objects.filter(status=BackupStatus.FAILED).count() == 1
 
 
 @pytest.mark.django_db
@@ -334,7 +431,7 @@ def test_create_backup_records_failure_row_when_dumpdata_raises(
 
 @pytest.mark.django_db
 def test_create_backup_maps_permission_error_to_backup_storage_error(
-    svc, admin_ctx, admin_user, tenant_a, tmp_backups_dir, monkeypatch
+    svc, admin_ctx, admin_user, tenant_a, tmp_backups_dir, monkeypatch, caplog
 ):
     """GitHub #37: an unwritable backup directory must raise a clean,
     actionable :class:`BackupStorageError` instead of leaking the raw
@@ -346,13 +443,24 @@ def test_create_backup_maps_permission_error_to_backup_storage_error(
 
     monkeypatch.setattr("admin_ops.services.backup_service.os.makedirs", boom)
 
-    with active_tenant(tenant_a):
-        with pytest.raises(BackupStorageError) as exc_info:
-            svc.create_backup(admin_ctx)
+    with caplog.at_level(logging.ERROR, logger=_BACKUP_LOGGER):
+        with active_tenant(tenant_a):
+            with pytest.raises(BackupStorageError) as exc_info:
+                svc.create_backup(admin_ctx)
 
     # The clean message never repeats the raw OS error text.
     assert "Permission denied" not in str(exc_info.value)
     assert "BACKUP_DIR" in str(exc_info.value)
+
+    # Issue #2151: the error line carries the same phases_ms shape, with the
+    # failing "persist" phase reported.
+    records = _phase_records(caplog, "BackupService: backup directory")
+    assert len(records) == 1, [r.getMessage() for r in records]
+    phases = _phases_from(records[0])
+    assert {"dumpdata", "gzip", "sha256", "persist", "total"} <= set(phases)
+    assert phases["total"] >= max(
+        value for name, value in phases.items() if name != "total"
+    )
 
     # Best-effort failure accounting still ran.
     failed = BackupMetadata.objects.filter(status=BackupStatus.FAILED)

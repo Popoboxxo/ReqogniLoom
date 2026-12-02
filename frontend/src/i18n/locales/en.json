@@ -340,6 +340,7 @@
     }
   },
   "loading": "Loading...",
+  "restoringSession": "Restoring session…",
   "common": {
     "close": "Close",
     "yes": "Yes",

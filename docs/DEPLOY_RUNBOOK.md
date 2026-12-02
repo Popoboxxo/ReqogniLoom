@@ -100,6 +100,19 @@ $DC run --rm migrate python manage.py align_embedding_dimensions
 $DC exec backend python manage.py backfill_embeddings   # the resize discards vectors
 ```
 
+**Backfill cost — do not run it uncapped (#2152).** `backfill_embeddings` is
+CPU-bound and runs sentence-transformers *in-process*. torch/OpenMP/OpenBLAS/MKL
+default to one thread per **host** core, which a container cannot see: an
+uncapped run inside the dev `backend` was measured at 256 threads, ~1997 % of a
+2005 % cgroup budget and ~1000 rows/hour, with `/health/` timing out for the
+whole run. The dev overlay (`deploy/docker-compose.override.yml`) and the test
+stack already cap these (`OMP_NUM_THREADS`/`OPENBLAS_NUM_THREADS`/
+`MKL_NUM_THREADS`, `TOKENIZERS_PARALLELISM=false`), and
+`EMBEDDING_TORCH_THREADS` (default 2, clamped 1–8) caps torch from inside the
+provider before the model is used. A deployment with a small CPU quota should
+set the same four variables in its own `.env` instead of running the backfill
+next to live traffic.
+
 `/health` deliberately stays **HTTP 200** on a width mismatch (it disables
 semantic search without making the service unhealthy), so a container probe will
 never restart-loop over it — this gate is the only thing that catches it.

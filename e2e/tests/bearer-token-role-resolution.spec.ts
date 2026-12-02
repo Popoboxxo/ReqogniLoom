@@ -12,7 +12,7 @@
 // 2. Bearer token extraction and API calls (validates Bearer token role resolution)
 // 3. CRUD operations (validates DB-fallback works for write operations)
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import {
   loginAsAdmin,
   getAuthToken,

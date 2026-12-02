@@ -81,10 +81,19 @@ def embed_rows(
 ) -> int:
     """Generate and store embeddings for *ids*; return the number written.
 
-    A single bad row never aborts the batch: a provider exception or a ``None``
-    vector is counted as ``failed`` and the next row is tried. That matches the
-    command's long-standing behaviour (one broken row must not strand the rest
-    of a backfill).
+    The texts of the whole batch are collected first and handed to the provider
+    in ONE call (#2152). The previous per-row ``generate_embedding_with_model``
+    forced sentence-transformers through a 1-item DataLoader per row — one
+    ``Batches: 1/1`` per row, which is what saturated the backend container.
+    ``ids`` is already the DB chunk the command chose with ``--batch-size``, so
+    one call here == one batch there.
+
+    A single bad row never aborts the batch: a ``None`` vector (empty text,
+    provider failure) is counted as ``skipped_empty``/``failed`` and the rest of
+    the chunk is still written. That matches the command's long-standing
+    behaviour (one broken row must not strand the rest of a backfill), and
+    :func:`generate_embeddings` retries individually when the provider fails for
+    the whole batch, so isolation survives batching.
 
     Args:
         model_name: One of :data:`EMBEDDABLE_MODELS`.
@@ -98,7 +107,8 @@ def embed_rows(
         return 0
 
     from llm_adapter.embedding_service import (
-        generate_embedding_with_model,
+        current_embedding_model_id,
+        generate_embeddings,
         warn_dimension_mismatch,
     )
 
@@ -113,20 +123,34 @@ def embed_rows(
     # rationale (skip, warn once, keep going) is ``warn_dimension_mismatch``'s.
     field_dimensions = model._meta.get_field("embedding").dimensions
 
-    embedded = 0
+    pending: list[tuple[UUID, str]] = []
     for row in rows:
         text = build_text(row)
         if not text or not text.strip():
             if totals is not None:
                 totals["skipped_empty"] = totals.get("skipped_empty", 0) + 1
             continue
-        try:
-            vector, model_id = generate_embedding_with_model(text)
-        except Exception as exc:  # noqa: BLE001 — one bad row must not abort the run
-            logger.warning("embed_rows: %s %s failed: %s", model_name, row.id, exc)
-            if totals is not None:
-                totals["failed"] = totals.get("failed", 0) + 1
-            continue
+        pending.append((row.id, text))
+
+    if not pending:
+        return 0
+
+    # Provenance is resolved ONCE per chunk instead of once per row: every row
+    # in a chunk is written by the same provider configuration, so the id cannot
+    # vary within it — and reading it per row cost one settings SELECT per row.
+    model_id = current_embedding_model_id()
+    try:
+        vectors = generate_embeddings([text for _, text in pending])
+    except Exception:  # one bad batch must not abort the run
+        logger.warning(
+            "embed_rows: %s batch of %d failed", model_name, len(pending), exc_info=True
+        )
+        if totals is not None:
+            totals["failed"] = totals.get("failed", 0) + len(pending)
+        return 0
+
+    embedded = 0
+    for (row_id, _text), vector in zip(pending, vectors):
         if vector is None:
             if totals is not None:
                 totals["failed"] = totals.get("failed", 0) + 1
@@ -141,7 +165,7 @@ def embed_rows(
         # provenance id rides in the SAME UPDATE as the vector, so a
         # ``--force`` re-embed (the backfill command's existing flag) also
         # re-stamps the row with the model that produced the new vector.
-        model.objects.filter(id=row.id).update(
+        model.objects.filter(id=row_id).update(
             embedding=vector, embedding_model=model_id
         )
         embedded += 1

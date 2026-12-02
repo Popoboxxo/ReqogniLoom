@@ -9,7 +9,7 @@
 // on a phone the detail replaces the list; on desktop both panes are visible.
 // Every test seeds its own artifact in an isolated workspace (same pattern as
 // mobile-list-detail.spec.ts) so it never depends on mutable demo seed data.
-import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
+import { test, expect, type Page, type APIRequestContext } from '../helpers/test-base';
 import {
   loginAsAdmin,
   getAuthToken,

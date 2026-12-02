@@ -15,6 +15,7 @@ import {
   getAllPagesWithProgress,
   resetUnauthorizedGuard,
   setUnauthorizedHandler,
+  parseRetryAfterMs,
   RequestTimeoutError,
 } from "./client";
 import { ApiRequestError, ForbiddenError, UnprocessableEntityError } from "./errors";
@@ -772,5 +773,145 @@ describe("getAllPagesWithProgress (issue #2104)", () => {
     const result = await getAllPagesWithProgress<{ id: string }>("/tracelinks/");
     expect(result.count).toBe(1);
     expect(result.results.map((r) => r.id)).toEqual(["a"]);
+  });
+});
+
+/**
+ * GitHub #2169 — a throttled (429) write must not be dropped silently.
+ *
+ * The Waterkettle UI flow issues ~669 requests/min and the 9th create of 17
+ * came back 429 because the shipped `.env.example` applied the production
+ * ceiling to a dev stack. The client now replays a 429 inside a small, fixed
+ * budget (at most 2 retries, ~5 s of added wait, `Retry-After` honoured) and
+ * then throws the normal typed error.
+ */
+describe("apiClient — bounded 429 backoff (GitHub #2169)", () => {
+  /** Response with a readable `Retry-After` header (the plain mock has none). */
+  function throttled(retryAfter?: string, body: unknown = {}) {
+    return {
+      ok: false,
+      status: 429,
+      headers: {
+        get: (name: string) =>
+          name.toLowerCase() === "retry-after" ? (retryAfter ?? null) : null,
+      },
+      json: async () => body,
+      text: async () => JSON.stringify(body),
+    } as unknown as Response;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    advanceAuthSessionGeneration();
+    setUnauthorizedHandler(vi.fn());
+    resetUnauthorizedGuard();
+    document.documentElement.lang = "en";
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("retries exactly once when a 429 is followed by a 200", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(throttled("0"))
+      .mockResolvedValueOnce(mockResponse(200, { id: "req-1" }));
+
+    await expect(apiClient.get("/requirements/1")).resolves.toEqual({ id: "req-1" });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops after two retries and surfaces the 429 instead of looping", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => throttled("0"));
+
+    let caught: unknown;
+    try {
+      await apiClient.patch("/requirements/1", { title: "x" });
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(ApiRequestError);
+    expect((caught as ApiRequestError).status).toBe(429);
+    // 1 original + exactly 2 retries — never more, and the failure surfaces.
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not retry a non-retryable 4xx or 5xx", async () => {
+    for (const status of [400, 500]) {
+      const fetchSpy = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue(mockResponse(status));
+
+      await expect(apiClient.get("/requirements/1")).rejects.toBeInstanceOf(ApiRequestError);
+      expect(fetchSpy, `status ${status}`).toHaveBeenCalledTimes(1);
+
+      vi.restoreAllMocks();
+      vi.clearAllMocks();
+    }
+  });
+
+  it("a 401-triggered retry cannot stack a second 429 budget on top", async () => {
+    let originalCalls = 0;
+    let refreshCalls = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      if (typeof url === "string" && url.includes("/auth/refresh/")) {
+        refreshCalls += 1;
+        return mockResponse(200, {});
+      }
+      originalCalls += 1;
+      // 1st: expired session → 401. Then the refreshed retry is throttled.
+      return originalCalls === 1 ? mockResponse(401) : throttled("0");
+    });
+
+    await expect(apiClient.get("/requirements/1")).rejects.toMatchObject({
+      status: 429,
+    });
+
+    // Original endpoint: 1 (401) + 1 (retry) + at most 2 × 429 retries.
+    expect(originalCalls).toBe(4);
+    expect(refreshCalls).toBe(1);
+  });
+
+  it("falls back to a short exponential delay when Retry-After is absent", async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      calls += 1;
+      return calls === 1 ? throttled() : mockResponse(200, { ok: true });
+    });
+
+    const pending = apiClient.get("/requirements/1");
+    // First fallback delay is 250 ms; advance far enough to release it.
+    await vi.advanceTimersByTimeAsync(250);
+    await expect(pending).resolves.toEqual({ ok: true });
+    expect(calls).toBe(2);
+  });
+});
+
+describe("parseRetryAfterMs (#2169)", () => {
+  it("parses delta-seconds", () => {
+    expect(parseRetryAfterMs("0")).toBe(0);
+    expect(parseRetryAfterMs("2")).toBe(2000);
+    expect(parseRetryAfterMs(" 1 ")).toBe(1000);
+  });
+
+  it("parses an HTTP-date relative to now", () => {
+    const inTwoSeconds = new Date(Date.now() + 2000).toUTCString();
+    const parsed = parseRetryAfterMs(inTwoSeconds);
+    expect(parsed).not.toBeNull();
+    expect(parsed as number).toBeGreaterThan(0);
+    expect(parsed as number).toBeLessThanOrEqual(2000);
+  });
+
+  it("returns null for a missing or unparseable value (caller uses its own backoff)", () => {
+    expect(parseRetryAfterMs(null)).toBeNull();
+    expect(parseRetryAfterMs(undefined)).toBeNull();
+    expect(parseRetryAfterMs("")).toBeNull();
+    expect(parseRetryAfterMs("soon")).toBeNull();
   });
 });

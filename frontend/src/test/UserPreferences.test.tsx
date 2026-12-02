@@ -12,7 +12,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, act } from "@testing-library/react";
+import { render, screen, waitFor, act, renderHook } from "@testing-library/react";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import i18next from "i18next";
 import de from "../i18n/locales/de.json";
@@ -20,6 +20,7 @@ import en from "../i18n/locales/en.json";
 import { AuthProvider } from "../context/AuthContext";
 import { WorkspaceProvider, useWorkspace } from "../context/WorkspaceContext";
 import { ThemeProvider } from "../context/ThemeContext";
+import { useWorkspacePreferences } from "../hooks/useWorkspacePreferences";
 import type { Workspace } from "../types";
 import UserProfileSettings from "../components/UserProfileSettings/UserProfileSettings";
 
@@ -110,7 +111,21 @@ function wrapPref(
 let nextGetReturn: Wrapped | null = wrapPref({});
 let nextUpdateReturn: Wrapped | null = null;
 
-const mockGet = vi.fn(async () => nextGetReturn);
+// Issue #2156: the client must survive a GET that resolves AFTER a local
+// mutation. When `holdGets` is set, `.get()` returns a promise the test
+// resolves by hand, so a read can be issued first and settled last.
+let holdGets = false;
+const pendingGetResolvers: Array<(value: Wrapped | null) => void> = [];
+
+// The workspace id is recorded but not used to vary the answer (see above);
+// declaring it keeps `mock.calls` typed as `[string][]`, which is what lets a
+// test inspect WHICH workspace a read was issued for.
+const mockGet = vi.fn(async (_workspaceId: string) => {
+  if (!holdGets) return nextGetReturn;
+  return new Promise<Wrapped | null>((resolve) => {
+    pendingGetResolvers.push(resolve);
+  });
+});
 const mockUpdate = vi.fn(
   async (_ws: string, payload: Partial<Record<RawKey, boolean>>) => {
     if (nextUpdateReturn) return nextUpdateReturn;
@@ -120,8 +135,12 @@ const mockUpdate = vi.fn(
 
 vi.mock("../api/preferences", () => ({
   preferencesApi: {
-    get: (...args: unknown[]) => mockGet(...args),
-    update: (...args: unknown[]) => mockUpdate(...args),
+    // Mirror the real signatures (preferencesApi.get/update) instead of
+    // spreading an `unknown[]`: a signature-less spread cannot be checked
+    // against the zero-parameter `vi.fn` above.
+    get: (workspaceId: string) => mockGet(workspaceId),
+    update: (workspaceId: string, visibility: Partial<Record<RawKey, boolean>>) =>
+      mockUpdate(workspaceId, visibility),
   },
   OPTIONAL_FEATURES: ["adr", "risk", "issue", "diagrams", "icds", "metrics"] as const,
 }));
@@ -278,6 +297,8 @@ describe("WorkspaceContext / User-preference overrides (REQ-L1-027)", () => {
     vi.clearAllMocks();
     nextGetReturn = wrapPref({}); // default: no overrides
     nextUpdateReturn = null;
+    holdGets = false;
+    pendingGetResolvers.length = 0;
     sessionStorage.clear();
     installLocalStorageStub();
     // AuthProvider restores the session via GET /auth/me/ (httpOnly cookie,
@@ -610,5 +631,117 @@ describe("WorkspaceContext / User-preference overrides (REQ-L1-027)", () => {
     const row = await screen.findByTestId("visibility-row-risk");
     expect(row).toHaveTextContent("Risiken");
     expect(row).not.toHaveTextContent("Risks");
+  });
+
+  // -------------------------------------------------------------------------
+  // Issue #2156 — client state-sync race between the preference GET and a
+  // toggle/reset.
+  //
+  // The load effect guards its read with a `cancelled` flag that only models
+  // unmount, not ordering. So a GET issued before `setFeatureVisible` but
+  // resolving after it wrote its PRE-mutation snapshot over the post-mutation
+  // state, and the derived `isFeatureOverridden` inherited the stale value.
+  // That is the E2E flake in `user-profile.spec.ts:27`, in both directions:
+  // stale "not overridden" → the reset button never becomes enabled (:42);
+  // stale "overridden" → it never becomes disabled again after the reset (:48).
+  //
+  // Before the generation counter in `useWorkspacePreferences` this test fails:
+  // resolving the held GET ends with "from-preset"/"visible" instead of
+  // "overridden"/"hidden".
+  it("a slow pre-mutation GET cannot overwrite a post-mutation state (#2156)", async () => {
+    setListWorkspace("standard"); // adr preset default: true → toggle makes it overridden
+
+    // Hold every preference read so the test decides when the snapshot lands.
+    holdGets = true;
+
+    render(
+      <AuthProvider>
+        <ThemeProvider>
+          <WorkspaceProvider>
+            <OverrideHarness feature="adr" />
+            <VisibilityDisplay feature="adr" />
+          </WorkspaceProvider>
+        </ThemeProvider>
+      </AuthProvider>
+    );
+
+    // The read for the REAL workspace has been issued and is still pending.
+    await waitFor(() => {
+      expect(mockGet.mock.calls.some(([ws]) => ws === "ws-test")).toBe(true);
+    });
+    expect(pendingGetResolvers.length).toBeGreaterThan(0);
+
+    // Toggle away from the preset default; the PATCH resolves immediately.
+    await act(async () => {
+      screen.getByTestId("toggle-adr").click();
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("overridden-adr").textContent).toBe(
+        "overridden"
+      );
+    });
+    expect(screen.getByTestId("visible-adr").textContent).toBe("hidden");
+
+    // Now the GET that was issued BEFORE the toggle resolves with its
+    // pre-mutation snapshot (no overrides — what the server held when the
+    // request went out). The setTimeout(0) flushes the continuation of the
+    // async load body inside `act`, so the assertion below is synchronous and
+    // deterministic rather than a `waitFor` that would pass on the buggy code
+    // the moment the stale value had not landed yet.
+    await act(async () => {
+      for (const resolve of pendingGetResolvers) resolve(wrapPref({}));
+      pendingGetResolvers.length = 0;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    // The mutation stays authoritative: the stale snapshot must not resurrect
+    // the preset value.
+    expect(screen.getByTestId("overridden-adr").textContent).toBe("overridden");
+    expect(screen.getByTestId("visible-adr").textContent).toBe("hidden");
+  });
+
+  // Guard against over-correcting #2156: dropping every read that follows a
+  // mutation would freeze the hook on local state forever. A read ISSUED after
+  // the mutation (here: the effect re-running on a workspace change) must still
+  // win. The hook is context-free, so it can be driven directly via renderHook.
+  it("a read issued after the mutation still wins (#2156)", async () => {
+    setListWorkspace("standard");
+    const firstWorkspace = (nextListResult as { results: Workspace[] })
+      .results[0];
+
+    const { result, rerender } = renderHook(
+      ({ activeWorkspace }: { activeWorkspace: Workspace }) =>
+        useWorkspacePreferences({
+          isAuthenticated: true,
+          isWorkspaceReady: true,
+          activeWorkspace,
+        }),
+      { initialProps: { activeWorkspace: firstWorkspace } }
+    );
+
+    await waitFor(() => {
+      expect(result.current.userOverrides).toEqual({});
+    });
+
+    await act(async () => {
+      await result.current.setFeatureVisible("adr", false);
+    });
+    expect(result.current.userOverrides).toEqual({ adr: false });
+
+    // Re-run the load effect with a new `activeWorkspace` identity: that read
+    // is issued AFTER the mutation and is therefore allowed to overwrite it.
+    holdGets = true;
+    rerender({ activeWorkspace: { ...firstWorkspace } });
+    await waitFor(() => {
+      expect(pendingGetResolvers.length).toBeGreaterThan(0);
+    });
+
+    await act(async () => {
+      pendingGetResolvers[0](wrapPref({ adr: false, risk: true }));
+      pendingGetResolvers.length = 0;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(result.current.userOverrides).toEqual({ adr: false, risk: true });
   });
 });

@@ -310,9 +310,12 @@ class TestEmbedRowsGuard:
     def test_dimension_mismatch_is_skipped_instead_of_raising(self, monkeypatch):
         from application.embedding_backfill import embed_rows
 
+        # #2152 moved ``embed_rows`` onto the batch seam, so the injected
+        # provider shape is a list-of-vectors here (it used to patch the
+        # single-text ``generate_embedding``). The guard under test is unchanged.
         monkeypatch.setattr(
-            "llm_adapter.embedding_service.generate_embedding",
-            lambda text: [0.1] * (EMBEDDING_VECTOR_DIMENSIONS + 8),
+            "llm_adapter.embedding_service.generate_embeddings",
+            lambda texts: [[0.1] * (EMBEDDING_VECTOR_DIMENSIONS + 8) for _ in texts],
         )
 
         with active_tenant() as tenant:
