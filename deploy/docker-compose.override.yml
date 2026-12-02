@@ -80,6 +80,41 @@ services:
       # (deploy/docker-compose.yml) does not set this — REQ-115's strict host
       # list remains the production default.
       DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-*}
+      # Issue #2153: the same trap as #2145 above, for the browser origin.
+      # Django's CSRF origin check rejects every POST/PATCH/PUT/DELETE from an
+      # origin that is not listed with `CSRF Failed: Origin checking failed`
+      # (403) while GETs keep working — so opening the dev UI at
+      # http://127.0.0.1:5173 or a LAN address (e.g. http://172.20.5.64:5173)
+      # looks healthy until the first write. The repo-root .env narrows
+      # CSRF_TRUSTED_ORIGINS to http://localhost:5173 and Compose interpolation
+      # of that name resolves the .env value first, so a SEPARATE variable is
+      # required to widen it; DJANGO_CSRF_TRUSTED_ORIGINS takes precedence in
+      # settings (_resolve_csrf_trusted_origins).
+      #
+      # Add a LAN/other origin by extending the list, e.g.
+      # `DJANGO_CSRF_TRUSTED_ORIGINS=http://<lan-ip>:5173,http://localhost:5173 make up`
+      # (or remove this line to fall back to the strict .env value). The
+      # production base file (deploy/docker-compose.yml) does not set it, so
+      # production keeps its strict CSRF_TRUSTED_ORIGINS (REQ-138).
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      # Issue #2152: cap the native math/BLAS thread pools in the SERVING dev
+      # container. torch, OpenMP, OpenBLAS and MKL each default to one thread
+      # per HOST core — a budget a container cannot see. A `backfill_embeddings`
+      # run inside `backend` was measured at 256 threads, 1997 % of a 2005 %
+      # cgroup budget, ~1000 rows/hour, with `/health/` timing out for the whole
+      # run. Same four values the test stack already uses
+      # (testing/docker-compose.test.yml, .github/workflows/ci.yml) — 2 instead
+      # of 1 because a serving dev stack still wants some throughput while the
+      # test suite does not. The production base file
+      # (deploy/docker-compose.yml) sets none of these; a deployment with a
+      # small CPU quota sets them from its own .env.
+      OMP_NUM_THREADS: ${OMP_NUM_THREADS:-2}
+      OPENBLAS_NUM_THREADS: ${OPENBLAS_NUM_THREADS:-2}
+      MKL_NUM_THREADS: ${MKL_NUM_THREADS:-2}
+      TOKENIZERS_PARALLELISM: "false"
+      # Inside the provider: torch.set_num_threads() before the model is used.
+      # Default 2, clamped to 1..8 (0/negative -> 1, garbage -> 2).
+      EMBEDDING_TORCH_THREADS: ${EMBEDDING_TORCH_THREADS:-2}
     volumes:
       # Hot-reload: mount source code
       - ./backend:/app
@@ -103,8 +138,18 @@ services:
     # client from spawning unbounded threads/DB connections. DB_CONN_MAX_AGE
     # defaults to 0 in settings, so a request's DB connection is closed at
     # request end even with the hot-reload auto-recreate loop.
+    # Bound the reload's graceful shutdown (reload-deadlock fix). `--reload`
+    # tears the server down and back up on every change, and uvicorn's shutdown
+    # waits for open connections to close BEFORE a default block — with a
+    # long-lived Streamable-HTTP/SSE MCP session attached (e.g.
+    # 172.18.0.1:9540 -> :8000) that wait is unbounded, so the log ends at
+    # "WatchFiles detected changes ... Reloading... / Waiting for connections
+    # to close." and the process never comes back up. 10s forces the wait to
+    # end and the reload to complete. This flag is uvicorn-only: the production
+    # gunicorn command in the base file already carries `--graceful-timeout 30`
+    # instead.
     command: >
-      sh -c "uvicorn reqogniloom.asgi:application --host 0.0.0.0 --port 8000 --reload --limit-concurrency ${BACKEND_THREADS:-32}"
+      sh -c "uvicorn reqogniloom.asgi:application --host 0.0.0.0 --port 8000 --reload --timeout-graceful-shutdown 10 --limit-concurrency ${BACKEND_THREADS:-32}"
 
   migrate:
     # Development: run current source so the REQ-188 post_migrate self-init
@@ -160,6 +205,16 @@ services:
       DEBUG: ${DEBUG:-True}
       SECRET_KEY: ${SECRET_KEY:-dev-secret-key-change-in-production}
       LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      # Issue #2152: the memory consolidation pipeline
+      # (memory.consolidate_interaction / MemoryProjector) embeds in THIS
+      # container too, so it gets the same native-thread caps as `backend`.
+      # Uncapped, torch/OpenMP/OpenBLAS/MKL spawn one thread per host core per
+      # worker child; see the note on the `backend` service above.
+      OMP_NUM_THREADS: ${OMP_NUM_THREADS:-2}
+      OPENBLAS_NUM_THREADS: ${OPENBLAS_NUM_THREADS:-2}
+      MKL_NUM_THREADS: ${MKL_NUM_THREADS:-2}
+      TOKENIZERS_PARALLELISM: "false"
+      EMBEDDING_TORCH_THREADS: ${EMBEDDING_TORCH_THREADS:-2}
     volumes:
       # Hot-reload: mount source code
       - ./backend:/app
@@ -245,10 +300,16 @@ services:
     # forever and leave the container permanently "unhealthy" (breaking
     # `up --wait` and any future `depends_on: service_healthy` on frontend).
     # node >= 18 has a global fetch, so no extra tooling is needed.
+    # The abort bound is REQUIRED for the same reason as `--max-time` on the
+    # curl probes: Docker kills only this `sh -c` wrapper on `timeout:` (10s),
+    # which orphans the node child with its socket still open. Aborting at
+    # 5000ms makes the child exit on its own first (5s < 10s), so it can never
+    # be orphaned; an abort rejects the fetch, and the existing `.catch` turns
+    # that into exit 1 (unhealthy). Node >= 18 provides AbortSignal.timeout.
     healthcheck:
       test:
         - CMD-SHELL
-        - "node -e \"fetch('http://localhost:5173/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""
+        - "node -e \"fetch('http://localhost:5173/', { signal: AbortSignal.timeout(5000) }).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""
       interval: 30s
       timeout: 10s
       retries: 5

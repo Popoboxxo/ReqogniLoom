@@ -1,6 +1,8 @@
 // REQ-L1-012, REQ-L2-TE-001: TestCase management
-import { test, expect, type APIResponse } from '@playwright/test';
+import { test, expect, type APIResponse } from '../helpers/test-base';
 import { loginAsAdmin, getAuthToken, setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
+// #2169: unchecked writes are silent losses; see helpers/write-response.mjs.
+import { assertWriteOk } from '../helpers/write-response.mjs';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
@@ -52,9 +54,13 @@ test.describe('TestCase Management', () => {
     expect(body.id).toBeDefined();
 
     // Cleanup
-    await request.delete(`${BACKEND_URL}/api/v1/testcases/${body.id}/`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    await assertWriteOk(
+      await request.delete(`${BACKEND_URL}/api/v1/testcases/${body.id}/`, {
+        headers: { Authorization: `Bearer ${token}` },
+      }),
+      'DELETE',
+      'testcase cleanup'
+    );
   });
 
   // Plan C T-C3-1 (PR-C10, ENT-C1 = B): the test case detail area renders the
@@ -125,15 +131,27 @@ test.describe('TestCase Management', () => {
       // … and its delete affordance, per link id.
       await expect(page.locator(`[data-testid="trace-link-delete-${link.id}"]`)).toBeVisible();
     } finally {
-      await request.delete(`${BACKEND_URL}/api/v1/tracelinks/${link.id}/`, { headers });
-      await request.delete(`${BACKEND_URL}/api/v1/testcases/${testCase.id}/`, {
-        headers,
-        data: { change_reason: 'e2e cleanup' },
-      });
-      await request.delete(`${BACKEND_URL}/api/v1/requirements/${requirement.id}/`, {
-        headers,
-        data: { change_reason: 'e2e cleanup' },
-      });
+      await assertWriteOk(
+        await request.delete(`${BACKEND_URL}/api/v1/tracelinks/${link.id}/`, { headers }),
+        'DELETE',
+        'tracelink cleanup'
+      );
+      await assertWriteOk(
+        await request.delete(`${BACKEND_URL}/api/v1/testcases/${testCase.id}/`, {
+          headers,
+          data: { change_reason: 'e2e cleanup' },
+        }),
+        'DELETE',
+        'testcase cleanup'
+      );
+      await assertWriteOk(
+        await request.delete(`${BACKEND_URL}/api/v1/requirements/${requirement.id}/`, {
+          headers,
+          data: { change_reason: 'e2e cleanup' },
+        }),
+        'DELETE',
+        'requirement cleanup'
+      );
     }
   });
 });

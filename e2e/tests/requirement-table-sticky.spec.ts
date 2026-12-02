@@ -25,7 +25,7 @@
 // List-only validation (no live stack needed):
 //   cd e2e && npx playwright test requirement-table-sticky --list
 
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Page } from '../helpers/test-base';
 import {
   closeWorkspace,
   createIsolatedWorkspace,

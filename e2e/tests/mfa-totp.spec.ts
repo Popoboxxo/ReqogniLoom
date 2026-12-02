@@ -10,7 +10,7 @@
  * test waits for the next 30 s window between factor uses.
  */
 
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from '../helpers/test-base';
 import {
   currentTotpStep,
   generateTotp,
@@ -21,6 +21,13 @@ import { setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
 const MFA_USERNAME = 'e2e-mfa';
 const MFA_PASSWORD = process.env.E2E_MFA_PASSWORD;
+
+// Opt-out: every project is seeded with a logged-in (`admin`) cookie jar — see
+// helpers/auth-storage.ts. This spec is *about* the login of a different,
+// second-factor account (`e2e-mfa`) and logs out mid-flow, so the seeded session
+// must not be there: it would start the flow as the wrong user and could be
+// refreshed underneath the checked logout.
+test.use({ storageState: { cookies: [], origins: [] } });
 
 async function submitPasswordStep(page: Page): Promise<void> {
   await page.goto(`${FRONTEND_URL}/login`);

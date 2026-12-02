@@ -1,8 +1,15 @@
 // REQ-L3-AT001-001/002/003/004: Auth & API surface error contract
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import { getAuthToken, SEEDED_WORKSPACE_ID, TEST_USER } from '../helpers/auth';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
+
+// Opt-out: `use.storageState` also applies to the `request` fixture, so the
+// seeded admin cookie would silently authenticate the very calls that must stay
+// anonymous here ("missing credentials -> 401/403"). Start from an empty jar so
+// the error contract is exercised exactly as before; `getAuthToken()` still
+// logs in explicitly where a token is wanted.
+test.use({ storageState: { cookies: [], origins: [] } });
 
 test.describe('[COMP-AT-001] Auth API — error contract', () => {
   test('[REQ-L3-AT001-001] missing credentials -> 401/403 with error envelope', async ({ request }) => {

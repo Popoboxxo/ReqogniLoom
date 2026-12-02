@@ -1,6 +1,8 @@
 // REQ-L1-081-THEME sibling feature — System & Workspace Banners (E2E lifecycle)
-import { test, expect, type APIRequestContext } from '@playwright/test';
+import { test, expect, type APIRequestContext } from '../helpers/test-base';
 import { loginAsAdmin, getAuthToken } from '../helpers/auth';
+// #2169: unchecked writes are silent losses; see helpers/write-response.mjs.
+import { assertWriteOk } from '../helpers/write-response.mjs';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
 
@@ -10,10 +12,14 @@ const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
 // backend defaults every field but `enabled` (see admin_ops/banner_rest.py
 // _parse_write_payload), so this single field is enough to fully disable it.
 async function disableGlobalBanner(request: APIRequestContext, token: string): Promise<void> {
-  await request.put(`${BACKEND_URL}/api/v1/admin/banners/global/`, {
-    headers: { Authorization: `Bearer ${token}` },
-    data: { enabled: false },
-  });
+  await assertWriteOk(
+    await request.put(`${BACKEND_URL}/api/v1/admin/banners/global/`, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: { enabled: false },
+    }),
+    'PUT',
+    'disableGlobalBanner'
+  );
 }
 
 test.describe('System & Workspace Banners', () => {

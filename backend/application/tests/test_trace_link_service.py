@@ -310,7 +310,15 @@ class TestEmbeddingDimensionGuard:
         )
 
         # Patched at the source module because the embedding writer imports
-        # ``generate_embedding`` lazily, inside the method body.
+        # these lazily, inside the method body.
+        #
+        # #2152 added the BATCH seam: the after-commit write is ``embed_rows``
+        # → ``generate_embeddings``. Both are patched so the test cannot pass
+        # while the two entry points disagree on the width.
+        monkeypatch.setattr(
+            "llm_adapter.embedding_service.generate_embeddings",
+            lambda texts: [[0.1] * dimensions for _ in texts],
+        )
         monkeypatch.setattr(
             "llm_adapter.embedding_service.generate_embedding",
             lambda text: [0.1] * dimensions,

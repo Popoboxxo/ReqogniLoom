@@ -77,7 +77,7 @@ WIPE_COMPOSE := $(COMPOSE) -p $(DEV_PROJECT) -f deploy/docker-compose.yml -f dep
 # the verification step inspects the same directory Compose writes to.
 BACKUP_OFFHOST_DIR ?= $(shell sed -n 's/^BACKUP_OFFHOST_DIR=//p' .env 2>/dev/null | tail -n 1 | tr -d '\r')
 
-.PHONY: up down wipe minimal minimal-down honcho qdrant qdrant-down build release-bump test test-backend test-frontend test-down test-e2e test-e2e-reseed help
+.PHONY: up down wipe minimal minimal-down honcho qdrant qdrant-down build release-bump test test-backend test-frontend test-down test-e2e test-e2e-sharded test-e2e-sharded-clean test-e2e-sharded-drop-template test-e2e-reseed help
 
 ## up: Start the full dev stack (hot-reload override applied)
 up:
@@ -162,9 +162,27 @@ test-down:
 # on Windows and Linux.
 E2E_SEED_CMD := $(DEV_COMPOSE) exec -T backend python manage.py
 
-## test-e2e: Run Playwright E2E tests (manual only — slow, high resource use). Assumes a seeded stack; see test-e2e-reseed
+## test-e2e: REFERENCE/CERTIFICATION E2E run — one stack, one serial Playwright pass (workers: 1). Manual only. Assumes a seeded stack; see test-e2e-reseed
 test-e2e:
 	cd e2e && npm install && npx playwright test
+
+## test-e2e-sharded: Speed mode — run the suite as N shards against N isolated disposable stacks in parallel (E2E_SHARDS=2 default, cap 4). Not the certification run.
+test-e2e-sharded:
+	E2E_SHARDS="$(E2E_SHARDS)" E2E_ONLY="$(E2E_ONLY)" E2E_GREP="$(E2E_GREP)" \
+		E2E_EXTRA_ARGS="$(E2E_EXTRA_ARGS)" E2E_ALLOW_TIGHT_RAM="$(E2E_ALLOW_TIGHT_RAM)" \
+		E2E_SEED_TEMPLATE="$(E2E_SEED_TEMPLATE)" \
+		E2E_SEED_TEMPLATE_REBUILD="$(E2E_SEED_TEMPLATE_REBUILD)" \
+		bash scripts/e2e-sharded.sh
+
+## test-e2e-sharded-drop-template: Delete the cached seed template (forces the next sharded run to re-seed once, ~13 min)
+test-e2e-sharded-drop-template:
+	bash scripts/e2e-sharded.sh --drop-template
+
+## test-e2e-sharded-clean: Remove leftover reqogniloom-shard-* projects from an interrupted sharded run (touches ONLY those projects)
+# Delegates to the script's leftovers-only mode: it removes by exact compose
+# project label and never starts a stack, so it is safe to run at any time.
+test-e2e-sharded-clean:
+	bash scripts/e2e-sharded.sh --clean-leftovers
 
 ## test-e2e-reseed: Re-seed the E2E prerequisites (seed_demo + seed_toothbrush + global attribute definitions) and smoke-test the stack. Idempotent.
 test-e2e-reseed:

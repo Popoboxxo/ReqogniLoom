@@ -1,6 +1,9 @@
 // REQ-L0-013, REQ-L2-RF-016: CSV Bulk Import E2E
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import { loginAsAdmin, getAuthToken, setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
+// #2169/#947: the shared helper sends the `change_reason` the extended preset
+// mandates on a delete (#604) and reports a non-2xx instead of swallowing it.
+import { deleteRequirement } from '../helpers/cleanup';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
@@ -92,9 +95,17 @@ test.describe('CSV Import', () => {
             (r: { title: string }) => r.title?.startsWith(CSV_TITLE_PREFIX)
           );
           for (const req of importedReqs) {
-            await request.delete(`${BACKEND_URL}/api/v1/requirements/${req.id}/`, {
-              headers: { Authorization: `Bearer ${token}` },
-            });
+            // #2169/#947: still best-effort (see the catch below) — but the
+            // failure is now named instead of leaving the fixture behind
+            // silently. The shared helper sends the `change_reason` the
+            // extended preset mandates (#604); a body-less DELETE was answered
+            // with 400 and left every imported row behind.
+            await deleteRequirement(
+              request,
+              token,
+              req.id,
+              'E2E cleanup (csv-import.spec.ts)'
+            );
           }
         }
       } catch (err) {

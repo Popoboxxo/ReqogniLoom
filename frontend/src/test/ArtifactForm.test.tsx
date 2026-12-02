@@ -877,7 +877,7 @@ describe("ArtifactForm create required gate (issue #583)", () => {
     expect(banner).toBeInTheDocument();
     expect(banner).toHaveAttribute("role", "alert");
     expect(screen.getByTestId("artifact-form-fallback")).toBeInTheDocument();
-    expect(screen.queryByTestId("artifact-form")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("artifact-form-create")).not.toBeInTheDocument();
   });
 
   it("keeps rendering the definition form when a loaded definition has attributes (F2 negative)", async () => {
@@ -893,7 +893,7 @@ describe("ArtifactForm create required gate (issue #583)", () => {
         }
       />
     );
-    expect(await screen.findByTestId("artifact-form")).toBeInTheDocument();
+    expect(await screen.findByTestId("artifact-form-create")).toBeInTheDocument();
     expect(screen.queryByTestId("artifact-form-fallback")).not.toBeInTheDocument();
   });
 

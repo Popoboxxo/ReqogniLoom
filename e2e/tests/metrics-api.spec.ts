@@ -1,5 +1,5 @@
 // REQ-L2-SM-001: SeMetrics API endpoint
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import { getAuthToken, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';

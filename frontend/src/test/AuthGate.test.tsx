@@ -17,6 +17,10 @@ import { AuthGate } from "../components/NavigationShell/AuthGate";
 import { AuthProvider } from "../context/AuthContext";
 import { WorkspaceProvider } from "../context/WorkspaceContext";
 import { ThemeProvider } from "../context/ThemeContext";
+// Real i18n resources, not a mocked `t`: issue #2164 made the gate render a
+// translated status message, and a missing/renamed key in the JSON files must
+// fail here rather than silently degrade the first paint to a raw key.
+import { i18n } from "../i18n/index";
 
 // jsdom in this test runtime does not provide window.localStorage (Node's
 // --localstorage-file experimental flag is not set), which ThemeProvider
@@ -115,5 +119,42 @@ describe("AuthGate (COMP-RF-001 / REQ-L3-RF001-001)", () => {
     renderWithAuth("/protected", true);
     expect(await screen.findByText("Protected Content")).toBeInTheDocument();
     expect(screen.queryByText("Login Page")).not.toBeInTheDocument();
+  });
+
+  it("announces the session restore instead of rendering a blank page (#2164)", async () => {
+    // A never-settling /auth/me/ keeps the gate in its restoring state, which
+    // is exactly the cold-start frame a screen reader (and a stalled restore)
+    // used to hit as an empty document.
+    vi.spyOn(globalThis, "fetch").mockImplementation((() => new Promise(() => {})) as typeof fetch);
+    await i18n.changeLanguage("en");
+
+    render(
+      <MemoryRouter initialEntries={["/protected"]}>
+        <AuthProvider>
+          <ThemeProvider>
+            <WorkspaceProvider>
+              <Routes>
+                <Route
+                  path="/protected"
+                  element={
+                    <AuthGate>
+                      <div>Protected Content</div>
+                    </AuthGate>
+                  }
+                />
+              </Routes>
+            </WorkspaceProvider>
+          </ThemeProvider>
+        </AuthProvider>
+      </MemoryRouter>
+    );
+
+    const region = screen.getByTestId("auth-restoring");
+    expect(region).toHaveAttribute("role", "status");
+    expect(region).toHaveAttribute("aria-busy", "true");
+    // The real translation, not the raw `restoringSession` key.
+    expect(region).toHaveTextContent(/Restoring session/);
+    // The page owns a main landmark in every gate state.
+    expect(screen.getByRole("main")).toContainElement(region);
   });
 });

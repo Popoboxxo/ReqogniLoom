@@ -12,7 +12,7 @@
 // List validation without a live stack:
 // `node node_modules/@playwright/test/cli.js test --list tests/allocation-graph.spec.ts`
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import {
   createIsolatedWorkspace,
   deleteWorkspace,

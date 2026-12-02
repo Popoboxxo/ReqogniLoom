@@ -176,8 +176,8 @@ async function mountForm(onSave: (values: Record<string, unknown>) => Promise<vo
       onSave={onSave}
     />
   );
-  await screen.findByTestId("artifact-form");
-  return screen.getByTestId("artifact-form");
+  await screen.findByTestId("artifact-form-detail");
+  return screen.getByTestId("artifact-form-detail");
 }
 
 describe("ArtifactForm Ctrl/Cmd+S (#1087)", () => {
@@ -292,7 +292,7 @@ describe("ArtifactForm Ctrl/Cmd+S (#1087)", () => {
         mode="read"
       />
     );
-    await screen.findByTestId("artifact-form");
+    await screen.findByTestId("artifact-form-detail");
 
     const event = await pressSave();
 
@@ -384,7 +384,7 @@ describe("ArtifactForm error-to-field focus (#1087)", () => {
         onSave={onSave}
       />
     );
-    await screen.findByTestId("artifact-form");
+    await screen.findByTestId("artifact-form-detail");
     // Precondition: the expert section really was collapsed.
     expect(screen.queryByTestId("artifact-field-effort")).not.toBeInTheDocument();
 
@@ -422,7 +422,7 @@ describe("ArtifactForm error-to-field focus (#1087)", () => {
         fieldTestIds={{ title: "req-title-input" }}
       />
     );
-    await screen.findByTestId("artifact-form");
+    await screen.findByTestId("artifact-form-detail");
 
     await pressSave();
 
@@ -461,7 +461,7 @@ describe("ArtifactForm error-to-field focus (#1087)", () => {
         onSave={onSave}
       />
     );
-    await screen.findByTestId("artifact-form");
+    await screen.findByTestId("artifact-form-detail");
 
     await pressSave();
 

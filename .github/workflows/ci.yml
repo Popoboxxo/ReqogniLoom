@@ -1375,8 +1375,10 @@ jobs:
   # paths only, fully redacted): docs/audit/2026-11-17-s01-gitleaks-evidence.md.
   #
   # The canary step proves every rule id and the default detectors stay live;
-  # a separate expiry step (S0.1/R2) fails after 2026-12-01 if the TEMP SEC-001
-  # allowlist is still present. 0 findings is a hard requirement for every scan
+  # a separate expiry step (S0.1/R2) fails once any gitleaks allowlist entry
+  # that still declares a `remove-by:` date has passed it. Entries without a
+  # date are permanent, reviewed exceptions (the SEC-001 historical dev `.env`
+  # is one) and pass. 0 findings is a hard requirement for every scan
   # (--exit-code 1).
   secret-scan:
     name: "Secret Scan (gitleaks 8.30.1)"
@@ -1622,26 +1624,45 @@ jobs:
           echo "Default-rule scan: full git history (gitleaks git)"
           gitleaks git . --config .gitleaks.toml --redact --exit-code 1
 
-      - name: "SEC-001 temp allowlist expiry guard (remove by 2026-12-01)"
-        # S0.1/R2: the TEMP SEC-001 [[allowlists]] entry in .gitleaks.toml
-        # suppresses the historical committed-.env findings until the
-        # user-blocked rotation + history rewrite land. It must not become
-        # permanent. From REMOVAL_DATE onward this step fails the gate while
-        # the entry still exists, forcing both the rotation and the deletion
-        # of the allowlist. Remove this step together with that entry.
-        env:
-          REMOVAL_DATE: '2026-12-01'
+      - name: "Temporary gitleaks allowlist expiry guard"
+        # S0.1/R2: a gitleaks [[allowlists]] entry that is meant to be
+        # TEMPORARY must declare its removal date in its `description` line as
+        # `remove-by: YYYY-MM-DD`. This step then fails the gate once that date
+        # has passed, so a temporary suppression cannot silently become
+        # permanent. An entry with NO date is a PERMANENT, reviewable exception
+        # and passes: deleting the date is a visible edit in .gitleaks.toml
+        # under review, whereas an expired deadline would otherwise rot
+        # silently. A malformed `remove-by:` value fails closed.
+        # Current permanent exception: the SEC-001 historical dev `.env`
+        # (entry #5 in .gitleaks.toml, owner-approved, no rewrite/no rotation).
         run: |
           set -euo pipefail
           today="$(date -u +%F)"
-          marker='description = "TEMP SEC-001 committed .env - owner: devops-engineer'
-          if [ "${today}" \> "${REMOVAL_DATE}" ]; then
-            if grep -Fq "${marker}" .gitleaks.toml; then
-              echo "::error::SEC-001 temporary gitleaks allowlist expired on ${REMOVAL_DATE} (today ${today}) -- rotation + history rewrite must land and the allowlist must be removed" >&2
-              exit 1
+          config=.gitleaks.toml
+          fail=0
+          # Only `description = "..."` lines are declarations; free-text
+          # comments cannot accidentally look like one.
+          while IFS= read -r line; do
+            [ -n "${line}" ] || continue
+            due="$(printf '%s\n' "${line}" \
+              | sed -n 's/.*remove-by:[[:space:]]*\([0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}\).*/\1/p')"
+            if [ -z "${due}" ]; then
+              echo "::error::a gitleaks allowlist declares remove-by without a YYYY-MM-DD date: ${line}" >&2
+              fail=1
+              continue
             fi
+            if [[ "${due}" < "${today}" ]]; then
+              echo "::error::temporary gitleaks allowlist expired on ${due} (today ${today}) -- remove or re-justify the entry: ${line}" >&2
+              fail=1
+            else
+              echo "Temporary gitleaks allowlist valid until ${due} (today ${today})"
+            fi
+          done < <(grep -E '^description[[:space:]]*=[[:space:]]*"' "${config}" \
+                     | grep -F 'remove-by:' || true)
+          if [ "${fail}" -ne 0 ]; then
+            exit 1
           fi
-          echo "SEC-001 temp allowlist expiry OK (removal deadline ${REMOVAL_DATE}, today ${today})"
+          echo "No expired temporary gitleaks allowlist entry (today ${today})"
 
   # OPS-002: the E2E suite must be part of the CI gate. Before this job,
   # docker-publish.yml's `needs: ci` did not include Playwright at all (it was

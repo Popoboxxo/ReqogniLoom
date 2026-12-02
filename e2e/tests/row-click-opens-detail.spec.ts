@@ -11,13 +11,16 @@
 // The spec drives the real panel, so the assertion is the URL the user sees,
 // not a testid: `/requirements` -> `/requirements/<id>`. The row's inner
 // controls (copy, group-add) must stay standalone and must NOT open it.
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import {
   loginAsAdmin,
   getAuthToken,
   setWorkspaceId,
   SEEDED_WORKSPACE_ID,
 } from '../helpers/auth';
+// #2169/#947: the shared helper sends the `change_reason` the extended preset
+// mandates on a delete (#604) and reports a non-2xx instead of swallowing it.
+import { deleteRequirement } from '../helpers/cleanup';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
@@ -49,9 +52,14 @@ test.beforeEach(async ({ request }) => {
 
 test.afterEach(async ({ request }) => {
   const token = await getAuthToken();
-  await request.delete(`${BACKEND_URL}/api/v1/requirements/${fixture.id}/`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  // A body-less DELETE is answered with 400 under the seeded workspace's
+  // `extended` preset (#604); the helper sends the reason.
+  await deleteRequirement(
+    request,
+    token,
+    fixture.id,
+    'E2E cleanup (row-click-opens-detail.spec.ts)'
+  );
 });
 
 /** Open /requirements narrowed to the one fixture row. */

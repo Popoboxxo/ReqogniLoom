@@ -18,7 +18,7 @@
 // contract. When the running backend answers the legacy contract they are
 // skipped with the exact flag to check (never silently passed) — see
 // `importContractV2Active`.
-import { test, expect, type APIRequestContext } from '@playwright/test';
+import { test, expect, type APIRequestContext } from '../helpers/test-base';
 import {
   loginAsAdmin,
   getAuthToken,

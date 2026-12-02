@@ -1,6 +1,6 @@
 // REQ-L1-040, REQ-L2-RF-014: Artifact Diff — visual diff view
 // Create a requirement, modify it, open diff view, assert changed field visible
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from '../helpers/test-base';
 import { loginAsAdmin, setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 import { collapseInspector, openInspectorTab } from '../helpers/inspector';
 
