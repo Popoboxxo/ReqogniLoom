@@ -1,0 +1,171 @@
+# ReqogniLoom — E2E seed cache (Compose)
+#
+# WHAT THIS IS
+#
+# The persistent half of the sharded E2E harness: one PostgreSQL cluster plus one
+# Redis, kept across runs, holding a fully seeded database that
+# scripts/e2e-sharded.sh clones per shard with
+#
+#   CREATE DATABASE reqogniloom_shard_<i> TEMPLATE reqogniloom_e2e_seed_template
+#
+# WHY A SEPARATE, LONG-LIVED PROJECT
+#
+# Seeding is the fixed cost of a sharded run: `migrate` + `seed_demo` +
+# `seed_toothbrush` (~880 artifacts) + `bootstrap_attribute_definitions` measured
+# ~13.5 minutes per stack, and parallel shards only overlap it — they never make
+# it cheaper. Postgres can copy a database inside a cluster in about a second, so
+# the seed is paid once and every shard (and every later run) gets a file-level
+# copy instead.
+#
+# `CREATE DATABASE ... TEMPLATE x` is a CLUSTER operation: source and target must
+# live in the same cluster, and the template must have no active connections
+# while it is being copied. That has two structural consequences:
+#
+#   * the template cannot live in a per-shard cluster (N separate postgres
+#     containers cannot see each other's databases), so this project owns ONE
+#     cluster that every shard connects to — each shard still gets its OWN
+#     database (`reqogniloom_shard_<i>`), its own compose project, its own ports
+#     and its own redis;
+#   * the seeding connection must be closed before the copy, which is why the
+#     build runs as a one-shot `run --rm` container (`backend-seed`) and the
+#     template is only promoted after that container exits.
+#
+# The template is a CACHE, not a shard: `scripts/e2e-sharded.sh` never removes
+# this project's volume (`down` without `--volumes`), and `down -v` here is only
+# ever run by the explicit `--drop-template` mode.
+#
+# DELIBERATELY NO `ports:` — the cluster is reachable only from the shard stacks
+# through the user-defined network below. There is no host exposure at all.
+#
+# The volume and network carry explicit `name:`s so they survive project-name
+# changes and are trivially recognisable (and removable) by an operator:
+#   docker volume rm reqogniloom-e2e-seed-data
+#   docker network rm reqogniloom-e2e-seed-net
+
+name: reqogniloom-e2e-seed
+
+services:
+  postgres-seed:
+    # Same digest-pinned image as the test stack and the shard stacks (#1391).
+    image: pgvector/pgvector:pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
+    # Fast-and-loose durability, pinned in the command so a recreate cannot
+    # silently drop it (see testing/docker-compose.test.yml for the full
+    # reasoning). The cluster holds a rebuildable cache, nothing authoritative.
+    command:
+      - postgres
+      - -c
+      - fsync=off
+      - -c
+      - synchronous_commit=off
+      - -c
+      - full_page_writes=off
+      # N shard backends share this cluster (one database each, DB_CONN_MAX_AGE=0
+      # so only concurrent requests hold a slot) plus the occasional `docker exec
+      # psql`. 200 leaves generous headroom over the previous per-stack 100.
+      - -c
+      - max_connections=200
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: ${E2E_SHARD_DB_USER:-reqogniloom}
+      POSTGRES_PASSWORD: ${E2E_SHARD_DB_PASSWORD:-reqogniloom-e2e}
+    volumes:
+      # THE CACHE. Named, explicit, and never removed by a normal teardown.
+      - reqogniloom-e2e-seed-data:/var/lib/postgresql/data
+    restart: "no"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -h 127.0.0.1 -U ${E2E_SHARD_DB_USER:-reqogniloom} -d postgres
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+    networks:
+      - seed
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "2"
+
+  # Cache/broker for the seed build. Mirrors the per-shard `redis-e2e` so the
+  # build sees the same environment a shard does (a missing redis turns
+  # `migrate`'s post_migrate self-init into a connection error — measured).
+  redis-seed:
+    image: redis:8-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb"]
+    restart: "no"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks:
+      - seed
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "2"
+
+  # One-shot builder: `migrate && seed_demo && seed_toothbrush &&
+  # bootstrap_attribute_definitions` against the database named by DB_NAME.
+  #
+  # `profiles: [builder]` keeps it out of a plain `up`: it must only ever run via
+  # an explicit `run --rm`, and it must never be part of a long-running stack.
+  backend-seed:
+    profiles: ["builder"]
+    image: ${E2E_SHARD_BACKEND_IMAGE:-reqogniloom-backend:dev}
+    env_file: .env
+    environment:
+      DJANGO_SETTINGS_MODULE: reqogniloom.settings
+      DJANGO_ENV: development
+      DEBUG: "False"
+      SECRET_KEY: ${SECRET_KEY:-dev-secret-key-e2e-shard}
+      DJANGO_ALLOWED_HOSTS: "*"
+      DJANGO_CSRF_TRUSTED_ORIGINS: http://127.0.0.1
+      AUTH_COOKIE_SECURE: "False"
+      SESSION_COOKIE_SECURE: "False"
+      CSRF_COOKIE_SECURE: "False"
+      # Overridden per invocation with `-e DB_NAME=<build|shard db>`. Kept last
+      # in this map so a caller-supplied value wins.
+      DB_NAME: ${E2E_SEED_BUILD_DB:-postgres}
+      DB_USER: ${E2E_SHARD_DB_USER:-reqogniloom}
+      DB_PASSWORD: ${E2E_SHARD_DB_PASSWORD:-reqogniloom-e2e}
+      DB_HOST: postgres-seed
+      DB_PORT: "5432"
+      DB_CONN_MAX_AGE: "0"
+      REDIS_HOST: redis-seed
+      REDIS_PORT: "6379"
+      CELERY_BROKER_URL: redis://redis-seed:6379/0
+      CELERY_RESULT_BACKEND: redis://redis-seed:6379/0
+      HEALTH_STRICT_READINESS: "false"
+      SYSTEM_ADMIN_PASSWORD: ${E2E_SHARD_ADMIN_PASSWORD:-admin12345}
+      SEED_DEMO_ALLOW_DEFAULT_PASSWORD: "1"
+      E2E_MFA_PASSWORD: ${E2E_SHARD_MFA_PASSWORD:-e2e-mfa-test-password}
+      MFA_STAFF_ENFORCEMENT: optional
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      # Never reach into the core stack's memory backend (see the shard file).
+      MEMORY_BACKEND: pgvector
+      DEFAULT_TENANT_ID: ${DEFAULT_TENANT_ID:-1}
+      BACKEND_WORKERS: "1"
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      TOKENIZERS_PARALLELISM: "false"
+    volumes:
+      - ./backend:/app
+    networks:
+      - seed
+    # The builder only ever runs `manage.py`; nothing listens on a port.
+    entrypoint: []
+
+networks:
+  seed:
+    # Stable, explicit name: the per-shard compose files reference this network
+    # as `external`, and an operator can remove it by name.
+    name: reqogniloom-e2e-seed-net
+
+volumes:
+  reqogniloom-e2e-seed-data:
+    name: reqogniloom-e2e-seed-data
