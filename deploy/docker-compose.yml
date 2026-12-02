@@ -791,7 +791,18 @@ services:
       # ADR-010 §3: /health/ is a deprecated alias for /health/ready, so this
       # probe now goes red on a cache/worker/beat outage instead of staying
       # falsely green (finding AUD-2026-09-031).
-      test: ["CMD-SHELL", "curl -f http://localhost:8000/health/ || exit 1"]
+      #
+      # `--max-time 5` is REQUIRED, not cosmetic. Docker kills the `sh -c`
+      # wrapper when `timeout:` (10s) expires, but NOT its child `curl`: the
+      # orphan keeps its TCP connection open, so a hung probe leaks one curl
+      # process per interval (observed: 45, then 29 leaking inside the
+      # container). Those long-lived connections are what make a reload's
+      # graceful shutdown wait forever ("Waiting for connections to close."),
+      # leaving the container permanently unhealthy until a restart. A
+      # self-terminating curl (5s < 10s timeout, so it always wins the race)
+      # can never be orphaned. `--connect-timeout 2` bounds a connect to a
+      # wedged socket so the two limits together stay under the timeout.
+      test: ["CMD-SHELL", "curl -f --max-time 5 --connect-timeout 2 http://localhost:8000/health/ || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -1206,7 +1217,10 @@ services:
         max-size: "10m"
         max-file: "3"
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8080/healthz || exit 1"]
+      # Same `--max-time` invariant as the backend probe above: curl is a
+      # `sh -c` child, so the wrapper timeout would orphan it and it would keep
+      # its socket open. 5s < 10s means curl always terminates itself first.
+      test: ["CMD-SHELL", "curl -f --max-time 5 --connect-timeout 2 http://localhost:8080/healthz || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3

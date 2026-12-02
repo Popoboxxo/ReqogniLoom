@@ -22,7 +22,7 @@
 // ReqogniLoom stack is available in the planning worktree, so these are
 // collected with `npx playwright test --list` here; execution belongs to the
 // dedicated @mobile CI shard.
-import { test, expect, request as pwRequest, type Page, type APIRequestContext, type TestInfo } from '@playwright/test';
+import { test, expect, request as pwRequest, type Page, type APIRequestContext, type TestInfo } from '../helpers/test-base';
 import AxeBuilder from '@axe-core/playwright';
 import {
   loginAsAdmin,
@@ -54,9 +54,9 @@ const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'];
 const BLOCKING_IMPACTS = new Set(['serious', 'critical']);
 
 /**
- * Five themes — the same set the route axe sweep (a11y-smoke.spec.ts) uses, so
- * a theme that silently falls back to the default is caught by the asserted
- * `data-theme` before the scan runs.
+ * Five themes — the same set the route axe sweeps (a11y-sweep-<theme>.spec.ts,
+ * core in helpers/a11y-sweep.ts) use, so a theme that silently falls back to
+ * the default is caught by the asserted `data-theme` before the scan runs.
  */
 const THEMES = [
   { id: 'dark', palette: 'default', mode: 'dark', dataTheme: 'dark' },

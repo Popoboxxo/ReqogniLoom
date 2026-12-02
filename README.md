@@ -247,7 +247,7 @@ python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().
 vim .env
 ```
 
-**Why this is required:** `SECRET_KEY`, `AUTH_JWT_SECRET`, and `FIELD_ENCRYPTION_KEY` are critical for security and are not defaulted in production (`DJANGO_ENV=production`, the `.env.example` default). `DB_PASSWORD`/`DB_APP_PASSWORD` also need real values before first start. `SYSTEM_ADMIN_PASSWORD` is different — leaving it empty does not stop the stack from starting, it only skips auto-creating the admin user (see step 5) — but set it too unless you plan to create the admin another way (see `.env.example` for the full annotated list).
+**Why this is required:** `SECRET_KEY`, `AUTH_JWT_SECRET`, and `FIELD_ENCRYPTION_KEY` are critical for security and are not defaulted in production (production is the `settings.py` default when `DJANGO_ENV` is unset; the dev overlay sets `DJANGO_ENV=development`). `DB_PASSWORD`/`DB_APP_PASSWORD` also need real values before first start. `SYSTEM_ADMIN_PASSWORD` is different — leaving it empty does not stop the stack from starting, it only skips auto-creating the admin user (see step 5) — but set it too unless you plan to create the admin another way (see `.env.example` for the full annotated list).
 
 ### 3. Start the Stack
 
@@ -773,6 +773,91 @@ npm run mcp:playwright       # starte Playwright MCP Server für LLM-Agenten
 
 **Status:** Playwright Setup & MCP integriert.
 
+#### Two modes: the reference run and the sharded speed run
+
+There are exactly two ways to run the suite, and they are not interchangeable:
+
+| Target | Mode | What it does |
+|---|---|---|
+| `make test-e2e` | **Reference / certification** | One stack, one serial Playwright invocation (`workers: 1`). This is the run that *decides* whether a change is green — it is what you quote in a release or a bug report. |
+| `make test-e2e-sharded` | **Speed harness** | Starts `E2E_SHARDS` disposable stacks (default 2, hard cap 4), seeds each, and runs one `--shard=i/N` per stack in parallel, then tears every stack down. |
+
+```bash
+make test-e2e                                  # reference: ~86 min for the full suite
+make test-e2e-sharded                          # 2 shards, whole suite
+E2E_SHARDS=3 make test-e2e-sharded             # 3 shards (needs the RAM)
+make test-e2e-sharded E2E_ONLY="tests/user-profile.spec.ts tests/search.spec.ts"
+make test-e2e-sharded-clean                    # remove leftovers after a Ctrl-C
+```
+
+Why the sharded run is *not* the authority: each shard drives its **own** seeded
+stack (`reqogniloom-shard-<i>-<runid>`, own ports `1811x`/`1911x`, own database
+`reqogniloom_shard_<i>`). A spec that silently depends on state another spec
+created earlier in the same stack would pass in the reference run and fail here,
+or vice versa. Treat the sharded run as the fast feedback loop and the reference
+run as the verdict.
+
+**Sharding semantics (`--shard=i/N`).** Playwright distributes **test files**, not
+individual tests, balanced by recorded file timings; each shard then runs its
+share in file order with `workers: 1`. Two consequences:
+
+- a suite of fewer files than shards cannot be split — shards beyond the file
+  count are empty;
+- an empty shard is a *false green*, not a pass. `scripts/e2e-sharded.sh` fails
+  loudly on one (`EMPTY SHARD — no test was assigned`) instead of reporting
+  success for work that never ran.
+
+Guardrails the script enforces before starting anything: it refuses to run while
+a previous run's `reqogniloom-shard-*` project is still up (clean it explicitly
+with `E2E_SHARD_CLEAN=1` or `make test-e2e-sharded-clean`), it checks every host
+port it wants, it estimates RAM against `MemAvailable` and refuses a run that
+does not fit, and it never calls `docker system prune`. On **every** exit path —
+success, failing test, Ctrl-C, SIGTERM — its trap removes exactly the projects
+it created (by compose project label), drops this run's databases, and stops the
+seed cluster, so no shard containers, networks or databases are left behind.
+
+**Demo passwords.** Each seeded shard gets the repository's *public* demo admin
+and MFA passwords. The runner does not restate them: it reads them from
+`testing/e2e-shard.env.example` (their single documented origin, the same values
+`seed_demo`, the compose files and `.env.example` use). An exported
+`E2E_SHARD_ADMIN_PASSWORD` / `E2E_SHARD_MFA_PASSWORD` always wins, and the compose
+files interpolate the same two variables — so the seeded rows and Playwright can
+never disagree. Point the runner at a different file with
+`E2E_SHARD_ENV_FILE`; remove that file and it fails loudly instead of guessing.
+
+> **The seed is cached, not repeated.** `migrate` + `seed_demo` +
+> `seed_toothbrush` (~880 artifacts) + `bootstrap_attribute_definitions` costs
+> ~13 min per stack and parallel shards only *overlap* it, so it used to be the
+> wall-clock floor of every run. Instead it is paid **once** into a template
+> database, and each shard's database is a cluster-level copy
+> (`CREATE DATABASE reqogniloom_shard_<i> TEMPLATE reqogniloom_e2e_seed_template`,
+> measured **1–2 s** for a 36 MB template):
+>
+> | | wall clock |
+> |---|---|
+> | first run (builds the template) | one-off ~12–13 min + the shard work |
+> | every later run | the shard work only |
+>
+> The template lives in its own long-lived project
+> (`testing/docker-compose.e2e-seed.yml`, volume `reqogniloom-e2e-seed-data`) and
+> is reused only while its stored **fingerprint** still matches the working tree:
+> a sha256 over every `*/migrations/*.py` (path + content), the three seed
+> command modules, and the demo admin/MFA passwords (they are baked into the
+> seeded rows). Add a migration, edit a seed command or change the password and
+> the next run rebuilds automatically — a stale fixture can never masquerade as
+> a green run.
+>
+> ```bash
+> E2E_SEED_TEMPLATE_REBUILD=1 make test-e2e-sharded   # rebuild even if it matches
+> make test-e2e-sharded-drop-template                 # delete the cache (~13 min next run)
+> E2E_SEED_TEMPLATE=0 make test-e2e-sharded           # bypass: full seed per shard
+> ```
+>
+> Isolation is unchanged where it matters: one database per shard (a private
+> copy), one compose project per shard, one redis per shard, one set of host
+> ports per shard. What is shared is the database *server* process — the price of
+> a 1 s clone instead of a 13 min seed.
+
 > **Known gap:** E2E tests always run against a fixed `localhost` URL with a
 > fresh login per test, so they can't catch bugs caused by a stale browser
 > tab, a changed LAN IP (DHCP drift), or a tab left open across a backend
@@ -844,7 +929,7 @@ ReqogniLoom is designed for self-hosted deployment on Linux/Unix servers using D
 
    Key variables (see `.env.example` for the full annotated list):
    - `SECRET_KEY`, `AUTH_JWT_SECRET`, `FIELD_ENCRYPTION_KEY` — generate with Python (see [How to Start](#2-configure-secrets-required) above)
-   - `DEBUG=False`, `DJANGO_ENV=production` — disable debug mode (default in `.env.example`)
+   - `DEBUG=False`, `DJANGO_ENV=production` — disable debug mode (production is the `settings.py` default; pin it if you want it explicit)
    - `ALLOWED_HOSTS` — your server hostname(s)
    - `CORS_ALLOWED_ORIGINS` — your exact frontend origin(s), never `*`
    - `DB_PASSWORD`, `DB_APP_PASSWORD` — strong passwords (32+ chars, random)

@@ -3,7 +3,14 @@
 // screenshots. To update the baseline after a deliberate UI change:
 //   npx playwright test visual-regression --update-snapshots
 // then re-run WITHOUT --update-snapshots and confirm it is 100% green.
-import { test, expect, request as pwRequest, type Page, type Locator } from '@playwright/test';
+import {
+  test,
+  expect,
+  request as pwRequest,
+  type Page,
+  type Locator,
+  type PageAssertionsToHaveScreenshotOptions,
+} from '../helpers/test-base';
 import { loginAsAdmin, getAuthToken, setWorkspaceId } from '../helpers/auth';
 import { openInspectorTab, INSPECTOR_TEST_IDS } from '../helpers/inspector';
 import fs from 'fs';
@@ -12,6 +19,128 @@ import path from 'path';
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
+
+// ---------------------------------------------------------------------------
+// Determinism contract (issue #2146).
+//
+// A screenshot is only comparable to a committed baseline when *everything*
+// that can change the raster is pinned, not just the DOM. Three things were
+// unpinned and are now pinned once, here, for every test in this file:
+//
+//  1. FONTS. The app ships self-hosted IBM Plex (src/index.tsx imports
+//     @fontsource/*, tokens.css `--font-sans`). `document.fonts.ready` is not
+//     awaited by `page.goto`, so a capture could land while text still
+//     rendered in the `system-ui` fallback stack — a whole-page glyph
+//     difference that no shift-tolerant comparison can absorb.
+//     `settleVisual()` waits for it and *asserts* the family is really
+//     loaded instead of silently capturing fallback text.
+//
+//  2. LAYOUT. A webfont swap (or a late data fetch) reflows boxes after
+//     first paint. `settleVisual()` requires several consecutive
+//     animation-frames with identical anchor boxes and document height, so
+//     the capture cannot race the reflow.
+//
+//  3. PALETTE (the theme). `ThemeContext` resolves
+//     `user preference (server) > tenant default (server) > localStorage >
+//     built-in fallback`, i.e. the *colour* tokens come from a per-user
+//     server-side preference. On a shared dev/CI stack that preference is
+//     owned by whoever last clicked a theme swatch in the UI, which silently
+//     re-colours every baseline (`--color-primary` for buttons/links is the
+//     visible part). Every committed baseline was rendered with the built-in
+//     `default` palette in `light` mode, so `pinVisualTheme()` stubs the two
+//     resolution endpoints to exactly that and seeds the same values into
+//     localStorage for the pre-auth first paint. This is a test-side pin of a
+//     configurable app setting — the app itself is untouched.
+//
+// `reducedMotion` and the CSS animation/caret freeze in beforeEach stay as
+// they were; `expectStableScreenshot()` is the single funnel that applies
+// font+layout settling before every capture.
+// ---------------------------------------------------------------------------
+
+/** Theme the committed baselines were rendered with (ThemeContext resolves
+ * `default` + `light`; both server levels must answer "unset" for that). */
+const VISUAL_THEME = { palette_key: null, mode: 'light' } as const;
+
+const THEME_RESOLUTION_ROUTES =
+  /\/api\/v1\/(?:users\/me\/theme-preference|system\/theme-default)\/?$/;
+
+/**
+ * Pin the theme resolution to the baselines' palette. Read-only: only the two
+ * GET endpoints are stubbed, writes (a test changing the theme) pass through.
+ */
+async function pinVisualTheme(page: Page): Promise<void> {
+  await page.route(THEME_RESOLUTION_ROUTES, (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(VISUAL_THEME),
+    });
+  });
+}
+
+/**
+ * Wait until the text is rendered with the real webfont and the layout has
+ * stopped moving. Throws a diagnosable error instead of capturing a frame
+ * that no baseline can match.
+ */
+async function settleVisual(page: Page): Promise<void> {
+  // (1) webfonts loaded and actually applied.
+  await page.evaluate(() => document.fonts.ready);
+  const fonts = await page.evaluate(() => ({
+    status: document.fonts.status,
+    family: getComputedStyle(document.body).fontFamily,
+    plexSansAvailable: document.fonts.check('16px "IBM Plex Sans"'),
+  }));
+  if (fonts.status !== 'loaded' || !fonts.plexSansAvailable) {
+    throw new Error(
+      `visual-regression: webfont not usable for capture (status="${fonts.status}", ` +
+        `body font-family="${fonts.family}", IBM Plex Sans available=${fonts.plexSansAvailable}). ` +
+        'A capture here would diff the system-ui fallback against a webfont baseline.'
+    );
+  }
+
+  // (2) layout stability: N consecutive identical anchor boxes + document
+  // height. Guards against a late font swap or a data-driven reflow between
+  // "page looks done" and "screenshot is taken".
+  await page.evaluate(async () => {
+    const anchors = Array.from(
+      document.querySelectorAll<HTMLElement>('nav, main[role="main"], h1, form, table')
+    ).slice(0, 8);
+    const signature = (): string =>
+      anchors
+        .map((el) => {
+          const r = el.getBoundingClientRect();
+          return `${r.x.toFixed(1)},${r.y.toFixed(1)},${r.width.toFixed(1)},${r.height.toFixed(1)}`;
+        })
+        .join('|') + `||${document.documentElement.scrollHeight}`;
+    const nextFrame = (): Promise<void> =>
+      new Promise((resolve) => requestAnimationFrame(() => resolve()));
+
+    let previous = signature();
+    let stableFrames = 0;
+    for (let frame = 0; frame < 90 && stableFrames < 3; frame++) {
+      await nextFrame();
+      const current = signature();
+      stableFrames = current === previous ? stableFrames + 1 : 0;
+      previous = current;
+    }
+    if (stableFrames < 3) {
+      throw new Error('visual-regression: layout did not stabilise within 90 frames');
+    }
+  });
+}
+
+/** The one capture funnel: settle first, then compare (masks/ratios from the
+ * caller are passed through unchanged). */
+async function expectStableScreenshot(
+  page: Page,
+  name: string,
+  options?: PageAssertionsToHaveScreenshotOptions
+): Promise<void> {
+  await settleVisual(page);
+  await expect(page).toHaveScreenshot(name, options);
+}
 
 // ---------------------------------------------------------------------------
 // Baseline ownership & churn scope — Task 11 (Schnitt 4b).
@@ -110,6 +239,16 @@ test.beforeEach(async ({ page }) => {
   // native text-cursor blink, which that built-in does not touch.
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(() => {
+    // Seed the pinned visual-test theme before any app script runs: the first
+    // paint uses it (no dark->light flash) and ThemeContext keeps it until the
+    // stubbed resolution endpoints answer (see pinVisualTheme). Guarded because
+    // storage can be unavailable in hardened browser configs.
+    try {
+      localStorage.setItem('reqflow-theme-palette', 'default');
+      localStorage.setItem('reqflow-theme-mode', 'light');
+    } catch {
+      /* storage lockout: the stubbed endpoints still pin the theme */
+    }
     const install = (): void => {
       const style = document.createElement('style');
       style.setAttribute('data-e2e-visual-freeze', 'true');
@@ -167,6 +306,7 @@ test.beforeEach(async ({ page }) => {
     }
   });
 
+  await pinVisualTheme(page);
   await setWorkspaceId(page, ISOLATED_WORKSPACE_ID);
   await loginAsAdmin(page);
 });
@@ -232,7 +372,7 @@ test.describe('[VISUAL] Route screenshots (isolated empty workspace)', () => {
       test(`[VISUAL] ${slug} route renders consistently`, async ({ page }) => {
         await gotoAndSettle(page, route);
         await expect(page.locator('[data-testid="workspace-list"]')).toBeVisible({ timeout: 10000 });
-        await expect(page).toHaveScreenshot(`route-${slug}.png`, {
+        await expectStableScreenshot(page, `route-${slug}.png`, {
           fullPage: false,
           // page-header-count renders "N workspace(s) available." — same
           // tenant-wide, ever-growing count as workspace-list (see the CSS
@@ -262,7 +402,7 @@ test.describe('[VISUAL] Route screenshots (isolated empty workspace)', () => {
 
     test(`[VISUAL] ${slug} route renders consistently`, async ({ page }) => {
       await gotoAndSettle(page, route);
-      await expect(page).toHaveScreenshot(`route-${slug}.png`, {
+      await expectStableScreenshot(page, `route-${slug}.png`, {
         fullPage: true,
         mask: volatileMasks(page),
       });
@@ -275,7 +415,7 @@ test.describe('[VISUAL] Dialog screenshots', () => {
     await gotoAndSettle(page, '/requirements');
     await page.locator('[data-testid="create-req-btn"]').click();
     await expect(page.locator('[data-testid="req-new-title-input"]')).toBeVisible({ timeout: 10000 });
-    await expect(page).toHaveScreenshot('dialog-requirement-create.png', {
+    await expectStableScreenshot(page, 'dialog-requirement-create.png', {
       fullPage: true,
       mask: volatileMasks(page),
     });
@@ -286,7 +426,7 @@ test.describe('[VISUAL] Dialog screenshots', () => {
     await expect(page.locator('[data-testid="create-workspace-btn"]')).toBeVisible({ timeout: 10000 });
     await page.locator('[data-testid="create-workspace-btn"]').click();
     await expect(page.locator('[data-testid="create-workspace-modal"]')).toBeVisible({ timeout: 5000 });
-    await expect(page).toHaveScreenshot('dialog-workspace-create.png', {
+    await expectStableScreenshot(page, 'dialog-workspace-create.png', {
       fullPage: true,
       // The dashboard behind the modal overlay is the same tenant-wide,
       // ever-growing workspace list (+ its "N workspace(s) available."
@@ -306,7 +446,7 @@ test.describe('[VISUAL] Dialog screenshots', () => {
   test('[VISUAL] csv import panel — initial (no file selected)', async ({ page }) => {
     await gotoAndSettle(page, '/import');
     await expect(page.locator('[data-testid="csv-import-page"]')).toBeVisible({ timeout: 10000 });
-    await expect(page).toHaveScreenshot('dialog-csv-import-initial.png', {
+    await expectStableScreenshot(page, 'dialog-csv-import-initial.png', {
       fullPage: true,
       mask: volatileMasks(page),
     });
@@ -326,7 +466,7 @@ test.describe('[VISUAL] Dialog screenshots', () => {
     try {
       await page.locator('[data-testid="csv-file-input"]').setInputFiles(csvPath);
       await expect(page.locator('[data-testid="csv-drop-zone"]')).toContainText('e2e-visual-regression-fixture.csv');
-      await expect(page).toHaveScreenshot('dialog-csv-import-file-selected.png', {
+      await expectStableScreenshot(page, 'dialog-csv-import-file-selected.png', {
         fullPage: true,
         mask: volatileMasks(page),
       });
@@ -359,7 +499,7 @@ test.describe('[VISUAL] Dialog screenshots', () => {
     await expect(openTraceLinkDialog).toBeVisible({ timeout: 10000 });
     await openTraceLinkDialog.click();
     await expect(page.locator('[data-testid="create-trace-link-dialog"]')).toBeVisible({ timeout: 5000 });
-    await expect(page).toHaveScreenshot('dialog-trace-link-create.png', {
+    await expectStableScreenshot(page, 'dialog-trace-link-create.png', {
       fullPage: true,
       mask: volatileMasks(page),
     });

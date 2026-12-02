@@ -71,7 +71,7 @@ import threading
 import time
 from abc import ABC, abstractmethod
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from django.db.models import Q
@@ -88,12 +88,147 @@ logger = logging.getLogger(__name__)
 # see Global Constraints on fixed-per-tenant provider selection).
 
 
+#: Texts per ``model.encode`` step inside ONE backfill DB chunk (#2152). This
+#: bounds the provider's own DataLoader batch, not the DB chunk: the chunk is
+#: handed to the model in a single ``encode`` call and split internally. It
+#: never changes the produced vectors, only how many Python round-trips they
+#: cost.
+DEFAULT_ENCODE_BATCH_SIZE = 32
+
+_ENCODE_BATCH_SIZE_ENV = "EMBEDDING_ENCODE_BATCH_SIZE"
+
+
+def _positive_int(raw: str | None, default: int) -> int:
+    """Parse a positive integer from the environment, falling back to *default*.
+
+    Unset, empty, non-numeric and non-positive values all yield *default*: a
+    typo in an optional tuning variable must not make embedding fail.
+    """
+    try:
+        value = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return default
+    return value if value > 0 else default
+
+
+# ---------- Native math-thread cap (#2152) ----------
+#
+# ``model.encode`` runs on torch, whose intra-op pool (and the OpenMP/OpenBLAS/
+# MKL pools below it) defaults to one thread per HOST core. Inside a container
+# that default is blind to the cgroup budget: a ``backfill_embeddings`` run in
+# the dev backend was measured at 256 threads, 1997 % of a 2005 % CPU budget,
+# ~1000 rows/hour, with ``/health/`` timing out for the whole run.
+#
+# The same failure was already measured and capped for the test stack only
+# (``testing/docker-compose.test.yml``, ``.github/workflows/ci.yml``:
+# ``OMP_NUM_THREADS=1``, ``OPENBLAS_NUM_THREADS=1``, ``MKL_NUM_THREADS=1``,
+# ``TOKENIZERS_PARALLELISM=false``). This is the runtime counterpart: the same
+# scheme, applied once at provider initialisation, before the model is used.
+#
+# Two is the default rather than one: the test stack needs no throughput, while
+# the backfill's whole point is to finish, and two threads stay far below any
+# container CPU budget. One remains the most conservative setting and is what
+# the test stack uses; the environment variable lets an operator pick 1.
+
+#: Environment variable naming the torch thread cap.
+EMBEDDING_TORCH_THREADS_ENV = "EMBEDDING_TORCH_THREADS"
+#: Applied when the variable is unset or unparseable.
+DEFAULT_TORCH_THREADS = 2
+#: Clamping range. ``torch.set_num_threads`` rejects 0/negative, so the lower
+#: bound is 1; the upper bound keeps a mis-typed value from re-introducing the
+#: very saturation this cap exists to prevent.
+MIN_TORCH_THREADS = 1
+MAX_TORCH_THREADS = 8
+
+#: The value this process has already handed to ``torch.set_num_threads``.
+#: ``provider.__init__`` runs on many paths (every request resolves a provider),
+#: so an unchanged value is not re-applied.
+_torch_threads_applied: int | None = None
+
+
+def clamp_torch_threads(raw: str | int | None) -> int:
+    """Normalise a thread-cap setting to a value torch can accept.
+
+    Policy — a bad value must never make the process unusable:
+
+    * unset, empty or non-numeric -> :data:`DEFAULT_TORCH_THREADS`;
+    * numeric but out of range -> clamped into
+      [:data:`MIN_TORCH_THREADS`, :data:`MAX_TORCH_THREADS`] (``0`` and
+      negatives become 1, ``99`` becomes 8).
+
+    Returns:
+        An integer in ``[MIN_TORCH_THREADS, MAX_TORCH_THREADS]`` — never 0.
+    """
+    if raw is None:
+        return DEFAULT_TORCH_THREADS
+    text = str(raw).strip()
+    if not text:
+        return DEFAULT_TORCH_THREADS
+    try:
+        value = int(text)
+    except (TypeError, ValueError):
+        return DEFAULT_TORCH_THREADS
+    return max(MIN_TORCH_THREADS, min(MAX_TORCH_THREADS, value))
+
+
+def apply_torch_thread_cap(raw: str | int | None = None) -> int:
+    """Cap torch's intra-op thread pool; return the value now in effect.
+
+    Called from the sentence-transformers provider's ``__init__`` so the cap is
+    in place *before* the model is first used (#2152).
+
+    The ``torch`` import is guarded: sentence-transformers ships torch, but a
+    deployment on ``ollama``/``openai`` (or an image built without the
+    sentence-transformers extra) must still run every embedding code path and
+    the ``backfill_embeddings`` command. With torch absent this is a no-op and
+    the ``OMP_NUM_THREADS``/``MKL_NUM_THREADS`` environment caps still apply.
+
+    Args:
+        raw: Override for :data:`EMBEDDING_TORCH_THREADS_ENV` (tests). ``None``
+            reads the environment.
+
+    Returns:
+        The clamped thread count, whether or not torch was importable.
+    """
+    global _torch_threads_applied
+
+    threads = clamp_torch_threads(
+        os.environ.get(EMBEDDING_TORCH_THREADS_ENV) if raw is None else raw
+    )
+    try:
+        import torch
+    except Exception:  # noqa: BLE001 — torch is optional; env caps still apply
+        return threads
+
+    if _torch_threads_applied == threads:
+        return threads
+    try:
+        torch.set_num_threads(threads)
+        _torch_threads_applied = threads
+    except Exception:  # a cap failure must not break embedding
+        logger.warning("could not apply the torch thread cap (%d)", threads, exc_info=True)
+    return threads
+
+
 class EmbeddingProvider(ABC):
     dimensions: int
 
     @abstractmethod
     def embed(self, text: str) -> list[float] | None:
         ...
+
+    def embed_batch(self, texts: Sequence[str]) -> list[list[float] | None]:
+        """Embed several texts; one entry per input, in input order.
+
+        Default implementation for providers that cannot batch: one
+        :meth:`embed` call per text. A batch-capable provider overrides this so
+        a whole DB chunk reaches it in ONE call — sentence-transformers, which
+        otherwise drives a 1-item DataLoader per row (#2152).
+
+        Contract, per position: an empty/blank text and any provider failure
+        yield ``None`` rather than raising, exactly like :meth:`embed`.
+        """
+        return [self.embed(text) for text in texts]
 
 
 @dataclass
@@ -106,6 +241,8 @@ class EmbeddingProviderConfig:
     #: Ollama only: how long the model stays resident between calls. ``None``
     #: means "do not send the field" (Ollama's own default then applies).
     keep_alive: str | None = None
+    #: sentence-transformers only: texts per ``model.encode`` step (#2152).
+    encode_batch_size: int = DEFAULT_ENCODE_BATCH_SIZE
 
 
 def _read_env_config() -> EmbeddingProviderConfig:
@@ -119,6 +256,9 @@ def _read_env_config() -> EmbeddingProviderConfig:
         # embed then pays the model-load cost again. 30m keeps it warm without
         # pinning GPU/CPU memory forever. Configurable per 12-factor.
         keep_alive=os.environ.get("EMBEDDING_KEEP_ALIVE", "30m") or None,
+        encode_batch_size=_positive_int(
+            os.environ.get(_ENCODE_BATCH_SIZE_ENV), DEFAULT_ENCODE_BATCH_SIZE
+        ),
     )
 
 
@@ -275,6 +415,11 @@ class SentenceTransformersEmbeddingProvider(EmbeddingProvider):
 
     def __init__(self, config: EmbeddingProviderConfig) -> None:
         self._model_name = config.model_name or self._DEFAULT_MODEL
+        self._encode_batch_size = config.encode_batch_size
+        # #2152: cap the native math-thread pools BEFORE the model is used.
+        # Without it an in-container backfill ran one thread per HOST core (256
+        # threads, ~20x its cgroup budget) and starved the serving stack.
+        apply_torch_thread_cap()
 
     def _get_model(self):
         cls = SentenceTransformersEmbeddingProvider
@@ -290,18 +435,45 @@ class SentenceTransformersEmbeddingProvider(EmbeddingProvider):
         return cls._model
 
     def embed(self, text: str) -> list[float] | None:
-        if not text or not text.strip():
-            return None
+        return self.embed_batch([text])[0]
+
+    def embed_batch(self, texts: Sequence[str]) -> list[list[float] | None]:
+        """Encode a whole chunk in ONE ``model.encode`` call (#2152).
+
+        ``batch_size`` reaches sentence-transformers so its DataLoader steps
+        over ``encode_batch_size`` texts at a time, instead of the 1-item
+        DataLoader (``Batches: 1/1``) a per-row ``encode(text)`` produced.
+        ``show_progress_bar=False`` keeps the operator log free of one tqdm
+        line per row; ``normalize_embeddings=True`` is unchanged.
+
+        Per position: a blank text is ``None`` (never sent to the model) and a
+        provider failure yields ``None`` for the whole call — the same
+        best-effort contract as :meth:`embed`.
+        """
+        results: list[list[float] | None] = [None] * len(texts)
+        positions = [
+            index for index, text in enumerate(texts) if text and text.strip()
+        ]
+        if not positions:
+            return results
         try:
             model = self._get_model()
-            vector = model.encode(text, normalize_embeddings=True)
-            # #1149: adapt the model's native width to the configured column
-            # width so a non-default EMBEDDING_VECTOR_DIMENSIONS does not make
-            # every write get skipped by the dimension guard.
-            return _fit_vector_to_dimensions(vector.tolist(), self.dimensions)
+            encoded = model.encode(
+                [texts[index] for index in positions],
+                batch_size=self._encode_batch_size,
+                normalize_embeddings=True,
+                show_progress_bar=False,
+            )
         except Exception as exc:  # noqa: BLE001 — embedding best-effort; None (logged)
             logger.warning("sentence-transformers embedding failed: %s", exc)
-            return None
+            return results
+        vectors = encoded.tolist() if hasattr(encoded, "tolist") else list(encoded)
+        # #1149: adapt the model's native width to the configured column width
+        # so a non-default EMBEDDING_VECTOR_DIMENSIONS does not make every write
+        # get skipped by the dimension guard.
+        for position, vector in zip(positions, vectors):
+            results[position] = _fit_vector_to_dimensions(list(vector), self.dimensions)
+        return results
 
 
 @register_embedding_provider("ollama")
@@ -461,6 +633,21 @@ def clear_embedding_cache() -> None:
         _embedding_cache.clear()
 
 
+def _read_config_best_effort() -> EmbeddingProviderConfig:
+    """Resolve the provider config, falling back to the environment.
+
+    Config lookup is best-effort by contract (a DB outage or a failing
+    ``SystemMemorySettings`` read must not disable embedding), so callers never
+    have to repeat the try/except. Shared by the single and the batch facade so
+    both resolve a vector's provenance from the same place (#2152).
+    """
+    try:
+        return _read_config()
+    except Exception as exc:  # noqa: BLE001 - config is best-effort
+        logger.debug("embedding config lookup skipped: %s", exc)
+        return _read_env_config()
+
+
 def generate_embedding(text: str) -> list[float] | None:
     """Backward-compatible facade -- existing call sites (Requirement, TraceLink,
     Icd embedding generation) are unchanged, now backed by the registry.
@@ -470,35 +657,93 @@ def generate_embedding(text: str) -> list[float] | None:
     with the same query no longer pay for repeated model inference. The
     provider-facing contract is unchanged: this NEVER raises and returns
     ``None`` on empty text or any provider error.
+
+    #2152: the body is now a thin facade over :func:`generate_embeddings`, so
+    there is exactly ONE function that talks to a provider. A single call is a
+    batch of one; batching cannot drift away from the unbatched path because
+    there is no second implementation to drift.
     """
     if not text or not text.strip():
         return None
+    return generate_embeddings([text])[0]
 
-    # Resolve the config ONCE: it feeds both the cache key and (on a miss) the
-    # provider factory, so the vector can never be labelled with one config and
-    # produced by another.
+
+def generate_embeddings(texts: Sequence[str]) -> list[list[float] | None]:
+    """Embed several texts with ONE provider call (#2152).
+
+    The single-text facade :func:`generate_embedding` is the wrong shape for a
+    backfill: it forces one ``model.encode`` per row, which sentence-transformers
+    answers with a 1-item DataLoader (the ``Batches: 1/1`` line repeated once per
+    row). Batching is the fix, and it has to happen here — the
+    ``--batch-size`` chunking in ``backfill_embeddings`` only ever bounded the
+    ids, never the inference.
+
+    Contract, per position (identical to :func:`generate_embedding`):
+
+    * an empty/blank text yields ``None`` and is never sent to the model;
+    * a provider failure yields ``None`` — this function NEVER raises;
+    * a success populate the same bounded query cache the single-text facade
+      uses, so batching can never return a *different* vector for a text than
+      an unbatched call would, and a repeated text inside one run is free.
+
+    Per-row isolation is preserved: if the provider raises for the whole batch,
+    every pending text is retried individually, so one text the model cannot
+    handle does not strand the rest of the chunk.
+
+    Args:
+        texts: The embedding inputs, in order. Empty input is a no-op.
+
+    Returns:
+        One entry per input, in input order.
+    """
+    if not texts:
+        return []
+
+    # Resolved ONCE for the whole chunk: one config read instead of one per row,
+    # and every vector in the chunk carries the same provenance.
+    config = _read_config_best_effort()
+    results: list[list[float] | None] = [None] * len(texts)
+    pending: list[tuple[int, str]] = []
+    for index, text in enumerate(texts):
+        if not text or not text.strip():
+            continue
+        cached = _embedding_cache_get(_embedding_cache_key(config, text))
+        if cached is not None:
+            logger.debug("embedding cache hit (text_len=%d)", len(text))
+            results[index] = cached
+        else:
+            pending.append((index, text))
+    if not pending:
+        return results
+
     try:
-        config = _read_config()
-    except Exception as exc:  # noqa: BLE001 - config is best-effort
-        logger.debug("embedding config lookup skipped: %s", exc)
-        config = _read_env_config()
-
-    key = _embedding_cache_key(config, text)
-    cached = _embedding_cache_get(key)
-    if cached is not None:
-        logger.debug("embedding cache hit (text_len=%d)", len(text))
-        return cached
-
-    try:
-        vector = get_embedding_provider(config).embed(text)
+        provider = get_embedding_provider(config)
     except Exception as exc:  # noqa: BLE001 — embedding best-effort; None (logged)
-        logger.warning("generate_embedding failed: %s", exc)
-        return None
+        logger.warning("generate_embeddings failed: %s", exc)
+        return results
 
-    # Never cache a failure: the next identical call must be free to retry.
-    if vector is not None:
-        _embedding_cache_put(key, vector)
-    return vector
+    pending_texts = [text for _, text in pending]
+    try:
+        vectors: list[list[float] | None] = list(provider.embed_batch(pending_texts))
+    except Exception as exc:  # noqa: BLE001 — one bad text must not strand the rest
+        logger.warning(
+            "batch embedding failed (%d texts); retrying per text: %s",
+            len(pending_texts),
+            exc,
+        )
+        vectors = []
+        for text in pending_texts:
+            try:
+                vectors.append(provider.embed(text))
+            except Exception:  # counted as a per-row failure
+                logger.warning("embedding failed for a single text", exc_info=True)
+                vectors.append(None)
+
+    for (index, text), vector in zip(pending, vectors):
+        results[index] = vector
+        if vector is not None:
+            _embedding_cache_put(_embedding_cache_key(config, text), vector)
+    return results
 
 
 #: Sites that have already warned about a dimension mismatch this process,
@@ -627,14 +872,17 @@ def generate_embedding_with_model(text: str) -> tuple[list[float] | None, str]:
     Thin wrapper around :func:`generate_embedding` (all provider logic stays
     there; this function never duplicates it) so a write site can persist
     ``embedding`` and ``embedding_model`` from ONE call and the two can never
-    drift apart.
+    drift apart. Since #2152 ``generate_embedding`` is itself a facade over the
+    batch API, so this single-text write path and ``embed_rows``' batched path
+    are literally the same code; the signature and the returned values are
+    unchanged.
 
     Args:
         text: The embedding input.
 
     Returns:
         ``(vector, model_id)``. ``vector`` is ``None`` whenever
-        :func:`generate_embedding` would return ``None`` (empty text, provider
+        :func:`generate_embeddings` would return ``None`` (empty text, provider
         failure, unknown provider); ``model_id`` is still the resolved id in that
         case, and callers MUST NOT persist it without a vector.
     """
@@ -845,21 +1093,29 @@ def get_tracelink_embedding_text(tracelink) -> str:
 
 
 __all__ = [
+    "DEFAULT_ENCODE_BATCH_SIZE",
+    "DEFAULT_TORCH_THREADS",
     "EMBEDDING_MODEL_MODE_STRICT",
     "EMBEDDING_MODEL_MODE_WARN",
     "EMBEDDING_MODEL_STRICT_ENV",
     "EMBEDDING_PROVIDER_REGISTRY",
     "EMBEDDING_QUERY_CACHE_MAX_ENTRIES",
     "EMBEDDING_QUERY_CACHE_TTL_SECONDS",
+    "EMBEDDING_TORCH_THREADS_ENV",
+    "MAX_TORCH_THREADS",
+    "MIN_TORCH_THREADS",
     "UNKNOWN_EMBEDDING_MODEL_ID",
     "EmbeddingProvider",
     "EmbeddingProviderConfig",
+    "apply_torch_thread_cap",
+    "clamp_torch_threads",
     "clear_embedding_cache",
     "current_embedding_model_id",
     "embedding_model_filter",
     "embedding_model_strict_mode",
     "generate_embedding",
     "generate_embedding_with_model",
+    "generate_embeddings",
     "get_embedding_provider",
     "get_embedding_text",
     "get_icd_embedding_text",

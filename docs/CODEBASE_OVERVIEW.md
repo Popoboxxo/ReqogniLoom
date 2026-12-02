@@ -974,7 +974,7 @@ frontend/
 
 **i18n:** DE/EN via react-i18next (Übersetzungen in `locales/de.json`, `locales/en.json`)
 
-**Test-Coverage:** 462 Frontend-Testdateien (`*.test.ts`/`*.test.tsx` unter `frontend/src/`, Dateizahl gemessen 2026-11-30); Vitest für Unit-Tests; 94 E2E-Spec-Dateien unter `e2e/tests/` (Playwright/Chromium, 4 CI-Shards)
+**Test-Coverage:** 463 Frontend-Testdateien (`*.test.ts`/`*.test.tsx` unter `frontend/src/`, Dateizahl gemessen 2026-12-01); Vitest für Unit-Tests; 99 E2E-Spec-Dateien unter `e2e/tests/` (Playwright/Chromium, 4 CI-Shards)
 
 ---
 
@@ -1099,7 +1099,7 @@ docker-compose exec backend python manage.py seed_demo
 
 ### Tests
 ```bash
-# Alle Backend-Tests (1196 Testdateien, `test_*.py` unter backend/, Dateizahl gemessen 2026-11-30)
+# Alle Backend-Tests (1200 Testdateien, `test_*.py` unter backend/, Dateizahl gemessen 2026-12-01)
 docker-compose exec backend pytest
 
 # Isolierter Test-Stack (verbindlicher Weg, siehe README/.meta-config)

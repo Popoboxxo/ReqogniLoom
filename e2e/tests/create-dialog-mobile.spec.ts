@@ -22,7 +22,7 @@
 // belongs in the regular chromium shard (same pattern as
 // requirement-editor.spec.ts's mobile-zone test) and gives feedback without
 // waiting for the dedicated mobile shard.
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '../helpers/test-base';
 import { loginAsAdmin, setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 
 const MOBILE = { width: 390, height: 844 };

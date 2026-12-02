@@ -9,6 +9,9 @@
 import type { Page, Locator } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { collapseInspector } from '../helpers/inspector';
+// #2169: shared "did this write actually succeed?" guard. Plain ESM with its
+// own `node --test` suite (helpers/write-response.test.mjs).
+import { assertWriteOk } from '../helpers/write-response.mjs';
 
 export const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
 export const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
@@ -147,7 +150,24 @@ async function saveRequirementDetail(page: Page, reason: string): Promise<void> 
   if (await reasonInput.isVisible({ timeout: 2000 }).catch(() => false)) {
     await reasonInput.fill(reason);
   }
-  await page.locator('[data-testid="artifact-form-save"]').click();
+
+  // #2169: the save used to be fire-and-forget — the click was followed by
+  // `networkidle`, which proves nothing about the answer. A PATCH rejected with
+  // 429 (the Waterkettle flow exceeds the per-user rate limit) or 400 (change
+  // reason policy) was therefore dropped silently: the description/category the
+  // caller had just filled in was never persisted and the failure surfaced much
+  // later as an unrelated assertion. Wait for the actual PATCH and assert it
+  // was accepted, so the failing status is named right here.
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (r) =>
+        r.request().method() === 'PATCH' &&
+        /^\/api\/v1\/requirements\/[^/]+\/?$/.test(new URL(r.url()).pathname),
+      { timeout: 15000 }
+    ),
+    page.locator('[data-testid="artifact-form-save"]').click(),
+  ]);
+  await assertWriteOk(response, 'PATCH', 'saveRequirementDetail');
   await page.waitForLoadState('networkidle');
 }
 

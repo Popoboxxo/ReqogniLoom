@@ -155,7 +155,7 @@ describe("Detail save guard (#1239)", () => {
 
     await waitFor(() => expect(requirementsApi.update).toHaveBeenCalledTimes(1));
     await waitFor(() =>
-      expect(screen.getByTestId("artifact-form")).toHaveAttribute("data-version", "8")
+      expect(screen.getByTestId("artifact-form-detail")).toHaveAttribute("data-version", "8")
     );
     expect(screen.getByTestId("artifact-field-title")).toHaveValue("Login (server)");
   });
@@ -191,7 +191,7 @@ describe("Detail save guard (#1239)", () => {
       7
     );
     await waitFor(() =>
-      expect(screen.getByTestId("artifact-form")).toHaveAttribute("data-version", "8")
+      expect(screen.getByTestId("artifact-form-detail")).toHaveAttribute("data-version", "8")
     );
   });
 
@@ -222,7 +222,7 @@ describe("Detail save guard (#1239)", () => {
 
     await waitFor(() => expect(architectureApi.update).toHaveBeenCalledTimes(1));
     await waitFor(() =>
-      expect(screen.getByTestId("artifact-form")).toHaveAttribute("data-version", "4")
+      expect(screen.getByTestId("artifact-form-detail")).toHaveAttribute("data-version", "4")
     );
     expect(screen.getByTestId("artifact-field-title")).toHaveValue(
       "AuthService (server)"

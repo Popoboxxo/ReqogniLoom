@@ -10,7 +10,7 @@
 // back in afterEach; the preset/feature-visibility writes in beforeAll are
 // restored in afterAll ONLY when their "as found" reads succeeded and a write
 // actually happened — a failed read can never leak temporary state.
-import { test, expect, request as pwRequest } from '@playwright/test';
+import { test, expect, request as pwRequest } from '../helpers/test-base';
 import {
   getWorkspacePreset,
   setWorkspaceId,
