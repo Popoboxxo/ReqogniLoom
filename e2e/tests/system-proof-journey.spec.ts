@@ -35,14 +35,14 @@
  *    `backend/rest_api/api_key_views.py`.
  *  - UI routes `/requirements/:id`, `/testcases/:id`, `/test-runs`:
  *    `frontend/src/components/NavigationShell/NavigationShell.tsx`.
- *  - Selectors `artifact-field-title`, `artifact-form`, `req-tracelink-panel`,
+ *  - Selectors `artifact-field-title`, `artifact-form-detail`, `req-tracelink-panel`,
  *    `req-tree-title`: `frontend/src/components/shared/ArtifactForm/ArtifactForm.tsx`,
  *    `frontend/src/components/RequirementEditors/ReqTraceLinkPanel.tsx`,
  *    `frontend/src/components/RequirementEditors/RequirementTreeNode.tsx`.
  *  - `testrun-item-<id>`: `frontend/src/components/TestRuns/TestRunsList.tsx`.
  */
 
-import { test, expect, request, type Page, type APIRequestContext } from '@playwright/test';
+import { test, expect, request, type Page, type APIRequestContext } from '../helpers/test-base';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -369,7 +369,7 @@ test.describe.serial('System proof: MCP <-> REST <-> UI artifact journey', () =>
     await collapseInspector(page);
     await shot(page, '02-mcp-created.png');
 
-    const form = page.locator('[data-testid="artifact-form"]');
+    const form = page.locator('[data-testid="artifact-form-detail"]');
     await expect(form).toBeVisible();
     await form.screenshot({ path: path.join(PROOF_DIR, '03-requirement-detail.png') });
 
@@ -473,8 +473,9 @@ test.describe.serial('System proof: MCP <-> REST <-> UI artifact journey', () =>
     // announced. It is always in the DOM — a page-wide `[role="alert"]` count can
     // therefore never be 0 again, and asserting 0 only reported "the shell exists",
     // not "the save was accepted". What this step is about is the form: no error
-    // alert from `artifact-form` (its own surface is `artifact-form-error`).
-    const formScope = page.locator('[data-testid="artifact-form"]');
+    // alert from the detail instance (`artifact-form-detail`; its own error
+    // surface is `artifact-form-error`).
+    const formScope = page.locator('[data-testid="artifact-form-detail"]');
     await expect(
       formScope.locator('[role="alert"]'),
       'the saved form must not report an error alert'

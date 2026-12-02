@@ -7,7 +7,7 @@
 //          (the outer <nav> wrapper, not the inner scroll region).
 //          FAIL = there is a genuine CSS regression.
 
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import { loginAsAdmin, setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';

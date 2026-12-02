@@ -9,13 +9,16 @@
 // into view by their unique title prefix, so the sibling block under test is
 // exactly those three — the seeded workspace has hundreds of root requirements
 // and the tree is virtualized.
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from '../helpers/test-base';
 import {
   loginAsAdmin,
   getAuthToken,
   setWorkspaceId,
   SEEDED_WORKSPACE_ID,
 } from '../helpers/auth';
+// #2169/#947: the shared helper sends the `change_reason` the extended preset
+// mandates on a delete (#604) and reports a non-2xx instead of swallowing it.
+import { deleteRequirement } from '../helpers/cleanup';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
@@ -67,9 +70,9 @@ test.describe('WorkspaceTree reorder (P1 Task 1.7)', () => {
   test.afterEach(async ({ request }) => {
     const token = await getAuthToken();
     for (const req of created) {
-      await request.delete(`${BACKEND_URL}/api/v1/requirements/${req.id}/`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      // A body-less DELETE is answered with 400 under the seeded workspace's
+      // `extended` preset (#604); the helper sends the reason.
+      await deleteRequirement(request, token, req.id, 'E2E cleanup (tree-reorder.spec.ts)');
     }
   });
 

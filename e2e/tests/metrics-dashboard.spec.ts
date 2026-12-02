@@ -1,6 +1,6 @@
 // REQ-L0-020 / REQ-L2-SM-001: SE Process Metrics Dashboard — UI smoke tests
 // Validates the /metrics route renders the tile grid and the refresh affordance.
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import { loginAsAdmin, setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';

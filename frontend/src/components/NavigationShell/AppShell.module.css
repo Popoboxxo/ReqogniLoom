@@ -62,3 +62,25 @@ a.skipLink:focus {
     padding-top: var(--space-4);
   }
 }
+
+/* Issue #2164: the session-restore state AuthGate renders before the shell
+   exists. It is the first paint, so it owns the viewport the shell will take
+   over: the body already paints --color-surface + --gradient-body, so the
+   swap never flashes a different colour, and the copy sits in the optical
+   centre of the same box.
+
+   No scrollbar: the global `* { box-sizing: border-box }` reset makes
+   min-height + padding add up to exactly the viewport, and `100dvh` matches
+   the shell's own height (AppShell `.shell`) instead of the larger `vh`
+   fallback while mobile browser chrome is visible. */
+.restoring {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh; /* fallback for browsers without dvh */
+  min-height: 100dvh;
+  padding: var(--space-6);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  text-align: center;
+}

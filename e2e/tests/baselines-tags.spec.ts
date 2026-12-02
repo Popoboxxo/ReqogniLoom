@@ -2,7 +2,7 @@
 // the list by it (REQ-L1-018). The filter is server-side (`?tag=…`), so the
 // second half of this test only passes when the select actually reaches the
 // list call.
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import {
   loginAsAdmin,
   getAuthToken,

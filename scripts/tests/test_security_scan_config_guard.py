@@ -10,8 +10,10 @@ again:
 * R1 -- the three dedicated custom-rule scans must use the no-allowlist
   ``.gitleaks-dedicated.toml``. A ``reqlo_<40 alnum>`` token in a path that the
   default config allowlists must STILL be reported there.
-* R2 -- the TEMP SEC-001 commit allowlist carries owner / issue link / hard
-  removal date, is narrowed to ``.env`` and expires in CI.
+* R2 -- the SEC-001 commit allowlist is a PERMANENT, narrowly scoped exception
+  (justified: old local dev ``.env``, never production) and declares no removal
+  date; the CI expiry guard still fails every *temporary* entry that does
+  declare a ``remove-by:`` date once that date has passed.
 * R3 -- a REDACTED full-history evidence report exists under docs/audit/.
 * R4 -- pre-commit runs both the dedicated and the default rule set.
 * R5 -- the default-rule canary pins the exact required rule-id set.
@@ -30,6 +32,7 @@ import os
 import re
 import shutil
 import subprocess
+import textwrap
 from pathlib import Path
 
 import pytest
@@ -309,49 +312,194 @@ def test_r1_reqlo_in_allowlisted_path_is_reported_by_dedicated_config(
 
 
 # ---------------------------------------------------------------------------
-# R2 — TEMP SEC-001 allowlist metadata, narrowing and CI expiry
+# R2 — SEC-001 is a PERMANENT, narrowly scoped exception, and the CI guard
+#      still fails every genuinely TEMPORARY entry
 # ---------------------------------------------------------------------------
-def test_r2_temp_allowlist_has_owner_issue_and_hard_expiry() -> None:
-    entries = _allowlist_blocks(GITLEAKS.read_text(encoding="utf-8"))
-    temp = [entry for entry in entries if "TEMP SEC-001" in entry]
-    assert len(temp) == 1, "expected exactly one TEMP SEC-001 allowlist"
-    entry = temp[0]
-    assert "owner: devops-engineer" in entry, "temporary allowlist needs a named owner"
-    assert "remove-by: 2026-12-01" in entry, "temporary allowlist needs a hard removal date"
-    assert "docs/audit/gates/2026-11-16/mvp-gates.md" in entry, (
-        "temporary allowlist needs an issue/evidence link"
+SEC001_COMMITS = (
+    "798650dfad0c11c40285596d2b591d3faee75686",
+    "a8cee99e1545e5a4df3b727f6a760a5417ed1daa",
+    "bad447fdb9ca366bb6cbec5c78730acfc0e79553",
+)
+
+
+def _sec001_entry() -> str:
+    """Return the one ``[[allowlists]]`` block that pins the SEC-001 commits.
+
+    ``_allowlist_blocks`` ends a capture at the next ``[[allowlists]]``, so the
+    captured text also carries the *following* entry's comment header.
+    Assertions therefore target this entry's own ``description`` / ``commits`` /
+    ``paths`` / ``targetRules`` lines, never the capture as a whole.
+    """
+    entries = [
+        block
+        for block in _allowlist_blocks(GITLEAKS.read_text(encoding="utf-8"))
+        if SEC001_COMMITS[0] in block
+    ]
+    assert len(entries) == 1, "expected exactly one allowlist entry for SEC-001"
+    return entries[0]
+
+
+def _description_line(entry: str) -> str:
+    match = re.search(r'^description\s*=\s*"(.*)"\s*$', entry, re.M)
+    assert match, "allowlist entry must carry a description line"
+    return match.group(1)
+
+
+def _guard_script() -> str:
+    """Return exactly the executable body of the temporary-allowlist guard.
+
+    ``_steps`` returns everything up to the next ``- name:``, and the last step
+    of a job also swallows the blank lines plus the *next job's* leading
+    comment header. Cut at the first non-blank line indented no deeper than the
+    ``run:`` key itself, so the extracted program cannot carry foreign text (it
+    would be inert ``#`` comments today, but the guard must be testable as the
+    literal script CI runs).
+    """
+    steps = [
+        (name, body)
+        for name, body in _steps(_secret_scan_job())
+        if "expiry guard" in name.lower()
+    ]
+    assert len(steps) == 1, "temporary-allowlist expiry guard step missing"
+    lines = steps[0][1].splitlines()
+    run_index = next(
+        (i for i, line in enumerate(lines) if line.strip() == "run: |"), None
+    )
+    assert run_index is not None, "guard step carries no `run: |` block"
+    run_indent = len(lines[run_index]) - len(lines[run_index].lstrip())
+    block: list[str] = []
+    for line in lines[run_index + 1 :]:
+        if line.strip() and (len(line) - len(line.lstrip())) <= run_indent:
+            break
+        block.append(line)
+    script = textwrap.dedent("\n".join(block)).strip()
+    assert script, "guard step carries no run script"
+    return script + "\n"
+
+
+def _run_guard(config_text: str, tmp_path: Path) -> subprocess.CompletedProcess[str]:
+    """Execute the REAL ci.yml guard script against ``config_text``."""
+    bash = shutil.which("bash")
+    if bash is None:  # pragma: no cover -- CI and dev hosts are Linux
+        pytest.skip("bash is required to execute the CI guard step")
+    (tmp_path / ".gitleaks.toml").write_text(config_text, encoding="utf-8")
+    script = tmp_path / "guard.sh"
+    script.write_text(_guard_script(), encoding="utf-8")
+    return subprocess.run(
+        [bash, str(script)],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def _allowlist_doc(description: str) -> str:
+    return (
+        "[[allowlists]]\n"
+        f'description = "{description}"\n'
+        "commits = [\n"
+        '  "1111111111111111111111111111111111111111",\n'
+        "]\n"
+        "paths = ['''^\\.env$''']\n"
+        'targetRules = ["env-secret-assignment"]\n'
+    )
+
+
+def test_r2_sec001_allowlist_is_permanent_and_narrowly_scoped() -> None:
+    """SEC-001 is a justified permanent exception, not a deferred temporary one."""
+    entry = _sec001_entry()
+    description = _description_line(entry)
+    assert "remove-by" not in description, (
+        "SEC-001 is now a PERMANENT exception: its description must not declare a "
+        "removal date, or the CI guard fails the gate on that date"
+    )
+    assert "TEMP" not in description.upper(), (
+        "SEC-001 must no longer be labelled temporary"
+    )
+    assert "PERMANENT" in description, (
+        "the description must state that the exception is permanent"
     )
     assert "paths = ['''^\\.env$''']" in entry, (
-        "temporary allowlist must be narrowed to the repo-root .env file"
+        "the exception must stay narrowed to the repo-root .env file"
     )
     assert 'targetRules = ["env-secret-assignment", "generic-api-key"]' in entry, (
-        "gitleaks ORs allowlist conditions: targetRules is required to genuinely "
-        "narrow the commit suppression to the two rules that fire on those lines"
+        "gitleaks ORs allowlist conditions: targetRules is required to keep the "
+        "commit suppression off every other detector"
     )
-    for sha in (
-        "798650dfad0c11c40285596d2b591d3faee75686",
-        "a8cee99e1545e5a4df3b727f6a760a5417ed1daa",
-        "bad447fdb9ca366bb6cbec5c78730acfc0e79553",
-    ):
+    for sha in SEC001_COMMITS:
         assert sha in entry, f"reconciled SEC-001 commit {sha} missing"
     assert "cedb62f8 / 08550995" in GITLEAKS.read_text(encoding="utf-8"), (
         "audit-doc commits must be documented as covered by the path allowlist"
     )
 
 
-def test_r2_ci_expires_the_temp_allowlist() -> None:
-    job = _secret_scan_job()
-    assert "REMOVAL_DATE: '2026-12-01'" in job, "CI must pin the expiry date"
-    guard_steps = [
-        (name, body)
-        for name, body in _steps(job)
-        if "expiry guard" in name.lower()
-    ]
-    assert len(guard_steps) == 1, "SEC-001 expiry guard step missing"
-    _, body = guard_steps[0]
-    assert "date -u +%F" in body, "expiry guard must compare the current UTC date"
-    assert "grep -Fq" in body, "expiry guard must detect the allowlist marker"
-    assert "exit 1" in body, "expiry guard must fail closed after the deadline"
+def test_r2_sec001_justification_carries_the_evidence() -> None:
+    """A permanent exception must explain WHY it is safe to keep forever."""
+    text = GITLEAKS.read_text(encoding="utf-8")
+    start = text.index("PERMANENT EXCEPTION")
+    justification = text[start : text.index("[[allowlists]]", start)]
+    for needle in (
+        "DEBUG=True",
+        "localhost",
+        "LLM_PROVIDER=mock",
+        "three days",
+        "42 tags",
+        "0 branches",
+        "reqflow",
+        "SECRET_KEY",
+    ):
+        assert needle in justification, (
+            f"SEC-001 justification is missing evidence {needle!r}; the entry is "
+            "permanent now, so the 'why' must be self-contained"
+        )
+    assert "no history rewrite is planned" in justification, (
+        "the decision (no rewrite, no rotation) must be recorded on the exception"
+    )
+    assert "Residual risk" in justification, (
+        "the accepted residual risk must stay documented"
+    )
+
+
+def test_r2_current_config_passes_the_expiry_guard(tmp_path: Path) -> None:
+    """An entry without a removal date is permanent by contract and passes."""
+    script = _guard_script()
+    assert script.startswith("set -euo pipefail\n"), (
+        "extracted guard script must start at the script body, not at a "
+        "neighbouring YAML step or job header"
+    )
+    assert "OPS-002" not in script, "extracted guard script leaked adjacent job text"
+    result = _run_guard(GITLEAKS.read_text(encoding="utf-8"), tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert "No expired temporary gitleaks allowlist entry" in result.stdout
+
+
+def test_r2_expired_temp_allowlist_entry_fails_the_guard(tmp_path: Path) -> None:
+    """Protection retained: a TEMP entry past its removal date still fails."""
+    result = _run_guard(
+        _allowlist_doc("TEMP fixture - owner: devops-engineer - remove-by: 2020-01-01"),
+        tmp_path,
+    )
+    assert result.returncode == 1, "an expired TEMP entry must fail the gate"
+    assert "expired" in result.stderr
+    assert "2020-01-01" in result.stderr
+
+
+def test_r2_future_temp_allowlist_entry_passes_the_guard(tmp_path: Path) -> None:
+    """The guard fails on expiry only -- a live deadline is not a failure."""
+    result = _run_guard(
+        _allowlist_doc("TEMP fixture - owner: devops-engineer - remove-by: 2999-12-31"),
+        tmp_path,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "2999-12-31" in result.stdout
+
+
+def test_r2_undated_remove_by_marker_fails_closed(tmp_path: Path) -> None:
+    """A malformed deadline must not silently disable the guard."""
+    result = _run_guard(_allowlist_doc("TEMP fixture - remove-by: soon"), tmp_path)
+    assert result.returncode == 1, "an unparsable remove-by value must fail closed"
+    assert "without a YYYY-MM-DD date" in result.stderr
 
 
 # ---------------------------------------------------------------------------

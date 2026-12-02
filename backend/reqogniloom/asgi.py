@@ -14,14 +14,28 @@ ASGI is mandatory rather than a preference: the MCP SSE transport
 (``GET /mcp/sse/``) is an async streaming view, and Django can only serve an
 async iterator over WSGI by buffering it in full — which never terminates for
 an endless event stream (issue #455).
+
+The handler is :class:`reqogniloom.asgi_handler.StaleExecutorSafeASGIHandler`
+rather than the stock ``ASGIHandler``: an aborted request otherwise leaves a
+finished ``CurrentThreadExecutor`` in the request task and Django's
+``request_finished`` dispatch submits onto it (#2166).
 """
+
 import os
 
-from django.core.asgi import get_asgi_application
+import django
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "reqogniloom.settings")
 
-application = get_asgi_application()
+# Same bootstrap ``django.core.asgi.get_asgi_application()`` performs; it is
+# inlined only because that helper always instantiates the stock handler.
+django.setup(set_prefix=False)
+
+from reqogniloom.asgi_handler import (  # noqa: E402  (needs the app registry)
+    StaleExecutorSafeASGIHandler,
+)
+
+application = StaleExecutorSafeASGIHandler()
 
 # Serve ``/static/`` in development only.
 #
@@ -39,4 +53,13 @@ if settings.DEBUG:
         ASGIStaticFilesHandler,
     )
 
-    application = ASGIStaticFilesHandler(application)
+    from reqogniloom.asgi_handler import StaleExecutorSafeMixin  # noqa: E402
+
+    class _StaleExecutorSafeStaticFilesHandler(StaleExecutorSafeMixin, ASGIStaticFilesHandler):
+        """Static-file wrapper that inherits the #2166 guard.
+
+        ``ASGIStaticFilesHandler`` serves ``/static/`` itself instead of
+        delegating, so it needs the guard in its own ``run_get_response``.
+        """
+
+    application = _StaleExecutorSafeStaticFilesHandler(application)

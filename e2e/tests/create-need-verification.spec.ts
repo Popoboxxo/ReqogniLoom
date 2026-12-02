@@ -9,7 +9,7 @@
  * Fix: Playwright intercepts all /api/** requests and injects the Bearer
  * token obtained directly from the API. Production code is unchanged.
  */
-import { test, expect, type Route } from '@playwright/test';
+import { test, expect, type Route } from '../helpers/test-base';
 import {
   getAuthToken,
   setWorkspaceId,

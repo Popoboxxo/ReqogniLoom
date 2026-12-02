@@ -41,7 +41,7 @@
  *         (preset-based visibility)
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Workspace, WorkspacePreset } from "../types";
 import { PRESET_VISIBILITY } from "../types";
 import {
@@ -88,6 +88,21 @@ export function useWorkspacePreferences({
   );
   const [hideAllOptional, setHideAllOptionalState] = useState<boolean>(false);
 
+  /**
+   * Monotonic request/mutation generation (issue #2156). Every read claims a
+   * generation when it is *issued*; every local mutation bumps it. A read whose
+   * generation is no longer current when it resolves is dropped, so a `GET`
+   * issued before a `PATCH`/toggle can never land afterwards and overwrite the
+   * post-mutation state with its pre-mutation snapshot. That ordering bug made
+   * `isFeatureOverridden` inherit a stale value in both directions (the
+   * override "not applied" after a toggle, and "still applied" after a reset).
+   *
+   * The `cancelled` flag in the load effect below only guards unmount, not
+   * ordering — this counter is what orders the two. Same idiom as
+   * `useNotificationFeed` (`generation` ref bumped by `reload`).
+   */
+  const generation = useRef(0);
+
   // Track which keys the user has explicitly set, so the UI can show a
   // "Reset to preset" button only for features that are actually overridden.
   // Derived from `userOverrides` + the active preset (never stored
@@ -118,11 +133,16 @@ export function useWorkspacePreferences({
       return;
     }
     const workspaceId = activeWorkspace.id;
+    // Claim the generation for THIS read at issue time. Anything already in
+    // flight is older; anything that resolves after a local mutation (which
+    // bumps the counter) is discarded.
+    const mine = ++generation.current;
     let cancelled = false;
+    const isStale = (): boolean => cancelled || mine !== generation.current;
     void (async () => {
       try {
         const pref = await preferencesApi.get(workspaceId);
-        if (cancelled) return;
+        if (isStale()) return;
         if (pref === null) {
           setUserOverrides(null);
           setHideAllOptionalState(false);
@@ -132,7 +152,7 @@ export function useWorkspacePreferences({
         }
       } catch {
         // Network / unexpected error → fall back to preset defaults silently.
-        if (cancelled) return;
+        if (isStale()) return;
         setUserOverrides(null);
         setHideAllOptionalState(false);
       }
@@ -175,6 +195,10 @@ export function useWorkspacePreferences({
     ): Promise<void> => {
       const workspaceId = activeWorkspace?.id;
       if (!workspaceId) return;
+      // Invalidate every read that is in flight right now: from here on the
+      // local state is authoritative until a read issued AFTER this mutation
+      // resolves (issue #2156).
+      generation.current += 1;
       // Optimistic local update — keep overrides sparse. The pre-update value
       // for rollback is the current state (see the file header on why no ref
       // is needed and why there is no stale-closure regression).
@@ -212,6 +236,8 @@ export function useWorkspacePreferences({
         setHideAllOptionalState(value);
         return;
       }
+      // Same ordering guard as `setFeatureVisible` (issue #2156).
+      generation.current += 1;
       setHideAllOptionalState(value);
       try {
         await preferencesApi.update(workspaceId, {

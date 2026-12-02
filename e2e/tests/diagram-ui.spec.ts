@@ -1,6 +1,6 @@
 // REQ-L0-016 / REQ-L2-DS-001: DiagramView UI smoke tests
 // Validates the frontend surfaces the diagram list and the create-diagram affordance.
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import { loginAsAdmin, setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
