@@ -6,20 +6,52 @@ import { hasAccessCookie, seedWorkspaceId } from './auth-storage';
 const BASE_URL = process.env.BACKEND_URL || 'http://localhost:8001';
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
 
-// Review finding F-05 (docs/SYSTEMAUDIT_2026-08-18.md follow-up, BUG-17):
-// `admin12345` is only the demo default in `seed_demo`
-// (`_DEFAULT_ADMIN_PASSWORD`/`SYSTEM_ADMIN_PASSWORD` fallback, see
-// backend/auth_tenancy/management/commands/seed_demo.py). A local
-// `.env` with its own `SYSTEM_ADMIN_PASSWORD` set (as the security-hardening
-// guidance in README recommends) makes every E2E login fail with a plain
-// 401 that reads like an unrelated app bug (e.g. "ICD version doesn't
-// increment" when the request never even got past login) — see
-// docs/SYSTEMAUDIT_2026-08-18.md BUG-17 for a concrete case. Overridable via
-// `E2E_ADMIN_PASSWORD` so a local run can point at the real seeded password
-// without editing this file.
+/**
+ * Resolve the one and only E2E admin password (#2148).
+ *
+ * `seed_demo` seeds the demo admin with the `SYSTEM_ADMIN_PASSWORD` of the
+ * stack (falling back to its built-in demo default), so the password is
+ * environment state — not a constant a spec may guess. There is deliberately
+ * **no literal fallback**: a silent default is what made a local `.env` with
+ * its own `SYSTEM_ADMIN_PASSWORD` surface as an unrelated 401 deep inside a
+ * spec (docs/SYSTEMAUDIT_2026-08-18.md BUG-17). Failing here names the cause
+ * once instead.
+ *
+ * Read lazily (via the getter below), not at module load, so `playwright
+ * --list` and specs that never log in still work without the variable.
+ */
+export function resolveAdminPassword(): string {
+  const password = process.env.E2E_ADMIN_PASSWORD;
+  if (!password) {
+    throw new Error(
+      [
+        'E2E_ADMIN_PASSWORD is not set.',
+        '',
+        'The E2E suite has exactly one credential source (helpers/auth.ts) and',
+        'no literal fallback. CI sets it at the job level; locally export the',
+        'password your stack was seeded with:',
+        '',
+        '  export E2E_ADMIN_PASSWORD=<SYSTEM_ADMIN_PASSWORD of your stack>',
+        '',
+        'The seed_demo demo default and the CI value are documented in',
+        'e2e/TESTING.md ("Suite-integrity rules").',
+      ].join('\n')
+    );
+  }
+  return password;
+}
+
+/**
+ * The shared E2E admin account.
+ *
+ * Import this instead of typing credentials into a spec. `password` is a getter
+ * so the variable is only required when a test actually authenticates.
+ */
 export const TEST_USER = {
-  username: 'admin',
-  password: process.env.E2E_ADMIN_PASSWORD || 'admin12345',
+  username: process.env.E2E_ADMIN_USER || 'admin',
+  get password(): string {
+    return resolveAdminPassword();
+  },
 };
 
 /**
