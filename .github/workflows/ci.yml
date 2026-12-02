@@ -431,6 +431,7 @@ jobs:
         run: >-
           pytest docs/agent-templates dist
           scripts/test_gitignore_env.py
+          scripts/test_agent_instruction_files.py
           scripts/test_prompt_regression_workflow.py
           scripts/test_setup_script.py
           scripts/test_check_plugin_packages.py

@@ -145,6 +145,24 @@ promptfoo/generated/
 promptfoo/results*.json
 promptfoo/node_modules/
 
+# Agent-instruction files that are generated or environment artifacts, never
+# reviewed repository content (Issue #2172). Harnesses auto-load these paths as
+# instructions, so an unreviewed local file there steers agent behaviour while
+# never appearing in a diff. They must stay out of the index: one `git add -A`
+# would otherwise turn a local artifact into a reviewed-looking instruction
+# source. The tracked instruction sources are the root `AGENTS.md` and the
+# agent-meta managed blocks — anything below is a stray copy, not content.
+#   - .github/copilot-instructions.md: written by Repowise on every run.
+#   - backend/AGENTS.md, backend/CLAUDE.md: empty, root-owned container
+#     artifacts that a harness injects as instruction files.
+#   - backend/scripts/clients/: stray duplicate of scripts/clients/ (the real
+#     client installer lives at the repository root, not under backend/).
+# Pinned by scripts/test_agent_instruction_files.py.
+.github/copilot-instructions.md
+/backend/AGENTS.md
+/backend/CLAUDE.md
+/backend/scripts/clients/
+
 # Qdrant snapshots are tenant data (vectors + tenant_id/workspace_id/entity_id
 # payload): a full copy of the index, i.e. a database dump. They belong outside
 # the checkout (deploy/README.md, "Snapshots of the artifact collections");
