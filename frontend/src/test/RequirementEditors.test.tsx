@@ -435,6 +435,29 @@ describe("RequirementEditors (COMP-RF-003 / REQ-L2-RF-003)", () => {
     expect(screen.queryByTestId("splitview-divider")).not.toBeInTheDocument();
   });
 
+  // #2142: a deep link with an in-flight detail fetch must not be rendered as
+  // "select a requirement from the list". That placeholder is reserved for the
+  // no-id route; on `/requirements/<id>` it hid a loading (or stalled) detail
+  // behind a message that means the opposite.
+  it("shows a loading state, not the select placeholder, for a deep link (#2142)", async () => {
+    vi.mocked(requirementsApi.get).mockReturnValue(
+      new Promise(() => {
+        /* never resolves: the detail stays in flight */
+      }) as never,
+    );
+    renderEditor(MOCK_REQUIREMENT.id);
+
+    expect(await screen.findByTestId("requirement-detail-loading")).toBeInTheDocument();
+    expect(screen.queryByTestId("requirement-select-placeholder")).not.toBeInTheDocument();
+  });
+
+  it("shows the select placeholder only when no requirement id is selected (#2142)", async () => {
+    renderEditor();
+
+    expect(await screen.findByTestId("requirement-select-placeholder")).toBeInTheDocument();
+    expect(screen.queryByTestId("requirement-detail-loading")).not.toBeInTheDocument();
+  });
+
   // #1762 (M1) DoD 2: identity and workflow status live in the artifact head
   // of the route — the inspector never repeats them (spec §2.2).
   it("shows the artifact id and workflow status in the detail head (#1762 DoD 2)", async () => {

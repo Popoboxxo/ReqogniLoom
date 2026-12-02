@@ -820,8 +820,24 @@ export default function RequirementEditors(): JSX.Element {
         />
       )}
     </div>
+  ) : selectedId ? (
+    // #2142: a deep link is open but its detail is still in flight. Rendering
+    // the "select from list" placeholder here made a loading (or stalled)
+    // detail indistinguishable from "nothing selected" — the E2E report read
+    // the pane as empty although the route id was bound, and no 404 existed
+    // because no detail request had failed. Say what is actually happening.
+    <p
+      role="status"
+      data-testid="requirement-detail-loading"
+      className={styles.selectPlaceholder}
+    >
+      {t('loading')}
+    </p>
   ) : (
-    <p className={styles.selectPlaceholder}>
+    <p
+      data-testid="requirement-select-placeholder"
+      className={styles.selectPlaceholder}
+    >
       {t('editor.selectRequirement')}
     </p>
   );

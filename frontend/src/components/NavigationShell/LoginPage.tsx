@@ -133,9 +133,19 @@ export function LoginPage(): JSX.Element {
     : null;
 
   const locationState = location.state as
-    | { from?: { pathname: string }; sessionExpired?: boolean }
+    | {
+        from?: { pathname: string; search?: string; hash?: string };
+        sessionExpired?: boolean;
+      }
     | null;
-  const from = locationState?.from?.pathname ?? "/";
+  // #2142: resume on the full intended location, not just its pathname — a
+  // deep link can carry a query string or hash (`/requirements/<id>?tab=…`)
+  // that must survive a mid-session expiry. `AuthGate` passes the whole
+  // Location; `App.tsx`'s onUnauthorized passes the same shape.
+  const fromPath = locationState?.from;
+  const from = fromPath
+    ? `${fromPath.pathname}${fromPath.search ?? ""}${fromPath.hash ?? ""}`
+    : "/";
   // GitHub #135: the token-refresh client redirects here with
   // sessionExpired=true when a mid-session token expiry could not be
   // silently refreshed — show that distinctly from a wrong-password error so
