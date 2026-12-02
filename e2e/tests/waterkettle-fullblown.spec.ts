@@ -14,20 +14,35 @@
 // (Race Conditions, Encoding-Probleme, fehlende UI-Elemente, Cross-Cutting-
 // Inkonsistenzen) und schreibt die Funde in `wk-bug-report.md`.
 //
+// PHASEN-ENTKOPPLUNG (#2168 follow-up): keine Phase liest mehr einen
+// Identifier oder Zustand, den ein *anderer Test* hinterlassen hat. Jede
+// Phase, die Artefakte braucht, legt sie am Anfang ihres eigenen Bodys über
+// `preparePhase()` an — siehe "Phasen-Voraussetzungen" unten. Damit kann eine
+// gestorbene Phase (Rate-Limit, Navigation, Worker-Restart) keine vier
+// späteren Phasen mehr mit einer falschen Begründung rot färben, und
+// `--grep "Phase 3a"` ist ein gültiger Einzellauf.
+//
 // Verwendet: e2e/tests/wk-helpers.ts
 // =============================================================================
 
-import { test, expect, request as pwRequest } from '@playwright/test';
+import { test, expect, request as pwRequest } from '../helpers/test-base';
 import * as fsSync from 'fs';
 import { promises as fs } from 'fs';
 import * as path from 'path';
 import {
   loginAsAdmin,
   getAuthToken,
+  getWorkspacePreset,
   setWorkspaceId,
   createIsolatedWorkspace,
+  type WorkspacePresetName,
 } from '../helpers/auth';
 import { collapseInspector } from '../helpers/inspector';
+// #2169: shared "did this write actually succeed?" guard. Plain ESM with its
+// own `node --test` suite (helpers/write-response.test.mjs). The phase seeding
+// below is the only place in this file that writes through the API, so it is
+// also the place that must not accept a silent 4xx/5xx.
+import { assertWriteOk } from '../helpers/write-response.mjs';
 import {
   createRequirementViaUI,
   createArchitectureElementViaUI,
@@ -179,7 +194,7 @@ interface ApiIds {
  * is how the dead diagram loop and the 400-ing requirement deletes stayed
  * invisible in the first place.
  */
-async function cleanupViaAPI(ids: ApiIds, token: string): Promise<string[]> {
+async function cleanupViaAPI(ledger: ApiIds, token: string): Promise<string[]> {
   const apiCtx = await pwRequest.newContext({
     baseURL: BACKEND_URL,
     extraHTTPHeaders: { Authorization: `Bearer ${token}` },
@@ -200,33 +215,33 @@ async function cleanupViaAPI(ids: ApiIds, token: string): Promise<string[]> {
   };
 
   // Diagrams: löschbar
-  for (const id of Object.values(ids.diagramIds)) {
+  for (const id of Object.values(ledger.diagramIds)) {
     await remove(`/api/v1/diagrams/${id}/`);
   }
   // ICDs: löschbar
-  for (const id of ids.icdIds) {
+  for (const id of ledger.icdIds) {
     await remove(`/api/v1/icds/${id}/`);
   }
   // Issues/Risks/ADRs: löschbar
-  for (const id of ids.issueIds) {
+  for (const id of ledger.issueIds) {
     await remove(`/api/v1/issues/${id}/`);
   }
-  for (const id of ids.riskIds) {
+  for (const id of ledger.riskIds) {
     await remove(`/api/v1/risks/${id}/`);
   }
-  for (const id of ids.adrIds) {
+  for (const id of ledger.adrIds) {
     await remove(`/api/v1/adrs/${id}/`);
   }
   // TestCases
-  for (const id of Object.values(ids.testCaseIds)) {
+  for (const id of Object.values(ledger.testCaseIds)) {
     await remove(`/api/v1/testcases/${id}/`);
   }
   // Architektur
-  for (const id of Object.values(ids.architectureIds)) {
+  for (const id of Object.values(ledger.architectureIds)) {
     await remove(`/api/v1/architecture/${id}/`);
   }
   // Requirements — change_reason required under the extended preset policy.
-  for (const id of Object.values(ids.requirementIds)) {
+  for (const id of Object.values(ledger.requirementIds)) {
     await remove(`/api/v1/requirements/${id}/`, {
       change_reason: 'E2E cleanup (waterkettle-fullblown afterAll)',
     });
@@ -266,10 +281,10 @@ async function seedTestRunResult(
  * Read what the backend actually persisted in a workspace (#1825).
  *
  * Phase 1b used to "count" the requirements it had created by measuring the
- * in-memory `ids.requirementIds` map — a check that can only re-count what the
- * loop itself just wrote, i.e. it is true by construction and can never detect
- * a UI create that silently did not land. Counting the persisted rows is the
- * assertion that has actual information content.
+ * in-memory id map — a check that can only re-count what the loop itself just
+ * wrote, i.e. it is true by construction and can never detect a UI create that
+ * silently did not land. Counting the persisted rows is the assertion that has
+ * actual information content.
  *
  * `count` is the server-side total for the workspace-scoped, soft-delete
  * filtered list (StandardPagination echoes it); `page_size=100` is the
@@ -304,85 +319,425 @@ async function listPersistedRequirements(
 }
 
 // =============================================================================
+// Phasen-Voraussetzungen (API-Seed)
+// =============================================================================
+//
+// Bis #2168 las jede Phase die IDs, die eine frühere Phase in die Worker-Memory
+// geschrieben hatte (`ids.requirementIds['A-HEAT']` & Co.). Diese Kette hatte
+// drei Folgekosten:
+//
+//   1. Falsche Fehlerursache: ein Worker-Restart (Retry, Shard-Grenze) leert
+//      die Map, `beforeAll` legt einen FRISCHEN Workspace an, und Phasen wie 3a
+//      meldeten "Phase 1f must have created A-CTRL" — obwohl 1f in einem
+//      früheren Worker grün durchgelaufen war.
+//   2. Kaskaden-Rot: eine gestorbene Phase (Rate-Limit, Navigation) riss alle
+//      nachfolgenden mit, die ihre IDs brauchten.
+//   3. Kein Einzellauf: `--grep "Phase 3a"` konnte prinzipiell nie grün sein.
+//
+// Jetzt ruft jede Phase, die Voraussetzungen braucht, `preparePhase()` als
+// erste Zeile ihres eigenen Bodys auf. Der Seed ist idempotent und gleicht über
+// den Titel ab: läuft die ganze Datei, benutzt eine Phase die von 1b/1f per UI
+// erzeugten Artefakte weiter (keine Duplikate); läuft eine Phase allein, legt
+// sie genau das an, was sie braucht.
+//
+// Was NICHT hier landet: Aussagen über die UI. Jede Phase prüft weiterhin ihren
+// eigenen UI-Flow — der Seed liefert ausschließlich die Vorbedingung.
+
+/** Szenario-Metadaten einer Anforderung, adressierbar über ihren Szenario-Key. */
+const REQUIREMENT_SPECS = new Map<string, { title: string; category: string }>();
+REQUIREMENT_SPECS.set('L0_SN', { title: SCENARIO.L0_SN.title, category: 'functional' });
+for (const requirement of [...SCENARIO.L1, ...SCENARIO.L2, ...SCENARIO.L3]) {
+  // L2/L3 tragen im Szenario keine Kategorie — der Seed braucht nur ein
+  // gültiges Feld; keine Assertion dieses Specs hängt daran.
+  const category = (requirement as { category?: string }).category ?? 'Functional';
+  REQUIREMENT_SPECS.set(requirement.id, {
+    title: requirement.title,
+    category: category.toLowerCase(),
+  });
+}
+
+/** Architektur-Elemente des Szenarios, adressierbar über ihren Szenario-Key. */
+const ARCH_SPECS = new Map(SCENARIO.ARCH.map((element) => [element.id, element] as const));
+
+/** Ein Architektur-Element, so wie `GET /api/v1/architecture/` es liefert. */
+interface ArchitectureRow {
+  id: string;
+  title: string;
+  parent_id: string | null;
+}
+
+/** Eine Anforderung, so wie `GET /api/v1/requirements/` sie liefert. */
+interface RequirementRow {
+  id: string;
+  title: string;
+}
+
+/** Ein TestCase, so wie `GET /api/v1/testcases/` ihn liefert. */
+interface TestCaseRow {
+  id: string;
+  title: string;
+}
+
+/** API-Context mit Admin-Token, ausschließlich für den Phasen-Seed. */
+async function seedApiContext(token: string) {
+  return pwRequest.newContext({
+    baseURL: BACKEND_URL,
+    extraHTTPHeaders: { Authorization: `Bearer ${token}` },
+  });
+}
+
+/** Die `results`-Nutzlast einer paginierten DRF-Antwort (oder das nackte Array). */
+function pageResults<T>(body: T[] | { results?: T[] }): T[] {
+  return Array.isArray(body) ? body : body.results ?? [];
+}
+
+/**
+ * Stelle den Workspace idempotent auf *preset*.
+ *
+ * Der Preset-Tier ist eine Workspace-Eigenschaft, von der einzelne Phasen
+ * abhängen (Change-Reason-Policy im Editor, Baseline-Scopes). Früher war das
+ * ein Seiteneffekt von Phase 0 — fiel die aus, liefen fünf weitere Phasen unter
+ * dem falschen Tier und meldeten Fehler, die mit ihrer eigenen Aussage nichts
+ * zu tun hatten. Jede Phase sagt jetzt selbst, welches Tier sie braucht; der
+ * `PATCH` ist bei gleichem Tier ein No-op und wird trotzdem geprüft, damit ein
+ * kaputter Preset-Endpoint hier laut scheitert statt später still.
+ */
+async function ensurePreset(
+  token: string,
+  workspaceId: string,
+  preset: WorkspacePresetName
+): Promise<void> {
+  const apiCtx = await seedApiContext(token);
+  try {
+    const response = await apiCtx.patch(`/api/v1/workspaces/${workspaceId}/preset/`, {
+      data: { preset },
+    });
+    await assertWriteOk(response, 'PATCH', `ensurePreset(${preset})`);
+  } finally {
+    await apiCtx.dispose();
+  }
+}
+
+/**
+ * Stelle sicher, dass die Szenario-Anforderungen *keys* im Workspace existieren.
+ *
+ * Idempotent über den Titel: eine Anforderung, die eine UI-Phase bereits
+ * angelegt hat, wird wiederverwendet statt dupliziert. Die gefundenen/
+ * angelegten IDs landen sowohl in *into* (Voraussetzung der laufenden Phase)
+ * als auch im Ledger (Aufräumen).
+ */
+async function seedRequirements(
+  token: string,
+  ledger: ApiIds,
+  into: Record<string, string>,
+  keys: readonly string[]
+): Promise<void> {
+  const apiCtx = await seedApiContext(token);
+  try {
+    const listResponse = await apiCtx.get(
+      `/api/v1/requirements/?workspace_id=${ledger.workspaceId}&page_size=100`
+    );
+    await assertWriteOk(listResponse, 'GET', 'seedRequirements(list)');
+    const rows = pageResults(
+      (await listResponse.json()) as RequirementRow[] | { results?: RequirementRow[] }
+    );
+    const idByTitle = new Map(rows.map((row) => [row.title, row.id]));
+
+    for (const key of keys) {
+      const spec = REQUIREMENT_SPECS.get(key);
+      if (!spec) {
+        throw new Error(`seedRequirements: no SCENARIO entry for requirement key "${key}"`);
+      }
+      const known = idByTitle.get(spec.title);
+      if (known) {
+        into[key] = known;
+      } else {
+        const response = await apiCtx.post('/api/v1/requirements/', {
+          data: {
+            workspace_id: ledger.workspaceId,
+            title: spec.title,
+            category: spec.category,
+          },
+        });
+        await assertWriteOk(response, 'POST', `seedRequirements(${key})`);
+        const body = (await response.json()) as { id: string };
+        into[key] = body.id;
+        idByTitle.set(spec.title, body.id);
+      }
+      ledger.requirementIds[key] = into[key];
+    }
+  } finally {
+    await apiCtx.dispose();
+  }
+}
+
+/**
+ * Stelle sicher, dass die Architektur-Elemente *keys* im Workspace existieren.
+ *
+ * [I5]: ein Workspace hat höchstens EINE Wurzel. Der Seed hängt deshalb an der
+ * vorhandenen Wurzel (die z. B. Phase 1f per UI angelegt hat); ist der
+ * Workspace noch leer, wird das erste fehlende Element zur Wurzel und alle
+ * weiteren werden seine Kinder.
+ */
+async function seedArchElements(
+  token: string,
+  ledger: ApiIds,
+  into: Record<string, string>,
+  keys: readonly string[]
+): Promise<void> {
+  const apiCtx = await seedApiContext(token);
+  try {
+    const listResponse = await apiCtx.get(
+      `/api/v1/architecture/?workspace_id=${ledger.workspaceId}&page_size=100`
+    );
+    await assertWriteOk(listResponse, 'GET', 'seedArchElements(list)');
+    const rows = pageResults(
+      (await listResponse.json()) as ArchitectureRow[] | { results?: ArchitectureRow[] }
+    );
+    const idByTitle = new Map(rows.map((row) => [row.title, row.id]));
+    let rootId = rows.find((row) => !row.parent_id)?.id ?? null;
+
+    for (const key of keys) {
+      const spec = ARCH_SPECS.get(key);
+      if (!spec) {
+        throw new Error(`seedArchElements: no SCENARIO.ARCH entry for key "${key}"`);
+      }
+      const known = idByTitle.get(spec.title);
+      if (known) {
+        into[key] = known;
+      } else {
+        const response = await apiCtx.post('/api/v1/architecture/', {
+          data: {
+            workspace_id: ledger.workspaceId,
+            title: spec.title,
+            element_type: spec.elementType,
+            ...(rootId ? { parent_id: rootId } : {}),
+          },
+        });
+        await assertWriteOk(response, 'POST', `seedArchElements(${key})`);
+        const body = (await response.json()) as { id: string };
+        into[key] = body.id;
+        idByTitle.set(spec.title, body.id);
+        rootId = rootId ?? body.id;
+      }
+      ledger.architectureIds[key] = into[key];
+    }
+  } finally {
+    await apiCtx.dispose();
+  }
+}
+
+/**
+ * Stelle sicher, dass die TestCases *entries* im Workspace existieren.
+ *
+ * Phase 6e fährt den TestRun-Lifecycle und braucht dafür TestCases; deren
+ * Anlegen über die UI ist die Aussage von Phase 6d, nicht von 6e.
+ */
+async function seedTestCases(
+  token: string,
+  ledger: ApiIds,
+  into: Record<string, string>,
+  entries: ReadonlyArray<{ key: string; title: string }>
+): Promise<void> {
+  const apiCtx = await seedApiContext(token);
+  try {
+    const listResponse = await apiCtx.get(
+      `/api/v1/testcases/?workspace_id=${ledger.workspaceId}&page_size=100`
+    );
+    await assertWriteOk(listResponse, 'GET', 'seedTestCases(list)');
+    const rows = pageResults(
+      (await listResponse.json()) as TestCaseRow[] | { results?: TestCaseRow[] }
+    );
+    const idByTitle = new Map(rows.map((row) => [row.title, row.id]));
+
+    for (const entry of entries) {
+      const known = idByTitle.get(entry.title);
+      if (known) {
+        into[entry.key] = known;
+      } else {
+        const response = await apiCtx.post('/api/v1/testcases/', {
+          data: { workspace_id: ledger.workspaceId, title: entry.title },
+        });
+        await assertWriteOk(response, 'POST', `seedTestCases(${entry.key})`);
+        const body = (await response.json()) as { id: string };
+        into[entry.key] = body.id;
+        idByTitle.set(entry.title, body.id);
+      }
+      ledger.testCaseIds[entry.key] = into[entry.key];
+    }
+  } finally {
+    await apiCtx.dispose();
+  }
+}
+
+/**
+ * Lege ein Mermaid-Diagramm an und liefere seine ID (kein UI, kein Abgleich).
+ *
+ * Nur Phase 4d braucht das: ihr Gegenstand ist der *Edit* eines bestehenden
+ * Diagramms und die Frage, ob er eine neue Version erzeugt. Vorher las sie die
+ * ID, die Phase 4a in die Worker-Memory geschrieben hatte.
+ */
+async function seedDiagram(
+  token: string,
+  ledger: ApiIds,
+  into: Record<string, string>,
+  data: {
+    key: string;
+    name: string;
+    diagramType: 'block' | 'flow' | 'context';
+    content: string;
+    description?: string;
+  }
+): Promise<void> {
+  const apiCtx = await seedApiContext(token);
+  try {
+    const response = await apiCtx.post('/api/v1/diagrams/', {
+      data: {
+        workspace_id: ledger.workspaceId,
+        name: data.name,
+        diagram_type: data.diagramType,
+        payload_format: 'mermaid',
+        content: data.content,
+        description: data.description ?? '',
+      },
+    });
+    await assertWriteOk(response, 'POST', `seedDiagram(${data.key})`);
+    const body = (await response.json()) as { id: string };
+    into[data.key] = body.id;
+    ledger.diagramIds[data.key] = body.id;
+  } finally {
+    await apiCtx.dispose();
+  }
+}
+
+// =============================================================================
 // Tests
 // =============================================================================
 
 test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Finding)', () => {
-  // #2168: the phases are ONE chain — each one reads ids an earlier phase
-  // recorded in this worker's memory. In parallel mode a retry (or a shard
-  // boundary) can start a second worker mid-file: `beforeAll` then provisions a
-  // NEW isolated workspace, the id map is empty, and phases 2b/3a/3c failed with
-  // "Phase 1f must have created A-HEAT" although Phase 1f had PASSED (43.8 s) in
-  // the previous worker. Serial mode keeps the chain in one worker and makes a
-  // failure stop the chain instead of mislabelling every later phase.
-  test.describe.configure({ mode: 'serial' });
+  // #2168 follow-up: es gibt KEINE dateiweite Serien-Kette mehr.
+  // `test.describe.configure({ mode: 'serial' })` steht absichtlich nirgends:
+  // es hätte die falsche Abhängigkeit nur verwaltet statt sie zu entfernen.
+  // Die einzige bewusst mehrstufige Aussage des Szenarios — Diagramm anlegen →
+  // editieren → Versionssprung — ist in zwei Phasen zerlegt, die sich jeweils
+  // selbst versorgen (4a legt per UI an, 4d legt sein Ausgangsdiagramm selbst
+  // an und prüft den Edit); kein Zwischenstand wandert über eine Testgrenze.
   test.setTimeout(120_000); // Mehrere UI-Create-Aktionen brauchen Zeit
 
-  let ids: ApiIds;
   let token: string;
+  let workspaceId: string;
 
   /**
-   * What this worker currently carries (#2168).
+   * Aufräum-Registry: alles, was dieser Worker in diesem Workspace angelegt hat.
    *
-   * Recorded in `test.info().annotations` before every phase so a failure shows
-   * the carried state next to the assertion, instead of only the missing key.
+   * Bewusst KEIN Voraussetzungs-Kanal: keine Phase liest hier eine ID heraus,
+   * um ihre eigene Aussage zu ermöglichen. Sie existiert für `afterAll`
+   * (Cleanup-Assertion, issue #947 F-5) und für die eine Invariante, die
+   * wirklich den ganzen Workspace betrifft (Phase 1b: "keine Geister").
    */
+  let ledger: ApiIds;
+
+  /**
+   * Lies eine Voraussetzung, die DIESE Phase selbst angelegt hat — oder benenne
+   * genau den fehlenden Seed.
+   *
+   * Die frühere Form las eine Map, die *frühere Tests* gefüllt hatten, und
+   * meldete einen fehlenden Key als "Phase 1f must have created A-HEAT" — auch
+   * dann, wenn die echte Ursache ein Worker-Restart war (die Map lebt nur in
+   * der Worker-Memory, `beforeAll` legt dabei einen frischen Workspace an).
+   * Jede Phase seeded jetzt selbst, also kann ein fehlender Key nur bedeuten,
+   * dass ihr eigener `preparePhase()`-Aufruf für ihn nichts geliefert hat. Die
+   * Meldung nennt Key, Herkunft und getragenen Zustand — und sie wirft: nichts
+   * wird übersprungen oder verschluckt.
+   */
+  function requireState(
+    seeded: Readonly<Record<string, string>>,
+    key: string,
+    producedBy: string
+  ): string {
+    const found = seeded[key];
+    if (found) return found;
+    throw new Error(
+      `Phase prerequisite missing: "${key}" is not in this phase's seed map ` +
+        `(expected from ${producedBy}). Prerequisites are never inherited from ` +
+        `an earlier test, so this means its own preparePhase() produced nothing ` +
+        `for "${key}" in this worker — the seed's error, not a phase that ran ` +
+        `before it, is the root cause. Carried state: ${JSON.stringify(stateSnapshot())}`
+    );
+  }
+
+  /** Was dieser Worker in diesem Moment trägt — steht in der `wk-state`-Annotation. */
   function stateSnapshot(): Record<string, unknown> {
     return {
-      workspaceId: ids?.workspaceId ?? null,
-      requirementIds: { ...(ids?.requirementIds ?? {}) },
-      architectureIds: { ...(ids?.architectureIds ?? {}) },
-      testCaseIds: { ...(ids?.testCaseIds ?? {}) },
-      testRunIds: { ...(ids?.testRunIds ?? {}) },
-      diagramIds: { ...(ids?.diagramIds ?? {}) },
-      icdIds: [...(ids?.icdIds ?? [])],
+      workspaceId: workspaceId ?? null,
+      createdInThisWorker: {
+        requirements: { ...(ledger?.requirementIds ?? {}) },
+        architecture: { ...(ledger?.architectureIds ?? {}) },
+        testCases: { ...(ledger?.testCaseIds ?? {}) },
+        diagrams: { ...(ledger?.diagramIds ?? {}) },
+      },
     };
   }
 
-  /** The id maps a phase can read a recorded artifact id from. */
-  const STATE_MAPS = [
-    'requirementIds',
-    'architectureIds',
-    'testCaseIds',
-    'testRunIds',
-    'diagramIds',
-  ] as const;
-
   /**
-   * Read an id a previous phase was supposed to record — or say why it is gone.
+   * Stelle die Voraussetzungen EINER Phase her — als erste Zeile ihres Bodys.
    *
-   * The previous form (`expect(ids.architectureIds['A-HEAT'], 'Phase 1f must
-   * have created A-HEAT').toBeTruthy()`) reported a *phase failure* for what is
-   * usually a *lost worker state*: `ids` lives only in worker memory, and
-   * `beforeAll` provisions a fresh isolated workspace on every worker start, so
-   * a restart empties the map while the producing phase legitimately passed.
-   * The message below names the missing key, the phase that owns it and that
-   * likely cause — never the wrong one. It throws, so nothing is skipped or
-   * swallowed and a genuinely failed phase still fails loudly.
+   * `preset` ist der Rigor-Tier, unter dem die Phase ihre Aussage trifft (der
+   * Gesamtlauf lief früher komplett unter `extended`, weil Phase 0 ihn global
+   * setzte — genau dieser Seiteneffekt ist hier aufgelöst). `requirements`,
+   * `architecture`, `testCases` und `diagram` sind die Artefakte, auf denen die
+   * Phase arbeitet.
+   *
+   * Liefert die Seed-Map (Szenario-Key -> ID) für {@link requireState} zurück
+   * und annotiert sie als `wk-prerequisites`, damit ein Fehlschlag den
+   * getragenen Zustand direkt im Report zeigt.
    */
-  function requireState(key: string, producedBy: string): string {
-    if (ids) {
-      for (const map of STATE_MAPS) {
-        const found = ids[map][key];
-        if (found) return found;
-      }
+  async function preparePhase(
+    label: string,
+    spec: {
+      preset?: WorkspacePresetName;
+      requirements?: readonly string[];
+      architecture?: readonly string[];
+      testCases?: ReadonlyArray<{ key: string; title: string }>;
+      diagram?: {
+        key: string;
+        name: string;
+        diagramType: 'block' | 'flow' | 'context';
+        content: string;
+        description?: string;
+      };
+    } = {}
+  ): Promise<Record<string, string>> {
+    const seeds: Record<string, string> = {};
+    if (spec.preset) {
+      await ensurePreset(token, workspaceId, spec.preset);
     }
-    throw new Error(
-      `Phase state lost: "${key}" is not in this worker's id map (expected from ` +
-        `${producedBy}). Likely cause: the worker restarted after ${producedBy} ` +
-        `passed — \`beforeAll\` then created a fresh isolated workspace ` +
-        `(${ids?.workspaceId ?? '<none>'}) and every id recorded by an earlier ` +
-        `phase is gone. Carried state: ${JSON.stringify(stateSnapshot())}`
-    );
+    if (spec.requirements?.length) {
+      await seedRequirements(token, ledger, seeds, spec.requirements);
+    }
+    if (spec.architecture?.length) {
+      await seedArchElements(token, ledger, seeds, spec.architecture);
+    }
+    if (spec.testCases?.length) {
+      await seedTestCases(token, ledger, seeds, spec.testCases);
+    }
+    if (spec.diagram) {
+      await seedDiagram(token, ledger, seeds, spec.diagram);
+    }
+    test.info().annotations.push({
+      type: 'wk-prerequisites',
+      description: JSON.stringify({ phase: label, seeds }),
+    });
+    return seeds;
   }
 
   test.beforeAll(async () => {
     token = await getAuthToken();
     // Eigene, leere Workspace — verhindert [I5]-Kollisionen (max. 1 Root-
     // ArchitectureElement pro Workspace) mit der geteilten Demo-Workspace.
-    const workspaceId = await createIsolatedWorkspace(token);
+    workspaceId = await createIsolatedWorkspace(token);
 
-    ids = {
+    ledger = {
       workspaceId,
       requirementIds: {},
       architectureIds: {},
@@ -402,12 +757,12 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
     // about it. A leak has to turn this spec red — otherwise "the suite is
     // idempotent" is a claim nothing enforces, which is exactly how the dead
     // diagram/ICD loops survived.
-    if (ids) {
-      const cleanupFailures = await cleanupViaAPI(ids, token);
+    if (ledger) {
+      const cleanupFailures = await cleanupViaAPI(ledger, token);
       expect(
         cleanupFailures,
         `cleanupViaAPI could not delete ${cleanupFailures.length} artifact(s) in ` +
-          `workspace ${ids.workspaceId} — they stay behind for the next run:\n  ` +
+          `workspace ${ledger.workspaceId} — they stay behind for the next run:\n  ` +
           cleanupFailures.join('\n  ')
       ).toEqual([]);
     }
@@ -453,13 +808,13 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   });
 
   test.beforeEach(async ({ page }) => {
-    // #2168: what the chain carries into this phase — visible in the report on
-    // failure, so "state lost" is diagnosable without re-running the suite.
+    // #2168: what this worker carries — visible in the report on failure, so
+    // "prerequisite missing" is diagnosable without re-running the suite.
     test.info().annotations.push({
       type: 'wk-state',
       description: JSON.stringify(stateSnapshot()),
     });
-    await setWorkspaceId(page, ids.workspaceId);
+    await setWorkspaceId(page, workspaceId);
     await loginAsAdmin(page);
   });
 
@@ -468,18 +823,30 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   // ===========================================================================
   test('Phase 0: Preset extended via UI setzen (Voraussetzung für Baselines/ICDs)', async ({ page }) => {
     await setWorkspacePresetViaUI(page, 'extended');
+    // Neu (#2168 follow-up): der Klick ist die Abdeckung, diese Prüfung ist die
+    // Verifikation. Vorher hat NICHTS geprüft, ob der Wechsel gelandet ist — er
+    // war nur die stille Voraussetzung von fünf späteren Phasen, die dann mit
+    // "change_reason required" oder einer fehlenden Baseline-Option scheiterten,
+    // ohne dass jemand auf Phase 0 schaute.
+    await expect
+      .poll(() => getWorkspacePreset(token, workspaceId), { timeout: 10_000 })
+      .toBe('extended');
   });
 
   // ===========================================================================
   // PHASE 1a — Stakeholder Need (L0) über UI
   // ===========================================================================
   test('Phase 1a: Stakeholder Need WK-SN-001 über UI anlegen', async ({ page }) => {
+    // Braucht kein Artefakt, aber denselben Rigor-Tier wie der Gesamtlauf
+    // (der Detail-Editor verlangt unter `extended` einen Change-Reason).
+    await preparePhase('Phase 1a', { preset: 'extended' });
+
     const id = await createRequirementViaUI(page, {
       title: SCENARIO.L0_SN.title,
       description: SCENARIO.L0_SN.description,
       category: 'Functional',
     });
-    ids.requirementIds['L0_SN'] = id;
+    ledger.requirementIds['L0_SN'] = id;
     expect(id).toMatch(/^[0-9a-f-]+$/);
   });
 
@@ -489,13 +856,14 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   // ===========================================================================
   test('Phase 1b: 17 System-Requirements (L1+L2+L3) über UI anlegen', async ({ page }) => {
     // #1825: 17 sequential UI creates, each costing a full list navigation +
-    // create round-trip + detail mount + change-reason PATCH (Phase 0 sets
-    // `extended`, whose policy makes the reason mandatory). Measured ~7 s per
-    // artifact on a 4-core host, so the loop alone needs ~2 min — the
+    // create round-trip + detail mount + change-reason PATCH (this phase runs
+    // under `extended`, whose policy makes the reason mandatory). Measured ~7 s
+    // per artifact on a 4-core host, so the loop alone needs ~2 min — the
     // describe-level 120 s budget aborted it mid-loop on a live run. Budget
     // this test on its own at ~2x the measured cost instead of raising the
     // default for every test in the file.
     test.setTimeout(240_000);
+    await preparePhase('Phase 1b', { preset: 'extended' });
 
     const created: Array<{ key: string; title: string; id: string }> = [];
     // 5 L1 + 7 L2 + 5 L3 = 17 — single-sourced from the scenario so the
@@ -510,7 +878,7 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
         title: r.title,
         category: 'Functional',
       });
-      ids.requirementIds[r.id] = id;
+      ledger.requirementIds[r.id] = id;
       created.push({ key: r.id, title: r.title, id });
     }
 
@@ -524,7 +892,7 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
     // Phase 1a contributed the L0 stakeholder need (18 = 1 + 17); in a
     // standalone run of this test it did not, and that is not a defect of
     // Phase 1b.
-    if (!('L0_SN' in ids.requirementIds)) {
+    if (!('L0_SN' in ledger.requirementIds)) {
       test.info().annotations.push({
         type: 'note',
         description:
@@ -535,20 +903,20 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
 
     // (b) What the backend persisted — the assertion that can actually detect
     // "one UI create did not land". The previous
-    // `Object.keys(ids.requirementIds).length === 18` could not: it re-counted
-    // the map this loop had just filled, and its 18th entry belonged to Phase
-    // 1a (the L0 stakeholder need). When Phase 1b runs on its own — a
+    // `Object.keys(requirementIds).length === 18` could not: it re-counted the
+    // map this loop had just filled, and its 18th entry belonged to Phase 1a
+    // (the L0 stakeholder need). When Phase 1b runs on its own — a
     // single-test retry after the old 120 s timeout restarts the worker and
     // therefore re-runs `beforeAll`, or a developer running
     // `--grep "Phase 1b"` — Phase 1a never ran, the map legitimately held 17
     // entries, and the test reported the opaque "Expected: 18, Received: 17".
-    const persisted = await listPersistedRequirements(ids.workspaceId, token);
+    const persisted = await listPersistedRequirements(workspaceId, token);
     const byId = new Map(persisted.items.map((row) => [row.id, row]));
     const missing = created.filter((c) => !byId.has(c.id));
     expect(
       missing,
       `createRequirementViaUI reported an id that the backend does not list in ` +
-        `workspace ${ids.workspaceId} (a UI create that never landed):\n  ` +
+        `workspace ${workspaceId} (a UI create that never landed):\n  ` +
         missing.map((m) => `${m.key} -> ${m.id}`).join('\n  ')
     ).toEqual([]);
 
@@ -563,28 +931,34 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
     expect(titleMismatch, 'stored title differs from the one typed in the UI').toEqual([]);
 
     // (c) No ghosts either: the fresh workspace holds exactly the requirements
-    // this run recorded. Deliberately expressed against the recorded map
-    // instead of a hard-coded 18 — 1 (L0, Phase 1a) + 17 is the whole-file
-    // invariant, but whether Phase 1a ran in *this* worker is not this test's
-    // business. A silent extra/missing row still turns this red.
+    // this run recorded. Deliberately expressed against the ledger instead of a
+    // hard-coded 18 — 1 (L0, Phase 1a) + 17 is the whole-file invariant, but
+    // whether Phase 1a ran in *this* worker is not this test's business. A
+    // silent extra/missing row still turns this red.
+    //
+    // The ledger only ever holds rows this worker created (no phase seeds
+    // requirements before this test), so the workspace-wide count is the right
+    // yardstick here — and only here.
     expect(
       persisted.total,
       `backend lists ${persisted.total} requirement(s) in workspace ` +
-        `${ids.workspaceId}, this run recorded ` +
-        `${Object.keys(ids.requirementIds).length}`
-    ).toBe(Object.keys(ids.requirementIds).length);
+        `${workspaceId}, this run recorded ` +
+        `${Object.keys(ledger.requirementIds).length}`
+    ).toBe(Object.keys(ledger.requirementIds).length);
   });
 
   // ===========================================================================
   // PHASE 1e — BUG: Encoding-Test mit Umlauten/°C
   // ===========================================================================
   test('Phase 1e: BUG-FINDING — Encoding mit °C und Umlauten in REQ-Titeln', async ({ page }) => {
+    await preparePhase('Phase 1e', { preset: 'extended' });
+
     const tricky = 'WK-L1-999-ENCODING: Heizt auf 100 °C — ä ö ü ß Ω µ';
     const id = await createRequirementViaUI(page, {
       title: tricky,
       category: 'Functional',
     });
-    ids.requirementIds['L1-999-ENC'] = id;
+    ledger.requirementIds['L1-999-ENC'] = id;
 
     await page.goto(`${FRONTEND_URL}/requirements/${id}`);
     const titleInput = page.locator('[data-testid="artifact-field-title"]');
@@ -602,6 +976,8 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   // PHASE 1f — 8 Architektur-Elemente über UI
   // ===========================================================================
   test('Phase 1f: 8 Architektur-Elemente über UI anlegen (alle 5 element_types)', async ({ page }) => {
+    await preparePhase('Phase 1f', { preset: 'extended' });
+
     // [I5]: nur ein Root-ArchitectureElement pro Workspace erlaubt — das
     // erste Element wird als Root angelegt, alle weiteren als seine Kinder.
     const [root, ...rest] = SCENARIO.ARCH;
@@ -609,14 +985,14 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
       title: root.title,
       elementType: root.elementType,
     });
-    ids.architectureIds[root.id] = rootId;
+    ledger.architectureIds[root.id] = rootId;
     for (const a of rest) {
       const id = await createArchitectureElementViaUI(
         page,
         { title: a.title, elementType: a.elementType },
         rootId
       );
-      ids.architectureIds[a.id] = id;
+      ledger.architectureIds[a.id] = id;
     }
     // 5 element_types abgedeckt: module, component, layer, interface, subsystem
     const types = new Set(SCENARIO.ARCH.map((a) => a.elementType));
@@ -628,9 +1004,11 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   // ===========================================================================
   test('Phase 1g: BUG-FINDING — Sehr langer REQ-Titel (UI-Layout-Bruch)', async ({ page }) => {
     test.setTimeout(30_000);
+    await preparePhase('Phase 1g', { preset: 'extended' });
+
     const longTitle = 'WK-L1-998-LONG: ' + 'X'.repeat(30);
     const id = await createRequirementViaUI(page, { title: longTitle, category: 'Functional' });
-    ids.requirementIds['L1-998-LONG'] = id;
+    ledger.requirementIds['L1-998-LONG'] = id;
 
     await page.goto(`${FRONTEND_URL}/requirements`);
     await page.waitForLoadState('networkidle');
@@ -661,21 +1039,33 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   // PHASE 2 — Traceability über UI
   // ===========================================================================
   test('Phase 2a: derives-from Link zwischen Requirements über UI', async ({ page }) => {
-    const fromId = requireState('L1-FUNC', 'Phase 1b');
-    const toId = requireState('L2-CTRL-001', 'Phase 1b');
-    // Prerequisites come from Phase 1b in this serial scenario. `requireState`
-    // fails loudly AND correctly if they are missing (#2168): a lost id map is
-    // reported as lost state, not as a Phase 1b regression.
+    // Vorher kamen diese IDs aus Phase 1b; Phase 2a prüft aber das *Link-
+    // Anlegen*, nicht das Anlegen der Endpunkte. `preparePhase` ist idempotent
+    // und gleicht über den Titel ab — im Gesamtlauf benutzt es die von 1b per
+    // UI erzeugten Anforderungen, im Einzellauf legt es sie an.
+    const deps = await preparePhase('Phase 2a', {
+      preset: 'extended',
+      requirements: ['L1-FUNC', 'L2-CTRL-001'],
+    });
+    const fromId = requireState(deps, 'L1-FUNC', 'the Phase 2a requirement seed');
+    const toId = requireState(deps, 'L2-CTRL-001', 'the Phase 2a requirement seed');
+    // #2170 (separat, weiterhin offen): die Assertion unten prüft das unbedingt
+    // gerenderte Panel — sie kann also grün sein, ohne dass ein Link entstanden
+    // ist. Bewusst NICHT angefasst: weder abgeschwächt noch "nebenbei" repariert.
     await createTraceLinkViaUI(page, fromId, toId, 'derives-from');
     await page.goto(`${FRONTEND_URL}/requirements/${fromId}`);
     await expect(page.locator('[data-testid="req-tracelink-panel"]')).toBeVisible({ timeout: 8000 });
   });
 
   test('Phase 2b: Requirement → Architektur allocated-to Links über UI', async ({ page }) => {
-    const archId = requireState('A-HEAT', 'Phase 1f');
-    const reqId = requireState('L1-PERF', 'Phase 1b');
-    // Phase 1f/1b own these IDs — a missing one is reported as lost worker
-    // state, not as a phase failure (#2168).
+    // Vorher aus Phase 1f (Architektur) + Phase 1b (Requirement).
+    const deps = await preparePhase('Phase 2b', {
+      preset: 'extended',
+      requirements: ['L1-PERF'],
+      architecture: ['A-HEAT'],
+    });
+    const archId = requireState(deps, 'A-HEAT', 'the Phase 2b architecture seed');
+    const reqId = requireState(deps, 'L1-PERF', 'the Phase 2b requirement seed');
     // link-types catalog migration (2026-09): 'satisfies' (ArchitectureElement
     // -> Requirement) was retired and folded into 'allocated-to', with the
     // endpoints swapped (Requirement -> ArchitectureElement) — see Task 17 of
@@ -701,7 +1091,13 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   // ===========================================================================
   test('Phase 3a: ICD-Create-Form hat source/target Selects mit Arch-Elementen', async ({ page }) => {
     test.setTimeout(15_000);
-    const ctrlId = requireState('A-CTRL', 'Phase 1f');
+    // Die ICD-Formulare füllen ihre Selects aus den Architektur-Elementen des
+    // Workspace; vorher hing 3a dafür an Phase 1f.
+    const deps = await preparePhase('Phase 3a', {
+      preset: 'extended',
+      architecture: ['A-CTRL'],
+    });
+    const ctrlId = requireState(deps, 'A-CTRL', 'the Phase 3a architecture seed');
     await page.goto(`${FRONTEND_URL}/icds`);
     await page.locator('[data-testid="create-icd-btn"]').click();
     await page.locator('[data-testid="create-icd-form"]').waitFor({ timeout: 6000 });
@@ -731,6 +1127,9 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   });
 
   test('Phase 3b: ICD-View rendert (Liste oder Empty-State)', async ({ page }) => {
+    // Kein Artefakt nötig — nur derselbe Rigor-Tier wie im Gesamtlauf.
+    await preparePhase('Phase 3b', { preset: 'extended' });
+
     await page.goto(`${FRONTEND_URL}/icds`);
     await expect(page.locator('[data-testid="icd-view"]')).toBeVisible({ timeout: 10000 });
     await Promise.race([
@@ -740,8 +1139,12 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   });
 
   test('Phase 3c: ICD zwischen Arch-Elementen über UI anlegen', async ({ page }) => {
-    const sourceId = requireState('A-CTRL', 'Phase 1f');
-    const targetId = requireState('A-SENSOR-T', 'Phase 1f');
+    const deps = await preparePhase('Phase 3c', {
+      preset: 'extended',
+      architecture: ['A-CTRL', 'A-SENSOR-T'],
+    });
+    const sourceId = requireState(deps, 'A-CTRL', 'the Phase 3c architecture seed');
+    const targetId = requireState(deps, 'A-SENSOR-T', 'the Phase 3c architecture seed');
     const icdId = await createIcdViaUI(page, {
       name: 'WK-ICD-001: MCU ↔ Temperatursensor',
       sourceArchId: sourceId,
@@ -753,9 +1156,9 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
       direction: 'unidirectional',
     });
     // Issue #947: ID festhalten, damit `cleanupViaAPI` das ICD wirklich löscht
-    // (der Helper gab vorher `void` zurück → `ids.icdIds` blieb leer) und die
+    // (der Helper gab vorher `void` zurück → `icdIds` blieb leer) und die
     // Assertion auf *dieses* ICD geht statt auf "irgendeine Zeile in der Liste".
-    ids.icdIds.push(icdId);
+    ledger.icdIds.push(icdId);
     await page.goto(`${FRONTEND_URL}/icds`);
     await expect(page.getByTestId(`icd-item-${icdId}`)).toBeVisible({ timeout: 10000 });
   });
@@ -764,13 +1167,15 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   // PHASE 4 — Diagramme über UI
   // ===========================================================================
   //
-  // Issue #947: alle vier Phase-4-Tests adressieren ihr Diagramm ab jetzt über
-  // die von `createDiagramViaUI` zurückgegebene ID (`diagram-item-<id>`) statt
-  // über den Namen mit `.first()`. Feste Namen + `.first()` treffen in einem
-  // Workspace, in dem derselbe Lauf bzw. ein früherer Lauf mehrere Diagramme
-  // hinterlässt, irgendeinen Treffer — die Assertion war damit nicht an *dieses*
-  // Diagramm gebunden.
+  // Issue #947: alle Phase-4-Tests adressieren ihr Diagramm über die von
+  // `createDiagramViaUI` zurückgegebene ID (`diagram-item-<id>`) statt über den
+  // Namen mit `.first()`. Feste Namen + `.first()` treffen in einem Workspace,
+  // in dem derselbe Lauf bzw. ein früherer Lauf mehrere Diagramme hinterlässt,
+  // irgendeinen Treffer — die Assertion war damit nicht an *dieses* Diagramm
+  // gebunden.
   test('Phase 4a: Block-Diagramm Wasserkessel über UI', async ({ page }) => {
+    await preparePhase('Phase 4a', { preset: 'extended' });
+
     const id = await createDiagramViaUI(page, {
       name: 'WK-Block-001: Wasserkessel Top-Level',
       diagramType: 'block',
@@ -784,12 +1189,14 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   D --> F[Safety-IF]
   F --> D`,
     });
-    ids.diagramIds['BLOCK'] = id;
+    ledger.diagramIds['BLOCK'] = id;
     await page.goto(`${FRONTEND_URL}/diagrams`);
     await expect(page.getByTestId(`diagram-item-${id}`)).toBeVisible();
   });
 
   test('Phase 4b: Context-Diagramm Anwender-Wasserkasser über UI', async ({ page }) => {
+    await preparePhase('Phase 4b', { preset: 'extended' });
+
     const id = await createDiagramViaUI(page, {
       name: 'WK-Context-001: User-System',
       diagramType: 'context',
@@ -804,13 +1211,15 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   WK -->|kocht| User
   Power -->|230 V| WK`,
     });
-    ids.diagramIds['CONTEXT'] = id;
+    ledger.diagramIds['CONTEXT'] = id;
     await page.goto(`${FRONTEND_URL}/diagrams`);
     await expect(page.getByTestId(`diagram-item-${id}`)).toBeVisible();
   });
 
   test('Phase 4c: Flow-Diagramm State-Machine über UI', async ({ page }) => {
     test.setTimeout(45_000);
+    await preparePhase('Phase 4c', { preset: 'extended' });
+
     const id = await createDiagramViaUI(page, {
       name: 'WK-Flow-001: State Machine',
       diagramType: 'flow',
@@ -818,7 +1227,7 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
       description: 'Zustandsmaschine',
       content: `graph LR\n  A[Idle] --> B[Heating]\n  B --> C[Done]\n  B --> D[Error]\n  C --> A\n  D --> A`,
     });
-    ids.diagramIds['FLOW'] = id;
+    ledger.diagramIds['FLOW'] = id;
     // Deterministische Zielwahl: die Zeile des *gerade erzeugten* Diagramms,
     // aufgelöst über seine ID — keine Namenssuche, kein `.first()`.
     await page.goto(`${FRONTEND_URL}/diagrams`);
@@ -826,11 +1235,26 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   });
 
   test('Phase 4d: Diagramm editieren — erzeugt das eine neue Version?', async ({ page }) => {
-    const diagramId = requireState('BLOCK', 'Phase 4a');
-    // Issue #947 review F-7: a `test.skip` here turned "Phase 4a never produced
-    // an id" — a hard, actionable failure — into a silently skipped test. The id
-    // is a hard precondition; `requireState` reports it as lost worker state
-    // rather than blaming Phase 4a (#2168).
+    // Der Gegenstand dieser Phase ist der *Edit* eines bestehenden Diagramms und
+    // die Frage, ob er eine neue Version erzeugt. Vorher kam die ID aus Phase 4a
+    // (Worker-Memory) — jetzt legt 4d sein Ausgangsdiagramm selbst an, damit es
+    // allein laufen kann und ein 4a-Fehler nicht als 4d-Fehler erscheint.
+    const deps = await preparePhase('Phase 4d', {
+      preset: 'extended',
+      diagram: {
+        key: 'EDIT-TARGET',
+        name: 'WK-Block-002: Edit-Target (Seed)',
+        diagramType: 'block',
+        description: 'Ausgangsdiagramm für den Versions-Test',
+        content: `graph LR
+  A[Stromversorgung] --> B[Heizelement]
+  B --> C[Wasserbehälter]`,
+      },
+    });
+    const diagramId = requireState(deps, 'EDIT-TARGET', 'the Phase 4d diagram seed');
+    // Issue #947 review F-7: a `test.skip` here turned "no diagram to edit" into
+    // a silently skipped test. The id is a hard precondition; `requireState`
+    // names the seed that owns it (#2168 follow-up).
 
     // Direkt über die ID ins Detail — kein Suchfeld, kein `.first()`.
     await page.goto(`${FRONTEND_URL}/diagrams`);
@@ -908,6 +1332,13 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   // PHASE 5 — Baselines über UI (mehrere)
   // ===========================================================================
   test('Phase 5a: Baseline RC1 (project scope) über UI', async ({ page }) => {
+    // Zwei Artefakte im Workspace, damit die Baseline über einen echten
+    // SE-Graphen läuft statt über einen leeren Workspace (Einzellauf).
+    await preparePhase('Phase 5a', {
+      preset: 'extended',
+      requirements: ['L1-FUNC', 'L1-PERF'],
+    });
+
     // This scenario deliberately builds up the SE graph in stages, so by
     // this phase several requirements are still missing
     // derives-from/verifies/allocated-to links — the SE-Auditor gate
@@ -921,6 +1352,16 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   });
 
   test('Phase 5b: Baseline doc1 (document scope) über UI', async ({ page }) => {
+    // `baseline-artifact-select` wird aus GET /artifacts/ gespeist und rendert
+    // KEINEN Platzhalter mehr; der Test steigt bei `options <= 1` aus
+    // (Bestandsverhalten). In einem leeren Workspace hätte 5b den Create also
+    // gar nicht ausgeführt — deshalb zwei Artefakte, damit genau der Pfad
+    // läuft, den der Test behauptet.
+    await preparePhase('Phase 5b', {
+      preset: 'extended',
+      requirements: ['L1-FUNC', 'L1-PERF'],
+    });
+
     await page.goto(`${FRONTEND_URL}/baselines`);
     // #1405 R1-04: creation is a visible secondary PageHeader button (same as
     // createBaselineViaUI in wk-helpers.ts), no overflow menu to open.
@@ -950,39 +1391,48 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   // PHASE 6 — Issues / Risks / ADRs / TestCases / TestRuns über UI
   // ===========================================================================
   test('Phase 6a: Issue über UI anlegen', async ({ page }) => {
+    await preparePhase('Phase 6a', { preset: 'extended' });
+
     const id = await createIssueViaUI(page, {
       title: 'WK-Issue-001: Trockenlauf-Test sporadisch fehlerhaft',
       description: 'In 3 von 10 Versuchen löst die Abschaltung zu spät aus.',
       severity: 'high',
       status: 'open',
     });
-    ids.issueIds.push(id);
+    ledger.issueIds.push(id);
     expect(id).toMatch(/^[0-9a-f-]+$/);
   });
 
   test('Phase 6b: Risk über UI anlegen', async ({ page }) => {
+    await preparePhase('Phase 6b', { preset: 'extended' });
+
     const id = await createRiskViaUI(page, {
       title: 'WK-Risk-001: Thermosicherung fällt bei 130 °C aus',
       severity: 'high',
       probability: 'low',
       impact: 'high',
     });
-    ids.riskIds.push(id);
+    ledger.riskIds.push(id);
     expect(id).toMatch(/^[0-9a-f-]+$/);
   });
 
   test('Phase 6c: ADR über UI anlegen', async ({ page }) => {
+    await preparePhase('Phase 6c', { preset: 'extended' });
+
     const id = await createAdrViaUI(page, {
       title: 'WK-ADR-001: STM32F030 als MCU gewählt',
       context: 'Wir brauchen eine MCU mit ADC, GPIO und Watchdog unter 2 €/Stk.',
       decision: 'Kosten, Verfügbarkeit, ARM-Cortex-M0 Core. Lock-in auf STM32-Plattform. Toolchain STM32CubeIDE.',
       status: 'Approved',
     });
-    ids.adrIds.push(id);
+    ledger.adrIds.push(id);
     expect(id).toMatch(/^[0-9a-f-]+$/);
   });
 
   test('Phase 6d: TestCases über UI anlegen', async ({ page }) => {
+    await preparePhase('Phase 6d', { preset: 'extended' });
+
+    const created: Record<string, string> = {};
     for (const [k, title] of [
       ['TC-001', 'WK-TC-001: 1 L kocht in ≤ 3 Min'],
       ['TC-002', 'WK-TC-002: Trockenlauf-Abschaltung < 5 s'],
@@ -990,9 +1440,10 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
       ['TC-004', 'WK-TC-004: Lift-Off deaktiviert Heizung'],
     ] as const) {
       const id = await createTestCaseViaUI(page, { title, status: 'active', priority: 'high' });
-      ids.testCaseIds[k] = id;
+      created[k] = id;
+      ledger.testCaseIds[k] = id;
     }
-    expect(Object.keys(ids.testCaseIds).length).toBe(4);
+    expect(Object.keys(created).length).toBe(4);
   });
 
   // ===========================================================================
@@ -1000,12 +1451,27 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   // ===========================================================================
   test('Phase 6e: 4 TestRuns mit Lifecycle open → in_progress → closed/failed über UI', async ({ page }) => {
     test.setTimeout(90_000);
-    const testCases = (['TC-001', 'TC-002', 'TC-003', 'TC-004'] as const).map((key) =>
-      requireState(key, 'Phase 6d')
+    /** Die vier TestCases, auf denen der Run-Lifecycle läuft. */
+    const runTestCases = [
+      { key: 'TC-001', title: 'WK-TC-001: 1 L kocht in ≤ 3 Min' },
+      { key: 'TC-002', title: 'WK-TC-002: Trockenlauf-Abschaltung < 5 s' },
+      { key: 'TC-003', title: 'WK-TC-003: LED folgt Heizzyklus' },
+      { key: 'TC-004', title: 'WK-TC-004: Lift-Off deaktiviert Heizung' },
+    ] as const;
+    // Gegenstand dieser Phase ist der TestRun-Lifecycle (open → in_progress →
+    // closed/failed inkl. Result-Summary), nicht das Anlegen der TestCases —
+    // das ist Phase 6d. Der Seed gleicht über den Titel ab und benutzt die
+    // UI-TestCases im Gesamtlauf weiter.
+    const deps = await preparePhase('Phase 6e', {
+      preset: 'extended',
+      testCases: runTestCases,
+    });
+    const testCases = runTestCases.map((entry) =>
+      requireState(deps, entry.key, 'the Phase 6e TestCase seed')
     );
-    // Phase 6d owns the 4 TestCases — a missing one is lost worker state, and
-    // every key is named individually instead of only counting the map (#2168).
-    expect(testCases.length, 'Phase 6d must have created 4 TestCases').toBe(4);
+    // Jeder Key wird einzeln über requireState aufgelöst; die Länge ist damit
+    // strukturell 4 — die Zeile bleibt als explizite Aussage stehen.
+    expect(testCases.length, 'the Phase 6e TestCase seed must have produced 4 TestCases').toBe(4);
 
     const runs = [
       { key: 'SMOKE', name: 'WK-Run-Smoke', fail: false },
@@ -1016,7 +1482,7 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
 
     for (const run of runs) {
       const runId = await createTestRunViaUI(page, { name: run.name, status: 'in_progress' });
-      ids.testRunIds[run.key] = runId;
+      ledger.testRunIds[run.key] = runId;
 
       // Seed Results (API) — UI hat keine Result-Eingabeform
       for (let i = 0; i < testCases.length; i++) {
@@ -1041,7 +1507,7 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
     // Aggregate-Check: jeder Run zeigt im Detail das Result-Summary.
     // Prefix-Match: die Summary-Cards sind per artifact gescoped
     // (`testrun-result-summary-<runId>`), getByTestId matcht exakt.
-    for (const runId of Object.values(ids.testRunIds)) {
+    for (const runId of Object.values(ledger.testRunIds)) {
       await page.goto(`${FRONTEND_URL}/test-runs`);
       await page.locator(`[data-testid="testrun-item-${runId}"]`).click();
       await expect(
@@ -1054,6 +1520,14 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   // PHASE 7a — Globale Suche
   // ===========================================================================
   test('Phase 7a: Globale Suche findet WK-Items', async ({ page }) => {
+    // Die Suche sucht nach "WK-L1" — ohne WK-L1-Anforderungen im Workspace
+    // konnte sie nur 0 Treffer liefern und loggte dafür einen Bug, obwohl die
+    // Ursache ein leerer Workspace war (Einzellauf).
+    await preparePhase('Phase 7a', {
+      preset: 'extended',
+      requirements: ['L1-FUNC', 'L1-PERF'],
+    });
+
     const resultCount = await globalSearchAndClick(page, 'WK-L1');
     if (resultCount === 0) {
       logBug(
@@ -1068,6 +1542,8 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   // PHASE 7b — Metrics Dashboard
   // ===========================================================================
   test('Phase 7b: Metrics Dashboard rendert 5 Tiles (Coverage/Volatility/...)', async ({ page }) => {
+    await preparePhase('Phase 7b', { preset: 'extended' });
+
     await page.goto(`${FRONTEND_URL}/metrics`);
     await expect(page.locator('[data-testid="metrics-dashboard"]')).toBeVisible({ timeout: 10000 });
     for (const name of ['coverage', 'volatility', 'workflowGap', 'openRisks', 'openRisksCritical']) {
@@ -1081,6 +1557,8 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   // ===========================================================================
   test('Phase 7c: Dashboard rendert mit Workspace-Liste oder Empty-State', async ({ page }) => {
     test.setTimeout(30_000);
+    await preparePhase('Phase 7c', { preset: 'extended' });
+
     await page.goto(`${FRONTEND_URL}/`);
     await page.waitForLoadState('networkidle');
     // Issue #947: beide Zustände haben einen eigenen data-testid
@@ -1112,6 +1590,8 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
   // PHASE 7d — CSV-Import UI rendert (kein Upload-Test, nur Render-Check)
   // ===========================================================================
   test('Phase 7d: CSV-Import-Seite rendert mit Entity-Type-Selector', async ({ page }) => {
+    await preparePhase('Phase 7d', { preset: 'extended' });
+
     await page.goto(`${FRONTEND_URL}/import`);
     await expect(page.locator('[data-testid="csv-import-page"]')).toBeVisible({ timeout: 10000 });
     for (const t of ['Requirement', 'ArchitectureElement', 'TestCase']) {
