@@ -12,7 +12,7 @@
 // Scope note: mobile-sheet / drawer coverage is intentionally NOT part of the
 // @smoke set. It lives in the separate @mobile shard (mobile-sheets.spec.ts;
 // playwright.config.ts:86/94), so no mobile-sheet check was added here.
-import { test, expect, request as pwRequest } from '@playwright/test';
+import { test, expect, request as pwRequest } from '../helpers/test-base';
 import AxeBuilder from '@axe-core/playwright';
 import { setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 import {
@@ -27,13 +27,14 @@ const session = createSmokeSession();
 /** Workspace language as found before C36; restored after every test. */
 let languageAsFound: string | undefined;
 
-/** Theme preference as found before this file's sweep (a11y-smoke.spec.ts precedent). */
+/** Theme preference as found before this file's sweep (a11y-sweep helper precedent). */
 let themeAsFound: { palette_key?: string | null; mode?: string | null } | undefined;
 let themeReadOk = false;
 let themeWriteHappened = false;
 
 // WCAG 2.0 A/AA quick gate. 2.1/2.2 AA and the full-document, five-theme sweep
-// live in a11y-smoke.spec.ts (which is untouched).
+// live in a11y-sweep-<theme>.spec.ts (one spec per theme; shared core in
+// helpers/a11y-sweep.ts).
 const AXE_TAGS = ['wcag2a', 'wcag2aa'];
 const BLOCKING_IMPACTS = new Set(['serious', 'critical']);
 
@@ -427,7 +428,8 @@ test.describe('Smoke — settings and dialogs @smoke', () => {
       // workspace holds 255 rows; narrowing the list with a real search-filter
       // action keeps the axe scan quick. This check still asserts zero
       // serious/critical WCAG 2.0 A/AA violations on /requirements; 2.1/2.2 AA
-      // plus full-document, five-theme coverage live in a11y-smoke.spec.ts.
+      // plus full-document, five-theme coverage live in
+      // a11y-sweep-<theme>.spec.ts (helpers/a11y-sweep.ts holds the shared core).
       if (route === '/requirements') {
         const search = page.locator('[data-testid="req-list-search-input"]');
         await expect(search).toBeVisible({ timeout: 10000 });
@@ -456,7 +458,7 @@ test.describe('Smoke — settings and dialogs @smoke', () => {
         body:
           `ACTION: navigated to ${route}, ran WCAG 2.0 A/AA quick gate with tags ${AXE_TAGS.join(',')}\n` +
           `VISIBLE: main[role="main"] scope, ${results.violations.length} violation(s), theme=${theme}\n` +
-          `SCOPE NOTE: 2.1/2.2 AA + full-document five-theme sweep → a11y-smoke.spec.ts\n` +
+          `SCOPE NOTE: 2.1/2.2 AA + full-document five-theme sweep → a11y-sweep-<theme>.spec.ts\n` +
           `IMPACTS: ${JSON.stringify(counts)}\nBLOCKING NODES:\n${nodes.join('\n') || '(none)'}`,
         contentType: 'text/plain',
       });
