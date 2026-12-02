@@ -28,7 +28,7 @@
 // List-validated without a live stack:
 //   npx playwright test document-reading-view --list
 
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Page } from '../helpers/test-base';
 import {
   createIsolatedWorkspace,
   deleteWorkspace,

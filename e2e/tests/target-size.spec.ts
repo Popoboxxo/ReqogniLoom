@@ -115,7 +115,7 @@
  * backend, which is how the red/green runs in the PR were captured) before
  * trusting a local red. CI builds from source.
  */
-import { test, expect, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { test, expect, type Locator, type Page, type TestInfo } from '../helpers/test-base';
 import { loginAsAdmin, setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
@@ -286,7 +286,7 @@ const ROUTES: readonly RouteUnderTest[] = [
 /**
  * Known targets that are still below 24x24 — the gate's explicit red baseline,
  * in the same spirit as `KNOWN_CONTRACT_GAPS` in the frontend ratchet and
- * `KNOWN_EXEMPT_RULES` in `a11y-smoke.spec.ts`.
+ * `KNOWN_EXEMPT_RULES` in `helpers/a11y-sweep.ts`.
  *
  * An entry is matched by (route, `data-testid`) and is bidirectional: the test
  * fails if the target stops being reported ("the allowance is stale, delete
@@ -737,7 +737,7 @@ test.describe('[REQ-056] WCAG 2.2 SC 2.5.8 target size, measured in the browser'
     // The editor navigates to the created artifact's own route; waiting for the
     // URL is what proves the detail route (not the list) is under test.
     await expect(page).toHaveURL(/\/requirements\/[0-9a-fA-F-]{36}$/, { timeout: 15000 });
-    await expect(page.locator('[data-testid="artifact-form"]')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('[data-testid="artifact-form-detail"]')).toBeVisible({ timeout: 15000 });
     await expect(page.locator('[data-testid="artifact-field-title"]')).toBeVisible({
       timeout: 15000,
     });

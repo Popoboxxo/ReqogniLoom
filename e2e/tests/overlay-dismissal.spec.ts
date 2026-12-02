@@ -14,7 +14,7 @@
 // pin is unchanged; only the location moved. Keeping the pins is the point: a
 // moved overlay that quietly lost its Escape path is exactly the regression
 // class #985 is about.
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import { loginAsAdmin, setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';

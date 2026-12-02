@@ -8,6 +8,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -729,5 +730,105 @@ describe("ConnectionView — action bar and filter row (V.4)", () => {
     // Expanding the popover is a preference, not a filter: the URL keeps the
     // values (and gains nothing for the popover).
     expect(screen.getByTestId("filter-more")).toBeInTheDocument();
+  });
+});
+
+/**
+ * GH-2155 — a filter clear must survive a write that lands in the same commit
+ * window.
+ *
+ * Reported from the E2E flow (`e2e/tests/connection-view.spec.ts`): after the
+ * bulk allocation the user clears the "Nicht allokiert" chip and immediately
+ * switches to the matrix. The chip came back *active* and the matrix rendered 0
+ * rows although the read object was correct — 3 GETs, bulk POST 201.
+ *
+ * Cause: `setSearchParams`'s functional updater receives the *rendered* search
+ * params (react-router 7.18.5), while the router commits navigation state in a
+ * `startTransition`. A write that lands before the previous write has committed
+ * is therefore computed from the pre-write URL and resurrects the filter the
+ * user just cleared.
+ */
+describe("ConnectionView — filter writes never overwrite newer intent (#2155)", () => {
+  it("keeps a cleared quick filter cleared when the renderer switch races the clear", async () => {
+    // Query-aware read: the "Nicht allokiert" read is empty (the bulk
+    // allocation exhausted it), the unfiltered read returns both rows. A stale
+    // `allocated=false` therefore looks exactly like the E2E failure: an empty
+    // matrix instead of the refetched rows.
+    vi.mocked(allocationViewApi.view).mockImplementation(
+      // `view`'s second parameter is defaulted (`query: AllocationViewQuery = {}`),
+      // so `Parameters<typeof view>` makes it optional and a mock implementation
+      // sees `AllocationViewQuery | undefined`. Restate the default here instead
+      // of narrowing the body: every real call site relies on that default.
+      async (_workspaceId, query = {}) => {
+        if (query.kind === "element") {
+          return {
+            ...RESPONSE,
+            results: [element("e1", "Bremse"), element("e2", "Lenkung")],
+          };
+        }
+        const requirements =
+          query.allocated === false
+            ? []
+            : [
+                requirement({ id: "r1", title: "Bremsen" }),
+                requirement({
+                  id: "r2",
+                  title: "Lenken",
+                  sort_key: "b",
+                  artifact_id: "art-r2",
+                }),
+              ];
+        return {
+          ...RESPONSE,
+          results: requirements,
+          meta: {
+            ...RESPONSE.meta,
+            total: requirements.length,
+            unallocated: 0,
+          },
+        };
+      }
+    );
+
+    renderView("/connections?allocated=false&view=trees");
+    await waitFor(() =>
+      expect(allocationViewApi.view).toHaveBeenCalledWith(
+        "ws-1",
+        expect.objectContaining({ kind: "requirement", allocated: false })
+      )
+    );
+    expect(screen.getByTestId("quick-unallocated")).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+
+    // One commit window: clear the chip, then switch the renderer. The second
+    // handler closes over the pre-clear URL unless the write path owns the
+    // newest intent itself.
+    act(() => {
+      screen.getByTestId("quick-unallocated").click();
+      screen.getByTestId("view-switch-matrix").click();
+    });
+
+    expect(await screen.findByTestId("matrix-renderer")).toBeInTheDocument();
+    expect(screen.getByTestId("quick-unallocated")).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+
+    const requirementReads = vi
+      .mocked(allocationViewApi.view)
+      .mock.calls.filter(([, query]) => query?.kind === "requirement");
+    const lastRequirementRead = requirementReads[requirementReads.length - 1]?.[1];
+    if (lastRequirementRead === undefined) {
+      // Both a guard and an assertion: without a requirement read the rest of
+      // this test would silently pass on an empty call log.
+      throw new Error("no requirement read was issued by the connection view");
+    }
+    expect(lastRequirementRead.allocated).toBeUndefined();
+
+    // The matrix renders the refetched, unfiltered rows.
+    expect(await screen.findByTestId("matrix-row-r1")).toBeInTheDocument();
+    expect(screen.getByTestId("matrix-row-r2")).toBeInTheDocument();
   });
 });

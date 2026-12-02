@@ -53,6 +53,7 @@ export function ArtifactForm({
   onCancel,
   fieldTestIds,
   saveTestId = "artifact-form-save",
+  testId,
   headerActions,
 }: ArtifactFormProps): JSX.Element {
   const { t } = useTranslation();
@@ -95,6 +96,13 @@ export function ArtifactForm({
     fieldTestIds,
     saveTestId,
   });
+
+  // Issue #2168: one shared root testid could not tell the create dialog apart
+  // from the detail editor, so an E2E assertion meant to prove "the detail view
+  // opened" also passed while the dialog was still mounted. Both call sites set
+  // `testId` explicitly; the mode-derived default keeps every remaining adapter
+  // unambiguous without a second prop to remember.
+  const rootTestId = testId ?? (isCreateMode ? "artifact-form-create" : "artifact-form-detail");
 
   if (loading) {
     return <div data-testid="artifact-form-loading" aria-busy="true" />;
@@ -145,7 +153,7 @@ export function ArtifactForm({
     <form
       ref={formRef}
       className={styles.form}
-      data-testid="artifact-form"
+      data-testid={rootTestId}
       data-version={values.version == null ? undefined : String(values.version)}
       // Issue #1393: `required` now marks the change-reason input (the server
       // rejects a save without it under a mandatory policy) so the field is

@@ -1,6 +1,6 @@
 // Plan B / B5-T5 (#378): advisory quality badge + assessment panel.
 // Mock provider verdict is 0.5 → the badge must show "50%".
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from '../helpers/test-base';
 import { createIsolatedWorkspace, getAuthToken, loginAsAdmin, setWorkspaceId } from '../helpers/auth';
 import { collapseInspector } from '../helpers/inspector';
 import { getLlmProvider, llmRequestTimeoutMs, llmSkipHint } from '../helpers/llm';

@@ -75,6 +75,18 @@ export interface ArtifactFormProps {
   fieldTestIds?: Record<string, string>;
   saveTestId?: string;
   /**
+   * Root selector of the rendered form (issue #2168).
+   *
+   * The create dialog and the detail editor BOTH render this component, so a
+   * single shared root testid made an E2E assertion ("the detail view opened")
+   * pass while the create dialog was still mounted — the failure surfaced one
+   * line later, 15 s later, on a field the dialog does not own: the wrong
+   * cause. Each render site now names its own instance
+   * (`artifact-form-create` / `artifact-form-detail`); the mode-derived
+   * default below keeps every other adapter unambiguous on its own.
+   */
+  testId?: string;
+  /**
    * Adapter-owned action row rendered at the top of the form, before the
    * sections (issue #424: the TestCase "mark reviewed" action). Additive and
    * optional — the shared renderer keeps owning layout, the adapter owns what

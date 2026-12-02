@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import { loginAsAdmin, getAuthToken, setWorkspaceId } from '../helpers/auth';
 import { collapseInspector } from '../helpers/inspector';
 
