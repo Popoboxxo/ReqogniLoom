@@ -1,5 +1,5 @@
 // REQ-L2-ICD-001: ICD Management CRUD API
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import { getAuthToken, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 // #2169: unchecked writes are silent losses; see helpers/write-response.mjs.
 import { assertWriteOk } from '../helpers/write-response.mjs';

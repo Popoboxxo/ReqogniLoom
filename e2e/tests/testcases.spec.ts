@@ -1,5 +1,5 @@
 // REQ-L1-012, REQ-L2-TE-001: TestCase management
-import { test, expect, type APIResponse } from '@playwright/test';
+import { test, expect, type APIResponse } from '../helpers/test-base';
 import { loginAsAdmin, getAuthToken, setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 // #2169: unchecked writes are silent losses; see helpers/write-response.mjs.
 import { assertWriteOk } from '../helpers/write-response.mjs';

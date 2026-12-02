@@ -42,7 +42,7 @@
  *  - `testrun-item-<id>`: `frontend/src/components/TestRuns/TestRunsList.tsx`.
  */
 
-import { test, expect, request, type Page, type APIRequestContext } from '@playwright/test';
+import { test, expect, request, type Page, type APIRequestContext } from '../helpers/test-base';
 import * as fs from 'fs';
 import * as path from 'path';
 

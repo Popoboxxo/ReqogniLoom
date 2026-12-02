@@ -14,7 +14,7 @@
 // actually hits (an in-viewport rect alone would also pass for a covered or
 // clipped button).
 
-import { test, expect, request, type Page } from '@playwright/test';
+import { test, expect, request, type Page } from '../helpers/test-base';
 import {
   getAuthToken,
   loginAsAdmin,

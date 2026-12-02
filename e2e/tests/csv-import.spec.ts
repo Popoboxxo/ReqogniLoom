@@ -1,5 +1,5 @@
 // REQ-L0-013, REQ-L2-RF-016: CSV Bulk Import E2E
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import { loginAsAdmin, getAuthToken, setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 // #2169/#947: the shared helper sends the `change_reason` the extended preset
 // mandates on a delete (#604) and reports a non-2xx instead of swallowing it.

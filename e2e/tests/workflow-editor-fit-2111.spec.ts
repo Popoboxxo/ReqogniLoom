@@ -16,7 +16,7 @@
 // `WorkflowEditorContent`, same canvas) rather than a workspace workflow, so it
 // needs no fixture and mutates no workspace data: the *extended* Requirement
 // preset there is exactly the 9-state graph from the report.
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from '../helpers/test-base';
 import { loginAsAdmin } from '../helpers/auth';
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';

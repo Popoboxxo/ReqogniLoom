@@ -14,7 +14,7 @@
 // no `dependencies` breaches). A red readiness on a broken stack must fail
 // here instead of being papered over: that is precisely what RES-03/04/05
 // protect.
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
 

@@ -1,5 +1,5 @@
 // REQ-L1-081-THEME sibling feature — System & Workspace Banners (E2E lifecycle)
-import { test, expect, type APIRequestContext } from '@playwright/test';
+import { test, expect, type APIRequestContext } from '../helpers/test-base';
 import { loginAsAdmin, getAuthToken } from '../helpers/auth';
 // #2169: unchecked writes are silent losses; see helpers/write-response.mjs.
 import { assertWriteOk } from '../helpers/write-response.mjs';

@@ -25,7 +25,7 @@
  * Fixtures are API-created on an isolated `extended` workspace (the Approver
  * role only exists at that tier) and the workspace is deleted in teardown.
  */
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Page } from '../helpers/test-base';
 import {
   loginAsAdmin,
   getAuthToken,

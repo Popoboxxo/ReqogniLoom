@@ -115,7 +115,7 @@
  * backend, which is how the red/green runs in the PR were captured) before
  * trusting a local red. CI builds from source.
  */
-import { test, expect, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { test, expect, type Locator, type Page, type TestInfo } from '../helpers/test-base';
 import { loginAsAdmin, setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
@@ -286,7 +286,7 @@ const ROUTES: readonly RouteUnderTest[] = [
 /**
  * Known targets that are still below 24x24 — the gate's explicit red baseline,
  * in the same spirit as `KNOWN_CONTRACT_GAPS` in the frontend ratchet and
- * `KNOWN_EXEMPT_RULES` in `a11y-smoke.spec.ts`.
+ * `KNOWN_EXEMPT_RULES` in `helpers/a11y-sweep.ts`.
  *
  * An entry is matched by (route, `data-testid`) and is bidirectional: the test
  * fails if the target stops being reported ("the allowance is stale, delete

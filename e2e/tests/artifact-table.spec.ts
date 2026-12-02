@@ -32,7 +32,7 @@ import {
   type Page,
   type Request,
   type Response,
-} from '@playwright/test';
+} from '../helpers/test-base';
 import {
   createIsolatedWorkspace,
   deleteWorkspace,

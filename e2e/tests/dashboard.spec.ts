@@ -1,5 +1,5 @@
 // REQ-L2-RF-002, REQ-L3-RF002-001/002/003: Dashboard with workspace cards
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import { loginAsAdmin, setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';

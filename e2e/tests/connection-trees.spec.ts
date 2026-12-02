@@ -15,7 +15,7 @@
 // The specs are list-validated without a live stack
 // (`npx playwright test connection-view connection-trees --list`).
 
-import { test, expect, type APIRequestContext } from '@playwright/test';
+import { test, expect, type APIRequestContext } from '../helpers/test-base';
 import {
   createIsolatedWorkspace,
   deleteWorkspace,

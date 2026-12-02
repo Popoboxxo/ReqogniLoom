@@ -19,7 +19,7 @@
  * domain mismatch workaround). Production code is NOT modified.
  */
 
-import { test, expect, type Route } from '@playwright/test';
+import { test, expect, type Route } from '../helpers/test-base';
 import {
   loginAsAdmin,
   getAuthToken,

@@ -1,5 +1,5 @@
 // L0 Stakeholder Needs — E2E coverage for REQ-L0-001 through REQ-L0-012
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import {
   loginAsAdmin,
   getAuthToken,
