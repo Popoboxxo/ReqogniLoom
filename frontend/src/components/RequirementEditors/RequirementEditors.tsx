@@ -567,6 +567,9 @@ export default function RequirementEditors(): JSX.Element {
           onCancel={closeCreateForm}
           fieldTestIds={{ title: 'req-new-title-input' }}
           saveTestId="req-new-save-btn"
+          // #2168: the dialog owns its own root selector — an E2E assertion for
+          // the detail editor must not be able to match this instance.
+          testId="artifact-form-create"
           definitionFallback={
             <RequirementCreateFallbackForm
               title={newTitle}

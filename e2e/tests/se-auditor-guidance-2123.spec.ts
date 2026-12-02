@@ -19,7 +19,7 @@
 // seeded workspace, and the empty-state case creates (and removes) a workspace
 // of its own instead of relying on that workspace happening to be clean.
 
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from '../helpers/test-base';
 import {
   createIsolatedWorkspace,
   deleteWorkspace,

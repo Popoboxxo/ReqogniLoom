@@ -54,8 +54,10 @@ from django.core.management.base import BaseCommand, CommandError
 
 _MODEL_CHOICES = ("requirement", "tracelink", "icd", "all")
 
-#: Rows fetched (and updated) per DB round-trip. Embedding generation is the
-#: dominant cost per row, so this only bounds memory, not runtime.
+#: Rows fetched (and updated) per DB round-trip. Since #2152 this also bounds
+#: the provider calls: ``embed_rows`` hands the whole chunk to the embedding
+#: model in ONE batched call, so a chunk is one inference batch instead of
+#: ``batch_size`` single-row encodes. Memory stays bounded by the same number.
 _DEFAULT_BATCH_SIZE = 200
 
 #: Probe text for the up-front dimension check. Any non-empty string works;

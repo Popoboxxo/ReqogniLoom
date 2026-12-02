@@ -5,7 +5,7 @@
 // cleanup status, so the shared seeded workspace is left as it was found.
 // One full-page screenshot is attached by C24. Shared setup plumbing lives in
 // helpers/smoke-setup.ts; every check below still performs real browser actions.
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import {
   setWorkspaceId,
   SEEDED_WORKSPACE_ID,

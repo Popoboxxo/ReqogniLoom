@@ -1,4 +1,26 @@
 import { defineConfig, devices } from '@playwright/test';
+import { AUTH_STORAGE_STATE_PATH } from './helpers/auth-storage';
+
+/**
+ * Cookie jar captured ONCE per `playwright test` invocation by the `auth-setup`
+ * project (`tests/auth.setup.ts` -> `helpers/auth-storage.ts`) and replayed into
+ * every browser project via `use.storageState`.
+ *
+ * Why: every spec used to drive the login form (`loginAsAdmin`), i.e. ~620 UI
+ * logins per full run, each a page load + form fill + password hash + redirect,
+ * all against the rate-limited `POST /api/v1/auth/login/`
+ * (`LOGIN_THROTTLE_RATE`, default 10/min). A full run therefore both cost time
+ * and competed for the login throttle.
+ *
+ * The path comes from `helpers/auth-storage.ts` so there is exactly ONE
+ * definition: a local sharded run (`scripts/e2e-sharded.sh`) sets
+ * `E2E_AUTH_STORAGE_STATE` per shard, because N concurrent invocations that
+ * share one file overwrite the jar each other is replaying.
+ *
+ * The file is a run artefact: `e2e/.auth/` is gitignored. Path is absolute on
+ * purpose so it does not depend on the process working directory.
+ */
+const AUTH_STORAGE_STATE = AUTH_STORAGE_STATE_PATH;
 
 export default defineConfig({
   timeout: 60000,
@@ -76,21 +98,46 @@ export default defineConfig({
     video: 'on-first-retry',
   },
   projects: [
+    // One API login per run, then the shards replay the cookie jar.
+    //
+    // Sharding: this project is a dependency of every browser project, so
+    // Playwright runs it in full for EVERY `--shard=i/n` invocation before the
+    // sharded tests start. That is the intended cost model — one login per
+    // shard (~4 extra logins per CI matrix) instead of one per test.
+    //
+    // `testMatch` keeps it out of the browser projects: the default pattern is
+    // `**/*.@(spec|test).?(c|m)[jt]s?(x)`, which does not match
+    // `auth.setup.ts`.
+    {
+      name: 'auth-setup',
+      testMatch: /auth\.setup\.ts/,
+    },
     // Desktop stays the default for the four existing CI shards. Mobile
     // smoke tests are tagged `@mobile` and run only in the two device
     // projects (the dedicated fifth CI shard) — see mobile-smoke.spec.ts.
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, grepInvert: /@mobile/ },
+    {
+      name: 'chromium',
+      dependencies: ['auth-setup'],
+      use: { ...devices['Desktop Chrome'], storageState: AUTH_STORAGE_STATE },
+      grepInvert: /@mobile/,
+    },
     {
       name: 'mobile-chrome',
-      use: { ...devices['Pixel 7'] },
+      dependencies: ['auth-setup'],
+      use: { ...devices['Pixel 7'], storageState: AUTH_STORAGE_STATE },
       grep: /@mobile/,
     },
     {
       name: 'mobile-safari',
+      dependencies: ['auth-setup'],
       // CI installs Chromium only (`npx playwright install --with-deps
       // chromium`), so keep the iPhone 13 viewport/UA emulation but force the
       // installed browser. iOS is emulated, not real Safari (documented limit).
-      use: { ...devices['iPhone 13'], browserName: 'chromium' },
+      use: {
+        ...devices['iPhone 13'],
+        browserName: 'chromium',
+        storageState: AUTH_STORAGE_STATE,
+      },
       grep: /@mobile/,
     },
   ],

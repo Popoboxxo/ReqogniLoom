@@ -9,7 +9,7 @@
 // OWN artifact via the REST API in an isolated workspace, points the app at
 // that workspace, and removes the workspace in `finally`. No environment
 // dependency, no `test.skip(true)`, no false-green emptiness branch.
-import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
+import { test, expect, type Page, type APIRequestContext } from '../helpers/test-base';
 import {
   loginAsAdmin,
   getAuthToken,

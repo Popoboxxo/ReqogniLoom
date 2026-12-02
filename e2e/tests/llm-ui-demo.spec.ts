@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 
 test.describe('LLM-Optimized UI Tests', () => {
   test('should navigate to the dashboard and load architecture views using semantic data-testids', async ({ page }) => {

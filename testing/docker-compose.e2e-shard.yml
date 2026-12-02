@@ -1,0 +1,295 @@
+# ReqogniLoom — per-shard E2E stack (Compose)
+#
+# WHAT THIS FILE IS FOR
+#
+# One disposable, self-contained "playable" stack per E2E shard: postgres, redis,
+# the Django backend and the Vite dev frontend. It is the unit that
+# scripts/e2e-sharded.sh brings up N times so `npx playwright test --shard=i/N`
+# runs can execute in parallel instead of one 86-minute serial run.
+#
+# WHY A SEPARATE FILE AND NOT `deploy/docker-compose.yml`
+#
+# The core stack is nine services (postgres, postgres-backup, redis, backend,
+# llm-preflight, migrate, celery, celery-beat, frontend) sized for one instance
+# on a workstation. Two of those cost RAM that an E2E run does not use
+# (celery/celery-beat each import the full app; postgres-backup is a pg_dump
+# loop), and two are startup scaffolding (migrate, llm-preflight). Reusing the
+# file with N project names would multiply the whole set and blow the RAM
+# budget of a host that is already swapping. This file declares the four
+# services the browser actually talks to, and nothing else.
+#
+# It is deliberately NOT an overlay of deploy/docker-compose.yml — same
+# structural reasoning as testing/docker-compose.test.yml (#1387): a different
+# file set under the SAME project name makes Compose reconcile (relabel /
+# recreate) the dev stack's containers. Every invocation therefore gets its own
+# `-p reqogniloom-shard-<i>-<runid>` project name, its own volumes, its own
+# network and its own host ports, so it cannot address the core stack at all.
+#
+# REQUIRED ENVIRONMENT (no defaults — omission is a hard error, never a silent
+# fallback onto the core stack's ports or database):
+#
+#   E2E_SHARD_PROJECT              e.g. reqogniloom-shard-1-20261201-120000-4242
+#   E2E_SHARD_DB                   e.g. reqogniloom_shard_1
+#   E2E_SHARD_BACKEND_PORT         host port for the Django API   (e.g. 18101)
+#   E2E_SHARD_FRONTEND_PORT        host port for the Vite server  (e.g. 19101)
+#
+# `${VAR:?message}` is used on purpose: an unset variable aborts the compose
+# invocation instead of interpolating to an empty string, which Compose would
+# otherwise turn into "publish a random port" (or "database named ''").
+#
+# USAGE (always via the script; shown here for debugging only):
+#
+#   E2E_SHARD_PROJECT=reqogniloom-shard-1-manual \
+#   E2E_SHARD_DB=reqogniloom_shard_1 \
+#   E2E_SHARD_BACKEND_PORT=18101 E2E_SHARD_FRONTEND_PORT=19101 \
+#   docker compose -p reqogniloom-shard-1-manual \
+#     -f testing/docker-compose.e2e-shard.yml --project-directory . up -d --wait
+#
+#   ... down --volumes --remove-orphans      # ALWAYS with -p, same name
+#
+# NOTE ON `--project-directory .`: it pins relative paths (`./backend`,
+# `./frontend`, `env_file: .env`) to the repo root instead of testing/. Compose
+# resolves the project name as `-p` > COMPOSE_PROJECT_NAME > `name:` >
+# directory basename; the `-p` in the script outranks everything, which is what
+# keeps an exported COMPOSE_PROJECT_NAME from redirecting a shard onto the dev
+# project.
+
+name: ${E2E_SHARD_PROJECT:?E2E_SHARD_PROJECT must be set by scripts/e2e-sharded.sh}
+
+services:
+  # NOTE: there is deliberately NO postgres service here any more.
+  #
+  # The sharded runner clones each shard's database from a seeded TEMPLATE
+  # (`CREATE DATABASE ... TEMPLATE ...`), and that is a CLUSTER operation: source
+  # and target must live in the same PostgreSQL cluster, while the template must
+  # have no active connections during the copy. N per-shard clusters therefore
+  # cannot share a template, so the cluster lives in the long-lived seed project
+  # (testing/docker-compose.e2e-seed.yml) and every shard joins it over the
+  # external network below.
+  #
+  # Isolation is unchanged where it matters: each shard has its OWN database
+  # (`E2E_SHARD_DB`), its own compose project, its own host ports, its own redis
+  # and its own backend/frontend containers. What is shared is the database
+  # server process — the price of a ~1s clone instead of a ~13.5min seed.
+
+  # Ephemeral Redis (cache + Celery broker) — still per shard, still private.
+  redis-e2e:
+    image: redis:8-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb"]
+    restart: "no"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "2"
+
+  # Django backend. Reuses the dev stack's locally built image (`make up`
+  # builds it) — a shard must run the CURRENT working tree, but rebuilding the
+  # 3.2 GB image N times per run would dominate the wall clock. `./backend` is
+  # bind-mounted over the image's copy so source edits are picked up.
+  backend-e2e:
+    image: ${E2E_SHARD_BACKEND_IMAGE:-reqogniloom-backend:dev}
+    env_file: .env
+    environment:
+      DJANGO_SETTINGS_MODULE: reqogniloom.settings
+      # development => DEBUG=True is honoured (a production label forces it
+      # to False) and the settings hardening accepts the wildcard host below.
+      DJANGO_ENV: development
+      # DEBUG stays OFF on purpose. With DEBUG=True Django echoes every SQL
+      # statement, which turned a single shard's migrate+seed log into 37k
+      # lines and dominated the wall clock once N shards ran at once. No E2E
+      # spec asserts on DEBUG-only behaviour (no debug pages, no static
+      # serving — the UI is served by Vite), so this is parity-preserving for
+      # the suite and ~20x cheaper in I/O.
+      DEBUG: "False"
+      SECRET_KEY: ${SECRET_KEY:-dev-secret-key-e2e-shard}
+      # Wildcard: Playwright reaches the API as 127.0.0.1:<shard port> and the
+      # health probes use localhost. Never a production value.
+      DJANGO_ALLOWED_HOSTS: "*"
+      # Vite proxies /api server-side with changeOrigin, so the browser's
+      # Origin (http://127.0.0.1:<shard frontend port>) is what Django's CSRF
+      # check sees. Set per shard by the script; otherwise every unsafe
+      # request 403s with "Origin checking failed" while GETs keep working.
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${E2E_SHARD_CSRF_ORIGINS:?E2E_SHARD_CSRF_ORIGINS must be set}
+      CORS_ALLOWED_ORIGINS: ${E2E_SHARD_CSRF_ORIGINS:?E2E_SHARD_CSRF_ORIGINS must be set}
+      # Issue #589: this stack has no TLS termination, and a `Secure` cookie is
+      # silently dropped by the browser — login would then fail with no error.
+      AUTH_COOKIE_SECURE: "False"
+      SESSION_COOKIE_SECURE: "False"
+      CSRF_COOKIE_SECURE: "False"
+      # E2E-only access-token lifetime (6 h). Production keeps the 1 h default
+      # (`AUTH_JWT_TTL_SECONDS`, settings.py); a 90-minute E2E run outlives 1 h,
+      # and after that every browser context would start driving the SPA's
+      # silent refresh with the SHARED, single-use refresh cookie — the first
+      # rotation spends it, every later replay is treated as token theft and the
+      # whole family is revoked (SA-32 reuse detection). Raising the TTL here
+      # makes that situation structurally unreachable for a run of this length;
+      # `e2e/helpers/session-keeper.ts` still heals any context whose jar goes
+      # stale anyway. Test-env configuration only — never a deploy/ value.
+      AUTH_JWT_TTL_SECONDS: "${E2E_AUTH_JWT_TTL_SECONDS:-21600}"
+      # This shard's own database inside the seed cluster (see the header and
+      # testing/docker-compose.e2e-seed.yml). The database is a per-shard copy
+      # of the seeded template, so writes cannot leak between shards.
+      DB_NAME: ${E2E_SHARD_DB:?}
+      DB_USER: ${E2E_SHARD_DB_USER:-reqogniloom}
+      DB_PASSWORD: ${E2E_SHARD_DB_PASSWORD:-reqogniloom-e2e}
+      DB_HOST: postgres-seed
+      DB_PORT: "5432"
+      DB_CONN_MAX_AGE: "0"
+      # The Django cache AND the Celery URLs are derived from REDIS_HOST
+      # (settings.py: REDIS_URL = redis://$REDIS_HOST:6379/1, CELERY_* built the
+      # same way). Leaving it unset resolves to the literal service name
+      # `redis`, which belongs to the CORE stack's network — every cache write
+      # then fails with "DNS resolution for Redis host 'redis' skipped".
+      REDIS_HOST: redis-e2e
+      REDIS_PORT: "6379"
+      CELERY_BROKER_URL: redis://redis-e2e:6379/0
+      CELERY_RESULT_BACKEND: redis://redis-e2e:6379/0
+      # No celery worker/beat in this stack by design. /health/ready is
+      # fail-closed by default (ADR-010) and would answer 503 because those
+      # probes stay red; HEALTH_STRICT_READINESS=false keeps readiness at 200
+      # "degraded" so the Playwright precondition guard sees a live API.
+      # E2E exercises the HTTP surface, not the async workers.
+      HEALTH_STRICT_READINESS: "false"
+      # Deterministic demo admin so `E2E_ADMIN_PASSWORD` always matches,
+      # independent of whatever the developer put in .env (a local
+      # SYSTEM_ADMIN_PASSWORD is the documented cause of 401s / BUG-17).
+      SYSTEM_ADMIN_PASSWORD: ${E2E_SHARD_ADMIN_PASSWORD:-admin12345}
+      SEED_DEMO_ALLOW_DEFAULT_PASSWORD: "1"
+      E2E_MFA_PASSWORD: ${E2E_SHARD_MFA_PASSWORD:-e2e-mfa-test-password}
+      MFA_STAFF_ENFORCEMENT: optional
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      # Force the local pgvector memory backend: a .env pointing at Honcho or
+      # Qdrant would send shard traffic into the CORE stack's containers.
+      MEMORY_BACKEND: pgvector
+      DEFAULT_TENANT_ID: ${DEFAULT_TENANT_ID:-1}
+      BACKEND_WORKERS: "1"
+      # Cap the BLAS/OpenMP pools (same reasoning as the test stack): one
+      # thread per host core per process starves the machine when N shards run
+      # the same code.
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      TOKENIZERS_PARALLELISM: "false"
+    volumes:
+      - ./backend:/app
+    command: >
+      gunicorn reqogniloom.asgi:application
+      -k reqogniloom.worker.BoundedUvicornWorker
+      --bind 0.0.0.0:8000
+      --workers 1
+      --threads 16
+      --timeout 30
+      --graceful-timeout 30
+    stop_grace_period: 20s
+    restart: "no"
+    depends_on:
+      # PostgreSQL is external now (the seed cluster); the runner creates this
+      # shard's database before starting the service, so there is nothing to
+      # wait for beyond redis.
+      redis-e2e:
+        condition: service_healthy
+    networks:
+      # `default` keeps the shard's own internal network (redis ↔ backend ↔
+      # frontend); `seed` is the external network of the seed cluster, which is
+      # the only path to `postgres-seed`.
+      - default
+      - seed
+    # Published so Playwright can reach the API directly (BACKEND_URL is used
+    # by the API helpers: login, fixtures, cleanup).
+    ports:
+      - "127.0.0.1:${E2E_SHARD_BACKEND_PORT:?}:8000"
+    healthcheck:
+      # /health/live, not /health/: liveness answers 200 as soon as the process
+      # serves HTTP. The readiness body (and its celery probes) is what the
+      # Playwright precondition guard checks separately — a container probe
+      # must not encode "the whole dependency graph is green".
+      test:
+        - CMD-SHELL
+        - python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=4).status==200 else 1)"
+      interval: 5s
+      timeout: 8s
+      retries: 24
+      # The database is a ready-made template clone, but importing the Django
+      # app alone costs ~10s before the server listens.
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "2"
+
+  # Vite dev server. The browser's single origin: it proxies /api and /mcp to
+  # this shard's backend-e2e (see frontend/vite.config.ts).
+  frontend-e2e:
+    image: ${E2E_SHARD_FRONTEND_IMAGE:-reqogniloom-frontend:dev}
+    environment:
+      # Inside the container "localhost" is Vite itself; the API lives at this
+      # shard's own backend service. The default in vite.config.ts points at
+      # `backend` (the core stack's service name) — leaving it unset here would
+      # proxy every /api call into the CORE stack's backend.
+      VITE_API_BASE_URL: http://backend-e2e:8000
+      VITE_ALLOWED_HOSTS: "*"
+    volumes:
+      # Hot-reload over the current working tree. The host's own
+      # frontend/node_modules (installed by `npm install` in the checkout) is
+      # bind-mounted along with the source: Docker does NOT copy bind mounts,
+      # so the container is created instantly.
+      #
+      # The alternative — an anonymous `/app/node_modules` volume like the dev
+      # stack uses — makes Docker populate that volume from the image's own
+      # node_modules on first creation: ~200k files, which measured ~8 minutes
+      # per shard on this host and dominated the whole bring-up.
+      - ./frontend:/app
+      # Vite's dependency-optimizer cache IS per-run state: two shards writing
+      # node_modules/.vite concurrently corrupt each other. Each shard gets its
+      # own empty host directory (created by scripts/e2e-sharded.sh under
+      # .tmp/) mounted exactly there, so the shared node_modules stays
+      # read-only in practice.
+      - ${E2E_SHARD_VITE_CACHE:?E2E_SHARD_VITE_CACHE must be set by scripts/e2e-sharded.sh}:/app/node_modules/.vite
+    # The image already contains a node_modules tree, but the host bind mount
+    # above shadows it, so the guard below is simply a fast sanity check: it
+    # fails loudly (instead of serving a 500) when the checkout was never
+    # `npm install`ed.
+    command:
+      - sh
+      - -c
+      - "if [ ! -x node_modules/.bin/vite ]; then echo 'frontend/node_modules is missing — run (cd frontend && npm install)' >&2; exit 1; fi; exec npm run dev -- --host 0.0.0.0 --port 5173"
+    stop_grace_period: 20s
+    restart: "no"
+    depends_on:
+      backend-e2e:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${E2E_SHARD_FRONTEND_PORT:?}:5173"
+    healthcheck:
+      # The dev image ships no nginx and no curl; node >= 18 has a global
+      # fetch. The abort bound (5s < timeout 10s) lets the child exit on its
+      # own before Docker kills the `sh -c` wrapper and orphans it.
+      test:
+        - CMD-SHELL
+        - "node -e \"fetch('http://127.0.0.1:5173/', { signal: AbortSignal.timeout(5000) }).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""
+      interval: 5s
+      timeout: 10s
+      retries: 24
+      # First start may still run `npm ci` on a cold volume.
+      start_period: 180s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "2"
+
+networks:
+  seed:
+    # Owned by testing/docker-compose.e2e-seed.yml (project
+    # `reqogniloom-e2e-seed`), which is why it is referenced as external and
+    # why the runner brings that stack up FIRST: compose refuses to start a
+    # service that joins a network which does not exist.
+    external: true
+    name: reqogniloom-e2e-seed-net

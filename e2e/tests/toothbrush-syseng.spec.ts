@@ -1,4 +1,4 @@
-import { test, expect, request, type APIRequestContext } from '@playwright/test';
+import { test, expect, request, type APIRequestContext } from '../helpers/test-base';
 import { loginAsAdmin, getAuthToken, setWorkspaceId } from '../helpers/auth';
 import { collapseInspector } from '../helpers/inspector';
 

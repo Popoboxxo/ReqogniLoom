@@ -172,40 +172,67 @@ paths = [
   '''^\.github/workflows/''',
 ]
 
-# 5. TEMPORARY — SEC-001 historical committed `.env`. HARD REMOVAL DATE:
-#    2026-12-01. Owner: devops-engineer (the rotation + history rewrite itself
-#    is USER-BLOCKED: owner approval + maintenance window required).
+# 5. PERMANENT EXCEPTION (owner-approved, justified) — SEC-001 historical
+#    committed `.env`. This is deliberately NOT temporary: the owner decided
+#    explicitly AGAINST a history rewrite and AGAINST rotating the value, so
+#    this entry is the documented end state, not a deferral. This entry
+#    therefore declares no removal date and is reviewed as a normal exception.
+#
 #    Issue / evidence: SEC-001 in
 #    docs/audit/gates/2026-11-16/mvp-gates.md#s01--secret-incident--security-baseline
 #    and docs/audit/2026-11-16-deep-dive-findings.md.
-#    CI enforces the deadline: the "SEC-001 temp allowlist expiry guard" step
-#    in .github/workflows/ci.yml fails the gate from 2026-12-01 onward while
-#    this entry is still present, so it cannot stay forever. Remove BOTH this
-#    entry and that step once rotation + rewrite have landed.
 #
-#    Reconciled commit set (the gate report's `git log --all -S '7d7091'` plus
-#    the gitleaks 8.30.1 full-history scan of this checkout):
-#      * 798650dfad0c11c40285596d2b591d3faee75686 — introduced the committed
-#        `.env` (1 gitleaks finding on `.env`).
-#      * a8cee99e1545e5a4df3b727f6a760a5417ed1daa — modified it
-#        (2 gitleaks findings on `.env`; full SECRET_KEY/DB_PASSWORD at :11/:20).
-#      * bad447fdb9ca366bb6cbec5c78730acfc0e79553 — untracked/removed `.env`
-#        (the gate report's removal commit; gitleaks 8.30.1 reports 0 findings
-#        on it today, retained so the whole incident chain is documented).
+#    What leaked and for how long: `.env` on a disjoint, orphaned history root
+#    (7e195cba) that shares no common ancestor with the `main` lineage
+#    (5e477c1a). Introduced by 798650df (2026-06-25), modified by a8cee99e
+#    (2026-07-10), removed again by bad447fd (2026-07-13) — it existed for
+#    three days.
+#
+#    Why this is old LOCAL DEV material and never production (re-verified
+#    2026-12-02):
+#      * the file is itself a local dev file: `DEBUG=True`,
+#        `ALLOWED_HOSTS=localhost,127.0.0.1,backend`, `LLM_PROVIDER=mock`,
+#        `DB_NAME`/`DB_USER=reqflow`.
+#      * it is reachable from 42 tags on that old root and 0 branches
+#        (798650df: 42 tags; a8cee99e and bad447fd: 41 each), so no branch
+#        build, PR run or deployment config of this repository ever consumed
+#        it; `main` was and is unaffected.
+#      * the `reqflow` DB role no longer exists in the current database
+#        (pg_roles returns 0 rows for it; the live role is `reqogniloom`).
+#      * the current `.env` shares no value with it (`DEBUG=False`,
+#        `DB_NAME`/`DB_USER=reqogniloom`).
+#
+#    Residual risk, documented and accepted, not mitigated: if some old
+#    deployment reused that file, its SECRET_KEY could still be valid there.
+#    Rotating that key remains a valid later option; it is not required for
+#    this repository's gates and no history rewrite is planned.
+#
+#    Scope — the strictest that still covers exactly these findings. gitleaks
+#    ORs allowlist conditions, so every field below narrows the exemption:
+#      * `commits` — the three SHAs above and nothing else. Verified
+#        2026-12-02: deleting this entry surfaces exactly 3 findings, all on
+#        `.env`, in 798650df (line 2) and a8cee99e (lines 11, 20), and 0 in
+#        bad447fd.
+#      * `paths` — `^\.env$` only, so the commit-wide suppression cannot reach
+#        any other file those commits touched.
+#      * `targetRules` — exactly the two detectors that fire on those lines.
+#        `env-secret-assignment` matches :2/:11/:20; once it is allowlisted
+#        `generic-api-key` matches :11/:20, because gitleaks reports one hit
+#        per line. Removing either rule re-opens a finding (verified
+#        2026-12-02), so both are required for a green gate.
 #    The audit-doc commits cedb62f8 / 08550995 contain only truncated prefixes
 #    in Markdown; they are covered by the `\.md$` path allowlist in entry #3
 #    above and deliberately NOT listed here.
-#
-#    Narrowing: gitleaks ORs allowlist conditions, so `commits` alone suppresses
-#    every file in those commits. `paths` documents the only relevant file and
-#    `targetRules` restricts this entry to the two rules that actually fire on
-#    those lines (env-secret-assignment and generic-api-key — gitleaks dedupes
-#    same-line hits, so both must be listed to keep the gate green). Together
-#    they prevent this incidental suppression from reaching other rules or
-#    files. This entry has NO effect on the dedicated scans: they use
+#    This entry has NO effect on the dedicated scans: they use
 #    .gitleaks-dedicated.toml, which has no global allowlists at all.
+#
+#    CI contract: the "temporary allowlist expiry guard" step in
+#    .github/workflows/ci.yml only evaluates entries whose `description` line
+#    declares a `remove-by:` date. This entry declares none and is therefore
+#    treated as permanent; any entry that does declare a date still fails the
+#    gate once that date has passed.
 [[allowlists]]
-description = "TEMP SEC-001 committed .env - owner: devops-engineer - issue: SEC-001 in docs/audit/gates/2026-11-16/mvp-gates.md - remove-by: 2026-12-01"
+description = "PERMANENT SEC-001 historical dev .env - old local dev credentials, never production; owner-approved without rewrite or rotation (evidence in the comment above)"
 commits = [
   "798650dfad0c11c40285596d2b591d3faee75686",
   "a8cee99e1545e5a4df3b727f6a760a5417ed1daa",

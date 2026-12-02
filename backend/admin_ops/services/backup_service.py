@@ -14,8 +14,10 @@ from __future__ import annotations
 import gzip
 import hashlib
 import io
+import json
 import logging
 import os
+import time
 import uuid
 from datetime import UTC, datetime
 from uuid import UUID
@@ -36,6 +38,69 @@ logger = logging.getLogger(__name__)
 # Maximum number of backups returned by list_backups() in one call. Hard cap
 # to prevent an operator from pulling a multi-thousand-row page by accident.
 _LIST_LIMIT_CAP = 1000
+
+
+def _elapsed_ms(started_at: float) -> float:
+    """Milliseconds elapsed since a :func:`time.perf_counter` reading."""
+    return (time.perf_counter() - started_at) * 1000.0
+
+
+class _PhaseTimer:
+    """Collect the wall-clock span of each ``create_backup`` phase (#2151).
+
+    Observability only: the timer never influences control flow, never
+    touches the transaction boundary and never looks at the payload. It
+    exists so a 44 s synchronous backup reports *where* the time went
+    instead of leaving one opaque access-log line.
+
+    Each :meth:`start` closes the span that was running, so phases never
+    overlap and the rendered ``total`` is an upper bound of every single
+    phase. An open span is closed when the snapshot is rendered — which
+    is exactly what the failure path needs: the phase that blew up is
+    reported with the time it ran before raising.
+    """
+
+    def __init__(self) -> None:
+        self._started_at = time.perf_counter()
+        self._phases: dict[str, float] = {}
+        self._label: str | None = None
+        self._label_started = self._started_at
+
+    def start(self, label: str) -> None:
+        """Close the running span (if any) and open ``label``."""
+        self._close()
+        self._label = label
+        self._label_started = time.perf_counter()
+
+    def stop(self) -> None:
+        """Close the running span without opening a new one."""
+        self._close()
+
+    def _close(self) -> None:
+        if self._label is not None:
+            self._phases[self._label] = _elapsed_ms(self._label_started)
+            self._label = None
+
+    def phases_json(self) -> str:
+        """Render ``{"<phase>": ms, ..., "total": ms}`` as compact JSON.
+
+        ``total`` is the full ``create_backup`` wall clock, so it also
+        covers the row insert and the audit write that have no phase of
+        their own. Safe to call more than once.
+        """
+        self._close()
+        phases = dict(self._phases)
+        # Guard: ``total`` is measured after every phase, so it is already
+        # the larger value; clamping keeps that invariant visible in the
+        # log even after the sub-millisecond rounding below.
+        phases["total"] = max(
+            _elapsed_ms(self._started_at),
+            max(phases.values(), default=0.0),
+        )
+        return json.dumps(
+            {name: round(value, 3) for name, value in phases.items()},
+            separators=(",", ":"),
+        )
 
 
 class BackupService:
@@ -79,6 +144,11 @@ class BackupService:
         captured exception so the operator can see what happened; if
         that block also fails, the original exception is re-raised and
         the row is left ``pending`` (best-effort failure accounting).
+
+        Issue #2151: the duration of each step is logged as
+        ``phases_ms={...}`` on the success line and — with the phase that
+        raised included — on the failure path. Timing is observational
+        only; it changes neither the workflow nor the transaction.
         """
         ServiceBase._assert_permission(ctx, "admin")
         ServiceBase._set_tenant_context(ctx)
@@ -99,6 +169,10 @@ class BackupService:
         target_path = os.path.join(
             backup_root(), f"{backup_id}.json.gz"
         )
+        # Issue #2151: per-phase timings for the success and the failure
+        # path. Purely observational — no phase is skipped, reordered or
+        # moved out of the transaction below.
+        phase_timer = _PhaseTimer()
 
         try:
             with transaction.atomic():
@@ -114,16 +188,26 @@ class BackupService:
                 # can compute checksum + size of the stored bytes in the same
                 # transaction. ``mtime=0`` keeps the gzip header deterministic
                 # for a given payload (reproducible checksums in tests/tools).
+                phase_timer.start("dumpdata")
                 buf = io.StringIO()
                 call_command("dumpdata", stdout=buf, format="json")
+
+                # The "gzip" phase is encode + compress; the UTF-8 encoding
+                # of a multi-MB string is not free and belongs to the same
+                # step an operator would optimise.
+                phase_timer.start("gzip")
                 payload = gzip.compress(
                     buf.getvalue().encode("utf-8"), mtime=0
                 )
+
+                phase_timer.start("sha256")
                 digest = hashlib.sha256(payload).hexdigest()
                 size = len(payload)
 
                 # 5. Write the file. We do this inside the same
                 # transaction so a write failure rolls back the row.
+                # The "persist" phase is the file write plus the row save.
+                phase_timer.start("persist")
                 os.makedirs(backup_root(), exist_ok=True)
                 with open(target_path, "wb") as fh:
                     fh.write(payload)
@@ -148,6 +232,7 @@ class BackupService:
                 )
                 row.metadata = summary_metadata
                 row.save()
+                phase_timer.stop()
 
                 # 7. Audit. The v1 audit writer ignores ``details``;
                 # encode the operation_kind in ``change_reason`` so
@@ -170,10 +255,15 @@ class BackupService:
                     },
                 )
 
+                # The existing "created backup id=… size=…" prefix is kept
+                # verbatim so existing log greps still match; the phase
+                # breakdown is appended.
                 logger.info(
-                    "BackupService: created backup id=%s size=%d",
+                    "BackupService: created backup id=%s size=%d "
+                    "phases_ms=%s",
                     row.id,
                     size,
+                    phase_timer.phases_json(),
                 )
                 return row
         except OSError as exc:
@@ -188,9 +278,11 @@ class BackupService:
                 backup_type=backup_type,
             )
             logger.error(
-                "BackupService: backup directory %r is not writable: %s",
+                "BackupService: backup directory %r is not writable: %s "
+                "phases_ms=%s",
                 backup_root(),
                 exc,
+                phase_timer.phases_json(),
             )
             raise BackupStorageError(
                 "Backup storage is not writable. Configure the BACKUP_DIR "
@@ -202,6 +294,14 @@ class BackupService:
                 backup_id=backup_id,
                 error=str(exc),
                 backup_type=backup_type,
+            )
+            # #2151: a backup that is slow and *then* fails is exactly the
+            # case the phase split has to make diagnosable. The phase that
+            # raised is included with the time it ran before failing.
+            logger.warning(
+                "BackupService: backup %s failed phases_ms=%s",
+                backup_id,
+                phase_timer.phases_json(),
             )
             raise
 
