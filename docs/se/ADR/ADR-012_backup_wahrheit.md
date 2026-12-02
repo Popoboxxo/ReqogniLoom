@@ -250,7 +250,7 @@ REQ-Datei und **keine** Traceability-Matrix geändert.
 
 **Status dieser Änderung:** accepted ( Ergänzung zu Option A; die Kernentscheidung
 „Sidecar ist die DR-Wahrheit" bleibt unverändert ).
-**Bezug:** Plan `docs/plans/2026-11-21-artifact-transfer-plan.md`, Entscheidung **D17**;
+**Bezug:** Plan `docs/plans/Archive/2026-11-21-artifact-transfer-plan.md`, Entscheidung **D17**;
 Finding **EXT-004** (`docs/audit/2026-11-16-deep-dive-findings.md:252`).
 
 ### Kontext der Änderung

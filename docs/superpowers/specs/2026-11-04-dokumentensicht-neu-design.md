@@ -7,7 +7,7 @@ author_agent: claude (Sonnet 5.5), gemeinsam mit dem Product Owner erarbeitet
 language: de
 supersedes: ["docs/superpowers/specs/2026-09-03-dokumentensicht-design.md", "docs/superpowers/plans/2026-09-03-dokumentensicht.md (Plan wird neu geschrieben)"]
 amends: ["docs/se/ADR/ADR-026_document_artefakt.md (Entscheidung ENT-F2 = b: Sicht ist nicht mehr schreibgeschützt)"]
-depends_on: ["docs/superpowers/specs/2026-11-04-ordnung-allokation-design.md (sort_key P1, Sperre P4)", "docs/superpowers/specs/2026-09-03-tabellenansicht-design.md (Filter-Sprache, bulk-update)"]
+depends_on: ["docs/superpowers/specs/2026-11-04-ordnung-allokation-design.md (sort_key P1, Sperre P4)", "docs/superpowers/specs/Archive/2026-09-03-tabellenansicht-design.md (Filter-Sprache, bulk-update)"]
 evidence: "Stand origin/main 8cda953f; Belege als `pfad:zeile`"
 ---
 

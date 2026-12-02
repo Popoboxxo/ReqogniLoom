@@ -59,7 +59,7 @@ Alle `file:line`-Angaben wurden am Base-Commit `f60697d` durch Lesen der Quellen
 ## Datenübernahme — Snapshots und geprüfter Restore (P5–P8)
 
 Ergänzung zum obigen Katalog (Plan
-`docs/plans/2026-11-21-artifact-transfer-plan.md`, Entscheidungen D14b/D17/D18):
+`docs/plans/Archive/2026-11-21-artifact-transfer-plan.md`, Entscheidungen D14b/D17/D18):
 
 | Artefakt | Creator | Retention | Export-Pfad | Löschmechanismus | Status | Owner |
 |---|---|---|---|---|---|---|

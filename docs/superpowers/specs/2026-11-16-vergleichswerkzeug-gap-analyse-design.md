@@ -399,5 +399,5 @@ Ziel der Reihenfolge: erst die Zahl absichern, der man vertraut, dann Verträge,
 
 - VWZ Webseite: `<Webseite>/`, `/cheat-sheet/`, `/faq/`, Compare, About, `/ai/` (mit den drei Skills), Import, Benchmarks, Use-Cases, Quickstart 0–15, `llms.txt`, `llms-full.txt` (teilweise). Abruf 2026-11-16.
 - VWZ Quellcode: `<Quellrepo>`, HEAD `ebade4760f10064aa58b4fb807024a2e0e872bfd`, lokale Kopie `.tmp/vwz-src` (flach, nicht Teil des Repos). Das README dieses Repos verweist auf `<Webseite>`, das Feld `homepageUrl` ist leer, die Zuordnung beruht daher auf dem README. Drei weitere Repos mit ähnlichem Namen (`<Fremdrepo>`, drei Stück) verweisen nicht auf `<Webseite>`.
-- Intern: `docs/superpowers/plans/2026-08-08-vwz-interop-and-inspiration-concept.md`, `docs/superpowers/plans/index.md`, `docs/superpowers/plans/2026-11-10-backlog-roadmap.md`, `docs/superpowers/plans/2026-11-04-tabellenansicht-neu.md`, `docs/superpowers/specs/2026-11-10-allokation-objekt-release-design.md`.
+- Intern: `docs/superpowers/plans/2026-08-08-vwz-interop-and-inspiration-concept.md`, `docs/superpowers/plans/index.md`, `docs/superpowers/plans/2026-11-10-backlog-roadmap.md`, `docs/superpowers/plans/Archive/2026-11-04-tabellenansicht-neu.md`, `docs/superpowers/specs/Archive/2026-11-10-allokation-objekt-release-design.md`.
 - Code-Belege siehe Abschnitt 3.

@@ -44,7 +44,7 @@
 
 This is spec 10 of 11; specs 1–9 are implemented first. Two hard consumptions and one production:
 
-**Consumes — `2026-09-03-tabellenansicht-design.md` (spec 9), plan `docs/superpowers/plans/2026-09-03-tabellenansicht.md`.** The frozen filter-DSL contract, verified against that plan's Task 2/3:
+**Consumes — `2026-09-03-tabellenansicht-design.md` (spec 9), plan `docs/superpowers/plans/Archive/2026-09-03-tabellenansicht.md`.** The frozen filter-DSL contract, verified against that plan's Task 2/3:
 
 ```python
 # backend/application/table_query_service.py
