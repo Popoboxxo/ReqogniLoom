@@ -816,6 +816,15 @@ success, failing test, Ctrl-C, SIGTERM — its trap removes exactly the projects
 it created (by compose project label), drops this run's databases, and stops the
 seed cluster, so no shard containers, networks or databases are left behind.
 
+**Demo passwords.** Each seeded shard gets the repository's *public* demo admin
+and MFA passwords. The runner does not restate them: it reads them from
+`testing/e2e-shard.env.example` (their single documented origin, the same values
+`seed_demo`, the compose files and `.env.example` use). An exported
+`E2E_SHARD_ADMIN_PASSWORD` / `E2E_SHARD_MFA_PASSWORD` always wins, and the compose
+files interpolate the same two variables — so the seeded rows and Playwright can
+never disagree. Point the runner at a different file with
+`E2E_SHARD_ENV_FILE`; remove that file and it fails loudly instead of guessing.
+
 > **The seed is cached, not repeated.** `migrate` + `seed_demo` +
 > `seed_toothbrush` (~880 artifacts) + `bootstrap_attribute_definitions` costs
 > ~13 min per stack and parallel shards only *overlap* it, so it used to be the

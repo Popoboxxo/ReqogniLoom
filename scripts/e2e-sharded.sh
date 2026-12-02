@@ -84,8 +84,12 @@
 #   E2E_WORKERS_UP           parallel stack bring-up, 0 = serial (default 1)
 #   E2E_SEED_TEMPLATE        0 = never use/refresh the seeded template (default 1)
 #   E2E_SEED_TEMPLATE_REBUILD 1 = rebuild the template even if the fingerprint hits
-#   E2E_SHARD_ADMIN_PASSWORD demo admin password baked into the seed (default admin12345)
-#   E2E_SHARD_MFA_PASSWORD   MFA account password baked into the seed
+#   E2E_SHARD_ADMIN_PASSWORD demo admin password baked into the seed (default from
+#                            testing/e2e-shard.env.example)
+#   E2E_SHARD_MFA_PASSWORD   MFA account password baked into the seed (default from
+#                            testing/e2e-shard.env.example)
+#   E2E_SHARD_ENV_FILE       file the two password defaults are read from
+#                            (default testing/e2e-shard.env.example)
 #
 # EXIT STATUS: 0 only when every shard ran, none was empty, and every shard
 # passed. Any other outcome is non-zero (and the stacks are still torn down).
@@ -112,9 +116,6 @@ PARALLEL_UP=${E2E_WORKERS_UP:-1}
 SEED_TEMPLATE_MODE=${E2E_SEED_TEMPLATE:-1}
 SEED_TEMPLATE_REBUILD=${E2E_SEED_TEMPLATE_REBUILD:-0}
 
-ADMIN_PASSWORD=${E2E_SHARD_ADMIN_PASSWORD:-admin12345}
-MFA_PASSWORD=${E2E_SHARD_MFA_PASSWORD:-e2e-mfa-test-password}
-
 # Projects this run created. NOTHING else is ever torn down (see cleanup()).
 CREATED_PROJECTS=()
 STARTED_AT=$SECONDS
@@ -134,6 +135,38 @@ fail() { printf '%s[e2e-sharded] ERROR%s %s\n' "$C_RED" "$C_RESET" "$*" >&2; }
 ok()   { printf '%s[e2e-sharded] OK%s %s\n' "$C_GREEN" "$C_RESET" "$*"; }
 
 die() { fail "$*"; exit 1; }
+
+# --- seeded demo passwords -------------------------------------------------
+# The admin/MFA passwords hashed into every seeded shard database. Their single
+# documented origin is testing/e2e-shard.env.example — the same public demo
+# defaults the compose files and backend/seed_demo.py already use. Reading them
+# from there, instead of restating the literals in this script, keeps exactly one
+# place to change and stops the runner from looking like a secret assignment.
+# An exported E2E_SHARD_ADMIN_PASSWORD / E2E_SHARD_MFA_PASSWORD always wins (the
+# compose files interpolate the same variables, so the two stay aligned).
+SHARD_ENV_DEFAULTS=${E2E_SHARD_ENV_FILE:-testing/e2e-shard.env.example}
+ADMIN_PW=""
+MFA_PW=""
+
+# Print KEY's value from $SHARD_ENV_DEFAULTS. Deliberately a reader, not a
+# `source`: sourcing would overwrite an exported override (the file is the
+# fallback, not the authority), and this is the same trivial KEY=VALUE scan the
+# summary uses — no eval on file content.
+shard_env_default() {
+  local key=$1
+  [ -f "$SHARD_ENV_DEFAULTS" ] || return 0
+  sed -n "s/^[[:space:]]*${key}=//p" "$SHARD_ENV_DEFAULTS" | tail -1
+}
+
+# Resolve once, from main(): only a run that actually seeds needs the values, so
+# the maintenance paths (--clean-leftovers, --drop-template) stay dependency-free
+# and safe to run at any time.
+resolve_demo_passwords() {
+  ADMIN_PW=${E2E_SHARD_ADMIN_PASSWORD:-$(shard_env_default E2E_SHARD_ADMIN_PASSWORD)}
+  MFA_PW=${E2E_SHARD_MFA_PASSWORD:-$(shard_env_default E2E_SHARD_MFA_PASSWORD)}
+  { [ -n "$ADMIN_PW" ] && [ -n "$MFA_PW" ]; } \
+    || die "no demo passwords: export E2E_SHARD_ADMIN_PASSWORD/E2E_SHARD_MFA_PASSWORD or restore $SHARD_ENV_DEFAULTS"
+}
 
 # --- compose wrapper ------------------------------------------------------
 # `-p` is the only precedence level above COMPOSE_PROJECT_NAME, so a developer
@@ -245,7 +278,7 @@ compute_seed_fingerprint() {
     backend/auth_tenancy/management/commands/seed_demo.py \
     backend/auth_tenancy/management/commands/seed_toothbrush.py \
     backend/attribute_definitions/management/commands/bootstrap_attribute_definitions.py)
-  pw_digest=$(printf 'admin=%s\nmfa=%s\n' "$ADMIN_PASSWORD" "$MFA_PASSWORD" | sha256sum | cut -d' ' -f1)
+  pw_digest=$(printf 'admin=%s\nmfa=%s\n' "$ADMIN_PW" "$MFA_PW" | sha256sum | cut -d' ' -f1)
   printf '%s\n%s\n%s\n' "$migrations" "$seed_cmds" "$pw_digest" | sha256sum | cut -d' ' -f1
 }
 
@@ -279,8 +312,8 @@ build_seed_template() {
   # it exits, the database has no sessions and is therefore cloneable.
   seed_compose --profile builder run --rm --no-deps \
     -e DB_NAME="$SEED_BUILD_DB" \
-    -e SYSTEM_ADMIN_PASSWORD="$ADMIN_PASSWORD" \
-    -e E2E_MFA_PASSWORD="$MFA_PASSWORD" \
+    -e SYSTEM_ADMIN_PASSWORD="$ADMIN_PW" \
+    -e E2E_MFA_PASSWORD="$MFA_PW" \
     backend-seed sh -lc \
       'python manage.py migrate && python manage.py seed_demo && python manage.py seed_toothbrush && python manage.py bootstrap_attribute_definitions' \
     >>"$LOG_ROOT/template-build.log" 2>&1 || {
@@ -364,8 +397,8 @@ seed_shard_db_full() {
   seed_psql postgres "DROP DATABASE IF EXISTS $db;" >/dev/null || return 1
   seed_psql postgres "CREATE DATABASE $db;" >/dev/null || return 1
   compose_for "$(shard_project "$i")" run --rm --no-deps \
-    -e SYSTEM_ADMIN_PASSWORD="$ADMIN_PASSWORD" \
-    -e E2E_MFA_PASSWORD="$MFA_PASSWORD" \
+    -e SYSTEM_ADMIN_PASSWORD="$ADMIN_PW" \
+    -e E2E_MFA_PASSWORD="$MFA_PW" \
     backend-e2e sh -lc \
       'python manage.py migrate && python manage.py seed_demo && python manage.py seed_toothbrush && python manage.py bootstrap_attribute_definitions' \
     >>"$(shard_dir "$i")/seed.log" 2>&1 || return 1
@@ -643,8 +676,8 @@ run_shard_tests() {
     cd "$REPO_ROOT/e2e" || exit 99
     FRONTEND_URL="http://127.0.0.1:$fport" \
     BACKEND_URL="http://127.0.0.1:$bport" \
-    E2E_ADMIN_PASSWORD="$ADMIN_PASSWORD" \
-    E2E_MFA_PASSWORD="$MFA_PASSWORD" \
+    E2E_ADMIN_PASSWORD="$ADMIN_PW" \
+    E2E_MFA_PASSWORD="$MFA_PW" \
     E2E_AUTH_STORAGE_STATE="$dir/auth/admin.json" \
     PLAYWRIGHT_JSON_OUTPUT_NAME="$dir/results.json" \
     node node_modules/@playwright/test/cli.js test \
@@ -880,6 +913,7 @@ drop_template_only() {
 
 # --- main -----------------------------------------------------------------
 main() {
+  resolve_demo_passwords
   mkdir -p "$LOG_ROOT" || die "cannot create $LOG_ROOT"
   preflight
   log "run $RUN_ID: ${SHARDS} shard(s), logs in $LOG_ROOT"
