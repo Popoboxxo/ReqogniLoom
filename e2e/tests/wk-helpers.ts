@@ -254,7 +254,64 @@ export async function createTraceLinkViaUI(
   await target.waitFor({ timeout: 10000 });
   await target.click();
   await selectTraceLinkTypeViaUI(page, linkType);
+  // #2170: der Klick allein beweist nichts. Ein deaktivierter oder
+  // fehlschlagender Submit lässt den Dialog offen, und die bisherige
+  // Nachfolge-Assertion prüfte nur den unbedingt gerenderten Panel-Wrapper —
+  // der Test war also grün, ohne dass je ein Link entstand. Auf den echten
+  // Write warten und ihn gegen genau diese Kante prüfen.
+  const writeResponse = page.waitForResponse(
+    (response) =>
+      response.url().includes('/api/v1/tracelinks/') &&
+      response.request().method() === 'POST',
+    { timeout: 10000 }
+  );
   await page.locator('[data-testid="create-trace-link-submit"]').click();
+  const response = await writeResponse;
+  await assertWriteOk(response, 'POST', `createTraceLinkViaUI(${linkType})`);
+  // ID spaces differ (see queries/requirements.ts `fetchRequirementDetail`,
+  // #414): the dialog submits Requirement/Architecture **entity** ids (the ids
+  // in the URL and in `*-target-element-<id>`), while the TraceLink response
+  // exposes **Artifact** ids. So assert the submitted edge on the request body
+  // and only the shape/type on the response — asserting response ids against
+  // entity ids would compare two different id spaces.
+  const sent = response.request().postDataJSON() as {
+    source_id?: string;
+    target_id?: string;
+    link_type?: string;
+  } | null;
+  expect(
+    sent?.source_id,
+    `createTraceLinkViaUI(${linkType}): POST body source_id differs`
+  ).toBe(sourceReqId);
+  expect(
+    sent?.target_id,
+    `createTraceLinkViaUI(${linkType}): POST body target_id differs`
+  ).toBe(targetReqId);
+  expect(
+    sent?.link_type,
+    `createTraceLinkViaUI(${linkType}): POST body link_type differs`
+  ).toBe(linkType);
+  const created = (await response.json()) as {
+    source_id?: string;
+    target_id?: string;
+    link_type?: string;
+  };
+  expect(
+    created.link_type,
+    `createTraceLinkViaUI(${linkType}): response link_type differs`
+  ).toBe(linkType);
+  expect(
+    created.source_id,
+    `createTraceLinkViaUI(${linkType}): response has no source artifact id`
+  ).toBeTruthy();
+  expect(
+    created.target_id,
+    `createTraceLinkViaUI(${linkType}): response has no target artifact id`
+  ).toBeTruthy();
+  expect(
+    created.source_id,
+    `createTraceLinkViaUI(${linkType}): response endpoints are identical`
+  ).not.toBe(created.target_id);
   await page.waitForLoadState('networkidle');
 }
 
