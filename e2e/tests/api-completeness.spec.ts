@@ -1,6 +1,6 @@
 // REQ-L0-012 — REST API Completeness: full CRUD for all core entities
 // Pure API tests — no browser required
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import { getAuthToken, setWorkspacePreset, createIsolatedWorkspace, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 // #2169: unchecked writes are silent losses — Playwright does not throw on a
 // non-2xx `APIResponse`; see e2e/helpers/write-response.mjs.

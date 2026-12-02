@@ -31,7 +31,7 @@
 //   REQ-L1-035 TestRun Execution-Protokoll
 // =============================================================================
 
-import { test, expect, request as pwRequest } from '@playwright/test';
+import { test, expect, request as pwRequest } from '../helpers/test-base';
 import {
   loginAsAdmin,
   getAuthToken,

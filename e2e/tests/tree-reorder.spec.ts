@@ -9,7 +9,7 @@
 // into view by their unique title prefix, so the sibling block under test is
 // exactly those three — the seeded workspace has hundreds of root requirements
 // and the tree is virtualized.
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from '../helpers/test-base';
 import {
   loginAsAdmin,
   getAuthToken,

@@ -1,5 +1,5 @@
 // REQ-L2-AS-016, REQ-L2-RF-005, REQ-L2-RF-006: PDF export E2E tests
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import { loginAsAdmin, getAuthToken, setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';

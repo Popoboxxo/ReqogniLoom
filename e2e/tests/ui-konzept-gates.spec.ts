@@ -37,7 +37,7 @@
  * `AppShell` (no sidebar, no `<main role="main">`), so it does not fit the
  * authenticated-route loop's shared `beforeEach`.
  */
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from '../helpers/test-base';
 import {
   loginAsAdmin,
   setWorkspaceId,

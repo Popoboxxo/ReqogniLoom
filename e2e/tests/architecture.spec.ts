@@ -1,5 +1,5 @@
 // REQ-L1-004, REQ-L2-AS-004: Architecture elements CRUD
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import { loginAsAdmin, getAuthToken, setWorkspaceId, createIsolatedWorkspace } from '../helpers/auth';
 import { collapseInspector } from '../helpers/inspector';
 // #2169: unchecked writes are silent losses; see helpers/write-response.mjs.

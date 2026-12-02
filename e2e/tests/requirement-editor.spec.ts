@@ -1,6 +1,6 @@
 // REQ-L2-RF-003, REQ-L3-RF003-001/002/003: Requirements editor (inline, workflow, traceability)
 // REQ-L2-RF-006: TraceLink creation in RequirementEditor
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from '../helpers/test-base';
 import {
   getAuthToken,
   loginAsAdmin,

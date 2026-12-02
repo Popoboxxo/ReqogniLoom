@@ -15,7 +15,7 @@
  *  Journey 7: [REQ-129] MCP-Tools deduplication (via /profile or settings)
  */
 
-import { test, expect, Page, BrowserContext } from '@playwright/test';
+import { test, expect, Page, BrowserContext } from '../helpers/test-base';
 import { getLlmProvider, llmRequestTimeoutMs, llmSkipHint } from '../helpers/llm';
 // #2169: unchecked writes are silent losses; see helpers/write-response.mjs.
 import { assertWriteOk } from '../helpers/write-response.mjs';

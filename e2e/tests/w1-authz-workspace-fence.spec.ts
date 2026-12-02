@@ -10,7 +10,7 @@
 // object that lives in a *different* workspace of the same tenant. The foreign
 // object's existence is proven first with the seeded admin JWT (200), so the
 // 403 cannot be a masked 404.
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import {
   getAuthToken,
   createIsolatedWorkspace,

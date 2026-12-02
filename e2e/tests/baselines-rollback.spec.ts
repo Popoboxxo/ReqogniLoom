@@ -11,7 +11,7 @@
 // `baselines-tags.spec.ts` and `user-management.spec.ts` use — there is no CR
 // view in this SPA to drive the CCB decision from). The UI half only touches
 // what this change adds: the rollback panel.
-import { test, expect, type APIRequestContext } from '@playwright/test';
+import { test, expect, type APIRequestContext } from '../helpers/test-base';
 import {
   loginAsAdmin,
   getAuthToken,

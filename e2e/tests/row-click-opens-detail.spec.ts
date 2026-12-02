@@ -11,7 +11,7 @@
 // The spec drives the real panel, so the assertion is the URL the user sees,
 // not a testid: `/requirements` -> `/requirements/<id>`. The row's inner
 // controls (copy, group-add) must stay standalone and must NOT open it.
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import {
   loginAsAdmin,
   getAuthToken,

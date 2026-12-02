@@ -1,6 +1,6 @@
 // SE-Workflow visibility features — Bug A3 coverage
 // REQ-L0-002, REQ-L0-011, REQ-L2-RF-004, REQ-L2-RF-005, REQ-L2-RF-007, REQ-L2-RF-008
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from '../helpers/test-base';
 import {
   loginAsAdmin,
   getAuthToken,

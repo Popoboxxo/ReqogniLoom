@@ -69,7 +69,7 @@ import {
   expect,
   request as playwrightRequest,
   type APIRequestContext,
-} from '@playwright/test';
+} from '../helpers/test-base';
 import {
   loginAsAdmin,
   getAuthToken,
