@@ -45,6 +45,115 @@ def _elapsed_ms(started_at: float) -> float:
     return (time.perf_counter() - started_at) * 1000.0
 
 
+def _discard_file(path: str) -> None:
+    """Remove *path* if it exists; used to clean up a rolled-back backup."""
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+
+
+class _HashingWriter:
+    """Binary sink that hashes and counts the bytes it forwards (#2175).
+
+    Sits between :class:`gzip.GzipFile` and the temp file, so the SHA-256 of the
+    stored (compressed) bytes is computed while they are written instead of in
+    a second full-payload pass over the whole backup.
+    """
+
+    def __init__(self, raw, hasher: "hashlib._Hash") -> None:
+        self._raw = raw
+        self._hasher = hasher
+        self.bytes_written = 0
+        self.closed = False
+
+    def write(self, data: bytes) -> int:
+        self._hasher.update(data)
+        self._raw.write(data)
+        self.bytes_written += len(data)
+        return len(data)
+
+    def flush(self) -> None:
+        self._raw.flush()
+
+    def close(self) -> None:
+        if self.closed:
+            return
+        self.closed = True
+        try:
+            self._raw.flush()
+        finally:
+            self._raw.close()
+
+
+class _StreamingDump:
+    """Gzip-compress a ``dumpdata`` stream to *path* with bounded memory.
+
+    Issue #2175: the whole dump used to live in an ``io.StringIO``, then again
+    as a ``gzip.compress`` copy, then again for the SHA-256 pass — several
+    times the dataset size resident at once inside one cgroup. This writes the
+    UTF-8 JSON straight through gzip to disk (``write_through``), hashing the
+    compressed bytes as they go, so peak memory is a fixed buffer rather than
+    the dump.
+
+    The gzip header is deterministic (``mtime=0``, empty filename), matching
+    the previous ``gzip.compress(..., mtime=0)`` contract.
+    """
+
+    def __init__(self, path: str) -> None:
+        self.path = path
+        self._hasher = hashlib.sha256()
+        self._raw = open(path, "wb")
+        self._sink = _HashingWriter(self._raw, self._hasher)
+        self._gz = gzip.GzipFile(
+            fileobj=self._sink, mode="wb", mtime=0, filename=""
+        )
+        # ``write_through`` keeps the text layer from buffering the whole
+        # stream; every write reaches gzip immediately.
+        self.text = io.TextIOWrapper(
+            self._gz, encoding="utf-8", newline="", write_through=True
+        )
+        self.digest = ""
+        self.size = 0
+        self._stream_closed = False
+
+    def close_stream(self) -> None:
+        """Flush and close the gzip stream so its footer is written."""
+        if self._stream_closed:
+            return
+        self.text.flush()
+        # Closing the wrapper closes the GzipFile (writing the footer) but not
+        # the sink, which owns the file descriptor.
+        self.text.close()
+        self._sink.close()
+        self._stream_closed = True
+        self.size = self._sink.bytes_written
+
+    def finalise_digest(self) -> str:
+        """Return the SHA-256 of the stored bytes (requires close_stream)."""
+        if not self._stream_closed:
+            self.close_stream()
+        self.digest = self._hasher.hexdigest()
+        return self.digest
+
+    def abort(self) -> None:
+        """Close whatever is open and delete the partial temp file."""
+        if not self._stream_closed:
+            try:
+                self.text.close()
+            except OSError:
+                pass
+            try:
+                self._sink.close()
+            except OSError:
+                pass
+            self._stream_closed = True
+        try:
+            os.unlink(self.path)
+        except FileNotFoundError:
+            pass
+
+
 class _PhaseTimer:
     """Collect the wall-clock span of each ``create_backup`` phase (#2151).
 
@@ -134,8 +243,9 @@ class BackupService:
         1. Gate the caller (admin role).
         2. Validate the ``backup_type`` argument.
         3. Insert a ``pending`` row.
-        4. Run ``dumpdata`` to a buffer, gzip it, compute SHA-256 and size.
-        5. Write the file to ``MEDIA_ROOT/backups/<id>.json.gz``.
+        4. Stream ``dumpdata`` through gzip to a temp file, computing SHA-256
+           and size as the bytes are written (#2175: bounded memory).
+        5. Publish the file at ``MEDIA_ROOT/backups/<id>.json.gz``.
         6. Update the row to ``completed`` with checksum + size.
         7. Emit the ``backup.create`` audit entry.
 
@@ -184,33 +294,45 @@ class BackupService:
                     created_by_id=ctx.user_id,
                 )
 
-                # 4. Run dumpdata into an in-memory buffer, then gzip it, so we
-                # can compute checksum + size of the stored bytes in the same
-                # transaction. ``mtime=0`` keeps the gzip header deterministic
-                # for a given payload (reproducible checksums in tests/tools).
-                phase_timer.start("dumpdata")
-                buf = io.StringIO()
-                call_command("dumpdata", stdout=buf, format="json")
-
-                # The "gzip" phase is encode + compress; the UTF-8 encoding
-                # of a multi-MB string is not free and belongs to the same
-                # step an operator would optimise.
-                phase_timer.start("gzip")
-                payload = gzip.compress(
-                    buf.getvalue().encode("utf-8"), mtime=0
-                )
-
-                phase_timer.start("sha256")
-                digest = hashlib.sha256(payload).hexdigest()
-                size = len(payload)
-
-                # 5. Write the file. We do this inside the same
-                # transaction so a write failure rolls back the row.
-                # The "persist" phase is the file write plus the row save.
-                phase_timer.start("persist")
+                # 4. Stream dumpdata through gzip into a temp file (#2175).
+                # The previous implementation held the full JSON in a
+                # StringIO, a second full gzip.compress copy and a third pass
+                # for the checksum — several multiples of the dump resident at
+                # once. Streaming keeps peak memory at a buffer and hashes the
+                # stored bytes during the write. ``mtime=0`` keeps the gzip
+                # header deterministic for a given payload.
                 os.makedirs(backup_root(), exist_ok=True)
-                with open(target_path, "wb") as fh:
-                    fh.write(payload)
+                temp_path = f"{target_path}.{uuid.uuid4().hex}.tmp"
+                # The gzip phase opens the deterministic stream (and, on
+                # failure, reports the setup cost before raising).
+                phase_timer.start("gzip")
+                try:
+                    stream = _StreamingDump(temp_path)
+                except Exception:
+                    _discard_file(temp_path)
+                    raise
+                try:
+                    phase_timer.start("dumpdata")
+                    call_command("dumpdata", stdout=stream.text, format="json")
+
+                    # The "gzip" phase closes the stream (its footer) and the
+                    # "sha256" phase reads the digest accumulated during the
+                    # write — both bounded, neither copies the payload.
+                    phase_timer.start("gzip")
+                    stream.close_stream()
+
+                    phase_timer.start("sha256")
+                    digest = stream.finalise_digest()
+                    size = stream.size
+
+                    # 5. Publish the file. We do this inside the same
+                    # transaction so a write failure rolls back the row.
+                    # The "persist" phase is the rename plus the row save.
+                    phase_timer.start("persist")
+                    os.replace(temp_path, target_path)
+                except Exception:
+                    stream.abort()
+                    raise
 
                 # 6. Flip the row to completed.
                 row.status = BackupStatus.COMPLETED
@@ -272,6 +394,9 @@ class BackupService:
             # message ("Permission denied: /app/backups/") to REST/MCP
             # callers. Record the real cause for operators, but raise a
             # clean, actionable error for the caller.
+            # The row is rolled back; a file published before the failure
+            # would otherwise outlive it (#2175).
+            _discard_file(target_path)
             self._record_failure(
                 backup_id=backup_id,
                 error=str(exc),
@@ -290,6 +415,9 @@ class BackupService:
                 "check the permissions of the default backup path."
             ) from exc
         except Exception as exc:
+            # The row is rolled back; remove any file already published so the
+            # backup directory and the table cannot disagree (#2175).
+            _discard_file(target_path)
             self._record_failure(
                 backup_id=backup_id,
                 error=str(exc),

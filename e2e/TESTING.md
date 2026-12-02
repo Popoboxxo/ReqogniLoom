@@ -127,6 +127,25 @@ wait for the **write** (`page.waitForResponse(...)` + `assertWriteOk`) and then
 assert a node that is conditional on X existing (see
 `createTraceLinkViaUI` and Phase 2a).
 
+## Long runs: let the backend be restartable (#2175)
+
+The dev backend runs `uvicorn --reload` as PID 1, with the serving process as
+its child. The reload supervisor only respawns on a file change, so an OOM kill
+of the serving child leaves the container `Up (unhealthy)` with nothing serving
+— and `restart: unless-stopped` never fires. That is what turned one heavy
+backup into 262 downstream failures.
+
+For a long reference/certification run, start the stack without the reload
+supervisor so the server is PID 1 and Docker's restart policy can recover it:
+
+```bash
+BACKEND_RELOAD=0 make up
+```
+
+The backup path itself is streamed now (#2175), so it no longer holds several
+copies of the dump in memory; `BACKEND_RELOAD=0` remains the safety net, not the
+fix for the memory use.
+
 ## Vite dependency pre-bundling (#2144)
 
 A Vite "new dependencies optimized" re-bundle mid-run reloads the page and

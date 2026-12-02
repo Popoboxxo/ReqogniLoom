@@ -62,6 +62,9 @@ services:
       DEBUG: ${DEBUG:-True}
       SECRET_KEY: ${SECRET_KEY:-dev-secret-key-change-in-production}
       LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      # #2175: keep the reload supervisor out of the way for a long E2E run so
+      # an OOM of the server exits the container (see the command comment).
+      BACKEND_RELOAD: ${BACKEND_RELOAD:-1}
       # Issue #589: this stack has no TLS termination, so the `Secure` cookie
       # flag must default off here or the browser silently drops the auth
       # cookie and login never succeeds. Same override pattern as DEBUG above
@@ -148,8 +151,20 @@ services:
     # end and the reload to complete. This flag is uvicorn-only: the production
     # gunicorn command in the base file already carries `--graceful-timeout 30`
     # instead.
+    # Issue #2175: `--reload` runs the serving process as a CHILD of the
+    # uvicorn reload supervisor, which is PID 1. The supervisor only restarts
+    # on a *file change*, not on child death — so an OOM kill of the serving
+    # child leaves the container `Up (unhealthy)` forever with nothing serving,
+    # and `restart: unless-stopped` never fires (it only reacts to PID 1
+    # exiting). Set `BACKEND_RELOAD=0` for a long E2E/reference run: uvicorn
+    # then runs as PID 1, an OOM exits the container, and the restart policy
+    # can recover it. Hot-reload stays the default for normal development.
     command: >
-      sh -c "uvicorn reqogniloom.asgi:application --host 0.0.0.0 --port 8000 --reload --timeout-graceful-shutdown 10 --limit-concurrency ${BACKEND_THREADS:-32}"
+      sh -c "if [ \"$${BACKEND_RELOAD:-1}\" = \"0\" ]; then
+               exec uvicorn reqogniloom.asgi:application --host 0.0.0.0 --port 8000 --timeout-graceful-shutdown 10 --limit-concurrency ${BACKEND_THREADS:-32};
+             else
+               exec uvicorn reqogniloom.asgi:application --host 0.0.0.0 --port 8000 --reload --timeout-graceful-shutdown 10 --limit-concurrency ${BACKEND_THREADS:-32};
+             fi"
 
   migrate:
     # Development: run current source so the REQ-188 post_migrate self-init
