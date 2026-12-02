@@ -87,7 +87,7 @@ gh issue close 1669 --reason completed --comment "Erledigt in beta.29 durch ADR-
 
 **Files:**
 - Create: `docs/se/ADR/ADR-028_allokation_als_objekt_und_release.md`
-- Create: `docs/superpowers/specs/2026-11-10-allokation-objekt-release-design.md`
+- Create: `docs/superpowers/specs/Archive/2026-11-10-allokation-objekt-release-design.md`
 
 **Interfaces:** Consumes: Entscheidungen oben, Konzept #1670 §2–§8. Produces: freigegebene ADR/Spec. Tasks 4, 5 und 6 starten erst danach.
 

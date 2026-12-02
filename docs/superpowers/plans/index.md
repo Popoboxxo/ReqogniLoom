@@ -44,7 +44,7 @@ Update 2026-11-04: PR #1073 (the W2 slice) was merged on 2026-09-26, so the "PR 
 **Open — rewritten 2026-11-03, tasks not started.** Implementation plan for native OpenCode 2 support next to OpenCode 1 with one shared Streamable HTTP config (URL `…/mcp/`, V1 form). Based on a 2026-11-03 spike against a mock MCP server; what the spike did not prove is tracked in #1702–#1706. All 25 task checkboxes are unchecked. Spec: [`specs/2026-11-01-opencode-v2-support-design.md`](../specs/2026-11-01-opencode-v2-support-design.md).
 
 ## [2026-08-07-artifact-quality-assessment-scoping.md](2026-08-07-artifact-quality-assessment-scoping.md)
-**Open — v1, v1.1 and v3 delivered; v2 and v2.1 missing.** Scoping doc for the LLM-based content quality score (#378). The v1 vertical (append-only `QualityAssessment`, `quality.assess`/`quality.query`, REST, UI badge/panel), the extra prompt slots (ADR/TestCase/Risk) and the SE-Auditor `QUAL-P1/P2/P3` rules are implemented. The automatic trigger on workflow transitions (v2, tracked as #1578) and the periodic sweep (v2.1) are not built, so the document stays open.
+**v1, v1.1, v2 and v3 delivered; v2.1 (periodic sweep) open (re-checked 2026-12-02).** `application/quality_auto_assess.py` provides the automatic trigger on workflow transitions (v2). Scoping doc for the LLM-based content quality score (#378). The v1 vertical (append-only `QualityAssessment`, `quality.assess`/`quality.query`, REST, UI badge/panel), the extra prompt slots (ADR/TestCase/Risk) and the SE-Auditor `QUAL-P1/P2/P3` rules are implemented. The automatic trigger on workflow transitions (v2, tracked as #1578) and the periodic sweep (v2.1) are not built, so the document stays open.
 
 ## [2026-09-21-open-issues-bundle.md](2026-09-21-open-issues-bundle.md)
 **Open — mostly executed, four items remain (the earlier "not yet implemented" text was stale).** Cluster plan for 40 open issues as of 2026-09-21. Clusters C1-C6 have been executed (embedding alignment, SE-audit cycle/waivers, frontend integrity, E2E hardening, SE completeness, ReqIF identity; MOE/MOP/TPM was decided against in ADR-008). Still open: #801 (inspector for other entity types), #587 (Promptfoo), #879 (milestones, partly present: `milestone_service.py` exists but the issue is unreconciled) and #946 (debug annotations).
@@ -64,12 +64,6 @@ Update 2026-11-04: PR #1073 (the W2 slice) was merged on 2026-09-26, so the "PR 
 ## [2026-09-03-rollenbasierte-sichten.md](2026-09-03-rollenbasierte-sichten.md)
 **Open — not implemented.** No navigation-visibility system object, no `expert_mode_enabled` user preference and no role-resolved sidebar exist on main. Issues #810/#848 are closed, but the planned deliverables are absent, so the plan needs a freshness review before use.
 
-## [2026-11-04-tabellenansicht-neu.md](2026-11-04-tabellenansicht-neu.md)
-**Open — not implemented (plan written 2026-11-04, replaces the 2026-09-03 plan).** Five slices: (1) backend core — the Layer-2 update seam `update_artifact_fields`, the Python filter DSL, the table query service, `PATCH artifacts/bulk-update/` (atomic/partial, max 100, `expected_version`) with REST and `artifact.bulk_update`; (2) bulk-transition; (3) saved views and per-user table state (models, RLS, REST, MCP); (4) frontend `ArtifactTable`; (5) E2E guardrail. Slice 1 ships alone and is what the Dokumentensicht needs. Freeze (409) tests are documented xfail until #1670 P4. Spec: [`specs/2026-09-03-tabellenansicht-design.md`](../specs/2026-09-03-tabellenansicht-design.md) (updated 2026-11-04).
-
-## [2026-09-03-tabellenansicht.md](2026-09-03-tabellenansicht.md)
-**Superseded by [2026-11-04-tabellenansicht-neu.md](2026-11-04-tabellenansicht-neu.md) — do not implement.** The old 24-task plan has a stale bulk-update contract (partial success, `ids[]`, limit 200 against the Dokumentensicht's all-or-nothing, `items[]`, 100), no update seam, a wrong migration number and React 18. Nothing of it exists on main.
-
 ## [2026-08-08-vwz-interop-and-inspiration-concept.md](2026-08-08-vwz-interop-and-inspiration-concept.md)
 **Deferred — concept document, no task list.** The proposed VWZ import/export bridge and the CTRF test-result adapter do not exist in the backend, and version-pinned trace links are not implemented (only the `suspect` flag). Only the audited-waiver idea was realised, independently, through #569. Stays deferred until the bridge is explicitly wanted.
 
@@ -80,6 +74,16 @@ Update 2026-11-04: PR #1073 (the W2 slice) was merged on 2026-09-26, so the "PR 
 **Superseded — nothing left to action.** Plan for a REST-backed requirements CRUD panel in the Hermes IDE plugin. The plugin on main implements the MCP-backed interview approach instead (see the archived interview-management plugin plan), and the planned CI workflow was never added.
 
 ## Archive/ — vollständig umgesetzt
+
+
+## [Archive/2026-11-04-tabellenansicht-neu.md](Archive/2026-11-04-tabellenansicht-neu.md)
+Fully implemented (re-checked 2026-12-02). All five slices exist on main: the filter DSL (`filter_dsl`), `BulkUpdateService` + `artifact.bulk_update`, `bulk-transition`, `SavedView`/`UserTableViewState` with RLS/REST/MCP, the frontend `ArtifactTable`, and `e2e/tests/artifact-table.spec.ts`. Spec: [`../specs/Archive/2026-09-03-tabellenansicht-design.md`](../specs/Archive/2026-09-03-tabellenansicht-design.md).
+
+## [Archive/2026-09-03-tabellenansicht.md](Archive/2026-09-03-tabellenansicht.md)
+Superseded by [`Archive/2026-11-04-tabellenansicht-neu.md`](Archive/2026-11-04-tabellenansicht-neu.md) and archived together with it (2026-12-02). Historical record only — the successor's scope is implemented.
+
+## [Archive/2026-11-15-ai-summaries-implementation.md](Archive/2026-11-15-ai-summaries-implementation.md)
+Implemented (re-checked 2026-12-02): `artifact.summary` (per artifact, #1792) and the per-type roster summaries (#1793) exist as MCP tools and service, with the UI summary panel. Spec: [`../specs/Archive/2026-11-14-ai-artifact-summaries-design.md`](../specs/Archive/2026-11-14-ai-artifact-summaries-design.md).
 
 ## [Archive/2026-07-23-phase0-status-unification.md](Archive/2026-07-23-phase0-status-unification.md)
 All planned features are implemented. Checked `backend/workflow/definition_store.py` for `get_state_meta`, `backend/workflow/services.py` for `outdate`/`reactivate`, and `backend/application/requirement_service.py` to confirm rewired deletes routing through `outdate()`.

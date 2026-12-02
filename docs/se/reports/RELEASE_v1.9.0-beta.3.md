@@ -17,7 +17,7 @@ author_agent: release
 
 `v1.9.0-beta.3` ist ein **UI-Beta** auf `main` (`0972db01`) direkt nach
 `v1.9.0-beta.2`. Inhaltlich vier Schnitte aus dem freigegebenen Plan
-`docs/plans/2026-11-19-trace-spine-footer-plan.md` (Revision 2, `status:
+`docs/plans/Archive/2026-11-19-trace-spine-footer-plan.md` (Revision 2, `status:
 approved`, Review-Iteration 4):
 
 1. **Horizontaler Trace-Spine-Footer** über die volle Inhaltsbreite

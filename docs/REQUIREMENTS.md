@@ -290,8 +290,8 @@ Quelle: `docs/audit/2026-10/bugfix-round-plan.md` §1154 (Issue #1154). Der Memo
 
 ## AI Artifact Summaries — #1792 / #1793 (2026-11-15)
 
-Quelle: `docs/superpowers/specs/2026-11-14-ai-artifact-summaries-design.md` und
-`docs/superpowers/plans/2026-11-15-ai-summaries-implementation.md` (Schnitte S1–S8).
+Quelle: `docs/superpowers/specs/Archive/2026-11-14-ai-artifact-summaries-design.md` und
+`docs/superpowers/plans/Archive/2026-11-15-ai-summaries-implementation.md` (Schnitte S1–S8).
 Betrieb: `docs/AI-SUMMARIES-OPERATIONS.md`.
 
 | REQ-ID | Kategorie | Titel | Beschreibung | Status |
