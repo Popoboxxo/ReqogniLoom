@@ -9,7 +9,7 @@
 // shared demo seed, which has no guaranteed rows in CI. Seed one requirement
 // through the REST API into an isolated workspace and point the app at it, so
 // the list/detail step has a deterministic target on both device projects.
-import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
+import { test, expect, type Page, type APIRequestContext } from '../helpers/test-base';
 import {
   loginAsAdmin,
   getAuthToken,

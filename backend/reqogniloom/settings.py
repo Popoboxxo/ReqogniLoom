@@ -10,6 +10,8 @@ Environment variables (see .env.example for full list):
   SECRET_KEY
   ALLOWED_HOSTS
   DJANGO_ALLOWED_HOSTS (overrides ALLOWED_HOSTS when non-empty; dev overlays)
+  CSRF_TRUSTED_ORIGINS
+  DJANGO_CSRF_TRUSTED_ORIGINS (overrides CSRF_TRUSTED_ORIGINS when non-empty; dev overlays)
   LLM_PROVIDER (mock|anthropic|openai|ollama)
   LLM_API_KEY
   DEBUG
@@ -210,6 +212,34 @@ def _resolve_allowed_hosts(
         )
     return effective
 
+
+def _resolve_csrf_trusted_origins(*, override: str, origins: list[str]) -> list[str]:
+    """Resolve the effective ``CSRF_TRUSTED_ORIGINS`` list (#2153).
+
+    Pure helper on purpose: the decision must be testable without re-importing
+    Django settings (same reasoning as ``_resolve_allowed_hosts``).
+
+    ``DJANGO_CSRF_TRUSTED_ORIGINS`` exists as a *separate* variable for the same
+    Compose-interpolation reason as ``DJANGO_ALLOWED_HOSTS``: an overlay entry
+    ``CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-...}`` always resolves the
+    repo-root ``.env`` value first, so the dev overlay can never widen the list
+    through it — and a browser origin that is not listed gets
+    ``CSRF Failed: Origin checking failed`` (403) on every state-changing request
+    while GETs keep working. When ``override`` carries entries they take
+    precedence; otherwise the existing ``CSRF_TRUSTED_ORIGINS`` list is used.
+    Empty/whitespace entries are dropped on both paths and entries are trimmed;
+    nothing else is rewritten, because an origin has to match the browser's
+    ``Origin`` header exactly (scheme included).
+
+    Dev-overlay only: the production base compose file
+    (deploy/docker-compose.yml) never sets it and production must leave it
+    unset, so the strict ``CSRF_TRUSTED_ORIGINS`` list remains the production
+    default.
+    """
+    override_entries = [entry.strip() for entry in override.split(",") if entry.strip()]
+    return override_entries or [origin.strip() for origin in origins if origin.strip()]
+
+
 # ---------------------------------------------------------------------------
 # Paths
 # ---------------------------------------------------------------------------
@@ -346,14 +376,32 @@ CORS_EXPOSE_HEADERS: list[str] = ["ETag"]
 # ---------------------------------------------------------------------------
 # The cookie-based session auth path enforces Django's CSRF origin check.
 # Browser SPA origins (Vite dev server, production frontend) must be listed
-# here or all state-changing requests (POST/PATCH/PUT/DELETE) fail with 403.
-CSRF_TRUSTED_ORIGINS: list[str] = config(
-    "CSRF_TRUSTED_ORIGINS",
-    default=(
-        "http://localhost:5173,http://127.0.0.1:5173,"
-        "http://localhost:3000,http://127.0.0.1:3000"
+# here or all state-changing requests (POST/PATCH/PUT/DELETE) fail with 403
+# ``CSRF Failed: Origin checking failed`` — while GETs silently succeed, which
+# is why a missing origin hides during a read-only smoke test (#2153).
+#
+# ``DJANGO_CSRF_TRUSTED_ORIGINS`` is a separate, deliberately overlay-only
+# variable. Docker Compose interpolation of ``CSRF_TRUSTED_ORIGINS`` resolves
+# the repo-root ``.env`` value before an overlay can widen it (the repo ``.env``
+# narrows the list to ``http://localhost:5173``), so the dev overlay needs a
+# distinct name to trust the origins a dev browser actually uses
+# (``http://127.0.0.1:5173``, a LAN address such as ``http://172.20.5.64:5173``)
+# — addresses that cannot be known when ``.env`` is written. Precedence: a
+# non-empty ``DJANGO_CSRF_TRUSTED_ORIGINS`` wins (see
+# ``_resolve_csrf_trusted_origins``), otherwise the ``CSRF_TRUSTED_ORIGINS``
+# list below applies. The production base compose file does not set it and
+# production must leave it unset, so the strict list stays the production
+# default (REQ-138).
+CSRF_TRUSTED_ORIGINS: list[str] = _resolve_csrf_trusted_origins(
+    override=config("DJANGO_CSRF_TRUSTED_ORIGINS", default=""),
+    origins=config(
+        "CSRF_TRUSTED_ORIGINS",
+        default=(
+            "http://localhost:5173,http://127.0.0.1:5173,"
+            "http://localhost:3000,http://127.0.0.1:3000"
+        ),
+        cast=Csv(),
     ),
-    cast=Csv(),
 )
 
 # ---------------------------------------------------------------------------

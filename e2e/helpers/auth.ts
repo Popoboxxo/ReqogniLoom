@@ -1,4 +1,7 @@
 import { Page, request } from '@playwright/test';
+// #2169: unchecked writes are silent losses; see helpers/write-response.mjs.
+import { assertWriteOk } from './write-response.mjs';
+import { hasAccessCookie, seedWorkspaceId } from './auth-storage';
 
 const BASE_URL = process.env.BACKEND_URL || 'http://localhost:8001';
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
@@ -20,16 +23,54 @@ export const TEST_USER = {
 };
 
 /**
- * Login via UI on the /login page.
- * Uses real selectors: #username-input, #password-input, button[type="submit"]
+ * Ensure the page is logged in as {@link TEST_USER}.
+ *
+ * Fast path: every project is seeded with a logged-in cookie jar
+ * (`playwright.config.ts` → `use.storageState`, captured once per run by the
+ * `auth-setup` project). When the context already carries the httpOnly access
+ * cookie the login form must not be driven again — the session it would create
+ * is the one we already hold, and re-authenticating per test was both slow and a
+ * contention point on the rate-limited `POST /auth/login/`
+ * (`LOGIN_THROTTLE_RATE`). The post-condition stays the same as the UI path:
+ * the app is rendered and the URL is no longer `/login`, because callers rely
+ * on it.
+ *
+ * Otherwise: log in through the UI on the /login page, with the real selectors
+ * (`#username-input`, `#password-input`, `button[type="submit"]`). That path is
+ * kept, unchanged, for the cases that genuinely need it:
+ * - specs that opt out with
+ *   `test.use({ storageState: { cookies: [], origins: [] } })`,
+ * - specs that clear cookies or log out and log back in (other user, MFA),
+ * - a stale/dead seeded session (a 401 the silent refresh cannot heal).
  */
 export async function loginAsAdmin(page: Page): Promise<void> {
+  if ((await hasAccessCookie(page.context())) && (await resumeSeededSession(page))) {
+    return;
+  }
+
   await page.goto(`${FRONTEND_URL}/login`);
   await page.fill('#username-input', TEST_USER.username);
   await page.fill('#password-input', TEST_USER.password);
   await page.click('button[type="submit"]');
   // Wait for redirect away from /login
   await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 10000 });
+}
+
+/**
+ * Land on the app root with the replayed session.
+ *
+ * @returns `true` when the app accepted the seeded session, `false` when it
+ *   bounced to `/login` — the caller then falls back to a real UI login instead
+ *   of leaving the test on the login form.
+ */
+async function resumeSeededSession(page: Page): Promise<boolean> {
+  try {
+    await page.goto(`${FRONTEND_URL}/`);
+    await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 10000 });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -413,11 +454,15 @@ export async function setAuthToken(page: Page, token: string): Promise<void> {
 /**
  * Inject workspace ID into sessionStorage before page load so WorkspaceContext
  * uses the real workspace instead of the default zero-UUID mock.
+ *
+ * Delegates to {@link seedWorkspaceId} (context-level init script): `storageState`
+ * — the mechanism that now carries the login — cannot hold sessionStorage, so
+ * the workspace pin stays a per-context init script. Seeding the context (not
+ * just this page) keeps the pin for pages the spec opens itself, and is
+ * byte-for-byte equivalent for the page it is called on.
  */
 export async function setWorkspaceId(page: Page, workspaceId: string): Promise<void> {
-  await page.addInitScript((wsId) => {
-    sessionStorage.setItem('reqflow_workspace_id', wsId);
-  }, workspaceId);
+  await seedWorkspaceId(page.context(), workspaceId);
 }
 
 /**
@@ -584,9 +629,13 @@ export async function revokeAllApiKeys(token: string): Promise<void> {
       if (!isE2eKey) {
         continue; // not created by the E2E suite — never touch it
       }
-      await ctx.delete(`/api/v1/api-keys/${key.id}/`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      await assertWriteOk(
+        await ctx.delete(`/api/v1/api-keys/${key.id}/`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        'DELETE',
+        'revoke leftover E2E API key'
+      );
     }
   } finally {
     await ctx.dispose();

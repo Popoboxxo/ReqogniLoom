@@ -40,7 +40,7 @@
 // `overflow-x` is not `visible` and whose content is wider than its box), so a
 // red run points at the real cause instead of asking the next reader to
 // re-measure.
-import { test, expect, request, type Page } from '@playwright/test';
+import { test, expect, request, type Page } from '../helpers/test-base';
 import { getAuthToken, loginAsAdmin, setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 import { INSPECTOR_TEST_IDS } from '../helpers/inspector';
 

@@ -4,7 +4,7 @@
 // without saving, so this file does not mutate the shared seeded workspace.
 // One full-page screenshot is attached by C25. Shared setup plumbing lives in
 // helpers/smoke-setup.ts; every check below still performs real browser actions.
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import { setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 import { attachEvidence, createSmokeSession } from '../helpers/smoke-setup';
 

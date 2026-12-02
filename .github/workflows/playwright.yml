@@ -39,18 +39,20 @@ jobs:
       matrix:
         # Shards 1-4: desktop. Shard 5: the @mobile smoke suite on two device
         # profiles (plan M0). Shards 6-7: the dedicated @a11y matrix (S3.3 /
-        # A11Y-002) — 24 curated routes x 5 themes plus the 3 interactive
-        # states, 320px reflow and keyboard checks. The 10 @a11y tests are
-        # partitioned by a grep on the sweep test titles: shard 6 runs the
-        # 5 shared checks + the dark/light/bauhaus sweeps (8 tests), shard 7
-        # runs the nordic/sepia sweeps (2 tests). Every theme/route is still
-        # scanned exactly once with unchanged waits/assertions — no coverage
-        # lost. Native `--shard` cannot split a single serial spec file (all
-        # 10 tests share one Playwright test group; shard 2/2 would run 0),
-        # hence the explicit grep split. Each job gets its own backend + DB
-        # snapshot and 15-min budget. The desktop shards stay at 1/4..4/4 so
-        # adding coverage does not reshuffle their partition; they exclude
-        # @a11y via --grep-invert, and shards 6-7 select it via --grep.
+        # A11Y-002) — 24 curated routes x 5 themes plus the interactive states,
+        # 320px reflow and keyboard checks (12 @a11y tests in 6 spec files). The
+        # 5 sweeps now live in their own spec files (a11y-sweep-<theme>.spec.ts,
+        # one test each), so a shard boundary CAN now fall between two themes —
+        # that was impossible while all five ran inside one file/group. The grep
+        # split below is kept because it already partitions the matrix by theme
+        # and is what the two jobs are sized against: shard 6 runs the 7 shared
+        # checks + the dark/light/bauhaus sweeps (10 tests), shard 7 runs the
+        # nordic/sepia sweeps (2 tests). Every theme/route is still scanned
+        # exactly once with unchanged waits/assertions — no coverage lost. Each
+        # job gets its own backend + DB snapshot and 15-min budget. The desktop
+        # shards stay at 1/4..4/4 so adding coverage does not reshuffle their
+        # partition; they exclude @a11y via --grep-invert, and shards 6-7 select
+        # it via --grep.
         shard: [1, 2, 3, 4, 5, 6, 7]
 
     services:
@@ -297,6 +299,15 @@ jobs:
           ALLOWED_HOSTS: localhost,127.0.0.1
           DEFAULT_TENANT_ID: '1'
           LLM_PROVIDER: mock
+          # E2E-only access-token lifetime (6 h). Production keeps the 1 h
+          # default; a shard run lasts ~10 min today but the run's shared cookie
+          # jar must never reach the expiry point where the SPA starts rotating
+          # the SHARED, single-use refresh cookie (SA-32 reuse detection revokes
+          # the whole family -> every later context 401s). Test-env only.
+          AUTH_JWT_TTL_SECONDS: '21600'
+          # Thread caps keep the BLAS/OpenMP pools from oversubscribing a 2-core
+          # runner; VITE_API_BASE_URL is what the Vite proxy in front of the UI
+          # uses on this job (there is no compose frontend service here).
           OMP_NUM_THREADS: '1'
           OPENBLAS_NUM_THREADS: '1'
           MKL_NUM_THREADS: '1'
@@ -416,7 +427,7 @@ jobs:
         run: npm run test:e2e -- --project=mobile-chrome --project=mobile-safari --grep=@mobile
 
       - name: Run expanded a11y matrix — part 1 of 2 — shared + dark/light/bauhaus (shard 6)
-        # S3.3 / A11Y-002: 10 tests — 3 interactive states, 5 x 24-route theme
+        # S3.3 / A11Y-002: 12 tests — the interactive states, 5 x 24-route theme
         # sweeps, 320px reflow and the keyboard-order check. This is the ONLY
         # place @a11y runs; the desktop shards exclude it. It gets its own
         # runner so the 120 axe scans cannot time out shards 1-4.
@@ -426,11 +437,16 @@ jobs:
         # globalTimeout. The matrix is now split across two CI jobs so each
         # gets its own 15-min budget and DB snapshot; every axe wait and
         # assertion is unchanged, so coverage is not traded for speed.
-        # Shard 6 takes the 5 shared checks + the dark/light/bauhaus sweeps;
-        # shard 7 takes nordic/sepia. We filter by the sweep test TITLE rather
-        # than `--shard`: all 10 tests live in one serial spec file, which
-        # Playwright treats as a single test group — `--shard=2/2` would run
-        # 0 tests (verified via `playwright test --list`).
+        # Shard 6 takes the shared checks + the dark/light/bauhaus sweeps;
+        # shard 7 takes nordic/sepia. We still filter by the sweep test TITLE
+        # (`theme=…`, preserved verbatim by the split into
+        # a11y-sweep-<theme>.spec.ts) rather than by `--shard`, because the
+        # title grep is what these two jobs are sized against. Note the split
+        # alone does not make the FULL suite's `--shard` spread them: the sweep
+        # files sort first alphabetically, so `--shard=i/5` over all specs puts
+        # all five in one contiguous window (verified via `--list`). Sharding
+        # the sweep files on their own does split 1:1
+        # (`--shard=i/5 tests/a11y-sweep-*.spec.ts` -> 1 test each).
         if: matrix.shard == 6
         working-directory: e2e
         env:
@@ -441,8 +457,10 @@ jobs:
 
       - name: Run expanded a11y matrix — part 2 of 2 — nordic/sepia sweeps (shard 7)
         # Counterpart of the shard-6 step: the remaining two 24-route theme
-        # sweeps (nordic, sepia). Identical env/timeouts; only the grep differs.
-        # Together the two jobs cover all 10 @a11y tests exactly once.
+        # sweeps (nordic, sepia), now in a11y-sweep-nordic.spec.ts /
+        # a11y-sweep-sepia.spec.ts. Identical env/timeouts; only the grep
+        # differs. Together the two jobs cover all 12 @a11y tests exactly once
+        # (shard 6: 10, shard 7: 2 — verified disjoint via `--list`).
         if: matrix.shard == 7
         working-directory: e2e
         env:

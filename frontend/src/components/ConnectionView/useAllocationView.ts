@@ -21,7 +21,7 @@
  * router or a network mock.
  */
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 
@@ -327,6 +327,40 @@ export function useAllocationView(): UseAllocationViewResult {
   const workspaceId = activeWorkspace?.id ?? null;
   const [searchParams, setSearchParams] = useSearchParams();
 
+  /**
+   * GH-2155 — write-side authority for the URL.
+   *
+   * `setSearchParams`'s functional updater receives the *rendered* search
+   * params, not the newest one written (react-router 7.18.5 passes
+   * `new URLSearchParams(searchParams)`), and it commits navigation state in a
+   * `startTransition`. A write that lands before the previous one has committed
+   * — clearing the "Nicht allokiert" chip and then switching the renderer, as
+   * the E2E flow does — is therefore computed from the pre-clear URL and
+   * silently resurrects the filter the user just cleared.
+   *
+   * `latestSearchRef` is that newest intent: `commitParams` updates it
+   * synchronously, so it can never be one click behind. The layout effect
+   * re-seeds it only from a *committed* location (saved view applied,
+   * back/forward) — `useLayoutEffect` because a passive effect runs after
+   * paint, and the click that must not be clobbered can arrive first. A render
+   * that never commits leaves the ref untouched.
+   */
+  const latestSearchRef = useRef<string>(searchParams.toString());
+  const searchString = searchParams.toString();
+  useLayoutEffect(() => {
+    latestSearchRef.current = searchString;
+  }, [searchString]);
+
+  /** Read-modify-write the URL from the newest intent, never from a render. */
+  const commitParams = useCallback(
+    (build: (previous: URLSearchParams) => URLSearchParams): void => {
+      const next = build(new URLSearchParams(latestSearchRef.current));
+      latestSearchRef.current = next.toString();
+      setSearchParams(next, { replace: true });
+    },
+    [setSearchParams]
+  );
+
   const filters = useMemo(
     () => parseConnectionSearch(searchParams),
     [searchParams]
@@ -460,61 +494,52 @@ export function useAllocationView(): UseAllocationViewResult {
 
   const setFilters = useCallback(
     (patch: Partial<ConnectionFilters>) => {
-      setSearchParams(
-        (previous) => {
-          const current = parseConnectionSearch(previous);
-          const next: ConnectionFilters = {
-            ...current,
-            ...patch,
-            // Every filter change restarts the matrix window; an explicit
-            // `page` in the patch (paging) wins.
-            page: patch.page ?? 1,
-          };
-          const params = buildConnectionSearch(next);
-          // The mode is orthogonal to the filters (switching a filter must
-          // never switch the renderer), so it is carried over explicitly.
-          // `trees` is the default and therefore lives in no parameter.
-          const mode = parseConnectionView(previous);
-          if (mode !== DEFAULT_CONNECTION_VIEW) params.set("view", mode);
-          return params;
-        },
-        { replace: true }
-      );
+      commitParams((previous) => {
+        const current = parseConnectionSearch(previous);
+        const next: ConnectionFilters = {
+          ...current,
+          ...patch,
+          // Every filter change restarts the matrix window; an explicit
+          // `page` in the patch (paging) wins.
+          page: patch.page ?? 1,
+        };
+        const params = buildConnectionSearch(next);
+        // The mode is orthogonal to the filters (switching a filter must
+        // never switch the renderer), so it is carried over explicitly.
+        // `trees` is the default and therefore lives in no parameter.
+        const mode = parseConnectionView(previous);
+        if (mode !== DEFAULT_CONNECTION_VIEW) params.set("view", mode);
+        return params;
+      });
     },
-    [setSearchParams]
+    [commitParams]
   );
 
   const setView = useCallback(
     (nextView: ConnectionViewMode) => {
-      setSearchParams(
-        (previous) => {
-          const params = new URLSearchParams(previous);
-          // V.5: the default mode writes no `view` parameter, every other mode
-          // writes its own name.
-          if (nextView === DEFAULT_CONNECTION_VIEW) params.delete("view");
-          else params.set("view", nextView);
-          return params;
-        },
-        { replace: true }
-      );
+      commitParams((previous) => {
+        const params = new URLSearchParams(previous);
+        // V.5: the default mode writes no `view` parameter, every other mode
+        // writes its own name.
+        if (nextView === DEFAULT_CONNECTION_VIEW) params.delete("view");
+        else params.set("view", nextView);
+        return params;
+      });
     },
-    [setSearchParams]
+    [commitParams]
   );
 
   const resetFilters = useCallback(() => {
-    setSearchParams(
-      (previous) => {
-        const params = buildConnectionSearch({
-          page: 1,
-          pageSize: parseConnectionSearch(previous).pageSize,
-        });
-        const mode = parseConnectionView(previous);
-        if (mode !== DEFAULT_CONNECTION_VIEW) params.set("view", mode);
-        return params;
-      },
-      { replace: true }
-    );
-  }, [setSearchParams]);
+    commitParams((previous) => {
+      const params = buildConnectionSearch({
+        page: 1,
+        pageSize: parseConnectionSearch(previous).pageSize,
+      });
+      const mode = parseConnectionView(previous);
+      if (mode !== DEFAULT_CONNECTION_VIEW) params.set("view", mode);
+      return params;
+    });
+  }, [commitParams]);
 
   const setPage = useCallback(
     (page: number) => {

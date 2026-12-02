@@ -1,8 +1,14 @@
 // REQ-L1-033, REQ-L2-AT-001: Authentication flows
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import { loginAsAdmin, TEST_USER } from '../helpers/auth';
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
+
+// Opt-out: every project is seeded with a logged-in cookie jar (one API login
+// per run instead of one UI login per test — see helpers/auth-storage.ts). This
+// spec verifies the *unauthenticated* paths (redirect to /login, wrong-password
+// error, a real UI login), so it starts from an empty jar exactly as before.
+test.use({ storageState: { cookies: [], origins: [] } });
 
 test.describe('Authentication', () => {
   test('login with valid credentials redirects to dashboard', async ({ page }) => {

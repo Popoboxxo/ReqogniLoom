@@ -962,12 +962,12 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
       expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
     );
     await user.click(screen.getByTestId("create-req-btn"));
-    await screen.findByTestId("artifact-form");
+    await screen.findByTestId("artifact-form-create");
     await user.type(screen.getByTestId("req-new-title-input"), "   ");
 
     // Submitting the form directly (the chord path) must be refused too, with
     // the same field-level explanation — not a silent no-op.
-    const form = screen.getByTestId("artifact-form");
+    const form = screen.getByTestId("artifact-form-create");
     fireEvent.submit(form);
     expect(requirementsApi.create).not.toHaveBeenCalled();
     expect(await screen.findByRole("alert")).toHaveTextContent(/required|erforderlich/i);
@@ -986,7 +986,7 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
       expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
     );
     await user.click(screen.getByTestId("create-req-btn"));
-    await screen.findByTestId("artifact-form");
+    await screen.findByTestId("artifact-form-create");
     // #1732: the action is always reachable; only the in-flight state
     // disables it.
     expect(screen.getByTestId("req-new-save-btn")).toBeEnabled();
@@ -1019,7 +1019,7 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
       expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
     );
     await user.click(screen.getByTestId("create-req-btn"));
-    await screen.findByTestId("artifact-form");
+    await screen.findByTestId("artifact-form-create");
 
     const input = screen.getByTestId("req-new-title-input");
     const save = screen.getByTestId("req-new-save-btn");
@@ -1064,7 +1064,7 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
       expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
     );
     await user.click(screen.getByTestId("create-req-btn"));
-    await screen.findByTestId("artifact-form");
+    await screen.findByTestId("artifact-form-create");
 
     const input = screen.getByTestId("req-new-title-input");
     await user.click(input);
@@ -1261,7 +1261,7 @@ describe("RequirementEditors — create form has description/category fields (BU
       expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
     );
     await user.click(screen.getByTestId("create-req-btn"));
-    await screen.findByTestId("artifact-form");
+    await screen.findByTestId("artifact-form-create");
 
     await user.type(screen.getByTestId("req-new-title-input"), "New Req");
     await user.type(
@@ -1344,7 +1344,7 @@ describe("RequirementEditors — create form has description/category fields (BU
         expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
       );
       await user.click(screen.getByTestId("create-req-btn"));
-      await screen.findByTestId("artifact-form");
+      await screen.findByTestId("artifact-form-create");
 
       // The extended attribute renders like any other definition field.
       expect(screen.getByTestId("artifact-field-sap_id")).toBeInTheDocument();
@@ -1372,7 +1372,7 @@ describe("RequirementEditors — create form has description/category fields (BU
         expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
       );
       await user.click(screen.getByTestId("create-req-btn"));
-      await screen.findByTestId("artifact-form");
+      await screen.findByTestId("artifact-form-create");
 
       // E2E drives the create dialog through req-new-title-input /
       // req-new-save-btn (wk-helpers.createRequirement et al.) — these must
@@ -1397,7 +1397,7 @@ describe("RequirementEditors — create form has description/category fields (BU
         expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
       );
       await user.click(screen.getByTestId("create-req-btn"));
-      await screen.findByTestId("artifact-form");
+      await screen.findByTestId("artifact-form-create");
 
       // The identity field is definition-locked; a create payload must not
       // offer an editable control for it.
@@ -1413,7 +1413,7 @@ describe("RequirementEditors — create form has description/category fields (BU
         expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
       );
       await user.click(screen.getByTestId("create-req-btn"));
-      await screen.findByTestId("artifact-form");
+      await screen.findByTestId("artifact-form-create");
 
       const save = screen.getByTestId("req-new-save-btn");
       // The action is reachable in every state; the click is what reports.
@@ -1452,7 +1452,7 @@ describe("RequirementEditors — create form has description/category fields (BU
       expect(screen.getByTestId("req-new-title-input")).toBeInTheDocument();
       expect(screen.getByTestId("req-new-description-input")).toBeInTheDocument();
       expect(screen.getByTestId("req-new-category-select")).toBeInTheDocument();
-      expect(screen.queryByTestId("artifact-form")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("artifact-form-create")).not.toBeInTheDocument();
     });
   });
 });
@@ -1504,7 +1504,7 @@ describe("RequirementEditors — create dialog focus order (#800)", () => {
       expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
     );
     await user.click(screen.getByTestId("create-req-btn"));
-    await screen.findByTestId("artifact-form");
+    await screen.findByTestId("artifact-form-create");
 
     expect(document.activeElement).toBe(screen.getByTestId("req-new-title-input"));
   });
@@ -1517,7 +1517,7 @@ describe("RequirementEditors — create dialog focus order (#800)", () => {
       expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
     );
     await user.click(screen.getByTestId("create-req-btn"));
-    await screen.findByTestId("artifact-form");
+    await screen.findByTestId("artifact-form-create");
 
     // Title has a value from the moment the dialog opens onward, so Save
     // becomes reachable as a real (non-disabled) Tab stop too — type it

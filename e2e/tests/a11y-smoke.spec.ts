@@ -17,318 +17,40 @@
  * matrix is tagged `@a11y` and runs in its own CI shard, so it never starves
  * the four desktop shards of their 10-minute global budget.
  *
+ * The five 24-route theme sweeps are NOT in this file any more: each theme has
+ * its own spec (`a11y-sweep-<theme>.spec.ts`) so Playwright can shard them
+ * natively instead of serialising ~10 min inside one file. This file keeps the
+ * interactive-state checks, the 320px reflow check and the keyboard-order check.
+ * The route list, tag set, blocking-impact gate and per-sweep budget are shared
+ * exactly once from `helpers/a11y-sweep.ts` — see that file for the assertion
+ * policy, the (empty) `KNOWN_EXEMPT_RULES` escape hatch and the theme honesty
+ * note (a localStorage-only theme write is silently overridden by the server
+ * preference, which is why the sweep applies it through the real REST endpoint).
+ *
  * Nearest requirement: REQ-056 (Accessibility-Basisabsicherung).
- *
- * Assertion policy (UNCHANGED by A11Y-002)
- * ----------------------------------------
- * The gate fails on `serious` and `critical` violations only; `moderate` and
- * `minor` findings are attached to the test as JSON but do not fail the run.
- * This is deliberate: moderate/minor are triaged as attachments, NOT promoted
- * to blocking (the deep-dive finding A11Y-003..006 stays an attachment trail).
- *
- * `KNOWN_EXEMPT_RULES` is intentionally EMPTY. It is the escape hatch for a
- * legitimate blocking finding that is tracked elsewhere: add
- * `{ rule: '<axe-rule-id>', reason: '<why>', ref: '#NNN' }`. Do not add an entry
- * just to make the gate green — fix the violation or file an issue first.
- *
- * Honesty note on themes
- * ----------------------
- * `ThemeProvider` re-resolves the theme from the *server* preference after an
- * authenticated mount and overwrites localStorage (ThemeContext.tsx:144-179).
- * Writing `localStorage['reqflow-theme']` alone — the a11y-followup.js:151,305
- * precedent — is therefore NOT enough: all five "themes" would silently scan
- * the server default. `setTheme()` below writes the localStorage keys (legacy
- * + split) AND the per-user preference through the real REST endpoint, then
- * ASSERTS the applied `data-theme`. A theme that cannot be applied fails loudly
- * instead of producing a fake green matrix.
  *
  * Manual screen-reader testing is documented in
  * `docs/audit/2026-11-16-a11y-manual-protocol.md` and is explicitly PENDING —
  * an automated axe gate is not a WCAG conformance certificate.
  */
+import { test, expect } from '../helpers/test-base';
 import {
-  test,
-  expect,
-  request as pwRequest,
-  type Page,
-  type TestInfo,
-} from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
-import {
-  loginAsAdmin,
-  setWorkspaceId,
-  getAuthToken,
-  SEEDED_WORKSPACE_ID,
-} from '../helpers/auth';
-
-const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
-const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
-
-/**
- * WCAG tag set: WCAG 2.0 A + AA, WCAG 2.1 AA and WCAG 2.2 AA. Kept exactly as
- * before — `wcag22aa` is already present (it was never the gap A11Y-002 named,
- * the gap was 3 states × 1 theme). `best-practice` is deliberately excluded:
- * this is a WCAG conformance gate, not a style linter.
- */
-const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'];
-
-/** axe impact levels this gate treats as release-blocking. */
-const BLOCKING_IMPACTS = new Set(['serious', 'critical']);
-
-/** Deliberately empty — see the file header. */
-const KNOWN_EXEMPT_RULES: Array<{ rule: string; reason: string; ref: string }> = [];
-
-/**
- * The 24 top-level routes from `SidebarNavigation.tsx::NAV_ITEMS`, copied
- * verbatim (same order/slugs) from `visual-regression.spec.ts:21-46` so the
- * a11y sweep and the screenshot baseline cover the identical surface.
- */
-const CURATED_ROUTES: Array<[string, string]> = [
-  ['dashboard', '/'],
-  ['goals', '/goals'],
-  ['metrics', '/metrics'],
-  ['interviews', '/interviews'],
-  ['needs', '/needs'],
-  ['requirements', '/requirements'],
-  ['adrs', '/adrs'],
-  ['risks', '/risks'],
-  ['issues', '/issues'],
-  ['glossary', '/glossary'],
-  ['architecture', '/architecture'],
-  ['traceability', '/traceability'],
-  ['impact', '/impact'],
-  ['icds', '/icds'],
-  ['diagrams', '/diagrams'],
-  ['testcases', '/testcases'],
-  ['test-runs', '/test-runs'],
-  ['baselines', '/baselines'],
-  ['reviews', '/reviews'],
-  // Plan S6.13: the CR detail route is dynamic, so the sweep exercises it
-  // without a fixture — the view renders its `not-found` state (still the real
-  // shell, header and EmptyState). A populated CR scan belongs to the E2E
-  // slice (S6.15), which can seed one.
-  ['change-request-detail', '/change-requests/00000000-0000-0000-0000-000000000000'],
-  ['import', '/import'],
-  ['workflows', '/workflows'],
-  ['audit', '/audit'],
-  ['settings', '/settings'],
-  ['system-settings', '/system-settings'],
-];
-
-interface ThemeDef {
-  /** Value written into the legacy `reqflow-theme` localStorage key. */
-  id: string;
-  /** `palette_key` accepted by PUT /api/v1/users/me/theme-preference/. */
-  palette: string;
-  /** Mode accepted by the same endpoint. */
-  mode: 'dark' | 'light';
-  /** `document.documentElement.dataset.theme` the app must end up with. */
-  dataTheme: string;
-}
-
-/**
- * Five themes: the four `a11y-followup.js` variants (dark in Part A, light /
- * bauhaus / nordic / sepia in Part B). Named palettes keep a concrete mode so
- * the correct token set (`dark_tokens` vs `light_tokens`) is applied.
- */
-const THEMES: ThemeDef[] = [
-  { id: 'dark', palette: 'default', mode: 'dark', dataTheme: 'dark' },
-  { id: 'light', palette: 'default', mode: 'light', dataTheme: 'light' },
-  { id: 'bauhaus', palette: 'bauhaus', mode: 'dark', dataTheme: 'bauhaus' },
-  { id: 'nordic', palette: 'nordic', mode: 'dark', dataTheme: 'nordic' },
-  { id: 'sepia', palette: 'sepia', mode: 'light', dataTheme: 'sepia' },
-];
-
-/**
- * Write the per-user preference through the real REST endpoint.
- *
- * `palette_key` is NOT NULL in the DB (`admin_ops/models.py:344`) even though
- * GET returns null for "no row yet" and the PUT serializer accepts null — a
- * null write therefore raises IntegrityError -> HTTP 500. The argument is
- * deliberately typed `string` (not `string | null`) so no caller can feed null
- * to the endpoint; callers with no prior value must use the built-in fallback
- * palette ("default"), which is what the frontend resolves to anyway.
- */
-async function putThemePreference(
-  paletteKey: string,
-  mode: 'dark' | 'light'
-): Promise<void> {
-  const token = await getAuthToken();
-  const ctx = await pwRequest.newContext({ baseURL: BACKEND_URL });
-  try {
-    const resp = await ctx.put('/api/v1/users/me/theme-preference/', {
-      headers: { Authorization: `Bearer ${token}` },
-      data: { palette_key: paletteKey, mode },
-    });
-    if (!resp.ok()) {
-      throw new Error(
-        `theme preference write failed: ${resp.status()} ${await resp.text()}`
-      );
-    }
-  } finally {
-    await ctx.dispose();
-  }
-}
-
-/**
- * Wait for a route to finish its lazy-chunk + network settling, mirroring
- * `visual-regression.spec.ts::gotoAndSettle`. `networkIdleMs` is shortened for
- * the 120-scan sweep so a route holding a websocket open cannot burn 15s × 24
- * × 5; the Suspense-fallback + main-visible waits remain the real gate.
- */
-async function settle(page: Page, networkIdleMs = 3000): Promise<void> {
-  await expect(page.locator('[data-testid="route-suspense-fallback"]')).toHaveCount(0, {
-    timeout: 15000,
-  });
-  await expect(page.locator('main[role="main"]')).toBeVisible({ timeout: 10000 });
-  await page.waitForLoadState('networkidle', { timeout: networkIdleMs }).catch(() => {
-    // Some routes keep a long-poll/websocket-ish connection open; the
-    // Suspense-fallback + main-visible waits above are the real gate.
-  });
-}
-
-/** Force a theme and PROVE it actually applied (no silent fallback to default). */
-async function setTheme(page: Page, theme: ThemeDef): Promise<void> {
-  // (a) The documented/localStorage mechanism (a11y-followup.js:151,305-306),
-  //     extended to the current split keys so the pre-auth paint is already
-  //     themed. This alone is not sufficient once authenticated — see (b).
-  await page.evaluate((t) => {
-    const ls = window.localStorage;
-    ls.setItem('reqflow-theme', t.id);
-    ls.setItem('reqflow-theme-palette', t.palette);
-    ls.setItem('reqflow-theme-mode', t.mode);
-  }, theme);
-
-  // (b) ThemeProvider overrides localStorage from the server preference after
-  //     the authenticated fetch. Force that too, through the real API.
-  await putThemePreference(theme.palette, theme.mode);
-
-  // (c) Reload so the app re-resolves, then assert the resolved attribute.
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await settle(page);
-  await expect(page.locator('html')).toHaveAttribute('data-theme', theme.dataTheme);
-}
-
-interface AxeSummary {
-  violationCounts: Record<string, number>;
-  violations: Array<{
-    id: string;
-    impact: string | null;
-    help: string;
-    helpUrl: string;
-    nodes: string[];
-  }>;
-  blocking: string[];
-}
-
-function summarize(results: Awaited<ReturnType<AxeBuilder['analyze']>>): AxeSummary {
-  const exempt = new Set(KNOWN_EXEMPT_RULES.map((e) => e.rule));
-  const violationCounts = results.violations.reduce<Record<string, number>>((acc, v) => {
-    const key = v.impact ?? 'unknown';
-    acc[key] = (acc[key] ?? 0) + 1;
-    return acc;
-  }, {});
-  const blocking = results.violations
-    .filter((v) => BLOCKING_IMPACTS.has(v.impact ?? '') && !exempt.has(v.id))
-    .map(
-      (v) =>
-        `[${v.impact}] ${v.id} — ${v.help} :: ` +
-        v.nodes.map((n) => n.target.join(' ')).join(' | ')
-    );
-  return {
-    violationCounts,
-    violations: results.violations.map((v) => ({
-      id: v.id,
-      impact: v.impact,
-      help: v.help,
-      helpUrl: v.helpUrl,
-      nodes: v.nodes.map((n) => n.target.join(' ')),
-    })),
-    blocking,
-  };
-}
-
-/**
- * Run axe over the page (optionally scoped to one component), attach the full
- * result as JSON — so moderate/minor stay visible without failing — and assert
- * that no `serious`/`critical` violation remains.
- */
-async function expectNoBlockingViolations(
-  page: Page,
-  testInfo: TestInfo,
-  context: string,
-  includeSelector?: string
-): Promise<void> {
-  const builder = new AxeBuilder({ page }).withTags(AXE_TAGS);
-  if (includeSelector) builder.include(includeSelector);
-
-  const summary = summarize(await builder.analyze());
-
-  await testInfo.attach(`axe-${context}`, {
-    body: JSON.stringify(
-      {
-        context,
-        scope: includeSelector ?? 'document',
-        tags: AXE_TAGS,
-        blockingImpacts: [...BLOCKING_IMPACTS],
-        exemptRules: [...KNOWN_EXEMPT_RULES.map((e) => e.rule)],
-        ...summary,
-      },
-      null,
-      2
-    ),
-    contentType: 'application/json',
-  });
-
-  // One readable line per blocking violation: the failing diff names the rule,
-  // its impact and the offending node instead of a bare "expected []".
-  expect(summary.blocking).toEqual([]);
-}
+  CURATED_ROUTES,
+  FRONTEND_URL,
+  expectNoBlockingViolations,
+  settle,
+} from '../helpers/a11y-sweep';
+import { loginAsAdmin, setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 
 test.describe('[REQ-056] Automated axe gate (Phase 6.8) @a11y', () => {
-  /** Restore the admin user's original theme preference after the sweep. */
-  let originalPref: { palette_key?: string | null; mode?: string | null } | undefined;
-
-  test.beforeAll(async () => {
-    const token = await getAuthToken();
-    const ctx = await pwRequest.newContext({ baseURL: BACKEND_URL });
-    try {
-      const resp = await ctx.get('/api/v1/users/me/theme-preference/', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (resp.ok()) originalPref = await resp.json();
-    } finally {
-      await ctx.dispose();
-    }
-  });
-
-  test.afterAll(async () => {
-    if (!originalPref) return;
-    // `palette_key` is NOT NULL (admin_ops/models.py:344). When no preference
-    // row existed before the sweep, GET returned `{palette_key: null, mode:
-    // null}` and writing that null back produced HTTP 500 (IntegrityError),
-    // which threw here, closed the browser context and cascaded into
-    // "Target page, context or browser has been closed" failures across the
-    // shard. There is no DELETE endpoint on UserThemePreferenceView (GET/PUT
-    // only), so the cleanest achievable restore of a previously-absent row is
-    // the built-in fallback "default"/dark — exactly what the frontend
-    // resolves to when no preference exists. A real prior preference is
-    // restored verbatim.
-    const palette =
-      typeof originalPref.palette_key === 'string' && originalPref.palette_key.length > 0
-        ? originalPref.palette_key
-        : 'default';
-    await putThemePreference(palette, originalPref.mode === 'light' ? 'light' : 'dark');
-  });
-
   test.beforeEach(async ({ page }) => {
     await setWorkspaceId(page, SEEDED_WORKSPACE_ID);
     await loginAsAdmin(page);
   });
 
   // -------------------------------------------------------------------------
-  // The original three interactive states (unchanged assertions, A11Y-002 no
-  // longer "only 3 states" once the sweep below runs).
+  // The original three interactive states (unchanged assertions; A11Y-002 no
+  // longer "only 3 states" — the 24-route sweeps live in a11y-sweep-*.spec.ts).
   // -------------------------------------------------------------------------
   test('[A11Y] navigation shell has no serious/critical axe violations', async ({
     page,
@@ -390,13 +112,30 @@ test.describe('[REQ-056] Automated axe gate (Phase 6.8) @a11y', () => {
       .fill(`A11Y smoke ${Date.now()}`);
     await page.locator('[data-testid="req-new-save-btn"]').click();
 
-    const form = page.locator('[data-testid="artifact-form"]');
+    // Issue #2168: the create dialog and the detail editor are two DIFFERENT
+    // ArtifactForm instances, so "an ArtifactForm is visible" says nothing about
+    // which one. On the one shared `artifact-form` testid this line passed while
+    // the create dialog was still mounted, and the failure surfaced 15 s later
+    // on the next line, as "artifact-field-title not found" — the wrong cause.
+    //
+    // The assertions below can only hold once the dialog is gone and the detail
+    // route is mounted: the URL is the created artifact's own route, the DETAIL
+    // instance is visible, and the CREATE instance plus the dialog are gone.
+    await expect(page).toHaveURL(/\/requirements\/[0-9a-fA-F-]{36}$/, { timeout: 15000 });
+    const form = page.locator('[data-testid="artifact-form-detail"]');
     await expect(form).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('[data-testid="artifact-form-create"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="req-new-dialog"]')).toHaveCount(0);
     await expect(page.locator('[data-testid="artifact-field-title"]')).toBeVisible({
       timeout: 15000,
     });
 
-    await expectNoBlockingViolations(page, testInfo, 'artifact-form', '[data-testid="artifact-form"]');
+    await expectNoBlockingViolations(
+      page,
+      testInfo,
+      'artifact-form',
+      '[data-testid="artifact-form-detail"]'
+    );
   });
 
   // -------------------------------------------------------------------------
@@ -466,46 +205,13 @@ test.describe('[REQ-056] Automated axe gate (Phase 6.8) @a11y', () => {
   });
 
   // -------------------------------------------------------------------------
-  // A11Y-002: curated 24 routes × 5 themes. One test per theme, so a failure
-  // names the theme; the 24 scans share one JSON attachment per theme.
+  // A11Y-002: the curated 24 routes × 5 themes sweeps live in their own spec
+  // files (`a11y-sweep-<theme>.spec.ts`), one test each, sharing the route list,
+  // the tag set, the blocking-impact gate and SWEEP_BUDGET_MS from
+  // `helpers/a11y-sweep.ts`. They were extracted from this file so Playwright's
+  // `--shard` can distribute them: five sweeps at ~120-150s each used to
+  // serialise to ~10 min inside a single test group that no shard could split.
   // -------------------------------------------------------------------------
-  for (const theme of THEMES) {
-    test(`[A11Y] 24-route axe sweep — theme=${theme.id}`, async ({ page }, testInfo) => {
-      // 24 sequential AxeBuilder.analyze() calls exceed the 60s default once
-      // the trace footer + separator add DOM on every route. More time only —
-      // the blocking-violation assertion below stays exactly as strict.
-      test.setTimeout(180_000);
-      await setTheme(page, theme);
-
-      const routes: Array<{ slug: string; route: string } & AxeSummary> = [];
-      for (const [slug, route] of CURATED_ROUTES) {
-        await page.goto(`${FRONTEND_URL}${route}`, { waitUntil: 'domcontentloaded' });
-        await settle(page);
-        const summary = summarize(await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze());
-        routes.push({ slug, route, ...summary });
-      }
-
-      await testInfo.attach(`axe-route-sweep-${theme.id}`, {
-        body: JSON.stringify(
-          {
-            theme,
-            tags: AXE_TAGS,
-            blockingImpacts: [...BLOCKING_IMPACTS],
-            exemptRules: [...KNOWN_EXEMPT_RULES.map((e) => e.rule)],
-            routes,
-          },
-          null,
-          2
-        ),
-        contentType: 'application/json',
-      });
-
-      const blocking = routes.flatMap((r) =>
-        r.blocking.map((line) => `${r.route} (${r.slug}): ${line}`)
-      );
-      expect(blocking).toEqual([]);
-    });
-  }
 
   // -------------------------------------------------------------------------
   // WCAG 1.4.10 Reflow: 1280px @ 400% ≈ 320 CSS px. No document-level
@@ -514,6 +220,22 @@ test.describe('[REQ-056] Automated axe gate (Phase 6.8) @a11y', () => {
   test('[A11Y] 320px viewport has no document-level horizontal overflow', async ({
     page,
   }, testInfo) => {
+    // Issue #2149: this scan walks all 24 curated routes sequentially, and each
+    // `settle()` spends up to its `networkIdleMs` (2000ms here) on the
+    // network-idle wait alone — 24 x 2s = 48s of the 60s default before a single
+    // route has even finished rendering. Measured on the dev stack: 107.7s for
+    // the loop, so the test could never pass inside the default budget. What
+    // surfaced was only the *shape* of that timeout: the runner killed the test
+    // while a `main[role="main"]` wait was pending, which reads like a broken
+    // locator at 320px (a transient blank #root from a Vite HMR reload racing
+    // `page.goto` looks identical). The layout itself is fine: all 24 routes,
+    // /requirements and /architecture included, render `<main role="main">` at
+    // 320x720 with scrollWidth == clientWidth == 320 (6/6 attempts at 320 and
+    // 1280px). 180s is this test's own headroom over that 107.7s loop; the
+    // per-theme sweeps carry their own, larger budget (SWEEP_BUDGET_MS in
+    // helpers/a11y-sweep.ts). Only
+    // the time changes — the overflow assertion below is untouched.
+    test.setTimeout(180_000);
     await page.setViewportSize({ width: 320, height: 720 });
     const measurements: Array<{
       slug: string;

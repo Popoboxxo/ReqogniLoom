@@ -12,7 +12,7 @@
 // The test therefore does NOT rely on the dialog having taken focus by itself,
 // which is what made the original spec pass locally and fail in CI. It moves
 // focus away first and only then presses Escape.
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import { loginAsAdmin, setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';

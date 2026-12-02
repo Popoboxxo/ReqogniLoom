@@ -340,6 +340,7 @@
     }
   },
   "loading": "Laden...",
+  "restoringSession": "Sitzung wird wiederhergestellt…",
   "common": {
     "close": "Schließen",
     "yes": "Ja",
