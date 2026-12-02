@@ -73,6 +73,10 @@ __pycache__/
 test-results/
 test-results/
 e2e/playwright-report/
+# Playwright auth state: the cookie jar the `auth-setup` project captures once
+# per run (e2e/helpers/auth-storage.ts). It contains live session cookies —
+# never commit it, and never copy it into an image.
+e2e/.auth/
 repomix-output.xml
 .repowise/
 .vscode/

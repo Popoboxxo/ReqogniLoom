@@ -1,7 +1,7 @@
 // RFC #1002 (PR D): Workspace memory hub ("Gedächtnis"), artifact memory panel
 // and the profile self-service list — the three UI surfaces of the unified
 // memory REST API.
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from '../helpers/test-base';
 import { loginAsAdmin, setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 import { collapseInspector } from '../helpers/inspector';
 

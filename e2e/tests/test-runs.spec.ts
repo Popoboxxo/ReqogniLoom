@@ -1,5 +1,5 @@
 // REQ-L1-035, REQ-L2-AS-030: Test-Run-Protokollierung
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/test-base';
 import { loginAsAdmin, getAuthToken, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';

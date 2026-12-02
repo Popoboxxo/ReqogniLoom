@@ -1,6 +1,6 @@
 // TraceLink creation feature — Bug A1/A2/A3 coverage
 // REQ-L0-003, REQ-L2-RF-005, REQ-L2-RF-006
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from '../helpers/test-base';
 import {
   loginAsAdmin,
   getAuthToken,

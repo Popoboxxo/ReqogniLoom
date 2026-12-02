@@ -8,7 +8,7 @@
 // - Auto-save fires PUT request after 2s debounce
 // - Manual save triggers PUT
 // - Content persists after page reload
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from '../helpers/test-base';
 import { loginAsAdmin, getAuthToken, setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';

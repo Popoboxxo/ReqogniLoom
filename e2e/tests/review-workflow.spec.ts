@@ -58,7 +58,7 @@ import {
   APIRequestContext,
   Page,
   Route,
-} from '@playwright/test';
+} from '../helpers/test-base';
 import { loginAsAdmin, getAuthToken, setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
 import { deleteRequirement as deleteRequirementFixture } from '../helpers/cleanup';
 
