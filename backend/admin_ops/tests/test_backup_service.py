@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import io
 import json
 import logging
 import os
@@ -199,6 +200,61 @@ def test_create_backup_persists_row_and_file(
 
 
 @pytest.mark.django_db
+def test_create_backup_streams_dumpdata_instead_of_buffering(
+    svc, admin_ctx, tenant_a, tmp_backups_dir, monkeypatch
+):
+    """#2175: dumpdata writes into a streaming gzip sink, never a StringIO.
+
+    The previous path buffered the whole dump, then made a second full
+    ``gzip.compress`` copy, then a third pass for the checksum. Streaming means
+    the command receives a text stream that compresses straight to disk, so the
+    payload is never materialised in memory.
+    """
+    payload = b"[" + b",".join(b"{}" for _ in range(2000)) + b"]\n"
+    seen: dict[str, object] = {}
+
+    def fake_dumpdata(*args, **kwargs):
+        stdout = kwargs.get("stdout")
+        seen["stdout_type"] = type(stdout)
+        # Write in several pieces: a buffering implementation would still work,
+        # but the type assertion below pins that we do not hand it a StringIO.
+        text = payload.decode("utf-8")
+        for start in range(0, len(text), 512):
+            stdout.write(text[start : start + 512])
+
+    monkeypatch.setattr(
+        "admin_ops.services.backup_service.call_command", fake_dumpdata
+    )
+
+    with active_tenant(tenant_a):
+        row = svc.create_backup(admin_ctx)
+
+    assert seen["stdout_type"] is io.TextIOWrapper
+    with gzip.open(absolute_backup_path(row.file_path), "rb") as fh:
+        assert fh.read() == payload
+
+
+@pytest.mark.django_db
+def test_create_backup_removes_temp_file_when_dump_fails(
+    svc, admin_ctx, tenant_a, tmp_backups_dir, monkeypatch
+):
+    """#2175: a failing dump leaves neither a temp nor a published file."""
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("mid-stream failure")
+
+    monkeypatch.setattr("admin_ops.services.backup_service.call_command", boom)
+
+    with active_tenant(tenant_a):
+        with pytest.raises(RuntimeError):
+            svc.create_backup(admin_ctx)
+
+    leftovers = os.listdir(backup_root())
+    assert [name for name in leftovers if name.endswith(".tmp")] == []
+    assert [name for name in leftovers if name.endswith(".json.gz")] == []
+
+
+@pytest.mark.django_db
 def test_create_backup_logs_phase_timings(
     svc, admin_ctx, admin_user, tenant_a, tmp_backups_dir, fake_dumpdata, caplog
 ):
@@ -244,8 +300,11 @@ def test_create_backup_logs_phase_timings_when_gzip_fails(
     def boom(*args, **kwargs):
         raise RuntimeError("simulated gzip failure")
 
+    # #2175: the payload is no longer materialised with `gzip.compress`; the
+    # gzip phase now closes a streaming writer, so fail there — the same point
+    # in the pipeline (dump finished, compression finalisation failed).
     monkeypatch.setattr(
-        "admin_ops.services.backup_service.gzip.compress", boom
+        "admin_ops.services.backup_service._StreamingDump.close_stream", boom
     )
 
     with caplog.at_level(logging.WARNING, logger=_BACKUP_LOGGER):
@@ -452,14 +511,17 @@ def test_create_backup_maps_permission_error_to_backup_storage_error(
     assert "Permission denied" not in str(exc_info.value)
     assert "BACKUP_DIR" in str(exc_info.value)
 
-    # Issue #2151: the error line carries the same phases_ms shape, with the
-    # failing "persist" phase reported.
+    # Issue #2151: the error line still carries the phases_ms shape. Since
+    # #2175 the directory is probed before the dump (the temp file must live on
+    # the target filesystem), so an unwritable directory now fails before any
+    # phase ran — no dump is wasted on a location that cannot store it.
     records = _phase_records(caplog, "BackupService: backup directory")
     assert len(records) == 1, [r.getMessage() for r in records]
     phases = _phases_from(records[0])
-    assert {"dumpdata", "gzip", "sha256", "persist", "total"} <= set(phases)
+    assert "total" in phases
     assert phases["total"] >= max(
-        value for name, value in phases.items() if name != "total"
+        (value for name, value in phases.items() if name != "total"),
+        default=0.0,
     )
 
     # Best-effort failure accounting still ran.

@@ -29,7 +29,7 @@
  */
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { BrowserRouter, useNavigate } from "react-router-dom";
+import { BrowserRouter, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "./queries/queryClient";
@@ -117,6 +117,7 @@ function WorkspaceScopedTreeState({
 
 function AppInner(): JSX.Element {
   const navigate = useNavigate();
+  const location = useLocation();
 
   return (
     <AuthProvider
@@ -124,7 +125,27 @@ function AppInner(): JSX.Element {
         // GitHub #135: flag the redirect as a session expiry (not a manual
         // logout) so LoginPage can show a clear message instead of silently
         // dropping the user back on the login form.
-        navigate("/login", { replace: true, state: { sessionExpired: true } })
+        //
+        // #2142: also carry the current location, exactly like AuthGate does
+        // for the unauthenticated path. Resume-on-login (`LoginPage`'s `from`)
+        // used to fall back to "/" after a mid-session 401, so a deep link such
+        // as `/requirements/<id>` came back as the bare list and the detail
+        // pane stayed in its "select from list" state. Skip the login route
+        // itself so an expired session on /login cannot bounce on itself.
+        navigate("/login", {
+          replace: true,
+          state: {
+            sessionExpired: true,
+            from:
+              location.pathname === "/login"
+                ? undefined
+                : {
+                    pathname: location.pathname,
+                    search: location.search,
+                    hash: location.hash,
+                  },
+          },
+        })
       }
     >
       <CsrfCookieWarning />

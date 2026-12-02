@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { LoginPage } from "./LoginPage";
 import { bannersApi, type LoginBanner } from "../../api/banners";
@@ -522,6 +522,62 @@ describe("LoginPage MFA second step", () => {
 
     expect(screen.getByTestId("login-mfa-step")).toHaveTextContent(
       "login.mfa.enrollRequired"
+    );
+  });
+});
+
+describe("#2142 — the login redirect resumes the full intended location", () => {
+  function LocationProbe(): JSX.Element {
+    const location = useLocation();
+    return (
+      <div data-testid="location-probe">
+        {location.pathname}
+        {location.search}
+        {location.hash}
+      </div>
+    );
+  }
+
+  it("returns to the deep link after login, including search and hash", async () => {
+    // A mid-session 401 used to redirect with `{ sessionExpired: true }` only,
+    // so LoginPage fell back to "/" and a /requirements/<id> deep link was lost
+    // (#2142). AuthGate already passed the whole Location; onUnauthorized now
+    // does too, and this pins that the full target is used.
+    stubPublicEndpoints(vi.fn().mockResolvedValue({ kind: "authenticated" }));
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          {
+            pathname: "/login",
+            state: {
+              sessionExpired: true,
+              from: {
+                pathname: "/requirements/req-42",
+                search: "?tab=trace",
+                hash: "#links",
+              },
+            },
+          },
+        ]}
+      >
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="*" element={<LocationProbe />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    fireEvent.change(screen.getByTestId("login-username-input"), {
+      target: { value: "admin" },
+    });
+    fireEvent.change(screen.getByTestId("login-password-input"), {
+      target: { value: "pw" },
+    });
+    fireEvent.click(screen.getByTestId("login-submit-button"));
+
+    expect(await screen.findByTestId("location-probe")).toHaveTextContent(
+      "/requirements/req-42?tab=trace#links"
     );
   });
 });

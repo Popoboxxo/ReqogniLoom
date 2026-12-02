@@ -16,6 +16,7 @@
  */
 
 import { test, expect, Page, BrowserContext } from '../helpers/test-base';
+import { TEST_USER } from '../helpers/auth';
 import { getLlmProvider, llmRequestTimeoutMs, llmSkipHint } from '../helpers/llm';
 // #2169: unchecked writes are silent losses; see helpers/write-response.mjs.
 import { assertWriteOk } from '../helpers/write-response.mjs';
@@ -26,12 +27,14 @@ const SCREENSHOTS  = process.env.SCREENSHOTS_DIR ||
   '/tmp/claude-1000/-home-dduchrow-Repos-ai-native-reqflow-POC/c6ffd178-9d77-4dc1-856a-c306204b4f92/scratchpad/screenshots';
 
 const SEEDED_WORKSPACE_ID = '6d20f0b9-d2cf-46a0-b916-79f8b417210f';
-const ADMIN_USER = process.env.E2E_ADMIN_USER || 'admin';
-// A local `.env` with its own SYSTEM_ADMIN_PASSWORD makes the seed_demo
-// default invalid; the rest of the suite already honours E2E_ADMIN_PASSWORD
-// (helpers/auth.ts). Hardcoding it here produced a 401 that read like a
-// product bug in every such environment.
-const ADMIN_PASS = process.env.E2E_ADMIN_PASSWORD || 'admin12345';
+// #2148: the suite's single credential source. No local literal — an unset
+// E2E_ADMIN_PASSWORD fails fast with an actionable message instead of
+// producing a 401 that reads like a product bug. Resolved per call (getter) so
+// `playwright --list` still works without the variable.
+const adminCredentials = (): { username: string; password: string } => ({
+  username: TEST_USER.username,
+  password: TEST_USER.password,
+});
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -41,7 +44,7 @@ async function getToken(): Promise<string> {
   const { request } = await import('@playwright/test');
   const ctx = await request.newContext({ baseURL: BACKEND_URL });
   const resp = await ctx.post('/api/v1/auth/login/', {
-    data: { username: ADMIN_USER, password: ADMIN_PASS },
+    data: adminCredentials(),
   });
   await assertWriteOk(resp, 'POST', 'ui-test-campaign login');
   const body = await resp.json();
@@ -50,9 +53,10 @@ async function getToken(): Promise<string> {
 }
 
 async function loginAsAdmin(page: Page): Promise<void> {
+  const credentials = adminCredentials();
   await page.goto(`${FRONTEND_URL}/login`);
-  await page.fill('#username-input', ADMIN_USER);
-  await page.fill('#password-input', ADMIN_PASS);
+  await page.fill('#username-input', credentials.username);
+  await page.fill('#password-input', credentials.password);
   await page.click('button[type="submit"]');
   await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 15000 });
 }
