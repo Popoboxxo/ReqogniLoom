@@ -162,6 +162,7 @@ der Fingerprint nicht driftet.
 | Key | Typ | Default | Zulässige Werte |
 |---|---|---|---|
 | `change_impact.trigger` | enum | `manual` | `manual` / `on_submit` / `on_write` / `scheduled` |
+| `change_impact.impact_on_submit` | enum | `inline` | `inline` / `async` (nur bei `trigger=on_submit`) |
 | `change_impact.schedule_interval_hours` | enum(int) | `24` | `6` / `12` / `24` / `168` |
 | `change_impact.semantic_edges` | bool | `false` | `true` / `false` (nie blockierend) |
 | `change_impact.llm_annotation` | bool | `false` | `true` / `false` (nur `rationale`) |
@@ -173,6 +174,15 @@ Call-Parameter dürfen die Policy nur **restriktiver** machen. Wird ein Wert
 geklemmt, nennt die Antwort `policy.clamped` (Liste der betroffenen
 Request-Parameter) und die Warnung `policy_clamped`. Die effektive Policy und
 ihre Quelle je Key stehen in `impact_context` und in der `analyze_impact`-Antwort.
+
+`change_impact.impact_on_submit` ist die Ausnahme von der Hash-Regel: der Key
+entscheidet nur, *wann* nach einem Submit aufgefrischt wird, nicht *was* die
+Analyse berechnet. Er ist deshalb vom `policy_hash` ausgenommen — eine Änderung
+an `inline`/`async` macht bestehende `completed`-Läufe **nicht** `stale`.
+`inline` (Default) ist das bisherige synchrone Verhalten; `async` reiht nach
+einem erfolgreichen Submit genau einen Refresh ein und setzt dafür einen bereits
+vorhandenen `completed`-Lauf voraus. Ohne einen solchen bleibt es beim
+Gate-Fehler `CHANGE_IMPACT_MISSING` — `async` öffnet das Gate nie.
 `max_paths_per_finding=3` ist bewusst **keine** Policy, sondern Code.
 
 ## 7. Trigger-Modi, Asynchronität, Watchdog
@@ -180,7 +190,7 @@ ihre Quelle je Key stehen in `impact_context` und in der `analyze_impact`-Antwor
 | Trigger | Wann | Details |
 |---|---|---|
 | `manual` (**Default**) | Nur auf ausdrücklichen Aufruf. | Im `extended` blockiert `draft → submitted` mit `CHANGE_IMPACT_MISSING`, bis jemand startet. |
-| `on_submit` | Vor der Gate-Transition, in eigener Transaktion. | Synchron bis zum Knoten-Cap; Timeout ⇒ `CHANGE_IMPACT_TIMEOUT`. **Die „eigene Transaktion" gilt nur auf drei der fünf Pfade** — siehe die Einschränkung direkt unter dieser Tabelle. |
+| `on_submit` | Vor der Gate-Transition; Ausführung je `impact_on_submit`. | `inline` (**Default**): synchron bis zum Knoten-Cap, Timeout ⇒ `CHANGE_IMPACT_TIMEOUT`. `async`: kein Lauf vor der Transition; nach dem Commit genau ein Refresh, sofern ein `completed`-Lauf existiert — das Gate bleibt unverändert. **Die „eigene Transaktion" gilt nur auf drei der fünf Pfade und nur für `inline`** — siehe die Einschränkung direkt unter dieser Tabelle. |
 | `on_write` | Nach CR-/Change-Set-Schreibzugriffen. | **60-s-Debounce pro CR** (`cache.add`, kein Lauf pro Feldspeicherung); Cache-Ausfall bricht den Schreibvorgang nicht. |
 | `scheduled` | Celery-Beat-Scan. | Tick alle 5 min; je Workspace gilt `schedule_interval_hours`. Kandidaten sind CRs in `draft`/`submitted` mit fehlendem, zu altem oder älterem Lauf als die letzte CR-Änderung. Ohne konfigurierten Agent-Key (`CHANGE_IMPACT_SCHEDULED_AGENT_KEY_ID`) bleibt der Scan deaktiviert. |
 

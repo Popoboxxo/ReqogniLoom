@@ -86,6 +86,11 @@ CAPTURE_PRODUCER = "suggestion.capture"
 #: The clients the contract names (spec §4.1). An unknown value is a request
 #: defect, not a silently accepted ``other``: a relay that sends a wrong label
 #: should learn about it.
+#:
+#: ``android`` / ``android_auto`` are the native client's phone and car surfaces
+#: (SPEC-android-capture-app §4.2, additive change A1). The label is provenance,
+#: not a permission: the capture right still comes from the API key, and the car
+#: label never changes what the server does with the text.
 CAPTURE_CLIENTS = frozenset(
     {
         "claude-code",
@@ -94,6 +99,8 @@ CAPTURE_CLIENTS = frozenset(
         "kimi-code",
         "antigravity",
         "hermes",
+        "android",
+        "android_auto",
         "other",
     }
 )

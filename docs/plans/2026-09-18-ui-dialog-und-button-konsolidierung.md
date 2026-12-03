@@ -391,14 +391,22 @@ gemeinsam, sonst entstehen zwei Lösungen für eine Sache.
 
 **Bezug:** F-03.
 
-- [ ] **Diff der beiden Dateien** `shared/ConfirmDialog.tsx` (106 Z.) und
+- [x] **Diff der beiden Dateien** `shared/ConfirmDialog.tsx` (106 Z.) und
       `WorkflowEditor/ConfirmDialog.tsx` (74 Z.) erstellen und die funktionalen
       Unterschiede auflisten (Props, Testids, Texte, Varianten).
-- [ ] **Entscheiden:** `shared/ConfirmDialog` gewinnt (breiter, `shared/`, hat Testids);
+      *Befund:* Props deckungsgleich bis auf die Schreibweise (`busy`/`isSubmitting`,
+      `onClose`/`onCancel`, `errorMessage` vs. `children`); einzige echte Lücke war
+      `aria-describedby` — im Shared-Primitive bereits gelöst (A-F9).
+- [x] **Entscheiden:** `shared/ConfirmDialog` gewinnt (breiter, `shared/`, hat Testids);
       der Workflow-Variante fehlende Fähigkeiten dort ergänzen.
-- [ ] **`WorkflowEditor/ConfirmDialog.tsx` löschen** und die Aufrufer
-      (`StateDialog`, `TransitionDialog`, `WorkflowEditorPage`) auf `shared/ConfirmDialog`
-      umstellen.
+      *Ergebnis:* keine Ergänzung nötig — die Shared-Variante deckt alle Props ab.
+- [x] **`WorkflowEditor/ConfirmDialog.tsx` löschen** und die Aufrufer
+      auf `shared/ConfirmDialog` umstellen.
+      *Tatsächliche Aufrufer (der Plan nennt hier veraltete Namen):*
+      `WorkflowEditor/WorkflowEditorContent.tsx` (2×) und
+      `SystemSettings/EnforcementFlipDialog.tsx`. Die alten Testids
+      (`workflow-confirm-dialog`/`-submit`/`-cancel`/`-error`) bleiben über
+      `testId`/`confirmTestId`/`cancelTestId` erhalten.
 - [ ] `E2E se-workflow` → grün.
 
 **Akzeptanz:** Genau eine Bestätigungs-Primitive im Baum.
@@ -428,6 +436,22 @@ Aufräumarbeit; sonst wird derselbe Dialog zweimal angefasst.
 ### T-30 · Feld-Label-Resolver mit i18n-Vorrang
 
 **Bezug:** A-01, I-01. **Das ist die Ursache des sichtbaren Sprachen-Mischmaschs.**
+
+> **Stand 2026-12-03 — überholt, nicht umgesetzt (bewusste Entscheidung).**
+> Der *Zweck* von T-30 — kein roher `snake_case`-Name als sichtbares Label — ist
+> durch #1090 auf einem anderen, besseren Weg erreicht worden: die Labels kommen
+> aus der Workspace-Attributdefinition (47 deutsche Kern-Labels im Backend), und
+> `attributeLabel()` in
+> `frontend/src/components/shared/ArtifactForm/fields/FieldShell.tsx:88-93`
+> löst dreistufig auf: `label[lang]` → `label.en` → **sichtbarer Datenfehler-Marker**
+> (`[de-Label fehlt]`), **nie** den Feldnamen. Ein i18n-Override
+> (`t('artifactForm.field.<name>')`) vor der Definition würde eine zweite,
+> konkurrierende Übersetzungsebene einführen und die Workspace-Hoheit über ihre
+> eigenen Labels brechen. Deshalb bleibt die Kette wie sie ist; T-30 wird als
+> **superseded by #1090** geführt. Die drei noch vorhandenen
+> `artifactForm.field.*`-Schlüssel werden nur von `MarkdownTabGroup` benutzt
+> (`t(..., { defaultValue: field })`) — dort kann weiterhin ein Rohname
+> erscheinen; das ist der Rest, den T-31 adressiert.
 
 **Datei:** `frontend/src/components/shared/ArtifactForm/fields/FieldShell.tsx:25-29, 69-70`
 

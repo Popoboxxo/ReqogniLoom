@@ -178,6 +178,19 @@ def _register_q1_preference_keys() -> None:
             ui_editor=None,
             owner="P3",
         ),
+        # Once-only acknowledgement of the trees default (navigation plan S0.1
+        # condition 2 / V.5, spec D4-O5). Personal UI state, not a data
+        # statement: the notice is shown once per person, so only the user level
+        # is allowed and there is deliberately no generic settings editor.
+        PreferenceKey(
+            key="ui.connection_view.trees_notice_seen",
+            value_type="bool",
+            default=False,
+            levels=frozenset({PREFERENCE_SCOPE_USER}),
+            mode="override",
+            ui_editor=None,
+            owner="P3",
+        ),
         # Install-PWA dismissal (mobile plan M3, REQ-213). A personal UI
         # preference, not a data statement: only the user level is allowed and
         # there is deliberately no generic settings editor for it.

@@ -421,3 +421,22 @@ Pending-Review-Ansicht; ohne UI erfüllt die Entität allein das DoD von #1155/#
 | #649 | B0 | Hermes-Skill installierbar/verifiziert |
 | #92 | B0 | Workspace-Token + UI-Copy |
 | #1138 | B0 | ADR-Anker gesetzt |
+
+### Abschlussstand 2026-12-03
+
+Dieser Plan hat **keine offene Code-Arbeit** mehr; der einzige verbliebene Punkt war der
+Live-Nachweis für #1153, und der ist inzwischen **entschieden statt offen**:
+
+- Der Code-Teil von AP-B2.2 ist umgesetzt (Header-Injektion in allen drei
+  Honcho-Services, dokumentiert in `deploy/README.md`); der Plan führt ihn selbst als
+  „umgesetzt".
+- **#1153 ist am 2026-11-10 als `not planned` geschlossen** — die verbleibende
+  DoD-Zeile („Dialektik-Call 200 **oder** Doku ‚nicht betreibbar'") ist damit gegen
+  den Upstream-Zustand entschieden, nicht gegen eine lokale Änderung. Es gibt keinen
+  Live-Lauf, der noch zu erbringen wäre.
+- **#1247** (die Regression auf denselben Pfad) ist am 2026-11-20 als `completed`
+  geschlossen.
+
+Damit bleibt als einzige ehrliche Aussage: die Live-Dialektik gegen einen realen
+Honcho-Provider wurde in diesem Zweig **nicht** ausgeführt; sie ist aber auch keine
+offene Zusage dieses Plans mehr.
