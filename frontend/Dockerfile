@@ -1,7 +1,7 @@
 # Frontend Dockerfile — ARCH-L1-001 ReactFrontend
 # ADR-08: Self-Hosted via Docker Compose (no Kubernetes in v1)
 
-FROM node:26.13.1-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS base
+FROM node:26.13.1-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS base
 
 WORKDIR /app
 
@@ -33,7 +33,7 @@ RUN VITE_API_BASE_URL=$VITE_API_BASE_URL \
     npm run build
 
 # Production serve stage (nginx)
-FROM nginx:1.31-alpine@sha256:fed7e14be83cbd2661a75cdc5b872d936cf155d46c327084d30b8df19ae88d72 AS production
+FROM nginx:1.31-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae AS production
 
 # The digest above freezes the base image, but Alpine's rolling apk repo
 # still ships security patches (e.g. openssl, c-ares) between the base

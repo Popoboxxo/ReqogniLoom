@@ -161,15 +161,15 @@ async function loginOrThrow(
     throw new Error(
       [
         'E2E precondition failed: the E2E admin credentials were rejected (401).',
-        `Tried: ${TEST_USER.username} / ${process.env.E2E_ADMIN_PASSWORD ? '<E2E_ADMIN_PASSWORD>' : '<seed_demo default>'}.`,
+        `Tried: ${TEST_USER.username} / <E2E_ADMIN_PASSWORD>.`,
         '',
         'A local .env with its own SYSTEM_ADMIN_PASSWORD makes every login fail here',
         'and the failure then surfaces as an unrelated per-spec error (see the README',
         'section "End-to-End Tests (Playwright)", pitfall 1). Either re-seed with the',
-        'E2E default:',
+        'the password E2E_ADMIN_PASSWORD holds:',
         '  docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.override.yml ' +
-          '--project-directory . exec -e SYSTEM_ADMIN_PASSWORD=admin12345 backend python manage.py seed_demo --reset-password',
-        'or run Playwright with E2E_ADMIN_PASSWORD=<your .env password>.',
+          '--project-directory . exec -e SYSTEM_ADMIN_PASSWORD="$E2E_ADMIN_PASSWORD" backend python manage.py seed_demo --reset-password',
+        'or set E2E_ADMIN_PASSWORD=<your .env password> before running Playwright.',
       ].join('\n')
     );
   }

@@ -5,7 +5,7 @@
 > **Sammel-Issue:** #186 · **Geltungsbereich:** `frontend/` gesamt
 > **Umsetzungsstand:** 2026-11-19 — horizontale Trace-Spine, mobile Sheet-Koordination,
 > modulweise Baumbreite und Impact-Drawer sind gemäß
-> [`docs/plans/2026-11-19-trace-spine-footer-plan.md`](plans/2026-11-19-trace-spine-footer-plan.md)
+> [`docs/plans/Archive/2026-11-19-trace-spine-footer-plan.md`](plans/Archive/2026-11-19-trace-spine-footer-plan.md)
 > und [ADR-030](se/ADR/ADR-030_tree_width_drag_reversal.md) implementiert. Die
 > nachfolgenden Abschnitte beschreiben diesen Stand, nicht eine weitere Absicht.
 
@@ -1468,4 +1468,4 @@ dauerhafter Test aus 16.1.
 |---|---|
 | 2026-07-28 | Erstfassung aus dem Konsistenz-Audit (#157–#186) |
 | 2026-07-31 | Fachliche Korrektur nach Review: Trace-Spine von fünf festen V-Modell-Stationen auf dynamische Ebenenzahl umgestellt (Kapitel 5, gegen `ArchitectureElement.get_level()` geprüft — Baumtiefe, kein Enum); Verifikation von eigener Endstufe zu Badge pro Station (Tests verlinken laut Datenmodell auf jede Ebene, nicht nur auf eine Verifikationsstufe); neues Kapitel 8.6 Theming-System (benannte Paletten über Primitiv-/Semantik-Token-Trennung, best practice nach Material Design 3 / Adobe Spectrum / IBM Carbon); Kapitel 12.11 Dynamische Artefakt-Attribute ergänzt (`CustomFieldDefinition` existiert im Datenmodell, wird nicht angezeigt — Audit #29); funktionale Untergrenze in Kapitel 4 ergänzt; Schritt 0 (Pilot an Goals, Architecture, Needs) vor die Umsetzungsreihenfolge gesetzt. |
-| 2026-11-19 | Umsetzungsstand des Trace-Spine-Footer-Plans eingearbeitet: horizontale Ableitungskette als Footer über voller Inhaltsbreite ohne Navigation mit zwei unabhängigen User-Schaltern (5, 6.1, 6.4, 12.10); mobile Zustandsmatrix mit genau einem expandierten, nicht-modalen Sheet und `inert` auf der verdeckten Detailfläche (6.4, 12.8); modulweise ziehbare Baumbreite mit ADR-030-Clamp und neuem Persistenz-Key (6.2, 12.6); `/traceability`-Impact als On-Demand-Modal-Drawer ohne Spalte und ohne Full-Page-Reload (12.13). Quellen: `docs/plans/2026-11-19-trace-spine-footer-plan.md`, `docs/se/ADR/ADR-030_tree_width_drag_reversal.md`, implementierter Code. |
+| 2026-11-19 | Umsetzungsstand des Trace-Spine-Footer-Plans eingearbeitet: horizontale Ableitungskette als Footer über voller Inhaltsbreite ohne Navigation mit zwei unabhängigen User-Schaltern (5, 6.1, 6.4, 12.10); mobile Zustandsmatrix mit genau einem expandierten, nicht-modalen Sheet und `inert` auf der verdeckten Detailfläche (6.4, 12.8); modulweise ziehbare Baumbreite mit ADR-030-Clamp und neuem Persistenz-Key (6.2, 12.6); `/traceability`-Impact als On-Demand-Modal-Drawer ohne Spalte und ohne Full-Page-Reload (12.13). Quellen: `docs/plans/Archive/2026-11-19-trace-spine-footer-plan.md`, `docs/se/ADR/ADR-030_tree_width_drag_reversal.md`, implementierter Code. |

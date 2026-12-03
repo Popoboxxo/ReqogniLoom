@@ -20,7 +20,7 @@ Import/Export und Backup/Restore deckten vor diesem Entscheid nur einen Teil der
 standardkonforme `SPEC-OBJECT`s; ein Voll-Snapshot fehlte; der CSV-Import kannte
 weder Konfliktpolitiken noch eine „nie löschen"-Rekonziliation; der
 App-Restore war weder checksum-geprüft noch ziel-adressierbar. Details und
-Findings stehen im Plan `docs/plans/2026-11-21-artifact-transfer-plan.md`.
+Findings stehen im Plan `docs/plans/Archive/2026-11-21-artifact-transfer-plan.md`.
 
 Ziel ist **ein** einheitlicher Transfervertrag für alle Entitäten, der in
 einen bestehenden Workspace aktualisierend importieren **und** in einen neuen

@@ -1,8 +1,8 @@
 # AI summaries — operations guide
 
 Betriebsdoku für die beiden Zusammenfassungs-Flächen aus #1792 und #1793
-(Implementierungsplan: `docs/superpowers/plans/2026-11-15-ai-summaries-implementation.md`,
-Spec: `docs/superpowers/specs/2026-11-14-ai-artifact-summaries-design.md`).
+(Implementierungsplan: `docs/superpowers/plans/Archive/2026-11-15-ai-summaries-implementation.md`,
+Spec: `docs/superpowers/specs/Archive/2026-11-14-ai-artifact-summaries-design.md`).
 
 Es gibt **drei** verwandte, aber getrennte Dinge:
 

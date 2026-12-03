@@ -615,7 +615,7 @@ services:
   # without error. Noeviction fails loudly on OOM, and cgroup limit is doubled
   # (256mb→512M) to give AOF-rewrite headroom and prevent OOM-crash during rewrites.
   redis:
-    image: redis:8-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
+    image: redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
     deploy:
       resources:
         limits:
@@ -1316,7 +1316,7 @@ services:
         max-file: "3"
 
   honcho-redis:
-    image: redis:8-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
+    image: redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
     deploy:
       resources:
         limits:
@@ -1345,7 +1345,7 @@ services:
   # missing ... Run alembic upgrade head first.` (verified against a real
   # fresh volume). Mirrors this project's own `migrate` service pattern.
   honcho-migrate:
-    image: ghcr.io/plastic-labs/honcho:v3.6.1@sha256:2ced1a958f14c128ddb05e68deb549f9281681e44595a7a3c34adebf5b432b16
+    image: ghcr.io/plastic-labs/honcho:v3.7.0@sha256:c504f51e124ee225634251b3c99cdb324667d0e7355982dad0cc7a9fb75d8b81
     deploy:
       resources:
         limits:
@@ -1424,7 +1424,7 @@ services:
   # is indented to 2 spaces here, one level less than a service-level
   # `environment:` block, purely because it is no longer nested in a service.
   honcho:
-    image: ghcr.io/plastic-labs/honcho:v3.6.1@sha256:2ced1a958f14c128ddb05e68deb549f9281681e44595a7a3c34adebf5b432b16
+    image: ghcr.io/plastic-labs/honcho:v3.7.0@sha256:c504f51e124ee225634251b3c99cdb324667d0e7355982dad0cc7a9fb75d8b81
     deploy:
       resources:
         limits:
@@ -1575,7 +1575,7 @@ services:
   # Prometheus exporter on :9090 only when `METRICS_ENABLED` is set; leave it
   # off (the default) and nothing listens.
   honcho-deriver:
-    image: ghcr.io/plastic-labs/honcho:v3.6.1@sha256:2ced1a958f14c128ddb05e68deb549f9281681e44595a7a3c34adebf5b432b16
+    image: ghcr.io/plastic-labs/honcho:v3.7.0@sha256:c504f51e124ee225634251b3c99cdb324667d0e7355982dad0cc7a9fb75d8b81
     deploy:
       resources:
         limits:
@@ -1708,7 +1708,7 @@ services:
   # should discover. Bump the tag+digest together, deliberately.
   # ---------------------------------------------------------------------
   qdrant:
-    image: qdrant/qdrant:v1.20.1@sha256:d18c8e5061be3eaea2f53fbee1f0bf0382dc59cbb9b7112e41ffcc937ec14220
+    image: qdrant/qdrant:v1.20.2@sha256:d277592721d2e3b73f9b797b53cf05e6a5bb2134f6d13fdbda4ca51782afbcac
     deploy:
       resources:
         limits:

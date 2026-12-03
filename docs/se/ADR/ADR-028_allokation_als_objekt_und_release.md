@@ -102,7 +102,7 @@ verweigern den Release (fail closed), Inhaltsfreeze weiterhin nur auf
 
 ## Statuswechsel
 
-- 2026-11-12: `proposed` → `accepted` (Freigabe durch Daniel, Gate aus Phase E Task 2; Spec `docs/superpowers/specs/2026-11-10-allokation-objekt-release-design.md` mit freigegeben).
+- 2026-11-12: `proposed` → `accepted` (Freigabe durch Daniel, Gate aus Phase E Task 2; Spec `docs/superpowers/specs/Archive/2026-11-10-allokation-objekt-release-design.md` mit freigegeben).
 
 ## Konsequenzen
 

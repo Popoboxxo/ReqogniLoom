@@ -2,7 +2,7 @@
 
 Dieser Index listet jedes Plan-Dokument in `docs/plans/` und `docs/plans/Archive/` samt Implementierungsstatus,
 geprüft gegen `origin/main` am 2026-11-04 und aktualisiert gegen `main` am 2026-11-17. Er spiegelt `docs/superpowers/plans/index.md`.
-**Stand:** `1.9.0-beta.7` (die `VERSION` am HEAD) · **Letzte Prüfung:** 2026-11-26. Jede `*.md` der obersten Ebene ist hier verlinkt; `scripts/tests/test_doc_index_freshness.py` überwacht das in CI.
+**Stand:** `1.9.0-beta.7` (die `VERSION` am HEAD) · **Letzte Prüfung:** 2026-12-02. Jede `*.md` der obersten Ebene ist hier verlinkt; `scripts/tests/test_doc_index_freshness.py` überwacht das in CI.
 
 Evidenzgrad: Die Backlog-Pläne A–G wurden auf PR-/Commit-Ebene verifiziert (Commit-Subject auf `origin/main` plus
 Existenz des benannten Ergebnisses), nicht Zeile für Zeile. Punkte ohne Nachweis im Repository sind
@@ -21,9 +21,6 @@ als UNVERIFIED markiert. Die unten genannten GitHub-Issues wurden durch diesen A
 ## [2026-12-02-android-test-environment.md](2026-12-02-android-test-environment.md)
 **Proposal (2026-12-02, `status: proposed`) — S0-Vorbereitung, kein Produktcode.** Beantwortet, wie Phone + Android Auto reproduzierbar getestet werden: **T1** JVM/`androidx.car.app:app-testing` (deterministisch, PR-CI), **T2** Phone-Emulator (`google_apis`-Image, `android-emulator-runner`, `connectedDebugAndroidTest`), **T3** Android Auto über das Desktop Head Unit (DHU, `extras;google;auto`, ADB-Port 5277, Xvfb; nightly/self-hosted, nicht required). Enthält die Zuordnung zu S0.2/S0.3/P1–P5, eine CI-Skizze und die offenen Entscheidungen D1–D3 (KVM-Runner, Required-Status von T3, Verbleib des Hello-Worlds). Grenzen: DHU-Interaktion ist begrenzt skriptbar; Mikrofon im projizierten Modus bleibt manuell (S0.2/E4). Plan: [`2026-11-30-android-capture-app.md`](2026-11-30-android-capture-app.md), Spec: `SPEC-android-capture-app`.
 
-## [2026-11-27-ap0-claude-hooks-evidence.md](2026-11-27-ap0-claude-hooks-evidence.md)
-**Evidence (2026-11-27, `type: EVIDENCE`).** AP0-Probelauf für Claude Code 2.1.332: `UserPromptSubmit` feuert deterministisch (auch ohne gültige Modell-Auth), Payload und Env belegt; `async: true` blockiert nicht, aber der Hintergrundprozess wird beim Ende von `claude -p` gekillt; `type: http` funktioniert und blockiert (kein `async`); lokale Slash-Kommandos feuern nicht; Exit 2 blockiert, Exit 0/1 sind fail-open. Empfehlung D9: HTTP-Hook nur mit sofortiger 202-Antwort des Servers, sonst Relay mit persistenter Vormerkung.
-
 ## [2026-11-26-interview-und-listen-modus.md](2026-11-26-interview-und-listen-modus.md)
 **Proposal (2026-11-26, frontmatter `status: proposed`).** Zwei Kanäle, ein Vertrag: das explizite Interview fragt je Artefakttyp die Felder ab, die der Typ wirklich braucht (Feldvertrag aus Attribut-Definition + `create_X`-Signatur), sodass ein Vorschlag unverändert übernehmbar ist; parallel extrahiert der Server beim Zuhören Vorschläge aus Nutzernachrichten — anlegen **und** anpassen/erweitern/korrigieren. Behebt die Live-Befunde B1 (Risk-Vorschlag ohne `probability`/`impact`, irreführendes „invalid fields"), B2 (#2081 `interview.chat` fehlt im Rollen-Agenten), B3 (kein Hook), B4 (kein `suggestion.capture`, `artifact_create` dormant), B5 (kein Update-Vorschlag) und B6 (`artifact.search` liefert Veraltetes ohne `include_outdated`). Pakete P0–P7; erster PR = P0+P1 (kein neuer Endpunkt, keine Migration). Offene Entscheidungen D1–D13.
 
@@ -32,13 +29,6 @@ als UNVERIFIED markiert. Die unten genannten GitHub-Issues wurden durch diesen A
 ## [2026-11-24-ui-e2e-master-plan.md](2026-11-24-ui-e2e-master-plan.md)
 **Proposal (2026-11-24, frontmatter `status: proposed`).** Masterplan fuer exhaustives UI-E2E-Testing: aus Code generierter State-Space-Katalog (Routes, Artefakte, Workflow-States, Rollen, Presets, Dialoge via `data-testid`), Model-Based Testing + All-Pairs + Vollfaktor nur fuer kritische Triple, Action-Dispatcher mit ausschliesslich browser-getriggerten Aktionen, fuenf Schichten (L0 Vitest bis L5 Random-Walk), Screenshot-/Axe-/Network-Beweise pro Zelle und eine gemessene Abdeckungsmatrix als CI-Gate. 5 Phasen, ca. 16–26 Arbeitstage; empfohlener erster PR: P0 (Generator + Matrix + Dispatcher) + P1 (alle 31 Dialoge/Buttons). Basis: 47 Smoke-Checks aus PR #2060.
 
-
-## [2026-11-21-artifact-transfer-plan.md](2026-11-21-artifact-transfer-plan.md)
-**In progress (2026-11-21, frontmatter `status: in_progress`).** Vollständiger Plan für Import/Export, Backup/Restore und vollständige Workspace-Kopie über alle 24 REST/MCP-Entitäten. Findings: driftende Allowlists (3/4/7/12/15 Typen), ~17 Typen ohne Exportpfad, App-Restore als Upsert-Overlay ohne Ziel/Checksum (EXT-004), Clone nur 6 Typen. 18 getroffene Entscheidungen (nie löschen → `reconcile_status`, neue IDs + `source_id`, alle Relationen, Cross-Tenant mit Quell-LESEN+Ziel-ADMIN+Dry-Run, ZIP-Snapshot via `EXPORT_DIR`, ReqIF standardkonform inkl. TestCase/Icd, Ziel-Instanz-Restore). 8 Pakete P1–P8; Implementierung startet auf `feat/artifact-transfer-contract` mit P1 (Contract & Ratchet).
-
-
-## [2026-11-19-trace-spine-footer-plan.md](2026-11-19-trace-spine-footer-plan.md)
-**Approved plan — all 4 slices implemented (2026-11-19, frontmatter `status: approved`).** Moved the `<TraceSpine>` arrow chain into a full-width horizontal footer with two independent user toggles (footer / inspector), expand past 5 stations while keeping the active station visible, per-module resizable tree (explicit reversal of the UI-001 no-drag decision, ADR-030 accepted), and an on-demand impact-analysis drawer on `/traceability`. Verified against `origin/main 37e3ee40`: 8 real spine mounts, concept-only SplitView contract, `hideTraceLinks` already removed by Inspector redesign M8. 4 slices / 12 tasks with gates; user decisions D1/D2/D2b/D3/D5/D7/D8 in §2; reviews + resolutions in §11. UI/a11y reviews APPROVE per slice; implementation on `docs/trace-spine-footer-plan`, final PR/merge pending.
 
 ## [mobile-baseline-2026-11.md](mobile-baseline-2026-11.md)
 **Supporting baseline (M0) — code-derived findings, no rendered measurements.** The M4–M8 checklist behind the mobile/PWA plan; M6–M9 is merged (`4aa5f956`, `fbb95e86`, `fe9ae303`; docs `c27d172a`), structural gates are green and rendered device evidence is still outstanding. Plan: [`../superpowers/plans/2026-11-16-mobile-pwa.md`](../superpowers/plans/2026-11-16-mobile-pwa.md).
@@ -93,6 +83,16 @@ These three files are NOT implementation plans. They stay at top level because t
 **One-shot work order, exhausted; kept next to the plans it corrected.** Stage-2 work order listing the 112 plan-specific and 11 shared correction orders (KA-*) derived from the technical and security cross-reviews of plans A-G. All were applied to the plans before implementation; the document has no remaining function beyond history and no live task.
 
 ## Archive/ — umgesetzt
+
+
+## [Archive/2026-11-27-ap0-claude-hooks-evidence.md](Archive/2026-11-27-ap0-claude-hooks-evidence.md)
+Evidence record, `status: done`. AP0 probe results for Claude Code 2.1.332 fully recorded (hook determinism, payload/env, async/HTTP behaviour, exit-code semantics); nothing left to implement. Archived 2026-12-02.
+
+## [Archive/2026-11-21-artifact-transfer-plan.md](Archive/2026-11-21-artifact-transfer-plan.md)
+Fully implemented, `status: done` (re-checked 2026-12-02). The completion note R6 records the five implementation packages (ZIP snapshot, full workspace clone, restore test incl. pgvector, type × format matrix, per-format E2E); the ReqIF export/import routes and `workspace_snapshot_service`/`import_service` are on main. Final CI ran in the delivery PR.
+
+## [Archive/2026-11-19-trace-spine-footer-plan.md](Archive/2026-11-19-trace-spine-footer-plan.md)
+All 4 slices implemented and on main (re-checked 2026-12-02): `TraceSpineFooter.tsx` + `useDerivationChain`, the two independent user toggles, the expand-past-5-stations behaviour, the per-module resizable tree (ADR-030) and the impact drawer on `/traceability`. The earlier "final PR/merge pending" note is stale — the code is in `main`.
 
 ## [Archive/2026-10-06-adr-019-umsetzungsplan-vorschlags-schleife.md](Archive/2026-10-06-adr-019-umsetzungsplan-vorschlags-schleife.md)
 All planned features are implemented. ADR-019 is accepted and WP1-WP7 exist on main: Suggestion entity with RLS migrations, service and adapter registry, `suggestion.*` MCP tools and manifest entries, REST endpoints, the `suggest_links` producer, and the Reviews inbox UI. Deferred by design: other producers, retention, TraceLink field deprecation.

@@ -8,8 +8,57 @@ import {
   shouldKeepPrecacheEntry,
 } from "./src/config/pwa-config";
 
+/**
+ * #2144: dependencies that Vite discovers late because they are behind
+ * `React.lazy`/dynamic imports (Mermaid, fabric, CodeMirror, the graph
+ * renderer). Discovering one mid-run triggers a "new dependencies optimized"
+ * re-bundle, which reloads the page and drops the in-memory session/CSRF state
+ * — that reload is the mechanism behind a wave of E2E login timeouts and 401
+ * cascades. Listing them here pre-bundles everything at server start instead.
+ */
+const PREBUNDLED_HEAVY_DEPS = [
+  "mermaid",
+  "fabric",
+  "@codemirror/commands",
+  "@codemirror/state",
+  "@codemirror/view",
+  "@xyflow/react",
+  "@dagrejs/dagre",
+  "react-markdown",
+  "remark-gfm",
+  "@tanstack/react-virtual",
+];
+
+/**
+ * #2144: the route modules NavigationShell loads with `React.lazy`. Warming
+ * them makes Vite transform the whole route graph (and their static imports)
+ * during startup rather than on the first navigation of each E2E spec.
+ */
+const WARMUP_CLIENT_FILES = [
+  "./src/index.tsx",
+  "./src/App.tsx",
+  "./src/components/NavigationShell/NavigationShell.tsx",
+  "./src/components/DashboardViews/DashboardViews.tsx",
+  "./src/components/RequirementEditors/RequirementEditors.tsx",
+  "./src/components/NeedsEditors/NeedsEditors.tsx",
+  "./src/components/ArchitectureEditors/ArchitectureEditors.tsx",
+  "./src/components/TraceabilityView/TraceabilityView.tsx",
+  "./src/components/ConnectionView/ConnectionView.tsx",
+  "./src/components/ImpactView/ImpactView.tsx",
+  "./src/components/WorkspaceSettings/WorkspaceSettings.tsx",
+  "./src/components/SystemSettings/SystemSettings.tsx",
+];
+
 // https://vitejs.dev/config/
 export default defineConfig({
+  // See PREBUNDLED_HEAVY_DEPS / WARMUP_CLIENT_FILES above (#2144).
+  optimizeDeps: {
+    include: PREBUNDLED_HEAVY_DEPS,
+    // Without this Vite can hold the first page load until the crawl finishes
+    // and then re-optimize anyway; resolving discoverable deps eagerly keeps
+    // the bundle stable for the lifetime of the dev server.
+    holdUntilCrawlEnd: false,
+  },
   plugins: [
     react(),
     // Plan M2: generate a Workbox service worker for the app shell only.
@@ -74,6 +123,9 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    // #2144: transform the route graph before the first E2E request instead of
+    // on the spec that happens to open it first.
+    warmup: { clientFiles: WARMUP_CLIENT_FILES },
     allowedHosts: process.env.VITE_ALLOWED_HOSTS === 'true' ? true : (process.env.VITE_ALLOWED_HOSTS ? process.env.VITE_ALLOWED_HOSTS.split(',') : true),
     proxy: {
       // Proxy API requests to Django backend during development.

@@ -1,9 +1,9 @@
 # Tabellenansicht und Massenbearbeitung — Design
 
 > **Stand 2026-11-04:** Fakten gegen `main` (814cb998) korrigiert, Bulk-Update-Vertrag ersetzt
-> (Abschnitt 3.1; Verbraucher: [Dokumentensicht neu](2026-11-04-dokumentensicht-neu-design.md)).
+> (Abschnitt 3.1; Verbraucher: [Dokumentensicht neu](../2026-11-04-dokumentensicht-neu-design.md)).
 > Entscheidungen der Spec sind unverändert. Umsetzungsplan:
-> [`../plans/2026-11-04-tabellenansicht-neu.md`](../plans/2026-11-04-tabellenansicht-neu.md)
+> [`../plans/2026-11-04-tabellenansicht-neu.md`](../plans/Archive/2026-11-04-tabellenansicht-neu.md)
 > (ersetzt `../plans/2026-09-03-tabellenansicht.md`). Neu in diesem Stand: Schreibzugriff läuft
 > über eine Layer-2-Funktion (`update_artifact_fields`, Abschnitt 3.1), die Filter-Sprache ist eine
 > reine Python-API (Abschnitt 4.1), die Umsetzung ist in fünf Scheiben geschnitten (Plan).
@@ -13,9 +13,9 @@
 400 Requirements arbeitet in Tabellen"), C8 (Filterung handgestrickt), S4
 (Live-UI-Vorschlag: Tabellenansicht als zweiter Modus). Neunte von mehreren unabhängigen
 Folge-Specs aus demselben Audit — baut auf
-[2026-09-03-attribute-definition-design.md](2026-09-03-attribute-definition-design.md)
+[2026-09-03-attribute-definition-design.md](../2026-09-03-attribute-definition-design.md)
 (Spaltenquelle) und referenziert die Bulk-Accept-Aktion aus
-[2026-09-03-menschen-im-system-design.md](2026-09-03-menschen-im-system-design.md).
+[2026-09-03-menschen-im-system-design.md](../2026-09-03-menschen-im-system-design.md).
 **Scope:** "Excel-artig" heißt hier reichhaltiges Filtern/Sortieren/Spaltenverwalten plus
 speicherbare Ansichten — **nicht** Formeln, Pivot-Tabellen oder Zellen-Drag-Fill. Diese
 Spec erweitert und ersetzt teilweise das ursprünglich knapper skizzierte Design

@@ -59,7 +59,7 @@ import {
   Page,
   Route,
 } from '../helpers/test-base';
-import { loginAsAdmin, getAuthToken, setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
+import { loginAsAdmin, getAuthToken, setWorkspaceId, SEEDED_WORKSPACE_ID, TEST_USER } from '../helpers/auth';
 import { deleteRequirement as deleteRequirementFixture } from '../helpers/cleanup';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
@@ -486,7 +486,7 @@ test.describe('[COMP-RF-REV] Reviews view (REQ-144)', () => {
       // flake if signature_gate flips to true for "approved" later.
       const dialog = page.locator('[data-testid="signature-dialog"]');
       if (await dialog.isVisible({ timeout: 2000 }).catch(() => false)) {
-        await dialog.locator('[data-testid="signature-dialog-credential-input"]').fill('admin12345');
+        await dialog.locator('[data-testid="signature-dialog-credential-input"]').fill(TEST_USER.password);
         await dialog.locator('[data-testid="signature-dialog-submit"]').click();
         await expect(dialog).not.toBeVisible({ timeout: 10000 });
       }
@@ -583,7 +583,7 @@ test.describe('[COMP-RF-REV] Reviews view (REQ-144)', () => {
       await dialog.locator('[data-testid="signature-dialog-submit"]').click();
       await expect(dialog.locator('[data-testid="signature-dialog-error"]')).toBeVisible();
 
-      await dialog.locator('[data-testid="signature-dialog-credential-input"]').fill('admin12345');
+      await dialog.locator('[data-testid="signature-dialog-credential-input"]').fill(TEST_USER.password);
       await dialog.locator('[data-testid="signature-dialog-submit"]').click();
 
       await expect(dialog).not.toBeVisible({ timeout: 10000 });

@@ -1049,12 +1049,27 @@ test.describe('[WK-FULL-BLOWN] Wasserkocher SE über 4 Ebenen (UI-driven, Bug-Fi
     });
     const fromId = requireState(deps, 'L1-FUNC', 'the Phase 2a requirement seed');
     const toId = requireState(deps, 'L2-CTRL-001', 'the Phase 2a requirement seed');
-    // #2170 (separat, weiterhin offen): die Assertion unten prüft das unbedingt
-    // gerenderte Panel — sie kann also grün sein, ohne dass ein Link entstanden
-    // ist. Bewusst NICHT angefasst: weder abgeschwächt noch "nebenbei" repariert.
+    // #2170: createTraceLinkViaUI verifiziert jetzt den POST selbst (2xx +
+    // source/target/link_type). Die Assertion hier muss zusätzlich einen
+    // *diskriminierenden* Zustand prüfen: `req-tracelink-panel` ist der
+    // unbedingte Wrapper und rendert auch ohne Link.
     await createTraceLinkViaUI(page, fromId, toId, 'derives-from');
     await page.goto(`${FRONTEND_URL}/requirements/${fromId}`);
-    await expect(page.locator('[data-testid="req-tracelink-panel"]')).toBeVisible({ timeout: 8000 });
+    // #2142: erst wenn der Deep-Link wirklich gebunden ist, sagt die
+    // Panel-Assertion etwas über den Link aus — vorher ist der Detail-Pane
+    // noch im Ladezustand (oder gar nicht gemountet).
+    await expect(page.getByTestId('requirement-artifact-head')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByTestId('requirement-select-placeholder')).toHaveCount(0);
+    // `req-tracelink-sections` wird nur innerhalb `links.length > 0` gerendert
+    // (siehe ReqTraceLinkPanel.tsx); der Wrapper `req-tracelink-panel` nicht.
+    // Ein `derives-from` zwischen zwei Requirements ist eine Hierarchie-Kante
+    // und landet im Requirement-Baum (`req-tracelink-requirements-section` →
+    // `req-tree-node`), nicht in der Architektur-Liste (`req-tracelink-item`).
+    await expect(page.getByTestId('req-tracelink-sections')).toBeVisible({ timeout: 8000 });
+    await expect(
+      page.getByTestId('req-tracelink-requirements-section')
+    ).toBeVisible({ timeout: 8000 });
+    await expect(page.getByTestId('req-tree-node').first()).toBeVisible();
   });
 
   test('Phase 2b: Requirement → Architektur allocated-to Links über UI', async ({ page }) => {
