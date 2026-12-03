@@ -4021,11 +4021,17 @@ Offene Punkte:
    exponiert sie ebenfalls; leere Konfiguration ⇒ kein Header). Lauf:
    `13 passed` in diesem Modul, `10 passed, 1 skipped` in
    `test_e2e_sse_transport.py`.
-2. **`hidden_by_scope` zählt auch kuratierte Tools.** Der Wert ist
-   `catalogue_total - total`, und `total` stammt aus `list_tools()` *nach* dem
-   `tool_groups`-Filter — für einen kuratierten Key zählt er also auch die
-   Kurations-Ausblendung mit, obwohl §7 der MCP-Surface-Doku ihn als reinen
-   Rollen-/Scope-Wert beschreibt. Belastbar bleibt `filtered`.
+2. ~~**`hidden_by_scope` zählt auch kuratierte Tools.**~~
+   **Behoben 2026-12-03 (D4).** `hidden_by_scope` zählt jetzt nur noch, was
+   Rolle/Capability-Scope verbergen; die Kuration durch `ApiKey.tool_groups` hat
+   ein eigenes, additives Feld `hidden_by_curation`. Für jeden Schlüssel gilt
+   `catalogue_total = total + hidden_by_scope + hidden_by_curation`.
+   `list_tools()` nimmt dafür ein `apply_curation`-Flag (Standard `true`); die
+   unkuratierte Zählung läuft nur, wenn überhaupt etwas verborgen ist.
+   `tools/list` und `tools/filter` tragen das neue Feld; `MCP-SURFACE.md` §10 ist
+   nachgezogen. Tests:
+   `test_tools_list_filter_metadata_1593.py` (Kuration allein, Scope+Kuration)
+   und `test_tool_catalog_filter_866.py` (Payload-Vertrag).
 3. **`icd.read` liefert keine `IcdVersion`-Parameter** — und soll es nicht:
    `IcdVersion` wurde mit `icd/migrations/0013_drop_icd_version.py`
    (Datenmodell-Konsolidierung 28c-2) gedroppt, `current_revision` ist ein Feld
