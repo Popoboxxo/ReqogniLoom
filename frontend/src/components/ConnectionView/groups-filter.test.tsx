@@ -18,8 +18,10 @@ import {
   connectionViewsApi,
   loadFiltersExpanded,
   loadShowEdges,
+  loadTreesNoticeSeen,
   saveFiltersExpanded,
   saveShowEdges,
+  saveTreesNoticeSeen,
 } from "../../api/connection-views";
 import {
   loadGroupsWithMembers,
@@ -87,6 +89,8 @@ vi.mock("../../api/connection-views", () => ({
   saveFiltersExpanded: vi.fn(),
   loadShowEdges: vi.fn(),
   saveShowEdges: vi.fn(),
+  loadTreesNoticeSeen: vi.fn(),
+  saveTreesNoticeSeen: vi.fn(),
 }));
 
 function requirement(overrides: Partial<AllocationRow>): AllocationRow {
@@ -194,6 +198,9 @@ beforeEach(() => {
   // V.5: the edge overlay switch is a user preference (default on).
   vi.mocked(loadShowEdges).mockResolvedValue(true);
   vi.mocked(saveShowEdges).mockResolvedValue(undefined);
+  // S0.1/V.5: already acknowledged, so the one-time notice stays out of the way.
+  vi.mocked(loadTreesNoticeSeen).mockResolvedValue(true);
+  vi.mocked(saveTreesNoticeSeen).mockResolvedValue(undefined);
   vi.mocked(loadGroupsWithMembers).mockResolvedValue(GROUPS);
   vi.mocked(preferenceValuesApi.effective).mockResolvedValue({
     workspace_id: "ws-1",

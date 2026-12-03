@@ -27,8 +27,10 @@ import {
   connectionViewsApi,
   loadFiltersExpanded,
   loadShowEdges,
+  loadTreesNoticeSeen,
   saveFiltersExpanded,
   saveShowEdges,
+  saveTreesNoticeSeen,
   type SavedConnectionView,
 } from "../../api/connection-views";
 import { AllocationAssistant } from "./AllocationAssistant";
@@ -208,6 +210,47 @@ export function ConnectionView(): JSX.Element {
     });
   };
 
+  // S0.1 condition 2 / V.5 (spec D4-O5): `trees` became the default without
+  // being written as a `view` parameter, so a URL without one silently changes
+  // its renderer. A one-time, dismissible notice explains that — but only on
+  // the implicit default, never on an explicit choice the user made.
+  // `null` means "the preference read has not resolved yet"; rendering nothing
+  // until then is what keeps the notice from flashing for people who already
+  // acknowledged it.
+  const [treesNoticeSeen, setTreesNoticeSeen] = useState<boolean | null>(null);
+  const { message: treesNoticeError, show: showTreesNoticeError } = useToast();
+
+  useEffect(() => {
+    let active = true;
+    void loadTreesNoticeSeen().then((seen) => {
+      if (!active) return;
+      setTreesNoticeSeen(seen);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const dismissTreesNotice = (): void => {
+    // The local state is authoritative: the notice disappears on the click and
+    // a failed write must not bring it back in this session.
+    setTreesNoticeSeen(true);
+    void saveTreesNoticeSeen(true).catch((err: unknown) => {
+      // The acknowledgement is best-effort: report the failed write, but never
+      // block the view or undo the dismissal.
+      showTreesNoticeError(
+        t("connectionView.treesDefaultNoticeFailed", {
+          message: err instanceof Error ? err.message : String(err),
+        })
+      );
+    });
+  };
+
+  const showTreesNotice =
+    treesNoticeSeen === false &&
+    view === "trees" &&
+    searchParams.get("view") === null;
+
   useEffect(() => {
     let active = true;
     void connectionViewsApi.load().then((views) => {
@@ -337,6 +380,36 @@ export function ConnectionView(): JSX.Element {
           data-testid="connection-view-show-edges-error"
         >
           {showEdgesError}
+        </p>
+      )}
+
+      {showTreesNotice && (
+        <div
+          role="status"
+          className={styles.treesNotice}
+          data-testid="trees-default-notice"
+        >
+          <p className={styles.treesNoticeText}>
+            {t("connectionView.treesDefaultNotice")}
+          </p>
+          <button
+            type="button"
+            className={`btn-ghost ${styles.treesNoticeDismiss}`}
+            data-testid="trees-default-notice-dismiss"
+            onClick={dismissTreesNotice}
+          >
+            {t("connectionView.treesDefaultNoticeDismiss")}
+          </button>
+        </div>
+      )}
+
+      {treesNoticeError && (
+        <p
+          role="alert"
+          className={styles.error}
+          data-testid="trees-default-notice-error"
+        >
+          {treesNoticeError}
         </p>
       )}
 

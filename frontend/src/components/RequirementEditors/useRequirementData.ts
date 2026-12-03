@@ -29,6 +29,13 @@ export interface RequirementData {
   linkedRoutes: Record<string, string>;
   isLoading: boolean;
   error: string | null;
+  /**
+   * G5.2: the detail request failed with HTTP 404, i.e. the id is unknown,
+   * deleted or outside this workspace/tenant. Additive to `error` on purpose:
+   * callers that only surface the banner keep working, while the detail pane
+   * can render <ArtifactNotFound> instead of a retry-forever error.
+   */
+  notFound: boolean;
   refresh: () => void;
 }
 
@@ -148,6 +155,21 @@ export function requirementLevelStorageKey(
   return `reqlo:list-state:requirements:${workspaceId ?? "no-workspace"}:level`;
 }
 
+/**
+ * HTTP status carried by an API error, or `null` when it carries none.
+ *
+ * Read structurally rather than through `getApiErrorMeta`: several suites
+ * replace the whole `api/client` module with a minimal surface, and this hook
+ * must keep rendering there. `ApiRequestError.status` is the same public field
+ * `getApiErrorMeta` reports; a transport failure or a legacy envelope without
+ * a status is simply "not a 404", never a reason to crash the editor.
+ */
+function detailErrorStatus(err: unknown): number | null {
+  if (err === null || typeof err !== "object") return null;
+  const status = (err as { status?: unknown }).status;
+  return typeof status === "number" ? status : null;
+}
+
 export function useRequirementData(
   selectedId?: string,
   options?: UseRequirementDataOptions,
@@ -193,6 +215,9 @@ export function useRequirementData(
       : listQuery.error
         ? extractErrorMessage(listQuery.error)
         : null,
+    // G5.2: a 404 on the detail request is a terminal state, not an error to
+    // retry — the detail pane renders the shared <ArtifactNotFound> for it.
+    notFound: detailErrorStatus(detailQuery.error) === 404,
     refresh,
   };
 }

@@ -267,6 +267,11 @@
     "summary": "This address does not belong to any page. It may have been renamed or is out of date.",
     "backToDashboard": "Back to dashboard"
   },
+  "artifactNotFound": {
+    "title": "Item not found",
+    "body": "This item does not exist (anymore). It may have been deleted, or the address contains an unknown ID.",
+    "back": "Back to the list"
+  },
   "login": {
     "banner": {
       "level": {
@@ -1015,7 +1020,8 @@
     "decisionPlaceholder": "What is the decision and its consequences?",
     "context": "Context",
     "decision": "Decision",
-    "status": "Status"
+    "status": "Status",
+    "created": "ADR created."
   },
   "needs": {
     "selectNeed": "Select a need from the list to view details.",
@@ -3846,6 +3852,9 @@
     },
     "showEdges": "Show connections",
     "showEdgesFailed": "The setting could not be saved: {{message}}",
+    "treesDefaultNotice": "New: Trees — the previous view is now under Architecture.",
+    "treesDefaultNoticeDismiss": "Got it",
+    "treesDefaultNoticeFailed": "The notice could not be recorded as seen: {{message}}",
     "quick": {
       "open": "Open",
       "unallocated": "Unallocated",

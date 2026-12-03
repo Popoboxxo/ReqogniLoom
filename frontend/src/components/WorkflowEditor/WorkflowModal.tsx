@@ -7,7 +7,9 @@
  * The dialog role, the modal flag and the labelledby wiring, the Tab focus trap and
  * focus-restore-on-close now come from <Dialog>; this component only maps
  * WorkflowModal's narrower props (title/onClose/children/footer/testId) onto
- * it, so ConfirmDialog/StateDialog/TransitionDialog did not have to change.
+ * it, so StateDialog/TransitionDialog did not have to change (the workflow
+ * editor's own ConfirmDialog wrapper was retired in favour of the shared
+ * `shared/ConfirmDialog`).
  */
 
 import type { ReactNode } from "react";

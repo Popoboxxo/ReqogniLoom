@@ -806,6 +806,10 @@ class ProtocolHandler:
                         "total": page["total"],
                         "catalogue_total": page["catalogue_total"],
                         "hidden_by_scope": page["hidden_by_scope"],
+                        # Additive key: an adapter that predates the D4 split
+                        # (or a test fake) simply reports zero curation losses
+                        # instead of turning tools/list into INTERNAL_ERROR.
+                        "hidden_by_curation": page.get("hidden_by_curation", 0),
                         "filtered": page["filtered"],
                         "workspace_id": page["workspace_id"],
                     }
