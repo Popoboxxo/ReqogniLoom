@@ -10,6 +10,7 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import android.content.Context
+import net.sqlcipher.database.SQLiteDatabase
 import net.sqlcipher.database.SupportFactory
 
 /**
@@ -82,6 +83,9 @@ abstract class QueueDatabase : RoomDatabase() {
 object QueueDatabaseFactory {
 
     fun open(context: Context, passphrase: ByteArray): QueueDatabase {
+        // SQLCipher's native library must be loaded once per process before a
+        // SupportFactory is used; calling it repeatedly is safe.
+        SQLiteDatabase.loadLibs(context)
         val factory = SupportFactory(passphrase)
         return Room.databaseBuilder(context, QueueDatabase::class.java, "reqogniloom-queue.db")
             .openHelperFactory(factory)
