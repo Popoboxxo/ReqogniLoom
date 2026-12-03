@@ -19,6 +19,15 @@ Bezug: `docs/specs/2026-11-30-android-capture-app-design.md` (`SPEC-android-capt
 > erzeugt**. Jede Zeile „belegt" unten bezieht sich auf vorhandenen, aber **unverifizierten**
 > Code. Grün ist erst, was `gradle … testDebugUnitTest` bzw. die CI tatsächlich gezeigt hat.
 
+## 0. Nutzerentscheidungen 2026-12-03
+
+- **D2 — kein Roh-Audio in v1.** Kein Audio-Puffer, kein Upload; on-device `SpeechRecognizer`
+  ausschließlich dort, wo das Gerät ihn anbietet (Android 12+ mit Modell), sonst klare Meldung +
+  Texteingabe. AC-4/AC-10 sind in Spec §0/§5.2/§8 neu gefasst; die frühere „G1"-Lücke ist damit
+  eine bewusste Scope-Entscheidung (siehe §5.0).
+- **D3 — S0 wird auf einer geeigneten Maschine ausgeführt; P4 bleibt gated.** Das ausführbare
+  Runbook liegt in `2026-11-30-s0-android-auto.md` §3–§5. Kein P4-Code in diesem PR.
+
 ## 1. Schnitt-Status
 
 | Schnitt | Inhalt | Zustand |
@@ -81,25 +90,26 @@ Bezug: `docs/specs/2026-11-30-android-capture-app-design.md` (`SPEC-android-capt
 | AC-1 | Freie URL, Validierung, Host-/Fingerprint-Warnung, keine Redirects (`followRedirects=false`) | `ServerUrlTest`, `HostBindingTest` | geschrieben, nicht ausgeführt |
 | AC-2 | `created`→Typ/Titel-Hinweis; `skipped`→Grund; Text bleibt bei Ablehnung; kein stiller Verlust | `CaptureRepository.summarize`, `ApiContractTest` | geschrieben |
 | AC-3 | Bestätigung nur im Web (App zeigt Hinweis, kein Accept-Aufruf) | Code-Grep: kein `suggestion.accept` in `android/` | strukturell |
-| AC-4 | Queue + `client_item_id`→`idempotency_key`, ein Retry sendet dieselbe ID | `QueueEngineTest` (gleiche ID über Retries), `ApiQueueSender` | geschrieben |
+| AC-4 | Queue + `client_item_id`→`idempotency_key`, ein Retry sendet dieselbe ID; **nur Text, kein Audio-Puffer (D2)** | `QueueEngineTest` (gleiche ID über Retries), `ApiQueueSender` | geschrieben |
 | AC-5 | 409/400 → `CONFLICT`, sichtbar, Resend/Discard | `QueueEngineTest`, `ConflictUi` | geschrieben |
 | AC-6a | Session-ID + letzte Frage persistiert, Resume über `GET /state/` | `InterviewRepository.resumeOrStart`, `SettingsStore` | geschrieben |
 | AC-6b | max. 5 Turns, sequenziell, keine erfundene Frage, Turn statt `answer` | `QueueEngineTest`, Code-Grep: kein `answer(` | geschrieben |
 | AC-7 | `limit=5` doppelt erzwungen, Detail-Dialog | `ApiContractTest`, `SearchRepository` | geschrieben |
 | AC-8 | Car-UI | — | **nicht im Scope (S0 ≠ GO)** |
 | AC-9 | Car-UX-Restrictions | — | **nicht im Scope (S0 ≠ GO)** |
-| AC-10 | Kein Roh-Audio in App oder Server: `SpeechRecognizer` liefert nur Text; keine Upload-Route; `AudioBuffer`-Invariante | `SpeechStateMachineTest`, Code-Grep: kein Multipart/kein Audio-Upload | geschrieben (online); **Audio-Puffer-Gap G1** |
+| AC-10 | **Konstruktiv (D2):** kein Audio-Pfad — kein `AudioRecord`/`MediaRecorder`, kein Multipart, kein Upload; `SpeechRecognizer` liefert nur Text | Code-Grep-Beleg + Request-Dump (P5.3) | geschrieben (statisch); Geräte-Nachweis offen |
 | AC-11 | Logout: Key-Revoke → Server-Logout → Cookies/Key/Queue löschen | `AuthRepository.logout`, `QueueEngineTest.clear` | geschrieben, nicht instrumentiert |
 | AC-12 | Assistant-Fallback | — | **nicht im Scope (S0 ≠ GO)**; Server-Dedup bleibt unverändert |
 
 ## 5. Bewusste Abweichungen und Grenzen
 
-1. **G1 — kein Roh-Audio-Puffer.** `SpeechRecognizer` (on-device) liefert kein Audio an die App;
-   ein Puffer würde einen zweiten, dateibasierten Erkenner (whisper.cpp) erfordern. Der
-   `AudioBuffer`-Seam existiert, die Invariante ist getestet, aber v1 speichert kein Audio —
-   AC-10 gilt damit trivial, AC-4 im Fall „kein On-Device-Modell" ist eine offene Lücke.
-   Konsequenz: Voice-Capture ab Android 12 mit installiertem Modell; Tippen + Queue überall.
-2. **minSdk 26, On-Device-STT ab API 31.** Ältere Geräte bekommen eine klare Meldung, keinen
+0. **D2 (2026-12-03) — kein Roh-Audio, entschieden.** v1 hat keinen Audio-Puffer und keinen
+   Upload-Pfad; `SpeechRecognizer` (on-device) liefert ausschließlich Text. Der `AudioBuffer`-Seam
+   bleibt als Test-/Zukunftsschnitt, wird aber nicht befüllt. Ohne On-Device-Modell: klare Meldung +
+   Texteingabe, **kein** Netzwerk-Erkenner. AC-10 ist damit konstruktiv erfüllt; AC-4 betrifft nur
+   noch den Text. Die frühere „G1"-Lücke ist eine bewusste Scope-Entscheidung, kein Defekt.
+   Maßgeblich: Spec §0/§5.2, Plan „Global Constraints"/P2.3.
+1. **minSdk 26, On-Device-STT ab API 31.** Ältere Geräte bekommen eine klare Meldung, keinen
    stillen Netzwerk-Erkenner.
 3. **Session = verschlüsselter Cookie-Jar**, kein Bearer-Feld — Begründung in
    `android/README.md` (Refresh liefert keinen Body-Token, `RefreshView`).
@@ -124,8 +134,8 @@ Bezug: `docs/specs/2026-11-30-android-capture-app-design.md` (`SPEC-android-capt
    (AC-1/AC-2/AC-5), `SpeechRecognizer`-Fake, Resume nach Prozess-Kill (AC-6a).
 3. **E2E gegen Dev-Stack:** Capture → Vorschlag im Web-Posteingang (AC-3), Interview-Resume,
    Suche-Latenz (E4), 10-min-Flugmodus (AC-4).
-4. **G1 entscheiden:** whisper.cpp + dateibasierter Puffer ODER AC-4 auf „kein On-Device-Modell"
-   einschränken und die Spec fortschreiben.
+4. **D2 ist entschieden und in Spec/Plan/README eingearbeitet;** offen bleibt der Geräte-Nachweis
+   (Dateisystem-Scan + Request-Dump, P5.3) und der Code-Grep-Beleg im PR.
 5. **S0 echt durchführen** (Play Console + DHU); erst dann P4.
 6. **P5:** Gerätematrix, Threat-Model-Tests (Revoke/Wipe/MITM), AC-10-Dateisystem-Scan.
 7. **REQ-Vergabe** `REQ-L2-AND-001…006` an `requirements`; `docs/plans/index.md` und

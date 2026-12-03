@@ -109,15 +109,15 @@ search and interview, but not capture.
 
 ## Deliberate gaps (tracked in the evidence document)
 
-1. **No raw-audio buffer.** STT is on-device `SpeechRecognizer`; the audio never
-   enters app code, so AC-10 holds trivially. The `AudioBuffer` seam exists for
-   a future file-based recognizer (whisper.cpp); a missing on-device model is
-   reported, never replaced by a network recognizer. Consequence: voice capture
-   requires Android 12+ with an on-device model; typed capture and the queue work
+1. **No raw audio by design (D2, 2026-12-03).** STT is on-device `SpeechRecognizer`; the app never
+   receives, stores or uploads audio, so AC-10 holds trivially (there is no audio path). The
+   `AudioBuffer` seam exists for a future file-based recognizer but is not filled in v1. A missing
+   on-device model is reported and typed capture is offered — never a network recognizer. Voice
+   capture therefore requires Android 12+ with an on-device model; typed capture and the queue work
    everywhere.
 2. **No instrumented tests yet** (Keystore round-trip, Room/SQLCipher, Compose
    UI, `SpeechRecognizer` fakes). The JVM suites cover the policies they test.
-3. **No P4/car module** — S0 is not GO.
+3. **No P4/car module** — S0 is not GO; the spike is prepared but not executed (D3).
 4. **Host binding is TOFU.** The fingerprint is recorded on first contact and a
    later mismatch blocks all traffic until the user confirms; the request that
    observed the change was already sent. Hard pinning would need a custom

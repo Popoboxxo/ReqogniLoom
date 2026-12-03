@@ -84,6 +84,11 @@ Driving-Simulation (`CarUxRestrictions`) aus P5.
 - Google-ToS/Lizenzen: SDK und DHU über `sdkmanager --licenses` akzeptieren, Images nicht
   weiterverteilen.
 
+> **Ausführbares S0-Verfahren (D3, 2026-12-03):** Die konkreten Kommandos, die drei Fragen, die
+> Belegliste und die GO/NO-GO-Vorlage stehen in
+> [`evidence/2026-11-30-s0-android-auto.md`](evidence/2026-11-30-s0-android-auto.md) §3–§5. Ohne
+> dort dokumentiertes GO bleibt P4 gesperrt.
+
 **Aufwand:** ~3–5 Tage; **deutlich flakier** als T1/T2. **Nicht** als Required-Check.
 
 ## 3. Zuordnung zu den Plan-Tasks
