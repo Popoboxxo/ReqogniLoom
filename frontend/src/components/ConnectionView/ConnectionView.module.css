@@ -120,19 +120,11 @@
   min-width: 0;
 }
 
+/* The visual (border, surface, text colour, padding, hover) comes from the
+   design-system `.btn-ghost` class on the element — the ratchet requires a
+   design-system class on every button. This module class only owns the layout. */
 .treesNoticeDismiss {
   flex: 0 0 auto;
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--color-primary);
-  border-radius: var(--radius-btn);
-  background: var(--color-surface-raised);
-  color: var(--color-primary-text);
-  font-size: var(--font-size-sm);
-  cursor: pointer;
-}
-
-.treesNoticeDismiss:hover {
-  color: var(--color-text);
 }
 
 .filterBar {

@@ -394,7 +394,7 @@ export function ConnectionView(): JSX.Element {
           </p>
           <button
             type="button"
-            className={styles.treesNoticeDismiss}
+            className={`btn-ghost ${styles.treesNoticeDismiss}`}
             data-testid="trees-default-notice-dismiss"
             onClick={dismissTreesNotice}
           >
