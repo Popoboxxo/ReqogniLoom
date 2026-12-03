@@ -422,6 +422,14 @@ def _apply_cors_headers(request, response, *, methods: str = "POST, GET, OPTIONS
     response["Access-Control-Allow-Headers"] = (
         "Content-Type, Authorization, X-API-Key, Mcp-Session-Id"
     )
+    # Expose exactly the headers the project-wide CORS configuration exposes
+    # (``settings.CORS_EXPOSE_HEADERS``) rather than hardcoding a second list
+    # here that could silently drift from it.
+    # Without ``Mcp-Session-Id`` on this list a cross-origin browser client can
+    # receive the session id but never read it, so it cannot resume the session.
+    expose_headers = getattr(settings, "CORS_EXPOSE_HEADERS", [])
+    if expose_headers:
+        response["Access-Control-Expose-Headers"] = ", ".join(expose_headers)
     # Every MCP transport response funnels through here, so this is the single
     # place that can mark the deprecated /api/v1/mcp/ alias (issue #1292)
     # without each view having to remember it.
