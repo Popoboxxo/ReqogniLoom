@@ -7,15 +7,20 @@ tag is created (see docs/DEPLOY_RUNBOOK.md):
     python3 scripts/release_digests.py resolve --version 1.9.0-beta.9
     python3 scripts/release_digests.py check   --version 1.9.0-beta.9
 
-``resolve`` rewrites every first-party backend/frontend reference to
-``ghcr.io/popoboxxo/reqogniloom-<name>:<version>@sha256:<manifest digest>`` and
-records the resolved digests in ``deploy/first-party-release.json``.
-``check`` verifies that the tag equals VERSION and (when a registry lookup is
-possible) that the digest matches the published manifest. This closes the
-#2076 regression where a tag announced beta.8 while the pinned digest still
-pointed at beta.2, and (#2135) it keeps the checked-in record in step with the
-pins so the CI gate ``scripts/image_pin_registry.py`` can see which release the
-pins claim to be.
+``resolve`` rewrites every first-party backend/frontend reference in **every**
+``deploy/docker-compose*.yml`` that carries one — preserving the
+``${REQOGNILOOM_VERSION:-<default>}`` form (#2137) — updates the active
+``REQOGNILOOM_VERSION`` in ``.env.example`` and records the resolved digests in
+``deploy/first-party-release.json``. ``check`` verifies that the tag equals
+VERSION and (when a registry lookup is possible) that the digest matches the
+published manifest. This closes the #2076 regression where a tag announced
+beta.8 while the pinned digest still pointed at beta.2, and (#2135) it keeps
+the checked-in record in step with the pins so the CI gate
+``scripts/image_pin_registry.py`` can see which release the pins claim to be.
+
+The matching cut half lives in ``scripts/bump_version.py``: before the images
+exist, it keeps every pin on the recorded published release and sets
+``unpublished_version``; this script clears that exemption after the push.
 """
 from __future__ import annotations
 
@@ -29,15 +34,26 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = REPO_ROOT / "deploy" / "docker-compose.yml"
 VERSION_FILE = REPO_ROOT / "VERSION"
+ENV_EXAMPLE = REPO_ROOT / ".env.example"
 #: Checked-in record of the release the pins name (#2135), read by
 #: ``scripts/image_pin_registry.py`` and the deploy/README tag+digest rule.
 RECORD = REPO_ROOT / "deploy" / "first-party-release.json"
 FIRST_PARTY = ("backend", "frontend")
+#: A first-party reference in either supported form: a literal tag or the
+#: deploy-time override ``${REQOGNILOOM_VERSION:-<default>}`` (#2137). The
+#: default form must survive ``resolve`` — collapsing it to a literal would
+#: silently disable the documented tag override.
 _REF = re.compile(
     r"(ghcr\.io/popoboxxo/reqogniloom-(?:backend|frontend))"
-    r":([^@\s]+)"
-    r"(@sha256:[0-9a-f]{64})?"
+    r":(?:\$\{REQOGNILOOM_VERSION:-(?P<default>[^}]+)\}|(?P<literal>[^@\s]+))"
+    r"(?P<digest>@sha256:[0-9a-f]{64})?"
 )
+_ENV_VERSION_RE = re.compile(r"^REQOGNILOOM_VERSION=.*$", re.MULTILINE)
+
+
+def _tag(match: re.Match[str]) -> str:
+    """The effective tag of a reference, from either supported form."""
+    return match.group("default") or match.group("literal")
 
 
 def manifest_digest(image: str) -> str:
@@ -67,13 +83,41 @@ def manifest_digest(image: str) -> str:
 
 
 def resolve(text: str, version: str, digest_for=manifest_digest) -> str:
-    """Rewrite every first-party image reference to *version* + its digest."""
+    """Rewrite every first-party reference to *version* + its digest.
+
+    A reference written as ``${REQOGNILOOM_VERSION:-<default>}`` keeps that
+    form with the new default; a literal tag becomes the new literal tag. Both
+    are accepted by ``scripts/image_pin_registry.py`` and the deploy-time
+    override is not silently dropped.
+    """
 
     def _replace(match: re.Match[str]) -> str:
-        repo, _tag, _digest = match.group(1), match.group(2), match.group(3)
-        return f"{repo}:{version}@{digest_for(f'{repo}:{version}')}"
+        repo = match.group(1)
+        digest = digest_for(f"{repo}:{version}")
+        if match.group("default") is not None:
+            return f"{repo}:${{REQOGNILOOM_VERSION:-{version}}}@{digest}"
+        return f"{repo}:{version}@{digest}"
 
     return _REF.sub(_replace, text)
+
+
+def update_env_example(text: str, version: str) -> str:
+    """Point the active ``REQOGNILOOM_VERSION`` at *version*.
+
+    The variable is part of the pin state (``image_pin_registry.verify_record``
+    compares it to the recorded published release), so ``resolve`` must move it
+    together with the compose defaults.
+    """
+    return _ENV_VERSION_RE.sub(f"REQOGNILOOM_VERSION={version}", text)
+
+
+def compose_targets(root: Path = REPO_ROOT) -> list[Path]:
+    """Every shipped Compose file that carries a first-party image pin."""
+    return sorted(
+        path
+        for path in (root / "deploy").glob("docker-compose*.yml")
+        if _REF.search(path.read_text(encoding="utf-8"))
+    )
 
 
 def write_record(version: str, digest_for=manifest_digest, path: Path = RECORD) -> None:
@@ -112,7 +156,7 @@ def check(text: str, version: str, digest_for=manifest_digest, *, registry: bool
     """Return a list of problems; an empty list means the pins are consistent."""
     problems: list[str] = []
     for match in _REF.finditer(text):
-        repo, tag, digest = match.group(1), match.group(2), match.group(3)
+        repo, tag, digest = match.group(1), _tag(match), match.group("digest")
         if tag != version:
             problems.append(f"{repo} is tagged {tag!r}, expected {version!r}")
         if digest is None:
@@ -134,25 +178,65 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("action", choices=("resolve", "check"))
     parser.add_argument("--version", default=VERSION_FILE.read_text().strip())
-    parser.add_argument("--file", type=Path, default=COMPOSE)
+    parser.add_argument(
+        "--file",
+        type=Path,
+        default=None,
+        help="only this file (default: every deploy/docker-compose*.yml with pins)",
+    )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
 
-    text = args.file.read_text(encoding="utf-8")
+    targets = [args.file] if args.file else compose_targets()
+    if not targets:
+        print("ERROR no first-party image pins found", file=sys.stderr)
+        return 1
+
+    def _display(path: Path) -> str:
+        try:
+            return str(path.relative_to(REPO_ROOT))
+        except ValueError:
+            return str(path)
+
     if args.action == "resolve":
-        updated = resolve(text, args.version)
-        if args.dry_run:
-            print(updated)
-            return 0
-        args.file.write_text(updated, encoding="utf-8")
-        print(f"updated {args.file.relative_to(REPO_ROOT)} for {args.version}")
+        for path in targets:
+            text = path.read_text(encoding="utf-8")
+            updated = resolve(text, args.version)
+            if args.dry_run:
+                print(updated)
+                continue
+            if updated != text:
+                path.write_text(updated, encoding="utf-8")
+            print(f"updated {_display(path)} for {args.version}")
+
+        if not args.dry_run and ENV_EXAMPLE.is_file():
+            env_text = ENV_EXAMPLE.read_text(encoding="utf-8")
+            updated_env = update_env_example(env_text, args.version)
+            if updated_env != env_text:
+                ENV_EXAMPLE.write_text(updated_env, encoding="utf-8")
+            print(f"updated {_display(ENV_EXAMPLE)} for {args.version}")
         # #2135: the pins are only half the state — the record of WHICH release
         # they name is what the CI gate reads, so keep the two in one step.
-        write_record(args.version)
-        print(f"updated {RECORD.relative_to(REPO_ROOT)} for {args.version}")
+        if not args.dry_run:
+            write_record(args.version)
+            print(f"updated {_display(RECORD)} for {args.version}")
         return 0
 
-    problems = check(text, args.version)
+    problems: list[str] = []
+    for path in targets:
+        problems += [
+            f"{_display(path)}: {problem}"
+            for problem in check(path.read_text(encoding="utf-8"), args.version)
+        ]
+    if not args.file and ENV_EXAMPLE.is_file():
+        env_match = _ENV_VERSION_RE.search(ENV_EXAMPLE.read_text(encoding="utf-8"))
+        if env_match is not None and env_match.group(0) != (
+            f"REQOGNILOOM_VERSION={args.version}"
+        ):
+            problems.append(
+                f".env.example: {env_match.group(0)} — expected "
+                f"REQOGNILOOM_VERSION={args.version}"
+            )
     for problem in problems:
         print(f"ERROR {problem}")
     if problems:
