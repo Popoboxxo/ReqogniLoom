@@ -5,6 +5,7 @@ import dev.reqogniloom.android.core.network.FailureKind
 import dev.reqogniloom.android.core.network.IdentityResponse
 import dev.reqogniloom.android.core.network.PersistentCookieJar
 import dev.reqogniloom.android.core.network.ReqogniLoomApi
+import dev.reqogniloom.android.core.network.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

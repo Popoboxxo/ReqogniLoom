@@ -8,6 +8,7 @@ import dev.reqogniloom.android.core.network.FailureKind
 import dev.reqogniloom.android.core.network.ReqogniLoomApi
 import dev.reqogniloom.android.core.network.SearchHitDto
 import dev.reqogniloom.android.core.network.SearchResponse
+import dev.reqogniloom.android.core.network.map
 
 /**
  * Search (plan P3.4 / AC-7). The 5-hit cap is enforced twice: the request always

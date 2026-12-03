@@ -2,6 +2,7 @@ package dev.reqogniloom.android.core.auth
 
 import dev.reqogniloom.android.core.network.ApiResult
 import dev.reqogniloom.android.core.network.ReqogniLoomApi
+import dev.reqogniloom.android.core.network.map
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
