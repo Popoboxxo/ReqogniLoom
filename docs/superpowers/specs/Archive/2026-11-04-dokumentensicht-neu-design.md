@@ -1,7 +1,7 @@
 ---
 type: Spec
 title: "Dokumentensicht (DocumentView) — bearbeitbare Dokumentansicht über Artefakte"
-status: draft
+status: accepted
 date: 2026-11-04
 author_agent: claude (Sonnet 5.5), gemeinsam mit dem Product Owner erarbeitet
 language: de
@@ -13,19 +13,22 @@ evidence: "Stand origin/main 8cda953f; Belege als `pfad:zeile`"
 
 # Dokumentensicht (`DocumentView`)
 
-> **Status: Entwurf (Frontmatter bleibt `draft`) — die Richtungsentscheidung E1(b) ist umgesetzt.**
+> **Status: accepted (2026-12-03) — umgesetzt und archiviert.**
 > Am 2026-11-15 fiel die Entscheidung gegen das Modell `DocumentView` und für eine
 > **bearbeitbare Lesesicht auf dem vorhandenen `Document`-Artefakt**
 > (`docs/plans/2026-11-15-draft-spec-triage.md` E1(b), Plan
 > `docs/superpowers/plans/2026-11-15-document-view-on-document.md`). Gebaut sind
-> **R1–R4 und R7.1**: Leseobjekt und Route mit `ETag` (`GET
+> **R1–R7.2**: Leseobjekt und Route mit `ETag` (`GET
 > /api/v1/documents/{id}/view/`), Feld-Policy (`fields[].editable/locked`,
 > `capabilities.read_only_reason`), Bulk-Endpunkt `PATCH
-> /api/v1/artifacts/bulk-update/` mit MCP `artifact.bulk_update` (Werkzeug 297),
-> die Lesesicht mit Inhaltsverzeichnis und der Markdown-Export
-> (`?format=markdown`). Offen sind R5/R6 (Inline- und Sammel-Speichern in der
-> Oberfläche) sowie Druck-Stylesheet und E2E (R7.2). §4.1 ist damit überholt
-> (Markierung dort); der übrige Text bleibt Ideenquelle und Entscheidungsnachweis.
+> /api/v1/artifacts/bulk-update/` mit MCP `artifact.bulk_update`, die Lesesicht
+> mit Inhaltsverzeichnis, Inline- und Sammel-Speichern
+> (`DocumentReadingView.tsx` `draft.saveField`/`onSaveAll`), der Markdown-Export
+> (`?format=markdown`), das Druck-Stylesheet (`@media print`) und die E2E-Spec
+> `e2e/tests/document-reading-view.spec.ts`. Der letzte offene Punkt war allein
+> der ADR-026-Status; er ist am **2026-12-03** auf `accepted` gesetzt worden
+> (Nutzerentscheidung). §4.1 bleibt überholt (Markierung dort); der übrige Text
+> bleibt Ideenquelle und Entscheidungsnachweis.
 > Was tatsächlich gebaut ist, beschreibt `docs/features/document-reading-view.md`.
 
 ## 1. Ziel

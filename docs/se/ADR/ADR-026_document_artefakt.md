@@ -1,7 +1,7 @@
 ---
 adr_id: ADR-026
 title: "Dokument-Artefakt mit eigenem Lebenszyklus"
-status: proposed
+status: accepted
 date: 2026-11-02
 deciders: [user, documenter]
 affected_reqs: [REQ-L2-PL-004, REQ-L2-PL-005, REQ-L2-PL-009, REQ-L2-PL-010, REQ-L2-TE-001]
@@ -13,13 +13,23 @@ author_agent: documenter
 
 # ADR-026: Dokument-Artefakt mit eigenem Lebenszyklus
 
-**Status:** proposed (Entwurf 2026-11-02). Der Wechsel auf `accepted` ist eine
-Nutzerentscheidung und nicht Teil dieses Dokuments.
-**Lifecycle-Log:** 2026-11-17 — `proposed` unverändert (**status proposed retained —
-awaiting user decision**). Grund: Das Review-Protokoll RVW-2026-11-02-001 wurde in
-S6.2 geschlossen; Befund 01 (Document-REQ, z. B. `REQ-L2-DOC-001`) ist als
-Vorbedingung für den späteren User-Entscheid mit Owner `requirements` und Ziel
-2026-12-01 vertagt. Keine `open_adrs`-Änderung.
+**Status:** accepted (Nutzerentscheidung 2026-12-03).
+**Lifecycle-Log:**
+- 2026-11-17 — `proposed` unverändert (**status proposed retained — awaiting user
+  decision**). Grund: Das Review-Protokoll RVW-2026-11-02-001 wurde in S6.2
+  geschlossen; Befund 01 (Document-REQ, z. B. `REQ-L2-DOC-001`) ist als
+  Vorbedingung für den späteren User-Entscheid mit Owner `requirements` und Ziel
+  2026-12-01 vertagt. Keine `open_adrs`-Änderung.
+- 2026-12-03 — `proposed` → **`accepted`**. Grund: **Nutzerentscheidung in der
+  Session vom 2026-12-03** (D1 der „partial plans"-Runde). Review-Grundlage:
+  [`../reviews/REVIEW_2026-11-02_adr-026.md`](../reviews/REVIEW_2026-11-02_adr-026.md)
+  (RVW-2026-11-02-001, geschlossen). Die Vorbedingung aus Befund 01 ist damit
+  nicht „erledigt", sondern durch die Entscheidung überholt: das ADR beschreibt
+  das Artefakt-Rückgrat, nicht die Document-REQ-Zuordnung.
+  `open_adrs`-Prüfung: keine betroffene REQ führt `ADR-026` in `open_adrs`
+  (repo-weit tragen nur `docs/se/L0/SN_*.md` und
+  `docs/se/L1/Gesamtsystem/L1_Gesamtsystem_Requirements.md` das Feld, jeweils
+  `[]`); die Rückverfolgbarkeit bleibt über `affected_reqs` unten.
 **Entscheider:** `user`; **Text:** `documenter` (Rollen laut ENT-X4 = A).
 **Betroffene REQs:** REQ-L2-PL-004 (Entitäten/Schema), REQ-L2-PL-005 (Auditfelder),
 REQ-L2-PL-009 (on_delete-Regeln), REQ-L2-PL-010 (RLS), REQ-L2-TE-001 (TraceLink-Verwaltung).
@@ -237,10 +247,13 @@ nichts), erreichbar als `PATCH /api/v1/artifacts/bulk-update/` und MCP
 FIELD_FROZEN`) → Optimistic Lock bleibt die von R4/R8; Rechte (`PERMISSION`,
 `REPO_EXTERNAL`) sind einschränkend und werden nicht umgangen (R9, ENT-F5).
 
-**Zustand.** Die Spec `docs/superpowers/specs/2026-11-04-dokumentensicht-neu-design.md`
+**Zustand.** Die Spec
+`docs/superpowers/specs/Archive/2026-11-04-dokumentensicht-neu-design.md`
 bleibt als Ideenquelle stehen; ihr §4.1 (Modell `DocumentView`) ist dort als
 überholt markiert. Anwender- und Integratoren-Kurzreferenz:
 `docs/features/document-reading-view.md`.
 
-**Status dieses ADR:** unverändert `proposed` — der Nachtrag dokumentiert den
-gebauten Zustand, er entscheidet nichts Neues.
+**Status dieses ADR:** `accepted` seit 2026-12-03 (Nutzerentscheidung in der
+Session; siehe Lifecycle-Log oben). Der Nachtrag dokumentiert den gebauten
+Zustand dieses ADR; der Statuswechsel ist eine eigene, dokumentierte
+Nutzerentscheidung.

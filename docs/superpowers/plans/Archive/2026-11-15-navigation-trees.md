@@ -11,7 +11,7 @@ related_specs:
 related_docs:
   - "docs/plans/2026-11-15-draft-spec-triage.md"
   - "docs/plans/2026-11-08-navigationsbaum-und-verbindungsansicht.md"
-  - "docs/superpowers/plans/2026-11-15-document-view-on-document.md"
+  - "docs/superpowers/plans/Archive/2026-11-15-document-view-on-document.md"
 branch_basis: "origin/main (Prüfstand dea467b4, 2026-11-15), Worktree .tmp/wt-phase-b1"
 pipeline_stages:
   implement: 1

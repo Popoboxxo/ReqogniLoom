@@ -838,6 +838,7 @@ behauptet.
 | `blocking`-Kalibrierung | Fixtures aus S0.6; die S0.3-Zahlen ersetzen sie nicht. |
 | Plan-Checkboxen | S1–S6 sind umgesetzt; die Kästchen in §4–§10 bleiben bewusst der Planungsstand. **S7 wurde am 2026-12-03 gegen den Code geprüft und abgehakt** (§16.4). |
 | ADR-033 | bleibt `proposed` (kein Statuswechsel in diesem Slice). |
+| **D5 `impact_on_submit`** | **nicht umgesetzt — blockiert an einer Semantikentscheidung** (2026-12-03). Details in §16.5. |
 
 ### 16.4 S7-Abschluss (2026-12-03)
 
@@ -863,4 +864,43 @@ S7.1–S7.9 sind am Code von `origin/main` (`e164628d`, Worktree
 **58 passed, 0 failed, 0 skipped** (18/20/20). Ein Suite-Lauf über alle 27
 `test_change_impact*`-Module wurde **nicht** ausgeführt; die MCP-Trigger- und
 Fehlercode-Module sind in diesem Zweig ebenfalls **nicht** erneut gelaufen.
+
+### 16.5 D5 `impact_on_submit` — warum der Slice blockiert ist (2026-12-03)
+
+Die Vorgabe lautete: Policy-Key `change_impact.impact_on_submit` mit
+`inline|async`, Default `async`; bei `async` wird der bestehende Analyse-Task
+„after commit" eingereiht, bei `inline` bleibt das heutige Verhalten.
+
+**Der Konflikt:** Der `on_submit`-Auslöser sitzt vor der Transition, und das
+Gate verlangt **vor** dem Commit einen `completed`-Lauf:
+
+- `workflow/change_impact_on_submit.py` wird von `WorkflowFacade.transition`
+  **vor** der Transition aufgerufen;
+- `application/change_impact_gate.py` antwortet `CHANGE_IMPACT_RUNNING` (409),
+  sobald der jüngste Lauf `pending`/`running` ist, und `CHANGE_IMPACT_MISSING`
+  (409), wenn kein `completed`-Lauf existiert.
+
+Ein `async`-Zweig, der nur `dispatch_async_run(...)` aufruft, legt einen
+`pending`-Lauf **in derselben Transaktion** an. Das Gate sieht ihn sofort und
+blockiert; die Transaktion rollt zurück, `transaction.on_commit` feuert nie, und
+der Task startet nie. Ergebnis: dauerhaftes `409 RUNNING` ohne je einen Lauf —
+also schlechter als beide Alternativen.
+
+**Drei Auswege, jeder mit einer Entscheidung, die dieses Ticket nicht treffen
+darf:**
+
+| Option | Wirkung | Preis |
+|---|---|---|
+| A — `async` öffnet das Submit-Gate | Submit committet ohne frischen Lauf; die Analyse folgt asynchron; das Gate greift erst auf der Entscheidungskante (`approved`). | Ändert REQ-216/Spec §4.5: der `extended`-Nachweis gilt beim Submit nicht mehr. Governance-Entscheidung. |
+| B — `inline` bleibt Default, `async` ist Opt-in | Kein Gate-Eingriff; `async` bleibt für Workspaces sinnvoll, die den Lauf bewusst vorher manuell/scheduled erzeugen und beim Submit nur auffrischen. | Widerspricht „Default `async`"; `async` hilft nicht beim ersten Submit. |
+| C — `async` nur als Refresh | Bei vorhandenem `completed`-Lauf wird nach dem Commit ein neuer Lauf eingereiht; ohne Lauf bleibt es bei `MISSING`. | Default ändert für `trigger=on_submit`-Workspaces das Verhalten von „läuft automatisch" zu „blockiert, bis jemand manuell startet". |
+
+**Zusatzbefund (unabhängig von der Semantik):** ein neuer Policy-Key ändert
+`policy_hash()` und damit **beide** Lauf-Fingerprints; nach dem Rollout wären
+alle bestehenden `completed`-Läufe `stale` und müssten neu laufen. Auch das ist
+eine Rollout-Entscheidung (Masse an LLM-Kosten), kein Implementierungsdetail.
+
+**Empfehlung an den Nutzer:** Option B (Default `inline`, `async` opt-in) ist
+die einzige Variante ohne Gate- und Governance-Änderung; sie lässt sich in
+einem kleinen Slice nachziehen, sobald entschieden ist.
 
