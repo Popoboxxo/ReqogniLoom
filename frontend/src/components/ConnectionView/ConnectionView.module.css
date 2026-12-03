@@ -97,6 +97,44 @@
   color: var(--color-text);
 }
 
+/* S0.1/V.5: one-time "trees is the new default" notice. A quiet info strip,
+   not an error: primary tint on the raised surface, text in the normal colour. */
+.treesNotice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-primary);
+  border-left-width: 4px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface-raised));
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+}
+
+.treesNoticeText {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.treesNoticeDismiss {
+  flex: 0 0 auto;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-btn);
+  background: var(--color-surface-raised);
+  color: var(--color-primary-text);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.treesNoticeDismiss:hover {
+  color: var(--color-text);
+}
+
 .filterBar {
   display: flex;
   flex-direction: column;

@@ -3846,6 +3846,9 @@
     },
     "showEdges": "Show connections",
     "showEdgesFailed": "The setting could not be saved: {{message}}",
+    "treesDefaultNotice": "New: Trees — the previous view is now under Architecture.",
+    "treesDefaultNoticeDismiss": "Got it",
+    "treesDefaultNoticeFailed": "The notice could not be recorded as seen: {{message}}",
     "quick": {
       "open": "Open",
       "unallocated": "Unallocated",

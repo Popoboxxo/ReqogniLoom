@@ -23,11 +23,15 @@ import {
   SAVED_VIEWS_PREFERENCE_KEY,
   SHOW_EDGES_DEFAULT,
   SHOW_EDGES_PREFERENCE_KEY,
+  TREES_NOTICE_DEFAULT,
+  TREES_NOTICE_PREFERENCE_KEY,
   connectionViewsApi,
   loadFiltersExpanded,
   loadShowEdges,
+  loadTreesNoticeSeen,
   saveFiltersExpanded,
   saveShowEdges,
+  saveTreesNoticeSeen,
   type SavedConnectionView,
 } from "./connection-views";
 
@@ -253,5 +257,67 @@ describe("connection view display preferences (navigation plan V.0)", () => {
     });
     await expect(loadShowEdges()).resolves.toBe(SHOW_EDGES_DEFAULT);
     expect(setItem).not.toHaveBeenCalled();
+  });
+});
+
+describe("trees default notice preference (navigation plan S0.1 / V.5)", () => {
+  it("registers a user-scoped boolean defaulting to not-yet-acknowledged", () => {
+    expect(TREES_NOTICE_PREFERENCE_KEY).toBe(
+      "ui.connection_view.trees_notice_seen"
+    );
+    expect(TREES_NOTICE_DEFAULT).toBe(false);
+  });
+
+  it("loads the default when the acknowledgement was never stored", async () => {
+    vi.mocked(preferenceValuesApi.getLevel).mockResolvedValue({
+      scope: "user",
+      workspace_id: null,
+      values: {},
+    });
+
+    await expect(loadTreesNoticeSeen()).resolves.toBe(TREES_NOTICE_DEFAULT);
+    expect(preferenceValuesApi.getLevel).toHaveBeenCalledWith("user");
+  });
+
+  it("returns a stored `true` (the notice was dismissed before)", async () => {
+    vi.mocked(preferenceValuesApi.getLevel).mockResolvedValue({
+      scope: "user",
+      workspace_id: null,
+      values: { [TREES_NOTICE_PREFERENCE_KEY]: true },
+    });
+
+    await expect(loadTreesNoticeSeen()).resolves.toBe(true);
+  });
+
+  it("falls back to the default instead of rejecting on a read error", async () => {
+    vi.mocked(preferenceValuesApi.getLevel).mockRejectedValue(
+      new Error("preference store unavailable")
+    );
+
+    await expect(loadTreesNoticeSeen()).resolves.toBe(TREES_NOTICE_DEFAULT);
+  });
+
+  it("writes the acknowledgement to the user level only", async () => {
+    vi.mocked(preferenceValuesApi.patchLevel).mockResolvedValue({
+      scope: "user",
+      workspace_id: null,
+      values: {},
+    });
+
+    await saveTreesNoticeSeen(true);
+
+    expect(preferenceValuesApi.patchLevel).toHaveBeenCalledWith("user", {
+      [TREES_NOTICE_PREFERENCE_KEY]: true,
+    });
+  });
+
+  it("propagates a rejected save instead of swallowing it", async () => {
+    vi.mocked(preferenceValuesApi.patchLevel).mockRejectedValue(
+      new Error("preference store unavailable")
+    );
+
+    await expect(saveTreesNoticeSeen(true)).rejects.toThrow(
+      "preference store unavailable"
+    );
   });
 });

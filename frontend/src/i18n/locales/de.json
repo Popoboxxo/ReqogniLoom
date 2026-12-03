@@ -3846,6 +3846,9 @@
     },
     "showEdges": "Verbindungen anzeigen",
     "showEdgesFailed": "Die Einstellung konnte nicht gespeichert werden: {{message}}",
+    "treesDefaultNotice": "Neu: Bäume — die bisherige Ansicht findest du unter Architektur.",
+    "treesDefaultNoticeDismiss": "Verstanden",
+    "treesDefaultNoticeFailed": "Der Hinweis konnte nicht als gesehen gespeichert werden: {{message}}",
     "quick": {
       "open": "Offen",
       "unallocated": "Nicht allokiert",
