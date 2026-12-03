@@ -28,6 +28,7 @@ android {
 
 dependencies {
     api(project(":core:network"))
+    api(project(":core:auth"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
