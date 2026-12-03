@@ -56,14 +56,42 @@ def _tag(match: re.Match[str]) -> str:
     return match.group("default") or match.group("literal")
 
 
+def _digest_of(payload: object) -> str | None:
+    """Extract the manifest digest from ``docker manifest inspect --verbose``.
+
+    Shapes ``--verbose`` can return:
+    * a single OCI manifest → ``{"Descriptor": {"digest": …}, "Raw": …}``;
+    * a manifest list → ``[{"Descriptor": {"digest": …}, …}, …]``.
+
+    A plain (non-verbose) single manifest carries no digest at all, which is
+    why the caller always passes ``--verbose``.
+    """
+    if isinstance(payload, list):
+        first = payload[0] if payload else None
+        if not isinstance(first, dict):
+            return None
+        descriptor = first.get("Descriptor")
+        if isinstance(descriptor, dict):
+            return descriptor.get("digest") if isinstance(descriptor.get("digest"), str) else None
+        return first.get("digest") if isinstance(first.get("digest"), str) else None
+    if isinstance(payload, dict):
+        descriptor = payload.get("Descriptor")
+        if isinstance(descriptor, dict):
+            return descriptor.get("digest") if isinstance(descriptor.get("digest"), str) else None
+        return payload.get("digest") if isinstance(payload.get("digest"), str) else None
+    return None
+
+
 def manifest_digest(image: str) -> str:
     """Return the registry manifest digest for *image* (``sha256:...``).
 
-    Uses ``docker manifest inspect`` (available anywhere Docker is); a release
-    machine is expected to be logged in to GHCR.
+    Uses ``docker manifest inspect --verbose`` (available anywhere Docker is);
+    a release machine is expected to be logged in to GHCR. The verbose form is
+    required: a single-arch OCI image has no top-level ``digest`` field, and
+    only ``--verbose`` wraps it in a descriptor that names the manifest digest.
     """
     result = subprocess.run(
-        ["docker", "manifest", "inspect", image],
+        ["docker", "manifest", "inspect", "--verbose", image],
         capture_output=True,
         text=True,
         timeout=120,
@@ -72,13 +100,15 @@ def manifest_digest(image: str) -> str:
         raise RuntimeError(
             f"cannot inspect {image}: {result.stderr.strip() or 'docker failed'}"
         )
-    payload = json.loads(result.stdout or "{}")
-    descriptor = payload.get("Descriptor") if isinstance(payload, dict) else None
-    digest = (descriptor or {}).get("digest") or payload.get("digest")
+    try:
+        payload = json.loads(result.stdout or "{}")
+    except ValueError as exc:
+        raise RuntimeError(f"cannot parse `docker manifest inspect {image}`: {exc}") from exc
+    digest = _digest_of(payload)
     if not isinstance(digest, str) or not digest.startswith("sha256:"):
-        # A multi-arch manifest list is an array; docker still reports the
-        # top-level digest only with --verbose, which the caller may not use.
-        raise RuntimeError(f"no manifest digest in `docker manifest inspect {image}`")
+        raise RuntimeError(
+            f"no manifest digest in `docker manifest inspect --verbose {image}`"
+        )
     return digest
 
 
