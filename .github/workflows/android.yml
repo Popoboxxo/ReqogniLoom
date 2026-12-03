@@ -43,10 +43,12 @@ jobs:
       - name: Set up Android SDK
         run: |
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          CMDLINE="$(ls -d "$SDK"/cmdline-tools/*/bin 2>/dev/null | tail -1)"
+          # `find` + `sort -V`, not `ls | tail`: shellcheck SC2012 and a
+          # version-aware pick of the highest cmdline-tools.
+          CMDLINE="$(find "$SDK/cmdline-tools" -maxdepth 3 -type d -name bin 2>/dev/null | sort -V | tail -1)"
           if [ -z "$CMDLINE" ]; then
             echo "No cmdline-tools found under $SDK" >&2
-            ls -la "$SDK" >&2 || true
+            find "$SDK" -maxdepth 2 -type d 2>/dev/null >&2 || true
             exit 1
           fi
           echo "Using sdkmanager from $CMDLINE"
