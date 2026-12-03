@@ -15,20 +15,20 @@ class BackoffPolicyTest {
 
     @Test
     fun `delay grows exponentially`() {
-        assertEquals(1_000, policy.delayMillis(1))
-        assertEquals(2_000, policy.delayMillis(2))
-        assertEquals(4_000, policy.delayMillis(3))
+        assertEquals(1_000L, policy.delayMillis(1))
+        assertEquals(2_000L, policy.delayMillis(2))
+        assertEquals(4_000L, policy.delayMillis(3))
     }
 
     @Test
     fun `delay is capped`() {
-        assertEquals(60_000, policy.delayMillis(20))
+        assertEquals(60_000L, policy.delayMillis(20))
     }
 
     @Test
     fun `attempt zero or negative behaves like the first attempt`() {
-        assertEquals(1_000, policy.delayMillis(0))
-        assertEquals(1_000, policy.delayMillis(-3))
+        assertEquals(1_000L, policy.delayMillis(0))
+        assertEquals(1_000L, policy.delayMillis(-3))
     }
 
     @Test
@@ -46,8 +46,8 @@ class BackoffPolicyTest {
             random = { 1.0 },
         )
 
-        assertEquals(800, jittered.delayMillis(1))
-        assertEquals(1_200, upper.delayMillis(1))
-        assertTrue(upper.delayMillis(20) <= 60_000)
+        assertEquals(800L, jittered.delayMillis(1))
+        assertEquals(1_200L, upper.delayMillis(1))
+        assertTrue(upper.delayMillis(20) <= 60_000L)
     }
 }
