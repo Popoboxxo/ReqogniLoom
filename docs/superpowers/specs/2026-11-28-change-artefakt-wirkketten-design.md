@@ -329,6 +329,7 @@ eine organisatorische Policy ist). Die Keys liegen im besitzenden
 | Key | Typ | Default | Wirkung |
 |---|---|---|---|
 | `change_impact.trigger` | enum `manual`/`on_submit`/`on_write`/`scheduled` | `manual` | Wann ein Lauf entsteht. `on_write` wird entprellt (siehe unten). |
+| `change_impact.impact_on_submit` | enum `inline`/`async` | `inline` | Nur bei `trigger=on_submit`: `inline` läuft vor der Transition; `async` ist ein Refresh nach Commit, der einen `completed`-Lauf voraussetzt und das Gate nie öffnet (D5, 2026-12-03). Nicht Teil des `policy_hash`. |
 | `change_impact.schedule_interval_hours` | enum `6`/`12`/`24`/`168` | `24` | Nur bei `scheduled`; Celery-Beat-Scan. |
 | `change_impact.semantic_edges` | bool | `false` | Semantische Context-Edges einbeziehen (nie blockierend). |
 | `change_impact.llm_annotation` | bool | `false` | Beratende LLM-Annotation aktivieren. |

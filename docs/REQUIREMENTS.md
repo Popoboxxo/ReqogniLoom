@@ -301,8 +301,9 @@ Betrieb: `docs/AI-SUMMARIES-OPERATIONS.md`.
 
 ## Bearbeitbare Dokumentansicht — R1–R7 (2026-11-16)
 
-Quelle: `docs/superpowers/plans/2026-11-15-document-view-on-document.md` (Schnitte R1–R7),
-ADR-026 (Nachtrag 2026-11-15) und die Anwender-Referenz `docs/features/document-reading-view.md`.
+Quelle: `docs/superpowers/plans/Archive/2026-11-15-document-view-on-document.md` (Schnitte R1–R7),
+ADR-026 (Nachtrag 2026-11-15; Status `accepted` seit 2026-12-03) und die Anwender-Referenz
+`docs/features/document-reading-view.md`.
 Die Dokumentansicht ist kein neues Modell, sondern eine beschreibbare Lesefläche auf dem
 bestehenden `Document`-Artefakt; alle Schreibvorgänge laufen über die vorhandenen Dienste.
 Ausgeliefert mit 1.9.0-beta.1.
