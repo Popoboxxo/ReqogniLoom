@@ -22,6 +22,12 @@ Android-Client **und** seine Android-Auto-Darstellung reproduzierbar geprüft we
 Produktcode entsteht. Es ergänzt den S0-Spike (Tasks S0.2/S0.3) und liefert die Testbasis für
 P1–P5. Es ist **kein** Implementierungsplan für die App.
 
+> **Konkrete Testinstanz:** Aufbau, Startskripte, Boot-Checks, `sg kvm`, Belege und bekannte Fallen
+> der Perf-Sandbox (`172.20.5.64`, AVDs `auto2`/`auto-car`) stehen repo-weit in
+> [`../android-testumgebung.md`](../android-testumgebung.md). Dieses Dokument beschreibt die
+> *Stufen* (T1–T3); das Runbook beschreibt den *Betrieb*. Kein sandbox-lokaler Pfad wird mehr
+> vorausgesetzt.
+
 ## 1. Ist-Stand
 
 - Im Repository existiert **kein** Android-Modul (kein Gradle, kein Kotlin, kein Manifest).
@@ -57,6 +63,9 @@ ohne Fenster (`-no-window -no-audio -gpu swiftshader_indirect`).
 
 **Deckt ab:** Compose-UI, Login/Refresh, Keystore, Server-URL + Host-Bindung, Offline-Queue,
 Interview-/Such-Flows — die Instrumented-Testkriterien aus P1–P3.
+
+**Lokal ausführen:** AVD `auto2`, `sg kvm`, Boot-Check und Belegkommandos stehen in
+[`../android-testumgebung.md`](../android-testumgebung.md) §5/§6.
 
 **Grenze:** kein Android Auto. Ein `google_apis`-Image enthält zwar die Android-Auto-App, aber ohne
 DHU bleibt die Car-Surface unsichtbar.
@@ -143,6 +152,11 @@ android-auto-dhu:                   # T3, nightly / self-hosted, NICHT required
 
 **Gate für T2:** ein Probe-PR, der den Job einmal grün zeigt. **Gate für T3:** der S0-Spike
 reproduziert die vier Screens lokal; erst danach wird der nightly-Job gebaut.
+
+**Lokale Ausführung (T1–T3):** Die verifizierte Testinstanz (AVDs `auto2`/`auto-car`,
+`start-all.sh`, `sg kvm`, Boot-Check über `sys.boot_completed`, Belege, DHU-Grenzen) ist in
+[`../android-testumgebung.md`](../android-testumgebung.md) beschrieben — nicht in einem
+sandbox-lokalen Runbook.
 
 ## 5. Risiken und offene Entscheidungen
 

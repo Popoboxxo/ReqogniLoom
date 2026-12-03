@@ -82,6 +82,11 @@ oder `$HOME/Android/Sdk`).
   Basisnachweis genügt Emulator + DHU.
 - Linux mit X11 oder Xvfb für das DHU (es ist eine Desktop-Anwendung).
 
+> **Geteilte Testinstanz:** Wird S0 auf der Perf-Sandbox ausgeführt, gelten zusätzlich die harten
+> Regeln aus [`../android-testumgebung.md`](../android-testumgebung.md) §7: keine fremden
+> Emulatoren killen, kein `-wipe-data`, Gradle und Emulator nie gleichzeitig, `sg kvm` bei
+> fehlender Gruppe. Ein eigener, dedizierter Emulator ist für den Spike vorzuziehen.
+
 ### 3.1 SDK-Pakete installieren
 
 ```bash
