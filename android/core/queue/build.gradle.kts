@@ -27,7 +27,10 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.room.runtime)
+    // `QueueDatabaseFactory`/`QueueDatabase` expose the Room supertype in their
+    // public signatures, so consumers (the app module) need Room on their
+    // compile classpath. `room-ktx` stays an implementation detail.
+    api(libs.room.runtime)
     implementation(libs.room.ktx)
     implementation(libs.sqlcipher)
     implementation(libs.work.runtime.ktx)
