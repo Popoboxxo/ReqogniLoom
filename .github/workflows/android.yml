@@ -35,14 +35,28 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      # No android-actions/setup-android here on purpose: v3 runs
+      # `sdkmanager tools`, and the `tools` package no longer exists in
+      # cmdline-tools 16 (the runner image already ships the SDK under
+      # /usr/local/lib/android/sdk). We locate the bundled cmdline-tools and use
+      # that sdkmanager directly.
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept SDK licences
-        run: yes | sdkmanager --licenses > /dev/null
-
-      - name: Install SDK packages
-        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          CMDLINE="$(ls -d "$SDK"/cmdline-tools/*/bin 2>/dev/null | tail -1)"
+          if [ -z "$CMDLINE" ]; then
+            echo "No cmdline-tools found under $SDK" >&2
+            ls -la "$SDK" >&2 || true
+            exit 1
+          fi
+          echo "Using sdkmanager from $CMDLINE"
+          echo "$CMDLINE" >> "$GITHUB_PATH"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          SDKMANAGER="$CMDLINE/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          "$SDKMANAGER" --list_installed | sed -n '1,40p'
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -92,7 +106,6 @@ jobs:
 #      - uses: actions/checkout@v4
 #      - uses: actions/setup-java@v4
 #        with: { distribution: temurin, java-version: "17" }
-#      - uses: android-actions/setup-android@v3
 #      - run: sdkmanager "platform-tools" "platforms;android-35" \
 #               "build-tools;35.0.0" "system-images;android-35;google_apis;x86_64"
 #      - uses: reactivecircus/android-emulator-runner@v2
