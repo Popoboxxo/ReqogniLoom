@@ -688,6 +688,43 @@ Volle Suiten nie parallel. CI-Set-Zuordnung der Testpfade: Index §f.4.
   `frontend/src/components/Goals/GoalFormDialog.focus.test.tsx` (Escape ⇒ `document.activeElement` = Auslöser),
   `frontend/src/components/AdrEditors/AdrCreateDialog.toast.test.tsx`.
 - **DoD:** Tests grün; `npm run lint` 0 Errors, Warnungen nicht über Baseline; e2e `a11y-smoke` grün.
+- **Stand 2026-12-03 (gegen den Code geprüft, nicht gegen den Plan):**
+  - **NotFound-Seite: umgesetzt**, aber an anderen Orten als geplant:
+    `frontend/src/components/NavigationShell/NotFoundPage.tsx` (named export,
+    `data-testid="not-found-page"`, Rücklink `data-testid="not-found-home"`),
+    Route `<Route path="*" …>` in `NavigationShell.tsx:273`, Test
+    `NotFoundPage.test.tsx`; i18n `notFound.heading` (nicht `notFound.title`)
+    plus `notFound.body`/`notFound.home`.
+  - **Fokus-Rückgabe: umgesetzt** über `triggerRef` statt `returnFocusRef`:
+    `Dialog`/`useFocusTrap` (`frontend/src/components/shared/Dialog/`) und
+    `GoalsPage` → `GoalFormDialog` (`triggerRef={…}`, `GoalsPage.tsx:536`);
+    Regressionstest in `GoalsPage.test.tsx:206` („returns focus to the create
+    button after the dialog closes (#1405)").
+  - **Beide Reste umgesetzt (2026-12-03):**
+    - `data-testid="artifact-not-found"` als geteilter Baustein
+      `frontend/src/components/shared/ArtifactNotFound/` (named export,
+      Rücklink `artifact-not-found-back`, Tokens only); verdrahtet in der
+      Requirement-Detailspalte über einen additiven `notFound`-Wert aus
+      `useRequirementData` — nur HTTP 404 rendert ihn, alle anderen Fehler
+      behalten den bestehenden Banner. Das Muster ist aus
+      `ChangeRequestDetailView` übernommen, aber als eigener Primitive
+      umgesetzt.
+    - Erfolgs-Toast beim ADR-Anlegen: `AdrEditors.tsx` ruft
+      `toast.show(t('adr.created'))` über die vorhandene `useToast`-Primitive
+      (einen `toast.success(...)` gibt es im Projekt nicht).
+    - Tests: `ArtifactNotFound.test.tsx`,
+      `RequirementEditors.not-found.test.tsx` (404 ⇒ Guard, 500 ⇒ Banner),
+      `AdrEditors.create-toast.test.tsx`. Lauf 2026-12-03:
+      `22 files / 126 tests passed`, Ratchet 34 und i18n-Parität 3 grün.
+  - **Weiterhin offen in G5.2 (nicht Teil dieses Nachweises):** dieselbe
+    404-Behandlung für die übrigen Artefakt-Detailrouten (der Baustein nimmt
+    `backTo` bereits entgegen) und `<th scope>`/`<caption>` der
+    `/system-settings`-Tabelle (R2-08).
+  - **Lauf 2026-12-03** (isolierter Stack, `npx vitest run`):
+    `NotFoundPage.test.tsx` 1/1, `GoalsPage.test.tsx` 27/27 (inkl. #1405-
+    Fokus-Regression), `Dialog.test.tsx` 36/36 — zusammen `64 passed`, Exit 0.
+    Nicht abgedeckt: ein Router-Test, der eine unbekannte Route rendert (die
+    Verdrahtung `path="*"` ist gelesen, nicht getestet).
 
 #### G5.3 Doku-Klarstellungen + R3-08-Pin (#1407 R3-06/R3-08/R3-09, #1409, #1412)
 

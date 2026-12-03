@@ -5,20 +5,31 @@ status: accepted
 date: 2026-11-15
 author_agent: planner
 language: de
-spec: "docs/superpowers/specs/2026-11-04-dokumentensicht-neu-design.md"
+spec: "docs/superpowers/specs/Archive/2026-11-04-dokumentensicht-neu-design.md"
 related_specs:
   - "docs/superpowers/specs/2026-11-02-f2-document-design.md"
   - "docs/superpowers/specs/2026-11-04-ordnung-allokation-design.md"
 related_docs:
   - "docs/plans/2026-11-15-draft-spec-triage.md"
-  - "docs/superpowers/plans/2026-11-15-navigation-trees.md"
-supersedes_in_part: "docs/superpowers/specs/2026-11-04-dokumentensicht-neu-design.md §4.1 (Modell DocumentView) — ersetzt durch Richtung E1(b)"
+  - "docs/superpowers/plans/Archive/2026-11-15-navigation-trees.md"
+supersedes_in_part: "docs/superpowers/specs/Archive/2026-11-04-dokumentensicht-neu-design.md §4.1 (Modell DocumentView) — ersetzt durch Richtung E1(b)"
 branch_basis: "origin/main (Prüfstand dea467b4, 2026-11-15), Worktree .tmp/wt-phase-b1"
 pipeline_stages:
   implement: 1
 ---
 
 # Dokumentansicht auf `Document` — Umsetzungsplan
+
+> **Umsetzungsstand 2026-12-03 — vollständig umgesetzt, archiviert.** R1–R7.2 sind
+> auf `main`: `DocumentReadingService` + `GET /api/v1/documents/{id}/view/` mit
+> `ETag`, Feld-Policy (`fields[].editable/locked`, `capabilities.read_only_reason`),
+> Schreibweg je Feld und als Stapel (`PATCH /api/v1/artifacts/bulk-update/`, MCP
+> `artifact.bulk_update`), `DocumentReadingView.tsx` mit Inhaltsverzeichnis und
+> `draft.saveField`/`onSaveAll`, `?format=markdown`, `@media print` und
+> `e2e/tests/document-reading-view.spec.ts`. Der letzte offene Punkt war allein
+> der ADR-026-Status; die Nutzerentscheidung vom 2026-12-03 setzt ihn auf
+> `accepted`, damit ist auch die Spec `accepted`. Kein neues Modell, keine
+> Migration.
 
 **Goal:** Die in der Triage empfohlene Richtung **E1(b)** umsetzen: die Dokumentensicht **nicht** als
 neues Modell `DocumentView` bauen, sondern als **bearbeitbare Lesesicht auf dem vorhandenen
@@ -36,8 +47,8 @@ nichts über Rechte oder Sperren, sie zeigt nur, was das Backend als erlaubt mel
 **Tech Stack:** Django 6.1 + DRF + drf-spectacular, pytest 9, PostgreSQL 16 (RLS, unverändert),
 React 19 + TypeScript 5.5 (strict) + Vite 8 + Vitest 5, Playwright (E2E), i18n DE/EN.
 
-**Spec:** `docs/superpowers/specs/2026-11-04-dokumentensicht-neu-design.md` (bleibt `draft`; dieser
-Plan ist die Umsetzung der Richtung E1(b) aus
+**Spec:** `docs/superpowers/specs/Archive/2026-11-04-dokumentensicht-neu-design.md` (seit 2026-12-03
+`accepted`; dieser Plan ist die Umsetzung der Richtung E1(b) aus
 `docs/plans/2026-11-15-draft-spec-triage.md` §4/§7 — **nicht** der Spec §4.1/§4.2 wörtlich).
 
 **Auftrag:** Triage-E1 = (b). Die Spec bleibt als Ideenquelle stehen; ihre Kapitel- und

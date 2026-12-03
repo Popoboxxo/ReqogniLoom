@@ -4,9 +4,10 @@ Kurzreferenz für Anwender und Integratoren. Sie beschreibt, was die Dokumentans
 unter `/documents/:id` zeigt, wer worauf schreiben darf und wie gespeichert und
 exportiert wird. Grundlage ist der Code dieses Repository-Stands (Stand
 2026-11-15), nicht der Wunschzustand; Bauplan und Schnitte:
-`docs/superpowers/plans/2026-11-15-document-view-on-document.md` (R1–R7),
+`docs/superpowers/plans/Archive/2026-11-15-document-view-on-document.md` (R1–R7),
 Entscheidungshintergrund: `docs/se/ADR/ADR-026_document_artefakt.md` (Nachtrag
-2026-11-15) und `docs/superpowers/specs/2026-11-04-dokumentensicht-neu-design.md`.
+2026-11-15, Status `accepted` seit 2026-12-03) und
+`docs/superpowers/specs/Archive/2026-11-04-dokumentensicht-neu-design.md`.
 
 ## Was die Sicht zeigt
 

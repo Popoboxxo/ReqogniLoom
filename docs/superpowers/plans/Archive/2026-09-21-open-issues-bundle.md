@@ -424,3 +424,21 @@ WS cut is unclear. **Not** part of this plan's execution queue until C1–C6 are
   Open by intent, not part of an active bundle.
 - **#934/#929/#941/#912** — routed via the existing epic (#934); adding them to a fresh
   branch from this plan would fork the work.
+
+---
+
+## Abschlussstand 2026-12-03
+
+Dieser Plan hat **keine offene Arbeit mehr**; die vier zuletzt genannten Issues sind
+alle geschlossen. Belegt über die GitHub-API (nicht über die Planbehauptung):
+
+| Issue | Stand | Wodurch erledigt |
+|---|---|---|
+| **#801** — Inspector nur bei Requirements | **closed / completed** (2026-11-11) | Epic #934-Umfeld; der Inspector-Rahmen ist für die weiteren Typen gebunden. |
+| **#587** — Promptfoo-Infrastruktur | **closed / completed** (2026-11-13) | Prompt-Testing-Infrastruktur existiert (`backend/application/prompt_testing/`, `export_promptfoo_configs`). |
+| **#879** — Projekt-Meilensteine | **closed / completed** (2026-11-13) | `application/milestone_service.py`, `milestone.*`-MCP-Gruppe, `_TOOL_TARGETS`-Eintrag `milestone.get`, REST-Surface. |
+| **#946** — In-UI-Debug-Annotationsschicht | **closed / not planned** (2026-11-10) | Bewusste Nicht-Umsetzung (Produktentscheidung gegen den Bau); kein Code-Anspruch mehr. |
+
+Abgrenzung: die im Plan als „deliberately out of scope" geführten Issues bleiben
+unabhängig offen bzw. entschieden — dieser Abschluss behauptet **nicht**, dass sie
+erledigt sind. Insbesondere ist #946 nicht gebaut, sondern verworfen.

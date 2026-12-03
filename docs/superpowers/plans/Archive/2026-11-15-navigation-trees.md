@@ -5,19 +5,36 @@ status: accepted
 date: 2026-11-15
 author_agent: planner
 language: de
-spec: "docs/superpowers/specs/2026-11-08-navigationsbaum-und-verbindungsansicht-design.md"
+spec: "docs/superpowers/specs/Archive/2026-11-08-navigationsbaum-und-verbindungsansicht-design.md"
 related_specs:
   - "docs/superpowers/specs/2026-11-04-ordnung-allokation-design.md"
 related_docs:
   - "docs/plans/2026-11-15-draft-spec-triage.md"
   - "docs/plans/2026-11-08-navigationsbaum-und-verbindungsansicht.md"
-  - "docs/superpowers/plans/2026-11-15-document-view-on-document.md"
+  - "docs/superpowers/plans/Archive/2026-11-15-document-view-on-document.md"
 branch_basis: "origin/main (Prüfstand dea467b4, 2026-11-15), Worktree .tmp/wt-phase-b1"
 pipeline_stages:
   implement: 1
 ---
 
 # Navigationsbaum + zwei Bäume — Umsetzungsplan
+
+> **Umsetzungsstand 2026-12-03 — vollständig umgesetzt, archiviert.** Die Schnitte
+> S0, G, V2 und V liegen auf `main`; der letzte offene Punkt — der einmalige
+> `trees-default-notice` mit `ui.connection_view.trees_notice_seen` (S0.1
+> Bedingung 2, V.5) — ist mit diesem Zweig nachgezogen. Verifiziert:
+> `backend/auth_tenancy/apps.py` registriert den Schlüssel (user-scoped `bool`,
+> Default `false`), `frontend/src/api/connection-views.ts` liest/schreibt ihn,
+> `ConnectionView.tsx` rendert den Hinweis **nur** auf dem impliziten Default
+> (`view === "trees"` **und** kein `view`-Parameter) und **nichts**, solange die
+> Präferenz unresolved ist. Belege: `connection-views.test.ts` (6 neue Fälle),
+> `TreesDefaultNotice.test.tsx` (7 Fälle: sichtbar, kein Flackern, zwei stille
+> explizite Modi, quittiert ⇒ still, Dismiss schreibt `true`, fehlgeschlagenes
+> Schreiben bleibt verborgen), `auth_tenancy/tests/test_preference_keys_ordering.py`
+> (`31 passed`). Gesamtlauf der berührten Frontend-Dateien: `161 passed`.
+> **Nicht** ausgeführt: die E2E-Specs (`connection-view`, `connection-trees`) und
+> eine visuelle Browser-Abnahme — beide brauchen einen geseedeten Stack.
+> Die Schritt-Checkboxen unten bleiben der Planungsstand vom 2026-11-15.
 
 **Goal:** Die Spec vom 2026-11-08 in der dort festgelegten Reihenfolge **G → V2 → V** umsetzen, in
 einzeln mergebare Schnitte zerlegt. Zuerst die **Entscheidung D4/O5** (wird `Bäume` Default oder
@@ -36,7 +53,7 @@ ausschließlich gemountete Zeilen misst.
 **Tech Stack:** Django 6.1 + DRF, PostgreSQL 16 (RLS unverändert), pytest 9; React 19 + TypeScript 5.5
 (strict), Vite 8, Vitest 5, React Query, Playwright (4 Shards). Keine neuen Abhängigkeiten.
 
-**Spec:** `docs/superpowers/specs/2026-11-08-navigationsbaum-und-verbindungsansicht-design.md`
+**Spec:** `docs/superpowers/specs/Archive/2026-11-08-navigationsbaum-und-verbindungsansicht-design.md`
 (D1–D9, S1–S11, B-1…B-4, §12-Phasen). Die Spec bleibt `draft`, bis G/V2/V gemergt sind — ein
 Statuswechsel vor der Umsetzung wäre unbelegt (Triage §3).
 

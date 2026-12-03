@@ -1,7 +1,7 @@
 ---
 type: Spec
 title: "Navigationsbaum entlasten und Verbindungsansicht als zwei Bäume"
-status: draft
+status: accepted
 date: 2026-11-08
 author_agent: opencode (DeepSeek V4.1 Flash), aus der Analyse mit dem Product Owner
 language: de
@@ -12,14 +12,16 @@ evidence: "Ist-Stand am 2026-11-08 gegen den Arbeitsstand im Repo geprüft; Bele
 
 # Navigationsbaum entlasten und Verbindungsansicht als zwei Bäume
 
-> **Status: Entwurf.** Die fünf offenen Fragen (O1–O5) wurden am 2026-11-08 entschieden
+> **Status: umgesetzt und archiviert (2026-12-03).** Alle Schnitte S0, G, V2 und V
+> liegen auf `main`; der letzte Rest (der einmalige `trees-default-notice`) wurde am
+> 2026-12-03 nachgezogen. Die fünf offenen Fragen (O1–O5) wurden am 2026-11-08 entschieden
 > (Protokoll in §3.3); die Festlegungen in §3.2 sind damit gesetzt und nicht mehr Vorschlag.
 > Abschnitte, die eine bestehende Zusage ändern, sind mit **ÄNDERT** markiert.
 > **D4/O5 ist am 2026-11-15 entschieden: Option (a) — `Bäume` wird Default** (Nachtrag, §16).
 > Der Status bleibt `draft`, bis G/V2/V gemergt sind.
 >
-> **Umsetzungsplan:** [`docs/superpowers/plans/2026-11-15-navigation-trees.md`](../plans/2026-11-15-navigation-trees.md)
-> (Schnitte S0, G, V2, V — geschrieben, nicht umgesetzt). Der frühere Plan
+> **Umsetzungsplan:** [`docs/superpowers/plans/Archive/2026-11-15-navigation-trees.md`](../../plans/Archive/2026-11-15-navigation-trees.md)
+> (Schnitte S0, G, V2, V — umgesetzt und am 2026-12-03 archiviert). Der frühere Plan
 > `docs/plans/2026-11-08-navigationsbaum-und-verbindungsansicht.md` ist damit **superseded**.
 
 ## 1. Ziel
