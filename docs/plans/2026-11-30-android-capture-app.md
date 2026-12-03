@@ -105,6 +105,12 @@ Ziel: Die drei Annahmen der Spec §6.3 belegen oder widerlegen. Ergebnis ist ein
 `docs/plans/evidence/2026-11-30-s0-android-auto.md` mit **GO** oder **NO-GO** und Belegen
 (Screenshots, DHU-Logs, Policy-Zitate, Datum, Geräte/Play-Console-Stand).
 
+**Testumgebung:** Der Aufbau der Phone-/Android-Auto-Umgebung (drei Stufen T1 JVM, T2 Emulator,
+T3 DHU; CI-Skizze, Grenzen, offene Entscheidungen D1–D3) steht in
+[`2026-12-02-android-test-environment.md`](2026-12-02-android-test-environment.md). S0.2/S0.3
+nutzen daraus T3 (DHU) für die Car-Screens und T1 für die Template-Validierung; der DHU-Aufbau ist
+Teil des S0-Gates.
+
 ### Task S0.1 — Play-Kategorie klären (E3)
 **Ziel:** Belastbare Antwort, welche Android-Auto-Kategorie Google für eine Requirements-/Capture-App
 akzeptiert (Messaging / IoT / keine).

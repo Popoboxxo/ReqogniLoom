@@ -393,6 +393,9 @@ entfallen, E1–E4 bleiben). Ohne S0-Ergebnis keine Car-Abnahme.
 - Ablage: `docs/specs/` (agent-meta-Default `spec_plan_scaffold.py:20`); Index: `docs/specs/index.md`.
 - Plan (nach Approval): `docs/plans/2026-11-30-android-capture-app.md`, referenziert diesen
   `spec-id` und wird im `docs/plans/index.md` geführt.
+- Testumgebung (S0-Vorbereitung): `docs/plans/2026-12-02-android-test-environment.md` — T1
+  JVM/`app-testing`, T2 Phone-Emulator, T3 DHU; enthält CI-Skizze und die offenen Entscheidungen
+  D1–D3.
 - Vorgeschlagene Anforderungen (nach Approval zu vergeben):
   - `REQ-L2-AND-001` — Nativer Android-Client mit frei konfigurierbarer Server-URL
   - `REQ-L2-AND-002` — Voice-Capture über `suggestion.capture` inkl. Typ-Vorschlag
