@@ -190,6 +190,8 @@ class SuggestionToolGroup(BaseToolGroup):
                             "kimi-code",
                             "antigravity",
                             "hermes",
+                            "android",
+                            "android_auto",
                             "other",
                         ],
                         "description": "Client that captured the message.",

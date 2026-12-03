@@ -42,6 +42,12 @@ Car App Library (`androidx.car.app`), Play internal test track, kein iOS, kein �
 > gegliedert und einzeln dispatchbar. Wird ein Schnitt später in eine `plan-driven`-Pipeline
 > gegeben, ist `pipeline_stages` **pro Schnitt** zu setzen (nicht global für diesen Plan).
 
+> **Entscheidungen 2026-12-03 (D2/D3):** v1 hat **kein** Roh-Audio — kein Puffer, kein Upload;
+> Voice-Capture nur on-device ab Android 12 mit installiertem Modell, sonst klare Meldung +
+> Texteingabe. AC-4/AC-10 sind entsprechend gefasst. S0 wird auf einer geeigneten Maschine
+> ausgeführt (Runbook in `docs/plans/evidence/2026-11-30-s0-android-auto.md`); **P4 bleibt bis zu
+> einem dokumentierten GO gesperrt.** Maßgeblich: `docs/specs/2026-11-30-android-capture-app-design.md` §0.
+
 ## Global Constraints
 
 - **Kein neues Fachfeature** (Spec §1.2). Keine neuen Endpunkte, keine neuen Artefakttypen,
@@ -52,8 +58,9 @@ Car App Library (`androidx.car.app`), Play internal test track, kein iOS, kein �
 - **Zwei Credentials, serverseitig getrennt:** Capture-Key ist Agent-Prinzipal →
   `suggestion_adapters._assert_human_decision` sperrt Accept/Reject. Key-Anlage **nur per JWT**,
   nie per Capture-Key (F21).
-- **Kein Roh-Audio an den Server, je** (AC-10). Audio nur lokal, gelöscht nach erfolgreicher
-  Transkription — vor dem Queue-Replay (F17).
+- **Kein Roh-Audio, nirgends (D2, 2026-12-03; AC-10).** v1 hat keinen Audio-Puffer und keinen
+  Upload-Pfad: `SpeechRecognizer` liefert Text, sonst gibt es eine klare Meldung und Texteingabe.
+  Kein whisper.cpp, kein Server-STT.
 - **Offline nur Schreib-Queue** für Capture + Interview-Chat-Turns; kein Offline-Lesemodus,
   kein Offline-`formalize`, kein Offline-Prefetch von Fragen.
 - **S0 ist ein Gate:** Ohne dokumentiertes S0-Ergebnis keine Car-Implementierung (P4).
@@ -153,6 +160,10 @@ Template-Verletzung in den Logs.
 **Gate S0:** Dokument mit GO/NO-GO, drei Fragen beantwortet, Belege vorhanden. **GO** → P4 wird
 verbindlich (E5–E7). **NO-GO** → P4 entfällt, Assistant-Fallback (AC-12) bleibt; P2/P3 werden
 unverändert weitergeführt. Ohne dieses Dokument startet keine P4-Task.
+**Ausführung (D3, 2026-12-03):** Der Spike wird auf einer Maschine mit Android SDK + DHU +
+Play-Console-Zugang ausgeführt. Das vollständige, ausführbare Runbook (Pakete, AVD, ADB-Forward,
+DHU/Xvfb, Fragen, Belegliste, GO/NO-GO-Vorlage) steht in
+[`evidence/2026-11-30-s0-android-auto.md`](evidence/2026-11-30-s0-android-auto.md) §3–§6.
 
 ## 3. Slice P1 — Phone-Fundament
 
@@ -248,16 +259,18 @@ Capture fällt auf „nur lokale Queue" zurück; Unit-Test für Rollen-/Fence-Fe
 **Abhängigkeiten:** P1.3.
 **DoD:** Capture-Key wird an keiner Stelle außer dem Capture-Client verwendet (Code-Grep-Beleg).
 
-### Task P2.3 — On-Device-STT und Transkript-Pipeline
-**Ziel:** Aufnahme → on-device Transkript → sofortiges Löschen des Roh-Audios bei Erfolg.
+### Task P2.3 — On-Device-STT und Transkript-Pipeline (D2: kein Audio)
+**Ziel:** Aufnahme → on-device Transkript. **Kein** Roh-Audio wird gespeichert oder übertragen.
 **Dateien/Module:** `core/speech/`.
-**Schritte:** (1) `SpeechRecognizer` mit `on-device`-Bevorzugung, Fallback-Verhalten explizit;
-(2) Zustandsautomat `idle → recording → transcribing → done/error`; (3) Audio-Datei/Stream löschen
-nach Erfolg; (4) Fehlerpfad: kein on-device-Modell → klare Meldung, kein stiller Server-Upload.
-**Testkriterium:** Instrumented-Test mit Fake-Recognizer für Zustandsautomat + Löschung;
-manuell auf Referenzgerät: Transkript korrekt, keine Audiodatei mehr im App-Speicher.
+**Schritte:** (1) ausschließlich `createOnDeviceSpeechRecognizer` +
+`isOnDeviceRecognitionAvailable`, kein Netzwerk-Erkenner als Fallback; (2) Zustandsautomat
+`idle → recording → transcribing → done/error`; (3) Fehlerpfad: kein On-Device-Modell oder keine
+Erkennung → klare Meldung, Texteingabe, kein Upload; (4) der `AudioBuffer`-Seam bleibt als
+Test-/Zukunftsschnitt und wird in v1 nicht befüllt.
+**Testkriterium:** JVM-Test des Zustandsautomaten mit Fake-Recognizer (inkl. „kein Audio im
+Erfolgsfall"); Code-Grep belegt: kein `AudioRecord`/`MediaRecorder`, kein Multipart.
 **Abhängigkeiten:** P1.1.
-**DoD:** AC-10 im Gerätetest belegt (kein Audio-Rest).
+**DoD:** AC-10 konstruktiv belegt (kein Audio-Pfad); AC-4-Text liegt ausschließlich in der Queue.
 
 ### Task P2.4 — Capture-Aufruf, Vorschlag, Bestätigung, Inbox (AC-2, AC-3)
 **Ziel:** `POST /api/v1/suggestions/capture/` mit Capture-Key; `created` ≥ 1 → Typ + Titel zeigen;
@@ -276,10 +289,10 @@ Web-Posteingang, Bestätigen erzeugt einen Entwurf, der in der Web-App sichtbar 
 **Ziel:** 10 Minuten Flugmodus verlieren kein Capture; nach Verbindung wird jedes genau einmal
 übertragen.
 **Dateien/Module:** `core/queue/` (Room + SQLCipher, WorkManager).
-**Schritte:** (1) Schema gemäß Spec §4.5 (`client_item_id`, `kind`, `payload`, `audio_ref`,
+**Schritte:** (1) Schema gemäß Spec §4.5 (`client_item_id`, `kind`, `payload`,
 `created_at`, `attempts`, `last_error`, `state`); (2) `queued → sending → done/conflict`;
-(3) exponentielles Backoff; (4) `client_item_id` → `idempotency_key`; (5) Audio erst nach
-erfolgreicher Transkription löschen, dann replayen.
+(3) exponentielles Backoff; (4) `client_item_id` → `idempotency_key`; (5) Replay ausschließlich des
+Texts (D2: kein Audio im Eintrag).
 **Testkriterium:** Instrumented-Test: 10 Captures offline, dann online → genau 10 Requests, 10×
 `done`, keine Duplikate; Unit-Test für Backoff/State-Machine.
 **Abhängigkeiten:** P2.3, P2.4.
@@ -423,14 +436,15 @@ Capture fällt auf Queue zurück; (3) Remote-Wipe: Logout/Revoke löscht Queue +
 **Abhängigkeiten:** P2.6, P1.2.
 **DoD:** Jede Zeile der Spalte „Was tust du dagegen?" hat einen Testverweis.
 
-### Task P5.3 — Datenschutz-Nachweis (kein Audio, AC-10)
-**Ziel:** Nachweis, dass weder Gerät noch Server Roh-Audio halten, unabhängig vom Sync-Zeitpunkt.
+### Task P5.3 — Datenschutz-Nachweis (kein Audio, AC-10/D2)
+**Ziel:** Nachweis, dass die App **keinen** Audio-Pfad besitzt: kein Puffer, kein Upload.
 **Dateien/Module:** Evidence-Dokument, Instrumented-Test.
-**Schritte:** (1) Dateisystem-Scan nach Transkription; (2) Server-Request-Dump: nur Textfelder;
-(3) Offline-Fall: Audio bis Transkription, danach gelöscht, dann Replay.
-**Testkriterium:** Beide Pfade (online/offline) belegt; keine Audiodatei, kein Multipart-Body.
-**Abhängigkeiten:** P2.5, P3.3.
-**DoD:** AC-10 mit zwei Belegen (online, offline).
+**Schritte:** (1) Code-Grep-Beleg (`AudioRecord|MediaRecorder|multipart|audio` → nur Doku/Tests);
+(2) Dateisystem-Scan nach einer Sprachaufnahme auf dem Referenzgerät (keine Audiodatei);
+(3) Server-Request-Dump: ausschließlich JSON-Textfelder; (4) Online- und Offline-Lauf.
+**Testkriterium:** Beide Läufe belegt; kein Multipart-Body, keine Audiodatei, kein `audio_ref`.
+**Abhängigkeiten:** P2.3, P2.5.
+**DoD:** AC-10 konstruktiv und am Gerät belegt (kein Audio-Pfad).
 
 ### Task P5.4 — AC-Mapping, Doku, REQ-Vergabe
 **Ziel:** AC-1…AC-12 vollständig auf Tasks/Tests abgebildet; `docs/features/mobile-and-pwa.md`
@@ -469,7 +483,7 @@ offen; „manuell" ist zulässig, aber nur mit Protokolleintrag (Datum, Build, G
 | ID | Punkt | Stand | Konsequenz im Plan |
 |---|---|---|---|
 | **E1** | Capture-Credential | **entschieden (a):** Agent-Capture-Key, `capture_enabled`, Fence, kurze Laufzeit; Acceptance serverseitig gesperrt | P2.2; Residualrisiko (Write-Scope erbt Eigentümerrollen) in P5.2 dokumentiert |
-| **E2** | Speech-to-Text | **entschieden (a):** on-device, Audio-Puffer nur lokal | P2.3; Server-STT bleibt v1.1-Option, nicht geplant |
+| **E2** | Speech-to-Text | **entschieden (a), durch D2 eingeschränkt:** on-device `SpeechRecognizer` only, **kein** Audio-Puffer, **kein** whisper.cpp; Server-STT bleibt v1.1-Option | P2.3; Geräte ohne On-Device-Modell nutzen Texteingabe |
 | **E3** | Play-Kategorie | **S0-Gate** | S0.1; ohne Ergebnis keine P4-Task |
 | **E4** | Mikrofon im projizierten Modus | **S0-Gate** | S0.2; „nur Assistant" ⇒ P4 reduziert auf Assistant-Fallback (P4.4) |
 | **E7** | PKCE/Device-Enrollment | **später**; v1 = API-Key | P1.3/P2.2 bauen den Login so, dass ein späterer PKCE-Austausch das Credential-Modell nicht ändert |
@@ -507,7 +521,8 @@ AC-11 (P2.6), AC-12 (P4.4). **Kein AC ohne Task; keine Task ohne AC oder Gate-Be
 - **Kein iOS**, kein öffentliches Play-Listing (nur interner Test-Track + MDM).
 - **Keine neuen Endpunkte, keine neuen Artefakttypen, kein neues Klassifikationsmodell.**
 - **Keine Änderung an Web-App, PWA oder MCP-Tool-Oberfläche**; kein neues MCP-Tool.
-- **Kein Server-STT**, keine Cloud-Transkription, keine Audio-Übertragung.
+- **Kein Server-STT**, keine Cloud-Transkription, kein Audio-Upload und **kein Audio-Puffer**
+  (D2, 2026-12-03).
 - **Kein Offline-`formalize`**, kein Offline-Prefetch von Interview-Fragen.
 - **Kein PKCE-/Device-Authorization-Flow** (E7, später) — der Login wird nur so geschnitten, dass er
   später austauschbar ist.

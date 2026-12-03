@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import pytest
 
-from application.base import ProducerContextRequiredError
+from application.base import ProducerContextRequiredError, ValidationError
 from application.capture_update import CaptureConflictError
 from application.capture_errors import (
     CaptureDisabledError,
@@ -29,6 +29,7 @@ from application.capture_errors import (
     WorkspaceForbiddenError,
 )
 from application.capture_service import (
+    CAPTURE_CLIENTS,
     CAPTURE_MAX_TEXT_LENGTH,
     CaptureService,
 )
@@ -217,6 +218,40 @@ def test_overlong_session_id_is_rejected(env):
 
     with pytest.raises(ServiceValidationError):
         _capture(env, source_session="x" * 256)
+
+
+# ---------------------------------------------------------------------------
+# Client labels (plan P2.1; SPEC-android-capture-app §4.2 change A1)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("client", ["android", "android_auto"])
+def test_native_client_labels_are_accepted(env, monkeypatch, client):
+    """The native phone/car surfaces are valid provenance labels.
+
+    The label is provenance only: it must not change the gates, so a capture
+    with it takes the same path as ``claude-code`` and creates a suggestion.
+    """
+    _use_provider(monkeypatch, _requirement_answer("Android", "Vom Telefon."))
+
+    result = _capture(env, client=client)
+
+    assert result["created"], result
+
+
+@pytest.mark.django_db
+def test_unknown_client_is_a_validation_error_naming_the_allowed_labels(env, monkeypatch):
+    """A typo stays a request defect and costs no model call."""
+    provider = _use_provider(monkeypatch, _requirement_answer("A", "B"))
+
+    with pytest.raises(ValidationError) as excinfo:
+        _capture(env, client="ios")
+
+    message = str(excinfo.value)
+    assert "android_auto" in message
+    assert "claude-code" in message
+    assert provider.prompts == []
 
 
 # ---------------------------------------------------------------------------
