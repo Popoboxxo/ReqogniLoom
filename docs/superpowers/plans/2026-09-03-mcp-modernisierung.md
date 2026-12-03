@@ -10,10 +10,13 @@
 
 **Spec:** docs/superpowers/specs/2026-09-03-mcp-modernisierung-design.md
 
-**Status (2026-11-16):** Phasen A, B, D und E umgesetzt, Phase C als bereits
-vorhanden abgehakt. Der Ist-Abgleich am Code, die Abweichungen und die offenen
-Punkte stehen in [§ Umsetzungsstand](#umsetzungsstand-ist-2026-11-16) — dort
-zuerst lesen, die Task-Texte darunter sind der ursprüngliche Plan.
+**Status (2026-12-03):** Phasen A, B, D und E umgesetzt, Phase C als bereits
+vorhanden abgehakt. Der CORS-Rest ist **behoben** (Expose-Seite für
+`Mcp-Session-Id`); offen bleiben nur `hidden_by_scope`, das auch kuratierte
+Tools mitzählt, und die zwei nicht protokollierten Verifikationsschritte. Der
+Ist-Abgleich am Code, die Abweichungen und die offenen Punkte stehen in
+[§ Umsetzungsstand](#umsetzungsstand-ist-2026-11-16) — dort zuerst lesen, die
+Task-Texte darunter sind der ursprüngliche Plan.
 
 ## Global Constraints
 
@@ -4006,12 +4009,18 @@ der Cross-cutting-Verifikation bleiben offen.
 
 Offene Punkte:
 
-1. **CORS blockiert Browser-Clients am Session-Header.**
-   `Access-Control-Allow-Headers` nennt `Mcp-Session-Id` nicht, und ein
-   `Access-Control-Expose-Headers` fehlt vollständig (`mcp_server/views.py:355`):
-   ein Browser kann den geminteten Header weder lesen noch auf Folge-Requests
-   senden. Für native Clients (Claude Code, OpenCode) und den Legacy-SSE-Pfad
-   ohne Belang.
+1. ~~**CORS blockiert Browser-Clients am Session-Header.**~~
+   **Behoben 2026-12-03.** `Access-Control-Allow-Headers` nannte
+   `Mcp-Session-Id` bereits (`mcp_server/views.py::_apply_cors_headers`), es
+   fehlte nur die **Lese**-Seite: der Browser konnte den geminteten Header nicht
+   lesen. `settings.CORS_EXPOSE_HEADERS` ist jetzt `["ETag", "Mcp-Session-Id"]`,
+   und `_apply_cors_headers` setzt `Access-Control-Expose-Headers` aus genau
+   dieser Liste (keine zweite, hartkodierte Liste). Belegt durch drei neue Tests
+   in `mcp_server/tests/test_streamable_http_session.py` (OPTIONS exponiert
+   `Mcp-Session-Id` + `ETag`; die `initialize`-Antwort, die die Session mintet,
+   exponiert sie ebenfalls; leere Konfiguration ⇒ kein Header). Lauf:
+   `13 passed` in diesem Modul, `10 passed, 1 skipped` in
+   `test_e2e_sse_transport.py`.
 2. **`hidden_by_scope` zählt auch kuratierte Tools.** Der Wert ist
    `catalogue_total - total`, und `total` stammt aus `list_tools()` *nach* dem
    `tool_groups`-Filter — für einen kuratierten Key zählt er also auch die

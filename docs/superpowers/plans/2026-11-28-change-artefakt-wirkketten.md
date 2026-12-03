@@ -2,8 +2,10 @@
 
 > **Status:** Entscheidungen D1–D18/O1/O3 sind getroffen (2026-11-28); die
 > Review-Matrix (Konzept, DB, API, Security, Backend, UI) ist durchlaufen und
-> die Auflagen sind eingearbeitet. Umsetzung: S1–S6 umgesetzt, S0 teilweise
-> (S0.3/S0.5/S0.6), S7 in Arbeit (PR #2120); Retention/GC (S7.9) umgesetzt.
+> die Auflagen sind eingearbeitet. Umsetzung: S0–S7 sind umgesetzt, S7 am
+> 2026-12-03 geschlossen (S7.1–S7.9 belegt, §16.4); S0.5/S0.6 bleiben
+> Plattform-/Fixture-Artefakte. Offen und **nicht** behoben: die
+> `on_submit`-Transaktionsgrenze (§7) und die optionale `se_metrics`-Metrik.
 > Evidence: §16.
 > **Review-Protokoll:** [`../../reviews/2026-11-28-change-artefakt-wirkketten-review.md`](../../reviews/2026-11-28-change-artefakt-wirkketten-review.md).
 > **Spec:** [`../specs/2026-11-28-change-artefakt-wirkketten-design.md`](../specs/2026-11-28-change-artefakt-wirkketten-design.md)
@@ -644,36 +646,68 @@ Freitext wird Addendum.
 
 ## 10. Slice S7 — Doku, Manifest, Rollout
 
-- [ ] **S7.1** Tool-Manifest neu erzeugen
+- [x] **S7.1** Tool-Manifest neu erzeugen
   (`python backend/manage.py export_tool_manifest`) und
   `docs/agent-templates/tool-manifest.json` aktualisieren; Drift-Test
   (`backend/mcp_server/tests/test_tool_manifest_drift.py`) grün. Neue Tools in
   `mcp_server/workspace_scope._TOOL_TARGETS` registrieren und
   `ChangeImpactFinding`/`ChangeImpactChain` in
   `application/workspace_lookup.ENTITY_SPECS` aufnehmen; Scope-Ratchet-Test.
-- [ ] **S7.2** `docs/api/MCP-SURFACE.md` um die neuen Tools und Fehlercodes
+  **Beleg (2026-12-03):** Manifest enthält `change_request.analyze_impact`,
+  `.impact_context`, `.impact_findings`, `.impact_run`. Kein
+  `_TOOL_TARGETS`-Eintrag nötig: alle vier verlangen `workspace_id` im Schema
+  und werden vom Dispatcher gescoped. `ENTITY_SPECS` ist gegenstandslos —
+  Run/Finding/Chain sind keine `Artifact`-Zeilen (keine `artifact_type`),
+  also nicht auflösbar.
+- [x] **S7.2** `docs/api/MCP-SURFACE.md` um die neuen Tools und Fehlercodes
   ergänzen (§1-Zähler, §2-Zeile `change_request`, §7.1-Write-Tabelle).
   `docs/api/REST-CONVENTIONS.md` um ETag-/Conditional-Action-Tabellen und den
   Fehlerkatalog erweitern.
-- [ ] **S7.3** Feature-Doku `docs/features/change-impact-analysis.md`
+  **Beleg (2026-12-03):** §1-Zähler 318/50, §2 `change_request` = 12 Tools,
+  §7.1 nennt die human-only-Dispositionen; `REST-CONVENTIONS.md` §Rate-Limit
+  nennt `change_impact_analyze`.
+- [x] **S7.3** Feature-Doku `docs/features/change-impact-analysis.md`
   (intern, Deutsch): Ablauf, Rollen, Fehlercodes, Caps, Beispiel,
   Policy-Keys mit Ebenen (`global`/`workspace`) und Defaults, Trigger-Modi
   inklusive `on_write`-Entprellung und `scheduled`-Beat.
-- [ ] **S7.4** Spec-Status und Indizes aktualisieren
+  **Beleg:** Datei existiert (2026-12-03 geprüft).
+- [x] **S7.4** Spec-Status und Indizes aktualisieren
   (`docs/superpowers/specs/index.md`, `docs/superpowers/plans/index.md`).
-- [ ] **S7.5** Observability: Audit-Operationen (`impact.analyze`,
+  **Beleg:** beide Indizes führen Spec/Plan (2026-12-03 erneut nachgezogen).
+- [x] **S7.5** Observability: Audit-Operationen (`impact.analyze`,
   `impact.disposition`), Run-Zähler, Fehlerrate, hängende `running`-Läufe,
   Retention-GC; optional `se_metrics`-Metrik „offene blockierende Findings".
-- [ ] **S7.6** Rollout: Feature per Preset; kein Backfill. `standard` bleibt
+  **Beleg (2026-12-03):** `audit/models.py:212-213` (`OP_IMPACT_ANALYZE`,
+  `OP_IMPACT_DISPOSITION`); `settings.CELERY_BEAT_SCHEDULE` →
+  `application.purge_change_impact_runs` (`change_impact_tasks.py:148`),
+  Watchdog und Retention in `application/change_impact_retention.py`. Die
+  optionale `se_metrics`-Metrik bleibt **bewusst nicht implementiert**.
+- [x] **S7.6** Rollout: Feature per Preset; kein Backfill. `standard` bleibt
   ohne Pflicht; `extended`-Workspaces erhalten die Analyse beim nächsten
   Submit. Rollback = Feature-Flag aus (Daten bleiben).
-- [ ] **S7.7** Evidence: Testläufe, Commit-Hashes, PR-Nummern im Plan
+  **Beleg (2026-12-03):** `FEATURE_STRUCTURED_CHANGE_IMPACT` in
+  `presets/registry.py:55` mit `minimal=false/standard=false/extended=true`,
+  strikter Seam `structured_change_impact_enabled_strict` in
+  `presets/services.py:295`; Gate nutzt ihn
+  (`application/change_impact_gate.py:193-195`). Kein Backfill-Code — die
+  Analyse entsteht beim nächsten Submit.
+- [x] **S7.7** Evidence: Testläufe, Commit-Hashes, PR-Nummern im Plan
   nachtragen (Repo-Konvention).
-- [ ] **S7.8** Rate-Limit-Scope `change_impact_analyze` in
+  **Beleg:** §16.2/§16.3 dieses Plans, aktualisiert 2026-12-03 mit den
+  gezielten Läufen dieses Zweigs.
+- [x] **S7.8** Rate-Limit-Scope `change_impact_analyze` in
   `admin_ops/rate_limits.py` + `settings.REST_FRAMEWORK` registrieren
   (Drift-Test), **Workspace-Dimension** ergänzen (der bestehende Limiter
   kennt nur Tenant/User), Tagescap je Workspace, `force` 1/CR/h,
   `CHANGE_IMPACT_RATE_LIMITED` 429.
+  **Beleg (2026-12-03):** Scope in `settings.py:1230`
+  (`CHANGE_IMPACT_ANALYZE_RATE or "200/day"`) und in der
+  Drift-Liste `admin_ops/rate_limits.py:90`;
+  `consume_change_impact_analyze_budget` (`:411`) arbeitet mit einer
+  **Workspace**-Dimension (Modul-Docstring `:87`), aufgerufen aus
+  `change_impact_analyze_service.py:238`, `change_impact_scheduler.py:240`
+  und dem DRF-Throttle `rest_api/throttling.py:598-608`. Der Plan-Text war
+  hier bereits vor der Umsetzung überholt.
 - [x] **S7.9** Retention/GC: Celery-Task löscht nur `pinned=false` und nur
   Läufe, die nicht von `summary_run_id`/`inherited_from_run_id`/Disposition
   referenziert werden; Größenmetrik und Alarm auf hängende `pending`/`running`.
@@ -746,7 +780,7 @@ separaten Agenten.
 
 **Datum:** 2026-11-28 · **Branch:** `feat/change-artefakt-wirkketten` ·
 **Basis:** `main` `c5b55108` · **PR:** [#2120](https://github.com/Popoboxxo/ReqogniLoom/pull/2120) (offen) ·
-**Status:** S0–S6 umgesetzt, S7 in Arbeit.
+**Status:** S0–S7 umgesetzt; S7 am 2026-12-03 geschlossen (§16.4).
 
 ### 16.1 Commit-Bereich
 
@@ -794,6 +828,30 @@ Zeile behauptet deshalb keine Testzahlen, die hier nicht belegbar sind.
 | `on_submit`-Transaktionsgrenze | **offen, nicht behoben**: Der Trigger sitzt im einen Seam `WorkflowFacade.transition` vor der Fassaden-`atomic` (§7 „Transaktionsgrenze“). Für `/transitions/`, `review.approve`, `artifact.bulk_transition` ist das die äußerste Transaktion (Lauf committet eigenständig); für `/change-requests/{pk}/transition/` und `change_request.submit_for_review` läuft er innerhalb der `@transaction.atomic` von `ChangeRequestService.transition_status` als Savepoint — ein abgelehnter Submit rollt den Lauf mit zurück. |
 | S0.3-Messbasis | **gemessen am 2026-11-29** (Commit `fe34e58`, `reqlo-s03`, synthetischer Seed): 10 CRs / 58 Items / Ø 5,80 / Tier 1-1-1. Die RLS-These ist per Gegenprobe bewiesen. Die Zahlen sind **Seed-Größen, keine Impact-Größen** und kalibrieren den Traversierungs-Cap nicht (siehe §15 und ADR-033). |
 | `blocking`-Kalibrierung | Fixtures aus S0.6; die S0.3-Zahlen ersetzen sie nicht. |
-| Plan-Checkboxen | S1–S6 sind umgesetzt, die Kästchen in §4–§10 wurden während der Umsetzung aber nicht nachgeführt; §16 ist der Statusbeleg. |
+| Plan-Checkboxen | S1–S6 sind umgesetzt; die Kästchen in §4–§10 bleiben bewusst der Planungsstand. **S7 wurde am 2026-12-03 gegen den Code geprüft und abgehakt** (§16.4). |
 | ADR-033 | bleibt `proposed` (kein Statuswechsel in diesem Slice). |
+
+### 16.4 S7-Abschluss (2026-12-03)
+
+S7.1–S7.9 sind am Code von `origin/main` (`e164628d`, Worktree
+`.tmp/wt-stream1`) verifiziert, nicht an den Planbehauptungen:
+
+| Punkt | Befund |
+|---|---|
+| S7.1 Manifest | `tool-manifest.json` führt alle vier `change_request.*impact*`-Tools; `_TOOL_TARGETS` braucht keinen Eintrag (alle vier verlangen `workspace_id`); `ENTITY_SPECS` ist N/A, weil Run/Finding/Chain keine `Artifact`-Zeilen sind. |
+| S7.2 Surface-Doku | `docs/api/MCP-SURFACE.md` §1 (318/50), §2 (`change_request` = 12 Tools), §7.1 (human-only-Dispositionen); `REST-CONVENTIONS.md` nennt den Throttle-Scope. |
+| S7.3 Feature-Doku | `docs/features/change-impact-analysis.md` vorhanden. |
+| S7.4 Indizes | Spec- und Plan-Index führen den Eintrag; 2026-12-03 erneut nachgezogen. |
+| S7.5 Observability | `impact.analyze`/`impact.disposition` im Audit-Vokabular; Retention + Watchdog als Beat-Task `application.purge_change_impact_runs`. Die optionale `se_metrics`-Metrik bleibt bewusst offen. |
+| S7.6 Rollout | Preset-Feature `structured_change_impact` (`minimal=false`, `standard=false`, `extended=true`) und der strikte Seam sind vorhanden; kein Backfill. |
+| S7.8 Rate-Limit | Scope `change_impact_analyze` in `settings.REST_FRAMEWORK`, in der Drift-Liste `admin_ops/rate_limits.py` und mit **Workspace**-Dimension in `consume_change_impact_analyze_budget`; 200/Tag-Default, `force`-Grenze im Service. |
+| S7.7 Evidence | Dieser Abschnitt; gezielte Testläufe siehe unten. |
+
+**Testläufe 2026-12-03** (isolierter Stack
+`docker compose -p reqogniloom-test -f testing/docker-compose.test.yml`,
+`pytest -q`): Ergebnis wird hier nur genannt, wenn der Lauf tatsächlich
+stattfand — siehe den PR-Text dieses Zweigs für die Rohausgabe. Ein
+Suite-Lauf über alle 27 `test_change_impact*`-Module wurde **nicht**
+ausgeführt; belegt sind die gezielt gelaufenen Module (Presets, Policy,
+REST-/MCP-Trigger, Fehlercodes).
 

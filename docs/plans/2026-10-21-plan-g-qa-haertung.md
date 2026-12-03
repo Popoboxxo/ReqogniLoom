@@ -688,6 +688,23 @@ Volle Suiten nie parallel. CI-Set-Zuordnung der Testpfade: Index §f.4.
   `frontend/src/components/Goals/GoalFormDialog.focus.test.tsx` (Escape ⇒ `document.activeElement` = Auslöser),
   `frontend/src/components/AdrEditors/AdrCreateDialog.toast.test.tsx`.
 - **DoD:** Tests grün; `npm run lint` 0 Errors, Warnungen nicht über Baseline; e2e `a11y-smoke` grün.
+- **Stand 2026-12-03 (gegen den Code geprüft, nicht gegen den Plan):**
+  - **NotFound-Seite: umgesetzt**, aber an anderen Orten als geplant:
+    `frontend/src/components/NavigationShell/NotFoundPage.tsx` (named export,
+    `data-testid="not-found-page"`, Rücklink `data-testid="not-found-home"`),
+    Route `<Route path="*" …>` in `NavigationShell.tsx:273`, Test
+    `NotFoundPage.test.tsx`; i18n `notFound.heading` (nicht `notFound.title`)
+    plus `notFound.body`/`notFound.home`.
+  - **Fokus-Rückgabe: umgesetzt** über `triggerRef` statt `returnFocusRef`:
+    `Dialog`/`useFocusTrap` (`frontend/src/components/shared/Dialog/`) und
+    `GoalsPage` → `GoalFormDialog` (`triggerRef={…}`, `GoalsPage.tsx:536`);
+    Regressionstest in `GoalsPage.test.tsx:206` („returns focus to the create
+    button after the dialog closes (#1405)").
+  - **Weiterhin offen in G5.2:** der `data-testid="artifact-not-found"`-Guard
+    für Detailrouten mit unbekannter ID existiert nicht (grep: 0 Treffer), und
+    ein Erfolgs-Toast beim ADR-Anlegen fehlt (`adr.created` existiert in
+    keiner Locale). Beides ist **nicht** Teil dieses Nachweises und bleibt
+    Arbeit.
 
 #### G5.3 Doku-Klarstellungen + R3-08-Pin (#1407 R3-06/R3-08/R3-09, #1409, #1412)
 
