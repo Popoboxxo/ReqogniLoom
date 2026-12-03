@@ -7,26 +7,27 @@ Spec: `docs/specs/2026-11-30-android-capture-app-design.md`
 (`spec-id: SPEC-android-capture-app`); plan:
 `docs/plans/2026-11-30-android-capture-app.md`.
 
-> **Status: source complete for P1–P3, NOT YET COMPILED.**
-> The slices were written in an environment without a JDK, Android SDK or
-> Gradle, so `assembleDebug` / `testDebugUnitTest` / `lintDebug` have **not**
-> been executed. Nothing in this README claims a green build. The exact
-> commands are below; the first CI run or a local `gradle` invocation is the
-> acceptance for "buildable". See
-> `docs/plans/evidence/2026-12-03-android-p1-p3-implementation.md` for the
-> slice-by-slice state, the AC matrix and the open gaps.
+> **Status: P1–P3 build and JVM tests are green (local, 2026-12-03).**
+> `gradle :core:network:testDebugUnitTest :core:auth:testDebugUnitTest
+> :core:queue:testDebugUnitTest :core:speech:testDebugUnitTest :app:testDebugUnitTest
+> :app:lintDebug :app:assembleDebug` → **BUILD SUCCESSFUL**, **60 unit tests / 0 failures**,
+> lint **0 errors** (47 warnings), debug APK **25 MB**. The Keystore instrumented test passed
+> **1/1** on AVD `auto2` (API 35). Still open: instrumented coverage beyond the Keystore
+> round-trip (Room/SQLCipher, Compose UI, STT fake), the device matrix, E2E against the dev
+> stack, and S0/DHU. Slice state, AC matrix and gaps:
+> `docs/plans/evidence/2026-12-03-android-p1-p3-implementation.md`.
 
 ## Slices
 
 | Slice | State |
 |---|---|
-| P2.1 backend (`CAPTURE_CLIENTS` + `android`/`android_auto`) | implemented, tests written, not run |
-| S0 car spike | **BLOCKED** — no SDK/DHU, no evidence; result is *not* GO |
-| P1 phone foundation | implemented (build, URL/host binding, session, error model) |
-| P2 capture | implemented (STT, capture key, queue, idempotency, conflicts) |
-| P3 interview & search | implemented (multi interview, offline turns, search ≤ 5) |
+| P2.1 backend (`CAPTURE_CLIENTS` + `android`/`android_auto`) | implemented; backend pytest cases written (run in CI) |
+| S0 car spike | **BLOCKED** — runbook ready, not executed; result is *not* GO |
+| P1 phone foundation | implemented; built, unit-tested (green) |
+| P2 capture | implemented; queue/STT unit tests + capture contract test green |
+| P3 interview & search | implemented; search contract test green, buffers unit-tested |
 | P4 car surface | **not built** — S0 is not GO |
-| P5 hardening/acceptance | matrix + gaps documented, no device matrix run |
+| P5 hardening/acceptance | matrix + gaps documented; device matrix and E2E open |
 
 Out of scope by decision: merge, voice diagrams, full offline reading, iOS,
 public Play listing, PKCE.
@@ -97,6 +98,11 @@ gradle :core:network:testDebugUnitTest :core:auth:testDebugUnitTest \
 The debug APK lands in `app/build/outputs/apk/debug/`. CI: a **non-required**
 workflow `.github/workflows/android.yml` (unit + lint + assemble).
 
+Device and emulator runs (phone AVD `auto2`, AAOS AVD `auto-car`, `sg kvm`, boot checks,
+`sys.boot_completed`, evidence commands, known pitfalls): see
+[`docs/android-testumgebung.md`](../docs/android-testumgebung.md). That file is the repo-owned
+runbook; no sandbox-local path is required.
+
 ## Local dev server
 
 The app accepts `https://…` only, except loopback/emulator hosts
@@ -116,7 +122,8 @@ search and interview, but not capture.
    capture therefore requires Android 12+ with an on-device model; typed capture and the queue work
    everywhere.
 2. **No instrumented tests yet** (Keystore round-trip, Room/SQLCipher, Compose
-   UI, `SpeechRecognizer` fakes). The JVM suites cover the policies they test.
+   UI, `SpeechRecognizer` fakes). The JVM suites cover the policies they test. The
+   emulator/device procedure is `docs/android-testumgebung.md`.
 3. **No P4/car module** — S0 is not GO; the spike is prepared but not executed (D3).
 4. **Host binding is TOFU.** The fingerprint is recorded on first contact and a
    later mismatch blocks all traffic until the user confirms; the request that
