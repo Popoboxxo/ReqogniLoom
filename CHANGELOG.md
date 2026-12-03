@@ -7,6 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.0-beta.10] — 2026-12-03
+
+> `v1.9.0-beta.9` was prepared in this file but never tagged or published, so
+> this cut also carries the `1.9.0-beta.9` scope below for anyone still on
+> `v1.9.0-beta.8`.
+
+### Added
+- feat(change-impact, REQ-216): change-impact **effect chains** (#2120) — the analysis walks the workspace graph from a Change Request's change set, persists runs with findings and their effect chains, and reports staleness in the context read; explicit unsaved-change-set pre-analysis, a workspace policy that acts as a **ceiling** (depth/nodes/semantic/LLM can only be lowered, every clamp is reported), run retention/cleanup, and per-finding dispositions (`accepted`/`mitigated`/`rejected`/`waived`) with adopt/waive in the UI. MCP gains `change_request.analyze_impact`, `change_request.impact_context`, `change_request.impact_findings` and `change_request.impact_run` — the catalogue now exposes **318 tools in 50 tool-group prefixes** (was 314)
+- feat(dashboard): tenant-wide workspace overview (#2139) — one `GET /api/v1/workspaces/overview/` returns per-workspace KPIs (open requirements, open issues, change requests awaiting approval, last activity) plus tenant totals, replacing the N-per-workspace fan-out; every "still open?" figure follows the workspace's own workflow graph instead of a hardcoded status literal
+
+### Changed
+- feat(workflow): Change Request transitions are **gated on a fresh impact analysis** (#2120) — the gate runs before rollback writes, is configurable per workspace, and is surfaced as a change-impact detail view with transition/disposition wiring in the UI; findings carry an advisory LLM rationale where the policy allows it
+- perf(e2e): the suite is sharded against isolated stacks — `make test-e2e-sharded` starts `E2E_SHARDS` disposable projects (default 2, hard cap 4) with their own ports, redis, database and network, and fails hard on an empty shard instead of reporting a false green; `make test-e2e` remains the untouched single-stack certification run (#2174)
+- perf(e2e): one login per run with session replay (`e2e/.auth/` strips the single-use refresh token), and the 24-route × 5-theme axe matrix split into one spec per theme so it shards natively (#2174)
+- chore(quality): the frontend test tree is type-checked behind a per-file ratchet (`tsconfig.test.json`; the ambient Vitest/jest-dom/node types were missing, the real backlog is 124 errors in 57 files), and the doc-count guard now checks **every** count claim instead of one block of `project.yaml` (#2138)
+- fix(deploy): `BACKEND_WORKERS` defaults to **1** — each gunicorn worker loads its own copy of the lazy embedding model, and the previous default of 4 was `OOMKilled` under embedding load; the count stays an env override, now with a startup warning naming the multiplication (#2137)
+- fix(infra): the dev/minimal/wipe Compose project name is pinned to `reqogniloom` (`DEV_PROJECT` is the explicit knob), so an exported `COMPOSE_PROJECT_NAME` can no longer re-point `make up`/`make minimal`/`make wipe` — and `make wipe` (`down -v`) can no longer delete another stack's volumes (#2137)
+- chore(deps): base images bumped to current pins (python, nginx, node, redis in `deploy/` and `testing/`, qdrant v1.20.2) and Honcho to v3.7.0, with the deploy-contract pins updated to match (#2157–#2163)
+- chore: dropped the unused agent-meta volume variable (#2126); unreviewed agent-instruction files (`.github/copilot-instructions.md`, `backend/AGENTS.md`, `backend/CLAUDE.md`, stray `backend/scripts/clients/`) are gitignored behind a repo guard test so `git add -A` cannot track them (#2172)
+- docs: re-triaged the specs/plans tree and archived the implemented ones (#2178), added the Android capture-app spec plus plan (#2141) and the S0 test-environment design (#2179), recorded the S0.2/S0.3 measurement basis for ADR-033 (#2133), and corrected the drifting counts in `CODEBASE_OVERVIEW` (#2140)
+
+### Fixed
+- fix(ui): the beta.8 UI/UX review batches (#2125, #2127, #2128, #2132) — a requirement deep link now opens the mobile detail pane, the workspace switcher gained search and keyboard navigation, the traceability view pages progressively instead of loading everything, global search applies a relevance floor and is announced, the inspector rail stays inside the viewport at 768px, mobile routes no longer overflow horizontally, touch targets are 44px on coarse pointers, WCAG AA contrast holds in every theme and mode, every route has a single `h1`, create fields validate on blur instead of on mount, the create/detail footers stay pinned on small screens, enum values go through one label registry, the login gained a password visibility toggle and sign-in help, and the active workspace is remembered across tabs and sessions
+- fix(ui): a requirement deep link survives a session-expiry redirect — `onUnauthorized` carries the full path including search and hash, and the "select from list" placeholder is no longer rendered while a deep-link detail is still loading (#2142, via #2177)
+- fix(backend): full backups stream `dumpdata` through gzip to a temp file, hashing as they write and publishing with `os.replace`, so peak memory is a buffer instead of several copies of the dataset; a single backup no longer OOM-kills the dev server, and `BACKEND_RELOAD=0` makes uvicorn PID 1 so an OOM exits the container and `restart:` can recover it (#2175, via #2177)
+- fix(api): 429 handling bounds its retries and stops silently dropping a throttled write; `.env.example` no longer ships the production throttle and `DJANGO_ENV=production`, which had made the dev stack run the production limits (#2171)
+- fix(asgi): a client-aborted request no longer ends in `RuntimeError: CurrentThreadExecutor already quit unexpectedly` — the finished thread executor is dropped before `request_finished` (#2171)
+- fix(a11y): the AuthGate session-restore state is announced (`role="status"`, `aria-live="polite"`, translated message) and a `main` landmark exists from the first paint (#2171)
+- fix(e2e): the auth, a11y and test-run specs are green — test-run row selection and button geometry restored, the admin password read from `E2E_ADMIN_PASSWORD`, the API-key lifecycle test paginates, and the test-run row action moved inside the list item (#2150)
+- fix(e2e): both suite blockers closed — `DJANGO_ALLOWED_HOSTS` now wins over `ALLOWED_HOSTS` for dev overlays, and the synchronous backup/restore dry-run requests get a bounded 120 s budget instead of tripping the 15 s action timeout (#2145, #2147, via #2154)
+- fix(e2e): the credential source is singular (`E2E_ADMIN_PASSWORD` through one resolver, no fallback literal, guarded by a test), the trace-link spec verifies the write instead of a panel wrapper, and Vite pre-bundles the heavy lazy dependencies and warms the route graph so a mid-run re-optimise cannot drop the session (#2148, #2170, #2144, via #2177)
+- fix(admin-ops): backup creation logs per-phase timings (dumpdata, gzip, sha256, persist, total) on success and failure, so a slow backup says where the time went (#2151)
+- fix(perf): embedding backfill batches its inference through `embed_batch()`/`generate_embeddings()` and caps torch/OpenMP/MKL threads, which had defaulted to one per host core (measured ~1997% of a 2005% cgroup budget with `/health/` timing out) (#2167)
+- fix(frontend): preference reads are guarded against a stale overwrite (monotonic generation), and a cleared connection-view filter stays cleared across a renderer write (#2167)
+- fix(api): NUL bytes in query parameters are rejected with a JSON 400 naming the offending parameter; the outdate agent guard answers 403; legacy TestCase `action`/`expected` steps are normalised on read (#2098)
+- fix(openapi): transitions, test-run results and required workspace ids are documented, and empty memory/diagram forms validate on submit (#2099)
+- fix(search): Qdrant similarity is repaired, the document reload path fixed and the MCP docs corrected (#2100)
+
+### Security
+- fix(deps): `ws` bumped to 8.23.0 (GHSA-37g9-w4hg-h9qr, unbounded automatic pong responses → memory-exhaustion DoS) via an overrides entry inside the declared major, and patched `cross-spawn`/`engine.io` pinned (#2171, #2167)
+- chore(security): the SEC-001 gitleaks exception is now permanent by owner decision — the findings sit on an orphaned history root reachable only from tags, so there is no history rewrite and no rotation, and the time-boxed CI step that would have failed the gate after 2026-12-01 is gone (#2176)
+- feat(release): first-party image digests are resolved from GHCR and gated, so a cut can no longer claim a version whose bytes were never published (#2099)
+
 ## [1.9.0-beta.9] — 2026-11-27
 
 ### Added
