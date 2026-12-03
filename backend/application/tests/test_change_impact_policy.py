@@ -3,7 +3,7 @@
 Covers the contract of ``application/change_impact_policy.py`` (ADR-033
 ``## Policy-Keys und Ebenen (S0.4)``, spec §4.2.6 / AC-15):
 
-* the seven keys are registered on exactly the ``global`` + ``workspace`` levels,
+* the eight keys are registered on exactly the ``global`` + ``workspace`` levels,
   with the documented defaults, editors and no ``user`` level;
 * resolution is ``workspace > global > default`` with a per-key source, and the
   stored enum strings are typed to ``int`` / ``float``;
@@ -25,6 +25,8 @@ from typing import Any
 import pytest
 
 from application.change_impact_policy import (
+    IMPACT_ON_SUBMIT_DEFAULT,
+    IMPACT_ON_SUBMIT_KEY,
     LLM_ANNOTATION_KEY,
     MAX_DEPTH_DEFAULT,
     MAX_DEPTH_HARD_CAP,
@@ -63,6 +65,7 @@ pytestmark = pytest.mark.django_db
 #: The fully typed default policy, in the spec's key order.
 DEFAULT_POLICY: dict[str, Any] = {
     TRIGGER_KEY: TRIGGER_DEFAULT,
+    IMPACT_ON_SUBMIT_KEY: IMPACT_ON_SUBMIT_DEFAULT,
     SCHEDULE_INTERVAL_KEY: 24,
     SEMANTIC_EDGES_KEY: False,
     LLM_ANNOTATION_KEY: False,
@@ -146,10 +149,10 @@ def _set_row(
 
 
 class TestRegistration:
-    def test_ready_registers_all_seven_keys(self) -> None:
+    def test_ready_registers_all_eight_keys(self) -> None:
         """The ``application.ready()`` hook is the registration site (S4.10)."""
         registered_keys = {spec.key for spec in all_preference_keys()}
-        assert len(POLICY_KEY_SPECS) == 7
+        assert len(POLICY_KEY_SPECS) == 8
         for spec in POLICY_KEY_SPECS:
             assert spec.key in registered_keys
             assert get_preference_key(spec.key) == spec
@@ -163,6 +166,7 @@ class TestRegistration:
     def test_defaults_editors_and_owner(self) -> None:
         expected_editors = {
             TRIGGER_KEY: "select",
+            IMPACT_ON_SUBMIT_KEY: "select",
             SCHEDULE_INTERVAL_KEY: "select",
             SEMANTIC_EDGES_KEY: "checkbox",
             LLM_ANNOTATION_KEY: "checkbox",
@@ -172,6 +176,7 @@ class TestRegistration:
         }
         defaults = {
             TRIGGER_KEY: TRIGGER_DEFAULT,
+            IMPACT_ON_SUBMIT_KEY: IMPACT_ON_SUBMIT_DEFAULT,
             SCHEDULE_INTERVAL_KEY: "24",
             SEMANTIC_EDGES_KEY: False,
             LLM_ANNOTATION_KEY: False,
@@ -338,6 +343,21 @@ class TestTyping:
         first = {TRIGGER_KEY: "manual", MAX_NODES_KEY: 200}
         second = {MAX_NODES_KEY: 200, TRIGGER_KEY: "manual"}
         assert policy_hash(first) == policy_hash(second)
+
+    def test_impact_on_submit_is_excluded_from_the_hash(self):
+        """D5: shipping the key must not stale-mark existing completed runs."""
+        without_key = {TRIGGER_KEY: "on_submit", MAX_NODES_KEY: 200}
+        with_inline = {**without_key, IMPACT_ON_SUBMIT_KEY: "inline"}
+        with_async = {**without_key, IMPACT_ON_SUBMIT_KEY: "async"}
+
+        assert policy_hash(without_key) == policy_hash(with_inline)
+        assert policy_hash(with_inline) == policy_hash(with_async)
+
+    def test_hash_still_changes_for_an_analytical_key(self):
+        """The exclusion is narrow: a real analysis parameter still hashes."""
+        base = {TRIGGER_KEY: "manual", MAX_NODES_KEY: 200}
+        narrower = {TRIGGER_KEY: "manual", MAX_NODES_KEY: 100}
+        assert policy_hash(base) != policy_hash(narrower)
 
     def test_numeric_vs_string_storage_does_not_change_the_hash(
         self, tenant, workspace, registered
