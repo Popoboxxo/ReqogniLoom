@@ -267,6 +267,11 @@
     "summary": "Diese Adresse gehört zu keiner Seite. Möglicherweise wurde sie umbenannt oder ist veraltet.",
     "backToDashboard": "Zum Dashboard"
   },
+  "artifactNotFound": {
+    "title": "Element nicht gefunden",
+    "body": "Dieses Element existiert nicht (mehr). Es wurde möglicherweise gelöscht, oder die Adresse enthält eine unbekannte ID.",
+    "back": "Zurück zur Liste"
+  },
   "login": {
     "banner": {
       "level": {
@@ -1015,7 +1020,8 @@
     "decisionPlaceholder": "Was ist die Entscheidung und ihre Konsequenzen?",
     "context": "Kontext",
     "decision": "Entscheidung",
-    "status": "Status"
+    "status": "Status",
+    "created": "ADR angelegt."
   },
   "needs": {
     "selectNeed": "Bedarf aus der Liste auswählen, um Details anzuzeigen.",
