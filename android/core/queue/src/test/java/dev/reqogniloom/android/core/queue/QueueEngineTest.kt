@@ -133,6 +133,7 @@ class QueueEngineTest {
         var calls = 0
         val engine = newEngine(
             sender = QueueSender {
+                sent.add(it)
                 calls += 1
                 if (calls == 1) {
                     SendOutcome.Conflict("CONFLICT", "moved question")
