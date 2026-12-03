@@ -5,7 +5,7 @@ belegt gegen den Quellcode (nicht gegen die Eigenangaben des Plans).
 
 - **`Archive/`** — Pläne, deren voller Umfang umgesetzt und verifiziert ist. Zur historischen Referenz behalten
   (Design-Begründung, verworfene Alternativen, Aufgabe-für-Aufgabe-Ausführungsprotokoll); keine weiteren Maßnahmen erwartet.
-- **Dieses Verzeichnis (oberste Ebene)** — Pläne mit echter offener Arbeit oder explizit zurückgestellt/ersetzt. Status erneut geprüft gegen `origin/main` am 2026-11-04.
+- **Dieses Verzeichnis (oberste Ebene)** — Pläne mit echter offener Arbeit oder explizit zurückgestellt/ersetzt. Status erneut geprüft gegen `origin/main` am 2026-12-03.
 
 
 ## Oberste Ebene — offene Arbeiten
