@@ -96,16 +96,18 @@ object HttpClients {
         hostGate: HostGate,
         fingerprints: FingerprintSink? = null,
     ): OkHttpClient = OkHttpClient.Builder()
-        .cookieJar(cookieJar)
-        .addInterceptor(HostBindingInterceptor(hostGate))
-        .addInterceptor(CsrfInterceptor(csrf))
-        .apply { if (fingerprints != null) addInterceptor(FingerprintInterceptor(fingerprints)) }
-        .connectTimeout(CONNECT_TIMEOUT_S, TimeUnit.SECONDS)
-        .readTimeout(READ_TIMEOUT_S, TimeUnit.SECONDS)
-        .callTimeout(READ_TIMEOUT_S * 2, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(false)
-        .followRedirects(false)
-        .followSslRedirects(false)
+        .apply {
+            this.cookieJar = cookieJar
+            addInterceptor(HostBindingInterceptor(hostGate))
+            addInterceptor(CsrfInterceptor(csrf))
+            if (fingerprints != null) addInterceptor(FingerprintInterceptor(fingerprints))
+            connectTimeout(CONNECT_TIMEOUT_S, TimeUnit.SECONDS)
+            readTimeout(READ_TIMEOUT_S, TimeUnit.SECONDS)
+            callTimeout(READ_TIMEOUT_S * 2, TimeUnit.SECONDS)
+            retryOnConnectionFailure = false
+            followRedirects = false
+            followSslRedirects = false
+        }
         .build()
 
     /**
@@ -117,13 +119,15 @@ object HttpClients {
         apiKey: () -> String?,
         hostGate: HostGate,
     ): OkHttpClient = OkHttpClient.Builder()
-        .addInterceptor(HostBindingInterceptor(hostGate))
-        .addInterceptor(ApiKeyInterceptor(apiKey))
-        .connectTimeout(CONNECT_TIMEOUT_S, TimeUnit.SECONDS)
-        .readTimeout(READ_TIMEOUT_S, TimeUnit.SECONDS)
-        .callTimeout(READ_TIMEOUT_S * 2, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(false)
-        .followRedirects(false)
-        .followSslRedirects(false)
+        .apply {
+            addInterceptor(HostBindingInterceptor(hostGate))
+            addInterceptor(ApiKeyInterceptor(apiKey))
+            connectTimeout(CONNECT_TIMEOUT_S, TimeUnit.SECONDS)
+            readTimeout(READ_TIMEOUT_S, TimeUnit.SECONDS)
+            callTimeout(READ_TIMEOUT_S * 2, TimeUnit.SECONDS)
+            retryOnConnectionFailure = false
+            followRedirects = false
+            followSslRedirects = false
+        }
         .build()
 }

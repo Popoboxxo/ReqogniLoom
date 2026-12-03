@@ -1,5 +1,6 @@
 package dev.reqogniloom.android.core.speech
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -28,6 +29,10 @@ class OnDeviceSpeechTranscriber(
     private val locale: Locale = Locale.getDefault(),
 ) : SpeechTranscriber {
 
+    // The capture screen requests RECORD_AUDIO before calling; lint cannot see
+    // that through the SpeechTranscriber interface, so the check is suppressed
+    // here with the call site owning the runtime grant.
+    @SuppressLint("MissingPermission")
     override suspend fun transcribe(): TranscriptResult {
         // Referenced as the literal constant so lint's NewApi analysis folds it.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
