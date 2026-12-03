@@ -40,6 +40,41 @@ def test_resolve_rewrites_tag_and_digest() -> None:
     ]
 
 
+ENV_COMPOSE = f"""
+services:
+  backend:
+    image: ghcr.io/popoboxxo/reqogniloom-backend:${{REQOGNILOOM_VERSION:-1.9.0-beta.8}}@sha256:{'b' * 64}
+  frontend:
+    image: ghcr.io/popoboxxo/reqogniloom-frontend:${{REQOGNILOOM_VERSION:-1.9.0-beta.8}}@sha256:{'c' * 64}
+"""
+
+
+def test_resolve_preserves_the_env_var_form() -> None:
+    """#2137: resolving must not collapse the deploy-time tag override."""
+    updated = release_digests.resolve(ENV_COMPOSE, "1.9.0-beta.9", lambda image: DIGEST)
+
+    assert "${REQOGNILOOM_VERSION:-1.9.0-beta.9}@" + DIGEST in updated
+    assert "REQOGNILOOM_VERSION:-1.9.0-beta.8" not in updated
+
+
+def test_check_accepts_the_env_var_form() -> None:
+    text = release_digests.resolve(ENV_COMPOSE, "1.9.0-beta.9", lambda image: DIGEST)
+
+    assert release_digests.check(text, "1.9.0-beta.9", lambda image: DIGEST) == []
+
+
+def test_update_env_example_moves_the_active_value() -> None:
+    text = (
+        "# 1.9.0-beta.9; keep REQOGNILOOM_VERSION in step with the release you deploy.\n"
+        "REQOGNILOOM_VERSION=1.9.0-beta.8\n"
+    )
+
+    updated = release_digests.update_env_example(text, "1.9.0-beta.9")
+
+    assert "REQOGNILOOM_VERSION=1.9.0-beta.9" in updated
+    assert "1.9.0-beta.8" not in updated
+
+
 def test_check_reports_a_tag_that_does_not_match_version() -> None:
     problems = release_digests.check(
         COMPOSE, "1.9.0-beta.9", lambda image: DIGEST, registry=False

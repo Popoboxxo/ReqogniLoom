@@ -431,12 +431,20 @@ python3 scripts/release_digests.py resolve --version "$(cat VERSION)"
 python3 scripts/release_digests.py check   --version "$(cat VERSION)"
 ```
 
-`resolve` rewrites every `ghcr.io/popoboxxo/reqogniloom-{backend,frontend}`
-reference to `:<version>@sha256:<manifest digest>`; `check` fails when a tag
-does not equal VERSION or a digest does not match the published manifest. The
-CI gate `scripts/tests/test_deploy_image_pins.py::test_first_party_image_tags_match_version`
+`resolve` updates every `ghcr.io/popoboxxo/reqogniloom-{backend,frontend}`
+reference in **all** `deploy/docker-compose*.yml` files that carry one, keeping
+the `${REQOGNILOOM_VERSION:-<tag>}` form and its deploy-time override, moves the
+active `REQOGNILOOM_VERSION` in `.env.example` to the new version, and clears
+`unpublished_version` in `deploy/first-party-release.json`. `check` fails when a
+tag does not equal VERSION or a digest does not match the published manifest.
+The CI gate `scripts/tests/test_deploy_image_pins.py::test_first_party_image_tags_match_version`
 catches a tag that drifts from `VERSION` without a registry call. Commit the
-rewritten compose before tagging.
+rewritten files before tagging.
+
+The matching **cut** half is `scripts/bump_version.py`: while the images do not
+exist yet it keeps every pin on the recorded published release and sets
+`unpublished_version` to the new `VERSION`, so the offline pin gate stays green
+between cut and publish.
 
 ---
 

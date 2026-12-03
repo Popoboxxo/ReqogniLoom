@@ -103,6 +103,71 @@ def test_bump_reaches_every_carrier(tmp_path: Path) -> None:
     assert "${REQOGNILOOM_VERSION:-2.0.0}" in compose
 
 
+def test_bump_keeps_pins_on_the_published_release(tmp_path: Path) -> None:
+    """#2135: a cut must not point the pins at a tag whose images do not exist.
+
+    The compose tag is only a label and the digest decides the bytes, so the
+    cut keeps ``REQOGNILOOM_VERSION`` and the compose defaults on the recorded
+    published release and declares the new version as ``unpublished_version``.
+    """
+    _write_fixture_tree(tmp_path)
+    record = tmp_path / "deploy/first-party-release.json"
+    record.write_text(
+        json.dumps(
+            {
+                "_comment": ["contract"],
+                "version": "1.0.0",
+                "unpublished_version": None,
+                "images": {
+                    "reqogniloom-backend": "sha256:" + "a" * 64,
+                    "reqogniloom-frontend": "sha256:" + "b" * 64,
+                },
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    changes = bump.apply_bumps(tmp_path, "2.0.0")
+
+    env = (tmp_path / ".env.example").read_text(encoding="utf-8")
+    # The informational header names the cut, the active pin stays published.
+    assert "# 2.0.0; keep REQOGNILOOM_VERSION" in env
+    assert "REQOGNILOOM_VERSION=1.0.0" in env
+    compose = (tmp_path / "deploy/docker-compose.yml").read_text(encoding="utf-8")
+    assert "${REQOGNILOOM_VERSION:-1.0.0}" in compose
+
+    data = json.loads(record.read_text(encoding="utf-8"))
+    assert data["version"] == "1.0.0"
+    assert data["unpublished_version"] == "2.0.0"
+    assert data["images"]["reqogniloom-backend"] == "sha256:" + "a" * 64
+    assert "deploy/first-party-release.json" in {rel for rel, _ in changes}
+
+
+def test_bump_to_the_published_version_clears_the_exemption(tmp_path: Path) -> None:
+    """Re-cutting the already published version leaves no dangling exemption."""
+    _write_fixture_tree(tmp_path)
+    record = tmp_path / "deploy/first-party-release.json"
+    record.write_text(
+        json.dumps(
+            {
+                "version": "1.0.0",
+                "unpublished_version": "2.0.0",
+                "images": {},
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    bump.apply_bumps(tmp_path, "1.0.0")
+
+    data = json.loads(record.read_text(encoding="utf-8"))
+    assert data["unpublished_version"] is None
+
+
 def test_bump_repairs_a_stale_hermes_carrier(tmp_path: Path) -> None:
     _write_fixture_tree(tmp_path)
     stale = tmp_path / "integrations/hermes-plugin/reqogniloom/hermes-plugin.json"

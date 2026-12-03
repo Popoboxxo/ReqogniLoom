@@ -51,6 +51,9 @@ from check_plugin_packages import VERSION_COUPLED
 
 _VERSION_RE = re.compile(r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
 
+#: Checked-in record of the release the first-party image pins name (#2135).
+RELEASE_RECORD = "deploy/first-party-release.json"
+
 #: Text carriers whose version cannot be addressed as a JSON pointer.
 TEXT_CARRIERS = (
     "VERSION",
@@ -68,6 +71,68 @@ _JSON_INDENT = 2
 
 class BumpError(RuntimeError):
     """A carrier is missing/malformed or the checkout is not a release branch."""
+
+
+def load_published_pin_version(repo_root: Path = REPO_ROOT) -> str | None:
+    """Return the published release the first-party image pins name (#2135).
+
+    A cut must NOT move the pins to the new ``VERSION``: the compose tag is
+    only a label and the digest decides the bytes, so the pins stay on the
+    last *published* release until ``scripts/release_digests.py resolve`` runs
+    after the image push. ``None`` means no record exists (fixture trees and
+    legacy checkouts): the historical behaviour of bumping the tag text is
+    kept there.
+    """
+    path = repo_root / RELEASE_RECORD
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8") or "{}")
+    except (OSError, ValueError) as exc:
+        raise BumpError(f"cannot read {path}: {exc}") from exc
+    version = data.get("version") if isinstance(data, dict) else None
+    if not isinstance(version, str) or not version:
+        raise BumpError(
+            f"{path}: `version` must name the published release the pins use"
+        )
+    return version
+
+
+def bump_release_record(
+    repo_root: Path = REPO_ROOT, new_version: str = "", *, dry_run: bool = False
+) -> list[tuple[str, int]]:
+    """Declare *new_version* as the cut-but-unpublished release (#2135).
+
+    ``deploy/first-party-release.json`` keeps ``version``/``images`` on the
+    last published release and records the new cut in
+    ``unpublished_version``. ``scripts/release_digests.py resolve`` clears that
+    exemption once the images exist on GHCR. Without this step the offline pin
+    gate fails (pins and VERSION would claim a release whose bytes do not
+    exist yet) — the state the 1.9.0-beta.10 cut had to repair by hand.
+    """
+    path = repo_root / RELEASE_RECORD
+    if not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8") or "{}")
+    except (OSError, ValueError) as exc:
+        raise BumpError(f"cannot read {path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise BumpError(f"{path}: expected a JSON object")
+    published = data.get("version")
+    if not isinstance(published, str) or not published:
+        raise BumpError(
+            f"{path}: `version` must name the published release the pins use"
+        )
+    desired = None if new_version == published else new_version
+    if data.get("unpublished_version") == desired:
+        return []
+    data["unpublished_version"] = desired
+    if not dry_run:
+        path.write_text(
+            json.dumps(data, indent=_JSON_INDENT) + "\n", encoding="utf-8"
+        )
+    return [(RELEASE_RECORD, 1)]
 
 
 def load_current_version(repo_root: Path = REPO_ROOT) -> str:
@@ -179,9 +244,18 @@ def bump_text_carriers(
     old_version: str,
     new_version: str,
     *,
+    pin_version: str | None = None,
     dry_run: bool = False,
 ) -> list[tuple[str, int]]:
-    """Bump the text carriers (compose defaults, env, site, docs)."""
+    """Bump the text carriers (compose defaults, env, site, docs).
+
+    ``pin_version`` is the published release the first-party image pins must
+    keep naming (#2135). It defaults to ``new_version`` only for fixture trees
+    without ``deploy/first-party-release.json``; the real release cut passes
+    the recorded published version so a not-yet-published tag never replaces
+    the pin.
+    """
+    pinned = pin_version or new_version
     changes: list[tuple[str, int]] = []
 
     for rel_path in TEXT_CARRIERS:
@@ -200,13 +274,13 @@ def bump_text_carriers(
                 r"^# \S+(; keep REQOGNILOOM_VERSION.*)$", rf"# {new_version}\1", text
             )
             text, value_count = _subn(
-                r"^REQOGNILOOM_VERSION=.*$", f"REQOGNILOOM_VERSION={new_version}", text
+                r"^REQOGNILOOM_VERSION=.*$", f"REQOGNILOOM_VERSION={pinned}", text
             )
             count += value_count
         elif rel_path.startswith("deploy/docker-compose"):
             text, count = _subn(
                 r"(\$\{REQOGNILOOM_VERSION:-)[^}]+(\})",
-                lambda match: f"{match.group(1)}{new_version}{match.group(2)}",
+                lambda match: f"{match.group(1)}{pinned}{match.group(2)}",
                 text,
             )
         elif old_version != new_version:
@@ -228,10 +302,16 @@ def apply_bumps(
     """Apply every carrier bump and return ``(relative path, edits)``."""
     new_version = validate_version(new_version)
     old_version = load_current_version(repo_root)
+    published_pin = load_published_pin_version(repo_root)
     changes = bump_json_carriers(repo_root, new_version, dry_run=dry_run)
     changes += bump_text_carriers(
-        repo_root, old_version, new_version, dry_run=dry_run
+        repo_root,
+        old_version,
+        new_version,
+        pin_version=published_pin,
+        dry_run=dry_run,
     )
+    changes += bump_release_record(repo_root, new_version, dry_run=dry_run)
     return changes
 
 
