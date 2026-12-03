@@ -814,8 +814,16 @@ Race, Perf, E2E, Watchdog, RLS, Models, Summary), zusätzlich
 `e2e/tests/change-request-impact.spec.ts`.
 
 **Lauf-Ergebnisse sind nicht im Repository persistiert.** Pro Slice wurden keine
-gezählten Grün-Stände committet; maßgeblich ist der CI-Lauf zu PR #2120. Diese
-Zeile behauptet deshalb keine Testzahlen, die hier nicht belegbar sind.
+gezählten Grün-Stände committet; maßgeblich ist der CI-Lauf zu PR #2120.
+
+**Nachtrag 2026-12-03:** die S7-Belege dieses Zweigs wurden gezielt nachgefahren
+(isolierter Stack, `pytest -q`, Kaltstart ohne `--reuse-db`):
+`presets/tests/test_structured_change_impact_feature.py`,
+`application/tests/test_change_impact_policy_ceiling.py` und
+`rest_api/tests/test_change_request_analyze_impact_rest.py` ergaben zusammen
+**58 passed, 0 failed, 0 skipped** (18 / 20 / 20). Ein Lauf über alle 27
+`test_change_impact*`-Module ist damit **nicht** belegt und wird hier auch nicht
+behauptet.
 
 ### 16.3 Offene Punkte (ehrlich)
 
@@ -849,9 +857,10 @@ S7.1–S7.9 sind am Code von `origin/main` (`e164628d`, Worktree
 
 **Testläufe 2026-12-03** (isolierter Stack
 `docker compose -p reqogniloom-test -f testing/docker-compose.test.yml`,
-`pytest -q`): Ergebnis wird hier nur genannt, wenn der Lauf tatsächlich
-stattfand — siehe den PR-Text dieses Zweigs für die Rohausgabe. Ein
-Suite-Lauf über alle 27 `test_change_impact*`-Module wurde **nicht**
-ausgeführt; belegt sind die gezielt gelaufenen Module (Presets, Policy,
-REST-/MCP-Trigger, Fehlercodes).
+`pytest -q`, Kaltstart): `presets/tests/test_structured_change_impact_feature.py`
++ `application/tests/test_change_impact_policy_ceiling.py` +
+`rest_api/tests/test_change_request_analyze_impact_rest.py` →
+**58 passed, 0 failed, 0 skipped** (18/20/20). Ein Suite-Lauf über alle 27
+`test_change_impact*`-Module wurde **nicht** ausgeführt; die MCP-Trigger- und
+Fehlercode-Module sind in diesem Zweig ebenfalls **nicht** erneut gelaufen.
 
