@@ -22,7 +22,7 @@ Spec: `docs/specs/2026-11-30-android-capture-app-design.md`
 | Slice | State |
 |---|---|
 | P2.1 backend (`CAPTURE_CLIENTS` + `android`/`android_auto`) | implemented; backend pytest cases written (run in CI) |
-| S0 car spike | **BLOCKED** — runbook ready, not executed; result is *not* GO |
+| S0 car spike | **BLOCKED** (not NO-GO) — runbook ready; on the perf sandbox the Android-Auto **stub** blocks DHU/projection; P4 stays gated |
 | P1 phone foundation | implemented; built, unit-tested (green) |
 | P2 capture | implemented; queue/STT unit tests + capture contract test green |
 | P3 interview & search | implemented; search contract test green, buffers unit-tested |

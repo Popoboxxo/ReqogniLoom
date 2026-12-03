@@ -14,28 +14,41 @@ spec_id: SPEC-android-capture-app
 Plan §2, tasks S0.1–S0.3. Testumgebung: `docs/plans/2026-12-02-android-test-environment.md`
 (Stufen T1 JVM, T2 Emulator, T3 DHU).
 
-> ## Ergebnis: `BLOCKED` — **kein GO**
+> ## Ergebnis: `BLOCKED` — **kein GO, aber auch kein NO-GO**
 >
-> Der Spike wurde bisher **nicht ausgeführt**. Diese Umgebung hat kein JDK, kein Android SDK,
-> keinen Emulator, kein DHU und keinen Play-Console-Zugang. Es gibt **keine** DHU-Screenshots,
-> keine TTS-Aufnahme und keinen Policy-Beleg. Das Gate §6.3 der Spec ist damit **nicht erfüllt**.
+> Der Spike wurde **nicht ausgeführt**: Es gibt keine DHU-Screenshots, keine TTS-Aufnahme und
+> keinen Policy-Beleg. Das Gate §6.3 der Spec ist damit **nicht erfüllt**.
 >
-> **D3 (2026-12-03):** S0 wird auf einer geeigneten Maschine nach dem Runbook in §3 ausgeführt.
-> Bis zu einem dort dokumentierten **GO** bleibt **P4 (Car-Surface) gesperrt** und wird nicht
-> gebaut. Der Assistant-Fallback (AC-12) bleibt der einzige zugelassene Car-Weg.
+> **Warum auf der Perf-Sandbox nicht ausführbar (2026-12-03):** Das Play-Image liefert nur den
+> Android-Auto-**Stub** (`com.google.android.projection.gearhead`, `AndroidAutoStubPrebuilt`,
+> `versionName …-stub`); es gibt keinen Head-Unit-Server. `dhu.sh` verweigert den Start (Exit 2),
+> der Connect endet mit „Failed to read from transport - disconnect". Echte Projektion braucht ein
+> **Google-Konto mit echtem Android Auto** oder **AAOS** — beides fehlt hier. Damit gilt:
+>
+> - **S0.1 (Play-Kategorie):** braucht **Play-Console-Zugang** — offen.
+> - **S0.2 (Mikrofon im projizierten Modus):** ohne echte Projektion **nicht testbar** — offen.
+> - **S0.3 (Car-App-Library + DHU):** durch den **Stub blockiert** — offen. Die Car-UI lässt sich
+>   auf dem AAOS-AVD `auto-car` vorprüfen, ersetzt aber keine Projektion.
+>
+> **Status:** S0 = **BLOCKED (nicht NO-GO)**. **D3:** Ausführung auf einer geeigneten Maschine nach
+> §3; **P4 (Car-Surface) bleibt gated** und wird nicht gebaut. Der Assistant-Fallback (AC-12)
+> bleibt der einzige zugelassene Car-Weg. Details zur Instanz:
+> [`../android-testumgebung.md`](../android-testumgebung.md) §9, Maschinen-Wahrheit
+> `~/android/ENVIRONMENT.yaml`.
 
 ## 1. Was existiert, was fehlt
 
 | Artefakt | Zustand |
 |---|---|
 | Hello-World-Quellcode (Car App Service, `Pane`/`Message`/`LongMessage`/`List`, TTS-Hook, `CarUxRestrictions`-Probe) | **vorhanden** unter `.tmp/s0-car-hello/` (gitignored, nicht Teil des Produkt-Builds) |
-| Ausführbares Runbook (Pakete, AVD, ADB, DHU/Xvfb, Belege, GO/NO-GO-Vorlage) | **vorhanden**, §3–§5 dieses Dokuments |
-| Kompiliernachweis (`gradle :app:assembleDebug`) | **fehlt** |
-| DHU-Screenshots der vier Screens | **fehlen** |
-| TTS-Hörbarkeitsnachweis | **fehlt** |
-| `CarUxRestrictions`-Driving-Simulation (E6) | **fehlt** |
-| Play-Console-Kategoriegegenprobe (S0.1) | **fehlt** |
-| Mikrofon-Ergebnis im projizierten Modus (S0.2) | **fehlt** |
+| Ausführbares Runbook (Pakete, AVD, ADB, DHU/Xvfb, Belege, GO/NO-GO-Vorlage) | **vorhanden**, §3–§5 dieses Dokuments — für eine Maschine mit echtem Android Auto |
+| Kompiliernachweis (`gradle :app:assembleDebug`) | **fehlt** (Spike-Quelle, kein Produktbuild) |
+| DHU-Screenshots der vier Screens | **fehlen** — auf dieser Instanz **nicht erzeugbar** (Stub, §9 des Runbooks) |
+| TTS-Hörbarkeitsnachweis über Projektion | **fehlt** — nur auf echter Head-Unit/AAOS möglich |
+| `CarUxRestrictions`-Driving-Simulation (E6) | **fehlt** — DHU nicht nutzbar |
+| Play-Console-Kategoriegegenprobe (S0.1) | **fehlt** — kein Play-Console-Zugang |
+| Mikrofon-Ergebnis im projizierten Modus (S0.2) | **fehlt** — ohne Projektion nicht testbar |
+| Car-UI auf AAOS (`auto-car`) | **möglich**, aber **kein** S0-Beleg für Projektion/Kategorie |
 
 ## 2. Die drei S0-Fragen
 
@@ -60,6 +73,15 @@ Assistant" oder „nur Parked".
 **Beleg:** DHU-Lauf mit der Logcat-Zeile aus `MicProbe.describeAvailability`, dem
 Erkennungsergebnis bzw. Fehlercode, einmal Parked und einmal Driving.
 
+### Status auf der Perf-Sandbox (2026-12-03)
+
+- **S0.1:** offen — ohne Play-Console-Zugang keine Kategorie-Gegenprobe.
+- **S0.2:** **nicht testbar** — es gibt keine Telefon-Projektion (Stub), also weder Parked- noch
+  Driving-Versuch.
+- **S0.3:** **blockiert** — DHU verbindet nicht (Stub). Die Car-UI ist auf dem AAOS-AVD `auto-car`
+  sichtbar, belegt aber weder Projektion noch Template-Zulassung.
+- **Ergebnis bleibt `BLOCKED`, nicht `NO-GO`.**
+
 ### S0.3 Template-Machbarkeit
 
 **Frage:** Sind Capture- und Interview-Flow mit `PaneTemplate`/`MessageTemplate`/
@@ -69,6 +91,12 @@ Erkennungsergebnis bzw. Fehlercode, einmal Parked und einmal Driving.
 `adb logcat -s CarAppService`.
 
 ## 3. Runbook (Maschine mit Android SDK + DHU + Play Console)
+
+> **Diese Instanz (Perf-Sandbox) kann §3.5–§3.8 nicht ausführen:** Der Android-Auto-Stub im
+> Play-Image verhindert jede Projektion; das DHU bricht mit „Failed to read from transport" ab.
+> Das Runbook gilt für eine Maschine mit echtem Android Auto (Google-Konto) oder einer Head-Unit.
+> Auf der Sandbox sind nur `screencap`/`logcat` und der AAOS-AVD `auto-car` als UI-Fläche nutzbar —
+> siehe [`../android-testumgebung.md`](../android-testumgebung.md) §9.
 
 Alle Pfade relativ zum Repo-Root. `SDK` ist `$ANDROID_HOME` (z. B. `/usr/local/lib/android/sdk`
 oder `$HOME/Android/Sdk`).
@@ -225,7 +253,7 @@ pkill -f desktop-head-unit || true
 | S0.2 Mikrofon | erlaubt / nur Assistant / nur Parked | logcat-Zeile, Fehlercode |
 | S0.3 Templates | machbar / nicht machbar | build.log, vier Screenshots, keine Warnungen |
 
-**Entscheidung:** GO / NO-GO
+**Entscheidung:** GO / NO-GO / BLOCKED (Beleg fehlt)
 **Begründung (3 Sätze):** …
 **Restrisiko R1 (Google-Review):** …
 **Konsequenz:** GO → P4.1–P4.4 starten (E5–E7 verbindlich). NO-GO → P4 entfällt,
@@ -260,4 +288,5 @@ Beides ist der Grund, warum der Spike vor P4 existiert.
 |---|---|---|
 | 2026-11-30 | S0 ist Gate vor P4; ohne Dokument kein P4 | Plan §2 |
 | 2026-12-03 | **D3:** S0 wird auf geeigneter Maschine ausgeführt; Runbook §3; P4 bleibt gesperrt | Nutzerentscheidung |
+| 2026-12-03 | **Instanz-Befund:** DHU auf der Perf-Sandbox nicht nutzbar (AA-Stub); S0.2 nicht testbar, S0.3 blockiert, S0.1 braucht Play Console → **S0 bleibt BLOCKED, nicht NO-GO** | `~/android/ENVIRONMENT.yaml`, `docs/android-testumgebung.md` §9 |
 | — | S0-Ergebnis GO/NO-GO | **offen** |

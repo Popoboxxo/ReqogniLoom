@@ -65,33 +65,41 @@ ohne Fenster (`-no-window -no-audio -gpu swiftshader_indirect`).
 Interview-/Such-Flows — die Instrumented-Testkriterien aus P1–P3.
 
 **Lokal ausführen:** AVD `auto2`, `sg kvm`, Boot-Check und Belegkommandos stehen in
-[`../android-testumgebung.md`](../android-testumgebung.md) §5/§6.
+[`../android-testumgebung.md`](../android-testumgebung.md) §5/§6; Maschinen-Wahrheit ist
+`~/android/ENVIRONMENT.yaml` (Spiegel: [`../android-testumgebung.yaml`](../android-testumgebung.yaml)).
 
-**Grenze:** kein Android Auto. Ein `google_apis`-Image enthält zwar die Android-Auto-App, aber ohne
-DHU bleibt die Car-Surface unsichtbar.
+**Grenze:** **kein** projiziertes Android Auto. Auf der geteilten Perf-Sandbox ist T2 voll nutzbar;
+die Car-App-Library-Oberfläche lässt sich dort nur auf dem **AAOS-AVD `auto-car`** (API 33) nativ
+prüfen, nicht als Telefon-Projektion.
 
 **Aufwand:** ~2–3 Tage; **CI:** +8–12 min pro Lauf.
 
 ### Stufe T3 — Android Auto über das Desktop Head Unit (DHU), nightly
 
-**Werkzeug:** dasselbe `google_apis`-Image (mit Android-Auto-App), SDK-Paket `extras;google;auto`
-(DHU), `adb forward tcp:5277 tcp:5277`, DHU unter **Xvfb**. Das DHU rendert die Car-Surface,
-während die App auf dem Emulator läuft — also genau die Kombination „Phone + Android Auto".
+> **Auf der Perf-Sandbox NICHT nutzbar (2026-12-03).** Das Play-Image liefert nur den
+> Android-Auto-Stub (`com.google.android.projection.gearhead`, `AndroidAutoStubPrebuilt`,
+> `versionName …-stub`); es gibt keinen Head-Unit-Server. `dhu.sh` verweigert den Start (Exit 2),
+> nur `--transport-test`/`--gui` sind erlaubt, und der Connect endet mit
+> „Failed to read from transport - disconnect". Echte Projektion braucht ein **Google-Konto mit
+> echtem Android Auto** oder **AAOS**; beides fehlt hier. UI-Belege laufen über `screencap` +
+> `logcat`, die Car-UI über den AAOS-AVD `auto-car`. Siehe
+> [`../android-testumgebung.md`](../android-testumgebung.md) §9.
 
-**Deckt ab:** die S0.3-Screens, P4-Screens, AC-8 (Frage hörbar, ein Tap, „Später") und die
-Driving-Simulation (`CarUxRestrictions`) aus P5.
+**Werkzeug (nur auf einer Maschine mit echtem AA):** `extras;google;auto` (DHU),
+`adb forward tcp:5277 tcp:5277`, DHU unter Xvfb.
+
+**Deckt ab (wenn verfügbar):** die S0.3-Screens, P4-Screens, AC-8 und die Driving-Simulation
+(`CarUxRestrictions`) aus P5.
 
 **Grenzen — ehrlich benannt:**
 
-- Das DHU ist eine Desktop-Anwendung und braucht ein Display (Xvfb). Es ist **begrenzt
-  skriptbar**; Screenshots über `xwd`/`import`, Eingaben über `xdotool`/ADB. Das ist machbar, aber
-  fragil.
-- **Mikrofon im projizierten Modus** (S0.2 / E4) bleibt ein manueller Geräte-/Policy-Versuch. Für
+- Auf dieser Instanz **blockiert** (Stub, kein Google-Konto); T3 bleibt eine Dokumentation für eine
+  geeignete Maschine, kein lauffähiger CI-Job.
+- Das DHU ist eine Desktop-Anwendung und braucht ein Display (Xvfb); begrenzt skriptbar.
+- **Mikrofon im projizierten Modus** (S0.2 / E4) ist ohne Projektion **nicht testbar**; für
   STT-Tests gilt der Fake-Recognizer aus T1/T2, nicht ein echtes Mikrofon.
-- **Android Automotive OS (AAOS)** ist ein separates Ziel. Ein AAOS-Image simuliert *nicht*
-  projiziertes Android Auto; für „Phone projiziert auf Auto" ist das DHU der kanonische Weg.
-- Google-ToS/Lizenzen: SDK und DHU über `sdkmanager --licenses` akzeptieren, Images nicht
-  weiterverteilen.
+- **AAOS** simuliert *nicht* projiziertes Android Auto, ist aber die einzige Car-App-Library-UI-
+  Fläche auf dieser Box (`auto-car`).
 
 > **Ausführbares S0-Verfahren (D3, 2026-12-03):** Die konkreten Kommandos, die drei Fragen, die
 > Belegliste und die GO/NO-GO-Vorlage stehen in
@@ -104,13 +112,13 @@ Driving-Simulation (`CarUxRestrictions`) aus P5.
 
 | Plan-Task | T1 | T2 | T3 |
 |---|---|---|---|
-| S0.2 Mikrofon im projizierten Modus | — | — | manuell (Gate E4) |
-| S0.3 Hello-World + Templates + DHU | Template-Validierung | — | Screenshots/Logs |
+| S0.2 Mikrofon im projizierten Modus | — | — | **blockiert** (keine Projektion auf dieser Instanz) |
+| S0.3 Hello-World + Templates + DHU | Template-Validierung | — | **blockiert** (AA-Stub); Car-UI auf AAOS `auto-car` |
 | P1 Phone-Fundament | Unit | Instrumented | — |
 | P2 Capture (STT, Queue, Konflikt) | Fake-Recognizer, Queue | Instrumented | — |
 | P3 Interview & Suche | Unit (Verträge) | Instrumented | — |
-| P4 Car-Surface (falls S0=GO) | Template-/Session-Contract | — | Screens/Taps/TTS |
-| P5 Härtung/Abnahme | — | Gerätematrix-Emulator | Driving-Simulation |
+| P4 Car-Surface (falls S0=GO) | Template-/Session-Contract | — | **gesperrt**; AAOS-UI als Vorprobe |
+| P5 Härtung/Abnahme | — | Gerätematrix-Emulator | Driving-Simulation **nicht verfügbar** |
 
 ## 4. CI-Integration (Skizze, nicht angelegt)
 
@@ -140,6 +148,9 @@ android-instrumented:               # T2, required
         script: ./gradlew connectedDebugAndroidTest
 
 android-auto-dhu:                   # T3, nightly / self-hosted, NICHT required
+  # On the perf sandbox this CANNOT run: only the Android-Auto stub is present
+  # (no head-unit server) — see §2 T3 and docs/android-testumgebung.md §9.
+  # The sketch applies to a runner with a real Android Auto device/head unit.
   if: github.event_name == 'schedule'
   runs-on: [self-hosted, linux, kvm]  # oder ubuntu-latest, wenn /dev/kvm vorhanden ist
   steps:

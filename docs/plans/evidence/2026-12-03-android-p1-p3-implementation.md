@@ -30,7 +30,9 @@ Bezug: `docs/specs/2026-11-30-android-capture-app-design.md` (`SPEC-android-capt
   Texteingabe. AC-4/AC-10 sind in Spec §0/§5.2/§8 neu gefasst; die frühere „G1"-Lücke ist damit
   eine bewusste Scope-Entscheidung (siehe §5.0).
 - **D3 — S0 wird auf einer geeigneten Maschine ausgeführt; P4 bleibt gated.** Das ausführbare
-  Runbook liegt in `2026-11-30-s0-android-auto.md` §3–§5. Kein P4-Code in diesem PR.
+  Runbook liegt in `2026-11-30-s0-android-auto.md` §3–§5. Auf der Perf-Sandbox blockiert der
+  Android-Auto-Stub jede Projektion (S0.2 nicht testbar, S0.3 blockiert, S0.1 braucht Play
+  Console) → **S0 bleibt BLOCKED, nicht NO-GO**; kein P4-Code in diesem PR.
 
 ## 1. Schnitt-Status
 

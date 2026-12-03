@@ -1,4 +1,4 @@
-# Android-Testumgebung (Perf-Sandbox + DHU)
+# Android-Testumgebung (Perf-Sandbox)
 
 Diese Datei ist die **im Repo gepflegte** Anleitung für Android-Tests des ReqogniLoom-Clients.
 Sie ersetzt den Verweis auf ein sandbox-lokales Runbook: Wer in diesem Repository Android-Verhalten
@@ -11,6 +11,21 @@ prüfen soll, findet hier alles Nötige. Ergänzende Dokumente:
 > bereitgestellt; Passwortwerte, `~/.hermes/.env`-Inhalte oder Tokens gehören weder hierher noch in
 > Commits oder Chat-Ausgaben.
 
+## 0. Maschinenlesbare Quelle
+
+Auf der Sandbox ist **`~/android/ENVIRONMENT.yaml`** die einzige Quelle der Wahrheit
+(`schema: hermes.android-testenv/v1`): Host, Pfade, AVDs, Befehle, Status (inkl. DHU), Regeln,
+Pitfalls, Limits und Changelog. Die Datei ist gültiges YAML und wird bei jeder Umgebungsänderung
+gepflegt (`updated` + `changelog`).
+
+- **Repo-Spiegel:** [`android-testumgebung.yaml`](android-testumgebung.yaml) — dieselbe Struktur,
+  ohne Secrets, mit `repo_docs: docs/android-testumgebung.md`.
+- **Änderung:** erst `~/android/ENVIRONMENT.yaml` anpassen, dann den Spiegel nachziehen (und
+  umgekehrt nichts nur im Repo ändern, was die Sandbox betrifft). Beide Dateien tragen denselben
+  `schema`-Wert; der Spiegel nennt im Header seinen Ursprung.
+- **Drift:** Wenn Sandbox und Spiegel auseinanderlaufen, gilt die Sandbox-Datei für den Betrieb und
+  der Spiegel für Review/CI; die Abweichung ist im Changelog zu benennen.
+
 ## 1. Kurzform
 
 ```bash
@@ -21,8 +36,8 @@ adb -s emulator-5554 shell getprop sys.boot_completed   # muss "1" sein — die 
 adb -s emulator-5554 shell getprop ro.build.version.sdk # 35
 ```
 
-Ohne laufende Umgebung: Abschnitt 8 („Selbst aufsetzen"). Niemals zwei Emulator-Instanzen
-parallel starten (Abschnitt 7).
+Ohne laufende Umgebung: Abschnitt 8 („Selbst aufsetzen"). Standard ist **ein** Emulator; zwei nur,
+wenn der Swap Platz hat (Abschnitt 7).
 
 ## 2. Instanz
 
@@ -52,9 +67,8 @@ Emulator-Instanz, keine langen Kopierjobs während qemu läuft (§7).
 
 > **Lokale Korrektur (2026-12-03):** `~/android/env.sh` zeigt jetzt auf das **persistente** SDK
 > (`~/opt/android/android-sdk`) und auf `~/opt/gradle-8.11.1`. Die frühere SDK-Kopie unter
-> `/tmp/opencode/android-sdk` ist **obsolet** und wird nicht mehr verwendet. `dhu.sh` fällt ohne
-> gesetzte Umgebung noch auf den alten tmpfs-Pfad zurück — deshalb vorher immer
-> `source ~/android/env.sh`.
+> `/tmp/opencode/android-sdk` ist **obsolet** und wird nicht mehr verwendet. `dhu.sh` lädt `env.sh`
+> selbst; der tmpfs-Pfad ist dort kein Fallback mehr.
 
 ## 4. Skripte
 
@@ -62,8 +76,8 @@ Emulator-Instanz, keine langen Kopierjobs während qemu läuft (§7).
 |---|---|
 | `~/android/env.sh` | exportiert `ANDROID_SDK_ROOT`/`ANDROID_HOME` (persistent), `JAVA_HOME`, `ANDROID_AVD_HOME`, `GRADLE_USER_HOME` und den `PATH` (JDK, platform-tools, emulator, cmdline-tools, Gradle 8.11.1). Entpackt das JDK bei Bedarf. |
 | `~/android/start-all.sh [avd]` | startet Telefon-AVD **`auto2`** (Android 15 / API 35, `google_apis_playstore`, `x86_64`, Gerät `pixel_6`, 1080×2400 @ 420 dpi) headless auf **`emulator-5554`**, wartet auf `sys.boot_completed`, klickt den System-UI-ANR weg und setzt `adb forward tcp:5277 tcp:5277`. Idempotent. RAM über `MEM` (Default 3072). |
-| `~/android/start-car.sh` | startet AAOS-AVD **`auto-car`** (Android 13 / API 33, `android-automotive`) auf **`emulator-5556`**; eigener Port, damit er prinzipiell parallel zu `auto2` laufen kann. Kein Telefon, kein DHU, kein Google-Konto. Legt die AVD bei Bedarf an, wartet auf Boot und macht einen Screenshot (`~/car-booted.png`). |
-| `~/android/dhu.sh [--headless]` | startet das Desktop Head Unit gegen den lokalen Emulator; setzt `LD_LIBRARY_PATH` auf `~/opt/lib/usr/lib/x86_64-linux-gnu` und forwarded 5277. GUI braucht X mit GLX; `--headless` nutzt `SDL_VIDEODRIVER=dummy` (nur Transport-Test, kein Renderer). |
+| `~/android/start-car.sh` | startet AAOS-AVD **`auto-car`** (Android 13 / API 33, `android-automotive`, `automotive_1024p_landscape`) auf **`emulator-5556`**; eigener Port, damit er bei freiem Swap parallel zu `auto2` laufen kann. Kein Telefon, keine Projektion, kein Google-Konto — die Car-App-Library-UI läuft hier nativ. Legt die AVD bei Bedarf an, wartet auf Boot und macht einen Screenshot (`~/car-booted.png`). |
+| `~/android/dhu.sh` | **Auf dieser Instanz nicht nutzbar** (Android-Auto-Stub, siehe §9). Ohne Argument bricht das Skript mit Exit 2 ab und verweist auf `screencap`/`logcat`. Nur `--transport-test` (headless, `SDL_VIDEODRIVER=dummy`) und `--gui` sind erlaubt; ein Connect ist mit dem Stub nicht zu erwarten. |
 | `~/android/emu-start.sh`, `~/android/start-emulator.sh` | ältere Einzelstarter (Locks entfernen bzw. Xvfb :99). **Auf der geteilten Box nicht verwenden** — `emu-start.sh` killt `qemu-system*` und entfernt AVD-Locks, also fremden Zustand. Regelfall: `start-all.sh`. |
 
 ## 5. KVM: `sg kvm` ist Pflicht, wenn der Prozess die Gruppe nicht hat
@@ -109,8 +123,10 @@ adb -s emulator-5554 exec-out screencap -p > /tmp/android-evidence/screen.png
 adb -s emulator-5554 logcat -d -v time > /tmp/android-evidence/logcat.txt
 ```
 
-**Dauer:** Kaltstart ohne Wipe **3–5 min**, **Erstboot nach `-wipe-data` ~24 min** (Zygote-Preload,
-Paket-Scan über 282 System-Pakete). Das ist kein Hänger. Fortschritt statt Raten:
+**Dauer (gemessen, `ENVIRONMENT.yaml`):** Kaltstart mit erhaltener Userdata **~100 s**, **Erstboot
+nach `-wipe-data` ~1450 s (~24 min)** (Zygote-Preload, Paket-Scan). Das ist kein Hänger.
+**Screenshot direkt nach `boot_completed` ist oft leer (~5 KB):** 20–30 s warten und die Dateigröße
+prüfen, bevor ein fehlendes UI gemeldet wird. Fortschritt statt Raten:
 
 ```bash
 adb -s emulator-5554 logcat -d -v time \
@@ -124,9 +140,10 @@ sg kvm -c 'bash ~/android/start-car.sh'
 adb -s emulator-5556 shell getprop sys.boot_completed     # "1"
 ```
 
-Beide Emulatoren brauchen zusammen ~5,5 GB RAM. **Nie einen fremden Emulator beenden:** prüfe
-zuerst `adb devices -l` und `free -g`; reicht der Speicher nicht, starte gar keinen zweiten,
-sondern nutze die laufende Instanz oder überspringe den Lauf.
+Beide Emulatoren brauchen zusammen ~5,5 GB RAM (Swap eingeschlossen). Standard ist **eine**
+Instanz; zwei nur, wenn `free -g`/Swap genug Platz zeigen. **Nie einen fremden Emulator beenden:**
+prüfe zuerst `adb devices -l`; reicht der Speicher nicht, starte gar keinen zweiten, sondern nutze
+die laufende Instanz oder überspringe den Lauf.
 
 ## 7. Harte Regeln
 
@@ -193,28 +210,32 @@ echo no | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/avdmanager" create avd \
 sg kvm -c 'bash ~/android/start-all.sh'
 ```
 
-**DHU-Bibliotheken ohne root** (nur nötig, wenn echte Telefon-Projektion geprüft wird):
+**DHU-Bibliotheken ohne root** (nur für den ausdrücklichen Transport-Test; Projektion bleibt auf
+dieser Instanz unmöglich, §9):
 
 ```bash
 cd /tmp && apt-get download libc++1 libc++abi1
 for d in libc++1_*.deb libc++abi1_*.deb; do dpkg-deb -x "$d" "$HOME/opt/lib"; done
 source ~/android/env.sh
-bash ~/android/dhu.sh              # GUI, braucht X mit GLX
-bash ~/android/dhu.sh --headless   # Transport-Test (SDL_VIDEODRIVER=dummy)
+bash ~/android/dhu.sh --transport-test   # headless, SDL_VIDEODRIVER=dummy; Connect mit Stub nicht zu erwarten
+bash ~/android/dhu.sh --gui              # nur mit X/GLX; scheitert ohne echtes Android Auto
 ```
 
-## 9. DHU: was geht und was nicht
+## 9. DHU: auf dieser Instanz **nicht nutzbar**
 
-- Voraussetzung ist **echtes Android Auto** auf dem Gerät, nicht der Play-Image-Stub
-  (`AndroidAutoStubPrebuilt`, Version `…-stub`). Im Play-Image ohne Google-Konto fehlt der
-  Head-Unit-Server; das DHU verbindet und bricht sofort ab
-  („Failed to read from transport — disconnect").
-- Das DHU braucht ein Display mit GLX; Xvfb allein liefert
-  `SDL_CreateWindowRenderer failed: Couldn't find matching render driver`. Für den reinen
-  Transport-Test `--headless` verwenden.
-- Belege aus dem DHU nur über Screenshots/Logs (headless, keine Interaktion). Die
-  S0-Fragen (Play-Kategorie, Mikrofon im projizierten Modus) beantwortet das DHU **nicht** — dafür
-  gilt das Runbook in [`plans/evidence/2026-11-30-s0-android-auto.md`](plans/evidence/2026-11-30-s0-android-auto.md).
+- **Status:** `status.dhu.usable: false` in `~/android/ENVIRONMENT.yaml`. Das Play-Image liefert nur
+  `com.google.android.projection.gearhead` als `AndroidAutoStubPrebuilt` (`versionName …-stub`);
+  damit existiert **kein Head-Unit-Server**. Das DHU verbindet per ADB und bricht sofort ab
+  („Failed to read from transport - disconnect").
+- **`dhu.sh` verweigert den Start** ohne Argument (Exit 2) und verweist auf den Belegweg; erlaubt
+  sind nur `--transport-test` (Binary/Libs prüfen) und `--gui` (scheitert ohne echtes AA).
+- **Belegweg für UI:** `adb -s emulator-5554 exec-out screencap -p` + `logcat`; die Car-UI lässt
+  sich auf dem **AAOS-AVD `auto-car`** (Port 5556) nativ prüfen, nicht als Telefon-Projektion.
+- **Echte Projektion** braucht ein Google-Konto mit echtem Android Auto oder AAOS — beides ist auf
+  dieser Instanz nicht vorhanden (`limits`: kein Google-Konto).
+- Die S0-Fragen (Play-Kategorie, Mikrofon im projizierten Modus) beantwortet das DHU hier
+  **nicht** — dafür gilt das Runbook in
+  [`plans/evidence/2026-11-30-s0-android-auto.md`](plans/evidence/2026-11-30-s0-android-auto.md).
 
 ## 10. Bekannte Fallen
 
@@ -224,22 +245,27 @@ bash ~/android/dhu.sh --headless   # Transport-Test (SDL_VIDEODRIVER=dummy)
   weg, manuell geht `adb shell input tap 540 1363`.
 - **Swap-Thrashing** ist die Ursache fast aller „die Platte ist langsam"-Diagnosen: erst `free -g`
   und `vmstat 1`, dann über die Disk reden.
-- **`dhu.sh` ohne `env.sh`** nimmt den obsoleten `/tmp/opencode/android-sdk`-Fallback — SDK-Pfad
-  prüfen, bevor „DHU not found" gemeldet wird.
+- **Leerer Screenshot direkt nach dem Boot** (~5 KB): UI zeichnet 20–30 s später; Größe prüfen und
+  erneut `screencap`, bevor „App startet nicht" gemeldet wird.
+- **`dhu.sh` ohne Argument** bricht mit Exit 2 ab — das ist die beabsichtigte Stub-Erkennung, kein
+  Defekt; nur `--transport-test`/`--gui` sind erlaubt (§9).
 - **KVM-Rechte** sind prozessgebunden (Abschnitt 5), nicht nur benutzergebunden.
 
 ## 11. Grenzen dieser Instanz
 
+- **Keine Telefon-Projektion:** Play-Image nur mit Android-Auto-Stub; DHU nicht nutzbar (§9).
 - Kein Google-Konto → kein Play Store, **keine Play Console**, keine echte Android-Auto-App.
 - Kein `sudo` mit Passwort → keine Systempakete, kein `x11vnc`, kein `apt install`.
 - Emulator **headless**; Belege ausschließlich über `screencap`/`logcat`.
 - `hw.ramSize` in der AVD-Definition wird beim Start durch `-memory` überschrieben (Default 3072,
-  bei Speicherdruck 2048).
+  bei Speicherdruck 2048); zwei Emulatoren nur bei Swap-Reserve (~5,5 GB zusammen).
 
 ## 12. Bezug zum Android-Client
 
 | Zweck | Ort |
 |---|---|
+| Maschinenlesbare Sandbox-Wahrheit | `~/android/ENVIRONMENT.yaml` (`hermes.android-testenv/v1`) |
+| Repo-Spiegel davon | [`android-testumgebung.yaml`](android-testumgebung.yaml) |
 | Client bauen/testen (JVM) | `cd android && gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` |
 | CI (nicht required) | `.github/workflows/android.yml` |
 | Teststufen T1/T2/T3, CI-Skizze | [`plans/2026-12-02-android-test-environment.md`](plans/2026-12-02-android-test-environment.md) |
