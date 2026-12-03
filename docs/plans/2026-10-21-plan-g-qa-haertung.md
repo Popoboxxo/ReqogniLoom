@@ -705,6 +705,11 @@ Volle Suiten nie parallel. CI-Set-Zuordnung der Testpfade: Index §f.4.
     ein Erfolgs-Toast beim ADR-Anlegen fehlt (`adr.created` existiert in
     keiner Locale). Beides ist **nicht** Teil dieses Nachweises und bleibt
     Arbeit.
+  - **Lauf 2026-12-03** (isolierter Stack, `npx vitest run`):
+    `NotFoundPage.test.tsx` 1/1, `GoalsPage.test.tsx` 27/27 (inkl. #1405-
+    Fokus-Regression), `Dialog.test.tsx` 36/36 — zusammen `64 passed`, Exit 0.
+    Nicht abgedeckt: ein Router-Test, der eine unbekannte Route rendert (die
+    Verdrahtung `path="*"` ist gelesen, nicht getestet).
 
 #### G5.3 Doku-Klarstellungen + R3-08-Pin (#1407 R3-06/R3-08/R3-09, #1409, #1412)
 
