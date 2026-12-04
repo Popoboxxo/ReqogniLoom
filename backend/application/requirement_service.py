@@ -1485,25 +1485,20 @@ class RequirementService(ServiceBase):
         if status:
             # Datenmodell-Konsolidierung Phase 1: the mirror column this
             # filter used to read is no longer written by the engine, so an
-            # explicit ``?status=`` value is matched through WorkflowItemState
-            # (batched) -- an engine-only include filter would otherwise
-            # silently drop definition-less-workspace requirements with no
-            # WorkflowItemState at all (same risk Task 6 flagged for this
-            # exact method). Task 12: the ``status`` column is dropped, so a
-            # row with no WorkflowItemState falls back to the "draft" preset
-            # initial state instead (documented, reviewed data-loss
-            # tradeoff, see Task 12 report Finding 2).
-            rows = list(qs.values("id"))
-            states = state_reader.current_states(
-                "Requirement", (row["id"] for row in rows)
+            # explicit ``?status=`` value is matched through WorkflowItemState.
+            # BE-11: the match is a SQL subquery (``projected_state_q``) rather
+            # than "materialise every id, then build an ``IN`` list" — the old
+            # form made the query and its parameter list grow with the
+            # workspace size even though the caller only renders one page.
+            # The projection keeps both documented behaviours: a row with no
+            # WorkflowItemState falls back to the "draft" preset initial state,
+            # and a soft-deleted row projects "outdated" (so it never matches a
+            # live state, even with ``include_deleted=True``).
+            qs = qs.filter(
+                state_reader.projected_state_q(
+                    "Requirement", status, tenant_id=ctx.tenant_id
+                )
             )
-            requirement_initial_state = state_reader.initial_state("Requirement")
-            matching_ids = [
-                row["id"]
-                for row in rows
-                if (states.get(str(row["id"])) or requirement_initial_state) == status
-            ]
-            qs = qs.filter(id__in=matching_ids)
         if search:
             qs = qs.filter(
                 Q(title__icontains=search)

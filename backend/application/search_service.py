@@ -132,10 +132,22 @@ _MIN_LEXICAL_QUERY_LEN = 2
 
 # The lexical pass has no supporting index (ILIKE '%x%' cannot use the FTS
 # GIN index), so a very generic needle could otherwise stream a whole table
-# into memory. Capping per type bounds the cost; the full-text pass — the
-# relevance-ranked one — is uncapped for the non-``permission_scoped`` types
-# and capped for TraceLink/Icd (see :func:`_run_fulltext_query`).
+# into memory. Capping per type bounds the cost; the full-text pass is capped
+# too (see :data:`_MAX_FULLTEXT_ROWS_PER_TYPE`).
 _MAX_LEXICAL_ROWS_PER_TYPE = 200
+
+# BE-02: upper bound on the rows one full-text pass may return for a single
+# (entity_type, workspace). The pass used to be uncapped for every type that
+# is not ``permission_scoped``, so a generic term that matches most of the
+# corpus made PostgreSQL transfer (and Django materialise) every hit even
+# though the caller renders at most one page (limit <= 100). The ``ORDER BY``
+# runs before the ``LIMIT``, so the best-ranked rows survive; ordering and the
+# row shape are unchanged. Deliberate residual: on a corpus larger than this
+# cap the *tail* of a very broad result set is neither returned nor counted —
+# a full fix needs a server-side count/keyset contract, not a bigger LIMIT.
+# The two ``permission_scoped`` types keep the tighter lexical cap (200),
+# because each of their rows costs a visibility query afterwards.
+_MAX_FULLTEXT_ROWS_PER_TYPE = 1000
 
 # ---------- Semantic pass (Task 9, REQ-L2-VS-004) ----------
 #
@@ -1551,12 +1563,17 @@ def _run_fulltext_query(
     # already applies; the ``ORDER BY`` stays first, so the cap drops the
     # worst-ranked rows rather than an arbitrary slice.
     #
-    # Deliberately NOT applied to the other types: there it would silently
-    # change result sets (a caller could page past the cap into a truncated
-    # list), which is a behaviour change outside this finding's scope.
+    # BE-02: the remaining types used to be uncapped on the argument that any
+    # LIMIT would change their result set. They are now capped too, at the
+    # deliberately generous :data:`_MAX_FULLTEXT_ROWS_PER_TYPE`: the previous
+    # behaviour transferred and materialised every match of a generic term
+    # regardless of the requested page size. ``ORDER BY`` runs before the
+    # ``LIMIT``, so the ranking (and therefore every realistic page) is
+    # unchanged; the documented residual is that a very broad match set larger
+    # than the cap is truncated at its worst-ranked tail.
     #
     # ``e.id`` makes the ORDER BY total: ``ts_rank`` and ``created_at`` both
-    # tie easily, and on the capped types a tie at the LIMIT boundary would
+    # tie easily, and on a capped pass a tie at the LIMIT boundary would
     # otherwise decide arbitrarily which of two equal rows survives. It is
     # applied for every type, not just the capped ones — between rows that were
     # previously tied it is a pure tiebreak, so it changes no ranking, only
@@ -1564,7 +1581,7 @@ def _run_fulltext_query(
     limit_clause = (
         f"\n        LIMIT {_MAX_LEXICAL_ROWS_PER_TYPE}"
         if spec.permission_scoped
-        else ""
+        else f"\n        LIMIT {_MAX_FULLTEXT_ROWS_PER_TYPE}"
     )
 
     sql = f"""
@@ -2198,8 +2215,9 @@ class SearchService(ServiceBase):
         index-accelerated by it. TraceLink and Icd deliberately scan
         unindexed — T-A3-4 measures that cost; their full-text pass is bounded
         by :data:`_MAX_LEXICAL_ROWS_PER_TYPE` for the same reason (findings F3
-        and F5). The semantic pass uses the Django ORM (see
-        :func:`_run_semantic_query`).
+        and F5), and every other type is bounded by
+        :data:`_MAX_FULLTEXT_ROWS_PER_TYPE` (BE-02). The semantic pass uses the
+        Django ORM (see :func:`_run_semantic_query`).
 
         SQL-injection safety: every user-supplied value (tsquery string,
         lexical pattern, tenant/workspace UUID) is parameterized via %s; only
@@ -2303,13 +2321,13 @@ class SearchService(ServiceBase):
         requested = [t for t in entity_types if t not in _EMBEDDABLE_TYPES]
         if not requested:
             return {}
-        # Follow-ups (deliberately NOT part of this PR, tracked for PR-A21b):
-        #   * One round-trip per type x workspace: this fan-out runs inside
-        #     ``_search_multi_workspace``'s per-entity-type x per-workspace loop,
-        #     so ``scope="tenant"`` costs ``len(types) * len(workspaces)``
-        #     cross-type queries. A single workspace-scoped ``query_entities``
-        #     call per workspace (requesting every type at once) would collapse
-        #     it -- ``query_entities`` already accepts a list of ``entity_types``.
+        # Follow-ups / status:
+        #   * DONE (BE-02): ``_search_multi_workspace`` now makes ONE
+        #     ``query_entities`` call per workspace (all entity types at once)
+        #     instead of one per type x workspace, so ``scope="tenant"`` costs
+        #     ``len(workspaces)`` cross-type queries. The per-table full-text/
+        #     lexical SQL passes stay per (type, workspace); collapsing those
+        #     would need a UNION over seven normalised row shapes.
         #   * Hydration is already single-pass in this method: ``query_entities``
         #     resolves the ORM row under ``_hydrate_rows`` (ids + workspace fence
         #     + item-level READ + ``OUTDATED``) and returns ``TypedVectorHit``
@@ -2395,24 +2413,48 @@ class SearchService(ServiceBase):
 
         An empty ``workspace_ids`` (caller has no accessible workspace) yields
         no hits for any type, by construction.
+
+        BE-02: the loop is per *workspace*, not per (type, workspace). The
+        port's cross-type query already accepts a list of ``entity_types``, so
+        one call per workspace replaces the previous ``len(types) *
+        len(workspaces)`` fan-out; only the full-text/lexical SQL passes remain
+        per (type, workspace), because each targets its own table (a single
+        UNION would have to normalise seven different row shapes — a follow-up,
+        not a query-level fix). The per-type cross-workspace merge and the
+        emitted ordering are unchanged: hits are still accumulated per type in
+        ``workspace_ids`` order and merged with :func:`_merge_hits` at the end.
         """
         hits: list[SearchHit] = []
-        for entity_type in entity_types:
-            per_workspace_hits: list[list[SearchHit]] = []
-            for ws_id in workspace_ids:
+        per_type_hits: dict[str, list[list[SearchHit]]] = {
+            entity_type: [] for entity_type in entity_types
+        }
+        for ws_id in workspace_ids:
+            # One cross-type semantic call for every requested type; the port
+            # degrades internally to ``{}`` (and marks the request), so a
+            # failure here cannot take the keyword legs down.
+            try:
+                port_hits = cls._port_entity_hits(
+                    port,
+                    tenant_id=tenant_id,
+                    workspace_id=ws_id,
+                    query_embedding=query_embedding,
+                    query_text=raw_query,
+                    entity_types=list(entity_types),
+                    ctx=ctx,
+                    mode=mode,
+                    semantic_limit=semantic_limit,
+                )
+            except Exception:
+                # Keep the historical granularity: one workspace's semantic
+                # leg failing must not discard the keyword hits of the others.
+                logger.exception(
+                    "SearchService: cross-type semantic error workspace_id=%s",
+                    ws_id,
+                )
+                port_hits = {}
+            for entity_type in entity_types:
                 try:
-                    port_hits = cls._port_entity_hits(
-                        port,
-                        tenant_id=tenant_id,
-                        workspace_id=ws_id,
-                        query_embedding=query_embedding,
-                        query_text=raw_query,
-                        entity_types=[entity_type],
-                        ctx=ctx,
-                        mode=mode,
-                        semantic_limit=semantic_limit,
-                    )
-                    per_workspace_hits.append(
+                    per_type_hits[entity_type].append(
                         cls._search_entity_type(
                             entity_type=entity_type,
                             tsquery_str=tsquery_str,
@@ -2442,7 +2484,8 @@ class SearchService(ServiceBase):
                         ws_id,
                         tsquery_str,
                     )
-            hits.extend(_merge_hits(*per_workspace_hits))
+        for entity_type in entity_types:
+            hits.extend(_merge_hits(*per_type_hits[entity_type]))
         return hits
 
 

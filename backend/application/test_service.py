@@ -807,19 +807,17 @@ class TestService(ServiceBase):
             # engine (TestCase has no status column since Phase 4); a row with
             # no WorkflowItemState falls back to the preset initial state, the
             # same convention ``list_requirements`` uses.
+            #
+            # BE-11: a SQL subquery (``projected_state_q``) instead of
+            # materialising every matching id and filtering with an ``IN``
+            # list — pagination then happens in the database, and the query's
+            # parameter count no longer grows with the workspace size.
             from workflow import state_reader
 
-            rows = list(qs.values("id"))
-            states = state_reader.current_states(
-                "TestCase", (row["id"] for row in rows)
-            )
-            initial = state_reader.initial_state("TestCase")
             qs = qs.filter(
-                id__in=[
-                    row["id"]
-                    for row in rows
-                    if (states.get(str(row["id"])) or initial) == status
-                ]
+                state_reader.projected_state_q(
+                    "TestCase", status, tenant_id=ctx.tenant_id
+                )
             )
         if test_type is not None:
             qs = qs.filter(test_type=normalize_test_type(test_type))
