@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      The app is a phone client *and* exposes an AAOS surface, so the automotive
+      features must not become hard requirements (the demo app is car-only and
+      sets required=true; this app must stay installable on phones).
+    -->
+    <uses-feature
+        android:name="android.hardware.type.automotive"
+        android:required="false" />
+    <uses-feature
+        android:name="android.software.car.templates_host"
+        android:required="false" />
+
+    <application>
+        <meta-data
+            android:name="com.android.automotive"
+            android:resource="@xml/automotive_app_desc" />
+
+        <!-- Required at APPLICATION level: AppInfo reads ApplicationInfo.metaData;
+             on the <service> the host throws "Min API level not declared". -->
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="1" />
+
+        <service
+            android:name=".ReqogniLoomCarAppService"
+            android:exported="true"
+            android:label="ReqogniLoom">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.IOT" />
+            </intent-filter>
+        </service>
+
+        <!-- `android:distractionOptimized` is NOT a public attribute in the
+             compile SDK (AAPT: "attribute android:distractionOptimized not found"
+             with compileSdk 35); the AAOS runtime accepts it, but it cannot be
+             declared here. The AAOS restriction state is read through
+             android.car (CarUxRestrictionsManager) instead. -->
+        <activity
+            android:name="androidx.car.app.activity.CarAppActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -76,6 +76,7 @@ jobs:
           :core:auth:testDebugUnitTest
           :core:queue:testDebugUnitTest
           :core:speech:testDebugUnitTest
+          :feature:car:testDebugUnitTest
           :app:testDebugUnitTest
           --stacktrace
 
