@@ -3,8 +3,8 @@
 #
 # Source      : requirements.txt
 # Generator   : pip-compile (pip-tools)
-# Platform    : linux/amd64, CPython 3.15.2  (python:3.15-slim@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928 — must match backend/Dockerfile FROM, lines 8 and 63)
-# Regenerated : 2026-11-17
+# Platform    : linux/amd64, CPython 3.15.2  (python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e — must match backend/Dockerfile FROM, lines 8 and 53)
+# Regenerated : 2026-12-04
 #
 # This file is NOT installed by anything: backend/Dockerfile and every CI job
 # install from requirements.txt directly. It exists only to document the full
@@ -13,7 +13,7 @@
 #
 # Reproduce exactly (see backend/REGENERATING_LOCK_FILE.md):
 #
-#   docker run --rm -v "$PWD:/w" -w /w python:3.15-slim@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928 sh -c \
+#   docker run --rm -v "$PWD:/w" -w /w python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e sh -c \
 #     'apt-get update -qq && apt-get install -y -qq --no-install-recommends git && \
 #      pip install -q --upgrade pip pip-tools && \
 #      pip-compile requirements.txt --output-file requirements.lock \
@@ -30,27 +30,28 @@
 # cannot resolve the URL without it. Drop it again when that pin returns to PyPI.
 #
 amqp==5.4.2
-annotated-doc==0.0.6
+annotated-doc==0.0.7
 annotated-types==0.8.0
-anthropic==2.9.0
+anthropic==2.17.0
 anyio==4.16.0
 asgiref==3.13.0
 attrs==26.1.0
+babel==2.19.0
 billiard==4.3.2
 brotli==1.2.1
 celery==5.7.0
-certifi==2026.10.23
+certifi==2026.11.20
 cffi==2.1.1
-charset-normalizer==3.5.2
+charset-normalizer==3.5.3
 click==8.5.1
 click-didyoumean==0.3.1
 click-plugins==1.1.1.2
 click-repl==0.4.1
-cloudpickle==3.1.2
-cron-descriptor==2.2.1
+cloudpickle==3.1.3
+cron-descriptor==2.3.12
 cryptography==50.0.2
 cuda-toolkit==13.2.2
-django==6.1.3
+django==6.1.4
 django-celery-beat @ git+https://github.com/celery/django-celery-beat.git@6767df6f6f723a96ebd38269a073a11cde124850
 django-timezone-field==7.2.2
 djangorestframework==3.18.3
@@ -59,9 +60,9 @@ drf-spectacular==0.30.0
 elementpath==5.1.4
 et-xmlfile==2.0.0
 execnet==2.1.2
-filelock==4.2.10
+filelock==4.3.2
 fsspec==2026.9.0
-grpcio==1.85.1
+grpcio==1.86.0
 gunicorn==27.0.1
 h11==0.16.0
 h2==4.4.1
@@ -69,13 +70,13 @@ hf-xet==1.8.0
 honcho-ai==2.9.0
 hpack==4.2.0
 httpcore==1.0.9
-httpcore2==2.16.2
+httpcore2==2.18.0
 httptools==0.9.0
-httpx==0.28.1
-httpx2==2.16.2
-huggingface-hub==2.4.0
+httpx==0.29.0
+httpx2==2.18.0
+huggingface-hub==2.6.0
 hyperframe==6.1.0
-idna==3.20
+idna==3.21
 inflection==0.5.1
 iniconfig==2.3.1
 jinja2==3.1.6
@@ -83,13 +84,14 @@ jiter==0.19.0
 joblib==1.6.0
 jsonschema==4.26.0
 jsonschema-specifications==2025.9.1
+kernels==0.19.1
 kombu==5.7.0
-lxml==6.1.3
+lxml==6.2.1
 markdown-it-py==4.3.0
 markupsafe==3.0.4
 mdurl==0.1.2
 mpmath==1.3.0
-narwhals==2.28.0
+narwhals==2.30.0
 networkx==3.7
 numpy==2.5.5
 nvidia-cublas==13.4.1.3
@@ -107,10 +109,10 @@ nvidia-nccl-cu13==2.30.7
 nvidia-nvjitlink==13.5.37
 nvidia-nvshmem-cu13==3.7.2
 nvidia-nvtx==13.2.86
-openai==3.52.0
+openai==3.63.0
 openpyxl==3.1.5
-opentelemetry-api==1.45.2
-packaging==26.3
+opentelemetry-api==1.46.0
+packaging==26.4
 pgvector==0.5.1
 pillow==13.0.0
 pluggy==1.7.0
@@ -119,11 +121,11 @@ prompt-toolkit==3.0.53
 protobuf==7.36.2
 psycopg2-binary==2.9.13
 pycparser==3.12
-pydantic==2.14.3
-pydantic-core==2.50.4
+pydantic==2.14.4
+pydantic-core==2.50.5
 pygments==2.21.0
-pyotp==2.10.0
-pypdf==7.1.0
+pyotp==2.12.2
+pypdf==7.2.0
 pytest==9.2.0
 pytest-django==4.14.0
 pytest-xdist==3.8.0
@@ -132,12 +134,12 @@ python-dateutil==2.9.0.post0
 python-decouple==3.8
 python-dotenv==1.2.4
 python-json-logger==4.2.0
-pyyaml==6.0.3
+pyyaml==6.0.4
 qdrant-client==1.20.0
-redis==8.1.0
+redis==8.2.0
 referencing==0.37.0
-regex==2026.11.15
-reportlab==5.1.0
+regex==2026.12.2
+reportlab==5.1.3
 reqif==0.1.1
 requests==2.34.2
 rich==15.0.0
@@ -153,23 +155,24 @@ sqlparse==0.6.1
 sympy==1.14.0
 threadpoolctl==3.8.0
 tokenizers==0.23.3
+tomlkit==0.15.3
 torch==2.15.0
 tqdm==4.70.1
-transformers==5.23.0
+transformers==5.26.0
 triton==3.9.0
 truststore==0.10.5
-typer==0.29.1
+typer==0.29.3
 typing-extensions==4.16.0
 typing-inspection==0.4.5
 tzdata==2026.6
 tzlocal==5.4.5
 uritemplate==4.2.0
 urllib3==2.8.0
-uvicorn==0.54.0
+uvicorn==0.55.0
 uvloop==0.23.0
 vine==5.1.0
 watchfiles==1.3.0
-wcwidth==0.9.4
+wcwidth==0.9.6
 websockets==17.4
 whitenoise==6.12.0
 xmlschema==4.3.2

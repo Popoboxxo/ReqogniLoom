@@ -176,7 +176,30 @@ def enqueue_pending_run(
         "root_item_ids": [str(value) for value in (root_item_ids or [])] or None,
         "force": bool(run.forced),
     }
-    transaction.on_commit(lambda: run_change_impact_analysis.delay(**payload))
+    def _dispatch() -> None:
+        # BE-05: the pending row is already committed. A broker/Redis outage
+        # must not turn that into an opaque 500 with an orphaned `pending` run
+        # that no worker ever picks up — mark it failed instead, so a retry
+        # creates a fresh run and the failure is visible.
+        try:
+            run_change_impact_analysis.delay(**payload)
+        except Exception:  # noqa: BLE001 — dispatch failure is recorded, never re-raised
+            logger.exception(
+                "change_impact_dispatch: could not enqueue run %s", run.id
+            )
+            from application.models import ChangeImpactRun
+
+            try:
+                ChangeImpactRun.objects.filter(id=run.id).update(
+                    status=ChangeImpactRun.Status.FAILED,
+                    error="dispatch_failed: the task queue was unavailable",
+                )
+            except Exception:  # noqa: BLE001 — best effort
+                logger.exception(
+                    "change_impact_dispatch: could not mark run %s failed", run.id
+                )
+
+    transaction.on_commit(_dispatch)
 
 
 def dispatch_async_run(

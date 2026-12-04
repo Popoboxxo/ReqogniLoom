@@ -146,7 +146,13 @@ def _allowed_hosts() -> frozenset[str]:
     return frozenset(e.strip().lower() for e in entries if e and e.strip())
 
 
-def validate_outbound_url(raw_url: str) -> None:
+def validate_outbound_url(
+    raw_url: str,
+    *,
+    allowed_hosts: Iterable[str] | None = None,
+    allow_private: bool | None = None,
+    purpose: str = "LLM adapter",
+) -> None:
     """Raise unless *raw_url* is safe for the server to request (SA-33).
 
     An empty/blank value is accepted — it means "no override", not "an unsafe
@@ -154,6 +160,11 @@ def validate_outbound_url(raw_url: str) -> None:
 
     Args:
         raw_url: The candidate ``base_url``.
+        allowed_hosts: Explicit host allowlist. Defaults to
+            ``LLM_BASE_URL_ALLOWED_HOSTS`` (the LLM adapter's list).
+        allow_private: Permit private/loopback targets. Defaults to
+            ``LLM_ALLOW_PRIVATE_BASE_URL``.
+        purpose: Label used in the error message (e.g. "webhook").
 
     Raises:
         UnsafeOutboundUrlError: On a non-HTTP(S) scheme, a missing host, an
@@ -174,10 +185,15 @@ def validate_outbound_url(raw_url: str) -> None:
     if not host:
         raise UnsafeOutboundUrlError("The URL must contain a host.")
 
-    if host.lower() in _allowed_hosts():
+    hosts = _allowed_hosts() if allowed_hosts is None else frozenset(
+        h.strip().lower() for h in allowed_hosts if h and h.strip()
+    )
+    if host.lower() in hosts:
         return
 
-    if getattr(settings, "LLM_ALLOW_PRIVATE_BASE_URL", False):
+    if allow_private is None:
+        allow_private = getattr(settings, "LLM_ALLOW_PRIVATE_BASE_URL", False)
+    if allow_private:
         return
 
     offending = [
@@ -188,11 +204,10 @@ def validate_outbound_url(raw_url: str) -> None:
     if offending:
         raise UnsafeOutboundUrlError(
             f"Host '{host}' resolves to a non-public address "
-            f"({', '.join(sorted(offending))}). Pointing the LLM adapter at an "
+            f"({', '.join(sorted(offending))}). Pointing the {purpose} at an "
             f"internal address would let it be used to reach the private "
-            f"network (SSRF). To run a self-hosted model on a private address, "
-            f"add the host to LLM_BASE_URL_ALLOWED_HOSTS or set "
-            f"LLM_ALLOW_PRIVATE_BASE_URL=True."
+            f"network (SSRF). Add the host to the allowed-host list or set the "
+            f"allow-private flag explicitly."
         )
 
 

@@ -50,13 +50,41 @@ fun resolveKeystore(path: String): File {
 // ---------------------------------------------------------------------------
 // Version stamping
 //
-// `-PappVersion=…` / `-PversionCode=…`; CI passes the repo VERSION file and the
-// workflow run number. The defaults keep a plain local build working.
+// `-PappVersion=…` / `-PversionCode=…`; CI passes the repo VERSION file. The
+// defaults keep a plain local build working.
+//
+// ANDROID-13: `versionCode` is derived from the SemVer, not from
+// `github.run_number` — that counter runs per workflow file, so a release APK
+// could carry a lower code than a previously installed PR debug build and never
+// update. Formula: major*1_000_000 + minor*1_000 + patch*10 + prerelease
+// counter. A final release uses 9 and prereleases are clamped to 0..8, so a
+// release always installs over its own prereleases (at most 9 prereleases per
+// patch version; two pre-releases beyond that share a code). `-PversionCode`
+// still overrides everything.
 // ---------------------------------------------------------------------------
 val appVersionName =
     (findProperty("appVersion") as String?)?.takeIf { it.isNotBlank() } ?: "0.1.0"
+
+fun semVerToVersionCode(version: String): Int {
+    val match = Regex("""^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z][0-9A-Za-z.-]*))?""")
+        .find(version.trim())
+        ?: return 1
+    val major = match.groupValues[1].toIntOrNull() ?: 0
+    val minor = match.groupValues[2].toIntOrNull() ?: 0
+    val patch = match.groupValues[3].toIntOrNull() ?: 0
+    val prerelease = match.groupValues[4]
+    val counter = if (prerelease.isEmpty()) {
+        9
+    } else {
+        val trailing = Regex("""(\d+)$""").find(prerelease)?.groupValues?.get(1)?.toIntOrNull()
+            ?: 1
+        trailing.coerceIn(0, 8)
+    }
+    return major * 1_000_000 + minor * 1_000 + patch * 10 + counter
+}
+
 val appVersionCode =
-    (findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
+    (findProperty("versionCode") as String?)?.toIntOrNull() ?: semVerToVersionCode(appVersionName)
 
 android {
     namespace = "dev.reqogniloom.android.app"
@@ -113,7 +141,12 @@ android {
     }
 
     packaging {
-        resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}")
+        // Gradle's PatternSet has no brace expansion: the single
+        // "/META-INF/{AL2.0,LGPL2.1}" entry excluded nothing (ANDROID-19).
+        resources.excludes += setOf(
+            "/META-INF/AL2.0",
+            "/META-INF/LGPL2.1",
+        )
     }
 }
 

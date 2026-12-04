@@ -205,7 +205,11 @@ class WorkflowFacade(ServiceBase):
         # ``/transitions/``, ``review.approve``, ``change_request.
         # submit_for_review``, ``artifact.bulk_transition``) reaches the engine
         # through this one seam. A failure/timeout blocks, never allows.
-        self._maybe_auto_analyze_on_submit(
+        # BE-03: in ``async`` mode the gate returns a deferred payload instead
+        # of registering on_commit before the transaction exists. The
+        # registration happens inside the atomic block below, so the refresh
+        # only runs after a successful submit commit.
+        deferred_impact_refresh = self._maybe_auto_analyze_on_submit(
             item_uuid=item_uuid,
             ws_uuid=ws_uuid,
             item_type=item_type,
@@ -230,6 +234,13 @@ class WorkflowFacade(ServiceBase):
                 )
             except Exception as exc:  # noqa: BLE001 — remaps domain errors and re-raises
                 _remap_workflow_exc(exc)
+
+            # BE-03: register the deferred refresh only now — the transition
+            # succeeded, we are inside its transaction, and a later rollback
+            # discards the callback.
+            from workflow.change_impact_on_submit import schedule_deferred_refresh
+
+            schedule_deferred_refresh(deferred_impact_refresh)
 
             # REQ-L3-WF-003: audit inside same transaction. The operation MUST be
             # one of AuditEntry.OP_CHOICES ("transition"); "workflow.transition"
@@ -274,7 +285,7 @@ class WorkflowFacade(ServiceBase):
         item_type: str,
         target_state: str,
         ctx: AuthContext,
-    ) -> None:
+    ) -> dict[str, Any] | None:
         """Delegate the ``on_submit`` change-impact gate edge (S5.2b).
 
         The analysis itself lives in
@@ -282,12 +293,15 @@ class WorkflowFacade(ServiceBase):
         so this facade does not import the change-impact engine: that edge
         closed an application-internal import cycle (R2S-009). The import is
         local so the facade still loads without the engine graph.
+
+        Returns the deferred payload in ``async`` mode (None otherwise); the
+        caller registers it inside the transition transaction (BE-03).
         """
         from workflow.change_impact_on_submit import (
             maybe_auto_analyze_on_submit,
         )
 
-        maybe_auto_analyze_on_submit(
+        return maybe_auto_analyze_on_submit(
             item_uuid=item_uuid,
             ws_uuid=ws_uuid,
             item_type=item_type,

@@ -237,6 +237,23 @@ def test_unreachable_registry_fails_closed() -> None:
         assert any(pin.tag in problem for problem in problems)
 
 
+def test_unreachable_registry_degrades_when_not_strict() -> None:
+    """DEV-06: a registry incident must not fail every PR.
+
+    The offline record check has already run in ``check()``; with
+    ``strict=False`` the only remaining source of failures is a real
+    mismatch/404, so an unreachable registry yields no problems and only warns.
+    """
+    error = registry_gate.RegistryUnavailable("network unreachable")
+    record = dict(RECORD, version="1.0.0-old", unpublished_version=VERSION)
+
+    problems = registry_gate.verify_registry(
+        PINS, record, FakeRegistry({}, error=error), strict=False
+    )
+
+    assert problems == []
+
+
 def test_published_exemption_becomes_a_failure() -> None:
     """Once the cut release is published the exemption is stale — red."""
     cut = "1.0.0-cut"

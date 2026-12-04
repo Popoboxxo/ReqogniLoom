@@ -1262,6 +1262,16 @@ REST_FRAMEWORK = {
     },
 }
 
+# SEC-02: outbound webhook targets are SSRF-checked by llm_adapter.url_guard.
+# The lists are empty by default (public HTTP(S) only). Operators that must
+# deliver to an internal receiver opt in per host or globally.
+WEBHOOK_ALLOWED_HOSTS: str = config(
+    "WEBHOOK_ALLOWED_HOSTS", default="", cast=str
+)
+WEBHOOK_ALLOW_PRIVATE_URL: bool = config(
+    "WEBHOOK_ALLOW_PRIVATE_URL", default=False, cast=bool
+)
+
 # ---------------------------------------------------------------------------
 # ADR-011 — two-level authorization axis (SEC-02 / SEC-03)
 # ---------------------------------------------------------------------------
@@ -1281,6 +1291,15 @@ AUTHZ_WORKSPACE_SCOPE_ENFORCED: bool = config(
 # window (Policy-Migrationsfenster, SECTRACK-01).
 AUTHZ_API_KEY_WORKSPACE_FENCE_ENFORCED: bool = config(
     "AUTHZ_API_KEY_WORKSPACE_FENCE_ENFORCED", default=True, cast=bool
+)
+# SEC-03: bound request bodies. File uploads are additionally capped per view
+# (CSV/ReqIF: 25 MiB) because Django's FILE_UPLOAD_MAX_MEMORY_SIZE only decides
+# where an upload is buffered, not whether it is accepted.
+DATA_UPLOAD_MAX_MEMORY_SIZE = config(
+    "DATA_UPLOAD_MAX_MEMORY_SIZE", default=25 * 1024 * 1024, cast=int
+)
+FILE_UPLOAD_MAX_MEMORY_SIZE = config(
+    "FILE_UPLOAD_MAX_MEMORY_SIZE", default=25 * 1024 * 1024, cast=int
 )
 
 # ---------------------------------------------------------------------------

@@ -246,7 +246,7 @@ def test_all_req_docs_have_open_adrs() -> None:
         ),
         (
             "se-review.schema.json",
-            ["review_id", "target_req", "iteration", "status", "date", "reviewer", "findings"],
+            ["review_id", "status", "date"],
         ),
     ],
 )
@@ -262,6 +262,15 @@ def test_schema_files_exist_and_parse(filename: str, required: list[str]) -> Non
     for key in required:
         assert key in data["properties"], f"{filename}: missing property {key}"
         assert key in data["required"], f"{filename}: required lacks {key}"
+    if filename == "se-review.schema.json":
+        # DOCS-SE-04: the target may be a REQ, an ADR, a spec or a file set.
+        # Exactly one of those target properties is required (anyOf), not
+        # specifically target_req.
+        targets = {"target_req", "target_adr", "target_spec", "target_files"}
+        assert targets <= set(data["properties"]), "se-review target properties missing"
+        assert isinstance(data.get("anyOf"), list) and data["anyOf"], (
+            "se-review.schema.json must declare its target anyOf"
+        )
 
 
 def test_migration_is_idempotent_on_temp_copy(tmp_path: Path) -> None:

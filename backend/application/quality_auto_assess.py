@@ -252,10 +252,15 @@ def run_sweep(tenant_id: UUID | str) -> dict[str, int | bool]:
     previous = TenantContext.get_tenant() if tenant_was_set else None
     try:
         set_request_tenant(tenant_uuid)
+        # BE-12: there is one row per run, so `dict()` without an ORDER BY
+        # kept an arbitrary row. Aggregate the newest timestamp per entity.
+        from django.db.models import Max
+
         latest = dict(
-            QualityAssessment.objects.filter(tenant_id=tenant_uuid).values_list(
-                "entity_id", "created_at"
-            )
+            QualityAssessment.objects.filter(tenant_id=tenant_uuid)
+            .values("entity_id")
+            .annotate(latest=Max("created_at"))
+            .values_list("entity_id", "latest")
         )
         candidates: list[tuple[Any, str, UUID, UUID]] = []
         for entity_type, (model, workspace_field) in _ENTITY_TYPES.items():
