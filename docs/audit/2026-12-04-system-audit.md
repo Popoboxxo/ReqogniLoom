@@ -21,7 +21,7 @@ status: final
 ## 1. Executive Summary
 
 **Ergebnis:** 134 Findings aus neun Domänen plus einem domänenübergreifenden Governance-Befund:
-**0 critical, 13 high, 71 medium, 42 low, 8 info.** Kein einzelner, sofort ausnutzbarer
+**0 critical, 11 high, 73 medium, 42 low, 8 info.** Kein einzelner, sofort ausnutzbarer
 Totalausfall — aber **fünf Themen, die einen Produktions-Cutover blockieren** und zwei, die den
 nächsten Release-Termin gefährden.
 
@@ -198,8 +198,8 @@ Die Kaskade ist formal gepflegt, aber an mehreren Stellen nicht wahr.
 | high | a11y | `A11Y-04` | Zwei Inline-Rename-Inputs ohne zugänglichen Namen |
 | high | android | `ANDROID-01` | Logout widerruft den Capture-Key nicht zuverlässig (AC-11) |
 | high | android | `ANDROID-02` | Zweistufiger MFA-Login wird als Erfolg gewertet |
-| high | backend | `BE-01` | Allocation-View materialisiert den ganzen Workspace pro Request |
-| high | backend | `BE-02` | Tenant-Suche: O(Typen × Workspaces)-Fan-out und Fulltext ohne LIMIT |
+| medium* | backend | `BE-01` | Allocation-View materialisiert den ganzen Workspace pro Request |
+| medium* | backend | `BE-02` | Tenant-Suche: O(Typen × Workspaces)-Fan-out und Fulltext ohne LIMIT |
 | high | database | `DB-01` | Cross-Tenant-Read über `.unscoped` auf einer client-gelieferten `workspace_id` |
 | high | dependencies | `DEPENDENCIES-02` | npm-Waiver ist ein datierter CI-Ausfall: Ablauf 2026-12-15, Advisory bereits zurückgezogen |
 | high | devops | `DEVOPS-01` | `workflow_dispatch` verschiebt `:latest` auf einen ungetaggten Commit |
@@ -328,7 +328,11 @@ Die Kaskade ist formal gepflegt, aber an mehreren Stellen nicht wahr.
 | info | security | `SEC-08` | SEC-001-Historie: akzeptiertes Restrisiko, aber Doku widersprüchlich und aus 41 Tags erreichbar |
 | info | security | `SEC-12` | `ApiKey.tool_groups` ist reine Katalog-Kuration, kein Ausführungs-Gate |
 
-<!-- total=134 high=13 medium=71 low=42 info=8 critical=0 (133 aus Domänenberichten + GOV-01) -->
+<!-- total=134 high=11 medium=73 low=42 info=8 critical=0 (133 aus Domänenberichten + GOV-01; BE-01/BE-02 gemäß Rubrik von high auf medium herabgestuft) -->
+
+`*` **BE-01 / BE-02** sind in ihren Anhängen als *high* geführt; diese Synthese stuft sie gemäß der
+Severity-Rubrik auf **medium** herab — es sind Performance-/Skalierungsrisiken ohne
+Dateninkonsistenz und ohne Release-Blocker (siehe Re-Grading-Hinweis in §5.2).
 
 ### 5.2 Die High-Findings im Detail
 
