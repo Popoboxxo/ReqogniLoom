@@ -212,6 +212,12 @@ from rest_api.mixins import (
 from rest_api.not_found import ROUTE_NOT_FOUND_MESSAGE
 
 logger = logging.getLogger(__name__)
+
+# SEC-03: hard per-request cap for the CSV and ReqIF import bodies. Both views
+# read the upload fully into memory (they need the bytes for the idempotency
+# fingerprint and the parser), so an unbounded body is a single-worker OOM.
+# 25 MiB is far above any realistic import and far below the container limit.
+_MAX_IMPORT_BYTES = 25 * 1024 * 1024
 # INT-06 (findings 075/077/090): the shared error-response schema for the
 # documented error cases on the audited endpoints.
 from rest_api.openapi import ErrorResponseSerializer
@@ -930,6 +936,13 @@ class CsvImportView(APIView):
                 "No CSV file uploaded. Provide a 'file' field in multipart/form-data."
             )
 
+        # SEC-03: reject before reading the body into memory.
+        if uploaded_file.size is not None and uploaded_file.size > _MAX_IMPORT_BYTES:
+            return _reject(
+                f"CSV file is too large ({uploaded_file.size} bytes). "
+                f"The limit is {_MAX_IMPORT_BYTES} bytes."
+            )
+
         # ADR-014 §2: read the raw bytes once; they also feed the idempotency
         # fingerprint. Unreadable/0-byte bodies are request-level 400.
         try:
@@ -1479,6 +1492,14 @@ class ReqifImportView(APIView):
         if not uploaded_file:
             return _reject(
                 "No ReqIF file uploaded. Provide a 'file' field in multipart/form-data."
+            )
+
+        # SEC-03: reject before reading the body into memory (ReqIF parsing is
+        # the most memory-hungry import path).
+        if uploaded_file.size is not None and uploaded_file.size > _MAX_IMPORT_BYTES:
+            return _reject(
+                f"ReqIF file is too large ({uploaded_file.size} bytes). "
+                f"The limit is {_MAX_IMPORT_BYTES} bytes."
             )
 
         # ADR-014 §2: unreadable/0-byte body is a request-level 400. Read the

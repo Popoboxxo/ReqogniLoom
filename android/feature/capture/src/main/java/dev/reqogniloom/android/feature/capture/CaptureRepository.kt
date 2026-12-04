@@ -1,6 +1,5 @@
 package dev.reqogniloom.android.feature.capture
 
-import dev.reqogniloom.android.core.auth.AuthenticatedCaller
 import dev.reqogniloom.android.core.auth.CaptureKeyEnroller
 import dev.reqogniloom.android.core.auth.SettingsStore
 import dev.reqogniloom.android.core.network.ApiFailure
@@ -24,6 +23,14 @@ sealed interface CaptureOutcome {
 
     /** 4xx — the server refused; the UI keeps the text for manual entry (AC-2). */
     data class Rejected(val failure: ApiFailure) : CaptureOutcome
+
+    /**
+     * The capture key itself was rejected (401). Deliberately **not** an
+     * `UNAUTHORIZED` of the human session: that would have refreshed and possibly
+     * logged out the cookie session because one note could not be sent
+     * (ANDROID-03). The key is forgotten and the UI asks for re-enrolment.
+     */
+    data class CaptureKeyRejected(val failure: ApiFailure) : CaptureOutcome
 }
 
 /**
@@ -54,13 +61,16 @@ data class ConflictUi(
  * The idempotency key is generated **before** the first attempt and reused by
  * the queue entry, so a transport failure followed by a replay cannot produce
  * two suggestions (AC-4).
+ *
+ * The capture call is deliberately **not** wrapped in the cookie
+ * `AuthenticatedCaller`: it travels on the API-key client, and its 401 belongs to
+ * the key, not to the human session (ANDROID-03).
  */
 class CaptureRepository(
     private val api: ReqogniLoomApi,
     private val enroller: CaptureKeyEnroller,
     private val queue: QueueEngine,
     private val settings: SettingsStore,
-    private val caller: AuthenticatedCaller,
     private val onQueueChanged: () -> Unit = {},
 ) {
 
@@ -82,21 +92,26 @@ class CaptureRepository(
         }
 
         return when (
-            val result = caller.call {
-                api.capture(
-                    CaptureRequest(
-                        workspaceId = workspaceId,
-                        text = trimmed,
-                        client = client,
-                        idempotencyKey = idempotencyKey,
-                        sourceSession = "android-$source",
-                        messageId = idempotencyKey,
-                    ),
-                )
-            }
+            val result = api.capture(
+                CaptureRequest(
+                    workspaceId = workspaceId,
+                    text = trimmed,
+                    client = client,
+                    idempotencyKey = idempotencyKey,
+                    sourceSession = "android-$source",
+                    messageId = idempotencyKey,
+                ),
+            )
         ) {
             is ApiResult.Success -> summarize(result.value)
             is ApiResult.Failure -> when (result.error.kind) {
+                FailureKind.UNAUTHORIZED -> {
+                    // 401 from the *capture* credential: forget the dead key and
+                    // offer re-enrolment. Never touch the human session here.
+                    enroller.invalidateLocal()
+                    CaptureOutcome.CaptureKeyRejected(result.error)
+                }
+
                 FailureKind.NETWORK,
                 FailureKind.TIMEOUT,
                 FailureKind.SERVER,

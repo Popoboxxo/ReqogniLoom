@@ -2081,7 +2081,13 @@ class ReqifImportService(ServiceBase):
                     if child_artifact.parent_id != desired_parent_id:
                         child_artifact.parent = parent_artifact
                         try:
-                            child_artifact.save(update_fields=["parent"])
+                            # BE-07: a savepoint isolates a failed hierarchy
+                            # edge. Without it a DB error poisons the outer
+                            # import transaction (the next query raises
+                            # TransactionManagementError) and a non-DB error
+                            # silently reports success with a broken tree.
+                            with transaction.atomic():
+                                child_artifact.save(update_fields=["parent"])
                         except Exception:  # noqa: BLE001 — best-effort hierarchy
                             logger.exception(
                                 "ReqifImportService: failed to set parent for %s",

@@ -39,6 +39,9 @@ dependencies {
     implementation(libs.androidx.car.app)
     implementation(libs.androidx.car.app.automotive)
     implementation(libs.kotlinx.coroutines.android)
+    // lifecycleScope + DefaultLifecycleObserver for the per-screen coroutine
+    // scope and the TTS shutdown (ANDROID-15).
+    implementation(libs.androidx.lifecycle.runtime.ktx)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

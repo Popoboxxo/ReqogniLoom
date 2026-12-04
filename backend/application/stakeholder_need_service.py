@@ -225,6 +225,9 @@ class StakeholderNeedService(ServiceBase):
             need = StakeholderNeed.objects.select_related(
                 "artifact", "artifact__owner", "artifact__reporter"
             ).get(id=need_id, tenant_id=ctx.tenant_id)
+            self._assert_item_read_permission(
+                ctx, need.artifact_id, workspace_id=need.artifact.workspace_id
+            )
             return StakeholderNeedDTO.from_orm(need)
         except StakeholderNeed.DoesNotExist:
             raise NotFoundError(f"StakeholderNeed {need_id} not found.")
@@ -249,6 +252,8 @@ class StakeholderNeedService(ServiceBase):
         ).filter(
             tenant_id=ctx.tenant_id, artifact__workspace_id=workspace_id
         )
+        # SEC-01: hide artifacts an explicit item-level ``none`` rule denies.
+        needs = self._apply_item_read_filter(needs, ctx, workspace_id)
         if not include_deleted:
             # Datenmodell-Konsolidierung Phase 4 (D-3): "outdated" is the
             # Artifact.lifecycle_status flag, not a workflow state --

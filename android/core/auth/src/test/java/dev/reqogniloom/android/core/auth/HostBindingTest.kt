@@ -88,4 +88,41 @@ class HostBindingTest {
 
         assertFalse(gate.isAllowed(url))
     }
+
+    /** ANDROID-04: the gate has to look at the URL it is asked about. */
+    @Test
+    fun `the gate refuses a foreign host`() {
+        val gate = BoundHostGate(store)
+        store.observe("a.example.com", "f1", port = 443, scheme = "https")
+
+        val bound = okhttp3.HttpUrl.Builder().scheme("https").host("a.example.com").build()
+        val foreign = okhttp3.HttpUrl.Builder().scheme("https").host("b.example.com").build()
+
+        assertTrue(gate.isAllowed(bound))
+        assertFalse(gate.isAllowed(foreign))
+    }
+
+    @Test
+    fun `the gate compares the host case-insensitively`() {
+        val gate = BoundHostGate(store)
+        store.observe("A.Example.com", "f1", port = 443, scheme = "https")
+
+        val lower = okhttp3.HttpUrl.Builder().scheme("https").host("a.example.com").build()
+
+        assertTrue(gate.isAllowed(lower))
+    }
+
+    @Test
+    fun `the gate refuses another port or scheme on the same host`() {
+        val gate = BoundHostGate(store)
+        store.observe("a.example.com", "f1", port = 443, scheme = "https")
+
+        val otherPort = okhttp3.HttpUrl.Builder().scheme("https").host("a.example.com").port(8443)
+            .build()
+        val plainHttp = okhttp3.HttpUrl.Builder().scheme("http").host("a.example.com").port(443)
+            .build()
+
+        assertFalse(gate.isAllowed(otherPort))
+        assertFalse(gate.isAllowed(plainHttp))
+    }
 }

@@ -9,6 +9,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
 import android.content.Context
 import net.sqlcipher.database.SQLiteDatabase
 import net.sqlcipher.database.SupportFactory
@@ -63,6 +64,10 @@ interface QueueDao {
     @Query("DELETE FROM queue_items")
     suspend fun clear()
 
+    /** One `COUNT(*)` for the badge; the payload column is never read (ANDROID-17). */
+    @Query("SELECT COUNT(*) FROM queue_items WHERE state IN ('QUEUED','SENDING')")
+    suspend fun pendingCount(): Int
+
     @Query(
         "SELECT COUNT(*) FROM queue_items " +
             "WHERE groupKey = :groupKey AND state IN ('QUEUED','SENDING')",
@@ -79,17 +84,37 @@ abstract class QueueDatabase : RoomDatabase() {
  * Opens the queue with SQLCipher. The passphrase is supplied by the app layer
  * (derived/held in the Android Keystore), so the database file is unreadable
  * without the Keystore key even on a rooted device (spec §7.3).
+ *
+ * There is deliberately **no** `fallbackToDestructiveMigration()`: a schema
+ * change must ship a `Migration`, never a silent wipe of unsent notes
+ * (ANDROID-14). An unreadable file is handled by the caller (app layer), which
+ * can recreate the database and tell the user.
  */
 object QueueDatabaseFactory {
+
+    const val DATABASE_NAME = "reqogniloom-queue.db"
 
     fun open(context: Context, passphrase: ByteArray): QueueDatabase {
         // SQLCipher's native library must be loaded once per process before a
         // SupportFactory is used; calling it repeatedly is safe.
         SQLiteDatabase.loadLibs(context)
         val factory = SupportFactory(passphrase)
-        return Room.databaseBuilder(context, QueueDatabase::class.java, "reqogniloom-queue.db")
+        return Room.databaseBuilder(context, QueueDatabase::class.java, DATABASE_NAME)
             .openHelperFactory(factory)
-            .fallbackToDestructiveMigration()
+            .addCallback(
+                object : RoomDatabase.Callback() {
+                    override fun onOpen(db: SupportSQLiteDatabase) {
+                        super.onOpen(db)
+                        // A row left in SENDING means the process died between
+                        // "mark sending" and the result write (doze, force stop,
+                        // OOM). Without this reset it was never sent and never
+                        // retried again (ANDROID-07).
+                        db.execSQL(
+                            "UPDATE queue_items SET state = 'QUEUED' WHERE state = 'SENDING'",
+                        )
+                    }
+                },
+            )
             .build()
     }
 }
@@ -110,6 +135,8 @@ class RoomQueueStore(private val dao: QueueDao) : QueueStore {
     override suspend fun delete(id: String) = dao.delete(id)
 
     override suspend fun clear() = dao.clear()
+
+    override suspend fun pendingCount(): Int = dao.pendingCount()
 
     override suspend fun openInGroup(groupKey: String): Int = dao.openInGroup(groupKey)
 }

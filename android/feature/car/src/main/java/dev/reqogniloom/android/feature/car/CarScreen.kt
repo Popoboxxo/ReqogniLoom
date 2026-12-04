@@ -3,20 +3,36 @@ package dev.reqogniloom.android.feature.car
 import androidx.car.app.CarContext
 import androidx.car.app.Screen
 import androidx.car.app.model.Action
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 
 /**
  * Shared base for the car screens: one coroutine scope, TTS, and the observed
  * distraction level. Every screen renders "one primary tap + Später" in the
  * restricted mode and rows only when the host allows them.
+ *
+ * The scope is the screen's own [lifecycleScope] and the TTS engine is shut down
+ * in `ON_DESTROY`: a popped capture screen used to keep both alive and kept
+ * calling `invalidate()` on a dead screen (ANDROID-15).
  */
 abstract class CarScreen(carContext: CarContext) : Screen(carContext) {
 
-    protected val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    protected val scope: CoroutineScope
+        get() = lifecycleScope
 
     private val tts = CarTts(carContext)
+
+    init {
+        lifecycle.addObserver(
+            object : DefaultLifecycleObserver {
+                override fun onDestroy(owner: LifecycleOwner) {
+                    tts.shutdown()
+                }
+            },
+        )
+    }
 
     protected fun announce(text: String) {
         tts.announce(text)
