@@ -30,7 +30,7 @@ class ReqogniLoomCarAppService : CarAppService() {
         if (debuggable) return HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
 
         return HostValidator.Builder(context)
-            .addAllowedHosts(*ALLOWED_HOST_PACKAGES.toTypedArray())
+            .addAllowedHosts(ALLOWED_HOST_PACKAGES)
             .build()
     }
 
