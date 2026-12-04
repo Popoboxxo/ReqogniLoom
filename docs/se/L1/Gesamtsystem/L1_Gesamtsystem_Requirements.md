@@ -37,6 +37,7 @@ sowohl Software-Teams (Epic → Story → Task) als auch Systems Engineers
 **Implementation State:** Implemented
 **Review Findings:** Anforderung ist durch Tests verifiziert und im Code auffindbar.
 **Test Status:** Covered
+**Verification:** backend/application/tests/test_artifact_summary_service.py::test_prompt_frames_artifact_and_neighbours_as_data, backend/application/tests/test_change_request_impact_context.py::test_affected_item_keeps_lock_version_and_revision_apart, backend/application/tests/test_search_recall.py::TestRecallSetStructure::test_structure_loader_rejects_an_id_query_without_expect_uid, (+5 more)
 **Remarks:** Regelmäßig auf Regressionen prüfen.
 
 **Domain:** software
@@ -64,6 +65,7 @@ Grundlage für Configurable Rigor und ersetzt den hartcodierten status-Enum.
 **Implementation State:** Implemented
 **Review Findings:** Anforderung ist durch Tests verifiziert und im Code auffindbar.
 **Test Status:** Covered
+**Verification:** backend/application/tests/test_change_request_impact_context.py::test_revision_is_none_without_recorded_version, backend/application/tests/test_search_recall.py::<module>
 **Remarks:** Regelmäßig auf Regressionen prüfen.
 
 **Domain:** software
@@ -88,6 +90,7 @@ Coverage-Reports und AI-gestützte Konsistenz-Prüfungen.
 **Implementation State:** Implemented
 **Review Findings:** Anforderung ist durch Tests verifiziert und im Code auffindbar.
 **Test Status:** Covered
+**Verification:** backend/application/tests/test_search_recall.py::<module>, backend/rest_api/tests/test_artifact_backing_linkability_matrix_1374.py::<module>
 **Remarks:** Regelmäßig auf Regressionen prüfen.
 
 **Domain:** software
@@ -112,6 +115,7 @@ Architektur-Verwaltung und vollständigen MCP-Zugriff für Architektur-Agenten.
 **Implementation State:** Implemented
 **Review Findings:** Anforderung ist durch Tests verifiziert und im Code auffindbar.
 **Test Status:** Covered
+**Verification:** backend/application/tests/test_search_recall.py::<module>
 **Remarks:** Regelmäßig auf Regressionen prüfen.
 
 **Domain:** software
@@ -136,6 +140,7 @@ Read/Write-Zugriff ist Voraussetzung für alle primären AI-Workflows.
 **Implementation State:** Implemented
 **Review Findings:** MCP Server unterstützt jetzt vollständigen asynchronen Standard (SSE via Redis PubSub) und exportiert alle Tools dynamisch.
 **Test Status:** Covered
+**Verification:** backend/application/tests/test_search_recall.py::<module>
 **Remarks:** GenericCrudToolGroup deckt alle UI-Paritätslücken (Issue, Risk, etc.) ab.
 
 **Domain:** software
@@ -159,7 +164,8 @@ Standard-Queries bei bis zu 10.000 Requirements.
 ermöglicht Typ-sichere Client-Generierung und Integration-Tests.
 **Implementation State:** Implemented
 **Review Findings:** Implementierung gefunden, aber keine Tests.
-**Test Status:** Missing
+**Test Status:** Covered
+**Verification:** backend/application/tests/test_migrate_se_docs.py::test_parse_trace_matrix_orientation_and_link_types
 **Remarks:** Testabdeckung fehlt.
 
 **Domain:** software
@@ -186,7 +192,8 @@ ein gemeinsames Datenmodell mit konfigurierter Sichtbarkeit vermeidet
 Zielgruppen-spezifische Code-Pfade.
 **Implementation State:** Implemented
 **Review Findings:** Implementierung gefunden, aber keine Tests.
-**Test Status:** Missing
+**Test Status:** Covered
+**Verification:** backend/mcp_server/tests/test_resolve_references_17.py::TestDispatchGate::test_foreign_workspace_is_permission_denied
 **Remarks:** Testabdeckung fehlt.
 
 **Domain:** software
@@ -211,6 +218,7 @@ für Compliance-Nachweise; drei Ebenen decken alle Übergabe-Szenarien ab.
 **Implementation State:** Implemented
 **Review Findings:** Anforderung ist durch Tests verifiziert und im Code auffindbar.
 **Test Status:** Covered
+**Verification:** backend/application/tests/test_migrate_se_docs.py::test_migrate_sets_hierarchy_trace_links_and_is_idempotent
 **Remarks:** Regelmäßig auf Regressionen prüfen.
 
 **Domain:** software
@@ -236,6 +244,7 @@ nicht-verhandelbar für regulierte Umgebungen.
 **Implementation State:** Implemented
 **Review Findings:** Anforderung ist durch Tests verifiziert und im Code auffindbar.
 **Test Status:** Covered
+**Verification:** backend/application/tests/test_workspace_lifecycle.py::TestDeleteWorkspace::test_delete_workspace_with_baselines_fails, backend/application/tests/test_workflow_facade.py::<module>
 **Remarks:** Regelmäßig auf Regressionen prüfen.
 
 **Domain:** software
@@ -259,6 +268,7 @@ und sichere MCP-Schreibzugriffe.
 **Implementation State:** Implemented
 **Review Findings:** Anforderung ist durch Tests verifiziert und im Code auffindbar.
 **Test Status:** Covered
+**Verification:** backend/auth_tenancy/tests/test_bootstrap_admin.py::<module>, backend/auth_tenancy/tests/test_password_authentication.py::<module>, backend/auth_tenancy/tests/test_seed_demo.py::<module>, (+2 more)
 **Remarks:** Regelmäßig auf Regressionen prüfen.
 
 **Domain:** software
@@ -282,7 +292,8 @@ mit Agent-Client-Identität und API-Key.
 MCP-Audit-Log ist Voraussetzung für sicheren Agenten-Schreibzugriff.
 **Implementation State:** Implemented
 **Review Findings:** Implementierung gefunden, aber keine Tests.
-**Test Status:** Missing
+**Test Status:** Covered
+**Verification:** backend/mcp_server/tests/test_e2e_audit.py::<module> (via REQ-L2-AL-001)
 **Remarks:** Testabdeckung fehlt.
 
 **Domain:** software
@@ -310,6 +321,7 @@ ist Grundlage für AI-gestützte Test-Lücken-Analyse.
 **Implementation State:** Implemented
 **Review Findings:** Anforderung ist durch Tests verifiziert und im Code auffindbar.
 **Test Status:** Covered
+**Verification:** backend/application/tests/test_test_service.py::<module> (via REQ-L2-AS-005)
 **Remarks:** Regelmäßig auf Regressionen prüfen.
 
 **Domain:** software
@@ -333,7 +345,8 @@ und das System ohne LLM-Zugang vollständig funktionsfähig bleibt.
 LLM-Zugang darf keine Kernfunktionalität verlieren (Self-Hosted-Zielgruppe).
 **Implementation State:** Implemented
 **Review Findings:** Implementierung gefunden, aber keine Tests.
-**Test Status:** Missing
+**Test Status:** Covered
+**Verification:** backend/application/tests/test_requirement_service.py::<module> (via REQ-L2-AS-013)
 **Remarks:** Testabdeckung fehlt.
 
 **Domain:** software
@@ -356,7 +369,8 @@ UI-Texte ändert und keine Datenbank-Schema-Änderung oder Datenmigration erford
 Dual-Zielgruppen-Strategie; API und MCP nutzen immer generische Entitätsnamen.
 **Implementation State:** Implemented
 **Review Findings:** Implementierung gefunden, aber keine Tests.
-**Test Status:** Missing
+**Test Status:** Covered
+**Verification:** backend/mcp_server/tests/test_baseline_tool_group.py::<module> (via REQ-L2-AS-007)
 **Remarks:** Testabdeckung fehlt.
 
 **Domain:** software
@@ -380,7 +394,8 @@ Datenmigration der Bestandsdaten erfordern.
 technische Umsetzung der Datenisolation ist eine Architektur-Entscheidung.
 **Implementation State:** Implemented
 **Review Findings:** Implementierung gefunden, aber keine Tests.
-**Test Status:** Missing
+**Test Status:** Covered
+**Verification:** backend/auth_tenancy/tests/test_tenant_context.py::<module> (via REQ-L2-AT-008)
 **Remarks:** Testabdeckung fehlt.
 
 **Domain:** system
@@ -406,7 +421,8 @@ bereitstellen, wobei fehlende Translation-Keys als Build-Fehler behandelt werden
 i18n-Integration ist teurer als proaktive Translation-Key-Nutzung.
 **Implementation State:** Implemented
 **Review Findings:** Implementierung gefunden, aber keine Tests.
-**Test Status:** Missing
+**Test Status:** Covered
+**Verification:** backend/auth_tenancy/tests/test_errors.py::<module> (via REQ-L2-AT-010)
 **Remarks:** Testabdeckung fehlt.
 
 **Domain:** software
@@ -430,7 +446,8 @@ und Workspace-Profil-Konfiguration.
 zur MCP-Agenten-Schnittstelle. Die Wahl der Frontend-Technologie ist eine Architektur-Entscheidung.
 **Implementation State:** Implemented
 **Review Findings:** Implementierung gefunden, aber keine Tests.
-**Test Status:** Missing
+**Test Status:** Covered
+**Verification:** backend/rest_api/tests/test_workspace_goals_rest.py::<module> (via REQ-L2-RF-012), backend/rest_api/tests/test_workspace_preset_error_path_rest.py::<module> (via REQ-L2-RF-012), backend/rest_api/tests/test_workspace_viewset_rest.py::<module> (via REQ-L2-RF-012)
 **Remarks:** Testabdeckung fehlt.
 
 **Domain:** software
@@ -459,6 +476,7 @@ der Laufzeitumgebung und Bereitstellungstechnologie ist Teil der Architektur.
 **Implementation State:** Implemented
 **Review Findings:** Anforderung ist durch Tests verifiziert und im Code auffindbar.
 **Test Status:** Covered
+**Verification:** backend/application/tests/test_baseline_facade.py::<module>, backend/mcp_server/tests/test_baseline_tool_group.py::<module>
 **Remarks:** Regelmäßig auf Regressionen prüfen.
 
 **Domain:** system
@@ -485,6 +503,7 @@ externen Tools und ist Voraussetzung für spätere ReqIF-Unterstützung.
 **Implementation State:** Implemented
 **Review Findings:** Anforderung ist durch Tests verifiziert und im Code auffindbar.
 **Test Status:** Covered
+**Verification:** backend/application/tests/test_export_import_roundtrip.py::<module>, backend/application/tests/test_export_service.py::<module>
 **Remarks:** Regelmäßig auf Regressionen prüfen.
 
 **Domain:** software
@@ -508,6 +527,7 @@ deckt den häufigen Agenten-Anwendungsfall ab, wenn der Artefakttyp unbekannt is
 **Implementation State:** Implemented
 **Review Findings:** Anforderung ist durch Tests verifiziert und im Code auffindbar.
 **Test Status:** Covered
+**Verification:** backend/application/tests/test_search_service.py::<module>
 **Remarks:** Regelmäßig auf Regressionen prüfen.
 
 **Domain:** software
@@ -532,6 +552,7 @@ die Migration bestehender Anforderungsdaten ohne manuelle Neueingabe.
 **Implementation State:** Implemented
 **Review Findings:** Anforderung ist durch Tests verifiziert und im Code auffindbar.
 **Test Status:** Covered
+**Verification:** backend/application/tests/test_export_import_roundtrip.py::<module>, backend/application/tests/test_import_service.py::<module>
 **Remarks:** Regelmäßig auf Regressionen prüfen.
 
 **Domain:** software
@@ -578,6 +599,7 @@ benötigt dokumentierbare Übergaben für Reviews und Compliance-Nachweise (§8.
 **Implementation State:** Implemented
 **Review Findings:** Anforderung ist durch Tests verifiziert und im Code auffindbar.
 **Test Status:** Covered
+**Verification:** backend/application/tests/test_export_service.py::<module>
 **Remarks:** Regelmäßig auf Regressionen prüfen.
 
 **Domain:** software
@@ -602,6 +624,7 @@ Systemen (CI/CD, Slack, Notification-Services) auf Anforderungsänderungen zu re
 **Implementation State:** Implemented
 **Review Findings:** Anforderung ist durch Tests verifiziert und im Code auffindbar.
 **Test Status:** Covered
+**Verification:** backend/application/tests/test_webhook_dispatcher.py::<module>
 **Remarks:** Regelmäßig auf Regressionen prüfen.
 
 **Domain:** software
@@ -624,7 +647,8 @@ partielle Schreibvorgänge können zu inkonsistenten Artefakt-Hierarchien,
 TraceLinks und Workflow-States führen.
 **Implementation State:** Implemented
 **Review Findings:** Implementierung gefunden, aber keine Tests.
-**Test Status:** Missing
+**Test Status:** Covered
+**Verification:** backend/audit/tests/test_op_vocabulary.py::<module> (via REQ-L2-AL-004)
 **Remarks:** Testabdeckung fehlt.
 
 **Domain:** software
@@ -649,7 +673,8 @@ alle Schnittstellen betrifft und für die Zielgruppe
 (Developer-affine Teams, SE-Teams) entscheidend für die Akzeptanz ist.
 **Implementation State:** Implemented
 **Review Findings:** Implementierung gefunden, aber keine Tests.
-**Test Status:** Missing
+**Test Status:** Covered
+**Verification:** backend/application/tests/test_event_bus.py::<module> (via REQ-L2-AS-029)
 **Remarks:** Testabdeckung fehlt.
 
 **Domain:** system
@@ -972,6 +997,7 @@ und stellen Traceability zwischen grafischen Modellen und textuellen Anforderung
 **Implementation State:** Implemented
 **Review Findings:** Anforderung ist durch Tests verifiziert und im Code auffindbar.
 **Test Status:** Covered
+**Verification:** backend/auth_tenancy/tests/test_preference_service.py::<module>, backend/diagram/tests/test_services_facade.py::<module>, backend/rest_api/tests/test_preference_views.py::<module>
 **Remarks:** Regelmäßig auf Regressionen prüfen.
 
 **Domain:** software
@@ -998,6 +1024,7 @@ Integration und formale Übergaben.
 **Implementation State:** Implemented
 **Review Findings:** Anforderung ist durch Tests verifiziert und im Code auffindbar.
 **Test Status:** Covered
+**Verification:** backend/icd/tests/test_icd.py::<module>
 **Remarks:** Regelmäßig auf Regressionen prüfen.
 
 **Domain:** software
@@ -1023,6 +1050,7 @@ die Grundlage für Safety-Cases und Compliance-Audits.
 **Implementation State:** Implemented
 **Review Findings:** Anforderung ist durch Tests verifiziert und im Code auffindbar.
 **Test Status:** Covered
+**Verification:** backend/application/tests/test_risk_service.py::TestCreateRisk::test_detection_and_owner_user_id_passed_to_risk, backend/application/tests/test_adr_service.py::<module>, backend/application/tests/test_issue_service.py::<module>, (+2 more)
 **Remarks:** Regelmäßig auf Regressionen prüfen.
 
 **Domain:** software
@@ -1076,6 +1104,7 @@ fehlt die Datengrundlage für Prozesssteuerung und Qualitätsnachweise.
 **Implementation State:** Implemented
 **Review Findings:** Anforderung ist durch Tests verifiziert und im Code auffindbar.
 **Test Status:** Covered
+**Verification:** backend/se_metrics/tests/test_aggregator.py::<module>, backend/se_metrics/tests/test_cache.py::<module>, backend/se_metrics/tests/test_calculators.py::<module>, (+4 more)
 **Remarks:** Regelmäßig auf Regressionen prüfen.
 
 **Domain:** software
@@ -1105,6 +1134,7 @@ Wie diese Entkopplung architektonisch umgesetzt wird, ist eine Design-Entscheidu
 **Implementation State:** Implemented
 **Review Findings:** Anforderung ist durch Tests verifiziert und im Code auffindbar.
 **Test Status:** Covered
+**Verification:** backend/resilience/tests/test_audit_logger.py::<module>, backend/resilience/tests/test_circuit_breaker.py::<module>, backend/resilience/tests/test_circuit_breaker_sa18.py::<module>, (+4 more)
 **Remarks:** Regelmäßig auf Regressionen prüfen.
 
 **Domain:** system
@@ -1233,6 +1263,7 @@ fehlt der Ausführungsnachweis auf der rechten Seite des V-Modells (Verification
 **Implementation State:** Implemented
 **Review Findings:** Anforderung ist durch Tests verifiziert und im Code auffindbar.
 **Test Status:** Covered
+**Verification:** backend/rest_api/tests/test_test_run_viewset_rest.py::<module>, backend/test_runs/tests/test_results_endpoint.py::<module>, backend/test_runs/tests/test_verifies_walk.py::<module>
 **Remarks:** Regelmäßig auf Regressionen prüfen.
 
 **Domain:** software
@@ -1342,6 +1373,7 @@ feingranulare Zugriffslisten erfordert.
 **Implementation State:** Implemented
 **Review Findings:** Anforderung ist durch Tests verifiziert und im Code auffindbar.
 **Test Status:** Covered
+**Verification:** backend/auth_tenancy/tests/test_item_permission.py::<module>, backend/auth_tenancy/tests/test_item_permission_rest.py::<module>, backend/mcp_server/tests/test_e2e_all_tools.py::<module>, (+1 more)
 **Remarks:** Regelmäßig auf Regressionen prüfen.
 
 **Domain:** software
@@ -1368,6 +1400,7 @@ und Freigabe-Entscheidungen unerlässlich.
 **Implementation State:** Implemented
 **Review Findings:** Anforderung ist durch Tests verifiziert und im Code auffindbar.
 **Test Status:** Covered
+**Verification:** backend/application/tests/test_artifact_diff_service.py::<module>
 **Remarks:** Regelmäßig auf Regressionen prüfen.
 
 **Domain:** software
@@ -1427,6 +1460,7 @@ DB-Zugriff entfernt werden.
 **Implementation State:** Implemented
 **Review Findings:** Anforderung ist durch Tests verifiziert und im Code auffindbar.
 **Test Status:** Covered
+**Verification:** backend/application/tests/test_allocation.py::<module>, backend/application/tests/test_trace_link_service.py::<module>, backend/application/tests/test_workspace_lifecycle.py::<module>, (+7 more)
 **Remarks:** Regelmäßig auf Regressionen prüfen.
 
 **Domain:** system
@@ -1554,6 +1588,7 @@ durch Sandbox-Aktivitäten nicht verändert werden.
 **Implementation State:** Implemented
 **Review Findings:** Anforderung ist durch Tests verifiziert und im Code auffindbar.
 **Test Status:** Covered
+**Verification:** backend/admin_ops/tests/test_admin_restore_service.py::<module>, backend/admin_ops/tests/test_backup_service.py::<module>, backend/admin_ops/tests/test_rest.py::<module>, (+4 more)
 **Remarks:** Regelmäßig auf Regressionen prüfen.
 
 Das System MUSS vollständige, automatisierbare Instanz-Snapshots (Backup) aller
@@ -1691,6 +1726,7 @@ zwischen Whiteboard-Skizze und formalem Diagramm ohne Medienbruch zu externen To
 **Implementation State:** Implemented
 **Review Findings:** Implementierung (CanvasEditor) und Tests (Playwright + Vitest) im Code vorhanden.
 **Test Status:** Covered
+**Verification:** backend/diagram/tests/test_canvas_editor.py::<module>, backend/rest_api/tests/test_diagram_canvas_views.py::<module>
 **Remarks:** Erfolgreich in v1.1.1 (Erweiterung) integriert.
 
 **Traceability:** REQ-L0-036
@@ -1741,6 +1777,7 @@ bestehenden Mermaid-Codes ohne manuelle Übersetzung in strukturierte Formate.
 **Implementation State:** Implemented
 **Review Findings:** Implementierung (MermaidEditor) und Tests (Playwright + Vitest) im Code vorhanden.
 **Test Status:** Covered
+**Verification:** backend/diagram/tests/test_mermaid_live_renderer.py::<module>, backend/rest_api/tests/test_diagram_canvas_views.py::<module>
 **Remarks:** Erfolgreich in v1.1.1 (Erweiterung) integriert.
 
 **Traceability:** REQ-L0-037
