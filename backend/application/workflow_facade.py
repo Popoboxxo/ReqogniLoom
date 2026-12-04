@@ -285,7 +285,7 @@ class WorkflowFacade(ServiceBase):
         item_type: str,
         target_state: str,
         ctx: AuthContext,
-    ) -> None:
+    ) -> dict[str, Any] | None:
         """Delegate the ``on_submit`` change-impact gate edge (S5.2b).
 
         The analysis itself lives in
@@ -293,12 +293,15 @@ class WorkflowFacade(ServiceBase):
         so this facade does not import the change-impact engine: that edge
         closed an application-internal import cycle (R2S-009). The import is
         local so the facade still loads without the engine graph.
+
+        Returns the deferred payload in ``async`` mode (None otherwise); the
+        caller registers it inside the transition transaction (BE-03).
         """
         from workflow.change_impact_on_submit import (
             maybe_auto_analyze_on_submit,
         )
 
-        maybe_auto_analyze_on_submit(
+        return maybe_auto_analyze_on_submit(
             item_uuid=item_uuid,
             ws_uuid=ws_uuid,
             item_type=item_type,
