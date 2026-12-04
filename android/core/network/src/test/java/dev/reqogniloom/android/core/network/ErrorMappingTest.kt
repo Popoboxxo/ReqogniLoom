@@ -78,6 +78,41 @@ class ErrorMappingTest {
     }
 
     @Test
+    fun `a rejected client label is explained as a version mismatch`() {
+        val failure = ErrorMapping.fromStatus(
+            400,
+            """{"error":{"code":"VALIDATION_ERROR","message":"bad","details":{"client":["\"android\" is not a valid choice."]}}}""",
+        )
+
+        assertEquals(FailureKind.VALIDATION, failure.kind)
+        assertTrue(UserFacingText.messageFor(failure).contains("Client-Label"))
+    }
+
+    @Test
+    fun `field details nested in a list are unwrapped by field name`() {
+        // Exact shape of the capture endpoint's 400 (E2E 2026-12-04).
+        val failure = ErrorMapping.fromStatus(
+            400,
+            """{"error":{"code":"VALIDATION_ERROR","message":"Invalid capture request.","details":[{"client":["\"android\" is not a valid choice."]}],"request_id":null}}""",
+        )
+
+        assertTrue(failure.details.containsKey("client"))
+        assertTrue(failure.details["client"].orEmpty().contains("not a valid choice"))
+        assertTrue(UserFacingText.messageFor(failure).contains("Client-Label"))
+    }
+
+    @Test
+    fun `a plain list of messages still yields index keys`() {
+        val failure = ErrorMapping.fromStatus(
+            400,
+            """{"error":{"code":"VALIDATION_ERROR","details":["first","second"]}}""",
+        )
+
+        assertEquals("first", failure.details["0"])
+        assertEquals("second", failure.details["1"])
+    }
+
+    @Test
     fun `a rate limited capture is explained as a budget, not a bug`() {
         val failure = ErrorMapping.fromStatus(
             429,

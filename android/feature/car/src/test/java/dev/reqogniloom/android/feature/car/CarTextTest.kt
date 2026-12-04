@@ -16,11 +16,12 @@ class CarTextTest {
     }
 
     @Test
-    fun `queued capture says exactly once and shows the count`() {
+    fun `a locally kept capture states the count without claiming offline`() {
         val text = CarText.result(CarCaptureResult.Queued(3))
 
         assertTrue(text.contains("3"))
-        assertTrue(text.contains("genau einmal"))
+        assertTrue(text.startsWith("Lokal gespeichert"))
+        assertFalse(text.contains("Offline"))
     }
 
     @Test

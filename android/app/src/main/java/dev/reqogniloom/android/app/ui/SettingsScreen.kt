@@ -12,6 +12,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +47,7 @@ fun SettingsScreen(
     var pendingHost by remember { mutableStateOf(container.pendingHostChange()) }
     var credential by remember { mutableStateOf(container.captureCredential()) }
     var selectedWorkspace by remember { mutableStateOf(container.settings.workspaceId) }
+    var workspaceFilter by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         when (val result = container.workspaces()) {
@@ -92,24 +94,6 @@ fun SettingsScreen(
                         }) { Text("Ablehnen") }
                     }
                 }
-            }
-        }
-
-        Text("Workspace", style = MaterialTheme.typography.titleMedium)
-        if (workspaces.isEmpty()) {
-            Text("Keine Workspaces geladen.", style = MaterialTheme.typography.bodySmall)
-        }
-        workspaces.forEach { workspace ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(
-                    selected = selectedWorkspace == workspace.id,
-                    onClick = {
-                        selectedWorkspace = workspace.id
-                        container.settings.workspaceId = workspace.id
-                        container.settings.workspaceName = workspace.name
-                    },
-                )
-                Text(workspace.name)
             }
         }
 
@@ -165,6 +149,52 @@ fun SettingsScreen(
 
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
 
+        // The picker comes AFTER the capture block on purpose: a tenant with many
+        // workspaces must not push the key enrolment off-screen (E2E 2026-12-04).
+        Text("Workspace", style = MaterialTheme.typography.titleMedium)
+        if (workspaces.isEmpty()) {
+            Text("Keine Workspaces geladen.", style = MaterialTheme.typography.bodySmall)
+        } else {
+            OutlinedTextField(
+                value = workspaceFilter,
+                onValueChange = { workspaceFilter = it },
+                label = { Text("Workspace suchen") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings-workspace-filter"),
+            )
+
+            val matching = workspaces.filter { WorkspaceFilter.matches(it.name, workspaceFilter) }
+            val selected = workspaces.firstOrNull { it.id == selectedWorkspace }
+            val candidates = (listOfNotNull(selected) + matching).distinctBy { it.id }
+            val shown = candidates.take(MAX_VISIBLE_WORKSPACES)
+            val hidden = candidates.size - shown.size
+
+            Text(
+                "${workspaces.size} Workspaces · ${shown.size} angezeigt" +
+                    if (hidden > 0) " ($hidden weitere — Filter nutzen)" else "",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (matching.isEmpty()) {
+                Text("Kein Workspace passt zum Filter.", style = MaterialTheme.typography.bodySmall)
+            }
+
+            shown.forEach { workspace ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(
+                        selected = selectedWorkspace == workspace.id,
+                        onClick = {
+                            selectedWorkspace = workspace.id
+                            container.settings.workspaceId = workspace.id
+                            container.settings.workspaceName = workspace.name
+                        },
+                    )
+                    Text(workspace.name)
+                }
+            }
+        }
+
         OutlinedButton(
             onClick = {
                 scope.launch {
@@ -176,3 +206,6 @@ fun SettingsScreen(
         ) { Text("Abmelden (löscht Queue und Schlüssel)") }
     }
 }
+
+/** Bound for the picker list; the filter makes the rest reachable (E2E 2026-12-04). */
+private const val MAX_VISIBLE_WORKSPACES = 25

@@ -10,14 +10,18 @@ Spec: `docs/specs/2026-11-30-android-capture-app-design.md`
 > **Status: P1–P4 build and tests are green locally (2026-12-04).** P4 (AAOS car surface) renders on
 > the `auto-car` AVD; projection/DHU remains blocked.
 > `gradle :core:network:testDebugUnitTest :core:auth:testDebugUnitTest
-> :core:queue:testDebugUnitTest :core:speech:testDebugUnitTest :feature:car:testDebugUnitTest
-> :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` → **BUILD SUCCESSFUL**, **77 unit
-> tests / 0 failures**, lint **0 errors** (50 warnings), debug APK **47 MB**. Instrumented on
-> `auto2`: **4/4** (Keystore, SQLCipher queue ×2, AC-1 Compose). AAOS `auto-car`: our
-> `MessageTemplate` rendered. Still open: projection/microphone/DHU, a real head unit, device
-> matrix and E2E against the dev stack. Slice state, AC matrix and gaps:
-> `docs/plans/evidence/2026-12-03-android-p1-p3-implementation.md` and
-> `docs/plans/evidence/2026-12-03-android-p4-aaos.md`.
+> :core:queue:testDebugUnitTest :core:speech:testDebugUnitTest :feature:capture:testDebugUnitTest
+> :feature:car:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` →
+> **BUILD SUCCESSFUL**, **87 unit tests / 0 failures**, lint **0 errors** (50 warnings), debug APK
+> **46.5 MB**. Instrumented on `auto2`: **4/4** (Keystore, SQLCipher queue ×2, AC-1 Compose). AAOS
+> `auto-car`: our `MessageTemplate` rendered. **E2E against the dev stack (2026-12-04):** server
+> setup, login, workspace, search and capture-key enrollment/revoke are verified; capture itself is
+> blocked by a **stale dev backend container** (lacks the `android`/`android_auto` labels) and STT
+> reports no microphone input in the emulator — both are environment gaps, not client bugs.
+> Evidence: `docs/plans/evidence/2026-12-04-android-p5-e2e-devstack.md`. Still open:
+> projection/microphone/DHU, a real head unit, device matrix and the post-rebuild capture retest.
+> Slice state, AC matrix and gaps: `docs/plans/evidence/2026-12-03-android-p1-p3-implementation.md`
+> and `docs/plans/evidence/2026-12-03-android-p4-aaos.md`.
 
 ## Slices
 
@@ -52,8 +56,7 @@ android/
 `core:*` has no Compose dependency; `feature:*` has no Android-context
 dependency except through the interfaces it is given. The queue state machine,
 host-binding policy, URL rules, error mapping and the STT state machine are all
-plain Kotlin with JVM unit tests written for them (not yet executed — see the
-status note above).
+plain Kotlin and covered by the JVM suites listed in the status note above.
 
 ## Two credentials, one rule
 

@@ -138,7 +138,13 @@ object UserFacingText {
             else -> "Der Server hat den Vorgang abgelehnt. Eintrag bleibt zum Prüfen erhalten."
         }
         FailureKind.VALIDATION ->
-            "Die Eingabe wurde abgelehnt. Bitte kürzen oder korrigieren."
+            if (failure.details.keys.any { it.equals("client", ignoreCase = true) }) {
+                // A stale server rejected the (valid) client label: point at the
+                // real cause instead of suggesting a shorter text (E2E 2026-12-04).
+                "Der Server akzeptiert das Client-Label nicht. App- und Server-Version prüfen."
+            } else {
+                "Die Eingabe wurde abgelehnt. Bitte kürzen oder korrigieren."
+            }
         FailureKind.RATE_LIMITED ->
             if (failure.code == "CAPTURE_RATE_LIMITED") {
                 "Das stündliche Capture-Budget ist erschöpft. Später erneut versuchen."

@@ -37,8 +37,7 @@ object CarText {
         }
 
         is CarCaptureResult.Queued ->
-            "Offline gespeichert (${result.pending} in der Warteschlange). " +
-                "Wird bei Verbindung genau einmal übertragen."
+            "Lokal gespeichert (${result.pending} in der Warteschlange)."
 
         is CarCaptureResult.Rejected -> "Nicht übertragen: ${result.message}"
     }

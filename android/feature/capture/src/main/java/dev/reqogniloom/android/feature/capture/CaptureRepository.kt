@@ -19,11 +19,26 @@ sealed interface CaptureOutcome {
     /** Everything was skipped server-side; the text must stay visible. */
     data class Skipped(val reason: String) : CaptureOutcome
 
-    /** Stored locally; will be sent when the connection is back (AC-4). */
-    data class Queued(val pending: Int) : CaptureOutcome
+    /** Stored locally; reason explains *why* the note did not go out (AC-4). */
+    data class Queued(val pending: Int, val reason: QueueReason) : CaptureOutcome
 
     /** 4xx — the server refused; the UI keeps the text for manual entry (AC-2). */
     data class Rejected(val failure: ApiFailure) : CaptureOutcome
+}
+
+/**
+ * Why a capture stayed local. Without this the UI said "offline" even when the
+ * device was online and only the capture key was missing (E2E finding, 2026-12-04).
+ */
+enum class QueueReason {
+    /** Transport failure / 5xx / timeout — the network is the cause. */
+    OFFLINE,
+
+    /** No usable capture key; the text is safe, but nothing can be sent. */
+    CAPTURE_KEY_MISSING,
+
+    /** The user chose "Später senden". */
+    MANUAL,
 }
 
 /** One visible conflict, already decoded for the inbox (AC-5). */
@@ -60,7 +75,10 @@ class CaptureRepository(
         val idempotencyKey = UUID.randomUUID().toString()
         val credential = enroller.current()
         if (credential == null || credential.isExpired()) {
-            return enqueue(trimmed, workspaceId, source, client, idempotencyKey)
+            return enqueue(
+                trimmed, workspaceId, source, client, idempotencyKey,
+                reason = QueueReason.CAPTURE_KEY_MISSING,
+            )
         }
 
         return when (
@@ -83,7 +101,10 @@ class CaptureRepository(
                 FailureKind.TIMEOUT,
                 FailureKind.SERVER,
                 FailureKind.RATE_LIMITED,
-                -> enqueue(trimmed, workspaceId, source, client, idempotencyKey)
+                -> enqueue(
+                    trimmed, workspaceId, source, client, idempotencyKey,
+                    reason = QueueReason.OFFLINE,
+                )
 
                 else -> CaptureOutcome.Rejected(result.error)
             }
@@ -98,7 +119,10 @@ class CaptureRepository(
     ): CaptureOutcome {
         val workspaceId = settings.workspaceId
             ?: return CaptureOutcome.Rejected(ApiFailure(FailureKind.NOT_CONFIGURED))
-        return enqueue(text.trim(), workspaceId, source, client, UUID.randomUUID().toString())
+        return enqueue(
+            text.trim(), workspaceId, source, client, UUID.randomUUID().toString(),
+            reason = QueueReason.MANUAL,
+        )
     }
 
     suspend fun pendingCount(): Int = queue.pendingCount()
@@ -130,6 +154,7 @@ class CaptureRepository(
         source: String,
         client: String,
         idempotencyKey: String,
+        reason: QueueReason,
     ): CaptureOutcome {
         queue.enqueueCapture(
             payload = CapturePayload(
@@ -141,7 +166,7 @@ class CaptureRepository(
             clientItemId = idempotencyKey,
         )
         onQueueChanged()
-        return CaptureOutcome.Queued(pending = queue.pendingCount())
+        return CaptureOutcome.Queued(pending = queue.pendingCount(), reason = reason)
     }
 
     private fun summarize(
