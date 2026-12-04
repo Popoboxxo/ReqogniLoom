@@ -71,6 +71,12 @@ def test_migrate_flips_the_owner_only_hard_switch() -> None:
         assert "enable_rls_hardening" in command, (
             f"{compose_path.name}: migrate never flips the hard control row"
         )
+        # Regression guard: without `set -e` a failed `migrate` is masked by the
+        # trailing hardening command's exit status.
+        assert "set -e" in command, (
+            f"{compose_path.name}: migrate script has no `set -e`; a failed "
+            "migration would be reported as a successful deploy"
+        )
         assert COMMAND.is_file(), "enable_rls_hardening command is missing"
 
 

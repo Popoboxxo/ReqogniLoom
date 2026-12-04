@@ -988,6 +988,10 @@ services:
       - sh
       - -c
       - |
+        # D-1 review fix: without `set -e` (and after dropping `exec`) a failed
+        # `migrate` was masked by the last command's exit status, so the stack
+        # reported a successful deploy on a partially migrated schema.
+        set -eu
         if python manage.py help cleanup_workflow_orphans >/dev/null 2>&1; then
           python manage.py cleanup_workflow_orphans --no-input
         else
