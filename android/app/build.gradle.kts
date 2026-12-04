@@ -10,7 +10,9 @@ android {
 
     defaultConfig {
         applicationId = "dev.reqogniloom.android"
-        minSdk = 26
+        // 29 is required by androidx.car.app:app-automotive (AAOS surface, P4).
+        // On-device STT still needs 31+; older devices get the explicit message.
+        minSdk = 29
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0-phone-foundation"
@@ -54,6 +56,7 @@ dependencies {
     implementation(project(":feature:capture"))
     implementation(project(":feature:interview"))
     implementation(project(":feature:search"))
+    implementation(project(":feature:car"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
@@ -72,6 +75,8 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
 
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)

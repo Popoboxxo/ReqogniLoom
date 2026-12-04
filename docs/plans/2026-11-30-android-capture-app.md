@@ -165,6 +165,15 @@ Play-Console-Zugang ausgeführt. Das vollständige, ausführbare Runbook (Pakete
 DHU/Xvfb, Fragen, Belegliste, GO/NO-GO-Vorlage) steht in
 [`evidence/2026-11-30-s0-android-auto.md`](evidence/2026-11-30-s0-android-auto.md) §3–§6.
 
+> **Gate-Anpassung 2026-12-03 (AAOS):** S0 bleibt für **Projektion/DHU** `BLOCKED`. Auf dem
+> AAOS-AVD `auto-car` ist die Car-App-Library-**Oberfläche** verifiziert (Demo: `ListTemplate` mit
+> 3 Zeilen → Tap → `MessageTemplate`; siehe `docs/android-testumgebung.md` §6a). Deshalb wird
+> **P4 ausschließlich als AAOS-UI** umgesetzt (`android/feature/car`): Templates, TTS, ein
+> Primär-Tap + „Später", `CarUxRestrictions`, Assistant-Contract. **Nicht** umgesetzt/belegt:
+> Projektion, Mikrofon im projizierten Modus, Driving-Simulation auf einer Head-Unit,
+> Play-Kategorie. Kein GO. Abweichung: der Start nutzt `ListTemplate` statt `PaneTemplate`, weil
+> die Bibliothek 1.7.0 Klick-Listener auf Pane-Rows ablehnt.
+
 ## 3. Slice P1 — Phone-Fundament
 
 Ziel: Eine installierbare App, die sich gegen eine frei konfigurierte Server-URL anmeldet,

@@ -134,6 +134,20 @@ class AppContainer(private val context: Context) {
 
     val transcriber: SpeechTranscriber = OnDeviceSpeechTranscriber(context)
 
+    // Car surface wiring (feature:car). Lazy providers keep the queue closed at
+    // app start; the car module never touches repositories directly.
+    val carVoiceInput: dev.reqogniloom.android.feature.car.CarVoiceInput =
+        TranscriberCarVoiceInput(transcriber)
+
+    val carCaptureGateway: dev.reqogniloom.android.feature.car.CarCaptureGateway =
+        RepositoryCarCaptureGateway { captureRepository }
+
+    val carInterviewGateway: dev.reqogniloom.android.feature.car.CarInterviewGateway =
+        RepositoryCarInterviewGateway(
+            repository = { interviewRepository },
+            workspaceId = { settings.workspaceId },
+        )
+
     /** Starts a drain pass if the connection is back. */
     fun scheduleSync() = syncScheduler.schedule()
 

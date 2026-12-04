@@ -145,6 +145,39 @@ Instanz; zwei nur, wenn `free -g`/Swap genug Platz zeigen. **Nie einen fremden E
 prüfe zuerst `adb devices -l`; reicht der Speicher nicht, starte gar keinen zweiten, sondern nutze
 die laufende Instanz oder überspringe den Lauf.
 
+## 6a. AAOS-Weg (verifiziert 2026-12-03)
+
+Die Car-App-Library-Oberfläche läuft auf dem **AAOS-AVD `auto-car`** (Android 13 / API 33, Port
+5556) — nachgewiesen mit einem Demo-Projekt, nicht mit ReqogniLoom:
+
+| Punkt | Fakt |
+|---|---|
+| Demo | `app_id de.duchrow.autodemo`, Projekt `~/auto-demo`; `ListTemplate` mit 3 Zeilen wurde vom Host gerendert, Tap auf Zeile 2 öffnete ein `MessageTemplate` mit Back |
+| Start | `adb -s emulator-5556 shell am start -n <pkg>/androidx.car.app.activity.CarAppActivity` (die App-Kachel fehlt auf diesem Image) |
+| Manifest | `uses-feature android.hardware.type.automotive` + `android.software.car.templates_host`; `meta-data com.android.automotive` → `@xml/automotive_app_desc` mit `<uses name="template"/>`; `activity androidx.car.app.activity.CarAppActivity` (`MAIN`/`LAUNCHER`). **Achtung:** `android:distractionOptimized` ist im compileSdk 35 **kein** öffentliches Attribut (AAPT-Fehler); die Laufzeit akzeptiert es, der Build nicht — ReqogniLoom setzt es daher nicht und liest den Zustand über `android.car` (optionale Library). **Pflicht auf `<application>`:** `<meta-data android:name="androidx.car.app.minCarApiLevel" android:value="1"/>` — die Bibliothek liest `ApplicationInfo.metaData`; unter `<service>` bricht der Host mit `Min API level not declared in manifest` ab. |
+| Build | `android.useAndroidX=true`, `minSdk >= 29` (`app-automotive:1.4.0`), `createHostValidator()` **public** |
+| Bedienung | `uiautomator dump` liefert für die Car-UI keine Knoten → Pixelkoordinaten für Taps nutzen |
+
+**Für ReqogniLoom:** Die App hängt `feature:car` ein; `minSdk` der App ist deshalb **29**. Die
+`uses-feature`-Einträge stehen im Car-Modul auf `required="false"`, damit die Phone-App
+installierbar bleibt (die Demo ist car-only und setzt `true`). Start nach Installation:
+
+```bash
+cd android && gradle :app:assembleDebug
+adb -s emulator-5556 install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s emulator-5556 shell am start -n dev.reqogniloom.android/androidx.car.app.activity.CarAppActivity
+```
+
+**Nicht abgedeckt:** Projektion/DHU (weiterhin Stub, §9), Mikrofon im projizierten Modus, echte
+Head-Unit, TTS auf einer Head-Unit. Die AAOS-Fläche belegt Template-Rendering und Bedienbarkeit,
+**nicht** die S0-Projektionsfragen.
+
+**ReqogniLoom auf AAOS verifiziert (2026-12-04):** `feature:car` installiert, `CarAppActivity`
+resumed, restricted `MessageTemplate` mit Titel „ReqogniLoom", Aktionen „Sprachnotiz"/„Später"
+gerendert; Host liest `Min Car Api Level: [1]` (Meta-Data unter `<application>`), Logcat ohne
+Host-Fehler, Screenshot 48.805 B. Der `distractionOptimized`-Eintrag der Demo ist mit compileSdk 35
+nicht deklararierbar (AAPT); der Zustand kommt aus `android.car`.
+
 ## 7. Harte Regeln
 
 1. **Niemals zwei Emulator-Instanzen parallel starten — und niemals einen fremden Emulator beenden.**
@@ -230,7 +263,8 @@ bash ~/android/dhu.sh --gui              # nur mit X/GLX; scheitert ohne echtes 
 - **`dhu.sh` verweigert den Start** ohne Argument (Exit 2) und verweist auf den Belegweg; erlaubt
   sind nur `--transport-test` (Binary/Libs prüfen) und `--gui` (scheitert ohne echtes AA).
 - **Belegweg für UI:** `adb -s emulator-5554 exec-out screencap -p` + `logcat`; die Car-UI lässt
-  sich auf dem **AAOS-AVD `auto-car`** (Port 5556) nativ prüfen, nicht als Telefon-Projektion.
+  sich auf dem **AAOS-AVD `auto-car`** (Port 5556) nativ prüfen (§6a, verifiziert), nicht als
+  Telefon-Projektion.
 - **Echte Projektion** braucht ein Google-Konto mit echtem Android Auto oder AAOS — beides ist auf
   dieser Instanz nicht vorhanden (`limits`: kein Google-Konto).
 - Die S0-Fragen (Play-Kategorie, Mikrofon im projizierten Modus) beantwortet das DHU hier
@@ -270,6 +304,7 @@ bash ~/android/dhu.sh --gui              # nur mit X/GLX; scheitert ohne echtes 
 | CI (nicht required) | `.github/workflows/android.yml` |
 | Teststufen T1/T2/T3, CI-Skizze | [`plans/2026-12-02-android-test-environment.md`](plans/2026-12-02-android-test-environment.md) |
 | Car-Spike S0 (Runbook, GO/NO-GO) | [`plans/evidence/2026-11-30-s0-android-auto.md`](plans/evidence/2026-11-30-s0-android-auto.md) |
+| AAOS-Weg (verifiziert) | §6a dieses Dokuments, `aaos_demo` in [`android-testumgebung.yaml`](android-testumgebung.yaml) |
 | Client-Grenzen (kein Audio, kein P4) | [`../android/README.md`](../android/README.md) |
 
 > Herkunft: Dieses Dokument fasst das sandbox-lokale Runbook zusammen und ersetzt es als

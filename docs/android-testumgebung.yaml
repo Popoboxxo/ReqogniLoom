@@ -11,7 +11,7 @@
 # When the environment changes: edit ~/android/ENVIRONMENT.yaml first, then this
 # file (bump `updated` and add a `changelog` entry in both).
 schema: hermes.android-testenv/v1
-updated: "2026-12-03T21:15:00+01:00"
+updated: "2026-12-03T22:12:00+01:00"
 mirrored_at: "2026-12-03"
 name: "Android-Testumgebung (perfsandbox) — Repo-Spiegel"
 mirror_of: "~/android/ENVIRONMENT.yaml"
@@ -71,6 +71,32 @@ status:
     workaround: "UI-Nachweise ueber screencap + logcat; Car-App-Library-UI auf dem AAOS-AVD auto-car; Projektion erst mit echtem Android Auto (Google-Konto) oder AAOS"
   persistence: "SDK liegt auf Platte; nur /tmp ist tmpfs und wird bei Bedarf neu entpackt"
 
+aaos_demo:
+  since: "2026-12-03T22:12:00+01:00"
+  status: verified
+  app_id: "de.duchrow.autodemo"
+  project: "~/auto-demo"
+  build: "JAVA_HOME=/tmp/opencode/jdk17 ~/../tmp/gradle-8.7/bin/gradle --no-daemon assembleDebug"
+  apk: "~/auto-demo/app/build/outputs/apk/debug/app-debug.apk (7,0 MB)"
+  install: "adb -s emulator-5556 install -r app-debug.apk"
+  launch: "adb -s emulator-5556 shell am start -n de.duchrow.autodemo/androidx.car.app.activity.CarAppActivity"
+  verified: "ListTemplate mit 3 Zeilen vom Host gerendert; Tap auf Zeile 2 oeffnet MessageTemplate mit Back"
+  requires:
+    - "uses-feature android.hardware.type.automotive, required=true"
+    - "uses-feature android.software.car.templates_host, required=true"
+    - "meta-data com.android.automotive -> @xml/automotive_app_desc mit <uses name='template'/>"
+    - "activity androidx.car.app.activity.CarAppActivity, MAIN/LAUNCHER, distractionOptimized=true"
+  build_gotchas:
+    - "android.useAndroidX=true in gradle.properties"
+    - "minSdk >= 29 (app-automotive:1.4.0)"
+    - "createHostValidator() muss public sein"
+  notes:
+    - "Kachel erscheint auf diesem Image nicht im App-Grid; am start ist der verlaessliche Weg."
+    - "uiautomator dump liefert fuer die Car-UI keine Knoten -> Pixelkoordinaten nutzen."
+  not_covered:
+    - "Projektion Telefon->HeadUnit (DHU) bleibt ohne Google-Konto unmoeglich."
+  repo_note: "ReqogniLoom: app minSdk 29, automotive/templates_host required=false (Phone-App bleibt installierbar); minCarApiLevel=1 MUSS unter <application> stehen; AAOS-UI am 2026-12-04 mit unserem MessageTemplate verifiziert; S0 bleibt fuer Projektion BLOCKED."
+
 rules:
   - "Standard ist ein Emulator; zwei nur, wenn der Swap Platz hat (beide zusammen ~5,5 GB)."
   - "Nie einen fremden Emulator beenden (emu kill, pkill qemu, adb kill-server, Lock-Entfernung) — die Box ist geteilt."
@@ -100,3 +126,5 @@ changelog:
     change: "Initiale Fassung: SDK auf Platte (9,1 GB), auto2 + auto-car bootfaehig, DHU als nicht nutzbar markiert."
   - date: "2026-12-03"
     change: "Repo-Spiegel angelegt (docs/android-testumgebung.yaml); Boot-Zeiten 100 s / 1450 s, Swap-Regel, leerer-Screenshot-Pitfall uebernommen."
+  - date: "2026-12-03"
+    change: "aaos_demo uebernommen: Car App Library auf dem AAOS-AVD auto-car verifiziert (ListTemplate -> MessageTemplate), DHU/Projektion bleibt nicht nutzbar."

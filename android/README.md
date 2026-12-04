@@ -7,15 +7,17 @@ Spec: `docs/specs/2026-11-30-android-capture-app-design.md`
 (`spec-id: SPEC-android-capture-app`); plan:
 `docs/plans/2026-11-30-android-capture-app.md`.
 
-> **Status: P1–P3 build and JVM tests are green (local, 2026-12-03).**
+> **Status: P1–P4 build and tests are green locally (2026-12-04).** P4 (AAOS car surface) renders on
+> the `auto-car` AVD; projection/DHU remains blocked.
 > `gradle :core:network:testDebugUnitTest :core:auth:testDebugUnitTest
-> :core:queue:testDebugUnitTest :core:speech:testDebugUnitTest :app:testDebugUnitTest
-> :app:lintDebug :app:assembleDebug` → **BUILD SUCCESSFUL**, **60 unit tests / 0 failures**,
-> lint **0 errors** (47 warnings), debug APK **25 MB**. The Keystore instrumented test passed
-> **1/1** on AVD `auto2` (API 35). Still open: instrumented coverage beyond the Keystore
-> round-trip (Room/SQLCipher, Compose UI, STT fake), the device matrix, E2E against the dev
-> stack, and S0/DHU. Slice state, AC matrix and gaps:
-> `docs/plans/evidence/2026-12-03-android-p1-p3-implementation.md`.
+> :core:queue:testDebugUnitTest :core:speech:testDebugUnitTest :feature:car:testDebugUnitTest
+> :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` → **BUILD SUCCESSFUL**, **77 unit
+> tests / 0 failures**, lint **0 errors** (50 warnings), debug APK **47 MB**. Instrumented on
+> `auto2`: **4/4** (Keystore, SQLCipher queue ×2, AC-1 Compose). AAOS `auto-car`: our
+> `MessageTemplate` rendered. Still open: projection/microphone/DHU, a real head unit, device
+> matrix and E2E against the dev stack. Slice state, AC matrix and gaps:
+> `docs/plans/evidence/2026-12-03-android-p1-p3-implementation.md` and
+> `docs/plans/evidence/2026-12-03-android-p4-aaos.md`.
 
 ## Slices
 
@@ -26,7 +28,7 @@ Spec: `docs/specs/2026-11-30-android-capture-app-design.md`
 | P1 phone foundation | implemented; built, unit-tested (green) |
 | P2 capture | implemented; queue/STT unit tests + capture contract test green |
 | P3 interview & search | implemented; search contract test green, buffers unit-tested |
-| P4 car surface | **not built** — S0 is not GO |
+| P4 car surface | implemented for **AAOS** (`feature:car`): templates, TTS, one tap + "Später", `CarUxRestrictions`, assistant contract; **projection/DHU unverified** |
 | P5 hardening/acceptance | matrix + gaps documented; device matrix and E2E open |
 
 Out of scope by decision: merge, voice diagrams, full offline reading, iOS,
@@ -43,7 +45,8 @@ android/
 ├── core/speech/             SpeechRecognizer wrapper, state machine, transcript pipeline
 ├── feature/capture/         capture repository/ViewModel/screen, conflict inbox
 ├── feature/interview/       multi interview + offline turn buffer
-└── feature/search/          search + detail
+├── feature/search/          search + detail
+└── feature/car/             Car App Library (AAOS): templates, TTS, UxRestrictions
 ```
 
 `core:*` has no Compose dependency; `feature:*` has no Android-context
@@ -113,6 +116,35 @@ Capture additionally needs the workspace switch `capture.enabled=true`
 (server-side setting) and a user with a **write** role — a viewer can read,
 search and interview, but not capture.
 
+## Car surface (AAOS only)
+
+`feature:car` targets **Android Automotive OS** via `androidx.car.app:app-automotive`. The car
+screens render `ListTemplate` (start choices), `MessageTemplate`/`LongMessageTemplate` (capture,
+result) and `PaneTemplate` (interview question), speak through the platform TTS engine (the library
+exposes no host-TTS API in 1.7.0), and offer one primary tap plus "Später"; the distraction gate
+degrades to TTS + one tap. The Assistant fallback shares the capture contract
+(`client=android_auto`, `source=assistant`).
+
+`minSdk` is **29** because of `app-automotive`; on-device STT still needs 31+. The distraction state
+is read on AAOS through the optional `android.car` library (`useLibrary("android.car")`), loaded only
+behind `FEATURE_AUTOMOTIVE`; on a phone the safe default is "restricted". The demo's
+`android:distractionOptimized` attribute cannot be declared with compileSdk 35 (AAPT rejects it), so
+the app omits it.
+
+```bash
+cd android && gradle :app:assembleDebug
+adb -s emulator-5556 install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s emulator-5556 shell am start -n dev.reqogniloom.android/androidx.car.app.activity.CarAppActivity
+```
+
+The AAOS entry point is `androidx.car.app.activity.CarAppActivity` (the app-grid tile is missing on
+the emulator image); `androidx.car.app.minCarApiLevel` must be declared **on `<application>`** (the
+library reads `ApplicationInfo.metaData`). Requirements,
+gotchas and the verified demo are in
+[`docs/android-testumgebung.md`](../docs/android-testumgebung.md) §6a. **Projection** (phone → head
+unit) and the microphone in projected mode remain unverified — DHU is not usable on the shared box
+(Android-Auto stub).
+
 ## Deliberate gaps (tracked in the evidence document)
 
 1. **No raw audio by design (D2, 2026-12-03).** STT is on-device `SpeechRecognizer`; the app never
@@ -124,7 +156,9 @@ search and interview, but not capture.
 2. **No instrumented tests yet** (Keystore round-trip, Room/SQLCipher, Compose
    UI, `SpeechRecognizer` fakes). The JVM suites cover the policies they test. The
    emulator/device procedure is `docs/android-testumgebung.md`.
-3. **No P4/car module** — S0 is not GO; the spike is prepared but not executed (D3).
+3. **Car projection is not verified.** `feature:car` runs on the AAOS AVD; DHU/projection is
+   blocked by the Android-Auto stub, and microphone-in-projected-mode is untested. S0 stays
+   BLOCKED (not NO-GO); see `docs/plans/evidence/2026-12-03-android-p4-aaos.md`.
 4. **Host binding is TOFU.** The fingerprint is recorded on first contact and a
    later mismatch blocks all traffic until the user confirms; the request that
    observed the change was already sent. Hard pinning would need a custom
