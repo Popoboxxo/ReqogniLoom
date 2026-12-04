@@ -32,6 +32,47 @@ data class IdentityResponse(
     val token: String? = null,
 )
 
+/**
+ * Body of `POST /auth/login/` (two-step login, backend #1308).
+ *
+ * A 2xx of this endpoint is **not** automatically a session: for an MFA account
+ * the server answers `{mfa_required: true, mfa_challenge, methods}` — or
+ * `{mfa_enrollment_required: true, mfa_challenge}` — with **no cookie and no
+ * token**. Only a response without a second-factor marker may be treated as
+ * logged in (ANDROID-02).
+ */
+@Serializable
+data class LoginResponse(
+    val user: UserDto? = null,
+    @SerialName("tenant_id") val tenantId: String? = null,
+    val roles: List<String> = emptyList(),
+    @SerialName("is_tenant_admin") val isTenantAdmin: Boolean = false,
+    val token: String? = null,
+    @SerialName("mfa_required") val mfaRequired: Boolean = false,
+    @SerialName("mfa_enrollment_required") val mfaEnrollmentRequired: Boolean = false,
+    @SerialName("mfa_challenge") val mfaChallenge: String? = null,
+    val methods: List<String> = emptyList(),
+) {
+    /** True when the password step passed but the session is still withheld. */
+    val secondFactorRequired: Boolean get() = mfaRequired || mfaEnrollmentRequired
+
+    fun identity(): IdentityResponse = IdentityResponse(
+        user = user,
+        tenantId = tenantId,
+        roles = roles,
+        isTenantAdmin = isTenantAdmin,
+        token = token,
+    )
+}
+
+/** Body of `POST /auth/login/mfa/` — exactly one of [code]/[recoveryCode]. */
+@Serializable
+data class LoginMfaRequest(
+    @SerialName("mfa_challenge") val mfaChallenge: String,
+    val code: String? = null,
+    @SerialName("recovery_code") val recoveryCode: String? = null,
+)
+
 // ---------------------------------------------------------------------------
 // Workspaces (GET /workspaces/)
 // ---------------------------------------------------------------------------

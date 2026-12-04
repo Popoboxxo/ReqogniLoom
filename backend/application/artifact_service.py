@@ -759,8 +759,12 @@ class ArtifactService(ServiceBase):
         # Meta.ordering, so an unordered queryset let LIMIT/OFFSET pages
         # overlap or skip rows (DRF's UnorderedObjectListWarning). Oldest
         # first by creation, with the primary key as a unique tie-breaker.
+        # SEC-01/DB-01: the workspace_id comes from the query string, so the
+        # tenant-scoped manager must apply the tenant filter. ``.unscoped``
+        # skipped it and let a foreign workspace UUID read another tenant's
+        # artifact list (RLS is off by default, so there was no DB backstop).
         return (
-            Artifact.unscoped.filter(workspace_id=workspace_id)
+            Artifact.objects.filter(workspace_id=workspace_id)
             .values("id", "parent_id", "artifact_type", "sort_key")
             .order_by(F("sort_key").asc(nulls_last=True), "created_at", "id")
         )
@@ -1179,7 +1183,10 @@ class ArtifactService(ServiceBase):
                 "ordered trees"
             )
 
-        queryset = Artifact.unscoped.filter(
+        # SEC-01/DB-01: ``workspace_id`` is the URL path parameter; use the
+        # tenant-scoped manager so a foreign tenant's workspace UUID yields an
+        # empty tree instead of another tenant's rows.
+        queryset = Artifact.objects.filter(
             workspace_id=workspace_id, artifact_type=artifact_type
         ).order_by(F("sort_key").asc(nulls_last=True), "created_at", "id")
         if artifact_type == "Requirement":

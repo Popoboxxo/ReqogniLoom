@@ -3,8 +3,8 @@
 > **Owner:** `database-engineer` · **Sunset-Koordination:** `devops-engineer`
 > **Status:** interne Referenz (Ist-Zustand, kein Implementierungsauftrag) · **Stand:** 2026-11-21, Branch `feat/artifact-transfer-contract` (Basiskatalog verifiziert am Commit `f60697d`)
 > **Normreferenzen:** ISO 15489-1 (Records Management), DSGVO Art. 5(1)(e) (Speicherbegrenzung),
-> [ADR-012](../../se/ADR/ADR-012_backup_wahrheit.md) (Backup als verbindliche Quelle),
-> [ADR-014](../../se/ADR/ADR-014_import_erfolgssemantik_idempotenz.md) (Idempotenz/Outbox).
+> [ADR-012](../se/ADR/ADR-012_backup_wahrheit.md) (Backup als verbindliche Quelle),
+> [ADR-014](../se/ADR/ADR-014_import_erfolgssemantik_idempotenz.md) (Idempotenz/Outbox).
 
 ## Zweck
 
@@ -105,8 +105,8 @@ UI-Seite `/data-transfer` („Datenübernahme") oder die REST-Endpunkte.
    dem geprüften Preview (Audit-Beleg, 24 h gültig) ist der echte Aufruf
    erlaubt. Der Sidecar (`postgres-backup`) bleibt die DR-Wahrheit.
 
-Siehe [ADR-031](../../se/ADR/ADR-031_artefakt_transfer.md) für die verbindlichen
-Entscheidungen und [ADR-012](../../se/ADR/ADR-012_backup_wahrheit.md) für die
+Siehe [ADR-031](../se/ADR/ADR-031_artefakt_transfer.md) für die verbindlichen
+Entscheidungen und [ADR-012](../se/ADR/ADR-012_backup_wahrheit.md) für die
 Backup-Wahrheit.
 
 ## Verifikation

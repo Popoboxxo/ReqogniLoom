@@ -1,15 +1,13 @@
 name: Playwright E2E Tests
 
 on:
-  # Same rationale as ci.yml: a feature-branch push with an open PR started a
-  # second identical 4-shard matrix (push + pull_request).
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
-  # OPS-002: ci.yml calls this workflow as a reusable job, so a red E2E run is
-  # part of the CI gate and therefore blocks `docker-publish.yml` (which
-  # already declares `needs: ci`). The push/PR triggers above are unchanged.
+  # E2E runs exactly once per PR/main push: ci.yml calls this file as a
+  # reusable job (`e2e-gate`), and that CI run is what gates the image
+  # publish (`docker-publish.yml` needs: ci). Keeping push/pull_request
+  # triggers here as well started a second, identical 4-shard matrix for
+  # every PR and every merge (14 instead of 7 shards), so they are removed.
+  # Manual runs remain available through workflow_dispatch.
+  workflow_dispatch:
   workflow_call:
     secrets:
       # Optional: the job falls back to an ephemeral Fernet key when absent.
@@ -17,6 +15,12 @@ on:
       FIELD_ENCRYPTION_KEY:
         description: "Optional Fernet key shared by migrate and the backend server"
         required: false
+
+# A newer manual dispatch for the same ref supersedes the old one; reusable
+# calls are already scoped by the caller's own concurrency group.
+concurrency:
+  group: playwright-manual-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -62,7 +66,7 @@ jobs:
 
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
         env:
           POSTGRES_DB: reqflow
           POSTGRES_USER: reqflow
@@ -76,7 +80,7 @@ jobs:
         ports:
           - 5432:5432
       redis:
-        image: redis:7-alpine
+        image: redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 10s

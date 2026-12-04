@@ -114,6 +114,16 @@ def _schedule_refresh_on_commit(
     transaction.on_commit(_refresh)
 
 
+def schedule_deferred_refresh(deferred: dict[str, Any] | None) -> None:
+    """Register a deferred async refresh inside the caller's transaction.
+
+    Must be called from within the transition's ``transaction.atomic()`` block:
+    only then does ``transaction.on_commit`` run after the submit commits.
+    """
+    if deferred:
+        _schedule_refresh_on_commit(**deferred)
+
+
 def maybe_auto_analyze_on_submit(
     *,
     item_uuid: UUID,
@@ -121,7 +131,7 @@ def maybe_auto_analyze_on_submit(
     item_type: str,
     target_state: str,
     ctx: AuthContext,
-) -> None:
+) -> dict[str, Any] | None:
     """Run the ``on_submit`` change-impact analysis on the gate edge.
 
     No-op unless *item_type* is ``ChangeRequest``, the transition is the
@@ -140,7 +150,7 @@ def maybe_auto_analyze_on_submit(
             unchanged (authorization/existence, not a gate verdict).
     """
     if item_type != "ChangeRequest":
-        return
+        return None
 
     from workflow import state_reader
     from workflow.definition_store import (
@@ -151,16 +161,16 @@ def maybe_auto_analyze_on_submit(
     try:
         current_state = state_reader.current_state("ChangeRequest", item_uuid)
         if current_state is None:
-            return
+            return None
         definition = WorkflowDefinitionStore().get_definition(
             str(ws_uuid), "ChangeRequest"
         )
     except WorkflowDefinitionError:
-        return
+        return None
 
     edge = definition.get_transition(current_state, target_state)
     if edge is None or not edge.change_impact_gate:
-        return
+        return None
 
     from application.change_impact_policy import (
         IMPACT_ON_SUBMIT_DEFAULT,
@@ -172,9 +182,9 @@ def maybe_auto_analyze_on_submit(
     try:
         policy = resolved_policy(tenant_id=ctx.tenant_id, workspace_id=ws_uuid)
     except Exception:  # noqa: BLE001 — the gate answers POLICY_UNAVAILABLE
-        return
+        return None
     if policy["effective"].get(TRIGGER_KEY) != "on_submit":
-        return
+        return None
 
     # D5 (2026-12-03, option B): ``impact_on_submit=async`` is a **refresh**
     # opt-in, never a gate bypass. It only schedules a follow-up run after the
@@ -182,12 +192,16 @@ def maybe_auto_analyze_on_submit(
     # keeps validating that completed run exactly as in ``inline`` mode.
     mode = policy["effective"].get(IMPACT_ON_SUBMIT_KEY, IMPACT_ON_SUBMIT_DEFAULT)
     if mode == "async":
-        _schedule_refresh_on_commit(
-            item_uuid=item_uuid,
-            ctx=ctx,
-            effective=policy["effective"],
-        )
-        return
+        # BE-03: do NOT register on_commit here. This function runs *before*
+        # the transition transaction, so Django would execute the callback
+        # immediately (there is no open transaction). Return the deferred
+        # payload; WorkflowFacade registers it inside the transition's atomic
+        # block, so the refresh only starts after a successful commit.
+        return {
+            "item_uuid": item_uuid,
+            "ctx": ctx,
+            "effective": policy["effective"],
+        }
 
     from application.base import (
         ChangeImpactMissingError,

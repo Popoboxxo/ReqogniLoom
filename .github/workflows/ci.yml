@@ -421,7 +421,7 @@ jobs:
       - name: Install test dependencies
         # cryptography is for scripts/test_setup_script.py, which validates the
         # generated FIELD_ENCRYPTION_KEY by constructing a real Fernet instance.
-        run: pip install pytest pyyaml cryptography
+        run: pip install "pytest==9.2.0" "PyYAML==6.0.3" "cryptography==50.0.2"
 
       - name: Run pytest for docs/agent-templates, dist and repository scripts
         # RB-D18: a bare scripts/test_*.py runs in no job by default, so every
@@ -458,6 +458,12 @@ jobs:
           scripts/tests/test_compose_resource_limits.py
           scripts/tests/test_honcho_patch.py
           scripts/tests/test_e2e_credentials_single_source.py
+
+      - name: Traceability matrix is fresh
+        # DOCS-SE-01: the generator now emits/preserves the SE frontmatter, so
+        # --check and the frontmatter guard can both be green. Wiring the check
+        # into CI turns the only automated drift proof back on.
+        run: python3 scripts/generate_traceability_matrix.py --check
 
       - name: Verify first-party image pins against GHCR (#2135)
         # Docker resolves `repo:tag@sha256:<digest>` BY DIGEST, so a pin whose
