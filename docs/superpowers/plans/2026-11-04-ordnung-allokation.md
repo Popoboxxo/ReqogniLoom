@@ -538,4 +538,16 @@ npx playwright test tests/connection-view.spec.ts tests/allocation-graph.spec.ts
 - **Norm-Zitat-Caveat (R11):** unverändert. Die Normstellen sind nicht geprüft
   und wurden nicht in ADR-027 übernommen.
 
+> **Nachtrag 2026-12-03 — Live-E2E weiterhin unverifiziert, aber der Grund ist
+> jetzt eingegrenzt.** Der Stack antwortet (`/health/` 200, Vite auf `:5173`
+> 200, `/api/v1/version/` meldet `commit_short: "unknown"` — also ein
+> Source-Build, keine Release-Image-Kennung). Ein Playwright-Lauf ist trotzdem
+> **nicht** ausgeführt worden, weil er zwei Dinge braucht, die dieser Zweig
+> nicht hat: die E2E-Admin-Zugangsdaten (`E2E_ADMIN_PASSWORD` aus der
+> System-Umgebung) und ein geseedetes Demo-Workspace auf **diesem** Stack. Ein
+> Lauf gegen einen unbekannten Commit wäre zudem kein Nachweis für den
+> Arbeitsbaum. Der exakte Aufruf steht unverändert in §2.3; er ist nach einem
+> Rebuild aus dem Working Tree zu wiederholen. **Nichts an dieser Zeile ist ein
+> bestandener Test.**
+
 Darüber hinaus sind keine Punkte offen.

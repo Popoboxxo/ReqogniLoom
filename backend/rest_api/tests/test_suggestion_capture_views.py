@@ -317,6 +317,42 @@ def test_rest_capture_rejects_an_unknown_client(cap_env):
     assert resp.status_code == 400
 
 
+@override_settings(**_JWT_OVERRIDES)
+@pytest.mark.django_db
+@pytest.mark.parametrize("client", ["android", "android_auto"])
+def test_rest_capture_accepts_the_native_client_labels(cap_env, monkeypatch, client):
+    """P2.1: both native surfaces are valid REST labels, end to end."""
+    _use_provider(monkeypatch)
+
+    resp = _agent_client(cap_env).post(
+        "/api/v1/suggestions/capture/",
+        _body(cap_env, client=client),
+        format="json",
+    )
+
+    assert resp.status_code == 200, resp.content
+    stored = _read_suggestion(cap_env, resp.json()["created"][0])
+    assert stored.client == client
+
+
+def test_mcp_capture_client_enum_matches_the_service_catalog():
+    """The MCP schema and the service gate must list the same labels.
+
+    They are two hand-maintained copies of one contract; this pins them
+    together so a future label lands in both or neither (the committed
+    ``tool-manifest.json`` is checked separately by the drift test).
+    """
+    from application.capture_service import CAPTURE_CLIENTS
+
+    schema = next(
+        s for s in SuggestionToolGroup._TOOL_SCHEMAS
+        if s["name"] == "suggestion.capture"
+    )
+    assert set(schema["inputSchema"]["properties"]["client"]["enum"]) == set(
+        CAPTURE_CLIENTS
+    )
+
+
 # ---------------------------------------------------------------------------
 # MCP parity
 # ---------------------------------------------------------------------------

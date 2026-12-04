@@ -54,6 +54,7 @@ from persistence.errors import ValidationError
 # ---------------------------------------------------------------------------
 
 TRIGGER_KEY: Final = "change_impact.trigger"
+IMPACT_ON_SUBMIT_KEY: Final = "change_impact.impact_on_submit"
 SCHEDULE_INTERVAL_KEY: Final = "change_impact.schedule_interval_hours"
 SEMANTIC_EDGES_KEY: Final = "change_impact.semantic_edges"
 LLM_ANNOTATION_KEY: Final = "change_impact.llm_annotation"
@@ -69,6 +70,15 @@ TRIGGER_CHOICES: Final[tuple[str, ...]] = (
     "scheduled",
 )
 TRIGGER_DEFAULT: Final = "manual"
+
+#: How the ``on_submit`` auto-run is executed (D5, 2026-12-03).
+#: ``inline`` (default) is the historical behaviour: the analysis runs before
+#: the transition and the gate re-checks it. ``async`` is an explicit opt-in
+#: **refresh**: with a completed run already present, a new run is enqueued after
+#: the submit commits; without one, the gate still answers ``MISSING``. It never
+#: opens the gate (option B — no REQ-216/Spec §4.5 change).
+IMPACT_ON_SUBMIT_CHOICES: Final[tuple[str, ...]] = ("inline", "async")
+IMPACT_ON_SUBMIT_DEFAULT: Final = "inline"
 
 #: Celery-beat scan cadence, only relevant for ``trigger == "scheduled"``.
 SCHEDULE_INTERVAL_CHOICES: Final[tuple[str, ...]] = ("6", "12", "24", "168")
@@ -104,6 +114,10 @@ POLICY_LEVELS: Final[frozenset[str]] = frozenset(
 #: Source reported when the registry default is the effective value.
 SOURCE_DEFAULT: Final = "default"
 
+#: Policy keys deliberately kept out of :func:`policy_hash` because they change
+#: *when* a run happens, not *what* it computes. See :func:`policy_hash`.
+POLICY_HASH_EXCLUDED_KEYS: Final[frozenset[str]] = frozenset({IMPACT_ON_SUBMIT_KEY})
+
 # ---------------------------------------------------------------------------
 # Registry specs
 # ---------------------------------------------------------------------------
@@ -136,6 +150,13 @@ POLICY_KEY_SPECS: Final[tuple[PreferenceKey, ...]] = (
         value_type="enum",
         default=TRIGGER_DEFAULT,
         choices=TRIGGER_CHOICES,
+        ui_editor="select",
+    ),
+    _spec(
+        key=IMPACT_ON_SUBMIT_KEY,
+        value_type="enum",
+        default=IMPACT_ON_SUBMIT_DEFAULT,
+        choices=IMPACT_ON_SUBMIT_CHOICES,
         ui_editor="select",
     ),
     _spec(
@@ -316,9 +337,21 @@ def policy_hash(policy_effective: Mapping[str, Any]) -> str:
     The typed value is hashed (``200`` and ``"200"`` therefore hash identically),
     and ``sort_keys`` makes the digest independent of dict insertion order — a
     requirement of the two run fingerprints that include the policy.
+
+    ``impact_on_submit`` is **excluded** (D5, 2026-12-03): it decides *when* a
+    run is refreshed after a submit, not *what* the analysis computes. Including
+    it would change the hash for every workspace the moment the key ships and
+    mark every existing ``completed`` run ``stale`` — a re-analysis of the whole
+    installation for a scheduling preference. Excluding it keeps the digest of
+    an existing run identical before and after the key exists.
     """
+    hashed = {
+        key: value
+        for key, value in policy_effective.items()
+        if key not in POLICY_HASH_EXCLUDED_KEYS
+    }
     canonical = json.dumps(
-        dict(policy_effective),
+        hashed,
         sort_keys=True,
         separators=(",", ":"),
         ensure_ascii=True,
@@ -447,6 +480,9 @@ def _resolve_flag(
 
 
 __all__ = [
+    "IMPACT_ON_SUBMIT_CHOICES",
+    "IMPACT_ON_SUBMIT_DEFAULT",
+    "IMPACT_ON_SUBMIT_KEY",
     "LLM_ANNOTATION_KEY",
     "MAX_DEPTH_CHOICES",
     "MAX_DEPTH_DEFAULT",
@@ -462,6 +498,7 @@ __all__ = [
     "MIN_WEIGHT_KEY",
     "POLICY_KEY_SPECS",
     "POLICY_LEVELS",
+    "POLICY_HASH_EXCLUDED_KEYS",
     "SCHEDULE_INTERVAL_CHOICES",
     "SCHEDULE_INTERVAL_DEFAULT",
     "SCHEDULE_INTERVAL_KEY",

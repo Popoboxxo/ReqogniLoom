@@ -540,14 +540,15 @@ Both methods report how much of the catalogue the caller is seeing
 |-------|---------|
 | `total` | The caller's own RBAC-gated catalogue size — what a client-side filter saves against |
 | `catalogue_total` | Every tool the registry holds, before role/capability gating |
-| `hidden_by_scope` | `catalogue_total - total`: tools this key's role or capability scope hid |
-| `filtered` | `true` when the response is narrower than `catalogue_total` (key scope or a named filter) |
+| `hidden_by_scope` | `catalogue_total` minus what the key's role/capability scope allows: tools the scope hid (counted **before** `tool_groups` curation) |
+| `hidden_by_curation` | Tools the key's own `tool_groups` curation removed from what its scope allowed. Always `0` for an uncurated key. `catalogue_total = total + hidden_by_scope + hidden_by_curation` |
+| `filtered` | `true` when the response is narrower than `catalogue_total` (key scope, curation or a named filter) |
 | `workspace_id` | The workspace roles were resolved against; `null` = tenant-wide aggregate |
 | `count` | Number of entries in `tools` |
 | `toolsets` | `tools/filter` only: the named toolsets and their prefixes |
 
 So a scope-fenced read-only key answers
-`{"total": N, "catalogue_total": M, "hidden_by_scope": M-N, "filtered": true, ...}`:
+`{"total": N, "catalogue_total": M, "hidden_by_scope": M-N, "hidden_by_curation": 0, "filtered": true, ...}`:
 the list is not the complete capability set, and an unlisted tool means "not
 visible to this key" — it is still *known* to the server, so `tools/call` on it
 answers `PERMISSION_DENIED` (`-32001`), never `-32601` (see §7's error-shape
@@ -844,11 +845,12 @@ call is refused `PERMISSION_DENIED` for the *scope*, while an
 `artifact.search` call **succeeds** even though its group was never advertised —
 curation hides, scope forbids.
 
-One reporting caveat when diagnosing such a key: `total` and `hidden_by_scope`
-in the `tools/list` reply are computed from the already-curated list, so for a
-curated key `hidden_by_scope` counts curation-hidden tools too, not only those
-the role or scope hid. `filtered` is the honest "this reply is not the whole
-catalogue" flag; `catalogue_total` is the registry size.
+The two hidden reasons are reported separately since the D4 split (2026-12-03):
+`hidden_by_scope` counts only what the role or capability scope removed,
+`hidden_by_curation` only what the key's own `tool_groups` removed, and
+`catalogue_total = total + hidden_by_scope + hidden_by_curation` holds for every
+key. `filtered` remains the honest "this reply is not the whole catalogue" flag;
+`catalogue_total` is the registry size.
 
 ---
 

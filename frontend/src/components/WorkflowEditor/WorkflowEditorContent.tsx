@@ -50,7 +50,7 @@ import { InspectorPanel } from "./InspectorPanel";
 import { StatusBar } from "./StatusBar";
 import { StateDialog } from "./StateDialog";
 import { TransitionDialog, type TransitionDraft } from "./TransitionDialog";
-import { ConfirmDialog } from "./ConfirmDialog";
+import { ConfirmDialog } from "../shared/ConfirmDialog";
 import styles from "./WorkflowEditor.module.css";
 
 type DialogState =
@@ -511,13 +511,22 @@ export function WorkflowEditorContent(
           message={t("workflow.confirmDialog.deleteState.message", {
             name: dialog.name,
           })}
-          busy={mutations.busy}
-          errorMessage={mutations.error}
-          onClose={closeDialog}
+          confirmLabel={t("workflow.confirmDialog.defaultConfirmLabel")}
+          isSubmitting={mutations.busy}
+          onCancel={closeDialog}
           onConfirm={async () =>
             afterMutation(await mutations.deleteState(dialog.name))
           }
-        />
+          testId="workflow-confirm-dialog"
+          confirmTestId="workflow-confirm-submit"
+          cancelTestId="workflow-confirm-cancel"
+        >
+          {mutations.error && (
+            <p role="alert" data-testid="workflow-confirm-error" className={styles.modalError}>
+              {mutations.error}
+            </p>
+          )}
+        </ConfirmDialog>
       )}
       {dialog.kind === "confirmDeleteTransition" && (
         <ConfirmDialog
@@ -526,13 +535,22 @@ export function WorkflowEditorContent(
             from: dialog.from,
             to: dialog.to,
           })}
-          busy={mutations.busy}
-          errorMessage={mutations.error}
-          onClose={closeDialog}
+          confirmLabel={t("workflow.confirmDialog.defaultConfirmLabel")}
+          isSubmitting={mutations.busy}
+          onCancel={closeDialog}
           onConfirm={async () =>
             afterMutation(await mutations.deleteTransition(dialog.from, dialog.to))
           }
-        />
+          testId="workflow-confirm-dialog"
+          confirmTestId="workflow-confirm-submit"
+          cancelTestId="workflow-confirm-cancel"
+        >
+          {mutations.error && (
+            <p role="alert" data-testid="workflow-confirm-error" className={styles.modalError}>
+              {mutations.error}
+            </p>
+          )}
+        </ConfirmDialog>
       )}
     </div>
   );

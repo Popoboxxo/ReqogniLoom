@@ -94,10 +94,17 @@ def test_repository_pins_match_the_registry() -> None:
     assert registry_gate.verify_registry(PINS, RECORD, FakeRegistry(_published_digests())) == []
 
 
-def test_record_declares_the_unpublished_cut_release() -> None:
-    """#2135: VERSION may be ahead of the pins, but only as a declared exemption."""
-    assert RECORD["unpublished_version"] == VERSION
-    assert RECORD["version"] != VERSION
+def test_record_is_either_published_or_declares_the_cut_release() -> None:
+    """#2135: VERSION may be ahead of the pins, but only as a declared exemption.
+
+    The repository moves through both phases (cut → publish), so this asserts
+    the invariant for the phase it is in instead of freezing one of them.
+    """
+    if RECORD["unpublished_version"] is None:
+        assert RECORD["version"] == VERSION
+    else:
+        assert RECORD["unpublished_version"] == VERSION
+        assert RECORD["version"] != VERSION
 
 
 # ---------------------------------------------------------------------------
@@ -153,7 +160,11 @@ def test_record_and_exemption_cannot_name_the_same_release() -> None:
 
 
 def test_env_example_must_name_the_pinned_release() -> None:
-    problems = registry_gate.verify_record(PINS, RECORD, VERSION, VERSION)
+    # Synthetic record so the test does not depend on the repository's current
+    # release phase: the pinned release must be the one .env.example names.
+    record = dict(RECORD, version="1.0.0-old", unpublished_version=VERSION)
+
+    problems = registry_gate.verify_record(PINS, record, VERSION, VERSION)
 
     assert any(".env.example" in problem for problem in problems), problems
 
@@ -212,8 +223,11 @@ def test_registry_tag_missing_is_a_failure() -> None:
 
 def test_unreachable_registry_fails_closed() -> None:
     error = registry_gate.RegistryUnavailable("network unreachable")
+    # A synthetic cut record keeps the exemption probe in scope regardless of
+    # the repository's current release phase.
+    record = dict(RECORD, version="1.0.0-old", unpublished_version=VERSION)
 
-    problems = registry_gate.verify_registry(PINS, RECORD, FakeRegistry({}, error=error))
+    problems = registry_gate.verify_registry(PINS, record, FakeRegistry({}, error=error))
 
     # Every lookup fails (the pinned tags AND the exemption probe): an
     # unanswerable registry is an ERROR, never a skip.
@@ -225,11 +239,13 @@ def test_unreachable_registry_fails_closed() -> None:
 
 def test_published_exemption_becomes_a_failure() -> None:
     """Once the cut release is published the exemption is stale — red."""
+    cut = "1.0.0-cut"
+    record = dict(RECORD, version="1.0.0-old", unpublished_version=cut)
     digests = _published_digests()
     for pin in PINS.values():
-        digests[f"{pin.repo}:{RECORD['unpublished_version']}"] = OTHER_DIGEST
+        digests[f"{pin.repo}:{cut}"] = OTHER_DIGEST
 
-    problems = registry_gate.verify_registry(PINS, RECORD, FakeRegistry(digests))
+    problems = registry_gate.verify_registry(PINS, record, FakeRegistry(digests))
 
     assert any("no longer" in problem or "IS published" in problem for problem in problems), problems
 
