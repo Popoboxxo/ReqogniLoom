@@ -123,14 +123,19 @@ def test_empty_global_override_disables_the_limit():
 
 
 @pytest.mark.django_db
-def test_cache_outage_fails_open(monkeypatch):
-    """Control first: with a healthy cache ``0/min`` refuses immediately."""
+def test_cache_outage_fails_closed_for_auth_scope(monkeypatch):
+    """SEC-07: a cache outage must not disable credential throttling.
+
+    Control first: with a healthy cache ``0/min`` refuses immediately. With the
+    cache down the auth scope must still refuse (and still return a retry-after,
+    without crashing on the unset history).
+    """
     RateLimitService.set_global_overrides({"mcp_key": "0/min"})
     assert check_mcp_key_rate_limit(_request(), "reqlo_key_a") is not None
 
     monkeypatch.setattr(DynamicRateThrottle, "cache", DownCache())
 
-    assert check_mcp_key_rate_limit(_request(), "reqlo_key_a") is None
+    assert check_mcp_key_rate_limit(_request(), "reqlo_key_a") is not None
 
 
 # ---------------------------------------------------------------------------

@@ -865,14 +865,15 @@ class ServiceBase:
 
         if not TenantContext.is_set():
             return
-        if not isinstance(ctx.user_id, UUID) or not isinstance(workspace_id, UUID):
+        user_id = getattr(ctx, "user_id", None)
+        if not isinstance(user_id, UUID) or not isinstance(workspace_id, UUID):
             return
         if artifact_id is not None and not isinstance(artifact_id, UUID):
             return
 
         try:
             decision = ItemPermissionService().check_permission(
-                user_id=ctx.user_id,
+                user_id=user_id,
                 workspace_id=workspace_id,
                 artifact_id=artifact_id,
             )
@@ -886,6 +887,35 @@ class ServiceBase:
                 else "Artifact not found"
             )
 
+    @classmethod
+    def _apply_item_read_filter(cls, qs, ctx: AuthContext, workspace_id: UUID):
+        """Apply the item-level ``none`` filter only when a rule exists.
+
+        Returns *qs* unchanged when the caller has no ``none`` rule in this
+        workspace. That keeps the common path byte-identical to the query it
+        was before (the requirement-list index plan in
+        ``persistence/tests/test_requirement_list_index_1400.py`` depends on it)
+        and tolerates services called with a minimal context in unit tests.
+        ``TenantContextNotSetError`` during collection is impossible: the
+        tenant is set by ``ServiceBase._set_tenant_context`` in production and
+        the caller is left untouched when it is not.
+        """
+        if not TenantContext.is_set():
+            return qs
+        user_id = getattr(ctx, "user_id", None)
+        if not isinstance(user_id, UUID) or not isinstance(workspace_id, UUID):
+            return qs
+        from auth_tenancy.models import ITEM_PERMISSION_NONE, ItemPermission
+
+        has_deny = ItemPermission.objects.filter(
+            user_id=user_id,
+            workspace_id=workspace_id,
+            permission_level=ITEM_PERMISSION_NONE,
+        ).exists()
+        if not has_deny:
+            return qs
+        return qs.filter(cls._item_read_rule_q(ctx, workspace_id))
+
     @staticmethod
     def _item_read_rule_q(ctx: AuthContext, workspace_id: UUID) -> Q:
         """Return the ``Q`` hiding rows an explicit ``none`` rule denies.
@@ -897,8 +927,9 @@ class ServiceBase:
         """
         from auth_tenancy.models import ITEM_PERMISSION_NONE, ItemPermission
 
+        user_id = getattr(ctx, "user_id", None)
         rules = ItemPermission.objects.filter(
-            user_id=ctx.user_id, workspace_id=workspace_id
+            user_id=user_id, workspace_id=workspace_id
         )
         workspace_none = rules.filter(
             artifact__isnull=True, permission_level=ITEM_PERMISSION_NONE

@@ -1472,7 +1472,7 @@ class RequirementService(ServiceBase):
             workspace_id=workspace_id
         )
         # SEC-01: hide artifacts an explicit item-level ``none`` rule denies.
-        qs = qs.filter(self._item_read_rule_q(ctx, workspace_id))
+        qs = self._apply_item_read_filter(qs, ctx, workspace_id)
         from workflow.services import outdated_item_ids
 
         if not include_deleted and status != "outdated":

@@ -511,7 +511,7 @@ class ArchitectureService(ServiceBase):
             artifact__workspace_id=workspace_id
         )
         # SEC-01: hide artifacts an explicit item-level ``none`` rule denies.
-        qs = qs.filter(self._item_read_rule_q(ctx, workspace_id))
+        qs = self._apply_item_read_filter(qs, ctx, workspace_id)
         if not include_deleted:
             # Phase 0/Phase 4: delete_architecture_element() routes soft-delete
             # through workflow.services.outdate(), which flips the single

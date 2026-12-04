@@ -253,7 +253,7 @@ class StakeholderNeedService(ServiceBase):
             tenant_id=ctx.tenant_id, artifact__workspace_id=workspace_id
         )
         # SEC-01: hide artifacts an explicit item-level ``none`` rule denies.
-        needs = needs.filter(self._item_read_rule_q(ctx, workspace_id))
+        needs = self._apply_item_read_filter(needs, ctx, workspace_id)
         if not include_deleted:
             # Datenmodell-Konsolidierung Phase 4 (D-3): "outdated" is the
             # Artifact.lifecycle_status flag, not a workflow state --

@@ -189,7 +189,10 @@ def test_a_worker_failure_finishes_the_run_failed_with_its_error(
 
     run = ChangeImpactRun.objects.get(id=uuid.UUID(payload["run"]["id"]))
     assert run.status == ChangeImpactRun.Status.FAILED
-    assert "graph walk exploded" in run.error
+    # BE-15: only the exception class is persisted (the raw text can carry SQL
+    # fragments/provider details and is part of the client DTO); the full
+    # message is logged.
+    assert run.error == "RuntimeError"
     assert run.finished_at is not None
     assert run.findings.count() == 0
 

@@ -621,7 +621,7 @@ class RiskService(ServiceBase):
         self._set_tenant_context(ctx)
         qs = Risk.objects.filter(workspace_id=workspace_id, tenant_id=ctx.tenant_id)
         # SEC-01: hide artifacts an explicit item-level ``none`` rule denies.
-        qs = qs.filter(self._item_read_rule_q(ctx, workspace_id))
+        qs = self._apply_item_read_filter(qs, ctx, workspace_id)
         if not include_deleted and status != "outdated":
             # Datenmodell-Konsolidierung Phase 4 (D-3): soft-delete routes
             # through workflow.services.outdate(), which sets

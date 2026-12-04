@@ -787,7 +787,7 @@ class TestService(ServiceBase):
             artifact__workspace_id=workspace_id
         )
         # SEC-01: hide artifacts an explicit item-level ``none`` rule denies.
-        qs = qs.filter(self._item_read_rule_q(ctx, workspace_id))
+        qs = self._apply_item_read_filter(qs, ctx, workspace_id)
         # G-L16 / E2.9: an explicit ``?status=outdated`` implies
         # ``include_deleted`` -- otherwise the default exclusion below would
         # drop exactly the rows the caller asked for.
