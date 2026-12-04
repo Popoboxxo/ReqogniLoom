@@ -11,6 +11,7 @@ import dev.reqogniloom.android.core.auth.EncryptedCookieStorage
 import dev.reqogniloom.android.core.auth.EncryptedPreferenceStore
 import dev.reqogniloom.android.core.auth.HostBindingStore
 import dev.reqogniloom.android.core.auth.KeystoreSecretCipher
+import dev.reqogniloom.android.core.auth.LogoutOutcome
 import dev.reqogniloom.android.core.auth.SecureKeyValueStore
 import dev.reqogniloom.android.core.auth.SettingsStore
 import dev.reqogniloom.android.core.network.ApiClient
@@ -21,6 +22,7 @@ import dev.reqogniloom.android.core.network.KtorClientFactory
 import dev.reqogniloom.android.core.network.PersistentCookieJar
 import dev.reqogniloom.android.core.network.ReqogniLoomApi
 import dev.reqogniloom.android.core.network.ServerUrl
+import dev.reqogniloom.android.core.network.UserFacingText
 import dev.reqogniloom.android.core.queue.QueueDatabaseFactory
 import dev.reqogniloom.android.core.queue.QueueEngine
 import dev.reqogniloom.android.core.queue.RoomQueueStore
@@ -54,28 +56,63 @@ class AppContainer(private val context: Context) {
         private set
 
     /**
-     * A new server means a new session and a new binding: both are dropped, so
-     * a typo can never carry the old cookies to another host.
+     * Set when the local queue had to be recreated (lost passphrase / corrupt
+     * file) or when a logout could not revoke the capture key. Both are shown
+     * once at the next screen that can explain them (ANDROID-01/-14).
      */
-    fun setServerUrl(url: ServerUrl) {
+    @Volatile
+    var lastLogoutWarning: String? = null
+        private set
+
+    /** Reads and clears the one-shot logout warning (shown on the login screen). */
+    fun takeLogoutWarning(): String? {
+        val warning = lastLogoutWarning
+        lastLogoutWarning = null
+        return warning
+    }
+
+    @Volatile
+    var queueOpenWarning: String? = null
+        private set
+
+    /**
+     * A new server means a new session, a new binding **and** no capture key or
+     * queue: the 90-day agent key is fenced to the old server's workspace, and
+     * queued rows carry its `workspaceId`. Both are dropped, so a typo can never
+     * carry the old credential (or the old workspace's notes) to another host
+     * (ANDROID-12).
+     */
+    suspend fun setServerUrl(url: ServerUrl) {
         serverUrl = url
         settings.serverUrlRaw = url.value
         cookieJar.clear()
+        captureKeys.clear()
         hostBindings.reset()
+        settings.workspaceId = null
+        settings.workspaceName = null
+        settings.interviewSessionId = null
+        settings.interviewLastQuestion = null
+        runCatching { queueEngine.clear() }
+    }
+
+    /** One TOFU sink for both clients: the capture key must see the same binding. */
+    private val fingerprintSink = FingerprintSink { url, fingerprint ->
+        hostBindings.observe(url.host, fingerprint, url.port, url.scheme)
     }
 
     private val userHttp = HttpClients.userClient(
         cookieJar = cookieJar,
         csrf = CsrfTokenProvider { cookieStorage.csrfToken() },
         hostGate = BoundHostGate(hostBindings),
-        fingerprints = FingerprintSink { host, fingerprint ->
-            hostBindings.observe(host, fingerprint)
-        },
+        fingerprints = fingerprintSink,
     )
 
     private val captureHttp = HttpClients.captureClient(
         apiKey = { captureKeys.load()?.plaintext },
         hostGate = BoundHostGate(hostBindings),
+        // The capture key is the stronger credential; it gets the same TOFU
+        // observation as the human session (ANDROID-05).
+        fingerprints = fingerprintSink,
     )
 
     val api = ReqogniLoomApi(
@@ -94,7 +131,24 @@ class AppContainer(private val context: Context) {
 
     val syncScheduler = SyncScheduler(context)
 
-    private val queueDatabase by lazy { QueueDatabaseFactory.open(context, queuePassphrase()) }
+    /**
+     * Opening the queue is the one place that can hit an unreadable SQLCipher
+     * file (lost passphrase, corrupt DB). A crash on every launch is worse than
+     * recreating an empty queue, so the file is replaced and
+     * [queueOpenWarning] explains the (unsent) loss (ANDROID-14).
+     */
+    private val queueDatabase by lazy {
+        try {
+            QueueDatabaseFactory.open(context, queuePassphrase())
+        } catch (unreadable: Exception) {
+            queueOpenWarning =
+                "Die lokale Warteschlange war nicht lesbar und wurde zurückgesetzt. " +
+                    "Bereits gespeicherte Notizen sind verloren."
+            context.deleteDatabase(QueueDatabaseFactory.DATABASE_NAME)
+            QueueDatabaseFactory.open(context, queuePassphrase())
+        }
+    }
+
     private val queueStore by lazy { RoomQueueStore(queueDatabase.queueDao()) }
 
     val queueEngine: QueueEngine by lazy {
@@ -113,7 +167,6 @@ class AppContainer(private val context: Context) {
             enroller = enroller,
             queue = queueEngine,
             settings = settings,
-            caller = caller,
             onQueueChanged = { syncScheduler.schedule() },
         )
     }
@@ -178,18 +231,36 @@ class AppContainer(private val context: Context) {
         hostBindings.rejectPending()
     }
 
-    suspend fun logout() {
+    suspend fun logout(): LogoutOutcome {
         syncScheduler.cancel()
-        auth.logout()
+        val outcome = auth.logout()
         settings.workspaceId = null
         settings.workspaceName = null
         settings.interviewSessionId = null
         settings.interviewLastQuestion = null
+        lastLogoutWarning = if (outcome.captureKeyRetained) {
+            "Abgemeldet. Der Capture-Schlüssel konnte nicht widerrufen werden" +
+                (outcome.revokeFailure?.let { ": ${UserFacingText.messageFor(it)}" } ?: ".") +
+                " Er bleibt lokal gespeichert; bei der nächsten Abmeldung wird der Widerruf " +
+                "erneut versucht."
+        } else {
+            null
+        }
+        return outcome
     }
 
+    /**
+     * The queue passphrase lives in the Keystore-encrypted store. A missing
+     * passphrase **while the database file exists** is a hard error — minting a
+     * new one silently would orphan every queued note (ANDROID-14).
+     */
     private fun queuePassphrase(): ByteArray {
         val key = "queue.passphrase"
         secure.get(key)?.let { return it.toByteArray(Charsets.UTF_8) }
+
+        if (context.getDatabasePath(QueueDatabaseFactory.DATABASE_NAME).exists()) {
+            error("Queue passphrase lost while the encrypted database exists")
+        }
 
         val random = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val encoded = Base64.encodeToString(random, Base64.NO_WRAP)

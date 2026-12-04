@@ -12,7 +12,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  *    build ([allowInsecureHttp] defaults to `BuildConfig.DEBUG`, so a LAN dev
  *    stack such as `http://172.20.5.64:8001` works), while a release build
  *    accepts it only for loopback/emulator hosts (`localhost`, `127.0.0.1`,
- *    `[::1]`, `10.0.2.2`) where the emulator E2E stack runs;
+ *    `10.0.2.2`) where the emulator E2E stack runs. `[::1]` is deliberately not
+ *    on that list: the network security config cannot allow it, so accepting the
+ *    URL would only produce an unexplained platform failure (ANDROID-19);
  *  * every accepted `http` URL is flagged [insecureHttp] and the UI shows a
  *    warning;
  *  * no query, no fragment, no user-info;
@@ -48,7 +50,7 @@ class ServerUrl private constructor(
 
     companion object {
 
-        private val LOOPBACK_HOSTS = setOf("localhost", "127.0.0.1", "::1", "10.0.2.2")
+        private val LOOPBACK_HOSTS = setOf("localhost", "127.0.0.1", "10.0.2.2")
 
         /**
          * @param allowInsecureHttp accept `http://` for any host. Defaults to the

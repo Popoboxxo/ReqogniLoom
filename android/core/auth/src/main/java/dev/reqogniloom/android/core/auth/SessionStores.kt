@@ -35,9 +35,13 @@ class EncryptedCookieStorage(
         store.remove(KEY)
     }
 
-    /** The `csrftoken` cookie value, for the `X-CSRFToken` header. */
+    /**
+     * The `csrftoken` cookie value, for the `X-CSRFToken` header. The **newest**
+     * copy wins: after a refresh (or a rotation) the last stored value is the
+     * one Django accepts (ANDROID-06).
+     */
     fun csrfToken(): String? = load()
-        .firstOrNull { it.header.startsWith("csrftoken=") }
+        .lastOrNull { it.header.startsWith("csrftoken=") }
         ?.header
         ?.removePrefix("csrftoken=")
         ?.substringBefore(';')

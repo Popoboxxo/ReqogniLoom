@@ -9,6 +9,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 
 /**
  * Process-wide handles the worker needs. The Application installs them in
@@ -57,6 +58,10 @@ class QueueSyncWorker(
             QueueRuntime.onAfterDrain?.invoke(report)
             if (report.retried > 0) Result.retry() else Result.success()
         } catch (error: Throwable) {
+            // A cancelled worker is not a failed attempt: rethrowing lets
+            // WorkManager stop the coroutine instead of scheduling a retry
+            // (ANDROID-19).
+            if (error is CancellationException) throw error
             if (runAttemptCount >= MAX_ATTEMPTS) Result.failure() else Result.retry()
         }
     }
