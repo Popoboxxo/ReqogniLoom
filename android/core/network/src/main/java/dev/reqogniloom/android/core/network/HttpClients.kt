@@ -19,7 +19,7 @@ fun interface CsrfTokenProvider {
 
 /** Reports the leaf certificate fingerprint the TLS handshake presented. */
 fun interface FingerprintSink {
-    fun onPeerCertificate(host: String, sha256Hex: String)
+    fun onPeerCertificate(url: HttpUrl, sha256Hex: String)
 }
 
 class HostBindingInterceptor(private val gate: HostGate) : Interceptor {
@@ -71,7 +71,7 @@ class FingerprintInterceptor(private val sink: FingerprintSink) : Interceptor {
         if (certificate != null) {
             runCatching {
                 val digest = MessageDigest.getInstance("SHA-256").digest(certificate.encoded)
-                sink.onPeerCertificate(response.request.url.host, digest.toHex())
+                sink.onPeerCertificate(response.request.url, digest.toHex())
             }
         }
         return response
@@ -114,13 +114,19 @@ object HttpClients {
      * Capture-only client. It carries the agent capture key as `X-API-Key` and
      * **no** cookie jar: the key is used for `POST /suggestions/capture/` and
      * nothing else (spec §4.1, F21).
+     *
+     * [fingerprints] is wired for the capture path too: the 90-day agent key is
+     * the stronger credential, so it must not travel to a host whose certificate
+     * was never observed (ANDROID-05).
      */
     fun captureClient(
         apiKey: () -> String?,
         hostGate: HostGate,
+        fingerprints: FingerprintSink? = null,
     ): OkHttpClient = OkHttpClient.Builder()
         .addInterceptor(HostBindingInterceptor(hostGate))
         .addInterceptor(ApiKeyInterceptor(apiKey))
+        .apply { if (fingerprints != null) addInterceptor(FingerprintInterceptor(fingerprints)) }
         .connectTimeout(CONNECT_TIMEOUT_S, TimeUnit.SECONDS)
         .readTimeout(READ_TIMEOUT_S, TimeUnit.SECONDS)
         .callTimeout(READ_TIMEOUT_S * 2, TimeUnit.SECONDS)

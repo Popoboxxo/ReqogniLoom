@@ -37,6 +37,8 @@ from __future__ import annotations
 import logging
 from uuid import UUID
 
+from django.db.models import Q
+
 from application.event_bus import DomainEvent, get_event_bus
 from auth_tenancy.context import AuthContext
 from persistence.errors import NotFoundError, PermissionDeniedError, ValidationError
@@ -835,6 +837,114 @@ class ServiceBase:
             if artifact_id is not None
             else "No writable artifact for this item-level rule"
         )
+
+    @staticmethod
+    def _assert_item_read_permission(
+        ctx: AuthContext,
+        artifact_id: UUID | None,
+        *,
+        workspace_id: UUID,
+    ) -> None:
+        """Enforce an explicit item-level ``none`` rule on a read path (SEC-01).
+
+        Mirror of :meth:`_assert_item_write_permission` for reads. The coarse
+        RBAC matrix only says "this role may read somewhere"; an explicit
+        ``none`` rule must narrow that per artifact. Before this helper, the
+        entity CRUD read paths ignored it, so a requirement an admin had
+        explicitly denied stayed readable through ``GET /requirements/<id>/``,
+        the list endpoint and MCP.
+
+        Semantics:
+          * no item-level rule → return (RBAC alone decides),
+          * ``read``/``write`` → return,
+          * ``none``/``deny`` → :class:`NotFoundError` (404, so the read cannot
+            confirm the artifact's existence).
+        """
+        from auth_tenancy.models import ITEM_PERMISSION_NONE
+        from auth_tenancy.services.item_permission import ItemPermissionService
+
+        if not TenantContext.is_set():
+            return
+        user_id = getattr(ctx, "user_id", None)
+        if not isinstance(user_id, UUID) or not isinstance(workspace_id, UUID):
+            return
+        if artifact_id is not None and not isinstance(artifact_id, UUID):
+            return
+
+        try:
+            decision = ItemPermissionService().check_permission(
+                user_id=user_id,
+                workspace_id=workspace_id,
+                artifact_id=artifact_id,
+            )
+        except NotFoundError:
+            return
+
+        if decision.has_explicit_rule and decision.level == ITEM_PERMISSION_NONE:
+            raise NotFoundError(
+                f"Artifact {artifact_id} not found"
+                if artifact_id is not None
+                else "Artifact not found"
+            )
+
+    @classmethod
+    def _apply_item_read_filter(cls, qs, ctx: AuthContext, workspace_id: UUID):
+        """Apply the item-level ``none`` filter only when a rule exists.
+
+        Returns *qs* unchanged when the caller has no ``none`` rule in this
+        workspace. That keeps the common path byte-identical to the query it
+        was before (the requirement-list index plan in
+        ``persistence/tests/test_requirement_list_index_1400.py`` depends on it)
+        and tolerates services called with a minimal context in unit tests.
+        ``TenantContextNotSetError`` during collection is impossible: the
+        tenant is set by ``ServiceBase._set_tenant_context`` in production and
+        the caller is left untouched when it is not.
+        """
+        if not TenantContext.is_set():
+            return qs
+        user_id = getattr(ctx, "user_id", None)
+        if not isinstance(user_id, UUID) or not isinstance(workspace_id, UUID):
+            return qs
+        from auth_tenancy.models import ITEM_PERMISSION_NONE, ItemPermission
+
+        has_deny = ItemPermission.objects.filter(
+            user_id=user_id,
+            workspace_id=workspace_id,
+            permission_level=ITEM_PERMISSION_NONE,
+        ).exists()
+        if not has_deny:
+            return qs
+        return qs.filter(cls._item_read_rule_q(ctx, workspace_id))
+
+    @staticmethod
+    def _item_read_rule_q(ctx: AuthContext, workspace_id: UUID) -> Q:
+        """Return the ``Q`` hiding rows an explicit ``none`` rule denies.
+
+        Same precedence as :class:`ItemPermissionService`: an artifact-scoped
+        rule overrides the workspace-wide rule, only an explicit rule has an
+        opinion, ``read``/``write`` never hide. Applied inside the queryset so
+        pagination counts do not leak a hidden row's existence.
+        """
+        from auth_tenancy.models import ITEM_PERMISSION_NONE, ItemPermission
+
+        user_id = getattr(ctx, "user_id", None)
+        rules = ItemPermission.objects.filter(
+            user_id=user_id, workspace_id=workspace_id
+        )
+        workspace_none = rules.filter(
+            artifact__isnull=True, permission_level=ITEM_PERMISSION_NONE
+        ).exists()
+        denied = rules.filter(
+            artifact__isnull=False, permission_level=ITEM_PERMISSION_NONE
+        ).values("artifact_id")
+        if workspace_none:
+            kept = (
+                rules.filter(artifact__isnull=False)
+                .exclude(permission_level=ITEM_PERMISSION_NONE)
+                .values("artifact_id")
+            )
+            return Q(artifact_id__in=kept)
+        return ~Q(artifact_id__in=denied)
 
     # ---------- Tenant Context ----------
 

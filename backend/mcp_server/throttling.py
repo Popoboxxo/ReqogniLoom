@@ -189,7 +189,14 @@ def _charge_or_refuse(throttle: DynamicRateThrottle, request: HttpRequest) -> fl
     exactly one place.
     """
     if not throttle.allow_request(request, None):
-        return max(float(throttle.wait() or 1.0), 1.0)
+        # SEC-07: a fail-closed refusal (cache down) happens before DRF records
+        # `history`, so `wait()` would raise AttributeError. Treat a missing
+        # history as "retry after the minimum" instead of crashing.
+        try:
+            wait = throttle.wait()
+        except Exception:  # noqa: BLE001 — no history recorded on a fail-closed refusal
+            wait = None
+        return max(float(wait or 1.0), 1.0)
     return None
 
 

@@ -152,6 +152,8 @@ Die L1-Whitebox zerlegt ReqFlow in sechzehn Subsysteme (Architektureinheiten, AR
 **Domain:** software
 **Responsibility:** Fassade zur gesamten Geschäftslogik. Bietet Use-Case-orientierte Operationen (z.B. `create_requirement`, `decompose_requirement`, `create_baseline`, `transition_workflow_state`). Orchestriert die unter ihr liegenden Domain-Komponenten (WorkflowEngine, BaselineService, TraceabilityEngine). Sicherstellt transaktionale Konsistenz. Einziger legitimer Zugriffspunkt für REST- und MCP-Adapter.
 
+> **Implementierungshinweis (DOCS-SE-07):** A004 ist als *Domänen-Fassade* realisiert, nicht als eine Sammelklasse: `backend/application/` enthält einen `*_service.py` je Fachbereich (103 Dateien). Es gibt kein `application/services/`-Paket und keine importierbare Klasse `ApplicationService`; REST/MCP importieren `application.<domain>_service.<X>Service` direkt (z. B. `application.requirement_service.RequirementService`).
+
 **Interne Interfaces (eingehend):**
 - ARCH-L1-002 → ARCH-L1-004: REST-Use-Case-Aufrufe
 - ARCH-L1-003 → ARCH-L1-004: MCP-Use-Case-Aufrufe

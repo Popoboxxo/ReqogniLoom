@@ -985,7 +985,7 @@ Measured on this cut, not copied from a claim:
 - #682: Pre-existing E2E infrastructure issue, unrelated to application code in this release
 - #707: Theming inconsistency — needs a dedicated redesign, out of scope for this release
 - #722 / #724: Non-blocking follow-ups from the bugfix batch (RBAC architecture findings; a related baseline malformed-UUID 500 leak) — tracked for a future release, not release blockers
-- See [`docs/UMSETZUNGSPLAN_POST-1.7.0-BACKLOG.md`](docs/UMSETZUNGSPLAN_POST-1.7.0-BACKLOG.md) for the full prioritized backlog of remaining open bug/audit issues
+- See [`docs/archive/audits/UMSETZUNGSPLAN_POST-1.7.0-BACKLOG.md`](docs/archive/audits/UMSETZUNGSPLAN_POST-1.7.0-BACKLOG.md) for the full prioritized backlog of remaining open bug/audit issues
 
 ## [1.7.0-beta.5] — 2026-08-23
 

@@ -162,6 +162,58 @@ class QueueEngineTest {
     }
 
     @Test
+    fun `a conflicted interview session does not stop captures behind it`() = runTest {
+        val engine = newEngine(
+            sender = QueueSender { item ->
+                if (item.kind == QueueKind.INTERVIEW_TURN) {
+                    SendOutcome.Conflict("CONFLICT", "moved question")
+                } else {
+                    SendOutcome.Delivered()
+                }
+            },
+        )
+        engine.enqueueInterviewTurn(
+            sessionId = "iv-1",
+            payload = InterviewTurnPayload(text = "A0", workspaceId = "ws", turnIndex = 0),
+        )
+        clock.advance(10)
+        engine.enqueueCapture(CapturePayload(text = "Notiz", workspaceId = "ws"))
+
+        val report = engine.drain()
+
+        // The turn stopped its own session, the capture behind it still went out.
+        assertEquals(1, report.conflicts)
+        assertEquals(1, report.delivered)
+        assertTrue(report.stoppedByConflict)
+        val done = store.items(state = QueueState.DONE)
+        assertEquals(1, done.size)
+        assertEquals(QueueKind.CAPTURE, done.single().kind)
+    }
+
+    @Test
+    fun `a conflicted session is not retried within the same pass`() = runTest {
+        var calls = 0
+        val engine = newEngine(
+            sender = QueueSender {
+                calls += 1
+                SendOutcome.Conflict("CONFLICT", "moved question")
+            },
+        )
+        repeat(2) { index ->
+            engine.enqueueInterviewTurn(
+                sessionId = "iv-1",
+                payload = InterviewTurnPayload(text = "A$index", workspaceId = "ws", turnIndex = index),
+            )
+            clock.advance(10)
+        }
+
+        engine.drain()
+
+        assertEquals(1, calls)
+        assertEquals(1, store.items(state = QueueState.QUEUED).size)
+    }
+
+    @Test
     fun `audio is deleted only when the preparation produced the transcript`() = runTest {
         val engine = newEngine(
             sender = QueueSender { SendOutcome.Delivered() },
@@ -257,6 +309,10 @@ private class InMemoryQueueStore : QueueStore {
 
     override suspend fun clear() {
         rows.clear()
+    }
+
+    override suspend fun pendingCount(): Int = rows.count {
+        it.state == QueueState.QUEUED || it.state == QueueState.SENDING
     }
 
     override suspend fun openInGroup(groupKey: String): Int = rows.count {
