@@ -41,6 +41,30 @@ status: open
 
 ---
 
+## Entscheidungsprotokoll (2026-12-04)
+
+Vom Nutzer bestätigt. Maßgeblich ist diese Tabelle; die Optionstexte unten
+bleiben als Begründung stehen.
+
+| ID | Entscheidung | Konsequenz |
+|---|---|---|
+| D-1 | **A — sofort erzwingen** | RLS in `deploy/` an, `hard_enforced` owner-only, CI-Gate + Rehearsal in `docs/ops/RLS_ENFORCEMENT.md`. |
+| D-2 | **C — optional bleiben** | Keine Code-/Deploy-Änderung; Restrisiko dokumentiert. |
+| D-3 | **ignorieren** | Kein Rewrite, keine Rotation; SEC-08 wird als bewusst nicht verfolgt markiert. |
+| D-4 | **A — regenerieren + Guard** | `requirements.lock` neu erzeugen, Floor-Guard in CI. |
+| D-5 | **B — Node 26 überall** | CI/Workflows auf 26, `engines`/`.nvmrc` auf 26; Image bleibt 26. |
+| D-6 | **B — offline degradieren** | Registry-unerreichbar ⇒ Offline-Prüfung + Warnung; nur Mismatch hart. |
+| D-7 | **A — Audit + Dependabot** | `integrations/` in Matrix und `dependabot.yml`. |
+| D-8 | **A — alles in einem Epic** | Performance-Umbau als ein Paket (BE-01/02/08/09/10/11, DB-08). |
+| D-9 | **A — quartalsweise, 1 Modul** | Burn-down startet mit `tier_compute`/`tier_ladder_service`. |
+| D-10 | **A — gestaffelt NOT VALID** | FK pro Tabelle: Backfill → NOT VALID → VALIDATE. |
+| D-11 | **A — neue L2-Zelle** | `AndroidClientSystem` mit `REQ-L2-AND-001…006`. |
+| D-12 | **B — aus TraceLinks generieren** | Test-Status/Coverage generiert, Guard gegen „Implemented + Missing". |
+| D-13 | **A — vor GA** | Protokollierter NVDA/VoiceOver-Durchlauf vor GA. |
+| D-14 | **einstellbarer, abschaltbarer Purge** | Purge läuft cron-/beat-mäßig, per Env ein- und ausschaltbar; Audit-Purge ebenso. |
+
+---
+
 ## D-1 — RLS im Produktions-Deploy erzwingen?
 
 **Finding:** `SEC-05`, `DB-02`. `RLS_AS_ENFORCED`/`RLS_PREAUTH_ENFORCED` sind
