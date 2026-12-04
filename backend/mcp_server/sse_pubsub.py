@@ -273,7 +273,10 @@ async def async_sse_generator(
             else:
                 yield ": keepalive\n\n"
     except asyncio.CancelledError:
-        pass
+        # BE-13: CancelledError signals task teardown. Swallowing it let the
+        # generator keep running until the next await and delayed cleanup;
+        # re-raise and let the finally block unsubscribe.
+        raise
     except Exception:
         logger.exception("Error in SSE generator")
     finally:

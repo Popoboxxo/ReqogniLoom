@@ -37,12 +37,28 @@ from uuid import UUID
 
 from django.conf import settings
 from django.utils import timezone
-
 from application.event_bus import DomainEvent, get_event_bus
+from llm_adapter.url_guard import UnsafeOutboundUrlError, validate_outbound_url
 
 logger = logging.getLogger(__name__)
 
 # ---------- Constants ----------
+
+# SEC-02: webhooks POST to an admin-configured URL, exactly the class of
+# outbound request the LLM path already guards. Operators that deliberately
+# target an internal receiver must opt in explicitly.
+def _validate_webhook_url(url: str) -> None:
+    """Raise ``UnsafeOutboundUrlError`` unless *url* is a public HTTP(S) target."""
+    raw_hosts = getattr(settings, "WEBHOOK_ALLOWED_HOSTS", "") or ""
+    allowed = tuple(
+        h.strip() for h in str(raw_hosts).split(",") if h.strip()
+    )
+    validate_outbound_url(
+        url,
+        allowed_hosts=allowed,
+        allow_private=bool(getattr(settings, "WEBHOOK_ALLOW_PRIVATE_URL", False)),
+        purpose="webhook dispatcher",
+    )
 
 # Event types this dispatcher subscribes to (REQ-L3-WHOOK-001)
 SUBSCRIBED_EVENT_TYPES: list[str] = [
@@ -339,6 +355,14 @@ class WebhookDispatcher:
 
         if secret:
             headers["X-Webhook-Signature"] = self._compute_signature(payload_bytes, secret)
+
+        # SEC-02: validate at delivery time (defense in depth; an admin form
+        # may also call this) so a stored private/metadata URL is never hit.
+        try:
+            _validate_webhook_url(url)
+        except UnsafeOutboundUrlError as exc:
+            logger.warning("WebhookDispatcher: blocked outbound URL %s: %s", url, exc)
+            return None, False, f"blocked outbound URL: {exc}"
 
         req = urllib.request.Request(
             url=url,

@@ -17,6 +17,9 @@ interface QueueStore {
     suspend fun delete(id: String)
     suspend fun clear()
 
+    /** Number of entries still owed to the server (QUEUED + SENDING). */
+    suspend fun pendingCount(): Int
+
     /** Entries of one interview session that are still open. */
     suspend fun openInGroup(groupKey: String): Int
 }

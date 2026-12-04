@@ -35,7 +35,7 @@ Plan §2, tasks S0.1–S0.3. Testumgebung: `docs/plans/2026-12-02-android-test-e
 > geeigneten Maschine nach §3. **P4 bleibt für Projektion/Head-Unit gated**; die **AAOS-UI-Fläche**
 > wird umgesetzt (siehe Nachtrag). Der Assistant-Fallback (AC-12) bleibt der einzige zugelassene
 > Car-Weg für die Projektion. Details zur Instanz:
-> [`../android-testumgebung.md`](../android-testumgebung.md) §9, Maschinen-Wahrheit
+> [`../android-testumgebung.md`](../../android-testumgebung.md) §9, Maschinen-Wahrheit
 > `~/android/ENVIRONMENT.yaml`.
 >
 > **Nachtrag 2026-12-03 — AAOS-UI verifiziert:** Auf dem AAOS-AVD `auto-car` rendert die Car App
@@ -104,7 +104,7 @@ Erkennungsergebnis bzw. Fehlercode, einmal Parked und einmal Driving.
 > Play-Image verhindert jede Projektion; das DHU bricht mit „Failed to read from transport" ab.
 > Das Runbook gilt für eine Maschine mit echtem Android Auto (Google-Konto) oder einer Head-Unit.
 > Auf der Sandbox sind nur `screencap`/`logcat` und der AAOS-AVD `auto-car` als UI-Fläche nutzbar —
-> siehe [`../android-testumgebung.md`](../android-testumgebung.md) §9.
+> siehe [`../android-testumgebung.md`](../../android-testumgebung.md) §9.
 
 Alle Pfade relativ zum Repo-Root. `SDK` ist `$ANDROID_HOME` (z. B. `/usr/local/lib/android/sdk`
 oder `$HOME/Android/Sdk`).
@@ -119,7 +119,7 @@ oder `$HOME/Android/Sdk`).
 - Linux mit X11 oder Xvfb für das DHU (es ist eine Desktop-Anwendung).
 
 > **Geteilte Testinstanz:** Wird S0 auf der Perf-Sandbox ausgeführt, gelten zusätzlich die harten
-> Regeln aus [`../android-testumgebung.md`](../android-testumgebung.md) §7: keine fremden
+> Regeln aus [`../android-testumgebung.md`](../../android-testumgebung.md) §7: keine fremden
 > Emulatoren killen, kein `-wipe-data`, Gradle und Emulator nie gleichzeitig, `sg kvm` bei
 > fehlender Gruppe. Ein eigener, dedizierter Emulator ist für den Spike vorzuziehen.
 

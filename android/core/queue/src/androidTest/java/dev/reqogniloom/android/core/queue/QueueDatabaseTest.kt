@@ -60,6 +60,23 @@ class QueueDatabaseTest {
         assertEquals(1, dao.openInGroup("iv-2"))
     }
 
+    /**
+     * ANDROID-07: a process death between "mark sending" and the result write
+     * must not strand the row forever. Opening the database resets it to QUEUED.
+     */
+    @Test
+    fun aRowLeftInSendingIsRecoveredOnTheNextOpen() = runBlocking {
+        database.queueDao().upsert(entry(id = "s-1").copy(state = "SENDING"))
+        assertEquals(1, database.queueDao().pendingCount())
+        database.close()
+
+        database = QueueDatabaseFactory.open(context, PASSPHRASE.toByteArray())
+
+        assertEquals("QUEUED", database.queueDao().get("s-1")?.state)
+        assertEquals("s-1", database.queueDao().nextDue(now = 1)?.id)
+        assertEquals(1, database.queueDao().pendingCount())
+    }
+
     private fun entry(
         id: String,
         groupKey: String? = null,

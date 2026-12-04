@@ -30,6 +30,22 @@ class SessionStoreTest {
     }
 
     @Test
+    fun `csrfToken returns the newest copy`() {
+        val backing = InMemorySecureStore()
+        val storage = EncryptedCookieStorage(backing)
+        storage.save(
+            listOf(
+                StoredCookie("https://reqlo.example.com/", "csrftoken=old; path=/"),
+                StoredCookie("https://reqlo.example.com/", "csrftoken=new; path=/"),
+            ),
+        )
+
+        // The oldest copy was sent on refresh and answered 403 — the newest wins
+        // (ANDROID-06).
+        assertEquals("new", storage.csrfToken())
+    }
+
+    @Test
     fun `a corrupt blob reads as empty instead of crashing the app start`() {
         val backing = InMemorySecureStore()
         backing.put("session.cookies", "{not json")

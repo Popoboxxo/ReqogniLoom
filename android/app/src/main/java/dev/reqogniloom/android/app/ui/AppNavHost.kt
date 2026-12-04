@@ -100,6 +100,7 @@ private fun MainNav(container: AppContainer, startDestination: String) {
             CaptureScreen(
                 repository = container.captureRepository,
                 transcriber = container.transcriber,
+                onOpenSettings = { navController.navigate(Routes.SETTINGS) },
             )
         }
 

@@ -68,7 +68,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install renderer dependency
-        run: pip install --disable-pip-version-check pyyaml
+        run: pip install --disable-pip-version-check "PyYAML==6.0.3"
 
       # Issue #1349: the release path must fail when a version-coupled plugin
       # manifest (incl. the four Hermes desktop-plugin carriers) lags VERSION.

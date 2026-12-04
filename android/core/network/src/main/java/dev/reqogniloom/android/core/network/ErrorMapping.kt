@@ -43,6 +43,9 @@ object ErrorMapping {
             status == 409 -> FailureKind.CONFLICT
             status == 429 -> FailureKind.RATE_LIMITED
             status in 500..599 -> FailureKind.SERVER
+            // Redirects are never followed (HttpClients), so this is a proxy or
+            // captive-portal answer and needs its own error text (ANDROID-19).
+            status in 300..399 -> FailureKind.REDIRECT
             status in 200..299 -> FailureKind.MALFORMED
             else -> FailureKind.UNKNOWN
         }

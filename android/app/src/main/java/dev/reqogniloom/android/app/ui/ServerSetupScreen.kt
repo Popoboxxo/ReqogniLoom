@@ -12,12 +12,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import dev.reqogniloom.android.app.AppContainer
 import dev.reqogniloom.android.core.network.ServerUrl
+import kotlinx.coroutines.launch
 
 /**
  * AC-1: freely configurable server URL with an understandable message on a bad
@@ -31,6 +33,7 @@ fun ServerSetupScreen(
 ) {
     var raw by remember { mutableStateOf(container.serverUrl?.value.orEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     Column(
         modifier = modifier
@@ -66,8 +69,12 @@ fun ServerSetupScreen(
                 if (parsed.isFailure) {
                     error = parsed.exceptionOrNull()?.message ?: "Ungültige URL."
                 } else {
-                    container.setServerUrl(parsed.getOrThrow())
-                    onSaved()
+                    // Clearing key + queue opens the encrypted database, so it
+                    // must not run on the main thread (ANDROID-12).
+                    scope.launch {
+                        container.setServerUrl(parsed.getOrThrow())
+                        onSaved()
+                    }
                 }
             },
             modifier = Modifier.testTag("server-save"),
