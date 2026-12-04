@@ -12,6 +12,12 @@ android {
         minSdk = 26
     }
 
+    // ServerUrl reads BuildConfig.DEBUG to decide whether plain HTTP is allowed
+    // for any host (debug) or only for the emulator/loopback dev stack (release).
+    buildFeatures {
+        buildConfig = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

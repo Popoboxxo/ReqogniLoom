@@ -8,9 +8,12 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  * understandable message on a wrong URL, never a crash).
  *
  * Rules:
- *  * only `https` is accepted, except for loopback/emulator hosts where the
- *    local dev stack runs on plain HTTP (`localhost`, `127.0.0.1`, `[::1]`,
- *    `10.0.2.2`) — those are flagged [insecureLoopback] and the UI shows a
+ *  * `https` is always accepted. `http` is accepted for **any** host in a debug
+ *    build ([allowInsecureHttp] defaults to `BuildConfig.DEBUG`, so a LAN dev
+ *    stack such as `http://172.20.5.64:8001` works), while a release build
+ *    accepts it only for loopback/emulator hosts (`localhost`, `127.0.0.1`,
+ *    `[::1]`, `10.0.2.2`) where the emulator E2E stack runs;
+ *  * every accepted `http` URL is flagged [insecureHttp] and the UI shows a
  *    warning;
  *  * no query, no fragment, no user-info;
  *  * a path prefix is allowed (reverse proxy under `/reqlo`), a trailing slash
@@ -19,7 +22,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  */
 class ServerUrl private constructor(
     private val url: HttpUrl,
-    val insecureLoopback: Boolean,
+    val insecureHttp: Boolean,
 ) {
 
     val host: String get() = url.host
@@ -47,7 +50,16 @@ class ServerUrl private constructor(
 
         private val LOOPBACK_HOSTS = setOf("localhost", "127.0.0.1", "::1", "10.0.2.2")
 
-        fun parse(raw: String): Result<ServerUrl> {
+        /**
+         * @param allowInsecureHttp accept `http://` for any host. Defaults to the
+         *   build type (`BuildConfig.DEBUG`), so debug builds can reach a LAN dev
+         *   stack and release builds stay HTTPS-only apart from the emulator
+         *   exception. Tests pass it explicitly to cover both modes.
+         */
+        fun parse(
+            raw: String,
+            allowInsecureHttp: Boolean = BuildConfig.DEBUG,
+        ): Result<ServerUrl> {
             val trimmed = raw.trim()
             if (trimmed.isEmpty()) {
                 return Result.failure(IllegalArgumentException("Bitte eine Server-URL eingeben."))
@@ -75,7 +87,7 @@ class ServerUrl private constructor(
             }
 
             val loopback = url.host.lowercase() in LOOPBACK_HOSTS
-            if (url.scheme == "http" && !loopback) {
+            if (url.scheme == "http" && !loopback && !allowInsecureHttp) {
                 return Result.failure(
                     IllegalArgumentException(
                         "Unverschlüsseltes HTTP ist nur für lokale Entwicklung erlaubt. " +
@@ -89,7 +101,7 @@ class ServerUrl private constructor(
                 .query(null)
                 .fragment(null)
                 .build()
-            return Result.success(ServerUrl(cleaned, insecureLoopback = loopback && url.scheme == "http"))
+            return Result.success(ServerUrl(cleaned, insecureHttp = url.scheme == "http"))
         }
     }
 }

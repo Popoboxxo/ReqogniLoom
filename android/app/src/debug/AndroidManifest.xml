@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Debug-only overlay: local/LAN dev stacks are plain HTTP (e.g.
+  http://172.20.5.64:8001). The release manifest keeps
+  android:usesCleartextTraffic="false".
+
+  tools:replace is required because the main manifest declares the same
+  attribute with the opposite value.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application
+        android:usesCleartextTraffic="true"
+        tools:replace="android:usesCleartextTraffic" />
+</manifest>

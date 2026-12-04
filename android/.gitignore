@@ -7,3 +7,8 @@ local.properties
 .cxx/
 captures/
 .externalNativeBuild/
+# Release signing material — never commit these (see keystore.properties.example).
+keystore.properties
+*.jks
+*.keystore
+*.p12

@@ -1,8 +1,62 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
+
+// ---------------------------------------------------------------------------
+// Release signing
+//
+// Credentials come from android/keystore.properties (gitignored) or the
+// environment; environment variables win. Nothing secret is ever committed:
+// android/.gitignore excludes keystore.properties, *.jks and *.keystore, and
+// keystore.properties.example documents the keys.
+// ---------------------------------------------------------------------------
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.isFile) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
+}
+
+fun signingValue(property: String, env: String): String? =
+    System.getenv(env)?.takeIf { it.isNotBlank() }
+        ?: keystoreProperties.getProperty(property)?.takeIf { it.isNotBlank() }
+
+val keystorePath = signingValue("storeFile", "ANDROID_KEYSTORE_FILE")
+val keystorePassword = signingValue("storePassword", "ANDROID_KEYSTORE_PASSWORD")
+val keyAliasValue = signingValue("keyAlias", "ANDROID_KEY_ALIAS")
+val keyPasswordValue = signingValue("keyPassword", "ANDROID_KEY_PASSWORD")
+
+val releaseSigningConfigured = listOf(
+    keystorePath,
+    keystorePassword,
+    keyAliasValue,
+    keyPasswordValue,
+).all { it != null }
+
+/** Gradle does not expand `~`; an env file may well contain it. */
+fun resolveKeystore(path: String): File {
+    val expanded = if (path == "~" || path.startsWith("~/")) {
+        System.getProperty("user.home") + path.removePrefix("~")
+    } else {
+        path
+    }
+    return rootProject.file(expanded)
+}
+
+// ---------------------------------------------------------------------------
+// Version stamping
+//
+// `-PappVersion=…` / `-PversionCode=…`; CI passes the repo VERSION file and the
+// workflow run number. The defaults keep a plain local build working.
+// ---------------------------------------------------------------------------
+val appVersionName =
+    (findProperty("appVersion") as String?)?.takeIf { it.isNotBlank() } ?: "0.1.0"
+val appVersionCode =
+    (findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
 
 android {
     namespace = "dev.reqogniloom.android.app"
@@ -14,15 +68,30 @@ android {
         // On-device STT still needs 31+; older devices get the explicit message.
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-phone-foundation"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        if (releaseSigningConfigured) {
+            create("release") {
+                // A relative storeFile is resolved against `android/`.
+                storeFile = resolveKeystore(keystorePath!!)
+                storePassword = keystorePassword
+                keyAlias = keyAliasValue
+                keyPassword = keyPasswordValue
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            // Null when no keystore is configured: assembleRelease then produces
+            // app-release-unsigned.apk instead of failing (see the warning below).
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -81,3 +150,21 @@ dependencies {
     androidTestImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
 }
+
+// A release build without signing material must not fail — but it must say so
+// loudly, because app-release-unsigned.apk cannot be installed.
+val buildLogger = logger
+gradle.taskGraph.whenReady {
+    val wantsRelease = allTasks.any {
+        it.name == "assembleRelease" || it.name == "bundleRelease" || it.name == "packageRelease"
+    }
+    if (wantsRelease && !releaseSigningConfigured) {
+        buildLogger.warn(
+            "WARNING: no release signing configured. app-release-unsigned.apk will be " +
+                "produced and cannot be installed. Provide android/keystore.properties or " +
+                "ANDROID_KEYSTORE_FILE / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / " +
+                "ANDROID_KEY_PASSWORD.",
+        )
+    }
+}
+

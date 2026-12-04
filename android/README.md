@@ -101,8 +101,68 @@ gradle :core:network:testDebugUnitTest :core:auth:testDebugUnitTest \
        :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-The debug APK lands in `app/build/outputs/apk/debug/`. CI: a **non-required**
-workflow `.github/workflows/android.yml` (unit + lint + assemble).
+The debug APK lands in `app/build/outputs/apk/debug/`. Every build also produces a
+release APK — see below.
+
+### Two APKs per build
+
+```bash
+cd android
+gradle :app:assembleDebug :app:assembleRelease \
+       -PappVersion="$(tr -d '[:space:]' < ../VERSION)" -PversionCode=1
+# app/build/outputs/apk/debug/app-debug.apk
+# app/build/outputs/apk/release/app-release.apk           (signed)
+#                             app-release-unsigned.apk    (no signing configured)
+```
+
+`-PappVersion` (default `0.1.0`) and `-PversionCode` (default `1`) stamp
+`versionName`/`versionCode`. CI: the **non-required** `.github/workflows/android.yml`
+builds and uploads both APKs for a PR; `.github/workflows/android-release.yml`
+builds the signed pair on a `v*` tag and attaches
+`reqogniloom-android-<VERSION>-{release,debug}.apk` to that release.
+
+#### Debug vs release: cleartext HTTP
+
+| | debug | release |
+|---|---|---|
+| `android:usesCleartextTraffic` | `true` (`app/src/debug/AndroidManifest.xml`) | `false` (main manifest) |
+| Network Security Config | base `cleartextTrafficPermitted="true"` (debug res overlay) | cleartext only for `10.0.2.2`, `localhost`, `127.0.0.1` |
+| `ServerUrl.parse` | accepts `http://` for any host (`BuildConfig.DEBUG`) | accepts `http://` only for the emulator/loopback hosts |
+
+The debug APK therefore reaches a LAN dev stack such as
+`http://172.20.5.64:8001`; the release APK is HTTPS-only outside the emulator
+exception. Both switches are needed: on API 24+ the Network Security Config takes
+precedence over `usesCleartextTraffic`, which is why the debug source set also
+overrides the config file.
+
+#### Release signing
+
+`app/build.gradle.kts` reads the signing config from `android/keystore.properties`
+(gitignored) or, with precedence, the environment:
+
+| Variable | Meaning |
+|---|---|
+| `ANDROID_KEYSTORE_FILE` | path to the PKCS12/JKS keystore |
+| `ANDROID_KEYSTORE_PASSWORD` | keystore password |
+| `ANDROID_KEY_ALIAS` | key alias |
+| `ANDROID_KEY_PASSWORD` | key password |
+
+`keystore.properties.example` documents the file form. Without any of them
+`assembleRelease` still succeeds, logs a warning and produces
+`app-release-unsigned.apk` (not installable); the tag workflow refuses to publish
+an unsigned APK. CI reads the keystore from the `ANDROID_KEYSTORE_BASE64` secret,
+decodes it to a temp file and exports the other three variables.
+
+Locally, source the credential file with `set -a` — a plain `. envfile` only sets
+*shell* variables, which Gradle (a child process) never sees, and the build then
+silently produces the unsigned APK:
+
+```bash
+set -a; . ~/.android-keys/reqogniloom-release.env; set +a
+cd android && gradle :app:assembleRelease
+"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs \
+  app/build/outputs/apk/release/app-release.apk
+```
 
 Device and emulator runs (phone AVD `auto2`, AAOS AVD `auto-car`, `sg kvm`, boot checks,
 `sys.boot_completed`, evidence commands, known pitfalls): see
@@ -111,10 +171,13 @@ runbook; no sandbox-local path is required.
 
 ## Local dev server
 
-The app accepts `https://…` only, except loopback/emulator hosts
+The **release** app accepts `https://…` only, except loopback/emulator hosts
 (`10.0.2.2`, `localhost`, `127.0.0.1`), where plain HTTP is allowed and the UI
-shows a warning; `res/xml/network_security_config.xml` repeats the same rule at
-the platform level. For the compose stack: `http://10.0.2.2:8001`.
+shows a warning; `app/src/main/res/xml/network_security_config.xml` repeats the
+same rule at the platform level. The **debug** app accepts `http://` for any host
+(see "Debug vs release" above), so a LAN stack such as
+`http://172.20.5.64:8001` works without a tunnel. For the compose stack:
+`http://10.0.2.2:8001`.
 Capture additionally needs the workspace switch `capture.enabled=true`
 (server-side setting) and a user with a **write** role — a viewer can read,
 search and interview, but not capture.

@@ -114,6 +114,8 @@ adb -s emulator-5554 shell getprop ro.build.version.sdk    # 35
 # adb devices (zeigt "device" viel zu früh).
 
 # 3. APK installieren/starten
+#    Debug-APK: Klartext-HTTP für beliebige Hosts (LAN-Dev-Stack, z. B. http://172.20.5.64:8001).
+#    Release-APK: HTTPS-only (Ausnahme Emulator/Loopback) und nur signiert installierbar.
 adb -s emulator-5554 install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb -s emulator-5554 shell am start -n dev.reqogniloom.android/.app.MainActivity
 
@@ -301,7 +303,9 @@ bash ~/android/dhu.sh --gui              # nur mit X/GLX; scheitert ohne echtes 
 | Maschinenlesbare Sandbox-Wahrheit | `~/android/ENVIRONMENT.yaml` (`hermes.android-testenv/v1`) |
 | Repo-Spiegel davon | [`android-testumgebung.yaml`](android-testumgebung.yaml) |
 | Client bauen/testen (JVM) | `cd android && gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` |
+| Beide APKs bauen (Debug + Release) | `cd android && gradle :app:assembleDebug :app:assembleRelease -PappVersion="$(tr -d '[:space:]' < ../VERSION)"` — Release-Signatur aus `ANDROID_KEYSTORE_*` bzw. `android/keystore.properties` |
 | CI (nicht required) | `.github/workflows/android.yml` |
+| CI (Tag-Delivery, signierte APKs) | `.github/workflows/android-release.yml` (`v*`-Tags) |
 | Teststufen T1/T2/T3, CI-Skizze | [`plans/2026-12-02-android-test-environment.md`](plans/2026-12-02-android-test-environment.md) |
 | Car-Spike S0 (Runbook, GO/NO-GO) | [`plans/evidence/2026-11-30-s0-android-auto.md`](plans/evidence/2026-11-30-s0-android-auto.md) |
 | AAOS-Weg (verifiziert) | §6a dieses Dokuments, `aaos_demo` in [`android-testumgebung.yaml`](android-testumgebung.yaml) |
