@@ -3,7 +3,6 @@ package dev.reqogniloom.android.feature.capture
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.reqogniloom.android.core.network.ApiFailure
-import dev.reqogniloom.android.core.network.UserFacingText
 import dev.reqogniloom.android.core.speech.InMemoryAudioBuffer
 import dev.reqogniloom.android.core.speech.SpeechStateMachine
 import dev.reqogniloom.android.core.speech.SpeechTranscriber
@@ -132,8 +131,7 @@ class CaptureViewModel(
                     phase = CapturePhase.DONE,
                     text = "",
                     createdCount = outcome.count,
-                    notice = "${outcome.count} Vorschlag/Vorschläge erstellt. " +
-                        "Bitte im Web bestätigen — die App entscheidet nichts.",
+                    notice = CaptureNotices.created(outcome.count),
                 )
             }
 
@@ -141,7 +139,7 @@ class CaptureViewModel(
                 // Text stays: the user can paste it into the web inbox manually.
                 it.copy(
                     phase = CapturePhase.FAILED,
-                    notice = "Kein Vorschlag: ${outcome.reason}. Der Text bleibt erhalten.",
+                    notice = CaptureNotices.skipped(outcome.reason),
                 )
             }
 
@@ -150,8 +148,7 @@ class CaptureViewModel(
                     phase = CapturePhase.QUEUED,
                     text = "",
                     pending = outcome.pending,
-                    notice = "Offline gespeichert (${outcome.pending} in der Warteschlange). " +
-                        "Wird bei Verbindung genau einmal übertragen.",
+                    notice = CaptureNotices.queued(outcome.pending, outcome.reason),
                 )
             }
 
@@ -159,7 +156,7 @@ class CaptureViewModel(
                 it.copy(
                     phase = CapturePhase.FAILED,
                     failure = outcome.failure,
-                    notice = UserFacingText.messageFor(outcome.failure),
+                    notice = CaptureNotices.rejected(outcome.failure),
                     text = text,
                 )
             }

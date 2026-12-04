@@ -1,0 +1,36 @@
+package dev.reqogniloom.android.feature.capture
+
+import dev.reqogniloom.android.core.network.UserFacingText
+
+/**
+ * User-facing capture notices, kept out of the ViewModel so the wording — and the
+ * distinction between "offline" and "no capture key" — is unit-testable.
+ *
+ * E2E finding 2026-12-04: a capture with a missing key was announced as
+ * "Offline gespeichert … Wird bei Verbindung übertragen", although the device was
+ * online. The reason is now part of the outcome.
+ */
+object CaptureNotices {
+
+    fun created(count: Int): String =
+        "$count Vorschlag/Vorschläge erstellt. Bitte im Web bestätigen — die App entscheidet nichts."
+
+    fun skipped(reason: String): String =
+        "Kein Vorschlag: $reason. Der Text bleibt erhalten."
+
+    fun queued(pending: Int, reason: QueueReason): String = when (reason) {
+        QueueReason.OFFLINE ->
+            "Offline gespeichert ($pending in der Warteschlange). " +
+                "Wird bei Verbindung genau einmal übertragen."
+
+        QueueReason.CAPTURE_KEY_MISSING ->
+            "Lokal gespeichert ($pending in der Warteschlange), weil der Capture-Schlüssel fehlt. " +
+                "In den Einstellungen einrichten — danach wird die Notiz übertragen."
+
+        QueueReason.MANUAL ->
+            "Für später gespeichert ($pending in der Warteschlange)."
+    }
+
+    fun rejected(failure: dev.reqogniloom.android.core.network.ApiFailure): String =
+        UserFacingText.messageFor(failure)
+}

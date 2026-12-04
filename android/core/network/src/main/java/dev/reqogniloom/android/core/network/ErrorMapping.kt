@@ -91,10 +91,19 @@ object ErrorMapping {
 
     private fun readDetails(element: JsonElement?): Map<String, String> = when (element) {
         is JsonObject -> element.mapValues { (_, value) -> flatten(value) }
-        is JsonArray -> element.mapIndexedNotNull { index, value ->
-            val text = flatten(value)
-            if (text.isEmpty()) null else index.toString() to text
-        }.toMap()
+
+        // The capture endpoint reports field errors as a LIST of one-key objects:
+        // [{"client": ["…"]}] — index keys would hide the field name (E2E 2026-12-04).
+        is JsonArray -> buildMap {
+            element.forEachIndexed { index, item ->
+                if (item is JsonObject) {
+                    item.forEach { (field, value) -> put(field, flatten(value)) }
+                } else {
+                    put(index.toString(), flatten(item))
+                }
+            }
+        }
+
         else -> emptyMap()
     }
 
