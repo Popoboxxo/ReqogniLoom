@@ -1,9 +1,12 @@
 name: Android release APKs
 
-# Delivery path for the Android client: on a `v*` tag (or a manual dispatch with
-# an existing tag) build the SIGNED release APK and the debug APK, name them
+# Delivery path for the Android client: on a `v*` tag build the SIGNED release
+# APK and the debug APK, name them
 # `reqogniloom-android-<VERSION>-{release,debug}.apk`, upload them as workflow
 # artifacts and attach them to the tag's GitHub release.
+#
+# A manual dispatch builds and uploads the same artifacts without needing a tag;
+# it only attaches to a release when the optional `tag` input is given.
 #
 # PR builds stay in `android.yml` (non-required). This workflow never runs for a
 # pull request.
@@ -23,8 +26,8 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to attach the APKs to (e.g. v1.9.0)"
-        required: true
+        description: "Optional tag to attach the APKs to (e.g. v1.9.0). Leave empty to only build and upload the artifacts."
+        required: false
         type: string
 
 concurrency:
@@ -75,18 +78,15 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
-      - name: Resolve tag and version
+      # Only the version is resolved here; the tag is read solely by the guarded
+      # attach step (`inputs.tag` on dispatch, `github.ref_name` on a tag push).
+      - name: Resolve version
         id: meta
-        env:
-          INPUT_TAG: ${{ github.event.inputs.tag }}
-          REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          TAG="${INPUT_TAG:-$REF_NAME}"
           VERSION_VALUE="$(tr -d '[:space:]' < VERSION)"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION_VALUE" >> "$GITHUB_OUTPUT"
-          echo "Building APKs for tag $TAG, version $VERSION_VALUE"
+          echo "Building APKs for version $VERSION_VALUE"
 
       # `secrets` is not available in a step `if:`, so the presence check lives in
       # the shell. Missing material only warns here; the signed-APK gate below
@@ -130,11 +130,25 @@ jobs:
             "release-assets/reqogniloom-android-${VERSION_VALUE}-debug.apk"
           ls -l release-assets
 
-      - name: Require a signed release APK
+      # Self-evidencing: the log carries both certificates and the release APK
+      # must be signed with the provisioned key. apksigner prints the digest
+      # lowercase and without separators, so the colon form `03:7F:47:FC…` from
+      # the certificate report is matched as `037f47fc`.
+      - name: Verify APK signatures
         run: |
           set -euo pipefail
-          if compgen -G "android/app/build/outputs/apk/release/app-release-unsigned.apk" > /dev/null; then
-            echo "::error::The release APK is unsigned. Configure the secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD."
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$(find "$SDK/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          RELEASE_APK="$(compgen -G 'android/app/build/outputs/apk/release/app-release*.apk' | head -1)"
+          DEBUG_APK="android/app/build/outputs/apk/debug/app-debug.apk"
+
+          echo "== release: $RELEASE_APK"
+          "$APKSIGNER" verify --print-certs "$RELEASE_APK" | tee release-certs.txt
+          echo "== debug: $DEBUG_APK"
+          "$APKSIGNER" verify --print-certs "$DEBUG_APK" | tee debug-certs.txt
+
+          if ! grep -qi '037f47fc' release-certs.txt; then
+            echo "::error::The release APK is not signed with the provisioned certificate (expected SHA-256 03:7F:47:FC…). Configure ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD."
             exit 1
           fi
 
@@ -152,12 +166,16 @@ jobs:
           path: release-assets/reqogniloom-android-${{ steps.meta.outputs.version }}-debug.apk
           if-no-files-found: error
 
-      # Update an existing release instead of creating a duplicate; create one
-      # only when the tag has none yet (`--verify-tag` refuses a missing tag).
+      # A manual dispatch without a tag only builds and uploads the artifacts —
+      # it must not attempt a release upload. A `v*` tag push still attaches to
+      # that tag's release. Update an existing release instead of creating a
+      # duplicate; create one only when the tag has none yet (`--verify-tag`
+      # refuses a missing tag).
       - name: Attach APKs to the tag's GitHub release
+        if: github.event_name == 'push' || inputs.tag != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ steps.meta.outputs.tag }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
           if gh release view "$TAG" >/dev/null 2>&1; then

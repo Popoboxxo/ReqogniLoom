@@ -101,6 +101,21 @@ jobs:
           -PversionCode=${{ github.run_number }}
           --stacktrace
 
+      # Self-evidencing without gating: a PR build may be unsigned (no keystore
+      # secrets are passed here), so this prints the certificates and never fails
+      # on that. The tag workflow asserts the provisioned certificate instead.
+      - name: Report APK signatures
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$(find "$SDK/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          for apk in android/app/build/outputs/apk/release/app-release*.apk \
+                     android/app/build/outputs/apk/debug/app-debug.apk; do
+            echo "== $apk"
+            "$APKSIGNER" verify --print-certs "$apk" \
+              || echo "::warning::$apk is not signed (expected without keystore secrets)."
+          done
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
