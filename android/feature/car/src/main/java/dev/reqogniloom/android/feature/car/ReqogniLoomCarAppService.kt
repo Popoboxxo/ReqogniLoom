@@ -29,26 +29,16 @@ class ReqogniLoomCarAppService : CarAppService() {
         val debuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         if (debuggable) return HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
 
-        return HostValidator.Builder(context)
-            .addAllowedHosts(ALLOWED_HOST_PACKAGES)
-            .build()
+        // The library accepts any host that holds the privileged
+        // `android.car.permission.TEMPLATE_RENDERER` permission (API 31+), and
+        // that is the correct allowlist for gearhead/AAOS. An *empty* builder
+        // therefore means "only real template renderers", not "everyone":
+        // `addAllowedHost(s)` would need each host's signing-certificate
+        // digest, which we cannot pin for a third-party host. Foreign apps
+        // without the permission are refused (fail closed).
+        return HostValidator.Builder(context).build()
     }
 
     override fun onCreateSession(): Session = ReqogniLoomCarSession()
 
-    private companion object {
-        /**
-         * Template hosts we ship for. Verify per distribution channel: an
-         * unknown host is refused (fail closed) instead of being allowed.
-         */
-        val ALLOWED_HOST_PACKAGES = listOf(
-            // Android Auto / DHU (see docs/android-testumgebung.md §7).
-            "com.google.android.projection.gearhead",
-            // AAOS templates host on the automotive image.
-            "com.android.car.apps",
-            // The library's own CarAppActivity, used on the AAOS AVD where no
-            // separate template host is installed.
-            "dev.reqogniloom.android",
-        )
-    }
 }
