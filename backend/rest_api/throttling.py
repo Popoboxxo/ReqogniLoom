@@ -336,7 +336,15 @@ class _FailureCountingThrottle(DynamicRateThrottle):
 
         history = self._recent_history(self.key)
         if history is None:
-            # Cache unavailable - fail open (see the module docstring).
+            # SEC-07: credential scopes fail closed; generic scopes keep the
+            # documented fail-open policy.
+            if getattr(self, "scope", None) in FAIL_CLOSED_SCOPES:
+                logger.error(
+                    "rate limiting cache unavailable for auth scope %r; "
+                    "denying request (fail-closed)",
+                    getattr(self, "scope", None),
+                )
+                return self.throttle_failure()
             return True
         self.history = history
         self.now = self.timer()
@@ -360,7 +368,8 @@ class _FailureCountingThrottle(DynamicRateThrottle):
         except Exception:  # noqa: BLE001 - documented fail-open policy
             logger.warning(
                 "rate limiting cache unavailable for scope %r; cannot read "
-                "failure bucket (fail-open)",
+                "failure bucket (see allow_request for the fail-open/closed "
+                "policy)",
                 getattr(self, "scope", None),
                 exc_info=True,
             )
