@@ -115,6 +115,43 @@ class ApiContractTest {
         }
 
     @Test
+    fun `an mfa login body is not a session and the second step posts the challenge`() =
+        runBlocking {
+            server.enqueue(
+                MockResponse().setResponseCode(200).setBody(
+                    """{"mfa_required":true,"mfa_challenge":"signed-chal","methods":["totp"]}""",
+                ),
+            )
+
+            val login = api.login("alice", "secret")
+            assertTrue(login is ApiResult.Success)
+            val body = (login as ApiResult.Success).value
+            // 200 but no cookie and no user: the client must not treat this as a
+            // session (ANDROID-02).
+            assertTrue(body.secondFactorRequired)
+            assertEquals("signed-chal", body.mfaChallenge)
+            assertNull(body.user)
+            assertNull(storage.load().firstOrNull { it.header.startsWith("reqogniloom_access=") })
+
+            server.enqueue(
+                MockResponse().setResponseCode(200)
+                    .addHeader("Set-Cookie", "reqogniloom_access=access-2; Path=/api/v1; HttpOnly")
+                    .setBody("""{"user":{"id":"u-1","username":"alice"}}"""),
+            )
+            val second = api.loginMfa("signed-chal", code = "123456")
+            assertTrue(second is ApiResult.Success)
+            assertEquals("alice", (second as ApiResult.Success).value.user?.username)
+
+            server.takeRequest() // login
+            val mfaRequest = server.takeRequest()
+            assertEquals("/api/v1/auth/login/mfa/", mfaRequest.path)
+            val mfaBody = Json.parseToJsonElement(mfaRequest.body.readUtf8()).jsonObject
+            assertEquals("signed-chal", mfaBody["mfa_challenge"]!!.jsonPrimitive.content)
+            assertEquals("123456", mfaBody["code"]!!.jsonPrimitive.content)
+            assertNull("recovery_code must stay absent", mfaBody["recovery_code"])
+        }
+
+    @Test
     fun `a 409 is a typed conflict and never an exception`() = runBlocking {
         server.enqueue(
             MockResponse().setResponseCode(409).setBody(

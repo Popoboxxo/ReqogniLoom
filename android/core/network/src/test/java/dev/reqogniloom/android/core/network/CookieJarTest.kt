@@ -41,6 +41,50 @@ class CookieJarTest {
         assertEquals("new", sent.single().value)
     }
 
+    /**
+     * ANDROID-06: login and refresh set the same cookies from different paths.
+     * Identity is (name, domain, path), so the refresh must *replace* the login
+     * cookie instead of adding a second copy.
+     */
+    @Test
+    fun `a refresh replaces the login cookie instead of duplicating it`() {
+        val login = "https://reqlo.example.com/api/v1/auth/login/".toHttpUrl()
+        val refresh = "https://reqlo.example.com/api/v1/auth/refresh/".toHttpUrl()
+
+        jar.saveFromResponse(login, listOf(cookie("reqogniloom_access=login; path=/api/v1")))
+        jar.saveFromResponse(refresh, listOf(cookie("reqogniloom_access=refresh; path=/api/v1")))
+
+        val sent = jar.loadForRequest(origin)
+        assertEquals(1, sent.size)
+        assertEquals("refresh", sent.single().value)
+    }
+
+    /**
+     * A server-side delete (expired `Set-Cookie` on refresh) must remove the
+     * cookie even though it was stored under another path (ANDROID-06).
+     */
+    @Test
+    fun `an expired cookie removes the copy from another request path`() {
+        val login = "https://reqlo.example.com/api/v1/auth/login/".toHttpUrl()
+        val refresh = "https://reqlo.example.com/api/v1/auth/refresh/".toHttpUrl()
+
+        jar.saveFromResponse(login, listOf(cookie("reqogniloom_access=a; path=/api/v1")))
+        assertTrue(jar.hasSessionCookies())
+
+        jar.saveFromResponse(
+            refresh,
+            listOf(
+                cookie(
+                    "reqogniloom_access=; path=/api/v1; " +
+                        "expires=Thu, 01 Jan 1970 00:00:00 GMT",
+                ),
+            ),
+        )
+
+        assertFalse(jar.hasSessionCookies())
+        assertTrue(jar.loadForRequest(origin).isEmpty())
+    }
+
     @Test
     fun `an expired cookie is not replayed`() {
         jar.saveFromResponse(

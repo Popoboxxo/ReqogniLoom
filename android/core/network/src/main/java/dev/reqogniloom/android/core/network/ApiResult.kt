@@ -54,6 +54,12 @@ enum class FailureKind {
     /** 5xx. */
     SERVER,
 
+    /**
+     * 3xx — the client never follows redirects (`followRedirects(false)`), so a
+     * proxy/captive-portal answer must not read as "unknown error" (ANDROID-19).
+     */
+    REDIRECT,
+
     /** 2xx with a body this client cannot read. */
     MALFORMED,
 
@@ -122,8 +128,15 @@ object UserFacingText {
             "Server oder Zertifikat haben sich geändert. Bitte den Host-Wechsel bestätigen."
         FailureKind.UNAUTHORIZED ->
             "Die Sitzung ist abgelaufen. Bitte erneut anmelden."
-        FailureKind.MFA_REQUIRED ->
-            "Für diese Aktion ist eine Zwei-Faktor-Bestätigung nötig. Bitte im Web anmelden."
+        FailureKind.MFA_REQUIRED -> when (failure.code) {
+            "MFA_INVALID_CODE" ->
+                "Der Code ist falsch oder abgelaufen. Bitte einen neuen Code eingeben."
+            "MFA_CHALLENGE_INVALID" ->
+                "Die Zwei-Faktor-Anmeldung ist abgelaufen. Bitte erneut mit Passwort anmelden."
+            else ->
+                "Für diese Aktion ist eine Zwei-Faktor-Bestätigung nötig. " +
+                    "Bitte den Code aus der Authenticator-App eingeben."
+        }
         FailureKind.FORBIDDEN ->
             "Dafür fehlt die Berechtigung. Schreibrechte im Workspace prüfen."
         FailureKind.NOT_FOUND ->
@@ -153,6 +166,8 @@ object UserFacingText {
             }
         FailureKind.SERVER ->
             "Der Server meldet einen Fehler. Bitte später erneut versuchen."
+        FailureKind.REDIRECT ->
+            "Der Server antwortet mit einer Umleitung. Bitte die Server-URL prüfen."
         FailureKind.MALFORMED ->
             "Die Antwort des Servers war unerwartet. Bitte App und Serverversion prüfen."
         FailureKind.NOT_CONFIGURED ->
@@ -165,7 +180,7 @@ object UserFacingText {
     fun actionFor(failure: ApiFailure): String = when (failure.kind) {
         FailureKind.UNAUTHORIZED, FailureKind.MFA_REQUIRED -> "Anmelden"
         FailureKind.HOST_UNCONFIRMED -> "Host bestätigen"
-        FailureKind.NOT_CONFIGURED -> "Server einrichten"
+        FailureKind.NOT_CONFIGURED, FailureKind.REDIRECT -> "Server einrichten"
         FailureKind.FORBIDDEN -> "Einstellungen"
         FailureKind.NETWORK, FailureKind.TIMEOUT, FailureKind.SERVER, FailureKind.RATE_LIMITED ->
             "Erneut versuchen"

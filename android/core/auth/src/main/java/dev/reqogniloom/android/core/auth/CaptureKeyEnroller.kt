@@ -1,6 +1,7 @@
 package dev.reqogniloom.android.core.auth
 
 import dev.reqogniloom.android.core.network.ApiResult
+import dev.reqogniloom.android.core.network.FailureKind
 import dev.reqogniloom.android.core.network.ReqogniLoomApi
 import dev.reqogniloom.android.core.network.map
 import java.time.Instant
@@ -28,6 +29,13 @@ class CaptureKeyEnroller(
         userLabel: String,
         nowMillis: Long = System.currentTimeMillis(),
     ): ApiResult<CaptureCredential> {
+        // Re-enrolment must not orphan the previous key: a workspace switch, an
+        // expiry or a "set it up again" left a second 90-day agent key with
+        // capture rights behind (ANDROID-11). Best effort — a failed revoke is
+        // not a reason to block the new (working) key, and `logout()` reports
+        // the ones that still exist.
+        store.load()?.let { previous -> api.revokeApiKey(previous.keyId) }
+
         val expiresAt = Instant.ofEpochMilli(nowMillis)
             .plus(EXPIRY_DAYS, ChronoUnit.DAYS)
             .toString()
@@ -51,13 +59,26 @@ class CaptureKeyEnroller(
         }
     }
 
-    /** Revokes the server-side key and forgets it locally. */
+    /**
+     * Revokes the server-side key and forgets it locally. A failed revoke keeps
+     * the credential so it can be retried (and so `logout()` still knows the
+     * `keyId`); only a 404 means the key is gone for good (ANDROID-01).
+     */
     suspend fun revoke(): ApiResult<Unit> {
         val credential = store.load() ?: return ApiResult.Success(Unit)
         val result = api.revokeApiKey(credential.keyId)
-        store.clear()
+        val gone = result is ApiResult.Success ||
+            (result is ApiResult.Failure && result.error.kind == FailureKind.NOT_FOUND)
+        if (gone) store.clear()
         return result
     }
+
+    /**
+     * Forgets the key **without** a server call: the server already rejected it
+     * (401 on the capture path), so there is nothing left to revoke and the app
+     * must offer re-enrolment instead of retrying (ANDROID-03).
+     */
+    fun invalidateLocal() = store.clear()
 
     fun current(): CaptureCredential? = store.load()
 

@@ -18,11 +18,27 @@ class ReqogniLoomApi(
 
     // -- auth ---------------------------------------------------------------
 
-    suspend fun login(username: String, password: String): ApiResult<IdentityResponse> =
+    suspend fun login(username: String, password: String): ApiResult<LoginResponse> =
         user.post(
             "auth/login/",
             user.encode(LoginRequest.serializer(), LoginRequest(username, password)),
-        ).flatMap { user.decode(it, IdentityResponse.serializer()) }
+        ).flatMap { user.decode(it, LoginResponse.serializer()) }
+
+    /**
+     * Second step of the two-step login. Exchanges the challenge from [login]
+     * plus one factor for the session cookies (backend #1308).
+     */
+    suspend fun loginMfa(
+        challenge: String,
+        code: String? = null,
+        recoveryCode: String? = null,
+    ): ApiResult<IdentityResponse> = user.post(
+        "auth/login/mfa/",
+        user.encode(
+            LoginMfaRequest.serializer(),
+            LoginMfaRequest(mfaChallenge = challenge, code = code, recoveryCode = recoveryCode),
+        ),
+    ).flatMap { user.decode(it, IdentityResponse.serializer()) }
 
     suspend fun refresh(): ApiResult<IdentityResponse> =
         user.post("auth/refresh/").flatMap { user.decode(it, IdentityResponse.serializer()) }

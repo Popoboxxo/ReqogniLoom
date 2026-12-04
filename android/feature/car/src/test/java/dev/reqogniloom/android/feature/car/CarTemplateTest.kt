@@ -13,6 +13,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -61,7 +62,11 @@ class CarTemplateTest {
 
     @Test
     fun `the host validator is exposed publicly`() {
-        assertNotNull(ReqogniLoomCarAppService().createHostValidator())
+        // An attached service: createHostValidator() reads the application info
+        // (debuggable => ALLOW_ALL, release => the host allowlist, ANDROID-10).
+        val service = Robolectric.buildService(ReqogniLoomCarAppService::class.java).create().get()
+
+        assertNotNull(service.createHostValidator())
     }
 
     private fun firstTemplate(): Template {
