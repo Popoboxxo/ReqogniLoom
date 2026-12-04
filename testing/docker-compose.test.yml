@@ -267,4 +267,6 @@ services:
       # /e2e/tests/mobile-sheets.spec.ts.
       - ./e2e:/e2e:ro
     entrypoint: []
-    command: ["sh", "-c", "npm install && npm test"]
+    # DEP-09: `npm ci` never rewrites the committed lockfile on the bind mount
+    # and installs exactly the reviewed resolution; `npm install` could drift it.
+    command: ["sh", "-c", "npm ci --ignore-scripts && npm test"]

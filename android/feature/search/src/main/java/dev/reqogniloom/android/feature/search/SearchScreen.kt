@@ -21,6 +21,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -42,7 +46,11 @@ fun SearchScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Suche", style = MaterialTheme.typography.headlineSmall)
+        Text(
+            "Suche",
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.semantics { heading() },
+        )
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
@@ -67,12 +75,23 @@ fun SearchScreen(
                 "${state.hits.size} von ${state.totalCount} Treffern (max. 5)"
             },
             style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
 
         if (state.degraded) {
-            Text("Die semantische Suche ist eingeschränkt.", style = MaterialTheme.typography.bodySmall)
+            Text(
+                "Die semantische Suche ist eingeschränkt.",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
-        viewModel.message()?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        viewModel.message()?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+            )
+        }
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(state.hits, key = { it.id }) { hit ->

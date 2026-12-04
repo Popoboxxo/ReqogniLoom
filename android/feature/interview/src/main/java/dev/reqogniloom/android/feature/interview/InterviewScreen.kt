@@ -25,6 +25,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -53,10 +57,16 @@ fun InterviewScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Interview", style = MaterialTheme.typography.headlineSmall)
+        Text(
+            "Interview",
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.semantics { heading() },
+        )
         Text(
             "Status: ${state.status.ifBlank { "–" }} · Puffer ${state.buffered}/${state.bufferLimit}",
             style = MaterialTheme.typography.labelMedium,
+            // Answering changes this line without moving focus (A11Y-11).
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
 
         if (state.loading) {
@@ -79,7 +89,11 @@ fun InterviewScreen(
         }
 
         state.notice?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall)
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+            )
         }
 
         OutlinedTextField(
@@ -115,6 +129,7 @@ fun InterviewScreen(
             Text(
                 "Der Vorschlag ist noch unvollständig — es fehlen Pflichtfelder.",
                 style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
         if (state.buffered > 0) {

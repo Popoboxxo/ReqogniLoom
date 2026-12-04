@@ -80,16 +80,8 @@ def test_overview_viewset_component_list() -> None:
 
 def test_project_yaml_test_and_tool_counts() -> None:
     line = _line(PROJECT_YAML, "Backend-Testdateien")
-    assert _ints(
-        line,
-        r"(\d+) Backend-Testdateien.*?(\d+) Frontend-Testdateien.*?"
-        r"(\d+) E2E-Spec-Dateien.*?MCP-Katalog (\d+) Tools",
-    ) == (
-        COUNTS["backend_test_files"],
-        COUNTS["frontend_test_files"],
-        COUNTS["e2e_specs"],
-        COUNTS["mcp_tools"],
-    )
+    assert _ints(line, r"(\d+) E2E-Spec-Dateien") == (COUNTS["e2e_specs"],)
+    assert _ints(line, r"MCP-Katalog (\d+) Tools") == (COUNTS["mcp_tools"],)
 
 
 # --- Every count claim in project.yaml, not just the `variables` block ------
@@ -114,6 +106,15 @@ def test_project_yaml_test_and_tool_counts() -> None:
 # measurement for them, which is a different change.
 
 # metric key -> the shape a claim of that figure takes in a doc file.
+# DOCS-SE-15 / audit 2026-12-04: the number of test *files* changes with every
+# added test, so a hard equality gate makes merges order-dependent (two PRs each
+# add one file; whichever merges second fails although it is correct). The claim
+# is still inventoried below, but its *value* is not enforced. The stable counts
+# (apps, services, viewsets, tools, e2e specs) stay enforced.
+VOLATILE_COUNT_METRICS: frozenset[str] = frozenset(
+    {"backend_test_files", "frontend_test_files"}
+)
+
 _COUNT_CLAIM_PATTERNS: tuple[tuple[str, str], ...] = (
     ("backend_test_files", r"(?P<n>\d+) Backend-Testdateien"),
     ("e2e_specs", r"(?P<n>\d+) (?:E2E-)?Spec-Dateien"),
@@ -183,7 +184,7 @@ def test_every_count_claim_matches_ssot() -> None:
         f"SSOT says {COUNTS[metric]} -- {text}"
         for path in _CLAIM_INVENTORIES
         for line_no, metric, value, text in _count_claims(path)
-        if value != COUNTS[metric]
+        if metric not in VOLATILE_COUNT_METRICS and value != COUNTS[metric]
     ]
     assert not mismatches, (
         f"{len(mismatches)} count claim(s) disagree with "

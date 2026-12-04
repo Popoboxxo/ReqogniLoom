@@ -1,7 +1,7 @@
 ---
 adr_id: ADR-033
 title: "Change-Impact-Analyse als persistiertes Artefakt und gemeinsame Workflow-Precondition"
-status: proposed
+status: accepted
 date: "2026-11-28"
 deciders: [orchestrator, user]
 affected_reqs: [REQ-216, REQ-217, REQ-157, REQ-218]
@@ -329,3 +329,4 @@ Fixture-Kalibrierung aus S0.6.
 ## Statuswechsel
 
 - 2026-11-28 — `proposed`: angelegt (S0.2); Review durch concept-reviewer steht aus.
+- 2026-12-04 — `accepted`: `change_request.analyze_impact` und der Gate sind auf `main` ausgeliefert (CHANGELOG 1.9.0-beta.10, Plan S7 closed 2026-12-03); Review-Nachweis `docs/reviews/2026-11-28-change-artefakt-wirkketten-review.md`. Statuswechsel durch den User im Audit-Nachlauf (DOCS-SE-06).
