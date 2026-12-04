@@ -27,14 +27,22 @@ Plan §2, tasks S0.1–S0.3. Testumgebung: `docs/plans/2026-12-02-android-test-e
 >
 > - **S0.1 (Play-Kategorie):** braucht **Play-Console-Zugang** — offen.
 > - **S0.2 (Mikrofon im projizierten Modus):** ohne echte Projektion **nicht testbar** — offen.
-> - **S0.3 (Car-App-Library + DHU):** durch den **Stub blockiert** — offen. Die Car-UI lässt sich
->   auf dem AAOS-AVD `auto-car` vorprüfen, ersetzt aber keine Projektion.
+> - **S0.3 (Car-App-Library + DHU):** durch den **Stub blockiert** — offen. Die Car-UI ist auf dem
+>   AAOS-AVD `auto-car` **verifiziert** (Demo: `ListTemplate` → `MessageTemplate`); das belegt die
+>   Template-Fläche, nicht die Projektion.
 >
-> **Status:** S0 = **BLOCKED (nicht NO-GO)**. **D3:** Ausführung auf einer geeigneten Maschine nach
-> §3; **P4 (Car-Surface) bleibt gated** und wird nicht gebaut. Der Assistant-Fallback (AC-12)
-> bleibt der einzige zugelassene Car-Weg. Details zur Instanz:
+> **Status:** S0 = **BLOCKED (nicht NO-GO)**. **D3:** Ausführung der Projektionsfragen auf einer
+> geeigneten Maschine nach §3. **P4 bleibt für Projektion/Head-Unit gated**; die **AAOS-UI-Fläche**
+> wird umgesetzt (siehe Nachtrag). Der Assistant-Fallback (AC-12) bleibt der einzige zugelassene
+> Car-Weg für die Projektion. Details zur Instanz:
 > [`../android-testumgebung.md`](../android-testumgebung.md) §9, Maschinen-Wahrheit
 > `~/android/ENVIRONMENT.yaml`.
+>
+> **Nachtrag 2026-12-03 — AAOS-UI verifiziert:** Auf dem AAOS-AVD `auto-car` rendert die Car App
+> Library (Demo `de.duchrow.autodemo`: `ListTemplate` mit 3 Zeilen, Tap auf Zeile 2 öffnet
+> `MessageTemplate` mit Back). Das ist ein verifizierter **UI-Flächen**-Nachweis, **kein** GO:
+> Projektion/DHU, Mikrofon im projizierten Modus und die Play-Kategorie bleiben offen. P4 wird
+> daher **nur für die AAOS-Oberfläche** umgesetzt (Feature `feature:car`), nicht für Projektion.
 
 ## 1. Was existiert, was fehlt
 
@@ -230,6 +238,7 @@ pkill -f desktop-head-unit || true
 
 | # | Beleg | Ablage | Bestehenskriterium |
 |---|---|---|---|
+| 0 | **AAOS-UI** (verifiziert 2026-12-03) | `~/android/ENVIRONMENT.yaml` `aaos_demo`, `docs/android-testumgebung.md` §6a | Demo `de.duchrow.autodemo`: ListTemplate 3 Zeilen → MessageTemplate; belegt **keine** Projektion |
 | 1 | Kategorie-Zitat + URL + Datum | `$EV/play-console.md` | wörtliches Zitat, Datum, eindeutige Aussage zulässig/nicht/unklar |
 | 2 | Play-Console-Screenshot | `$EV/play-console.png` | Formular zeigt die gewählte Kategorie |
 | 3 | Build-Nachweis | Logauszug | `BUILD SUCCESSFUL`, keine Warnung zu Template-APIs |

@@ -84,6 +84,12 @@ prüfen, nicht als Telefon-Projektion.
 > echtem Android Auto** oder **AAOS**; beides fehlt hier. UI-Belege laufen über `screencap` +
 > `logcat`, die Car-UI über den AAOS-AVD `auto-car`. Siehe
 > [`../android-testumgebung.md`](../android-testumgebung.md) §9.
+>
+> **AAOS-UI ist verifiziert (2026-12-03/04):** Auf `auto-car` rendert die Car App Library
+> (Demo `de.duchrow.autodemo`: `ListTemplate` → Tap → `MessageTemplate`) **und** der
+> ReqogniLoom-Client selbst (restricted `MessageTemplate`, „Sprachnotiz"/„Später"). Das belegt die
+> Template-Fläche, **nicht** die Projektion; S0 bleibt für S0.2/S0.3-Projektion blockiert. Details:
+> [`../android-testumgebung.md`](../android-testumgebung.md) §6a.
 
 **Werkzeug (nur auf einer Maschine mit echtem AA):** `extras;google;auto` (DHU),
 `adb forward tcp:5277 tcp:5277`, DHU unter Xvfb.
@@ -113,7 +119,7 @@ prüfen, nicht als Telefon-Projektion.
 | Plan-Task | T1 | T2 | T3 |
 |---|---|---|---|
 | S0.2 Mikrofon im projizierten Modus | — | — | **blockiert** (keine Projektion auf dieser Instanz) |
-| S0.3 Hello-World + Templates + DHU | Template-Validierung | — | **blockiert** (AA-Stub); Car-UI auf AAOS `auto-car` |
+| S0.3 Hello-World + Templates + DHU | Template-Validierung | — | **Projektion blockiert** (AA-Stub); **AAOS-UI verifiziert** (`auto-car`) |
 | P1 Phone-Fundament | Unit | Instrumented | — |
 | P2 Capture (STT, Queue, Konflikt) | Fake-Recognizer, Queue | Instrumented | — |
 | P3 Interview & Suche | Unit (Verträge) | Instrumented | — |
