@@ -26,6 +26,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -37,6 +41,7 @@ import dev.reqogniloom.android.core.speech.SpeechTranscriber
 fun CaptureScreen(
     repository: CaptureRepository,
     transcriber: SpeechTranscriber,
+    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val viewModel: CaptureViewModel = viewModel(
@@ -58,7 +63,11 @@ fun CaptureScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Sprachnotiz", style = MaterialTheme.typography.headlineSmall)
+        Text(
+            "Sprachnotiz",
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.semantics { heading() },
+        )
         Text(
             when (state.phase) {
                 CapturePhase.RECORDING -> "Aufnahme läuft …"
@@ -69,6 +78,9 @@ fun CaptureScreen(
                 CapturePhase.IDLE -> "Text prüfen und senden"
             },
             style = MaterialTheme.typography.bodyMedium,
+            // The phase changes without a focus move: TalkBack only announces
+            // live regions, so the status must be one (A11Y-11).
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
 
         OutlinedTextField(
@@ -114,8 +126,22 @@ fun CaptureScreen(
 
         state.notice?.let { notice ->
             Card(Modifier.fillMaxWidth()) {
-                Text(notice, Modifier.padding(12.dp))
+                Text(
+                    notice,
+                    Modifier
+                        .padding(12.dp)
+                        // Errors/notices appear conditionally — announce them
+                        // immediately instead of waiting for a focus change.
+                        .semantics { liveRegion = LiveRegionMode.Assertive },
+                )
             }
+        }
+
+        if (state.captureKeyRejected && !state.captureKeyReady) {
+            OutlinedButton(
+                onClick = onOpenSettings,
+                modifier = Modifier.testTag("capture-renew-key"),
+            ) { Text("Capture-Schlüssel neu einrichten") }
         }
 
         Text(
@@ -131,7 +157,11 @@ fun CaptureScreen(
                 style = MaterialTheme.typography.bodySmall,
             )
         } else {
-            Text("Konflikte", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Konflikte",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() },
+            )
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(state.conflicts, key = { it.id }) { item ->
                     ConflictRow(
@@ -155,7 +185,11 @@ private fun ConflictRow(
 ) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(error ?: "Server hat den Eintrag abgelehnt", style = MaterialTheme.typography.titleSmall)
+            Text(
+                error ?: "Server hat den Eintrag abgelehnt",
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
             Text(text, style = MaterialTheme.typography.bodySmall, maxLines = 4)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onResend) { Text("Erneut senden") }

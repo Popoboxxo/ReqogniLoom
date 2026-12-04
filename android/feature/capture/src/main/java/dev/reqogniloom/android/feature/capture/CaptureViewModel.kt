@@ -25,6 +25,8 @@ data class CaptureUiState(
     val pending: Int = 0,
     val conflicts: List<ConflictUi> = emptyList(),
     val captureKeyReady: Boolean = false,
+    /** The server rejected the capture key: offer re-enrolment (ANDROID-03). */
+    val captureKeyRejected: Boolean = false,
 )
 
 /**
@@ -75,7 +77,14 @@ class CaptureViewModel(
         val text = _state.value.text
         if (text.isBlank()) return
         viewModelScope.launch {
-            _state.update { it.copy(phase = CapturePhase.SUBMITTING, failure = null, notice = null) }
+            _state.update {
+                it.copy(
+                    phase = CapturePhase.SUBMITTING,
+                    failure = null,
+                    notice = null,
+                    captureKeyRejected = false,
+                )
+            }
             applyOutcome(repository.submit(text), text = text)
             refresh()
         }
@@ -158,6 +167,18 @@ class CaptureViewModel(
                     failure = outcome.failure,
                     notice = CaptureNotices.rejected(outcome.failure),
                     text = text,
+                )
+            }
+
+            is CaptureOutcome.CaptureKeyRejected -> _state.update {
+                // Text stays: the note is still there while the key is renewed.
+                it.copy(
+                    phase = CapturePhase.FAILED,
+                    failure = outcome.failure,
+                    notice = CaptureNotices.captureKeyRejected(),
+                    text = text,
+                    captureKeyReady = false,
+                    captureKeyRejected = true,
                 )
             }
         }

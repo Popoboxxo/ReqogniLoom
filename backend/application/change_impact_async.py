@@ -216,11 +216,16 @@ class ChangeImpactRunWorker(ServiceBase):
 
     @staticmethod
     def _mark_failed(run_id: UUID, error: str) -> ChangeImpactRun:
-        """Finish a run as ``failed`` with a readable error (fail-closed)."""
+        """Finish a run as ``failed`` with a stable, non-leaking error."""
+        # BE-15: `error` is part of the run DTO. Persisting f"{type}: {exc}"
+        # could expose SQL fragments / provider details to clients (CWE-209).
+        # Keep the class name, log the full text.
+        logger.error("change_impact run %s failed: %s", run_id, error)
+        safe = (str(error).split(":", 1)[0] or "analysis_failed")[:120]
         now = timezone.now()
         ChangeImpactRun.objects.filter(id=run_id).update(
             status=ChangeImpactRun.Status.FAILED,
-            error=error[:4000],
+            error=safe,
             heartbeat_at=now,
             finished_at=now,
             modified_at=now,

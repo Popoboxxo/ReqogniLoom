@@ -53,14 +53,20 @@ class PersistentCookieJar(private val storage: CookieStorage) : CookieJar {
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
         if (cookies.isEmpty()) return
         val now = System.currentTimeMillis()
-        val key = url.toString()
         val current = storage.load().toMutableList()
 
         for (cookie in cookies) {
-            current.removeAll { stored -> stored.url == key && sameName(stored, cookie) }
+            // Identity is (name, domain, path) — OkHttp's own rule — not the URL
+            // the cookie arrived on. Login and refresh both set the same session
+            // cookies from different paths, so keying by URL kept a copy per
+            // endpoint: a duplicated `Cookie:` header and an `X-CSRFToken` from
+            // the *oldest* copy (ANDROID-06). The same key is what lets a
+            // server-side delete (expired `Set-Cookie`) remove the cookie
+            // regardless of which path it was stored under.
+            current.removeAll { stored -> sameIdentity(stored, cookie) }
             val expired = cookie.persistent && cookie.expiresAt <= now
             if (!expired) {
-                current.add(StoredCookie(url = key, header = cookie.toString()))
+                current.add(StoredCookie(url = url.toString(), header = cookie.toString()))
             }
         }
         storage.save(current)
@@ -75,10 +81,12 @@ class PersistentCookieJar(private val storage: CookieStorage) : CookieJar {
             stored.header.startsWith("reqogniloom_access=")
     }
 
-    private fun sameName(stored: StoredCookie, cookie: Cookie): Boolean {
+    private fun sameIdentity(stored: StoredCookie, cookie: Cookie): Boolean {
         val existing = runCatching {
             stored.url.toHttpUrlOrNull()?.let { Cookie.parse(it, stored.header) }
         }.getOrNull() ?: return false
-        return existing.name == cookie.name
+        return existing.name.equals(cookie.name, ignoreCase = true) &&
+            existing.domain.equals(cookie.domain, ignoreCase = true) &&
+            existing.path == cookie.path
     }
 }

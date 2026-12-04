@@ -67,6 +67,16 @@ class ErrorMappingTest {
     }
 
     @Test
+    fun `a redirect is its own kind instead of unknown`() {
+        // Redirects are never followed (HttpClients), so a proxy answer must not
+        // read as "unknown error" (ANDROID-19).
+        val failure = ErrorMapping.fromStatus(302, null)
+
+        assertEquals(FailureKind.REDIRECT, failure.kind)
+        assertTrue(UserFacingText.messageFor(failure).contains("Umleitung"))
+    }
+
+    @Test
     fun `transport exceptions map to the kinds the UI distinguishes`() {
         assertEquals(
             FailureKind.HOST_UNCONFIRMED,

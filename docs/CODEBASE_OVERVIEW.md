@@ -17,7 +17,7 @@ ReqFlow ist ein Requirements-Management-Tool mit AI- und Systems-Engineering-Sup
 **Architektur-Schichten:**
 - **Layer 0 (Foundation):** Persistierung, Auth/Tenancy, Konfiguration, Audit
 - **Layer 1 (Domain Services):** LLM-Adapter, Traceability, Workflow, Baseline, Diagram, ICD
-- **Layer 2 (Orchestration):** ApplicationService (16 Services, Single Entry Point)
+- **Layer 2 (Orchestration):** `application/*_service.py`-Fassade (103 Services, Single Entry Point)
 - **Layer 3 (Interfaces):** REST API + MCP Server (318 Tools, 50 Tool-Gruppen-Präfixe — Stand `1.9.0-beta.10`, gemessen 2026-11-30 gegen `docs/agent-templates/tool-manifest.json`, siehe [api/MCP-SURFACE.md](api/MCP-SURFACE.md) für die Messmethode)
 - **Layer 4 (Frontend):** React-SPA
 - **Cross-Cutting:** SeMetrics (Read Model), ResilienceOrchestrator
@@ -410,55 +410,16 @@ from icd.services import (
 ### Layer 2: Orchestration
 
 #### `application/` (ARCH-L1-004)
-**Modell:** Central Facade mit 16 Domain Services (ADR-01: Single Entry Point). Alle höheren Schichten rufen nur `ApplicationService` auf.
+**Modell:** Domain-Fassade pro Fachbereich (ADR-01: Layer 2 ist die einzige Domain-Fassade). Es gibt **kein** `application/services/`-Paket und **keine** Klasse `ApplicationService` — jede Domäne exportiert einen eigenen `*_service.py`-Service (103 Dateien, siehe `scripts/generate_doc_counts.py`). REST (Layer 3) und MCP (Layer 3) rufen ausschließlich diese Services auf, nie Layer 1 direkt.
 
-**Exportierte API (21 Services — 13 Core + 3 v1.1 + 2 v1.2):**
+**Import-Muster (real):**
 ```python
-from application.services import (
-    # Core
-    ArtifactService,              # CRUD Artifacts
-    RequirementService,            # Requirement-spezifisch
-    ArchitectureService,           # Architecture-Elements
-    TestCaseService,               # Test-Management
-    
-    # Traceability & Baseline
-    TraceabilityService,           # Link-Management
-    BaselineService,               # Snapshot-Baselines
-    
-    # Workflow & State
-    WorkflowService,               # State Transitions
-    
-    # AI-gestützte Services
-    ValidationService,             # LLM-Validierung
-    DecompositionService,          # LLM-Decomposition
-    ConsistencyService,            # LLM-Konsistenz-Checks
-    
-    # Audit & Security
-    AuditService,                  # Audit-Trail-Queries
-    AuthorizationService,          # RBAC
-    
-    # Configuration
-    ConfigurationService,          # Preset-Abruf
-    
-    # Analytics & Reporting
-    MetricsService,                # KPIs, Coverage
-    
-    # Risk & Issue Management (Wave 7)
-    RiskService,                   # Risk.query_risks_by_severity()
-    IssueService,                  # Issue-Tracking
-
-    # v1.1 New Features (SE-Phasen 1–6)
-    ImportService,                 # CSV bulk import
-    TestRunService,                # Test-Run-Protokollierung
-    ArtifactDiffService,           # Strukturiertes Feld-Level-Diff
-    
-    # v1.2 New Features (Memory Admin)
-    MemoryAdminService,            # System-Admin Memory-Operationen (Phase 1+5)
-    MemorySettingsService,         # Memory-Settings-Verwaltung (Phase 3)
-)
+from application.artifact_service import ArtifactService
+from application.requirement_service import RequirementService
+from application.change_request_service import ChangeRequestService
 ```
 
-**Komponenten (18 im `services/` Subpackage — 13 Core + 3 v1.1 + 2 v1.2):**
+**Komponenten (Auszug aus `backend/application/` — 103 `*_service.py` insgesamt)
 - `artifact_service.py` — `ArtifactService`
 - `requirement_service.py` — `RequirementService`
 - `architecture_service.py` — `ArchitectureService`
@@ -553,7 +514,7 @@ darauf (ADR-026, Nachtrag 2026-11-15).
 ### Layer 3: Interface Adapters
 
 #### `rest_api/` (ARCH-L1-002)
-**Modell:** Django REST Framework ViewSets + Serializers gegen ApplicationService. OpenAPI über `drf-spectacular`.
+**Modell:** Django REST Framework ViewSets + Serializers gegen die `application/*_service.py`-Fassade. OpenAPI über `drf-spectacular`.
 
 **Exportierte API (30 ViewSets / 35 Router-Registrierungen):**
 ```python
@@ -721,7 +682,7 @@ Kein Token im Gerätespeicher: der httpOnly-Cookie `reqogniloom_access` wird vom
 ---
 
 #### `mcp_server/` (ARCH-L1-003)
-**Modell:** MCP-Server (JSON-RPC 2.0) mit Tool-Gruppen, direkt gegen ApplicationService (ADR-01). **318 Tools in 50 Gruppen-Präfixen** (gemessen 2026-11-30 gegen `docs/agent-templates/tool-manifest.json`, zuletzt Stand `1.9.0-beta.10`; zuletzt erweitert um die `saved_view`-Gruppe (`saved_view.list`/`saved_view.apply`, Tabellenansicht Slice 3), davor um die Introspektions-Gruppe `tool` (`tool.list_groups`) aus MCP-Modernisierung Phase D, davor `artifact.bulk_transition` ([#1872](https://github.com/Popoboxxo/ReqogniLoom/issues/1872), Write-Tool der Tabellenansicht) und `artifact.bulk_update` als Write-Tool der Dokumentansicht (keine neuen Präfixe), davor die Summary-Gruppe `summary` (`summary.get`/`summary.refresh`, #1793), davor `allocation.query`, die `group`-Gruppe, `milestone`, `work_item`, `document` und die Statistik-Gruppe `metrics`; siehe `docs/api/MCP-SURFACE.md`. Die vollständige, generierte Tool-Liste inkl. `inputSchema` steht in `docs/agent-templates/tool-manifest.json`.)
+**Modell:** MCP-Server (JSON-RPC 2.0) mit Tool-Gruppen, direkt gegen die `application/*_service.py`-Fassade (ADR-01). **318 Tools in 50 Gruppen-Präfixen** (gemessen 2026-11-30 gegen `docs/agent-templates/tool-manifest.json`, zuletzt Stand `1.9.0-beta.10`; zuletzt erweitert um die `saved_view`-Gruppe (`saved_view.list`/`saved_view.apply`, Tabellenansicht Slice 3), davor um die Introspektions-Gruppe `tool` (`tool.list_groups`) aus MCP-Modernisierung Phase D, davor `artifact.bulk_transition` ([#1872](https://github.com/Popoboxxo/ReqogniLoom/issues/1872), Write-Tool der Tabellenansicht) und `artifact.bulk_update` als Write-Tool der Dokumentansicht (keine neuen Präfixe), davor die Summary-Gruppe `summary` (`summary.get`/`summary.refresh`, #1793), davor `allocation.query`, die `group`-Gruppe, `milestone`, `work_item`, `document` und die Statistik-Gruppe `metrics`; siehe `docs/api/MCP-SURFACE.md`. Die vollständige, generierte Tool-Liste inkl. `inputSchema` steht in `docs/agent-templates/tool-manifest.json`.)
 
 > **Zahlen nicht aus diesem Dokument übernehmen.** Die Werkzeuganzahl ändert sich mit jedem neuen Tool; maßgeblich sind `tool-manifest.json` und die Messmethode in [`docs/api/MCP-SURFACE.md` §1](api/MCP-SURFACE.md#1-catalogue-size) (`tools/list` per `curl` oder offline `manage.py export_tool_manifest`). Die früheren Angaben in diesem Dokument (143, 171, 172, 212, 215) waren Kopien ohne Nachmessung; die CI-Guards `test_tool_manifest_drift.py` und `test_entity_surface_parity.py` verhindern inzwischen, dass eine Zahl still veraltet.
 
@@ -1154,7 +1115,7 @@ curl http://localhost:8000/api/v1/artifacts/ \
 ## Architektur-Highlights
 
 ### ADR-01: Single Entry Point
-Alle höheren Schichten (REST, MCP) greifen auf `ApplicationService` zu. Es gibt keine REST→MCP-Verkettung oder direkte Layer-1-Aufrufe.
+Alle höheren Schichten (REST, MCP) greifen ausschließlich auf die `*_service.py`-Fassade in `application/` zu. Es gibt kein `application/services/`-Paket, keine `ApplicationService`-Sammelklasse, keine REST→MCP-Verkettung und keine direkten Layer-1-Aufrufe.
 
 ### ADR-03: Tenant-Isolation
 - Row-Level Security in PostgreSQL

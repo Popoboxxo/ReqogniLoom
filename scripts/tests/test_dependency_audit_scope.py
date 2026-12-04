@@ -33,11 +33,12 @@ EXTENDED = REPO_ROOT / ".github" / "workflows" / "dependency-audit-extended.yml"
 E2E_PACKAGE = REPO_ROOT / "e2e" / "package.json"
 WAIVERS = REPO_ROOT / ".github" / "npm-audit-waivers.json"
 
-# The Hermes plugin tree is a separate, externally-owned contract finding
-# (CR-24 / DEP-003), explicitly out of the S5.1 WP-3 "e2e/root/promptfoo"
-# scope. `.agent-meta` is a git submodule, not part of this repo's dep graph.
-# Everything else with a package-lock.json must be covered by a gate.
-OUT_OF_SCOPE_LOCK_DIRS = {"integrations/hermes-plugin/reqogniloom"}
+# DEP-03 (2026-12-04): the Hermes plugin tree is back in scope. It used to be
+# excluded as an "externally-owned contract finding", which also excluded it
+# from Dependabot and let three high advisories sit unseen. `.agent-meta` is a
+# git submodule, not part of this repo's dep graph. Everything else with a
+# package-lock.json must be covered by a gate.
+OUT_OF_SCOPE_LOCK_DIRS: set[str] = set()
 
 # ci.yml's dependency-audit job scans the frontend lockfile in place. Assert
 # that this remains true below so the union with the extended workflow is real.
