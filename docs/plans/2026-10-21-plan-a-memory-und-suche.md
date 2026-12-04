@@ -186,6 +186,17 @@ Konventionen für alle Tasks:
 - **Erwartung T1 erfüllt:** HTTP 200, `degraded:false`, `detail:""`, nicht-leeres `answer`. Ist T1 nicht erfüllt, werden `detail` (z. B. `engine_error:ServerError`) und #1247 notiert. Die Folge regelt E3 / ENT-A3 (§11).
 - **DoD:** Der Bericht enthält Befehl, Rohantwort ohne Token und Verdikt; derselbe Inhalt steht als Kommentar in #1247 (versionierter Nachweis, da `docs/test-reports/` ignoriert ist). #1247/#1153 werden kommentiert, Freigabe durch den Nutzer.
 
+> **Stand 2026-12-03 — T-A0-2 bleibt ein Nutzer-Gate, kein Code-Rest.** Alle in der
+> Plan-Kopftabelle genannten Issues sind geschlossen: #18, #587, #1248, #1314,
+> #1316, #1317, #1334, #1336, #1337, #1339, #1378, #1414 (`completed`) sowie
+> #1247 (`completed`, 2026-11-20) und #1153 (`not planned`). Es gibt damit **kein
+> Issue mehr, das dieser Zweig schließen könnte** — die frühere Aufgabe „verlinkte
+> Issues mit Evidenz schließen" ist bereits erledigt. Offen bleibt allein der
+> **Live-Beweis** aus T-A0-2 (POST `…/memory/ask/` gegen einen real konfigurierten
+> Honcho-Provider). Er braucht Zugang zu einer QS-Instanz und eine ausdrückliche
+> Nutzerfreigabe; er wurde hier **nicht** ausgeführt und darf nicht simuliert
+> werden.
+
 #### T-A0-3 Embedding-Konfiguration aus einer Quelle
 - **Rolle:** `devops-engineer` und `developer`
 - **Dateien:** `deploy/docker-compose.yml` (ändern: drei Honcho-Services sowie die Env-Blöcke von backend und celery, `:223-226`, `:668-672`, `:948-952`, `:1245-1246`), `.env.example` (ändern), `deploy/README.md` (ändern: Absatz „Embedding-Kopplung")

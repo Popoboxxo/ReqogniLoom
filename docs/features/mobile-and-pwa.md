@@ -70,6 +70,18 @@ aus Chrome/Edge/Firefox. Andere Android-Browser erzeugen meist nur eine Browser-
 
 ## Bekannte Grenzen (ehrlich ausgewiesen)
 
+### Zweiter Client: native Android-App
+
+Die PWA bleibt die mobile Referenz im Browser; daneben entsteht ein **nativer Android-Client**
+(`android/`) als zweiter Client auf demselben Funktionsumfang: Voice-Capture über
+`suggestion.capture`, mehrtypiges Interview mit Resume und Offline-Turn-Puffer, Suche mit
+maximal fünf Treffern, optional Android Auto (nur bei bestandenem Spike S0). Stand: P1–P3 als
+Quellcode umgesetzt, **Build und Tests noch nicht ausgeführt**, P4 nicht gebaut;
+Details und die ehrliche Restliste stehen in
+[`../plans/evidence/2026-12-03-android-p1-p3-implementation.md`](../plans/evidence/2026-12-03-android-p1-p3-implementation.md)
+und [`android/README.md`](../../android/README.md). Die PWA-Installationsgrenzen unten bleiben
+bestehen und sind der Grund für den zweiten Client.
+
 - **iOS wurde nur in Emulation/Simulator geprüft** (Entscheidung O5); kein echtes Gerät
   in dieser Auslieferung.
 - **Touch-Pan/Pinch-Zoom in Diagramm/Canvas ist nicht implementiert** (REQ-212): die

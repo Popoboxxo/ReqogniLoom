@@ -406,6 +406,34 @@ sinnvoll ist, sagt die Oberfläche das, statt es halb zu können.
 manueller Geräte-Nachweis); Dokumentation beschreibt den ausgelieferten Stand, nicht den
 geplanten.
 
+### Stand 2026-12-03 — was an gerendertem Nachweis fehlt und was nicht automatisierbar ist
+
+Geprüft, nicht behauptet:
+
+- **Vorhanden (statisch):** fünf mobile Spec-Dateien
+  (`e2e/tests/mobile-smoke.spec.ts`, `mobile-list-detail.spec.ts`,
+  `mobile-sheets.spec.ts`, `mobile-overflow.spec.ts`,
+  `create-dialog-mobile.spec.ts`, `requirement-mobile-deeplink.spec.ts`) und zwei
+  echte Device-Projekte in `e2e/playwright.config.ts` (`mobile-chrome` = Pixel 7,
+  `mobile-safari` = iPhone 13 in Chromium-Emulation, `@mobile`-grep). Die
+  mobile Vitest-Suite (`frontend/src/test/mobile-surfaces.test.tsx`,
+  `pwa-manifest.test.ts`) deckt Struktur und Manifest ab.
+- **Nicht erzeugt (dieser Zweig):** kein gerenderter Lauf, kein Screenshot, kein
+  Lighthouse-Bericht. Grund: der mobile Shard braucht einen geseedeten Stack
+  **und** `storageState` aus einer echten Anmeldung
+  (`E2E_ADMIN_PASSWORD`), beides liegt diesem Zweig nicht vor. Der laufende
+  Stack auf `:5173`/`:8001` ist zudem nicht als Arbeitsbaum-Build belegbar
+  (`/api/v1/version/` → `commit_short: "unknown"`), ein Lauf dagegen wäre kein
+  Nachweis für diesen Branch.
+- **Nicht automatisierbar (bleibt manuell):** die Installation auf einem echten
+  Android-Gerät („Zum Startbildschirm hinzufügen", Standalone-Start, Icon) und
+  der iOS-Share-Sheet-Weg. Beides ist per Definition ein Geräte-Nachweis; ein
+  Emulator-Lauf belegt es nicht. Das ist in `docs/features/mobile-and-pwa.md`
+  als Grenze dokumentiert und bleibt offen.
+- **Wiederholbarer Befehl** (nach Rebuild aus dem Arbeitsbaum und Seed):
+  `cd e2e && npx playwright test --project=mobile-chrome --project=mobile-safari`.
+  Der Lauf ist **nicht** ausgeführt worden; diese Zeile ist kein bestandener Test.
+
 ---
 
 ## 12. Querschnitt-Gates (jede Scheibe)

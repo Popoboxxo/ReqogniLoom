@@ -26,11 +26,18 @@ with the back edges deferred to call time exactly as before.
 
 Behaviour is unchanged: same trigger check, same time budget, same
 transaction boundary, same exception mapping and the same message text.
+
+``impact_on_submit`` (D5, 2026-12-03) selects *how* the automatic run executes:
+``inline`` (default) is exactly the behaviour described above; ``async`` is an
+explicit refresh opt-in that enqueues a follow-up run after the submit commits
+and never creates a run the gate could see (see
+:func:`_schedule_refresh_on_commit`).
 """
 from __future__ import annotations
 
 import logging
 import time
+from typing import Any
 from uuid import UUID
 
 from django.db import transaction
@@ -44,6 +51,67 @@ logger = logging.getLogger(__name__)
 #: run cannot silently pass for a fast one — a breach blocks (409
 #: ``CHANGE_IMPACT_TIMEOUT``) instead of allowing the transition.
 ON_SUBMIT_ANALYSIS_BUDGET_SECONDS: float = 120.0
+
+
+def _schedule_refresh_on_commit(
+    *, item_uuid: UUID, ctx: AuthContext, effective: dict[str, Any]
+) -> None:
+    """Schedule one ``async`` refresh **after** the submit transaction commits.
+
+    D5 (option B): this never creates a run the gate could see. Both the
+    pre-check and the callback re-check that a ``completed`` run exists, so a
+    workspace without one keeps the plain ``CHANGE_IMPACT_MISSING`` behaviour
+    and the submit gate is never bypassed.
+
+    The callback runs after commit, in the request thread, but touches the ORM
+    itself (it creates the ``pending`` placeholder). It therefore re-arms the
+    caller's tenant explicitly and restores the previous context afterwards —
+    the same pattern ``application.quality_auto_assess.run_sweep`` uses for
+    background work that must not rely on ambient thread state.
+    """
+    from application.change_impact_summary import latest_completed_run
+
+    if latest_completed_run(item_uuid) is None:
+        return
+
+    def _refresh() -> None:
+        from application.change_impact_dispatch import dispatch_async_run
+        from application.models import ChangeRequest
+        from persistence.middleware import clear_request_tenant, set_request_tenant
+        from persistence.tenancy import TenantContext
+
+        was_set = TenantContext.is_set()
+        previous = TenantContext.get_tenant() if was_set else None
+        try:
+            set_request_tenant(ctx.tenant_id)
+            # Re-check at apply time: the run may have been purged or replaced
+            # between the pre-check and the commit.
+            if latest_completed_run(item_uuid) is None:
+                return
+            cr = ChangeRequest.objects.filter(id=item_uuid).first()
+            if cr is None:
+                return
+            dispatch_async_run(
+                cr, ctx, trigger="on_submit", parameters=dict(effective)
+            )
+        except Exception:  # noqa: BLE001 — the submit already succeeded
+            logger.exception(
+                "change_impact_on_submit: async refresh failed for cr=%s",
+                item_uuid,
+            )
+        finally:
+            if was_set and previous is not None:
+                try:
+                    set_request_tenant(previous)
+                except Exception:  # noqa: BLE001
+                    logger.warning(
+                        "change_impact_on_submit: could not restore tenant context",
+                        exc_info=True,
+                    )
+            else:
+                clear_request_tenant()
+
+    transaction.on_commit(_refresh)
 
 
 def maybe_auto_analyze_on_submit(
@@ -94,13 +162,31 @@ def maybe_auto_analyze_on_submit(
     if edge is None or not edge.change_impact_gate:
         return
 
-    from application.change_impact_policy import TRIGGER_KEY, resolved_policy
+    from application.change_impact_policy import (
+        IMPACT_ON_SUBMIT_DEFAULT,
+        IMPACT_ON_SUBMIT_KEY,
+        TRIGGER_KEY,
+        resolved_policy,
+    )
 
     try:
         policy = resolved_policy(tenant_id=ctx.tenant_id, workspace_id=ws_uuid)
     except Exception:  # noqa: BLE001 — the gate answers POLICY_UNAVAILABLE
         return
     if policy["effective"].get(TRIGGER_KEY) != "on_submit":
+        return
+
+    # D5 (2026-12-03, option B): ``impact_on_submit=async`` is a **refresh**
+    # opt-in, never a gate bypass. It only schedules a follow-up run after the
+    # submit commits, and only when a completed run already exists; the gate
+    # keeps validating that completed run exactly as in ``inline`` mode.
+    mode = policy["effective"].get(IMPACT_ON_SUBMIT_KEY, IMPACT_ON_SUBMIT_DEFAULT)
+    if mode == "async":
+        _schedule_refresh_on_commit(
+            item_uuid=item_uuid,
+            ctx=ctx,
+            effective=policy["effective"],
+        )
         return
 
     from application.base import (

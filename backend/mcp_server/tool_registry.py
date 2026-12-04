@@ -1350,7 +1350,11 @@ class ToolRegistry:
         self.register_groups(groups)
 
     def list_tools(
-        self, api_key: str, workspace_id: str | None = None
+        self,
+        api_key: str,
+        workspace_id: str | None = None,
+        *,
+        apply_curation: bool = True,
     ) -> list[dict[str, Any]]:
         """List the tools available to the given API key.
 
@@ -1369,6 +1373,11 @@ class ToolRegistry:
             workspace_id: Optional workspace to resolve roles against. When
                 omitted, roles are aggregated across all of the caller's
                 non-suspended assignments (MCP ``tools/list`` is workspace-less).
+            apply_curation: When ``False`` the ``ApiKey.tool_groups`` curation is
+                skipped, so the caller receives everything its role and
+                capability scope allow. :meth:`list_tools_page` uses this to
+                report ``hidden_by_scope`` and ``hidden_by_curation`` separately
+                instead of folding both into one number.
         """
         self._ensure_groups()
 
@@ -1455,7 +1464,7 @@ class ToolRegistry:
             # ability; it just gets a smaller menu (fewer manifest tokens in the
             # client's context) and can still call any other permitted tool
             # directly by name.
-            if policy.tool_groups:
+            if apply_curation and policy.tool_groups:
                 tools = [
                     t
                     for t in tools
@@ -1493,7 +1502,7 @@ class ToolRegistry:
 
         Returns:
             ``{"tools", "count", "total", "catalogue_total", "hidden_by_scope",
-            "filtered", "workspace_id", "toolsets"}``.
+            "hidden_by_curation", "filtered", "workspace_id", "toolsets"}``.
 
             * ``total`` — the caller's full **RBAC-gated** catalogue size (the
               ``tools/filter`` contract since #866), so a client can see what a
@@ -1502,13 +1511,22 @@ class ToolRegistry:
               and capability-tier gating (issue #1593). Without it a key that
               sees 98 of 248 tools had no way to tell its catalogue is
               filtered at all;
-            * ``hidden_by_scope`` — ``catalogue_total - total``, i.e. how many
-              tools this key's role/capability scope hid;
+            * ``hidden_by_scope`` — how many tools this key's role/capability
+              scope hid. Counted **before** the ``tool_groups`` curation, so the
+              two reasons are never mixed (D4, 2026-12-03);
+            * ``hidden_by_curation`` — how many tools the key's own
+              ``tool_groups`` curation removed from what its scope allowed. Zero
+              for an uncurated key;
             * ``filtered`` — ``count < catalogue_total``: True whenever *this
               response* is narrower than the complete catalogue, whether
-              because of the key's scope or an explicit filter/toolset;
+              because of the key's scope, its curation or an explicit
+              filter/toolset;
             * ``workspace_id`` — the workspace roles were resolved against
               (``None`` = tenant-wide aggregate).
+
+        ``catalogue_total - total == hidden_by_scope + hidden_by_curation``
+        holds for every key. The uncurated pass is only taken when the curated
+        and complete catalogues differ, so a full key costs one listing.
 
         Raises:
             McpAuthenticationError: propagated from :meth:`list_tools`.
@@ -1517,6 +1535,19 @@ class ToolRegistry:
         tools = self.list_tools(api_key, workspace_id)
         total = len(tools)
         catalogue_total = len(self.all_tool_schemas())
+
+        # D4 (2026-12-03): `hidden_by_scope` counts scope/role losses only.
+        # `list_tools` folds the key's own `tool_groups` curation into the same
+        # list, so re-list without curation to attribute the difference. The
+        # extra pass only runs when something *is* hidden, so a full key stays
+        # at one listing.
+        uncurated_total = total
+        if total < catalogue_total:
+            uncurated_total = len(
+                self.list_tools(api_key, workspace_id, apply_curation=False)
+            )
+        hidden_by_scope = max(catalogue_total - uncurated_total, 0)
+        hidden_by_curation = max(uncurated_total - total, 0)
 
         f = tool_filter or {}
         if not isinstance(f, dict):
@@ -1547,7 +1578,8 @@ class ToolRegistry:
             # stay byte-compatible; these keys are purely additive so a client
             # can tell "98 of 248" from "the catalogue really is 98 tools".
             "catalogue_total": catalogue_total,
-            "hidden_by_scope": max(catalogue_total - total, 0),
+            "hidden_by_scope": hidden_by_scope,
+            "hidden_by_curation": hidden_by_curation,
             "filtered": len(selected) < catalogue_total,
             "workspace_id": workspace_id,
             "toolsets": {name: list(prefixes) for name, prefixes in _TOOLSETS.items()},
