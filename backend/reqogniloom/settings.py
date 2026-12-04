@@ -1627,6 +1627,12 @@ CELERY_BEAT_SCHEDULE = {
         "task": "application.cleanup_import_idempotency_records",
         "schedule": crontab(minute=0),
     },
+    # DB-05: ADR-019 O9 defines an expiry for open capture suggestions; until
+    # now nothing enforced it. Hourly, batched, cross-tenant.
+    "cleanup-expired-suggestions": {
+        "task": "application.purge_expired_suggestions",
+        "schedule": crontab(minute=15),
+    },
     # R1/P5 (D14b): bound the EXPORT_DIR disk footprint by purging expired
     # artifact-transfer ZIPs (and their metadata rows) hourly.
     "cleanup-export-snapshots": {

@@ -74,11 +74,13 @@ jobs:
       # manifest (incl. the four Hermes desktop-plugin carriers) lags VERSION.
       - name: Plugin package ratchet (#1349)
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          # DEV-15: this workflow is workflow_dispatch-only; a
+          # `github.event.release` context never exists here. Use the explicit
+          # input (required by the dispatch form) and fail loudly when empty.
           INPUT_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          TAG="${INPUT_TAG:-$RELEASE_TAG}"
+          TAG="${INPUT_TAG}"
           if [[ -n "$TAG" ]]; then
             python scripts/check_plugin_packages.py --tag "$TAG"
           else
