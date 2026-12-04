@@ -219,9 +219,13 @@ unit) and the microphone in projected mode remain unverified — DHU is not usab
    on-device model is reported and typed capture is offered — never a network recognizer. Voice
    capture therefore requires Android 12+ with an on-device model; typed capture and the queue work
    everywhere.
-2. **No instrumented tests yet** (Keystore round-trip, Room/SQLCipher, Compose
-   UI, `SpeechRecognizer` fakes). The JVM suites cover the policies they test. The
-   emulator/device procedure is `docs/android-testumgebung.md`.
+2. **Instrumented tests: 4 exist, coverage is still thin.** Present are the Keystore round-trip
+   (`core/auth`), the Room/SQLCipher queue (`core/queue`, 2 tests — round-trip/clear and the
+   SENDING-recovery on reopen) and the AC-1 Compose test of the server setup screen (`app`). Open
+   remain a `SpeechRecognizer` fake and Compose/a11y coverage of the feature screens — the first
+   such test is `feature/search`'s `SearchScreenA11yTest` (heading + live region, local-only, not
+   yet run on a device). The JVM suites cover the policies they test. The emulator/device procedure
+   is `docs/android-testumgebung.md`.
 3. **Car projection is not verified.** `feature:car` runs on the AAOS AVD; DHU/projection is
    blocked by the Android-Auto stub, and microphone-in-projected-mode is untested. S0 stays
    BLOCKED (not NO-GO); see `docs/plans/evidence/2026-12-03-android-p4-aaos.md`.

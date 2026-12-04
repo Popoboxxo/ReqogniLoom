@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -25,6 +24,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.reqogniloom.android.app.AppContainer
 import dev.reqogniloom.android.core.network.ApiResult
@@ -44,7 +46,6 @@ fun SettingsScreen(
     var workspaces by remember { mutableStateOf<List<WorkspaceDto>>(emptyList()) }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var pendingHost by remember { mutableStateOf(container.pendingHostChange()) }
     var credential by remember { mutableStateOf(container.captureCredential()) }
     var selectedWorkspace by remember { mutableStateOf(container.settings.workspaceId) }
     var workspaceFilter by remember { mutableStateOf("") }
@@ -75,26 +76,17 @@ fun SettingsScreen(
         Text("Einstellungen", style = MaterialTheme.typography.headlineMedium)
         Text("Server: ${container.serverUrl?.value ?: "–"}", style = MaterialTheme.typography.bodySmall)
 
-        if (pendingHost != null) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Server oder Zertifikat haben sich geändert", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "Neuer Host: ${pendingHost?.host}. Ohne Bestätigung sendet die App nichts.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = {
-                            container.confirmHostChange()
-                            pendingHost = container.pendingHostChange()
-                        }) { Text("Bestätigen") }
-                        OutlinedButton(onClick = {
-                            container.rejectHostChange()
-                            pendingHost = container.pendingHostChange()
-                        }) { Text("Ablehnen") }
-                    }
-                }
-            }
+        PendingHostBanner(container)
+
+        // A queue that had to be recreated (lost passphrase / corrupt DB) must
+        // not be silent (ANDROID-14).
+        container.queueOpenWarning?.let {
+            Text(
+                it,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
 
         Text("Capture-Schlüssel", style = MaterialTheme.typography.titleMedium)
@@ -139,15 +131,30 @@ fun SettingsScreen(
             OutlinedButton(
                 onClick = {
                     scope.launch {
-                        container.revokeCaptureKey()
+                        busy = true
+                        message = null
+                        when (val result = container.revokeCaptureKey()) {
+                            is ApiResult.Success -> message = "Capture-Schlüssel widerrufen."
+                            // A failed revoke keeps the key so it can be retried
+                            // instead of leaving a valid key unusable (ANDROID-01).
+                            is ApiResult.Failure ->
+                                message = UserFacingText.messageFor(result.error)
+                        }
                         credential = container.captureCredential()
-                        message = "Capture-Schlüssel widerrufen."
+                        busy = false
                     }
                 },
+                modifier = Modifier.testTag("settings-revoke"),
             ) { Text("Schlüssel widerrufen") }
         }
 
-        message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        message?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
 
         // The picker comes AFTER the capture block on purpose: a tenant with many
         // workspaces must not push the key enrolment off-screen (E2E 2026-12-04).
@@ -185,9 +192,24 @@ fun SettingsScreen(
                     RadioButton(
                         selected = selectedWorkspace == workspace.id,
                         onClick = {
+                            val previous = selectedWorkspace
                             selectedWorkspace = workspace.id
                             container.settings.workspaceId = workspace.id
                             container.settings.workspaceName = workspace.name
+                            if (previous != workspace.id) {
+                                scope.launch {
+                                    // The capture key is fenced to one workspace:
+                                    // switching makes it useless, so drop it and
+                                    // force re-enrolment (ANDROID-11).
+                                    val current = container.captureCredential()
+                                    if (current != null && current.workspaceId != workspace.id) {
+                                        container.revokeCaptureKey()
+                                        credential = container.captureCredential()
+                                        message = "Workspace gewechselt — Capture-Schlüssel " +
+                                            "bitte neu einrichten."
+                                    }
+                                }
+                            }
                         },
                     )
                     Text(workspace.name)
@@ -198,7 +220,15 @@ fun SettingsScreen(
         OutlinedButton(
             onClick = {
                 scope.launch {
-                    container.logout()
+                    // The outcome matters: a capture key that could not be revoked
+                    // stays valid server-side, so the user is told on the login
+                    // screen (which is where the session flow puts them next).
+                    val outcome = container.logout()
+                    message = if (outcome.captureKeyRetained) {
+                        "Der Capture-Schlüssel konnte nicht widerrufen werden."
+                    } else {
+                        "Abgemeldet."
+                    }
                     onLoggedOut()
                 }
             },

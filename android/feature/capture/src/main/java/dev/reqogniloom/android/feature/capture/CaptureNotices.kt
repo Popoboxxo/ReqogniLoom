@@ -33,4 +33,13 @@ object CaptureNotices {
 
     fun rejected(failure: dev.reqogniloom.android.core.network.ApiFailure): String =
         UserFacingText.messageFor(failure)
+
+    /**
+     * The server refused the *capture key* (401). Deliberately not the session
+     * wording: the human session is fine, only the agent key must be renewed
+     * (ANDROID-03).
+     */
+    fun captureKeyRejected(): String =
+        "Der Capture-Schlüssel wurde abgelehnt. Bitte in den Einstellungen neu " +
+            "einrichten — der Text bleibt erhalten und geht nicht verloren."
 }

@@ -62,7 +62,19 @@ class ApiQueueSender(
             )
         ) {
             is ApiResult.Success -> SendOutcome.Delivered(note = summarize(result.value))
-            is ApiResult.Failure -> transportOutcome(result.error)
+            is ApiResult.Failure ->
+                if (result.error.kind == FailureKind.UNAUTHORIZED) {
+                    // The key itself was rejected: forget it and surface the
+                    // entry as a re-enrolment case instead of retrying forever
+                    // (ANDROID-03).
+                    captureKeys.clear()
+                    SendOutcome.Conflict(
+                        "PRODUCER_CONTEXT_REQUIRED",
+                        "Capture-Schlüssel wurde abgelehnt. Bitte neu einrichten.",
+                    )
+                } else {
+                    transportOutcome(result.error)
+                }
         }
     }
 

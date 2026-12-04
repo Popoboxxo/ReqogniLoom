@@ -1,6 +1,7 @@
 package dev.reqogniloom.android.core.queue
 
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 
 /**
  * The queue state machine: enqueue, prepare, send, retry, conflict, wipe.
@@ -67,14 +68,33 @@ class QueueEngine(
         return TurnEnqueueResult.Accepted(item, open + 1)
     }
 
-    /** Sends everything that is due. Safe to call from a WorkManager worker. */
+    /**
+     * Sends everything that is due. Safe to call from a WorkManager worker.
+     *
+     * A conflict on an interview turn stops **that session** for the rest of the
+     * pass, not the whole outbox: captures and other sessions queued behind it
+     * still go out (ANDROID-08). A retryable failure still ends the pass so the
+     * backoff is honoured instead of hammering the server.
+     */
     suspend fun drain(): DrainReport {
         var report = DrainReport()
-        while (true) {
-            val item = store.nextDue(now()) ?: break
+        val blockedGroups = mutableSetOf<String>()
+        val nowMillis = now()
+        // One query instead of "fetch one, maybe skip, fetch again": a skipped
+        // group must not make the oldest due row loop forever.
+        val due = store.items(state = QueueState.QUEUED)
+            .filter { it.nextAttemptAtMillis <= nowMillis }
 
-            val prepared = runCatching { preparer.prepare(item) }
-                .getOrElse { PrepareResult.NotReady(it.message ?: "prepare failed") }
+        for (item in due) {
+            if (item.groupKey != null && item.groupKey in blockedGroups) continue
+
+            val prepared = try {
+                preparer.prepare(item)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                PrepareResult.NotReady(error.message ?: "prepare failed")
+            }
 
             when (prepared) {
                 is PrepareResult.NotReady -> {
@@ -96,8 +116,13 @@ class QueueEngine(
                     val sending = ready.copy(state = QueueState.SENDING)
                     store.update(sending)
 
-                    val outcome = runCatching { sender.send(sending) }
-                        .getOrElse { SendOutcome.Retryable(it.message ?: "send failed") }
+                    val outcome = try {
+                        sender.send(sending)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Throwable) {
+                        SendOutcome.Retryable(error.message ?: "send failed")
+                    }
 
                     when (outcome) {
                         is SendOutcome.Delivered -> {
@@ -120,11 +145,14 @@ class QueueEngine(
                                     lastError = outcome.message ?: outcome.code,
                                 ),
                             )
+                            val isInterview = sending.kind == QueueKind.INTERVIEW_TURN
                             report = report.copy(
                                 conflicts = report.conflicts + 1,
-                                stoppedByConflict = sending.kind == QueueKind.INTERVIEW_TURN,
+                                stoppedByConflict = report.stoppedByConflict || isInterview,
                             )
-                            if (sending.kind == QueueKind.INTERVIEW_TURN) return report
+                            if (isInterview) {
+                                sending.groupKey?.let { blockedGroups.add(it) }
+                            }
                         }
 
                         is SendOutcome.Retryable -> {
@@ -161,8 +189,7 @@ class QueueEngine(
 
     suspend fun conflicts(): List<QueueItem> = store.items(state = QueueState.CONFLICT)
 
-    suspend fun pendingCount(): Int =
-        store.items(state = QueueState.QUEUED).size + store.items(state = QueueState.SENDING).size
+    suspend fun pendingCount(): Int = store.pendingCount()
 
     suspend fun openTurns(sessionId: String): Int = store.openInGroup(sessionId)
 
