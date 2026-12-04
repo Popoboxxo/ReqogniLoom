@@ -73,10 +73,11 @@ interface AttributeRowProps {
 }
 
 /**
- * One reorderable row. Extracted so the shared activation hook is called at a
- * component top level (not inside the section `.map()`); the rendered markup,
- * classes and test ids are unchanged. The row is a non-semantic container, so it
- * opts into the APG button role via the hook.
+ * One reorderable row. Extracted so the section `.map()` does not inline the
+ * row markup; the rendered classes and test ids are unchanged. The row itself
+ * is a non-semantic container (it stays draggable); the selectable label inside
+ * is a real `<button>`, which keeps assistive technology out of the
+ * nested-interactive trap (A11Y-08).
  */
 function AttributeRow({
   attribute,
