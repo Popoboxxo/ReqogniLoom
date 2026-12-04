@@ -260,11 +260,14 @@ function AppShell(): JSX.Element {
         className={styles.main}
         role="main"
       >
-        {/* A11Y-07: polite route announcer — mounted with the shell, only its
-            content changes, so screen readers report each SPA navigation. */}
+        {/* A11Y-07: a bare polite live region, not role="status". The E2E
+            suite treats any visible `[role="status"]` as a lingering toast
+            (`expect(page.locator('[role="status"]:visible')).toHaveCount(0)`);
+            a permanently mounted announcer with that role broke every page
+            assertion. aria-live alone is still announced. */}
         <p
-          role="status"
           aria-live="polite"
+          aria-atomic="true"
           className="visually-hidden"
           data-testid="route-announcer"
         >
