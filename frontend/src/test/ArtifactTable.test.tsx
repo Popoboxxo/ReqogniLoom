@@ -193,11 +193,14 @@ describe("ArtifactTable", () => {
       );
       expect(markedHeaders).toHaveLength(1);
       expect(markedHeaders[0]).toHaveAttribute("data-sticky-column", "title");
+      // A11Y-09: the identity cell is a row header, so the pin marker sits on
+      // a <th scope="row">, not a <td>.
       const markedCells = document.querySelectorAll(
-        "tbody td[data-sticky-column]"
+        "tbody th[data-sticky-column]"
       );
       expect(markedCells).toHaveLength(1);
       expect(markedCells[0]).toHaveAttribute("data-sticky-column", "title");
+      expect(markedCells[0]).toHaveAttribute("scope", "row");
 
       // The checkbox column is a control column: pinning it would push the
       // title right for no benefit.

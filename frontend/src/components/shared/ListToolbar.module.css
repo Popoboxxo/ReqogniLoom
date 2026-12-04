@@ -35,6 +35,14 @@
   outline: none;
 }
 
+/* A11Y-05: `outline: none` above removes the UA ring; restore an explicit
+   focus indicator (global.css's :where() ring loses the cascade against a
+   module class at equal specificity). */
+.control:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
 .searchInput {
   width: 100%;
 }
