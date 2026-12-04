@@ -23,7 +23,7 @@ P4/AAOS `2026-12-03-android-p4-aaos.md`.
 |---|---|
 | Gerät | `emulator-5554` (AVD `auto2`, Android 15 / API 35), **nur diese Instanz**, kein Kill/Wipe; `emulator-5556` unberührt |
 | App | `dev.reqogniloom.android`, `0.1.0-phone-foundation` (Debug), `pm clear` vor dem Lauf |
-| Backend | `http://10.0.2.2:8001` (Dev-Stack; `ServerUrl` erlaubt HTTP nur für `10.0.2.2`) |
+| Backend | `http://10.0.2.2:8001` (Dev-Stack; `ServerUrl` erlaubt HTTP nur für `10.0.2.2`); positiver Lauf gegen `origin/main` `a2f16fa8` mit 9 Capture-Labels |
 | Steuerung | `uiautomator dump` + Bounds + `adb shell input tap/text`; Belege je Schritt `screencap`, XML-Dump, `logcat` |
 | Belege | `/home/hermes/repos/ReqogniLoom/.tmp/android-e2e/` (20+ Schritte, `INDEX.md`, ~8 MB) — **nicht committet** (kein Binary-Ort im Repo) |
 | Credentials | Dev-Admin aus `.env` nur als Shell-Variable; nie ausgegeben, nie gespeichert; Passwortfeld maskiert (`text='•••••'`) |
@@ -38,12 +38,16 @@ P4/AAOS `2026-12-03-android-p4-aaos.md`.
 | 4 | Suche | **PASS (0 Treffer)** — `Keine Treffer` für `e` und `PERF`; korrekt, weil der einzige Treffer `REQ-001` `outdated` ist (Server `GET /api/v1/requirements/…` → 200) | `06` |
 | 5a | On-Device-STT | **blocked (Umgebung)** — `Keine Sprache erkannt.`; Logcat: `SodaSpeechRecognizer` startet, `NO_SPEECH_DETECTED` (Code -1). Das Modell **ist** installiert; das Emulator-Mikrofon liefert kein Audio. Kein Fake-Transkript. | `08`, `09` |
 | 5b | Capture-Key-Enrollment | **PASS** — `Schlüssel einrichten` → `Capture-Schlüssel eingerichtet.` / `Aktiv bis 2027-03-04`; Server `POST /api/v1/api-keys/` → **201** | `12` |
-| 5c | Capture (mit Key) | **blocked (Umgebung)** — Server `POST /api/v1/suggestions/capture/` → **400**; Ursache: der **laufende** Dev-Backend-Container ist 41 h alt und kennt `android`/`android_auto` nicht (siehe §3). | `13`, `20` |
+| 5c | Capture (mit Key) | **PASS** (nach Backend-Rebuild, siehe §9) — Server `POST /api/v1/suggestions/capture/` → **200**, `created` 1; App meldet „1 Vorschlag/Vorschläge erstellt. Bitte im Web bestätigen"; Vorschlag im Inbox-Endpoint sichtbar. | `13`, `20`, `03-capture-created` (positiv) |
 | 6 | Logout/Revoke | **PASS** — `Schlüssel widerrufen` → `Nicht eingerichtet…`; Server `DELETE /api/v1/api-keys/{id}/` → **204** | `17`, `21` |
 
-## 3. Befund: veralteter Dev-Backend-Container (kein App-Bug)
+## 3. Befund: veralteter Dev-Backend-Container (kein App-Bug) — **behoben**
 
-Der Repo-Stand (`origin/main`) enthält die P2.1-Labels; der **laufende** Container nicht:
+> **Nachtrag 2026-12-04:** Der Container wurde aus `origin/main` `a2f16fa8` neu gebaut und meldet
+> **9** Labels inkl. `android`/`android_auto`. Der positive Pfad ist in §9 belegt. Der Abschnitt
+> bleibt als Ursachenprotokoll des ersten Laufs stehen.
+
+Der Repo-Stand (`origin/main`) enthält die P2.1-Labels; der **damals laufende** Container nicht:
 
 | Quelle | `CAPTURE_CLIENTS` |
 |---|---|
@@ -106,8 +110,8 @@ Lint: **0 Fehler**, 50 Warnungen (nur Versions-/Manifest-Hinweise).
 | AC | Stand |
 |---|---|
 | AC-1 (freie URL, kein Crash) | **belegt** (Schritt 1) |
-| AC-2 (Capture → Vorschlag) | **blockiert** durch veralteten Backend-Container; Client-Pfad und Fehlerbild belegt, Neulauf nach Rebuild offen |
-| AC-3 (Bestätigung im Web) | nicht ausgeführt (kein `created` erzeugt) |
+| AC-2 (Capture → Vorschlag) | **belegt** (2026-12-04, Backend `a2f16fa8`): Server- und App-Pfad erzeugen je einen Vorschlag, Inbox bestätigt beide (§9) |
+| AC-3 (Bestätigung im Web) | Inbox **belegt**; Acceptance im Web/über REST nicht ausgeführt (menschliche Entscheidung, out of scope dieses Laufs) |
 | AC-4 (Offline-Queue, genau einmal) | Client-seitig belegt (Queue-/Konfliktpfad, Idempotenz-Tests); 10-min-Flugmodus am Gerät offen |
 | AC-5 (Konflikt sichtbar) | **belegt** — zwei E2E-Notizen landeten als Konflikte im Inbox-Bereich, nicht verworfen |
 | AC-7 (Suche ≤ 5) | Pfad belegt (0 Treffer korrekt, `limit=5`); Trefferfall offen |
@@ -117,15 +121,63 @@ Lint: **0 Fehler**, 50 Warnungen (nur Versions-/Manifest-Hinweise).
 
 ## 7. Offene Gaps
 
-1. **Dev-Backend rebuild** und AC-2/AC-3-Neulauf (Vorschlag → Web-Posteingang).
+1. **Acceptance/Web-UI** eines erzeugten Vorschlags (AC-3) ist nicht ausgeführt; die Inbox ist belegt.
 2. **STT-Eingabe** auf einem Gerät mit echtem Mikrofon; im Emulator nur `NO_SPEECH_DETECTED`.
 3. **Projektion/DHU**, Mikrofon im projizierten Modus, Assistant, TTS auf Head-Unit — unverändert offen.
 4. **Suchtreffer-Fall** mit einem nicht-`outdated` Artefakt; Latenz E4.
 5. **10-min-Flugmodus** (AC-4) am Gerät; Gerätematrix (P5.1).
+6. **Frische Dev-Tenants** brauchen zwei Laufzeit-Vorbedingungen für Capture: `capture.enabled=true` und ein funktionierendes LLM-Modell (siehe §9.4).
 
 ## 8. Belege
 
 Lokaler Evidenzordner: `/home/hermes/repos/ReqogniLoom/.tmp/android-e2e/` mit `INDEX.md`,
 `01`–`21` (PNG/XML/Logcat), `16-backend-clients.txt`, `18-verification.md`, `22-verification.md`.
-**Nicht committet** (Binaries/Logs bleiben lokal). Reproduktion: `docs/android-testumgebung.md`
-§6 (Start/Boot/Belege) plus die Schritte aus §2.
+Positiver Lauf: `/home/hermes/repos/ReqogniLoom/.tmp/android-e2e-positive/` (`REPORT.md`,
+`00-*` API-Bodies, `01`–`04` UI-Belege). **Nicht committet** (Binaries/Logs/Key-Material bleiben
+lokal). Reproduktion: `docs/android-testumgebung.md` §6 (Start/Boot/Belege) plus §2/§9 hier.
+
+## 9. Positiver Capture-Pfad (2026-12-04, Backend `a2f16fa8`)
+
+### 9.1 Server-Pfad (JWT + Agent-Key)
+
+| Schritt | Ergebnis |
+|---|---|
+| Workspace | `38ffcea8-126f-44a0-a2e2-93e6342b44a0` (`e2e-isolated-1796…`) |
+| Key anlegen (`POST /api/v1/api-keys/`) | **201** — `principal_type=agent`, `scope=author`, `capture_enabled=true`, Workspace-Fence, 30 Tage |
+| Capture (`client="android"`) | **200** — `created: ["4b715044-…"]`, `skipped` alle 0 |
+| Inbox (`GET /api/v1/suggestions/?workspace_id=…`) | Eintrag `kind=artifact_create`, `status=open`, `producer=suggestion.capture`, `client=android`, Ziel `Requirement` |
+| Negativ-Label (`client="ios"`) | **400** — `VALIDATION_ERROR`, `details:[{"client":["\"ios\" is not a valid choice."]}]` (erwartet; nur ungültige Labels) |
+| Key widerrufen (`DELETE /api/v1/api-keys/{id}/`) | **204**, anschließend `revoked=true` |
+
+### 9.2 App-Pfad (`emulator-5554`, Debug-APK aus `origin/main`)
+
+| Schritt | Ergebnis |
+|---|---|
+| Enrollment | UI „Capture-Schlüssel eingerichtet.", „Aktiv bis 2027-03-04"; Server **201** |
+| STT-Probe (`Aufnehmen`) | UI „Keine Sprache erkannt."; Logcat `NO_SPEECH_DETECTED code -1` — Emulator-Mikrofon stumm, **kein Fake** |
+| Manueller Textpfad (`Transkript` → `Senden`) | UI „1 Vorschlag/Vorschläge erstellt. Bitte im Web bestätigen — die App entscheidet nichts." |
+| Inbox | Zähler **1 → 2**; neuer Eintrag `d730e71d-…`, `client=android`, Excerpt „App-Pfad: Sitzung nach 30 Minuten beenden." |
+| Client-Label-Fehler | **nicht** angezeigt (Server akzeptiert `android` → 200); die Meldung bleibt nur für echte ungültige Labels (Unit-Test) |
+| Revoke | UI „Capture-Schlüssel widerrufen." + „Nicht eingerichtet…"; Server **204** |
+
+Damit sind **AC-2** (Server- und App-Pfad) und der Inbox-Teil von **AC-3** belegt; die
+menschliche Acceptance im Web wurde nicht ausgeführt.
+
+### 9.3 Evidence
+
+`.tmp/android-e2e-positive/`: `REPORT.md`, `00-key-create.json`, `00-capture-response.json`,
+`00-inbox-entry.json`, `00-negative-label-400.json`, `00-key-revoked.json`, `00-server-context.txt`,
+`01-enroll.*`, `02-stt*` (inkl. „Keine Sprache erkannt."), `03-capture-created.*`,
+`03-inbox-entry.json`, `04-revoked.*` — Secret-Scan clean, kein Key/JWT im Repo.
+
+### 9.4 Laufzeit-Vorbedingungen (Dev-Tenant)
+
+Ein frischer Dev-Tenant braucht für Capture zwei Einstellungen (beide ohne Code-Änderung):
+
+1. **`capture.enabled=true`** für den Workspace (`PATCH …/workspaces/<id>/preference-values/`), sonst
+   `409 CAPTURE_DISABLED`.
+2. **Ein funktionierendes LLM-Modell.** Der Tenant stand auf dem deprecated `beam-free` ohne Key →
+   `503 LLM_UNAVAILABLE` („Missing credentials … OPENAI_API_KEY"). Umgestellt auf `beam-contributor`
+   mit Key über den verschlüsselten Produkt-Endpoint; der Key wurde nie ausgegeben oder gespeichert.
+
+Rücknahme auf Wunsch: `capture.enabled` → `null`, `api_key` → leer, `model_name` → `beam-free`.

@@ -15,11 +15,11 @@ Spec: `docs/specs/2026-11-30-android-capture-app-design.md`
 > **BUILD SUCCESSFUL**, **87 unit tests / 0 failures**, lint **0 errors** (50 warnings), debug APK
 > **46.5 MB**. Instrumented on `auto2`: **4/4** (Keystore, SQLCipher queue ×2, AC-1 Compose). AAOS
 > `auto-car`: our `MessageTemplate` rendered. **E2E against the dev stack (2026-12-04):** server
-> setup, login, workspace, search and capture-key enrollment/revoke are verified; capture itself is
-> blocked by a **stale dev backend container** (lacks the `android`/`android_auto` labels) and STT
-> reports no microphone input in the emulator — both are environment gaps, not client bugs.
-> Evidence: `docs/plans/evidence/2026-12-04-android-p5-e2e-devstack.md`. Still open:
-> projection/microphone/DHU, a real head unit, device matrix and the post-rebuild capture retest.
+> setup, login, workspace, search, capture-key enrollment/revoke and the **positive capture path**
+> are verified (server 200 + app "1 Vorschlag erstellt", inbox proof after the backend rebuild);
+> STT still reports no microphone input in the emulator (environment gap, model present). Evidence:
+> `docs/plans/evidence/2026-12-04-android-p5-e2e-devstack.md`. Still open: acceptance in the web UI
+> (AC-3), a real microphone, projection/microphone/DHU, a real head unit and the device matrix.
 > Slice state, AC matrix and gaps: `docs/plans/evidence/2026-12-03-android-p1-p3-implementation.md`
 > and `docs/plans/evidence/2026-12-03-android-p4-aaos.md`.
 
