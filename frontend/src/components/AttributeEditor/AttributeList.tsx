@@ -17,7 +17,6 @@ import type {
   SectionLayout,
   SectionSpec,
 } from "../../api/attribute-definitions";
-import { useActivationKeys } from "../../hooks/useActivationKeys";
 import styles from "./AttributeEditor.module.css";
 import { sectionNames } from "./attribute-edits";
 import { ATTRIBUTE_TYPE_ICONS } from "./attribute-type-icons";
@@ -96,15 +95,8 @@ function AttributeRow({
   onDragEnd,
 }: AttributeRowProps): JSX.Element {
   const { t } = useTranslation();
-  const activation = useActivationKeys(() => onSelect(attribute.name), {
-    role: "button",
-  });
 
   return (
-    // The APG button role/tabIndex/keydown arrive via the shared activation
-    // spread, which this static a11y rule cannot resolve; the runtime element
-    // is a fully keyboard-operable role="button" row.
-    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       data-testid={`attribute-row-${attribute.name}`}
       className={`${styles.row} ${
@@ -118,9 +110,16 @@ function AttributeRow({
         if (dragging && !readOnly) onMove(dragging, section, index);
         onDragEnd();
       }}
-      {...activation}
     >
-      <span className={styles.badges}>
+      {/* A11Y-08: the selectable row used to be role="button" and contained
+          checkboxes/buttons, which axe reports as nested-interactive. The
+          label is now the button; the controls stay siblings. */}
+      <button
+        type="button"
+        className={`${styles.badges} ${styles.rowSelect}`}
+        aria-pressed={selected}
+        onClick={() => onSelect(attribute.name)}
+      >
         {(() => {
           const TypeIcon = ATTRIBUTE_TYPE_ICONS[attribute.type];
           return (
@@ -145,7 +144,7 @@ function AttributeRow({
             </span>
           );
         })()}
-      </span>
+      </button>
       <span className={styles.badges}>
         {attribute.locked ? (
           <Lock
