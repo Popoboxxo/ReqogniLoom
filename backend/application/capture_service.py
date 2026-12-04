@@ -360,6 +360,9 @@ class CaptureService(ServiceBase):
             idempotency_key=key,
             source_excerpt=redacted_text[:500],
             source_hash=source_hash,
+            request_id=request_id,
+            skipped=skipped,
+            redaction_hits=redaction.hits,
         )
         if raced:
             # Two concurrent captures of the same message: the partial unique
@@ -369,21 +372,6 @@ class CaptureService(ServiceBase):
             skipped["duplicate"] += 1
             created = []
             return self._result([], skipped, request_id)
-        self._audit(
-            ctx=ctx,
-            operation="create",
-            entity_type="Suggestion",
-            entity_id=created[0] if created else workspace_id,
-            change_reason="suggestion.capture",
-            details={
-                "request_id": request_id,
-                "client": client,
-                "source_hash": source_hash,
-                "redactions": redaction.hits,
-                "created": [str(item) for item in created],
-                "skipped": dict(skipped),
-            },
-        )
         return self._result(created, skipped, request_id)
 
     # ------------------------------------------------------------------
@@ -715,20 +703,34 @@ class CaptureService(ServiceBase):
                 f"{', '.join(sorted(update_allowlist(artifact_type)))}"
             )
 
+        # SEC-10: titles come from other users' artifacts and the message is
+        # untrusted input. Both go into an explicit DATA boundary so they can
+        # never end the block early and act as instructions (the memory path
+        # already uses the same helper, AI-001).
+        from memory.prompts import wrap_interaction_block
+
         context_lines = [
             f"- {entry['type']} {entry['id']} v{entry['version']}: {entry['title']}"
             for entry in list(existing.values())[:_CAPTURE_CONTEXT_LIMIT]
         ]
+        context_block = "\n".join(context_lines) or "(none)"
+        context_block = context_block.replace(
+            "</existing_artifacts>", "&lt;/existing_artifacts&gt;"
+        )
 
         return AiDerivationService._resolve_and_render(
             ctx,
             CAPTURE_PROMPT_TEMPLATE_NAME,
             workspace_id,
-            message_text=redacted_text,
+            message_text=wrap_interaction_block(redacted_text),
             create_types=", ".join(CAPTURE_CREATE_TYPES),
             update_types=", ".join(update_types),
             field_contract="\n".join(contract_lines),
-            existing_artifacts="\n".join(context_lines) or "(none)",
+            existing_artifacts=(
+                "<existing_artifacts>\n"
+                f"{context_block}\n"
+                "</existing_artifacts>"
+            ),
         )
 
     # ------------------------------------------------------------------
@@ -916,6 +918,9 @@ class CaptureService(ServiceBase):
         idempotency_key: str,
         source_excerpt: str,
         source_hash: str,
+        request_id: str,
+        skipped: dict[str, int],
+        redaction_hits: list[str],
     ) -> tuple[list[UUID], bool]:
         """Store one receipt per proposal atomically, under one idempotency key.
 
@@ -995,6 +1000,26 @@ class CaptureService(ServiceBase):
                         expires_at=expires_at,
                     )
                     created.append(suggestion.id)
+
+                # BE-06: the audit entry belongs to the same transaction as
+                # the suggestions (application/base.py:860). Writing it after
+                # the commit let a crash leave suggestions without a trail and
+                # turned an audit failure into a 500 after a successful write.
+                self._audit(
+                    ctx=ctx,
+                    operation="create",
+                    entity_type="Suggestion",
+                    entity_id=created[0] if created else workspace_id,
+                    change_reason="suggestion.capture",
+                    details={
+                        "request_id": request_id,
+                        "client": client,
+                        "source_hash": source_hash,
+                        "redactions": redaction_hits,
+                        "created": [str(item) for item in created],
+                        "skipped": dict(skipped),
+                    },
+                )
         except IntegrityError as exc:
             if _IDEMPOTENCY_CONSTRAINT in str(exc):
                 return [], True

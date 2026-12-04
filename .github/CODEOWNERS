@@ -1,0 +1,25 @@
+# SEC-09: agent-facing instructions and release/signing surfaces are
+# executable supply chain. Changes to these paths need an explicit owner
+# review instead of a silent self-merge.
+#
+# Default owner for the repository.
+* @Popoboxxo
+
+# Agent instruction channel (read and applied by the release agent).
+/.claude/ @Popoboxxo
+/.opencode/ @Popoboxxo
+/.gemini/ @Popoboxxo
+/AGENTS.md @Popoboxxo
+/CLAUDE.md @Popoboxxo
+
+# CI/CD, signing and deployment.
+/.github/ @Popoboxxo
+/deploy/ @Popoboxxo
+/dist/plugins/ @Popoboxxo
+/android/app/build.gradle.kts @Popoboxxo
+/android/gradle/ @Popoboxxo
+
+# Security-relevant backend surfaces.
+/backend/auth_tenancy/ @Popoboxxo
+/backend/rest_api/throttling.py @Popoboxxo
+/backend/llm_adapter/url_guard.py @Popoboxxo

@@ -599,6 +599,9 @@ class RiskService(ServiceBase):
         risk = Risk.objects.filter(id=risk_id, tenant_id=ctx.tenant_id).first()
         if risk is None:
             raise NotFoundError(f"Risk {risk_id} not found")
+        self._assert_item_read_permission(
+            ctx, risk.artifact_id, workspace_id=risk.workspace_id
+        )
         return risk
 
     def list_risks(
@@ -617,6 +620,8 @@ class RiskService(ServiceBase):
         """
         self._set_tenant_context(ctx)
         qs = Risk.objects.filter(workspace_id=workspace_id, tenant_id=ctx.tenant_id)
+        # SEC-01: hide artifacts an explicit item-level ``none`` rule denies.
+        qs = self._apply_item_read_filter(qs, ctx, workspace_id)
         if not include_deleted and status != "outdated":
             # Datenmodell-Konsolidierung Phase 4 (D-3): soft-delete routes
             # through workflow.services.outdate(), which sets

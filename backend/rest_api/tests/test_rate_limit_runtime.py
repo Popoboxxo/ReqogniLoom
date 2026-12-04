@@ -228,8 +228,13 @@ def test_cache_outage_fails_open(tenant, monkeypatch):
 
 @override_settings(**_JWT_OVERRIDES)
 @pytest.mark.django_db
-def test_cache_outage_does_not_break_login(tenant, monkeypatch):
-    """The failure-counting throttles must fail open too, not deny."""
+def test_cache_outage_fails_closed_for_login(tenant, monkeypatch):
+    """SEC-07: a counter outage must not disable credential throttling.
+
+    The login scope used to fail open, which is exactly the window an online
+    brute-force needs. It now refuses (429) while the cache is unreachable;
+    generic scopes keep the fail-open policy (previous test).
+    """
     RateLimitService.set_tenant_overrides(tenant["tenant"].id, {"login": "0/min"})
     cache.clear()
     monkeypatch.setattr(DynamicRateThrottle, "cache", DownCache())
@@ -240,7 +245,7 @@ def test_cache_outage_does_not_break_login(tenant, monkeypatch):
         format="json",
     )
 
-    assert resp.status_code == 200, resp.content
+    assert resp.status_code == 429, resp.content
 
 
 # ---------------------------------------------------------------------------

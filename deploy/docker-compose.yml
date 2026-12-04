@@ -600,6 +600,23 @@ services:
       # dump of a fresh deployment ran against a just-migrated empty database.
       migrate:
         condition: service_completed_successfully
+    healthcheck:
+      # DEV-10: a permanently failing backup used to be visible only as a
+      # restart loop / a status file nobody reads. Fail the healthcheck when
+      # the last attempt was not `ok` or is older than two intervals.
+      test:
+        - CMD-SHELL
+        - >-
+          f=/backups/.last_backup_status;
+          [ -f "$$f" ] && grep -q ' status=ok ' "$$f" &&
+          [ $$(( $$(date +%s) - $$(date -r "$$f" +%s) )) -lt
+          $$(( $${BACKUP_INTERVAL:-21600} * 2 )) ]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      # Initial delay plus one full interval, so the first probe cannot race
+      # the first scheduled run.
+      start_period: 400s
     logging:
       driver: "json-file"
       options:
@@ -691,6 +708,11 @@ services:
       DB_PASSWORD: ${DB_APP_PASSWORD}
       DB_HOST: postgres
       DB_PORT: 5432
+      # D-1 (2026-12-04): make the DB tenant isolation a real backstop. The
+      # app role cannot turn `hard_enforced` off; the GUC flags stay the
+      # connection-time trigger the OPTIONS helper wires.
+      RLS_AS_ENFORCED: ${RLS_AS_ENFORCED:-true}
+      RLS_PREAUTH_ENFORCED: ${RLS_PREAUTH_ENFORCED:-true}
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       CELERY_BROKER_URL: redis://:${REDIS_PASSWORD:-}@redis:6379/0
       CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:-}@redis:6379/0
@@ -780,8 +802,12 @@ services:
     # BACKEND_PORT overridable per .env — the 2026-08-31 production incident that
     # triggered this whole compose rework (docs/UMSETZUNGSPLAN_DOCKER-COMPOSE-2026-08-31.md)
     # was exactly this: two instances (QS/PROD) sharing a hardcoded host port.
+    # SEC-11: bind to loopback by default. nginx is the edge; exposing the
+    # Django port on 0.0.0.0 bypassed nginx's client_max_body_size and made
+    # /api/v1/ and /admin/ reachable from every host in the network. Set
+    # BACKEND_BIND_ADDR=0.0.0.0 explicitly if a non-loopback bind is intended.
     ports:
-      - "${BACKEND_PORT:-8001}:8000"
+      - "${BACKEND_BIND_ADDR:-127.0.0.1}:${BACKEND_PORT:-8001}:8000"
     logging:
       driver: "json-file"
       options:
@@ -802,7 +828,14 @@ services:
       # self-terminating curl (5s < 10s timeout, so it always wins the race)
       # can never be orphaned. `--connect-timeout 2` bounds a connect to a
       # wedged socket so the two limits together stay under the timeout.
-      test: ["CMD-SHELL", "curl -f --max-time 5 --connect-timeout 2 http://localhost:8000/health/ || exit 1"]
+      # DEV-09: Docker's healthcheck must probe *liveness*, not readiness.
+      # /health/ is an alias for /health/ready, which is fail-closed and runs a
+      # DB + Redis + Celery inspect round-trip on every poll; under load or
+      # before the first beat heartbeat that exceeds --max-time 5 and flaps the
+      # container (which blocks `frontend` via depends_on: service_healthy).
+      # /health/live is the process-liveness probe and always answers 200.
+      # Readiness stays available for orchestrators at /health/ready.
+      test: ["CMD-SHELL", "curl -f --max-time 5 --connect-timeout 2 http://localhost:8000/health/live || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -948,6 +981,8 @@ services:
       SYSTEM_ADMIN_USERNAME: ${SYSTEM_ADMIN_USERNAME:-admin}
       SYSTEM_ADMIN_EMAIL: ${SYSTEM_ADMIN_EMAIL:-admin@demo.local}
       SYSTEM_ADMIN_PASSWORD: ${SYSTEM_ADMIN_PASSWORD:-}
+      # D-1: the one-shot migrate container flips the owner-only hard switch.
+      RLS_HARD_ENFORCE: ${RLS_HARD_ENFORCE:-true}
     logging:
       driver: "json-file"
       options:
@@ -981,13 +1016,21 @@ services:
       - sh
       - -c
       - |
+        # D-1 review fix: without `set -e` (and after dropping `exec`) a failed
+        # `migrate` was masked by the last command's exit status, so the stack
+        # reported a successful deploy on a partially migrated schema.
+        set -eu
         if python manage.py help cleanup_workflow_orphans >/dev/null 2>&1; then
           python manage.py cleanup_workflow_orphans --no-input
         else
           echo "[migrate] cleanup_workflow_orphans not in this image —" \
                "skipping; workflow/0022 repeats the same delete in-migration" >&2
         fi
-        exec python manage.py migrate --no-input
+        python manage.py migrate --no-input
+        if [ "${RLS_HARD_ENFORCE:-true}" = "true" ]; then
+          # D-1: owner-only control row; the app role can never write it.
+          python manage.py enable_rls_hardening
+        fi
 
   # ─────────────────────────────────────────────────────────
   # Celery Worker — ARCH-L1-016 ResilienceOrchestrator
@@ -1015,6 +1058,11 @@ services:
       DB_PASSWORD: ${DB_APP_PASSWORD}
       DB_HOST: postgres
       DB_PORT: 5432
+      # D-1 (2026-12-04): make the DB tenant isolation a real backstop. The
+      # app role cannot turn `hard_enforced` off; the GUC flags stay the
+      # connection-time trigger the OPTIONS helper wires.
+      RLS_AS_ENFORCED: ${RLS_AS_ENFORCED:-true}
+      RLS_PREAUTH_ENFORCED: ${RLS_PREAUTH_ENFORCED:-true}
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       CELERY_BROKER_URL: redis://:${REDIS_PASSWORD:-}@redis:6379/0
       CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:-}@redis:6379/0
@@ -1131,6 +1179,11 @@ services:
       DB_PASSWORD: ${DB_APP_PASSWORD}
       DB_HOST: postgres
       DB_PORT: 5432
+      # D-1 (2026-12-04): make the DB tenant isolation a real backstop. The
+      # app role cannot turn `hard_enforced` off; the GUC flags stay the
+      # connection-time trigger the OPTIONS helper wires.
+      RLS_AS_ENFORCED: ${RLS_AS_ENFORCED:-true}
+      RLS_PREAUTH_ENFORCED: ${RLS_PREAUTH_ENFORCED:-true}
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       CELERY_BROKER_URL: redis://:${REDIS_PASSWORD:-}@redis:6379/0
       CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:-}@redis:6379/0

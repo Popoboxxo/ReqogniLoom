@@ -1650,7 +1650,7 @@ Detailed requirement and architecture specifications: [`docs/se/`](docs/se/)
 
 | Release | Date | Highlights |
 |---------|------|------------|
-| **v1.7.0** | 2026-08-23 | System & Workspace Banners (global + per-workspace, Markdown, 4 severity levels); 7-group bugfix batch (RBAC/API-key permissions, MCP XSS-sanitization regression, LLM key precedence, baseline scope validation, editor race conditions, System Health UI, minor UI fixes); 4 dependency updates. See [`CHANGELOG.md`](CHANGELOG.md) and [`docs/UMSETZUNGSPLAN_POST-1.7.0-BACKLOG.md`](docs/UMSETZUNGSPLAN_POST-1.7.0-BACKLOG.md) for details. |
+| **v1.7.0** | 2026-08-23 | System & Workspace Banners (global + per-workspace, Markdown, 4 severity levels); 7-group bugfix batch (RBAC/API-key permissions, MCP XSS-sanitization regression, LLM key precedence, baseline scope validation, editor race conditions, System Health UI, minor UI fixes); 4 dependency updates. See [`CHANGELOG.md`](CHANGELOG.md) and [`docs/archive/audits/UMSETZUNGSPLAN_POST-1.7.0-BACKLOG.md`](docs/archive/audits/UMSETZUNGSPLAN_POST-1.7.0-BACKLOG.md) for details. |
 | **v1.1.1 — Session 2026-06-28** | 2026-06-28 | 7 new waves: Workspace-Lifecycle MCP (REQ-L1-042), Item-Level-RBAC (REQ-L1-039), Disaster Recovery (REQ-L1-046), MCP wrappers for Audit/DLQ/User-Management. ~277 new tests. |
 | **v1.1 — Session 2026-06-27** | 2026-06-27 | 1,130 pytest / 111 E2E tests; 9 L1 REQs decomposed (SE-Phases 1-6); 6 leaf REQs in Pipeline B (3 implemented); 3 continue REQs for v2.0 (ReqIF, Comments, RAG) |
 | **v1.0 — Greenfield** | 2026-06-25 | 1,042 pytest tests; 16 L2 subsystems; 12 L2 architectures terminal; full SE-Kaskade L0→L2 |

@@ -17,11 +17,17 @@
     },
     "iteration": {
       "type": "integer",
-      "minimum": 1
+      "minimum": 1,
+      "description": "Review iteration (1-based). Optional for pre-standard protocols."
     },
     "status": {
       "type": "string",
-      "enum": ["open", "response", "closed"]
+      "enum": [
+        "open",
+        "response",
+        "closed",
+        "final"
+      ]
     },
     "date": {
       "type": "string",
@@ -30,7 +36,8 @@
     },
     "reviewer": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "description": "Reviewer agent. Optional for pre-standard protocols."
     },
     "findings": {
       "type": "array",
@@ -43,11 +50,24 @@
           },
           "severity": {
             "type": "string",
-            "enum": ["major", "minor", "info"]
+            "enum": [
+              "major",
+              "minor",
+              "info"
+            ]
           },
-          "category": { "type": "string", "minLength": 1 },
-          "description": { "type": "string", "minLength": 1 },
-          "suggested_fix": { "type": "string", "minLength": 1 }
+          "category": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "suggested_fix": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "required": [
           "id",
@@ -57,20 +77,63 @@
           "suggested_fix"
         ],
         "additionalProperties": true
-      }
+      },
+      "description": "Findings of this iteration. Optional/empty for pre-standard or finding-free protocols."
     },
-    "type": { "const": "REVIEW" },
-    "scope": { "type": "string" },
-    "author_agent": { "type": "string" }
+    "type": {
+      "const": "REVIEW"
+    },
+    "scope": {
+      "type": "string"
+    },
+    "author_agent": {
+      "type": "string"
+    },
+    "target_adr": {
+      "type": "string",
+      "pattern": "^ADR-[0-9]{3}$",
+      "description": "ADR this review iteration targets (alternative to target_req)."
+    },
+    "target_files": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Files this review targets (alternative to target_req/target_adr)."
+    },
+    "target_spec": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Spec/plan path this review targets (alternative to target_req/target_adr)."
+    }
   },
   "required": [
     "review_id",
-    "target_req",
-    "iteration",
     "status",
-    "date",
-    "reviewer",
-    "findings"
+    "date"
   ],
-  "additionalProperties": true
+  "additionalProperties": true,
+  "anyOf": [
+    {
+      "required": [
+        "target_req"
+      ]
+    },
+    {
+      "required": [
+        "target_adr"
+      ]
+    },
+    {
+      "required": [
+        "target_files"
+      ]
+    },
+    {
+      "required": [
+        "target_spec"
+      ]
+    }
+  ]
 }

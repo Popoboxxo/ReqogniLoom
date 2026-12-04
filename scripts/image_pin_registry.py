@@ -56,6 +56,7 @@ import argparse
 import base64
 import dataclasses
 import json
+import logging
 import os
 import re
 import sys
@@ -64,6 +65,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Callable, Iterable, Iterator, Mapping, Sequence
+
+logger = logging.getLogger(__name__)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEPLOY_DIR = REPO_ROOT / "deploy"
@@ -318,12 +321,15 @@ def verify_registry(
     pins: Mapping[str, Pin],
     record: Mapping,
     registry: "ManifestRegistry",
+    *,
+    strict: bool = True,
 ) -> list[str]:
     """Check the published tags and the exemption against the registry.
 
-    Raises:
-        Nothing: every failure (including a registry that cannot be reached) is
-        returned as a problem, so the gate fails closed instead of skipping.
+    ``strict=True`` (default, and what the unit tests pin) treats an
+    unreachable registry as a failure. ``strict=False`` degrades: a network
+    outage is logged as a warning and only a real mismatch/404 fails the run
+    (DEV-06) — a registry incident must not block every PR.
     """
     problems: list[str] = []
     for name in sorted(pins):
@@ -337,7 +343,17 @@ def verify_registry(
                 "exist"
             )
         except RegistryUnavailable as exc:
-            problems.append(f"{pin.image}: cannot verify against {_GHCR} ({exc})")
+            if strict:
+                problems.append(
+                    f"{pin.image}: cannot verify against {_GHCR} ({exc})"
+                )
+            else:
+                logger.warning(
+                    "%s: registry unreachable (%s); relying on the offline "
+                    "record check",
+                    pin.image,
+                    exc,
+                )
         else:
             if actual != pin.digest:
                 problems.append(
@@ -355,7 +371,17 @@ def verify_registry(
             except TagNotFound:
                 continue
             except RegistryUnavailable as exc:
-                problems.append(f"{image}: cannot verify against {_GHCR} ({exc})")
+                if strict:
+                    problems.append(
+                        f"{image}: cannot verify against {_GHCR} ({exc})"
+                    )
+                else:
+                    logger.warning(
+                        "%s: registry unreachable (%s); skipping the stale "
+                        "exemption probe",
+                        image,
+                        exc,
+                    )
             else:
                 problems.append(
                     f"{image}: tag now exists on {_GHCR} — {unpublished} IS "
@@ -460,6 +486,7 @@ def check(
     version_path: Path = VERSION_PATH,
     env_example_path: Path = ENV_EXAMPLE_PATH,
     registry: ManifestRegistry | None = None,
+    strict: bool = True,
 ) -> list[str]:
     """Run the whole gate; ``registry=None`` skips the network half."""
     pins = collect_pins()
@@ -471,7 +498,7 @@ def check(
         read_env_example_version(env_example_path),
     )
     if registry is not None:
-        problems.extend(verify_registry(pins, record, registry))
+        problems.extend(verify_registry(pins, record, registry, strict=strict))
     return problems
 
 
@@ -488,11 +515,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="skip the GHCR lookup (pins vs. deploy/first-party-release.json only)",
     )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help=(
+            "fail when GHCR is unreachable (release gate). Default: degrade to "
+            "the offline record check and warn (DEV-06)."
+        ),
+    )
     args = parser.parse_args(argv)
 
     registry = None if args.offline else GhcrRegistry()
     try:
-        problems = check(registry=registry)
+        problems = check(registry=registry, strict=args.strict)
     except (ValueError, RegistryError) as exc:
         print(f"ERROR {exc}")
         return 1

@@ -40,6 +40,12 @@ class RepositoryCarCaptureGateway(
             is CaptureOutcome.Queued -> CarCaptureResult.Queued(outcome.pending)
             is CaptureOutcome.Rejected ->
                 CarCaptureResult.Rejected(UserFacingText.messageFor(outcome.failure))
+            is CaptureOutcome.CaptureKeyRejected ->
+                // Never a session-expiry wording on the car surface: only the
+                // agent key has to be renewed (ANDROID-03).
+                CarCaptureResult.Rejected(
+                    "Capture-Schlüssel abgelehnt — am Schreibtisch neu einrichten.",
+                )
         }
 
     override suspend fun pending(): Int = repository().pendingCount()
@@ -71,7 +77,9 @@ class RepositoryCarInterviewGateway(
             is TurnOutcome.ConflictStops ->
                 CarTurnResult.Failed("Konflikt — am Schreibtisch prüfen.")
             is TurnOutcome.Failed ->
-                CarTurnResult.Failed(outcome.failure.message ?: outcome.failure.kind.name)
+                // Never render the server's raw text on the driver display
+                // (plan P1.5, ANDROID-16).
+                CarTurnResult.Failed(UserFacingText.messageFor(outcome.failure))
         }
 }
 
