@@ -83,6 +83,7 @@ import { getArtifactRoute } from '../../utils/artifactRoutes';
 import { useTraceFooterVisible } from '../../hooks/useTraceFooterVisible';
 import { useTreeWidth } from '../../hooks/useTreeWidth';
 import { BaselineDriftBadge } from '../shared/BaselineDriftBadge/BaselineDriftBadge';
+import { ArtifactNotFound } from '../shared/ArtifactNotFound/ArtifactNotFound';
 import styles from './RequirementEditors.module.css';
 import { RequirementCreateFallbackForm } from './RequirementCreateFallbackForm';
 import {
@@ -209,6 +210,7 @@ export default function RequirementEditors(): JSX.Element {
     requirement,
     isLoading,
     error,
+    notFound,
     refresh,
   } = useRequirementData(selectedId, { includeDeleted, allocation, level });
 
@@ -455,7 +457,11 @@ export default function RequirementEditors(): JSX.Element {
   }
 
   // Error state
-  if (error) {
+  // G5.2: a 404 on the detail request is not an editor error — the detail pane
+  // renders the shared <ArtifactNotFound> instead (a deleted/unknown id must
+  // not look like a broken or empty editor). Every other failure keeps the
+  // page-level banner.
+  if (error && !notFound) {
     return (
       <div role="alert">
         <p className={styles.errorText}>{error}</p>
@@ -820,6 +826,10 @@ export default function RequirementEditors(): JSX.Element {
         />
       )}
     </div>
+  ) : notFound ? (
+    // G5.2: unknown/deleted id (HTTP 404). The list stays usable on the left;
+    // the detail pane names the state instead of offering an endless retry.
+    <ArtifactNotFound backTo="/requirements" />
   ) : selectedId ? (
     // #2142: a deep link is open but its detail is still in flight. Rendering
     // the "select from list" placeholder here made a loading (or stalled)

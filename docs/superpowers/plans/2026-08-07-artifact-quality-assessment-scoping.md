@@ -4,6 +4,13 @@
 > against the tree at commit `7752f717` (branch `feat/mcp-plugin-distribution`); file:line references are
 > the evidence. The follow-up implementation plan (superpowers-style, task-by-task) is a separate document.
 
+> **Umsetzungsstand 2026-12-03:** v1, v1.1, v2, **v2.1** und v3 sind gebaut. Der periodische
+> Sweep existiert (`CELERY_BEAT_SCHEDULE["quality-auto-assess-sweep"]`, Default aus, 1440 min;
+> `application.quality_auto_assess_sweep` → `run_sweep` je Tenant, Batch 50) — siehe die
+> Stand-Notiz in §v2.1 unten. Zwei benannte Abweichungen bleiben: der Sweep ist
+> tenant-sequenziell statt round-robin, und es gibt keinen expliziten Circuit-Breaker-Backoff.
+> Das Tagesbudget ist weiterhin global (`TENANT_TOKEN_LIMIT_PER_DAY`), nicht pro Tenant.
+
 **Goal:** Add an *inhaltliche* (content-level) quality score per artifact — "is this Requirement atomic,
 testable, unambiguous?" — on top of the SE-Auditor, which today checks only structural trace/verification
 rules. Scores are produced by an LLM call against a **per-workspace overridable prompt slot**, persisted as
@@ -571,6 +578,37 @@ and per type, on transition first (low frequency, high value) and only then on c
 ### v2.1 — periodic sweep (~2–3 d)
 
 Beat/DatabaseScheduler entry, fan-out, per-tenant fairness, backoff on breaker trip.
+
+> **Stand 2026-12-03 — v2.1 ist gebaut (#1578 closed 2026-11-13), mit zwei
+> benannten Abweichungen vom Plan-Text.** Verifiziert am Code von
+> `origin/main` (`e164628d`):
+>
+> - **Beat-Eintrag:** `CELERY_BEAT_SCHEDULE["quality-auto-assess-sweep"]`
+>   (`settings.py:1684-1688`), nur solange `QUALITY_AUTO_ASSESS_ENABLED`
+>   (Default **off**) und `QUALITY_AUTO_ASSESS_INTERVAL_MINUTES > 0`
+>   (Default 1440). Die Task liest das Flag erneut, ein alte Beat-Zeile bleibt
+>   also inert.
+> - **Fan-out:** `application.quality_auto_assess_sweep`
+>   (`application/tasks.py:412`) iteriert Tenants und ruft
+>   `run_sweep(tenant_id)`; das ist batch-begrenzt
+>   (`QUALITY_AUTO_ASSESS_SWEEP_BATCH`, Default 50), sortiert nie-bewertete
+>   vor den ältesten und setzt/restauriert den Tenant-Kontext
+>   (`quality_auto_assess.py:228-302`). Jeder Kandidat läuft durch dieselben
+>   Gates wie der Transitions-Trigger (non-extended ⇒ No-op, kein Provider-Call).
+> - **Abweichung 1 — Fairness:** der Sweep ist **tenant-sequenziell**, nicht
+>   round-robin-interleaved. Der Plan verlangt ausdrücklich „round-robin, not
+>   tenant-by-tenant", weil ein großer Tenant sonst die 50 Plätze eines Laufs
+>   monopolisiert. Das ist eine bewusste Vereinfachung, keine Lücke im Betrieb.
+> - **Abweichung 2 — Breaker-Backoff:** es gibt keinen expliziten Backoff-Zweig
+>   für einen offenen Circuit-Breaker; der Schutz entsteht indirekt über die
+>   Gates in `run_for` und den Provider-Breaker selbst. Ein laufender Sweep
+>   gegen einen toten Provider kostet damit bis zu 50 fehlgeschlagene Versuche
+>   pro Tenant und Lauf.
+> - **Weiterhin offen (produktseitig, nicht Code):** das Tagesbudget ist der
+>   globale `TENANT_TOKEN_LIMIT_PER_DAY` (Follow-up 3), keine Zeile pro Tenant.
+>
+> Damit ist v2.1 **nicht mehr blockiert**; die beiden Abweichungen sind
+> Kandidaten für ein eigenes kleines Issue, nicht für ein Nachbauen des Slice.
 
 ### v3 — SE-Auditor (~2 d)
 

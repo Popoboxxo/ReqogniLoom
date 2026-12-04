@@ -131,3 +131,13 @@
   font-size: var(--font-size-sm);
   margin: 0 0 var(--space-3);
 }
+
+/* G5.2 (#1405 R1-03): create confirmation, directly under the page header. */
+.toast {
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  margin: 0 0 var(--space-3);
+}

@@ -1,6 +1,6 @@
 """R3.2 — MCP tool ``artifact.bulk_update`` (group ``artifact``, 298th of 299).
 
-Slice R3.2 of ``docs/superpowers/plans/2026-11-15-document-view-on-document.md``.
+Slice R3.2 of ``docs/superpowers/plans/Archive/2026-11-15-document-view-on-document.md``.
 The batch semantics live in ``application.bulk_update_service`` (covered by
 ``application/tests/test_bulk_update_service.py``); this file pins the MCP
 surface:
