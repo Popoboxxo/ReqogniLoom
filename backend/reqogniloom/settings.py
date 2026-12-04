@@ -369,7 +369,14 @@ CORS_ALLOWED_ORIGINS: list[str] = config(
 # origin can *send* ``If-Match`` but never *read* the tag it should echo back.
 # (Same-origin deployments — including the Vite dev proxy that fronts /api — do
 # not need it, but relying on that would make the feature work by accident.)
-CORS_EXPOSE_HEADERS: list[str] = ["ETag"]
+#
+# ``Mcp-Session-Id`` belongs here for the same reason: Streamable HTTP clients
+# take the session id from that response header and present it on every
+# follow-up request. A cross-origin browser client cannot send a header it is
+# not allowed to read, so without exposing it the session would appear to mint
+# but could never be resumed from the SPA origin. Native (non-browser) MCP
+# clients read response headers unrestricted and are unaffected either way.
+CORS_EXPOSE_HEADERS: list[str] = ["ETag", "Mcp-Session-Id"]
 
 # ---------------------------------------------------------------------------
 # CSRF (REQ-138)

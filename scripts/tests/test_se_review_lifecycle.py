@@ -36,6 +36,13 @@ GOVERNED_ADRS = (
     "ADR-026_document_artefakt.md",
 )
 
+#: ADR whose status is not frozen any more: the user accepted ADR-026 on
+#: 2026-12-03 (D1 of the "partial plans" session). The guard below still pins
+#: the *authorised* state, so an unauthorised flip in either direction fails.
+ACCEPTED_ADRS = {
+    "ADR-026_document_artefakt.md": "accepted",
+}
+
 _FRONTMATTER_RE = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*\n", re.DOTALL)
 _STATUS_SECTION_RE = re.compile(
     r"(?im)^##[ \t]+"
@@ -133,11 +140,21 @@ def test_s62_reviews_closed_with_proposed_retained_note() -> None:
         )
 
 
-def test_adr_025_and_026_remain_proposed() -> None:
-    """Governance constraint: no autonomous ADR status escalation (DOC-010)."""
+def test_governed_adrs_keep_their_authorised_status() -> None:
+    """Governance constraint: no autonomous ADR status change (DOC-010).
+
+    ADR-025 stays ``proposed``; ADR-026 is ``accepted`` since the user's
+    2026-12-03 decision (D1). The lifecycle-log entry in the ADR is the record
+    of that decision, so this guard pins the outcome rather than the process.
+    """
     for name in GOVERNED_ADRS:
-        frontmatter, _ = _split_frontmatter(ADR_DIR / name)
-        assert _field(frontmatter, "status") == "proposed", (
-            f"{name} must stay 'proposed' — the transition to 'accepted' is a "
-            "user decision and not part of the review-closure slice"
+        frontmatter, body = _split_frontmatter(ADR_DIR / name)
+        expected = ACCEPTED_ADRS.get(name, "proposed")
+        assert _field(frontmatter, "status") == expected, (
+            f"{name} must be {expected!r} — an ADR status change is a user "
+            "decision, not part of a review-closure slice"
         )
+        if expected == "accepted":
+            assert "2026-12-03" in body and "Nutzerentscheidung" in body, (
+                f"{name}: accepted without a 2026-12-03 user-decision log entry"
+            )

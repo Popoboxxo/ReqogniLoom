@@ -7,6 +7,8 @@ registry used to reject as unknown:
 * ``ui.allocation_graph.card_fields`` — global/workspace/user card configuration.
 * ``ui.connection_view.show_edges`` / ``ui.connection_view.filters_expanded`` —
   user-scoped booleans for the connection view (navigation plan V.0).
+* ``ui.connection_view.trees_notice_seen`` — the one-time trees-default
+  acknowledgement (navigation plan S0.1 condition 2 / V.5, spec D4-O5).
 
 These tests pin the registry contract and the level gate: a key is only
 writable on a level its ``PreferenceKey.levels`` declares, and a ``str_list``
@@ -30,6 +32,7 @@ SAVED_VIEWS_KEY = "ui.connection_view.saved_views"
 CARD_FIELDS_KEY = "ui.allocation_graph.card_fields"
 SHOW_EDGES_KEY = "ui.connection_view.show_edges"
 FILTERS_EXPANDED_KEY = "ui.connection_view.filters_expanded"
+TREES_NOTICE_KEY = "ui.connection_view.trees_notice_seen"
 
 pytestmark = pytest.mark.django_db
 
@@ -213,9 +216,13 @@ class TestCardFieldsLevels:
 
 
 class TestConnectionViewDisplayRegistration:
-    """Navigation plan V.0 — the connection view's two display switches."""
+    """Navigation plan V.0 — the connection view's two display switches.
 
-    def test_both_keys_are_registered_as_user_scoped_booleans(self) -> None:
+    Plus the one-time trees-default acknowledgement (S0.1 condition 2 / V.5,
+    spec D4-O5), which is the third user-scoped boolean of the same surface.
+    """
+
+    def test_all_keys_are_registered_as_user_scoped_booleans(self) -> None:
         show_edges = get_preference_key(SHOW_EDGES_KEY)
         assert (
             show_edges.value_type,
@@ -238,9 +245,24 @@ class TestConnectionViewDisplayRegistration:
         assert filters_expanded.levels == {"user"}
         assert filters_expanded.choices is None
 
+        trees_notice = get_preference_key(TREES_NOTICE_KEY)
+        assert (
+            trees_notice.value_type,
+            trees_notice.default,
+            trees_notice.mode,
+            trees_notice.ui_editor,
+            trees_notice.owner,
+        ) == ("bool", False, "override", None, "P3")
+        assert trees_notice.levels == {"user"}
+        assert trees_notice.choices is None
+
     @pytest.mark.parametrize(
         ("key", "expected_default"),
-        [(SHOW_EDGES_KEY, True), (FILTERS_EXPANDED_KEY, False)],
+        [
+            (SHOW_EDGES_KEY, True),
+            (FILTERS_EXPANDED_KEY, False),
+            (TREES_NOTICE_KEY, False),
+        ],
     )
     def test_unset_key_resolves_to_its_registry_default(
         self, service, admin_ctx, key: str, expected_default: bool
@@ -249,7 +271,9 @@ class TestConnectionViewDisplayRegistration:
 
         assert resolved == {"value": expected_default, "source": "default"}
 
-    @pytest.mark.parametrize("key", [SHOW_EDGES_KEY, FILTERS_EXPANDED_KEY])
+    @pytest.mark.parametrize(
+        "key", [SHOW_EDGES_KEY, FILTERS_EXPANDED_KEY, TREES_NOTICE_KEY]
+    )
     def test_non_boolean_value_is_rejected(self, key: str) -> None:
         spec = get_preference_key(key)
         with pytest.raises(ValidationError, match="must be a boolean"):
@@ -257,9 +281,11 @@ class TestConnectionViewDisplayRegistration:
 
 
 class TestConnectionViewDisplayLevels:
-    """User-only level gate (spec D7/D8): no workspace/global default."""
+    """User-only level gate (spec D7/D8, S0.1/V.5): no workspace/global default."""
 
-    @pytest.mark.parametrize("key", [SHOW_EDGES_KEY, FILTERS_EXPANDED_KEY])
+    @pytest.mark.parametrize(
+        "key", [SHOW_EDGES_KEY, FILTERS_EXPANDED_KEY, TREES_NOTICE_KEY]
+    )
     @pytest.mark.parametrize("value", [True, False])
     def test_user_level_accepts_a_boolean(
         self, service, admin_ctx, key: str, value: bool
@@ -270,7 +296,9 @@ class TestConnectionViewDisplayLevels:
         effective = service.effective(admin_ctx, keys=[key])["values"][key]
         assert effective == {"value": value, "source": "user"}
 
-    @pytest.mark.parametrize("key", [SHOW_EDGES_KEY, FILTERS_EXPANDED_KEY])
+    @pytest.mark.parametrize(
+        "key", [SHOW_EDGES_KEY, FILTERS_EXPANDED_KEY, TREES_NOTICE_KEY]
+    )
     def test_workspace_level_write_is_rejected(
         self, service, admin_ctx, workspace_a, key: str
     ) -> None:
@@ -284,7 +312,9 @@ class TestConnectionViewDisplayLevels:
                 workspace_id=workspace_a.id,
             )
 
-    @pytest.mark.parametrize("key", [SHOW_EDGES_KEY, FILTERS_EXPANDED_KEY])
+    @pytest.mark.parametrize(
+        "key", [SHOW_EDGES_KEY, FILTERS_EXPANDED_KEY, TREES_NOTICE_KEY]
+    )
     def test_global_level_write_is_rejected(
         self, service, admin_ctx, key: str
     ) -> None:

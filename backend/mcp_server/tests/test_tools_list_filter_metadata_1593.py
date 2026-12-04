@@ -9,7 +9,8 @@ These tests pin the additive contract:
 
 * ``tools`` and the (absent) ``nextCursor`` stay exactly as they were;
 * ``catalogue_total`` is the ungated registry size, ``total`` the key's own
-  gated catalogue, ``hidden_by_scope`` the difference;
+  gated catalogue, ``hidden_by_scope`` the role/capability difference and
+  ``hidden_by_curation`` the part the key's own ``tool_groups`` removed;
 * ``filtered`` is true whenever the response is narrower than the complete
   catalogue — so a full key reports ``False`` and a scope-fenced key ``True``;
 * ``workspace_id`` echoes the scope the roles were resolved against.
@@ -96,6 +97,7 @@ def test_full_catalogue_is_not_reported_as_filtered(monkeypatch) -> None:
     assert page["total"] == 4
     assert page["catalogue_total"] == 4
     assert page["hidden_by_scope"] == 0
+    assert page["hidden_by_curation"] == 0
     assert page["filtered"] is False
     assert page["workspace_id"] is None
 
@@ -107,7 +109,53 @@ def test_scope_hidden_catalogue_reports_the_difference(monkeypatch) -> None:
     assert page["total"] == 2
     assert page["catalogue_total"] == 4
     assert page["hidden_by_scope"] == 2
+    assert page["hidden_by_curation"] == 0
     assert page["filtered"] is True
+
+
+def test_curation_hidden_catalogue_is_reported_separately(monkeypatch) -> None:
+    """D4: ``tool_groups`` curation is not counted as a scope loss."""
+    from mcp_server.api_key_policy import ApiKeyPolicy
+
+    registry = _registry("admin", monkeypatch)
+    monkeypatch.setattr(
+        "mcp_server.tool_registry.get_api_key_policy",
+        lambda _key_id: ApiKeyPolicy(scope="admin", tool_groups=("requirement",)),
+    )
+
+    page = registry.list_tools_page(_API_KEY)
+
+    assert _tool_names(page) == {"requirement.get", "requirement.create"}
+    assert page["total"] == 2
+    assert page["catalogue_total"] == 4
+    assert page["hidden_by_scope"] == 0
+    assert page["hidden_by_curation"] == 2
+    assert page["filtered"] is True
+
+
+def test_scope_and_curation_losses_add_up(monkeypatch) -> None:
+    """A read-only **and** curated key reports both reasons, not one sum."""
+    from mcp_server.api_key_policy import ApiKeyPolicy
+
+    registry = _registry("read_only", monkeypatch)
+    monkeypatch.setattr(
+        "mcp_server.tool_registry.get_api_key_policy",
+        lambda _key_id: ApiKeyPolicy(
+            scope="read_only", tool_groups=("requirement",)
+        ),
+    )
+
+    page = registry.list_tools_page(_API_KEY)
+
+    assert _tool_names(page) == {"requirement.get"}
+    assert page["total"] == 1
+    assert page["catalogue_total"] == 4
+    assert page["hidden_by_scope"] == 2
+    assert page["hidden_by_curation"] == 1
+    assert (
+        page["catalogue_total"]
+        == page["total"] + page["hidden_by_scope"] + page["hidden_by_curation"]
+    )
 
 
 def test_workspace_scope_is_echoed(monkeypatch) -> None:
@@ -142,4 +190,5 @@ def test_tools_list_carries_the_metadata_without_touching_tools(
     assert result["filtered"] is filtered
     assert result["catalogue_total"] == 4
     assert result["hidden_by_scope"] == (2 if filtered else 0)
+    assert result["hidden_by_curation"] == 0
     assert result["workspace_id"] is None

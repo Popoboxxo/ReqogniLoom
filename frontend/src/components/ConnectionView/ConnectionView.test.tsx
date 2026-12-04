@@ -26,8 +26,10 @@ import {
   connectionViewsApi,
   loadFiltersExpanded,
   loadShowEdges,
+  loadTreesNoticeSeen,
   saveFiltersExpanded,
   saveShowEdges,
+  saveTreesNoticeSeen,
 } from "../../api/connection-views";
 import { loadGroupsWithMembers } from "../../api/groups";
 import { preferenceValuesApi } from "../../api/preference-values";
@@ -118,6 +120,9 @@ vi.mock("../../api/connection-views", () => ({
   saveFiltersExpanded: vi.fn(),
   loadShowEdges: vi.fn(),
   saveShowEdges: vi.fn(),
+  // S0.1/V.5: the one-time trees-default acknowledgement.
+  loadTreesNoticeSeen: vi.fn(),
+  saveTreesNoticeSeen: vi.fn(),
 }));
 
 function requirement(overrides: Partial<AllocationRow>): AllocationRow {
@@ -232,6 +237,10 @@ beforeEach(() => {
   // V.5: the edge overlay switch is a user preference (default on).
   vi.mocked(loadShowEdges).mockResolvedValue(true);
   vi.mocked(saveShowEdges).mockResolvedValue(undefined);
+  // S0.1/V.5: the notice is already acknowledged in this suite, so its banner
+  // does not sit between the assertions and the elements they address.
+  vi.mocked(loadTreesNoticeSeen).mockResolvedValue(true);
+  vi.mocked(saveTreesNoticeSeen).mockResolvedValue(undefined);
   vi.mocked(preferenceValuesApi.effective).mockResolvedValue({
     workspace_id: "ws-1",
     values: {},

@@ -22,6 +22,20 @@ services:
 """
 
 
+def test_manifest_digest_reads_the_verbose_single_manifest_shape() -> None:
+    """A single-arch OCI image only exposes its digest via --verbose."""
+    assert release_digests._digest_of({"Descriptor": {"digest": DIGEST}, "Raw": "…"}) == DIGEST
+
+
+def test_manifest_digest_reads_the_verbose_manifest_list_shape() -> None:
+    payload = [{"Descriptor": {"digest": DIGEST}, "Ref": "…"}]
+    assert release_digests._digest_of(payload) == DIGEST
+
+
+def test_manifest_digest_plain_manifest_has_no_digest() -> None:
+    assert release_digests._digest_of({"schemaVersion": 2, "layers": []}) is None
+
+
 def test_resolve_rewrites_tag_and_digest() -> None:
     calls: list[str] = []
 

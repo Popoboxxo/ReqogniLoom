@@ -1,7 +1,7 @@
 /**
  * REQ-187 — Guarded Shadow → Authoritative flip dialog (SCR-206 Card 2).
  *
- * Reuses the editor's ``ConfirmDialog`` frame (title/message/busy/error +
+ * Reuses the shared ``ConfirmDialog`` frame (title/message/isSubmitting/error +
  * children slot for the required checkbox), NOT a new modal system. On open it
  * re-fetches the live enforcement status (never trusts a stale count already on
  * the page), shows the current ``pending_mismatch_count`` prominently, requires
@@ -13,7 +13,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ConfirmDialog } from "../WorkflowEditor/ConfirmDialog";
+import { ConfirmDialog } from "../shared/ConfirmDialog";
+import { FieldErrorText } from "../shared/FormField";
 import {
   permissionDefaultsApi,
   extractStaleMismatchCount,
@@ -102,10 +103,12 @@ export function EnforcementFlipDialog({
       }
       confirmLabel={t("systemSettings.enforcementFlip.confirmLabel")}
       confirmDisabled={loadingCount || count == null || !acknowledged}
-      busy={busy}
-      errorMessage={error}
-      onClose={onClose}
+      isSubmitting={busy}
+      onCancel={onClose}
       onConfirm={handleConfirm}
+      testId="workflow-confirm-dialog"
+      confirmTestId="workflow-confirm-submit"
+      cancelTestId="workflow-confirm-cancel"
     >
       <div className={styles.section}>
         <button
@@ -129,6 +132,7 @@ export function EnforcementFlipDialog({
           {t("systemSettings.enforcementFlip.acknowledgeLabel", { count: count ?? 0 })}
         </span>
       </label>
+      <FieldErrorText error={error} testId="workflow-confirm-error" />
     </ConfirmDialog>
   );
 }

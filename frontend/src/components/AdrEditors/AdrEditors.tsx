@@ -27,6 +27,7 @@ import { useTreeWidth } from '../../hooks/useTreeWidth';
 import { useAdrData } from './useAdrData';
 import { useAdrDerive } from './use-adr-derive';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { useToast } from '../shared/Toast/useToast';
 import { adrsApi } from '../../api/adrs';
 import type { Adr } from '../../types';
 // F-04 (code review, 2026-08-19): shared create-form field styles (see
@@ -58,6 +59,10 @@ export default function AdrEditors(): JSX.Element {
   // the dialog's generic banner.
   const [createFieldErrors, setCreateFieldErrors] = useState<Record<string, string[]>>({});
   const [isCreating, setIsCreating] = useState(false);
+  // G5.2 (#1405 R1-03): a successful create used to navigate silently — the
+  // new row appeared with no confirmation that the write landed. The shared
+  // `useToast` primitive (UI-51) owns the timer and its cleanup.
+  const toast = useToast();
   const titleInputRef = useRef<HTMLInputElement>(null);
   // GitHub #1393/#1392: `required` and `maxLength` come from the workspace's
   // own configuration (create-form definition first, attribute definition as
@@ -128,6 +133,9 @@ export default function AdrEditors(): JSX.Element {
       setNewDescription('');
       setShowCreateDialog(false);
       refresh();
+      // G5.2 (#1405 R1-03): confirm the write; the toast is rendered just
+      // under the page header below and survives the navigation to the new id.
+      toast.show(t('adr.created'));
       navigate(`/adrs/${resp.id}`);
     } catch (e) {
       console.error(e);
@@ -248,6 +256,14 @@ export default function AdrEditors(): JSX.Element {
       {deriveStatus && (
         <p role="status" data-testid="adr-derive-status" className={styles.deriveStatus}>
           {deriveStatus}
+        </p>
+      )}
+
+      {/* G5.2 (#1405 R1-03): create confirmation. `role="status"` sits on the
+          text so the assertion/assistive tech reads the message, not a box. */}
+      {toast.message && (
+        <p role="status" data-testid="adr-create-toast" className={styles.toast}>
+          {toast.message}
         </p>
       )}
 

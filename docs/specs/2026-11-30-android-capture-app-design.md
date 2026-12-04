@@ -1,8 +1,9 @@
 # ReqogniLoom Android-Client mit Android-Auto-Darstellung — Spec
 
-> Status: **APPROVED (2026-11-30)** — Freigabe auf Nutzeranweisung („durchlaufe die Pipeline")
-> nach Review-Iteration 3 (`APPROVE_WITH_CHANGES`, R1–R4 eingearbeitet). Implementierung erst
-> nach Plan und Spike S0.
+> Status: **APPROVED (2026-11-30), Amendment D2/D3 (2026-12-03)** — Freigabe auf Nutzeranweisung
+> („durchlaufe die Pipeline") nach Review-Iteration 3 (`APPROVE_WITH_CHANGES`, R1–R4 eingearbeitet).
+> Implementierung erst nach Plan und Spike S0; der Nachtrag §0 ändert den Audio-Scope (D2) und
+> hält P4 hinter dem S0-Gate (D3).
 >
 > Trace-Anker: `spec-id: SPEC-android-capture-app`
 >
@@ -16,6 +17,23 @@
 > (F1/F2 geschlossen; F16 major: User-Key durfte accept/reject; F17–F21 minor). Diese Fassung
 > arbeitet F16–F21 ein: Capture-Key jetzt `principal_type: "agent"` mit Workspace-Fence und
 > kurzer Laufzeit, Acceptance serverseitig gesperrt.
+
+## 0. Nachtrag 2026-12-03 — Nutzerentscheidungen D2/D3
+
+Dieser Nachtrag ändert **nur** den Audio-Scope und den S0-Vollzug; alle anderen Zusagen
+bleiben unverändert. Er ist maßgeblich, wo der ältere Text abweicht.
+
+- **D2 — kein Roh-Audio in v1.** Es gibt **keinen** Audio-Puffer und **keinen** Audio-Upload.
+  Spracherkennung läuft ausschließlich on-device und nur dort, wo das Gerät sie anbietet
+  (`SpeechRecognizer.createOnDeviceSpeechRecognizer`, Android 12+/API 31+ mit installiertem
+  Modell). Fehlt sie, zeigt die App eine klare Meldung und bietet Texteingabe an; sie weicht
+  **nicht** auf einen Netzwerk-Erkenner aus. whisper.cpp und Server-STT sind ausdrücklich
+  **nicht** v1. AC-4 und AC-10 sind entsprechend neu gefasst (§8); AC-10 ist damit trivial
+  erfüllt (kein Pfad, auf dem Audio das Gerät verlässt).
+- **D3 — S0 wird auf einer geeigneten Maschine ausgeführt; P4 bleibt gated.** Der Spike ist
+  vorbereitet (Runbook in `docs/plans/evidence/2026-11-30-s0-android-auto.md`), aber **nicht
+  gelaufen**. Ohne dokumentiertes GO startet P4 nicht.
+
 
 ## 1. Problem / Ziel / Nicht-Ziele
 
@@ -48,6 +66,7 @@ Funktionsumfang des Bestands; er ergänzt die PWA, ersetzt sie nicht.
 - Kein Merge von Artefakten (kein Endpoint, kein Nutzen) — **gestrichen**.
 - Keine neuen Artefakttypen, kein neues Klassifikationsmodell.
 - Kein Sprachdiagramm (v1.1-Kandidat).
+- **Kein Roh-Audio-Puffer und kein Audio-Upload** (D2, 2026-12-03) — v1 hält und überträgt nur Text.
 - Kein voller Offline-Lesemodus (nur Schreib-Queue).
 - Kein iOS, kein öffentliches Play-Listing.
 - Keine Änderung der Web-App oder der MCP-Tool-Oberfläche.
@@ -82,7 +101,7 @@ aus, bleibt die Phone-App vollständig nutzbar und die Auto-Oberfläche entfäll
 | Auto-Pfad | **Car App Library zuerst**, Assistant-Fallback |
 | Server | **Frei konfigurierbare URL** (Cloud + Self-Hosted), Host-Bindung (§7) |
 | Vertrieb | **Play interner Test-Track** (Auto) + MDM (Phone) |
-| Audio | **Nur Transkript**; Roh-Audio nur lokal bis zur erfolgreichen Transkription (§5.2) |
+| Audio | **Nur Transkript**; **kein Roh-Audio-Puffer und kein Upload** (D2, 2026-12-03, §5.2) |
 | Capture-Modell | **Bestehender Entwurf**, Typ per KI-Vorschlag |
 | Credentials | **Zwei-Credential-Modell**: JWT (Mensch) + nutzergebundener Capture-Key (`principal_type=agent`, Geräte-Label) |
 | Offline | **Queue für Capture + Interview-Turns**, idempotent |
@@ -234,7 +253,6 @@ Beifahrer/Stand darf scrollen.
 | `client_item_id` (UUID) | Idempotenz-Schlüssel → `idempotency_key` |
 | `kind` | `capture` \| `interview_turn` |
 | `payload` | Transkript, Workspace-ID, Quelle (`phone`/`car`), bei Interview: `session_id` + Turn-Index |
-| `audio_ref` | optionaler lokaler Audio-Puffer bis STT-Erfolg (§5.2) |
 | `created_at`, `attempts`, `last_error` | Retry-Steuerung (WorkManager, exponentielles Backoff) |
 | `state` | `queued → sending → done / conflict` |
 
@@ -247,7 +265,7 @@ gesendet; ein Konflikt stoppt die Session-Queue und verlangt eine Nutzerentschei
 ### 5.1 Quick Capture (online)
 
 ```
-Mikrofon → STT (on-device) → Text (Audio wird sofort gelöscht)
+Mikrofon → STT (on-device) → Text (kein Audio gespeichert, kein Upload)
   → POST /suggestions/capture/ {workspace_id, text, client:"android", idempotency_key}  [Capture-Key]
   → Vorschlag (Typ + Titel + Excerpt)
   → Nutzer bestätigt → POST /suggestions/{id}/accept/                                   [User-JWT]
@@ -256,16 +274,24 @@ Mikrofon → STT (on-device) → Text (Audio wird sofort gelöscht)
 
 ### 5.2 Quick Capture (offline)
 
+On-Device-STT braucht kein Netz; der Offline-Fall ist deshalb ein reiner **Text**-Fall:
+
 ```
-Mikrofon → Audio lokal verschlüsselt gepuffert (Room/SQLCipher)
-  → Queue-Eintrag (client_item_id, audio_ref, state=queued)
-  → bei Verbindung: STT (on-device) → Transkript → Audio löschen
+Mikrofon → STT (on-device) → Transkript → Queue-Eintrag (client_item_id, payload.text, state=queued)
   → Replay mit idempotency_key → 200: done | 409/400: conflict (sichtbar)
 ```
 
-**Warum Audio gepuffert wird:** On-Device-STT ist offline nicht garantiert. Würde das Audio vor
-erfolgreicher Transkription gelöscht, ginge die Notiz verloren — Widerspruch zu E2/AC-4. Das Audio
-verlässt das Gerät **nie** und wird nach erfolgreicher Transkription sofort gelöscht (AC-10).
+- **Kein Roh-Audio-Puffer, kein Upload (D2, 2026-12-03).** Die App schreibt nie Audio auf den
+  Datenträger und besitzt keinen Multipart-/Upload-Pfad. `SpeechRecognizer` liefert ausschließlich
+  Text. Scheitert die Erkennung oder fehlt das On-Device-Modell, zeigt die App eine klare Meldung
+  und bietet Texteingabe an — kein stiller Verlust, aber auch kein erfundener Erfolg.
+- **Gerätevoraussetzung:** Voice-Capture ab Android 12 (API 31) mit installiertem On-Device-Modell.
+  Ältere Geräte und Geräte ohne Modell nutzen die Tastatur; die Queue funktioniert dort unverändert.
+- **Konsequenz für E2/AC-4:** Die Queue hält den bereits erkannten Text. Ein Gerät ohne
+  On-Device-Modell kann nicht per Sprache erfassen — das ist eine dokumentierte Grenze, keine
+  stille Datenverlust-Lücke.
+- Der Server erhält ausschließlich Text; **AC-10 ist konstruktiv erfüllt** (kein Audio-Pfad im
+  Code, kein Multipart-Body).
 
 ### 5.3 Interview (Auto/offline)
 
@@ -320,16 +346,16 @@ entfallen, E1–E4 bleiben). Ohne S0-Ergebnis keine Car-Abnahme.
 
 ### 7.1 Datenminimierung
 
-- **Nur Transkript:** Roh-Audio wird nach erfolgreicher Transkription auf dem Gerät gelöscht und
-  **nie** an den Server übertragen (On-Device-STT).
-- Offline-Queue und Transkripte verschlüsselt (Android Keystore/Room-SQLCipher).
+- **Nur Transkript (D2):** Es gibt keinen Roh-Audio-Puffer. Die on-device Erkennung liefert Text;
+  ohne On-Device-Modell wird nicht erkannt (klare Meldung, Texteingabe) und nichts hochgeladen.
+- Offline-Queue (Text) verschlüsselt (Android Keystore/Room-SQLCipher).
 - Tenant-Isolation und Audit bleiben unverändert; die App ist ein weiterer Client.
 
 ### 7.2 Threat Model — die 4 Fragen
 
 | Frage | Antwort |
 |---|---|
-| **Was baust du?** | Mobiler Client mit zwei Credentials (User-JWT, Agent-Capture-Key), lokaler Offline-Queue (Transkripte + temporäres Audio), frei konfigurierbarer Server-URL und Auto-Oberfläche. |
+| **Was baust du?** | Mobiler Client mit zwei Credentials (User-JWT, Agent-Capture-Key), lokaler Offline-Queue (nur Transkripte, kein Audio), frei konfigurierbarer Server-URL und Auto-Oberfläche. |
 | **Was könnte schiefgehen?** | Diebstahl von JWT oder Capture-Key, bösartige Server-URL (Phishing/Exfiltration), Geräteverlust mit lokalen Transkripten, Quota-Missbrauch, MITM, versehentliche Auto-Bedienung. |
 | **Was tust du dagegen?** | Beide Credentials im Keystore; TLS Pflicht; **Host-Bindung** (beim ersten Verbinden gespeicherter Host + Zertifikats-Fingerprint, Warnung und explizite Bestätigung bei Abweichung); kein Auto-Redirect; Remote-Revoke beider Credentials; Remote-Wipe der Queue; Verschlüsselung at rest; Capture-Key als **Agent-Prinzipal** (kann serverseitig nicht accept/reject), Workspace-Fence, kurze Laufzeit; Quota pro Key; `CarUxRestrictions`-Gate. |
 | **Was sind die Konsequenzen?** | Leak vertraulicher Requirements, Verlust der Tenant-Isolation, DSGVO-Verstoß, Reputationsschaden. Deshalb fail-closed: ohne Host-Bestätigung keine Übertragung. |
@@ -350,9 +376,10 @@ entfallen, E1–E4 bleiben). Ohne S0-Ergebnis keine Car-Abnahme.
    behält den Text für manuelles Erfassen — kein stiller Verlust.
 3. **AC-3** Die Bestätigung eines Vorschlags erzeugt einen bestehenden Entwurf; die Web-App zeigt
    ihn unmittelbar.
-4. **AC-4** Bei 10 Minuten Flugmodus bleiben alle Captures in der Queue; Audio bleibt lokal bis zur
-   erfolgreichen Transkription. Nach Verbindungsaufbau wird jedes Capture genau einmal übertragen
-   (Idempotenz).
+4. **AC-4** Bei 10 Minuten Flugmodus bleiben alle Captures in der Queue (nur Text). Nach
+   Verbindungsaufbau wird jedes Capture genau einmal übertragen (Idempotenz). Es existiert kein
+   Roh-Audio-Puffer: die on-device Erkennung ist netzunabhängig; fehlt sie, erklärt die App das und
+   bietet Texteingabe an (D2).
 5. **AC-5** Ein Konflikt (409/400) wird sichtbar als `conflict` angezeigt und geht nicht verloren.
 6. **AC-6a** Ein Interview lässt sich nach App-Neustart online über `GET /interviews/{id}/state/`
    fortsetzen.
@@ -362,9 +389,9 @@ entfallen, E1–E4 bleiben). Ohne S0-Ergebnis keine Car-Abnahme.
 8. **AC-8** Auf dem Auto-Display sind alle Flows per TTS + **höchstens einem primären Tap**
    bedienbar; „Später" ist immer als sekundäre Aktion vorhanden. Keine Texteingabe, keine Liste > 5.
 9. **AC-9** Bei aktiver `CarUxRestrictions` werden nur erlaubte Interaktionen angeboten.
-10. **AC-10** Nach erfolgreicher Transkription existiert weder auf dem Gerät noch auf dem Server
-    Roh-Audio; der Server erhält ausschließlich Text. Der Sync-Zeitpunkt ist davon unabhängig
-    (Audio wird vor dem Replay gelöscht, F17).
+10. **AC-10** Es existiert **kein** Audio-Pfad: die App speichert kein Roh-Audio und sendet keins
+    (kein Multipart, kein Upload-Endpunkt). Der Server erhält ausschließlich Text. Der Nachweis ist
+    konstruktiv (Code-Grep + Request-Dump), unabhängig vom Sync-Zeitpunkt (D2; ersetzt F17).
 11. **AC-11** Logout löscht JWT, Capture-Key und lokale Queue und widerruft den Key serverseitig.
 12. **AC-12** Der Assistant-Fallback nutzt denselben Capture-Contract; **solange der erste
     Vorschlag offen ist** (oder kürzlich verworfen wurde), erzeugt eine wiederholte Auslösung
@@ -376,7 +403,7 @@ entfallen, E1–E4 bleiben). Ohne S0-Ergebnis keine Car-Abnahme.
 | ID | Offener Punkt | Optionen | Stand |
 |---|---|---|---|
 | **E1** | Capture-Credential | (a) Capture-Key pro Nutzer als **Agent-Prinzipal** mit `capture_enabled`; (b) ADR-032-Erweiterung für Menschen; (c) nur Interview-Multi | **entschieden: (a)**; Acceptance ist serverseitig gesperrt (F16). (b) bleibt spätere UX-Option. Quota pro `(Workspace, Key)` (E1a). |
-| **E2** | Speech-to-Text | (a) on-device (`SpeechRecognizer`/whisper.cpp); (b) Server-STT; (c) Hybrid | **entschieden: (a)**; Audio-Puffer nur lokal (§5.2). Server-STT bleibt v1.1-Option. |
+| **E2** | Speech-to-Text | (a) on-device (`SpeechRecognizer`/whisper.cpp); (b) Server-STT; (c) Hybrid | **entschieden: (a), eingeschränkt durch D2:** nur on-device `SpeechRecognizer`, **kein** Audio-Puffer, **kein** whisper.cpp in v1. Server-STT bleibt v1.1-Option. |
 | **E3** | Play-Kategorie für Android Auto | Messaging / IoT / keine | **Spike S0**, danach Gate |
 | **E4** | Mikrofon im projizierten Modus | erlaubt / nur Assistant / nur Parked | **Spike S0**, danach Gate |
 | **E5** | Offline-Konflikte | last-write-wins / Konfliktliste / manuell | entschieden: Konfliktliste (AC-5) |

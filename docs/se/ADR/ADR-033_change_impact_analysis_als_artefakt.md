@@ -161,6 +161,7 @@ Ebenen für **jeden** Key: `global` (tenant-weit) und `workspace` (Override) —
 | Key | Typ | Default | Zulässige Werte | Ebenen |
 |---|---|---|---|---|
 | `change_impact.trigger` | enum | `manual` | `manual`/`on_submit`/`on_write`/`scheduled` | global, workspace |
+| `change_impact.impact_on_submit` | enum | `inline` | `inline`/`async` (D5, 2026-12-03) | global, workspace |
 | `change_impact.schedule_interval_hours` | enum(int) | `24` | `6`/`12`/`24`/`168` | global, workspace |
 | `change_impact.semantic_edges` | bool | `false` | `true`/`false` (nie blockierend) | global, workspace |
 | `change_impact.llm_annotation` | bool | `false` | `true`/`false` (nur `rationale`) | global, workspace |
