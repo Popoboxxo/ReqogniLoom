@@ -117,8 +117,9 @@ function AttributeRow({
           label is now the button; the controls stay siblings. */}
       <button
         type="button"
-        className={`${styles.badges} ${styles.rowSelect}`}
+        className={`btn-ghost ${styles.badges} ${styles.rowSelect}`}
         aria-pressed={selected}
+        data-testid={`attribute-row-${attribute.name}-select`}
         onClick={() => onSelect(attribute.name)}
       >
         {(() => {
