@@ -13,7 +13,7 @@ class ServerUrlTest {
 
         assertEquals("https://reqlo.example.com", url.value)
         assertEquals("reqlo.example.com", url.host)
-        assertFalse(url.insecureLoopback)
+        assertFalse(url.insecureHttp)
         assertEquals(
             "https://reqlo.example.com/api/v1/auth/login/",
             url.apiV1("auth/login/"),
@@ -28,23 +28,43 @@ class ServerUrlTest {
     }
 
     @Test
-    fun `plain http is refused for a public host`() {
-        val result = ServerUrl.parse("http://reqlo.example.com")
+    fun `release build refuses plain http for a public host`() {
+        val result = ServerUrl.parse("http://reqlo.example.com", allowInsecureHttp = false)
 
         assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("https"))
     }
 
     @Test
-    fun `plain http stays allowed for the emulator host and is flagged`() {
-        val url = ServerUrl.parse("http://10.0.2.2:8001").getOrThrow()
+    fun `release build still allows the emulator host and flags it`() {
+        val url = ServerUrl.parse("http://10.0.2.2:8001", allowInsecureHttp = false).getOrThrow()
 
-        assertTrue(url.insecureLoopback)
+        assertTrue(url.insecureHttp)
         assertEquals("http://10.0.2.2:8001", url.value)
         assertEquals(
             "http://10.0.2.2:8001/api/v1/search/",
             url.apiV1("search/"),
         )
+    }
+
+    @Test
+    fun `debug build accepts plain http for a LAN host`() {
+        val url = ServerUrl.parse("http://172.20.5.64:8001", allowInsecureHttp = true).getOrThrow()
+
+        assertEquals("http://172.20.5.64:8001", url.value)
+        assertTrue(url.insecureHttp)
+        assertEquals(
+            "http://172.20.5.64:8001/api/v1/auth/login/",
+            url.apiV1("auth/login/"),
+        )
+    }
+
+    @Test
+    fun `the default policy follows the build type`() {
+        // JVM unit tests run against the debug variant, so the default must be
+        // permissive here; a release build flips BuildConfig.DEBUG to false.
+        assertTrue(BuildConfig.DEBUG)
+        assertTrue(ServerUrl.parse("http://172.20.5.64:8001").isSuccess)
     }
 
     @Test

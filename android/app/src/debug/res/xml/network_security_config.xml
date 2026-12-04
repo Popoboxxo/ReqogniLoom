@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Debug-only overlay of app/src/main/res/xml/network_security_config.xml.
+
+  The platform Network Security Config takes precedence over
+  android:usesCleartextTraffic on API 24+, so the debug build needs this file as
+  well: without it the main config's cleartextTrafficPermitted="false" base
+  would still block HTTP to a LAN host such as 172.20.5.64:8001.
+
+  Release keeps the main config (cleartext only for the emulator/loopback
+  dev stack).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

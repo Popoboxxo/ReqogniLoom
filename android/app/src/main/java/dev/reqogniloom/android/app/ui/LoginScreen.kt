@@ -47,7 +47,7 @@ fun LoginScreen(
     ) {
         Text("Anmelden", style = MaterialTheme.typography.headlineMedium)
         Text("Server: ${serverUrl?.value ?: "–"}", style = MaterialTheme.typography.bodySmall)
-        if (serverUrl?.insecureLoopback == true) {
+        if (serverUrl?.insecureHttp == true) {
             Text(
                 "Achtung: unverschlüsseltes HTTP — nur für die lokale Entwicklung.",
                 color = MaterialTheme.colorScheme.error,
