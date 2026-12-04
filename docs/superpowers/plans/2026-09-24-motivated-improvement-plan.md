@@ -983,6 +983,10 @@ Die Repository-`README.md` wurde als Nutzer- und Integrationsquelle gelesen. Ihr
 
 ### 14.1 Wellenstatus
 
+> **Nachtrag 2026-12-03:** W3–W5 sind weiterhin **nicht begonnen**; dieser Zweig
+> hat sie bewusst nicht gestartet (Umfang je ~10 Personen-Tage, nicht
+> „small/clear"). Es gibt keine neue Evidenz für einen Abschluss.
+
 | Welle | Umsetzungsstand | Revisionsbindung |
 |---|---|---|
 | **W0** — Evidence- und Decision-Baseline | **teilweise umgesetzt.** Die Evidence-Baseline und der W0/W1-Slice sind umgesetzt; die **W0-Exit-Kriterien sind nicht vollständig erfüllt**. | `82f13395` — „fix: harden W0/W1 security boundaries", **gemergt** über **PR #1070** (`59bcb7a9`) |

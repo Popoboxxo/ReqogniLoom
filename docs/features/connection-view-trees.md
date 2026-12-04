@@ -1,7 +1,7 @@
 # Verbindungsansicht „Bäume"
 
 Kurzreferenz für Anwender und Integratoren (Spec
-`docs/superpowers/specs/2026-11-08-navigationsbaum-und-verbindungsansicht-design.md`,
+`docs/superpowers/specs/Archive/2026-11-08-navigationsbaum-und-verbindungsansicht-design.md`,
 Schnitte V.1–V.5).
 
 ## Was der Modus zeigt
@@ -45,6 +45,17 @@ damit nie allein an einer Linie.
 
 - **Ohne `view`-Parameter** öffnet die Route `Bäume` (Entscheidung D4/O5 =
   Option a vom 2026-11-15).
+- **Einmaliger Hinweis:** Wer die Route zum ersten Mal ohne `view`-Parameter
+  öffnet, sieht über der Ansicht den quittierbaren Hinweis
+  „Neu: Bäume — die bisherige Ansicht findest du unter Architektur"
+  (`data-testid="trees-default-notice"`). Er erscheint **nur** auf dem
+  impliziten Default — nicht bei `?view=architecture` und nicht bei einer
+  gespeicherten Sicht, die einen Modus mitschreibt. Das Quittieren
+  (`data-testid="trees-default-notice-dismiss"`) setzt
+  `ui.connection_view.trees_notice_seen` auf `true`; ein fehlgeschlagenes
+  Schreiben lässt den Hinweis in dieser Sitzung trotzdem verschwinden und meldet
+  nur den Fehler. Bis die Präferenz gelesen ist, wird **nichts** gerendert — so
+  flackert der Hinweis nicht für Leute, die ihn längst weggeklickt haben.
 - Die Umschaltleiste hat fünf Einträge: `Bäume` · `Architektur` · `Zwei Spalten`
   · `Matrix` · `Graph`.
 - `setView("trees")` schreibt **keinen** `view`-Parameter; jeder andere Modus
@@ -63,6 +74,7 @@ damit nie allein an einer Linie.
 | `ui.connection_view.show_edges` | Kanten-Overlay an/aus. Schaltet **nur** das Overlay ab, nie die Zieltexte. | `true` |
 | `ui.connection_view.filters_expanded` | „Weitere Filter" aufgeklappt | `false` |
 | `ui.connection_view.saved_views` | gespeicherte Sichten (URL-Snapshots) | `[]` |
+| `ui.connection_view.trees_notice_seen` | der einmalige Hinweis „Neu: Bäume" wurde quittiert (siehe unten) | `false` |
 
 Alle drei sind im Backend registriert (`application/preference_registry.py`).
 Ein fehlgeschlagenes **Laden** fällt auf den Default zurück, ein

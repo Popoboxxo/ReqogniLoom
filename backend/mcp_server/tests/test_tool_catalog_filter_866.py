@@ -119,13 +119,14 @@ def test_list_tools_page_reports_total_and_toolsets_without_widening():
     # #1593 filter metadata — the client-side filter narrowed 3 -> 2.
     assert page["catalogue_total"] == 3
     assert page["hidden_by_scope"] == 0
+    assert page["hidden_by_curation"] == 0
     assert page["filtered"] is True
     assert page["workspace_id"] is None
 
 
 def test_list_tools_page_rejects_a_malformed_filter():
     registry = ToolRegistry()
-    registry.list_tools = lambda api_key, workspace_id=None: []  # type: ignore[assignment]
+    registry.list_tools = lambda api_key, workspace_id=None, **kwargs: []  # type: ignore[assignment]
     with pytest.raises(ValueError, match="filter"):
         registry.list_tools_page("any-key", tool_filter={"groups": "requirement"})  # type: ignore[arg-type]
 
@@ -144,6 +145,7 @@ class _FakeRegistry:
             "total": 3,
             "catalogue_total": 3,
             "hidden_by_scope": 0,
+            "hidden_by_curation": 0,
             "filtered": True,
             "workspace_id": None,
             "toolsets": {"core": ["requirement"]},
@@ -180,6 +182,7 @@ def test_tools_list_forwards_filter_params_and_returns_a_standard_shape():
         "total",
         "catalogue_total",
         "hidden_by_scope",
+        "hidden_by_curation",
         "filtered",
         "workspace_id",
     }
@@ -226,6 +229,7 @@ def test_tools_list_metadata_distinguishes_a_scope_filtered_catalogue():
                 "total": 1,
                 "catalogue_total": 1,
                 "hidden_by_scope": 0,
+                "hidden_by_curation": 0,
                 "filtered": False,
                 "workspace_id": None,
                 "toolsets": {},
@@ -239,6 +243,7 @@ def test_tools_list_metadata_distinguishes_a_scope_filtered_catalogue():
                 "total": 1,
                 "catalogue_total": 3,
                 "hidden_by_scope": 2,
+                "hidden_by_curation": 0,
                 "filtered": True,
                 "workspace_id": None,
                 "toolsets": {},
@@ -250,4 +255,5 @@ def test_tools_list_metadata_distinguishes_a_scope_filtered_catalogue():
     assert full["tools"] == scoped["tools"]
     assert full["filtered"] is False and full["hidden_by_scope"] == 0
     assert scoped["filtered"] is True and scoped["hidden_by_scope"] == 2
+    assert full["hidden_by_curation"] == 0 and scoped["hidden_by_curation"] == 0
     assert scoped["catalogue_total"] > scoped["total"]

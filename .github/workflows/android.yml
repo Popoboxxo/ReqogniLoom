@@ -1,0 +1,123 @@
+name: Android (non-required)
+
+# Deliberately a separate workflow, not a job in ci.yml: the Android client is a
+# second build system with its own toolchain and must never block the server
+# path. The job is NOT part of branch protection.
+#
+# Action versions are given as tags here because the job is not required yet;
+# ci.yml pins every action to a commit SHA. Pin these the same way before the
+# check becomes required.
+on:
+  pull_request:
+    paths:
+      - "android/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unit-and-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # No android-actions/setup-android here on purpose: v3 runs
+      # `sdkmanager tools`, and the `tools` package no longer exists in
+      # cmdline-tools 16 (the runner image already ships the SDK under
+      # /usr/local/lib/android/sdk). We locate the bundled cmdline-tools and use
+      # that sdkmanager directly.
+      - name: Set up Android SDK
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          # `find` + `sort -V`, not `ls | tail`: shellcheck SC2012 and a
+          # version-aware pick of the highest cmdline-tools.
+          CMDLINE="$(find "$SDK/cmdline-tools" -maxdepth 3 -type d -name bin 2>/dev/null | sort -V | tail -1)"
+          if [ -z "$CMDLINE" ]; then
+            echo "No cmdline-tools found under $SDK" >&2
+            find "$SDK" -maxdepth 2 -type d 2>/dev/null >&2 || true
+            exit 1
+          fi
+          echo "Using sdkmanager from $CMDLINE"
+          echo "$CMDLINE" >> "$GITHUB_PATH"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          SDKMANAGER="$CMDLINE/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          "$SDKMANAGER" --list_installed | sed -n '1,40p'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      # The repository carries no gradle-wrapper.jar (binary artifact); these
+      # commands use the Gradle installed above. Locally: `gradle wrapper
+      # --gradle-version 8.11.1` once, then `./gradlew` works.
+      - name: JVM unit tests (T1)
+        working-directory: android
+        run: >
+          gradle
+          :core:network:testDebugUnitTest
+          :core:auth:testDebugUnitTest
+          :core:queue:testDebugUnitTest
+          :core:speech:testDebugUnitTest
+          :feature:car:testDebugUnitTest
+          :app:testDebugUnitTest
+          --stacktrace
+
+      - name: Lint
+        working-directory: android
+        run: gradle :app:lintDebug --stacktrace
+
+      - name: Assemble debug APK
+        working-directory: android
+        run: gradle :app:assembleDebug --stacktrace
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+# ---------------------------------------------------------------------------
+# T2 (instrumented) — documented, not enabled.
+#
+# Runner prerequisites: /dev/kvm, a `system-images;android-35;google_apis;x86_64`
+# image and ~8–12 min extra runtime. See
+# docs/plans/2026-12-02-android-test-environment.md §2 (T2). Once the module is
+# green on a probe PR, add:
+#
+#  instrumented:
+#    runs-on: ubuntu-latest
+#    steps:
+#      - uses: actions/checkout@v4
+#      - uses: actions/setup-java@v4
+#        with: { distribution: temurin, java-version: "17" }
+#      - run: sdkmanager "platform-tools" "platforms;android-35" \
+#               "build-tools;35.0.0" "system-images;android-35;google_apis;x86_64"
+#      - uses: reactivecircus/android-emulator-runner@v2
+#        with:
+#          api-level: 35
+#          target: google_apis
+#          arch: x86_64
+#          script: cd android && ./gradlew connectedDebugAndroidTest
+#
+# T3 (DHU) stays manual until S0 has real evidence — see
+# docs/plans/evidence/2026-11-30-s0-android-auto.md.
+# ---------------------------------------------------------------------------

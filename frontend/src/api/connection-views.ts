@@ -16,9 +16,12 @@
  * `ui.connection_view.filters_expanded`. Both are user-scoped booleans, so
  * they are read and written at the user level only — a workspace admin must
  * not change another person's reading aid, and the backend rejects any other
- * level. These helpers keep no state of their own: the component owns the
- * current value and stays authoritative while a write is in flight and after
- * it fails, which is what "the state stays local" means here.
+ * level. The one-time "trees is the new default" acknowledgement
+ * (`ui.connection_view.trees_notice_seen`, S0.1/V.5) is the third such
+ * boolean and follows the same rule. These helpers keep no state of their
+ * own: the component owns the current value and stays authoritative while a
+ * write is in flight and after it fails, which is what "the state stays local"
+ * means here.
  *
  * `load` still never rejects — a transport error must not take the whole view
  * down, and an absent key simply means "no saved views". `save` deliberately
@@ -43,11 +46,23 @@ export const SHOW_EDGES_PREFERENCE_KEY = "ui.connection_view.show_edges";
 export const FILTERS_EXPANDED_PREFERENCE_KEY =
   "ui.connection_view.filters_expanded";
 
+/**
+ * Key of the one-time "trees is the new default" acknowledgement (navigation
+ * plan S0.1 condition 2 / V.5, spec D4-O5). Registered as a user-scoped `bool`
+ * with default `false` — an acknowledgement is personal, so it is never
+ * shareable at the workspace or global level.
+ */
+export const TREES_NOTICE_PREFERENCE_KEY =
+  "ui.connection_view.trees_notice_seen";
+
 /** Registry default of {@link SHOW_EDGES_PREFERENCE_KEY}. */
 export const SHOW_EDGES_DEFAULT = true;
 
 /** Registry default of {@link FILTERS_EXPANDED_PREFERENCE_KEY}. */
 export const FILTERS_EXPANDED_DEFAULT = false;
+
+/** Registry default of {@link TREES_NOTICE_PREFERENCE_KEY}. */
+export const TREES_NOTICE_DEFAULT = false;
 
 /** One named filter snapshot. `params` is the URL search string's data. */
 export interface SavedConnectionView {
@@ -168,4 +183,18 @@ export async function loadFiltersExpanded(): Promise<boolean> {
 /** Persist the popover state; a rejected write reaches the caller. */
 export async function saveFiltersExpanded(expanded: boolean): Promise<void> {
   await saveUserBoolean(FILTERS_EXPANDED_PREFERENCE_KEY, expanded);
+}
+
+/**
+ * Load whether the caller already acknowledged the trees default. Defaults to
+ * `false` — i.e. "not acknowledged yet" — when the store is unreachable or the
+ * key was never set (S0.1/V.5).
+ */
+export async function loadTreesNoticeSeen(): Promise<boolean> {
+  return loadUserBoolean(TREES_NOTICE_PREFERENCE_KEY, TREES_NOTICE_DEFAULT);
+}
+
+/** Persist the acknowledgement; a rejected write reaches the caller. */
+export async function saveTreesNoticeSeen(seen: boolean): Promise<void> {
+  await saveUserBoolean(TREES_NOTICE_PREFERENCE_KEY, seen);
 }

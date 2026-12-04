@@ -256,6 +256,7 @@ class TestAnalyzeImpactSuccess:
         assert policy["effective"]["change_impact.semantic_edges"] is False
         assert set(policy["source"]) == {
             "change_impact.trigger",
+            "change_impact.impact_on_submit",
             "change_impact.schedule_interval_hours",
             "change_impact.semantic_edges",
             "change_impact.llm_annotation",

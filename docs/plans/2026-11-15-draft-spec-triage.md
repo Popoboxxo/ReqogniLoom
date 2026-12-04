@@ -188,6 +188,12 @@ Statuswechsel wäre unbelegt.
 **d) `2026-11-04-dokumentensicht-neu-design.md`** — bleibt `draft`. Nichts ist gebaut, und die
 Kernabhängigkeit (`bulk-update`) fehlt weiterhin.
 
+> **Überholt am 2026-12-03:** c) und d) sind inzwischen vollständig gebaut, beide
+> Specs stehen auf `accepted` und sind archiviert (c nach
+> `Archive/2026-11-08-…`, d nach `Archive/2026-11-04-dokumentensicht-neu-design.md`);
+> ADR-026 hat der Nutzer am 2026-12-03 angenommen. Die Absätze oben sind der
+> Triage-Stand vom 2026-11-15, nicht der Ist-Stand.
+
 ---
 
 ## 7. Offene Entscheidungen (priorisiert)
