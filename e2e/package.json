@@ -15,6 +15,6 @@
     "@axe-core/playwright": "^4.14.1",
     "@playwright/mcp": "0.0.86",
     "@playwright/test": "^1.65.1",
-    "@types/node": "^26.6.6"
+    "@types/node": "^26.6.11"
   }
 }
