@@ -600,6 +600,23 @@ services:
       # dump of a fresh deployment ran against a just-migrated empty database.
       migrate:
         condition: service_completed_successfully
+    healthcheck:
+      # DEV-10: a permanently failing backup used to be visible only as a
+      # restart loop / a status file nobody reads. Fail the healthcheck when
+      # the last attempt was not `ok` or is older than two intervals.
+      test:
+        - CMD-SHELL
+        - >-
+          f=/backups/.last_backup_status;
+          [ -f "$$f" ] && grep -q ' status=ok ' "$$f" &&
+          [ $$(( $$(date +%s) - $$(date -r "$$f" +%s) )) -lt
+          $$(( $${BACKUP_INTERVAL:-21600} * 2 )) ]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      # Initial delay plus one full interval, so the first probe cannot race
+      # the first scheduled run.
+      start_period: 400s
     logging:
       driver: "json-file"
       options:
@@ -780,8 +797,12 @@ services:
     # BACKEND_PORT overridable per .env — the 2026-08-31 production incident that
     # triggered this whole compose rework (docs/UMSETZUNGSPLAN_DOCKER-COMPOSE-2026-08-31.md)
     # was exactly this: two instances (QS/PROD) sharing a hardcoded host port.
+    # SEC-11: bind to loopback by default. nginx is the edge; exposing the
+    # Django port on 0.0.0.0 bypassed nginx's client_max_body_size and made
+    # /api/v1/ and /admin/ reachable from every host in the network. Set
+    # BACKEND_BIND_ADDR=0.0.0.0 explicitly if a non-loopback bind is intended.
     ports:
-      - "${BACKEND_PORT:-8001}:8000"
+      - "${BACKEND_BIND_ADDR:-127.0.0.1}:${BACKEND_PORT:-8001}:8000"
     logging:
       driver: "json-file"
       options:
@@ -802,7 +823,14 @@ services:
       # self-terminating curl (5s < 10s timeout, so it always wins the race)
       # can never be orphaned. `--connect-timeout 2` bounds a connect to a
       # wedged socket so the two limits together stay under the timeout.
-      test: ["CMD-SHELL", "curl -f --max-time 5 --connect-timeout 2 http://localhost:8000/health/ || exit 1"]
+      # DEV-09: Docker's healthcheck must probe *liveness*, not readiness.
+      # /health/ is an alias for /health/ready, which is fail-closed and runs a
+      # DB + Redis + Celery inspect round-trip on every poll; under load or
+      # before the first beat heartbeat that exceeds --max-time 5 and flaps the
+      # container (which blocks `frontend` via depends_on: service_healthy).
+      # /health/live is the process-liveness probe and always answers 200.
+      # Readiness stays available for orchestrators at /health/ready.
+      test: ["CMD-SHELL", "curl -f --max-time 5 --connect-timeout 2 http://localhost:8000/health/live || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
