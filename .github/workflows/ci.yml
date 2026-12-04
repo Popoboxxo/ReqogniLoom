@@ -44,7 +44,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: '22'
+          node-version: '26'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
@@ -449,6 +449,8 @@ jobs:
           scripts/tests/test_se_review_lifecycle.py
           scripts/tests/test_normative_path_refs.py
           scripts/tests/test_adr_naming.py
+          scripts/tests/test_requirements_lock_floor.py
+          scripts/tests/test_deploy_rls_enforced.py
           scripts/tests/test_deploy_image_pins.py
           scripts/test_release_digests.py
           scripts/tests/test_image_pin_registry.py
@@ -469,10 +471,12 @@ jobs:
         # runs an older build — the beta.9-with-beta.2-bytes regression. The
         # offline half of this gate is covered by test_image_pin_registry.py;
         # this step adds the registry truth: the tag must exist and its
-        # manifest digest must equal the pin. It fails CLOSED — an unreachable
-        # registry is an error, not a skip. GITHUB_TOKEN raises the anonymous
-        # pull-token rate limit and is optional (public packages also resolve
-        # anonymously).
+        # manifest digest must equal the pin. DEV-06: an unreachable registry
+        # degrades to the offline record check with a warning (a registry
+        # incident must not block every PR); a real tag/digest mismatch still
+        # fails hard. The release gate can pass `--strict` to keep fail-closed
+        # semantics. GITHUB_TOKEN raises the anonymous pull-token rate limit
+        # and is optional (public packages also resolve anonymously).
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 scripts/image_pin_registry.py --check
@@ -543,7 +547,7 @@ jobs:
         # dependencies, run directly by node.
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: '22'
+          node-version: '26'
 
       - name: Install test dependency
         # pytest is the only requirement: the plugin tests stub the MCP
@@ -587,7 +591,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: '22'
+          node-version: '26'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
@@ -681,7 +685,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: '22'
+          node-version: '26'
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
@@ -1108,7 +1112,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: '22'
+          node-version: '26'
           cache: npm
           cache-dependency-path: promptfoo/package-lock.json
 

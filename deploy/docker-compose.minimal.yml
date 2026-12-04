@@ -152,6 +152,11 @@ services:
       DB_PASSWORD: ${DB_APP_PASSWORD}
       DB_HOST: postgres
       DB_PORT: 5432
+      # D-1 (2026-12-04): make the DB tenant isolation a real backstop. The
+      # app role cannot turn `hard_enforced` off; the GUC flags stay the
+      # connection-time trigger the OPTIONS helper wires.
+      RLS_AS_ENFORCED: ${RLS_AS_ENFORCED:-true}
+      RLS_PREAUTH_ENFORCED: ${RLS_PREAUTH_ENFORCED:-true}
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       CELERY_BROKER_URL: redis://:${REDIS_PASSWORD:-}@redis:6379/0
       CELERY_RESULT_BACKEND: redis://:${REDIS_PASSWORD:-}@redis:6379/0
@@ -221,6 +226,8 @@ services:
       SYSTEM_ADMIN_USERNAME: ${SYSTEM_ADMIN_USERNAME:-admin}
       SYSTEM_ADMIN_EMAIL: ${SYSTEM_ADMIN_EMAIL:-admin@demo.local}
       SYSTEM_ADMIN_PASSWORD: ${SYSTEM_ADMIN_PASSWORD:-}
+      # D-1: the one-shot migrate container flips the owner-only hard switch.
+      RLS_HARD_ENFORCE: ${RLS_HARD_ENFORCE:-true}
     logging:
       driver: "json-file"
       options:
@@ -238,13 +245,21 @@ services:
       - sh
       - -c
       - |
+        # D-1 review fix: without `set -e` (and after dropping `exec`) a failed
+        # `migrate` was masked by the last command's exit status, so the stack
+        # reported a successful deploy on a partially migrated schema.
+        set -eu
         if python manage.py help cleanup_workflow_orphans >/dev/null 2>&1; then
           python manage.py cleanup_workflow_orphans --no-input
         else
           echo "[migrate] cleanup_workflow_orphans not in this image —" \
                "skipping; workflow/0022 repeats the same delete in-migration" >&2
         fi
-        exec python manage.py migrate --no-input
+        python manage.py migrate --no-input
+        if [ "${RLS_HARD_ENFORCE:-true}" = "true" ]; then
+          # D-1: owner-only control row; the app role can never write it.
+          python manage.py enable_rls_hardening
+        fi
 
   frontend:
     image: ghcr.io/popoboxxo/reqogniloom-frontend:${REQOGNILOOM_VERSION:-1.9.0-beta.10}@sha256:bd6258f730a35eeb44fb49138ce475c247141b4f75652917b68cbb0977983ca4
