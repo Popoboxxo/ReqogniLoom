@@ -1059,6 +1059,30 @@ def render(corpus: Corpus, timestamp: str) -> str:
 
 _STAMP_RE = re.compile(r"^> Generiert von .*$", re.MULTILINE)
 
+_FRONTMATTER_RE = re.compile(r"\A---\n.*?\n---\n", re.DOTALL)
+
+
+def split_frontmatter(text: str) -> tuple[str, str]:
+    """Return (frontmatter, body) for a Markdown document."""
+    match = _FRONTMATTER_RE.match(text)
+    if not match:
+        return "", text
+    return match.group(0), text[match.end():]
+
+
+def default_frontmatter() -> str:
+    """A stable SE frontmatter block for a freshly generated matrix."""
+    return (
+        "---\n"
+        "type: TRACE\n"
+        "scope: traceability-matrix\n"
+        "status: draft\n"
+        f"date: {datetime.now(timezone.utc).date().isoformat()}\n"
+        "author_agent: se-migration\n"
+        "---\n"
+    )
+
+
 
 def strip_stamp(text: str) -> str:
     """Blank the timestamp line so two runs can be compared byte-for-byte."""
@@ -1081,8 +1105,17 @@ def main(argv: list[str] | None = None) -> int:
     timestamp = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
     rendered = render(corpus, timestamp)
 
+    existing_frontmatter = ""
+    if OUTPUT.exists():
+        existing_frontmatter, _ = split_frontmatter(
+            OUTPUT.read_text(encoding="utf-8")
+        )
+
     if args.stdout:
-        sys.stdout.write(rendered)
+        # DOCS-SE-01: the generator owns the body, the frontmatter guard owns
+        # the YAML block. Emit (and preserve) both so regeneration does not
+        # strip the block the SE taxonomy requires.
+        sys.stdout.write((existing_frontmatter or default_frontmatter()) + rendered)
         return 0
 
     if args.check:
@@ -1090,7 +1123,14 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{rel(OUTPUT)} missing — run: python3 {SCRIPT_REL}", file=sys.stderr)
             return 1
         current = OUTPUT.read_text(encoding="utf-8")
-        if strip_stamp(current) != strip_stamp(rendered):
+        _, current_body = split_frontmatter(current)
+        if not current.startswith("---\n"):
+            print(
+                f"{rel(OUTPUT)} is missing its SE frontmatter — run: python3 {SCRIPT_REL}",
+                file=sys.stderr,
+            )
+            return 1
+        if strip_stamp(current_body) != strip_stamp(rendered):
             print(
                 f"{rel(OUTPUT)} is stale — run: python3 {SCRIPT_REL}", file=sys.stderr
             )
@@ -1098,7 +1138,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{rel(OUTPUT)} is up to date.")
         return 0
 
-    OUTPUT.write_text(rendered, encoding="utf-8")
+    OUTPUT.write_text(
+        (existing_frontmatter or default_frontmatter()) + rendered,
+        encoding="utf-8",
+    )
     print(
         f"{rel(OUTPUT)} written: "
         f"{len(corpus.by_level(0))} REQ-L0, {len(corpus.by_level(1))} REQ-L1, "

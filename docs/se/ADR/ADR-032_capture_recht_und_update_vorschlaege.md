@@ -1,7 +1,7 @@
 ---
 adr_id: ADR-032
 title: "Capture-Recht am API-Key und Update-Vorschläge — Ergänzung zu ADR-019"
-status: proposed
+status: accepted
 date: "2026-11-27"
 deciders: [orchestrator, user]
 affected_reqs: [REQ-L1-009, REQ-L2-RV-001, REQ-L2-AI-007, REQ-L2-AI-008]
@@ -159,3 +159,5 @@ haltbar ist (Spec G3/G4).
 - 2026-11-27 — `proposed`: angelegt als Ergänzung zu ADR-019 (Entscheidungen
   D1/D2/D12 der Listen-Modus-Spec, freigegeben durch `user`). Review durch
   `concept-reviewer` steht aus.
+
+- 2026-12-04 — `accepted`: Feature (`suggestion.capture`, `suggestion.list`, `traceability.suggest_links`) ist auf `main` ausgeliefert und im `tool-manifest.json`; Review-Nachweis `docs/reviews/2026-11-28-change-artefakt-wirkketten-review.md`. Statuswechsel durch den User im Audit-Nachlauf (DOCS-SE-06).

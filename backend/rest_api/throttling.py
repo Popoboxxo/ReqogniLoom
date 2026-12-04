@@ -83,6 +83,10 @@ from auth_tenancy.context import AuthMethod
 
 logger = logging.getLogger(__name__)
 
+# SEC-07: scopes that protect credentials. A cache outage must not silently
+# disable them (the historical fail-open behaviour did exactly that).
+FAIL_CLOSED_SCOPES = frozenset({"login", "login_ip", "refresh", "mcp_key"})
+
 __all__ = [
     "ArtifactSummaryRateThrottle",
     "AuthContextAnonRateThrottle",
@@ -199,15 +203,31 @@ class DynamicRateThrottle(SimpleRateThrottle):
             self.num_requests, self.duration = num_requests, duration
 
     def allow_request(self, request: Any, view: Any) -> bool:
-        """Resolve the effective rate, then count — fail-open if the cache is down."""
+        """Resolve the effective rate, then count.
+
+        SEC-07: the authentication scopes fail CLOSED when the cache is down.
+        A Redis outage used to disable login/refresh/mcp_key throttling
+        entirely, which is exactly the window an online brute-force needs.
+        Generic API scopes keep the historical fail-open behaviour so a cache
+        incident does not take the whole product down.
+        """
         self._refresh_rate(request)
         try:
             return super().allow_request(request, view)
-        except Exception:  # noqa: BLE001 - documented fail-open policy, see module docstring
+        except Exception:  # noqa: BLE001 - see the scope split above
+            scope = getattr(self, "scope", None)
+            if scope in FAIL_CLOSED_SCOPES:
+                logger.error(
+                    "rate limiting cache unavailable for auth scope %r; denying "
+                    "request (fail-closed) — brute-force protection stays on",
+                    scope,
+                    exc_info=True,
+                )
+                return False
             logger.warning(
                 "rate limiting cache unavailable for scope %r; allowing request "
                 "(fail-open) — limits are NOT enforced until the cache recovers",
-                getattr(self, "scope", None),
+                scope,
                 exc_info=True,
             )
             return True

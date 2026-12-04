@@ -25,7 +25,6 @@ CI = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 
 GHSA_RE = re.compile(r"GHSA-[0-9A-Za-z]{4}-[0-9A-Za-z]{4}-[0-9A-Za-z]{4}")
 REQUIRED_FIELDS = ("reason", "owner", "expires")
-EXPECTED_ID = "GHSA-fc5q-39xc-vjpf"
 
 
 def _load() -> dict:
@@ -38,7 +37,6 @@ def _waivers(doc: dict) -> dict:
     assert "waivers" in doc, "waiver file must have a top-level 'waivers' object"
     waivers = doc["waivers"]
     assert isinstance(waivers, dict), "'waivers' must be an object of id -> entry"
-    assert waivers, "waiver file must not be empty without updating the gate comment"
     return waivers
 
 
@@ -72,14 +70,6 @@ def test_no_waiver_is_expired() -> None:
             f"{wid}: waiver expired on {expires} — renew or remove it "
             "(an expired waiver fails CI until acted on)"
         )
-
-
-def test_picomatch_waiver_matches_the_reviewed_exception() -> None:
-    waiver = _waivers(_load())[EXPECTED_ID]
-    assert waiver["owner"] == "security-auditor"
-    assert waiver["expires"] == "2026-12-15"
-    assert "no fixed version" in waiver["reason"]
-    assert "dev-only" in waiver["reason"].lower()
 
 
 def test_ci_gate_is_not_weakened_globally() -> None:

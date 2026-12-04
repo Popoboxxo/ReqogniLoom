@@ -474,6 +474,11 @@ class ArchitectureService(ServiceBase):
         ).first()
         if arch_el is None:
             raise NotFoundError(f"ArchitectureElement {arch_el_id} not found")
+        self._assert_item_read_permission(
+            ctx,
+            arch_el.artifact_id,
+            workspace_id=arch_el.artifact.workspace_id,
+        )
         return arch_el
 
     def list_architecture_elements(
@@ -505,6 +510,8 @@ class ArchitectureService(ServiceBase):
         ).filter(
             artifact__workspace_id=workspace_id
         )
+        # SEC-01: hide artifacts an explicit item-level ``none`` rule denies.
+        qs = qs.filter(self._item_read_rule_q(ctx, workspace_id))
         if not include_deleted:
             # Phase 0/Phase 4: delete_architecture_element() routes soft-delete
             # through workflow.services.outdate(), which flips the single

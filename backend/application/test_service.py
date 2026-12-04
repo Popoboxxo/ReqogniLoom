@@ -742,6 +742,9 @@ class TestService(ServiceBase):
         tc = TestCase.objects.select_related("artifact").filter(id=test_case_id).first()
         if tc is None:
             raise NotFoundError(f"TestCase {test_case_id} not found")
+        self._assert_item_read_permission(
+            ctx, tc.artifact_id, workspace_id=tc.workspace_id
+        )
         return tc
 
     def list_test_cases(
@@ -783,6 +786,8 @@ class TestService(ServiceBase):
         ).filter(
             artifact__workspace_id=workspace_id
         )
+        # SEC-01: hide artifacts an explicit item-level ``none`` rule denies.
+        qs = qs.filter(self._item_read_rule_q(ctx, workspace_id))
         # G-L16 / E2.9: an explicit ``?status=outdated`` implies
         # ``include_deleted`` -- otherwise the default exclusion below would
         # drop exactly the rows the caller asked for.

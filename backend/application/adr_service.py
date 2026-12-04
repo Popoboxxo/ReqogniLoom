@@ -457,6 +457,9 @@ class AdrService(ServiceBase):
         adr = Adr.objects.filter(id=adr_id, tenant_id=ctx.tenant_id).first()
         if adr is None:
             raise NotFoundError(f"ADR {adr_id} not found")
+        self._assert_item_read_permission(
+            ctx, adr.artifact_id, workspace_id=adr.workspace_id
+        )
         return adr
 
     def list_adrs(
@@ -479,6 +482,8 @@ class AdrService(ServiceBase):
         """
         self._set_tenant_context(ctx)
         qs = Adr.objects.filter(workspace_id=workspace_id, tenant_id=ctx.tenant_id)
+        # SEC-01: hide artifacts an explicit item-level ``none`` rule denies.
+        qs = qs.filter(self._item_read_rule_q(ctx, workspace_id))
         if not include_deleted and status != "outdated":
             # Datenmodell-Konsolidierung Phase 4 (D-3): soft-delete routes
             # through workflow.services.outdate(), which sets

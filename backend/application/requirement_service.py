@@ -1418,6 +1418,9 @@ class RequirementService(ServiceBase):
         ).first()
         if req is None:
             raise NotFoundError(f"Requirement {requirement_id} not found")
+        self._assert_item_read_permission(
+            ctx, req.artifact_id, workspace_id=req.workspace_id
+        )
         return req
 
     def list_requirements(
@@ -1468,6 +1471,8 @@ class RequirementService(ServiceBase):
         ).filter(
             workspace_id=workspace_id
         )
+        # SEC-01: hide artifacts an explicit item-level ``none`` rule denies.
+        qs = qs.filter(self._item_read_rule_q(ctx, workspace_id))
         from workflow.services import outdated_item_ids
 
         if not include_deleted and status != "outdated":
