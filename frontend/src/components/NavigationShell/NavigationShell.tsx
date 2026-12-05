@@ -21,7 +21,7 @@
  *   IF-RF-INT-003     → Artifact selection passed to editors via Router state
  */
 
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef } from "react";
 import { Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -31,6 +31,7 @@ import { LoginPage } from "./LoginPage";
 import { InterviewWidget } from "../InterviewWidget/InterviewWidget";
 import { BannerStack } from "./BannerStack";
 import { NotFoundPage } from "./NotFoundPage";
+import { useRouteFocus } from "./use-route-focus";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { APP_NAME } from "../../config/app-name";
 import styles from "./AppShell.module.css";
@@ -195,10 +196,6 @@ function AppShell(): JSX.Element {
   // the page title from the route catalogue so tabs, history and screen
   // readers can tell views apart.
   const pageTitle = t(resolveRouteTitleKey(location.pathname));
-  // A11Y-07: announce the new page on a SPA navigation and move focus into
-  // <main> so the next Tab reaches the new content instead of the sidebar.
-  const [routeAnnouncement, setRouteAnnouncement] = useState("");
-  const previousPathRef = useRef(location.pathname);
 
   // Phase 6 (M-3, WCAG SC 2.4.1): the skip link is the shell's first tab
   // stop. It moves focus to the main landmark directly instead of relying on
@@ -222,15 +219,12 @@ function AppShell(): JSX.Element {
     document.title = `${pageTitle} · ${APP_NAME}`;
   }, [pageTitle]);
 
-  // A11Y-07: on a pathname change (never on the first mount), announce the new
-  // page and move focus to <main>. The skip link already focuses <main>
-  // explicitly, so this cannot double-focus that path.
-  useEffect(() => {
-    if (previousPathRef.current === location.pathname) return;
-    previousPathRef.current = location.pathname;
-    setRouteAnnouncement(pageTitle);
-    mainRef.current?.focus();
-  }, [location.pathname, pageTitle]);
+  // A11Y-07: announce the new page on a SPA navigation and hand focus to
+  // <main> so the next Tab reaches the new content instead of the sidebar.
+  // The hook keeps focus where it already is when focus sits *inside* <main>
+  // — a route change triggered by the content itself (row selection) is a
+  // state change of the same view, not a page switch (see use-route-focus.ts).
+  const routeAnnouncement = useRouteFocus(mainRef, location.pathname, pageTitle);
 
   return (
     <div className={styles.shell}>
