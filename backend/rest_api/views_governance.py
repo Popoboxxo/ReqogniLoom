@@ -5158,10 +5158,6 @@ class ChangeRequestViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 response=ErrorResponseSerializer,
                 description="NOT_FOUND — no change request with this id for the caller.",
             ),
-            409: OpenApiResponse(
-                response=ErrorResponseSerializer,
-                description="CONFLICT — stale workflow revision (expected_version).",
-            ),
         },
     )
     @action(detail=True, methods=["post"], url_path="transition")
