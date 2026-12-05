@@ -77,6 +77,7 @@
   },
   "nav": {
     "dashboard": "Workspace-Auswahl",
+    "changeRequests": "Änderungsanträge",
     "needs": "Bedarfe",
     "requirements": "Anforderungen",
     "architecture": "Architektur",
@@ -488,6 +489,8 @@
     "addChild": "Untergeordnetes Element hinzufügen",
     "treeDropRoot": "Hier ablegen, um auf oberste Ebene zu verschieben",
     "treeContainsSelection": "Enthält die aktuelle Auswahl",
+    "treeLabel": "Artefaktbaum",
+    "treeLabelNamed": "{{type}}-Baum",
     "moveNode": "Verschieben…",
     "lockedHint": "Gesperrt: {{state}} — Position, Elternknoten und Allokation sind schreibgeschützt.",
     "showGroups": "Gruppen anzeigen",
@@ -2021,6 +2024,7 @@
       "emptyHintReadOnly": "Aktiviere den Bearbeitungsmodus, um Knoten hinzuzufügen.",
       "newNodeLabel": "Neuer Knoten",
       "nodeAriaLabel": "Knoten {{label}} ({{type}})",
+      "nodeRenameLabel": "Knoten umbenennen: {{label}}",
       "nodeLinkedAriaLabel": "Verknüpft mit {{entityType}}",
       "edgeAriaLabel": "Kante {{label}} ({{type}})"
     },
@@ -2884,6 +2888,7 @@
       "initializing": "Wird initialisiert…",
       "initializeWorkflow": "Workflow initialisieren",
       "stateAriaLabel": "Zustand: {{name}}, Typ {{type}}, {{count}} ausgehende Übergänge",
+      "stateRenameLabel": "Zustand umbenennen: {{name}}",
       "transitionAriaLabel": "Übergang: {{name}} von {{from}} nach {{to}}",
       "fitClamped": "Der Workflow ist größer als der Canvas: Die Übersicht ist bereits auf die kleinstmögliche Stufe gezoomt. Zoomen Sie hinein oder vergrößern Sie das Fenster.",
       "zoomTooSmall": "Ansicht zu klein zum Lesen — verwenden Sie „An Ansicht anpassen“ (Strg/Cmd+Umschalt+F) oder zoomen Sie hinein."

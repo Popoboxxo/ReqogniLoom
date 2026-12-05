@@ -294,7 +294,7 @@ export function SidebarNavigation(): JSX.Element {
       el.removeEventListener("scroll", updateScrollHint);
       window.removeEventListener("resize", updateScrollHint);
     };
-  });
+  }, [updateScrollHint]);
 
   const handleWorkspaceCreated = async (ws: Workspace): Promise<void> => {
     await reloadWorkspaces(ws.id);

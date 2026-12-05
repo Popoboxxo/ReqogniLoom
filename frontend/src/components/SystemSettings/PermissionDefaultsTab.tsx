@@ -20,6 +20,7 @@ import {
 } from "../../api/permission-defaults";
 import { PermissionMatrixEditor } from "../PermissionMatrix/PermissionMatrixEditor";
 import { useToast } from "../shared/Toast/useToast";
+import { Toast } from "../shared/Toast/Toast";
 import { EnforcementModePanel } from "./EnforcementModePanel";
 import { MismatchReviewTable } from "./MismatchReviewTable";
 import styles from "./PermissionDefaultsTab.module.css";
@@ -92,13 +93,12 @@ function GlobalPermissionMatrixCard(): JSX.Element {
         def && (
           <>
             {toast.message && (
-              <p
-                data-testid="global-matrix-propagated-toast"
-                role="status"
+              <Toast
+                controller={toast}
+                testId="global-matrix-propagated-toast"
                 className={styles.toast}
-              >
-                {toast.message}
-              </p>
+                role="status"
+              />
             )}
             <PermissionMatrixEditor
               value={normalizeMatrix(def.permission_json)}
