@@ -187,11 +187,11 @@ export function EmbeddingMaintenanceSection({
       <table data-testid="embedding-column-table" className={styles.embeddingTable}>
         <thead>
           <tr>
-            <th>{t('systemHealth.embeddings.column')}</th>
-            <th>{t('systemHealth.embeddings.actual')}</th>
-            <th>{t('systemHealth.embeddings.expected')}</th>
-            <th>{t('systemHealth.embeddings.embedded')}</th>
-            <th>{t('systemHealth.embeddings.nullRows')}</th>
+            <th scope="col">{t('systemHealth.embeddings.column')}</th>
+            <th scope="col">{t('systemHealth.embeddings.actual')}</th>
+            <th scope="col">{t('systemHealth.embeddings.expected')}</th>
+            <th scope="col">{t('systemHealth.embeddings.embedded')}</th>
+            <th scope="col">{t('systemHealth.embeddings.nullRows')}</th>
           </tr>
         </thead>
         <tbody>
