@@ -8,7 +8,7 @@ author_agent: se-migration
 # ReqogniLoom Traceability Matrix
 
 > **AUTOGENERIERT — NICHT MANUELL EDITIEREN.**
-> Generiert von `scripts/generate_traceability_matrix.py` am 2026-12-04T18:17:11+00:00 aus 134 Requirement-Dokumenten und 19 Architektur-Dokumenten.
+> Generiert von `scripts/generate_traceability_matrix.py` am 2026-12-05T02:16:58+00:00 aus 134 Requirement-Dokumenten und 19 Architektur-Dokumenten.
 > Neu erzeugen: `python3 scripts/generate_traceability_matrix.py` — Aenderungen gehoeren in die
 > Quelldokumente unter `docs/se/L0/` und `docs/se/L1/`, nicht in diese Datei.
 >
@@ -698,7 +698,7 @@ author_agent: se-migration
 | Ebene | Covered | Missing | Untested | Sonstige (Freitext) | (kein Marker) | Summe |
 |---|---|---|---|---|---|---|
 | REQ-L0 (Stakeholder Needs) | 24 | 32 | 0 | 2 | 0 | 58 |
-| REQ-L1 (System) | 30 | 60 | 4 | 0 | 0 | 94 |
+| REQ-L1 (System) | 40 | 50 | 4 | 0 | 0 | 94 |
 | REQ-L2 (Subsystem) | 155 | 88 | 27 | 10 | 23 | 303 |
 | REQ-L3 (Komponente) | 146 | 168 | 22 | 0 | 33 | 369 |
 

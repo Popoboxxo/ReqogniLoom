@@ -5228,6 +5228,8 @@ class Suggestion(TenantScopedModel):
                 fields=["workspace", "source_hash"],
                 name="idx_suggestion_ws_source_hash",
             ),
+            # DB-05: the expiry sweep filters on this column every hour.
+            models.Index(fields=["expires_at"], name="idx_suggestion_expires"),
         ]
         constraints = [
             # An idempotency key identifies one capture attempt per workspace.
