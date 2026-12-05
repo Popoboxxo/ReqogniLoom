@@ -31,7 +31,9 @@ import { LoginPage } from "./LoginPage";
 import { InterviewWidget } from "../InterviewWidget/InterviewWidget";
 import { BannerStack } from "./BannerStack";
 import { NotFoundPage } from "./NotFoundPage";
+import { FocusModeRoot } from "../shared/FocusMode/FocusModeRoot";
 import { useRouteFocus } from "./use-route-focus";
+import { useFocusMode } from "../../hooks/useFocusMode";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { APP_NAME } from "../../config/app-name";
 import styles from "./AppShell.module.css";
@@ -191,6 +193,11 @@ function resolveRouteTitleKey(pathname: string): string {
 
 function AppShell(): JSX.Element {
   const { t } = useTranslation();
+  // Issue #2216: focus mode is memory-only shell state. The attribute is read
+  // by AppShell.module.css, which hides the page header + trace footer without
+  // unmounting them (so `useDerivationChain` never refetches) and without
+  // touching the persisted footer-visibility preference.
+  const { focusMode } = useFocusMode();
   const location = useLocation();
   // A11Y-06: every route shares the static "ReqogniLoom" title today. Derive
   // the page title from the route catalogue so tabs, history and screen
@@ -227,7 +234,11 @@ function AppShell(): JSX.Element {
   const routeAnnouncement = useRouteFocus(mainRef, location.pathname, pageTitle);
 
   return (
-    <div className={styles.shell}>
+    <div
+      className={styles.shell}
+      data-focus-mode={focusMode ? "on" : "off"}
+      data-testid="app-shell"
+    >
       <a
         href="#main-content"
         className={`btn-ghost ${styles.skipLink}`}
@@ -367,6 +378,10 @@ function AppShell(): JSX.Element {
       <InterviewWidget />
       </div>
       </ErrorBoundary>
+      {/* Issue #2216: keyboard contract, screen-reader announcement and the
+          floating exit chip. Inside the shell root so it sits under the same
+          `data-focus-mode` state and above route content. */}
+      <FocusModeRoot />
     </div>
   );
 }

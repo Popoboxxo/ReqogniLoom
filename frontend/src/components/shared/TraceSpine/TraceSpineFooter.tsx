@@ -322,6 +322,7 @@ export function TraceSpineFooter({
     <div
       className={`${styles.footer} ${mobileSheetOpen ? styles.mobileSheetOpen : ""}`}
       data-testid={testId}
+      data-region="page-footer"
       data-mobile-sheet-open={mobileSheetOpen ? "true" : undefined}
       role="region"
       aria-label={regionLabel}

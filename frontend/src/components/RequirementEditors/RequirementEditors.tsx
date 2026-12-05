@@ -892,16 +892,20 @@ export default function RequirementEditors(): JSX.Element {
         {pageHeader}
 
         {/* #340 / #2212: header-action failures (PDF export) and row-action
-            failures (delete) belong to the page, not to the list column. */}
+            failures (delete) belong to the page, not to the list column —
+            table mode does not render the list column at all. */}
         {actionError && (
           <p role="alert" data-testid="req-action-error" className={styles.actionError}>
             {actionError}
           </p>
         )}
 
-        <div className={styles.splitWrapper}>
+        <div className="editor-split-host">
           {/* Concept contract (§8 M1-11): the spine gets its own slot between
               list and detail, so it stops scrolling with the form (I-13).
+              #2215: the host is the shared editor grid — one pane row plus
+              one auto footer row — so the footer is inside the height chain
+              on every editor route instead of a sibling below SplitView.
 
               #2212/#2218: both layout switches are the SAME SplitView
               contract. Table mode → `detail={null}` (the table takes the full
@@ -910,6 +914,7 @@ export default function RequirementEditors(): JSX.Element {
               chosen). Only a selection builds the 40/60 split with divider. */}
           <SplitView
             moduleType="requirements"
+            detailOwnScroll
             detailKey={selectedId ?? null}
             treeWidth={treeWidth}
             onTreeWidthChange={setTreeWidth}
@@ -929,7 +934,6 @@ export default function RequirementEditors(): JSX.Element {
             detail={isTableView ? null : rightPanel}
             ratio={[40, 60]}
             minWidths={[320, 448]}
-            containerClassName={styles.splitWrapper}
           />
           {!isTableView && renderTraceFooter()}
         </div>
