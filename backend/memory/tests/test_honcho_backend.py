@@ -680,6 +680,30 @@ class TestHonchoDigest:
         assert digest.derivation_status == "ok"
         assert digest.derived_count is None
 
+    def test_digest_replaces_raw_uuids_with_readable_identifiers(self):
+        """#2261: the engine's representation starts with
+        ``<tenant-uuid>_<workspace-uuid>``; a prompt-ready digest must not leak
+        that. The pair resolves to the workspace's readable name."""
+        with active_tenant() as tenant:
+            workspace = make_workspace(tenant, name="Payments Platform")
+            backend, client = _backend_with_mock_client()
+            peer = client.peer(f"{tenant.id}_{workspace.id}")
+            peer.context.return_value = _peer_context(
+                f"{tenant.id}_{workspace.id} authored a personal test entry "
+                "identified as 1793742088"
+            )
+
+            digest = backend.digest(tenant.id, "workspace", workspace.id)
+
+        assert str(tenant.id) not in digest.text
+        assert str(workspace.id) not in digest.text
+        assert not re.search(
+            r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+            digest.text,
+        )
+        assert "Payments Platform" in digest.text
+        assert "authored a personal test entry" in digest.text
+
     def test_digest_falls_back_to_the_peer_card(self):
         backend, client = _backend_with_mock_client()
         tenant_id, user_id = uuid4(), uuid4()
