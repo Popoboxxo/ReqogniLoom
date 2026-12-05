@@ -317,12 +317,14 @@ export default function TestCaseEditors(): JSX.Element {
           defaultTreeWidth={defaultTreeWidth}
           list={
             <div>
-              <IncludeDeletedToggle
-                checked={includeDeleted}
-                onChange={setIncludeDeleted}
-                testIdPrefix="tc-list"
-              />
               <TestCaseList
+                lifecycle={
+                  <IncludeDeletedToggle
+                    checked={includeDeleted}
+                    onChange={setIncludeDeleted}
+                    testIdPrefix="tc-list"
+                  />
+                }
                 items={items}
                 selectedId={selectedId}
                 onSelect={selectTestCase}

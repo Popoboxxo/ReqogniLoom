@@ -196,12 +196,14 @@ export default function RiskEditors(): JSX.Element {
           defaultTreeWidth={defaultTreeWidth}
           list={
             <div>
-              <IncludeDeletedToggle
-                checked={includeDeleted}
-                onChange={setIncludeDeleted}
-                testIdPrefix="risk-list"
-              />
               <RiskList
+                lifecycle={
+                  <IncludeDeletedToggle
+                    checked={includeDeleted}
+                    onChange={setIncludeDeleted}
+                    testIdPrefix="risk-list"
+                  />
+                }
                 items={items}
                 selectedId={selectedId}
                 onSelect={(id) => navigate(`/risks/${id}`)}
