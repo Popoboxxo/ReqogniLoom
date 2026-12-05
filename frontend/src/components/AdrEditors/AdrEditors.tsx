@@ -267,9 +267,11 @@ export default function AdrEditors(): JSX.Element {
         </p>
       )}
 
-      <div className={styles.splitWrapper}>
+      {/* #2215: shared editor grid — pane row + auto footer row (styles/global.css). */}
+      <div className="editor-split-host">
         <SplitView
           moduleType="adr"
+          detailOwnScroll
           treeWidth={treeWidth}
           onTreeWidthChange={setTreeWidth}
           defaultTreeWidth={defaultTreeWidth}
@@ -374,7 +376,6 @@ export default function AdrEditors(): JSX.Element {
           }
           ratio={[40, 60]}
           minWidths={[320, 448]}
-          containerClassName={styles.splitWrapper}
         />
         {traceFooterVisible && item && (
           <TraceSpineFooter

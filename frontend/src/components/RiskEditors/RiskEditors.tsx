@@ -187,9 +187,11 @@ export default function RiskEditors(): JSX.Element {
         overflowActions={[interviewCta]}
       />
 
-      <div className={styles.splitWrapper}>
+      {/* #2215: shared editor grid — pane row + auto footer row (styles/global.css). */}
+      <div className="editor-split-host">
         <SplitView
           moduleType="risks"
+          detailOwnScroll
           treeWidth={treeWidth}
           onTreeWidthChange={setTreeWidth}
           defaultTreeWidth={defaultTreeWidth}
@@ -285,7 +287,6 @@ export default function RiskEditors(): JSX.Element {
           }
           ratio={[40, 60]}
           minWidths={[320, 448]}
-          containerClassName={styles.splitWrapper}
         />
         {traceFooterVisible && item && (
           <TraceSpineFooter

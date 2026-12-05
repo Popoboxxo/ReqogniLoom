@@ -413,3 +413,85 @@ input, select, textarea {
     min-height: var(--btn-h-lg);
   }
 }
+
+/* =========================================================================
+ * Issue #2215 / #2217 — the artifact-editor page frame
+ * =========================================================================
+ *
+ * Eight routes mount the same shape: PageHeader, a SplitView with the
+ * derivation-chain footer, and (optionally) the artifact inspector. Each used
+ * to carry its own copy of that layout, and the copy had the height chain
+ * wrong: `.splitWrapper { flex: 1 1 auto; min-height: 60vh }` is neither a
+ * flex nor a grid container, so SplitView (height: 100%) sized itself to its
+ * *content* instead of the space left over. The footer was appended below
+ * that oversized pane, ended up under the viewport edge and was unreachable —
+ * because the page itself did not scroll, only the panes did (#2215).
+ *
+ * The two classes below are the ONE definition of that frame. They replace the
+ * eight duplicated `.splitWrapper` / `.splitHost` blocks; a new editor page
+ * adds the class names, not another copy of the rule.
+ *
+ *   .editor-page-shell   the page column: header + split host, exactly the
+ *                        height the shell content area offers.
+ *   .editor-split-host   the split region: one `minmax(0, 1fr)` row for the
+ *                        panes and one `auto` row for the footer, so the
+ *                        footer is always inside the height chain and fully
+ *                        visible without the page scrolling (#2215).
+ *
+ * #2217, same element: the shell pads its content area (`24px`), so a
+ * viewport-flush panel cannot be reached from inside it. The split region
+ * overshoots that padding by exactly the shell's own value (token-derived,
+ * never a literal), which is what lets the inspector's right edge land on
+ * the viewport edge. The override is unconditional on purpose: keying it to
+ * `:has([data-inspector-form])` would shift the whole split region by 24px
+ * the moment the inspector mounts or a selection is cleared.
+ * ------------------------------------------------------------------------- */
+.editor-page-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.editor-split-host {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  margin-right: calc(var(--space-6) * -1);
+}
+
+/* #2217 — the inspector is the last column of the split detail row. The pane
+ * keeps `--space-4` padding on the right; the panel/rail/sheet carries the
+ * same amount as a negative margin so it sits flush with the pane's padding
+ * edge instead of floating one padding inside it. Combined with the host's
+ * own overshoot above, the right edge is the viewport edge. Fullscreen is a
+ * `position: fixed; inset: 0` surface and is deliberately not in this list. */
+.editor-split-host [data-inspector-form="panel"],
+.editor-split-host [data-inspector-form="rail"],
+.editor-split-host [data-inspector-form="sheet"] {
+  margin-right: calc(var(--space-4) * -1);
+}
+
+/* Phone density: the shell pads `--space-3` there (AppShell `.main` media
+ * rule), so the overshoot follows the same token. */
+@media (max-width: 640px) {
+  .editor-split-host {
+    margin-right: calc(var(--space-3) * -1);
+  }
+}
+
+/* #2215 acceptance — the footer ends *at* the viewport edge (≤1px), not one
+ * shell padding above it. The shell pads the bottom by `--space-4` (+ the
+ * device safe area); the split region overshoots exactly that padding so the
+ * footer's last row lands on the padding edge. `env()` is deliberately NOT
+ * subtracted: on a device with a safe-area inset the footer then stops at the
+ * inset boundary instead of running under the home indicator. Phones keep the
+ * whole padding — there the footer is the bottom-sheet trigger and must clear
+ * the safe area. */
+@media (min-width: 640px) {
+  .editor-split-host {
+    margin-bottom: calc(var(--space-4) * -1);
+  }
+}

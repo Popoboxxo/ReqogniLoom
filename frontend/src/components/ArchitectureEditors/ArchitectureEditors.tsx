@@ -773,94 +773,101 @@ export default function ArchitectureEditors(): JSX.Element {
           unique to this route and inset the Architecture header by 16px
           against the six other artifact routes, which is exactly the
           divergence this header is supposed to remove. */}
-      <PageHeader
-        title={t("nav.architecture")}
-        summary={archSummary}
-        primaryAction={{
-          label: t("arch.newElement"),
-          prefixWithPlus: true,
-          onClick: openCreateForm,
-          disabled: showCreateForm,
-          testId: "create-arch-btn",
-          triggerRef: createTriggerRef,
-        }}
-        // #797: the guided-interview start is a second *create path*, not a
-        // variant of the primary one — as a visible secondary button it made
-        // this route show two create buttons where Glossary/ICD/Diagram show
-        // one. Secondary actions belong in the overflow menu (ch. 12.1), so
-        // it moved there: same action, same `interview-start-cta` testid,
-        // exactly one visible create CTA per route.
-        overflowActions={[
-          interviewCta,
-          {
-            label: t("archDecompose.trigger", "KI-Zerlegung"),
-            onClick: openDecomposePanel,
-            disabled: !element || !activeWorkspace,
-            testId: "arch-decompose-overflow-btn",
-          },
-          {
-            label: t("bundleExport.trigger", "Requirement-Bundle exportieren"),
-            onClick: () => setShowBundleExportPanel(true),
-            disabled: !element || !activeWorkspace,
-            testId: "arch-bundle-export-overflow-btn",
-          },
-          {
-            // ch. 12.8: the dialog title repeats this label verbatim.
-            label: t("archLegend.trigger", "Legende"),
-            onClick: () => setShowLegend(true),
-            testId: "arch-legend-btn",
-          },
-        ]}
-      />
-
-      {/* Legend — the first user of the real <Dialog> primitive
-          (ch. 12.8): portal, focus trap, Escape, focus back to the
-          overflow trigger. The two hand-built overlays above still use the
-          old pattern; converting them is a separate change. */}
-      {showLegend && (
-        <Dialog
-          title={t("archLegend.trigger", "Legende")}
-          description={t(
-            "archLegend.dialogDescription",
-            "Was die Farben, Kennzeichen und Symbole dieser Ansicht bedeuten.",
-          )}
-          size="lg"
-          onClose={() => setShowLegend(false)}
-          testId="arch-legend-dialog"
-        >
-          <ArchitectureLegend />
-        </Dialog>
-      )}
-
-      {/* #1762/M3: concept contract (UI_KONZEPT ch. 12.6) — `list`/`detail`/
-          `spine` with no drag divider. The tree keeps its 250 px floor and the
-          detail content keeps the 448 px floor the concept prescribes. */}
-      <SplitView
-        moduleType="architecture"
-        treeWidth={treeWidth}
-        onTreeWidthChange={setTreeWidth}
-        defaultTreeWidth={defaultTreeWidth}
-        list={listPanel}
-        detail={detailPanel}
-        ratio={[40, 60]}
-        minWidths={[250, 448]}
-        containerClassName={styles.splitWrapper}
-      />
-      {traceFooterVisible && element && (
-        <TraceSpineFooter
-          artifact={{
-            artifactId: element.artifact_id,
-            id: element.id,
-            artifactType: 'ArchitectureElement',
-            level: element.level ?? 0,
+      {/* #2215: the page column — header + split region, exactly the height
+          the shell content area offers (styles/global.css). */}
+      <div className="editor-page-shell">
+        <PageHeader
+          title={t("nav.architecture")}
+          summary={archSummary}
+          primaryAction={{
+            label: t("arch.newElement"),
+            prefixWithPlus: true,
+            onClick: openCreateForm,
+            disabled: showCreateForm,
+            testId: "create-arch-btn",
+            triggerRef: createTriggerRef,
           }}
-          architectureElements={elements}
-          isOpenable={isChainArtifactOpenable}
-          onOpenArtifact={(_artifact, entry) => {
-            if (entry) navigate(getArtifactRoute(entry.entityType, entry.entityId));
-          }}
+          // #797: the guided-interview start is a second *create path*, not a
+          // variant of the primary one — as a visible secondary button it made
+          // this route show two create buttons where Glossary/ICD/Diagram show
+          // one. Secondary actions belong in the overflow menu (ch. 12.1), so
+          // it moved there: same action, same `interview-start-cta` testid,
+          // exactly one visible create CTA per route.
+          overflowActions={[
+            interviewCta,
+            {
+              label: t("archDecompose.trigger", "KI-Zerlegung"),
+              onClick: openDecomposePanel,
+              disabled: !element || !activeWorkspace,
+              testId: "arch-decompose-overflow-btn",
+            },
+            {
+              label: t("bundleExport.trigger", "Requirement-Bundle exportieren"),
+              onClick: () => setShowBundleExportPanel(true),
+              disabled: !element || !activeWorkspace,
+              testId: "arch-bundle-export-overflow-btn",
+            },
+            {
+              // ch. 12.8: the dialog title repeats this label verbatim.
+              label: t("archLegend.trigger", "Legende"),
+              onClick: () => setShowLegend(true),
+              testId: "arch-legend-btn",
+            },
+          ]}
         />
-      )}
+
+        {/* Legend — the first user of the real <Dialog> primitive
+            (ch. 12.8): portal, focus trap, Escape, focus back to the
+            overflow trigger. The two hand-built overlays above still use the
+            old pattern; converting them is a separate change. */}
+        {showLegend && (
+          <Dialog
+            title={t("archLegend.trigger", "Legende")}
+            description={t(
+              "archLegend.dialogDescription",
+              "Was die Farben, Kennzeichen und Symbole dieser Ansicht bedeuten.",
+            )}
+            size="lg"
+            onClose={() => setShowLegend(false)}
+            testId="arch-legend-dialog"
+          >
+            <ArchitectureLegend />
+          </Dialog>
+        )}
+
+        {/* #1762/M3: concept contract (UI_KONZEPT ch. 12.6) — `list`/`detail`/
+            `spine` with no drag divider. The tree keeps its 250 px floor and the
+            detail content keeps the 448 px floor the concept prescribes.
+            #2215: shared editor grid — pane row + auto footer row. */}
+        <div className="editor-split-host">
+          <SplitView
+            moduleType="architecture"
+            detailOwnScroll
+            treeWidth={treeWidth}
+            onTreeWidthChange={setTreeWidth}
+            defaultTreeWidth={defaultTreeWidth}
+            list={listPanel}
+            detail={detailPanel}
+            ratio={[40, 60]}
+            minWidths={[250, 448]}
+          />
+          {traceFooterVisible && element && (
+            <TraceSpineFooter
+              artifact={{
+                artifactId: element.artifact_id,
+                id: element.id,
+                artifactType: 'ArchitectureElement',
+                level: element.level ?? 0,
+              }}
+              architectureElements={elements}
+              isOpenable={isChainArtifactOpenable}
+              onOpenArtifact={(_artifact, entry) => {
+                if (entry) navigate(getArtifactRoute(entry.entityType, entry.entityId));
+              }}
+            />
+          )}
+        </div>
+      </div>
     </>
   );
 }

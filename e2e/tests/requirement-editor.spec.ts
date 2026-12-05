@@ -279,14 +279,16 @@ test.describe('[COMP-RF-003] RequirementEditors', () => {
     await expect(detail).toBeVisible();
     await expect(detail.locator('[data-testid="artifact-field-title"]')).toBeVisible();
 
-    // Task 6: the old spine slot is gone; the footer is a SIBLING of SplitView.
-    // Former splitview-spine/-divider pins removed: those components no longer
-    // exist and the #1113 drift gate forbids referencing dead testids. The
-    // positive sibling check below proves the new layout invariant instead.
-    const footerHasListSibling = await footer.evaluate(
+    // Task 6: the old spine slot is gone; the footer sits in the shared
+    // editor grid next to the SplitView (`.editor-split-host`, #2215) instead
+    // of inside its pane row. Former splitview-spine/-divider pins removed:
+    // those components no longer exist and the #1113 drift gate forbids
+    // referencing dead testids. The positive check below proves the new
+    // layout invariant instead.
+    const footerSharesSplitHost = await footer.evaluate(
       (el) => !!el.parentElement?.querySelector('[data-testid="splitview-list"]'),
     );
-    expect(footerHasListSibling).toBe(true);
+    expect(footerSharesSplitHost).toBe(true);
 
     // The list keeps its own scroll surface (UI_KONZEPT ch. 7.1).
     await expect
