@@ -299,7 +299,7 @@ export function MemorySection(): JSX.Element {
                       disabled={isSavingSettings}
                       onChange={(e) => handleSlotToggle(slot, e.target.checked)}
                     />
-                    <span>{t(`memorySlots.${slot.name}`, slot.name)}</span>
+                    <span>{t(`memorySlots.${slot.name}`)}</span>
                   </label>
                 </div>
               ))}
@@ -337,7 +337,7 @@ export function MemorySection(): JSX.Element {
                     )}`}
                   >
                     <dt className={styles.hardOffName}>
-                      {t(`memorySlots.${slot.name}`, slot.name)}
+                      {t(`memorySlots.${slot.name}`)}
                     </dt>
                     <dd className={styles.hardOffReason}>
                       {t(
