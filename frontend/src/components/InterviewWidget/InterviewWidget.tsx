@@ -100,15 +100,29 @@ export function InterviewWidget(): JSX.Element {
   // halves of the standard popover contract live here now that the feed's old
   // container is gone.
   //
-  // Escape follows the same precedence as `useFocusTrap` (the shared Dialog
-  // primitive): the *innermost* overlay handles the key and stops it, so an
-  // outer overlay listening on the document does not also close. Focus returns
-  // to the trigger, which is where the user came from.
+  // Escape precedence: this handler runs in the CAPTURE phase on the document,
+  // i.e. before any inner control sees the key. It therefore must not steal
+  // Escape from an inner overlay/editor — otherwise closing an inline cell
+  // editor, a column-filter popover or a nested dialog would close the whole
+  // dock instead and move focus to the toggle. When the event targets (or
+  // focus sits in) such a control, the dock stays out of the way and lets the
+  // inner handler run.
   useEffect(() => {
     if (!open) return;
 
+    const INNER_CONTROL_SELECTOR =
+      '[role="dialog"],[role="alertdialog"],[role="listbox"],input,textarea,select,[contenteditable="true"]';
+    const ownedByInnerControl = (node: EventTarget | null): boolean =>
+      node instanceof Element && node.closest(INNER_CONTROL_SELECTOR) !== null;
+
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== "Escape") return;
+      if (
+        ownedByInnerControl(event.target) ||
+        ownedByInnerControl(document.activeElement)
+      ) {
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       setOpenPersisted(false);

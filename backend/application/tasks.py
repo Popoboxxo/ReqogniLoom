@@ -365,6 +365,26 @@ def cleanup_import_idempotency_records() -> int:
         return 0
 
 
+@shared_task(name="application.purge_expired_suggestions")
+def purge_expired_suggestions() -> int:
+    """Delete open suggestions whose ``expires_at`` has passed (DB-05).
+
+    ADR-019 O9 declared the retention hook but nothing ran it. The task is
+    idempotent and batched; a failure is logged and swallowed so the beat loop
+    keeps running.
+    """
+    from application.suggestion_service import purge_expired
+
+    try:
+        deleted = purge_expired()
+        if deleted:
+            logger.info("purge_expired_suggestions: removed %d row(s)", deleted)
+        return deleted
+    except Exception:  # noqa: BLE001 — beat task must never crash the loop
+        logger.exception("purge_expired_suggestions: purge failed")
+        return 0
+
+
 @shared_task(name="application.quality_auto_assess_entity")
 def quality_auto_assess_entity(
     tenant_id: str,

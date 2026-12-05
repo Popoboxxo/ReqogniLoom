@@ -22,6 +22,7 @@ import {
 } from "../../api/admin-ops";
 import { versionApi, type VersionInfo } from "../../api/version";
 import { Dialog } from "../shared/Dialog";
+import { EmbeddingMaintenanceSection } from "./EmbeddingMaintenanceSection";
 import styles from "./SystemHealthDialog.module.css";
 import { toUserErrorMessage } from "../../utils/userErrorMessage";
 
@@ -261,6 +262,15 @@ export function SystemHealthDialog({
                   ))}
                 </ul>
               </section>
+
+              <EmbeddingMaintenanceSection
+                component={
+                  snapshot.components.find(
+                    (component) => component.name === "embedding_state"
+                  ) ?? null
+                }
+                onChanged={() => void load()}
+              />
 
               <section>
                 <h3 className={styles.sectionHeading}>

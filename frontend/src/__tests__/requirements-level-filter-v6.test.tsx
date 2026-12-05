@@ -328,7 +328,7 @@ describe("RequirementList level filter (V6)", () => {
     // `editor.filteredCount` is the "shown of total" label the toolbar shows
     // only while at least one control is active.
     expect(
-      screen.getByTestId("req-list-toolbar"),
+      screen.getByTestId("list-toolbar"),
     ).toHaveTextContent("editor.filteredCount:1:1");
   });
 });

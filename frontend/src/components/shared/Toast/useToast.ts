@@ -35,17 +35,38 @@ export interface ToastController {
   show: (message: string) => void;
   /** Hides the current message and cancels the pending timer. */
   clear: () => void;
+  /**
+   * A11Y-10 (WCAG 2.2.1 Timing Adjustable): freeze the remaining dismiss time
+   * while the pointer/keyboard focus is inside the toast.
+   */
+  pause: () => void;
+  /** Resume a paused auto-dismiss timer with the time that was left. */
+  resume: () => void;
 }
 
 export function useToast(dismissMs: number = TOAST_DISMISS_MS): ToastController {
   const [message, setMessage] = useState<string | null>(null);
   const timerRef = useRef<number | null>(null);
+  /** Wall-clock instant at which the running timer dismisses, if any. */
+  const deadlineRef = useRef<number | null>(null);
+  /** Time left when paused (or the configured delay for a fresh toast). */
+  const remainingRef = useRef<number>(dismissMs);
 
   const cancelTimer = useCallback((): void => {
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
+    deadlineRef.current = null;
+  }, []);
+
+  const schedule = useCallback((): void => {
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      deadlineRef.current = null;
+      setMessage(null);
+    }, remainingRef.current);
+    deadlineRef.current = Date.now() + remainingRef.current;
   }, []);
 
   const clear = useCallback((): void => {
@@ -57,16 +78,28 @@ export function useToast(dismissMs: number = TOAST_DISMISS_MS): ToastController 
     (next: string): void => {
       cancelTimer();
       setMessage(next);
-      timerRef.current = window.setTimeout(() => {
-        timerRef.current = null;
-        setMessage(null);
-      }, dismissMs);
+      remainingRef.current = dismissMs;
+      schedule();
     },
-    [cancelTimer, dismissMs]
+    [cancelTimer, dismissMs, schedule]
   );
+
+  const pause = useCallback((): void => {
+    if (timerRef.current === null) return;
+    const deadline = deadlineRef.current;
+    const remaining =
+      deadline === null ? dismissMs : Math.max(0, deadline - Date.now());
+    cancelTimer();
+    remainingRef.current = remaining;
+  }, [cancelTimer, dismissMs]);
+
+  const resume = useCallback((): void => {
+    if (remainingRef.current <= 0 || timerRef.current !== null) return;
+    schedule();
+  }, [schedule]);
 
   // The whole point of the primitive: no timer outlives the component.
   useEffect(() => cancelTimer, [cancelTimer]);
 
-  return { message, show, clear };
+  return { message, show, clear, pause, resume };
 }

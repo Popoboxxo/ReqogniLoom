@@ -86,6 +86,21 @@ function GraphNodeComponent({ data, selected }: NodeProps<GraphFlowNode>): JSX.E
             }
           : undefined
       }
+      // A11Y-03: role="button" must be Enter/Space-operable. Mirrors
+      // onDoubleClick above exactly: only active in edit mode, opens the
+      // inline rename input.
+      onKeyDown={
+        editMode
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                e.stopPropagation();
+                setDraft(node.label);
+                setEditing(true);
+              }
+            }
+          : undefined
+      }
     >
       <Handle type="target" position={Position.Top} id="top" className={handleClass} isConnectable={!!editMode} />
       <Handle type="target" position={Position.Left} id="left" className={handleClass} isConnectable={!!editMode} />
@@ -98,6 +113,9 @@ function GraphNodeComponent({ data, selected }: NodeProps<GraphFlowNode>): JSX.E
             ref={inputRef}
             className={styles.graphNodeLabelInput}
             value={draft}
+            aria-label={t("diagramGraph.canvas.nodeRenameLabel", {
+              label: node.label,
+            })}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={commit}
             onKeyDown={(e) => {
