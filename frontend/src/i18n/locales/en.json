@@ -77,6 +77,7 @@
   },
   "nav": {
     "dashboard": "Workspace selection",
+    "changeRequests": "Change Requests",
     "needs": "Stakeholder Needs",
     "requirements": "System Requirements",
     "architecture": "Architecture",
@@ -528,6 +529,8 @@
     "addChild": "Add child element",
     "treeDropRoot": "Drop here to move to the top level",
     "treeContainsSelection": "Contains the current selection",
+    "treeLabel": "Artifact tree",
+    "treeLabelNamed": "{{type}} tree",
     "moveNode": "Move…",
     "lockedHint": "Locked: {{state}} — position, parent and allocation are read-only.",
     "showGroups": "Show groups",
@@ -2061,6 +2064,7 @@
       "emptyHintReadOnly": "Enable edit mode to add nodes.",
       "newNodeLabel": "New Node",
       "nodeAriaLabel": "Node {{label}} ({{type}})",
+      "nodeRenameLabel": "Rename node: {{label}}",
       "nodeLinkedAriaLabel": "Linked to {{entityType}}",
       "edgeAriaLabel": "Edge {{label}} ({{type}})"
     },
@@ -2924,6 +2928,7 @@
       "initializing": "Initializing…",
       "initializeWorkflow": "Initialize Workflow",
       "stateAriaLabel": "State: {{name}}, type {{type}}, {{count}} outgoing transitions",
+      "stateRenameLabel": "Rename state: {{name}}",
       "transitionAriaLabel": "Transition: {{name}} from {{from}} to {{to}}",
       "fitClamped": "The workflow is larger than the canvas: the overview is already zoomed to its smallest sensible level. Zoom in or enlarge the window.",
       "zoomTooSmall": "View too small to read — use \"Fit to view\" (Ctrl/Cmd+Shift+F) or zoom in."
