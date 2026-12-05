@@ -316,16 +316,10 @@ export function MemorySection(): JSX.Element {
                 id="memory-self-service-hard-off-title"
                 className={styles.hardOffTitle}
               >
-                {t(
-                  "memorySelfService.hardOffGroupTitle",
-                  "These functions never receive memory"
-                )}
+                {t("memorySelfService.hardOffGroupTitle")}
               </h3>
               <p className={styles.hardOffHint}>
-                {t(
-                  "memorySelfService.hardOffGroupHint",
-                  "Feedback protection: these AI activities either produce content the memory extractor also reads, or they write memory — an injected memory block would feed back on itself."
-                )}
+                {t("memorySelfService.hardOffGroupHint")}
               </p>
               <dl className={styles.hardOffList}>
                 {hardOffSlots.map((slot) => (
