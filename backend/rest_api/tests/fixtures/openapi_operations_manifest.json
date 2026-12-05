@@ -18,6 +18,18 @@
       "put"
     ],
     [
+      "/api/v1/admin/embeddings/align/",
+      "post"
+    ],
+    [
+      "/api/v1/admin/embeddings/reembed/",
+      "post"
+    ],
+    [
+      "/api/v1/admin/embeddings/status/",
+      "get"
+    ],
+    [
       "/api/v1/admin/health/",
       "get"
     ],

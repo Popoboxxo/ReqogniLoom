@@ -38,12 +38,15 @@ import {
   type ThreeNameLabels,
 } from "../../api/tiers";
 import styles from "./TierLadderSection.module.css";
+import { useReportDirty } from "../../hooks/use-report-dirty";
 
 export interface TierLadderSectionProps {
   /** The workspace whose ladder this section edits. */
   workspaceId: string;
   /** Non-admins see the ladder but cannot change it. */
   readOnly?: boolean;
+  /** Issue #2234: staged-edit signal for the host's unsaved-changes guard. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 /** One editable ladder row (draft state, not the wire shape). */
@@ -123,11 +126,13 @@ function nextFromEnd(drafts: readonly DraftTier[]): string {
 export function TierLadderSection({
   workspaceId,
   readOnly = false,
+  onDirtyChange,
 }: TierLadderSectionProps): JSX.Element {
   const { t, i18n } = useTranslation();
   const lang = i18n?.language?.startsWith("de") ? "de" : "en";
 
   const [drafts, setDrafts] = useState<DraftTier[]>([]);
+  const [baseline, setBaseline] = useState<string>(() => JSON.stringify([]));
   const [threeNames, setThreeNames] = useState<ThreeNameLabels>({
     erste: "",
     dazwischen: "",
@@ -147,7 +152,9 @@ export function TierLadderSection({
       .get(workspaceId)
       .then((payload) => {
         if (cancelled) return;
-        setDrafts(payload.tiers.map(toDraft));
+        const next = payload.tiers.map(toDraft);
+        setDrafts(next);
+        setBaseline(JSON.stringify(next));
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(extractApiErrorMessage(err) ?? "");
@@ -161,6 +168,10 @@ export function TierLadderSection({
   }, [workspaceId]);
 
   const editable = !readOnly && !isSaving;
+  useReportDirty(
+    !readOnly && !isLoading && JSON.stringify(drafts) !== baseline,
+    onDirtyChange,
+  );
 
   /** Apply a change to one row and drop a stale "saved" confirmation. */
   const updateDraft = useCallback(
@@ -257,7 +268,9 @@ export function TierLadderSection({
       // Render the server's ladder, not the draft: `position` and `level` are
       // derived there, and a merge/validation on the server must not leave a
       // local list that disagrees with the stored one.
-      setDrafts(payload.tiers.map(toDraft));
+      const next = payload.tiers.map(toDraft);
+      setDrafts(next);
+      setBaseline(JSON.stringify(next));
       setSaved(true);
     } catch (err: unknown) {
       setError(extractApiErrorMessage(err) ?? "");

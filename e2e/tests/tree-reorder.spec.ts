@@ -102,6 +102,16 @@ test.describe('WorkspaceTree reorder (P1 Task 1.7)', () => {
     await firstRow.click();
     await firstRow.focus();
     await expect(firstRow).toBeFocused();
+    // Regression (PR #2207): selecting a row navigates to
+    // `/requirements/<id>`, and the shell's SPA route-change handler used to
+    // hand focus to `<main>` unconditionally. The row kept `tabindex="0"` and
+    // `aria-selected="true"` but `document.activeElement` became `<main>`, so
+    // the shortcut below was keyed into the landmark and never reached the
+    // tree's delegated handler on `<ul role="tree">`. The hand-over must leave
+    // focus alone when it is already inside `<main>`; give it time to land so a
+    // late steal cannot hide behind the assertion's first poll.
+    await page.waitForTimeout(500);
+    await expect(firstRow).toBeFocused();
     await expect(firstRow).toHaveAttribute(
       'aria-keyshortcuts',
       'Alt+ArrowUp Alt+ArrowDown',

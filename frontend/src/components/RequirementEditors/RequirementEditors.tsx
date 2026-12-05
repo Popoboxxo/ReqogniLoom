@@ -184,6 +184,11 @@ export default function RequirementEditors(): JSX.Element {
     setViewMode(mode);
     writeRequirementViewMode(mode);
   }, []);
+  // #2212: the list/table switch is a page MODE, not a tool of the list
+  // column. In table mode the reusable SplitView contract is used the way it
+  // documents itself (`detail === null` → list takes the full content width),
+  // so the 424 px list column and the empty detail pane both disappear.
+  const isTableView = viewMode === 'table';
   // GH-443: opt-in to soft-deleted requirements (status="outdated").
   const [includeDeleted, setIncludeDeleted] = useState(false);
   // #1668: allocation filter. It is a **server-side** filter (`?allocated=`),
@@ -506,6 +511,11 @@ export default function RequirementEditors(): JSX.Element {
     <PageHeader
       title={t('nav.requirements')}
       summary={t('requirements.summary', { count: requirements.length })}
+      // #2212: the list/table switch is a page mode and lives in the page
+      // header (issue: "Umschalter auf Seitenebene"), not in the list column.
+      viewToggle={
+        <RequirementViewToggle mode={viewMode} onChange={handleViewModeChange} />
+      }
       // R2/T1: the route's primary create trigger is a write action — a
       // viewer must not find it in the DOM at all (same gate as Save/Delete/
       // Ableiten below and the list's create/delete triggers).
@@ -542,59 +552,50 @@ export default function RequirementEditors(): JSX.Element {
   /**
    * Left panel: Requirements list + toolbar
    */
+  // #2212: the create dialog is page-owned (like every other route's create
+  // surface). It used to live inside the list column, which table mode no
+  // longer renders.
+  const createRequirementDialog = showCreateForm ? (
+    <Dialog
+      title={t('requirements.newRequirement')}
+      onClose={closeCreateForm}
+      initialFocusRef={newTitleInputRef}
+      testId="req-new-dialog"
+      size="lg"
+    >
+    <ArtifactForm
+      itemType="Requirement"
+      artifactId={null}
+      initialValues={{ title: '' }}
+      attributeOverrides={REQUIREMENT_ATTRIBUTE_OVERRIDES}
+      onSave={handleDefinitionCreate}
+      onCancel={closeCreateForm}
+      fieldTestIds={{ title: 'req-new-title-input' }}
+      saveTestId="req-new-save-btn"
+      // #2168: the dialog owns its own root selector — an E2E assertion for
+      // the detail editor must not be able to match this instance.
+      testId="artifact-form-create"
+      definitionFallback={
+        <RequirementCreateFallbackForm
+          title={newTitle}
+          description={newDescription}
+          category={newCategory}
+          createError={createError}
+          isCreating={isCreating}
+          onTitleChange={setNewTitle}
+          onDescriptionChange={setNewDescription}
+          onCategoryChange={setNewCategory}
+          onSubmit={() => void handleCreate()}
+          onCancel={closeCreateForm}
+          focusTitle={focusFallbackTitle}
+        />
+      }
+    />
+    </Dialog>
+  ) : null;
+
   const leftPanel = (
     <div>
-      {/* #340: failures of the header actions (PDF export) and of the list's
-          row actions (delete) have no form to attach to — they surface here,
-          right under the header that triggered them. */}
-      {actionError && (
-        <p role="alert" data-testid="req-action-error" className={styles.actionError}>
-          {actionError}
-        </p>
-      )}
-
-      {/* Create form — F-08: wrapped in the shared Dialog primitive so it
-          gets a real focus trap and Escape-to-close (GESAMTTEST_BERICHT
-          2026-08-21 §5 finding 8); the form markup itself is unchanged. */}
-      {showCreateForm && (
-        <Dialog
-          title={t('requirements.newRequirement')}
-          onClose={closeCreateForm}
-          initialFocusRef={newTitleInputRef}
-          testId="req-new-dialog"
-          size="lg"
-        >
-        <ArtifactForm
-          itemType="Requirement"
-          artifactId={null}
-          initialValues={{ title: '' }}
-          attributeOverrides={REQUIREMENT_ATTRIBUTE_OVERRIDES}
-          onSave={handleDefinitionCreate}
-          onCancel={closeCreateForm}
-          fieldTestIds={{ title: 'req-new-title-input' }}
-          saveTestId="req-new-save-btn"
-          // #2168: the dialog owns its own root selector — an E2E assertion for
-          // the detail editor must not be able to match this instance.
-          testId="artifact-form-create"
-          definitionFallback={
-            <RequirementCreateFallbackForm
-              title={newTitle}
-              description={newDescription}
-              category={newCategory}
-              createError={createError}
-              isCreating={isCreating}
-              onTitleChange={setNewTitle}
-              onDescriptionChange={setNewDescription}
-              onCategoryChange={setNewCategory}
-              onSubmit={() => void handleCreate()}
-              onCancel={closeCreateForm}
-              focusTitle={focusFallbackTitle}
-            />
-          }
-        />
-        </Dialog>
-      )}
-
       {/*
         GH-443: DELETE is a soft-delete — the requirement survives with
         status="outdated" and the list endpoint hides it by default. Without
@@ -602,20 +603,19 @@ export default function RequirementEditors(): JSX.Element {
         the list's status filter could never offer "outdated" at all, since its
         options are derived from the loaded items.
       */}
-      <IncludeDeletedToggle
-        checked={includeDeleted}
-        onChange={setIncludeDeleted}
-        testIdPrefix="req-list"
-      />
-
-      <RequirementViewToggle mode={viewMode} onChange={handleViewModeChange} />
-
-      {viewMode === 'table' ? (
-        <ArtifactTableView itemType="Requirement" />
-      ) : (
-      /* Requirement list */
+      {/* Requirement list */}
       <RequirementList
         requirements={requirements}
+        lifecycle={
+          // #2222: the toggle is rendered inside the toolbar's lifecycle slot
+          // in the tree/list view. The table view is a separate paradigm
+          // (#2214) that keeps its own control above the table.
+          <IncludeDeletedToggle
+            checked={includeDeleted}
+            onChange={setIncludeDeleted}
+            testIdPrefix="req-list"
+          />
+        }
         selectedId={selectedId}
         onSelect={selectRequirement}
         onDelete={handleDelete}
@@ -648,7 +648,6 @@ export default function RequirementEditors(): JSX.Element {
         onAddToGroup={hasRole('editor') ? setAddToGroupId : undefined}
         onCreateNew={openCreateForm}
       />
-      )}
     </div>
   );
 
@@ -844,12 +843,10 @@ export default function RequirementEditors(): JSX.Element {
       {t('loading')}
     </p>
   ) : (
-    <p
-      data-testid="requirement-select-placeholder"
-      className={styles.selectPlaceholder}
-    >
-      {t('editor.selectRequirement')}
-    </p>
+    // #2218: with no route selection there is no detail pane at all — the
+    // list owns the full content width (SplitView ch. 6.2). A placeholder
+    // panel holding 60 % of the page was the reported waste.
+    null
   );
 
   return (
@@ -885,6 +882,7 @@ export default function RequirementEditors(): JSX.Element {
         onManagerClose={() => setIsGroupManagerOpen(false)}
         onAddToGroupClose={() => setAddToGroupId(null)}
       />
+      {createRequirementDialog}
       {/* Same page shell as RiskEditors/AdrEditors/IssueEditors: header at
           page level, SplitView filling the rest. */}
       <div
@@ -893,22 +891,51 @@ export default function RequirementEditors(): JSX.Element {
       >
         {pageHeader}
 
-        <div className={styles.splitWrapper}>
+        {/* #340 / #2212: header-action failures (PDF export) and row-action
+            failures (delete) belong to the page, not to the list column —
+            table mode does not render the list column at all. */}
+        {actionError && (
+          <p role="alert" data-testid="req-action-error" className={styles.actionError}>
+            {actionError}
+          </p>
+        )}
+
+        <div className="editor-split-host">
           {/* Concept contract (§8 M1-11): the spine gets its own slot between
-              list and detail, so it stops scrolling with the form (I-13). */}
+              list and detail, so it stops scrolling with the form (I-13).
+              #2215: the host is the shared editor grid — one pane row plus
+              one auto footer row — so the footer is inside the height chain
+              on every editor route instead of a sibling below SplitView.
+
+              #2212/#2218: both layout switches are the SAME SplitView
+              contract. Table mode → `detail={null}` (the table takes the full
+              content width). List mode without a route selection → `detail`
+              is `null` too (the tree takes the full width until a row is
+              chosen). Only a selection builds the 40/60 split with divider. */}
           <SplitView
             moduleType="requirements"
+            detailOwnScroll
             detailKey={selectedId ?? null}
             treeWidth={treeWidth}
             onTreeWidthChange={setTreeWidth}
             defaultTreeWidth={defaultTreeWidth}
-            list={leftPanel}
-            detail={rightPanel}
+            list={
+              isTableView ? (
+                // #2212: table mode is a page mode — list-specific controls
+                // (include-deleted toggle, tree toolbar) must not survive here;
+                // the table owns the full content width.
+                <div data-testid="requirements-table-panel">
+                  <ArtifactTableView itemType="Requirement" />
+                </div>
+              ) : (
+                leftPanel
+              )
+            }
+            detail={isTableView ? null : rightPanel}
             ratio={[40, 60]}
             minWidths={[320, 448]}
-            containerClassName={styles.splitWrapper}
           />
-          {renderTraceFooter()}
+          {!isTableView && renderTraceFooter()}
         </div>
       </div>
     </>

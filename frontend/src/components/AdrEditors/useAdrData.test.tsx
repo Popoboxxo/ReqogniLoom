@@ -15,6 +15,7 @@ import { renderHook, waitFor, act } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 import { useAdrData } from "./useAdrData";
+import { ApiRequestError } from "../../api/errors";
 
 // ---------------------------------------------------------------------------
 // Module mocks (hoisted by vitest)
@@ -154,5 +155,18 @@ describe("useAdrData (REQ-049)", () => {
     // query is disabled — isLoading stays false, items stays empty
     expect(result.current.isLoading).toBe(false);
     expect(result.current.items).toEqual([]);
+  });
+
+  it("[FE-04] flags notFound when the detail request answers 404", async () => {
+    vi.mocked(adrsModule.adrsApi.listAll).mockResolvedValue([] as any);
+    vi.mocked(adrsModule.adrsApi.get).mockRejectedValue(
+      new ApiRequestError({ status: 404, message: "Not found" }),
+    );
+
+    const { result } = renderHook(() => useAdrData("missing-adr"), {
+      wrapper: createWrapper(),
+    });
+
+    await waitFor(() => expect(result.current.notFound).toBe(true));
   });
 });

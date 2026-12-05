@@ -234,6 +234,13 @@
   outline: none;
 }
 
+/* A11Y-05: restore a visible focus indicator explicitly (module class beats
+   the global :where() ring on equal specificity). */
+.searchInput:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
 .emptyText {
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);

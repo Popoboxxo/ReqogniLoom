@@ -166,6 +166,82 @@ def test_meta_is_independent_of_kind():
     assert unchecked["meta"]["total"] == 4
 
 
+def test_combined_window_spills_from_requirements_into_elements():
+    """BE-01: one page may straddle the requirement/element boundary.
+
+    The combined order stays "every requirement, then every element", but the
+    window is filled with two LIMIT/OFFSET slices instead of materialising the
+    whole workspace. offset=1, page_size=3 over 2 requirements + 2 elements
+    must therefore return [requirement #2, element #1, element #2].
+    """
+    _tenant, workspace, ctx, root, child, allocated, excluded = _fixture(
+        "alloc-boundary"
+    )
+
+    payload = AllocationViewService().list(
+        workspace.id, ctx, page_size=3, offset=1
+    )
+
+    assert payload["meta"]["total"] == 4
+    assert [row["title"] for row in payload["results"]] == [
+        "Excluded",
+        "Root",
+        "Child",
+    ]
+    assert [row["kind"] for row in payload["results"]] == [
+        "requirement",
+        "element",
+        "element",
+    ]
+
+
+def test_sql_filters_match_the_former_python_predicate():
+    """BE-01: every previously in-Python filter is now a SQL predicate.
+
+    Pins the values (not just "it did not crash") because the row filters used
+    to run over the materialised workspace and now select rows in the query.
+    """
+    from persistence.models import ElementType, RequirementType
+
+    _tenant, workspace, ctx, _root, _child, _allocated, _excluded = _fixture(
+        "alloc-sql-filters"
+    )
+    service = AllocationViewService()
+
+    # q: case-insensitive substring over the title, both row kinds.
+    assert [
+        row["title"] for row in service.list(workspace.id, ctx, q="alloc")["results"]
+    ] == ["Allocated"]
+
+    # type: the requirement column vs the element column.
+    assert [
+        row["title"]
+        for row in service.list(
+            workspace.id, ctx, type=RequirementType.SYREQ
+        )["results"]
+    ] == ["Allocated", "Excluded"]
+    assert [
+        row["title"]
+        for row in service.list(
+            workspace.id, ctx, type=ElementType.COMPONENT
+        )["results"]
+    ] == ["Root", "Child"]
+
+    # tier: element rows have tier_key NULL and can never match.
+    assert service.list(workspace.id, ctx, tier="unknown-tier")["results"] == []
+
+    # open: no workflow definition → requirements project their initial "draft"
+    # state, which is open; element rows never match an ``open`` filter.
+    assert len(service.list(workspace.id, ctx, open=True)["results"]) == 2
+    assert service.list(workspace.id, ctx, open=False)["results"] == []
+
+    # state: requirements fall back to the initial state, element rows display
+    # None without a state row and therefore do not match "draft".
+    state_rows = service.list(workspace.id, ctx, state="draft")["results"]
+    assert [row["title"] for row in state_rows] == ["Allocated", "Excluded"]
+    assert {row["kind"] for row in state_rows} == {"requirement"}
+
+
 def test_kind_only_narrows_the_page_not_the_slice_window():
     _tenant, workspace, ctx, *_ = _fixture("alloc-kind-paging")
     service = AllocationViewService()

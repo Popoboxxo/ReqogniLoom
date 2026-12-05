@@ -9,6 +9,7 @@ import { useInterviewStartCta } from '../shared/useInterviewStartCta';
 import { IncludeDeletedToggle } from '../shared/IncludeDeletedToggle/IncludeDeletedToggle';
 import { AiDerivationDialog } from '../shared/AiDerivationDialog';
 import { EditorPageShell } from '../shared/EditorPageShell';
+import { ArtifactNotFound } from '../shared/ArtifactNotFound/ArtifactNotFound';
 import { FormField } from '../shared/FormField';
 import { fieldErrorsFromException } from '../shared/ArtifactForm/field-errors';
 import { useHasRole } from '../../hooks/useHasRole';
@@ -28,6 +29,7 @@ import { useAdrData } from './useAdrData';
 import { useAdrDerive } from './use-adr-derive';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useToast } from '../shared/Toast/useToast';
+import { Toast } from '../shared/Toast/Toast';
 import { adrsApi } from '../../api/adrs';
 import type { Adr } from '../../types';
 // F-04 (code review, 2026-08-19): shared create-form field styles (see
@@ -46,7 +48,7 @@ export default function AdrEditors(): JSX.Element {
   // Shared with the other artifact routes so the CTA cannot drift.
   const interviewCta = useInterviewStartCta('Adr');
   const [includeDeleted, setIncludeDeleted] = useState(false);
-  const { items, item, isLoading, error, refresh } = useAdrData(selectedId, includeDeleted);
+  const { items, item, isLoading, error, notFound, refresh } = useAdrData(selectedId, includeDeleted);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   // BUG-11 (Systemaudit 2026-08-18, §4): `description` is an ordinary
@@ -191,7 +193,7 @@ export default function AdrEditors(): JSX.Element {
     );
   }
 
-  if (error && items.length === 0) {
+  if (error && items.length === 0 && !notFound) {
     return (
       <div role="alert" className={styles.errorContainer}>
         <p className={styles.errorText}>
@@ -260,27 +262,34 @@ export default function AdrEditors(): JSX.Element {
       )}
 
       {/* G5.2 (#1405 R1-03): create confirmation. `role="status"` sits on the
-          text so the assertion/assistive tech reads the message, not a box. */}
-      {toast.message && (
-        <p role="status" data-testid="adr-create-toast" className={styles.toast}>
-          {toast.message}
-        </p>
-      )}
+          toast so the assertion/assistive tech reads the message, not a box.
+          A11Y-10: the shared <Toast> keeps the message readable while hovered
+          or focused and offers an explicit dismiss. */}
+      <Toast
+        controller={toast}
+        testId="adr-create-toast"
+        className={styles.toast}
+        role="status"
+      />
 
-      <div className={styles.splitWrapper}>
+      {/* #2215: shared editor grid — pane row + auto footer row (styles/global.css). */}
+      <div className="editor-split-host">
         <SplitView
           moduleType="adr"
+          detailOwnScroll
           treeWidth={treeWidth}
           onTreeWidthChange={setTreeWidth}
           defaultTreeWidth={defaultTreeWidth}
           list={
             <div>
-              <IncludeDeletedToggle
-                checked={includeDeleted}
-                onChange={setIncludeDeleted}
-                testIdPrefix="adr-list"
-              />
               <AdrList
+                lifecycle={
+                  <IncludeDeletedToggle
+                    checked={includeDeleted}
+                    onChange={setIncludeDeleted}
+                    testIdPrefix="adr-list"
+                  />
+                }
                 items={items}
                 selectedId={selectedId}
                 onSelect={(id) => navigate(`/adrs/${id}`)}
@@ -290,6 +299,7 @@ export default function AdrEditors(): JSX.Element {
             </div>
           }
           detail={
+            item ? (
             <div className={styles.rightPane}>
               <div className={styles.detailScroll} ref={detailScrollRef}>
                 {/* Spec §5.1 #1: the skip link is the first focusable element
@@ -330,7 +340,7 @@ export default function AdrEditors(): JSX.Element {
                     ADR-Supersede-Flow has no equivalent inside ArtifactForm,
                     so it stays a standalone sibling (see AdrSupersedePanel's
                     doc comment) rendered right below the form. */}
-                {item ? (
+                {item && (
                   // F-2 (code review, Task 21 fix round): `key` forces
                   // ArtifactForm's internal `useEntityReset` to remount on
                   // status change too, not just `entityId` change — without
@@ -342,10 +352,6 @@ export default function AdrEditors(): JSX.Element {
                     <AdrArtifactForm key={`${item.id}:${item.status}`} adr={item} onSaved={() => handleSaved()} onDeleted={handleDeleted} />
                     <AdrSupersedePanel adr={item} otherAdrs={items} onSaved={handleSaved} />
                   </>
-                ) : (
-                  <p className={styles.selectPlaceholder}>
-                    {t('adrs.selectAdr')}
-                  </p>
                 )}
                 {/* TraceLinkPanel stays: it is the create/delete CRUD surface
                     for trace links (Task 3.3 decision — the Spine above is a
@@ -371,10 +377,16 @@ export default function AdrEditors(): JSX.Element {
                 );
               })()}
             </div>
+            ) : notFound ? (
+              // FE-04 (G5.2): a deleted/unknown/stale deep link is a 404, not
+              // an empty selection. The list stays usable on the left.
+              <div className={styles.rightPane}>
+                <ArtifactNotFound backTo="/adrs" />
+              </div>
+            ) : null
           }
           ratio={[40, 60]}
           minWidths={[320, 448]}
-          containerClassName={styles.splitWrapper}
         />
         {traceFooterVisible && item && (
           <TraceSpineFooter

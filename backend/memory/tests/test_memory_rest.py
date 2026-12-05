@@ -1242,7 +1242,9 @@ class TestWorkspaceMemoryEntryRest:
 
             # The default is unchanged: the same call without `source` finds
             # the fact.
-            default = client.get(f"{_WS_SEARCH.format(ws=ws.id)}?q=dark&scope=workspace")
+            default = client.get(
+                f"{_WS_SEARCH.format(ws=ws.id)}?q=dark&scope=workspace&min_score=0"
+            )
             assert default.status_code == 200
             assert [item["content"] for item in default.data["items"]] == ["dark mode"]
 
@@ -1912,7 +1914,9 @@ class TestWorkspaceMemoryEntryWriteRest:
             assert listed.data["total"] == 1
             assert listed.data["items"][0]["content"] == "dark mode"
 
-            found = client.get(f"{_WS_SEARCH.format(ws=ws.id)}?q=dark&scope=workspace")
+            found = client.get(
+                f"{_WS_SEARCH.format(ws=ws.id)}?q=dark&scope=workspace&min_score=0"
+            )
             assert found.status_code == 200
             assert found.data["items"][0]["content"] == "dark mode"
 

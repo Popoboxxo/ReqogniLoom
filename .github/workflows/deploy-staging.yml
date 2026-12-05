@@ -378,7 +378,7 @@ jobs:
             echo "ERROR: migrate container was not created" >&2
             exit 1
           fi
-          MIGRATE_RC="$(docker wait "$MIGRATE_ID")"
+          MIGRATE_RC="$(timeout 1200 docker wait "$MIGRATE_ID")" || MIGRATE_RC=$?
           if [ "$MIGRATE_RC" -ne 0 ]; then
             compose logs migrate >&2
             echo "ERROR: migrate failed with exit code $MIGRATE_RC" >&2
@@ -539,7 +539,7 @@ jobs:
             echo "ERROR: migrate container was not created" >&2
             exit 1
           fi
-          MIGRATE_RC="$(docker wait "$MIGRATE_ID")"
+          MIGRATE_RC="$(timeout 1200 docker wait "$MIGRATE_ID")" || MIGRATE_RC=$?
           if [ "$MIGRATE_RC" -ne 0 ]; then
             compose logs migrate >&2
             echo "ERROR: production migrate failed with exit code $MIGRATE_RC" >&2

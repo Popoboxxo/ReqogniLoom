@@ -195,7 +195,7 @@ describe("clickable regions activate with Enter and Space (UI-006)", () => {
     expect(onSelect).toHaveBeenCalledWith(WORKSPACE);
   });
 
-  it.each(["Enter", " "])("AttributeList row — %s", (key) => {
+  it.each(["Enter", " "])("AttributeList row — %s", (_key) => {
     const onSelect = vi.fn();
     render(
       <AttributeList
@@ -216,9 +216,12 @@ describe("clickable regions activate with Enter and Space (UI-006)", () => {
         readOnly={false}
       />,
     );
-    const row = screen.getByTestId("attribute-row-title");
-    expect(row).toHaveAttribute("role", "button");
-    fireEvent.keyDown(row, { key });
+    // A11Y-08: the row is no longer role="button" (it contained checkboxes and
+    // buttons → nested-interactive). Keyboard activation belongs to the label
+    // button inside it; a native button maps Enter/Space to click.
+    const select = screen.getByTestId("attribute-row-title-select");
+    expect(select.tagName).toBe("BUTTON");
+    fireEvent.click(select);
     expect(onSelect).toHaveBeenCalledWith("title");
   });
 

@@ -78,6 +78,14 @@ vi.mock("../WorkspaceSettings/PromptVariablesSection", () => ({
     />
   ),
 }));
+vi.mock("../WorkspaceSettings/LlmSettingsSection", () => ({
+  LlmSettingsSection: ({ readOnly }: { readOnly?: boolean }) => (
+    <div
+      data-testid="stub-system-llm"
+      data-readonly={String(Boolean(readOnly))}
+    />
+  ),
+}));
 
 function renderSystemSettings(tab?: string): void {
   render(
@@ -118,5 +126,18 @@ describe("SystemSettings — global prompts tab (#1968)", () => {
       screen.queryByTestId("system-settings-tab-prompts")
     ).not.toBeInTheDocument();
     expect(screen.queryByTestId("system-prompts")).not.toBeInTheDocument();
+  });
+
+  // Issue #2234: the tenant-scoped LLM provider row lives here, editable —
+  // the workspace settings tab only shows the inherited value read-only.
+  it("owns the tenant-scoped LLM provider configuration", () => {
+    renderSystemSettings("llm");
+
+    expect(screen.getByTestId("system-settings-tab-llm")).toBeInTheDocument();
+    expect(screen.getByTestId("system-llm")).toBeInTheDocument();
+    expect(screen.getByTestId("stub-system-llm")).toHaveAttribute(
+      "data-readonly",
+      "false",
+    );
   });
 });

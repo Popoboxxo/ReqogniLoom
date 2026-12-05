@@ -291,9 +291,16 @@ def _layer0_to_application_edges() -> set[tuple[str, str]]:
 # ---------------------------------------------------------------------------
 
 #: Frozen cyclic-SCC baseline. The S4.2 base tree had 3 components; R2S-002
-#: removed the facade component, leaving 2 (below). Each component may shrink
-#: as edges are removed; a new component or a module joining an existing one
-#: fails the gate.
+#: removed the facade component. The remaining cluster is listed twice — the
+#: current component and its pre-2026-11-21 core — so an edge set that still
+#: fits the smaller core is accepted. Each component may shrink as edges are
+#: removed; a new component or a module joining an existing one fails the gate.
+#:
+#: Burn-down (decision D-9, one module per quarter):
+#: 2026-12-04 — ``application.tier_compute`` left the cycle. Its mutual import
+#: with ``application.tier_ladder_service`` was replaced by an import of the
+#: lower ``application.tier_ladder`` module (value object + tenant-scoped read),
+#: so the standalone two-module tier entry is gone and only this cluster remains.
 CYCLIC_SCC_ALLOWLIST: tuple[tuple[frozenset[str], str, str], ...] = (
     (
         frozenset(
@@ -364,17 +371,6 @@ CYCLIC_SCC_ALLOWLIST: tuple[tuple[frozenset[str], str, str], ...] = (
     (
         frozenset(
             {
-                "application.tier_compute",
-                "application.tier_ladder_service",
-            }
-        ),
-        "2026-11-17",
-        "Pre-existing tier-compute/tier-ladder two-module cycle; frozen here "
-        "so it can be reduced independently of the facade work.",
-    ),
-    (
-        frozenset(
-            {
                 "application.adr_service",
                 "application.ai_derivation_service",
                 "application.ai_proposal_service",
@@ -428,7 +424,6 @@ CYCLIC_SCC_ALLOWLIST: tuple[tuple[frozenset[str], str, str], ...] = (
                 "application.test_service",
                 "application.tasks",
                 "application.test_steps",
-                "application.tier_compute",
                 "application.tier_ladder_service",
                 "application.trace_link_service",
                 "application.traceability_suggest_service",
