@@ -177,6 +177,9 @@ export function CanvasEditor({
   const redoStackRef = useRef<string[]>([]);
   // FE-04: the 2s "saved -> idle" reset must be tracked so unmount clears it.
   const saveStatusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // FE-05 (audit 2026-12-04): a save that takes longer than the 5s autosave
+  // interval must not start a second POST with the same (or an older) snapshot.
+  const savingRef = useRef(false);
 
   const {
     activeTool,
@@ -440,8 +443,9 @@ export function CanvasEditor({
 
   const performAutoSave = useCallback(async (): Promise<void> => {
     const canvas = fabricRef.current;
-    if (!canvas || !isDirty) return;
+    if (!canvas || !isDirty || savingRef.current) return;
 
+    savingRef.current = true;
     setSaveStatus("saving");
     try {
       const strokeData = extractStrokeData(canvas);
@@ -480,6 +484,8 @@ export function CanvasEditor({
     } catch (err) {
       console.error("Canvas auto-save failed", err);
       setSaveStatus("error");
+    } finally {
+      savingRef.current = false;
     }
   }, [diagramId, isDirty, onAutoSave, queryClient]);
 
@@ -1188,6 +1194,21 @@ export function CanvasEditor({
     }, AUTO_SAVE_INTERVAL_MS);
     return () => clearInterval(timerId);
   }, [isInitialized, performAutoSave]);
+
+  // FE-05: the 5s autosave window leaves unsaved strokes at risk on a reload
+  // or tab close. Register the standard guard only while the canvas is dirty,
+  // mirroring PermissionMatrixEditor / useGraphAutosave.
+  useEffect(() => {
+    if (!isDirty) return undefined;
+
+    function handleBeforeUnload(event: BeforeUnloadEvent): void {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [isDirty]);
 
   // -----------------------------------------------------------------------
   // Render

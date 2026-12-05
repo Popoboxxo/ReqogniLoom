@@ -182,7 +182,7 @@ describe("AttributeEditorPage", () => {
 
   it("lists the attributes grouped by section", async () => {
     renderPage();
-    expect(await screen.findByTestId("attribute-row-title")).toBeInTheDocument();
+    expect(await screen.findByTestId("attribute-row-title-select")).toBeInTheDocument();
     expect(screen.getByTestId("attribute-section-general")).toBeInTheDocument();
   });
 
@@ -283,7 +283,7 @@ describe("AttributeEditorPage", () => {
     renderPage();
 
     // A buffered edit (the inspector's required toggle) makes the page dirty.
-    await userEvent.click(await screen.findByTestId("attribute-row-title"));
+    await userEvent.click(await screen.findByTestId("attribute-row-title-select"));
     await userEvent.click(screen.getByTestId("attribute-inspector-required"));
     await waitFor(() =>
       expect(screen.getByTestId("attribute-editor-save")).not.toBeDisabled()
@@ -333,7 +333,7 @@ describe("AttributeEditorPage", () => {
       sections: [],
     });
     renderPage();
-    await userEvent.click(await screen.findByTestId("attribute-row-title"));
+    await userEvent.click(await screen.findByTestId("attribute-row-title-select"));
     await userEvent.click(screen.getByTestId("attribute-inspector-audience"));
     await userEvent.click(screen.getByTestId("attribute-editor-save"));
     await waitFor(() =>
@@ -401,7 +401,7 @@ describe("AttributeEditorPage", () => {
       propagated_workspace_count: 3,
     });
     renderPage("global");
-    await userEvent.click(await screen.findByTestId("attribute-row-title"));
+    await userEvent.click(await screen.findByTestId("attribute-row-title-select"));
     await userEvent.click(screen.getByTestId("attribute-inspector-audience"));
     await userEvent.click(screen.getByTestId("attribute-editor-save"));
     await waitFor(() => expect(attributeDefinitionsApi.putGlobal).toHaveBeenCalled());
@@ -512,7 +512,7 @@ describe("AttributeEditorPage", () => {
       })
     );
     renderPage();
-    await userEvent.click(await screen.findByTestId("attribute-row-title"));
+    await userEvent.click(await screen.findByTestId("attribute-row-title-select"));
     await userEvent.click(screen.getByTestId("attribute-inspector-audience"));
     await userEvent.click(screen.getByTestId("attribute-editor-save"));
     expect(await screen.findByTestId("attribute-editor-error")).toHaveTextContent(
@@ -529,7 +529,7 @@ describe("AttributeEditorPage", () => {
         <AttributeEditorPage />
       </MemoryRouter>
     );
-    await screen.findByTestId("attribute-row-title");
+    await screen.findByTestId("attribute-row-title-select");
     expect(attributeDefinitionsApi.getWorkspace).toHaveBeenCalledWith("ws-1", "Requirement");
 
     await userEvent.selectOptions(
@@ -576,7 +576,7 @@ describe("AttributeEditorPage", () => {
       sections: [],
     });
     renderPage();
-    await userEvent.click(await screen.findByTestId("attribute-row-title"));
+    await userEvent.click(await screen.findByTestId("attribute-row-title-select"));
     fireEvent.change(screen.getByTestId("attribute-inspector-section"), {
       target: { value: "change_control" },
     });
@@ -602,7 +602,7 @@ describe("AttributeEditorPage", () => {
 
   it("rejects an empty section name typed into the inspector instead of round-tripping it to the backend", async () => {
     renderPage();
-    await userEvent.click(await screen.findByTestId("attribute-row-title"));
+    await userEvent.click(await screen.findByTestId("attribute-row-title-select"));
     fireEvent.change(screen.getByTestId("attribute-inspector-section"), {
       target: { value: "" },
     });

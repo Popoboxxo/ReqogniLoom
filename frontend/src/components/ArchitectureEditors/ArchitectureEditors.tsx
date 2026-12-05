@@ -330,7 +330,8 @@ export default function ArchitectureEditors(): JSX.Element {
               // #2225: "Status" is the workflow state (server-side `?status=`),
               // the same axis/label every other artifact list uses. The
               // soft-delete visibility switch is the separate IncludeDeletedToggle
-              // below the toolbar — it used to masquerade as this filter.
+              // in the toolbar's lifecycle slot — it used to masquerade as this
+              // filter.
               id: 'status',
               allLabel: t('editor.allStatuses', 'All Statuses'),
               value: statusFilter,
@@ -338,6 +339,15 @@ export default function ArchitectureEditors(): JSX.Element {
               onChange: setStatusFilter,
             },
           ]}
+          lifecycle={
+            // #2222: the "Show outdated" toggle lives INSIDE the toolbar
+            // (second row), not free-floating above the tree.
+            <IncludeDeletedToggle
+              checked={includeDeleted}
+              onChange={setIncludeDeleted}
+              testIdPrefix="arch-list"
+            />
+          }
           countLabel={
             // #2225: the workflow status is applied by the server, so
             // `elements.length` is already the count for that status — a
@@ -465,11 +475,6 @@ export default function ArchitectureEditors(): JSX.Element {
           picks a parent by search. Reinstated on 2026-08-15, reversing the
           2026-07-13 "won't do" note that stood here before. */}
       <div className={styles.treeSlot}>
-        <IncludeDeletedToggle
-          checked={includeDeleted}
-          onChange={setIncludeDeleted}
-          testIdPrefix="arch-list"
-        />
         {/* GESAMTTEST_BERICHT_2026-08-21.md §6 "Architecture empty-state":
             this route used to fall through to WorkspaceTree's built-in plain
             muted-text emptyLabel/noMatchesLabel instead of the shared
