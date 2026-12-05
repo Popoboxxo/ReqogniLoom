@@ -1,7 +1,9 @@
 ---
 type: PLAN
 title: "ReqogniLoom Android-Client mit Android-Auto-Darstellung — Umsetzungsplan"
-status: proposed
+status: implemented
+implemented_on: 2026-12-04
+se_requirements: "REQ-L2-AND-001…006 (docs/se/L1/Gesamtsystem/L2/AndroidClientSystem/)"
 date: 2026-11-30
 author_agent: planner
 language: de
@@ -12,8 +14,17 @@ branch_basis: "feat/android-capture-app-spec (Plan-Branch), Code-Basis main c83d
 
 # ReqogniLoom Android-Client mit Android-Auto-Darstellung — Umsetzungsplan
 
-Stand: 2026-11-30 · Autor: `planner` · Status: Entwurf zur Freigabe
+Stand: 2026-12-04 · Autor: `planner` · Status: **umgesetzt** (P1–P4/AAOS lokal grün, P5 teilweise;
+Projektion/DHU bleibt BLOCKED, S0 ≠ GO)
+
 Vorgänger-Spec: [`../specs/2026-11-30-android-capture-app-design.md`](../specs/2026-11-30-android-capture-app-design.md) — **APPROVED (2026-11-30)**, `spec-id: SPEC-android-capture-app`
+
+> **Nachtrag 2026-12-04 (D-11):** Der Plan ist umgesetzt und die SE-Anforderungen sind angelegt —
+> `REQ-L2-AND-001…006` in
+> [`../se/L1/Gesamtsystem/L2/AndroidClientSystem/`](../se/L1/Gesamtsystem/L2/AndroidClientSystem/L2_AndroidClientSystem_Requirements.md).
+> Die finale ID-Zuordnung weicht von §10 ab: **004 = Suche, 005 = Car-Surface, 006 = a11y/i18n/Cleartext-Trennung**;
+> Datenschutz und „kein Roh-Audio" liegen in 002. Die Vorschlagstabelle in §10 bleibt als Planungsstand
+> unverändert, die Zelle ist die maßgebliche Fassung.
 
 **Goal:** Ein nativer Android-Client (Kotlin/Compose) als **zweiter Client auf dem bestehenden
 Funktionsumfang**: Voice-Capture über `suggestion.capture`, mehrtypiges Interview mit Resume und
@@ -517,6 +528,8 @@ Alle Tasks: `spec-id: SPEC-android-capture-app`. Zuordnung der REQ-Vorschläge a
 | `REQ-L2-AND-004` | Android-Auto-Darstellung (Car App Library) + Assistant-Fallback | S0.1–S0.3, P4.1–P4.4 | AC-8, AC-9, AC-12 |
 | `REQ-L2-AND-005` | Suche und Push im Bestand | P3.4 | AC-7 |
 | `REQ-L2-AND-006` | Datenschutz: nur Transkript, verschlüsselte Queue | P2.3, P2.5, P5.2, P5.3 | AC-4, AC-10, AC-11 |
+
+**Finale Vergabe (2026-12-04, D-11):** `004` = Suche, `005` = Car-Surface/AAOS, `006` = Barrierefreiheit/i18n/Cleartext-Trennung; Datenschutz und „kein Roh-Audio" gehören zu `002`. Maßgeblich ist die SE-Zelle `docs/se/L1/Gesamtsystem/L2/AndroidClientSystem/`.
 
 Vollständige AC-Abdeckung: AC-1 (P1.2), AC-2 (P2.4), AC-3 (P2.4), AC-4 (P2.5), AC-5 (P2.6),
 AC-6a (P3.1), AC-6b (P3.3), AC-7 (P3.4), AC-8 (P4.2), AC-9 (P4.3), AC-10 (P2.3/P5.3),

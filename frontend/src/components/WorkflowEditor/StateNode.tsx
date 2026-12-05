@@ -137,6 +137,9 @@ function StateNodeComponent({
             ref={inputRef}
             className={styles.stateNameInput}
             value={draft}
+            aria-label={t("workflow.canvas.stateRenameLabel", {
+              name: state.name,
+            })}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={commit}
             onKeyDown={(e) => {

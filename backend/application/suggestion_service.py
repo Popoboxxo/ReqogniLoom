@@ -124,8 +124,14 @@ class SuggestionService(ServiceBase):
         """
         self._set_tenant_context(ctx)
         self._assert_read_permission(ctx)
+        # DB-05: an expired proposal is no longer actionable; hide it from the
+        # inbox instead of showing a dead row forever.
+        from django.db.models import Q
+        from django.utils import timezone
+
         queryset = (
             Suggestion.objects.filter(
+                Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()),
                 workspace_id=workspace_id,
                 status=Suggestion.Status.OPEN,
             )
@@ -506,3 +512,34 @@ class SuggestionService(ServiceBase):
 
 
 __all__ = ["SuggestionService"]
+
+
+def purge_expired(*, batch_size: int = 500, max_batches: int = 40) -> int:
+    """Delete open suggestions whose ``expires_at`` has passed (DB-05).
+
+    Runs as a beat task with no tenant context, so it uses the ``unscoped``
+    manager deliberately: retention is a cross-tenant concern, and the filter
+    is on the expiry column only. Batched so one sweep never holds a long lock.
+    """
+    from django.db import transaction
+    from django.utils import timezone
+
+    from persistence.models import Suggestion
+
+    now = timezone.now()
+    total = 0
+    for _ in range(max_batches):
+        with transaction.atomic():
+            ids = list(
+                Suggestion.unscoped.filter(
+                    status=Suggestion.Status.OPEN,
+                    expires_at__lt=now,
+                )
+                .values_list("id", flat=True)[:batch_size]
+            )
+            if not ids:
+                break
+            total += Suggestion.unscoped.filter(id__in=ids).delete()[0]
+        if len(ids) < batch_size:
+            break
+    return total

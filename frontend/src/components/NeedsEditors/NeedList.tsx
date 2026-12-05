@@ -81,6 +81,9 @@ interface NeedListProps {
   /** Issue #1257: the active workspace, so the tree can resolve the
    * configured display fields (`user > workspace > global`). */
   workspaceId?: string | null;
+  /** #2222: optional "Show outdated" control rendered in the toolbar's
+   * lifecycle slot (owned by the container, which holds the toggle state). */
+  lifecycle?: React.ReactNode;
 }
 
 
@@ -149,6 +152,7 @@ export function NeedList({
   createTriggerRef,
   onSelect,
   workspaceId,
+  lifecycle,
 }: NeedListProps): JSX.Element {
   const { t } = useTranslation();
   // GitHub #1393/#1392: required + `maxLength` from the workspace's own
@@ -244,6 +248,7 @@ export function NeedList({
         ]}
         onSortChange={(value) => setSortKey(value as NeedSortKey)}
         sortLabel={t('editor.sortLabel', 'Sort by')}
+        lifecycle={lifecycle}
         countLabel={
           hasActiveListControls
             ? t('editor.filteredCount', {
