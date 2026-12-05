@@ -992,6 +992,30 @@ CHANGE_IMPACT_RETENTION_INTERVAL_MINUTES: int = config(
     "CHANGE_IMPACT_RETENTION_INTERVAL_MINUTES", default=1440, cast=int
 )
 
+# D-14 (2026-12-04): retention is operator-configurable and can be switched
+# off. ``false`` removes the beat entry entirely; a leftover database-scheduler
+# row still runs the task, which re-reads the flag and becomes a no-op.
+SUGGESTION_PURGE_ENABLED: bool = config(
+    "SUGGESTION_PURGE_ENABLED", default=True, cast=bool
+)
+#: Cadence of the suggestion expiry sweep; ``<= 0`` also disables it.
+SUGGESTION_PURGE_INTERVAL_MINUTES: int = config(
+    "SUGGESTION_PURGE_INTERVAL_MINUTES", default=60, cast=int
+)
+
+#: Audit archive/purge (DB-04). ``false`` leaves the append-only table alone.
+AUDIT_ARCHIVE_ENABLED: bool = config(
+    "AUDIT_ARCHIVE_ENABLED", default=True, cast=bool
+)
+#: Cron-like schedule of the monthly archive: day-of-month, hour, minute.
+AUDIT_ARCHIVE_DAY_OF_MONTH: int = config(
+    "AUDIT_ARCHIVE_DAY_OF_MONTH", default=1, cast=int
+)
+AUDIT_ARCHIVE_HOUR: int = config("AUDIT_ARCHIVE_HOUR", default=0, cast=int)
+AUDIT_ARCHIVE_MINUTE: int = config(
+    "AUDIT_ARCHIVE_MINUTE", default=0, cast=int
+)
+
 #: Issue #1578: QUAL-P1 emits at most this many individual findings per audit
 #: run, plus one summary finding naming the remainder.
 QUAL_P1_MAX_FINDINGS: int = config(
@@ -1632,10 +1656,6 @@ CELERY_BEAT_SCHEDULE = {
         "task": "application.dispatch_outbox_events",
         "schedule": timedelta(seconds=5),
     },
-    "audit-monthly-archive": {
-        "task": "audit.archive_lifecycle_manager",
-        "schedule": crontab(day_of_month="1", hour=0, minute=0),
-    },
     "record-celery-beat-heartbeat": {
         "task": "admin_ops.record_celery_beat_heartbeat",
         "schedule": timedelta(seconds=CELERY_BEAT_HEARTBEAT_INTERVAL_SECONDS),
@@ -1746,6 +1766,24 @@ if CHANGE_IMPACT_RETENTION_ENABLED and CHANGE_IMPACT_RETENTION_INTERVAL_MINUTES 
     CELERY_BEAT_SCHEDULE["change-impact-retention"] = {
         "task": "application.purge_change_impact_runs",
         "schedule": timedelta(minutes=CHANGE_IMPACT_RETENTION_INTERVAL_MINUTES),
+    }
+
+# D-14: suggestion expiry (ADR-019 O9). Configurable cadence, switchable off.
+if SUGGESTION_PURGE_ENABLED and SUGGESTION_PURGE_INTERVAL_MINUTES > 0:
+    CELERY_BEAT_SCHEDULE["cleanup-expired-suggestions"] = {
+        "task": "application.purge_expired_suggestions",
+        "schedule": timedelta(minutes=SUGGESTION_PURGE_INTERVAL_MINUTES),
+    }
+
+# D-14: audit archive/purge. Switchable off; the schedule is cron-like.
+if AUDIT_ARCHIVE_ENABLED:
+    CELERY_BEAT_SCHEDULE["audit-monthly-archive"] = {
+        "task": "audit.archive_lifecycle_manager",
+        "schedule": crontab(
+            day_of_month=str(AUDIT_ARCHIVE_DAY_OF_MONTH),
+            hour=str(AUDIT_ARCHIVE_HOUR),
+            minute=str(AUDIT_ARCHIVE_MINUTE),
+        ),
     }
 
 
