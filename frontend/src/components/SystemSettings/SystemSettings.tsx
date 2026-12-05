@@ -40,6 +40,7 @@ import { CreateFormSection } from "./CreateFormSection";
 import { PreferenceLevelSection } from "../shared/PreferenceLevelSection/PreferenceLevelSection";
 import { AiPromptsSection } from "../WorkspaceSettings/AiPromptsSection";
 import { PromptVariablesSection } from "../WorkspaceSettings/PromptVariablesSection";
+import { LlmSettingsSection } from "../WorkspaceSettings/LlmSettingsSection";
 import { PageHeader } from "../shared/PageHeader";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { handleTablistKeyDown, tabRovingTabIndex } from "../shared/tablistKeyboardNav";
@@ -52,6 +53,7 @@ type SystemTabId =
   | "permission-defaults"
   | "display"
   | "prompts"
+  | "llm"
   | "memory"
   | "vector-store";
 
@@ -64,6 +66,9 @@ const TAB_IDS: SystemTabId[] = [
   // Issue #1968: tenant-wide prompt templates/variables are the one scope
   // workspace settings must not write. They live here, behind the admin gate.
   "prompts",
+  // Issue #2234: the LLM provider row is tenant-scoped too — it must not be
+  // editable in the workspace settings surface.
+  "llm",
   "memory",
   "vector-store",
 ];
@@ -121,6 +126,7 @@ export default function SystemSettings(): JSX.Element {
     { id: "permission-defaults", label: t("systemSettings.tabs.permissionDefaults", "Permission Defaults") },
     { id: "display", label: t("systemSettings.tabs.display") },
     { id: "prompts", label: t("systemSettings.tabs.prompts") },
+    { id: "llm", label: t("systemSettings.tabs.llm") },
     { id: "memory", label: t("systemSettings.tabs.memory", "Memory") },
     { id: "vector-store", label: t("systemSettings.tabs.vectorStore") },
   ];
@@ -223,6 +229,13 @@ export default function SystemSettings(): JSX.Element {
                 are admin-gated here (the page early-returns for non-admins). */}
             <AiPromptsSection scope="global" canEdit={isAdmin} />
             <PromptVariablesSection scope="global" canEdit={isAdmin} />
+          </div>
+        )}
+        {activeTab === "llm" && (
+          <div data-testid="system-llm">
+            {/* Issue #2234: the tenant-wide LLM provider row belongs to the
+                tenant scope, not the workspace settings tab. */}
+            <LlmSettingsSection />
           </div>
         )}
         {activeTab === "memory" && (

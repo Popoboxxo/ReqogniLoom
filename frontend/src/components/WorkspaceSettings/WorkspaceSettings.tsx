@@ -714,7 +714,7 @@ export default function WorkspaceSettings(): JSX.Element {
         {activeTab === "llm" && (
           <>
             {/* LLM Provider configuration (REQ-L2-LLM-001) */}
-            <LlmSettingsSection />
+            <LlmSettingsSection readOnly />
             {/* AI Prompt Templates (REQ-L2-PT-001, issue #119) — every slot,
                 global default + per-workspace override. */}
             <AiPromptsSection workspaceId={activeWorkspace.id} />

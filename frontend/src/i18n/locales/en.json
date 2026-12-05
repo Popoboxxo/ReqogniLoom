@@ -1399,6 +1399,13 @@
     }
   },
   "settings": {
+    "unsaved": {
+      "title": "Unsaved changes",
+      "message": "This tab has unsaved changes. Switching tabs discards them.",
+      "confirm": "Discard and switch",
+      "leaveMessage": "This page has unsaved changes. Leaving it discards them.",
+      "leaveConfirm": "Discard and leave"
+    },
     "preset": "Preset",
     "presets": {
       "baselines": "Baselines",
@@ -1466,7 +1473,11 @@
       "baseUrl": "Base URL",
       "apiKey": "API Key",
       "apiKeyNotSet": "Not set",
+      "apiKeySet": "Set",
       "modelName": "Model Name",
+      "modelNameNotSet": "Not set",
+      "inheritedTitle": "LLM provider (inherited from tenant)",
+      "inheritedHint": "This configuration applies tenant-wide to every workspace. It is managed under System Settings → LLM and is read-only here.",
       "providerUnsupportedOption": "{{provider}} (not supported by this UI version)",
       "providerUnsupportedHint": "Provider \"{{provider}}\" is not supported by this UI version. It stays unchanged on save unless you pick a different provider."
     },
@@ -3280,7 +3291,9 @@
     "unsaved": {
       "title": "Unsaved changes",
       "message": "This tab has unsaved changes. Switching tabs discards them.",
-      "confirm": "Discard and switch"
+      "confirm": "Discard and switch",
+      "leaveMessage": "This page has unsaved changes. Leaving it discards them.",
+      "leaveConfirm": "Discard and leave"
     },
     "pageSummary": "Tenant-wide configuration: administration, workflow, attribute and permission defaults, display and memory.",
     "tabs": {
@@ -3289,6 +3302,7 @@
       "attributeDefaults": "Attribute Defaults",
       "permissionDefaults": "Permission Defaults",
       "prompts": "AI Prompts",
+      "llm": "LLM Provider",
       "memory": "Memory",
       "display": "Display",
       "vectorStore": "Vector Store"
