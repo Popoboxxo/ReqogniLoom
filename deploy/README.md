@@ -262,8 +262,11 @@ the digest is the only thing that decides which bytes run. Consequences:
   or when the recorded state and the Compose files disagree. It fails closed — an unreachable
   registry is an error, not a skip.
 - Release order: publish the images → `python3 scripts/release_digests.py resolve --version "$(cat
-  VERSION)"` (rewrites tag + digest and the record) → commit. A cut whose images are not published
-  yet keeps the last published pin and records `unpublished_version`.
+  VERSION)"` (rewrites tag + digest and the record) → commit → **create/move the `v<VERSION>` tag
+  onto that resolve commit**. A cut whose images are not published yet keeps the last published pin
+  and records `unpublished_version`; do not tag such a cut. `scripts/release_compose.py` is the
+  release gate (#2208): it fails when the checked-in first-party default tag does not name the tag
+  being published, so a tag can never ship a Compose manifest for the previous release.
 
 **Not covered yet (follow-up).** The claim above is scoped to the table. These still reference moving
 tags and are **not** pinned:
