@@ -87,32 +87,28 @@ describe("DiagramView i18n (BUG-07 regression)", () => {
     } as any);
   });
 
-  // See the equivalent note in IcdView.i18n.test.tsx: L-04 unified the
-  // placeholder wording, so the expected strings are read from the locale
-  // files instead of being duplicated here. The regression under test — a
-  // missing German key letting the English `t()` default through — is still
-  // caught by "DE renders and EN does not".
+  // See the equivalent note in IcdView.i18n.test.tsx: since #2218 the
+  // "no diagram selected" state renders NO detail pane at all, so the string
+  // is no longer on screen. The BUG-07 class (missing German key leaking the
+  // English default) is guarded at the locale level; the layout contract is
+  // pinned separately.
   const DE_PLACEHOLDER = de.diagrams.selectDiagram;
   const EN_PLACEHOLDER = en.diagrams.selectDiagram;
 
-  it("[BUG-07] shows the German placeholder when no diagram is selected and language is de", async () => {
+  it("[BUG-07] defines diagrams.selectDiagram in both locales, language-specific", () => {
+    expect(DE_PLACEHOLDER).toBeTruthy();
+    expect(EN_PLACEHOLDER).toBeTruthy();
     expect(DE_PLACEHOLDER).not.toBe(EN_PLACEHOLDER);
+  });
 
+  it("[#2218] no diagram selected renders the list without a detail pane", async () => {
     await i18n.changeLanguage("de");
     renderDiagramView();
 
     await waitFor(() => {
-      expect(screen.getByText(DE_PLACEHOLDER)).toBeInTheDocument();
+      expect(screen.getByTestId("diagram-list")).toBeInTheDocument();
     });
-    expect(screen.queryByText(EN_PLACEHOLDER)).not.toBeInTheDocument();
-  });
-
-  it("[BUG-07] shows the English placeholder when language is en", async () => {
-    await i18n.changeLanguage("en");
-    renderDiagramView();
-
-    await waitFor(() => {
-      expect(screen.getByText(EN_PLACEHOLDER)).toBeInTheDocument();
-    });
+    expect(screen.queryByText(DE_PLACEHOLDER)).not.toBeInTheDocument();
+    expect(document.querySelector('[data-testid="splitview-detail"]')).toBeNull();
   });
 });

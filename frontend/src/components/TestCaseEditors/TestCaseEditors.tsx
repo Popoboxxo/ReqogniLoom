@@ -336,6 +336,7 @@ export default function TestCaseEditors(): JSX.Element {
             </div>
           }
           detail={
+            item ? (
             <div className={styles.rightPane}>
               <div className={styles.detailScroll} ref={detailScrollRef}>
                 {/* Spec §5.1 #1: the skip link is the first focusable element
@@ -401,7 +402,7 @@ export default function TestCaseEditors(): JSX.Element {
                     placeholder itself). `item` here is `TestCase | null` (no
                     row selected yet), so that null-guard moves to this call
                     site instead of being lost. */}
-                {item ? (
+                {item && (
                   <>
                     <TestCaseArtifactForm
                       testCase={item}
@@ -424,14 +425,6 @@ export default function TestCaseEditors(): JSX.Element {
                       />
                     </div>
                   </>
-                ) : notFound ? (
-                  // FE-04 (G5.2): a 404 deep link is a terminal state, not an
-                  // empty selection.
-                  <ArtifactNotFound backTo="/testcases" />
-                ) : (
-                  <p className={styles.selectPlaceholder}>
-                    {t('testcases.selectTestCase')}
-                  </p>
                 )}
               </div>
               {item && (() => {
@@ -450,6 +443,13 @@ export default function TestCaseEditors(): JSX.Element {
                 );
               })()}
             </div>
+            ) : notFound ? (
+              // FE-04 (G5.2): a 404 deep link is a terminal state, not an
+              // empty selection.
+              <div className={styles.rightPane}>
+                <ArtifactNotFound backTo="/testcases" />
+              </div>
+            ) : null
           }
           ratio={[40, 60]}
           minWidths={[320, 448]}

@@ -150,6 +150,23 @@ describe("DiagramView (REQ-053 smoke tests)", () => {
     expect(screen.getByText("Navigation Subsystem State Machine")).toBeInTheDocument();
   });
 
+  it("[#2218] a route id mounts the detail pane, not the create dialog", async () => {
+    vi.mocked(diagramsModule.diagramsApi.list).mockResolvedValue({
+      results: MOCK_DIAGRAMS,
+    } as any);
+
+    renderDiagramView("/diagrams/diag-001");
+
+    await waitFor(() => {
+      expect(screen.getByTestId("diagram-detail-stub")).toHaveTextContent("diag-001");
+    });
+    // Regression (#2218 follow-up): the detail branch used to read
+    // `showCreate || id`, so a selected or deep-linked diagram rendered the
+    // create dialog instead of <DiagramDetailView> — the detail pane and its
+    // inspector shell never mounted (waterkettle Phase 4d).
+    expect(screen.queryByTestId("create-diagram-form")).not.toBeInTheDocument();
+  });
+
   it("[REQ-053] shows create-diagram button and opens create form on click", async () => {
     vi.mocked(diagramsModule.diagramsApi.list).mockResolvedValue({ results: [] } as any);
     const user = userEvent.setup();
