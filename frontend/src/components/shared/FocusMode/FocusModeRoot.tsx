@@ -49,8 +49,15 @@ export function FocusModeRoot(): JSX.Element {
     <>
       <p
         className="visually-hidden"
-        role="status"
+        // `role="status"` only while there is a message: a permanently mounted
+        // status region counts as a *visible* `[role="status"]` for Playwright
+        // (the visually-hidden box has a 1px size) and breaks the global
+        // "no visible status region when idle" contract that the toast/baseline
+        // specs rely on. `aria-live` stays on the element, so the announcement
+        // still works; the role appears together with the text.
+        role={announcement ? "status" : undefined}
         aria-live="polite"
+        aria-atomic="true"
         data-testid="focus-mode-announcement"
       >
         {announcement}
