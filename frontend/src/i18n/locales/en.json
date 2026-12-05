@@ -312,7 +312,7 @@
   "notFound": {
     "heading": "Page not found",
     "summary": "This address does not belong to any page. It may have been renamed or is out of date.",
-    "backToDashboard": "Back to dashboard"
+    "backToDashboard": "Back to home"
   },
   "artifactNotFound": {
     "title": "Item not found",
@@ -2301,11 +2301,27 @@
     "forgetButton": "Forget",
     "forgetConfirm": "Forget this entry permanently? This cannot be undone.",
     "forgetError": "Entry could not be deleted.",
-    "error": "Memory could not be loaded or deleted."
+    "error": "Memory could not be loaded or deleted.",
+    "hardOffGroupTitle": "These functions never receive memory",
+    "hardOffGroupHint": "Feedback protection: these AI activities either produce content the memory extractor also reads, or they write memory. An injected memory block would feed back on itself.",
+    "hardOffReasonFallback": "Feedback protection."
+  },
+  "memoryHardOffReasons": {
+    "artifactSummary": "Reads artifact content the memory extractor also reads — a second feedback path.",
+    "artifactTypeSummary": "Reads the same artifact content for the periodic type sweep — the same second feedback path.",
+    "memoryExtract": "Would feed memory back into the writer that produces it.",
+    "bundleCompression": "Would re-compress an injected memory block into the bundle.",
+    "interviewTranscriptSummary": "Digests an already-complete transcript — memory adds nothing here.",
+    "searchSummary": "Would feed search-hit summaries back into the memory writer.",
+    "generic": "Feedback protection: this function writes or reads the same content as the memory extractor."
   },
   "memorySlots": {
     "architecture_decompose_tree": "Architecture decomposition",
     "architecture_to_risk": "Architecture → risks",
+    "artifact_summary": "Artifact summary",
+    "artifact_type_summary": "Artifact-type summary",
+    "change_impact_annotate": "Change-impact annotation",
+    "search_summary": "Search-results summary",
     "audit": {
       "ai_review": "SE audit review"
     },

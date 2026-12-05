@@ -42,6 +42,23 @@ function slotTestIdSegment(name: string): string {
   return name.replace(/[._\s]+/g, "-").toLowerCase();
 }
 
+/**
+ * Hard-off slots (ADR-024 AC-1) can never receive memory by design. The
+ * reasoning is UI copy, so it lives in the i18n bundle instead of the API: the
+ * backend exposes only the `hard_off` flag, and a reason string returned from
+ * the server would have to be translated there (or duplicated here anyway).
+ * The map is static and keyed by slot name; `generic` is the safe fallback for
+ * a slot the frontend does not recognise yet.
+ */
+const HARD_OFF_REASON_KEY: Record<string, string> = {
+  artifact_summary: "artifactSummary",
+  artifact_type_summary: "artifactTypeSummary",
+  "memory.extract": "memoryExtract",
+  bundle_compression: "bundleCompression",
+  "interview.transcript_summary": "interviewTranscriptSummary",
+  search_summary: "searchSummary",
+};
+
 export function MemorySection(): JSX.Element {
   const { t } = useTranslation();
   // Non-throwing reader: the profile is reachable without a workspace, and
@@ -203,6 +220,14 @@ export function MemorySection(): JSX.Element {
     }
   }, [pendingForget, load, t]);
 
+  // #2262: HARD_OFF slots (ADR-024 AC-1) are not user choices — the backend
+  // rejects them. Rendering them as greyed-out checkboxes without an
+  // explanation reads like a defect, so they move into their own explained
+  // group below; only the genuinely toggleable slots stay a fieldset.
+  const toggleableSlots = availableSlots.filter((slot) => !slot.hard_off);
+  const hardOffSlots = availableSlots.filter((slot) => slot.hard_off);
+
+
   return (
     <section className={styles.section} data-testid="memory-self-service-section">
       <h2 className={styles.heading}>{t("memorySelfService.title", "Mein Memory")}</h2>
@@ -259,40 +284,70 @@ export function MemorySection(): JSX.Element {
               <legend className={styles.slotLegend}>
                 {t("memorySelfService.enabledLabel", "Memory for my AI activities")}
               </legend>
-              {availableSlots.map((slot) => {
-                const hintId = `memory-self-service-hard-off-hint-${slotTestIdSegment(
-                  slot.name
-                )}`;
-                return (
-                  // The hint sits *outside* the label so it is the checkbox's
-                  // description (aria-describedby), not part of its accessible
-                  // name.
-                  <div key={slot.name} className={styles.slotRow}>
-                    <label
-                      className={styles.toggleLabel}
-                      data-disabled={isSavingSettings || slot.hard_off}
-                    >
-                      <input
-                        type="checkbox"
-                        data-testid={`memory-self-service-slot-toggle-${slotTestIdSegment(
-                          slot.name
-                        )}`}
-                        checked={!slot.hard_off && !selfDisabledSlots.includes(slot.name)}
-                        disabled={isSavingSettings || slot.hard_off}
-                        aria-describedby={slot.hard_off ? hintId : undefined}
-                        onChange={(e) => handleSlotToggle(slot, e.target.checked)}
-                      />
-                      <span>{t(`memorySlots.${slot.name}`, slot.name)}</span>
-                    </label>
-                    {slot.hard_off && (
-                      <span id={hintId} className={styles.inlineHint}>
-                        {t("settings.memory.hardOffHint", "never uses memory")}
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
+              {toggleableSlots.map((slot) => (
+                <div key={slot.name} className={styles.slotRow}>
+                  <label
+                    className={styles.toggleLabel}
+                    data-disabled={isSavingSettings}
+                  >
+                    <input
+                      type="checkbox"
+                      data-testid={`memory-self-service-slot-toggle-${slotTestIdSegment(
+                        slot.name
+                      )}`}
+                      checked={!selfDisabledSlots.includes(slot.name)}
+                      disabled={isSavingSettings}
+                      onChange={(e) => handleSlotToggle(slot, e.target.checked)}
+                    />
+                    <span>{t(`memorySlots.${slot.name}`)}</span>
+                  </label>
+                </div>
+              ))}
             </fieldset>
+          )}
+
+          {hardOffSlots.length > 0 && (
+            <section
+              className={styles.hardOffGroup}
+              data-testid="memory-self-service-hard-off"
+              aria-labelledby="memory-self-service-hard-off-title"
+            >
+              <h3
+                id="memory-self-service-hard-off-title"
+                className={styles.hardOffTitle}
+              >
+                {t("memorySelfService.hardOffGroupTitle")}
+              </h3>
+              <p className={styles.hardOffHint}>
+                {t("memorySelfService.hardOffGroupHint")}
+              </p>
+              <dl className={styles.hardOffList}>
+                {hardOffSlots.map((slot) => (
+                  <div
+                    key={slot.name}
+                    className={styles.hardOffItem}
+                    data-testid={`memory-self-service-hard-off-${slotTestIdSegment(
+                      slot.name
+                    )}`}
+                  >
+                    <dt className={styles.hardOffName}>
+                      {t(`memorySlots.${slot.name}`)}
+                    </dt>
+                    <dd className={styles.hardOffReason}>
+                      {t(
+                        `memoryHardOffReasons.${
+                          HARD_OFF_REASON_KEY[slot.name] ?? "generic"
+                        }`,
+                        t(
+                          "memorySelfService.hardOffReasonFallback",
+                          "Feedback protection."
+                        )
+                      )}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
           )}
         </div>
       )}
