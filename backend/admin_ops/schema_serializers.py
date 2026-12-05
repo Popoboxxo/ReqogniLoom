@@ -59,6 +59,28 @@ class ComponentStatusSerializer(serializers.Serializer):
     digest_available = serializers.BooleanField(required=False)
     ask_available = serializers.BooleanField(required=False)
     derivation_status = serializers.CharField(required=False)
+    # GitHub #2210: embedding rows (``memory_embedding`` on drift, and the
+    # dedicated ``embedding_state`` row) publish the provider-vs-storage
+    # contract, so a healthy provider with mismatched columns can never read
+    # as green.
+    state = serializers.CharField(required=False)
+    provider = serializers.DictField(required=False)
+    provider_dimensions = serializers.IntegerField(
+        allow_null=True, required=False
+    )
+    configured_dimensions = serializers.IntegerField(required=False)
+    columns = serializers.ListField(child=serializers.DictField(), required=False)
+    missing_columns = serializers.ListField(
+        child=serializers.CharField(), required=False
+    )
+    mismatched_columns = serializers.ListField(
+        child=serializers.CharField(), required=False
+    )
+    counts_scope = serializers.CharField(required=False)
+    rows_total = serializers.IntegerField(allow_null=True, required=False)
+    rows_embedded = serializers.IntegerField(allow_null=True, required=False)
+    rows_null = serializers.IntegerField(allow_null=True, required=False)
+    drift = serializers.CharField(required=False)
 
 
 class RecentAuditEventSerializer(serializers.Serializer):
