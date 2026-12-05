@@ -66,6 +66,10 @@ def test_status_is_declared_only_where_the_service_filters():
         "/api/v1/risks/",
         "/api/v1/issues/",
         "/api/v1/glossary/",
+        # Issue #2225: ArchitectureElement is workflow-tracked but had no
+        # status column, so the list rejected ?status= with a 400 instead of
+        # resolving the state through the engine.
+        "/api/v1/architecture/",
     ):
         declared = {
             parameter["name"] for parameter in paths[path]["get"].get("parameters", [])

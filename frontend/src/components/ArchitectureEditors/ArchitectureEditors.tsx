@@ -54,7 +54,6 @@ import { useArchitectureDecompose } from "./use-architecture-decompose";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { isPlaceholderWorkspaceId } from "../../utils/workspaceId";
 import {
-  ARCH_LIFECYCLE_STATUSES,
   buildAiActions,
   buildArchSummary,
   buildTreeNodes,
@@ -100,11 +99,12 @@ export default function ArchitectureEditors(): JSX.Element {
     setListSearch,
     statusFilter,
     setStatusFilter,
+    statusOptions,
     resetFilters: resetListFilters,
   } = useArchitectureListFilters();
 
   const { elements, element, isLoading, error, refresh } =
-    useArchitectureData(selectedId, includeDeleted);
+    useArchitectureData(selectedId, includeDeleted, statusFilter);
   // P4.4: one batch read for the whole tree. Keys are ArchitectureElement.id —
   // the id this tree already uses as node id. A failed read degrades to "no
   // markers"; the backend still rejects a move of a frozen element with 409.
@@ -262,11 +262,13 @@ export default function ArchitectureEditors(): JSX.Element {
   // this explicit trigger ref to return focus on close (see useFocusTrap).
   const createTriggerRef = useRef<HTMLButtonElement | null>(null);
 
-  // Filter elements by search and convert to WorkspaceTreeNode[] (REQ-003).
+  // Filter elements by the client-side search term and convert to
+  // WorkspaceTreeNode[] (REQ-003). The workflow status is already applied by
+  // the list request (`?status=`), so it is not re-filtered here.
   // Must be declared before any early return for stable hook order.
   const filteredElements = useMemo(
-    () => filterElements(elements, listSearch, statusFilter),
-    [elements, listSearch, statusFilter],
+    () => filterElements(elements, listSearch),
+    [elements, listSearch],
   );
 
   const archTreeNodes = useMemo(
@@ -325,21 +327,23 @@ export default function ArchitectureEditors(): JSX.Element {
           searchPlaceholder={t('editor.searchPlaceholder', 'Search...')}
           filters={[
             {
-              // REQ-175: lifecycle-status filter. ArchitectureElement has no
-              // denormalized workflow status, so this filters lifecycle_status
-              // (backing-Artifact soft-delete flag, not a workflow state).
+              // #2225: "Status" is the workflow state (server-side `?status=`),
+              // the same axis/label every other artifact list uses. The
+              // soft-delete visibility switch is the separate IncludeDeletedToggle
+              // below the toolbar — it used to masquerade as this filter.
               id: 'status',
               allLabel: t('editor.allStatuses', 'All Statuses'),
               value: statusFilter,
-              options: ARCH_LIFECYCLE_STATUSES.map((s) => ({
-                value: s,
-                label: t(`arch.lifecycleStatus.${s}`, s),
-              })),
+              options: statusOptions,
               onChange: setStatusFilter,
             },
           ]}
           countLabel={
-            listSearch || statusFilter
+            // #2225: the workflow status is applied by the server, so
+            // `elements.length` is already the count for that status — a
+            // "shown of total" pair would just repeat itself. Only the
+            // client-side search narrows a complete set.
+            listSearch
               ? t('editor.filteredCount', { shown: filteredElements.length, total: elements.length })
               : String(elements.length)
           }

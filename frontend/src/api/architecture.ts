@@ -23,14 +23,26 @@ export const architectureApi = {
    * first paginated page of architecture elements. This helper follows
    * the paginator's `next` URL until exhaustion and returns the full
    * de-duplicated list of elements for the workspace.
+   *
+   * Issue #2225: `status` is the *workflow* state filter (draft/in_review/
+   * approved/... — the same `?status=` every other artifact list accepts).
+   * It is a separate axis from `includeDeleted`, which only controls whether
+   * soft-deleted elements are visible at all. Passing `status` narrows the
+   * result on the server; the soft-delete flag is never sent as the status.
    */
-  listAll(workspaceId: UUID, includeDeleted = false): Promise<ArchitectureElement[]> {
+  listAll(
+    workspaceId: UUID,
+    includeDeleted = false,
+    status?: string,
+  ): Promise<ArchitectureElement[]> {
     // R2A-005: use the central walker so this helper gets the same de-duplication
     // and 100-page truncation warning as every other full-pagination caller.
     // `getAllPages` supplies `page_size=100` when the caller does not set it.
+    const query = String(status ?? "").trim();
     return getAllPages<ArchitectureElement>("/architecture/", {
       workspace_id: workspaceId,
       ...(includeDeleted ? { include_deleted: "true" } : {}),
+      ...(query ? { status: query } : {}),
     });
   },
 
