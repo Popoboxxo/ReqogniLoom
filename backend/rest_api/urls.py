@@ -54,6 +54,11 @@ from admin_ops.artifact_vector_rest import (
     SystemArtifactVectorSettingsResetView,
     SystemArtifactVectorSettingsView,
 )
+from admin_ops.embedding_rest import (
+    EmbeddingAlignView,
+    EmbeddingReembedView,
+    EmbeddingStatusView,
+)
 from admin_ops.health_rest import SystemHealthView
 from admin_ops.rate_limit_rest import GlobalRateLimitsView, RateLimitsView
 from admin_ops.rest import AdminRestoreView, BackupListCreateView
@@ -578,6 +583,27 @@ urlpatterns = [
         "admin/health/",
         SystemHealthView.as_view(),
         name="admin-health",
+    ),
+    # Embedding dimension maintenance (GitHub #2210) — admin-only; the align
+    # apply additionally requires a Django superuser (deployment-wide DDL) and
+    # every apply needs an explicit confirmation token.
+    # /admin/embeddings/status/   -> GET provider vs. actual column widths
+    # /admin/embeddings/align/    -> POST dry-run plan | apply (superuser)
+    # /admin/embeddings/reembed/  -> POST dry-run counts | apply next batch
+    path(
+        "admin/embeddings/status/",
+        EmbeddingStatusView.as_view(),
+        name="admin-embeddings-status",
+    ),
+    path(
+        "admin/embeddings/align/",
+        EmbeddingAlignView.as_view(),
+        name="admin-embeddings-align",
+    ),
+    path(
+        "admin/embeddings/reembed/",
+        EmbeddingReembedView.as_view(),
+        name="admin-embeddings-reembed",
     ),
     # Runtime-configurable rate limits (GitHub #944).
     # /admin/rate-limits/global/ -> deployment-wide default; System-Admin only.
