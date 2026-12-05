@@ -479,13 +479,16 @@ export default function GoalsPage(): JSX.Element {
         // exactly one visible create CTA per route.
         overflowActions={[interviewCta]}
       />
-      <div className={styles.splitHost}>
+      {/* #2215: shared editor grid — pane row + auto footer row
+          (styles/global.css). */}
+      <div className="editor-split-host">
         {/* #1762/M4: concept contract (UI_KONZEPT ch. 12.6) — `list`/`detail`/
             `spine`, no drag divider. The spine slot carries the Goal chain;
             `mainGoal` has no trace graph at all (spec §3), so the slot stays
             empty for it. */}
         <SplitView
           moduleType="goals"
+          detailOwnScroll
           treeWidth={treeWidth}
           onTreeWidthChange={setTreeWidth}
           defaultTreeWidth={defaultTreeWidth}
@@ -501,7 +504,6 @@ export default function GoalsPage(): JSX.Element {
           detail={detailPane}
           ratio={[40, 60]}
           minWidths={[350, 448]}
-          containerClassName={styles.splitHost}
         />
         {traceFooterVisible && selectedGoal && (
           <TraceSpineFooter

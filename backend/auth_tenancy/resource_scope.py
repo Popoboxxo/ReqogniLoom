@@ -637,6 +637,12 @@ _TENANT_SCOPED = {
     "AdminRestoreView": "system-admin disaster recovery",
     "BackupListCreateView": "system-admin backup management",
     "SystemHealthView": "system-admin health dashboard",
+    # GitHub #2210: embedding-dimension status + maintenance actions. Deployment
+    # / tenant-wide admin operations with no workspace-owned object behind them
+    # (align is deployment-wide DDL, reembed runs inside the caller's tenant).
+    "EmbeddingStatusView": "system-admin embedding dimension status",
+    "EmbeddingAlignView": "system-admin embedding column alignment",
+    "EmbeddingReembedView": "system-admin embedding backfill",
     "GlobalRateLimitsView": "system-admin rate-limit defaults",
     "RateLimitsView": "system-admin rate-limit management",
     "GlobalBannerView": "system-admin global banner",

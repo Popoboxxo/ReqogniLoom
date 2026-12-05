@@ -72,3 +72,9 @@
   flex: 1;
   padding: 0;
 }
+
+/* A11Y-05: the borderless inner input has no visible focus ring of its own.
+   Draw it on the container so the tag editor shows where focus entered. */
+.container:focus-within {
+  box-shadow: 0 0 0 2px var(--color-focus);
+}

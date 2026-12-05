@@ -135,8 +135,8 @@ $DC exec backend printenv LLM_OPENCODE_SESSION
 $DC exec backend python -c \
   "from llm_adapter.providers import resolve_provider_config as r; c=r(); \
    print(c.provider_name, c.model_name, c.opencode_session)"
-#     -> opencode_go mimo-v2.5 reqogniloom-<instance>     PASS
-#     -> opencode_go mimo-v2.5 None                       FAIL (#1050)
+#     -> opencode_go <LLM_MODEL> reqogniloom-<instance>    PASS
+#     -> opencode_go <LLM_MODEL> None                      FAIL (#1050)
 
 # 3c. Prove a real call goes through, not just the config.
 $DC exec backend python -c \

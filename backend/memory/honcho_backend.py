@@ -276,10 +276,10 @@ all of which are ``ConfigDict(extra="forbid")`` pydantic models exposing only
 ``reasoning_level`` ("minimal".."max") -- which *selects among* the server's
 configured models, but cannot supply one.
 
-Pinning Honcho to this project's ``opencode_go`` provider + ``mimo-v2.5``
-therefore has to be configured on the Honcho *server* deployment, which lives
-outside this repository. See ``.env.example`` for the concrete server-side
-variables.
+Pinning Honcho to this project's ``opencode_go`` provider + the deployment's
+``LLM_MODEL`` therefore has to be configured on the Honcho *server* deployment,
+which lives outside this repository. See ``.env.example`` for the concrete
+server-side variables.
 """
 from __future__ import annotations
 
