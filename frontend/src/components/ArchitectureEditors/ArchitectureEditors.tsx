@@ -521,10 +521,12 @@ export default function ArchitectureEditors(): JSX.Element {
   // Build detail panel (form + inspector) — #1762/M3: the detail area is a
   // scroll container plus the tabbed inspector, the spine lives in SplitView's
   // own slot so scrolling the form cannot move it.
-  const detailPanel = (
+  // #2218: the detail panel is only built when an element is selected — with
+  // no selection SplitView runs the tree at full content width (ch. 6.2).
+  const detailPanel = element ? (
     <div className={styles.rightPane}>
       <div className={styles.detailScroll} ref={detailScrollRef}>
-        {element ? (
+        {element && (
           <>
             {/* Spec §5.1 #1: the skip link is the first focusable element of
                 the detail area and the only way into the inspector that does
@@ -641,8 +643,6 @@ export default function ArchitectureEditors(): JSX.Element {
               </div>
             </div>
           </>
-        ) : (
-          <p className={styles.selectPrompt}>{t("arch.selectElement")}</p>
         )}
       </div>
 
@@ -661,7 +661,7 @@ export default function ArchitectureEditors(): JSX.Element {
         />
       )}
     </div>
-  );
+  ) : null;
 
   return (
     <>

@@ -210,6 +210,7 @@ export default function IssueEditors(): JSX.Element {
             </div>
           }
           detail={
+            item ? (
             <div className={styles.rightPane}>
               <div className={styles.detailScroll} ref={detailScrollRef}>
                 {/* Spec §5.1 #1: the skip link is the first focusable element
@@ -247,12 +248,8 @@ export default function IssueEditors(): JSX.Element {
                     issue" placeholder itself). `item` here is `Issue | null`
                     (no row selected yet), so that null-guard moves to this
                     call site instead of being lost. */}
-                {item ? (
+                {item && (
                   <IssueArtifactForm issue={item} onSaved={handleSaved} onDeleted={handleDeleted} />
-                ) : (
-                  <p className={styles.selectPlaceholder}>
-                    {t('issues.selectIssue')}
-                  </p>
                 )}
                 {/* Task 2.3: the "Neue Verknüpfung" button used to float under
                     the form as an inline-styled one-off, wired to its own
@@ -284,6 +281,7 @@ export default function IssueEditors(): JSX.Element {
                 );
               })()}
             </div>
+            ) : null
           }
           ratio={[40, 60]}
           minWidths={[320, 448]}

@@ -522,8 +522,8 @@ describe("ReviewsView (REQ-144 smoke tests)", () => {
   // Plan C / T-C4-3: the detail pane's empty prompt hardcoded "Anforderung…"
   // (German) / "a requirement" (English) for every entity type, so an ADR
   // queue asked the user to pick a requirement.
-  describe("[T-C4-3] typed empty-state prompt", () => {
-    it("names the selected entity type instead of always saying requirement", async () => {
+  describe("[#2218] empty detail pane", () => {
+    it("renders no detail pane at all before a row is selected", async () => {
       vi.mocked(requirementsModule.requirementsApi.list).mockResolvedValue({
         count: 0,
         next: null,
@@ -531,18 +531,17 @@ describe("ReviewsView (REQ-144 smoke tests)", () => {
         results: [],
       } as any);
       vi.mocked(workflowTransitionsApi.listByStatus).mockResolvedValue([] as any);
-      const user = userEvent.setup();
 
       renderReviewsView();
 
       await waitFor(() => {
         expect(screen.getByTestId("reviews-type-select")).toBeInTheDocument();
       });
-      await user.selectOptions(screen.getByTestId("reviews-type-select"), "adr");
 
-      const empty = await screen.findByTestId("review-detail-empty");
-      expect(empty).toHaveTextContent("ADR");
-      expect(empty).not.toHaveTextContent("Anforderung");
+      // The old typed placeholder ("select an ADR…") is gone by design: the
+      // queue now runs at full width until a row is chosen.
+      expect(screen.queryByTestId("review-detail-empty")).not.toBeInTheDocument();
+      expect(document.querySelector('[data-testid="splitview-detail"]')).toBeNull();
     });
   });
 });

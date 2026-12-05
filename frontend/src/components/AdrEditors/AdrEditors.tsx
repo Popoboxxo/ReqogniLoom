@@ -290,6 +290,7 @@ export default function AdrEditors(): JSX.Element {
             </div>
           }
           detail={
+            item ? (
             <div className={styles.rightPane}>
               <div className={styles.detailScroll} ref={detailScrollRef}>
                 {/* Spec §5.1 #1: the skip link is the first focusable element
@@ -330,7 +331,7 @@ export default function AdrEditors(): JSX.Element {
                     ADR-Supersede-Flow has no equivalent inside ArtifactForm,
                     so it stays a standalone sibling (see AdrSupersedePanel's
                     doc comment) rendered right below the form. */}
-                {item ? (
+                {item && (
                   // F-2 (code review, Task 21 fix round): `key` forces
                   // ArtifactForm's internal `useEntityReset` to remount on
                   // status change too, not just `entityId` change — without
@@ -342,10 +343,6 @@ export default function AdrEditors(): JSX.Element {
                     <AdrArtifactForm key={`${item.id}:${item.status}`} adr={item} onSaved={() => handleSaved()} onDeleted={handleDeleted} />
                     <AdrSupersedePanel adr={item} otherAdrs={items} onSaved={handleSaved} />
                   </>
-                ) : (
-                  <p className={styles.selectPlaceholder}>
-                    {t('adrs.selectAdr')}
-                  </p>
                 )}
                 {/* TraceLinkPanel stays: it is the create/delete CRUD surface
                     for trace links (Task 3.3 decision — the Spine above is a
@@ -371,6 +368,7 @@ export default function AdrEditors(): JSX.Element {
                 );
               })()}
             </div>
+            ) : null
           }
           ratio={[40, 60]}
           minWidths={[320, 448]}

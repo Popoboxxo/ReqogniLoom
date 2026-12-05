@@ -93,34 +93,28 @@ describe("IcdView i18n (BUG-06 regression)", () => {
   // L-04 re-wrote the placeholder wording (one canonical "select … from the
   // list to view details" shape across every detail pane), which broke these
   // assertions on their hardcoded copies of it. The strings are now read from
-  // the same locale files the component resolves against: the regression this
-  // test exists for is "the German locale key is missing, so the English
-  // `t()` default leaks through", and that is caught by asserting the DE text
-  // renders *and* the EN text does not — neither of which needs the wording
-  // itself to be duplicated here.
+  // Conversely, since #2218 the "no ICD selected" state renders NO detail
+  // pane at all (the list takes the full content width), so the placeholder
+  // string is no longer on screen. What remains testable — and what BUG-06
+  // was actually about — is that both locale files carry the key and that it
+  // is language-specific, plus the new layout contract itself.
   const DE_PLACEHOLDER = de.icds.selectIcd;
   const EN_PLACEHOLDER = en.icds.selectIcd;
 
-  it("[BUG-06] shows the German placeholder when no ICD is selected and language is de", async () => {
-    // Guard the guard: identical strings would make the assertions below pass
-    // for the very bug they are meant to catch.
+  it("[BUG-06] defines icds.selectIcd in both locales, language-specific", () => {
+    expect(DE_PLACEHOLDER).toBeTruthy();
+    expect(EN_PLACEHOLDER).toBeTruthy();
     expect(DE_PLACEHOLDER).not.toBe(EN_PLACEHOLDER);
+  });
 
+  it("[#2218] no ICD selected renders the list without a detail pane", async () => {
     await i18n.changeLanguage("de");
     renderIcdView();
 
     await waitFor(() => {
-      expect(screen.getByText(DE_PLACEHOLDER)).toBeInTheDocument();
+      expect(screen.getByTestId("icd-list")).toBeInTheDocument();
     });
-    expect(screen.queryByText(EN_PLACEHOLDER)).not.toBeInTheDocument();
-  });
-
-  it("[BUG-06] shows the English placeholder when language is en", async () => {
-    await i18n.changeLanguage("en");
-    renderIcdView();
-
-    await waitFor(() => {
-      expect(screen.getByText(EN_PLACEHOLDER)).toBeInTheDocument();
-    });
+    expect(screen.queryByText(DE_PLACEHOLDER)).not.toBeInTheDocument();
+    expect(document.querySelector('[data-testid="splitview-detail"]')).toBeNull();
   });
 });

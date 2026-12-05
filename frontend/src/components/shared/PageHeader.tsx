@@ -83,6 +83,15 @@ interface PageHeaderProps {
   /** Rare actions (export, import, baseline) behind a single "⋯" menu. */
   overflowActions?: PageHeaderAction[];
   /**
+   * Page-level view-mode control, rendered at the start of the action row.
+   *
+   * #2212: the list/table switch is a *page mode*, not a tool of the list
+   * column — in table mode the table must own the full content width, so its
+   * switch belongs next to the page's actions. The node is opaque to this
+   * component; the route keeps owning mode state and persistence.
+   */
+  viewToggle?: React.ReactNode;
+  /**
    * `compact` keeps the smaller pre-existing heading for the one route that
    * renders its header inside a narrow split-view panel rather than at page
    * level. Page-level headers use the default.
@@ -98,6 +107,7 @@ export function PageHeader({
   primaryAction,
   secondaryActions = [],
   overflowActions = [],
+  viewToggle,
   density = "page",
   testId = "page-header",
 }: PageHeaderProps): JSX.Element {
@@ -161,7 +171,10 @@ export function PageHeader({
   // an empty actions row has no visible content, it should not exist in the
   // DOM at all.
   const hasActions =
-    secondaryActions.length > 0 || !!primaryAction || overflowActions.length > 0;
+    secondaryActions.length > 0 ||
+    !!primaryAction ||
+    overflowActions.length > 0 ||
+    viewToggle != null;
   const summaryText =
     summary ??
     (count
@@ -198,6 +211,7 @@ export function PageHeader({
           the same way. */}
       {hasActions && (
       <div className={styles.actions}>
+        {viewToggle}
         {secondaryActions.map((action) => (
           <button
             key={action.label}

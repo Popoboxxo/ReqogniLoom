@@ -1103,13 +1103,9 @@ export default function ReviewsView({
       reviewQueuePanel
     );
 
-  const detailPanel = !selected ? (
-    <p data-testid="review-detail-empty" className={styles.mutedText}>
-      {t("reviews.selectPromptTyped", {
-        type: t(`reviews.type.${selectedArtifactType}`, toTitleCase(selectedArtifactType)),
-      })}
-    </p>
-  ) : (
+  // #2218: without a selected item the detail pane does not exist at all —
+  // SplitView then runs the queue at full content width (ch. 6.2).
+  const detailPanel = !selected ? null : (
     <div data-testid="review-detail">
       <div className={styles.detailTabRow}>
         <button

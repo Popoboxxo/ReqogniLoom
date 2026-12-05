@@ -143,7 +143,7 @@ export default function InterviewEditors(): JSX.Element {
               workspaceId={activeWorkspace?.id ?? null}
             />
           }
-          detail={<InterviewDetail interview={item} artifactType={selectedSummary?.artifact_type} onChanged={refresh} />}
+          detail={item ? <InterviewDetail interview={item} artifactType={selectedSummary?.artifact_type} onChanged={refresh} /> : null}
         />
       </div>
 
