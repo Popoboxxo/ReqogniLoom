@@ -4,9 +4,14 @@ import uuid
 import pytest
 
 from application.base import NotFoundError, ValidationError
-from application.memory_entry_service import MemoryEntryService
+from application.memory_entry_service import MemoryEntryService, resolve_search_min_score
 from audit.models import AuditEntry
-from memory.backends import MemoryAnswer, MemoryHealth
+from memory.backends import (
+    DEFAULT_SEARCH_MIN_SCORE,
+    SEARCH_MIN_SCORE_KEY,
+    MemoryAnswer,
+    MemoryHealth,
+)
 from memory.models import MemoryEntry
 from memory.policy import MemoryPermissionDenied
 from persistence.models import Artifact
@@ -229,7 +234,7 @@ class TestDefaultReadScope:
             service.write(ctx, content="ws semantic fact", scope="workspace", workspace_id=ws.id)
             service.write(ctx, content="user semantic fact", scope="user")
 
-            result = service.search(ctx, query="semantic fact", workspace_id=ws.id)
+            result = service.search(ctx, query="semantic fact", workspace_id=ws.id, min_score=0)
 
             assert result["scopes"] == ["workspace"]
             assert [item["content"] for item in result["items"]] == ["ws semantic fact"]
@@ -244,12 +249,125 @@ class TestSearch:
             service = _service()
             service.write(ctx, content="the deployment prefers dark mode", scope="workspace", workspace_id=ws.id)
 
-            result = service.search(ctx, query="dark mode", scopes=["workspace"], workspace_id=ws.id)
+            result = service.search(
+                ctx, query="dark mode", scopes=["workspace"], workspace_id=ws.id, min_score=0
+            )
 
             assert result["scopes"] == ["workspace"]
             assert result["backend"] == "pgvector"
             assert result["degraded"] is False
             assert len(result["items"]) == 1
+
+    def test_relevance_floor_drops_unrelated_hits_and_orders_by_score(self, monkeypatch):
+        """#2261: hits carry a score, and the floor turns "top-k whatever" into
+        an honest answer."""
+        from persistence.embedding_dimensions import EMBEDDING_VECTOR_DIMENSIONS
+
+        dims = EMBEDDING_VECTOR_DIMENSIONS
+        query_vector = [1.0, 0.0] + [0.0] * (dims - 2)
+        monkeypatch.setattr(
+            "memory.backends.generate_embedding", lambda text: query_vector
+        )
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant)
+            ctx = ctx_for_user(
+                tenant, make_user(tenant), workspace=ws, roles=("editor",)
+            )
+            MemoryEntry.objects.create(
+                tenant_id=tenant.id,
+                scope="workspace",
+                workspace_id=ws.id,
+                content="relevant fact",
+                embedding=[1.0, 0.0] + [0.0] * (dims - 2),
+            )
+            MemoryEntry.objects.create(
+                tenant_id=tenant.id,
+                scope="workspace",
+                workspace_id=ws.id,
+                content="unrelated fact",
+                embedding=[0.0, 1.0] + [0.0] * (dims - 2),
+            )
+
+            result = _service().search(
+                ctx,
+                query="relevant",
+                scopes=["workspace"],
+                workspace_id=ws.id,
+                min_score=0.5,
+            )
+
+        assert [item["content"] for item in result["items"]] == ["relevant fact"]
+        assert result["items"][0]["score"] == pytest.approx(1.0)
+        assert result["min_score"] == 0.5
+
+    def test_a_query_with_no_relevant_hits_returns_an_empty_list(self, monkeypatch):
+        """#2261 acceptance: a term that is not in memory must not be padded
+        with the nearest ten arbitrary rows."""
+        from persistence.embedding_dimensions import EMBEDDING_VECTOR_DIMENSIONS
+
+        dims = EMBEDDING_VECTOR_DIMENSIONS
+        monkeypatch.setattr(
+            "memory.backends.generate_embedding",
+            lambda text: [0.0, 0.0, 1.0] + [0.0] * (dims - 3),
+        )
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant)
+            ctx = ctx_for_user(
+                tenant, make_user(tenant), workspace=ws, roles=("editor",)
+            )
+            MemoryEntry.objects.create(
+                tenant_id=tenant.id,
+                scope="workspace",
+                workspace_id=ws.id,
+                content="some existing fact",
+                embedding=[1.0, 0.0] + [0.0] * (dims - 2),
+            )
+
+            result = _service().search(
+                ctx,
+                query="KANARIENVOGEL-4711",
+                scopes=["workspace"],
+                workspace_id=ws.id,
+                min_score=0.25,
+            )
+
+        assert result["items"] == []
+        assert result["ok"] is True
+        assert result["degraded"] is False
+
+    def test_explicit_zero_min_score_keeps_the_historical_top_k_behaviour(
+        self, monkeypatch
+    ):
+        from persistence.embedding_dimensions import EMBEDDING_VECTOR_DIMENSIONS
+
+        dims = EMBEDDING_VECTOR_DIMENSIONS
+        monkeypatch.setattr(
+            "memory.backends.generate_embedding",
+            lambda text: [0.0, 1.0] + [0.0] * (dims - 2),
+        )
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant)
+            ctx = ctx_for_user(
+                tenant, make_user(tenant), workspace=ws, roles=("editor",)
+            )
+            MemoryEntry.objects.create(
+                tenant_id=tenant.id,
+                scope="workspace",
+                workspace_id=ws.id,
+                content="orthogonal fact",
+                embedding=[1.0, 0.0] + [0.0] * (dims - 2),
+            )
+
+            result = _service().search(
+                ctx,
+                query="anything",
+                scopes=["workspace"],
+                workspace_id=ws.id,
+                min_score=0,
+            )
+
+        assert [item["content"] for item in result["items"]] == ["orthogonal fact"]
+        assert result["items"][0]["score"] == pytest.approx(0.0, abs=1e-6)
 
     def test_searches_multiple_scopes(self):
         with active_tenant() as tenant:
@@ -267,6 +385,7 @@ class TestSearch:
                 scopes=["workspace", "artifact"],
                 workspace_id=ws.id,
                 artifact_id=artifact.id,
+                min_score=0,
             )
 
             assert result["scopes"] == ["workspace", "artifact"]
@@ -889,3 +1008,53 @@ class TestDegradedEnvelope:
 
             view = service.write(ctx, content="still accepted locally", scope="user")
             assert view["degraded"] is True
+
+
+@pytest.mark.django_db
+class TestSearchMinScoreResolution:
+    """#2261: the floor is a workspace/tenant setting with a sane default."""
+
+    def test_default_floor_is_used_when_no_preference_is_set(self):
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant)
+            ctx = ctx_for_user(
+                tenant, make_user(tenant), workspace=ws, roles=("admin",)
+            )
+
+            assert (
+                resolve_search_min_score(ctx, workspace_id=ws.id)
+                == DEFAULT_SEARCH_MIN_SCORE
+            )
+
+    def test_workspace_preference_overrides_the_default(self):
+        from application.preference_service import PreferenceService
+
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant)
+            ctx = ctx_for_user(
+                tenant, make_user(tenant), workspace=ws, roles=("admin",)
+            )
+            PreferenceService().set_level(
+                ctx,
+                scope="workspace",
+                workspace_id=ws.id,
+                values={SEARCH_MIN_SCORE_KEY: "0.4"},
+            )
+
+            assert resolve_search_min_score(
+                ctx, workspace_id=ws.id
+            ) == pytest.approx(0.4)
+            # An explicit caller value still wins over the stored default.
+            assert resolve_search_min_score(
+                ctx, workspace_id=ws.id, min_score="0.1"
+            ) == pytest.approx(0.1)
+
+    def test_an_out_of_range_explicit_floor_is_rejected(self):
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant)
+            ctx = ctx_for_user(
+                tenant, make_user(tenant), workspace=ws, roles=("admin",)
+            )
+
+            with pytest.raises(ValidationError):
+                resolve_search_min_score(ctx, workspace_id=ws.id, min_score=1.5)

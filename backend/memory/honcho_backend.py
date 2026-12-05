@@ -276,10 +276,10 @@ all of which are ``ConfigDict(extra="forbid")`` pydantic models exposing only
 ``reasoning_level`` ("minimal".."max") -- which *selects among* the server's
 configured models, but cannot supply one.
 
-Pinning Honcho to this project's ``opencode_go`` provider + ``mimo-v2.5``
-therefore has to be configured on the Honcho *server* deployment, which lives
-outside this repository. See ``.env.example`` for the concrete server-side
-variables.
+Pinning Honcho to this project's ``opencode_go`` provider + the deployment's
+``LLM_MODEL`` therefore has to be configured on the Honcho *server* deployment,
+which lives outside this repository. See ``.env.example`` for the concrete
+server-side variables.
 """
 from __future__ import annotations
 
@@ -295,6 +295,7 @@ from django.utils import timezone
 from llm_adapter.embedding_service import (
     current_embedding_model_id,
     generate_embedding,
+    generate_embeddings,
 )
 from memory.backends import (
     _DIGEST_MAX_FACTS,
@@ -320,6 +321,7 @@ from memory.backends import (
     _render_digest_facts,
     _safe_generate_embedding_with_model,
     _scope_filter,
+    _score_from_distance,
     _tenant_context,
     register_memory_backend,
 )
@@ -878,6 +880,23 @@ def _safe_generate_embedding(text: str) -> list[float] | None:
         return generate_embedding(text)
     except Exception:  # noqa: BLE001 - best-effort, see docstring
         return None
+
+
+def _safe_generate_embeddings(texts: list[str]) -> list[list[float] | None]:
+    """Batch variant of :func:`_safe_generate_embedding` (#2261).
+
+    Used to score engine hits that carry no local vector: the whole hit list is
+    embedded in ONE provider call instead of one call per conclusion, so adding
+    a real relevance score does not turn a search into N sequential encodes.
+    Per-position ``None`` for a blank text or provider failure, mirroring
+    :func:`generate_embeddings`' own contract.
+    """
+    if not texts:
+        return []
+    try:
+        return generate_embeddings(texts)
+    except Exception:  # noqa: BLE001 - best-effort, see docstring
+        return [None] * len(texts)
 
 
 def _unit_count(value: Any) -> int | None:
@@ -1977,7 +1996,9 @@ class HonchoMemoryBackend(MemoryBackend):
                 if peer_id and self._queue_gap(tenant_id, peer_id):
                     status = "failed"
             return MemoryDigest(
-                text=_digest_text("honcho", scope, facts=None, body=body),
+                text=_digest_text(
+                    "honcho", scope, facts=None, body=body, tenant_id=tenant_id
+                ),
                 generated_at=generated_at,
                 backend="honcho",
                 degraded=engine_failed,
@@ -2008,7 +2029,11 @@ class HonchoMemoryBackend(MemoryBackend):
             contents = [conclusion.content for conclusion in page_items[:_DIGEST_MAX_FACTS]]
             return MemoryDigest(
                 text=_digest_text(
-                    "honcho", scope, facts=len(contents), body=_render_digest_facts(contents)
+                    "honcho",
+                    scope,
+                    facts=len(contents),
+                    body=_render_digest_facts(contents),
+                    tenant_id=tenant_id,
                 ),
                 generated_at=generated_at,
                 backend="honcho",
@@ -2034,7 +2059,11 @@ class HonchoMemoryBackend(MemoryBackend):
             contents = [ref.content for ref in conclusions]
             return MemoryDigest(
                 text=_digest_text(
-                    "honcho", scope, facts=len(contents), body=_render_digest_facts(contents)
+                    "honcho",
+                    scope,
+                    facts=len(contents),
+                    body=_render_digest_facts(contents),
+                    tenant_id=tenant_id,
                 ),
                 generated_at=generated_at,
                 backend="honcho",
@@ -2059,7 +2088,11 @@ class HonchoMemoryBackend(MemoryBackend):
             )
         return MemoryDigest(
             text=_digest_text(
-                "honcho", scope, facts=len(contents), body=_render_digest_facts(contents)
+                "honcho",
+                scope,
+                facts=len(contents),
+                body=_render_digest_facts(contents),
+                tenant_id=tenant_id,
             ),
             generated_at=generated_at,
             backend="honcho",
@@ -2534,33 +2567,92 @@ class HonchoMemoryBackend(MemoryBackend):
     def _query_facts(
         self, tenant_id: UUID, scope: str, scope_id: UUID, query_text: str, top_k: int
     ) -> list[MemoryEntryRef]:
-        """``source="facts"``: the historical conclusion search (unchanged)."""
-        results = self._conclusions(tenant_id, scope, scope_id).query(
-            query_text, top_k=max(1, min(top_k, _MAX_PAGE_SIZE))
-        )
+        """``source="facts"``: the historical conclusion search, now scored.
+
+        The engine returns its ``top_k`` nearest conclusions without any
+        similarity figure. Before #2261 every foreign conclusion (one with no
+        local mirror row) kept ``distance=None`` *and* had no score, so a query
+        for a term that no longer existed still produced a full page of
+        unrelated hits. The search surface needs a real relevance signal, so
+        each hit is scored in process:
+
+        * a local mirror row written by the CURRENT embedding model keeps its
+          real cosine distance (and gets the derived score);
+        * every other hit — foreign conclusion, or a mirror row from another
+          model — is embedded from its content in ONE batch and scored against
+          the query embedding. Its ``distance`` deliberately stays ``None``:
+          ``memory.tasks``' supersede branch keys off ``distance is not None``
+          and must not receive a foreign conclusion id.
+
+        Ordering stays the engine's; the service sorts by score and applies the
+        relevance floor.
+        """
+        limit = max(1, min(top_k, _MAX_PAGE_SIZE))
+        results = list(self._conclusions(tenant_id, scope, scope_id).query(
+            query_text, top_k=limit
+        ))[:top_k]
         query_embedding = _safe_generate_embedding(query_text)
         query_model_id = current_embedding_model_id()
-        refs: list[MemoryEntryRef] = []
+
+        rows: dict[str, MemoryEntry] = {}
         with _tenant_context(tenant_id):
-            for conclusion in results[:top_k]:
-                local = MemoryEntry.objects.filter(
-                    backend_ref=str(conclusion.id), **_scope_filter(scope, scope_id)
-                ).first()
-                if local is None:
-                    refs.append(
-                        MemoryEntryRef(entry_id=conclusion.id, content=conclusion.content, scope=scope)
+            if results:
+                rows = {
+                    str(row.backend_ref): row
+                    for row in MemoryEntry.objects.filter(
+                        backend_ref__in=[str(result.id) for result in results],
+                        **_scope_filter(scope, scope_id),
                     )
-                    continue
+                }
+
+        data: list[dict[str, Any]] = []
+        pending_texts: list[str] = []
+        pending_indexes: list[int] = []
+        for conclusion in results:
+            local = rows.get(str(conclusion.id))
+            distance: float | None = None
+            score: float | None = None
+            if local is not None:
                 row_model_id = local.embedding_model
-                foreign_model = (
-                    row_model_id is not None and row_model_id != query_model_id
+                foreign_model = row_model_id is not None and row_model_id != query_model_id
+                if not foreign_model:
+                    distance = _cosine_distance(query_embedding, local.embedding)
+                    score = _score_from_distance(distance)
+            if score is None and query_embedding is not None:
+                # No usable local vector: embed the engine's own content so the
+                # hit still gets an honest score (instead of the old "score:
+                # null, keep it anyway").
+                pending_indexes.append(len(data))
+                pending_texts.append(str(conclusion.content or ""))
+            data.append(
+                {"conclusion": conclusion, "local": local, "distance": distance, "score": score}
+            )
+
+        for index, vector in zip(
+            pending_indexes, _safe_generate_embeddings(pending_texts)
+        ):
+            data[index]["score"] = _score_from_distance(
+                _cosine_distance(query_embedding, vector)
+            )
+
+        refs: list[MemoryEntryRef] = []
+        for item in data:
+            local = item["local"]
+            if local is not None:
+                refs.append(
+                    _ref_from_entry(
+                        local, distance=item["distance"], score=item["score"]
+                    )
                 )
-                distance = (
-                    None
-                    if foreign_model
-                    else _cosine_distance(query_embedding, local.embedding)
+                continue
+            refs.append(
+                MemoryEntryRef(
+                    entry_id=item["conclusion"].id,
+                    content=item["conclusion"].content,
+                    scope=scope,
+                    score=item["score"],
                 )
-                refs.append(_ref_from_entry(local, distance=distance))
+            )
         return refs
 
     def _query_derived(
@@ -2592,7 +2684,7 @@ class HonchoMemoryBackend(MemoryBackend):
         limit = max(1, min(top_k, _MAX_PAGE_SIZE))
         messages = peer.search(query_text, limit=limit) or []
 
-        refs: list[MemoryEntryRef] = []
+        matched: list[tuple[Any, str]] = []
         for message in list(messages)[:limit]:
             # Compare the STRING form: ``peer_id`` can arrive as a UUID or a
             # str-like SDK wrapper, and a type-strict ``!=`` would silently drop
@@ -2605,11 +2697,24 @@ class HonchoMemoryBackend(MemoryBackend):
             message_id = getattr(message, "id", None)
             if not message_id:
                 continue
+            matched.append((message_id, str(getattr(message, "content", "") or "")))
+
+        # #2261: the engine returns no similarity for messages either, so score
+        # the hits in process (one batched embedding call). ``distance`` stays
+        # ``None`` on purpose -- message ids are not our UUIDs and the
+        # consolidation path keys off a non-None distance.
+        query_embedding = _safe_generate_embedding(query_text)
+        vectors = _safe_generate_embeddings([content for _, content in matched])
+        refs: list[MemoryEntryRef] = []
+        for (message_id, content), vector in zip(matched, vectors):
             refs.append(
                 MemoryEntryRef(
                     entry_id=message_id,
-                    content=str(getattr(message, "content", "") or ""),
+                    content=content,
                     scope=scope,
+                    score=_score_from_distance(
+                        _cosine_distance(query_embedding, vector)
+                    ),
                 )
             )
         return refs

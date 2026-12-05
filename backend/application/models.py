@@ -234,6 +234,10 @@ class DomainEventDLQ(models.Model):
 
     class Meta:
         db_table = "as_domain_event_dlq"
+        indexes = [
+            # DB-09: the admin/DLQ list filters by workspace_id on every call.
+            models.Index(fields=["workspace_id"], name="idx_dlq_workspace"),
+        ]
 
     def __str__(self) -> str:
         return f"DLQ:{self.event_type}:{self.event_id}"

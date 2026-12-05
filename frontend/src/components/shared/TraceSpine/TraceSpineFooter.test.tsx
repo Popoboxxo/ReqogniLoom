@@ -195,6 +195,11 @@ describe("TraceSpineFooter — Schnitt 2a contract (Task 4)", () => {
 
     await waitFor(() => expect(chipButtons()).toHaveLength(4));
     expect(screen.queryByTestId("trace-footer-more")).not.toBeInTheDocument();
+    // Issue #2216: the footer root is the region focus mode hides by CSS.
+    expect(screen.getByTestId("trace-footer")).toHaveAttribute(
+      "data-region",
+      "page-footer",
+    );
   });
 
   it("(b) 5 stations -> [+1 weitere]", async () => {

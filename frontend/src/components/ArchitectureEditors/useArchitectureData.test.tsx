@@ -141,4 +141,20 @@ describe("useArchitectureData (REQ-049)", () => {
     await waitFor(() => expect(result.current.error).not.toBeNull());
     expect(result.current.error).toBe("architecture element not found");
   });
+
+  it("#2225 forwards the workflow status to the list query, not the outdated flag", async () => {
+    vi.mocked(archModule.architectureApi.listAll).mockResolvedValue([MOCK_ELEMENT] as any);
+
+    renderHook(() => useArchitectureData(undefined, false, "approved"), {
+      wrapper: createWrapper(),
+    });
+
+    await waitFor(() =>
+      expect(archModule.architectureApi.listAll).toHaveBeenCalledWith(
+        MOCK_WORKSPACE.id,
+        false,
+        "approved",
+      ),
+    );
+  });
 });

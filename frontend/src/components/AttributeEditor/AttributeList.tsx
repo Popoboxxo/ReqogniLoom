@@ -17,7 +17,6 @@ import type {
   SectionLayout,
   SectionSpec,
 } from "../../api/attribute-definitions";
-import { useActivationKeys } from "../../hooks/useActivationKeys";
 import styles from "./AttributeEditor.module.css";
 import { sectionNames } from "./attribute-edits";
 import { ATTRIBUTE_TYPE_ICONS } from "./attribute-type-icons";
@@ -74,10 +73,11 @@ interface AttributeRowProps {
 }
 
 /**
- * One reorderable row. Extracted so the shared activation hook is called at a
- * component top level (not inside the section `.map()`); the rendered markup,
- * classes and test ids are unchanged. The row is a non-semantic container, so it
- * opts into the APG button role via the hook.
+ * One reorderable row. Extracted so the section `.map()` does not inline the
+ * row markup; the rendered classes and test ids are unchanged. The row itself
+ * is a non-semantic container (it stays draggable); the selectable label inside
+ * is a real `<button>`, which keeps assistive technology out of the
+ * nested-interactive trap (A11Y-08).
  */
 function AttributeRow({
   attribute,
@@ -96,15 +96,8 @@ function AttributeRow({
   onDragEnd,
 }: AttributeRowProps): JSX.Element {
   const { t } = useTranslation();
-  const activation = useActivationKeys(() => onSelect(attribute.name), {
-    role: "button",
-  });
 
   return (
-    // The APG button role/tabIndex/keydown arrive via the shared activation
-    // spread, which this static a11y rule cannot resolve; the runtime element
-    // is a fully keyboard-operable role="button" row.
-    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       data-testid={`attribute-row-${attribute.name}`}
       className={`${styles.row} ${
@@ -118,9 +111,17 @@ function AttributeRow({
         if (dragging && !readOnly) onMove(dragging, section, index);
         onDragEnd();
       }}
-      {...activation}
     >
-      <span className={styles.badges}>
+      {/* A11Y-08: the selectable row used to be role="button" and contained
+          checkboxes/buttons, which axe reports as nested-interactive. The
+          label is now the button; the controls stay siblings. */}
+      <button
+        type="button"
+        className={`btn-ghost ${styles.badges} ${styles.rowSelect}`}
+        aria-pressed={selected}
+        data-testid={`attribute-row-${attribute.name}-select`}
+        onClick={() => onSelect(attribute.name)}
+      >
         {(() => {
           const TypeIcon = ATTRIBUTE_TYPE_ICONS[attribute.type];
           return (
@@ -145,7 +146,7 @@ function AttributeRow({
             </span>
           );
         })()}
-      </span>
+      </button>
       <span className={styles.badges}>
         {attribute.locked ? (
           <Lock

@@ -113,7 +113,9 @@ describe('flattenVisible', () => {
   });
 
   it('appends into a caller-supplied accumulator', () => {
-    const out = [{ internal: tree[0], hasChildren: true, isExpanded: false }];
+    const out = [
+      { internal: tree[0], hasChildren: true, isExpanded: false, level: 1, setSize: 1, posInSet: 1 },
+    ];
     const result = flattenVisible(tree, new Set(['root']), null, out);
     expect(result).toBe(out);
     expect(ids(result)).toEqual(['root', 'root', 'a', 'b']);

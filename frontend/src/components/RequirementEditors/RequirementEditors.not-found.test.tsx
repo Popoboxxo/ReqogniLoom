@@ -220,7 +220,7 @@ describe("RequirementEditors — unknown requirement id (G5.2)", () => {
       screen.queryByTestId("requirements-reload-btn"),
     ).not.toBeInTheDocument();
     // The list stays usable; only the detail pane names the missing artifact.
-    expect(screen.getByTestId("req-list-toolbar")).toBeInTheDocument();
+    expect(screen.getByTestId("list-toolbar")).toBeInTheDocument();
   });
 
   it("keeps the error banner for a 500 and renders no artifact-not-found", async () => {

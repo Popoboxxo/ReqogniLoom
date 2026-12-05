@@ -21,8 +21,8 @@
  *   IF-RF-INT-003     → Artifact selection passed to editors via Router state
  */
 
-import { Suspense, lazy, useRef } from "react";
-import { Routes, Route, Navigate, useParams } from "react-router-dom";
+import { Suspense, lazy, useEffect, useRef } from "react";
+import { Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { AuthGate } from "./AuthGate";
@@ -31,6 +31,11 @@ import { LoginPage } from "./LoginPage";
 import { InterviewWidget } from "../InterviewWidget/InterviewWidget";
 import { BannerStack } from "./BannerStack";
 import { NotFoundPage } from "./NotFoundPage";
+import { FocusModeRoot } from "../shared/FocusMode/FocusModeRoot";
+import { useRouteFocus } from "./use-route-focus";
+import { useFocusMode } from "../../hooks/useFocusMode";
+import { useWorkspace } from "../../context/WorkspaceContext";
+import { APP_NAME } from "../../config/app-name";
 import styles from "./AppShell.module.css";
 
 // Lazy-loaded route components for performance (REQ-L2-RF-009)
@@ -134,8 +139,71 @@ const ChangeRequestDetailView = lazy(() =>
 // Shell layout — authenticated shell with sidebar
 // ---------------------------------------------------------------------------
 
+/**
+ * Route → navigation label key (A11Y-06). Longest matching path wins, so a
+ * detail route such as `/requirements/:id` inherits the list page's title.
+ * Keys resolve through the same `nav.*` catalogue the sidebar uses.
+ */
+const ROUTE_TITLE_KEYS: ReadonlyArray<{ path: string; labelKey: string }> = [
+  { path: "/settings/link-types", labelKey: "nav.linkTypes" },
+  { path: "/system-settings/link-types", labelKey: "nav.linkTypes" },
+  { path: "/user-management", labelKey: "nav.userManagement" },
+  { path: "/data-transfer", labelKey: "nav.dataTransfer" },
+  { path: "/system-settings", labelKey: "nav.systemSettings" },
+  { path: "/change-requests", labelKey: "nav.changeRequests" },
+  { path: "/requirements", labelKey: "nav.requirements" },
+  { path: "/architecture", labelKey: "nav.architecture" },
+  { path: "/traceability", labelKey: "nav.traceability" },
+  { path: "/connections", labelKey: "nav.connectionView" },
+  { path: "/attributes", labelKey: "nav.attributeCatalog" },
+  { path: "/testcases", labelKey: "nav.testCases" },
+  { path: "/test-runs", labelKey: "nav.testRuns" },
+  { path: "/interviews", labelKey: "nav.interviews" },
+  { path: "/baselines", labelKey: "nav.baselines" },
+  { path: "/documents", labelKey: "nav.documents" },
+  { path: "/diagrams", labelKey: "nav.diagrams" },
+  { path: "/glossary", labelKey: "nav.glossary" },
+  { path: "/workflows", labelKey: "nav.workflows" },
+  { path: "/reviews", labelKey: "nav.reviews" },
+  { path: "/settings", labelKey: "nav.settings" },
+  { path: "/metrics", labelKey: "nav.metrics" },
+  { path: "/memory", labelKey: "nav.memory" },
+  { path: "/impact", labelKey: "nav.impact" },
+  { path: "/audit", labelKey: "nav.audit" },
+  { path: "/goals", labelKey: "nav.goals" },
+  { path: "/needs", labelKey: "nav.needs" },
+  { path: "/adrs", labelKey: "nav.adrs" },
+  { path: "/risks", labelKey: "nav.risks" },
+  { path: "/issues", labelKey: "nav.issues" },
+  { path: "/icds", labelKey: "nav.icds" },
+  { path: "/import", labelKey: "nav.import" },
+  { path: "/profile", labelKey: "nav.profile" },
+];
+
+function resolveRouteTitleKey(pathname: string): string {
+  if (pathname === "/") return "nav.dashboard";
+  let best: { path: string; labelKey: string } | null = null;
+  for (const entry of ROUTE_TITLE_KEYS) {
+    if (pathname === entry.path || pathname.startsWith(`${entry.path}/`)) {
+      if (!best || entry.path.length > best.path.length) best = entry;
+    }
+  }
+  return best?.labelKey ?? "nav.dashboard";
+}
+
 function AppShell(): JSX.Element {
   const { t } = useTranslation();
+  // Issue #2216: focus mode is memory-only shell state. The attribute is read
+  // by AppShell.module.css, which hides the page header + trace footer without
+  // unmounting them (so `useDerivationChain` never refetches) and without
+  // touching the persisted footer-visibility preference.
+  const { focusMode } = useFocusMode();
+  const location = useLocation();
+  // A11Y-06: every route shares the static "ReqogniLoom" title today. Derive
+  // the page title from the route catalogue so tabs, history and screen
+  // readers can tell views apart.
+  const pageTitle = t(resolveRouteTitleKey(location.pathname));
+
   // Phase 6 (M-3, WCAG SC 2.4.1): the skip link is the shell's first tab
   // stop. It moves focus to the main landmark directly instead of relying on
   // the hash change alone — a fragment navigation does not reliably move
@@ -153,8 +221,24 @@ function AppShell(): JSX.Element {
     referenceLabel: t("errors.reference"),
   };
 
+  // A11Y-06: keep the document title in sync with the active route.
+  useEffect(() => {
+    document.title = `${pageTitle} · ${APP_NAME}`;
+  }, [pageTitle]);
+
+  // A11Y-07: announce the new page on a SPA navigation and hand focus to
+  // <main> so the next Tab reaches the new content instead of the sidebar.
+  // The hook keeps focus where it already is when focus sits *inside* <main>
+  // — a route change triggered by the content itself (row selection) is a
+  // state change of the same view, not a page switch (see use-route-focus.ts).
+  const routeAnnouncement = useRouteFocus(mainRef, location.pathname, pageTitle);
+
   return (
-    <div className={styles.shell}>
+    <div
+      className={styles.shell}
+      data-focus-mode={focusMode ? "on" : "off"}
+      data-testid="app-shell"
+    >
       <a
         href="#main-content"
         className={`btn-ghost ${styles.skipLink}`}
@@ -181,6 +265,19 @@ function AppShell(): JSX.Element {
         className={styles.main}
         role="main"
       >
+        {/* A11Y-07: a bare polite live region, not role="status". The E2E
+            suite treats any visible `[role="status"]` as a lingering toast
+            (`expect(page.locator('[role="status"]:visible')).toHaveCount(0)`);
+            a permanently mounted announcer with that role broke every page
+            assertion. aria-live alone is still announced. */}
+        <p
+          aria-live="polite"
+          aria-atomic="true"
+          className="visually-hidden"
+          data-testid="route-announcer"
+        >
+          {routeAnnouncement}
+        </p>
         <ErrorBoundary {...boundaryLabels}>
           <Suspense fallback={<div role="status" data-testid="route-suspense-fallback">{t("loading")}</div>}>
             <Routes>
@@ -260,10 +357,10 @@ function AppShell(): JSX.Element {
                 path="/workflows/:entityType"
                 element={<WorkflowEditorPage />}
               />
-              <Route path="/attributes" element={<AttributeEditorPage />} />
+              <Route path="/attributes" element={<AttributeEditorRoute />} />
               <Route
                 path="/attributes/:entityType"
-                element={<AttributeEditorPage />}
+                element={<AttributeEditorRoute />}
               />
               <Route path="/profile" element={<UserProfileSettings />} />
               {/* #609: /prompts has no dedicated page yet — route to the
@@ -281,6 +378,10 @@ function AppShell(): JSX.Element {
       <InterviewWidget />
       </div>
       </ErrorBoundary>
+      {/* Issue #2216: keyboard contract, screen-reader announcement and the
+          floating exit chip. Inside the shell root so it sits under the same
+          `data-focus-mode` state and above route content. */}
+      <FocusModeRoot />
     </div>
   );
 }
@@ -288,6 +389,23 @@ function AppShell(): JSX.Element {
 // ---------------------------------------------------------------------------
 // Route wrappers — extract :id param and pass to editor components
 // ---------------------------------------------------------------------------
+
+/**
+ * FE-01 (#audit 2026-12-04): remount the attribute editor when the view
+ * identity changes. A workspace or entity-type switch must not leave the
+ * previous definition's in-flight request writing into the new view; the
+ * component's own cancelled guard covers the network race, this `key` also
+ * discards any buffered scratch state (selection, undo) across the switch.
+ */
+function AttributeEditorRoute(): JSX.Element {
+  const { entityType } = useParams<{ entityType?: string }>();
+  const { activeWorkspace } = useWorkspace();
+  return (
+    <AttributeEditorPage
+      key={`${activeWorkspace?.id ?? "none"}:${entityType ?? "none"}`}
+    />
+  );
+}
 
 function CanvasEditorWrapper(): JSX.Element {
   const { id } = useParams<{ id: string }>();

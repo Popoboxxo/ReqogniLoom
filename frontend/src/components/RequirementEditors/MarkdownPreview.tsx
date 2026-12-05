@@ -10,6 +10,11 @@
  * "insert glossary reference" affordance, and surfaces version drift with a
  * per-field "raise to head" bulk action. The token text stays in the stored
  * value untouched — only the preview resolves it.
+ *
+ * #2268: the edit view shows the same references as readable chips (term +
+ * abbreviation + pinned version, unknown ids as a labelled placeholder) in a
+ * strip under the textarea and makes them removable. The textarea keeps the
+ * canonical token, so round-trips, diffs and exports stay byte-identical.
  */
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -25,6 +30,13 @@ import {
 } from "../shared/MarkdownField/markdown-format";
 import { MarkdownToolbar } from "../shared/MarkdownField/MarkdownToolbar";
 import { GlossaryTooltip } from "./GlossaryTooltip";
+import { GlossaryReferenceChip } from "./GlossaryReferenceChip";
+import { GlossaryEditorChips } from "./GlossaryEditorChips";
+import {
+  GLOSSARY_REFERENCE_PATTERN,
+  GLOSSARY_REFERENCE_PRESENCE,
+  referenceKey,
+} from "./glossary-references";
 import {
   filterReferenceSuggestions,
   findReferenceTrigger,
@@ -79,24 +91,8 @@ interface MarkdownPreviewProps {
 /** GFM keeps tables/task lists consistent between the editor preview and read-only surfaces. */
 const REMARK_PLUGINS = [remarkGfm];
 
-/** `[[glossary:<uuid>]]` / `[[glossary:<uuid>@<revision>]]`. */
-const REFERENCE_PATTERN =
-  /\[\[\s*glossary:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(?:@(\d+))?\s*\]\]/g;
-
-/**
- * Non-global twin used only for the presence check: `RegExp.prototype.test`
- * on a `g`-flagged regex advances `lastIndex` between calls, which would make
- * the check alternate between true/false across renders.
- */
-const REFERENCE_PRESENCE =
-  /\[\[\s*glossary:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?:@\d+)?\s*\]\]/;
-
 /** Internal markdown-link scheme carrying a reference through ReactMarkdown. */
 const REF_SCHEME = "glossary-ref:";
-
-function referenceKey(globalUuid: string, revision: number | null): string {
-  return `${globalUuid}@${revision ?? ""}`;
-}
 
 export function MarkdownPreview({
   value,
@@ -131,6 +127,7 @@ export function MarkdownPreview({
 
   const workspaceId = activeWorkspace?.id;
   const referenceMode = activeWorkspace?.glossary_reference_mode ?? "pinned";
+  const hasToken = GLOSSARY_REFERENCE_PRESENCE.test(value ?? "");
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -141,18 +138,38 @@ export function MarkdownPreview({
     el.setSelectionRange(pending.start, pending.end);
   }, [value]);
 
-  // Legacy `@Term` support: terms are only needed once a preview is shown.
-  // A read-only surface does not link bare `@Term` mentions (no term list is
-  // fetched there); version-bound `[[glossary:…]]` tokens still resolve below.
+  // Terms supply the readable name + abbreviation for the chips (#2268), so
+  // they are loaded in edit mode too — not only once a preview is shown. A
+  // read-only surface loads them only when the chapter actually carries a
+  // token; legacy `@Term` mentions still resolve through the preview path.
   useEffect(() => {
-    if (!readOnly && isPreview && workspaceId) {
-      glossaryApi.list(workspaceId).then(setTerms).catch(console.error);
-    }
-  }, [isPreview, readOnly, workspaceId]);
+    if (!workspaceId) return;
+    const needsTerms = hasToken || (!readOnly && isPreview);
+    if (!needsTerms || terms.length > 0) return;
+    let cancelled = false;
+    glossaryApi
+      .list(workspaceId)
+      .then((list) => {
+        if (!cancelled) setTerms(list);
+      })
+      .catch(console.error);
+    return () => {
+      cancelled = true;
+    };
+  }, [hasToken, isPreview, readOnly, workspaceId, terms.length]);
 
   const termsMap = useMemo(() => {
     const map = new Map<string, GlossaryTerm>();
     terms.forEach((term) => map.set(term.term.toLowerCase(), term));
+    return map;
+  }, [terms]);
+
+  /** Identity lookup for chips: `global_uuid` → term (name, abbreviation). */
+  const termsByUuid = useMemo(() => {
+    const map = new Map<string, GlossaryTerm>();
+    terms.forEach((term) => {
+      if (term.global_uuid) map.set(term.global_uuid.toLowerCase(), term);
+    });
     return map;
   }, [terms]);
 
@@ -183,24 +200,35 @@ export function MarkdownPreview({
       });
   }, [workspaceId, terms.length]);
 
-  const hasToken = REFERENCE_PRESENCE.test(value ?? "");
-
-  // #1266: resolve reference tokens against the pinned revision / head. Only
-  // fires in preview mode and only when the text actually carries a token.
+  // #1266 / #2268: resolve reference tokens against the pinned revision / head
+  // in every mode — the edit-mode chip strip needs the same readable data.
+  // Edit mode debounces the call so typing does not fire one request per
+  // keystroke; the preview/read-only surfaces resolve immediately.
   useEffect(() => {
-    if (!(isPreview || readOnly) || !workspaceId || !hasToken) {
+    if (!workspaceId || !hasToken) {
       setResolved(null);
       return;
     }
     let cancelled = false;
-    glossaryApi
-      .resolveReferences(workspaceId, value)
-      .then((payload) => {
-        if (!cancelled) setResolved(payload);
-      })
-      .catch(console.error);
+    const run = (): void => {
+      // `Promise.resolve` keeps a partial test/client stub (no resolver) from
+      // throwing synchronously: an unavailable resolver degrades to "pending".
+      Promise.resolve(glossaryApi.resolveReferences(workspaceId, value))
+        .then((payload) => {
+          if (!cancelled) setResolved(payload ?? null);
+        })
+        .catch(console.error);
+    };
+    if (isPreview || readOnly) {
+      run();
+      return () => {
+        cancelled = true;
+      };
+    }
+    const timer = setTimeout(run, 300);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [isPreview, readOnly, workspaceId, hasToken, value]);
 
@@ -226,11 +254,16 @@ export function MarkdownPreview({
     });
 
     return withMentions.replace(
-      REFERENCE_PATTERN,
+      GLOSSARY_REFERENCE_PATTERN,
       (_match: string, uuid: string, revision: string | undefined) => {
         const key = referenceKey(uuid, revision ? Number(revision) : null);
         const ref = resolutionMap.get(key);
-        const label = (ref?.resolved ? ref.term : uuid).replace(/[[\]]/g, "");
+        // Never let a raw UUID become the rendered label (#2268): an
+        // unresolved token degrades to a labelled placeholder chip.
+        const label = (ref?.resolved
+          ? ref.term
+          : t("markdown.reference.unknownLabel")
+        ).replace(/[[\]]/g, "");
         return `[${label}](${REF_SCHEME}${key})`;
       }
     );
@@ -247,18 +280,33 @@ export function MarkdownPreview({
         const key = href.slice(REF_SCHEME.length);
         const ref = resolutionMap.get(key);
         if (ref && ref.resolved) {
+          const termData = termsByUuid.get(ref.global_uuid.toLowerCase());
           return (
-            <GlossaryTooltip termText={String(children)} reference={ref} />
+            <GlossaryReferenceChip
+              term={ref.term}
+              abbreviation={termData?.abbreviation}
+              definition={ref.definition}
+              version={ref.resolved_revision}
+              headRevision={ref.head_revision}
+              testId="glossary-reference-mark"
+            />
+          );
+        }
+        if (ref && !ref.resolved) {
+          return (
+            <GlossaryReferenceChip
+              term=""
+              unknown
+              testId="glossary-reference-unresolved"
+            />
           );
         }
         return (
-          <span
-            className={styles.unresolved}
-            data-testid="glossary-reference-unresolved"
-            title={t("markdown.reference.unresolved")}
-          >
-            {children}
-          </span>
+          <GlossaryReferenceChip
+            term={String(children)}
+            pending
+            testId="glossary-reference-pending"
+          />
         );
       }
       if (href && href.startsWith("glossary:")) {
@@ -574,6 +622,13 @@ export function MarkdownPreview({
             rows={6}
             className={styles.textarea}
             placeholder={t("editor.descriptionPlaceholder")}
+          />
+          <GlossaryEditorChips
+            value={value}
+            onChange={onChange}
+            terms={terms}
+            resolved={resolved}
+            disabled={disabled}
           />
           {trigger && suggestions.length > 0 && (
             <ul

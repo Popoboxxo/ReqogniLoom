@@ -347,13 +347,25 @@ class _SearchHitSerializer(serializers.Serializer):
     description = serializers.CharField(allow_blank=True)
     relevance_score = serializers.FloatField(
         help_text=(
-            "Rank-derived relevance in [0, 1]. Comparable within one response "
-            "and stable for a given backend, but NOT across backends: under "
-            "Qdrant, a hybrid query's semantic leg contributes an RRF fused "
-            "score (a rank quantity, not a cosine similarity), so the same "
-            "value is not a similarity measure there. Ordering is authoritative; "
-            "the absolute number is not."
+            "Absolute relevance in [0, 1] — a real similarity, not a rank "
+            "position (issue #2260). Semantic hits carry the clamped cosine "
+            "similarity, lexical hits the normalized exact/substring tier, "
+            "full-text hits the clamped ts_rank; a hit matched by several "
+            "passes carries the strongest of them. A floor set on this value "
+            "(min_score) is therefore a relevance filter."
         )
+    )
+    similarity_raw = serializers.FloatField(
+        allow_null=True,
+        required=False,
+        help_text=(
+            "Raw cosine similarity in [-1, 1] behind relevance_score, before "
+            "clamping; null when the hit was not scored by the semantic leg "
+            "(lexical/full-text-only hit or exact-identifier pin). Use it to "
+            "calibrate your own threshold. On a Qdrant hybrid query the "
+            "underlying score is an RRF fused quantity, so it is not a cosine "
+            "similarity there (see the response description)."
+        ),
     )
     workspace_id = serializers.CharField(allow_blank=True)
     status = serializers.CharField(
@@ -384,10 +396,15 @@ class _SearchResponseSerializer(serializers.Serializer):
     while ``vector_backend`` keeps naming the backend that served the other
     legs.
 
-    ``relevance_score`` semantics are backend-dependent: on pgvector it derives
-    from a cosine similarity, on Qdrant from an RRF fused score (a rank
-    quantity), so ``min_score`` filtering keeps a different number of
-    semantically matched hits per backend. The ranking itself is unaffected.
+    ``relevance_score`` is an absolute similarity in [0, 1] (issue #2260), not
+    a rank position: the RRF fused score that orders a hybrid result is internal
+    to the service and never published. ``similarity_raw`` publishes the
+    unclamped cosine value where one exists, so a client can calibrate its own
+    threshold. On pgvector every value derives from a cosine similarity; on a
+    Qdrant **hybrid** query the semantic leg's underlying score is still an RRF
+    fused quantity (see ``application.vector_port``), which is why the default
+    floor reliably empties a nonsense query there while the exact number stays
+    backend-dependent.
     """
 
     results = _SearchHitSerializer(many=True)
@@ -485,14 +502,16 @@ class SearchViewSet(viewsets.ViewSet):
                 type=float,
                 location=OpenApiParameter.QUERY,
                 required=False,
-                default=0.0,
                 description=(
-                    "Relevance floor in [0, 1]; 0 (default) applies no "
+                    "Relevance floor in [0, 1]. Omitted (the default) applies "
+                    "the server's semantic floor (configurable via "
+                    "SEARCH_DEFAULT_MIN_SCORE, built-in 0.35) so a nonsense "
+                    "query returns an honest empty list; pass 0 to disable "
                     "filtering. Hits below the floor are dropped before "
-                    "total_count and pagination. relevance_score is a "
-                    "relative rank, so a meaningful floor is caller-supplied "
-                    "(the global search UI applies its own default). An "
-                    "out-of-range or non-numeric value answers 400."
+                    "total_count and pagination, and total_count counts only "
+                    "the survivors. relevance_score is an absolute similarity "
+                    "(issue #2260), so the floor is a real relevance filter. "
+                    "An out-of-range or non-numeric value answers 400."
                 ),
             ),
             OpenApiParameter(
@@ -547,9 +566,11 @@ class SearchViewSet(viewsets.ViewSet):
           page          — page number (default 1)
           limit         — page size (default 20, max 100)
           mode          — hybrid (default) | keyword | vector
-          min_score     — relevance floor in [0, 1] (default 0 = no floor);
-                          hits below it are dropped before total_count and
-                          pagination (issue #2103)
+          min_score     — relevance floor in [0, 1]. Omitted applies the
+                          server's semantic floor (SEARCH_DEFAULT_MIN_SCORE,
+                          built-in 0.35); pass 0 for no floor. Hits below it
+                          are dropped before total_count and pagination
+                          (issues #1170, #2260)
           include_summary — opt-in AI summary of the returned hits (default false)
           include_outdated — include outdated (soft-deleted) hits (default false)
           include_deleted — deprecated alias of include_outdated, supported
@@ -601,30 +622,36 @@ class SearchViewSet(viewsets.ViewSet):
         # Parse type filter (may be repeated)
         type_filter = request.query_params.getlist("type") or None
         mode = (request.query_params.get("mode") or "hybrid").strip().lower()
-        # Issue #2103: optional relevance floor. Parsed and validated here (not
-        # silently coerced to the default) so a typo'd value answers 400
-        # instead of the search running without the floor the caller believed
-        # it had set. The chained comparison also rejects nan/inf.
-        try:
-            min_score = float((request.query_params.get("min_score") or "0").strip())
-        except ValueError:
-            return Response(
-                build_error_response(
-                    "VALIDATION_ERROR",
-                    lang,
-                    message="min_score must be a number in [0, 1]",
-                ),
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        if not 0.0 <= min_score <= 1.0:
-            return Response(
-                build_error_response(
-                    "VALIDATION_ERROR",
-                    lang,
-                    message="min_score must be in [0, 1]",
-                ),
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        # Issues #2103, #2260: optional relevance floor. Parsed and validated
+        # here (not silently coerced to the default) so a typo'd value answers
+        # 400 instead of the search running without the floor the caller
+        # believed it had set. The chained comparison also rejects nan/inf.
+        # An ABSENT parameter is forwarded as ``None`` so the service applies
+        # its configured semantic floor; ``min_score=0`` explicitly disables
+        # filtering.
+        raw_min_score = request.query_params.get("min_score")
+        min_score: float | None = None
+        if raw_min_score is not None and raw_min_score.strip():
+            try:
+                min_score = float(raw_min_score.strip())
+            except ValueError:
+                return Response(
+                    build_error_response(
+                        "VALIDATION_ERROR",
+                        lang,
+                        message="min_score must be a number in [0, 1]",
+                    ),
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if not 0.0 <= min_score <= 1.0:
+                return Response(
+                    build_error_response(
+                        "VALIDATION_ERROR",
+                        lang,
+                        message="min_score must be in [0, 1]",
+                    ),
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
         # P6 / D13: an unparseable include_outdated/include_deleted value must
         # answer 400 instead of silently collapsing into "false".
         error = validate_include_flag(request, lang)
@@ -681,6 +708,10 @@ class SearchViewSet(viewsets.ViewSet):
                 "title": hit.title,
                 "description": hit.description,
                 "relevance_score": hit.relevance_score,
+                # Issue #2260: additive, unclamped cosine similarity for
+                # client-side threshold calibration; null where no semantic
+                # leg scored the hit.
+                "similarity_raw": hit.similarity_raw,
                 "workspace_id": hit.workspace_id,
                 "status": hit.status,
                 "outdated": hit.outdated,
