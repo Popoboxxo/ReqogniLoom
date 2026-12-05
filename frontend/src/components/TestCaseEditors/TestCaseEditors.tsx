@@ -9,6 +9,7 @@ import { useInterviewStartCta } from '../shared/useInterviewStartCta';
 import { IncludeDeletedToggle } from '../shared/IncludeDeletedToggle/IncludeDeletedToggle';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { EditorPageShell } from '../shared/EditorPageShell';
+import { ArtifactNotFound } from '../shared/ArtifactNotFound/ArtifactNotFound';
 import { FormField } from '../shared/FormField';
 import { fieldErrorsFromException } from '../shared/ArtifactForm/field-errors';
 import { useFieldContract } from '../../hooks/useFieldContract';
@@ -66,7 +67,7 @@ export default function TestCaseEditors(): JSX.Element {
   // Shared with the other artifact routes so the CTA cannot drift.
   const interviewCta = useInterviewStartCta('TestCase');
   const [includeDeleted, setIncludeDeleted] = useState(false);
-  const { items, item, isLoading, error, refresh } = useTestCaseData(selectedId, includeDeleted);
+  const { items, item, isLoading, error, notFound, refresh } = useTestCaseData(selectedId, includeDeleted);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   // BUG-11 (Systemaudit 2026-08-18, §4): `description` is an ordinary
@@ -261,7 +262,7 @@ export default function TestCaseEditors(): JSX.Element {
     );
   }
 
-  if (error && items.length === 0) {
+  if (error && items.length === 0 && !notFound) {
     return (
       <div role="alert" className={styles.errorContainer}>
         <p className={styles.errorText}>
@@ -308,20 +309,24 @@ export default function TestCaseEditors(): JSX.Element {
         overflowActions={[interviewCta]}
       />
 
-      <div className={styles.splitWrapper}>
+      {/* #2215: shared editor grid — pane row + auto footer row (styles/global.css). */}
+      <div className="editor-split-host">
         <SplitView
           moduleType="testcases"
+          detailOwnScroll
           treeWidth={treeWidth}
           onTreeWidthChange={setTreeWidth}
           defaultTreeWidth={defaultTreeWidth}
           list={
             <div>
-              <IncludeDeletedToggle
-                checked={includeDeleted}
-                onChange={setIncludeDeleted}
-                testIdPrefix="tc-list"
-              />
               <TestCaseList
+                lifecycle={
+                  <IncludeDeletedToggle
+                    checked={includeDeleted}
+                    onChange={setIncludeDeleted}
+                    testIdPrefix="tc-list"
+                  />
+                }
                 items={items}
                 selectedId={selectedId}
                 onSelect={selectTestCase}
@@ -419,6 +424,10 @@ export default function TestCaseEditors(): JSX.Element {
                       />
                     </div>
                   </>
+                ) : notFound ? (
+                  // FE-04 (G5.2): a 404 deep link is a terminal state, not an
+                  // empty selection.
+                  <ArtifactNotFound backTo="/testcases" />
                 ) : (
                   <p className={styles.selectPlaceholder}>
                     {t('testcases.selectTestCase')}
@@ -444,7 +453,6 @@ export default function TestCaseEditors(): JSX.Element {
           }
           ratio={[40, 60]}
           minWidths={[320, 448]}
-          containerClassName={styles.splitWrapper}
         />
         {traceFooterVisible && item && (
           <TraceSpineFooter

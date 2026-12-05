@@ -100,6 +100,36 @@ def _run_search(params: dict, *, result=None):
     return response, service
 
 
+def test_rows_publish_similarity_raw() -> None:
+    """Issue #2260: each row carries the unclamped cosine similarity beside
+    the absolute relevance score, so a client can calibrate its own floor."""
+    from application.search_service import SearchHit, SearchResult
+
+    result = SearchResult(
+        results=[
+            SearchHit(
+                id=str(uuid.uuid4()),
+                artifact_type="Requirement",
+                title="Semantic hit",
+                description="",
+                relevance_score=0.0,
+                workspace_id=str(uuid.uuid4()),
+                similarity_raw=-0.2,
+            )
+        ],
+        total_count=1,
+        page=1,
+        limit=20,
+    )
+    response, _service = _run_search(
+        {"q": "zzzunsinn", "workspace_id": str(uuid.uuid4())}, result=result
+    )
+
+    assert response.status_code == 200
+    assert response.data["results"][0]["relevance_score"] == 0.0
+    assert response.data["results"][0]["similarity_raw"] == -0.2
+
+
 def test_min_score_is_forwarded_to_the_service() -> None:
     response, service = _run_search(
         {"q": "zzzunsinn", "workspace_id": str(uuid.uuid4()), "min_score": "0.25"}
@@ -108,9 +138,19 @@ def test_min_score_is_forwarded_to_the_service() -> None:
     assert service.search.call_args.kwargs["min_score"] == 0.25
 
 
-def test_min_score_defaults_to_zero_and_changes_no_behaviour() -> None:
-    """The backend default stays "no floor": only the client opts in."""
+def test_min_score_defaults_to_the_server_floor() -> None:
+    """Issue #2260: an absent ``min_score`` is forwarded as ``None`` so the
+    service applies its configured semantic floor. An explicit ``0`` still
+    disables filtering (see the min_score=0 forwarding test below)."""
     response, service = _run_search({"q": "zzzunsinn", "workspace_id": str(uuid.uuid4())})
+    assert response.status_code == 200
+    assert service.search.call_args.kwargs["min_score"] is None
+
+
+def test_min_score_zero_is_forwarded_verbatim() -> None:
+    response, service = _run_search(
+        {"q": "zzzunsinn", "workspace_id": str(uuid.uuid4()), "min_score": "0"}
+    )
     assert response.status_code == 200
     assert service.search.call_args.kwargs["min_score"] == 0.0
 

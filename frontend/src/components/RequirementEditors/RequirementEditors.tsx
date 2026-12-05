@@ -602,20 +602,33 @@ export default function RequirementEditors(): JSX.Element {
         the list's status filter could never offer "outdated" at all, since its
         options are derived from the loaded items.
       */}
-      <IncludeDeletedToggle
-        checked={includeDeleted}
-        onChange={setIncludeDeleted}
-        testIdPrefix="req-list"
-      />
-
       <RequirementViewToggle mode={viewMode} onChange={handleViewModeChange} />
 
       {viewMode === 'table' ? (
-        <ArtifactTableView itemType="Requirement" />
+        <>
+          <div>
+            <IncludeDeletedToggle
+              checked={includeDeleted}
+              onChange={setIncludeDeleted}
+              testIdPrefix="req-list"
+            />
+          </div>
+          <ArtifactTableView itemType="Requirement" />
+        </>
       ) : (
       /* Requirement list */
       <RequirementList
         requirements={requirements}
+        lifecycle={
+          // #2222: the toggle is rendered inside the toolbar's lifecycle slot
+          // in the tree/list view. The table view is a separate paradigm
+          // (#2214) that keeps its own control above the table.
+          <IncludeDeletedToggle
+            checked={includeDeleted}
+            onChange={setIncludeDeleted}
+            testIdPrefix="req-list"
+          />
+        }
         selectedId={selectedId}
         onSelect={selectRequirement}
         onDelete={handleDelete}
@@ -893,11 +906,15 @@ export default function RequirementEditors(): JSX.Element {
       >
         {pageHeader}
 
-        <div className={styles.splitWrapper}>
+        <div className="editor-split-host">
           {/* Concept contract (§8 M1-11): the spine gets its own slot between
-              list and detail, so it stops scrolling with the form (I-13). */}
+              list and detail, so it stops scrolling with the form (I-13).
+              #2215: the host is the shared editor grid — one pane row plus
+              one auto footer row — so the footer is inside the height chain
+              on every editor route instead of a sibling below SplitView. */}
           <SplitView
             moduleType="requirements"
+            detailOwnScroll
             detailKey={selectedId ?? null}
             treeWidth={treeWidth}
             onTreeWidthChange={setTreeWidth}
@@ -906,7 +923,6 @@ export default function RequirementEditors(): JSX.Element {
             detail={rightPanel}
             ratio={[40, 60]}
             minWidths={[320, 448]}
-            containerClassName={styles.splitWrapper}
           />
           {renderTraceFooter()}
         </div>

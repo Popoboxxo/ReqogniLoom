@@ -58,14 +58,17 @@ def test_modified_at_is_not_nullable_after_the_swap(model_name):
 @pytest.mark.django_db
 def test_modified_at_is_populated_on_create():
     from application.models import Adr
-    from persistence.models import Tenant
+    from persistence.models import Tenant, Workspace
     from persistence.tenancy import TenantContext
 
     # tenant_id is a real FK since Task 15, and Adr.objects is tenant-scoped.
     tenant = Tenant.objects.create(name="audit-fields", slug="audit-fields")
     TenantContext.set_tenant(tenant.id)
+    # workspace_id is a real FK to pl_workspace since 0160 (D-10), so the row
+    # needs an actual workspace — a bare UUID would fail the constraint.
+    workspace = Workspace.unscoped.create(tenant_id=tenant.id, name="audit-fields")
     row = Adr.objects.create(
-        workspace_id="00000000-0000-0000-0000-000000000001",
+        workspace_id=workspace.id,
         tenant=tenant,
         title="A",
         description="d",

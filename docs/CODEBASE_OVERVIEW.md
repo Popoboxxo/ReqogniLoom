@@ -935,7 +935,7 @@ frontend/
 
 **i18n:** DE/EN via react-i18next (Übersetzungen in `locales/de.json`, `locales/en.json`)
 
-**Test-Coverage:** 467 Frontend-Testdateien (`*.test.ts`/`*.test.tsx` unter `frontend/src/`, Dateizahl gemessen 2026-12-03); Vitest für Unit-Tests; 99 E2E-Spec-Dateien unter `e2e/tests/` (Playwright/Chromium, 4 CI-Shards)
+**Test-Coverage:** 467 Frontend-Testdateien (`*.test.ts`/`*.test.tsx` unter `frontend/src/`, Dateizahl gemessen 2026-12-03); Vitest für Unit-Tests; 102 E2E-Spec-Dateien unter `e2e/tests/` (Playwright/Chromium, 4 CI-Shards)
 
 ---
 
@@ -1144,7 +1144,7 @@ Alle Deployment-Beispiele leben unter `deploy/` (nicht im Repo-Root — jeder di
 
 Ehemals separate `deployment/`-Verzeichnisse (GHCR-Pull-Varianten, Unraid Community-Applications-Template) wurden am 2026-09-01 entfernt und in `deploy/` konsolidiert — siehe `docs/UMSETZUNGSPLAN_DOCKER-COMPOSE-2026-08-31.md`. `deploy/docker-compose.yml` pullt standardmäßig bereits fertige GHCR-Images (kein lokaler Build nötig); `BACKEND_PORT`/`FRONTEND_PORT` sind per `.env` überschreibbar für Mehrfach-Instanzen auf einem Host.
 
-Das optionale Honcho-Memory-Backend (`profiles: ["honcho"]`) pinnt alle aktiven Honcho-Engine-Module (Deriver, Peer-Card, Summary, Dream, Dialectic) auf den projekteigenen `opencode_go`-Provider (`mimo-v2.5` auf `https://opencode.ai/zen/go/v1`, wiederverwendet `LLM_API_KEY`) und setzt `DERIVER_ENABLED`/`PEER_CARD_ENABLED`/`SUMMARY_ENABLED`/`DREAM_ENABLED` explizit. Grund: Honchos eingebaute Modul-Defaults zeigen auf `transport=openai, model=gpt-5.4-mini`, aber der Container hält nur einen opencode_go-Key — ein nicht gepinntes Modul scheitert serverseitig und unsichtbar für ReqogniLooms UI (RFC #1002 F6). Details: `deploy/README.md`, `.env.example`.
+Das optionale Honcho-Memory-Backend (`profiles: ["honcho"]`) pinnt alle aktiven Honcho-Engine-Module (Deriver, Peer-Card, Summary, Dream, Dialectic) auf den projekteigenen `opencode_go`-Provider (das deployment-weite `LLM_MODEL` auf `https://opencode.ai/zen/go/v1`, wiederverwendet `LLM_API_KEY`; kein eingebauter Modell-Fallback) und setzt `DERIVER_ENABLED`/`PEER_CARD_ENABLED`/`SUMMARY_ENABLED`/`DREAM_ENABLED` explizit. Grund: Honchos eingebaute Modul-Defaults zeigen auf `transport=openai, model=gpt-5.4-mini`, aber der Container hält nur einen opencode_go-Key — ein nicht gepinntes Modul scheitert serverseitig und unsichtbar für ReqogniLooms UI (RFC #1002 F6). Details: `deploy/README.md`, `.env.example`.
 
 **Für Produktionsumgebungen:** Siehe die jeweilige Deployment-Option oben. Alle Optionen unterstützen die vollständige Feature-Set (Multi-Tenancy, RBAC, LLM-Integration, API-Keys, MCP-Server).
 

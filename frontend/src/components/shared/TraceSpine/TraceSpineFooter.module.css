@@ -11,7 +11,17 @@
  */
 
 .footer {
-  position: relative;
+  /* #2228 — the derivation chain is pinned to the bottom of the shell's
+   * scrollport (`AppShell .main`, the only scroll axis). It used to be a
+   * static block at the end of the page content, so it drifted out of view as
+   * soon as the editor pane was taller than the viewport (measured 960px top
+   * on /architecture at 1440×900). `sticky` keeps it in flow — no reserved
+   * spacer, no overlap while the page is at rest — but holds it at the bottom
+   * edge while the content scrolls. The document itself must never scroll;
+   * see the `.visually-hidden` note in global.css and the scroll-contract
+   * guard in e2e/tests/scroll-contract-2228.spec.ts. */
+  position: sticky;
+  bottom: 0;
   display: flex;
   align-items: center;
   min-width: 0;

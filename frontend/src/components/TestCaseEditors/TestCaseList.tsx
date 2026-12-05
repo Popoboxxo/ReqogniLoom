@@ -40,6 +40,9 @@ interface TestCaseListProps {
   /** Issue #1257: the active workspace, so the tree can resolve the
    * configured display fields (`user > workspace > global`). */
   workspaceId?: string | null;
+  /** #2222: optional "Show outdated" control rendered in the toolbar's
+   * lifecycle slot (owned by the container, which holds the toggle state). */
+  lifecycle?: React.ReactNode;
 }
 
 type SortKey = 'default' | 'title' | 'status' | 'updated';
@@ -70,6 +73,7 @@ export function TestCaseList({
   onSelect,
   onCreateNew,
   workspaceId,
+  lifecycle,
 }: TestCaseListProps): JSX.Element {
   const { t } = useTranslation();
   const [listSearch, setListSearch] = useState('');
@@ -136,6 +140,7 @@ export function TestCaseList({
         ]}
         onSortChange={(v) => setSortKey(v as SortKey)}
         sortLabel={t('editor.sortLabel', 'Sort by')}
+        lifecycle={lifecycle}
         countLabel={hasActiveListControls ? t('editor.filteredCount', { shown: visible.length, total: items.length }) : String(items.length)}
       />
 

@@ -11,6 +11,12 @@
   "a11y": {
     "skipToContent": "Skip to main content"
   },
+  "focusMode": {
+    "enter": "Focus mode (F)",
+    "exit": "Exit focus mode (Esc)",
+    "entered": "Focus mode on — header and footer are hidden. Press Escape to exit.",
+    "exited": "Focus mode off — header and footer are visible again."
+  },
   "adminOps": {
     "title": "Backup & Restore (Disaster Recovery)",
     "hint": "Instance-level backups. A restore overwrites current data — the confirmation text is required.",
@@ -77,6 +83,7 @@
   },
   "nav": {
     "dashboard": "Workspace selection",
+    "changeRequests": "Change Requests",
     "needs": "Stakeholder Needs",
     "requirements": "System Requirements",
     "architecture": "Architecture",
@@ -182,7 +189,47 @@
       "mcp_server": "MCP Server",
       "llm_provider": "LLM Provider",
       "memory_embedding": "Memory Embedding",
-      "memory_backend": "Memory Backend"
+      "memory_backend": "Memory Backend",
+      "embedding_state": "Embedding storage",
+      "memory": "Memory",
+      "qdrant": "Qdrant"
+    },
+    "embeddings": {
+      "title": "Embedding dimensions",
+      "providerLine": "Provider {{provider}} ({{model}}) emits {{providerDims}}-dim vectors; configured column width vector({{configuredDims}})",
+      "column": "Model/column",
+      "actual": "DB type",
+      "expected": "Expected",
+      "embedded": "Embedded",
+      "nullRows": "NULL",
+      "absent": "absent",
+      "previewAlign": "Preview column alignment",
+      "applyAlign": "Align columns",
+      "alignNoop": "All embedding columns already match the configured width.",
+      "alignPlan": "{{columns}} column(s) will be resized to {{target}}.",
+      "alignDiscards": "pgvector cannot cast between widths: {{count}} stored vector(s) will be DISCARDED. Back up the database first, then regenerate them with the re-embedding action.",
+      "alignNoVectors": "No stored vectors in the affected columns — nothing is discarded.",
+      "alignResult": "Resized {{columns}} column(s); {{discarded}} vector(s) discarded. Run the re-embedding action to regenerate them.",
+      "force": "Recompute existing vectors too",
+      "previewReembed": "Preview re-embedding",
+      "applyReembed": "Re-embed",
+      "reembedPlan": "{{selected}} of {{pending}} row(s) will be embedded in this run ({{remaining}} remain afterwards; repeat the action to resume).",
+      "reembedModels": "{{model}}: {{selected}} of {{pending}} row(s) selected",
+      "reembedMemoryNote": "Memory entries are embedded by the configured memory backend and are not part of this batch.",
+      "reembedResult": "Embedded {{embedded}} row(s), {{failed}} failed, {{remaining}} still pending.",
+      "confirmAlignTitle": "Align embedding columns?",
+      "confirmAlignMessage": "This resizes the embedding columns to {{target}} and DISCARDS {{count}} stored vector(s). Make sure a database backup exists.",
+      "confirmReembedTitle": "Start re-embedding?",
+      "confirmReembedMessage": "{{selected}} row(s) will be sent to the configured provider (recompute existing: {{force}}). This writes vectors and is idempotent.",
+      "state": {
+        "ok": "OK",
+        "dimension_mismatch": "Dimension mismatch",
+        "config_mismatch": "Configuration mismatch",
+        "column_missing": "Column missing",
+        "provider_unavailable": "Provider unavailable",
+        "no_columns": "No columns",
+        "unknown": "Unknown"
+      }
     }
   },
   "banners": {
@@ -488,6 +535,8 @@
     "addChild": "Add child element",
     "treeDropRoot": "Drop here to move to the top level",
     "treeContainsSelection": "Contains the current selection",
+    "treeLabel": "Artifact tree",
+    "treeLabelNamed": "{{type}} tree",
     "moveNode": "Move…",
     "lockedHint": "Locked: {{state}} — position, parent and allocation are read-only.",
     "showGroups": "Show groups",
@@ -998,7 +1047,21 @@
       "driftHint": "A glossary term was updated — raise the version?",
       "upgradeToHead": "Update all to head",
       "unresolved": "Glossary term not found",
-      "suggestions": "Glossary term suggestions"
+      "suggestions": "Glossary term suggestions",
+      "versionBadge": "v{{version}}",
+      "editorChipsLabel": "Glossary references in this field",
+      "chipAria": "Glossary reference {{term}}",
+      "chipAriaAbbr": "Glossary reference {{term}} ({{abbreviation}})",
+      "chipAriaVersion": "Glossary reference {{term}}, version {{version}}",
+      "chipAriaAbbrVersion": "Glossary reference {{term}} ({{abbreviation}}), version {{version}}",
+      "chipAriaUnknown": "Glossary reference, term not found",
+      "chipAriaPending": "Glossary reference, resolving",
+      "unknownLabel": "Unknown term",
+      "unknownHint": "Term not found — check the reference",
+      "loadingLabel": "Resolving…",
+      "remove": "Remove reference {{term}}",
+      "removeUnknown": "Remove unknown reference",
+      "driftTooltip": "Version {{resolved}}, current is {{head}}"
     },
     "toolbar": {
       "label": "Formatting",
@@ -2032,6 +2095,7 @@
       "emptyHintReadOnly": "Enable edit mode to add nodes.",
       "newNodeLabel": "New Node",
       "nodeAriaLabel": "Node {{label}} ({{type}})",
+      "nodeRenameLabel": "Rename node: {{label}}",
       "nodeLinkedAriaLabel": "Linked to {{entityType}}",
       "edgeAriaLabel": "Edge {{label}} ({{type}})"
     },
@@ -2895,6 +2959,7 @@
       "initializing": "Initializing…",
       "initializeWorkflow": "Initialize Workflow",
       "stateAriaLabel": "State: {{name}}, type {{type}}, {{count}} outgoing transitions",
+      "stateRenameLabel": "Rename state: {{name}}",
       "transitionAriaLabel": "Transition: {{name}} from {{from}} to {{to}}",
       "fitClamped": "The workflow is larger than the canvas: the overview is already zoomed to its smallest sensible level. Zoom in or enlarge the window.",
       "zoomTooSmall": "View too small to read — use \"Fit to view\" (Ctrl/Cmd+Shift+F) or zoom in."

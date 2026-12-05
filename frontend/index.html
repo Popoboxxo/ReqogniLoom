@@ -20,9 +20,85 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+
+    <!--
+      Issue #2229 — no blank paint on cold start.
+
+      The JS bundle needs a few hundred milliseconds before React can paint
+      anything, which used to leave the viewport completely empty. This static
+      shell skeleton fills that window with the shape of the app (sidebar +
+      content rows) and is removed by React's first commit
+      (`createRoot(...).render()` clears its container). It carries no text, so
+      it can never flash the wrong language — the language FOUC itself is fixed
+      by the `reqflow_language` cache in `src/i18n/language-cache.ts`.
+
+      Colours read the design tokens with a CSS system-colour fallback: the
+      tokens cascade in as soon as `tokens.css` loads, the fallback covers the
+      frames before it does (and works in both light and dark OS schemes).
+    -->
+    <style>
+      .boot-skeleton {
+        display: flex;
+        min-height: 100dvh;
+        background: var(--color-surface, Canvas);
+      }
+      .boot-skeleton__sidebar {
+        flex: 0 0 240px;
+        padding: var(--space-4, 1rem);
+        background: var(--color-nav-bg, CanvasText);
+      }
+      .boot-skeleton__bar,
+      .boot-skeleton__row {
+        display: block;
+        border-radius: var(--radius-sm, 6px);
+        background: var(--color-border, GrayText);
+        opacity: 0.35;
+      }
+      .boot-skeleton__sidebar .boot-skeleton__bar {
+        height: 12px;
+        margin-bottom: var(--space-3, 0.75rem);
+      }
+      .boot-skeleton__main {
+        flex: 1 1 auto;
+        padding: var(--space-6, 1.5rem);
+      }
+      .boot-skeleton__main .boot-skeleton__bar {
+        height: 24px;
+        width: 32%;
+        margin-bottom: var(--space-6, 1.5rem);
+      }
+      .boot-skeleton__row {
+        height: 40px;
+        margin-bottom: var(--space-2, 0.5rem);
+      }
+      @media (max-width: 720px) {
+        .boot-skeleton__sidebar {
+          display: none;
+        }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Replaced by React on its first commit — see the comment above. -->
+      <div class="boot-skeleton" data-testid="shell-skeleton" aria-hidden="true">
+        <div class="boot-skeleton__sidebar">
+          <span class="boot-skeleton__bar" style="width: 70%"></span>
+          <span class="boot-skeleton__bar" style="width: 55%"></span>
+          <span class="boot-skeleton__bar" style="width: 62%"></span>
+          <span class="boot-skeleton__bar" style="width: 48%"></span>
+          <span class="boot-skeleton__bar" style="width: 58%"></span>
+        </div>
+        <div class="boot-skeleton__main">
+          <span class="boot-skeleton__bar"></span>
+          <span class="boot-skeleton__row"></span>
+          <span class="boot-skeleton__row"></span>
+          <span class="boot-skeleton__row"></span>
+          <span class="boot-skeleton__row"></span>
+          <span class="boot-skeleton__row"></span>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/index.tsx"></script>
   </body>
 </html>

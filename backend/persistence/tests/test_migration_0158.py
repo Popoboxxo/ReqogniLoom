@@ -161,13 +161,17 @@ def test_existing_rows_get_safe_defaults() -> None:
         # Historical model state at 0157: no impact columns yet.
         old_apps = executor.loader.project_state([(_APP, _PREV)]).apps
         OldTenant = old_apps.get_model("persistence", "Tenant")
+        OldWorkspace = old_apps.get_model("persistence", "Workspace")
         OldCR = old_apps.get_model("persistence", "ChangeRequest")
         OldItem = old_apps.get_model("persistence", "ChangeRequestAffectedItem")
 
         tenant = OldTenant.objects.create(name="mig-0158", slug="mig-0158")
+        # 0160 (D-10) turns workspace_id into a real FK to pl_workspace, so the
+        # pre-existing row needs a workspace that exists at the historical state
+        # too — 0158 itself has no such requirement, 0160's pre-check does.
+        workspace = OldWorkspace.objects.create(tenant_id=tenant.id, name="mig-0158")
         cr = OldCR.objects.create(
-            tenant_id=tenant.id, workspace_id="00000000-0000-0000-0000-000000000001",
-            title="existing CR",
+            tenant_id=tenant.id, workspace_id=workspace.id, title="existing CR"
         )
         OldItem.objects.create(
             tenant_id=tenant.id, change_request_id=cr.id, item_id="a" * 64

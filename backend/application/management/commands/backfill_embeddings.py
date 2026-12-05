@@ -1,4 +1,4 @@
-"""Backfill missing pgvector embeddings for Requirement, TraceLink and Icd (#794).
+"""Backfill missing pgvector embeddings for Requirement, TraceLink, Icd and Memory (#794, #2211).
 
 Embeddings are written opportunistically, on create/update only
 (``RequirementService._generate_and_store_embedding`` for the lazy read path,
@@ -52,7 +52,7 @@ from uuid import UUID
 
 from django.core.management.base import BaseCommand, CommandError
 
-_MODEL_CHOICES = ("requirement", "tracelink", "icd", "all")
+_MODEL_CHOICES = ("requirement", "tracelink", "icd", "memory", "all")
 
 #: Rows fetched (and updated) per DB round-trip. Since #2152 this also bounds
 #: the provider calls: ``embed_rows`` hands the whole chunk to the embedding
@@ -66,7 +66,10 @@ _PROBE_TEXT = "embedding dimension probe"
 
 
 class Command(BaseCommand):
-    help = "Generate missing Requirement/TraceLink/Icd embeddings for semantic search (#794)."
+    help = (
+        "Generate missing Requirement/TraceLink/Icd/Memory embeddings for "
+        "semantic search (#794, #2211)."
+    )
 
     def add_arguments(self, parser) -> None:
         parser.add_argument(
@@ -117,7 +120,7 @@ class Command(BaseCommand):
         force = bool(options["force"])
         limit: int | None = options["limit"]
         models = (
-            ("requirement", "tracelink", "icd")
+            ("requirement", "tracelink", "icd", "memory")
             if options["model"] == "all"
             else (options["model"],)
         )
