@@ -75,11 +75,18 @@ def test_dry_run_writes_nothing(fake_client, monkeypatch) -> None:
             dry_run=True,
         )
 
-    assert set(payload) == {"tenant", "by_type", "failures", "embed_calls", "duration_s"}
+    assert set(payload) == {
+        "tenant", "by_type", "failures", "embed_calls", "duration_s",
+        "written", "resumed", "pending", "status", "failed_entities",
+    }
     assert payload["tenant"] == str(tenant.id)
     assert payload["by_type"]["Requirement"] == {"upserted": 3, "skipped": 0, "failed": 0}
     assert payload["failures"] == {}
     assert payload["embed_calls"] == 3
+    assert payload["status"] == "ok"
+    assert payload["written"] == 3
+    assert payload["pending"] == 0
+    assert payload["failed_entities"] == []
     assert fake_client.collections == {}
     assert not [call for call in fake_client.calls if call[0] == "upsert"]
 
@@ -296,3 +303,284 @@ def test_failed_entities_exit_non_zero_but_still_report(fake_client, monkeypatch
     assert payload["by_type"]["Requirement"]["failed"] == 1
     assert payload["by_type"]["Adr"]["failed"] == 1
     assert payload["failures"] == {"empty_text": 2}
+
+
+# ---------------------------------------------------------------------------
+# Issue #2231: retry, resume and partial-result semantics
+# ---------------------------------------------------------------------------
+
+
+def _response_handling_exception(message: str = "connection reset") -> BaseException:
+    """The qdrant-client exception class behind 574/577 failures in #2231."""
+    exceptions = pytest.importorskip("qdrant_client.http.exceptions")
+    return exceptions.ResponseHandlingException(ConnectionResetError(message))
+
+
+class _FlakyUpsertClient(FakeQdrantClient):
+    """Fake Qdrant whose ``upsert`` fails for selected entity ids.
+
+    Every attempt raises, so the test proves both that retries happen and that
+    the final failure still names the entity (instead of only bumping a counter).
+    """
+
+    def __init__(self, fail_ids: set[str] | None = None) -> None:
+        super().__init__()
+        self.fail_ids = set(fail_ids or ())
+        self.upsert_attempts: list[str] = []
+
+    def upsert(self, *, collection_name: str, points: list, wait: bool = False) -> None:
+        for point in points:
+            if str(point.id) in self.fail_ids:
+                self.upsert_attempts.append(str(point.id))
+                raise _response_handling_exception()
+        return super().upsert(collection_name=collection_name, points=points, wait=wait)
+
+
+def _install_client(monkeypatch, client: FakeQdrantClient) -> FakeQdrantClient:
+    monkeypatch.setattr(
+        command_module.Command, "client_factory", staticmethod(lambda config: client)
+    )
+    monkeypatch.setattr(command_module.Command, "models_module", FakeQdrantModels)
+    monkeypatch.setattr(command_module, "resolve_artifact_qdrant_config", _config)
+    return client
+
+
+@pytest.fixture
+def no_retry_sleep(monkeypatch) -> list[float]:
+    """Record backoff delays instead of waiting them out."""
+    from resilience import retry as retry_module
+
+    delays: list[float] = []
+    monkeypatch.setattr(retry_module, "_sleep", delays.append)
+    return delays
+
+
+def _run_expecting_failure(**options) -> tuple[dict, CommandError | None, str]:
+    out = StringIO()
+    error: CommandError | None = None
+    try:
+        call_command("index_artifact_vectors", stdout=out, stderr=out, **options)
+    except CommandError as exc:
+        error = exc
+    text = out.getvalue()
+    payload = json.loads(text.strip().splitlines()[-1]) if text.strip() else {}
+    return payload, error, text
+
+
+@pytest.mark.django_db
+def test_transient_embedding_failure_is_retried_then_written(
+    fake_client, monkeypatch, no_retry_sleep
+) -> None:
+    """Two ``ResponseHandlingException`` then success: the entity is NOT lost."""
+    from llm_adapter import embedding_service
+
+    attempts: list[str] = []
+
+    def flaky_embedding(text: str) -> list[float]:
+        attempts.append(text)
+        if len(attempts) <= 2:
+            raise _response_handling_exception()
+        return [0.1] * 8
+
+    monkeypatch.setattr(embedding_service, "generate_embedding", flaky_embedding)
+
+    with active_tenant() as tenant:
+        workspace = make_workspace(tenant)
+        make_requirement(workspace, title="Needs a retry")
+
+        payload = _run(
+            tenant=str(tenant.id),
+            workspace=str(workspace.id),
+            type=["Requirement"],
+            max_embeds_per_minute=0,
+        )
+
+    assert payload["by_type"]["Requirement"] == {"upserted": 1, "skipped": 0, "failed": 0}
+    assert payload["status"] == "ok"
+    assert payload["failed_entities"] == []
+    assert len(attempts) == 3          # first attempt + 2 successful retries
+    assert len(no_retry_sleep) == 2    # one backoff per retry
+
+
+@pytest.mark.django_db
+def test_embedding_unavailable_stays_a_distinct_failure_class(
+    fake_client, monkeypatch, no_retry_sleep
+) -> None:
+    """A provider that keeps answering ``None`` is retried, then reported by name."""
+    from llm_adapter import embedding_service
+
+    attempts: list[str] = []
+    monkeypatch.setattr(
+        embedding_service,
+        "generate_embedding",
+        lambda text: attempts.append(text) or None,
+    )
+
+    with active_tenant() as tenant:
+        workspace = make_workspace(tenant)
+        requirement = make_requirement(workspace, title="Provider is silent")
+
+        payload, error, _text = _run_expecting_failure(
+            tenant=str(tenant.id),
+            workspace=str(workspace.id),
+            type=["Requirement"],
+            max_embeds_per_minute=0,
+        )
+
+    assert error is not None
+    assert error.returncode == 2
+    assert payload["failures"] == {"embedding_unavailable": 1}
+    assert payload["status"] == "partial"
+    assert payload["failed_entities"] == [{
+        "entity_type": "Requirement",
+        "entity_id": str(requirement.id),
+        "reason": "embedding_unavailable",
+    }]
+    assert len(attempts) == 4  # 1 attempt + default 3 retries
+
+
+@pytest.mark.django_db
+def test_partial_failure_reports_ids_and_exits_two(tmp_path, monkeypatch,
+                                                   no_retry_sleep) -> None:
+    """Successful writes are kept, the failed id is named, exit code is 2."""
+    with active_tenant() as tenant:
+        workspace = make_workspace(tenant)
+        requirements = _make_requirements(workspace, 3)
+        broken = requirements[1]
+        client = _install_client(monkeypatch, _FlakyUpsertClient({str(broken.id)}))
+        report_path = tmp_path / "report.json"
+
+        payload, error, _text = _run_expecting_failure(
+            tenant=str(tenant.id),
+            workspace=str(workspace.id),
+            type=["Requirement"],
+            max_embeds_per_minute=0,
+            report=str(report_path),
+        )
+
+        collection = build_collection_name(
+            "reqlo", tenant.id, workspace_id=workspace.id, scope="workspace",
+            artifacts=True, version=2,
+        )
+
+    assert error is not None
+    assert error.returncode == 2                 # partial result is never exit 0
+    assert "indexing failed for 1 entities" in str(error)
+    assert payload["status"] == "partial"
+    assert payload["written"] == 2               # the two good rows stayed written
+    assert payload["pending"] == 1
+    assert payload["failed_entities"] == [{
+        "entity_type": "Requirement",
+        "entity_id": str(broken.id),
+        "reason": "ResponseHandlingException",
+    }]
+    assert len(client.collections[collection]) == 2
+
+    document = json.loads(report_path.read_text(encoding="utf-8"))
+    assert document["status"] == "partial"
+    assert document["totals"]["pending"] == 1
+    assert document["failed_entities"] == [{
+        "tenant": str(tenant.id),
+        "entity_type": "Requirement",
+        "entity_id": str(broken.id),
+        "reason": "ResponseHandlingException",
+    }]
+
+
+@pytest.mark.django_db
+def test_resume_skips_already_indexed_entities(tmp_path, monkeypatch,
+                                               no_retry_sleep) -> None:
+    """A second run with --resume only processes the entities that failed."""
+    checkpoint = tmp_path / "checkpoint.json"
+    with active_tenant() as tenant:
+        workspace = make_workspace(tenant)
+        requirements = _make_requirements(workspace, 3)
+        broken = requirements[1]
+        client = _install_client(monkeypatch, _FlakyUpsertClient({str(broken.id)}))
+        options = {
+            "tenant": str(tenant.id),
+            "workspace": str(workspace.id),
+            "type": ["Requirement"],
+            "max_embeds_per_minute": 0,
+            "checkpoint": str(checkpoint),
+        }
+
+        first, first_error, _ = _run_expecting_failure(**options)
+        assert first_error is not None
+        assert first["written"] == 2
+        assert first["resumed"] == 0
+
+        # The provider recovers; the interrupted run is resumed.
+        client.fail_ids.clear()
+        second, second_error, _ = _run_expecting_failure(**options, resume=True)
+
+        collection = build_collection_name(
+            "reqlo", tenant.id, workspace_id=workspace.id, scope="workspace",
+            artifacts=True, version=2,
+        )
+
+    assert second_error is None
+    assert second["status"] == "ok"
+    assert second["resumed"] == 2                                # A and C skipped
+    assert second["by_type"]["Requirement"] == {"upserted": 1, "skipped": 0, "failed": 0}
+    assert second["embed_calls"] == 1                            # only the open one
+    assert second["failed_entities"] == []
+    assert len(client.collections[collection]) == 3
+
+
+@pytest.mark.django_db
+def test_partial_failure_exits_with_code_two_through_manage_py(fake_client,
+                                                               monkeypatch) -> None:
+    """The process exit code -- not just the exception -- is 2 on partial failure."""
+    monkeypatch.setenv("EMBEDDING_PROVIDER", "mock")
+    # ``run_from_argv`` closes all DB connections in its ``finally``; under
+    # pytest-django that would tear the test's transaction out from under the
+    # teardown. The exit-code path is unaffected by keeping the connections open.
+    from django.db import connections
+
+    monkeypatch.setattr(connections, "close_all", lambda: None)
+    with active_tenant() as tenant:
+        workspace = make_workspace(tenant)
+        make_requirement(workspace, title="")  # empty_text: cannot be indexed
+
+        with pytest.raises(SystemExit) as exit_info:
+            command_module.Command().run_from_argv([
+                "manage.py", "index_artifact_vectors",
+                "--tenant", str(tenant.id),
+                "--workspace", str(workspace.id),
+                "--type", "Requirement",
+            ])
+
+    assert exit_info.value.code == 2
+
+
+@pytest.mark.django_db
+def test_resume_requires_a_checkpoint(fake_client) -> None:
+    with active_tenant(), pytest.raises(CommandError, match="--resume requires --checkpoint"):
+        _run(resume=True)
+
+
+@pytest.mark.django_db
+def test_resume_refuses_a_checkpoint_of_another_scope(tmp_path, fake_client,
+                                                      monkeypatch) -> None:
+    monkeypatch.setenv("EMBEDDING_PROVIDER", "mock")
+    checkpoint = tmp_path / "checkpoint.json"
+    with active_tenant() as tenant:
+        workspace = make_workspace(tenant)
+        make_requirement(workspace, title="Scoped requirement")
+        _run(
+            tenant=str(tenant.id),
+            workspace=str(workspace.id),
+            type=["Requirement"],
+            checkpoint=str(checkpoint),
+        )
+
+        with pytest.raises(CommandError, match="was written for workspace"):
+            _run(
+                tenant=str(tenant.id),
+                workspace=str(workspace.id),
+                type=["Adr"],
+                checkpoint=str(checkpoint),
+                resume=True,
+            )
+
