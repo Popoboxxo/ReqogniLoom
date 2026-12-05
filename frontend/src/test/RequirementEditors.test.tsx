@@ -451,11 +451,18 @@ describe("RequirementEditors (COMP-RF-003 / REQ-L2-RF-003)", () => {
     expect(screen.queryByTestId("requirement-select-placeholder")).not.toBeInTheDocument();
   });
 
-  it("shows the select placeholder only when no requirement id is selected (#2142)", async () => {
+  it("renders no detail pane when no requirement id is selected (#2218)", async () => {
     renderEditor();
 
-    expect(await screen.findByTestId("requirement-select-placeholder")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId("splitview-list")).toBeInTheDocument();
+    });
+    // The old placeholder pane reserved 60 % of the page for nothing; the
+    // tree now owns the full width and no detail node exists at all.
+    expect(screen.queryByTestId("requirement-select-placeholder")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("splitview-detail")).not.toBeInTheDocument();
     expect(screen.queryByTestId("requirement-detail-loading")).not.toBeInTheDocument();
+    expect(screen.getByTestId("splitview-list").style.flex).toBe("1 1 100%");
   });
 
   // #1762 (M1) DoD 2: identity and workflow status live in the artifact head

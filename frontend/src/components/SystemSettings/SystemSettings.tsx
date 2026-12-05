@@ -21,7 +21,7 @@
  * admin role). Active tab is a ``?tab=`` query param (no deeper routing).
  */
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../../context/AuthContext";
@@ -40,9 +40,11 @@ import { CreateFormSection } from "./CreateFormSection";
 import { PreferenceLevelSection } from "../shared/PreferenceLevelSection/PreferenceLevelSection";
 import { AiPromptsSection } from "../WorkspaceSettings/AiPromptsSection";
 import { PromptVariablesSection } from "../WorkspaceSettings/PromptVariablesSection";
+import { LlmSettingsSection } from "../WorkspaceSettings/LlmSettingsSection";
 import { PageHeader } from "../shared/PageHeader";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { handleTablistKeyDown, tabRovingTabIndex } from "../shared/tablistKeyboardNav";
+import { useUnsavedChangesGuard } from "../../hooks/use-unsaved-changes-guard";
 import styles from "./SystemSettings.module.css";
 
 type SystemTabId =
@@ -52,6 +54,7 @@ type SystemTabId =
   | "permission-defaults"
   | "display"
   | "prompts"
+  | "llm"
   | "memory"
   | "vector-store";
 
@@ -64,6 +67,9 @@ const TAB_IDS: SystemTabId[] = [
   // Issue #1968: tenant-wide prompt templates/variables are the one scope
   // workspace settings must not write. They live here, behind the admin gate.
   "prompts",
+  // Issue #2234: the LLM provider row is tenant-scoped too — it must not be
+  // editable in the workspace settings surface.
+  "llm",
   "memory",
   "vector-store",
 ];
@@ -78,10 +84,22 @@ export default function SystemSettings(): JSX.Element {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const isAdmin = roles.includes("admin");
-  const [isDirty, setIsDirty] = useState(false);
+  // Issue #2234: several tabs can stage edits (prompt drafts, LLM form). Track
+  // them per section so one section clearing its state cannot hide another's
+  // unsaved draft.
+  const [dirtySections, setDirtySections] = useState<string[]>([]);
+  const markSectionDirty = useCallback((key: string, dirty: boolean): void => {
+    setDirtySections((previous) => {
+      const present = previous.includes(key);
+      if (dirty === present) return previous;
+      return dirty ? [...previous, key] : previous.filter((entry) => entry !== key);
+    });
+  }, []);
+  const isDirty = dirtySections.length > 0;
   const [pendingTab, setPendingTab] = useState<SystemTabId | null>(null);
   const tabParam = searchParams.get("tab");
   const activeTab: SystemTabId = isSystemTab(tabParam) ? tabParam : "administration";
+  const unsavedGuard = useUnsavedChangesGuard(isDirty);
 
   if (!isAdmin) {
     return (
@@ -98,7 +116,7 @@ export default function SystemSettings(): JSX.Element {
     const next = new URLSearchParams(searchParams);
     next.set("tab", tab);
     setSearchParams(next, { replace: true });
-    setIsDirty(false);
+    setDirtySections([]);
   };
 
   /**
@@ -121,6 +139,7 @@ export default function SystemSettings(): JSX.Element {
     { id: "permission-defaults", label: t("systemSettings.tabs.permissionDefaults", "Permission Defaults") },
     { id: "display", label: t("systemSettings.tabs.display") },
     { id: "prompts", label: t("systemSettings.tabs.prompts") },
+    { id: "llm", label: t("systemSettings.tabs.llm") },
     { id: "memory", label: t("systemSettings.tabs.memory", "Memory") },
     { id: "vector-store", label: t("systemSettings.tabs.vectorStore") },
   ];
@@ -221,20 +240,41 @@ export default function SystemSettings(): JSX.Element {
             {/* Issue #1968: global is the only scope this surface writes;
                 workspace overrides stay in WorkspaceSettings. Both editors
                 are admin-gated here (the page early-returns for non-admins). */}
-            <AiPromptsSection scope="global" canEdit={isAdmin} />
-            <PromptVariablesSection scope="global" canEdit={isAdmin} />
+            <AiPromptsSection
+              scope="global"
+              canEdit={isAdmin}
+              onDirtyChange={(dirty) => markSectionDirty("prompts", dirty)}
+            />
+            <PromptVariablesSection
+              scope="global"
+              canEdit={isAdmin}
+              onDirtyChange={(dirty) => markSectionDirty("prompt-variables", dirty)}
+            />
+          </div>
+        )}
+        {activeTab === "llm" && (
+          <div data-testid="system-llm">
+            {/* Issue #2234: the tenant-wide LLM provider row belongs to the
+                tenant scope, not the workspace settings tab. */}
+            <LlmSettingsSection
+              onDirtyChange={(dirty) => markSectionDirty("llm", dirty)}
+            />
           </div>
         )}
         {activeTab === "memory" && (
           <>
-            <MemorySystemSettingsSection onDirtyChange={setIsDirty} />
+            <MemorySystemSettingsSection
+              onDirtyChange={(dirty) => markSectionDirty("memory", dirty)}
+            />
             <MemoryManagementSection />
             <MemoryVisualizationSection />
           </>
         )}
         {activeTab === "vector-store" && (
           <div data-testid="system-vector-store">
-            <ArtifactVectorSettingsSection onDirtyChange={setIsDirty} />
+            <ArtifactVectorSettingsSection
+              onDirtyChange={(dirty) => markSectionDirty("vector-store", dirty)}
+            />
           </div>
         )}
       </div>
@@ -251,6 +291,20 @@ export default function SystemSettings(): JSX.Element {
           }}
           onCancel={() => setPendingTab(null)}
           testId="system-settings-unsaved-confirm"
+        />
+      )}
+
+      {/* Issue #2234: same mechanic as the workspace settings page — leaving
+          the route with staged drafts asks first; `beforeunload` covers the
+          tab-close/reload path. */}
+      {unsavedGuard.pendingNavigation && (
+        <ConfirmDialog
+          title={t("systemSettings.unsaved.title")}
+          message={t("systemSettings.unsaved.leaveMessage")}
+          confirmLabel={t("systemSettings.unsaved.leaveConfirm")}
+          onConfirm={unsavedGuard.confirmNavigation}
+          onCancel={unsavedGuard.cancelNavigation}
+          testId="system-settings-unsaved-leave-confirm"
         />
       )}
     </div>

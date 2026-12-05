@@ -312,7 +312,7 @@ def test_cr_create_and_retrieve_roundtrip() -> None:
     assert [row["id"] for row in listed.json()["results"]] == [cr_id]
 
 
-def test_cr_transition_without_target_status_returns_400() -> None:
+def test_cr_transition_without_target_state_returns_400() -> None:
     """The CCB route validates its payload before the engine is reached."""
     _tenant, user, workspace = _scenario()
     client = _client(user)
@@ -329,7 +329,7 @@ def test_cr_transition_without_target_status_returns_400() -> None:
     )
 
     assert resp.status_code == 400, resp.content
-    assert resp.json()["error"]["message"] == "target_status is required"
+    assert resp.json()["error"]["message"] == "target_state is required"
 
 
 def test_cr_transition_moves_through_the_ccb_workflow() -> None:

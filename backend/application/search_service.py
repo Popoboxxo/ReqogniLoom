@@ -30,18 +30,25 @@ that fused list with ``relevance_score == 1.0``, so typing a readable ID ranks
 that artifact first whenever RRF fusion is the algorithm in play. The pin is
 carried by the internal ``SearchHit.pinned`` marker and resolved by the global
 sort key — the score alone cannot express it, because RRF's own normalization
-lets an unpinned hit reach 1.0 as well. T-A3-3 additionally checks every
+lets an unpinned hit's internal fusion score reach 1.0 as well. T-A3-3
+additionally checks every
 TraceLink/Icd hit for item-level READ and masks a TraceLink target across
 workspace boundaries (``_apply_row_visibility``).
 
 Every ``SearchHit.relevance_score`` is normalized to the closed interval
-``[0.0, 1.0]`` at the point of score creation (issue #827). The four native
-scales — cosine similarity, ``ts_rank``, the lexical CASE tiers, and the RRF
-fused score — are each mapped by a monotone transform (see
-:func:`_normalize_cosine_similarity`, :func:`_normalize_fulltext_score`,
-:func:`_normalize_lexical_score`, and :func:`_rrf_fuse`), so the normalized
-values are bounded and comparable without changing any ranking: a higher raw
-score never maps to a lower normalized score.
+``[0.0, 1.0]`` at the point of score creation (issue #827) and, since issue
+#2260, it is an **absolute similarity**, not a rank position. The three native
+scales that feed it — cosine similarity, ``ts_rank`` and the lexical CASE
+tiers — are each mapped by a monotone transform (see
+:func:`_normalize_cosine_similarity`, :func:`_normalize_fulltext_score` and
+:func:`_normalize_lexical_score`), so the values are bounded and comparable
+without changing any ranking. Reciprocal Rank Fusion (RRF) is still what orders
+a hybrid result across the incomparable native scales, but its fused score is
+kept internal (:attr:`SearchHit.fusion_score`) and is never exposed as the
+relevance: users can therefore set ``min_score`` against a real similarity,
+and a hit that merely sits in the nearest-neighbour tail of a nonsense query no
+longer reads as a plausible match. ``SearchHit.similarity_raw`` publishes the
+unclamped cosine similarity so a client can calibrate its own threshold.
 
 Interface contracts implemented:
   IF-AS-EXT-IN-001  — inbound: search(query, ...) → SearchResult
@@ -132,10 +139,22 @@ _MIN_LEXICAL_QUERY_LEN = 2
 
 # The lexical pass has no supporting index (ILIKE '%x%' cannot use the FTS
 # GIN index), so a very generic needle could otherwise stream a whole table
-# into memory. Capping per type bounds the cost; the full-text pass — the
-# relevance-ranked one — is uncapped for the non-``permission_scoped`` types
-# and capped for TraceLink/Icd (see :func:`_run_fulltext_query`).
+# into memory. Capping per type bounds the cost; the full-text pass is capped
+# too (see :data:`_MAX_FULLTEXT_ROWS_PER_TYPE`).
 _MAX_LEXICAL_ROWS_PER_TYPE = 200
+
+# BE-02: upper bound on the rows one full-text pass may return for a single
+# (entity_type, workspace). The pass used to be uncapped for every type that
+# is not ``permission_scoped``, so a generic term that matches most of the
+# corpus made PostgreSQL transfer (and Django materialise) every hit even
+# though the caller renders at most one page (limit <= 100). The ``ORDER BY``
+# runs before the ``LIMIT``, so the best-ranked rows survive; ordering and the
+# row shape are unchanged. Deliberate residual: on a corpus larger than this
+# cap the *tail* of a very broad result set is neither returned nor counted —
+# a full fix needs a server-side count/keyset contract, not a bigger LIMIT.
+# The two ``permission_scoped`` types keep the tighter lexical cap (200),
+# because each of their rows costs a visibility query afterwards.
+_MAX_FULLTEXT_ROWS_PER_TYPE = 1000
 
 # ---------- Semantic pass (Task 9, REQ-L2-VS-004) ----------
 #
@@ -188,6 +207,68 @@ _SEARCH_EMBEDDING_TIMEOUT_DEFAULT = 8.0
 #: pre-#1965 wire contract for that steady state.
 DEGRADED_EMBEDDING_TIMEOUT = "embedding_timeout"
 DEGRADED_EMBEDDING_FAILED = "embedding_failed"
+
+# ---------- Default semantic relevance floor (issue #2260) ----------
+#
+# Before #2260 ``relevance_score`` carried the fused *rank* position (RRF)
+# rather than a similarity, so ``min_score`` was only a position filter: a
+# nonsense query still returned a full page of nearest-neighbour hits, while a
+# meaningful floor (0.5–0.7) dropped everything. The floor below is applied to
+# the *raw cosine similarity* of hits that only the semantic leg produced, so
+# a nonsense query that lands on an embedding cluster comes back as an honest
+# empty list instead of dozens of weak matches.
+#
+# Scope is deliberately semantic-only: a hit that literally contains the query
+# (lexical/full-text legs) is a real match and must not disappear behind a
+# similarity threshold it was never scored against. An *explicit* ``min_score``
+# from the caller still filters every hit by its ``relevance_score``.
+#
+# 12-factor: an operator can move the floor without a code change. An
+# unparseable or out-of-range value falls back to the built-in default, so a
+# typo can never disable the filter silently.
+_DEFAULT_MIN_SCORE_ENV = "SEARCH_DEFAULT_MIN_SCORE"
+_DEFAULT_MIN_SCORE = 0.35
+
+
+def _default_min_score() -> float:
+    """Return the effective default semantic relevance floor in ``[0, 1]``.
+
+    Reads :data:`_DEFAULT_MIN_SCORE_ENV` and falls back to
+    :data:`_DEFAULT_MIN_SCORE` for an unset, unparsable or out-of-range value.
+    Read per call (not cached) so a test or a reload picks up a changed env
+    value without a process restart — the same contract as
+    :func:`_embedding_timeout_seconds`.
+    """
+    raw = os.environ.get(_DEFAULT_MIN_SCORE_ENV)
+    if raw is None:
+        return _DEFAULT_MIN_SCORE
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return _DEFAULT_MIN_SCORE
+    return value if 0.0 <= value <= 1.0 else _DEFAULT_MIN_SCORE
+
+
+def _passes_relevance_floor(
+    hit: SearchHit, floor: float, *, explicit: bool
+) -> bool:
+    """Whether *hit* clears the relevance *floor* (issue #2260).
+
+    ``explicit`` distinguishes the caller's ``min_score`` from the server's
+    default semantic floor:
+
+    * explicit floor — every hit is measured by its absolute
+      ``relevance_score``, lexical/full-text ones included;
+    * default floor — only hits the semantic leg actually scored
+      (``similarity_raw is not None``) are measured, because a hit that
+      literally contains the query has no cosine similarity to be judged by.
+      Hiding it would turn a weak-embedding deployment into a broken keyword
+      search.
+    """
+    if not explicit and hit.similarity_raw is None:
+        return True
+    return hit.relevance_score >= floor
+
 
 #: T-A3-2 (A-L21): normalized lexical score at/above which a hit counts as an
 #: *exact* identifier match and is pinned above the fused list. The exact-title
@@ -406,14 +487,23 @@ class SearchHit:
     """Single search result item.
 
     Attributes:
-        relevance_score: Normalized relevance in the closed interval
-            ``[0.0, 1.0]``, where 1.0 is the strongest match (issue #827).
-            Each search pass derives this from its own native scale
-            (cosine similarity, ``ts_rank``, lexical CASE tiers, or the RRF
-            fused score); normalization happens at score creation time, so
-            every exported/persisted score is bounded and comparable across
-            passes and entity types. The mapping is monotone, so the ranking
-            is unchanged.
+        relevance_score: **Absolute** relevance in the closed interval
+            ``[0.0, 1.0]`` (issue #2260). It is a real similarity of the hit to
+            the query, never a rank position: for a semantic hit it is the
+            clamped cosine similarity (``1 - distance``), for a lexical hit the
+            normalized CASE tier (in ``[0.5, 1.0]``), for a full-text hit the
+            clamped ``ts_rank``, and for the T-A3-2 pin exactly ``1.0``. Where
+            several legs matched the same artifact the strongest one wins
+            (max), i.e. the score answers "how close is this hit", not "where
+            did it place". RRF still decides the *order* of the hybrid result
+            (see :attr:`fusion_score`) but is never exposed as the score.
+        similarity_raw: The **raw** cosine similarity of the semantic leg, in
+            ``[-1.0, 1.0]`` (negative when the vectors point apart), before the
+            clamp to ``relevance_score``. ``None`` when the hit was not scored
+            by the semantic leg (lexical/full-text-only hit, pin). This is the
+            field a client uses to calibrate its own threshold; it is
+            backend-dependent only in the documented way (a Qdrant *hybrid*
+            query returns a fused score, see ``application.vector_port``).
     """
 
     id: str
@@ -434,11 +524,12 @@ class SearchHit:
     #: (``rest_api.views``' search view and ``mcp_server.tools.cross_cutting``'
     #: ``artifact.search``), so this never reaches a caller.
     #:
-    #: It exists because ``relevance_score`` alone cannot express "pinned":
+    #: It exists because the score alone cannot express "pinned":
     #: ``_rrf_fuse`` normalizes by the theoretical maximum
     #: (``len(rank_lists) / (_RRF_K + 1)``), so an *unpinned* hit at rank 0 in
-    #: every list scores exactly 1.0 too. Ranking the pin above that tie needs
-    #: a signal outside the score (review finding F1).
+    #: every list reaches a ``fusion_score`` of exactly 1.0 too — the same
+    #: ordering key a pin carries. Ranking the pin above that tie needs a
+    #: signal outside the score (review finding F1).
     pinned: bool = False
     #: P6 / D13: the entity's projected workflow status — ``"outdated"`` when
     #: the backing artifact is soft-deleted. Resolved through
@@ -451,6 +542,19 @@ class SearchHit:
     #: "outdated"``). Outdated hits are excluded by default and only reach the
     #: caller with ``include_outdated=True``.
     outdated: bool = False
+    #: Issue #2260: the raw cosine similarity behind :attr:`relevance_score`
+    #: (``[-1, 1]``, unclamped), or ``None`` when the hit was not scored by the
+    #: semantic leg. Part of the wire format (both serialization surfaces
+    #: publish it) so callers can calibrate their own threshold.
+    similarity_raw: float | None = None
+    #: Issue #2260: the Reciprocal Rank Fusion score of the hybrid result,
+    #: normalized to ``[0, 1]``. **Internal ordering only** — it is what keeps
+    #: the three passes comparable across their native scales, but it is a rank
+    #: quantity, not a similarity, so it is never written to
+    #: :attr:`relevance_score` nor serialized. ``None`` when the type was not
+    #: fused (no semantic contribution), in which case the native
+    #: :attr:`relevance_score` is the ordering key.
+    fusion_score: float | None = None
 
 
 @dataclass
@@ -459,7 +563,11 @@ class SearchResult:
 
     Attributes:
         results: List of SearchHit.
-        total_count: Total matching records (for pagination UI).
+        total_count: Number of matching records **after** every filter
+            (lifecycle/outdated and the relevance floor) has been applied —
+            issue #2260: it is not the pre-filter candidate count, so a query
+            whose hits all fall below the floor reports ``0`` with an empty
+            ``results`` list.
         page: Current page (1-based).
         limit: Page size used.
         query: The parsed tsquery string for debugging.
@@ -586,6 +694,18 @@ def _clamp_unit_interval(value: float) -> float:
     return max(0.0, min(1.0, value))
 
 
+def _cosine_similarity(distance: float) -> float:
+    """Return the raw cosine similarity for a pgvector cosine *distance*.
+
+    ``1 - distance`` lies in ``[-1, 1]``: identical directions give 1,
+    orthogonal vectors 0, opposite directions -1. Kept separate from
+    :func:`_normalize_cosine_similarity` because the *raw* (possibly negative)
+    value is the one a client needs to calibrate a threshold; only the
+    relevance score is clamped (issue #2260).
+    """
+    return 1.0 - distance
+
+
 def _normalize_cosine_similarity(distance: float) -> float:
     """Map a pgvector cosine *distance* in ``[0, 2]`` onto ``[0, 1]``.
 
@@ -595,7 +715,7 @@ def _normalize_cosine_similarity(distance: float) -> float:
     clamped to 0. The map is monotone non-increasing in *distance*, so a pass
     ordered by ascending distance keeps its ranking.
     """
-    return _clamp_unit_interval(1.0 - distance)
+    return _clamp_unit_interval(_cosine_similarity(distance))
 
 
 def _normalize_fulltext_score(raw_score: float) -> float:
@@ -667,25 +787,42 @@ def _rrf_fuse(*rank_lists: list[SearchHit]) -> list[SearchHit]:
     in a type with no embedding column -- a real cross-type regression this
     task's brief explicitly warns against introducing.
 
-    Returns hits sorted by fused score descending, each hit's
-    ``relevance_score`` replaced with its fused RRF score normalized to
-    ``[0, 1]`` (issue #827) by dividing by its theoretical maximum: the score
-    a hit that ranks first (rank 0) in *every* ``rank_list`` would receive.
-    The divisor is independent of the hit and strictly positive, so the fused
-    ranking is preserved unchanged.
+    Returns hits sorted by fused score descending. The fused RRF value is
+    normalized to ``[0, 1]`` by dividing by its theoretical maximum (the score
+    a hit that ranks first in *every* ``rank_list`` would receive) and stored
+    in :attr:`SearchHit.fusion_score` — **internal ordering only** (issue
+    #2260). The exposed ``relevance_score`` is NOT replaced by that rank
+    quantity: each id keeps the strongest *absolute* relevance among its
+    contributions (max), and its raw cosine similarity when a semantic leg
+    contributed one (:attr:`SearchHit.similarity_raw`). A client can therefore
+    read a real similarity and calibrate ``min_score`` against it, while the
+    fusion still supplies the cross-pass ordering that no single scale could.
+
+    ``relevance_score`` stays the max over the contributing passes because that
+    is the pre-#2260 merge rule of :func:`_merge_hits` ("best evidence wins");
+    only the rank-derived overwrite is gone, so ordering between hits is
+    unchanged while the value becomes an absolute quantity.
     """
     scores: dict[str, float] = {}
-    hits_by_id: dict[str, SearchHit] = {}
+    best_by_id: dict[str, SearchHit] = {}
+    raw_similarity: dict[str, float] = {}
     for rank_list in rank_lists:
         for rank, hit in enumerate(rank_list):
             scores[hit.id] = scores.get(hit.id, 0.0) + 1.0 / (_RRF_K + rank + 1)
-            hits_by_id[hit.id] = hit
+            current = best_by_id.get(hit.id)
+            if current is None or _is_stronger_hit(hit, current):
+                best_by_id[hit.id] = hit
+            if hit.similarity_raw is not None:
+                previous = raw_similarity.get(hit.id)
+                if previous is None or hit.similarity_raw > previous:
+                    raw_similarity[hit.id] = hit.similarity_raw
     max_score = len(rank_lists) / (_RRF_K + 1.0)
     ordered_ids = sorted(scores, key=lambda hit_id: -scores[hit_id])
     return [
         dataclass_replace(
-            hits_by_id[hit_id],
-            relevance_score=(
+            best_by_id[hit_id],
+            similarity_raw=raw_similarity.get(hit_id),
+            fusion_score=(
                 _clamp_unit_interval(scores[hit_id] / max_score)
                 if max_score > 0.0
                 else 0.0
@@ -693,6 +830,23 @@ def _rrf_fuse(*rank_lists: list[SearchHit]) -> list[SearchHit]:
         )
         for hit_id in ordered_ids
     ]
+
+
+def _is_stronger_hit(candidate: SearchHit, current: SearchHit) -> bool:
+    """Whether *candidate* is the better representative of the same artifact.
+
+    Used by :func:`_rrf_fuse` to pick which pass's ``SearchHit`` instance
+    carries the identity fields (title/description/custom fields) into the
+    fused list. Precedence: higher absolute ``relevance_score`` wins; on a tie
+    a pin wins (review finding F1), then a hit with a raw semantic similarity
+    (so ``similarity_raw`` stays available for calibration), then the first
+    seen.
+    """
+    if candidate.relevance_score != current.relevance_score:
+        return candidate.relevance_score > current.relevance_score
+    if candidate.pinned != current.pinned:
+        return candidate.pinned
+    return candidate.similarity_raw is not None and current.similarity_raw is None
 
 
 def _embedding_field_dimensions(entity_type: str) -> int | None:
@@ -714,6 +868,35 @@ def _embedding_field_dimensions(entity_type: str) -> int | None:
 
         return Icd._meta.get_field("embedding").dimensions
     return None
+
+
+def _semantic_hit(
+    *,
+    entity_type: str,
+    hit_id: Any,
+    distance: float,
+    title: str,
+    description: str,
+    workspace_id: Any,
+) -> SearchHit:
+    """Build one semantic ``SearchHit`` from a port hit (issue #2260).
+
+    ``relevance_score`` is the cosine similarity clamped to ``[0, 1]`` while
+    ``similarity_raw`` keeps the unclamped value, so a client can tell a
+    weakly negative match (clamped to 0) apart from an orthogonal one and
+    calibrate its own threshold. The two values are derived from the same
+    ``distance`` and are therefore consistent by construction.
+    """
+    raw_similarity = _cosine_similarity(float(distance))
+    return SearchHit(
+        id=str(hit_id),
+        artifact_type=entity_type,
+        title=title,
+        description=description,
+        relevance_score=_clamp_unit_interval(raw_similarity),
+        workspace_id=str(workspace_id) if workspace_id else "",
+        similarity_raw=raw_similarity,
+    )
 
 
 def _semantic_search_hits(entity_type: str, hits: list[VectorHit]) -> list[SearchHit]:
@@ -738,13 +921,13 @@ def _semantic_search_hits(entity_type: str, hits: list[VectorHit]) -> list[Searc
             )
         }
         return [
-            SearchHit(
-                id=str(hit.id),
-                artifact_type=entity_type,
+            _semantic_hit(
+                entity_type=entity_type,
+                hit_id=hit.id,
+                distance=hit.distance,
                 title=rows[hit.id].title or "",
                 description=rows[hit.id].description or "",
-                relevance_score=_normalize_cosine_similarity(float(hit.distance)),
-                workspace_id=str(rows[hit.id].ws_id) if rows[hit.id].ws_id else "",
+                workspace_id=rows[hit.id].ws_id,
             )
             for hit in hits
             if hit.id in rows
@@ -758,16 +941,16 @@ def _semantic_search_hits(entity_type: str, hits: list[VectorHit]) -> list[Searc
             )
         }
         return [
-            SearchHit(
-                id=str(hit.id),
-                artifact_type=entity_type,
+            _semantic_hit(
+                entity_type=entity_type,
+                hit_id=hit.id,
+                distance=hit.distance,
                 title=(
                     f"{rows[hit.id].link_type}: "
                     f"{rows[hit.id].source_id} -> {rows[hit.id].target_id}"
                 ),
                 description="",
-                relevance_score=_normalize_cosine_similarity(float(hit.distance)),
-                workspace_id=str(rows[hit.id].ws_id) if rows[hit.id].ws_id else "",
+                workspace_id=rows[hit.id].ws_id,
             )
             for hit in hits
             if hit.id in rows
@@ -779,17 +962,15 @@ def _semantic_search_hits(entity_type: str, hits: list[VectorHit]) -> list[Searc
 
         rows = {row.id: row for row in Icd.unscoped.filter(id__in=ids)}
         return [
-            SearchHit(
-                id=str(hit.id),
-                artifact_type=entity_type,
+            _semantic_hit(
+                entity_type=entity_type,
+                hit_id=hit.id,
+                distance=hit.distance,
                 title=(
                     (rows[hit.id].name or rows[hit.id].semantic_description or "ICD")[:200]
                 ),
                 description=rows[hit.id].semantic_description or "",
-                relevance_score=_normalize_cosine_similarity(float(hit.distance)),
-                workspace_id=(
-                    str(rows[hit.id].workspace_id) if rows[hit.id].workspace_id else ""
-                ),
+                workspace_id=rows[hit.id].workspace_id,
             )
             for hit in hits
             if hit.id in rows
@@ -1551,12 +1732,17 @@ def _run_fulltext_query(
     # already applies; the ``ORDER BY`` stays first, so the cap drops the
     # worst-ranked rows rather than an arbitrary slice.
     #
-    # Deliberately NOT applied to the other types: there it would silently
-    # change result sets (a caller could page past the cap into a truncated
-    # list), which is a behaviour change outside this finding's scope.
+    # BE-02: the remaining types used to be uncapped on the argument that any
+    # LIMIT would change their result set. They are now capped too, at the
+    # deliberately generous :data:`_MAX_FULLTEXT_ROWS_PER_TYPE`: the previous
+    # behaviour transferred and materialised every match of a generic term
+    # regardless of the requested page size. ``ORDER BY`` runs before the
+    # ``LIMIT``, so the ranking (and therefore every realistic page) is
+    # unchanged; the documented residual is that a very broad match set larger
+    # than the cap is truncated at its worst-ranked tail.
     #
     # ``e.id`` makes the ORDER BY total: ``ts_rank`` and ``created_at`` both
-    # tie easily, and on the capped types a tie at the LIMIT boundary would
+    # tie easily, and on a capped pass a tie at the LIMIT boundary would
     # otherwise decide arbitrarily which of two equal rows survives. It is
     # applied for every type, not just the capped ones — between rows that were
     # previously tied it is a pure tiebreak, so it changes no ranking, only
@@ -1564,7 +1750,7 @@ def _run_fulltext_query(
     limit_clause = (
         f"\n        LIMIT {_MAX_LEXICAL_ROWS_PER_TYPE}"
         if spec.permission_scoped
-        else ""
+        else f"\n        LIMIT {_MAX_FULLTEXT_ROWS_PER_TYPE}"
     )
 
     sql = f"""
@@ -1820,7 +2006,7 @@ class SearchService(ServiceBase):
         page: int = _DEFAULT_PAGE,
         limit: int = _DEFAULT_LIMIT,
         scope: str = "workspace",
-        min_score: float = 0.0,
+        min_score: float | None = None,
         mode: str = "hybrid",
         include_outdated: bool = False,
     ) -> SearchResult:
@@ -1867,18 +2053,27 @@ class SearchService(ServiceBase):
                 (semantic only; types without an embedding column return
                 nothing). Any other value raises :class:`ValidationError`
                 (A-L11: no silent ignore).
-            min_score: Optional relevance floor (issue #1170). ``0.0``
-                (default) applies no filtering -- every match is returned, as
-                before. A value ``> 0`` drops every hit whose
-                ``relevance_score`` is below it *after* the global ranking and
-                *before* ``total_count`` and pagination, so ``total_count``
-                reflects the filtered result set and the page window is taken
-                from that set. Must be in ``[0, 1]``. **Backend-dependent under
-                Qdrant**: there a hybrid query's semantic leg is an RRF *fused*
-                score (a rank quantity, not a cosine similarity -- see
-                ``vector_port.VectorHit``), so the same floor keeps a different
-                number of semantically matched hits than on pgvector. It
-                remains stable within one backend and deployment.
+            min_score: Optional relevance floor in ``[0, 1]`` (issues #1170,
+                #2260). ``None`` (default) applies :func:`_default_min_score`
+                — the configurable semantic floor
+                (``SEARCH_DEFAULT_MIN_SCORE``, built-in default ``0.35``) — so
+                a nonsense query that merely lands on an embedding cluster
+                yields an honest empty list instead of dozens of weak hits. An
+                explicit ``0.0`` disables filtering; a value ``> 0`` drops every
+                hit whose ``relevance_score`` is below it. Filtering happens
+                *after* the global ranking and *before* ``total_count`` and
+                pagination, so ``total_count`` counts the surviving hits and the
+                page window is taken from that set.
+                **Scope of the default floor**: it is a *semantic* floor — a hit
+                whose relevance comes only from the lexical/full-text legs (it
+                literally contains the query) is not hidden by it. An explicit
+                ``min_score`` applies to every hit.
+                ``relevance_score`` is an absolute similarity (issue #2260), so
+                a floor is now meaningful on both backends. On a Qdrant
+                **hybrid** query the semantic leg's raw score is still an RRF
+                fused quantity (see ``vector_port.VectorHit``); the default
+                floor still empties a nonsense query there, but the exact
+                number is backend-dependent.
             include_outdated: P6 / D13: ``False`` (default) excludes every hit
                 whose entity/backing artifact is soft-deleted
                 (``Artifact.lifecycle_status == "outdated"``); ``True`` includes
@@ -1917,14 +2112,21 @@ class SearchService(ServiceBase):
         if limit < 1 or limit > _MAX_LIMIT:
             raise ValidationError(f"limit must be between 1 and {_MAX_LIMIT}.")
 
-        # Validate the optional relevance floor (issue #1170). Coerce first so
-        # a non-numeric value from a direct caller degrades to a validation
-        # error instead of a TypeError surfacing as INTERNAL_ERROR.
+        # Validate the optional relevance floor (issues #1170, #2260). Coerce
+        # first so a non-numeric value from a direct caller degrades to a
+        # validation error instead of a TypeError surfacing as INTERNAL_ERROR.
+        # ``None`` means "use the configured default semantic floor"; an
+        # explicit ``0.0`` disables filtering. ``explicit_floor`` decides
+        # whether the floor also applies to hits that only the literal
+        # lexical/full-text legs produced (see the filtering block below).
+        explicit_floor = min_score is not None
         try:
-            min_score = float(min_score)
+            resolved_min_score = (
+                _default_min_score() if min_score is None else float(min_score)
+            )
         except (TypeError, ValueError):
             raise ValidationError("min_score must be a number in [0, 1].") from None
-        if min_score < 0.0 or min_score > 1.0:
+        if resolved_min_score < 0.0 or resolved_min_score > 1.0:
             raise ValidationError("min_score must be in [0, 1].")
 
         # T-A3-1 (A-L11): an unknown mode is a caller error, never a silent
@@ -2069,12 +2271,18 @@ class SearchService(ServiceBase):
             hits, include_outdated=include_outdated, tenant_id=tenant_id
         )
 
-        # Sort by relevance DESC. Every score is normalized to [0, 1] at the
-        # point of creation (issue #827): lexical hits occupy [0.5, 1.0] and
+        # Sort by the ordering key DESC. Every score is normalized to [0, 1] at
+        # the point of creation (issue #827): lexical hits occupy [0.5, 1.0] and
         # therefore land above full-text hits in practice.
         #
+        # Issue #2260: for a *fused* hit the ordering key is the internal RRF
+        # ``fusion_score`` (a rank quantity, comparable across the passes' native
+        # scales); for an unfused hit it is the absolute ``relevance_score``.
+        # This keeps the ordering exactly as before the fix while the value a
+        # caller reads is a real similarity, never the rank position.
+        #
         # The key is deliberately a *total* order, in this precedence:
-        #   1. relevance DESC
+        #   1. ordering key DESC
         #   2. pinned first (T-A3-2 / review finding F1) — a pin cannot rely on
         #      its score alone: _rrf_fuse normalizes by its theoretical maximum,
         #      so an unpinned hit ranked 0 in all three lists also scores 1.0
@@ -2085,14 +2293,32 @@ class SearchService(ServiceBase):
         #      DoD "Tiebreaker eindeutig"): two hits with the same score *and*
         #      title would otherwise be ordered by dict/INSERT order, making the
         #      emitted ranking non-reproducible across identical calls.
-        hits.sort(key=lambda h: (-h.relevance_score, not h.pinned, h.title, h.id))
+        def _ordering_key(hit: SearchHit) -> float:
+            if hit.fusion_score is not None:
+                return hit.fusion_score
+            return hit.relevance_score
 
-        # Optional relevance floor (issue #1170): applied AFTER the global
-        # ranking and BEFORE total_count/pagination, so total_count mirrors
-        # the hits a caller actually gets and the page window is a slice of
-        # the filtered set. ``min_score == 0`` is the "no filtering" default.
-        if min_score > 0.0:
-            hits = [hit for hit in hits if hit.relevance_score >= min_score]
+        hits.sort(key=lambda h: (-_ordering_key(h), not h.pinned, h.title, h.id))
+
+        # Relevance floor (issues #1170, #2260): applied AFTER the global
+        # ranking and BEFORE total_count/pagination, so total_count mirrors the
+        # hits a caller actually gets and the page window is a slice of the
+        # filtered set. ``resolved_min_score == 0`` is the "no filtering" case.
+        #
+        # The DEFAULT floor is a *semantic* floor: a hit that only the literal
+        # lexical/full-text legs produced has no cosine similarity to compare
+        # against (``similarity_raw is None``) and must not be hidden behind a
+        # threshold it was never scored against — otherwise ``mode=keyword``
+        # would lose every description-only full-text match. An EXPLICIT
+        # ``min_score`` is the caller's own contract and filters every hit.
+        if resolved_min_score > 0.0:
+            hits = [
+                hit
+                for hit in hits
+                if _passes_relevance_floor(
+                    hit, resolved_min_score, explicit=explicit_floor
+                )
+            ]
 
         total_count = len(hits)
 
@@ -2198,8 +2424,9 @@ class SearchService(ServiceBase):
         index-accelerated by it. TraceLink and Icd deliberately scan
         unindexed — T-A3-4 measures that cost; their full-text pass is bounded
         by :data:`_MAX_LEXICAL_ROWS_PER_TYPE` for the same reason (findings F3
-        and F5). The semantic pass uses the Django ORM (see
-        :func:`_run_semantic_query`).
+        and F5), and every other type is bounded by
+        :data:`_MAX_FULLTEXT_ROWS_PER_TYPE` (BE-02). The semantic pass uses the
+        Django ORM (see :func:`_run_semantic_query`).
 
         SQL-injection safety: every user-supplied value (tsquery string,
         lexical pattern, tenant/workspace UUID) is parameterized via %s; only
@@ -2303,13 +2530,13 @@ class SearchService(ServiceBase):
         requested = [t for t in entity_types if t not in _EMBEDDABLE_TYPES]
         if not requested:
             return {}
-        # Follow-ups (deliberately NOT part of this PR, tracked for PR-A21b):
-        #   * One round-trip per type x workspace: this fan-out runs inside
-        #     ``_search_multi_workspace``'s per-entity-type x per-workspace loop,
-        #     so ``scope="tenant"`` costs ``len(types) * len(workspaces)``
-        #     cross-type queries. A single workspace-scoped ``query_entities``
-        #     call per workspace (requesting every type at once) would collapse
-        #     it -- ``query_entities`` already accepts a list of ``entity_types``.
+        # Follow-ups / status:
+        #   * DONE (BE-02): ``_search_multi_workspace`` now makes ONE
+        #     ``query_entities`` call per workspace (all entity types at once)
+        #     instead of one per type x workspace, so ``scope="tenant"`` costs
+        #     ``len(workspaces)`` cross-type queries. The per-table full-text/
+        #     lexical SQL passes stay per (type, workspace); collapsing those
+        #     would need a UNION over seven normalised row shapes.
         #   * Hydration is already single-pass in this method: ``query_entities``
         #     resolves the ORM row under ``_hydrate_rows`` (ids + workspace fence
         #     + item-level READ + ``OUTDATED``) and returns ``TypedVectorHit``
@@ -2354,13 +2581,13 @@ class SearchService(ServiceBase):
         grouped: dict[str, list[SearchHit]] = {}
         for hit in typed_hits:
             grouped.setdefault(hit.entity_type, []).append(
-                SearchHit(
-                    id=str(hit.id),
-                    artifact_type=hit.entity_type,
+                _semantic_hit(
+                    entity_type=hit.entity_type,
+                    hit_id=hit.id,
+                    distance=hit.distance,
                     title=hit.title,
                     description=hit.description,
-                    relevance_score=_normalize_cosine_similarity(float(hit.distance)),
-                    workspace_id=str(hit.workspace_id) if hit.workspace_id else "",
+                    workspace_id=hit.workspace_id,
                 )
             )
         return grouped
@@ -2395,24 +2622,48 @@ class SearchService(ServiceBase):
 
         An empty ``workspace_ids`` (caller has no accessible workspace) yields
         no hits for any type, by construction.
+
+        BE-02: the loop is per *workspace*, not per (type, workspace). The
+        port's cross-type query already accepts a list of ``entity_types``, so
+        one call per workspace replaces the previous ``len(types) *
+        len(workspaces)`` fan-out; only the full-text/lexical SQL passes remain
+        per (type, workspace), because each targets its own table (a single
+        UNION would have to normalise seven different row shapes — a follow-up,
+        not a query-level fix). The per-type cross-workspace merge and the
+        emitted ordering are unchanged: hits are still accumulated per type in
+        ``workspace_ids`` order and merged with :func:`_merge_hits` at the end.
         """
         hits: list[SearchHit] = []
-        for entity_type in entity_types:
-            per_workspace_hits: list[list[SearchHit]] = []
-            for ws_id in workspace_ids:
+        per_type_hits: dict[str, list[list[SearchHit]]] = {
+            entity_type: [] for entity_type in entity_types
+        }
+        for ws_id in workspace_ids:
+            # One cross-type semantic call for every requested type; the port
+            # degrades internally to ``{}`` (and marks the request), so a
+            # failure here cannot take the keyword legs down.
+            try:
+                port_hits = cls._port_entity_hits(
+                    port,
+                    tenant_id=tenant_id,
+                    workspace_id=ws_id,
+                    query_embedding=query_embedding,
+                    query_text=raw_query,
+                    entity_types=list(entity_types),
+                    ctx=ctx,
+                    mode=mode,
+                    semantic_limit=semantic_limit,
+                )
+            except Exception:
+                # Keep the historical granularity: one workspace's semantic
+                # leg failing must not discard the keyword hits of the others.
+                logger.exception(
+                    "SearchService: cross-type semantic error workspace_id=%s",
+                    ws_id,
+                )
+                port_hits = {}
+            for entity_type in entity_types:
                 try:
-                    port_hits = cls._port_entity_hits(
-                        port,
-                        tenant_id=tenant_id,
-                        workspace_id=ws_id,
-                        query_embedding=query_embedding,
-                        query_text=raw_query,
-                        entity_types=[entity_type],
-                        ctx=ctx,
-                        mode=mode,
-                        semantic_limit=semantic_limit,
-                    )
-                    per_workspace_hits.append(
+                    per_type_hits[entity_type].append(
                         cls._search_entity_type(
                             entity_type=entity_type,
                             tsquery_str=tsquery_str,
@@ -2442,7 +2693,8 @@ class SearchService(ServiceBase):
                         ws_id,
                         tsquery_str,
                     )
-            hits.extend(_merge_hits(*per_workspace_hits))
+        for entity_type in entity_types:
+            hits.extend(_merge_hits(*per_type_hits[entity_type]))
         return hits
 
 

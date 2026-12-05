@@ -27,6 +27,14 @@ with at most ONE ``logger.error`` per indexer instance; no entity text and no
 vector is logged. Reads run inside ``TenantContext``, restored in ``finally``
 (Index §f.8); the command also arms the DB-level RLS variable.
 
+A transient failure (provider hiccup, Qdrant ``ResponseHandlingException``) is
+retried up to ``max_retries`` times with exponential backoff and jitter before it
+counts as a failure (issue #2231); only the final failure is counted, and it is
+recorded with its entity id and failure class in
+:attr:`IndexerMetrics.failed_entities` so an operator can see *which* rows a run
+lost, not just how many. A provider that answers with no vector at all becomes
+the distinct ``embedding_unavailable`` class after the retries are spent.
+
 M2 proposal TraceLinks (``proposed_by``/``proposed_at`` set) are indexed exactly
 like confirmed ones: the point records what the corpus contains, and the
 proposal's confirmation state belongs to the suggestion inbox, not to search.
@@ -58,6 +66,8 @@ from application.vector_write_store import (
 from persistence.models import Artifact
 from persistence.qdrant_config import QdrantConfig
 from persistence.tenancy import TenantContext
+from resilience.policies import TransientError
+from resilience.retry import retry_call
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +75,22 @@ logger = logging.getLogger(__name__)
 POINT_KIND_ARTIFACT = "artifact"
 
 IndexOutcome = Literal["upserted", "skipped", "deleted", "failed"]
+
+#: Default retries per entity on top of the first attempt (issue #2231).
+#: Four attempts in total, spaced 0.5s/1s/2s (+/- half jitter) -- enough to
+#: ride out a provider hiccup without stretching a 2k-entity backfill.
+DEFAULT_INDEX_RETRIES = 3
+
+
+class EmbeddingUnavailable(TransientError):
+    """The embedding provider answered, but with no usable vector.
+
+    ``generate_embedding`` never raises (its write-path contract), so a
+    transient provider failure surfaces as ``None``. Raising this transient
+    error instead of failing immediately keeps such a row on the same
+    retry/backoff path as an exception, while the failure reason stays the
+    distinct ``embedding_unavailable`` class (issue #2231).
+    """
 
 
 @dataclass(frozen=True)
@@ -91,7 +117,9 @@ class IndexerMetrics:
 
     ``failures`` aggregates ``failed`` by reason, so an operator can tell *why*
     a run failed without a log line per entity: ``{"entity_not_found": 1,
-    "embedding_unavailable": 12}``.
+    "embedding_unavailable": 12}``. ``failed_entities`` keeps the entity behind
+    each failed counter -- the counter alone told an operator 577 rows were
+    lost but not *which* ones (issue #2231).
     """
 
     upserted: int = 0
@@ -101,6 +129,11 @@ class IndexerMetrics:
     embed_calls: int = 0
     would_embed: int = 0
     failures: dict[str, int] = field(default_factory=dict)
+    #: One ``{"entity_type", "entity_id", "reason"}`` entry per failed entity,
+    #: in processing order. Not de-duplicated by entity: a row that fails twice
+    #: in one run (two entity types cannot collide, two runs are two metrics
+    #: instances) is one entry per attempt, matching ``failed``.
+    failed_entities: list[dict[str, str]] = field(default_factory=list)
 
 
 def _join(*parts: Any) -> str:
@@ -248,13 +281,16 @@ class ArtifactIndexer:
     are test/seam overrides for that store. ``embed_text`` is the embedding
     callable (defaults to the LLM adapter's ``generate_embedding``, resolved per
     call so the command's rate limiter can wrap it), ``dry_run`` predicts
-    without any external write, and ``metrics`` collects the counters.
+    without any external write, ``metrics`` collects the counters, and
+    ``max_retries`` bounds how often one entity is retried on a transient
+    failure (issue #2231 -- a provider hiccup must not lose the row).
     """
 
     def __init__(self, client: Any = None, *, store: VectorWriteStore | None = None,
                  models_module: Any = None, config: QdrantConfig | None = None,
                  embed_text: Callable[[str], list[float] | None] | None = None,
-                 dry_run: bool = False, metrics: IndexerMetrics | None = None) -> None:
+                 dry_run: bool = False, metrics: IndexerMetrics | None = None,
+                 max_retries: int = DEFAULT_INDEX_RETRIES) -> None:
         if store is None:
             store = (
                 QdrantWriteStore(client, config=config, models_module=models_module)
@@ -264,6 +300,7 @@ class ArtifactIndexer:
         self._store = store
         self._embed_text = embed_text
         self._dry_run = dry_run
+        self._max_retries = max(0, int(max_retries))
         self.metrics = metrics if metrics is not None else IndexerMetrics()
         #: One ``logger.error`` per instance: a bulk run reports the first reason
         #: once, the per-reason counters carry the rest. Per instance (not module
@@ -274,72 +311,105 @@ class ArtifactIndexer:
     def index_entity(
         self, tenant_id: UUID | str, entity_type: str, entity_id: Any
     ) -> IndexOutcome:
-        """Index one entity into its workspace collection."""
+        """Index one entity into its workspace collection.
+
+        The whole attempt -- read, embed, signature check, upsert -- runs under
+        :func:`resilience.retry.retry_call`, so a transient embedding or Qdrant
+        failure is retried with backoff instead of being counted as data loss.
+        Domain outcomes (``entity_not_found``, ``workspace_unresolved``,
+        ``empty_text``) are returns, not exceptions, and are therefore never
+        retried. Only the final failure is counted, and it carries the entity id
+        in :attr:`IndexerMetrics.failed_entities`.
+        """
         spec = SOURCES.get(entity_type)
         if spec is None:
-            return self._fail("unknown_entity_type")
+            return self._fail("unknown_entity_type", entity_type=entity_type,
+                              entity_id=entity_id)
         tenant_id, entity_id = UUID(str(tenant_id)), UUID(str(entity_id))
         try:
-            with tenant_scope(tenant_id):
-                queryset = spec.model().objects.all()
-                if spec.select_related:
-                    queryset = queryset.select_related(*spec.select_related)
-                row = queryset.filter(pk=entity_id).first()
-                if row is None:
-                    return self._fail("entity_not_found")
-                workspace_id = spec.workspace(row)
-                if workspace_id is None:
-                    return self._fail("workspace_unresolved")
+            return retry_call(
+                lambda: self._index_entity_once(spec, tenant_id, entity_type, entity_id),
+                max_retries=self._max_retries,
+            )
+        except EmbeddingUnavailable:
+            # Distinct failure class (issue #2231): "the provider returned no
+            # vector" is an operator-facing signal, not an opaque exception name.
+            return self._fail("embedding_unavailable", entity_type=entity_type,
+                              entity_id=entity_id)
+        except Exception as exc:  # noqa: BLE001 - one counter, one log per instance
+            return self._fail(type(exc).__name__, entity_type=entity_type,
+                              entity_id=entity_id)
 
-                text = spec.render(row)
-                if not text:
-                    # An all-blank row would reach Qdrant as ``Document(text="")``
-                    # and come back as an opaque ``UnexpectedResponse``.
-                    return self._fail("empty_text")
-                content_sha256 = hashlib.sha256(text.encode("utf-8")).hexdigest()
-                model_id = self._current_model_id()
-                handle = self._store.ensure_workspace(
-                    tenant_id, workspace_id, dry_run=self._dry_run
+    def _index_entity_once(
+        self, spec: SourceSpec, tenant_id: UUID, entity_type: str, entity_id: UUID
+    ) -> IndexOutcome:
+        """One indexing attempt for :meth:`index_entity` (raises on I/O failure)."""
+        with tenant_scope(tenant_id):
+            queryset = spec.model().objects.all()
+            if spec.select_related:
+                queryset = queryset.select_related(*spec.select_related)
+            row = queryset.filter(pk=entity_id).first()
+            if row is None:
+                return self._fail("entity_not_found", entity_type=entity_type,
+                                  entity_id=entity_id)
+            workspace_id = spec.workspace(row)
+            if workspace_id is None:
+                return self._fail("workspace_unresolved", entity_type=entity_type,
+                                  entity_id=entity_id)
+
+            text = spec.render(row)
+            if not text:
+                # An all-blank row would reach Qdrant as ``Document(text="")``
+                # and come back as an opaque ``UnexpectedResponse``.
+                return self._fail("empty_text", entity_type=entity_type,
+                                  entity_id=entity_id)
+            content_sha256 = hashlib.sha256(text.encode("utf-8")).hexdigest()
+            model_id = self._current_model_id()
+            handle = self._store.ensure_workspace(
+                tenant_id, workspace_id, dry_run=self._dry_run
+            )
+            signature = self._store.read_signature(handle, entity_id)
+            if (
+                signature
+                and signature.get("content_sha256") == content_sha256
+                and signature.get("embedding_model") == model_id
+            ):
+                self.metrics.skipped += 1
+                return "skipped"
+
+            dense = self._dense_for(row, text, model_id)
+            if dense is None and not self._dry_run:
+                # Transient by construction (the provider call failed and was
+                # swallowed by the embedding facade); retried, then reported as
+                # its own class.
+                raise EmbeddingUnavailable(
+                    f"no embedding vector for {entity_type} {entity_id}"
                 )
-                signature = self._store.read_signature(handle, entity_id)
-                if (
-                    signature
-                    and signature.get("content_sha256") == content_sha256
-                    and signature.get("embedding_model") == model_id
-                ):
-                    self.metrics.skipped += 1
-                    return "skipped"
-
-                dense = self._dense_for(row, text, model_id)
-                if dense is None and not self._dry_run:
-                    return self._fail("embedding_unavailable")
-                if self._dry_run:
-                    self.metrics.upserted += 1
-                    return "upserted"
-
-                artifact_id = getattr(row, "artifact_id", None)
-                self._store.upsert(
-                    handle,
-                    VectorRecord(
-                        entity_id=entity_id,
-                        dense=dense,
-                        text=text,
-                        payload={
-                            "tenant_id": str(tenant_id),
-                            "workspace_id": str(workspace_id),
-                            "entity_type": entity_type,
-                            "entity_id": str(entity_id),
-                            "artifact_id": str(artifact_id) if artifact_id else None,
-                            "content_sha256": content_sha256,
-                            "embedding_model": model_id,
-                            "point_kind": POINT_KIND_ARTIFACT,
-                        },
-                    ),
-                )
+            if self._dry_run:
                 self.metrics.upserted += 1
                 return "upserted"
-        except Exception as exc:  # noqa: BLE001 - one counter, one log per instance
-            return self._fail(type(exc).__name__)
+
+            artifact_id = getattr(row, "artifact_id", None)
+            self._store.upsert(
+                handle,
+                VectorRecord(
+                    entity_id=entity_id,
+                    dense=dense,
+                    text=text,
+                    payload={
+                        "tenant_id": str(tenant_id),
+                        "workspace_id": str(workspace_id),
+                        "entity_type": entity_type,
+                        "entity_id": str(entity_id),
+                        "artifact_id": str(artifact_id) if artifact_id else None,
+                        "content_sha256": content_sha256,
+                        "embedding_model": model_id,
+                        "point_kind": POINT_KIND_ARTIFACT,
+                    },
+                ),
+            )
+            self.metrics.upserted += 1
+            return "upserted"
 
     def delete_entity(self, tenant_id: UUID | str, entity_type: str, entity_id: Any,
                       *, workspace_id: UUID | str | None = None) -> IndexOutcome:
@@ -351,24 +421,36 @@ class ArtifactIndexer:
         """
         spec = SOURCES.get(entity_type)
         if spec is None:
-            return self._fail("unknown_entity_type")
+            return self._fail("unknown_entity_type", entity_type=entity_type,
+                              entity_id=entity_id)
         tenant_id, entity_id = UUID(str(tenant_id)), UUID(str(entity_id))
         try:
-            with tenant_scope(tenant_id):
-                if workspace_id is None:
-                    row = spec.model().objects.filter(pk=entity_id).first()
-                    workspace_id = spec.workspace(row) if row is not None else None
-                if workspace_id is None:
-                    return self._fail("workspace_unresolved")
-                handle = self._store.ensure_workspace(
-                    tenant_id, workspace_id, dry_run=self._dry_run
-                )
-                if not self._dry_run:
-                    self._store.delete(handle, entity_id)
-                self.metrics.deleted += 1
-                return "deleted"
+            return retry_call(
+                lambda: self._delete_entity_once(spec, tenant_id, entity_type,
+                                                 entity_id, workspace_id),
+                max_retries=self._max_retries,
+            )
         except Exception as exc:  # noqa: BLE001 - see _fail
-            return self._fail(type(exc).__name__)
+            return self._fail(type(exc).__name__, entity_type=entity_type,
+                              entity_id=entity_id)
+
+    def _delete_entity_once(self, spec: SourceSpec, tenant_id: UUID, entity_type: str,
+                            entity_id: UUID, workspace_id: UUID | str | None) -> IndexOutcome:
+        """One delete attempt for :meth:`delete_entity` (raises on I/O failure)."""
+        with tenant_scope(tenant_id):
+            if workspace_id is None:
+                row = spec.model().objects.filter(pk=entity_id).first()
+                workspace_id = spec.workspace(row) if row is not None else None
+            if workspace_id is None:
+                return self._fail("workspace_unresolved", entity_type=entity_type,
+                                  entity_id=entity_id)
+            handle = self._store.ensure_workspace(
+                tenant_id, workspace_id, dry_run=self._dry_run
+            )
+            if not self._dry_run:
+                self._store.delete(handle, entity_id)
+            self.metrics.deleted += 1
+            return "deleted"
 
     # -- internals ----------------------------------------------------------
 
@@ -399,9 +481,16 @@ class ArtifactIndexer:
 
         return current_embedding_model_id()
 
-    def _fail(self, reason: str) -> IndexOutcome:
+    def _fail(self, reason: str, *, entity_type: str | None = None,
+              entity_id: Any = None) -> IndexOutcome:
         self.metrics.failed += 1
         self.metrics.failures[reason] = self.metrics.failures.get(reason, 0) + 1
+        if entity_type is not None and entity_id is not None:
+            self.metrics.failed_entities.append({
+                "entity_type": entity_type,
+                "entity_id": str(entity_id),
+                "reason": reason,
+            })
         if not self._failure_logged:
             self._failure_logged = True
             logger.error("artifact vector indexing failed (%s); further failures are "
@@ -425,6 +514,7 @@ def recreate_artifact_collection(
     return store.recreate_workspace(tenant_id, workspace_id)
 
 
-__all__ = ["DENSE_VECTOR_NAME", "IndexOutcome", "IndexerMetrics", "POINT_KIND_ARTIFACT",
-           "SOURCES", "SPARSE_VECTOR_NAME", "ArtifactIndexer", "SourceSpec",
+__all__ = ["DEFAULT_INDEX_RETRIES", "DENSE_VECTOR_NAME", "EmbeddingUnavailable",
+           "IndexOutcome", "IndexerMetrics", "POINT_KIND_ARTIFACT", "SOURCES",
+           "SPARSE_VECTOR_NAME", "ArtifactIndexer", "SourceSpec",
            "recreate_artifact_collection", "tenant_scope"]

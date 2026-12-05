@@ -88,6 +88,78 @@ class TestBackfillEmbeddings:
 
         assert [round(v, 4) for v in req.embedding] != [round(v, 4) for v in sentinel]
 
+    def test_fills_a_memory_entry_that_had_no_embedding(self, monkeypatch):
+        """#2211: the align command resizes ``MemoryEntry.embedding`` too, so the
+        documented recovery path must cover it."""
+        from memory.models import MemoryEntry
+        from persistence.tests.factories import make_user
+
+        monkeypatch.setenv("EMBEDDING_PROVIDER", "mock")
+
+        with active_tenant() as tenant:
+            user = make_user(tenant)
+            entry = MemoryEntry.objects.create(
+                tenant_id=tenant.id,
+                scope=MemoryEntry.SCOPE_USER,
+                user_id=user.id,
+                content="Legacy memory fact without a vector",
+            )
+            assert entry.embedding is None
+
+            output = _run(tenant=str(tenant.id), model="memory")
+
+            entry.refresh_from_db()
+
+        assert entry.embedding is not None
+        assert len(entry.embedding) == EMBEDDING_VECTOR_DIMENSIONS
+        assert "MemoryEntry: 1 row(s) to embed" in output
+        assert "embedded=1" in output
+
+    def test_all_includes_memory_entries(self, monkeypatch):
+        """``--model all`` must not silently skip the memory column (#2211)."""
+        from memory.models import MemoryEntry
+        from persistence.tests.factories import make_user
+
+        monkeypatch.setenv("EMBEDDING_PROVIDER", "mock")
+
+        with active_tenant() as tenant:
+            user = make_user(tenant)
+            entry = MemoryEntry.objects.create(
+                tenant_id=tenant.id,
+                scope=MemoryEntry.SCOPE_USER,
+                user_id=user.id,
+                content="All-models backfill fact",
+            )
+
+            output = _run(tenant=str(tenant.id))
+
+            entry.refresh_from_db()
+
+        assert entry.embedding is not None
+        assert "requirement, tracelink, icd, memory" in output
+
+    def test_force_regenerates_an_existing_memory_embedding(self, monkeypatch):
+        from memory.models import MemoryEntry
+        from persistence.tests.factories import make_user
+
+        monkeypatch.setenv("EMBEDDING_PROVIDER", "mock")
+        sentinel = [0.25] * EMBEDDING_VECTOR_DIMENSIONS
+
+        with active_tenant() as tenant:
+            user = make_user(tenant)
+            entry = MemoryEntry.objects.create(
+                tenant_id=tenant.id,
+                scope=MemoryEntry.SCOPE_USER,
+                user_id=user.id,
+                content="Force re-embed memory fact",
+                embedding=sentinel,
+            )
+
+            _run(tenant=str(tenant.id), model="memory", force=True)
+            entry.refresh_from_db()
+
+        assert [round(v, 4) for v in entry.embedding] != [round(v, 4) for v in sentinel]
+
     def test_aborts_loudly_on_a_dimension_mismatch(self, monkeypatch):
         """The whole point of #794: a run that cannot possibly write anything
         must say so, not report success having skipped every row."""

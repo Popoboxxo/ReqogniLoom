@@ -1737,6 +1737,17 @@ class WorkspaceMemorySearchView(APIView):
                 ),
             ),
             OpenApiParameter(
+                "min_score",
+                type=float,
+                location=OpenApiParameter.QUERY,
+                description=(
+                    "Relevance floor in [0, 1] (#2261). Hits whose score is "
+                    "below it are dropped instead of padded back up to top_k. "
+                    "Omit to use the workspace/tenant preference "
+                    "memory.search.min_score (default 0.25); 0 disables."
+                ),
+            ),
+            OpenApiParameter(
                 "source",
                 type=str,
                 location=OpenApiParameter.QUERY,
@@ -1769,6 +1780,10 @@ class WorkspaceMemorySearchView(APIView):
         try:
             artifact_id = _parse_uuid_param(request.query_params.get("artifact_id"), "artifact_id")
             top_k = int(request.query_params.get("top_k", 5))
+            raw_min_score = request.query_params.get("min_score")
+            min_score = (
+                None if raw_min_score in (None, "") else float(raw_min_score)
+            )
         except (ValidationError, TypeError, ValueError) as exc:
             return Response(
                 build_error_response("VALIDATION_ERROR", lang, message=str(exc)),
@@ -1783,6 +1798,7 @@ class WorkspaceMemorySearchView(APIView):
                 artifact_id=artifact_id,
                 top_k=top_k,
                 source=request.query_params.get("source") or "facts",
+                min_score=min_score,
             )
         except (PermissionDeniedError, NotFoundError, ValidationError) as exc:
             return _memory_error_response(exc, lang)

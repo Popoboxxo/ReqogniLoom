@@ -125,6 +125,22 @@ describe("SplitView — concept contract", () => {
     }
   });
 
+  it("#2217: detailOwnScroll clips the detail pane and drops its stable gutter", () => {
+    renderSplit({ detailOwnScroll: true });
+
+    const detail = screen.getByTestId("splitview-detail");
+    const computed = window.getComputedStyle(detail);
+    // The inner `.rightPane` scroll surface owns the scrolling; the pane must
+    // neither scroll again nor reserve a 15 px gutter between the inspector and
+    // the viewport edge.
+    expect(computed.overflow).toBe("hidden");
+    expect(computed.scrollbarGutter).toBe("auto");
+    // The list keeps its own (unchanged) scroll model.
+    const list = window.getComputedStyle(screen.getByTestId("splitview-list"));
+    expect(list.scrollbarGutter).toBe("stable");
+    expect(list.overflowY).toBe("auto");
+  });
+
   it("#1252: the concept-contract list panel scrolls on Y only", () => {
     renderSplit();
     const computed = window.getComputedStyle(screen.getByTestId("splitview-list"));

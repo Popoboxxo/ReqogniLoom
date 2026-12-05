@@ -17,6 +17,8 @@ from collections.abc import Iterable
 from typing import TYPE_CHECKING
 from uuid import UUID
 
+from django.db.models import Exists, OuterRef, Q
+
 from persistence.artifact_backing import model_for
 from persistence.models import Artifact, LifecycleStatus
 
@@ -267,6 +269,111 @@ def initial_state(item_type: str) -> str:
     return PRESET_SCHEMAS[preset_key]["states"][0]
 
 
+def projected_state_q(
+    item_type: str,
+    state: str,
+    *,
+    tenant_id: UUID | str | None = None,
+    item_id_field: str = "id",
+    use_initial_fallback: bool = True,
+) -> Q:
+    """Return a ``Q`` matching entities whose *projected* status is *state*.
+
+    The SQL counterpart of :func:`current_states` + :func:`initial_state`: a
+    row projects ``"outdated"`` when its ``Artifact.lifecycle_status`` is
+    outdated, otherwise its ``WorkflowItemState.current_state``, otherwise
+    :func:`initial_state`. Expressing that as a subquery predicate lets a
+    ``?status=`` list filter run inside the paginating query — the previous
+    "materialise every id, build an ``IN`` list" approach made the query (and
+    its parameter list) grow with the workspace size.
+
+    Requires the entity model to expose the backing ``artifact`` FK (the
+    three list services this serves all do). ``item_id_field`` is the entity
+    column ``WorkflowItemState.item_id`` is matched against — ``"id"`` for
+    Requirement/TestCase/ArchitectureElement.
+
+    Args:
+        item_type: Entity type key stored on ``WorkflowItemState``.
+        state:     The projected status to match, including ``"outdated"``.
+        tenant_id: Explicit tenant filter (uses the ``unscoped`` manager).
+                   When ``None`` the tenant-scoped ``objects`` manager is used
+                   and the caller must hold an active ``TenantContext``.
+        item_id_field: Entity column matched against ``item_id``.
+        use_initial_fallback: When ``True`` (the list-endpoint convention) an
+            item without a ``WorkflowItemState`` row matches the type's
+            initial state. Set ``False`` when the caller displays a ``None``
+            state for such a row (the allocation view's element rows do).
+
+    Returns:
+        A ``Q`` object usable in ``.filter(...)`` — lazy, no rows in Python.
+    """
+    if tenant_id is not None:
+        base = WorkflowItemState.unscoped.filter(tenant_id=tenant_id)
+    else:
+        base = WorkflowItemState.objects.all()
+    base = base.filter(item_type=item_type)
+
+    # Soft-delete overlay first: D-3 pins "outdated" to the lifecycle flag,
+    # and it wins over any stored workflow state (same precedence as
+    # current_states).
+    if state == OUTDATED_STATUS:
+        return Q(artifact__lifecycle_status=OUTDATED_STATUS)
+
+    in_state = Exists(
+        base.filter(item_id=OuterRef(item_id_field), current_state=state)
+    )
+    predicate = Q(in_state)
+    if use_initial_fallback and state == initial_state(item_type):
+        # Items with no WorkflowItemState row still project the preset's
+        # initial state (see initial_state's docstring).
+        predicate = predicate | ~Exists(base.filter(item_id=OuterRef(item_id_field)))
+    # A soft-deleted item projects "outdated", never its stored state, so it
+    # must not match a non-outdated status.
+    return predicate & ~Q(artifact__lifecycle_status=OUTDATED_STATUS)
+
+
+def stored_state_in_q(
+    item_type: str,
+    states: Iterable[str],
+    *,
+    tenant_id: UUID | str | None = None,
+    item_id_field: str = "id",
+    fallback_initial: bool = False,
+) -> Q:
+    """Return a ``Q`` matching a *stored* workflow state in *states*.
+
+    Unlike :func:`projected_state_q` this applies **no** soft-delete overlay.
+    It is the subquery form of "``WorkflowItemState.current_state`` is one of
+    these names" — for filters defined over the raw engine state (e.g. the
+    allocation view's ``open``/``locked`` columns, which look the name up in a
+    set read from the workspace definition).
+
+    Args:
+        fallback_initial: When ``True`` an item without a ``WorkflowItemState``
+            row also matches if :func:`initial_state` is in *states* (the same
+            projection a caller that substitutes the preset initial state would
+            apply). ``False`` (default) matches stored rows only.
+    """
+    names = [str(state) for state in states]
+    if tenant_id is not None:
+        base = WorkflowItemState.unscoped.filter(tenant_id=tenant_id)
+    else:
+        base = WorkflowItemState.objects.all()
+    if not names:
+        # An empty set matches nothing; ``item_id__in=[]`` would be falsy too,
+        # but spelling the intent out keeps the caller's ``locked`` count at 0.
+        return Q(pk__in=[])
+    base = base.filter(item_type=item_type)
+    predicate = Q(
+        Exists(
+            base.filter(item_id=OuterRef(item_id_field), current_state__in=names)
+        )
+    )
+    if fallback_initial and initial_state(item_type) in names:
+        predicate = predicate | ~Exists(base.filter(item_id=OuterRef(item_id_field)))
+    return predicate
+
+
 #: The full set of item types :func:`initial_state` can resolve -- i.e. every
 #: type that carries a status/lifecycle-state concept at all (the ten types
 #: whose ``status`` column Task 12 dropped). For callers that used to detect
@@ -283,4 +390,6 @@ __all__ = [
     "current_states",
     "initial_state",
     "item_ids_in_state",
+    "projected_state_q",
+    "stored_state_in_q",
 ]

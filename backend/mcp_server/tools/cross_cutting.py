@@ -630,27 +630,30 @@ class CrossCuttingToolGroup(BaseToolGroup):
             "name": "artifact.search",
             "description": (
                 "Search across all artifact types. Each hit's "
-                "relevance_score is a normalized fused rank in [0, 1] built "
-                "from up to three passes: (1) a full-text pass over a "
-                "PostgreSQL tsvector (ts_rank); (2) a lexical pass that "
-                "scores a case-insensitive exact/substring match of the "
-                "query against an artifact's title, uid or ID (exact title "
-                "> exact uid/ID > title prefix > title substring > ID "
-                "substring); and (3) where an embedding exists, an "
-                "embedding/cosine semantic pass. When the semantic pass "
-                "contributes hits, the passes are combined by Reciprocal "
-                "Rank Fusion; otherwise they are combined by the maximum "
-                "normalized score. Either way a relevance_score expresses "
-                "relative rank position, not an absolute similarity. By "
-                "default no relevance filtering is applied and outdated "
-                "(soft-deleted) artifacts are excluded; every non-outdated "
-                "matching artifact is returned, ordered by descending score, "
-                "and total_count counts only those. Pass min_score (in [0, 1]) "
-                "to drop hits whose relevance_score is below it — total_count "
-                "then counts only the surviving hits, and pagination is applied "
-                "after the filter. Each hit carries the projected workflow "
-                "status and an outdated flag; pass include_outdated=true to "
-                "also return outdated artifacts."
+                "relevance_score is an ABSOLUTE relevance in [0, 1] — a real "
+                "similarity, not a rank position (issue #2260) — built from "
+                "up to three passes: (1) where an embedding exists, an "
+                "embedding/cosine semantic pass (the clamped cosine "
+                "similarity); (2) a lexical pass that scores a "
+                "case-insensitive exact/substring match of the query against "
+                "an artifact's title, uid or ID (exact title > exact uid/ID > "
+                "title prefix > title substring > ID substring); and (3) a "
+                "full-text pass over a PostgreSQL tsvector (ts_rank). A hit "
+                "matched by several passes carries the strongest of them. "
+                "Reciprocal Rank Fusion still decides the ORDER of the "
+                "hybrid result internally, but is never exposed as the score. "
+                "similarity_raw additionally publishes the raw cosine "
+                "similarity ([-1, 1], unclamped) when the semantic leg scored "
+                "the hit, so clients can calibrate their own threshold; it is "
+                "null for lexical/full-text-only hits and pins. By default a "
+                "semantic relevance floor (SEARCH_DEFAULT_MIN_SCORE, built-in "
+                "0.35) is applied so a nonsense query returns an honest empty "
+                "list, and outdated (soft-deleted) artifacts are excluded; "
+                "pass min_score=0 to disable the floor. total_count counts "
+                "only the hits that survive the floor, and pagination is "
+                "applied after the filter. Each hit carries the projected "
+                "workflow status and an outdated flag; pass "
+                "include_outdated=true to also return outdated artifacts."
             ),
             "inputSchema": {
                 "type": "object",
@@ -691,11 +694,15 @@ class CrossCuttingToolGroup(BaseToolGroup):
                         "minimum": 0,
                         "maximum": 1,
                         "description": (
-                            "Optional relevance floor in [0, 1]; default 0 "
-                            "applies no filtering. When > 0, hits whose "
+                            "Optional relevance floor in [0, 1]. Omitted "
+                            "applies the server's semantic floor "
+                            "(SEARCH_DEFAULT_MIN_SCORE, built-in 0.35) so a "
+                            "nonsense query returns an empty list; pass 0 to "
+                            "disable filtering. When > 0, hits whose "
                             "relevance_score is below this value are dropped "
                             "before pagination, and total_count counts only "
-                            "the surviving hits."
+                            "the surviving hits. relevance_score is an "
+                            "absolute similarity (issue #2260)."
                         ),
                     },
                     "include_summary": {
@@ -1830,11 +1837,19 @@ class CrossCuttingToolGroup(BaseToolGroup):
         explicit ``workspace_id`` the behaviour is unchanged — the dispatcher
         gate has already checked membership in that one workspace.
 
-        Issue #1170: accepts an optional ``min_score`` (in [0, 1], default 0 =
-        no filtering) that is threaded into :meth:`SearchService.search`, which
-        drops hits below it *after* ranking and *before* computing
-        ``total_count`` — so the reported count reflects the filtered set
-        rather than the whole corpus.
+        Issue #1170: accepts an optional ``min_score`` (in [0, 1]) that is
+        threaded into :meth:`SearchService.search`, which drops hits below it
+        *after* ranking and *before* computing ``total_count`` — so the
+        reported count reflects the filtered set rather than the whole corpus.
+
+        Issue #2260: an OMITTED ``min_score`` is forwarded as ``None`` so the
+        service applies its configured semantic floor
+        (``SEARCH_DEFAULT_MIN_SCORE``, built-in 0.35) — a nonsense query now
+        answers an honest empty list instead of a page of nearest-neighbour
+        noise. ``min_score=0`` still means "no filtering". ``relevance_score``
+        is an absolute similarity, and each row additionally carries
+        ``similarity_raw`` (the unclamped cosine, null for hits the semantic
+        leg did not score).
 
         P6 / D13: outdated (soft-deleted) artifacts are excluded by default.
         ``include_outdated=true`` restores them; every result row carries the
@@ -1850,21 +1865,25 @@ class CrossCuttingToolGroup(BaseToolGroup):
         page: int = _int_param(params, "page", 1)
         limit: int = _int_param(params, "limit", 20)
         mode = str(params.get("mode", "hybrid")).strip().lower()
-        min_score_raw = params.get("min_score", 0.0)
-        # BE-R5 (F3): ``bool`` is an ``int`` subclass, so ``float(True)`` would
-        # silently mean ``1.0`` — reject explicitly, mirroring the page/
-        # page_size guard above.
-        if isinstance(min_score_raw, bool):
-            raise ParameterError("Parameter 'min_score' must be a number in [0, 1].")
-        try:
-            min_score = float(min_score_raw)
-        except (TypeError, ValueError):
-            # F4: do not echo the arbitrary caller value back in the message.
-            raise ParameterError(
-                "Parameter 'min_score' must be a number in [0, 1]."
-            ) from None
-        if min_score < 0.0 or min_score > 1.0:
-            raise ParameterError("Parameter 'min_score' must be in [0, 1].")
+        # Issue #2260: absent -> None (the service applies its configured
+        # semantic floor); an explicit value, including 0, is honoured as sent.
+        min_score_raw = params.get("min_score")
+        min_score: float | None = None
+        if min_score_raw is not None:
+            # BE-R5 (F3): ``bool`` is an ``int`` subclass, so ``float(True)``
+            # would silently mean ``1.0`` — reject explicitly, mirroring the
+            # page/page_size guard above.
+            if isinstance(min_score_raw, bool):
+                raise ParameterError("Parameter 'min_score' must be a number in [0, 1].")
+            try:
+                min_score = float(min_score_raw)
+            except (TypeError, ValueError):
+                # F4: do not echo the arbitrary caller value back in the message.
+                raise ParameterError(
+                    "Parameter 'min_score' must be a number in [0, 1]."
+                ) from None
+            if min_score < 0.0 or min_score > 1.0:
+                raise ParameterError("Parameter 'min_score' must be in [0, 1].")
 
         # Issue #18 (scope A): an optional AI summary of the returned hits.
         # Strict boolean, same rule as ``min_score`` above -- a truthy string
@@ -1910,6 +1929,10 @@ class CrossCuttingToolGroup(BaseToolGroup):
                     "title": hit.title,
                     "description": hit.description,
                     "relevance_score": hit.relevance_score,
+                    # Issue #2260: additive, unclamped cosine similarity for
+                    # client-side threshold calibration; null where no
+                    # semantic leg scored the hit.
+                    "similarity_raw": hit.similarity_raw,
                     "workspace_id": hit.workspace_id,
                     # P6 / D13: additive lifecycle projection.
                     "status": hit.status,

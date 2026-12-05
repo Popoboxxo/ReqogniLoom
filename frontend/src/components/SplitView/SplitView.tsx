@@ -104,6 +104,20 @@ export interface SplitViewProps {
    * ratio-derived initial width.
    */
   defaultTreeWidth?: number;
+
+  /**
+   * Issue #2217 — the detail subtree owns its own scroll surface
+   * (`.rightPane` → `.detailScroll`, UI_KONZEPT ch. 7). The pane then *clips*
+   * instead of scrolling, and drops the `stable` scrollbar gutter.
+   *
+   * Both halves matter: a pane that reserves an inline gutter on top of the
+   * inspector's own right edge is exactly the dead strip #2217 measured
+   * (`16px` pane padding + `15px` gutter + shell padding) — the inspector can
+   * only sit flush with the viewport edge if the pane it lives in no longer
+   * reserves that space. Default `false` keeps every other route's scroll
+   * model byte-identical.
+   */
+  detailOwnScroll?: boolean;
 }
 
 const DEFAULT_RATIO: [number, number] = [40, 60];
@@ -205,6 +219,7 @@ export const SplitView = React.forwardRef<HTMLDivElement, SplitViewProps>(
       treeWidth,
       onTreeWidthChange,
       defaultTreeWidth,
+      detailOwnScroll = false,
     },
     ref
   ) => {
@@ -395,6 +410,10 @@ export const SplitView = React.forwardRef<HTMLDivElement, SplitViewProps>(
 
     const detailStyle: React.CSSProperties = {
       ...SCROLL_SURFACE_STYLE,
+      // #2217: with an inner scroll surface the pane must not be a second one
+      // — and must not reserve a stable gutter between its content and the
+      // viewport edge.
+      ...(detailOwnScroll ? { overflow: 'hidden', scrollbarGutter: 'auto' } : null),
       // The detail stays mounted after "back" (the controlled `detail` prop
       // still holds the selection), so hide it explicitly on a phone.
       display: zone === 'mobile' && !isMobileReplace ? 'none' : 'block',
