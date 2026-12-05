@@ -11,12 +11,30 @@
 // The same state is pinned at unit level in
 // `frontend/src/components/RequirementEditors/RequirementEditors.layout.test.tsx`.
 import { test, expect, type Page } from "../helpers/test-base";
-import { setWorkspaceId, SEEDED_WORKSPACE_ID } from "../helpers/auth";
+import {
+  getAuthToken,
+  setWorkspaceId,
+  SEEDED_WORKSPACE_ID,
+} from "../helpers/auth";
 import { createSmokeSession } from "../helpers/smoke-setup";
+import { deleteRequirement } from "../helpers/cleanup";
 
+const BACKEND_URL = process.env.BACKEND_URL || "http://localhost:8001";
 const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:5173";
 
 const session = createSmokeSession();
+
+// A fresh CI database is seeded with the workspace but may hold no requirement
+// at all, and the requirement tree renders zero rows for an empty list — the
+// "no selection" measurement then had no row to click. Every test in this file
+// therefore pins its own requirement, created through the API and surfaced by
+// this unique title, exactly like tree-reorder.spec.ts does.
+const PREFIX = `E2E-MASTER-DETAIL-${Date.now()}`;
+
+interface CreatedRequirement {
+  id: string;
+  title: string;
+}
 
 const VIEWPORTS = [
   { label: "1440x900", width: 1440, height: 900 },
@@ -51,13 +69,42 @@ async function measureList(page: Page): Promise<Widths> {
 }
 
 test.describe("@layout master-detail widths (#2212 / #2218)", () => {
+  let created: CreatedRequirement | null = null;
+
   test.beforeAll(async () => {
     await session.obtain();
   });
 
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page, request }) => {
     await setWorkspaceId(page, SEEDED_WORKSPACE_ID);
     await session.apply(page);
+
+    created = null;
+    const token = await getAuthToken();
+    const response = await request.post(`${BACKEND_URL}/api/v1/requirements/`, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: {
+        workspace_id: SEEDED_WORKSPACE_ID,
+        title: PREFIX,
+        description: "Created by master-detail-layout.spec.ts",
+        category: "Functional",
+      },
+    });
+    expect(response.ok()).toBeTruthy();
+    const body = await response.json();
+    created = { id: body.id, title: body.title };
+  });
+
+  test.afterEach(async ({ request }) => {
+    if (!created) return;
+    const token = await getAuthToken();
+    await deleteRequirement(
+      request,
+      token,
+      created.id,
+      "E2E cleanup (master-detail-layout.spec.ts)",
+    );
+    created = null;
   });
 
   for (const viewport of VIEWPORTS) {
@@ -103,11 +150,19 @@ test.describe("@layout master-detail widths (#2212 / #2218)", () => {
   test("without a selection the list owns the width; a row restores the split", async ({
     page,
   }) => {
+    const fixture = created;
+    if (!fixture) {
+      throw new Error("the requirement fixture was not created in beforeEach");
+    }
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${FRONTEND_URL}/requirements`);
 
-    const firstRow = page.locator('[data-testid^="req-row-"]').first();
-    await expect(firstRow).toBeVisible({ timeout: 15000 });
+    // Surface the fixture through the list's own search (the seeded workspace
+    // can be empty, and the tree is collapsed/virtualized beyond the first
+    // screen) instead of relying on whatever the workspace happens to contain.
+    await page.getByTestId("req-list-search-input").fill(fixture.title);
+    const row = page.getByTestId(`req-row-${fixture.id}`);
+    await expect(row).toBeVisible({ timeout: 15000 });
 
     const empty = await measureList(page);
     expect(empty.hasDetail, "no selection → no detail pane").toBe(false);
@@ -116,7 +171,7 @@ test.describe("@layout master-detail widths (#2212 / #2218)", () => {
       `no-selection list ${empty.list}px of ${empty.content}px (expected ≥ 95 %)`,
     ).toBeGreaterThanOrEqual(0.95);
 
-    await firstRow.click();
+    await row.click();
     await expect(page.getByTestId("splitview-detail")).toBeVisible({
       timeout: 10000,
     });
