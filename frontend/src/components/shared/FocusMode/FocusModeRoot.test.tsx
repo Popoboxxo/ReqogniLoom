@@ -61,7 +61,7 @@ afterEach(() => {
   header.remove();
 });
 
-function pressF(target: EventTarget = document): void {
+function pressF(target: Element | Document = document): void {
   fireEvent.keyDown(target, { key: "f" });
 }
 
