@@ -165,9 +165,13 @@ class TestAlignEmbeddingDimensions:
         assert "idempotent no-op" in second
         assert set(_column_types().values()) == {"vector(768)"}
 
-    def test_warns_loudly_and_counts_rows_before_discarding_vectors(
-        self, monkeypatch
-    ) -> None:
+    def test_preserves_vectors_by_resizing_them_in_place(self, monkeypatch) -> None:
+        """#2211: a resize must not discard stored vectors.
+
+        pgvector cannot cast between widths, so the command reads the old
+        literal, zero-pads it to the target width and writes it back. The
+        vector survives; cosine similarity is unchanged by zero-padding.
+        """
         import persistence.management.commands.align_embedding_dimensions as cmd
         from persistence.models import Requirement
         from persistence.tests.factories import active_tenant, make_requirement, make_workspace
@@ -184,12 +188,49 @@ class TestAlignEmbeddingDimensions:
 
             output = _run()
 
-            assert "DISCARDS" in output
+            assert "DISCARDS" not in output
+            assert "resized in place" in output
             assert "Requirement.embedding: 1 row(s)" in output
-            assert "backfill_embeddings" in output
-            # The cast really discarded the old-width vector rather than
-            # aborting the resize halfway.
-            assert Requirement.unscoped.get(pk=requirement.pk).embedding is None
+            assert "preserved 1 vector" in output
+            stored = Requirement.unscoped.get(pk=requirement.pk).embedding
+            assert stored is not None
+            assert len(stored) == 768
+            assert [round(value, 4) for value in stored[:384]] == [0.1] * 384
+            assert all(value == 0.0 for value in stored[384:])
+
+    def test_preserves_a_memory_entry_vector_across_the_resize(
+        self, monkeypatch
+    ) -> None:
+        """#2211 regression: MemoryEntry was the column the old command silently
+        emptied, and the backfill could not restore it."""
+        import persistence.management.commands.align_embedding_dimensions as cmd
+        from memory.models import MemoryEntry
+        from persistence.tests.factories import (
+            active_tenant,
+            make_user,
+            make_workspace,
+        )
+
+        monkeypatch.setattr(cmd, "EMBEDDING_VECTOR_DIMENSIONS", 768)
+
+        with active_tenant() as tenant:
+            user = make_user(tenant)
+            entry = MemoryEntry.objects.create(
+                tenant_id=tenant.id,
+                scope=MemoryEntry.SCOPE_USER,
+                user_id=user.id,
+                content="a fact that must survive the resize",
+                embedding=[0.2] * 384,
+            )
+
+            output = _run()
+
+            entry.refresh_from_db()
+            assert entry.embedding is not None
+            assert len(entry.embedding) == 768
+            assert [round(value, 4) for value in entry.embedding[:384]] == [0.2] * 384
+            assert "MemoryEntry.embedding: 1 row(s)" in output
+            assert "preserved 1 vector" in output
 
     def test_raises_when_a_column_is_absent_and_tells_you_to_migrate(
         self, monkeypatch
