@@ -11,6 +11,12 @@
   "a11y": {
     "skipToContent": "Skip to main content"
   },
+  "focusMode": {
+    "enter": "Focus mode (F)",
+    "exit": "Exit focus mode (Esc)",
+    "entered": "Focus mode on — header and footer are hidden. Press Escape to exit.",
+    "exited": "Focus mode off — header and footer are visible again."
+  },
   "adminOps": {
     "title": "Backup & Restore (Disaster Recovery)",
     "hint": "Instance-level backups. A restore overwrites current data — the confirmation text is required.",
