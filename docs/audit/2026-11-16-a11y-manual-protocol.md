@@ -114,3 +114,31 @@ nach menschlichem Sign-off.**
   bewusst **nicht** in CI.
 - Diese Vorlage ist die Missing Link zwischen „automatisiert grün" und „menschlich
   freigegeben"; sie darf nicht ausgefüllt werden, ohne dass eine echte Prüfung stattfand.
+
+---
+
+## Aktualisierung 2026-12-04 — D-13 / A11Y-14
+
+Der automatisierte Sweep deckt jetzt **32 statt 24 Routen** ab (A11Y-08) und die
+folgenden Findings sind behoben; die manuelle Abnahme bleibt dennoch
+**PENDING**, bis ein Mensch sie ausführt und signiert. Diese Liste ist die
+priorisierte Prüfreihenfolge für den Durchlauf vor GA.
+
+### Neu/geändert seit 2026-11-16
+
+| Bereich | Was manuell zu prüfen ist |
+|---|---|
+| Artefakt-Tree | `aria-level`/`aria-setsize`/`aria-posinset`, Name des Trees, Fokus nach Ein-/Ausklappen (A11Y-01/02) |
+| Graph-Editor | Knoten per Enter/Space öffnen, Rename-Felder haben Namen, Fokus kehrt zurück (A11Y-03/04) |
+| Fokus-Sichtbarkeit | Suchfeld/Select in ListToolbar, TagInput, GlobalSearch, Tree-Suche (A11Y-05) |
+| SPA-Navigation | `document.title` pro Route, Fokus auf `<main>`, Live-Region-Ansage (A11Y-06/07) |
+| Tabellen | Identitätsspalte als Zeilenkopf (`th scope="row"`) (A11Y-09) |
+| Toasts | 3-s-Auto-Dismiss pausiert bei Hover/Fokus, Dismiss-Button erreichbar (A11Y-10) |
+| Neue Sweep-Routen | `/memory`, `/documents`, `/connections`, `/data-transfer`, `/attributes`, `/settings/link-types`, `/user-management` — je Theme einmal mit Tab/Shift+Tab abgehen |
+| Android/Car | Status-/Fehlertexte mit TalkBack angesagt (`liveRegion`), TTS-Locale (A11Y-11/13) |
+
+### Gate
+
+Vor einem **GA**-Tag muss dieses Protokoll mit Datum, Prüfer, Version/Commit,
+AT/Browser-Kombination und Sign-off ausgefüllt sein. Ein grüner axe-Sweep
+allein ist **keine** Konformitätsaussage (er deckt ca. 30–40 % der Kriterien ab).
