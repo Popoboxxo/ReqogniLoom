@@ -232,6 +232,63 @@ class TestAlignEmbeddingDimensions:
             assert "MemoryEntry.embedding: 1 row(s)" in output
             assert "preserved 1 vector" in output
 
+    def test_unparseable_vector_is_left_null_and_named_in_the_report(
+        self, monkeypatch
+    ) -> None:
+        """#2211 recovery contract: the command never claims a vector it lost.
+
+        A literal that cannot be resized cannot be carried across the width
+        change, so that row becomes NULL. The command is Layer 0 and does not
+        call the embedding provider itself — it reports the count and names
+        ``backfill_embeddings --force`` as the documented recovery path (that
+        command's NULL-fill / ``--force`` behaviour is covered by
+        ``application/tests/test_backfill_embeddings_command.py``).
+        """
+        import persistence.management.commands.align_embedding_dimensions as cmd
+        from persistence.models import Requirement
+        from persistence.tests.factories import (
+            active_tenant,
+            make_requirement,
+            make_workspace,
+        )
+
+        monkeypatch.setattr(cmd, "EMBEDDING_VECTOR_DIMENSIONS", 768)
+
+        real_resize = cmd._resize_vector_text
+
+        def _fake_resize(raw: str, dimensions: int) -> str:
+            # pgvector's text form is "[0.7,0.7,...]"; treat one row as corrupt.
+            if raw.lstrip().startswith("[0.7"):
+                raise ValueError("corrupt vector literal")
+            return real_resize(raw, dimensions)
+
+        monkeypatch.setattr(cmd, "_resize_vector_text", _fake_resize)
+
+        with active_tenant() as tenant:
+            workspace = make_workspace(tenant)
+            healthy = make_requirement(workspace)
+            corrupt = make_requirement(workspace)
+            Requirement.unscoped.filter(pk=healthy.pk).update(embedding=[0.1] * 384)
+            Requirement.unscoped.filter(pk=corrupt.pk).update(embedding=[0.7] * 384)
+
+            output = _run()
+
+            # The parseable row is still carried over (the #2211 fix).
+            kept = Requirement.unscoped.get(pk=healthy.pk).embedding
+            assert kept is not None and len(kept) == 768
+            assert [round(value, 4) for value in kept[:384]] == [0.1] * 384
+            assert "preserved 1 vector" in output
+
+            # The unparseable row is NULL — reported, not silently dropped.
+            assert Requirement.unscoped.get(pk=corrupt.pk).embedding is None
+            assert "Requirement.embedding: 1 unparseable vector(s) left NULL." in output
+            assert "1 unparseable vector(s) left NULL; run" in output
+            assert "`python manage.py backfill_embeddings --force`" in output
+            # No false success claim for the row it could not carry over.
+            assert "Re-embedded" not in output
+
+            assert set(_column_types().values()) == {"vector(768)"}
+
     def test_raises_when_a_column_is_absent_and_tells_you_to_migrate(
         self, monkeypatch
     ) -> None:

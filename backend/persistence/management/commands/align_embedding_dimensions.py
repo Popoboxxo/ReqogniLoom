@@ -45,18 +45,19 @@ silently discarded any more; ``MemoryEntry`` (#2211) is included automatically
 because the columns are discovered through the app registry.
 
 A vector whose stored text cannot be parsed is the only case that cannot be
-carried over. Those rows are re-embedded through the configured provider
-after the resize (lazily imported, so this Layer-0 command keeps its import
-graph) and the outcome is reported; if no provider is available the row is
-left NULL and the output names `python manage.py backfill_embeddings` — the
-same command that now also covers ``MemoryEntry``.
+carried over. Those rows are left NULL — never silently deleted, and never
+covered up — and the run reports them by count and names
+`python manage.py backfill_embeddings --force`, the documented recovery path
+(that command now covers ``MemoryEntry`` too). This command deliberately does
+not call the provider itself: it is Layer 0 and stays independent of
+``application``/``llm_adapter``.
 
 Dry run
 -------
 ``--dry-run`` prints the same plan and non-NULL row counts, then exits before
 the DDL block runs. It opens no transaction and changes nothing, so an operator
-can review exactly which vectors a real run would discard. Without the flag the
-behaviour is unchanged.
+can review which columns a real run would rewrite and how many rows carry a
+vector. Without the flag the behaviour is unchanged.
 
 Required role (GitHub #1053)
 ----------------------------
@@ -83,7 +84,7 @@ changed in #1053 is only that the refusal is now an actionable
 …``.
 
 Layering (ADR-01): this lives in ``persistence`` (Layer 0), so it imports
-neither ``llm_adapter`` nor ``application`` at module load. The target width
+neither ``llm_adapter`` nor ``application`` — not even lazily. The target width
 therefore comes from ``persistence.embedding_dimensions``, not from the
 configured provider: matching the schema to the provider remains the operator's
 job (set ``EMBEDDING_VECTOR_DIMENSIONS`` to the provider's output width first).
@@ -91,11 +92,9 @@ Columns and their indexes are discovered through the app registry and the
 models' own index declarations, never a hardcoded list, so a model added later
 is resized automatically.
 
-The one runtime exception is the #2211 recovery hook: an unparseable stored
-vector is re-embedded through the configured provider. That import is lazy
-(inside :func:`_reembed_rows`) and degrades to "left NULL, run backfill" when
-the layers above are unavailable, so the import graph this paragraph describes
-is unchanged.
+Regenerating an embedding is deliberately *not* this command's job: it reports
+the rows it had to leave NULL and points at ``backfill_embeddings --force``,
+which owns the provider call and the tenant arming that goes with it.
 """
 from __future__ import annotations
 
@@ -242,7 +241,7 @@ def _resize_vector_text(raw: str, dimensions: int) -> str:
     ``vector_cosine_ops`` HNSW order) is unchanged. Narrowing truncates to the
     leading coordinates — lossy, but the row keeps a usable, correctly sized
     vector instead of becoming NULL. Raises ``ValueError`` for unparseable
-    input so the caller can fall back to a provider re-embed.
+    input so the caller can leave that row NULL and report it by name.
     """
     values = json.loads(raw)
     if not isinstance(values, list):
@@ -276,56 +275,13 @@ def _write_back_vectors(
         cursor.executemany(sql, [(vector, pk) for pk, vector in chunk])
 
 
-def _reembed_rows(column: EmbeddingColumn, ids: list[object]) -> tuple[int, int]:
-    """Best-effort provider re-embed for rows whose vector could not be resized.
-
-    Only reached when a stored vector literal could not be parsed (a corrupt
-    row), so this is a rare recovery path. The imports are deliberately lazy:
-    ``persistence`` is Layer 0 and must not import ``application``/
-    ``llm_adapter`` at module load — the operator-facing command may use them at
-    runtime, exactly like ``backfill_embeddings`` does.
-
-    Returns:
-        ``(embedded, failed)``; both zero when no key/provider is available.
-    """
-    if not ids:
-        return 0, 0
-    try:
-        from application.embedding_backfill import embed_rows, model_key_for
-    except Exception:  # noqa: BLE001 - recovery is optional, resizing is not
-        return 0, len(ids)
-    model_key = model_key_for(column.model)
-    if model_key is None:
-        return 0, len(ids)
-
-    from collections import defaultdict
-
-    from persistence.middleware import clear_request_tenant, set_request_tenant
-
-    tenant_field = column.model._meta.get_field("tenant")
-    rows = column.model._base_manager.filter(pk__in=ids).values_list(
-        "pk", tenant_field.column
-    )
-    by_tenant: dict[object, list[object]] = defaultdict(list)
-    for pk, tenant_id in rows:
-        by_tenant[tenant_id].append(pk)
-
-    totals = {"embedded": 0, "failed": 0}
-    for tenant_id, pks in by_tenant.items():
-        set_request_tenant(tenant_id)
-        try:
-            embed_rows(model_key, pks, totals=totals)
-        finally:
-            clear_request_tenant()
-    return totals["embedded"], totals["failed"]
-
-
 class Command(BaseCommand):
     help = (
         "Resize every embedding column (and its HNSW index) to "
         "EMBEDDING_VECTOR_DIMENSIONS, preserving stored vectors by resizing "
         "them in place (MemoryEntry included, #2211). Idempotent; unparseable "
-        "vectors are re-embedded via the provider. Use --dry-run to report the "
+        "vectors are left NULL and named in the report (run "
+        "`backfill_embeddings --force` for those). Use --dry-run to report the "
         "plan and row counts without changing anything."
     )
 
@@ -421,9 +377,9 @@ class Command(BaseCommand):
             for label, count in affected:
                 self.stdout.write(f"  - {label}: {count} row(s)")
             self.stdout.write(
-                "A vector whose literal cannot be parsed is re-embedded through "
-                "the configured provider; `python manage.py backfill_embeddings` "
-                "remains the path for rows left NULL (it covers MemoryEntry too)."
+                "A vector whose literal cannot be parsed is left NULL and named "
+                "in this run's report; `python manage.py backfill_embeddings "
+                "--force` regenerates it (that command covers MemoryEntry too)."
             )
         else:
             self.stdout.write(
@@ -442,7 +398,10 @@ class Command(BaseCommand):
 
         reindexed = 0
         preserved = 0
-        unparseable: list[tuple[EmbeddingColumn, list[object]]] = []
+        # #2211: rows whose stored literal could not be resized. They are left
+        # NULL (never silently dropped) and reported; regenerating them is
+        # `backfill_embeddings --force`'s job, not this Layer-0 command's.
+        unparseable: list[tuple[EmbeddingColumn, int]] = []
         try:
             with transaction.atomic(), connection.cursor() as cursor:
                 # Django creates every FK as DEFERRABLE INITIALLY DEFERRED, so a
@@ -460,14 +419,15 @@ class Command(BaseCommand):
                     specs = _hnsw_specs(column)
                     stored = _read_stored_vectors(column, cursor)
                     resized: list[tuple[object, str]] = []
-                    failed_ids: list[object] = []
+                    unparseable_count = 0
                     for pk, raw in stored:
                         try:
                             resized.append((pk, _resize_vector_text(raw, target)))
                         except (TypeError, ValueError):
-                            # Corrupt literal: leave it to the provider
-                            # re-embed after the transaction commits.
-                            failed_ids.append(pk)
+                            # Corrupt literal: the column is cleared by the ALTER
+                            # below, so this row's vector becomes NULL. Count it
+                            # so the report names the loss instead of hiding it.
+                            unparseable_count += 1
                     # DROP before the type change, CREATE after: ``ALTER COLUMN
                     # ... TYPE`` on an indexed vector column would otherwise try
                     # to rebuild HNSW against the old opclass shape (migration
@@ -485,8 +445,8 @@ class Command(BaseCommand):
                     for spec in specs:
                         cursor.execute(_create_index_sql(column.table, column.column, spec))
                         reindexed += 1
-                    if failed_ids:
-                        unparseable.append((column, failed_ids))
+                    if unparseable_count:
+                        unparseable.append((column, unparseable_count))
         except DatabaseError as exc:
             # GitHub #1053. Resizing a column and its HNSW index is DDL, and
             # DDL is owner-only in Postgres. Run as the least-privilege app
@@ -532,42 +492,34 @@ class Command(BaseCommand):
                         )
                     )
 
+        left_null = sum(count for _column, count in unparseable)
         self.stdout.write(
             self.style.SUCCESS(
                 f"OK: resized {len(pending)} embedding column(s) to {expected}, "
                 f"preserved {preserved} vector(s) and reindexed {reindexed} HNSW "
                 f"index/indices. "
                 + (
-                    f"{len(already)} column(s) were already {expected}."
+                    f"{len(already)} column(s) were already {expected}. "
                     if already
+                    else ""
+                )
+                + (
+                    f"{left_null} vector(s) could not be resized and were left NULL."
+                    if left_null
                     else ""
                 )
             )
         )
 
         if unparseable:
-            reembedded = 0
-            failed = 0
-            for column, row_ids in unparseable:
-                column_reembedded, column_failed = _reembed_rows(column, row_ids)
-                reembedded += column_reembedded
-                failed += column_failed
+            for column, count in unparseable:
                 self.stdout.write(
-                    f"  {column.label}: {len(row_ids)} unparseable vector(s) — "
-                    f"re-embedded {column_reembedded}, left NULL {column_failed}."
+                    f"  {column.label}: {count} unparseable vector(s) left NULL."
                 )
-            if failed:
-                self.stdout.write(
-                    self.style.WARNING(
-                        f"{failed} vector(s) could not be re-embedded and stay "
-                        "NULL. Run `python manage.py backfill_embeddings --force` "
-                        "once the embedding provider is reachable."
-                    )
+            self.stdout.write(
+                self.style.WARNING(
+                    f"{left_null} unparseable vector(s) left NULL; run "
+                    "`python manage.py backfill_embeddings --force` to regenerate "
+                    "them."
                 )
-            else:
-                self.stdout.write(
-                    self.style.SUCCESS(
-                        f"Re-embedded {reembedded} vector(s) whose stored literal "
-                        "could not be resized."
-                    )
-                )
+            )
