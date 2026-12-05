@@ -34,6 +34,7 @@ import {
 } from "../../api/llm-settings";
 import styles from "./LlmSettingsSection.module.css";
 import { toUserErrorMessage } from "../../utils/userErrorMessage";
+import { useReportDirty } from "../../hooks/use-report-dirty";
 
 /**
  * Type guard: does this build know `value` as a selectable provider?
@@ -59,8 +60,16 @@ export interface LlmSettingsSectionProps {
   onDirtyChange?: (dirty: boolean) => void;
 }
 
+/** Values as loaded from the server, used as the dirty baseline. */
+interface LlmFormSnapshot {
+  provider: string;
+  baseUrl: string;
+  modelName: string;
+}
+
 export function LlmSettingsSection({
   readOnly = false,
+  onDirtyChange,
 }: LlmSettingsSectionProps): JSX.Element {
   const { t } = useTranslation();
   // Typed as `string`, not `LlmProvider`: the server may legitimately return
@@ -74,6 +83,11 @@ export function LlmSettingsSection({
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedOk, setSavedOk] = useState(false);
+  const [baseline, setBaseline] = useState<LlmFormSnapshot>({
+    provider: "mock",
+    baseUrl: "",
+    modelName: "",
+  });
 
   useEffect(() => {
     let active = true;
@@ -85,6 +99,11 @@ export function LlmSettingsSection({
         setBaseUrl(s.base_url);
         setModelName(s.model_name);
         setApiKeyIsSet(s.api_key_is_set);
+        setBaseline({
+          provider: s.provider,
+          baseUrl: s.base_url,
+          modelName: s.model_name,
+        });
       })
       .catch((err) => {
         if (active) setError(toUserErrorMessage(err, t));
@@ -96,6 +115,14 @@ export function LlmSettingsSection({
       active = false;
     };
   }, []);
+
+  const isDirty =
+    !isLoading &&
+    (provider !== baseline.provider ||
+      baseUrl !== baseline.baseUrl ||
+      modelName !== baseline.modelName ||
+      apiKey !== "");
+  useReportDirty(readOnly ? false : isDirty, onDirtyChange);
 
   const handleSave = async (): Promise<void> => {
     setIsSaving(true);
@@ -115,6 +142,7 @@ export function LlmSettingsSection({
       const updated = await llmSettingsApi.update(payload);
       setApiKeyIsSet(updated.api_key_is_set);
       setApiKey("");
+      setBaseline({ provider, baseUrl, modelName });
       setSavedOk(true);
     } catch (err) {
       setError(toUserErrorMessage(err, t));

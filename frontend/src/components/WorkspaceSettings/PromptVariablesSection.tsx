@@ -32,6 +32,7 @@ import {
   classifyUserError,
   toUserErrorMessage,
 } from "../../utils/userErrorMessage";
+import { useReportDirty } from "../../hooks/use-report-dirty";
 
 export interface PromptVariablesSectionProps {
   /** Workspace whose overrides are edited when the scope is "workspace". */
@@ -40,6 +41,8 @@ export interface PromptVariablesSectionProps {
   scope?: EditScope;
   /** False when the caller already knows the user may not write here. */
   canEdit?: boolean;
+  /** Issue #2234: staged-draft signal for the host's unsaved-changes guard. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 /** Which scope this mounted surface edits. */
@@ -241,6 +244,7 @@ export function PromptVariablesSection({
   workspaceId,
   scope = "workspace",
   canEdit = true,
+  onDirtyChange,
 }: PromptVariablesSectionProps): JSX.Element {
   const { t } = useTranslation();
   const [variables, setVariables] = useState<PromptVariableState[]>([]);
@@ -258,6 +262,16 @@ export function PromptVariablesSection({
   // one clear message instead of failing on each individual save.
   const [accessDenied, setAccessDenied] = useState(false);
   const readOnly = !canEdit || accessDenied;
+
+  // Issue #2234: saved-on-click drafts (and a half-filled "new variable"
+  // form) are lost on a tab switch/route change; report them to the guard.
+  useReportDirty(
+    !readOnly &&
+      (Object.keys(drafts).length > 0 ||
+        newName.trim() !== "" ||
+        newValue !== ""),
+    onDirtyChange,
+  );
 
   const load = useCallback(async (): Promise<void> => {
     setError(null);

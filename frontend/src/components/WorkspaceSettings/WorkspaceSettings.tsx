@@ -29,7 +29,7 @@
  */
 
 import { useState, useCallback, useEffect } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Check, X } from "lucide-react";
 import { useWorkspace } from "../../context/WorkspaceContext";
@@ -59,6 +59,7 @@ import { PreferenceLevelSection } from "../shared/PreferenceLevelSection/Prefere
 import { useLinkTypes } from "../../context/LinkTypeContext";
 import { PageHeader } from "../shared/PageHeader";
 import { handleTablistKeyDown, tabRovingTabIndex } from "../shared/tablistKeyboardNav";
+import { useUnsavedChangesGuard } from "../../hooks/use-unsaved-changes-guard";
 import styles from "./WorkspaceSettings.module.css";
 
 const PRESET_FEATURES: Record<WorkspacePreset, { baselines: boolean; changeReason: string; workflow: string }> = {
@@ -115,7 +116,6 @@ export default function WorkspaceSettings(): JSX.Element {
   const { t, i18n: i18nInstance } = useTranslation();
   // Same DE/EN resolution convention as CreateTraceLinkDialog (triLabelLang).
   const triLabelLang = i18nInstance?.language?.startsWith("de") ? "de" : "en";
-  const navigate = useNavigate();
   const {
     activeWorkspace,
     reloadWorkspaces,
@@ -159,6 +159,51 @@ export default function WorkspaceSettings(): JSX.Element {
   });
 
   const isAdmin = roles.includes("admin");
+
+  // Issue #2234: unsaved-changes guard. Several sections on this page keep a
+  // local draft until their Save button is clicked; a tab switch unmounts
+  // them and an in-app navigation leaves the route. Both used to drop that
+  // draft silently. Sections report through `markSectionDirty`, the name
+  // field is compared directly (it survives a tab switch, so it only blocks
+  // route exits, not tab changes).
+  const [dirtySections, setDirtySections] = useState<string[]>([]);
+  const [pendingTab, setPendingTab] = useState<SettingsTabId | null>(null);
+  const markSectionDirty = useCallback((key: string, dirty: boolean): void => {
+    setDirtySections((previous) => {
+      const present = previous.includes(key);
+      if (dirty === present) return previous;
+      return dirty ? [...previous, key] : previous.filter((entry) => entry !== key);
+    });
+  }, []);
+  const nameDirty = activeWorkspace
+    ? name.trim() !== activeWorkspace.name
+    : false;
+  const isDirty = nameDirty || dirtySections.length > 0;
+  const unsavedGuard = useUnsavedChangesGuard(isDirty);
+  const hasSectionDrafts = dirtySections.length > 0;
+
+  /**
+   * A tab switch unmounts the active panel. Ask before discarding its staged
+   * drafts — same ConfirmDialog mechanic as SystemSettings.
+   */
+  const requestTab = useCallback(
+    (tab: SettingsTabId): void => {
+      if (tab === activeTab) return;
+      if (hasSectionDrafts) {
+        setPendingTab(tab);
+        return;
+      }
+      setDirtySections([]);
+      setActiveTab(tab);
+    },
+    [activeTab, hasSectionDrafts],
+  );
+
+  const applyTab = useCallback((tab: SettingsTabId): void => {
+    setPendingTab(null);
+    setDirtySections([]);
+    setActiveTab(tab);
+  }, []);
 
   // UI-22: a pending downgrade waits here for confirmation instead of
   // switching the preset straight from the radio's onChange.
@@ -307,7 +352,7 @@ export default function WorkspaceSettings(): JSX.Element {
         aria-label={t("nav.settings")}
         data-testid="settings-tablist"
         className={styles.tablist}
-        onKeyDown={(e) => handleTablistKeyDown(e, SETTINGS_TAB_IDS, activeTab, setActiveTab)}
+        onKeyDown={(e) => handleTablistKeyDown(e, SETTINGS_TAB_IDS, activeTab, requestTab)}
       >
         {TABS.map((tab) => {
           const isTabActive = activeTab === tab.id;
@@ -321,7 +366,7 @@ export default function WorkspaceSettings(): JSX.Element {
               aria-selected={isTabActive}
               aria-controls={`settings-panel-${tab.id}`}
               tabIndex={tabRovingTabIndex(tab.id, activeTab)}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => requestTab(tab.id)}
               className={`btn-tab ${styles.tab}`}
             >
               {tab.label}
@@ -477,6 +522,7 @@ export default function WorkspaceSettings(): JSX.Element {
             <TierLadderSection
               workspaceId={activeWorkspace.id}
               readOnly={!isAdmin}
+              onDirtyChange={(dirty) => markSectionDirty("tier-ladder", dirty)}
             />
 
             {/* Ziele (Goal/MainGoal, REQ-L2-TE-020) — feature + AI-generation toggle */}
@@ -526,7 +572,7 @@ export default function WorkspaceSettings(): JSX.Element {
                 type="button"
                 className="btn-secondary"
                 data-testid="settings-csv-import-btn"
-                onClick={() => navigate("/import")}
+                onClick={() => unsavedGuard.guardedNavigate("/import")}
               >
                 {t("settings.csvImport", "CSV-Import")}
               </button>
@@ -539,7 +585,10 @@ export default function WorkspaceSettings(): JSX.Element {
               workspaceName={activeWorkspace.name}
             />
 
-            <WorkspaceBannerSection workspaceId={activeWorkspace.id} />
+            <WorkspaceBannerSection
+              workspaceId={activeWorkspace.id}
+              onDirtyChange={(dirty) => markSectionDirty("banner", dirty)}
+            />
           </>
         )}
 
@@ -615,7 +664,10 @@ export default function WorkspaceSettings(): JSX.Element {
             {/* P5 Task 5.2: which fields the allocation-graph cards show.
                 Persisted through the preference API with a localStorage
                 fallback (no backend card-field store yet). */}
-            <CardFieldsSection workspaceId={activeWorkspace.id} />
+            <CardFieldsSection
+              workspaceId={activeWorkspace.id}
+              onDirtyChange={(dirty) => markSectionDirty("card-fields", dirty)}
+            />
 
             {/* Issue #1263: the workspace default for the "new artifact"
                 dialog's fields. Tenant-wide (SystemSettings) is the other level;
@@ -713,14 +765,22 @@ export default function WorkspaceSettings(): JSX.Element {
         {/* ---------------- LLM & Prompts ---------------- */}
         {activeTab === "llm" && (
           <>
-            {/* LLM Provider configuration (REQ-L2-LLM-001) */}
+            {/* Issue #2234: LLM provider configuration is tenant-scoped. This
+                tab only shows the effective inherited value; editing happens
+                in /system-settings (the tenant scope). */}
             <LlmSettingsSection readOnly />
-            {/* AI Prompt Templates (REQ-L2-PT-001, issue #119) — every slot,
-                global default + per-workspace override. */}
-            <AiPromptsSection workspaceId={activeWorkspace.id} />
+            {/* AI Prompt Templates (REQ-L2-PT-001, issue #119) — workspace
+                overrides; the tenant-global defaults live in System Settings. */}
+            <AiPromptsSection
+              workspaceId={activeWorkspace.id}
+              onDirtyChange={(dirty) => markSectionDirty("prompts", dirty)}
+            />
             {/* Prompt variable catalog (spec §5): the central place every
                 {placeholder} value is managed, across all prompt slots. */}
-            <PromptVariablesSection workspaceId={activeWorkspace.id} />
+            <PromptVariablesSection
+              workspaceId={activeWorkspace.id}
+              onDirtyChange={(dirty) => markSectionDirty("prompt-variables", dirty)}
+            />
             {/* M-03: "KI-Gedächtnis" configures what the LLM is allowed to
                 remember across sessions, so it belongs with the rest of the
                 LLM configuration rather than at the bottom of "Allgemein". */}
@@ -770,6 +830,32 @@ export default function WorkspaceSettings(): JSX.Element {
           onConfirm={confirmPresetDowngrade}
           onCancel={() => setPendingPresetDowngrade(null)}
           testId="preset-downgrade-confirm"
+        />
+      )}
+
+      {/* Issue #2234: a tab switch unmounts the panel and discards its staged
+          drafts — same mechanic as SystemSettings. */}
+      {pendingTab && (
+        <ConfirmDialog
+          title={t("settings.unsaved.title")}
+          message={t("settings.unsaved.message")}
+          confirmLabel={t("settings.unsaved.confirm")}
+          onConfirm={() => applyTab(pendingTab)}
+          onCancel={() => setPendingTab(null)}
+          testId="settings-unsaved-tab-confirm"
+        />
+      )}
+
+      {/* Issue #2234: leaving /settings through an in-app link with staged
+          drafts. `beforeunload` covers the tab-close/reload path instead. */}
+      {unsavedGuard.pendingNavigation && (
+        <ConfirmDialog
+          title={t("settings.unsaved.title")}
+          message={t("settings.unsaved.leaveMessage")}
+          confirmLabel={t("settings.unsaved.leaveConfirm")}
+          onConfirm={unsavedGuard.confirmNavigation}
+          onCancel={unsavedGuard.cancelNavigation}
+          testId="settings-unsaved-leave-confirm"
         />
       )}
     </div>

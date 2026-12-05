@@ -21,7 +21,7 @@
  * admin role). Active tab is a ``?tab=`` query param (no deeper routing).
  */
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../../context/AuthContext";
@@ -44,6 +44,7 @@ import { LlmSettingsSection } from "../WorkspaceSettings/LlmSettingsSection";
 import { PageHeader } from "../shared/PageHeader";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { handleTablistKeyDown, tabRovingTabIndex } from "../shared/tablistKeyboardNav";
+import { useUnsavedChangesGuard } from "../../hooks/use-unsaved-changes-guard";
 import styles from "./SystemSettings.module.css";
 
 type SystemTabId =
@@ -83,10 +84,22 @@ export default function SystemSettings(): JSX.Element {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const isAdmin = roles.includes("admin");
-  const [isDirty, setIsDirty] = useState(false);
+  // Issue #2234: several tabs can stage edits (prompt drafts, LLM form). Track
+  // them per section so one section clearing its state cannot hide another's
+  // unsaved draft.
+  const [dirtySections, setDirtySections] = useState<string[]>([]);
+  const markSectionDirty = useCallback((key: string, dirty: boolean): void => {
+    setDirtySections((previous) => {
+      const present = previous.includes(key);
+      if (dirty === present) return previous;
+      return dirty ? [...previous, key] : previous.filter((entry) => entry !== key);
+    });
+  }, []);
+  const isDirty = dirtySections.length > 0;
   const [pendingTab, setPendingTab] = useState<SystemTabId | null>(null);
   const tabParam = searchParams.get("tab");
   const activeTab: SystemTabId = isSystemTab(tabParam) ? tabParam : "administration";
+  const unsavedGuard = useUnsavedChangesGuard(isDirty);
 
   if (!isAdmin) {
     return (
@@ -103,7 +116,7 @@ export default function SystemSettings(): JSX.Element {
     const next = new URLSearchParams(searchParams);
     next.set("tab", tab);
     setSearchParams(next, { replace: true });
-    setIsDirty(false);
+    setDirtySections([]);
   };
 
   /**
@@ -227,27 +240,41 @@ export default function SystemSettings(): JSX.Element {
             {/* Issue #1968: global is the only scope this surface writes;
                 workspace overrides stay in WorkspaceSettings. Both editors
                 are admin-gated here (the page early-returns for non-admins). */}
-            <AiPromptsSection scope="global" canEdit={isAdmin} />
-            <PromptVariablesSection scope="global" canEdit={isAdmin} />
+            <AiPromptsSection
+              scope="global"
+              canEdit={isAdmin}
+              onDirtyChange={(dirty) => markSectionDirty("prompts", dirty)}
+            />
+            <PromptVariablesSection
+              scope="global"
+              canEdit={isAdmin}
+              onDirtyChange={(dirty) => markSectionDirty("prompt-variables", dirty)}
+            />
           </div>
         )}
         {activeTab === "llm" && (
           <div data-testid="system-llm">
             {/* Issue #2234: the tenant-wide LLM provider row belongs to the
                 tenant scope, not the workspace settings tab. */}
-            <LlmSettingsSection />
+            <LlmSettingsSection
+              onDirtyChange={(dirty) => markSectionDirty("llm", dirty)}
+            />
           </div>
         )}
         {activeTab === "memory" && (
           <>
-            <MemorySystemSettingsSection onDirtyChange={setIsDirty} />
+            <MemorySystemSettingsSection
+              onDirtyChange={(dirty) => markSectionDirty("memory", dirty)}
+            />
             <MemoryManagementSection />
             <MemoryVisualizationSection />
           </>
         )}
         {activeTab === "vector-store" && (
           <div data-testid="system-vector-store">
-            <ArtifactVectorSettingsSection onDirtyChange={setIsDirty} />
+            <ArtifactVectorSettingsSection
+              onDirtyChange={(dirty) => markSectionDirty("vector-store", dirty)}
+            />
           </div>
         )}
       </div>
@@ -264,6 +291,20 @@ export default function SystemSettings(): JSX.Element {
           }}
           onCancel={() => setPendingTab(null)}
           testId="system-settings-unsaved-confirm"
+        />
+      )}
+
+      {/* Issue #2234: same mechanic as the workspace settings page — leaving
+          the route with staged drafts asks first; `beforeunload` covers the
+          tab-close/reload path. */}
+      {unsavedGuard.pendingNavigation && (
+        <ConfirmDialog
+          title={t("systemSettings.unsaved.title")}
+          message={t("systemSettings.unsaved.leaveMessage")}
+          confirmLabel={t("systemSettings.unsaved.leaveConfirm")}
+          onConfirm={unsavedGuard.confirmNavigation}
+          onCancel={unsavedGuard.cancelNavigation}
+          testId="system-settings-unsaved-leave-confirm"
         />
       )}
     </div>
