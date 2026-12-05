@@ -10,7 +10,25 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("react-i18next", () => {
-  const t = (key: string, fallback?: string): string => fallback ?? key;
+  const messages: Record<string, string> = {
+    "markdown.reference.unknownLabel": "Unknown term",
+    "markdown.reference.unknownHint": "Term not found — check the reference",
+    "markdown.reference.loadingLabel": "Resolving…",
+    "markdown.reference.versionBadge": "v{{version}}",
+    "markdown.reference.remove": "Remove reference {{term}}",
+    "markdown.reference.removeUnknown": "Remove unknown reference",
+    "markdown.reference.editorChipsLabel": "Glossary references",
+  };
+  const t = (key: string, options?: unknown): string => {
+    if (typeof options === "string") return options;
+    let text = messages[key] ?? key;
+    if (options && typeof options === "object") {
+      for (const [name, value] of Object.entries(options)) {
+        text = text.replace(`{{${name}}}`, value == null ? "" : String(value));
+      }
+    }
+    return text;
+  };
   return { useTranslation: () => ({ t, i18n: { language: "de" } }) };
 });
 
@@ -125,7 +143,7 @@ describe("MarkdownPreview glossary references (#1266)", () => {
     expect(onChange).toHaveBeenCalledWith(`see [[glossary:${UUID}@3]] here`);
   });
 
-  it("marks an unresolvable token instead of dropping it", async () => {
+  it("marks an unresolvable token instead of dropping it — and never shows the UUID", async () => {
     vi.mocked(glossaryApi.resolveReferences).mockResolvedValue({
       mode: "pinned",
       has_drift: false,
@@ -146,10 +164,35 @@ describe("MarkdownPreview glossary references (#1266)", () => {
     render(<MarkdownPreview value={`ghost [[glossary:${UUID}]]`} onChange={vi.fn()} />);
     fireEvent.click(screen.getByTestId("md-preview-btn"));
 
-    await waitFor(() =>
-      expect(screen.getByTestId("glossary-reference-unresolved")).toBeInTheDocument()
+    const placeholder = await screen.findByTestId("glossary-reference-unresolved");
+    expect(placeholder).toHaveTextContent("Unknown term");
+    expect(placeholder).toHaveAttribute("data-unknown", "true");
+    expect(placeholder.textContent).not.toContain(UUID);
+  });
+
+  it("renders an editor chip strip with a removable reference and keeps the stored token", async () => {
+    const onChange = vi.fn();
+    render(
+      <MarkdownPreview
+        value={`see [[glossary:${UUID}@1]] here`}
+        onChange={onChange}
+      />
     );
-    expect(screen.getByTestId("glossary-reference-unresolved")).toHaveTextContent(UUID);
+
+    const strip = await screen.findByTestId("glossary-editor-chips");
+    const chip = screen.getByTestId("glossary-editor-chip");
+    await waitFor(() => expect(chip).toHaveTextContent("Autopilot"));
+    expect(chip).toHaveTextContent("v1");
+
+    // The canonical token is still the value the user is editing.
+    expect(screen.getByRole("textbox")).toHaveValue(
+      `see [[glossary:${UUID}@1]] here`
+    );
+
+    fireEvent.click(screen.getByTestId("glossary-editor-chip-remove"));
+
+    expect(onChange).toHaveBeenCalledWith("see  here");
+    expect(strip).toBeInTheDocument();
   });
 
   it("does not call the resolver when the text carries no token", () => {

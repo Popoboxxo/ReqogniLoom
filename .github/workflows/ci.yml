@@ -455,6 +455,8 @@ jobs:
           scripts/tests/test_deploy_image_pins.py
           scripts/test_release_digests.py
           scripts/tests/test_image_pin_registry.py
+          scripts/tests/test_release_compose.py
+          scripts/tests/test_honcho_model_config.py
           scripts/tests/test_compose_project_name.py
           scripts/tests/test_compose_resource_limits.py
           scripts/tests/test_honcho_patch.py
@@ -471,6 +473,12 @@ jobs:
         # mirrored from backend test references; a hand edit that drifts from
         # the tests fails here, in addition to the in-pytest guard.
         run: python3 scripts/generate_se_test_status.py --check
+
+      - name: Compose image tags must name VERSION (#2208)
+        # The release tag is derived from VERSION; a checked-in first-party
+        # default that names an older release is exactly the beta.10-shipped-
+        # beta.8 regression. Offline, no registry access.
+        run: python3 scripts/release_compose.py check
 
       - name: Verify first-party image pins against GHCR (#2135)
         # Docker resolves `repo:tag@sha256:<digest>` BY DIGEST, so a pin whose

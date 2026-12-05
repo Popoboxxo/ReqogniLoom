@@ -18,6 +18,7 @@ import { SplitView } from "../SplitView/SplitView";
 import { PageHeader } from "../shared/PageHeader";
 import { Dialog } from "../shared/Dialog";
 import { Spinner } from "../shared/Spinner/Spinner";
+import { ArtifactNotFound } from "../shared/ArtifactNotFound/ArtifactNotFound";
 import { InterviewList } from "./InterviewList";
 import { InterviewDetail } from "./InterviewDetail";
 import { useInterviewData } from "./useInterviewData";
@@ -32,7 +33,7 @@ export default function InterviewEditors(): JSX.Element {
   const { id: selectedId } = useParams<{ id?: string }>();
   const navigate = useNavigate();
   const { activeWorkspace } = useWorkspace();
-  const { items, item, isLoading, error, refresh } = useInterviewData(selectedId);
+  const { items, item, isLoading, error, notFound, refresh } = useInterviewData(selectedId);
 
   const [showStartDialog, setShowStartDialog] = useState(false);
   const [startingType, setStartingType] = useState<string | null>(null);
@@ -106,7 +107,7 @@ export default function InterviewEditors(): JSX.Element {
     );
   }
 
-  if (error && items.length === 0) {
+  if (error && items.length === 0 && !notFound) {
     return (
       <div data-testid="interviews-page" className={styles.page}>
         <PageHeader title={t("nav.interviews", "Interviews")} />
@@ -143,7 +144,19 @@ export default function InterviewEditors(): JSX.Element {
               workspaceId={activeWorkspace?.id ?? null}
             />
           }
-          detail={<InterviewDetail interview={item} artifactType={selectedSummary?.artifact_type} onChanged={refresh} />}
+          detail={
+            notFound ? (
+              // FE-04 (G5.2): a 404 deep link is a terminal state, not an
+              // empty selection.
+              <ArtifactNotFound backTo="/interviews" />
+            ) : (
+              <InterviewDetail
+                interview={item}
+                artifactType={selectedSummary?.artifact_type}
+                onChanged={refresh}
+              />
+            )
+          }
         />
       </div>
 
