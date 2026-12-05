@@ -1462,6 +1462,13 @@
     }
   },
   "settings": {
+    "unsaved": {
+      "title": "Ungespeicherte Änderungen",
+      "message": "Dieser Tab enthält ungespeicherte Änderungen. Beim Wechsel gehen sie verloren.",
+      "confirm": "Verwerfen und wechseln",
+      "leaveMessage": "Diese Seite enthält ungespeicherte Änderungen. Wenn du sie verlässt, gehen sie verloren.",
+      "leaveConfirm": "Verwerfen und verlassen"
+    },
     "preset": "Preset",
     "presets": {
       "baselines": "Baselines",
@@ -1529,7 +1536,11 @@
       "baseUrl": "Basis-URL",
       "apiKey": "API-Key",
       "apiKeyNotSet": "Nicht gesetzt",
+      "apiKeySet": "Gesetzt",
       "modelName": "Modellname",
+      "modelNameNotSet": "Nicht gesetzt",
+      "inheritedTitle": "LLM-Provider (vom Mandanten geerbt)",
+      "inheritedHint": "Diese Konfiguration gilt mandantenweit für alle Workspaces. Sie wird unter Systemeinstellungen → LLM verwaltet und kann hier nur gelesen werden.",
       "providerUnsupportedOption": "{{provider}} (von dieser UI-Version nicht unterstützt)",
       "providerUnsupportedHint": "Provider \"{{provider}}\" wird von dieser UI-Version nicht unterstützt. Er bleibt beim Speichern unverändert, solange du keinen anderen Provider auswählst."
     },
@@ -3361,7 +3372,9 @@
     "unsaved": {
       "title": "Ungespeicherte Änderungen",
       "message": "Dieser Tab enthält ungespeicherte Änderungen. Beim Wechsel gehen sie verloren.",
-      "confirm": "Verwerfen und wechseln"
+      "confirm": "Verwerfen und wechseln",
+      "leaveMessage": "Diese Seite enthält ungespeicherte Änderungen. Wenn du sie verlässt, gehen sie verloren.",
+      "leaveConfirm": "Verwerfen und verlassen"
     },
     "pageSummary": "Tenant-weite Konfiguration: Administration, Workflow-, Attribut- und Berechtigungs-Standards, Darstellung und Gedächtnis.",
     "tabs": {
@@ -3370,6 +3383,7 @@
       "attributeDefaults": "Attribut-Standards",
       "permissionDefaults": "Berechtigungs-Standards",
       "prompts": "KI-Prompts",
+      "llm": "LLM-Provider",
       "memory": "Gedächtnis",
       "display": "Darstellung",
       "vectorStore": "Vektorspeicher"

@@ -55,6 +55,29 @@ describe("LlmSettingsSection (REQ-L2-LLM-001)", () => {
     expect(screen.getByTestId("llm-model-name-input")).toBeInTheDocument();
   });
 
+  // Issue #2234: the workspace view shows the tenant-wide value read-only,
+  // with no editor and a clear "inherited" hint.
+  it("renders the inherited value read-only without editor controls", async () => {
+    vi.mocked(llmSettingsModule.llmSettingsApi.get).mockResolvedValue({
+      provider: "anthropic",
+      base_url: "https://llm.example.test",
+      model_name: "claude-x",
+      api_key_is_set: true,
+    });
+
+    render(<LlmSettingsSection readOnly />);
+    const summary = await screen.findByTestId("llm-settings-inherited");
+
+    expect(summary).toHaveTextContent("anthropic");
+    expect(summary).toHaveTextContent("claude-x");
+    expect(summary).toHaveTextContent("https://llm.example.test");
+    expect(screen.getByTestId("llm-settings-inherited-hint")).toBeInTheDocument();
+    // No editable controls: no save button, provider select or key input.
+    expect(screen.queryByTestId("llm-settings-save")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("llm-provider-select")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("llm-api-key-input")).not.toBeInTheDocument();
+  });
+
   it("renders the api_key field as a password input", async () => {
     render(<LlmSettingsSection />);
     const apiKeyInput = await screen.findByTestId("llm-api-key-input");
