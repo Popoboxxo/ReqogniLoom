@@ -343,9 +343,23 @@ input, select, textarea {
  * migrated. `.btn-primary` is the single surviving primary-button style. */
 
 /* C9/#1406: reusable visually-hidden utility for accessible names (e.g. a
- * table <caption>) that should not take visual space. */
+ * table <caption>) that should not take visual space.
+ *
+ * #2228 — the box MUST stay anchored at its containing block's origin.
+ * With `position: absolute` and no inset, the element is placed at its static
+ * position: inside a non-positioned scroll container (`.tableScroll`,
+ * `overflow: auto`) that position can sit hundreds of pixels below the fold,
+ * and because the absolute box's containing block is the initial containing
+ * block (not the scroll container), the browser counts it as document
+ * scrollable overflow. The result was a second, page-level scrollbar on
+ * `/change-requests/<id>` (document 1063px vs viewport 900px) while `main`
+ * scrolled too. Pinning the box to the origin keeps the utility invisible and
+ * makes it contribute no overflow anywhere — the single scroll axis stays
+ * `main` (AppShell `.main`). */
 .visually-hidden {
   position: absolute !important;
+  top: 0;
+  left: 0;
   width: 1px;
   height: 1px;
   padding: 0;

@@ -15,7 +15,7 @@
 
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -215,6 +215,22 @@ vi.mock("../api/attribute-definitions", () => ({
 
 vi.mock("../api/workflow-transitions", () => ({
   workflowTransitionsApi: { getTransitions: vi.fn(), transition: vi.fn() },
+}));
+
+// #2225: the Status filter's option set comes from the workspace's live
+// workflow definition, not from a hardcoded lifecycle list.
+vi.mock("../api/workflows", () => ({
+  workflowsApi: {
+    getDefinition: vi.fn().mockResolvedValue({
+      item_type: "ArchitectureElement",
+      preset: "architecture_default",
+      initial_state: "draft",
+      initialized: true,
+      states: ["draft", "in_review", "approved", "released", "deprecated"],
+      transitions: [],
+    }),
+    getGraph: vi.fn(),
+  },
 }));
 
 // Must import AFTER vi.mock
@@ -1095,12 +1111,37 @@ describe("ArchitectureEditors — include_deleted reveals outdated elements (D6)
     await user.click(screen.getByTestId("arch-list-include-deleted"));
 
     await waitFor(() => {
-      expect(architectureApi.listAll).toHaveBeenCalledWith(expect.any(String), true);
+      // #2225: the third argument is the workflow-status filter (none here, so
+      // `undefined`); the soft-delete switch stays the second, independent axis.
+      expect(architectureApi.listAll).toHaveBeenCalledWith(expect.any(String), true, undefined);
     });
     await waitFor(() => {
       expect(screen.getByTestId("arch-tree-node-arch-outdated-1")).toBeInTheDocument();
     });
     expect(screen.getByTestId("arch-tree-outdated-arch-outdated-1")).toBeInTheDocument();
+  });
+
+  it("#2225 filters by the workflow status (server-side), not by the outdated flag", async () => {
+    renderEditor();
+
+    // The option set is the workspace's workflow definition (draft …
+    // deprecated) — not the lifecycle values active/outdated the control used
+    // to offer.
+    const select = await screen.findByTestId("arch-filter-status");
+    await waitFor(() => {
+      expect(within(select).getByRole("option", { name: /approved/i })).toBeInTheDocument();
+    });
+    expect(within(select).queryByRole("option", { name: /veraltet|outdated/i })).toBeNull();
+
+    const user = userEvent.setup();
+    await user.selectOptions(select, "approved");
+
+    await waitFor(() => {
+      // Status travels as its own `?status=` argument; the soft-delete flag
+      // (second argument) stays untouched.
+      expect(architectureApi.listAll).toHaveBeenCalledWith(expect.any(String), false, "approved");
+    });
+    expect(screen.getByTestId("arch-list-include-deleted")).not.toBeChecked();
   });
 });
 
