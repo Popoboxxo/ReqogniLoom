@@ -275,12 +275,14 @@ export default function AdrEditors(): JSX.Element {
           defaultTreeWidth={defaultTreeWidth}
           list={
             <div>
-              <IncludeDeletedToggle
-                checked={includeDeleted}
-                onChange={setIncludeDeleted}
-                testIdPrefix="adr-list"
-              />
               <AdrList
+                lifecycle={
+                  <IncludeDeletedToggle
+                    checked={includeDeleted}
+                    onChange={setIncludeDeleted}
+                    testIdPrefix="adr-list"
+                  />
+                }
                 items={items}
                 selectedId={selectedId}
                 onSelect={(id) => navigate(`/adrs/${id}`)}

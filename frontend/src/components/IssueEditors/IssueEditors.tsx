@@ -195,12 +195,14 @@ export default function IssueEditors(): JSX.Element {
           defaultTreeWidth={defaultTreeWidth}
           list={
             <div>
-              <IncludeDeletedToggle
-                checked={includeDeleted}
-                onChange={setIncludeDeleted}
-                testIdPrefix="issue-list"
-              />
               <IssueList
+                lifecycle={
+                  <IncludeDeletedToggle
+                    checked={includeDeleted}
+                    onChange={setIncludeDeleted}
+                    testIdPrefix="issue-list"
+                  />
+                }
                 items={items}
                 selectedId={selectedId}
                 onSelect={(id) => navigate(`/issues/${id}`)}
