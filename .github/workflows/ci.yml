@@ -455,6 +455,7 @@ jobs:
           scripts/test_release_digests.py
           scripts/tests/test_image_pin_registry.py
           scripts/tests/test_release_compose.py
+          scripts/tests/test_honcho_model_config.py
           scripts/tests/test_compose_project_name.py
           scripts/tests/test_compose_resource_limits.py
           scripts/tests/test_honcho_patch.py

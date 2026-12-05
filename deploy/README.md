@@ -872,7 +872,8 @@ survive a resize. See the `honcho`/`honcho-migrate` service comments in `docker-
 Honcho does its reasoning **server-side**: the Python SDK exposes no provider/model/API-key/base-URL
 parameter at all, so which model these modules use is entirely the `honcho` container's business.
 `docker-compose.yml` pins all five active modules to this project's `opencode_go` provider
-(`mimo-v2.5` on `https://opencode.ai/zen/go/v1`, reusing `LLM_API_KEY`) and turns each on explicitly —
+(the deployment's `LLM_MODEL` on `https://opencode.ai/zen/go/v1`, reusing `LLM_API_KEY`; there is no
+baked-in model fallback, #1736) and turns each on explicitly —
 `DERIVER_ENABLED`, `PEER_CARD_ENABLED`, `SUMMARY_ENABLED`, `DREAM_ENABLED` (all default to `true`
 upstream; pinned so they are visible and flippable). None of this runs unless the profile is started:
 
