@@ -176,6 +176,15 @@ jobs:
           echo "expected=$EXPECTED" >> "$GITHUB_OUTPUT"
           echo "[release-gates] expected=${EXPECTED}"
 
+      - name: Tag Compose must name the release version (#2208)
+        # The tag must not ship a first-party manifest whose default tag still
+        # names an older release: Docker resolves by digest, so such a tag
+        # announces one version and runs previous-version bytes. Offline check
+        # of the checked-in default; digests/publish ordering are enforced by
+        # scripts/release_digests.py and the CI image-pin gate.
+        if: github.event_name == 'push'
+        run: python3 scripts/release_compose.py check --version "${{ steps.version.outputs.expected }}"
+
       - name: Plugin package ratchet (#1349)
         run: python scripts/check_plugin_packages.py --expect-version "${{ steps.version.outputs.expected }}"
 

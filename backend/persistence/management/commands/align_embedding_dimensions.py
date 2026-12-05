@@ -32,24 +32,32 @@ Idempotency
 A column that already has the target width is left untouched, so a second run
 is a no-op. That is what makes it safe on every deploy.
 
-Data loss
----------
-pgvector cannot cast between vector widths, so vectors stored at the old width
-cannot be preserved. The resize uses ``USING NULL::vector(N)`` (analogous to
-migration 0069 and to Honcho's ``scripts/configure_embeddings.py``): it discards
-those values deterministically instead of aborting halfway. The non-NULL row
-count of every affected column is measured first and reported as a loud
-WARNING; ``python manage.py backfill_embeddings`` regenerates them afterwards.
-Embeddings are *derived* data, which is why discarding is acceptable here and
-aborting is not — an abort would leave the deployment at the silently broken
-width that this command exists to end.
+Data preservation (#2211)
+--------------------------
+pgvector cannot cast between vector widths, so a plain ``ALTER COLUMN ...
+TYPE`` would abort halfway. This command therefore does NOT rely on a cast:
+for every affected column it reads the stored vectors first, resizes each one
+in process (zero-pad when widening — cosine similarity is preserved exactly;
+truncate when narrowing — the leading coordinates are kept), clears the column
+with ``USING NULL::vector(N)`` and writes the resized vectors back inside the
+same transaction before recreating the HNSW index. No non-NULL vector is
+silently discarded any more; ``MemoryEntry`` (#2211) is included automatically
+because the columns are discovered through the app registry.
+
+A vector whose stored text cannot be parsed is the only case that cannot be
+carried over. Those rows are left NULL — never silently deleted, and never
+covered up — and the run reports them by count and names
+`python manage.py backfill_embeddings --force`, the documented recovery path
+(that command now covers ``MemoryEntry`` too). This command deliberately does
+not call the provider itself: it is Layer 0 and stays independent of
+``application``/``llm_adapter``.
 
 Dry run
 -------
 ``--dry-run`` prints the same plan and non-NULL row counts, then exits before
 the DDL block runs. It opens no transaction and changes nothing, so an operator
-can review exactly which vectors a real run would discard. Without the flag the
-behaviour is unchanged.
+can review which columns a real run would rewrite and how many rows carry a
+vector. Without the flag the behaviour is unchanged.
 
 Required role (GitHub #1053)
 ----------------------------
@@ -76,16 +84,21 @@ changed in #1053 is only that the refusal is now an actionable
 …``.
 
 Layering (ADR-01): this lives in ``persistence`` (Layer 0), so it imports
-neither ``llm_adapter`` nor ``application``. The target width therefore comes
-from ``persistence.embedding_dimensions``, not from the configured provider:
-matching the schema to the provider remains the operator's job (set
-``EMBEDDING_VECTOR_DIMENSIONS`` to the provider's output width first). Columns
-and their indexes are discovered through the app registry and the models' own
-index declarations, never a hardcoded list, so a model added later is resized
-automatically.
+neither ``llm_adapter`` nor ``application`` — not even lazily. The target width
+therefore comes from ``persistence.embedding_dimensions``, not from the
+configured provider: matching the schema to the provider remains the operator's
+job (set ``EMBEDDING_VECTOR_DIMENSIONS`` to the provider's output width first).
+Columns and their indexes are discovered through the app registry and the
+models' own index declarations, never a hardcoded list, so a model added later
+is resized automatically.
+
+Regenerating an embedding is deliberately *not* this command's job: it reports
+the rows it had to leave NULL and points at ``backfill_embeddings --force``,
+which owns the provider call and the tenant arming that goes with it.
 """
 from __future__ import annotations
 
+import json
 from typing import NamedTuple
 
 from django.core.management.base import BaseCommand, CommandError
@@ -204,13 +217,72 @@ def _create_index_sql(table: str, column: str, spec: _HnswSpec) -> str:
     )
 
 
+def _read_stored_vectors(column: EmbeddingColumn, cursor) -> list[tuple]:
+    """Read ``(pk, embedding::text)`` for every non-NULL row of *column*.
+
+    ``embedding::text`` is pgvector's own literal form (a JSON-shaped array),
+    which is the only lossless way to survive the column type change without
+    letting Postgres cast (it cannot cast between widths).
+    """
+    quote = connection.ops.quote_name
+    pk_column = column.model._meta.pk.column
+    cursor.execute(
+        f"SELECT {quote(pk_column)}, {quote(column.column)}::text "
+        f"FROM {quote(column.table)} "
+        f"WHERE {quote(column.column)} IS NOT NULL"
+    )
+    return cursor.fetchall()
+
+
+def _resize_vector_text(raw: str, dimensions: int) -> str:
+    """Resize one pgvector literal to *dimensions* without dropping the row.
+
+    Widening zero-pads: cosine similarity (and therefore every
+    ``vector_cosine_ops`` HNSW order) is unchanged. Narrowing truncates to the
+    leading coordinates — lossy, but the row keeps a usable, correctly sized
+    vector instead of becoming NULL. Raises ``ValueError`` for unparseable
+    input so the caller can leave that row NULL and report it by name.
+    """
+    values = json.loads(raw)
+    if not isinstance(values, list):
+        raise ValueError("embedding literal is not an array")
+    if len(values) >= dimensions:
+        resized = values[:dimensions]
+    else:
+        resized = list(values) + [0.0] * (dimensions - len(values))
+    return "[" + ",".join(repr(float(value)) for value in resized) + "]"
+
+
+#: Rows written per ``UPDATE … WHERE pk`` round trip. Bounded so a very large
+#: embedding table does not build one giant parameter list in memory.
+_WRITEBACK_CHUNK = 500
+
+
+def _write_back_vectors(
+    column: EmbeddingColumn,
+    cursor,
+    pairs: list[tuple[object, str]],
+) -> None:
+    """Write the resized vectors back into ``column`` (after the ALTER)."""
+    quote = connection.ops.quote_name
+    pk_column = column.model._meta.pk.column
+    sql = (
+        f"UPDATE {quote(column.table)} SET {quote(column.column)} = %s::vector "
+        f"WHERE {quote(pk_column)} = %s"
+    )
+    for start in range(0, len(pairs), _WRITEBACK_CHUNK):
+        chunk = pairs[start : start + _WRITEBACK_CHUNK]
+        cursor.executemany(sql, [(vector, pk) for pk, vector in chunk])
+
+
 class Command(BaseCommand):
     help = (
         "Resize every embedding column (and its HNSW index) to "
-        "EMBEDDING_VECTOR_DIMENSIONS. Idempotent; discards existing vectors "
-        "(derived data — run backfill_embeddings afterwards) (#1018/#1019). "
-        "Use --dry-run to report the plan and row counts without changing "
-        "anything."
+        "EMBEDDING_VECTOR_DIMENSIONS, preserving stored vectors by resizing "
+        "them in place (MemoryEntry included, #2211). Idempotent; unparseable "
+        "vectors are left NULL and named in the report (run "
+        "`backfill_embeddings --force` for those). Use --dry-run to report the "
+        "plan and row counts without changing anything."
     )
 
     def add_arguments(self, parser) -> None:
@@ -219,7 +291,7 @@ class Command(BaseCommand):
             action="store_true",
             help=(
                 "Print the planned column/index changes and the non-NULL row "
-                "counts that a real run would discard, then exit without "
+                "counts that a real run would resize, then exit without "
                 "touching the schema (no DDL, no transaction opened)."
             ),
         )
@@ -293,23 +365,21 @@ class Command(BaseCommand):
                 f"{actual} -> {expected} ({detail})"
             )
 
-        # LOUD data-loss warning. pgvector cannot cast between widths.
-        lost = [(label, count) for label, count in non_null_counts if count]
-        if lost:
+        # #2211: vectors are resized, not discarded. Report what will be
+        # carried over so an operator can see the scale of the in-place rewrite.
+        affected = [(label, count) for label, count in non_null_counts if count]
+        if affected:
             self.stdout.write(
-                self.style.WARNING(
-                    "WARNING: resizing a pgvector column DISCARDS every existing "
-                    "vector — pgvector cannot cast between widths. Non-NULL rows "
-                    "that will be lost:"
-                )
+                "Existing vectors will be resized in place (zero-padded when "
+                "widening, truncated when narrowing) instead of discarded "
+                "(#2211):"
             )
-            for label, count in lost:
-                self.stdout.write(self.style.WARNING(f"  - {label}: {count} row(s)"))
+            for label, count in affected:
+                self.stdout.write(f"  - {label}: {count} row(s)")
             self.stdout.write(
-                self.style.WARNING(
-                    "Embeddings are derived data. Regenerate them afterwards with "
-                    "`python manage.py backfill_embeddings`."
-                )
+                "A vector whose literal cannot be parsed is left NULL and named "
+                "in this run's report; `python manage.py backfill_embeddings "
+                "--force` regenerates it (that command covers MemoryEntry too)."
             )
         else:
             self.stdout.write(
@@ -327,6 +397,11 @@ class Command(BaseCommand):
             return
 
         reindexed = 0
+        preserved = 0
+        # #2211: rows whose stored literal could not be resized. They are left
+        # NULL (never silently dropped) and reported; regenerating them is
+        # `backfill_embeddings --force`'s job, not this Layer-0 command's.
+        unparseable: list[tuple[EmbeddingColumn, int]] = []
         try:
             with transaction.atomic(), connection.cursor() as cursor:
                 # Django creates every FK as DEFERRABLE INITIALLY DEFERRED, so a
@@ -342,6 +417,17 @@ class Command(BaseCommand):
                 cursor.execute("SET CONSTRAINTS ALL IMMEDIATE;")
                 for column, _actual in pending:
                     specs = _hnsw_specs(column)
+                    stored = _read_stored_vectors(column, cursor)
+                    resized: list[tuple[object, str]] = []
+                    unparseable_count = 0
+                    for pk, raw in stored:
+                        try:
+                            resized.append((pk, _resize_vector_text(raw, target)))
+                        except (TypeError, ValueError):
+                            # Corrupt literal: the column is cleared by the ALTER
+                            # below, so this row's vector becomes NULL. Count it
+                            # so the report names the loss instead of hiding it.
+                            unparseable_count += 1
                     # DROP before the type change, CREATE after: ``ALTER COLUMN
                     # ... TYPE`` on an indexed vector column would otherwise try
                     # to rebuild HNSW against the old opclass shape (migration
@@ -353,9 +439,14 @@ class Command(BaseCommand):
                     cursor.execute(
                         _alter_column_sql(column.table, column.column, target)
                     )
+                    if resized:
+                        _write_back_vectors(column, cursor, resized)
+                        preserved += len(resized)
                     for spec in specs:
                         cursor.execute(_create_index_sql(column.table, column.column, spec))
                         reindexed += 1
+                    if unparseable_count:
+                        unparseable.append((column, unparseable_count))
         except DatabaseError as exc:
             # GitHub #1053. Resizing a column and its HNSW index is DDL, and
             # DDL is owner-only in Postgres. Run as the least-privilege app
@@ -401,19 +492,34 @@ class Command(BaseCommand):
                         )
                     )
 
+        left_null = sum(count for _column, count in unparseable)
         self.stdout.write(
             self.style.SUCCESS(
-                f"OK: resized {len(pending)} embedding column(s) to {expected} and "
-                f"reindexed {reindexed} HNSW index/indices. "
+                f"OK: resized {len(pending)} embedding column(s) to {expected}, "
+                f"preserved {preserved} vector(s) and reindexed {reindexed} HNSW "
+                f"index/indices. "
                 + (
-                    f"{len(already)} column(s) were already {expected}."
+                    f"{len(already)} column(s) were already {expected}. "
                     if already
+                    else ""
+                )
+                + (
+                    f"{left_null} vector(s) could not be resized and were left NULL."
+                    if left_null
                     else ""
                 )
             )
         )
-        if lost:
+
+        if unparseable:
+            for column, count in unparseable:
+                self.stdout.write(
+                    f"  {column.label}: {count} unparseable vector(s) left NULL."
+                )
             self.stdout.write(
-                "Next: `python manage.py backfill_embeddings` to regenerate the "
-                "discarded vectors."
+                self.style.WARNING(
+                    f"{left_null} unparseable vector(s) left NULL; run "
+                    "`python manage.py backfill_embeddings --force` to regenerate "
+                    "them."
+                )
             )

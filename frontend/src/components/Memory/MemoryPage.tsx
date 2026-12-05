@@ -234,20 +234,29 @@ export function MemoryPage(): JSX.Element {
         )}
       </p>
 
-      <div className={styles.tabRow} role="tablist" aria-label={t("memory.title", "Gedächtnis")}>
-        {TABS.map((tab) => (
-          <button
-            key={tab}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === tab}
-            data-testid={`memory-tab-${tab}`}
-            className={`btn-tab ${activeTab === tab ? styles.tabActive : styles.tab}`}
-            onClick={() => setActiveTab(tab)}
-          >
-            {t(TAB_LABEL_KEYS[tab], tab)}
-          </button>
-        ))}
+      <div className={styles.tabRow}>
+        {/* A11Y-08: only the tabs may live inside role="tablist"; the spacer
+            and the add button are sibling actions, and a non-tab child made
+            axe report aria-required-children. */}
+        <div
+          className={styles.tabList}
+          role="tablist"
+          aria-label={t("memory.title", "Gedächtnis")}
+        >
+          {TABS.map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab}
+              data-testid={`memory-tab-${tab}`}
+              className={`btn-tab ${activeTab === tab ? styles.tabActive : styles.tab}`}
+              onClick={() => setActiveTab(tab)}
+            >
+              {t(TAB_LABEL_KEYS[tab], tab)}
+            </button>
+          ))}
+        </div>
         <div className={styles.tabSpacer} />
         {hasRole("editor") && (
           <button

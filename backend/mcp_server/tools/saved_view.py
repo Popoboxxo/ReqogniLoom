@@ -210,12 +210,15 @@ class SavedViewToolGroup(BaseToolGroup):
                 "NOT_FOUND", f"Saved view {view_id} not found"
             )
 
+        # BE-10: ``result.rows`` is a lazy window. The slice below runs exactly
+        # one LIMIT/OFFSET query; ``result.count`` is the COUNT(*) the service
+        # already computed. The response keys are unchanged.
         offset = (page - 1) * page_size
         rows = result.rows[offset : offset + page_size]
         return ToolResult.ok(
             {
                 "results": rows,
-                "count": len(result.rows),
+                "count": result.count,
                 "page": page,
                 "page_size": page_size,
                 "warnings": result.warnings,

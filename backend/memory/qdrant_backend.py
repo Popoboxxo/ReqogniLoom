@@ -881,7 +881,11 @@ class QdrantMemoryBackend(MemoryBackend):
             )
         return MemoryDigest(
             text=_digest_text(
-                "qdrant", scope, facts=len(contents), body=_render_digest_facts(contents)
+                "qdrant",
+                scope,
+                facts=len(contents),
+                body=_render_digest_facts(contents),
+                tenant_id=tenant_id,
             ),
             generated_at=generated_at,
             backend="qdrant",
