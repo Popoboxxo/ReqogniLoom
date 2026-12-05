@@ -265,7 +265,7 @@
   "notFound": {
     "heading": "Seite nicht gefunden",
     "summary": "Diese Adresse gehört zu keiner Seite. Möglicherweise wurde sie umbenannt oder ist veraltet.",
-    "backToDashboard": "Zum Dashboard"
+    "backToDashboard": "Zur Startseite"
   },
   "artifactNotFound": {
     "title": "Element nicht gefunden",
@@ -1619,7 +1619,7 @@
     "userManagement": {
       "title": "Benutzerverwaltung",
       "summary": "{{count}} User in diesem Tenant",
-      "createUser": "User anlegen",
+      "createUser": "Benutzer anlegen",
       "username": "Benutzername",
       "email": "E-Mail",
       "password": "Passwort",
@@ -2226,11 +2226,27 @@
     "forgetButton": "Vergessen",
     "forgetConfirm": "Diesen Eintrag endgültig löschen? Das kann nicht rückgängig gemacht werden.",
     "forgetError": "Eintrag konnte nicht gelöscht werden.",
-    "error": "Memory konnte nicht geladen oder gelöscht werden."
+    "error": "Memory konnte nicht geladen oder gelöscht werden.",
+    "hardOffGroupTitle": "Diese Funktionen bekommen grundsätzlich kein Gedächtnis",
+    "hardOffGroupHint": "Schutz vor Rückkopplung: Diese KI-Aktivitäten erzeugen selbst Inhalte, die der Memory-Extraktor ebenfalls liest, oder sie schreiben Memory. Ein eingefügter Memory-Block würde sich hier im Kreis füttern.",
+    "hardOffReasonFallback": "Schutz vor Rückkopplung."
+  },
+  "memoryHardOffReasons": {
+    "artifactSummary": "Liest Artefaktinhalt, den der Memory-Extraktor ebenfalls liest – eine zweite Rückkopplung.",
+    "artifactTypeSummary": "Liest denselben Artefaktinhalt für den periodischen Typ-Sweep – dieselbe zweite Rückkopplung.",
+    "memoryExtract": "Würde Memory in den Schreiber zurückspeisen, der Memory erzeugt.",
+    "bundleCompression": "Würde einen eingefügten Memory-Block mit in das Bundle komprimieren.",
+    "interviewTranscriptSummary": "Fasst ein bereits vollständiges Transkript zusammen – Memory ergänzt hier nichts.",
+    "searchSummary": "Würde Treffer-Zusammenfassungen zurück in den Memory-Schreiber füttern.",
+    "generic": "Schutz vor Rückkopplung: Diese Funktion schreibt oder liest denselben Inhalt wie der Memory-Extraktor."
   },
   "memorySlots": {
     "architecture_decompose_tree": "Architektur-Zerlegung",
     "architecture_to_risk": "Architektur → Risiken",
+    "artifact_summary": "Zusammenfassung eines Artefakts",
+    "artifact_type_summary": "Zusammenfassung je Artefakttyp",
+    "change_impact_annotate": "Änderungsauswirkung kommentieren",
+    "search_summary": "Zusammenfassung der Suchergebnisse",
     "audit": {
       "ai_review": "SE-Audit-Bewertung"
     },
