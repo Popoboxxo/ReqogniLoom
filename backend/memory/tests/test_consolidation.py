@@ -197,7 +197,7 @@ class TestWriteReadScopeContract:
                 consolidate_interaction(tenant.id, ws.id, user.id, "text")
 
             result = MemoryEntryService().search(
-                ctx, query="hexagonal architecture", workspace_id=ws.id
+                ctx, query="hexagonal architecture", workspace_id=ws.id, min_score=0
             )
             assert len(result["items"]) == 1
 

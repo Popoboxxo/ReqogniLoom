@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -128,16 +129,72 @@ class SavedViewDTO:
 class SavedViewApplyResult:
     """Outcome of :meth:`SavedViewService.apply`.
 
-    ``rows`` are the table rows
-    (:meth:`application.table_query_service.TableQueryService.serialize_rows`);
+    ``rows`` is a :class:`SavedViewRowWindow` — the table rows
+    (:meth:`application.table_query_service.TableQueryService.serialize_rows`)
+    for the window the transport asks for, in the frozen row shape;
     ``warnings`` names every reason the stored documents could not be honoured.
     A stale view is therefore a 200 with an empty result *and* an explanation,
     never an error.
+
+    BE-10: ``count`` is the total number of matching rows *before* any window,
+    computed once with a SQL ``COUNT(*)``. ``rows`` is lazily evaluated, so
+    neither the DB transfer nor the serialisation cost grows with the result
+    set — the transports (DRF pagination, the MCP tool) ask for one page.
     """
 
-    rows: list[dict[str, Any]]
+    rows: Sequence[dict[str, Any]]
     warnings: list[str]
     view: SavedViewDTO
+    count: int = 0
+
+
+class SavedViewRowWindow(Sequence[dict[str, Any]]):
+    """Lazily evaluated row window of a saved view (BE-10).
+
+    Implements exactly the sequence protocol Django's ``Paginator`` (and
+    therefore DRF's ``StandardPagination``) uses: ``len()`` answers the cached
+    ``COUNT(*)`` from :meth:`SavedViewService.apply`, and a slice runs one
+    ``LIMIT/OFFSET`` query whose rows are serialised for that window only.
+
+    Iteration and comparison materialise the whole window — that keeps the
+    pre-BE-10 in-process behaviour (``result.rows == []``, ``for row in
+    result.rows``) without forcing the paginated transports to pay for it.
+    """
+
+    def __init__(
+        self, loader: Callable[[int, int | None], list[dict[str, Any]]], count: int
+    ) -> None:
+        self._loader = loader
+        self._count = count
+
+    def __len__(self) -> int:
+        return self._count
+
+    def __iter__(self) -> Iterator[dict[str, Any]]:
+        return iter(self._loader(0, None))
+
+    def __getitem__(self, index: Any) -> Any:
+        if isinstance(index, slice):
+            start = index.start or 0
+            stop = index.stop
+            if start < 0 or (stop is not None and stop < 0):
+                # Only direct callers use negative slices; keep list semantics.
+                return self._loader(0, None)[index]
+            limit = None if stop is None else max(stop - start, 0)
+            return self._loader(start, limit)
+        if index < 0:
+            return self._loader(0, None)[index]
+        rows = self._loader(index, 1)
+        if not rows:
+            raise IndexError("SavedViewRowWindow index out of range")
+        return rows[0]
+
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, Sequence):
+            return list(self) == list(other)
+        return NotImplemented
+
+    __hash__ = None  # type: ignore[assignment]  # comparison materialises
 
 
 # ---------------------------------------------------------------------------
@@ -558,6 +615,11 @@ class SavedViewService(_TableViewBase):
         attribute, removed enum value, unknown item type) yields **no rows**
         and one warning naming the problem instead of raising. A caller who
         may not read the view still gets the normal 404.
+
+        ``count`` is the total number of matching rows *before* the window,
+        computed once with a SQL ``COUNT(*)`` (BE-10). ``rows`` is a lazy
+        :class:`SavedViewRowWindow`; the transports ask for one page and only
+        that page is queried and serialised.
         """
         self._set_tenant_context(ctx)
         row = self._get(ctx, view_id)
@@ -578,15 +640,34 @@ class SavedViewService(_TableViewBase):
                 row.filters,
                 row.sort,
             )
-            rows = service.serialize_rows(
-                ctx, list(queryset), attributes, workspace_id=row.workspace_id
-            )
         except ValidationError as exc:
             logger.info("Saved view %s no longer applies: %s", row.id, exc)
             return SavedViewApplyResult(
-                rows=[], warnings=[_warning_for(exc)], view=dto
+                rows=[], warnings=[_warning_for(exc)], view=dto, count=0
             )
-        return SavedViewApplyResult(rows=rows, warnings=[], view=dto)
+
+        # BE-10: the DSL was compiled above (so a stale document still answers
+        # empty + warning, not a late error); everything below is lazy. One
+        # ``COUNT(*)`` for the transports' envelope, and one ``LIMIT/OFFSET``
+        # query per requested window instead of materialising every match.
+        count = queryset.count()
+
+        def _load_window(offset: int, limit: int | None) -> list[dict[str, Any]]:
+            window = (
+                queryset[offset:]
+                if limit is None
+                else queryset[offset : offset + limit]
+            )
+            return service.serialize_rows(
+                ctx, list(window), attributes, workspace_id=row.workspace_id
+            )
+
+        return SavedViewApplyResult(
+            rows=SavedViewRowWindow(_load_window, count),
+            warnings=[],
+            view=dto,
+            count=count,
+        )
 
 
 class TableViewStateService(_TableViewBase):

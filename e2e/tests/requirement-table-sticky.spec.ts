@@ -112,8 +112,10 @@ async function measurePin(
     const scroller = document.querySelector<HTMLElement>(
       '[data-testid="artifact-table-scroll"]'
     );
+    // A11Y-09: the pinned identity cell is a row header (<th scope="row">),
+    // so match either cell element by the data attribute, not the tag.
     const cell = document.querySelector<HTMLTableCellElement>(
-      'tbody td[data-sticky-column]'
+      'tbody [data-sticky-column]'
     );
     if (!scroller) throw new Error('artifact table scroll container not rendered');
     if (!cell) throw new Error('no pinned identifier cell rendered');

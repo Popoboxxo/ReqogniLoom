@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { testcasesApi, type TestCase } from '../../api/testcases';
+import { isNotFoundError } from '../../queries/query-error';
 import { useWorkspace } from '../../context/WorkspaceContext';
 
 export function useTestCaseData(selectedId?: string, includeDeleted = false) {
@@ -8,6 +9,9 @@ export function useTestCaseData(selectedId?: string, includeDeleted = false) {
   const [item, setItem] = useState<TestCase | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  // G5.2 (FE-04): a 404 on the detail request is a terminal state, not a
+  // generic error — the editor renders <ArtifactNotFound> for it.
+  const [notFound, setNotFound] = useState(false);
 
   const loadList = useCallback(async () => {
     // Issue B: activeWorkspace starts as the DEFAULT_WORKSPACE placeholder
@@ -28,12 +32,14 @@ export function useTestCaseData(selectedId?: string, includeDeleted = false) {
   }, [activeWorkspace, isLoadingWorkspace, includeDeleted]);
 
   const loadDetail = useCallback(async () => {
-    if (!selectedId) { setItem(null); return; }
+    if (!selectedId) { setItem(null); setNotFound(false); return; }
     setIsLoading(true);
+    setNotFound(false);
     try {
       const resp = await testcasesApi.get(selectedId);
       setItem(resp);
     } catch (err) {
+      setNotFound(isNotFoundError(err));
       setError(err instanceof Error ? err : new Error(String(err)));
     } finally {
       setIsLoading(false);
@@ -43,5 +49,5 @@ export function useTestCaseData(selectedId?: string, includeDeleted = false) {
   useEffect(() => { loadList(); }, [loadList]);
   useEffect(() => { loadDetail(); }, [loadDetail]);
 
-  return { items, item, isLoading, error, refresh: () => { loadList(); loadDetail(); } };
+  return { items, item, isLoading, error, notFound, refresh: () => { loadList(); loadDetail(); } };
 }

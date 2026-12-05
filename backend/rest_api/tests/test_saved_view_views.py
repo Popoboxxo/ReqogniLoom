@@ -251,6 +251,55 @@ def test_apply_paginates_and_returns_warnings(authed_client, workspace, requirem
     assert set(body) >= {"count", "next", "previous", "page_size", "max_page_size"}
 
 
+def test_apply_paginates_in_sql_and_keeps_the_envelope(
+    authed_client, tenant, workspace, requirement
+):
+    """BE-10: the page slice runs in the database, the DRF envelope is unchanged.
+
+    ``apply`` used to materialise and serialise every match before
+    ``StandardPagination`` sliced the list. The lazy row window is what the
+    paginator now slices, so ``count`` (a SQL COUNT), the page and the
+    ``next`` link must all still be right.
+    """
+    view_id = _create(authed_client, workspace).json()["id"]
+    set_request_tenant(tenant.id)
+    try:
+        for index, title in enumerate(("Beta", "Gamma"), start=1):
+            artifact = Artifact.objects.create(
+                tenant=tenant, workspace=workspace, artifact_type="Requirement"
+            )
+            Requirement.objects.create(
+                tenant=tenant,
+                artifact=artifact,
+                title=title,
+                uid=f"REQ-API-BE10-{index}",
+                description="d",
+            )
+    finally:
+        clear_request_tenant()
+
+    first = authed_client.get(f"{COLLECTION}{view_id}/apply/", {"page_size": 2})
+    assert first.status_code == 200, first.content
+    body = first.json()
+    assert body["count"] == 3
+    assert len(body["results"]) == 2
+    assert body["page_size"] == 2
+    assert body["next"]
+
+    second = authed_client.get(
+        f"{COLLECTION}{view_id}/apply/", {"page_size": 2, "page": 2}
+    )
+    assert second.status_code == 200, second.content
+    second_body = second.json()
+    assert second_body["count"] == 3
+    assert len(second_body["results"]) == 1
+    assert second_body["next"] is None
+    # No row may appear on both pages (the window is a real LIMIT/OFFSET).
+    first_ids = {row["id"] for row in body["results"]}
+    second_ids = {row["id"] for row in second_body["results"]}
+    assert first_ids.isdisjoint(second_ids)
+
+
 def test_apply_stale_view_is_200_empty_with_warning(
     authed_client, workspace, requirement
 ):

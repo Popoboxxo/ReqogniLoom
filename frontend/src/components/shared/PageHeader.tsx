@@ -25,6 +25,8 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
+import { useFocusMode } from "../../hooks/useFocusMode";
+import { toggleFocusModeWithFocus } from "../../hooks/useFocusModeShortcut";
 import styles from "./PageHeader.module.css";
 
 export interface PageHeaderAction {
@@ -102,6 +104,12 @@ export function PageHeader({
   testId = "page-header",
 }: PageHeaderProps): JSX.Element {
   const { t } = useTranslation();
+  // Issue #2216: the overflow menu carries the pointer-reachable focus-mode
+  // command. It is injected only on page-level headers that already have an
+  // overflow menu, so the visible closed-state chrome of every route is
+  // unchanged (no new trigger button, no layout shift) and compact in-panel
+  // headers stay untouched.
+  const { focusMode } = useFocusMode();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -162,6 +170,20 @@ export function PageHeader({
   // DOM at all.
   const hasActions =
     secondaryActions.length > 0 || !!primaryAction || overflowActions.length > 0;
+  // Issue #2216: page-level overflow menus gain the temporary focus-mode
+  // command. Routes without an overflow menu keep their exact current chrome —
+  // the `F` shortcut and the floating exit chip already cover them.
+  const effectiveOverflowActions: PageHeaderAction[] =
+    density === "page" && overflowActions.length > 0
+      ? [
+          ...overflowActions,
+          {
+            label: focusMode ? t("focusMode.exit") : t("focusMode.enter"),
+            onClick: toggleFocusModeWithFocus,
+            testId: "page-header-focus-mode",
+          },
+        ]
+      : overflowActions;
   const summaryText =
     summary ??
     (count
@@ -171,7 +193,12 @@ export function PageHeader({
       : null);
 
   return (
-    <div ref={containerRef} data-testid={testId} className={styles.header}>
+    <div
+      ref={containerRef}
+      data-testid={testId}
+      data-region="page-header"
+      className={styles.header}
+    >
       <div className={styles.titleBlock}>
         <h1 className={styles.title} style={titleStyle}>
           {title}
@@ -253,7 +280,7 @@ export function PageHeader({
                 aria-label={t("pageHeader.more", "Weitere Aktionen")}
                 className={styles.menu}
               >
-                {overflowActions.map((action) => (
+                {effectiveOverflowActions.map((action) => (
                   <button
                     key={action.label}
                     type="button"

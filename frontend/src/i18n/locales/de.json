@@ -11,6 +11,12 @@
   "a11y": {
     "skipToContent": "Zum Hauptinhalt springen"
   },
+  "focusMode": {
+    "enter": "Fokusmodus (F)",
+    "exit": "Fokusmodus beenden (Esc)",
+    "entered": "Fokusmodus an — Kopf- und Fußzeile ausgeblendet. Escape beendet den Fokusmodus.",
+    "exited": "Fokusmodus aus — Kopf- und Fußzeile wieder sichtbar."
+  },
   "adminOps": {
     "title": "Sicherung & Wiederherstellung (Disaster Recovery)",
     "hint": "Instanzweite Sicherungen. Eine Wiederherstellung überschreibt die aktuellen Daten — der Bestätigungstext ist erforderlich.",
@@ -77,6 +83,7 @@
   },
   "nav": {
     "dashboard": "Workspace-Auswahl",
+    "changeRequests": "Änderungsanträge",
     "needs": "Bedarfe",
     "requirements": "Anforderungen",
     "architecture": "Architektur",
@@ -182,7 +189,47 @@
       "mcp_server": "MCP-Server",
       "llm_provider": "LLM-Provider",
       "memory_embedding": "Memory-Embedding",
-      "memory_backend": "Memory-Backend"
+      "memory_backend": "Memory-Backend",
+      "embedding_state": "Embedding-Speicher",
+      "memory": "Memory",
+      "qdrant": "Qdrant"
+    },
+    "embeddings": {
+      "title": "Embedding-Dimensionen",
+      "providerLine": "Provider {{provider}} ({{model}}) liefert {{providerDims}}-dimensionale Vektoren; konfigurierte Spaltenbreite vector({{configuredDims}})",
+      "column": "Modell/Spalte",
+      "actual": "DB-Typ",
+      "expected": "Erwartet",
+      "embedded": "Eingebettet",
+      "nullRows": "NULL",
+      "absent": "fehlt",
+      "previewAlign": "Spalten-Angleichung prüfen",
+      "applyAlign": "Spalten angleichen",
+      "alignNoop": "Alle Embedding-Spalten entsprechen bereits der konfigurierten Breite.",
+      "alignPlan": "{{columns}} Spalte(n) werden auf {{target}} umgestellt.",
+      "alignDiscards": "pgvector kann nicht zwischen Breiten casten: {{count}} gespeicherte Vektor(en) werden VERWORFEN. Vorher ein Datenbank-Backup anlegen und die Vektoren anschließend per Re-Embedding neu erzeugen.",
+      "alignNoVectors": "Keine gespeicherten Vektoren in den betroffenen Spalten — es geht nichts verloren.",
+      "alignResult": "{{columns}} Spalte(n) umgestellt; {{discarded}} Vektor(en) verworfen. Re-Embedding starten, um sie neu zu erzeugen.",
+      "force": "Vorhandene Vektoren ebenfalls neu berechnen",
+      "previewReembed": "Re-Embedding prüfen",
+      "applyReembed": "Re-Embedding starten",
+      "reembedPlan": "{{selected}} von {{pending}} Zeile(n) werden in diesem Lauf eingebettet (danach verbleiben {{remaining}}; Aktion zum Fortsetzen wiederholen).",
+      "reembedModels": "{{model}}: {{selected}} von {{pending}} Zeile(n) ausgewählt",
+      "reembedMemoryNote": "Memory-Einträge werden vom konfigurierten Memory-Backend eingebettet und sind nicht Teil dieses Laufs.",
+      "reembedResult": "{{embedded}} Zeile(n) eingebettet, {{failed}} fehlgeschlagen, {{remaining}} noch offen.",
+      "confirmAlignTitle": "Embedding-Spalten angleichen?",
+      "confirmAlignMessage": "Dies stellt die Embedding-Spalten auf {{target}} um und VERWIRFT {{count}} gespeicherte Vektor(en). Stelle sicher, dass ein Datenbank-Backup existiert.",
+      "confirmReembedTitle": "Re-Embedding starten?",
+      "confirmReembedMessage": "{{selected}} Zeile(n) werden an den konfigurierten Provider gesendet (vorhandene neu berechnen: {{force}}). Das schreibt Vektoren und ist idempotent.",
+      "state": {
+        "ok": "OK",
+        "dimension_mismatch": "Dimensionskonflikt",
+        "config_mismatch": "Konfigurationskonflikt",
+        "column_missing": "Spalte fehlt",
+        "provider_unavailable": "Provider nicht erreichbar",
+        "no_columns": "Keine Spalten",
+        "unknown": "Unbekannt"
+      }
     }
   },
   "banners": {
@@ -488,6 +535,8 @@
     "addChild": "Untergeordnetes Element hinzufügen",
     "treeDropRoot": "Hier ablegen, um auf oberste Ebene zu verschieben",
     "treeContainsSelection": "Enthält die aktuelle Auswahl",
+    "treeLabel": "Artefaktbaum",
+    "treeLabelNamed": "{{type}}-Baum",
     "moveNode": "Verschieben…",
     "lockedHint": "Gesperrt: {{state}} — Position, Elternknoten und Allokation sind schreibgeschützt.",
     "showGroups": "Gruppen anzeigen",
@@ -998,7 +1047,21 @@
       "driftHint": "Ein Glossarbegriff wurde aktualisiert — Version anheben?",
       "upgradeToHead": "Alle auf Head aktualisieren",
       "unresolved": "Glossarbegriff nicht gefunden",
-      "suggestions": "Glossarbegriff-Vorschläge"
+      "suggestions": "Glossarbegriff-Vorschläge",
+      "versionBadge": "v{{version}}",
+      "editorChipsLabel": "Glossar-Referenzen in diesem Feld",
+      "chipAria": "Glossar-Referenz {{term}}",
+      "chipAriaAbbr": "Glossar-Referenz {{term}} ({{abbreviation}})",
+      "chipAriaVersion": "Glossar-Referenz {{term}}, Version {{version}}",
+      "chipAriaAbbrVersion": "Glossar-Referenz {{term}} ({{abbreviation}}), Version {{version}}",
+      "chipAriaUnknown": "Glossar-Referenz, Begriff nicht gefunden",
+      "chipAriaPending": "Glossar-Referenz, wird aufgelöst",
+      "unknownLabel": "Unbekannter Begriff",
+      "unknownHint": "Begriff nicht gefunden — Referenz prüfen",
+      "loadingLabel": "Wird aufgelöst…",
+      "remove": "Referenz {{term}} entfernen",
+      "removeUnknown": "Unbekannte Referenz entfernen",
+      "driftTooltip": "Version {{resolved}}, aktuell ist {{head}}"
     },
     "toolbar": {
       "label": "Formatierung",
@@ -2021,6 +2084,7 @@
       "emptyHintReadOnly": "Aktiviere den Bearbeitungsmodus, um Knoten hinzuzufügen.",
       "newNodeLabel": "Neuer Knoten",
       "nodeAriaLabel": "Knoten {{label}} ({{type}})",
+      "nodeRenameLabel": "Knoten umbenennen: {{label}}",
       "nodeLinkedAriaLabel": "Verknüpft mit {{entityType}}",
       "edgeAriaLabel": "Kante {{label}} ({{type}})"
     },
@@ -2884,6 +2948,7 @@
       "initializing": "Wird initialisiert…",
       "initializeWorkflow": "Workflow initialisieren",
       "stateAriaLabel": "Zustand: {{name}}, Typ {{type}}, {{count}} ausgehende Übergänge",
+      "stateRenameLabel": "Zustand umbenennen: {{name}}",
       "transitionAriaLabel": "Übergang: {{name}} von {{from}} nach {{to}}",
       "fitClamped": "Der Workflow ist größer als der Canvas: Die Übersicht ist bereits auf die kleinstmögliche Stufe gezoomt. Zoomen Sie hinein oder vergrößern Sie das Fenster.",
       "zoomTooSmall": "Ansicht zu klein zum Lesen — verwenden Sie „An Ansicht anpassen“ (Strg/Cmd+Umschalt+F) oder zoomen Sie hinein."

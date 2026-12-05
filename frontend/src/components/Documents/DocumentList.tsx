@@ -209,6 +209,15 @@ export function DocumentList({
         ]}
         onSortChange={(value) => setSortKey(value as SortKey)}
         sortLabel={t("documents.sortLabel")}
+        lifecycle={
+          // #2222: "Show outdated" is part of the toolbar's lifecycle slot,
+          // not a separate footer row above the list.
+          <IncludeDeletedToggle
+            checked={includeDeleted}
+            onChange={onIncludeDeletedChange}
+            testIdPrefix="documents-list"
+          />
+        }
         countLabel={
           hasActiveListControls
             ? t("documents.filteredCount", {
@@ -218,14 +227,6 @@ export function DocumentList({
             : String(items.length)
         }
       />
-
-      <div className={styles.listFooter}>
-        <IncludeDeletedToggle
-          checked={includeDeleted}
-          onChange={onIncludeDeletedChange}
-          testIdPrefix="documents-list"
-        />
-      </div>
 
       {items.length === 0 ? (
         <EmptyState

@@ -255,6 +255,84 @@ def test_list_is_scoped_to_the_tenant() -> None:
 
 
 # ---------------------------------------------------------------------------
+# ?status= — workflow-state filter (issue #2225)
+# ---------------------------------------------------------------------------
+
+
+def test_list_status_filters_by_workflow_state() -> None:
+    """#2225: ``?status=`` filters on the workflow state, not the soft-delete flag.
+
+    Two elements, two states: each query returns exactly its own row. Before
+    the fix the parameter was rejected with a 400 ``Unknown query parameter``
+    because the list handler never evaluated it.
+    """
+    tenant, user, workspace = _scenario()
+    client = _client(user)
+    _initialize_workflow(client, workspace)
+
+    draft = _create_element(client, workspace, title="AE draft element")
+    # Extended preset I5: one root per workspace, so the second element is a
+    # child of the first.
+    approved = _create_element(
+        client, workspace, title="AE approved element", parent_id=draft["id"]
+    )
+
+    set_request_tenant(tenant.id)
+    try:
+        from workflow.models import WorkflowItemState
+
+        updated = WorkflowItemState.unscoped.filter(
+            item_id=uuid.UUID(approved["id"]),
+            item_type="ArchitectureElement",
+        ).update(current_state="approved")
+        assert updated == 1, "the create path must seed a WorkflowItemState row"
+    finally:
+        clear_request_tenant()
+
+    base = f"{_BASE}?workspace_id={workspace.id}&page_size=100"
+
+    draft_rows = client.get(f"{base}&status=draft")
+    assert draft_rows.status_code == 200, draft_rows.content
+    assert [row["id"] for row in draft_rows.json()["results"]] == [draft["id"]]
+
+    approved_rows = client.get(f"{base}&status=approved")
+    assert approved_rows.status_code == 200, approved_rows.content
+    assert [row["id"] for row in approved_rows.json()["results"]] == [approved["id"]]
+
+    # A state that matches nothing yields no rows — an ignored parameter would
+    # return both rows above.
+    unknown = client.get(f"{base}&status=not-a-real-state")
+    assert unknown.status_code == 200, unknown.content
+    assert unknown.json()["results"] == []
+
+
+def test_list_status_outdated_stays_the_soft_delete_axis() -> None:
+    """#2225: ``?status=outdated`` keeps meaning "soft-deleted only".
+
+    The workflow status and the lifecycle flag stay orthogonal: a soft-deleted
+    element is listed by ``status=outdated`` and excluded by the default
+    ``status=draft`` query, without ever being reported as a workflow state.
+    """
+    _tenant, user, workspace = _scenario()
+    client = _client(user)
+    _initialize_workflow(client, workspace)
+
+    element = _create_element(client, workspace, title="AE outdated element")
+    deleted = client.delete(f"{_BASE}{element['id']}/")
+    assert deleted.status_code == 204, deleted.content
+
+    base = f"{_BASE}?workspace_id={workspace.id}&page_size=100"
+
+    outdated = client.get(f"{base}&status=outdated")
+    assert outdated.status_code == 200, outdated.content
+    assert [row["id"] for row in outdated.json()["results"]] == [element["id"]]
+
+    draft = client.get(f"{base}&status=draft")
+    assert draft.status_code == 200, draft.content
+    assert draft.json()["results"] == []
+
+
+# ---------------------------------------------------------------------------
 # allocation-coverage (REQ-L1-042)
 # ---------------------------------------------------------------------------
 
