@@ -308,236 +308,243 @@ export default function NeedsEditors(): JSX.Element {
           testId="need-unsaved-changes-dialog"
         />
       )}
-      {/* Page header — issue #172 / #315: this page previously had no
-          heading at all and buried "+ New" under the filter row (and then
-          in the list's ListToolbar); now matches the Architecture/Glossary/
-          Adr/Risk/Issue/TestCase pattern (title + summary + primary action
-          in the PageHeader per UI_KONZEPT.md §12.2). */}
-      <PageHeader
-        title={t('nav.needs')}
-        // ch. 12.1: the summary is always visible — it answers "how many do
-        // we have?" and makes a silently truncated list noticeable. It
-        // replaces the counter that only appeared under an active filter.
-        summary={needsSummary}
-        primaryAction={{
-          label: t('needs.newNeed'),
-          prefixWithPlus: true,
-          // #678: distinct accessible name from the empty-state's own
-          // "create" action and the create form's submit button — all three
-          // can be present in the DOM at once (empty list + open form), and
-          // sharing the visible "Neuer Bedarf"/"New Need" wording made them
-          // ambiguous to a11y trees and getByRole queries.
-          ariaLabel: t('needs.openCreateFormLabel', 'Bedarf-Formular öffnen'),
-          onClick: openCreate,
-          disabled: showCreate,
-          testId: 'create-need-btn',
-          triggerRef: createTriggerRef,
-        }}
-        // #797: the guided-interview start is a second *create path*, not a
-        // variant of the primary one — as a visible secondary button it made
-        // this route show two create buttons where Glossary/ICD/Diagram show
-        // one. Secondary actions belong in the overflow menu (ch. 12.1), so
-        // it moved there: same action, same `interview-start-cta` testid,
-        // exactly one visible create CTA per route.
-        overflowActions={[interviewCta]}
-      />
-      <SplitView
-        moduleType="needs"
-        treeWidth={treeWidth}
-        onTreeWidthChange={setTreeWidth}
-        defaultTreeWidth={defaultTreeWidth}
-      list={
-        <div>
-          <NeedList
-            needs={needs}
-            lifecycle={
-              <IncludeDeletedToggle
-                checked={includeDeleted}
-                onChange={setIncludeDeleted}
-                testIdPrefix="need-list"
-              />
-            }
-            selectedId={selectedId}
-            showCreateForm={showCreate}
-            setShowCreateForm={setShowCreate}
-            newTitle={newTitle}
-            setNewTitle={setNewTitle}
-            workspaceId={activeWorkspace?.id ?? null}
-            newDescription={newDescription}
-            setNewDescription={setNewDescription}
-            newCategory={newCategory}
-            setNewCategory={setNewCategory}
-            onSubmitCreate={handleCreateNew}
-            createError={createError}
-            createFieldErrors={createFieldErrors}
-            isCreating={isCreating}
-            onCreateClick={openCreate}
-            createFormRef={createFormRef}
-            createTriggerRef={createTriggerRef}
-            onSelect={selectNeed}
-          />
-        </div>
-      }
-      detail={
-        <div className={styles.rightPane}>
-          <div className={styles.detailScroll} ref={detailScrollRef}>
-            {/* Spec §5.1 #1: the skip link is the first focusable element of
-                the detail area and the only way into the inspector that does
-                not require walking the form first (#1762 M2). */}
-            {need && (
-              <a
-                href="#inspector-heading"
-                className={`btn-ghost ${styles.inspectorSkipLink}`}
-                data-testid="inspector-skip-link"
-                onClick={(event) => {
-                  event.preventDefault();
-                  focusInspectorHeading();
-                }}
-              >
-                {t('sidebar.inspector.skipLink', 'Jump to the inspector')}
-              </a>
-            )}
-            {/* DoD 2 (#1762/M2): identity and workflow status have exactly one
-                place — the artifact head of the route, never the inspector
-                (spec §2.2). */}
-            {need && (
-              <div className={styles.artifactHead} data-testid="need-artifact-head">
-                <ArtifactId
-                  value={need.uid}
-                  fallback={need.id.slice(0, 8)}
-                  testId="need-detail-id"
-                />
-                <StatusBadge status={need.status} testId="need-detail-status" />
-              </div>
-            )}
-            {need ? (
-              <>
-                <NeedArtifactForm
-                  need={need}
-                  onSaved={handleSaved}
-                  onDeleted={handleDeleted}
-                  onDirtyChange={setFormDirty}
-                  customFields={customFieldsDraft}
-                />
-                {/* R-1: sibling of the definition-driven form, not inside it
-                    — see NeedArtifactForm's docstring for why. */}
-                <div className={styles.customFieldsSection}>
-                  <h3 className={styles.customFieldsSectionHeading}>
-                    {t('customFields.section')}
-                  </h3>
-                  <CustomFieldsEditor
-                    key={need.id}
-                    value={need.custom_fields}
-                    onChange={setCustomFieldsDraft}
-                  />
-                </div>
-              </>
-            ) : (
-              <p className={styles.selectPlaceholder}>
-                {t('needs.selectNeed')}
-              </p>
-            )}
-
-            {need && (
-              <TraceLinkPanel
-                workspaceId={need.workspace_id}
-                artifactId={need.artifact_id}
-              />
-            )}
-            {/* Issue #1092: the AI derive action's new, single home on this
-                route. `need-ai-derive-btn` is the only AI trigger here, but it
-                shares the icon, the button variant and the "no section without
-                capability" rule with the Requirements and Architecture routes. */}
-            <AiActionSection
-              title={t('aiActions.heading')}
-              hint={t('aiActions.hint')}
-              actions={aiActions}
-            />
-            {derivationStatus && (
-              <div
-                role={derivationIsError ? 'alert' : 'status'}
-                data-testid="need-derive-status"
-                className={
-                  styles.deriveStatus +
-                  (derivationIsError ? ' ' + styles.deriveStatusError : '')
-                }
-              >
-                {derivationStatus}
-              </div>
-            )}
-            {need && derivedDrafts && (
-              <div className={styles.deriveDraftsSection}>
-                <DeriveRequirementsPanel
-                  needId={need.id}
-                  drafts={derivedDrafts}
-                  onAccepted={handleDraftsAccepted}
-                  onDiscard={discardDrafts}
-                />
-              </div>
-            )}
-
-            {/* Manual derive: Requirement from this need + optional
-                architecture allocation — same flow as in the requirements
-                mask. */}
-            {need && (
-              <div className="detail-action-zone">
-                <DeriveRequirementForm
-                  isOpen={showDeriveForm}
-                  onOpen={openDeriveForm}
-                  onCancel={closeDeriveForm}
-                  onSubmit={(e) => { e.preventDefault(); void handleManualDerive(); }}
-                  title={deriveTitle}
-                  onTitleChange={setDeriveTitle}
-                  architectureElements={archElements}
-                  architectureElementId={deriveArchId}
-                  onArchitectureElementChange={setDeriveArchId}
-                  isSubmitting={isManualDeriving}
-                  error={deriveError}
-                  testIdPrefix="need"
-                />
-              </div>
-            )}
-          </div>
-          {/* Inspector — REQ-L1-095, REQ-L2-RF-034 (detail only). The tabbed
-              shell owns the trace-link read surface; `TraceLinkPanel` above
-              stays the create/delete CRUD surface (#1762/M2). */}
-          {need && (() => {
-            const needCurrentVersion: VersionRef = {
-              version: need.version,
-              label: `v${need.version}`,
-              createdAt: null,
-              baselineIds: [],
-            };
-            return (
-              <InspectorShell
-                kind="stakeholderNeed"
-                entityId={need.id}
-                artifactPk={need.artifact_id ?? null}
-                currentVersion={needCurrentVersion}
-                coveredRef={detailScrollRef}
-                onShowInSpine={traceFooterVisible ? focusSpine : undefined}
-              />
-            );
-          })()}
-        </div>
-      }
-      ratio={[40, 60]}
-      minWidths={[320, 448]}
-      containerClassName={styles.splitWrapper}
-      />
-      {traceFooterVisible && need && (
-        <TraceSpineFooter
-          artifact={{
-            artifactId: need.artifact_id,
-            id: need.id,
-            artifactType: 'StakeholderNeed',
-            level: null,
+      {/* #2215: the page column — header + split region, exactly the height
+          the shell content area offers (styles/global.css). */}
+      <div className="editor-page-shell">
+        {/* Page header — issue #172 / #315: this page previously had no
+            heading at all and buried "+ New" under the filter row (and then
+            in the list's ListToolbar); now matches the Architecture/Glossary/
+            Adr/Risk/Issue/TestCase pattern (title + summary + primary action
+            in the PageHeader per UI_KONZEPT.md §12.2). */}
+        <PageHeader
+          title={t('nav.needs')}
+          // ch. 12.1: the summary is always visible — it answers "how many do
+          // we have?" and makes a silently truncated list noticeable. It
+          // replaces the counter that only appeared under an active filter.
+          summary={needsSummary}
+          primaryAction={{
+            label: t('needs.newNeed'),
+            prefixWithPlus: true,
+            // #678: distinct accessible name from the empty-state's own
+            // "create" action and the create form's submit button — all three
+            // can be present in the DOM at once (empty list + open form), and
+            // sharing the visible "Neuer Bedarf"/"New Need" wording made them
+            // ambiguous to a11y trees and getByRole queries.
+            ariaLabel: t('needs.openCreateFormLabel', 'Bedarf-Formular öffnen'),
+            onClick: openCreate,
+            disabled: showCreate,
+            testId: 'create-need-btn',
+            triggerRef: createTriggerRef,
           }}
-          onOpenArtifact={(_artifact, entry) => {
-            if (entry) navigate(getArtifactRoute(entry.entityType, entry.entityId));
-          }}
+          // #797: the guided-interview start is a second *create path*, not a
+          // variant of the primary one — as a visible secondary button it made
+          // this route show two create buttons where Glossary/ICD/Diagram show
+          // one. Secondary actions belong in the overflow menu (ch. 12.1), so
+          // it moved there: same action, same `interview-start-cta` testid,
+          // exactly one visible create CTA per route.
+          overflowActions={[interviewCta]}
         />
-      )}
+        {/* #2215: shared editor grid — pane row + auto footer row. */}
+        <div className="editor-split-host">
+          <SplitView
+            moduleType="needs"
+            detailOwnScroll
+            treeWidth={treeWidth}
+            onTreeWidthChange={setTreeWidth}
+            defaultTreeWidth={defaultTreeWidth}
+          list={
+            <div>
+              <NeedList
+                needs={needs}
+                lifecycle={
+                  <IncludeDeletedToggle
+                    checked={includeDeleted}
+                    onChange={setIncludeDeleted}
+                    testIdPrefix="need-list"
+                  />
+                }
+                selectedId={selectedId}
+                showCreateForm={showCreate}
+                setShowCreateForm={setShowCreate}
+                newTitle={newTitle}
+                setNewTitle={setNewTitle}
+                workspaceId={activeWorkspace?.id ?? null}
+                newDescription={newDescription}
+                setNewDescription={setNewDescription}
+                newCategory={newCategory}
+                setNewCategory={setNewCategory}
+                onSubmitCreate={handleCreateNew}
+                createError={createError}
+                createFieldErrors={createFieldErrors}
+                isCreating={isCreating}
+                onCreateClick={openCreate}
+                createFormRef={createFormRef}
+                createTriggerRef={createTriggerRef}
+                onSelect={selectNeed}
+              />
+            </div>
+          }
+          detail={
+            <div className={styles.rightPane}>
+              <div className={styles.detailScroll} ref={detailScrollRef}>
+                {/* Spec §5.1 #1: the skip link is the first focusable element of
+                    the detail area and the only way into the inspector that does
+                    not require walking the form first (#1762 M2). */}
+                {need && (
+                  <a
+                    href="#inspector-heading"
+                    className={`btn-ghost ${styles.inspectorSkipLink}`}
+                    data-testid="inspector-skip-link"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      focusInspectorHeading();
+                    }}
+                  >
+                    {t('sidebar.inspector.skipLink', 'Jump to the inspector')}
+                  </a>
+                )}
+                {/* DoD 2 (#1762/M2): identity and workflow status have exactly one
+                    place — the artifact head of the route, never the inspector
+                    (spec §2.2). */}
+                {need && (
+                  <div className={styles.artifactHead} data-testid="need-artifact-head">
+                    <ArtifactId
+                      value={need.uid}
+                      fallback={need.id.slice(0, 8)}
+                      testId="need-detail-id"
+                    />
+                    <StatusBadge status={need.status} testId="need-detail-status" />
+                  </div>
+                )}
+                {need ? (
+                  <>
+                    <NeedArtifactForm
+                      need={need}
+                      onSaved={handleSaved}
+                      onDeleted={handleDeleted}
+                      onDirtyChange={setFormDirty}
+                      customFields={customFieldsDraft}
+                    />
+                    {/* R-1: sibling of the definition-driven form, not inside it
+                        — see NeedArtifactForm's docstring for why. */}
+                    <div className={styles.customFieldsSection}>
+                      <h3 className={styles.customFieldsSectionHeading}>
+                        {t('customFields.section')}
+                      </h3>
+                      <CustomFieldsEditor
+                        key={need.id}
+                        value={need.custom_fields}
+                        onChange={setCustomFieldsDraft}
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <p className={styles.selectPlaceholder}>
+                    {t('needs.selectNeed')}
+                  </p>
+                )}
+
+                {need && (
+                  <TraceLinkPanel
+                    workspaceId={need.workspace_id}
+                    artifactId={need.artifact_id}
+                  />
+                )}
+                {/* Issue #1092: the AI derive action's new, single home on this
+                    route. `need-ai-derive-btn` is the only AI trigger here, but it
+                    shares the icon, the button variant and the "no section without
+                    capability" rule with the Requirements and Architecture routes. */}
+                <AiActionSection
+                  title={t('aiActions.heading')}
+                  hint={t('aiActions.hint')}
+                  actions={aiActions}
+                />
+                {derivationStatus && (
+                  <div
+                    role={derivationIsError ? 'alert' : 'status'}
+                    data-testid="need-derive-status"
+                    className={
+                      styles.deriveStatus +
+                      (derivationIsError ? ' ' + styles.deriveStatusError : '')
+                    }
+                  >
+                    {derivationStatus}
+                  </div>
+                )}
+                {need && derivedDrafts && (
+                  <div className={styles.deriveDraftsSection}>
+                    <DeriveRequirementsPanel
+                      needId={need.id}
+                      drafts={derivedDrafts}
+                      onAccepted={handleDraftsAccepted}
+                      onDiscard={discardDrafts}
+                    />
+                  </div>
+                )}
+
+                {/* Manual derive: Requirement from this need + optional
+                    architecture allocation — same flow as in the requirements
+                    mask. */}
+                {need && (
+                  <div className="detail-action-zone">
+                    <DeriveRequirementForm
+                      isOpen={showDeriveForm}
+                      onOpen={openDeriveForm}
+                      onCancel={closeDeriveForm}
+                      onSubmit={(e) => { e.preventDefault(); void handleManualDerive(); }}
+                      title={deriveTitle}
+                      onTitleChange={setDeriveTitle}
+                      architectureElements={archElements}
+                      architectureElementId={deriveArchId}
+                      onArchitectureElementChange={setDeriveArchId}
+                      isSubmitting={isManualDeriving}
+                      error={deriveError}
+                      testIdPrefix="need"
+                    />
+                  </div>
+                )}
+              </div>
+              {/* Inspector — REQ-L1-095, REQ-L2-RF-034 (detail only). The tabbed
+                  shell owns the trace-link read surface; `TraceLinkPanel` above
+                  stays the create/delete CRUD surface (#1762/M2). */}
+              {need && (() => {
+                const needCurrentVersion: VersionRef = {
+                  version: need.version,
+                  label: `v${need.version}`,
+                  createdAt: null,
+                  baselineIds: [],
+                };
+                return (
+                  <InspectorShell
+                    kind="stakeholderNeed"
+                    entityId={need.id}
+                    artifactPk={need.artifact_id ?? null}
+                    currentVersion={needCurrentVersion}
+                    coveredRef={detailScrollRef}
+                    onShowInSpine={traceFooterVisible ? focusSpine : undefined}
+                  />
+                );
+              })()}
+            </div>
+          }
+          ratio={[40, 60]}
+          minWidths={[320, 448]}
+          />
+          {traceFooterVisible && need && (
+            <TraceSpineFooter
+              artifact={{
+                artifactId: need.artifact_id,
+                id: need.id,
+                artifactType: 'StakeholderNeed',
+                level: null,
+              }}
+              onOpenArtifact={(_artifact, entry) => {
+                if (entry) navigate(getArtifactRoute(entry.entityType, entry.entityId));
+              }}
+            />
+          )}
+        </div>
+      </div>
     </>
   );
 }

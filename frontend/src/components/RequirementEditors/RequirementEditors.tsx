@@ -906,11 +906,15 @@ export default function RequirementEditors(): JSX.Element {
       >
         {pageHeader}
 
-        <div className={styles.splitWrapper}>
+        <div className="editor-split-host">
           {/* Concept contract (§8 M1-11): the spine gets its own slot between
-              list and detail, so it stops scrolling with the form (I-13). */}
+              list and detail, so it stops scrolling with the form (I-13).
+              #2215: the host is the shared editor grid — one pane row plus
+              one auto footer row — so the footer is inside the height chain
+              on every editor route instead of a sibling below SplitView. */}
           <SplitView
             moduleType="requirements"
+            detailOwnScroll
             detailKey={selectedId ?? null}
             treeWidth={treeWidth}
             onTreeWidthChange={setTreeWidth}
@@ -919,7 +923,6 @@ export default function RequirementEditors(): JSX.Element {
             detail={rightPanel}
             ratio={[40, 60]}
             minWidths={[320, 448]}
-            containerClassName={styles.splitWrapper}
           />
           {renderTraceFooter()}
         </div>

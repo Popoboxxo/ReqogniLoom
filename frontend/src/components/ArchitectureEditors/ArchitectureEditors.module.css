@@ -164,12 +164,8 @@
   overflow: auto;
 }
 
-/* SplitView sizes itself to 100% of its box; the shell's <main> has no
-   resolved height, so the pane needs a floor of its own. */
-.splitWrapper {
-  flex: 1 1 auto;
-  min-height: 60vh;
-}
+/* #2215: the split region and its footer row live in the shared
+ * `.editor-split-host` rule (styles/global.css). */
 
 .detailFormCard {
   flex: 1;
