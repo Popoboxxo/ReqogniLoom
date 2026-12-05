@@ -559,7 +559,12 @@ export default function GlossaryView(): JSX.Element {
       {createDialog}
 
       <div className={styles.splitViewWrap}>
-        <SplitView list={listPanel} detail={detailPane} />
+        {/* #2218: no term selected and no edit form → no detail pane; the
+            glossary list takes the full content width. */}
+        <SplitView
+          list={listPanel}
+          detail={(isFormOpen && editingId) || selectedTerm ? detailPane : null}
+        />
       </div>
     </div>
   );

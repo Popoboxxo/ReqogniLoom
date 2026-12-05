@@ -546,9 +546,9 @@ export default function BaselinesView(): JSX.Element {
             </button>
           </div>
         ) : (
-          <p className={styles.selectPrompt}>
-            {t("baselines.selectBaseline")}
-          </p>
+          // #2218: no selection (and no compare mode) → no detail pane; the
+          // baseline list takes the full content width.
+          null
           )
         }
       />

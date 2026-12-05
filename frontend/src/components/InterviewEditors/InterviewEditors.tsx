@@ -149,13 +149,15 @@ export default function InterviewEditors(): JSX.Element {
               // FE-04 (G5.2): a 404 deep link is a terminal state, not an
               // empty selection.
               <ArtifactNotFound backTo="/interviews" />
-            ) : (
+            ) : item ? (
+              // #2218: no selection collapses the detail pane so the list
+              // takes the full width.
               <InterviewDetail
                 interview={item}
                 artifactType={selectedSummary?.artifact_type}
                 onChanged={refresh}
               />
-            )
+            ) : null
           }
         />
       </div>

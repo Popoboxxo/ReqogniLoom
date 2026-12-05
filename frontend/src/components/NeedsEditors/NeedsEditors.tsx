@@ -385,6 +385,7 @@ export default function NeedsEditors(): JSX.Element {
             </div>
           }
           detail={
+            need ? (
             <div className={styles.rightPane}>
               <div className={styles.detailScroll} ref={detailScrollRef}>
                 {/* Spec §5.1 #1: the skip link is the first focusable element of
@@ -416,7 +417,7 @@ export default function NeedsEditors(): JSX.Element {
                     <StatusBadge status={need.status} testId="need-detail-status" />
                   </div>
                 )}
-                {need ? (
+                {need && (
                   <>
                     <NeedArtifactForm
                       need={need}
@@ -438,10 +439,6 @@ export default function NeedsEditors(): JSX.Element {
                       />
                     </div>
                   </>
-                ) : (
-                  <p className={styles.selectPlaceholder}>
-                    {t('needs.selectNeed')}
-                  </p>
                 )}
 
                 {need && (
@@ -526,6 +523,7 @@ export default function NeedsEditors(): JSX.Element {
                 );
               })()}
             </div>
+            ) : null
           }
           ratio={[40, 60]}
           minWidths={[320, 448]}
