@@ -300,6 +300,10 @@ from rest_api.serializers import (
 )
 
 
+# #2209: the CCB ``transition/`` action documents the same body schema the
+# other (plural) ``transitions/`` endpoints use, so generated clients see
+# ``target_state`` instead of the entity ``ChangeRequestRequest``.
+from rest_api.serializers_diagram import WorkflowTransitionRequestSerializer
 from rest_api.serializers_governance import (
     ChangeRequestDetailSerializer,
     WorkflowDefinitionCreateResponseSerializer,
@@ -5130,25 +5134,61 @@ class ChangeRequestViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             return _service_error_response(exc, lang)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
+    @extend_schema(
+        summary="Perform a CCB workflow transition",
+        description=(
+            "Moves the change request into `target_state` through its "
+            "`ccb_approval` workflow (role / change_reason / signature gates "
+            "enforced, REQ-157). `target_state` is the canonical field — the "
+            "same spelling the read side (`…/transitions/`) and the other "
+            "transition endpoints use. `target_status` is still accepted as a "
+            "deprecated alias until 1.11.0 so existing agents keep working."
+        ),
+        request=WorkflowTransitionRequestSerializer,
+        responses={
+            200: ChangeRequestSerializer,
+            400: OpenApiResponse(
+                response=ErrorResponseSerializer,
+                description=(
+                    "VALIDATION_ERROR — `target_state` missing, or the "
+                    "transition refused by the workflow rules."
+                ),
+            ),
+            404: OpenApiResponse(
+                response=ErrorResponseSerializer,
+                description="NOT_FOUND — no change request with this id for the caller.",
+            ),
+            409: OpenApiResponse(
+                response=ErrorResponseSerializer,
+                description="CONFLICT — stale workflow revision (expected_version).",
+            ),
+        },
+    )
     @action(detail=True, methods=["post"], url_path="transition")
     def transition(self, request: Request, pk: str, **kwargs: Any) -> Response:
         """POST /api/v1/change-requests/{pk}/transition/ — CCB workflow transition.
 
         Body:
           {
-            "target_status": "submitted" | "under_review" | "approved" | "rejected" | "implemented" | "draft",
+            "target_state": "submitted" | "under_review" | "approved" | "rejected" | "implemented" | "draft",
             "change_reason": "..."   (required for submit and reject transitions)
           }
 
-        The WorkflowEngine enforces role checks and change_reason requirements
-        according to the ccb_approval preset (REQ-157).
+        ``target_status`` is accepted as a deprecated alias for ``target_state``
+        until 1.11.0 (#2209). The WorkflowEngine enforces role checks and
+        change_reason requirements according to the ccb_approval preset (REQ-157).
         """
         lang = detect_lang(request)
-        target_status = request.data.get("target_status")
-        if not target_status:
+        # #2209: canonical field first; the historical ``target_status`` spelling
+        # is a deprecated alias kept for one release (read side already uses
+        # ``target_state``, so a single name avoids the read/write mismatch).
+        target_state = request.data.get("target_state")
+        if target_state is None:
+            target_state = request.data.get("target_status")
+        if not target_state:
             return Response(
                 build_error_response(
-                    "VALIDATION_ERROR", lang, message="target_status is required"
+                    "VALIDATION_ERROR", lang, message="target_state is required"
                 ),
                 status=status.HTTP_400_BAD_REQUEST,
             )
@@ -5163,7 +5203,7 @@ class ChangeRequestViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             item = self._svc().transition_status(
                 cr_id=UUID(pk),
-                target_status=target_status,
+                target_status=target_state,
                 ctx=ctx,
                 change_reason=change_reason or None,
                 expected_version=expected_version,

@@ -21,6 +21,8 @@ def schema() -> dict:
         "/api/v1/documents/{id}/transitions/",
         "/api/v1/work-items/{id}/transitions/",
         "/api/v1/requirements/{id}/transitions/",
+        # #2209: the ChangeRequest CCB shortcut (singular ``transition/``).
+        "/api/v1/change-requests/{id}/transition/",
     ],
 )
 def test_transition_post_uses_the_transition_request_schema(schema, path):
@@ -28,6 +30,18 @@ def test_transition_post_uses_the_transition_request_schema(schema, path):
         "schema"
     ]["$ref"]
     assert ref == "#/components/schemas/WorkflowTransitionRequestRequest"
+
+
+def test_change_request_transition_request_body_has_target_state(schema):
+    """#2209: the documented ChangeRequest transition body advertises the
+    canonical ``target_state`` field (not an entity ``ChangeRequestRequest``)."""
+    ref = schema["paths"]["/api/v1/change-requests/{id}/transition/"]["post"][
+        "requestBody"
+    ]["content"]["application/json"]["schema"]["$ref"]
+    component = ref.rsplit("/", 1)[-1]
+    props = schema["components"]["schemas"][component]["properties"]
+    assert "target_state" in props
+    assert "title" not in props
 
 
 def test_test_run_results_uses_the_result_schema(schema):
