@@ -393,12 +393,14 @@ jobs:
       - name: Wait for services
         run: |
           echo "Waiting for backend..."
-          # 30 s was too tight: a cold Django start after the seeded-DB
-          # restore regularly needed longer, failing the whole shard in the
-          # "Wait for services" step before a single test ran (exit 124).
-          timeout 120 bash -c 'until curl -sf http://localhost:8000/api/v1/schema/ > /dev/null; do sleep 2; done'
+          # 120 s still failed on a loaded runner pool (shard 6, exit 124,
+          # backend never bound /api/v1/schema/ while 20+ jobs shared the
+          # runner CPU). Django's system checks on a cold start are CPU-bound,
+          # so give the process a realistic budget instead of failing the whole
+          # shard before a single test runs.
+          timeout 300 bash -c 'until curl -sf http://localhost:8000/api/v1/schema/ > /dev/null; do sleep 2; done'
           echo "Waiting for frontend..."
-          timeout 120 bash -c 'until curl -sf http://localhost:5173/ > /dev/null; do sleep 2; done'
+          timeout 300 bash -c 'until curl -sf http://localhost:5173/ > /dev/null; do sleep 2; done'
           # ADR-010 readiness needs celery_beat to have heartbeaten at least
           # once; the beat heartbeat interval is 60s
           # (CELERY_BEAT_HEARTBEAT_INTERVAL_SECONDS=60), hence the generous
