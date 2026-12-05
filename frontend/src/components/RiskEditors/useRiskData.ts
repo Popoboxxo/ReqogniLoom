@@ -10,7 +10,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { risksApi } from "../../api/risks";
 import { useWorkspace } from "../../context/WorkspaceContext";
-import { asError } from "../../queries/query-error";
+import { asError, isNotFoundError } from "../../queries/query-error";
 import type { Risk } from "../../types";
 
 export const riskKeys = {
@@ -24,6 +24,8 @@ export interface RiskData {
   item: Risk | null;
   isLoading: boolean;
   error: Error | null;
+  /** G5.2 (FE-04): the detail request answered 404 — render <ArtifactNotFound>. */
+  notFound: boolean;
   refresh: () => void;
 }
 
@@ -65,6 +67,7 @@ export function useRiskData(selectedId?: string, includeDeleted = false): RiskDa
     item: selectedId ? detailQuery.data ?? null : null,
     isLoading: isLoadingWorkspace || listQuery.isLoading || detailQuery.isLoading,
     error: rawError ? asError(rawError) : null,
+    notFound: isNotFoundError(detailQuery.error),
     refresh,
   };
 }
