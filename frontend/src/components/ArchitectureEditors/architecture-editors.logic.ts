@@ -19,22 +19,21 @@ import type { LockMap } from "../../api/locks";
 import type { VersionRef } from "../shared/ArtifactInspector";
 import type { AiActionDescriptor } from "../shared/AiActions";
 
-// REQ-175: ArchitectureElement.lifecycle_status values (see types/index.ts).
-// 'deleted' is intentionally omitted — deleted elements are hidden in
-// normal views (REQ-006).
-export const ARCH_LIFECYCLE_STATUSES = ['active', 'outdated', 'deprecated'] as const;
-
-/** Filter elements by search and lifecycle status (the client-side half of the list toolbar). */
+/**
+ * Filter elements by the client-side search term (the client-side half of the
+ * list toolbar).
+ *
+ * Issue #2225: the status filter is no longer applied here. "Status" means the
+ * *workflow* state, which the list endpoint filters server-side (`?status=`);
+ * `lifecycle_status` (active/outdated) is the soft-delete axis and belongs to
+ * the IncludeDeletedToggle, not to the status control.
+ */
 export function filterElements(
   elements: ArchitectureElement[],
   listSearch: string,
-  statusFilter: string,
 ): ArchitectureElement[] {
   const q = listSearch.trim().toLowerCase();
   return elements.filter((el) => {
-    if (statusFilter && (el.lifecycle_status ?? 'active') !== statusFilter) {
-      return false;
-    }
     if (!q) return true;
     return (
       el.title.toLowerCase().includes(q) ||
