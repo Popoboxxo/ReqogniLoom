@@ -158,7 +158,9 @@ vi.mock("./PermissionsSection", () => ({
   PermissionsSection: () => <div data-testid="stub-permissions" />,
 }));
 vi.mock("./LlmSettingsSection", () => ({
-  LlmSettingsSection: () => <div data-testid="stub-llm" />,
+  LlmSettingsSection: ({ readOnly }: { readOnly?: boolean }) => (
+    <div data-testid="stub-llm" data-readonly={String(Boolean(readOnly))} />
+  ),
 }));
 vi.mock("./AiPromptsSection", () => ({
   AiPromptsSection: () => <div data-testid="stub-prompts" />,
@@ -176,9 +178,25 @@ vi.mock("../shared/PreferenceLevelSection/PreferenceLevelSection", () => ({
 }));
 // P2 Task 2.10: the tier-ladder editor fetches the workspace ladder on mount;
 // this shell test mounts no API mock for it and its own contract is covered by
-// TierLadderSection.test.tsx.
+// TierLadderSection.test.tsx. The stub exposes its dirty channel so the
+// unsaved-guard contract can be driven from here.
 vi.mock("./TierLadderSection", () => ({
-  TierLadderSection: () => <div data-testid="stub-tier-ladder" />,
+  TierLadderSection: ({
+    onDirtyChange,
+  }: {
+    onDirtyChange?: (dirty: boolean) => void;
+  }) => (
+    <div data-testid="stub-tier-ladder">
+      <button
+        type="button"
+        className="btn-secondary"
+        data-testid="stub-tier-ladder-mark-dirty"
+        onClick={() => onDirtyChange?.(true)}
+      >
+        dirty
+      </button>
+    </div>
+  ),
 }));
 
 describe("WorkspaceSettings tabs (REQ-015)", () => {
@@ -297,27 +315,18 @@ describe("WorkspaceSettings tabs (REQ-015)", () => {
     await userEvent.click(screen.getByTestId("settings-tab-traceability"));
 
     expect(screen.getByTestId("settings-tab-traceability")).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByTestId("decomposition-link-type-select")).toBeInTheDocument();
+    // Issue #2234: the dead decomposition-link-type option is gone from the UI.
+    expect(screen.queryByTestId("decomposition-link-type-select")).not.toBeInTheDocument();
     expect(screen.getByTestId("default-link-type-select")).toBeInTheDocument();
     expect(screen.queryByTestId("workspace-name-input")).not.toBeInTheDocument();
   });
 
-  // Task 23 / Finding 3: both selects are now catalog-driven, and a stored
-  // value absent from the catalog (here the retired "parent-child" default,
-  // see the `activeWorkspace` fixture above) renders as an extra disabled
-  // option instead of silently falling back to option[0] on next save.
-  it("renders the catalog-driven options and a disabled fallback for the stale stored value (Task 23)", async () => {
+  // Task 23 / Finding 3: the default link-type select is catalog-driven, and a
+  // stored value absent from the catalog renders as an extra disabled option
+  // instead of silently falling back to option[0] on next save.
+  it("renders the catalog-driven default link-type options", async () => {
     render(<WorkspaceSettings />);
     await userEvent.click(screen.getByTestId("settings-tab-traceability"));
-
-    const decompositionSelect = screen.getByTestId("decomposition-link-type-select") as HTMLSelectElement;
-    const decompositionOptions = Array.from(decompositionSelect.querySelectorAll("option"));
-    expect(decompositionOptions.map((o) => o.value)).toEqual(
-      expect.arrayContaining(["decomposes", "derives-from", "parent-child"]),
-    );
-    const staleOption = decompositionOptions.find((o) => o.value === "parent-child");
-    expect(staleOption).toHaveTextContent("(unavailable)");
-    expect(staleOption).toBeDisabled();
 
     const defaultSelect = screen.getByTestId("default-link-type-select") as HTMLSelectElement;
     const defaultOptions = Array.from(defaultSelect.querySelectorAll("option")).map((o) => o.value);
@@ -330,6 +339,15 @@ describe("WorkspaceSettings tabs (REQ-015)", () => {
 
     expect(screen.getByTestId("stub-llm")).toBeInTheDocument();
     expect(screen.getByTestId("stub-prompts")).toBeInTheDocument();
+  });
+
+  // Issue #2234: the LLM provider row is tenant-scoped, so the workspace view
+  // must render it read-only (inherited) instead of offering the editor.
+  it("renders the tenant-scoped LLM configuration read-only in the workspace tab", async () => {
+    render(<WorkspaceSettings />);
+    await userEvent.click(screen.getByTestId("settings-tab-llm"));
+
+    expect(screen.getByTestId("stub-llm")).toHaveAttribute("data-readonly", "true");
   });
 
   // M-03: "KI-Gedächtnis" used to sit at the bottom of the General tab.
@@ -375,5 +393,55 @@ describe("WorkspaceSettings tabs (REQ-015)", () => {
     // #1092: the feature markers are monochrome icons, not text glyphs. The
     // enabled baselines marker exposes its state through the accessible name.
     expect(summary.querySelector('[role="img"]')).toHaveAttribute("aria-label", "Yes");
+  });
+
+  // -------------------------------------------------------------------------
+  // Issue #2234 — unsaved-changes guard
+  // -------------------------------------------------------------------------
+  it("confirms before a tab switch discards a section's staged edits", async () => {
+    render(<WorkspaceSettings />);
+    await userEvent.click(screen.getByTestId("stub-tier-ladder-mark-dirty"));
+
+    await userEvent.click(screen.getByTestId("settings-tab-appearance"));
+
+    // Still on General, with the confirmation open.
+    expect(screen.getByTestId("settings-tab-general")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("settings-unsaved-tab-confirm")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByTestId("settings-unsaved-tab-confirm-confirm"));
+    expect(screen.getByTestId("settings-tab-appearance")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("registers a beforeunload prompt only while the form is dirty", () => {
+    render(<WorkspaceSettings />);
+
+    const cleanEvent = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(cleanEvent);
+    expect(cleanEvent.defaultPrevented).toBe(false);
+
+    fireEvent.change(screen.getByTestId("workspace-name-input"), {
+      target: { value: "Renamed workspace" },
+    });
+    const dirtyEvent = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(dirtyEvent);
+    expect(dirtyEvent.defaultPrevented).toBe(true);
+  });
+
+  it("intercepts an in-app navigation while dirty and offers to discard", () => {
+    render(<WorkspaceSettings />);
+    fireEvent.change(screen.getByTestId("workspace-name-input"), {
+      target: { value: "Renamed workspace" },
+    });
+
+    const anchor = document.createElement("a");
+    anchor.href = "/elsewhere";
+    document.body.appendChild(anchor);
+    try {
+      fireEvent.click(anchor);
+    } finally {
+      anchor.remove();
+    }
+
+    expect(screen.getByTestId("settings-unsaved-leave-confirm")).toBeInTheDocument();
   });
 });

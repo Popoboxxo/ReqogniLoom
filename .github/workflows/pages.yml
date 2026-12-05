@@ -35,6 +35,9 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # DEV-11: a hung deploy-pages call otherwise holds the runner for the
+    # GitHub default (360 min) and blocks the `pages` concurrency group.
+    timeout-minutes: 10
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

@@ -158,7 +158,12 @@ class TestMemoryToolGroupHandlers:
             ctx = editor_ctx(tenant, ws)
             group = MemoryToolGroup()
             result = group._handle_query(
-                params={"scope": "workspace", "workspace_id": str(ws.id), "query": "fact"},
+                params={
+                    "scope": "workspace",
+                    "workspace_id": str(ws.id),
+                    "query": "fact",
+                    "min_score": 0,
+                },
                 auth_context=ctx,
                 api_key=None,
             )
@@ -844,7 +849,9 @@ class TestMemoryToolGroupHandlers:
             ctx = ctx_for_user(tenant, user)  # no workspace, no UserRole row at all
             group = MemoryToolGroup()
             result = group._handle_query(
-                params={"scope": "user", "query": "fact"}, auth_context=ctx, api_key=None
+                params={"scope": "user", "query": "fact", "min_score": 0},
+                auth_context=ctx,
+                api_key=None,
             )
             assert result.success
             assert len(result.data["entries"]) == 1

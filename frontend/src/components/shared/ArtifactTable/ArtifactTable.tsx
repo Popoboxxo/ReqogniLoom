@@ -321,19 +321,29 @@ export function ArtifactTable({
                     </span>
                   )}
                 </td>
-                {columns.map((column) => (
-                  <td
-                    key={column.name}
-                    className={`${styles.bodyCell} ${
-                      column.name === stickyColumn ? styles.stickyColumn : ""
-                    }`}
-                    data-sticky-column={
-                      column.name === stickyColumn ? column.name : undefined
-                    }
-                  >
-                    {renderCell(column, row)}
-                  </td>
-                ))}
+                {columns.map((column) => {
+                  // A11Y-09 (open half of A11Y-006): the identity column is
+                  // rendered as a row header so a screen reader's table mode
+                  // can name the artifact for every other cell in the row.
+                  const isRowHeader = column.name === stickyColumn;
+                  const cellClassName = `${styles.bodyCell} ${
+                    column.name === stickyColumn ? styles.stickyColumn : ""
+                  }`;
+                  const cellProps = {
+                    "data-sticky-column":
+                      column.name === stickyColumn ? column.name : undefined,
+                    className: cellClassName,
+                  } as const;
+                  return isRowHeader ? (
+                    <th key={column.name} scope="row" {...cellProps}>
+                      {renderCell(column, row)}
+                    </th>
+                  ) : (
+                    <td key={column.name} {...cellProps}>
+                      {renderCell(column, row)}
+                    </td>
+                  );
+                })}
               </tr>
             ))}
           {virtualize && bottomPad > 0 && (

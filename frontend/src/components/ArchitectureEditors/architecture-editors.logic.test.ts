@@ -11,7 +11,6 @@ import { describe, it, expect, vi } from "vitest";
 import type { TFunction } from "i18next";
 import type { ArchitectureElement } from "../../types";
 import {
-  ARCH_LIFECYCLE_STATUSES,
   buildAiActions,
   buildArchSummary,
   buildArtifactIdMap,
@@ -46,36 +45,28 @@ function element(overrides: Partial<ArchitectureElement> = {}): ArchitectureElem
   } as ArchitectureElement;
 }
 
-describe("ARCH_LIFECYCLE_STATUSES", () => {
-  it("offers active/outdated/deprecated but never deleted", () => {
-    expect(ARCH_LIFECYCLE_STATUSES).toEqual(['active', 'outdated', 'deprecated']);
-  });
-});
-
 describe("filterElements", () => {
   const rows = [
-    element({ id: "a", title: "Alpha", uid: "SYS-001", lifecycle_status: "active" }),
-    element({ id: "b", title: "Beta", uid: "SYS-002", lifecycle_status: "outdated" }),
-    element({ id: "c", title: "Gamma", uid: null, lifecycle_status: undefined }),
+    element({ id: "a", title: "Alpha", uid: "SYS-001", status: "draft" }),
+    element({ id: "b", title: "Beta", uid: "SYS-002", status: "approved" }),
+    element({ id: "c", title: "Gamma", uid: null, status: undefined }),
   ];
 
-  it("returns all rows when no filter is active", () => {
-    expect(filterElements(rows, "", "")).toEqual(rows);
+  it("returns all rows when no search is active", () => {
+    expect(filterElements(rows, "")).toEqual(rows);
   });
 
-  it("treats a missing lifecycle status as active", () => {
-    expect(filterElements(rows, "", "active").map((e) => e.id)).toEqual(["a", "c"]);
-    expect(filterElements(rows, "", "outdated").map((e) => e.id)).toEqual(["b"]);
+  it("#2225: does not filter by lifecycle_status anymore", () => {
+    // The soft-delete axis belongs to IncludeDeletedToggle / ?include_outdated.
+    // A row that is outdated but matches the search still shows up here.
+    const outdated = [element({ id: "x", title: "Retired", lifecycle_status: "outdated" })];
+    expect(filterElements(outdated, "")).toEqual(outdated);
   });
 
   it("searches title and uid case-insensitively", () => {
-    expect(filterElements(rows, "  ALPHA ", "").map((e) => e.id)).toEqual(["a"]);
-    expect(filterElements(rows, "sys-002", "").map((e) => e.id)).toEqual(["b"]);
-    expect(filterElements(rows, "missing", "")).toEqual([]);
-  });
-
-  it("applies status and search together", () => {
-    expect(filterElements(rows, "sys-", "active").map((e) => e.id)).toEqual(["a"]);
+    expect(filterElements(rows, "  ALPHA ").map((e) => e.id)).toEqual(["a"]);
+    expect(filterElements(rows, "sys-002").map((e) => e.id)).toEqual(["b"]);
+    expect(filterElements(rows, "missing")).toEqual([]);
   });
 });
 

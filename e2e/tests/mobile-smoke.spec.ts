@@ -61,6 +61,14 @@ test.describe('@mobile shell smoke', () => {
           // Wait for the route's async data instead of screenshotting the
           // loading skeleton (React Query fetches after the first paint).
           await page.locator('main').first().waitFor({ state: 'visible' });
+          // #2220: the app's catch-all 404 view ALSO renders inside <main>, so
+          // waiting for `main` alone silently counts a dead route as a pass.
+          // A route from this inventory must render its own page; fail loudly
+          // when it falls through to the not-found view instead.
+          await expect(
+            page.getByTestId('not-found-page'),
+            `route ${path} rendered the 404 page`
+          ).toHaveCount(0);
           await expectNoHorizontalDocumentScroll(page);
 
           if (test.info().project.name === 'mobile-safari') {
@@ -76,6 +84,16 @@ test.describe('@mobile shell smoke', () => {
           }
         });
       }
+
+      // #2220: /dashboard is a legacy alias, not a page. It must client-redirect
+      // to the home route ("/") instead of landing on the 404 view; this keeps
+      // an old bookmark usable and stops the inventory from treating a 404 as
+      // a rendered route.
+      await test.step('legacy /dashboard redirects to the home route', async () => {
+        await page.goto('/dashboard');
+        await expect(page).toHaveURL(/\/$/);
+        await expect(page.getByTestId('not-found-page')).toHaveCount(0);
+      });
 
       // The core mobile flow from Spec §4.1 / REQ-209: a list item opens the
       // detail as a replacement for the list, not as a second narrow column.

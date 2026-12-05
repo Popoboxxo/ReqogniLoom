@@ -40,14 +40,23 @@ interface ArchitectureDetail {
   linkedTraceLinks: TraceLink[];
 }
 
-export function useArchitectureData(selectedId?: string, includeDeleted = false): ArchitectureData {
+export function useArchitectureData(
+  selectedId?: string,
+  includeDeleted = false,
+  status?: string,
+): ArchitectureData {
   const { activeWorkspace } = useWorkspace();
   const workspaceId = activeWorkspace?.id;
   const queryClient = useQueryClient();
+  // #2225: the workflow status is a server-side filter (its own axis, separate
+  // from the soft-delete visibility switch). Normalised so an empty selection
+  // and `undefined` share one query key.
+  const statusFilter = status?.trim() ?? "";
 
   const listQuery = useQuery({
-    queryKey: [...architectureKeys.list(workspaceId ?? ""), includeDeleted],
-    queryFn: () => architectureApi.listAll(workspaceId as string, includeDeleted),
+    queryKey: [...architectureKeys.list(workspaceId ?? ""), includeDeleted, statusFilter],
+    queryFn: () =>
+      architectureApi.listAll(workspaceId as string, includeDeleted, statusFilter || undefined),
     enabled: !!workspaceId,
   });
 
