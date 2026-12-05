@@ -998,7 +998,21 @@
       "driftHint": "A glossary term was updated — raise the version?",
       "upgradeToHead": "Update all to head",
       "unresolved": "Glossary term not found",
-      "suggestions": "Glossary term suggestions"
+      "suggestions": "Glossary term suggestions",
+      "versionBadge": "v{{version}}",
+      "editorChipsLabel": "Glossary references in this field",
+      "chipAria": "Glossary reference {{term}}",
+      "chipAriaAbbr": "Glossary reference {{term}} ({{abbreviation}})",
+      "chipAriaVersion": "Glossary reference {{term}}, version {{version}}",
+      "chipAriaAbbrVersion": "Glossary reference {{term}} ({{abbreviation}}), version {{version}}",
+      "chipAriaUnknown": "Glossary reference, term not found",
+      "chipAriaPending": "Glossary reference, resolving",
+      "unknownLabel": "Unknown term",
+      "unknownHint": "Term not found — check the reference",
+      "loadingLabel": "Resolving…",
+      "remove": "Remove reference {{term}}",
+      "removeUnknown": "Remove unknown reference",
+      "driftTooltip": "Version {{resolved}}, current is {{head}}"
     },
     "toolbar": {
       "label": "Formatting",
