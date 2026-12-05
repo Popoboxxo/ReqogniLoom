@@ -235,11 +235,9 @@ export default function Documents(): JSX.Element {
 
   const detail = (() => {
     if (!selectedId) {
-      return (
-        <p className={styles.placeholder} data-testid="documents-select-prompt">
-          {t("documents.selectDocument")}
-        </p>
-      );
+      // #2218: no route selection → no detail pane; the list takes the full
+      // content width (SplitView ch. 6.2).
+      return null;
     }
     if (detailQuery.isLoading) {
       return (

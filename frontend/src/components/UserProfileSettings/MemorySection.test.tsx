@@ -98,6 +98,56 @@ const WORKSPACE_SLOTS: MemorySettings = {
   ],
 };
 
+/**
+ * The full derived catalogue: 22 consumer slots + 6 hard-off slots = 28
+ * (`MEMORY_CONSUMER_SLOTS | MEMORY_HARD_OFF_SLOTS`, #2262). Used to prove no
+ * raw slot name reaches the DOM as a visible label.
+ */
+const HARD_OFF_NAMES = [
+  "artifact_summary",
+  "artifact_type_summary",
+  "bundle_compression",
+  "interview.transcript_summary",
+  "memory.extract",
+  "search_summary",
+] as const;
+
+const CONSUMER_NAMES = [
+  "architecture_decompose_tree",
+  "architecture_to_risk",
+  "audit.ai_review",
+  "change_impact_annotate",
+  "decision_to_adr",
+  "goal_aggregate",
+  "interview.chat_turn",
+  "interview.grounding_rank",
+  "interview.protocol.Adr",
+  "interview.protocol.ArchitectureElement",
+  "interview.protocol.Goal",
+  "interview.protocol.Issue",
+  "interview.protocol.Requirement",
+  "interview.protocol.Risk",
+  "interview.protocol.StakeholderNeed",
+  "interview.protocol.TestCase",
+  "interview.protocol.multi",
+  "need_to_sysreq",
+  "sysreq_decompose_next_level",
+  "sysreq_to_arch_assign",
+  "testcase_derive",
+  "workspace_to_glossary",
+] as const;
+
+const FULL_WORKSPACE_SLOTS: MemorySettings = {
+  enabled: true,
+  disabled_slots: [],
+  allow_user_opt_out: true,
+  effective_disabled_slots: [],
+  available_slots: [
+    ...[...CONSUMER_NAMES].sort().map((name) => ({ name, hard_off: false })),
+    ...[...HARD_OFF_NAMES].sort().map((name) => ({ name, hard_off: true })),
+  ],
+};
+
 describe("MemorySection", () => {
   beforeEach(async () => {
     await i18n.changeLanguage("en");
@@ -269,10 +319,14 @@ describe("MemorySection", () => {
     const user = userEvent.setup();
     render(<MemorySection />);
 
-    const hardOff = await screen.findByTestId(
-      "memory-self-service-slot-toggle-bundle-compression"
-    );
-    expect(hardOff).toBeDisabled();
+    // #2262: a hard-off slot is no longer a disabled checkbox — it is a row in
+    // the explained group and offers no control at all.
+    expect(
+      screen.queryByTestId("memory-self-service-slot-toggle-bundle-compression")
+    ).not.toBeInTheDocument();
+    expect(
+      await screen.findByTestId("memory-self-service-hard-off-bundle-compression")
+    ).toBeInTheDocument();
 
     const slot = await screen.findByTestId("memory-self-service-slot-toggle-testcase-derive");
     expect(slot).toBeChecked();
@@ -283,5 +337,31 @@ describe("MemorySection", () => {
         disabled_slots: ["testcase_derive"],
       })
     );
+  });
+
+  it("renders all 28 slots: 6 explained hard-off, no raw slot name as a label (#2262)", async () => {
+    vi.mocked(memorySettingsApi.get).mockResolvedValue({ ...FULL_WORKSPACE_SLOTS });
+    render(<MemorySection />);
+
+    await screen.findByTestId("memory-self-service-hard-off");
+
+    // 22 toggleable checkboxes + 6 explained rows = the full catalogue.
+    expect(CONSUMER_NAMES.length + HARD_OFF_NAMES.length).toBe(28);
+    expect(
+      screen.getAllByTestId(/^memory-self-service-slot-toggle-/)
+    ).toHaveLength(CONSUMER_NAMES.length);
+    expect(
+      screen.getAllByTestId(/^memory-self-service-hard-off-/)
+    ).toHaveLength(HARD_OFF_NAMES.length);
+
+    // Every label is translated: the raw slot name (the `t(key, slot.name)`
+    // fallback) must never be the visible text — for consumers or hard-off
+    // rows.
+    for (const name of [...CONSUMER_NAMES, ...HARD_OFF_NAMES]) {
+      expect(
+        screen.queryByText(name),
+        `raw slot name "${name}" rendered as visible text`
+      ).not.toBeInTheDocument();
+    }
   });
 });

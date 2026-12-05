@@ -378,3 +378,19 @@ describe("i18n code-to-locale coverage (#619)", () => {
     SOURCE_SCAN_TIMEOUT_MS
   );
 });
+
+// ---------------------------------------------------------------------------
+// #2230 — German UI must not fall back to an English noun inside a German
+// sentence. The create-user dialog title read "User anlegen"; the German
+// bundle must say "Benutzer anlegen". Kept as a class-level assertion (not an
+// exact-string snapshot) so a future wording tweak stays green while the
+// English-noun-in-German-sentence defect cannot come back.
+// ---------------------------------------------------------------------------
+describe("German create-user dialog label (#2230)", () => {
+  it("does not render the English noun 'User' in the German title", () => {
+    const label = de.settings.userManagement.createUser;
+    expect(label).not.toMatch(/\bUser\b/);
+    expect(label).toContain("Benutzer");
+    expect(en.settings.userManagement.createUser).toBe("Create user");
+  });
+});

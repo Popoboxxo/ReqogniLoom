@@ -109,6 +109,12 @@ export default function DiagramView(): JSX.Element {
           />
         }
         detail={
+          // The create dialog wins over the route selection (the dialog is
+          // opened from the list while a diagram may still be selected), but
+          // `id` must NOT select this branch on its own: doing so rendered the
+          // create form instead of <DiagramDetailView>, so a selected/deep-
+          // linked diagram lost its detail pane — and with it the inspector
+          // shell Phase 4d collapses (#2218 follow-up).
           showCreate ? (
           // F-08 (Dialog migration): wrapped in the shared Dialog primitive
           // (GESAMTTEST_BERICHT 2026-08-21 §5 finding 8); form markup unchanged.
@@ -136,9 +142,8 @@ export default function DiagramView(): JSX.Element {
             onChanged={refresh}
           />
         ) : (
-          <p className={styles.emptyHint}>
-            {t("diagrams.selectDiagram", "Select a diagram from the list to view details.")}
-          </p>
+          // #2218: no selection → no detail pane; the list runs full width.
+          null
           )
         }
       />

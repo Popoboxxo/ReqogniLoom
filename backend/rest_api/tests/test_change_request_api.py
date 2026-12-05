@@ -440,7 +440,49 @@ class TestChangeRequestTransitionEndpoint:
         )
         assert resp.status_code == 200
 
-    def test_transition_without_target_status_returns_400(self):
+    def test_transition_accepts_canonical_target_state(self):
+        """#2209: ``target_state`` is the canonical field (read/write parity)."""
+        svc = MagicMock()
+        cr = _make_cr_orm(status="submitted")
+        svc.transition_status.return_value = cr
+
+        resp = self._call_transition(
+            CR_ID,
+            {"target_state": "submitted", "change_reason": "Ready"},
+            svc,
+        )
+        assert resp.status_code == 200
+        assert svc.transition_status.call_args[1]["target_status"] == "submitted"
+
+    def test_transition_still_accepts_deprecated_target_status_alias(self):
+        """#2209: ``target_status`` keeps working as a deprecated alias."""
+        svc = MagicMock()
+        cr = _make_cr_orm(status="submitted")
+        svc.transition_status.return_value = cr
+
+        resp = self._call_transition(
+            CR_ID,
+            {"target_status": "submitted", "change_reason": "Ready"},
+            svc,
+        )
+        assert resp.status_code == 200
+        assert svc.transition_status.call_args[1]["target_status"] == "submitted"
+
+    def test_transition_prefers_target_state_when_both_are_sent(self):
+        """Both spellings in one body: the canonical field wins."""
+        svc = MagicMock()
+        cr = _make_cr_orm(status="submitted")
+        svc.transition_status.return_value = cr
+
+        resp = self._call_transition(
+            CR_ID,
+            {"target_state": "submitted", "target_status": "rejected"},
+            svc,
+        )
+        assert resp.status_code == 200
+        assert svc.transition_status.call_args[1]["target_status"] == "submitted"
+
+    def test_transition_without_target_state_returns_400(self):
         svc = MagicMock()
 
         resp = self._call_transition(CR_ID, {}, svc)
