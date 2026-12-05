@@ -183,7 +183,47 @@
       "mcp_server": "MCP Server",
       "llm_provider": "LLM Provider",
       "memory_embedding": "Memory Embedding",
-      "memory_backend": "Memory Backend"
+      "memory_backend": "Memory Backend",
+      "embedding_state": "Embedding storage",
+      "memory": "Memory",
+      "qdrant": "Qdrant"
+    },
+    "embeddings": {
+      "title": "Embedding dimensions",
+      "providerLine": "Provider {{provider}} ({{model}}) emits {{providerDims}}-dim vectors; configured column width vector({{configuredDims}})",
+      "column": "Model/column",
+      "actual": "DB type",
+      "expected": "Expected",
+      "embedded": "Embedded",
+      "nullRows": "NULL",
+      "absent": "absent",
+      "previewAlign": "Preview column alignment",
+      "applyAlign": "Align columns",
+      "alignNoop": "All embedding columns already match the configured width.",
+      "alignPlan": "{{columns}} column(s) will be resized to {{target}}.",
+      "alignDiscards": "pgvector cannot cast between widths: {{count}} stored vector(s) will be DISCARDED. Back up the database first, then regenerate them with the re-embedding action.",
+      "alignNoVectors": "No stored vectors in the affected columns — nothing is discarded.",
+      "alignResult": "Resized {{columns}} column(s); {{discarded}} vector(s) discarded. Run the re-embedding action to regenerate them.",
+      "force": "Recompute existing vectors too",
+      "previewReembed": "Preview re-embedding",
+      "applyReembed": "Re-embed",
+      "reembedPlan": "{{selected}} of {{pending}} row(s) will be embedded in this run ({{remaining}} remain afterwards; repeat the action to resume).",
+      "reembedModels": "{{model}}: {{selected}} of {{pending}} row(s) selected",
+      "reembedMemoryNote": "Memory entries are embedded by the configured memory backend and are not part of this batch.",
+      "reembedResult": "Embedded {{embedded}} row(s), {{failed}} failed, {{remaining}} still pending.",
+      "confirmAlignTitle": "Align embedding columns?",
+      "confirmAlignMessage": "This resizes the embedding columns to {{target}} and DISCARDS {{count}} stored vector(s). Make sure a database backup exists.",
+      "confirmReembedTitle": "Start re-embedding?",
+      "confirmReembedMessage": "{{selected}} row(s) will be sent to the configured provider (recompute existing: {{force}}). This writes vectors and is idempotent.",
+      "state": {
+        "ok": "OK",
+        "dimension_mismatch": "Dimension mismatch",
+        "config_mismatch": "Configuration mismatch",
+        "column_missing": "Column missing",
+        "provider_unavailable": "Provider unavailable",
+        "no_columns": "No columns",
+        "unknown": "Unknown"
+      }
     }
   },
   "banners": {

@@ -183,7 +183,47 @@
       "mcp_server": "MCP-Server",
       "llm_provider": "LLM-Provider",
       "memory_embedding": "Memory-Embedding",
-      "memory_backend": "Memory-Backend"
+      "memory_backend": "Memory-Backend",
+      "embedding_state": "Embedding-Speicher",
+      "memory": "Memory",
+      "qdrant": "Qdrant"
+    },
+    "embeddings": {
+      "title": "Embedding-Dimensionen",
+      "providerLine": "Provider {{provider}} ({{model}}) liefert {{providerDims}}-dimensionale Vektoren; konfigurierte Spaltenbreite vector({{configuredDims}})",
+      "column": "Modell/Spalte",
+      "actual": "DB-Typ",
+      "expected": "Erwartet",
+      "embedded": "Eingebettet",
+      "nullRows": "NULL",
+      "absent": "fehlt",
+      "previewAlign": "Spalten-Angleichung prüfen",
+      "applyAlign": "Spalten angleichen",
+      "alignNoop": "Alle Embedding-Spalten entsprechen bereits der konfigurierten Breite.",
+      "alignPlan": "{{columns}} Spalte(n) werden auf {{target}} umgestellt.",
+      "alignDiscards": "pgvector kann nicht zwischen Breiten casten: {{count}} gespeicherte Vektor(en) werden VERWORFEN. Vorher ein Datenbank-Backup anlegen und die Vektoren anschließend per Re-Embedding neu erzeugen.",
+      "alignNoVectors": "Keine gespeicherten Vektoren in den betroffenen Spalten — es geht nichts verloren.",
+      "alignResult": "{{columns}} Spalte(n) umgestellt; {{discarded}} Vektor(en) verworfen. Re-Embedding starten, um sie neu zu erzeugen.",
+      "force": "Vorhandene Vektoren ebenfalls neu berechnen",
+      "previewReembed": "Re-Embedding prüfen",
+      "applyReembed": "Re-Embedding starten",
+      "reembedPlan": "{{selected}} von {{pending}} Zeile(n) werden in diesem Lauf eingebettet (danach verbleiben {{remaining}}; Aktion zum Fortsetzen wiederholen).",
+      "reembedModels": "{{model}}: {{selected}} von {{pending}} Zeile(n) ausgewählt",
+      "reembedMemoryNote": "Memory-Einträge werden vom konfigurierten Memory-Backend eingebettet und sind nicht Teil dieses Laufs.",
+      "reembedResult": "{{embedded}} Zeile(n) eingebettet, {{failed}} fehlgeschlagen, {{remaining}} noch offen.",
+      "confirmAlignTitle": "Embedding-Spalten angleichen?",
+      "confirmAlignMessage": "Dies stellt die Embedding-Spalten auf {{target}} um und VERWIRFT {{count}} gespeicherte Vektor(en). Stelle sicher, dass ein Datenbank-Backup existiert.",
+      "confirmReembedTitle": "Re-Embedding starten?",
+      "confirmReembedMessage": "{{selected}} Zeile(n) werden an den konfigurierten Provider gesendet (vorhandene neu berechnen: {{force}}). Das schreibt Vektoren und ist idempotent.",
+      "state": {
+        "ok": "OK",
+        "dimension_mismatch": "Dimensionskonflikt",
+        "config_mismatch": "Konfigurationskonflikt",
+        "column_missing": "Spalte fehlt",
+        "provider_unavailable": "Provider nicht erreichbar",
+        "no_columns": "Keine Spalten",
+        "unknown": "Unbekannt"
+      }
     }
   },
   "banners": {
