@@ -1284,13 +1284,27 @@ class TestCrossCuttingToolGroup:
         assert result.success is True
         assert search_svc.search.call_args.kwargs["min_score"] == 0.5
 
-    def test_artifact_search_defaults_min_score_to_zero(self):
+    def test_artifact_search_defaults_min_score_to_the_server_floor(self):
+        """Issue #2260: omitted -> ``None`` so the service applies its
+        configured semantic floor; an explicit 0 disables it."""
         group, _, search_svc, _ = self._group()
         self._mock_search_result(search_svc)
 
         group.execute_tool(
             tool_name="artifact.search",
             params={"query": "authentication"},
+            auth_context=EDITOR_CTX,
+            api_key=VALID_API_KEY,
+        )
+        assert search_svc.search.call_args.kwargs["min_score"] is None
+
+    def test_artifact_search_forwards_explicit_zero_min_score(self):
+        group, _, search_svc, _ = self._group()
+        self._mock_search_result(search_svc)
+
+        group.execute_tool(
+            tool_name="artifact.search",
+            params={"query": "authentication", "min_score": 0},
             auth_context=EDITOR_CTX,
             api_key=VALID_API_KEY,
         )
@@ -1409,12 +1423,16 @@ class TestCrossCuttingToolGroup:
         )["description"]
 
         assert "min_score" in description
-        # F1/F5: corrected disclosure — full-text pass (tsvector/ts_rank),
-        # semantic pass (embedding/cosine), and the conditional combination.
+        # F1/F5: every pass is named -- full-text (tsvector/ts_rank), lexical
+        # and semantic (embedding/cosine) -- and RRF is described as the
+        # ORDERING mechanism, not as the score (issue #2260).
         assert "tsvector" in description
         assert "embedding/cosine semantic pass" in description
         assert "Reciprocal Rank Fusion" in description
-        assert "maximum normalized score" in description
+        assert "ABSOLUTE relevance" in description
+        assert "never exposed as the score" in description
+        assert "similarity_raw" in description
+        assert "SEARCH_DEFAULT_MIN_SCORE" in description
         # P6 / D13: the lifecycle default is disclosed, the old blanket "no
         # filtering is applied" claim is gone.
         assert "include_outdated" in description
