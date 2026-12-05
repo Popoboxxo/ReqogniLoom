@@ -11,6 +11,12 @@
   "a11y": {
     "skipToContent": "Zum Hauptinhalt springen"
   },
+  "focusMode": {
+    "enter": "Fokusmodus (F)",
+    "exit": "Fokusmodus beenden (Esc)",
+    "entered": "Fokusmodus an — Kopf- und Fußzeile ausgeblendet. Escape beendet den Fokusmodus.",
+    "exited": "Fokusmodus aus — Kopf- und Fußzeile wieder sichtbar."
+  },
   "adminOps": {
     "title": "Sicherung & Wiederherstellung (Disaster Recovery)",
     "hint": "Instanzweite Sicherungen. Eine Wiederherstellung überschreibt die aktuellen Daten — der Bestätigungstext ist erforderlich.",

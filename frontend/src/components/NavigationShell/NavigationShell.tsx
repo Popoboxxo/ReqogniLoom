@@ -31,6 +31,8 @@ import { LoginPage } from "./LoginPage";
 import { InterviewWidget } from "../InterviewWidget/InterviewWidget";
 import { BannerStack } from "./BannerStack";
 import { NotFoundPage } from "./NotFoundPage";
+import { FocusModeRoot } from "../shared/FocusMode/FocusModeRoot";
+import { useFocusMode } from "../../hooks/useFocusMode";
 import styles from "./AppShell.module.css";
 
 // Lazy-loaded route components for performance (REQ-L2-RF-009)
@@ -136,6 +138,11 @@ const ChangeRequestDetailView = lazy(() =>
 
 function AppShell(): JSX.Element {
   const { t } = useTranslation();
+  // Issue #2216: focus mode is memory-only shell state. The attribute is read
+  // by AppShell.module.css, which hides the page header + trace footer without
+  // unmounting them (so `useDerivationChain` never refetches) and without
+  // touching the persisted footer-visibility preference.
+  const { focusMode } = useFocusMode();
   // Phase 6 (M-3, WCAG SC 2.4.1): the skip link is the shell's first tab
   // stop. It moves focus to the main landmark directly instead of relying on
   // the hash change alone — a fragment navigation does not reliably move
@@ -154,7 +161,11 @@ function AppShell(): JSX.Element {
   };
 
   return (
-    <div className={styles.shell}>
+    <div
+      className={styles.shell}
+      data-focus-mode={focusMode ? "on" : "off"}
+      data-testid="app-shell"
+    >
       <a
         href="#main-content"
         className={`btn-ghost ${styles.skipLink}`}
@@ -281,6 +292,10 @@ function AppShell(): JSX.Element {
       <InterviewWidget />
       </div>
       </ErrorBoundary>
+      {/* Issue #2216: keyboard contract, screen-reader announcement and the
+          floating exit chip. Inside the shell root so it sits under the same
+          `data-focus-mode` state and above route content. */}
+      <FocusModeRoot />
     </div>
   );
 }
