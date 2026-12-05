@@ -33,18 +33,25 @@ import {
   type CardKind,
 } from "../AllocationGraph/cardFields";
 import styles from "./CardFieldsSection.module.css";
+import { useReportDirty } from "../../hooks/use-report-dirty";
 
 export interface CardFieldsSectionProps {
   workspaceId: string;
+  /** Issue #2234: staged-edit signal for the host's unsaved-changes guard. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 const KIND_ORDER: readonly CardKind[] = ["requirement", "element"];
 
-export function CardFieldsSection({ workspaceId }: CardFieldsSectionProps): JSX.Element {
+export function CardFieldsSection({
+  workspaceId,
+  onDirtyChange,
+}: CardFieldsSectionProps): JSX.Element {
   const { t } = useTranslation();
   const [config, setConfig] = useState<CardFieldConfigMap>(() =>
     defaultCardFieldConfigMap()
   );
+  const [baseline, setBaseline] = useState<string>(() => "");
   const [kind, setKind] = useState<CardKind>("requirement");
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -69,6 +76,7 @@ export function CardFieldsSection({ workspaceId }: CardFieldsSectionProps): JSX.
     void cardFieldsApi.load(workspaceId).then((loaded) => {
       if (cancelled) return;
       setConfig(loaded);
+      setBaseline(JSON.stringify(loaded));
       setIsLoading(false);
     });
     return () => {
@@ -77,6 +85,11 @@ export function CardFieldsSection({ workspaceId }: CardFieldsSectionProps): JSX.
   }, [workspaceId, isPlaceholder]);
 
   const current = config[kind];
+
+  useReportDirty(
+    !isLoading && baseline !== "" && JSON.stringify(config) !== baseline,
+    onDirtyChange,
+  );
 
   const updateCurrent = useCallback(
     (next: CardFieldConfig) => {
@@ -128,6 +141,7 @@ export function CardFieldsSection({ workspaceId }: CardFieldsSectionProps): JSX.
       validateCardFieldConfig("element", config.element);
       setIsSaving(true);
       await cardFieldsApi.save(workspaceId, config);
+      setBaseline(JSON.stringify(config));
       setSaved(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -144,6 +158,7 @@ export function CardFieldsSection({ workspaceId }: CardFieldsSectionProps): JSX.
     setIsSaving(true);
     try {
       await cardFieldsApi.save(workspaceId, defaults);
+      setBaseline(JSON.stringify(defaults));
       setSaved(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));

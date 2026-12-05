@@ -348,6 +348,14 @@ function AppShell(): JSX.Element {
                 path="/se-auditor"
                 element={<Navigate to="/audit" replace />}
               />
+              {/* #2220: /dashboard used to fall through to the 404 view even
+                  though it is the app's home (`/`). Redirect it like the other
+                  legacy paths above so an old bookmark lands on the real
+                  dashboard instead of a "Seite nicht gefunden" page. */}
+              <Route
+                path="/dashboard"
+                element={<Navigate to="/" replace />}
+              />
               <Route path="/goals" element={<GoalsPage />} />
               <Route path="/interviews" element={<InterviewEditors />} />
               <Route path="/interviews/:id" element={<InterviewEditors />} />

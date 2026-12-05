@@ -167,10 +167,10 @@ _DIALECTIC_PREFIX_TEMPLATE = "DIALECTIC_LEVELS__{}__"
 
 #: The released tag the stack is verified against (#1315): a stable anchor,
 #: unlike the moving ``latest``/``staging`` tags.
-_EXPECTED_TAG = "v3.7.0"
+_EXPECTED_TAG = "v3.8.0"
 #: The manifest-list digest of that release (#1153).
 _EXPECTED_DIGEST = (
-    "sha256:c504f51e124ee225634251b3c99cdb324667d0e7355982dad0cc7a9fb75d8b81"
+    "sha256:4ceff9c31676929e13bd88b880b5244c7d396e52b08a39147bc427126340d609"
 )
 _EXPECTED_IMAGE = (
     f"ghcr.io/plastic-labs/honcho:{_EXPECTED_TAG}@{_EXPECTED_DIGEST}"

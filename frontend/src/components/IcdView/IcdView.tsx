@@ -616,11 +616,9 @@ export default function IcdView(): JSX.Element {
             onWorkflowTransition={handleWorkflowTransition}
           />
         ) : (
-          <p
-            className={styles.selectPrompt}
-          >
-            {t("icds.selectIcd", "Select an ICD from the list to view details.")}
-          </p>
+          // #2218: no route selection → no detail pane; the list takes the
+          // full content width. The old placeholder occupied 57 % of the page.
+          null
           )
         }
       />
