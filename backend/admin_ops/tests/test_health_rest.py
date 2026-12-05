@@ -145,6 +145,7 @@ class TestSystemHealthResponseShape:
             "mcp_server",
             "llm_provider",
             "memory_embedding",
+            "embedding_state",
             "memory_backend",
             "memory",
             "qdrant",

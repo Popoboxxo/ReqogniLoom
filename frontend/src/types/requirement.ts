@@ -21,7 +21,12 @@ import type { CustomFields, ISODateTime, SystemFieldValues, UUID } from "./commo
  */
 export type RequirementType = 'SyReq' | 'UseCase' | 'FeatureReq';
 export type MoscowPriority = 'Must' | 'Should' | 'Could' | "Won't";
-export type VerificationMethod = 'Test' | 'Review' | 'Analysis' | 'Inspection';
+export type VerificationMethod =
+  | 'Test'
+  | 'Review'
+  | 'Analysis'
+  | 'Inspection'
+  | 'Demonstration';
 
 /**
  * Issue #394: V-model cascade level (`persistence.models.RequirementLevel`).

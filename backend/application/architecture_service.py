@@ -487,6 +487,7 @@ class ArchitectureService(ServiceBase):
         ctx: AuthContext,
         include_deleted: bool = False,
         search: str | None = None,
+        status: str | None = None,
     ) -> list[ArchitectureElement]:
         """Return ArchitectureElements in *workspace_id*.
 
@@ -497,6 +498,18 @@ class ArchitectureService(ServiceBase):
         ``search`` case-insensitively filters on title/description/uid. Applied
         *after* level/role annotation (which needs the full, unfiltered tree to
         resolve ancestors correctly) rather than as a queryset filter.
+
+        Issue #2225: ``status`` filters by the element's *workflow* state
+        (``draft``/``in_review``/``approved``/``released``/``deprecated``),
+        mirroring ``RequirementService.list_requirements`` and
+        ``TestService.list_test_cases``. ArchitectureElement has no
+        denormalized ``status`` column — the state lives only in
+        ``WorkflowItemState`` — so it is resolved through
+        :mod:`workflow.state_reader`, with the same initial-state fallback the
+        TestCase list uses for rows without a state row. The soft-delete axis
+        stays separate: ``status="outdated"`` keeps its universal meaning
+        (list only soft-deleted elements) and ``include_deleted`` remains the
+        visibility switch, exactly as on every other list endpoint.
         """
         self._set_tenant_context(ctx)
         # #1398: the REST DTO builder (``_arch_to_dict``) reads the backing
@@ -512,7 +525,10 @@ class ArchitectureService(ServiceBase):
         )
         # SEC-01: hide artifacts an explicit item-level ``none`` rule denies.
         qs = self._apply_item_read_filter(qs, ctx, workspace_id)
-        if not include_deleted:
+        # G-L16 / E2.9 / #2225: ``?status=outdated`` implies
+        # ``include_deleted`` — otherwise the default exclusion below would drop
+        # exactly the rows the caller asked for.
+        if not include_deleted and status != "outdated":
             # Phase 0/Phase 4: delete_architecture_element() routes soft-delete
             # through workflow.services.outdate(), which flips the single
             # soft-delete flag ``Artifact.lifecycle_status`` to "outdated"
@@ -522,6 +538,29 @@ class ArchitectureService(ServiceBase):
             from workflow.services import outdated_item_ids
 
             qs = qs.exclude(id__in=outdated_item_ids("ArchitectureElement"))
+        if status == "outdated":
+            from workflow.services import outdated_item_ids
+
+            qs = qs.filter(id__in=outdated_item_ids("ArchitectureElement"))
+        elif status:
+            # Every other value is a workflow state. Resolve it through the
+            # engine (ArchitectureElement never had a status column); a row with
+            # no WorkflowItemState falls back to the preset initial state, the
+            # same convention ``list_test_cases``/``list_requirements`` use.
+            from workflow import state_reader
+
+            rows = list(qs.values("id"))
+            states = state_reader.current_states(
+                "ArchitectureElement", (row["id"] for row in rows)
+            )
+            initial = state_reader.initial_state("ArchitectureElement")
+            qs = qs.filter(
+                id__in=[
+                    row["id"]
+                    for row in rows
+                    if (states.get(str(row["id"])) or initial) == status
+                ]
+            )
         # #1390: order *before* materialising. ``list_architecture_elements``
         # hands a Python list to the paginating ViewSet, so DRF slices an
         # in-memory sequence — its ``UnorderedObjectListWarning`` cannot fire

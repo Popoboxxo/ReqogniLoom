@@ -41,6 +41,7 @@ import {
 } from "./useGraphPayload";
 import { useGraphAutosave } from "./useGraphAutosave";
 import { useToast } from "../shared/Toast/useToast";
+import { Toast } from "../shared/Toast/Toast";
 import type { GraphEdge, GraphHandlePosition, GraphNode, NodeGraphPayload } from "../../types";
 import styles from "./DiagramGraphEditor.module.css";
 import { DesktopOnlyHint } from "../shared/DesktopOnlyHint/DesktopOnlyHint";
@@ -485,9 +486,12 @@ export function DiagramGraphEditorPage(): JSX.Element {
       </div>
 
       {toast.message && (
-        <div className={styles.statusBar} role="status" data-testid="graph-editor-toast">
-          {toast.message}
-        </div>
+        <Toast
+          controller={toast}
+          testId="graph-editor-toast"
+          className={styles.statusBar}
+          role="status"
+        />
       )}
       {saveError && (
         <div className={`${styles.toast} ${styles.toastError}`} role="alert" data-testid="graph-editor-error-toast">

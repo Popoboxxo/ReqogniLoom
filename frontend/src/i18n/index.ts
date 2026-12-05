@@ -2,7 +2,17 @@
  * ARCH-L1-001 ReactFrontend — i18n initialization.
  *
  * Configures react-i18next with DE/EN language resources (REQ-L1-016).
- * Default language: browser language, fallback to English.
+ *
+ * Issue #2229: the initial language is the *last active* one (cached in
+ * `localStorage["reqflow_language"]` by `language-cache.ts`), falling back to
+ * the browser locale and finally to English. Seeding from `navigator.language`
+ * alone made every cold start paint English for 1–3 s before the workspace
+ * language arrived from `GET /workspaces/`.
+ *
+ * The server stays authoritative: `useWorkspaceLanguage` still overrides this
+ * value once the workspace is ready — but only when it actually differs, and
+ * the override is cached again so the *next* cold start is correct from
+ * frame one.
  *
  * TODO(COMP-RF-001): Extend translation keys as features are implemented.
  *   Each missing key in production is a build error (lint rule per ARCH-L1-002).
@@ -11,6 +21,7 @@ import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import en from "./locales/en.json";
 import de from "./locales/de.json";
+import { persistLanguage, readCachedLanguage, resolveInitialLanguage } from "./language-cache";
 
 /** Shape of the dev-only i18next options below (subset of `InitOptions`). */
 export interface MissingKeyDiagnostics {
@@ -49,6 +60,12 @@ export function createMissingKeyDiagnostics(
   };
 }
 
+// #2229: cache first, browser locale only as the first-visit fallback.
+const initialLanguage = resolveInitialLanguage(
+  readCachedLanguage(),
+  typeof navigator !== "undefined" ? navigator.language : undefined
+);
+
 i18n
   .use(initReactI18next)
   .init({
@@ -56,7 +73,7 @@ i18n
       en: { translation: en },
       de: { translation: de },
     },
-    lng: navigator.language.startsWith("de") ? "de" : "en",
+    lng: initialLanguage,
     fallbackLng: "en",
     interpolation: {
       escapeValue: false, // React already escapes values
@@ -72,5 +89,10 @@ const syncDocumentLanguage = (lng: string): void => {
 };
 syncDocumentLanguage(i18n.resolvedLanguage ?? i18n.language);
 i18n.on("languageChanged", syncDocumentLanguage);
+
+// #2229: persist the effective language on every change so the next cold
+// start can seed itself from it (sidebar toggle, /settings radios and the
+// workspace restore all funnel through `changeLanguage`).
+i18n.on("languageChanged", persistLanguage);
 
 export { i18n };

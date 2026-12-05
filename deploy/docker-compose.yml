@@ -1334,9 +1334,11 @@ services:
   # child manifest and differs by platform. Substitute `sha256:…` after the `@`
   # in all locations above, then re-run the deploy-contract guard.
   #
-  # VERSION NOTE: v3.6.1 is the stable release that carries the v3 API routes
-  # (`/v3/workspaces/.../conclusions`) targeted by the honcho-ai 2.9.0 SDK used
-  # in memory/honcho_backend.py. The previously pinned `latest` build was a
+  # VERSION NOTE: v3.8.0 is the current stable release and still carries the v3
+  # API routes (`/v3/workspaces/.../conclusions`) targeted by the honcho-ai
+  # 2.10.0 SDK used in memory/honcho_backend.py; v3.8.0 is additive (ingest API,
+  # write receipts, pagination fields) and its release notes state that rolling
+  # back to v3.7.0 stays safe. The previously pinned `latest` build was a
   # main-branch snapshot from 2026-10-05 with no release tag; v3.3.0 (GH release
   # 2026-10-14) was cut from that line afterwards and is the reproducible anchor
   # for it. An upgrade is a MIGRATION event (`honcho-migrate` runs Honcho's own
@@ -1401,7 +1403,7 @@ services:
   # missing ... Run alembic upgrade head first.` (verified against a real
   # fresh volume). Mirrors this project's own `migrate` service pattern.
   honcho-migrate:
-    image: ghcr.io/plastic-labs/honcho:v3.7.0@sha256:c504f51e124ee225634251b3c99cdb324667d0e7355982dad0cc7a9fb75d8b81
+    image: ghcr.io/plastic-labs/honcho:v3.8.0@sha256:4ceff9c31676929e13bd88b880b5244c7d396e52b08a39147bc427126340d609
     deploy:
       resources:
         limits:
@@ -1480,7 +1482,7 @@ services:
   # is indented to 2 spaces here, one level less than a service-level
   # `environment:` block, purely because it is no longer nested in a service.
   honcho:
-    image: ghcr.io/plastic-labs/honcho:v3.7.0@sha256:c504f51e124ee225634251b3c99cdb324667d0e7355982dad0cc7a9fb75d8b81
+    image: ghcr.io/plastic-labs/honcho:v3.8.0@sha256:4ceff9c31676929e13bd88b880b5244c7d396e52b08a39147bc427126340d609
     deploy:
       resources:
         limits:
@@ -1631,7 +1633,7 @@ services:
   # Prometheus exporter on :9090 only when `METRICS_ENABLED` is set; leave it
   # off (the default) and nothing listens.
   honcho-deriver:
-    image: ghcr.io/plastic-labs/honcho:v3.7.0@sha256:c504f51e124ee225634251b3c99cdb324667d0e7355982dad0cc7a9fb75d8b81
+    image: ghcr.io/plastic-labs/honcho:v3.8.0@sha256:4ceff9c31676929e13bd88b880b5244c7d396e52b08a39147bc427126340d609
     deploy:
       resources:
         limits:

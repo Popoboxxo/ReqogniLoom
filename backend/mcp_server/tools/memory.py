@@ -248,6 +248,17 @@ class MemoryToolGroup(BaseToolGroup):
                     "artifact_id": {"type": "string", "format": "uuid"},
                     "query": {"type": "string"},
                     "top_k": {"type": "integer", "default": 5},
+                    "min_score": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "description": (
+                            "Relevance floor in [0, 1] (#2261). Hits below it are "
+                            "dropped instead of padded back up to top_k. Omit to "
+                            "use the workspace/tenant memory.search.min_score "
+                            "(default 0.25); 0 disables."
+                        ),
+                    },
                     "source": {
                         "type": "string",
                         # Derived from the backend contract (T-A4-3) so the
@@ -573,6 +584,7 @@ class MemoryToolGroup(BaseToolGroup):
                 artifact_id=artifact_id,
                 top_k=top_k,
                 source=params.get("source") or "facts",
+                min_score=params.get("min_score"),
             ),
             entries_key=True,
         )

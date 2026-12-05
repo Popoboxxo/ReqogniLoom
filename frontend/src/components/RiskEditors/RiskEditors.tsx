@@ -8,6 +8,7 @@ import { StatusBadge } from '../shared/StatusBadge';
 import { useInterviewStartCta } from '../shared/useInterviewStartCta';
 import { IncludeDeletedToggle } from '../shared/IncludeDeletedToggle/IncludeDeletedToggle';
 import { EditorPageShell } from '../shared/EditorPageShell';
+import { ArtifactNotFound } from '../shared/ArtifactNotFound/ArtifactNotFound';
 import { FormField } from '../shared/FormField';
 import { fieldErrorsFromException } from '../shared/ArtifactForm/field-errors';
 import { useFieldContract } from '../../hooks/useFieldContract';
@@ -39,7 +40,7 @@ export default function RiskEditors(): JSX.Element {
   // Shared with the other artifact routes so the CTA cannot drift.
   const interviewCta = useInterviewStartCta('Risk');
   const [includeDeleted, setIncludeDeleted] = useState(false);
-  const { items, item, isLoading, error, refresh } = useRiskData(selectedId, includeDeleted);
+  const { items, item, isLoading, error, notFound, refresh } = useRiskData(selectedId, includeDeleted);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   // BUG-11 (Systemaudit 2026-08-18, §4): description/category are ordinary
@@ -153,7 +154,7 @@ export default function RiskEditors(): JSX.Element {
     );
   }
 
-  if (error && items.length === 0) {
+  if (error && items.length === 0 && !notFound) {
     return (
       <div role="alert" className={styles.errorContainer}>
         <p className={styles.errorText}>
@@ -187,20 +188,24 @@ export default function RiskEditors(): JSX.Element {
         overflowActions={[interviewCta]}
       />
 
-      <div className={styles.splitWrapper}>
+      {/* #2215: shared editor grid — pane row + auto footer row (styles/global.css). */}
+      <div className="editor-split-host">
         <SplitView
           moduleType="risks"
+          detailOwnScroll
           treeWidth={treeWidth}
           onTreeWidthChange={setTreeWidth}
           defaultTreeWidth={defaultTreeWidth}
           list={
             <div>
-              <IncludeDeletedToggle
-                checked={includeDeleted}
-                onChange={setIncludeDeleted}
-                testIdPrefix="risk-list"
-              />
               <RiskList
+                lifecycle={
+                  <IncludeDeletedToggle
+                    checked={includeDeleted}
+                    onChange={setIncludeDeleted}
+                    testIdPrefix="risk-list"
+                  />
+                }
                 items={items}
                 selectedId={selectedId}
                 onSelect={(id) => navigate(`/risks/${id}`)}
@@ -210,6 +215,7 @@ export default function RiskEditors(): JSX.Element {
             </div>
           }
           detail={
+            item ? (
             <div className={styles.rightPane}>
               <div className={styles.detailScroll} ref={detailScrollRef}>
                 {/* Spec §5.1 #1: the skip link is the first focusable element
@@ -246,12 +252,8 @@ export default function RiskEditors(): JSX.Element {
                     the "select a risk" placeholder itself). `item` here is
                     `Risk | null` (no row selected yet), so that null-guard
                     moves to this call site instead of being lost. */}
-                {item ? (
+                {item && (
                   <RiskArtifactForm risk={item} onSaved={handleSaved} onDeleted={handleDeleted} />
-                ) : (
-                  <p className={styles.selectPlaceholder}>
-                    {t('risks.selectRisk')}
-                  </p>
                 )}
                 {/* Task 2.2: the "Neue Verknüpfung" button used to float under
                     the form as an inline-styled one-off. TraceLinkPanel
@@ -282,10 +284,16 @@ export default function RiskEditors(): JSX.Element {
                 );
               })()}
             </div>
+            ) : notFound ? (
+              // FE-04 (G5.2): a 404 deep link is a terminal state, not an
+              // empty selection.
+              <div className={styles.rightPane}>
+                <ArtifactNotFound backTo="/risks" />
+              </div>
+            ) : null
           }
           ratio={[40, 60]}
           minWidths={[320, 448]}
-          containerClassName={styles.splitWrapper}
         />
         {traceFooterVisible && item && (
           <TraceSpineFooter

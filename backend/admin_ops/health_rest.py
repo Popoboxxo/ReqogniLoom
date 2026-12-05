@@ -338,7 +338,7 @@ def _check_llm_provider() -> dict[str, str]:
     }
 
 
-def _check_memory_embedding() -> dict[str, str]:
+def _check_memory_embedding() -> dict[str, Any]:
     """Check the configured EmbeddingProvider by embedding a short string.
 
     Uses the normal effective config — ``_read_config()``, i.e. the
@@ -393,6 +393,7 @@ def _check_memory_embedding() -> dict[str, str]:
                 return {
                     "name": "memory_embedding",
                     "status": STATUS_UNKNOWN,
+                    "provider_available": None,
                     "detail": (
                         "in-process sentence-transformers model not yet loaded "
                         "under the currently-configured model name in this "
@@ -406,22 +407,134 @@ def _check_memory_embedding() -> dict[str, str]:
             return {
                 "name": "memory_embedding",
                 "status": STATUS_DOWN,
+                "provider_available": False,
                 "detail": "embed() returned no vector",
             }
         if len(vector) != provider.dimensions:
             return {
                 "name": "memory_embedding",
                 "status": STATUS_DEGRADED,
+                "provider_available": True,
+                "provider_dimensions": len(vector),
                 "detail": f"expected {provider.dimensions} dims, got {len(vector)}",
+            }
+        # GitHub #2210: a working provider says nothing about the STORAGE. The
+        # QS deployment had a healthy 768-dim provider next to vector(384)
+        # columns, so every write and every semantic query failed while this
+        # row stayed green. Compare the produced width with the actual
+        # pgvector column widths before declaring the component healthy.
+        drift = _embedding_column_drift(len(vector))
+        if drift:
+            return {
+                "name": "memory_embedding",
+                "status": STATUS_DOWN,
+                "detail": (
+                    f"{provider.dimensions}-dim vector returned, but the storage "
+                    f"columns have a different width: {drift}. Every embedding "
+                    "write and semantic query is rejected until the columns are "
+                    "aligned (admin action or `manage.py "
+                    "align_embedding_dimensions`) and the vectors regenerated "
+                    "(`manage.py backfill_embeddings`) (#2210)"
+                ),
+                "provider_available": True,
+                "provider_dimensions": len(vector),
+                "drift": drift,
             }
         return {
             "name": "memory_embedding",
             "status": STATUS_OK,
-            "detail": f"{provider.dimensions}-dim vector returned",
+            "detail": f"{provider.dimensions}-dim vector returned; matches every embedding column",
+            "provider_available": True,
+            "provider_dimensions": len(vector),
         }
     except Exception as exc:  # noqa: BLE001 - provider unreachable/misconfigured
         logger.warning("System health: memory embedding check failed - %s", exc)
-        return {"name": "memory_embedding", "status": STATUS_DOWN, "detail": str(exc)}
+        return {
+            "name": "memory_embedding",
+            "status": STATUS_DOWN,
+            "provider_available": False,
+            "detail": str(exc),
+        }
+
+
+def _embedding_column_drift(expected_dimensions: int) -> str:
+    """Return a human-readable drift summary, or ``""`` when storage matches.
+
+    Cheap, catalog-only and fully guarded: a failure to introspect must not turn
+    the provider row into an exception, and "cannot tell" is deliberately NOT a
+    drift (the dedicated ``embedding_state`` row reports ``unknown`` then).
+    """
+    try:
+        from admin_ops.embedding_status import db_column_dimensions  # noqa: PLC0415
+
+        mismatches = [
+            f"{column['label']} is {column['db_type'] or 'absent'}"
+            for column in db_column_dimensions()
+            if column["db_dimensions"] != expected_dimensions
+        ]
+    except Exception as exc:  # noqa: BLE001 - advisory cross-check only
+        logger.debug("System health: embedding column cross-check skipped - %s", exc)
+        return ""
+    return ", ".join(mismatches)
+
+
+def _check_embedding_state(provider_row: dict[str, Any] | None = None) -> dict[str, Any]:
+    """``embedding_state`` row — provider vs. configured width vs. real columns.
+
+    GitHub #2210. ``_check_memory_embedding`` answers "does the provider
+    work?"; this row answers "can the storage accept what it produces, and how
+    much of the corpus is actually embedded?". Reports, per embedding model, the
+    physical ``vector(N)`` width, the configured width
+    (``EMBEDDING_VECTOR_DIMENSIONS``), the provider's native width and the
+    NULL-embedding backlog.
+
+    ``provider_row`` is the sibling ``_check_memory_embedding`` result. Passing
+    it lets this row reuse that single probe instead of issuing a second
+    network call, so an unreachable provider degrades *both* rows rather than
+    leaving this one green next to a red provider probe.
+
+    Status mapping (see ``admin_ops.embedding_status``): drift is ``down`` — the
+    feature is broken even though the provider may be healthy; a missing column
+    is ``down``; an unreachable provider is ``degraded``; no columns at all is
+    ``unknown``. Row counts are tenant-scoped, matching every other admin view.
+    """
+    probe: tuple[bool | None, int | None, str | None] | None = None
+    if provider_row is not None:
+        available = provider_row.get("provider_available")
+        if available is not None:
+            probe = (
+                bool(available),
+                provider_row.get("provider_dimensions"),
+                None if available else str(provider_row.get("detail", "")),
+            )
+    try:
+        from admin_ops.embedding_status import collect_embedding_status  # noqa: PLC0415
+
+        data = collect_embedding_status(scoped_counts=True, provider_probe=probe)
+    except Exception as exc:  # noqa: BLE001 - never break the snapshot
+        logger.warning("System health: embedding state check failed - %s", exc)
+        return {
+            "name": "embedding_state",
+            "status": STATUS_UNKNOWN,
+            "detail": f"embedding state unavailable: {exc}",
+            "state": "unknown",
+        }
+    return {
+        "name": "embedding_state",
+        "status": data["status"],
+        "detail": data["detail"],
+        "state": data["state"],
+        "provider": data["provider"],
+        "provider_dimensions": data["provider_dimensions"],
+        "configured_dimensions": data["configured_dimensions"],
+        "columns": data["columns"],
+        "missing_columns": data["missing_columns"],
+        "mismatched_columns": data["mismatched_columns"],
+        "counts_scope": data["counts_scope"],
+        "rows_total": data["rows_total"],
+        "rows_embedded": data["rows_embedded"],
+        "rows_null": data["rows_null"],
+    }
 
 
 def _check_memory_backend() -> dict[str, str]:
@@ -677,6 +790,10 @@ class SystemHealthView(APIView):
             {"name": "mcp_server", "status": "ok", "detail": "..."},
             {"name": "llm_provider", "status": "ok", "detail": "..."},
             {"name": "memory_embedding", "status": "ok", "detail": "..."},
+            {"name": "embedding_state", "status": "ok", "detail": "...",
+             "state": "ok", "provider_dimensions": 768,
+             "configured_dimensions": 768, "columns": [...],
+             "rows_total": 10, "rows_embedded": 8, "rows_null": 2},
             {"name": "memory_backend", "status": "ok", "detail": "..."},
             {"name": "memory", "status": "ok", "detail": "...",
              "backend": "pgvector", "ok": true, "degraded": false},
@@ -686,6 +803,11 @@ class SystemHealthView(APIView):
         }
 
     ``status`` is one of ``ok`` / ``degraded`` / ``down`` / ``unknown``.
+
+    GitHub #2210: the ``memory_embedding`` row is no longer green when the
+    provider works but the pgvector columns cannot hold its output, and
+    ``embedding_state`` publishes the full provider-vs-storage contract per
+    embedding model (including the NULL-embedding backlog).
     """
 
     permission_classes = [HasOperationPermission]
@@ -721,6 +843,7 @@ class SystemHealthView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        memory_embedding = _check_memory_embedding()
         components = [
             _check_database(),
             _check_redis(),
@@ -728,7 +851,8 @@ class SystemHealthView(APIView):
             _check_celery_beat(),
             _check_mcp_server(),
             _check_llm_provider(),
-            _check_memory_embedding(),
+            memory_embedding,
+            _check_embedding_state(memory_embedding),
             _check_memory_backend(),
             _check_memory(),
             _check_qdrant(),

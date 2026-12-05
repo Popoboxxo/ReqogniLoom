@@ -94,4 +94,29 @@ describe("artifact list wrappers expose include_deleted (D6)", () => {
     await architectureApi.listAll(WORKSPACE);
     expect(mockGetAllPages.mock.calls[1][1]).not.toHaveProperty("include_deleted");
   });
+
+  it("#2225 architectureApi.listAll forwards the workflow status, never as the soft-delete flag", async () => {
+    await architectureApi.listAll(WORKSPACE, false, "approved");
+    expect(mockGetAllPages.mock.calls[0][0]).toBe("/architecture/");
+    expect(mockGetAllPages.mock.calls[0][1]).toEqual({
+      workspace_id: WORKSPACE,
+      status: "approved",
+    });
+    // The status control must not double as the visibility switch.
+    expect(mockGetAllPages.mock.calls[0][1]).not.toHaveProperty("include_deleted");
+    expect(mockGetAllPages.mock.calls[0][1]).not.toHaveProperty("include_outdated");
+
+    // The two axes are independent: showing outdated rows does not change the
+    // workflow filter, and vice versa.
+    await architectureApi.listAll(WORKSPACE, true, "approved");
+    expect(mockGetAllPages.mock.calls[1][1]).toEqual({
+      workspace_id: WORKSPACE,
+      include_deleted: "true",
+      status: "approved",
+    });
+
+    // An empty selection sends no status parameter at all.
+    await architectureApi.listAll(WORKSPACE, false, "  ");
+    expect(mockGetAllPages.mock.calls[2][1]).toEqual({ workspace_id: WORKSPACE });
+  });
 });
