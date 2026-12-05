@@ -106,6 +106,32 @@ test.describe('[COMP-RF-003] RequirementEditors', () => {
     await expect(toolbar).toBeHidden();
   });
 
+  // #2268: glossary tokens stay canonical in the value but render as readable
+  // editor chips — an unresolved id degrades to a labelled placeholder, never
+  // to the raw UUID, and removing the chip deletes exactly the token.
+  test('[#2268] glossary tokens render as editor chips, not raw UUIDs', async ({ page }) => {
+    await page.goto(`${FRONTEND_URL}/requirements`);
+    await createRequirementViaQuickForm(page, 'Glossary chip E2E Requirement');
+
+    const editor = page.locator(
+      '[data-testid="artifact-widget-description_editor"] textarea'
+    );
+    const uuid = '11111111-1111-1111-1111-111111111111';
+    const token = `[[glossary:${uuid}@1]]`;
+    await editor.fill(`see ${token} here`);
+
+    const strip = page.locator('[data-testid="glossary-editor-chips"]');
+    await expect(strip).toBeVisible({ timeout: 8000 });
+    const chip = strip.locator('[data-testid="glossary-editor-chip"]');
+    await expect(chip).toHaveCount(1);
+    // The raw UUID must never be the user-facing label.
+    await expect(chip).not.toContainText(uuid);
+    await expect(chip).toContainText(/Unbekannter Begriff|Unknown term/);
+
+    await chip.locator('[data-testid="glossary-editor-chip-remove"]').click();
+    await expect(editor).toHaveValue('see  here');
+  });
+
   test('[REQ-L3-RF003-002] workflow-state dropdown is visible and selectable', async ({ page }) => {
     await page.goto(`${FRONTEND_URL}/requirements`);
     await createRequirementViaQuickForm(page);
