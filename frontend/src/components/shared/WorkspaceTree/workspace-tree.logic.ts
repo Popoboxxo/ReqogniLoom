@@ -68,6 +68,12 @@ export interface FlatRow {
   internal: InternalNode;
   hasChildren: boolean;
   isExpanded: boolean;
+  /** 1-based depth for `aria-level` (root rows are level 1). */
+  level: number;
+  /** Number of visible siblings on this level, for `aria-setsize`. */
+  setSize: number;
+  /** 1-based position among visible siblings, for `aria-posinset`. */
+  posInSet: number;
 }
 
 /**
@@ -76,6 +82,12 @@ export interface FlatRow {
  * `visibleIds === null` means "no active search": only `expanded` decides which
  * subtrees are open. With a search filter, every matched subtree is
  * force-expanded and only ids in `visibleIds` are emitted.
+ *
+ * A11Y-02: the tree is rendered as a *flat* list of `treeitem`s (no nested
+ * `role="group"`), so APG requires `aria-level`/`aria-setsize`/`aria-posinset`
+ * on every row to convey the hierarchy. Level is the sibling-position data is
+ * computed here, where the visible sibling set is already known, and handed to
+ * the row.
  */
 export function flattenVisible(
   roots: InternalNode[],
@@ -83,8 +95,24 @@ export function flattenVisible(
   visibleIds: Set<string> | null,
   out: FlatRow[] = [],
 ): FlatRow[] {
-  for (const internal of roots) {
-    if (visibleIds !== null && !visibleIds.has(internal.node.id)) continue;
+  appendVisibleRows(roots, expanded, visibleIds, out, 1);
+  return out;
+}
+
+function appendVisibleRows(
+  siblings: InternalNode[],
+  expanded: Set<string>,
+  visibleIds: Set<string> | null,
+  out: FlatRow[],
+  level: number,
+): void {
+  const visibleSiblings =
+    visibleIds === null
+      ? siblings
+      : siblings.filter((c) => visibleIds.has(c.node.id));
+  const setSize = visibleSiblings.length;
+
+  visibleSiblings.forEach((internal, index) => {
     const visibleChildren =
       visibleIds === null
         ? internal.children
@@ -92,12 +120,18 @@ export function flattenVisible(
     const hasChildren = visibleChildren.length > 0;
     // While searching, matched subtrees are force-expanded.
     const isExpanded = visibleIds !== null ? true : expanded.has(internal.node.id);
-    out.push({ internal, hasChildren, isExpanded });
+    out.push({
+      internal,
+      hasChildren,
+      isExpanded,
+      level,
+      setSize,
+      posInSet: index + 1,
+    });
     if (hasChildren && isExpanded) {
-      flattenVisible(internal.children, expanded, visibleIds, out);
+      appendVisibleRows(internal.children, expanded, visibleIds, out, level + 1);
     }
-  }
-  return out;
+  });
 }
 
 /**

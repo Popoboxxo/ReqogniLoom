@@ -553,11 +553,9 @@ export function TestRunsList(): JSX.Element {
             onUpdated={updateSelectedRun}
           />
         ) : (
-          <p
-            className={styles.selectPrompt}
-          >
-            {t("testRuns.selectPrompt", "Select a test run from the list to view details.")}
-          </p>
+          // #2218: no run selected → no detail pane; the run list takes the
+          // full content width.
+          null
           )
         }
       />

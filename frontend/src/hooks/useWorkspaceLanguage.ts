@@ -19,7 +19,13 @@
  *
  * Behaviour is unchanged, including the exact guard order of the restore
  * effect: `isWorkspaceReady` → `activeWorkspace === defaultWorkspace` →
- * `hasLocalLanguageOverride` → `i18next.isInitialized`.
+ * `hasLocalLanguageOverride` → `i18next.isInitialized` → "already active".
+ *
+ * Issue #2229: the restore effect now also caches the applied workspace
+ * language (`localStorage["reqflow_language"]`) so the next cold start boots
+ * straight into it instead of flashing the browser locale for 1–3 s. The
+ * "already active" guard is what keeps the normal case free of a redundant
+ * `changeLanguage` call and of an extra render.
  *
  * OWNERSHIP NOTE: this hook is intended to be called exactly once, by
  * `WorkspaceProvider`. Its `changeLanguage` side effect is deliberately keyed
@@ -39,6 +45,9 @@ import { useCallback, useEffect, useState } from "react";
 // configures (module resolution dedupes it), so reading/writing `.language`
 // here observes the identical state.
 import i18next from "i18next";
+// #2229: tiny, dependency-free module (no `react-i18next` import) — safe to
+// pull into the hook for the same reason the raw i18next singleton is.
+import { persistLanguage } from "../i18n/language-cache";
 import type { Workspace } from "../types";
 
 export interface UseWorkspaceLanguageOptions {
@@ -90,11 +99,12 @@ export function useWorkspaceLanguage({
   }, []);
 
   // Restore the persisted UI language from the active workspace (BUG-01,
-  // REQ-133). `i18n/index.ts` only seeds the initial language from the
-  // browser locale — nothing re-applied the value already saved via
-  // `PATCH /workspaces/{id}/` after that. Without this, any language choice
-  // (whether made here or via the sidebar quick-toggle) survived only until
-  // the next real navigation/reload, which reset `i18n.language` back to
+  // REQ-133). `i18n/index.ts` seeds the initial language from the client-side
+  // language cache (#2229, browser locale as first-visit fallback) but cannot
+  // know the *workspace* value — nothing else re-applied the value already
+  // saved via `PATCH /workspaces/{id}/` after that. Without this, any language
+  // choice (whether made here or via the sidebar quick-toggle) survived only
+  // until the next real navigation/reload, which reset `i18n.language` back to
   // the browser default — exactly the "falls back to German" symptom.
   //
   // Code-review F-03 (Medium): `isWorkspaceReady` alone is NOT sufficient to
@@ -134,8 +144,16 @@ export function useWorkspaceLanguage({
     // real app this is always true by the time this effect can fire.
     if (!i18next.isInitialized) return;
     const lang = activeWorkspace?.language;
+    // #2229: the common case. `i18n/index.ts` already seeded the cached
+    // (== workspace) language at boot, so there is nothing to do: no
+    // `changeLanguage`, no re-render, no visible switch.
     if (!lang || i18next.language === lang) return;
     void i18next.changeLanguage(lang);
+    // #2229: cache the authoritative workspace value explicitly. `i18n/index`
+    // already persists on `languageChanged`, but this keeps the write
+    // guaranteed even where the barrel is not the bootstrap module (unit
+    // tests) and documents the intent at the authority boundary.
+    persistLanguage(lang);
     if (typeof document !== "undefined") {
       document.documentElement.lang = lang;
     }

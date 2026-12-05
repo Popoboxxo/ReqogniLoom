@@ -34,6 +34,7 @@ import {
 } from "../../api/llm-settings";
 import styles from "./LlmSettingsSection.module.css";
 import { toUserErrorMessage } from "../../utils/userErrorMessage";
+import { useReportDirty } from "../../hooks/use-report-dirty";
 
 /**
  * Type guard: does this build know `value` as a selectable provider?
@@ -46,7 +47,30 @@ function isKnownProvider(value: string): value is LlmProvider {
   return (LLM_PROVIDERS as readonly string[]).includes(value);
 }
 
-export function LlmSettingsSection(): JSX.Element {
+export interface LlmSettingsSectionProps {
+  /**
+   * Issue #2234: render the effective tenant configuration read-only.
+   *
+   * The LLM settings row is tenant-scoped (`LlmSettings(TenantScopedModel)`),
+   * so the workspace view must never offer the editor — it shows the inherited
+   * value with a pointer to System Settings instead.
+   */
+  readOnly?: boolean;
+  /** Staged-edit signal for the host page's unsaved-changes guard. */
+  onDirtyChange?: (dirty: boolean) => void;
+}
+
+/** Values as loaded from the server, used as the dirty baseline. */
+interface LlmFormSnapshot {
+  provider: string;
+  baseUrl: string;
+  modelName: string;
+}
+
+export function LlmSettingsSection({
+  readOnly = false,
+  onDirtyChange,
+}: LlmSettingsSectionProps): JSX.Element {
   const { t } = useTranslation();
   // Typed as `string`, not `LlmProvider`: the server may legitimately return
   // an enum value this build predates (see the module docstring).
@@ -59,6 +83,11 @@ export function LlmSettingsSection(): JSX.Element {
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedOk, setSavedOk] = useState(false);
+  const [baseline, setBaseline] = useState<LlmFormSnapshot>({
+    provider: "mock",
+    baseUrl: "",
+    modelName: "",
+  });
 
   useEffect(() => {
     let active = true;
@@ -70,6 +99,11 @@ export function LlmSettingsSection(): JSX.Element {
         setBaseUrl(s.base_url);
         setModelName(s.model_name);
         setApiKeyIsSet(s.api_key_is_set);
+        setBaseline({
+          provider: s.provider,
+          baseUrl: s.base_url,
+          modelName: s.model_name,
+        });
       })
       .catch((err) => {
         if (active) setError(toUserErrorMessage(err, t));
@@ -81,6 +115,14 @@ export function LlmSettingsSection(): JSX.Element {
       active = false;
     };
   }, []);
+
+  const isDirty =
+    !isLoading &&
+    (provider !== baseline.provider ||
+      baseUrl !== baseline.baseUrl ||
+      modelName !== baseline.modelName ||
+      apiKey !== "");
+  useReportDirty(readOnly ? false : isDirty, onDirtyChange);
 
   const handleSave = async (): Promise<void> => {
     setIsSaving(true);
@@ -100,6 +142,7 @@ export function LlmSettingsSection(): JSX.Element {
       const updated = await llmSettingsApi.update(payload);
       setApiKeyIsSet(updated.api_key_is_set);
       setApiKey("");
+      setBaseline({ provider, baseUrl, modelName });
       setSavedOk(true);
     } catch (err) {
       setError(toUserErrorMessage(err, t));
@@ -117,6 +160,67 @@ export function LlmSettingsSection(): JSX.Element {
     );
   }
 
+  // Issue #2234: the workspace view must not offer the editor — this row is
+  // tenant-scoped. Show the effective (inherited) value and point at the page
+  // that owns the scope instead.
+  if (readOnly) {
+    return (
+      <section
+        className={styles.section}
+        data-testid="llm-settings-section"
+        data-scope="tenant-inherited"
+      >
+        <h3 className={styles.heading}>
+          {t("settings.llm.inheritedTitle")}
+        </h3>
+        <p className={styles.inheritedHint} data-testid="llm-settings-inherited-hint">
+          {t("settings.llm.inheritedHint")}
+        </p>
+        {error && (
+          <p
+            role="alert"
+            data-testid="llm-settings-error"
+            className={styles.errorText}
+          >
+            {error}
+          </p>
+        )}
+        {/* Only show the inherited values once they were actually read — the
+            component defaults must never masquerade as the tenant config. */}
+        {!error && (
+          <dl className={styles.summaryList} data-testid="llm-settings-inherited">
+            <div className={styles.summaryRow}>
+              <dt className={styles.summaryTerm}>{t("settings.llm.provider")}</dt>
+              <dd className={styles.summaryValue} data-testid="llm-settings-inherited-provider">
+                {provider}
+              </dd>
+            </div>
+            {baseUrl && (
+              <div className={styles.summaryRow}>
+                <dt className={styles.summaryTerm}>{t("settings.llm.baseUrl")}</dt>
+                <dd className={styles.summaryValue}>{baseUrl}</dd>
+              </div>
+            )}
+            <div className={styles.summaryRow}>
+              <dt className={styles.summaryTerm}>{t("settings.llm.modelName")}</dt>
+              <dd className={styles.summaryValue}>
+                {modelName || t("settings.llm.modelNameNotSet")}
+              </dd>
+            </div>
+            <div className={styles.summaryRow}>
+              <dt className={styles.summaryTerm}>{t("settings.llm.apiKey")}</dt>
+              <dd className={styles.summaryValue}>
+                {apiKeyIsSet
+                  ? t("settings.llm.apiKeySet")
+                  : t("settings.llm.apiKeyNotSet")}
+              </dd>
+            </div>
+          </dl>
+        )}
+      </section>
+    );
+  }
+
   return (
     <section className={styles.section} data-testid="llm-settings-section">
       <h3 className={styles.heading}>{t("settings.llm.title", "LLM Provider")}</h3>
@@ -128,7 +232,7 @@ export function LlmSettingsSection(): JSX.Element {
       </p>
 
       <label className={styles.fieldLabel} htmlFor="llm-provider">
-        {t("settings.llm.provider", "Provider")}
+        {t("settings.llm.provider")}
       </label>
       <select
         id="llm-provider"
@@ -176,7 +280,7 @@ export function LlmSettingsSection(): JSX.Element {
         provider === "openai") && (
         <>
           <label className={styles.fieldLabel} htmlFor="llm-base-url">
-            {t("settings.llm.baseUrl", "Base URL")}
+            {t("settings.llm.baseUrl")}
           </label>
           <input
             id="llm-base-url"
@@ -191,7 +295,7 @@ export function LlmSettingsSection(): JSX.Element {
       )}
 
       <label className={styles.fieldLabel} htmlFor="llm-api-key">
-        {t("settings.llm.apiKey", "API Key")}
+        {t("settings.llm.apiKey")}
       </label>
       <input
         id="llm-api-key"
@@ -208,7 +312,7 @@ export function LlmSettingsSection(): JSX.Element {
       />
 
       <label className={styles.fieldLabel} htmlFor="llm-model-name">
-        {t("settings.llm.modelName", "Model Name")}
+        {t("settings.llm.modelName")}
       </label>
       <input
         id="llm-model-name"

@@ -59,6 +59,28 @@ class ComponentStatusSerializer(serializers.Serializer):
     digest_available = serializers.BooleanField(required=False)
     ask_available = serializers.BooleanField(required=False)
     derivation_status = serializers.CharField(required=False)
+    # GitHub #2210: embedding rows (``memory_embedding`` on drift, and the
+    # dedicated ``embedding_state`` row) publish the provider-vs-storage
+    # contract, so a healthy provider with mismatched columns can never read
+    # as green.
+    state = serializers.CharField(required=False)
+    provider = serializers.DictField(required=False)
+    provider_dimensions = serializers.IntegerField(
+        allow_null=True, required=False
+    )
+    configured_dimensions = serializers.IntegerField(required=False)
+    columns = serializers.ListField(child=serializers.DictField(), required=False)
+    missing_columns = serializers.ListField(
+        child=serializers.CharField(), required=False
+    )
+    mismatched_columns = serializers.ListField(
+        child=serializers.CharField(), required=False
+    )
+    counts_scope = serializers.CharField(required=False)
+    rows_total = serializers.IntegerField(allow_null=True, required=False)
+    rows_embedded = serializers.IntegerField(allow_null=True, required=False)
+    rows_null = serializers.IntegerField(allow_null=True, required=False)
+    drift = serializers.CharField(required=False)
 
 
 class RecentAuditEventSerializer(serializers.Serializer):
@@ -80,6 +102,115 @@ class SystemHealthResponseSerializer(serializers.Serializer):
 
     components = ComponentStatusSerializer(many=True)
     recent_events = RecentAuditEventSerializer(many=True)
+
+
+# ---------------------------------------------------------------------------
+# Embedding dimension status + maintenance (GitHub #2210)
+# ---------------------------------------------------------------------------
+
+
+class EmbeddingColumnStatusSerializer(serializers.Serializer):
+    """One embedding column's physical type and backlog."""
+
+    label = serializers.CharField()
+    table = serializers.CharField()
+    column = serializers.CharField()
+    db_type = serializers.CharField(allow_null=True)
+    db_dimensions = serializers.IntegerField(allow_null=True)
+    declared_dimensions = serializers.IntegerField(allow_null=True)
+    matches_configured = serializers.BooleanField()
+    matches_provider = serializers.BooleanField()
+    rows_total = serializers.IntegerField(allow_null=True)
+    rows_embedded = serializers.IntegerField(allow_null=True)
+    rows_null = serializers.IntegerField(allow_null=True)
+
+
+class EmbeddingProviderStatusSerializer(serializers.Serializer):
+    """The configured embedding provider's identity and native width."""
+
+    name = serializers.CharField(allow_null=True)
+    model = serializers.CharField(allow_null=True)
+    dimensions = serializers.IntegerField(allow_null=True)
+    available = serializers.BooleanField(
+        allow_null=True,
+        help_text="null = not probed (the status row performs no network call).",
+    )
+    error = serializers.CharField(required=False, allow_blank=True)
+
+
+class EmbeddingStatusResponseSerializer(serializers.Serializer):
+    """``GET /api/v1/admin/embeddings/status/`` — provider vs. storage."""
+
+    status = serializers.ChoiceField(choices=["ok", "degraded", "down", "unknown"])
+    state = serializers.ChoiceField(
+        choices=[
+            "ok",
+            "dimension_mismatch",
+            "config_mismatch",
+            "column_missing",
+            "provider_unavailable",
+            "no_columns",
+            "unknown",
+        ]
+    )
+    detail = serializers.CharField()
+    provider = EmbeddingProviderStatusSerializer()
+    configured_dimensions = serializers.IntegerField()
+    provider_dimensions = serializers.IntegerField(allow_null=True)
+    columns = EmbeddingColumnStatusSerializer(many=True)
+    missing_columns = serializers.ListField(child=serializers.CharField())
+    mismatched_columns = serializers.ListField(child=serializers.CharField())
+    counts_scope = serializers.ChoiceField(choices=["tenant", "deployment"])
+    rows_total = serializers.IntegerField(allow_null=True)
+    rows_embedded = serializers.IntegerField(allow_null=True)
+    rows_null = serializers.IntegerField(allow_null=True)
+
+
+class AlignResponseSerializer(serializers.Serializer):
+    """Align preview (``dry_run`` true) or apply result — one shape, optional keys."""
+
+    action = serializers.CharField()
+    dry_run = serializers.BooleanField()
+    target_dimensions = serializers.IntegerField()
+    target_type = serializers.CharField()
+    columns = EmbeddingColumnStatusSerializer(many=True, required=False)
+    pending_columns = serializers.ListField(
+        child=serializers.CharField(), required=False
+    )
+    missing_columns = serializers.ListField(
+        child=serializers.CharField(), required=False
+    )
+    resized_columns = serializers.ListField(
+        child=serializers.CharField(), required=False
+    )
+    noop = serializers.BooleanField(required=False)
+    rows_to_discard = serializers.IntegerField(required=False)
+    rows_discarded = serializers.IntegerField(required=False)
+    requires_backup = serializers.BooleanField(required=False)
+    counts_scope = serializers.CharField(required=False)
+    output = serializers.CharField(required=False, allow_blank=True)
+    preview = serializers.DictField(required=False)
+    status = EmbeddingStatusResponseSerializer()
+
+
+class ReembedResponseSerializer(serializers.Serializer):
+    """Re-embed preview (``dry_run`` true) or apply counters."""
+
+    action = serializers.CharField()
+    dry_run = serializers.BooleanField()
+    force = serializers.BooleanField()
+    limit = serializers.IntegerField()
+    models = serializers.ListField(child=serializers.DictField(), required=False)
+    rows_pending = serializers.IntegerField(required=False)
+    rows_selected = serializers.IntegerField(required=False)
+    rows_remaining_after = serializers.IntegerField(required=False)
+    embedded = serializers.IntegerField(required=False)
+    skipped_empty = serializers.IntegerField(required=False)
+    failed = serializers.IntegerField(required=False)
+    rows_pending_after = serializers.IntegerField(required=False)
+    has_more = serializers.BooleanField(required=False)
+    counts_scope = serializers.CharField(required=False)
+    status = EmbeddingStatusResponseSerializer()
 
 
 # ---------------------------------------------------------------------------

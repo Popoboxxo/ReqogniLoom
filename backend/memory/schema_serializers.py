@@ -84,6 +84,11 @@ class MemorySearchItemSerializer(serializers.Serializer):
     created_at = serializers.DateTimeField(required=False, allow_null=True)
     superseded_by = serializers.CharField(required=False, allow_null=True)
     backend_ref = serializers.CharField(required=False, allow_null=True)
+    #: #2261: relevance of the hit to the query in ``[0, 1]`` (higher = closer),
+    #: plus the backend's raw cosine distance when it published one. Both are
+    #: null on non-search reads (list/get), which have no query.
+    score = serializers.FloatField(required=False, allow_null=True)
+    distance = serializers.FloatField(required=False, allow_null=True)
     # Health envelope copied onto every item.
     backend = serializers.CharField(required=False)
     ok = serializers.BooleanField(required=False)
@@ -105,6 +110,8 @@ class MemorySearchResponseSerializer(serializers.Serializer):
     items = MemorySearchItemSerializer(many=True)
     query = serializers.CharField()
     scopes = serializers.ListField(child=serializers.CharField())
+    #: #2261: the effective relevance floor this answer applied (0 = disabled).
+    min_score = serializers.FloatField(required=False)
     backend = serializers.CharField(required=False)
     ok = serializers.BooleanField(required=False)
     detail = serializers.CharField(required=False, allow_null=True)

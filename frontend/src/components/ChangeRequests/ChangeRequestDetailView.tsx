@@ -165,73 +165,95 @@ export function ChangeRequestDetailView(): JSX.Element {
   // gap. `admin` supersets both, per `useHasRole`.
   const canTransition = hasRole("editor") || hasRole("approver");
 
-  const load = useCallback(async (): Promise<void> => {
-    if (!id) {
-      setState({ kind: "notFound" });
-      return;
-    }
-    setIsBusy(true);
-    setActionError(null);
-    try {
-      const [detail, context] = await Promise.all([
-        changeRequestsApi.get(id),
-        changeRequestsApi.getImpactContext(id),
-      ]);
-      let reason: string | null = null;
-      let truncated: string | null = null;
-      const analysis = context.latest_analysis;
-      if (analysis && (analysis.status === "failed" || analysis.truncated)) {
-        // `latest_analysis` is a light profile: the failure reason and the
-        // truncation reason only exist on the run read. Losing this second call
-        // must not lose the page, so it degrades to "no reason given".
-        try {
-          const run = await changeRequestsApi.getImpactRun(id, analysis.id);
-          reason = run.error;
-          truncated = run.truncated_reason;
-        } catch {
-          reason = null;
-          truncated = null;
-        }
-      }
-      setFailedReason(reason);
-      setTruncatedReason(truncated);
-      setState({ kind: "ready", detail, context });
-    } catch (error) {
-      const meta = getApiErrorMeta(error);
-      const copy = resolveImpactErrorCopy(error);
-      if (meta.status === 403) setState({ kind: "forbidden" });
-      else if (meta.status === 404 || copy.key === "NOT_FOUND") {
+  const load = useCallback(
+    async (isCancelled: () => boolean = () => false): Promise<void> => {
+      if (!id) {
         setState({ kind: "notFound" });
-      } else setState({ kind: "error", error });
-    } finally {
-      setIsBusy(false);
-    }
-  }, [id]);
+        return;
+      }
+      setIsBusy(true);
+      setActionError(null);
+      try {
+        const [detail, context] = await Promise.all([
+          changeRequestsApi.get(id),
+          changeRequestsApi.getImpactContext(id),
+        ]);
+        // #audit FE-03: a navigation from CR A to CR B starts a second run
+        // while A's response may still be in flight. The late A payload must
+        // not overwrite B's header/impact/transitions.
+        if (isCancelled()) return;
+        let reason: string | null = null;
+        let truncated: string | null = null;
+        const analysis = context.latest_analysis;
+        if (analysis && (analysis.status === "failed" || analysis.truncated)) {
+          // `latest_analysis` is a light profile: the failure reason and the
+          // truncation reason only exist on the run read. Losing this second call
+          // must not lose the page, so it degrades to "no reason given".
+          try {
+            const run = await changeRequestsApi.getImpactRun(id, analysis.id);
+            reason = run.error;
+            truncated = run.truncated_reason;
+          } catch {
+            reason = null;
+            truncated = null;
+          }
+        }
+        if (isCancelled()) return;
+        setFailedReason(reason);
+        setTruncatedReason(truncated);
+        setState({ kind: "ready", detail, context });
+      } catch (error) {
+        if (isCancelled()) return;
+        const meta = getApiErrorMeta(error);
+        const copy = resolveImpactErrorCopy(error);
+        if (meta.status === 403) setState({ kind: "forbidden" });
+        else if (meta.status === 404 || copy.key === "NOT_FOUND") {
+          setState({ kind: "notFound" });
+        } else setState({ kind: "error", error });
+      } finally {
+        if (!isCancelled()) setIsBusy(false);
+      }
+    },
+    [id]
+  );
 
   useEffect(() => {
-    void load();
+    let cancelled = false;
+    void load(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
   }, [load]);
 
-  const loadTransitions = useCallback(async (): Promise<void> => {
-    if (!id) {
-      setTransitions(null);
-      setTransitionsLoading(false);
-      return;
-    }
-    setTransitionsLoading(true);
-    try {
-      const response = await changeRequestsApi.getTransitions(id);
-      setTransitions(response ?? null);
-    } catch {
-      // Fail soft: the read surface above is still the point of the page.
-      setTransitions(null);
-    } finally {
-      setTransitionsLoading(false);
-    }
-  }, [id]);
+  const loadTransitions = useCallback(
+    async (isCancelled: () => boolean = () => false): Promise<void> => {
+      if (!id) {
+        setTransitions(null);
+        setTransitionsLoading(false);
+        return;
+      }
+      setTransitionsLoading(true);
+      try {
+        const response = await changeRequestsApi.getTransitions(id);
+        if (isCancelled()) return;
+        setTransitions(response ?? null);
+      } catch {
+        // Fail soft: the read surface above is still the point of the page.
+        if (isCancelled()) return;
+        setTransitions(null);
+      } finally {
+        if (!isCancelled()) setTransitionsLoading(false);
+      }
+    },
+    [id]
+  );
 
   useEffect(() => {
-    void loadTransitions();
+    let cancelled = false;
+    void loadTransitions(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
   }, [loadTransitions]);
 
   // S6.11 / S6.12: a rejected transition (409 `CHANGE_IMPACT_*`,
@@ -290,6 +312,13 @@ export function ChangeRequestDetailView(): JSX.Element {
       } catch (err: unknown) {
         setTransitionError(err);
         focusAnchor(resolveImpactErrorCopy(err).anchor);
+        // FE-03: a stale-revision / impact-gate 409 means the server state has
+        // moved on. Refetch instead of leaving the approver on a stale action
+        // block (the refreshed `transitions.version` makes the next attempt
+        // legitimate).
+        if (getApiErrorMeta(err).status === 409) {
+          await Promise.all([load(), loadTransitions()]);
+        }
       } finally {
         setTransitionBusy(false);
       }

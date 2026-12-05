@@ -8,6 +8,7 @@ import { StatusBadge } from '../shared/StatusBadge';
 import { useInterviewStartCta } from '../shared/useInterviewStartCta';
 import { IncludeDeletedToggle } from '../shared/IncludeDeletedToggle/IncludeDeletedToggle';
 import { EditorPageShell } from '../shared/EditorPageShell';
+import { ArtifactNotFound } from '../shared/ArtifactNotFound/ArtifactNotFound';
 import { FormField } from '../shared/FormField';
 import { fieldErrorsFromException } from '../shared/ArtifactForm/field-errors';
 import { useFieldContract } from '../../hooks/useFieldContract';
@@ -39,7 +40,7 @@ export default function IssueEditors(): JSX.Element {
   // Shared with the other artifact routes so the CTA cannot drift.
   const interviewCta = useInterviewStartCta('Issue');
   const [includeDeleted, setIncludeDeleted] = useState(false);
-  const { items, item, isLoading, error, refresh } = useIssueData(selectedId, includeDeleted);
+  const { items, item, isLoading, error, notFound, refresh } = useIssueData(selectedId, includeDeleted);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   // BUG-11 (Systemaudit 2026-08-18, §4): description/category are ordinary
@@ -153,7 +154,7 @@ export default function IssueEditors(): JSX.Element {
     );
   }
 
-  if (error && items.length === 0) {
+  if (error && items.length === 0 && !notFound) {
     return (
       <div role="alert" className={styles.errorContainer}>
         <p className={styles.errorText}>
@@ -187,20 +188,24 @@ export default function IssueEditors(): JSX.Element {
         overflowActions={[interviewCta]}
       />
 
-      <div className={styles.splitWrapper}>
+      {/* #2215: shared editor grid — pane row + auto footer row (styles/global.css). */}
+      <div className="editor-split-host">
         <SplitView
           moduleType="issues"
+          detailOwnScroll
           treeWidth={treeWidth}
           onTreeWidthChange={setTreeWidth}
           defaultTreeWidth={defaultTreeWidth}
           list={
             <div>
-              <IncludeDeletedToggle
-                checked={includeDeleted}
-                onChange={setIncludeDeleted}
-                testIdPrefix="issue-list"
-              />
               <IssueList
+                lifecycle={
+                  <IncludeDeletedToggle
+                    checked={includeDeleted}
+                    onChange={setIncludeDeleted}
+                    testIdPrefix="issue-list"
+                  />
+                }
                 items={items}
                 selectedId={selectedId}
                 onSelect={(id) => navigate(`/issues/${id}`)}
@@ -210,6 +215,7 @@ export default function IssueEditors(): JSX.Element {
             </div>
           }
           detail={
+            item ? (
             <div className={styles.rightPane}>
               <div className={styles.detailScroll} ref={detailScrollRef}>
                 {/* Spec §5.1 #1: the skip link is the first focusable element
@@ -247,12 +253,8 @@ export default function IssueEditors(): JSX.Element {
                     issue" placeholder itself). `item` here is `Issue | null`
                     (no row selected yet), so that null-guard moves to this
                     call site instead of being lost. */}
-                {item ? (
+                {item && (
                   <IssueArtifactForm issue={item} onSaved={handleSaved} onDeleted={handleDeleted} />
-                ) : (
-                  <p className={styles.selectPlaceholder}>
-                    {t('issues.selectIssue')}
-                  </p>
                 )}
                 {/* Task 2.3: the "Neue Verknüpfung" button used to float under
                     the form as an inline-styled one-off, wired to its own
@@ -284,10 +286,16 @@ export default function IssueEditors(): JSX.Element {
                 );
               })()}
             </div>
+            ) : notFound ? (
+              // FE-04 (G5.2): a 404 deep link is a terminal state, not an
+              // empty selection.
+              <div className={styles.rightPane}>
+                <ArtifactNotFound backTo="/issues" />
+              </div>
+            ) : null
           }
           ratio={[40, 60]}
           minWidths={[320, 448]}
-          containerClassName={styles.splitWrapper}
         />
         {traceFooterVisible && item && (
           <TraceSpineFooter

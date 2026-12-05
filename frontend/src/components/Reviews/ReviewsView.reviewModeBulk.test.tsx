@@ -392,7 +392,8 @@ describe("bulk approve/reject in the review queue (#1196)", () => {
 
     // A tick selects for bulk; it must not open the detail pane.
     expect(screen.queryByTestId("review-detail")).not.toBeInTheDocument();
-    expect(screen.getByTestId("review-detail-empty")).toBeInTheDocument();
+    // #2218: nothing selected means no detail pane at all.
+    expect(screen.queryByTestId("review-detail-empty")).not.toBeInTheDocument();
   });
 
   it("keeps the typed batch reason when a row is opened for detail", async () => {
