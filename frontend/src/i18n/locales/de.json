@@ -1041,7 +1041,21 @@
       "driftHint": "Ein Glossarbegriff wurde aktualisiert — Version anheben?",
       "upgradeToHead": "Alle auf Head aktualisieren",
       "unresolved": "Glossarbegriff nicht gefunden",
-      "suggestions": "Glossarbegriff-Vorschläge"
+      "suggestions": "Glossarbegriff-Vorschläge",
+      "versionBadge": "v{{version}}",
+      "editorChipsLabel": "Glossar-Referenzen in diesem Feld",
+      "chipAria": "Glossar-Referenz {{term}}",
+      "chipAriaAbbr": "Glossar-Referenz {{term}} ({{abbreviation}})",
+      "chipAriaVersion": "Glossar-Referenz {{term}}, Version {{version}}",
+      "chipAriaAbbrVersion": "Glossar-Referenz {{term}} ({{abbreviation}}), Version {{version}}",
+      "chipAriaUnknown": "Glossar-Referenz, Begriff nicht gefunden",
+      "chipAriaPending": "Glossar-Referenz, wird aufgelöst",
+      "unknownLabel": "Unbekannter Begriff",
+      "unknownHint": "Begriff nicht gefunden — Referenz prüfen",
+      "loadingLabel": "Wird aufgelöst…",
+      "remove": "Referenz {{term}} entfernen",
+      "removeUnknown": "Unbekannte Referenz entfernen",
+      "driftTooltip": "Version {{resolved}}, aktuell ist {{head}}"
     },
     "toolbar": {
       "label": "Formatierung",
