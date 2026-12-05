@@ -122,13 +122,6 @@ export default function WorkspaceSettings(): JSX.Element {
   } = useWorkspace();
   const { roles } = useAuth();
   const { creatableLinkTypes, labelFor } = useLinkTypes();
-  // A <select> silently falls back to option[0] for a value it does not
-  // carry — render the stored value as an extra disabled option when it is
-  // absent from the catalog, otherwise saving an untouched form downgrades
-  // a working configuration (e.g. a retired pre-catalog default).
-  const decompositionTypeIsKnown = creatableLinkTypes.some(
-    (row) => row.key === activeWorkspace?.decomposition_link_type,
-  );
   const defaultTypeIsKnown = creatableLinkTypes.some(
     (row) => row.key === activeWorkspace?.default_link_type,
   );
@@ -689,36 +682,8 @@ export default function WorkspaceSettings(): JSX.Element {
           <section className={styles.card}>
             <h3 className={styles.heading}>{t("settings.traceability", "Traceability")}</h3>
             <p className={styles.hint}>
-              {t("settings.traceabilityHint", "Konfiguriere, welcher Trace Link Typ standardmäßig beim Herunterbruch (Ableiten) von Requirements verwendet werden soll.")}
+              {t("settings.traceabilityHint", "Konfiguriere, welcher Trace Link Typ standardmäßig bei der Ableitung von Requirements verwendet wird.")}
             </p>
-            <div className={styles.fieldStack}>
-              <label className={styles.fieldLabel}>
-                {t("settings.decompositionLinkType", "Decomposition Link Typ")}
-              </label>
-              <select
-                value={activeWorkspace.decomposition_link_type || "decomposes"}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setSaveError(null);
-                  setSavedOk(false);
-                  workspacesApi.update(activeWorkspace.id, { decomposition_link_type: val })
-                    .then(() => reloadWorkspaces(activeWorkspace.id))
-                    .then(() => setSavedOk(true))
-                    .catch(err => setSaveError(err?.error?.message ?? String(err)));
-                }}
-                className="field-select"
-                data-testid="decomposition-link-type-select"
-              >
-                {creatableLinkTypes.map((row) => (
-                  <option key={row.key} value={row.key}>{labelFor(row.key, triLabelLang, "neutral")}</option>
-                ))}
-                {!decompositionTypeIsKnown && activeWorkspace.decomposition_link_type && (
-                  <option value={activeWorkspace.decomposition_link_type} disabled>
-                    {activeWorkspace.decomposition_link_type} (unavailable)
-                  </option>
-                )}
-              </select>
-            </div>
 
             {/* Standard Trace Link Type — REQ-006 */}
             <div className={`${styles.fieldStack} ${styles.fieldStackSpaced}`}>

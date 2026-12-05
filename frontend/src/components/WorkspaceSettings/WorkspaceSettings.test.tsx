@@ -315,27 +315,18 @@ describe("WorkspaceSettings tabs (REQ-015)", () => {
     await userEvent.click(screen.getByTestId("settings-tab-traceability"));
 
     expect(screen.getByTestId("settings-tab-traceability")).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByTestId("decomposition-link-type-select")).toBeInTheDocument();
+    // Issue #2234: the dead decomposition-link-type option is gone from the UI.
+    expect(screen.queryByTestId("decomposition-link-type-select")).not.toBeInTheDocument();
     expect(screen.getByTestId("default-link-type-select")).toBeInTheDocument();
     expect(screen.queryByTestId("workspace-name-input")).not.toBeInTheDocument();
   });
 
-  // Task 23 / Finding 3: both selects are now catalog-driven, and a stored
-  // value absent from the catalog (here the retired "parent-child" default,
-  // see the `activeWorkspace` fixture above) renders as an extra disabled
-  // option instead of silently falling back to option[0] on next save.
-  it("renders the catalog-driven options and a disabled fallback for the stale stored value (Task 23)", async () => {
+  // Task 23 / Finding 3: the default link-type select is catalog-driven, and a
+  // stored value absent from the catalog renders as an extra disabled option
+  // instead of silently falling back to option[0] on next save.
+  it("renders the catalog-driven default link-type options", async () => {
     render(<WorkspaceSettings />);
     await userEvent.click(screen.getByTestId("settings-tab-traceability"));
-
-    const decompositionSelect = screen.getByTestId("decomposition-link-type-select") as HTMLSelectElement;
-    const decompositionOptions = Array.from(decompositionSelect.querySelectorAll("option"));
-    expect(decompositionOptions.map((o) => o.value)).toEqual(
-      expect.arrayContaining(["decomposes", "derives-from", "parent-child"]),
-    );
-    const staleOption = decompositionOptions.find((o) => o.value === "parent-child");
-    expect(staleOption).toHaveTextContent("(unavailable)");
-    expect(staleOption).toBeDisabled();
 
     const defaultSelect = screen.getByTestId("default-link-type-select") as HTMLSelectElement;
     const defaultOptions = Array.from(defaultSelect.querySelectorAll("option")).map((o) => o.value);
