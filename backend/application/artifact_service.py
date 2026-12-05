@@ -1224,6 +1224,35 @@ class ArtifactService(ServiceBase):
             )
             for row in rows
         }
+
+        # DB-03: #2027 added title/uid/status to TreeNodeDTO, but this REST tree
+        # constructor never filled them, so every node answered "" for all
+        # three. Resolve them for the two ordered entity types in two queries
+        # (metadata + workflow state), never one per node.
+        if nodes:
+            from persistence.models import ArchitectureElement, Requirement
+
+            meta_model = (
+                Requirement if artifact_type == "Requirement" else ArchitectureElement
+            )
+            meta = meta_model.objects.filter(
+                artifact_id__in=list(nodes)
+            ).values("artifact_id", "id", "title", "uid")
+            entity_ids: list[UUID] = []
+            for entry in meta:
+                node = nodes.get(entry["artifact_id"])
+                if node is not None:
+                    node.title = entry["title"] or ""
+                    node.uid = entry["uid"] or ""
+                entity_ids.append(entry["id"])
+            from workflow import state_reader
+
+            states = state_reader.current_states(artifact_type, entity_ids)
+            initial = state_reader.initial_state(artifact_type)
+            for entry in meta:
+                node = nodes.get(entry["artifact_id"])
+                if node is not None:
+                    node.status = states.get(str(entry["id"])) or initial
         roots: list[TreeNodeDTO] = []
         for row in rows:
             if row.parent_id in nodes:
