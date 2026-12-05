@@ -95,14 +95,14 @@ pytest-xdist>=3.8.0,<4.0
 pypdf>=7.2.0,<8.0
 
 # PDF generation (REQ-L2-AS-016, REQ-L1-023)
-reportlab>=5.1.2,<6.0
+reportlab>=5.1.3,<6.0
 
 # WSGI/ASGI HTTP Server (production deployment)
 # gunicorn runs the ASGI app via uvicorn workers so the async MCP SSE
 # transport streams without blocking a sync worker per client (REQ-044).
 # Removed <22.0 cap: 22.0+ includes CVE-2024-1135 (Request-Smuggling) fix
-gunicorn>=27.0.1
-uvicorn[standard]>=0.54.0,<1.0
+gunicorn>=27.0.1,<28
+uvicorn[standard]>=0.55.0,<1.0
 
 # Utilities
 python-decouple>=3.8,<4.0
@@ -137,7 +137,7 @@ reqif>=0.1.1,<0.2
 # LLM provider SDKs (REQ-L3-LA002-001, fix #111) — without these every
 # LLM_PROVIDER=anthropic|openai call crashed with a raw RuntimeError; only
 # `mock` was actually usable. Pinned consistent with the other deps above.
-anthropic>=2.14.0,<3.0
+anthropic>=2.16.0,<3.0
 openai>=3.61.0,<4.0
 # Embedding provider (REQ-L2-VS-004) — sentence-transformers is the new default
 # embedding provider (384 dims, in-process, no external service). Optional
@@ -173,7 +173,7 @@ numpy>=2.5.5,<3.0
 # rather than being resolved silently by pip. honcho_backend.py is written
 # against 2.5.1's `honcho.conclusions.ConclusionsView` (2.4.0 renamed the former
 # `ConclusionScope`, which this backend no longer references).
-honcho-ai==2.9.0
+honcho-ai==2.10.0
 
 # Optional external vector backend (ADR-020, MEMORY_BACKEND=qdrant + the V2
 # vector port; memory/qdrant_backend.py). Imported LAZILY: pgvector stays the

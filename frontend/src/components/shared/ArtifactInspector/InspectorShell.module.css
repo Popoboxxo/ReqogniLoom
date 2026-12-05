@@ -197,6 +197,18 @@
   padding: var(--space-4);
 }
 
+/* #2217: in the docked panel the inspector is the last column of the detail
+ * row and its height is the row height. Long tab content (a version list, a
+ * comment thread) must scroll *here* — the detail pane no longer doubles as
+ * that scroll surface (it clips instead of reserving a gutter, which is what
+ * lets the panel sit flush with the viewport edge). Header and tablist stay
+ * put because only the active tabpanel is a flex child with height to give. */
+.shell[data-inspector-form="panel"] .body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .tabBody {
   display: flex;
   flex-direction: column;

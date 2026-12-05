@@ -17,6 +17,7 @@ import pytest
 
 from application.base import ValidationError
 from application.search_service import (
+    _DEFAULT_MIN_SCORE,
     _RRF_K,
     _SCORE_ID_SUBSTRING,
     _SCORE_MAX,
@@ -27,6 +28,8 @@ from application.search_service import (
     SearchHit,
     SearchResult,
     SearchService,
+    _cosine_similarity,
+    _default_min_score,
     _normalize_cosine_similarity,
     _normalize_fulltext_score,
     _normalize_lexical_score,
@@ -172,32 +175,279 @@ class TestRelevanceNormalization:
         assert mapped == sorted(mapped, reverse=True)
         assert all(0.0 <= m <= 1.0 for m in mapped)
 
-    def test_rrf_fusion_scores_are_normalized_to_unit_interval(self):
-        def _hit(hit_id: str) -> SearchHit:
+    def test_rrf_fusion_keeps_the_rank_internal(self):
+        """Issue #2260: the fused RRF value is a *rank* quantity and must not
+        leak into ``relevance_score``. It stays available as the internal
+        ``fusion_score`` (normalized to [0, 1]); the exposed score is the
+        hit's own absolute relevance."""
+
+        def _hit(hit_id: str, score: float) -> SearchHit:
             return SearchHit(
                 id=hit_id,
                 artifact_type="Requirement",
                 title=hit_id,
                 description="",
-                relevance_score=0.0,
+                relevance_score=score,
                 workspace_id="",
             )
 
         # "a" ranks first in every list, "b"/"c"/"d" only in one each.
         fused = _rrf_fuse(
-            [_hit("a"), _hit("b")],
-            [_hit("a"), _hit("c")],
-            [_hit("a"), _hit("d")],
+            [_hit("a", 0.82), _hit("b", 0.41)],
+            [_hit("a", 0.82), _hit("c", 0.13)],
+            [_hit("a", 0.82), _hit("d", 0.27)],
         )
 
-        scores = {hit.id: hit.relevance_score for hit in fused}
-        assert all(0.0 <= score <= 1.0 for score in scores.values())
+        by_id = {hit.id: hit for hit in fused}
+        # The rank-derived fusion score is normalized to [0, 1] ...
+        assert all(0.0 <= hit.fusion_score <= 1.0 for hit in fused)
         # A rank-0 hit in all three lists hits the theoretical maximum -> 1.0.
-        assert scores["a"] == pytest.approx(1.0)
-        # A rank-1 hit in one of three lists stays below it and above zero.
+        assert by_id["a"].fusion_score == pytest.approx(1.0)
         expected_rank1 = (1.0 / (_RRF_K + 2)) / (3.0 / (_RRF_K + 1))
-        assert scores["b"] == pytest.approx(expected_rank1)
-        assert scores["a"] > scores["b"] > 0.0
+        assert by_id["b"].fusion_score == pytest.approx(expected_rank1)
+        # ... but the published relevance is each hit's own native score, never
+        # the shared 1/(1+rank) pattern the issue reported.
+        assert {hit.id: hit.relevance_score for hit in fused} == {
+            "a": 0.82,
+            "b": 0.41,
+            "c": 0.13,
+            "d": 0.27,
+        }
+        for hit in fused:
+            assert hit.relevance_score != pytest.approx(
+                1.0 / (1 + [h.id for h in fused].index(hit.id))
+            )
+
+
+# ---------- Issue #2260: relevance_score is a similarity, not a rank ----------
+
+
+def _make_semantic_hit(hit_id: str, distance: float) -> SearchHit:
+    """A semantic-leg hit exactly as ``_semantic_search_hits`` would build it."""
+    raw = _cosine_similarity(distance)
+    return SearchHit(
+        id=hit_id,
+        artifact_type="Requirement",
+        title=hit_id,
+        description="",
+        relevance_score=max(0.0, min(1.0, raw)),
+        workspace_id=str(uuid.uuid4()),
+        similarity_raw=raw,
+    )
+
+
+class TestDefaultRelevanceFloor:
+    """The configurable semantic floor (``SEARCH_DEFAULT_MIN_SCORE``)."""
+
+    def test_built_in_default_is_035(self, monkeypatch):
+        monkeypatch.delenv("SEARCH_DEFAULT_MIN_SCORE", raising=False)
+        assert _DEFAULT_MIN_SCORE == pytest.approx(0.35)
+        assert _default_min_score() == pytest.approx(0.35)
+
+    def test_env_override_is_honoured(self, monkeypatch):
+        monkeypatch.setenv("SEARCH_DEFAULT_MIN_SCORE", "0.5")
+        assert _default_min_score() == pytest.approx(0.5)
+
+    def test_unparsable_or_out_of_range_env_falls_back(self, monkeypatch):
+        for value in ("high", "-0.1", "1.5", "nan"):
+            monkeypatch.setenv("SEARCH_DEFAULT_MIN_SCORE", value)
+            assert _default_min_score() == pytest.approx(_DEFAULT_MIN_SCORE), value
+
+
+@pytest.mark.django_db
+class TestRelevanceScoreIsSimilarity2260:
+    """Issue #2260: ``relevance_score`` is an absolute similarity in [0, 1] and
+    ``min_score`` / ``total_count`` operate on that similarity."""
+
+    def _ctx(self):
+        ctx = MagicMock()
+        ctx.active_roles = ("viewer",)
+        ctx.tenant_id = uuid.uuid4()
+        ctx.user_id = uuid.uuid4()
+        return ctx
+
+    def _search(self, monkeypatch, hits, **kwargs):
+        """Run a vector-mode search whose semantic leg returns *hits*."""
+        monkeypatch.delenv("SEARCH_DEFAULT_MIN_SCORE", raising=False)
+        svc = SearchService()
+        ctx = self._ctx()
+
+        def _semantic(entity_type, *_args, **_kwargs):
+            return list(hits) if entity_type == "Requirement" else []
+
+        with (
+            patch("application.search_service.TenantContext"),
+            patch(
+                "application.search_service.generate_embedding",
+                return_value=[0.1] * 8,
+            ),
+            patch(
+                "application.search_service._run_semantic_query",
+                side_effect=_semantic,
+            ),
+        ):
+            return svc.search(
+                "irrelevant to the fixture",
+                ctx,
+                workspace_id=uuid.uuid4(),
+                type_filter=["Requirement"],
+                mode="vector",
+                **kwargs,
+            )
+
+    def test_two_queries_produce_different_score_distributions(self, monkeypatch):
+        first = self._search(
+            monkeypatch,
+            [
+                _make_semantic_hit(str(uuid.uuid4()), 0.1),
+                _make_semantic_hit(str(uuid.uuid4()), 0.3),
+            ],
+            min_score=0,
+        )
+        second = self._search(
+            monkeypatch,
+            [
+                _make_semantic_hit(str(uuid.uuid4()), 0.55),
+                _make_semantic_hit(str(uuid.uuid4()), 0.7),
+            ],
+            min_score=0,
+        )
+
+        first_scores = sorted(hit.relevance_score for hit in first.results)
+        second_scores = sorted(hit.relevance_score for hit in second.results)
+        assert first_scores == pytest.approx([0.7, 0.9])
+        assert second_scores == pytest.approx([0.3, 0.45])
+        # Neither distribution is the old 1/(1+rank) pattern (0.5, 0.333, ...).
+        assert first_scores != pytest.approx(second_scores)
+        for hit in first.results + second.results:
+            assert 0.0 <= hit.relevance_score <= 1.0
+            assert hit.similarity_raw is not None
+
+    def test_default_floor_drops_semantically_weak_hits(self, monkeypatch):
+        strong = _make_semantic_hit(str(uuid.uuid4()), 0.4)  # similarity 0.6
+        weak = _make_semantic_hit(str(uuid.uuid4()), 0.75)  # similarity 0.25
+        result = self._search(monkeypatch, [strong, weak])
+
+        assert result.total_count == 1
+        assert [hit.id for hit in result.results] == [strong.id]
+
+    def test_nonsense_query_returns_an_honest_empty_list(self, monkeypatch):
+        """Regression pin from the issue: a nonsense query must not return the
+        nearest-neighbour tail as if it were relevant."""
+        noise = [
+            _make_semantic_hit(str(uuid.uuid4()), 0.9),
+            _make_semantic_hit(str(uuid.uuid4()), 0.85),
+            _make_semantic_hit(str(uuid.uuid4()), 0.95),
+        ]
+        result = self._search(monkeypatch, noise)
+
+        assert result.results == []
+        assert result.total_count == 0
+
+    def test_total_count_is_post_filter(self, monkeypatch):
+        hits = [
+            _make_semantic_hit(str(uuid.uuid4()), distance)
+            for distance in (0.1, 0.4, 0.5, 0.8)  # similarities 0.9, .6, .5, .2
+        ]
+        result = self._search(monkeypatch, hits)
+
+        # Floor 0.35 keeps the first three; total_count counts only those.
+        assert result.total_count == 3
+        assert len(result.results) == 3
+        assert all(hit.relevance_score >= _DEFAULT_MIN_SCORE for hit in result.results)
+
+    def test_explicit_zero_disables_the_floor(self, monkeypatch):
+        hits = [
+            _make_semantic_hit(str(uuid.uuid4()), distance) for distance in (0.1, 0.9)
+        ]
+        result = self._search(monkeypatch, hits, min_score=0)
+
+        assert result.total_count == 2
+        assert len(result.results) == 2
+
+    def test_explicit_min_score_filters_on_the_similarity(self, monkeypatch):
+        hits = [
+            _make_semantic_hit(str(uuid.uuid4()), distance)
+            for distance in (0.1, 0.45, 0.7)  # similarities 0.9, 0.55, 0.3
+        ]
+        result = self._search(monkeypatch, hits, min_score=0.5)
+
+        assert result.total_count == 2
+        assert all(hit.relevance_score >= 0.5 for hit in result.results)
+
+    def test_similarity_raw_keeps_the_unclamped_value(self, monkeypatch):
+        negative = _make_semantic_hit(str(uuid.uuid4()), 1.2)  # cosine -0.2
+        result = self._search(monkeypatch, [negative], min_score=0)
+
+        assert len(result.results) == 1
+        assert result.results[0].relevance_score == pytest.approx(0.0)
+        assert result.results[0].similarity_raw == pytest.approx(-0.2)
+
+    def test_default_floor_spares_literal_lexical_hits(self, monkeypatch):
+        """The DEFAULT floor is a semantic floor: a hit that literally contains
+        the query has no cosine to be judged by and must survive — otherwise
+        ``mode=keyword`` would lose every description-only full-text match."""
+        monkeypatch.delenv("SEARCH_DEFAULT_MIN_SCORE", raising=False)
+        svc = SearchService()
+        ctx = self._ctx()
+        lexical_only = SearchHit(
+            id=str(uuid.uuid4()),
+            artifact_type="Requirement",
+            title="Monitoring",
+            description="",
+            relevance_score=0.06,  # a weak full-text score, no similarity_raw
+            workspace_id=str(uuid.uuid4()),
+        )
+
+        with (
+            patch("application.search_service.TenantContext"),
+            patch(
+                "application.search_service.SearchService._search_entity_type",
+                return_value=[lexical_only],
+            ),
+        ):
+            result = svc.search(
+                "monitoring",
+                ctx,
+                workspace_id=uuid.uuid4(),
+                type_filter=["Requirement"],
+                mode="keyword",
+            )
+
+        assert result.total_count == 1
+        assert result.results[0].id == lexical_only.id
+
+    def test_explicit_floor_does_apply_to_lexical_hits(self, monkeypatch):
+        monkeypatch.delenv("SEARCH_DEFAULT_MIN_SCORE", raising=False)
+        svc = SearchService()
+        ctx = self._ctx()
+        lexical_only = SearchHit(
+            id=str(uuid.uuid4()),
+            artifact_type="Requirement",
+            title="Monitoring",
+            description="",
+            relevance_score=0.06,
+            workspace_id=str(uuid.uuid4()),
+        )
+
+        with (
+            patch("application.search_service.TenantContext"),
+            patch(
+                "application.search_service.SearchService._search_entity_type",
+                return_value=[lexical_only],
+            ),
+        ):
+            result = svc.search(
+                "monitoring",
+                ctx,
+                workspace_id=uuid.uuid4(),
+                type_filter=["Requirement"],
+                mode="keyword",
+                min_score=0.35,
+            )
+
+        assert result.total_count == 0
+        assert result.results == []
 
 
 # ---------- SearchService — search execution ----------

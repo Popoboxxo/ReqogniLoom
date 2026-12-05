@@ -270,7 +270,10 @@ describe("Documents route (F2-T8)", () => {
       expect(screen.getByTestId("document-row-doc-1")).toBeInTheDocument()
     );
     expect(screen.getByTestId("documents-view")).toBeInTheDocument();
-    expect(screen.getByTestId("documents-select-prompt")).toBeInTheDocument();
+    // #2218: with no document selected there is no detail pane at all — the
+    // list runs at full content width.
+    expect(screen.queryByTestId("documents-select-prompt")).not.toBeInTheDocument();
+    expect(document.querySelector('[data-testid="splitview-detail"]')).toBeNull();
   });
 
   it("renders the empty state when the workspace has no documents", async () => {

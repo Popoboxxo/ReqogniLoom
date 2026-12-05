@@ -315,6 +315,9 @@ interface RequirementListProps {
    */
   level: RequirementLevelFilter;
   onLevelChange: (value: RequirementLevelFilter) => void;
+  /** #2222: optional "Show outdated" control rendered in the toolbar's
+   * lifecycle slot (owned by RequirementEditors, which holds the toggle). */
+  lifecycle?: React.ReactNode;
 }
 
 /**
@@ -339,6 +342,7 @@ export const RequirementList: React.FC<RequirementListProps> = ({
   onAllocationChange,
   level,
   onLevelChange,
+  lifecycle,
 }) => {
   const { t } = useTranslation();
   const { activeWorkspace } = useWorkspace();
@@ -599,6 +603,7 @@ export const RequirementList: React.FC<RequirementListProps> = ({
         onSortChange={(value) => setSortKey(value as ReqSortKey)}
         sortLabel={t('editor.sortLabel')}
         actions={toolbarActions}
+        lifecycle={lifecycle}
         countLabel={
           hasActiveListControls
             ? t('editor.filteredCount', {

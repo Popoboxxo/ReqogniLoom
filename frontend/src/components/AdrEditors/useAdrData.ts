@@ -11,7 +11,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { adrsApi } from "../../api/adrs";
 import { useWorkspace } from "../../context/WorkspaceContext";
-import { asError } from "../../queries/query-error";
+import { asError, isNotFoundError } from "../../queries/query-error";
 import type { Adr } from "../../types";
 
 export const adrKeys = {
@@ -25,6 +25,12 @@ export interface AdrData {
   item: Adr | null;
   isLoading: boolean;
   error: Error | null;
+  /**
+   * G5.2 (FE-04, audit 2026-12-04): the detail request answered 404. Additive
+   * to `error` so callers that only surface a banner keep working while the
+   * detail pane can render <ArtifactNotFound> instead of "nothing selected".
+   */
+  notFound: boolean;
   /**
    * Re-syncs both queries. When the caller already holds the fresh entity
    * (e.g. a mutation's own response body), pass it as `updated` so the
@@ -81,6 +87,7 @@ export function useAdrData(selectedId?: string, includeDeleted = false): AdrData
     item: selectedId ? detailQuery.data ?? null : null,
     isLoading: isLoadingWorkspace || listQuery.isLoading || detailQuery.isLoading,
     error: rawError ? asError(rawError) : null,
+    notFound: isNotFoundError(detailQuery.error),
     refresh,
   };
 }

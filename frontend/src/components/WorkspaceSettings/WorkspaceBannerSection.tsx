@@ -17,14 +17,20 @@ import { bannersApi, type Banner, type BannerLevel } from "../../api/banners";
 import type { UUID } from "../../types";
 import styles from "./WorkspaceBannerSection.module.css";
 import { toUserErrorMessage } from "../../utils/userErrorMessage";
+import { useReportDirty } from "../../hooks/use-report-dirty";
 
 const LEVELS: BannerLevel[] = ["neutral", "info", "warning", "critical"];
 
 interface Props {
   workspaceId: UUID;
+  /** Issue #2234: staged-edit signal for the host's unsaved-changes guard. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
-export function WorkspaceBannerSection({ workspaceId }: Props): JSX.Element {
+export function WorkspaceBannerSection({
+  workspaceId,
+  onDirtyChange,
+}: Props): JSX.Element {
   const { t } = useTranslation();
   const [banner, setBanner] = useState<Banner | null>(null);
   const [level, setLevel] = useState<BannerLevel>("neutral");
@@ -38,6 +44,16 @@ export function WorkspaceBannerSection({ workspaceId }: Props): JSX.Element {
   // See BannerSection: the initial load must never overwrite input the admin
   // already typed (StrictMode runs the effect twice; issue #947).
   const dirtyRef = useRef(false);
+
+  // Issue #2234: compare the draft against the last server state so the host
+  // can warn before this section's Save-only edits are discarded.
+  const isDirty =
+    !isLoading &&
+    (message !== (banner?.message ?? "") ||
+      level !== (banner?.level ?? "neutral") ||
+      enabled !== (banner?.enabled ?? false) ||
+      dismissible !== (banner?.dismissible ?? true));
+  useReportDirty(isDirty, onDirtyChange);
 
   useEffect(() => {
     let cancelled = false;

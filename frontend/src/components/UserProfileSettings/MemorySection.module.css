@@ -173,9 +173,50 @@
   gap: var(--space-2);
 }
 
-/* Margin-free inline hint for one row (the HARD_OFF "never uses memory" note
-   rides next to its label instead of below it). */
-.inlineHint {
+/* #2262: the explained hard-off group. These slots are not user choices, so
+   they are rendered as a definition list rather than disabled checkboxes. */
+.hardOffGroup {
+  margin: var(--space-4) 0 0 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.hardOffTitle {
+  margin: 0 0 var(--space-1) 0;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.hardOffHint {
+  margin: 0 0 var(--space-3) 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.hardOffList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.hardOffItem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.hardOffName {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.hardOffReason {
+  margin: 0;
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
 }

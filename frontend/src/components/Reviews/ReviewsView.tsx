@@ -47,6 +47,7 @@ import {
   type WorkflowArtifactType,
 } from "../../api/workflow-transitions";
 import { ForbiddenError } from "../../api/errors";
+import { useWorkspace } from "../../context/WorkspaceContext";
 import { useReviewsData, type ReviewQueueMode } from "./useReviewsData";
 import {
   confirmTransition,
@@ -403,6 +404,11 @@ export default function ReviewsView({
   artifactType: initialArtifactType = "requirement",
 }: ReviewsViewProps = {}): JSX.Element {
   const { t } = useTranslation();
+  // FE-02 (#audit 2026-12-04): the selection is only meaningful inside the
+  // workspace whose queue is on screen. Switching workspaces must clear it —
+  // the transition API resolves the workspace from the item, so a stale
+  // cross-workspace selection would fire real writes into another workspace.
+  const { activeWorkspace } = useWorkspace();
   // REQ-168: the entity type is now selectable in the list toolbar. The prop
   // seeds the initial type so callers passing an explicit type (and the
   // historical Requirement-only behavior) keep working.
@@ -529,7 +535,20 @@ export default function ReviewsView({
     // where it describes a run against a queue that is no longer on screen.
     setBulkResult(null);
     setBulkError(null);
-  }, [search, selectedArtifactType, listMode]);
+  }, [search, selectedArtifactType, listMode, activeWorkspace?.id]);
+
+  // FE-02: a selected id that is no longer in the loaded queue (workspace
+  // switch, item decided elsewhere, filter change) must not stay actionable —
+  // otherwise the bulk bar advertises and posts transitions for foreign rows.
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      if (prev.length === 0) return prev;
+      const available = new Set(items.map((item) => item.id));
+      const next = prev.filter((id) => available.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [items]);
+
 
   /**
    * Confirm one proposal, resolving its target state from the item ITSELF.
@@ -1103,13 +1122,9 @@ export default function ReviewsView({
       reviewQueuePanel
     );
 
-  const detailPanel = !selected ? (
-    <p data-testid="review-detail-empty" className={styles.mutedText}>
-      {t("reviews.selectPromptTyped", {
-        type: t(`reviews.type.${selectedArtifactType}`, toTitleCase(selectedArtifactType)),
-      })}
-    </p>
-  ) : (
+  // #2218: without a selected item the detail pane does not exist at all —
+  // SplitView then runs the queue at full content width (ch. 6.2).
+  const detailPanel = !selected ? null : (
     <div data-testid="review-detail">
       <div className={styles.detailTabRow}>
         <button
