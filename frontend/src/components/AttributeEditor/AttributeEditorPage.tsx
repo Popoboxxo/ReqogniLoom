@@ -48,6 +48,7 @@ import { useWorkspace } from "../../context/WorkspaceContext";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { PageHeader } from "../shared/PageHeader";
 import { useToast } from "../shared/Toast/useToast";
+import { Toast } from "../shared/Toast/Toast";
 import { useAttributeConfirmations } from "./use-attribute-confirmations";
 import { useAttributeViewMode } from "./use-attribute-view-mode";
 import { PresetSegmentedControl } from "../WorkflowEditor/PresetSegmentedControl";
@@ -222,42 +223,57 @@ export function AttributeEditorPage({
     []
   );
 
-  const load = useCallback(async (): Promise<void> => {
-    setError(null);
-    setPendingUndo(null);
-    try {
-      if (isGlobal) {
-        const definition = await attributeDefinitionsApi.getGlobal(itemType, preset);
-        applyDefinition(
-          definition.attributes,
-          definition.sections,
-          definition.section_flow
-        );
-        setIsCustomized(false);
-        setOrigins({});
-        setVersion(definition.version);
-      } else {
-        if (!activeWorkspace?.id) return;
-        const definition = await attributeDefinitionsApi.getWorkspace(
-          activeWorkspace.id,
-          itemType
-        );
-        applyDefinition(
-          definition.attributes,
-          definition.sections,
-          definition.section_flow
-        );
-        setIsCustomized(definition.is_customized);
-        setOrigins(definition.origins);
-        setVersion(definition.version);
+  const load = useCallback(
+    async (isCancelled: () => boolean = () => false): Promise<void> => {
+      setError(null);
+      setPendingUndo(null);
+      try {
+        if (isGlobal) {
+          const definition = await attributeDefinitionsApi.getGlobal(itemType, preset);
+          // FE-01 (#audit 2026-12-04): a workspace/type switch starts a second
+          // request while the first is still in flight. Without this gate the
+          // late response overwrites the newer view AND its `loaded` snapshot,
+          // so the next Save blindly PUTs one workspace's definition over
+          // another's. Drop every late response before it touches state.
+          if (isCancelled()) return;
+          applyDefinition(
+            definition.attributes,
+            definition.sections,
+            definition.section_flow
+          );
+          setIsCustomized(false);
+          setOrigins({});
+          setVersion(definition.version);
+        } else {
+          if (!activeWorkspace?.id) return;
+          const definition = await attributeDefinitionsApi.getWorkspace(
+            activeWorkspace.id,
+            itemType
+          );
+          if (isCancelled()) return;
+          applyDefinition(
+            definition.attributes,
+            definition.sections,
+            definition.section_flow
+          );
+          setIsCustomized(definition.is_customized);
+          setOrigins(definition.origins);
+          setVersion(definition.version);
+        }
+      } catch (exc: unknown) {
+        if (isCancelled()) return;
+        setError(toUserErrorMessage(exc, t));
       }
-    } catch (exc: unknown) {
-      setError(toUserErrorMessage(exc, t));
-    }
-  }, [activeWorkspace?.id, applyDefinition, isGlobal, itemType, preset]);
+    },
+    [activeWorkspace?.id, applyDefinition, isGlobal, itemType, preset]
+  );
 
   useEffect(() => {
-    void load();
+    let cancelled = false;
+    void load(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
   }, [load]);
 
   // Task 11 (spec section 6): download the current definition as a
@@ -931,11 +947,14 @@ export function AttributeEditorPage({
         </div>
       ) : null}
       {toast.message ? (
-        <div className={styles.toast} data-testid="attribute-editor-toast">
-          {/* role="status" sits on the text, not the box: the box also holds the
-              undo button below, and a live region containing a focusable
-              control is announced badly by most screen readers. */}
-          <span role="status">{toast.message}</span>
+        // role="status" sits on the toast; the optional undo action is a
+        // sibling so it stays reachable. A11Y-10: shared pause/dismiss.
+        <Toast
+          controller={toast}
+          testId="attribute-editor-toast"
+          className={styles.toast}
+          role="status"
+        >
           {pendingUndo ? (
             <button
               type="button"
@@ -946,7 +965,7 @@ export function AttributeEditorPage({
               {t("attributes.reorderUndo")}
             </button>
           ) : null}
-        </div>
+        </Toast>
       ) : null}
 
       {showLayout ? (

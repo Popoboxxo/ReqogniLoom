@@ -348,13 +348,15 @@ export default function NeedsEditors(): JSX.Element {
         defaultTreeWidth={defaultTreeWidth}
       list={
         <div>
-          <IncludeDeletedToggle
-            checked={includeDeleted}
-            onChange={setIncludeDeleted}
-            testIdPrefix="need-list"
-          />
           <NeedList
             needs={needs}
+            lifecycle={
+              <IncludeDeletedToggle
+                checked={includeDeleted}
+                onChange={setIncludeDeleted}
+                testIdPrefix="need-list"
+              />
+            }
             selectedId={selectedId}
             showCreateForm={showCreate}
             setShowCreateForm={setShowCreate}

@@ -9,7 +9,7 @@
  *
  * Why this file exists (split, 2026-12-01)
  * ---------------------------------------
- * The 24-route × 5-theme sweep used to be five `test()` bodies inside a single
+ * The 32-route × 5-theme sweep used to be five `test()` bodies inside a single
  * `for (const theme of THEMES)` loop in `a11y-smoke.spec.ts`. Five sweeps at
  * 119-148 s each serialised to ~10 min in ONE file, and Playwright's `--shard`
  * cannot split inside a file, so the matrix needed a CI-level grep hack to get
@@ -78,23 +78,28 @@ export const BLOCKING_IMPACTS = new Set(['serious', 'critical']);
 export const KNOWN_EXEMPT_RULES: Array<{ rule: string; reason: string; ref: string }> = [];
 
 /**
- * The 24 top-level routes from `SidebarNavigation.tsx::NAV_ITEMS`, copied
- * verbatim (same order/slugs) from `visual-regression.spec.ts:21-46` so the
- * a11y sweep and the screenshot baseline cover the identical surface.
+ * The top-level routes from `SidebarNavigation.tsx::NAV_ITEMS` (all 30), plus
+ * the dynamic change-request detail route, mirrored from
+ * `visual-regression.spec.ts` so the a11y sweep and the screenshot baseline
+ * cover the identical surface. When a nav route is added, add it here too —
+ * A11Y-08 (2026-12-04) found seven that had drifted out of the sweep.
  */
 export const CURATED_ROUTES: Array<[string, string]> = [
   ['dashboard', '/'],
   ['goals', '/goals'],
   ['metrics', '/metrics'],
+  ['memory', '/memory'],
   ['interviews', '/interviews'],
   ['needs', '/needs'],
   ['requirements', '/requirements'],
   ['adrs', '/adrs'],
   ['risks', '/risks'],
   ['issues', '/issues'],
+  ['documents', '/documents'],
   ['glossary', '/glossary'],
   ['architecture', '/architecture'],
   ['traceability', '/traceability'],
+  ['connections', '/connections'],
   ['impact', '/impact'],
   ['icds', '/icds'],
   ['diagrams', '/diagrams'],
@@ -108,10 +113,14 @@ export const CURATED_ROUTES: Array<[string, string]> = [
   // slice (S6.15), which can seed one.
   ['change-request-detail', '/change-requests/00000000-0000-0000-0000-000000000000'],
   ['import', '/import'],
+  ['data-transfer', '/data-transfer'],
   ['workflows', '/workflows'],
   ['audit', '/audit'],
   ['settings', '/settings'],
+  ['link-types', '/settings/link-types'],
   ['system-settings', '/system-settings'],
+  ['attributes', '/attributes'],
+  ['user-management', '/user-management'],
 ];
 
 export interface ThemeDef {
@@ -139,7 +148,7 @@ export const THEMES: ThemeDef[] = [
 ];
 
 /**
- * Time budget for ONE 24-route theme sweep — every theme walks the same 24
+ * Time budget for ONE 32-route theme sweep — every theme walks the same 32
  * routes. Measured warm on the dev stack: dark 159.7s, light 156.3s, bauhaus
  * 154.2s, nordic 158.0s, sepia 153.4s, i.e. 153-160s — 86-89% of a 180s budget,
  * so nothing was left for a cold Vite dev server: the first sweep pays the
@@ -185,7 +194,7 @@ export async function putThemePreference(
 /**
  * Wait for a route to finish its lazy-chunk + network settling, mirroring
  * `visual-regression.spec.ts::gotoAndSettle`. `networkIdleMs` is shortened for
- * the 120-scan sweep so a route holding a websocket open cannot burn 15s × 24
+ * the 160-scan sweep so a route holding a websocket open cannot burn 15s × 32
  * × 5; the Suspense-fallback + main-visible waits remain the real gate.
  */
 export async function settle(page: Page, networkIdleMs = 3000): Promise<void> {
@@ -365,7 +374,7 @@ export function getTheme(themeId: string): ThemeDef {
 }
 
 /**
- * Walk the 24 curated routes under one theme and fail on any `serious`/
+ * Walk the 32 curated routes under one theme and fail on any `serious`/
  * `critical` violation.
  *
  * The caller (one of the five `a11y-sweep-<theme>.spec.ts` files) owns the

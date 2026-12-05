@@ -23,6 +23,7 @@ import { useHasRole } from "../../hooks/useHasRole";
 import { AllocationGraph } from "../AllocationGraph/AllocationGraph";
 import { useCardFields } from "../AllocationGraph/useCardFields";
 import { useToast } from "../shared/Toast/useToast";
+import { Toast } from "../shared/Toast/Toast";
 import {
   connectionViewsApi,
   loadFiltersExpanded,
@@ -124,7 +125,7 @@ export function ConnectionView(): JSX.Element {
   // A rejected preference write is reported here instead of surfacing as an
   // unhandled promise rejection; the in-memory list is kept so the user can
   // retry the save without re-entering the name.
-  const { message: savedViewsError, show: showSavedViewsError } = useToast();
+  const savedViewsToast = useToast();
 
   // V.4: the "Weitere Filter" row's visibility is a user preference, not URL
   // state (design §5.5). The local value is authoritative; a failed write only
@@ -218,7 +219,7 @@ export function ConnectionView(): JSX.Element {
   // until then is what keeps the notice from flashing for people who already
   // acknowledged it.
   const [treesNoticeSeen, setTreesNoticeSeen] = useState<boolean | null>(null);
-  const { message: treesNoticeError, show: showTreesNoticeError } = useToast();
+  const treesNoticeToast = useToast();
 
   useEffect(() => {
     let active = true;
@@ -238,7 +239,7 @@ export function ConnectionView(): JSX.Element {
     void saveTreesNoticeSeen(true).catch((err: unknown) => {
       // The acknowledgement is best-effort: report the failed write, but never
       // block the view or undo the dismissal.
-      showTreesNoticeError(
+      treesNoticeToast.show(
         t("connectionView.treesDefaultNoticeFailed", {
           message: err instanceof Error ? err.message : String(err),
         })
@@ -300,7 +301,7 @@ export function ConnectionView(): JSX.Element {
   const persistSavedViews = (views: SavedConnectionView[]): void => {
     setSavedViews(views);
     void connectionViewsApi.save(views).catch((err: unknown) => {
-      showSavedViewsError(
+      savedViewsToast.show(
         t("connectionView.savedViews.saveFailed", {
           message: err instanceof Error ? err.message : String(err),
         })
@@ -403,14 +404,13 @@ export function ConnectionView(): JSX.Element {
         </div>
       )}
 
-      {treesNoticeError && (
-        <p
-          role="alert"
+      {treesNoticeToast.message && (
+        <Toast
+          controller={treesNoticeToast}
+          testId="trees-default-notice-error"
           className={styles.error}
-          data-testid="trees-default-notice-error"
-        >
-          {treesNoticeError}
-        </p>
+          role="alert"
+        />
       )}
 
       <AllocationAssistant
@@ -451,14 +451,13 @@ export function ConnectionView(): JSX.Element {
         </div>
       )}
 
-      {savedViewsError && (
-        <p
-          role="alert"
+      {savedViewsToast.message && (
+        <Toast
+          controller={savedViewsToast}
+          testId="connection-view-saved-views-error"
           className={styles.error}
-          data-testid="connection-view-saved-views-error"
-        >
-          {savedViewsError}
-        </p>
+          role="alert"
+        />
       )}
 
       {isLoading ? (

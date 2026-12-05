@@ -338,6 +338,15 @@ export default function ArchitectureEditors(): JSX.Element {
               onChange: setStatusFilter,
             },
           ]}
+          lifecycle={
+            // #2222: the "Show outdated" toggle lives INSIDE the toolbar
+            // (second row), not free-floating above the tree.
+            <IncludeDeletedToggle
+              checked={includeDeleted}
+              onChange={setIncludeDeleted}
+              testIdPrefix="arch-list"
+            />
+          }
           countLabel={
             listSearch || statusFilter
               ? t('editor.filteredCount', { shown: filteredElements.length, total: elements.length })
@@ -461,11 +470,6 @@ export default function ArchitectureEditors(): JSX.Element {
           picks a parent by search. Reinstated on 2026-08-15, reversing the
           2026-07-13 "won't do" note that stood here before. */}
       <div className={styles.treeSlot}>
-        <IncludeDeletedToggle
-          checked={includeDeleted}
-          onChange={setIncludeDeleted}
-          testIdPrefix="arch-list"
-        />
         {/* GESAMTTEST_BERICHT_2026-08-21.md §6 "Architecture empty-state":
             this route used to fall through to WorkspaceTree's built-in plain
             muted-text emptyLabel/noMatchesLabel instead of the shared

@@ -230,7 +230,7 @@ function renderEditor(initialEntry = '/requirements'): ReturnType<typeof render>
 async function renderReady(initialEntry = '/requirements'): Promise<ReturnType<typeof render>> {
   const view = renderEditor(initialEntry);
   await waitFor(() => {
-    expect(screen.getByTestId('req-list-toolbar')).toBeInTheDocument();
+    expect(screen.getByTestId('list-toolbar')).toBeInTheDocument();
   });
   return view;
 }
@@ -297,7 +297,7 @@ describe('Requirements master-detail layout (#2212 / #2218)', () => {
     expect(screen.queryByTestId('splitview-detail')).not.toBeInTheDocument();
     expect(screen.queryByTestId('tree-width-separator')).not.toBeInTheDocument();
     // List-only toolbar controls must not survive into the full-width table.
-    expect(screen.queryByTestId('req-list-toolbar')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('list-toolbar')).not.toBeInTheDocument();
     expect(screen.queryByTestId('req-list-include-deleted')).not.toBeInTheDocument();
     // Persistence is unchanged.
     expect(window.localStorage.getItem(REQUIREMENT_VIEW_MODE_KEY)).toBe('table');
