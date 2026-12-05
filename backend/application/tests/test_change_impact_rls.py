@@ -21,6 +21,7 @@ from persistence.models import (
     ChangeImpactRun,
     ChangeRequest,
     Tenant,
+    Workspace,
 )
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -34,6 +35,17 @@ _TABLES = (
 
 def _make_tenant(label: str) -> Tenant:
     return Tenant.objects.create(name=f"rls-{label}", slug=f"rls-{label}-{uuid.uuid4().hex[:8]}")
+
+
+def _make_workspace(tenant: Tenant, label: str) -> Workspace:
+    """Seed a real ``pl_workspace`` row.
+
+    ``workspace_id`` became a real FK to ``pl_workspace(id)`` in migration 0160
+    (D-10), so a bare ``uuid4()`` now fails the constraint instead of exercising
+    RLS. Each workspace belongs to exactly one tenant — never share one across
+    the isolation boundary this test measures.
+    """
+    return Workspace.unscoped.create(tenant_id=tenant.id, name=f"rls-ws-{label}")
 
 
 def _seed(tenant: Tenant, workspace_id: uuid.UUID):
@@ -99,9 +111,11 @@ def test_tenant_isolation_policy_exists(table: str) -> None:
 def test_two_tenants_see_only_their_own_impact_rows() -> None:
     tenant_a = _make_tenant("a")
     tenant_b = _make_tenant("b")
-    ws_a, ws_b = uuid.uuid4(), uuid.uuid4()
-    _seed(tenant_a, ws_a)
-    _seed(tenant_b, ws_b)
+    # One workspace per tenant: the workspace fence must never bridge tenants.
+    ws_a = _make_workspace(tenant_a, "a")
+    ws_b = _make_workspace(tenant_b, "b")
+    _seed(tenant_a, ws_a.id)
+    _seed(tenant_b, ws_b.id)
 
     with connection.cursor() as cursor:
         cursor.execute(f'SET ROLE "{APP_DB_ROLE}"')
@@ -136,9 +150,10 @@ def test_two_tenants_see_only_their_own_impact_rows() -> None:
 def test_workspace_fence_filter_applies_within_one_tenant() -> None:
     """RLS covers the tenant; the workspace fence is an explicit query filter."""
     tenant = _make_tenant("ws")
-    ws_a, ws_b = uuid.uuid4(), uuid.uuid4()
-    _seed(tenant, ws_a)
-    _seed(tenant, ws_b)
+    ws_a = _make_workspace(tenant, "a")
+    ws_b = _make_workspace(tenant, "b")
+    _seed(tenant, ws_a.id)
+    _seed(tenant, ws_b.id)
 
     with connection.cursor() as cursor:
         cursor.execute(f'SET ROLE "{APP_DB_ROLE}"')
@@ -146,12 +161,12 @@ def test_workspace_fence_filter_applies_within_one_tenant() -> None:
             cursor.execute("SET app.current_tenant = %s", [str(tenant.id)])
             cursor.execute(
                 "SELECT COUNT(*) FROM as_change_impact_run WHERE workspace_id = %s",
-                [str(ws_a)],
+                [str(ws_a.id)],
             )
             assert cursor.fetchone()[0] == 1
             cursor.execute(
                 "SELECT COUNT(*) FROM as_change_impact_run WHERE workspace_id = %s",
-                [str(ws_b)],
+                [str(ws_b.id)],
             )
             assert cursor.fetchone()[0] == 1
             cursor.execute(

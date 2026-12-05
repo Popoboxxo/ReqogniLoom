@@ -119,17 +119,22 @@ def test_rls_blocks_raw_query_without_tenant_setting():
     model with UUID tenant/workspace columns, so it needs no fixture graph.
     """
     from persistence.db_roles import APP_DB_ROLE
-    from persistence.models import Tenant
+    from persistence.models import Tenant, Workspace
 
     # Task 15: tenant_id is a real FK now, so the row needs an actual Tenant —
     # a bare uuid4() would fail the constraint instead of exercising RLS.
     tenant_id = Tenant.objects.create(name="rls-test", slug="rls-test").id
+    # 0160 (D-10): workspace_id is a real FK to pl_workspace too, so it needs a
+    # seeded workspace in the same tenant.
+    workspace_id = Workspace.unscoped.create(
+        tenant_id=tenant_id, name="rls-test"
+    ).id
     # Created as the superuser test role, which bypasses RLS — this seeds the
     # row regardless of the (currently unset) session variable. ``unscoped`` on
     # purpose: this test deliberately runs with no TenantContext, which is
     # exactly the condition the DB-layer policy below is being measured on.
     ChangeRequest.unscoped.create(
-        workspace_id=uuid.uuid4(), tenant_id=tenant_id, title="rls-test"
+        workspace_id=workspace_id, tenant_id=tenant_id, title="rls-test"
     )
 
     with connection.cursor() as cursor:
