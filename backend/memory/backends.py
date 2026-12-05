@@ -74,6 +74,7 @@ import contextlib
 import logging
 import math
 import os
+import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
@@ -96,6 +97,18 @@ from persistence.middleware import clear_request_tenant, set_request_tenant
 from persistence.tenancy import TenantContext
 
 logger = logging.getLogger(__name__)
+
+
+#: Q1 preference key (global + workspace levels) holding the memory search
+#: relevance floor as a decimal string in ``[0, 1]`` (#2261). Registered in
+#: ``memory.apps``; a value of ``0`` disables the floor.
+SEARCH_MIN_SCORE_KEY = "memory.search.min_score"
+
+#: Sane default floor applied when the caller passes no ``min_score`` (#2261).
+#: Cosine similarity of unrelated sentence embeddings clusters around zero, so
+#: a floor above it turns "the nearest ten rows, whatever they are" into an
+#: honest empty list. Configurable through :data:`SEARCH_MIN_SCORE_KEY`.
+DEFAULT_SEARCH_MIN_SCORE = 0.25
 
 
 #: Identifier of a persisted memory entry, as issued by the *active* backend.
@@ -202,6 +215,141 @@ _DIGEST_HEADER = "# memory digest"
 _DIGEST_EMPTY_SENTINEL = "(no facts remembered)"
 
 
+#: A canonical UUID anywhere in a digest body (#2261). Honcho's deriver renders
+#: peer ids of the form ``<tenant-uuid>_<workspace-uuid>`` straight into its
+#: prose; a digest is prompt-ready context for humans and agents, so a raw UUID
+#: is noise (and leaks internal identifiers the caller never asked for).
+_UUID_PATTERN = re.compile(
+    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+)
+
+#: The peer-id shape the engine writes: two UUIDs joined by ``_``. Matched first
+#: so the pair can be replaced by ONE readable label instead of leaving a
+#: dangling separator.
+_PEER_ID_PATTERN = re.compile(
+    r"(?P<first>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})"
+    r"_"
+    r"(?P<second>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})"
+)
+
+#: Reverse relation on ``Artifact`` -> candidate readable fields, checked in
+#: order. A missing reverse object raises ``RelatedObjectDoesNotExist`` (an
+#: ``AttributeError`` subclass), which ``getattr(..., None)`` swallows.
+_ARTIFACT_LABEL_RELATIONS: tuple[str, ...] = (
+    "requirement",
+    "stakeholder_need",
+    "architecture_element",
+    "test_case",
+    "adr",
+    "risk",
+    "issue",
+    "document",
+    "work_item",
+    "goal",
+)
+
+
+def _artifact_readable_label(artifact) -> str | None:
+    """Return an artifact's ``uid`` or title, never its raw UUID."""
+    for relation in _ARTIFACT_LABEL_RELATIONS:
+        entity = getattr(artifact, relation, None)
+        if entity is None:
+            continue
+        for field in ("uid", "title"):
+            value = getattr(entity, field, None)
+            if value:
+                return str(value)
+    return getattr(artifact, "artifact_type", None) or None
+
+
+def _readable_label_for_uuid(uid: UUID) -> str | None:
+    """Resolve one UUID to a human-readable identifier, or ``None`` (#2261).
+
+    Checked in the order a digest reader expects: workspace name, username,
+    artifact ``uid``/title, tenant name. Unresolvable ids are omitted rather
+    than echoed (the point is to stop leaking raw UUIDs).
+    """
+    from persistence.models import Artifact, Tenant, User, Workspace
+
+    workspace_name = (
+        Workspace.objects.filter(id=uid).values_list("name", flat=True).first()
+    )
+    if workspace_name:
+        return workspace_name
+    username = User.objects.filter(id=uid).values_list("username", flat=True).first()
+    if username:
+        return username
+    artifact = Artifact.objects.filter(id=uid).first()
+    if artifact is not None:
+        label = _artifact_readable_label(artifact)
+        if label:
+            return label
+    tenant_name = Tenant.objects.filter(id=uid).values_list("name", flat=True).first()
+    return tenant_name
+
+
+def sanitize_digest_text(text: str, tenant_id: UUID | None = None) -> str:
+    """Replace raw UUIDs in a digest body with readable identifiers (#2261).
+
+    The digest is prompt-ready prose, and Honcho's representation routinely
+    starts with ``<tenant-uuid>_<workspace-uuid> authored …``. Two passes:
+
+    1. the peer-id pair is replaced by ONE label (the workspace/user the second
+       UUID names, else the first, else ``"a memory scope"``), so no dangling
+       ``_`` remains;
+    2. any remaining UUID is replaced by its readable label, or removed when
+       nothing resolves.
+
+    DB lookups run inside the tenant context so a digest can never resolve an
+    identifier of another tenant. Never raises: a lookup failure leaves the
+    token removed, because returning the raw UUID would defeat the purpose.
+    """
+    if not text:
+        return text
+
+    resolved: dict[str, str] = {}
+
+    def _label(raw: str) -> str:
+        if raw in resolved:
+            return resolved[raw]
+        try:
+            uid = UUID(raw)
+        except (TypeError, ValueError):
+            resolved[raw] = ""
+            return ""
+        try:
+            label = _readable_label_for_uuid(uid) or ""
+        except Exception:  # noqa: BLE001 - a digest must never raise
+            logger.debug("digest sanitizer: lookup for %s failed", raw, exc_info=True)
+            label = ""
+        resolved[raw] = label
+        return label
+
+    with (
+        _tenant_context(tenant_id)
+        if tenant_id is not None
+        else contextlib.nullcontext()
+    ):
+
+        def _peer_label(match: re.Match[str]) -> str:
+            second = _label(match.group("second"))
+            if second:
+                return second
+            first = _label(match.group("first"))
+            return first or "a memory scope"
+
+        cleaned = _PEER_ID_PATTERN.sub(_peer_label, text)
+        cleaned = _UUID_PATTERN.sub(lambda match: _label(match.group(0)) or "", cleaned)
+
+    # Removing a token can leave doubled spaces or a separator with an empty
+    # side; collapse both so the prose stays readable. Only whitespace-adjacent
+    # underscores are touched, so identifiers like ``snake_case`` survive.
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+    cleaned = re.sub(r"\s_\s", " ", cleaned)
+    cleaned = re.sub(r"^_\s*", "", cleaned)
+    return cleaned.strip()
+
+
 def _render_digest_facts(contents: Sequence[str]) -> str:
     """Render memory contents as the digest's deterministic bullet list.
 
@@ -212,7 +360,14 @@ def _render_digest_facts(contents: Sequence[str]) -> str:
     return "\n".join(f"- {content}" for content in contents)
 
 
-def _digest_text(backend: str, scope: str, *, facts: int | None, body: str) -> str:
+def _digest_text(
+    backend: str,
+    scope: str,
+    *,
+    facts: int | None,
+    body: str,
+    tenant_id: UUID | None = None,
+) -> str:
     """Assemble the canonical digest text from a header and a body.
 
     ``facts`` is the number of rendered facts, or ``None`` when the body is not
@@ -220,11 +375,17 @@ def _digest_text(backend: str, scope: str, *, facts: int | None, body: str) -> s
     would be a lie). Shared by both backends so the framing cannot drift between
     providers, and used with :data:`_DIGEST_MAX_FACTS` by every digest
     implementation.
+
+    ``tenant_id`` (when given) scopes :func:`sanitize_digest_text`'s identifier
+    lookups, so no backend can render a raw UUID (#2261). Keep passing it on
+    every new call site; ``None`` only means "no tenant context to resolve
+    against", where unresolvable ids are still omitted rather than echoed.
     """
     header = f"{_DIGEST_HEADER} | backend={backend} | scope={scope}"
     if facts is not None:
         header = f"{header} | facts={facts}"
-    return f"{header}\n{body.strip() or _DIGEST_EMPTY_SENTINEL}"
+    cleaned = sanitize_digest_text(body.strip(), tenant_id)
+    return f"{header}\n{cleaned or _DIGEST_EMPTY_SENTINEL}"
 
 
 @dataclass
@@ -254,6 +415,28 @@ class MemoryEntryRef:
     contributor_user_id: UUID | None = None
     created_at: datetime | None = None
     superseded_by: str | None = None
+    #: Relevance of this ref to the query that produced it, normalised to
+    #: ``[0, 1]`` (higher = closer), or ``None`` when not produced by a
+    #: similarity query / the backend could not compute one (#2261). Distinct
+    #: from ``distance`` on purpose: Honcho refuses to publish a distance for a
+    #: foreign conclusion (memory.tasks' supersede branch keys off it), yet the
+    #: search surface still needs a real relevance signal to apply a floor.
+    score: float | None = None
+
+
+def _score_from_distance(distance: float | None) -> float | None:
+    """Map cosine distance (lower = closer) to a ``[0, 1]`` relevance score.
+
+    ``1 - distance`` is cosine similarity; values outside the cosine range are
+    clamped so a numerical outlier can never produce a score a caller would
+    read as "more than perfect". ``None`` stays ``None`` (unknown ≠ zero).
+    """
+    if distance is None:
+        return None
+    try:
+        return max(0.0, min(1.0, 1.0 - float(distance)))
+    except (TypeError, ValueError):
+        return None
 
 
 @dataclass
@@ -1112,13 +1295,23 @@ def _tenant_context(tenant_id: UUID) -> Iterator[None]:
             clear_request_tenant()
 
 
-def _ref_from_entry(entry: MemoryEntry, *, distance: float | None = None) -> MemoryEntryRef:
-    """Build a :class:`MemoryEntryRef` from a canonical ``MemoryEntry`` row."""
+def _ref_from_entry(
+    entry: MemoryEntry,
+    *,
+    distance: float | None = None,
+    score: float | None = None,
+) -> MemoryEntryRef:
+    """Build a :class:`MemoryEntryRef` from a canonical ``MemoryEntry`` row.
+
+    ``score`` defaults to the distance-derived similarity; an explicit value is
+    used when a backend computed relevance without a public distance (#2261).
+    """
     return MemoryEntryRef(
         entry_id=entry.id,
         content=entry.content,
         confidence=entry.confidence,
         distance=distance,
+        score=score if score is not None else _score_from_distance(distance),
         scope=entry.scope,
         backend_ref=entry.backend_ref,
         contributor_user_id=entry.contributor_user_id,
@@ -1279,7 +1472,11 @@ class PgvectorMemoryBackend(MemoryBackend):
             )
         return MemoryDigest(
             text=_digest_text(
-                "pgvector", scope, facts=len(contents), body=_render_digest_facts(contents)
+                "pgvector",
+                scope,
+                facts=len(contents),
+                body=_render_digest_facts(contents),
+                tenant_id=tenant_id,
             ),
             generated_at=generated_at,
             backend="pgvector",
@@ -1438,7 +1635,9 @@ class PgvectorMemoryBackend(MemoryBackend):
 
 
 __all__ = [
+    "DEFAULT_SEARCH_MIN_SCORE",
     "MEMORY_BACKEND_REGISTRY",
+    "SEARCH_MIN_SCORE_KEY",
     "VALID_CONSOLIDATION_STATUSES",
     "VALID_DERIVATION_STATUSES",
     "VALID_MEMORY_SCOPES",
@@ -1458,4 +1657,5 @@ __all__ = [
     "get_memory_backend",
     "register_memory_backend",
     "resolve_memory_entry_owner",
+    "sanitize_digest_text",
 ]

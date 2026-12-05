@@ -36,6 +36,8 @@ from typing import Any
 from uuid import UUID
 
 from memory.backends import (
+    DEFAULT_SEARCH_MIN_SCORE,
+    SEARCH_MIN_SCORE_KEY,
     VALID_QUERY_SOURCES,
     VALID_REASONING_LEVELS,
     MemoryAnswer,
@@ -91,6 +93,57 @@ MAX_ASK_QUERY_CHARS = 10000
 def _as_uuid(value: Any) -> UUID | None:
     """Return *value* as a ``UUID`` when UUID-shaped, else ``None``."""
     return _maybe_uuid(value)
+
+
+def _parse_score(raw: Any, *, source: str) -> float:
+    """Validate one relevance floor as a float in ``[0, 1]`` (#2261)."""
+    if isinstance(raw, bool):
+        # ``float(True) == 1.0`` would silently turn a boolean into a floor.
+        raise ValidationError(f"{source} must be a number in [0, 1], got {raw!r}")
+    try:
+        value = float(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValidationError(
+            f"{source} must be a number in [0, 1], got {raw!r}"
+        ) from exc
+    if not 0.0 <= value <= 1.0:
+        raise ValidationError(f"{source} must be in [0, 1], got {value}")
+    return value
+
+
+def resolve_search_min_score(
+    ctx: Any, *, workspace_id: Any = None, min_score: Any = None
+) -> float:
+    """Resolve the memory search relevance floor (#2261).
+
+    An explicit ``min_score`` from the caller wins (and is validated). Without
+    one, the Q1 preference ``memory.search.min_score`` is resolved at the
+    workspace level and then the tenant-global level; when neither is set (or
+    the key is unavailable for any reason) the sane default
+    :data:`DEFAULT_SEARCH_MIN_SCORE` applies. ``0`` disables the floor and
+    restores the historical "top-k whatever" behaviour.
+    """
+    if min_score is not None:
+        return _parse_score(min_score, source="min_score")
+    resolved_workspace = _as_uuid(workspace_id) or getattr(ctx, "workspace_id", None)
+    try:
+        from application.preference_service import resolve_for
+
+        value, _source = resolve_for(
+            tenant_id=ctx.tenant_id,
+            workspace_id=resolved_workspace,
+            user_id=None,
+            key=SEARCH_MIN_SCORE_KEY,
+        )
+        return _parse_score(value, source=SEARCH_MIN_SCORE_KEY)
+    except Exception:  # noqa: BLE001 - a read must never fail on config
+        logger.debug(
+            "memory search: could not resolve %s; using default %.3f",
+            SEARCH_MIN_SCORE_KEY,
+            DEFAULT_SEARCH_MIN_SCORE,
+            exc_info=True,
+        )
+        return DEFAULT_SEARCH_MIN_SCORE
 
 
 def _session_summary_rows(summaries: Sequence[SessionSummary]) -> list[dict[str, Any]]:
@@ -260,8 +313,9 @@ class MemoryEntryService(ServiceBase):
         artifact_id: Any = None,
         top_k: int = 5,
         source: str = "facts",
+        min_score: Any = None,
     ) -> dict[str, Any]:
-        """Semantic search across one or more scopes, merged by distance.
+        """Semantic search across one or more scopes, merged by relevance.
 
         ``scopes`` defaults to ``artifact`` when ``artifact_id`` is given, else
         ``workspace`` when ``workspace_id`` is given, else ``user``. Every
@@ -277,6 +331,16 @@ class MemoryEntryService(ServiceBase):
           messages authored by that scope's own peer -- NOT Honcho's derived
           conclusions; see :meth:`HonchoMemoryBackend.query`);
         * ``all`` -- both, de-duplicated.
+
+        ``min_score`` (#2261) is a relevance floor in ``[0, 1]``. Every hit now
+        carries a real ``score``; hits below the floor are dropped instead of
+        being padded back up to ``top_k``, so a query for a term that no longer
+        exists honestly answers ``items: []``. When omitted, the floor comes
+        from the Q1 preference ``memory.search.min_score`` (workspace, then
+        tenant-global) with :data:`DEFAULT_SEARCH_MIN_SCORE` as default; ``0``
+        disables filtering. A hit whose backend could not compute a score is
+        dropped when a floor is active and reported as ``degraded`` with
+        ``detail="search_scores_unavailable"`` if that leaves nothing.
 
         On a backend whose ``capabilities.search_derived`` is ``False``
         (``pgvector``, ``qdrant``) both ``derived`` and ``all`` answer an empty
@@ -313,10 +377,14 @@ class MemoryEntryService(ServiceBase):
             )
         scope_list = self._normalize_scopes(scopes, workspace_id, artifact_id)
         top_k = max(1, min(int(top_k), MAX_PAGE_SIZE))
+        score_floor = resolve_search_min_score(
+            ctx, workspace_id=workspace_id, min_score=min_score
+        )
 
         merged: list[tuple[float | None, str, MemoryEntryRef, str, UUID]] = []
         seen: set = set()
         backend_error: str | None = None
+        unscored_dropped = False
 
         with _tenant_context(ctx.tenant_id):
             for scope in scope_list:
@@ -331,6 +399,7 @@ class MemoryEntryService(ServiceBase):
                     "items": [],
                     "query": query,
                     "scopes": scope_list,
+                    "min_score": score_floor,
                     **envelope(),
                 }
                 response["ok"] = False
@@ -358,10 +427,25 @@ class MemoryEntryService(ServiceBase):
                     key = str(ref.entry_id)
                     if key in seen:
                         continue
+                    # #2261: a floor can only judge hits that carry a score.
+                    # When it is active, an unscored hit is dropped (it cannot
+                    # be proven relevant); that outcome is reported below
+                    # instead of masquerading as a clean empty answer.
+                    if score_floor > 0 and ref.score is None:
+                        unscored_dropped = True
+                        continue
+                    if score_floor > 0 and (ref.score or 0.0) < score_floor:
+                        continue
                     seen.add(key)
-                    merged.append((ref.distance, key, ref, scope, scope_id))
+                    merged.append((ref.score, key, ref, scope, scope_id))
 
-            merged.sort(key=lambda row: (row[0] is None, row[0] if row[0] is not None else 0.0))
+            # Highest relevance first; hits without a score sort last.
+            merged.sort(
+                key=lambda row: (
+                    row[0] is None,
+                    -(row[0] if row[0] is not None else 0.0),
+                )
+            )
             refs_sorted = [row[2] for row in merged[:top_k]]
             items = self._views_for_refs(refs_sorted, scope=None, scope_id=None)
 
@@ -370,7 +454,13 @@ class MemoryEntryService(ServiceBase):
             item["degraded"] = degraded
             if backend_error is not None:
                 item["detail"] = backend_error
-        response = {"items": items, "query": query, "scopes": scope_list, **envelope()}
+        response = {
+            "items": items,
+            "query": query,
+            "scopes": scope_list,
+            "min_score": score_floor,
+            **envelope(),
+        }
         if backend_error is not None:
             # A failing scope must surface at the TOP level too: when every
             # scope errors ``items`` is empty, so the per-item stamp above
@@ -382,6 +472,12 @@ class MemoryEntryService(ServiceBase):
             response["ok"] = False
             response["degraded"] = True
             response["detail"] = backend_error
+        elif unscored_dropped and not items and score_floor > 0:
+            # No backend error, but hits existed that we could not score: that
+            # is "cannot judge", not "nothing remembered" (F9).
+            response["ok"] = False
+            response["degraded"] = True
+            response["detail"] = "search_scores_unavailable"
         return response
 
     def get(self, ctx: Any, *, entry_id: MemoryEntryId) -> dict[str, Any]:
@@ -1087,6 +1183,8 @@ class MemoryEntryService(ServiceBase):
         owner hint.
         """
         backend_env = env if env is not None else envelope()
+        score = ref.score if ref is not None else None
+        distance = ref.distance if ref is not None else None
         if row is not None:
             return {
                 "entry_id": str(row.id),
@@ -1111,6 +1209,11 @@ class MemoryEntryService(ServiceBase):
                 "superseded_by": (
                     str(row.superseded_by_id) if row.superseded_by_id else None
                 ),
+                # #2261: relevance of this hit to the query that produced it.
+                # Additive and null on non-search reads (list/get), where no
+                # query exists.
+                "score": score,
+                "distance": distance,
                 **backend_env,
             }
         if ref is None:
@@ -1140,6 +1243,8 @@ class MemoryEntryService(ServiceBase):
             "created_at": ref.created_at.isoformat() if ref.created_at else None,
             "superseded_by": ref.superseded_by,
             "backend_ref": ref.backend_ref,
+            "score": score,
+            "distance": distance,
             **backend_env,
         }
 
@@ -1151,4 +1256,5 @@ __all__ = [
     "MAX_PAGE_SIZE",
     "VALID_SCOPES",
     "MemoryEntryService",
+    "resolve_search_min_score",
 ]

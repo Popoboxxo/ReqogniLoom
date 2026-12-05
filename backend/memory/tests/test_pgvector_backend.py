@@ -2,6 +2,7 @@ import pytest
 
 from memory.backends import MemoryAnswer, PgvectorMemoryBackend, get_memory_backend
 from memory.honcho_backend import HonchoMemoryBackend
+from memory.models import MemoryEntry
 from persistence.tests.factories import active_tenant, make_user, make_workspace
 
 
@@ -17,6 +18,40 @@ class TestPgvectorMemoryBackend:
             results = backend.query(tenant.id, "workspace", ws.id, "What does the team prefer?", top_k=5)
             assert len(results) == 1
             assert results[0].content == "Team prefers REST over MCP."
+
+    def test_query_reports_a_relevance_score(self, monkeypatch):
+        """#2261: every hit carries a real score, not ``None``."""
+        from memory.backends import PgvectorMemoryBackend
+        from persistence.embedding_dimensions import EMBEDDING_VECTOR_DIMENSIONS
+
+        dims = EMBEDDING_VECTOR_DIMENSIONS
+        query_vector = [1.0, 0.0] + [0.0] * (dims - 2)
+        orthogonal = [0.0, 1.0] + [0.0] * (dims - 2)
+        monkeypatch.setattr("memory.backends.generate_embedding", lambda text: query_vector)
+
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant)
+            backend = PgvectorMemoryBackend()
+            near = MemoryEntry.objects.create(
+                tenant_id=tenant.id,
+                scope="workspace",
+                workspace_id=ws.id,
+                content="near",
+                embedding=query_vector,
+            )
+            far = MemoryEntry.objects.create(
+                tenant_id=tenant.id,
+                scope="workspace",
+                workspace_id=ws.id,
+                content="far",
+                embedding=orthogonal,
+            )
+
+            refs = backend.query(tenant.id, "workspace", ws.id, "q", top_k=5)
+
+        by_id = {ref.entry_id: ref for ref in refs}
+        assert by_id[near.id].score == pytest.approx(1.0)
+        assert by_id[far.id].score == pytest.approx(0.0, abs=1e-6)
 
     def test_query_is_scoped_to_workspace(self, monkeypatch):
         monkeypatch.setenv("EMBEDDING_PROVIDER", "mock")
@@ -37,6 +72,24 @@ class TestPgvectorMemoryBackend:
             backend.upsert(tenant.id, "user", user.id, "Prefers concise reviews.")
             results = backend.query(tenant.id, "user", user.id, "review style", top_k=5)
             assert len(results) == 1
+
+    def test_digest_omits_raw_uuids(self, monkeypatch):
+        """#2261: the pgvector digest obeys the same no-raw-UUID rule."""
+        monkeypatch.setenv("EMBEDDING_PROVIDER", "mock")
+        backend = get_memory_backend()
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant, name="Systems Engineering")
+            MemoryEntry.objects.create(
+                tenant_id=tenant.id,
+                scope="workspace",
+                workspace_id=ws.id,
+                content=f"Scope {ws.id} owns the traceability matrix.",
+            )
+
+            digest = backend.digest(tenant.id, "workspace", ws.id)
+
+        assert str(ws.id) not in digest.text
+        assert "Systems Engineering" in digest.text
 
     def test_forget_removes_entry(self, monkeypatch):
         monkeypatch.setenv("EMBEDDING_PROVIDER", "mock")

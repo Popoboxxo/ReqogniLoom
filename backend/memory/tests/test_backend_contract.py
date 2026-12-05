@@ -1291,7 +1291,9 @@ def test_query_source_derived_unsupported_on_pgvector(monkeypatch):
         assert response["detail"] == "unsupported"
 
         # Default remains byte-identical: same call, no `source`, facts answer.
-        default_response = MemoryEntryService().search(ctx, query="dark", scopes="user")
+        default_response = MemoryEntryService().search(
+            ctx, query="dark", scopes="user", min_score=0
+        )
         assert [item["content"] for item in default_response["items"]] == [
             "dark mode is preferred"
         ]

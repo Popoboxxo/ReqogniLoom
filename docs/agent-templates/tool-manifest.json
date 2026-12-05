@@ -5772,6 +5772,12 @@
             "type": "integer",
             "default": 5
           },
+          "min_score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Relevance floor in [0, 1] (#2261). Hits below it are dropped instead of padded back up to top_k. Omit to use the workspace/tenant memory.search.min_score (default 0.25); 0 disables."
+          },
           "source": {
             "type": "string",
             "enum": [

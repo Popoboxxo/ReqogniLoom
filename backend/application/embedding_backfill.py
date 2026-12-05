@@ -22,19 +22,37 @@ from uuid import UUID
 logger = logging.getLogger(__name__)
 
 #: Model keys accepted by :func:`embed_rows` (mirrors the command's choices).
-EMBEDDABLE_MODELS: tuple[str, ...] = ("requirement", "tracelink", "icd")
+#: ``memory`` was added by #2211: ``align_embedding_dimensions`` resizes the
+#: ``MemoryEntry.embedding`` column, so the documented recovery path has to be
+#: able to regenerate those vectors too.
+EMBEDDABLE_MODELS: tuple[str, ...] = ("requirement", "tracelink", "icd", "memory")
 
 
 def resolve_embedding_model(name: str):
     """Return the Django model for an ``EMBEDDABLE_MODELS`` key."""
     from icd.models import Icd
+    from memory.models import MemoryEntry
     from persistence.models import Requirement, TraceLink
 
     return {
         "requirement": Requirement,
         "tracelink": TraceLink,
         "icd": Icd,
+        "memory": MemoryEntry,
     }[name]
+
+
+def model_key_for(model) -> str | None:
+    """Return the ``EMBEDDABLE_MODELS`` key for *model*, or ``None``.
+
+    Used by callers that hold a model class (e.g. the align command's
+    ``EmbeddingColumn``) and need a key for :func:`embed_rows`. Comparison is by
+    identity, so a proxy/subclass is deliberately not treated as embeddable.
+    """
+    for name in EMBEDDABLE_MODELS:
+        if resolve_embedding_model(name) is model:
+            return name
+    return None
 
 
 def _rows_and_builder(model, name: str, ids: list[UUID]):
@@ -47,9 +65,13 @@ def _rows_and_builder(model, name: str, ids: list[UUID]):
     from llm_adapter.embedding_service import (
         get_embedding_text,
         get_icd_embedding_text,
+        get_memory_entry_embedding_text,
         get_tracelink_embedding_text,
     )
 
+    if name == "memory":
+        rows = model.objects.filter(id__in=ids).defer("embedding")
+        return rows, get_memory_entry_embedding_text
     if name == "icd":
         rows = model.objects.filter(id__in=ids).defer("embedding")
         return rows, get_icd_embedding_text
@@ -175,4 +197,9 @@ def embed_rows(
     return embedded
 
 
-__all__: list[str] = ["EMBEDDABLE_MODELS", "embed_rows", "resolve_embedding_model"]
+__all__: list[str] = [
+    "EMBEDDABLE_MODELS",
+    "embed_rows",
+    "model_key_for",
+    "resolve_embedding_model",
+]

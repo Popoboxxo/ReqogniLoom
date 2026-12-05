@@ -181,6 +181,7 @@ def _register_memory_preference_keys() -> None:
         PREFERENCE_SCOPE_USER,
         PREFERENCE_SCOPE_WORKSPACE,
     )
+    from memory.backends import DEFAULT_SEARCH_MIN_SCORE, SEARCH_MIN_SCORE_KEY
     from memory.injection_policy import (
         ALLOW_USER_OPT_OUT_KEY,
         DISABLED_SLOTS_KEY,
@@ -188,6 +189,22 @@ def _register_memory_preference_keys() -> None:
         validate_disabled_slots,
     )
     from persistence.errors import ValidationError
+
+    def _validate_min_score(value: object) -> None:
+        """Accept a decimal string in ``[0, 1]`` only (#2261).
+
+        The Q1 registry has no numeric value type, so the floor travels as a
+        string and is parsed by
+        :func:`application.memory_entry_service.resolve_search_min_score`.
+        Rejecting anything unparseable here keeps a typo visible at write time
+        instead of silently falling back to the default on every search.
+        """
+        try:
+            parsed = float(str(value))
+        except (TypeError, ValueError) as exc:
+            raise ValidationError("memory.search.min_score must be a number") from exc
+        if not 0.0 <= parsed <= 1.0:
+            raise ValidationError("memory.search.min_score must be in [0, 1]")
 
     specs = (
         PreferenceKey(
@@ -223,6 +240,19 @@ def _register_memory_preference_keys() -> None:
             default=True,
             levels=frozenset({PREFERENCE_SCOPE_USER}),
             owner="A1",
+        ),
+        # #2261: relevance floor for memory search. Global (tenant) + workspace
+        # levels; stored as a decimal string because the Q1 registry has no
+        # numeric value type. ``0`` disables the floor.
+        PreferenceKey(
+            key=SEARCH_MIN_SCORE_KEY,
+            value_type="str",
+            default=str(DEFAULT_SEARCH_MIN_SCORE),
+            levels=frozenset(
+                {PREFERENCE_SCOPE_GLOBAL, PREFERENCE_SCOPE_WORKSPACE}
+            ),
+            validator=_validate_min_score,
+            owner="2261",
         ),
     )
     for spec in specs:

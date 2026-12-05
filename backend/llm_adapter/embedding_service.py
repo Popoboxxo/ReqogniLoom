@@ -1063,6 +1063,16 @@ def get_icd_embedding_text(icd) -> str:
     return "\n".join(p for p in parts if p).strip()
 
 
+def get_memory_entry_embedding_text(entry) -> str:
+    """Return a memory entry's content as embedding input (#2211).
+
+    Long-term memory embeds the stored fact verbatim: ``MemoryEntry.content``
+    is the whole semantic payload, so combining further fields would dilute the
+    vector. Duck-typed like the other builders (ORM instance or DTO).
+    """
+    return (getattr(entry, "content", "") or "").strip()
+
+
 def get_tracelink_embedding_text(tracelink) -> str:
     """Combine a TraceLink's endpoints and type into embedding input.
 
@@ -1119,6 +1129,7 @@ __all__ = [
     "get_embedding_provider",
     "get_embedding_text",
     "get_icd_embedding_text",
+    "get_memory_entry_embedding_text",
     "get_tracelink_embedding_text",
     "note_foreign_embedding_models",
     "register_embedding_provider",
