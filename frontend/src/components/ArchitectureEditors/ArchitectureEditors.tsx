@@ -54,7 +54,6 @@ import { useArchitectureDecompose } from "./use-architecture-decompose";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { isPlaceholderWorkspaceId } from "../../utils/workspaceId";
 import {
-  ARCH_LIFECYCLE_STATUSES,
   buildAiActions,
   buildArchSummary,
   buildTreeNodes,
@@ -100,11 +99,12 @@ export default function ArchitectureEditors(): JSX.Element {
     setListSearch,
     statusFilter,
     setStatusFilter,
+    statusOptions,
     resetFilters: resetListFilters,
   } = useArchitectureListFilters();
 
   const { elements, element, isLoading, error, refresh } =
-    useArchitectureData(selectedId, includeDeleted);
+    useArchitectureData(selectedId, includeDeleted, statusFilter);
   // P4.4: one batch read for the whole tree. Keys are ArchitectureElement.id —
   // the id this tree already uses as node id. A failed read degrades to "no
   // markers"; the backend still rejects a move of a frozen element with 409.
@@ -262,11 +262,13 @@ export default function ArchitectureEditors(): JSX.Element {
   // this explicit trigger ref to return focus on close (see useFocusTrap).
   const createTriggerRef = useRef<HTMLButtonElement | null>(null);
 
-  // Filter elements by search and convert to WorkspaceTreeNode[] (REQ-003).
+  // Filter elements by the client-side search term and convert to
+  // WorkspaceTreeNode[] (REQ-003). The workflow status is already applied by
+  // the list request (`?status=`), so it is not re-filtered here.
   // Must be declared before any early return for stable hook order.
   const filteredElements = useMemo(
-    () => filterElements(elements, listSearch, statusFilter),
-    [elements, listSearch, statusFilter],
+    () => filterElements(elements, listSearch),
+    [elements, listSearch],
   );
 
   const archTreeNodes = useMemo(
@@ -325,21 +327,33 @@ export default function ArchitectureEditors(): JSX.Element {
           searchPlaceholder={t('editor.searchPlaceholder', 'Search...')}
           filters={[
             {
-              // REQ-175: lifecycle-status filter. ArchitectureElement has no
-              // denormalized workflow status, so this filters lifecycle_status
-              // (backing-Artifact soft-delete flag, not a workflow state).
+              // #2225: "Status" is the workflow state (server-side `?status=`),
+              // the same axis/label every other artifact list uses. The
+              // soft-delete visibility switch is the separate IncludeDeletedToggle
+              // in the toolbar's lifecycle slot — it used to masquerade as this
+              // filter.
               id: 'status',
               allLabel: t('editor.allStatuses', 'All Statuses'),
               value: statusFilter,
-              options: ARCH_LIFECYCLE_STATUSES.map((s) => ({
-                value: s,
-                label: t(`arch.lifecycleStatus.${s}`, s),
-              })),
+              options: statusOptions,
               onChange: setStatusFilter,
             },
           ]}
+          lifecycle={
+            // #2222: the "Show outdated" toggle lives INSIDE the toolbar
+            // (second row), not free-floating above the tree.
+            <IncludeDeletedToggle
+              checked={includeDeleted}
+              onChange={setIncludeDeleted}
+              testIdPrefix="arch-list"
+            />
+          }
           countLabel={
-            listSearch || statusFilter
+            // #2225: the workflow status is applied by the server, so
+            // `elements.length` is already the count for that status — a
+            // "shown of total" pair would just repeat itself. Only the
+            // client-side search narrows a complete set.
+            listSearch
               ? t('editor.filteredCount', { shown: filteredElements.length, total: elements.length })
               : String(elements.length)
           }
@@ -461,11 +475,6 @@ export default function ArchitectureEditors(): JSX.Element {
           picks a parent by search. Reinstated on 2026-08-15, reversing the
           2026-07-13 "won't do" note that stood here before. */}
       <div className={styles.treeSlot}>
-        <IncludeDeletedToggle
-          checked={includeDeleted}
-          onChange={setIncludeDeleted}
-          testIdPrefix="arch-list"
-        />
         {/* GESAMTTEST_BERICHT_2026-08-21.md §6 "Architecture empty-state":
             this route used to fall through to WorkspaceTree's built-in plain
             muted-text emptyLabel/noMatchesLabel instead of the shared
@@ -773,94 +782,101 @@ export default function ArchitectureEditors(): JSX.Element {
           unique to this route and inset the Architecture header by 16px
           against the six other artifact routes, which is exactly the
           divergence this header is supposed to remove. */}
-      <PageHeader
-        title={t("nav.architecture")}
-        summary={archSummary}
-        primaryAction={{
-          label: t("arch.newElement"),
-          prefixWithPlus: true,
-          onClick: openCreateForm,
-          disabled: showCreateForm,
-          testId: "create-arch-btn",
-          triggerRef: createTriggerRef,
-        }}
-        // #797: the guided-interview start is a second *create path*, not a
-        // variant of the primary one — as a visible secondary button it made
-        // this route show two create buttons where Glossary/ICD/Diagram show
-        // one. Secondary actions belong in the overflow menu (ch. 12.1), so
-        // it moved there: same action, same `interview-start-cta` testid,
-        // exactly one visible create CTA per route.
-        overflowActions={[
-          interviewCta,
-          {
-            label: t("archDecompose.trigger", "KI-Zerlegung"),
-            onClick: openDecomposePanel,
-            disabled: !element || !activeWorkspace,
-            testId: "arch-decompose-overflow-btn",
-          },
-          {
-            label: t("bundleExport.trigger", "Requirement-Bundle exportieren"),
-            onClick: () => setShowBundleExportPanel(true),
-            disabled: !element || !activeWorkspace,
-            testId: "arch-bundle-export-overflow-btn",
-          },
-          {
-            // ch. 12.8: the dialog title repeats this label verbatim.
-            label: t("archLegend.trigger", "Legende"),
-            onClick: () => setShowLegend(true),
-            testId: "arch-legend-btn",
-          },
-        ]}
-      />
-
-      {/* Legend — the first user of the real <Dialog> primitive
-          (ch. 12.8): portal, focus trap, Escape, focus back to the
-          overflow trigger. The two hand-built overlays above still use the
-          old pattern; converting them is a separate change. */}
-      {showLegend && (
-        <Dialog
-          title={t("archLegend.trigger", "Legende")}
-          description={t(
-            "archLegend.dialogDescription",
-            "Was die Farben, Kennzeichen und Symbole dieser Ansicht bedeuten.",
-          )}
-          size="lg"
-          onClose={() => setShowLegend(false)}
-          testId="arch-legend-dialog"
-        >
-          <ArchitectureLegend />
-        </Dialog>
-      )}
-
-      {/* #1762/M3: concept contract (UI_KONZEPT ch. 12.6) — `list`/`detail`/
-          `spine` with no drag divider. The tree keeps its 250 px floor and the
-          detail content keeps the 448 px floor the concept prescribes. */}
-      <SplitView
-        moduleType="architecture"
-        treeWidth={treeWidth}
-        onTreeWidthChange={setTreeWidth}
-        defaultTreeWidth={defaultTreeWidth}
-        list={listPanel}
-        detail={detailPanel}
-        ratio={[40, 60]}
-        minWidths={[250, 448]}
-        containerClassName={styles.splitWrapper}
-      />
-      {traceFooterVisible && element && (
-        <TraceSpineFooter
-          artifact={{
-            artifactId: element.artifact_id,
-            id: element.id,
-            artifactType: 'ArchitectureElement',
-            level: element.level ?? 0,
+      {/* #2215: the page column — header + split region, exactly the height
+          the shell content area offers (styles/global.css). */}
+      <div className="editor-page-shell">
+        <PageHeader
+          title={t("nav.architecture")}
+          summary={archSummary}
+          primaryAction={{
+            label: t("arch.newElement"),
+            prefixWithPlus: true,
+            onClick: openCreateForm,
+            disabled: showCreateForm,
+            testId: "create-arch-btn",
+            triggerRef: createTriggerRef,
           }}
-          architectureElements={elements}
-          isOpenable={isChainArtifactOpenable}
-          onOpenArtifact={(_artifact, entry) => {
-            if (entry) navigate(getArtifactRoute(entry.entityType, entry.entityId));
-          }}
+          // #797: the guided-interview start is a second *create path*, not a
+          // variant of the primary one — as a visible secondary button it made
+          // this route show two create buttons where Glossary/ICD/Diagram show
+          // one. Secondary actions belong in the overflow menu (ch. 12.1), so
+          // it moved there: same action, same `interview-start-cta` testid,
+          // exactly one visible create CTA per route.
+          overflowActions={[
+            interviewCta,
+            {
+              label: t("archDecompose.trigger", "KI-Zerlegung"),
+              onClick: openDecomposePanel,
+              disabled: !element || !activeWorkspace,
+              testId: "arch-decompose-overflow-btn",
+            },
+            {
+              label: t("bundleExport.trigger", "Requirement-Bundle exportieren"),
+              onClick: () => setShowBundleExportPanel(true),
+              disabled: !element || !activeWorkspace,
+              testId: "arch-bundle-export-overflow-btn",
+            },
+            {
+              // ch. 12.8: the dialog title repeats this label verbatim.
+              label: t("archLegend.trigger", "Legende"),
+              onClick: () => setShowLegend(true),
+              testId: "arch-legend-btn",
+            },
+          ]}
         />
-      )}
+
+        {/* Legend — the first user of the real <Dialog> primitive
+            (ch. 12.8): portal, focus trap, Escape, focus back to the
+            overflow trigger. The two hand-built overlays above still use the
+            old pattern; converting them is a separate change. */}
+        {showLegend && (
+          <Dialog
+            title={t("archLegend.trigger", "Legende")}
+            description={t(
+              "archLegend.dialogDescription",
+              "Was die Farben, Kennzeichen und Symbole dieser Ansicht bedeuten.",
+            )}
+            size="lg"
+            onClose={() => setShowLegend(false)}
+            testId="arch-legend-dialog"
+          >
+            <ArchitectureLegend />
+          </Dialog>
+        )}
+
+        {/* #1762/M3: concept contract (UI_KONZEPT ch. 12.6) — `list`/`detail`/
+            `spine` with no drag divider. The tree keeps its 250 px floor and the
+            detail content keeps the 448 px floor the concept prescribes.
+            #2215: shared editor grid — pane row + auto footer row. */}
+        <div className="editor-split-host">
+          <SplitView
+            moduleType="architecture"
+            detailOwnScroll
+            treeWidth={treeWidth}
+            onTreeWidthChange={setTreeWidth}
+            defaultTreeWidth={defaultTreeWidth}
+            list={listPanel}
+            detail={detailPanel}
+            ratio={[40, 60]}
+            minWidths={[250, 448]}
+          />
+          {traceFooterVisible && element && (
+            <TraceSpineFooter
+              artifact={{
+                artifactId: element.artifact_id,
+                id: element.id,
+                artifactType: 'ArchitectureElement',
+                level: element.level ?? 0,
+              }}
+              architectureElements={elements}
+              isOpenable={isChainArtifactOpenable}
+              onOpenArtifact={(_artifact, entry) => {
+                if (entry) navigate(getArtifactRoute(entry.entityType, entry.entityId));
+              }}
+            />
+          )}
+        </div>
+      </div>
     </>
   );
 }

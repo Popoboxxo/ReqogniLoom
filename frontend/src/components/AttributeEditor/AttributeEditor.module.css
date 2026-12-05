@@ -109,6 +109,28 @@
   color: var(--color-text-muted);
 }
 
+/* A11Y-08: the read-only visibility/required checkboxes are indicators, but
+   axe's target-size rule still measures them; 24 px meets WCAG 2.2 AA (2.5.8). */
+.badges input[type="checkbox"] {
+  inline-size: 24px;
+  block-size: 24px;
+  margin: 0;
+}
+
+.rowSelect {
+  /* A11Y-08: the label is a real <button> now; strip the UA button chrome so
+     the row keeps its previous look while remaining keyboard-operable. */
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
 .badges {
   display: flex;
   align-items: center;

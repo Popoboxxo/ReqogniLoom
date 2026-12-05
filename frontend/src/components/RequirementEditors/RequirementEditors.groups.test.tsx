@@ -229,7 +229,7 @@ function renderEditor(): ReturnType<typeof render> {
 async function renderReady(): Promise<ReturnType<typeof render>> {
   const view = renderEditor();
   await waitFor(() => {
-    expect(screen.getByTestId("req-list-toolbar")).toBeInTheDocument();
+    expect(screen.getByTestId("list-toolbar")).toBeInTheDocument();
   });
   return view;
 }

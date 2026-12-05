@@ -41,6 +41,7 @@ import { LinkTypeProvider } from "./context/LinkTypeContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { PreferencesHydrator } from "./components/PreferencesHydrator";
 import { NavigationShell } from "./components/NavigationShell/NavigationShell";
+import { ErrorBoundary } from "./components/NavigationShell/ErrorBoundary";
 import { PwaNotices } from "./components/shared/PwaNotices/PwaNotices";
 
 // ---------------------------------------------------------------------------
@@ -174,10 +175,36 @@ function AppInner(): JSX.Element {
 // longer accepts a `future` prop at all, so it's simply removed rather than
 // replaced.
 
+// ---------------------------------------------------------------------------
+// FE-10 (audit 2026-12-04): the only error boundaries used to live INSIDE the
+// shell, so a throw in `PreferencesHydrator`, `LinkTypeProvider`,
+// `WorkspaceProvider` or the AuthGate/Theme providers blanked the whole app
+// with no recovery UI. This narrow boundary sits under QueryClientProvider and
+// above BrowserRouter, i.e. outside every provider it protects. Labels are
+// resolved here (i18n is initialised before React mounts in `index.tsx`).
+// ---------------------------------------------------------------------------
+
+function RootErrorBoundary({ children }: { children: ReactNode }): JSX.Element {
+  const { t } = useTranslation();
+  return (
+    <ErrorBoundary
+      errorTitle={t("errors.generic")}
+      reloadLabel={t("actions.reload")}
+      backLabel={t("actions.back")}
+      hintLabel={t("errors.boundaryHint")}
+      referenceLabel={t("errors.reference")}
+    >
+      {children}
+    </ErrorBoundary>
+  );
+}
+
 export const App = (): JSX.Element => (
   <QueryClientProvider client={queryClient}>
-    <BrowserRouter>
-      <AppInner />
-    </BrowserRouter>
+    <RootErrorBoundary>
+      <BrowserRouter>
+        <AppInner />
+      </BrowserRouter>
+    </RootErrorBoundary>
   </QueryClientProvider>
 );

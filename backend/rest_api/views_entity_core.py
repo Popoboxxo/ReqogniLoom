@@ -2704,12 +2704,18 @@ class ArchitectureElementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             ).data
         }
 
-    @list_schema(search=True, strict=True)
+    @list_schema(status=True, search=True, strict=True)
     def list(self, request: Request, **kwargs: Any) -> Response:
-        """GET /api/v1/architecture-elements/ — list architecture elements.
+        """GET /api/v1/architecture/ — list architecture elements.
 
         Issue #267: optional ``?search=<term>`` case-insensitively filters on
         title/description/uid (same root cause as RequirementViewSet).
+
+        Issue #2225: optional ``?status=<workflow-state>`` filters by the
+        element's workflow state, the same parameter contract every other
+        artifact list uses (``?status=outdated`` keeps its universal
+        soft-delete meaning). ``include_outdated``/``include_deleted`` stay the
+        separate visibility axis and are not the "status" control.
         """
         lang = detect_lang(request)
         try:
@@ -2723,11 +2729,13 @@ class ArchitectureElementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             # REQ-006: include_deleted=true exposes soft-deleted elements (admin use)
             include_deleted = parse_include_outdated(request.query_params)
             search = request.query_params.get("search") or None
+            status_filter = request.query_params.get("status") or None
             items = self._svc().list_architecture_elements(
                 workspace_id=workspace_id,
                 ctx=ctx,
                 include_deleted=include_deleted,
                 search=search,
+                status=status_filter,
             )
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
             return _service_error_response(exc, lang)

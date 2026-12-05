@@ -1,5 +1,5 @@
 /*
- * <ListToolbar> (REQ-003) — styles.
+ * <ListToolbar> (REQ-003, #2222) — styles.
  *
  * Issue #876 (Etappe 7): the toolbar's 8 static inline `style={{...}}`
  * literals and its two hoisted `React.CSSProperties` constants
@@ -7,6 +7,16 @@
  * removed from `eslint-rules/legacy-static-inline-style-files.js`. Values are
  * carried over verbatim; colours and token-backed sizes come from
  * `styles/tokens.css`.
+ *
+ * #2222 slot contract + wrapping rule:
+ *   - `.toolbar` is a flex COLUMN; `.mainRow` is the first row.
+ *   - `.mainRow` (search + controls + actions) WRAPS as a unit. The search
+ *     input and the filter group may each take their own line; the action
+ *     group never shrinks below its content width.
+ *   - everything carries `min-width: 0` so a long select label ellipsizes
+ *     instead of forcing horizontal overflow at 1024 px.
+ *   - at ≤1024 px `.secondaryInline` is hidden and `.overflowTrigger` is
+ *     shown, so secondary actions are absorbed into the `⋯` menu.
  *
  * `.control` + `.select` compose the former `selectStyle` (`.control` plus the
  * extra right padding reserved for the native caret and the ellipsis
@@ -20,6 +30,37 @@
   flex-direction: column;
   gap: var(--space-2);
   margin-bottom: var(--space-2);
+  min-width: 0;
+}
+
+/* `compact` is the split-view panel density: same order, tighter rung. */
+.toolbarCompact {
+  gap: var(--space-1);
+}
+
+.mainRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+}
+
+.leading {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  flex: 1 1 22rem;
+  min-width: 0;
 }
 
 .control {
@@ -35,7 +76,17 @@
   outline: none;
 }
 
+/* A11Y-05: `outline: none` above removes the UA ring; restore an explicit
+   focus indicator (global.css's :where() ring loses the cascade against a
+   module class at equal specificity). */
+.control:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
 .searchInput {
+  flex: 1 1 14rem;
+  min-width: 0;
   width: 100%;
 }
 
@@ -52,20 +103,13 @@
   text-overflow: ellipsis;
 }
 
-.filterRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
-  justify-content: space-between;
-}
-
 .filtersGroup {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
   flex: 1 1 auto;
+  min-width: 0;
 }
 
 .selectFlex {
@@ -73,16 +117,86 @@
   min-width: 0;
 }
 
+.viewMode {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
 .actionsGroup {
   display: flex;
   gap: var(--space-2);
   align-items: center;
   flex-shrink: 0;
+  flex-wrap: wrap;
+  max-width: 100%;
+  margin-left: auto;
+}
+
+.secondaryInline {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.legacyActions {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+/* The overflow trigger is only visible once the viewport is narrow enough for
+   the secondary actions to collapse (see the ≤1024 px media query below). */
+.overflow {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.overflowTrigger {
+  display: none;
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 12rem;
+  padding: var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-md);
+}
+
+.menu button {
+  text-align: left;
+  white-space: nowrap;
+}
+
+.metaRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--btn-h-sm);
+  min-width: 0;
+}
+
+.lifecycle {
+  display: flex;
+  align-items: center;
+  min-width: 0;
 }
 
 .count {
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
+  margin-left: auto;
 }
 
 /* #2108: `.control` pins `height` to the dense 32px toolbar rung, which beats
@@ -101,20 +215,49 @@
   }
 }
 
+/* Narrow viewport (tablet landscape ≤1024): secondary actions are absorbed
+   into the overflow menu so the toolbar never produces horizontal overflow.
+   Primary and arbitrary `actions` nodes stay visible. */
+@media (max-width: 1024px) {
+  .secondaryInline {
+    display: none;
+  }
+
+  .overflowTrigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
 /* Phone density (plan M6/REQ-211): filters wrap into two lines instead of
    shrinking selects below their readable width. */
 @media (max-width: 640px) {
-  .filterRow {
+  .mainRow {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .controls {
+    flex-wrap: wrap;
+  }
+
+  .actionsGroup {
+    width: 100%;
+    justify-content: space-between;
+    margin-left: 0;
   }
 
   .selectFlex {
     flex: 1 1 100%;
   }
 
-  .actionsGroup {
-    width: 100%;
-    justify-content: space-between;
+  .metaRow {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .count {
+    margin-left: 0;
   }
 }

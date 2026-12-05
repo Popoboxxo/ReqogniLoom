@@ -1234,6 +1234,48 @@ describe('WorkspaceTree — ARIA treeitem accessibility (#667)', () => {
   });
 });
 
+describe('WorkspaceTree — tree name and flattened hierarchy (A11Y-01/02)', () => {
+  it('gives the role="tree" list an accessible name', () => {
+    render(
+      <WorkspaceTree
+        nodes={FLAT_NODES}
+        onSelect={vi.fn()}
+        showSearch={false}
+      />,
+    );
+    expect(screen.getByTestId('workspace-tree-list')).toHaveAttribute(
+      'aria-label',
+      'editor.treeLabel',
+    );
+  });
+
+  it('exposes aria-level / aria-posinset / aria-setsize for nested rows', async () => {
+    render(
+      <WorkspaceTree
+        nodes={TREE_NODES}
+        onToggle={vi.fn()}
+        onSelect={vi.fn()}
+        showSearch={false}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('workspace-tree-node-child1')).toBeInTheDocument(),
+    );
+
+    const root = screen.getByTestId('workspace-tree-node-root');
+    const child1 = screen.getByTestId('workspace-tree-node-child1');
+    const child2 = screen.getByTestId('workspace-tree-node-child2');
+
+    expect(root).toHaveAttribute('aria-level', '1');
+    expect(root).toHaveAttribute('aria-setsize', '1');
+    expect(root).toHaveAttribute('aria-posinset', '1');
+    expect(child1).toHaveAttribute('aria-level', '2');
+    expect(child1).toHaveAttribute('aria-setsize', '2');
+    expect(child1).toHaveAttribute('aria-posinset', '1');
+    expect(child2).toHaveAttribute('aria-posinset', '2');
+  });
+});
+
 describe('WorkspaceTree — drag & drop reparenting', () => {
   /**
    * Minimal stand-in for the browser's DataTransfer. jsdom ships no

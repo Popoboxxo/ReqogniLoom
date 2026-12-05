@@ -163,7 +163,7 @@ export function InterviewChatPane({
       setPendingProposal(null);
       setError(t("errors.generic"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create artifacts.");
+      setError(err instanceof Error ? err.message : t("errors.generic"));
     } finally {
       setCreating(false);
     }
@@ -191,9 +191,13 @@ export function InterviewChatPane({
             <p>{interview.transcript_summary}</p>
           </details>
         )}
-        {interview.transcript.map((msg, i) => (
+        {interview.transcript.map((msg) => (
           <p
-            key={i}
+            // FE-08 (R2F-004): the transcript is a sliding window, so an index
+            // key rebinds DOM nodes (and re-announces old entries) whenever an
+            // older turn falls out. role + timestamp identifies a turn stably;
+            // `content` is the multi-mode mirror of `text`.
+            key={`${msg.role}:${msg.timestamp}:${(msg.text ?? msg.content ?? "").slice(0, 32)}`}
             className={msg.role === "user" ? styles.userMessage : styles.assistantMessage}
           >
             {msg.text ?? msg.content}

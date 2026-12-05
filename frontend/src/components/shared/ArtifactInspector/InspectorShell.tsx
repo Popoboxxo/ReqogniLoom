@@ -534,7 +534,12 @@ function InspectorShellBody({
           tabIndex={0}
           onMouseDown={onSplitterPointerDown}
           onKeyDown={onSplitterKeyDown}
-          data-testid={INSPECTOR_TEST_IDS.splitter}
+          // Literal on purpose: the #1113 e2e-testid drift guard only resolves
+          // static `data-testid="…"` attributes, and the splitter is referenced
+          // by a literal `getByTestId('inspector-splitter')` in the layout spec.
+          // `INSPECTOR_TEST_IDS.splitter` is pinned to the same string by
+          // InspectorShell.test.tsx.
+          data-testid="inspector-splitter"
         />
       )}
       {layout.form === "rail" && (

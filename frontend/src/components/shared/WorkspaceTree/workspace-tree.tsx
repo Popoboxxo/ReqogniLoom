@@ -38,6 +38,7 @@ import { useActivationKeys } from '../../../hooks/useActivationKeys';
 import { Badge } from '../Badge';
 import { LevelBadge } from '../LevelBadge';
 import { useToast } from '../Toast/useToast';
+import { Toast } from '../Toast/Toast';
 import { useWorkspaceTreeState } from '../../../context/WorkspaceTreeStateContext';
 import { TreeDisplayFieldsProvider } from './tree-display-fields-context';
 import { useTreeDisplayFieldsSelection } from './tree-display-fields';
@@ -291,6 +292,14 @@ export interface WorkspaceTreeProps {
    */
   showLevelBadge?: boolean;
   /**
+   * A11Y-01: accessible name for the `<ul role="tree">`. `tree` requires an
+   * author-provided name (WAI-ARIA 1.2); without one a screen reader only
+   * announces "tree", which cannot be told apart from a second tree in a
+   * split view. When omitted the name derives from `itemType` (or a generic
+   * "Artifact tree" label), so every existing caller gains a name.
+   */
+  ariaLabel?: string;
+  /**
    * Render a built-in debounced search box above the tree.
    *
    * Default: false. Issue #666 was three simultaneously visible search fields
@@ -467,6 +476,7 @@ export function WorkspaceTree({
   onSelect,
   onAddChild,
   showLevelBadge = false,
+  ariaLabel,
   showSearch = false,
   searchPlaceholder,
   emptyLabel,
@@ -506,6 +516,15 @@ export function WorkspaceTree({
   const emptyStateLabel = emptyLabel ?? t('editor.empty');
   const noMatchesStateLabel = noMatchesLabel ?? t('editor.noMatches');
   const dropzoneLabel = rootDropzoneLabel ?? t('editor.treeDropRoot');
+  // A11Y-01: a name is mandatory for `role="tree"`. Prefer the caller's
+  // override, then the artifact type this tree shows, then a generic label.
+  const treeAriaLabel =
+    ariaLabel ??
+    (itemType
+      ? t('editor.treeLabelNamed', {
+          type: t(`attributes.entityTypes.${itemType}`, { defaultValue: itemType }),
+        })
+      : t('editor.treeLabel'));
   const rowLabels = useMemo(
     () => ({
       expand: t('editor.expandNode'),
@@ -571,7 +590,8 @@ export function WorkspaceTree({
   // Shared transient-notification primitive (UI-51): the tree's only error
   // surface for a rejected move *or* a rejected membership add, so a failed
   // drag explains itself instead of silently springing back.
-  const { message: reorderError, show: showTreeError } = useToast();
+  const reorderToast = useToast();
+  const showTreeError = reorderToast.show;
   const [expanded, setExpanded] = useState<Set<string>>(
     () => new Set((stateKey ? getExpanded(stateKey) : null) ?? []),
   );
@@ -1181,18 +1201,22 @@ export function WorkspaceTree({
           <ul
             role="tree"
             data-testid={`${testId}-list`}
+            aria-label={treeAriaLabel}
             onKeyDown={handleTreeKeyDown}
             className={styles.treeListVirtual}
             style={virtualListStyle}
           >
             {rowVirtualizer.getVirtualItems().map((virtualRow) => {
-              const { internal, hasChildren, isExpanded } =
+              const { internal, hasChildren, isExpanded, level, setSize, posInSet } =
                 visibleRows[virtualRow.index];
               return (
                 <TreeRow
                   key={internal.node.id}
                   node={internal.node}
                   depth={internal.depth}
+                  level={level}
+                  setSize={setSize}
+                  posInSet={posInSet}
                   isSelected={artifactNodeId(internal.node) === selectedId}
                   isFocused={internal.node.id === effectiveFocusedId}
                   hasChildren={hasChildren}
@@ -1227,14 +1251,18 @@ export function WorkspaceTree({
         <ul
           role="tree"
           data-testid={`${testId}-list`}
+          aria-label={treeAriaLabel}
           onKeyDown={handleTreeKeyDown}
           className={styles.treeList}
         >
-          {visibleRows.map(({ internal, hasChildren, isExpanded }) => (
+          {visibleRows.map(({ internal, hasChildren, isExpanded, level, setSize, posInSet }) => (
             <TreeRow
               key={internal.node.id}
               node={internal.node}
               depth={internal.depth}
+              level={level}
+              setSize={setSize}
+              posInSet={posInSet}
               isSelected={artifactNodeId(internal.node) === selectedId}
               isFocused={internal.node.id === effectiveFocusedId}
               hasChildren={hasChildren}
@@ -1284,14 +1312,13 @@ export function WorkspaceTree({
           G3: the same alert carries a rejected membership add — same surface,
           same `role`, so every drag gesture in this tree reports failure the
           same way (the test id keeps its historic name). */}
-      {reorderError && (
-        <p
-          role="alert"
-          data-testid={`${testId}-reorder-error`}
+      {reorderToast.message && (
+        <Toast
+          controller={reorderToast}
+          testId={`${testId}-reorder-error`}
           className={styles.reorderError}
-        >
-          {reorderError}
-        </p>
+          role="alert"
+        />
       )}
 
       {moveNode && (
@@ -1470,6 +1497,12 @@ function TreeRowDefaultLabel({
 interface TreeRowProps {
   node: WorkspaceTreeNode;
   depth: number;
+  /** A11Y-02: 1-based level for `aria-level` (flat treeitems need it). */
+  level: number;
+  /** A11Y-02: visible sibling count for `aria-setsize`. */
+  setSize: number;
+  /** A11Y-02: 1-based visible sibling position for `aria-posinset`. */
+  posInSet: number;
   isSelected: boolean;
   /** Task 4.1: roving-tabindex focus target — true for at most one row. */
   isFocused: boolean;
@@ -1553,6 +1586,9 @@ interface TreeRowLabels {
 function TreeRow({
   node,
   depth,
+  level,
+  setSize,
+  posInSet,
   isSelected,
   isFocused,
   hasChildren,
@@ -1641,6 +1677,9 @@ function TreeRow({
       ref={(el) => onRowRef(node.id, el)}
       role="treeitem"
       aria-selected={isSelected}
+      aria-level={level}
+      aria-setsize={setSize}
+      aria-posinset={posInSet}
       aria-expanded={hasChildren ? isExpanded : undefined}
       tabIndex={isFocused ? 0 : -1}
       data-testid={`${testIdPrefix}-node-${node.id}`}

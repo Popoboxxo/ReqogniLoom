@@ -188,3 +188,127 @@
 .eventSource {
   color: var(--color-text-muted);
 }
+
+/*
+ * --- GitHub #2210: embedding dimension maintenance ------------------------
+ *
+ * The section below the component list shows the provider-vs-storage
+ * contract and the two guarded actions. Values come from tokens.css; the
+ * state badge composes one class per verdict instead of an inline colour.
+ */
+
+.embeddingSummary {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.embeddingStateBadge {
+  flex-shrink: 0;
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  border: 1px solid currentColor;
+}
+
+.embeddingStateOk {
+  color: var(--color-success);
+}
+
+.embeddingStateBad {
+  color: var(--color-danger-text);
+}
+
+.embeddingStateWarn {
+  color: var(--color-warning-text);
+}
+
+.embeddingProvider {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  margin: 0 0 var(--space-2) 0;
+}
+
+.embeddingTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-xs);
+  margin-bottom: var(--space-2);
+}
+
+.embeddingTable th,
+.embeddingTable td {
+  text-align: left;
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.embeddingTable th {
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+
+.embeddingMatch {
+  color: var(--color-success);
+}
+
+.embeddingMismatch {
+  color: var(--color-danger-text);
+  font-weight: 700;
+}
+
+.embeddingActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+}
+
+.embeddingCheckbox {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.embeddingPreview {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-xs);
+  margin-bottom: var(--space-2);
+}
+
+.embeddingPreview p {
+  margin: 0 0 var(--space-1) 0;
+}
+
+.embeddingWarning {
+  color: var(--color-warning-text);
+  font-weight: 600;
+}
+
+.embeddingMuted {
+  color: var(--color-text-muted);
+}
+
+.embeddingResult {
+  font-size: var(--font-size-xs);
+  color: var(--color-text);
+  border-left: 3px solid var(--color-success);
+  padding-left: var(--space-2);
+  margin: var(--space-1) 0 var(--space-2) 0;
+}
+
+.embeddingModelList {
+  list-style: disc;
+  margin: 0 0 var(--space-1) 0;
+  padding-left: var(--space-4);
+  color: var(--color-text-muted);
+}
