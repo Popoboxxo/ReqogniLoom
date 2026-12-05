@@ -117,7 +117,10 @@ def test_tls_overlay_is_proxy_only_and_not_a_version_carrier() -> None:
 
 
 def test_honcho_model_pins_use_the_environment() -> None:
+    """#1736: no engine module may pin a literal (deprecated) model."""
     text = BASE.read_text(encoding="utf-8")
-    assert "${HONCHO_LLM_MODEL:-${LLM_MODEL:-mimo-v2.5}}" in text
-    # No literal pin may survive next to a transport/base-URL pin.
-    assert "MODEL_CONFIG__MODEL: mimo-v2.5" not in text
+    assert "${HONCHO_LLM_MODEL:-${LLM_MODEL:-}}" in text
+    # Every active module derives from the deployment model; a literal pin may
+    # outlive the provider's model and then silently stop deriving.
+    assert text.count("${HONCHO_LLM_MODEL:-${LLM_MODEL:-}}") >= 9
+    assert "mimo-v2.5" not in text

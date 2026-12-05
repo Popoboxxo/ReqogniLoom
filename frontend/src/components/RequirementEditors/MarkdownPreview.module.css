@@ -103,13 +103,9 @@
   font-size: 0.85rem;
 }
 
-/* #1266: a reference token whose term can no longer be resolved. */
-.unresolved {
-  border-bottom: 1px dashed var(--color-danger, var(--color-border));
-  color: var(--color-danger, var(--color-text));
-  cursor: help;
-}
-
+/* #1266: a reference token whose term can no longer be resolved. Rendered by
+ * <GlossaryReferenceChip unknown> since #2268 (labelled placeholder, never the
+ * raw UUID). */
 /*
  * F3-T9: `[[` reference autocomplete listbox. The options carry the shared
  * `btn-ghost` chrome so the design-system gate sees a real button class; this

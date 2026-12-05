@@ -25,7 +25,7 @@ from uuid import UUID
 
 from django.db import transaction
 
-from application.tier_ladder_service import TierLadder, TierLadderService
+from application.tier_ladder import TierLadder, resolve_ladder
 from persistence.models import (
     ArchitectureElement,
     Artifact,
@@ -313,7 +313,7 @@ def recompute_workspace_tiers(
     supply the post-write parent map (Artifact.parent) instead of reading the
     not-yet-committed value.
     """
-    ladder = TierLadderService().get(workspace_id)
+    ladder = resolve_ladder(workspace_id)
 
     elements = list(
         ArchitectureElement.unscoped.filter(

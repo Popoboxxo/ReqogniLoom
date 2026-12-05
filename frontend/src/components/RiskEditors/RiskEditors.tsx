@@ -8,6 +8,7 @@ import { StatusBadge } from '../shared/StatusBadge';
 import { useInterviewStartCta } from '../shared/useInterviewStartCta';
 import { IncludeDeletedToggle } from '../shared/IncludeDeletedToggle/IncludeDeletedToggle';
 import { EditorPageShell } from '../shared/EditorPageShell';
+import { ArtifactNotFound } from '../shared/ArtifactNotFound/ArtifactNotFound';
 import { FormField } from '../shared/FormField';
 import { fieldErrorsFromException } from '../shared/ArtifactForm/field-errors';
 import { useFieldContract } from '../../hooks/useFieldContract';
@@ -39,7 +40,7 @@ export default function RiskEditors(): JSX.Element {
   // Shared with the other artifact routes so the CTA cannot drift.
   const interviewCta = useInterviewStartCta('Risk');
   const [includeDeleted, setIncludeDeleted] = useState(false);
-  const { items, item, isLoading, error, refresh } = useRiskData(selectedId, includeDeleted);
+  const { items, item, isLoading, error, notFound, refresh } = useRiskData(selectedId, includeDeleted);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   // BUG-11 (Systemaudit 2026-08-18, §4): description/category are ordinary
@@ -153,7 +154,7 @@ export default function RiskEditors(): JSX.Element {
     );
   }
 
-  if (error && items.length === 0) {
+  if (error && items.length === 0 && !notFound) {
     return (
       <div role="alert" className={styles.errorContainer}>
         <p className={styles.errorText}>
@@ -195,12 +196,14 @@ export default function RiskEditors(): JSX.Element {
           defaultTreeWidth={defaultTreeWidth}
           list={
             <div>
-              <IncludeDeletedToggle
-                checked={includeDeleted}
-                onChange={setIncludeDeleted}
-                testIdPrefix="risk-list"
-              />
               <RiskList
+                lifecycle={
+                  <IncludeDeletedToggle
+                    checked={includeDeleted}
+                    onChange={setIncludeDeleted}
+                    testIdPrefix="risk-list"
+                  />
+                }
                 items={items}
                 selectedId={selectedId}
                 onSelect={(id) => navigate(`/risks/${id}`)}
@@ -248,6 +251,10 @@ export default function RiskEditors(): JSX.Element {
                     moves to this call site instead of being lost. */}
                 {item ? (
                   <RiskArtifactForm risk={item} onSaved={handleSaved} onDeleted={handleDeleted} />
+                ) : notFound ? (
+                  // FE-04 (G5.2): a 404 deep link is a terminal state, not an
+                  // empty selection.
+                  <ArtifactNotFound backTo="/risks" />
                 ) : (
                   <p className={styles.selectPlaceholder}>
                     {t('risks.selectRisk')}
