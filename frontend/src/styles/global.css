@@ -509,3 +509,19 @@ input, select, textarea {
     margin-bottom: calc(var(--space-4) * -1);
   }
 }
+
+/* #2215 × #2228 — the two footer rules must not stack.
+ *
+ * #2228 pins the spine footer with `position: sticky; bottom: 0`, which is the
+ * right tool for pages whose `<main>` itself is the scrollport (CR detail).
+ * Inside the editor grid the footer is already the last `auto` row of
+ * `.editor-split-host`, so it needs no sticking — and a sticky footer resolves
+ * `bottom: 0` against `<main>`'s *padding* box, which re-introduced exactly the
+ * `--space-4` bottom padding as a visible gap that the host's negative margin
+ * cannot cancel (measured 16 px at 720 px height on the merged tree).
+ * Neutralise the sticky only inside the editor host; every other page keeps it.
+ */
+.editor-split-host [data-testid="trace-footer"],
+.editor-split-host [data-region="page-footer"] {
+  position: static;
+}
