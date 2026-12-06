@@ -99,3 +99,52 @@
   font-size: var(--font-size-sm);
   white-space: nowrap;
 }
+
+/* #2224: the filter-expression row sits above the toolbar (the toolbar's slots
+   are reserved for search/filters/sort/lifecycle/count, see ListToolbar). */
+.expressionRow {
+  margin-bottom: var(--space-2);
+}
+
+/* #2223: active-filter chips. Always rendered when a filter is active, even
+   when the counter is hidden by the user preference. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font-size: var(--font-size-xs);
+}
+
+.chipRemove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  padding: 0;
+}
+
+.chipRemove:hover,
+.chipRemove:focus-visible {
+  color: var(--color-danger-text);
+}
+
+.chipRemove:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}

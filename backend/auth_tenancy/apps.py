@@ -238,6 +238,29 @@ def _register_q1_preference_keys() -> None:
             ui_editor="checkbox",
             owner="ADR-032",
         ),
+        # #2223: per-user list displays. "12 of 48" and the lifecycle control are
+        # opt-out — both default to visible, and hiding them must never create an
+        # invisible filter (the active-filter chips stay visible regardless).
+        # All three levels are allowed so a workspace/tenant can carry a house
+        # default; the user level overrides it.
+        PreferenceKey(
+            key="ui.list.show_result_counts",
+            value_type="bool",
+            default=True,
+            levels=all_levels,
+            mode="override",
+            ui_editor="checkbox",
+            owner="2223",
+        ),
+        PreferenceKey(
+            key="ui.list.show_lifecycle_control",
+            value_type="bool",
+            default=True,
+            levels=all_levels,
+            mode="override",
+            ui_editor="checkbox",
+            owner="2223",
+        ),
     )
     for spec in specs:
         try:

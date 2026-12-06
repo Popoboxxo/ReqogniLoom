@@ -165,13 +165,18 @@ function renderEditor(): ReturnType<typeof render> {
   );
 }
 
-describe("RequirementEditors — show-deleted toggle (GH-443)", () => {
+describe("RequirementEditors — lifecycle axis (GH-443 → #2223)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     sessionStorage.clear();
     vi.mocked(requirementsApi.listAll).mockImplementation(
-      async (_workspaceId: string, options?: { includeDeleted?: boolean }) =>
-        options?.includeDeleted ? [LIVE, OUTDATED] : [LIVE],
+      async (
+        _workspaceId: string,
+        options?: { lifecycleStatus?: string; includeDeleted?: boolean },
+      ) =>
+        options?.lifecycleStatus === "outdated" || options?.includeDeleted
+          ? [LIVE, OUTDATED]
+          : [LIVE],
     );
   });
 
@@ -182,29 +187,34 @@ describe("RequirementEditors — show-deleted toggle (GH-443)", () => {
       expect(requirementsApi.listAll).toHaveBeenCalled();
     });
 
-    expect(requirementsApi.listAll).toHaveBeenCalledWith(expect.any(String), {
-      includeDeleted: false,
-    });
+    expect(requirementsApi.listAll).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ lifecycleStatus: "active" }),
+    );
     await waitFor(() => {
       expect(screen.getByText("Live requirement")).toBeInTheDocument();
     });
     expect(screen.queryByText("Soft-deleted requirement")).not.toBeInTheDocument();
   });
 
-  it("refetches with include_deleted and surfaces the outdated requirement", async () => {
+  it("refetches on the lifecycle axis and surfaces the outdated requirement", async () => {
     const user = userEvent.setup();
     renderEditor();
 
     await waitFor(() => {
-      expect(screen.getByTestId("req-list-include-deleted")).toBeInTheDocument();
+      expect(screen.getByTestId("req-list-lifecycle")).toBeInTheDocument();
     });
 
-    await user.click(screen.getByTestId("req-list-include-deleted"));
+    await user.selectOptions(
+      screen.getByTestId("req-list-lifecycle"),
+      "outdated",
+    );
 
     await waitFor(() => {
-      expect(requirementsApi.listAll).toHaveBeenCalledWith(expect.any(String), {
-        includeDeleted: true,
-      });
+      expect(requirementsApi.listAll).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ lifecycleStatus: "outdated" }),
+      );
     });
     await waitFor(() => {
       expect(screen.getByText("Soft-deleted requirement")).toBeInTheDocument();

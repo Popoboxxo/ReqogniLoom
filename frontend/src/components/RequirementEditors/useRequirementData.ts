@@ -58,6 +58,16 @@ export interface UseRequirementDataOptions {
    * `level` parameter, which accepts exactly 1..4.
    */
   level?: RequirementLevelFilter;
+  /**
+   * #2223: the lifecycle axis, independent of the workflow status filter.
+   * `active` (default) hides soft-deleted rows, `outdated` lists only those and
+   * `all` lists both. Takes precedence over the deprecated `includeDeleted`.
+   */
+  lifecycleStatus?: "active" | "all" | "outdated";
+  /** #2224: textual filter expression, validated server-side. */
+  filter?: string;
+  /** #2224: filter dialect id (default `cel@1`). */
+  dialect?: string;
 }
 
 /**
@@ -183,6 +193,11 @@ export function useRequirementData(
     options?.includeDeleted ?? false,
     allocationToQueryParam(options?.allocation),
     levelToQueryParam(options?.level),
+    {
+      lifecycleStatus: options?.lifecycleStatus,
+      filter: options?.filter,
+      dialect: options?.dialect,
+    },
   );
   const detailQuery = useRequirementDetail(workspaceId, selectedId);
 

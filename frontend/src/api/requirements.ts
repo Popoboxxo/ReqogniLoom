@@ -69,6 +69,10 @@ export interface WorkflowHistoryEntry {
  * unreachable from the UI and the status filter can never offer "outdated".
  */
 export interface RequirementListOptions {
+  /**
+   * @deprecated #2223: use `lifecycleStatus`. Kept as an alias so an old caller
+   * still lists soft-deleted rows; it maps onto `lifecycle_status=all`.
+   */
   includeDeleted?: boolean;
   /**
    * Workflow-status filter, mirroring the positional `status` argument of
@@ -77,6 +81,24 @@ export interface RequirementListOptions {
    * either entry point.
    */
   status?: string;
+  /**
+   * #2223: the workflow axis, separate from the lifecycle axis. Sent as
+   * `workflow_state=` (the server keeps `status=` as a deprecated alias).
+   */
+  workflowState?: string;
+  /**
+   * #2223: the lifecycle (soft-delete) axis: `active` (default), `outdated`
+   * (only soft-deleted rows) or `all`. Sent as `lifecycle_status=`.
+   */
+  lifecycleStatus?: "active" | "all" | "outdated";
+  /**
+   * #2224: a textual filter expression in the dialect named by `dialect`.
+   * Validated server-side; the list endpoint answers 400 with a typed issue
+   * list when it is malformed.
+   */
+  filter?: string;
+  /** #2224: dialect id (default `cel@1`). */
+  dialect?: string;
   /**
    * #1668: allocation filter. `true` keeps only requirements with an
    * `allocated-to` TraceLink, `false` only those without one. Backend contract:
@@ -177,7 +199,14 @@ export const requirementsApi = {
     const effectiveStatus = status ?? options?.status;
     const params: Record<string, string> = { workspace_id: workspaceId };
     if (effectiveStatus) params.status = effectiveStatus;
-    if (options?.includeDeleted) params.include_deleted = "true";
+    if (options?.workflowState) params.workflow_state = options.workflowState;
+    if (options?.lifecycleStatus) {
+      params.lifecycle_status = options.lifecycleStatus;
+    } else if (options?.includeDeleted) {
+      params.include_deleted = "true";
+    }
+    if (options?.filter) params.filter = options.filter;
+    if (options?.dialect) params.dialect = options.dialect;
     if (options?.allocated !== undefined) {
       params.allocated = options.allocated ? "true" : "false";
     }
@@ -199,7 +228,14 @@ export const requirementsApi = {
   ): Promise<Requirement[]> {
     const params: Record<string, string> = { workspace_id: workspaceId };
     if (options?.status) params.status = options.status;
-    if (options?.includeDeleted) params.include_deleted = "true";
+    if (options?.workflowState) params.workflow_state = options.workflowState;
+    if (options?.lifecycleStatus) {
+      params.lifecycle_status = options.lifecycleStatus;
+    } else if (options?.includeDeleted) {
+      params.include_deleted = "true";
+    }
+    if (options?.filter) params.filter = options.filter;
+    if (options?.dialect) params.dialect = options.dialect;
     if (options?.allocated !== undefined) {
       params.allocated = options.allocated ? "true" : "false";
     }

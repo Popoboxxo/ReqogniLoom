@@ -44,6 +44,8 @@ import { useRequirementCreateForm } from './use-requirement-create-form';
 import { useRequirementRouteActions } from './use-requirement-route-actions';
 import { useHasRole } from '../../hooks/useHasRole';
 import { usePersistedListState } from '../../hooks/usePersistedListState';
+import { usePreferenceValue } from '../../queries/preferences';
+import { PREFERENCE_KEYS } from '../../constants/preferenceKeys';
 import { useCreateRequirement } from '../../queries/requirements';
 import { extractApiErrorMessage } from '../../api/client';
 import { useWorkspace } from '../../context/WorkspaceContext';
@@ -52,7 +54,14 @@ import { PageHeader } from '../shared/PageHeader';
 import { ArtifactId } from '../shared/ArtifactId';
 import { StatusBadge } from '../shared/StatusBadge';
 import { useInterviewStartCta } from '../shared/useInterviewStartCta';
-import { IncludeDeletedToggle } from '../shared/IncludeDeletedToggle/IncludeDeletedToggle';
+import {
+  LifecycleStatusSelect,
+} from '../shared/LifecycleStatusSelect/LifecycleStatusSelect';
+import {
+  isLifecycleStatus,
+  lifecycleStatusStorageKey,
+  type LifecycleStatus,
+} from '../../utils/lifecycleStatus';
 import { RequirementList } from './RequirementList';
 import { ArtifactTableView } from '../shared/ArtifactTable';
 import {
@@ -189,8 +198,27 @@ export default function RequirementEditors(): JSX.Element {
   // documents itself (`detail === null` → list takes the full content width),
   // so the 424 px list column and the empty detail pane both disappear.
   const isTableView = viewMode === 'table';
-  // GH-443: opt-in to soft-deleted requirements (status="outdated").
-  const [includeDeleted, setIncludeDeleted] = useState(false);
+  // GH-443 → #2223: the soft-delete opt-in became its own axis. The control is
+  // a three-value lifecycle select (active / all / outdated), persisted per
+  // workspace; it drives `?lifecycle_status=` server-side.
+  const [lifecycleStatus, setLifecycleStatus] = usePersistedListState<LifecycleStatus>(
+    lifecycleStatusStorageKey(activeWorkspace?.id),
+    'active',
+    { validate: isLifecycleStatus },
+  );
+  // #2224: the committed textual filter expression (server-side `?filter=`).
+  const [filterExpression, setFilterExpression] = usePersistedListState<string>(
+    `reqlo:list-state:requirements:${activeWorkspace?.id ?? 'no-workspace'}:filter`,
+    '',
+  );
+  const showLifecycleControl = usePreferenceValue(
+    PREFERENCE_KEYS.showLifecycleControl,
+    true,
+  );
+  const showResultCounts = usePreferenceValue(
+    PREFERENCE_KEYS.showResultCounts,
+    true,
+  );
   // #1668: allocation filter. It is a **server-side** filter (`?allocated=`),
   // so its state has to live here — next to the data hook — rather than inside
   // RequirementList, which only owns the client-side search/filter controls.
@@ -217,7 +245,12 @@ export default function RequirementEditors(): JSX.Element {
     error,
     notFound,
     refresh,
-  } = useRequirementData(selectedId, { includeDeleted, allocation, level });
+  } = useRequirementData(selectedId, {
+    lifecycleStatus,
+    allocation,
+    level,
+    filter: filterExpression || undefined,
+  });
 
   // ---- Cohesion hooks (S3.2 WP-5) ----
   // The unsaved-changes guard (form + custom fields), the list-level writes
@@ -607,15 +640,21 @@ export default function RequirementEditors(): JSX.Element {
       <RequirementList
         requirements={requirements}
         lifecycle={
-          // #2222: the toggle is rendered inside the toolbar's lifecycle slot
-          // in the tree/list view. The table view is a separate paradigm
-          // (#2214) that keeps its own control above the table.
-          <IncludeDeletedToggle
-            checked={includeDeleted}
-            onChange={setIncludeDeleted}
-            testIdPrefix="req-list"
-          />
+          // #2222/#2223: the lifecycle control lives in the toolbar's
+          // lifecycle slot. It is the *only* control for the soft-delete axis;
+          // the preference hides it, but never while a non-default value is
+          // active (that would be an invisible filter).
+          showLifecycleControl || lifecycleStatus !== 'active' ? (
+            <LifecycleStatusSelect
+              value={lifecycleStatus}
+              onChange={setLifecycleStatus}
+              testIdPrefix="req-list"
+            />
+          ) : undefined
         }
+        filterExpression={filterExpression}
+        onFilterExpressionChange={setFilterExpression}
+        showResultCounts={showResultCounts}
         selectedId={selectedId}
         onSelect={selectRequirement}
         onDelete={handleDelete}
