@@ -437,3 +437,128 @@ def test_read_config_falls_back_to_env_without_tenant_context(monkeypatch):
     cfg = _read_config()
     assert cfg.provider_name == "openai"
     assert cfg.api_key == "sk-env"
+
+
+# ---------------------------------------------------------------------------
+# #276 — visible provenance (config_source / env_override)
+# ---------------------------------------------------------------------------
+
+
+_ALL_ENV = (
+    "LLM_PROVIDER",
+    "LLM_API_KEY",
+    "LLM_MODEL_NAME",
+    "LLM_MODEL",
+    "LLM_API_BASE_URL",
+    "LLM_BASE_URL",
+)
+
+
+def _clear_llm_env(monkeypatch) -> None:
+    for name in _ALL_ENV:
+        monkeypatch.delenv(name, raising=False)
+
+
+@override_settings(**_JWT_OVERRIDES)
+@pytest.mark.django_db
+def test_get_reports_environment_source_without_a_row(llm_tenant, monkeypatch):
+    """No stored row: the response says so and reports no override."""
+    _clear_llm_env(monkeypatch)
+    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
+    monkeypatch.setenv("LLM_MODEL", "env-model")
+
+    client = APIClient()
+    _auth(client, _login(client, "llmadmin"))
+
+    body = client.get("/api/v1/llm-settings/").json()
+    assert body["config_source"] == "environment"
+    assert body["env_override"] == []
+
+
+@override_settings(**_JWT_OVERRIDES)
+@pytest.mark.django_db
+def test_get_reports_database_overrides_with_both_values(llm_tenant, monkeypatch):
+    """A saved row that disagrees with .env is visible, with both values (#276)."""
+    _clear_llm_env(monkeypatch)
+    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
+    monkeypatch.setenv("LLM_MODEL", "env-model")
+
+    set_request_tenant(llm_tenant.id)
+    LlmSettings.objects.create(
+        tenant_id=llm_tenant.id,
+        provider="mock",
+        model_name="db-model",
+    )
+
+    client = APIClient()
+    _auth(client, _login(client, "llmadmin"))
+
+    body = client.get("/api/v1/llm-settings/").json()
+    assert body["provider"] == "mock"  # the row wins, as documented
+    assert body["config_source"] == "database"
+
+    overrides = {entry["field"]: entry for entry in body["env_override"]}
+    assert overrides["provider"]["env_value"] == "anthropic"
+    assert overrides["provider"]["database_value"] == "mock"
+    assert overrides["model_name"]["env_value"] == "env-model"
+    assert overrides["model_name"]["database_value"] == "db-model"
+
+
+@override_settings(**_JWT_OVERRIDES)
+@pytest.mark.django_db
+def test_get_reports_seed_default_source_and_the_effective_env(llm_tenant, monkeypatch):
+    """A seeded row is not configuration: the response shows the effective env.
+
+    Returning the raw ``mock`` row here would recreate the misleading state the
+    issue reports — the page said mock while the adapter used the env provider.
+    """
+    _clear_llm_env(monkeypatch)
+    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
+    monkeypatch.setenv("LLM_MODEL", "env-model")
+
+    set_request_tenant(llm_tenant.id)
+    LlmSettings.objects.create(
+        tenant_id=llm_tenant.id,
+        provider="mock",
+        is_operator_configured=False,
+    )
+
+    client = APIClient()
+    _auth(client, _login(client, "llmadmin"))
+
+    body = client.get("/api/v1/llm-settings/").json()
+    assert body["provider"] == "anthropic"
+    assert body["model_name"] == "env-model"
+    assert body["config_source"] == "seed_default"
+    assert body["env_override"] == []
+
+
+@override_settings(**_JWT_OVERRIDES)
+@pytest.mark.django_db
+def test_put_promotes_a_seeded_row_to_authoritative(llm_tenant, monkeypatch):
+    """The first save turns the seeded row into real configuration (#276)."""
+    from llm_adapter.providers import _read_config
+
+    _clear_llm_env(monkeypatch)
+    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
+
+    set_request_tenant(llm_tenant.id)
+    LlmSettings.objects.create(
+        tenant_id=llm_tenant.id,
+        provider="mock",
+        is_operator_configured=False,
+    )
+
+    client = APIClient()
+    _auth(client, _login(client, "llmadmin"))
+    resp = client.put(
+        "/api/v1/llm-settings/", {"provider": "mock"}, format="json"
+    )
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["config_source"] == "database"
+
+    set_request_tenant(llm_tenant.id)
+    row = LlmSettings.objects.get(tenant_id=llm_tenant.id)
+    assert row.is_operator_configured is True
+    # ...and from now on the deliberate choice wins over .env again.
+    assert _read_config().provider_name == "mock"

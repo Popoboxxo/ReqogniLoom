@@ -2952,6 +2952,22 @@ class LlmSettings(TenantScopedModel):
         default="",
         help_text="Free-text model identifier (e.g. 'claude-sonnet-4-5').",
     )
+    #: Issue #276 — distinguishes a human-configured row from the bootstrap
+    #: seed. ``True`` is the model default, so every row created by any path
+    #: other than the seed (REST/MCP write, a historical row, a shell session)
+    #: stays authoritative. Only
+    #: ``application.llm_settings_bootstrap.seed_default_llm_settings`` sets
+    #: ``False``, and such a row merely fills what the environment leaves empty
+    #: — it never pins the deployment to ``mock``. Any admin save flips it back
+    #: to ``True`` (see ``SettingsService.update_llm_settings``).
+    is_operator_configured = models.BooleanField(
+        default=True,
+        help_text=(
+            "False only for the bootstrap-seeded default row (fresh install "
+            "without LLM_* environment configuration). Such a row never "
+            "overrides the environment; an admin save marks it configured."
+        ),
+    )
 
     class Meta:
         db_table = "pl_llm_settings"

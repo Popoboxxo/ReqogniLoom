@@ -900,3 +900,91 @@ class TestSystemHealthQdrant:
 
         assert result["derivation_status"] == "unknown"
         assert result["status"] == STATUS_OK
+
+
+class TestLlmProviderHealthConfigSource:
+    """#276: the probe must test the *effective* config and surface overrides.
+
+    Before the fix ``_check_llm_provider`` read ``settings.LLM_PROVIDER`` (the
+    environment) only, so a tenant whose stored row named a real provider was
+    reported as ``provider=mock (no external calls)`` — green, and blind to what
+    the product actually used.
+    """
+
+    @staticmethod
+    def _clear_llm_env(monkeypatch) -> None:
+        for name in (
+            "LLM_PROVIDER",
+            "LLM_API_KEY",
+            "LLM_MODEL_NAME",
+            "LLM_MODEL",
+            "LLM_API_BASE_URL",
+            "LLM_BASE_URL",
+        ):
+            monkeypatch.delenv(name, raising=False)
+
+    @pytest.mark.django_db
+    def test_probe_uses_the_stored_row_and_reports_the_override(
+        self, settings, tenant_a, monkeypatch
+    ) -> None:
+        from admin_ops import health_rest
+        from persistence.models import LlmSettings
+
+        self._clear_llm_env(monkeypatch)
+        monkeypatch.setenv("LLM_PROVIDER", "mock")
+        monkeypatch.setenv("LLM_MODEL", "env-model")
+        settings.LLM_PROVIDER = "mock"
+        settings.LLM_API_KEY = ""
+
+        with active_tenant(tenant_a):
+            LlmSettings.objects.create(
+                tenant=tenant_a,
+                provider="anthropic",
+                api_key="sk-db-secret",
+                model_name="db-model",
+            )
+            fake_provider = MagicMock()
+            fake_provider.complete.return_value = "pong"
+            with patch(
+                "llm_adapter.providers.get_provider", return_value=fake_provider
+            ):
+                # A real request resolves the provider inside the request's
+                # tenant context (set by DRF authentication), so the probe is
+                # called within the same scope here.
+                result = health_rest._check_llm_provider()
+
+        assert result["status"] == STATUS_OK
+        detail = result["detail"]
+        assert "provider=anthropic" in detail
+        assert "provider=mock (no external calls)" not in detail
+        assert "database settings override" in detail
+        assert "LLM_PROVIDER='mock'" in detail
+        assert "env-model" in detail and "db-model" in detail
+        # A stored secret must never reach the health payload.
+        assert "sk-db-secret" not in detail
+
+    @pytest.mark.django_db
+    def test_no_override_note_when_the_environment_agrees(
+        self, settings, tenant_a, monkeypatch
+    ) -> None:
+        from admin_ops import health_rest
+        from persistence.models import LlmSettings
+
+        self._clear_llm_env(monkeypatch)
+        monkeypatch.setenv("LLM_PROVIDER", "anthropic")
+        settings.LLM_PROVIDER = "anthropic"
+        settings.LLM_API_KEY = "sk-db-secret"
+
+        with active_tenant(tenant_a):
+            LlmSettings.objects.create(
+                tenant=tenant_a, provider="anthropic", api_key="sk-db-secret"
+            )
+            fake_provider = MagicMock()
+            fake_provider.complete.return_value = "pong"
+            with patch(
+                "llm_adapter.providers.get_provider", return_value=fake_provider
+            ):
+                result = health_rest._check_llm_provider()
+
+        assert result["status"] == STATUS_OK
+        assert "database settings override" not in result["detail"]

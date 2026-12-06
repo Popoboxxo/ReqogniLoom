@@ -49,6 +49,12 @@ class LlmSettingsSerializer(UnknownFieldRejectionMixin, serializers.Serializer):
     read. Readers receive ``api_key_is_set`` instead, so the UI can render a
     "configured" indicator without ever exposing the secret.
 
+    ``config_source`` and ``env_override`` are read-only diagnostics (#276):
+    which layer supplies the configuration, and every field where a stored row
+    overrides a different environment value (``env_override`` entries carry both
+    values, secrets as ``"set"``/``"unset"``). They exist so an override is
+    visible instead of silent.
+
     ``UnknownFieldRejectionMixin`` (#851) rejects request keys no declared
     field accepts instead of the DRF default of silently dropping them.
     """
@@ -62,10 +68,44 @@ class LlmSettingsSerializer(UnknownFieldRejectionMixin, serializers.Serializer):
         write_only=True, required=False, allow_blank=True, max_length=512
     )
     api_key_is_set = serializers.SerializerMethodField()
+    # Issue #276: read-only diagnostics. The admin must be able to see that a
+    # stored row is in effect and, when the environment asks for something
+    # else, both values — the silent override was the reported defect.
+    config_source = serializers.SerializerMethodField()
+    env_override = serializers.SerializerMethodField()
 
     def get_api_key_is_set(self, obj: Any) -> bool:
         """Return whether a non-empty API key is stored."""
         return bool(getattr(obj, "api_key", ""))
+
+    def get_config_source(self, obj: Any) -> str:
+        """Return which layer supplies the configuration (read-only, #276).
+
+        ``database`` = an operator-saved row, ``seed_default`` = the
+        non-authoritative bootstrap row (the environment still wins),
+        ``environment`` = nothing stored.
+        """
+        from llm_adapter.config_precedence import config_source  # noqa: PLC0415
+
+        return config_source(obj)
+
+    def get_env_override(self, obj: Any) -> list[dict[str, str]]:
+        """Return fields where the stored row overrides the environment (#276).
+
+        Each entry is ``{"field", "env_var", "env_value", "database_value"}``;
+        secrets are reported as ``"set"``/``"unset"`` only. Empty when nothing
+        is overridden, so the UI can render an advisory only when it matters.
+        """
+        from llm_adapter.config_precedence import (  # noqa: PLC0415
+            env_override_mismatches,
+            is_operator_configured,
+        )
+
+        if not is_operator_configured(obj):
+            return []
+        from llm_adapter.providers import resolve_env_provider_config  # noqa: PLC0415
+
+        return env_override_mismatches(resolve_env_provider_config(), obj)
 
     def validate_base_url(self, value: str) -> str:
         """Reject base URLs the server must not be told to request (SA-33).

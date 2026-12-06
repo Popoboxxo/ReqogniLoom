@@ -422,3 +422,66 @@ def test_application_config_registers_post_migrate_receiver():
         entry[0][0] for entry in post_migrate.receivers if isinstance(entry[0], tuple)
     }
     assert "application.self_init.run_self_init" in dispatch_uids
+
+
+# ---------------------------------------------------------------------------
+# #276 — the first-run LlmSettings seed runs from the one post_migrate pass.
+# ---------------------------------------------------------------------------
+
+_LLM_ENV_VARS = (
+    "LLM_PROVIDER",
+    "LLM_API_KEY",
+    "LLM_MODEL_NAME",
+    "LLM_MODEL",
+    "LLM_API_BASE_URL",
+    "LLM_BASE_URL",
+)
+
+
+def _clear_llm_env(monkeypatch) -> None:
+    for name in _LLM_ENV_VARS:
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_run_self_init_seeds_the_default_llm_settings_row(monkeypatch):
+    """[#276] a fresh install without LLM_* configuration gets a usable row.
+
+    The row must be marked ``is_operator_configured=False``: it is a fallback,
+    not an admin decision, so a later ``LLM_PROVIDER`` in ``.env`` still wins.
+    """
+    from persistence.models import LlmSettings
+
+    _clear_llm_env(monkeypatch)
+    monkeypatch.setenv("SYSTEM_ADMIN_PASSWORD", "s3lf-init-pw-2026")
+
+    run_self_init()
+
+    workspace = Workspace.unscoped.get(name="Demo Workspace")
+    tenant_id = _tenant_id_of(workspace.id)
+    TenantContext.set_tenant(tenant_id)
+    try:
+        row = LlmSettings.objects.get(tenant_id=tenant_id)
+    finally:
+        TenantContext.clear_tenant()
+    assert row.provider == "mock"
+    assert row.is_operator_configured is False
+
+
+def test_run_self_init_does_not_seed_llm_settings_when_env_configures_it(monkeypatch):
+    """[#276] the environment wins on a fresh install — no competing row."""
+    from persistence.models import LlmSettings
+
+    _clear_llm_env(monkeypatch)
+    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
+    monkeypatch.setenv("LLM_API_KEY", "sk-from-env")
+    monkeypatch.setenv("SYSTEM_ADMIN_PASSWORD", "s3lf-init-pw-2026")
+
+    run_self_init()
+
+    workspace = Workspace.unscoped.get(name="Demo Workspace")
+    tenant_id = _tenant_id_of(workspace.id)
+    TenantContext.set_tenant(tenant_id)
+    try:
+        assert LlmSettings.objects.filter(tenant_id=tenant_id).count() == 0
+    finally:
+        TenantContext.clear_tenant()

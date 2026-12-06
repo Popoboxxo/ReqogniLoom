@@ -32,12 +32,19 @@ import json
 import logging
 import os
 import secrets
+import threading
 import time
 import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
+from llm_adapter.config_precedence import (
+    describe_mismatches,
+    env_override_mismatches,
+    env_values,
+    is_operator_configured,
+)
 from llm_adapter.interface import (
     LlmCapabilityInterface,
     LlmConsistencyResult,
@@ -156,39 +163,97 @@ def _read_env_config() -> ProviderConfig:
     """Read ProviderConfig purely from environment variables.
 
     Two spellings are accepted for the model and the base URL (issue #276):
-    ``docker-compose.yml``, ``deployment/docker-compose.ghcr.yml`` and
-    ``.env.example`` all pass ``LLM_MODEL`` / ``LLM_BASE_URL`` through to the
-    backend, while this function historically read only ``LLM_MODEL_NAME`` /
-    ``LLM_API_BASE_URL`` — so every model and base-URL value a deployment
-    configured was silently dropped. The historical names keep precedence, so
-    environments that already set them are unaffected;
-    :class:`OllamaProvider` and :class:`OpencodeGoProvider` already read the
-    short ``LLM_MODEL`` directly, which is the precedent for the alias.
+    ``docker-compose.yml`` and ``.env.example`` pass ``LLM_MODEL`` /
+    ``LLM_BASE_URL`` through to the backend, while this function historically
+    read only ``LLM_MODEL_NAME`` / ``LLM_API_BASE_URL`` — so every model and
+    base-URL value a deployment configured was silently dropped. The alias table
+    now lives in :mod:`llm_adapter.config_precedence` and keeps the historical
+    names first, so environments that already set them are unaffected.
 
-    ``or`` (not ``get(name, default)``) is used deliberately: ``.env.example``
-    ships these variables *present but empty*, and an empty value must fall
-    through to the alias rather than shadow it.
+    Blank values fall through to the alias (``.env.example`` ships these
+    variables *present but empty*); :func:`~llm_adapter.config_precedence.
+    env_values` implements that rule once, for this reader and every surface
+    that explains it.
 
     Returns:
         Populated ProviderConfig instance.
     """
+    # Single source of truth for the spellings and their precedence (issue
+    # #276): ``llm_adapter.config_precedence.ENV_ALIASES`` is the same table the
+    # bootstrap seed, the REST diagnostics and the health check read, so the
+    # adapter cannot drift from the surfaces that explain it.
+    values = env_values()
     return ProviderConfig(
-        provider_name=os.environ.get("LLM_PROVIDER", ""),
+        provider_name=values.get("provider", {}).get("value", ""),
         timeout=_env_int("LLM_TIMEOUT", 30),
-        api_key=os.environ.get("LLM_API_KEY", ""),
-        api_base_url=(
-            os.environ.get("LLM_API_BASE_URL")
-            or os.environ.get("LLM_BASE_URL")
-            or None
-        ),
-        model_name=(
-            os.environ.get("LLM_MODEL_NAME") or os.environ.get("LLM_MODEL") or ""
-        ),
+        api_key=values.get("api_key", {}).get("value", ""),
+        api_base_url=values.get("base_url", {}).get("value") or None,
+        model_name=values.get("model_name", {}).get("value", ""),
         azure_deployment=os.environ.get("AZURE_OPENAI_DEPLOYMENT") or None,
         azure_api_version=os.environ.get("AZURE_OPENAI_API_VERSION") or None,
         mock_delay=_env_float("MOCK_LLM_DELAY", 0.0),
         mock_error_rate=_env_float("MOCK_LLM_ERROR_RATE", 0.0),
         opencode_session=os.environ.get("LLM_OPENCODE_SESSION") or None,
+    )
+
+
+def resolve_env_provider_config() -> ProviderConfig:
+    """Return the environment-only provider configuration (no DB overlay).
+
+    Public counterpart of :func:`_read_env_config` for callers that must show
+    or compare what the *deployment* asked for: the REST settings serializer,
+    the admin health check and the bootstrap warning (issue #276). It never
+    reads a tenant-scoped row, so it is safe without a tenant context.
+
+    Returns:
+        The :class:`ProviderConfig` built from environment variables only.
+    """
+    return _read_env_config()
+
+
+#: Deduplicates the #276 "stored row overrides the environment" warning.
+#: ``_apply_db_settings`` runs on every LLM call, so the log line must fire
+#: once per (tenant, overridden field/values) per process, not per request.
+_ENV_OVERRIDE_WARNED: set[tuple[str, ...]] = set()
+_ENV_OVERRIDE_WARNED_LOCK = threading.Lock()
+_ENV_OVERRIDE_WARNED_MAX = 256
+
+
+def _warn_once_env_overridden(
+    tenant_id: Any, mismatches: list[dict[str, str]]
+) -> None:
+    """Log a #276 override warning once per process for the same mismatch set.
+
+    The stored row is allowed to win — that part is a documented feature. What
+    must not happen again is that it wins *silently*: the 2026-12-04 recurrence
+    was a model that only surfaced as a provider-side ``HTTP 400``.
+
+    Args:
+        tenant_id: The active tenant (for the log line and the dedup key).
+        mismatches: Output of
+            :func:`~llm_adapter.config_precedence.env_override_mismatches`.
+    """
+    if not mismatches:
+        return
+    signature = (str(tenant_id),) + tuple(
+        sorted(
+            f"{entry['field']}={entry['env_value']}->{entry['database_value']}"
+            for entry in mismatches
+        )
+    )
+    with _ENV_OVERRIDE_WARNED_LOCK:
+        if signature in _ENV_OVERRIDE_WARNED:
+            return
+        if len(_ENV_OVERRIDE_WARNED) >= _ENV_OVERRIDE_WARNED_MAX:
+            _ENV_OVERRIDE_WARNED.clear()
+        _ENV_OVERRIDE_WARNED.add(signature)
+    logger.warning(
+        "LLM settings: the stored LlmSettings row for tenant %s overrides the "
+        "environment configuration (%s). The database is authoritative by "
+        "design; update it via PUT/PATCH /api/v1/llm-settings/ (or delete the "
+        "row to follow .env again). See issue #276.",
+        tenant_id,
+        describe_mismatches(mismatches),
     )
 
 
@@ -202,10 +267,20 @@ def _apply_db_settings(cfg: ProviderConfig) -> ProviderConfig:
         plain unit-test paths legitimately run without one. Returning the
         untouched env config here is the normal fallback, not a failure, so no
         WARNING or traceback is emitted.
-      - With an active tenant context, if a LlmSettings row exists for that
-        tenant its ``provider`` wins (it always has a value — default ``mock``).
-      - ``api_key`` / ``base_url`` / ``model_name`` override the env value only
-        when the stored value is non-empty; otherwise the env fallback stays.
+      - With an active tenant context, a row an operator saved
+        (``is_operator_configured=True``, the model default) wins: its
+        ``provider`` overrides the environment, and ``api_key`` / ``base_url``
+        / ``model_name`` override the env value only when the stored value is
+        non-empty.
+      - A **bootstrap-seeded** row (``is_operator_configured=False``, created by
+        :func:`application.llm_settings_bootstrap.seed_default_llm_settings`)
+        is the other way round: it only fills what the environment leaves empty,
+        so a fresh install can still be reconfigured from ``.env`` without
+        deleting the row (issue #276, re-reported 2026-12-04).
+      - Whenever a stored row overrides a *different* value the environment
+        asks for, that is logged once per process at WARNING with both values —
+        the silent override was the actual defect, and the same computation
+        backs the REST/health surfaces (issue #276).
       - A missing row (no settings saved yet) is a normal state and returns the
         env config silently.
       - With an active tenant context, any *real* failure (DB unavailable, RLS
@@ -214,17 +289,14 @@ def _apply_db_settings(cfg: ProviderConfig) -> ProviderConfig:
         WARNING (INT-02), because silently falling back to the environment made
         a real DB/RLS outage indistinguishable from "not configured".
 
-    .. important:: The unconditional ``provider`` precedence above is only
-       sound because **a LlmSettings row exists if and only if an admin
-       explicitly saved settings** for that tenant (issue #276). Nothing may
-       create the row implicitly: ``0026_add_llm_settings`` no longer seeds a
-       ``provider=mock`` row, ``0056_unseed_default_llm_settings`` removes the
-       pristine ones it left behind, and
-       ``SettingsService.get_llm_settings`` serves reads from an *unsaved*,
-       env-derived instance. A machine-created row would otherwise pin the
-       provider forever and make every later ``LLM_PROVIDER`` change a silent
-       no-op — the deployment would keep returning mock placeholders with no
-       error anywhere.
+    .. important:: The full ``provider`` precedence above is only sound because
+       an *authoritative* row exists if and only if somebody deliberately
+       configured it (issue #276). ``is_operator_configured`` makes that
+       explicit: it defaults to ``True`` (every historical row, every REST/MCP
+       write) and is set to ``False`` only by the bootstrap seed. A row created
+       implicitly would otherwise pin the provider forever and make every later
+       ``LLM_PROVIDER`` change a silent no-op — the deployment would keep
+       returning mock placeholders with no error anywhere.
     """
     try:
         from persistence.tenancy import TenantContext
@@ -245,6 +317,27 @@ def _apply_db_settings(cfg: ProviderConfig) -> ProviderConfig:
         row = LlmSettings.objects.first()
         if row is None:
             return cfg
+
+        if not is_operator_configured(row):
+            # Bootstrap seed: fill the gaps the environment left, never
+            # override it. The seeded row carries the credential-free defaults
+            # (provider="mock", empty key/base URL/model), so in practice this
+            # only supplies the mock provider on a truly unconfigured install.
+            cfg.provider_name = cfg.provider_name or row.provider
+            if not cfg.api_key:
+                cfg.api_key = row.api_key
+            if not (cfg.api_base_url or "").strip() and row.base_url:
+                cfg.api_base_url = row.base_url
+            if not cfg.model_name:
+                cfg.model_name = row.model_name
+            return cfg
+
+        # #276: the row wins, but an override of a *different* env value must be
+        # visible. Logged once per (tenant, field, values) per process — the
+        # plain `_apply_db_settings` is on the hot path of every LLM call.
+        _warn_once_env_overridden(
+            TenantContext.get_tenant(), env_override_mismatches(cfg, row)
+        )
 
         cfg.provider_name = row.provider or cfg.provider_name
         if row.api_key:
@@ -2638,6 +2731,7 @@ __all__ = [
     # Public API
     "get_provider",
     "register_provider",
+    "resolve_env_provider_config",
     "resolve_provider_config",
     "ProviderConfig",
     # Prompt content helpers (REQ-046)

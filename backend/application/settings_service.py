@@ -42,7 +42,6 @@ one place.
 """
 from __future__ import annotations
 
-import os
 from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
@@ -58,6 +57,11 @@ from application.prompt_template_versioning import (
     publish_new_version,
 )
 from auth_tenancy.context import AuthContext
+from llm_adapter.config_precedence import (
+    CONFIG_SOURCE_ENVIRONMENT,
+    CONFIG_SOURCE_SEED_DEFAULT,
+    env_values,
+)
 from persistence.models import (
     PROMPT_TEMPLATE_DEFAULTS,
     REVIEW_POLICY_MODES,
@@ -94,7 +98,9 @@ def _env_default_provider() -> str:
     Falls back to ``mock`` when ``LLM_PROVIDER`` is unset or not a valid
     choice, preserving the previous safe default.
     """
-    candidate = os.environ.get("LLM_PROVIDER", "").strip().lower()
+    candidate = (
+        env_values().get("provider", {}).get("value", "").strip().lower()
+    )
     if candidate in LlmProvider.values:
         return candidate
     return LlmProvider.MOCK
@@ -106,20 +112,20 @@ def _env_base_url() -> str:
     Both spellings are accepted, matching
     ``llm_adapter.providers._read_env_config`` (issue #276): the compose files
     pass ``LLM_BASE_URL``, while ``LLM_API_BASE_URL`` is the historical name
-    and keeps precedence.
+    and keeps precedence. The alias table lives in
+    ``llm_adapter.config_precedence`` so this cannot drift from the adapter.
     """
-    return (
-        os.environ.get("LLM_API_BASE_URL")
-        or os.environ.get("LLM_BASE_URL")
-        or ""
-    )
+    return env_values().get("base_url", {}).get("value", "")
 
 
 def _env_model_name() -> str:
     """Return the model id the adapter resolves from the environment (#276)."""
-    return (
-        os.environ.get("LLM_MODEL_NAME") or os.environ.get("LLM_MODEL") or ""
-    )
+    return env_values().get("model_name", {}).get("value", "")
+
+
+def _env_api_key() -> str:
+    """Return the API key the adapter resolves from the environment (#276)."""
+    return env_values().get("api_key", {}).get("value", "")
 
 
 class _LlmSettingsOps:
@@ -140,23 +146,38 @@ class _LlmSettingsOps:
 
         Issue #276: this used to be a ``get_or_create``, which meant merely
         opening the settings page wrote a row — and
-        ``llm_adapter.providers._apply_db_settings`` gives an existing row
-        unconditional precedence over the environment. The deployment's
-        ``LLM_PROVIDER`` was thereby frozen into the database on first read
-        and every later ``.env`` change became a silent no-op. Keeping reads
-        side-effect free is what makes "a row exists" mean "an admin
-        explicitly configured this tenant".
+        ``llm_adapter.providers._apply_db_settings`` gives an (operator-owned)
+        row precedence over the environment. The deployment's ``LLM_PROVIDER``
+        was thereby frozen into the database on first read and every later
+        ``.env`` change became a silent no-op.
+
+        A *bootstrap-seeded* row (``is_operator_configured=False``) is not an
+        operator configuration: the adapter only lets it fill what the
+        environment leaves empty, so this method presents the same effective
+        values the adapter uses and tags the source. Returning the raw seeded
+        row would show ``provider=mock`` while the adapter really uses
+        ``LLM_PROVIDER`` — the exact misleading state the issue reports.
         """
         obj = LlmSettings.objects.filter(tenant_id=ctx.tenant_id).first()
-        if obj is not None:
+        if obj is not None and obj.is_operator_configured:
             return obj
-        return LlmSettings(
+        effective = LlmSettings(
             tenant_id=ctx.tenant_id,
             provider=_env_default_provider(),
             base_url=_env_base_url(),
             model_name=_env_model_name(),
-            api_key=os.environ.get("LLM_API_KEY", ""),
+            api_key=_env_api_key(),
+            is_operator_configured=False,
         )
+        # ``config_source`` (rest_api serializer / config_precedence) reports
+        # which layer supplied the values; an unsaved instance alone cannot
+        # distinguish "no row" from "non-authoritative seeded row".
+        effective.config_source_label = (
+            CONFIG_SOURCE_SEED_DEFAULT
+            if obj is not None
+            else CONFIG_SOURCE_ENVIRONMENT
+        )
+        return effective
 
     @staticmethod
     def get_or_create(ctx: AuthContext) -> LlmSettings:
@@ -193,6 +214,11 @@ class _LlmSettingsOps:
         """Apply whitelisted ``validated_data`` to the row and save it."""
         obj = self.get_or_create(ctx)
         self.apply_writable_fields(obj, validated_data)
+        # Issue #276: a save is an explicit act of configuration, so the row
+        # becomes authoritative — including when the payload keeps the seeded
+        # ``mock`` provider. Without this, an admin who deliberately selects
+        # "mock" while ``LLM_PROVIDER`` names a real provider would be ignored.
+        obj.is_operator_configured = True
         obj.save()
         return obj
 
