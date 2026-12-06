@@ -125,6 +125,7 @@ from application.document_reading_service import DocumentReadingService
 from application.document_service import DocumentService
 # #2224: the typed filter error the list endpoint maps to a structured 400.
 from application.filter_ast import FilterError
+from application.filter_service import FilterService
 from application.goal_service import GoalService
 from application.import_idempotency import (
     IdempotencyConflict,
@@ -1256,8 +1257,21 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 status=status_filter,
                 workflow_state=workflow_state,
                 lifecycle_status=lifecycle_status,
-                filter_expression=filter_expression,
-                dialect_id=dialect_id,
+                # #2224: layer 3 composes the exchangeable filter language and
+                # hands the compiled predicate to the domain service, which
+                # stays dialect-agnostic (and outside the filter module graph,
+                # R2S-009).
+                filter_q=(
+                    FilterService().compile_expression_q(
+                        ctx,
+                        workspace_id,
+                        "Requirement",
+                        filter_expression,
+                        dialect_id=dialect_id,
+                    )
+                    if filter_expression
+                    else None
+                ),
                 search=search,
                 allocated=allocated,
                 level=level,

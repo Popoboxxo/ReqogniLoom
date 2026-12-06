@@ -205,7 +205,12 @@ test.describe('Zahnbürste SysEng Demo', () => {
     try {
       await page.goto(`${FRONTEND_URL}/requirements`);
       await page.getByTestId('req-list-search-input').fill(title);
-      const card = page.locator(`text=${title}`).first();
+      // #2223: an active search now renders a removable chip ABOVE the tree,
+      // and that chip repeats the typed term ("Suche: <title>"). A bare
+      // `text=<title>` locator therefore resolves to the chip first and the
+      // click would never select the requirement. Address the tree row — the
+      // artifact the test created — by its node id instead.
+      const card = page.getByTestId(`req-list-tree-node-${created.id}`);
       await expect(card).toBeVisible({ timeout: 30000 });
 
       // Open the artifact and drive the transition via the

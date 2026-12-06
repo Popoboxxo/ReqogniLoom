@@ -1435,8 +1435,7 @@ class RequirementService(ServiceBase):
         *,
         workflow_state: str | None = None,
         lifecycle_status: str | None = None,
-        filter_expression: str | None = None,
-        dialect_id: str | None = None,
+        filter_q: Q | None = None,
     ) -> QuerySet[Requirement]:
         """Return Requirements in *workspace_id*.
 
@@ -1458,13 +1457,14 @@ class RequirementService(ServiceBase):
         other value is forwarded unchanged); ``include_deleted`` stays as a
         deprecated alias for ``lifecycle_status="all"``.
 
-        #2224 — ``filter_expression`` is a textual filter in the dialect named
-        by ``dialect_id`` (default ``cel@1``). It is parsed into the neutral
-        AST and compiled against the workspace's attribute definition; an
-        unknown field/operator or a syntax error raises :class:`FilterError`
-        with a source position. Filtering is applied **after** the workspace
-        and item-permission scoping, so it can never widen what the caller may
-        read.
+        #2224 — ``filter_q`` is the already-compiled predicate of the
+        exchangeable filter language. The REST layer composes it through
+        :class:`application.filter_service.FilterService` (dialect parsing plus
+        the workspace's resolved attribute definition) and hands the opaque
+        ``Q`` in here, so this service stays dialect-agnostic and the filter
+        modules never import back into the domain services (R2S-009). It is
+        applied **after** the workspace and item-permission scoping, so it can
+        never widen what the caller may read.
 
         Issue #267 regression fix: ``search`` case-insensitively filters on
         title/description/uid via ``icontains`` (bound query parameters — not
@@ -1570,22 +1570,11 @@ class RequirementService(ServiceBase):
             # table filter DSL's ``allocated`` pseudo-field, so `?allocated=` and
             # a stored view filter cannot disagree about "allocated".
             qs = qs.filter(allocated_q(allocated=allocated, tenant_id=ctx.tenant_id))
-        if filter_expression:
-            # #2224: the untrusted expression is parsed into the neutral AST and
-            # compiled against the resolved attribute definition; it never
-            # touches SQL text and can only address allow-listed fields. Applied
-            # last so it narrows the already-scoped queryset.
-            from application.filter_service import FilterService
-
-            qs = qs.filter(
-                FilterService().compile_expression_q(
-                    ctx,
-                    workspace_id,
-                    "Requirement",
-                    filter_expression,
-                    dialect_id=dialect_id,
-                )
-            )
+        if filter_q is not None:
+            # #2224: the predicate was parsed and compiled by
+            # ``FilterService`` (layer 3 composes it); this service only applies
+            # it, last, so it narrows the already-scoped queryset.
+            qs = qs.filter(filter_q)
         # P1: siblings follow the persistent fractional order. ``sort_key`` is
         # NULL for requirements created before the backfill or outside an
         # ordered block; those sort last, then by creation (the former

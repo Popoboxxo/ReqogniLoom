@@ -23,6 +23,7 @@
  * `requirement-editors-custom-fields-dirty.test.tsx` does it — the flow under
  * test lives in `RequirementEditors` itself.
  */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -178,8 +179,29 @@ vi.mock("../api/workspaces", () => ({
   workspacesApi: { downloadPdfReport: vi.fn() },
 }));
 
+// #2223: the container resolves the lifecycle/count visibility through the Q1
+// preference read, i.e. a TanStack query. The editor is the subject here, not
+// the preference service, so the module is stubbed to the resolved default.
+vi.mock("../api/preference-values", () => ({
+  preferenceValuesApi: {
+    effective: vi.fn().mockResolvedValue({ workspace_id: "ws-001", values: {} }),
+  },
+}));
+
 // Must import AFTER vi.mock
 import RequirementEditors from "../components/RequirementEditors/RequirementEditors";
+
+/** Render the editor under the query cache its preference read needs. */
+function renderEditors(): ReturnType<typeof render> {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <RequirementEditors />
+    </QueryClientProvider>,
+  );
+}
 
 const DRAFT_ONE = {
   title: "Decomposed requirement 1",
@@ -233,7 +255,7 @@ describe("RequirementEditors — decompose-next-level draft flow (#1368)", () =>
   });
 
   it("renders the preview's drafts and claims nothing was saved", async () => {
-    render(<RequirementEditors />);
+    renderEditors();
     await openDeriveDialog();
 
     expect(aiDecomposeNextLevel).toHaveBeenCalledWith("req-001");
@@ -254,7 +276,7 @@ describe("RequirementEditors — decompose-next-level draft flow (#1368)", () =>
 
   it("confirm sends the selected drafts to the accept seam and then names the queue", async () => {
     const user = userEvent.setup();
-    render(<RequirementEditors />);
+    renderEditors();
     await openDeriveDialog();
 
     await user.click(screen.getByTestId("req-derive-drafts-confirm"));
@@ -284,7 +306,7 @@ describe("RequirementEditors — decompose-next-level draft flow (#1368)", () =>
 
   it("honours a deselected draft", async () => {
     const user = userEvent.setup();
-    render(<RequirementEditors />);
+    renderEditors();
     await openDeriveDialog();
 
     await user.click(screen.getByTestId("req-derive-drafts-select-1"));
@@ -303,7 +325,7 @@ describe("RequirementEditors — decompose-next-level draft flow (#1368)", () =>
 
   it("review later parks the same drafts in the review queue", async () => {
     const user = userEvent.setup();
-    render(<RequirementEditors />);
+    renderEditors();
     await openDeriveDialog();
 
     await user.click(screen.getByTestId("req-derive-drafts-later"));
@@ -320,7 +342,7 @@ describe("RequirementEditors — decompose-next-level draft flow (#1368)", () =>
 
   it("discard writes nothing", async () => {
     const user = userEvent.setup();
-    render(<RequirementEditors />);
+    renderEditors();
     await openDeriveDialog();
 
     await user.click(screen.getByTestId("req-derive-drafts-discard"));
@@ -336,7 +358,7 @@ describe("RequirementEditors — decompose-next-level draft flow (#1368)", () =>
       proposal: { is_proposal: false, reason: "no 'proposed' state in this graph" },
     });
     const user = userEvent.setup();
-    render(<RequirementEditors />);
+    renderEditors();
     await openDeriveDialog();
 
     await user.click(screen.getByTestId("req-derive-drafts-confirm"));
@@ -356,7 +378,7 @@ describe("RequirementEditors — decompose-next-level draft flow (#1368)", () =>
       error: { code: "VALIDATION_ERROR", message: "no allocated architecture element" },
     });
     const user = userEvent.setup();
-    render(<RequirementEditors />);
+    renderEditors();
 
     await user.click(await screen.findByTestId("req-ai-derive-btn"));
 

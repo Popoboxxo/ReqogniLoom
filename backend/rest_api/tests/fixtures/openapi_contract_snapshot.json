@@ -3556,6 +3556,58 @@
     },
     {
       "method": "get",
+      "path": "/api/v1/filters/capabilities/",
+      "operationId": "filters_capabilities_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
+      "path": "/api/v1/filters/dialects/",
+      "operationId": "filters_dialects_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/filters/validate/",
+      "operationId": "filters_validate_create",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
       "path": "/api/v1/glossary/",
       "operationId": "glossary_list",
       "requestContentTypes": [],
@@ -11898,6 +11950,7 @@
     "ErrorBody",
     "ErrorDetail",
     "ErrorResponse",
+    "FilterErrorRequestRequest",
     "GenerateDraftRequestRequest",
     "GenericEntityExportResponse",
     "GlobalAttributeDefinition",

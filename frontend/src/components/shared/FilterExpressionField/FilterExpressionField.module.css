@@ -26,6 +26,16 @@
   border-color: var(--color-danger);
 }
 
+/* #2108: on a coarse pointer the field has to clear the 44px touch floor on
+   its own (the sweep measures the input, not a wrapping label). Without this
+   the dense padding/font rung renders ~30px tall. `.min-width` stays as
+   declared above (180px), so the square floor is satisfied on both axes. */
+@media (pointer: coarse) {
+  .input {
+    min-height: var(--btn-h-lg);
+  }
+}
+
 .error {
   margin: 0;
   color: var(--color-danger-text);

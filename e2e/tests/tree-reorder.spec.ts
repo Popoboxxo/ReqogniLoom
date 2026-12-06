@@ -116,7 +116,21 @@ test.describe('WorkspaceTree reorder (P1 Task 1.7)', () => {
       'aria-keyshortcuts',
       'Alt+ArrowUp Alt+ArrowDown',
     );
+    // The tree applies the step move OPTIMISTICALLY and only then awaits
+    // `POST /api/v1/artifacts/{id}/move/` (WorkspaceTree.forwardReorder). The
+    // DOM therefore reorders before the write has landed, and a `reload()`
+    // issued in that window aborts the in-flight request, so the assertion
+    // below ("the order survives a reload") would read the pre-move state.
+    // Wait for the write's own response — that is the fact the reload has to
+    // see, not the optimistic frame.
+    const moveResponse = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        /\/artifacts\/[^/]+\/move\/$/.test(new URL(response.url()).pathname),
+      { timeout: 15000 },
+    );
     await page.keyboard.press('Alt+ArrowDown');
+    expect((await moveResponse).ok()).toBe(true);
 
     await expect
       .poll(async () => positionOf(page, created[0]))
