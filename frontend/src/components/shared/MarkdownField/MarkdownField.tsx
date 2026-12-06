@@ -49,6 +49,8 @@ export interface MarkdownFieldProps {
   disabled?: boolean;
   /** Backing artifact id, used by the glossary-reference affordance. */
   artifactId?: string | null;
+  /** Id of the element naming the editor when it is not a `<label htmlFor>`. */
+  ariaLabelledBy?: string;
 }
 
 interface MarkdownFieldViewProps extends MarkdownFieldProps {
@@ -73,6 +75,7 @@ function MarkdownFieldView({
   onChange,
   disabled = false,
   artifactId = null,
+  ariaLabelledBy,
   mode,
   onToggleToolbar,
 }: MarkdownFieldViewProps): JSX.Element {
@@ -83,6 +86,7 @@ function MarkdownFieldView({
       onChange={onChange}
       disabled={disabled}
       artifactId={artifactId}
+      ariaLabelledBy={ariaLabelledBy}
       showToolbar={wantsToolbar(mode, value)}
       onToggleToolbar={onToggleToolbar}
     />

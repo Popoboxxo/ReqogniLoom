@@ -14,6 +14,23 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+
+/**
+ * #2263: the prompt body is a CodeMirror `contenteditable` now, not a
+ * `<textarea>`. Its document text is the rendered content; setting it goes
+ * through real keyboard input so the controlled value path is exercised.
+ */
+function editorText(testId: string): string {
+  return screen.getByTestId(testId).textContent ?? "";
+}
+
+async function setEditorText(testId: string, next: string): Promise<void> {
+  const editor = screen.getByTestId(testId);
+  editor.focus();
+  await userEvent.keyboard("{Control>}a{/Control}");
+  await userEvent.keyboard("{Backspace}");
+  if (next) await userEvent.type(editor, next, { delay: null });
+}
 import { AiPromptsSection } from "./AiPromptsSection";
 import * as promptTemplatesModule from "../../api/prompt-templates";
 import type { PromptSlotState } from "../../api/prompt-templates";
@@ -40,7 +57,11 @@ vi.mock("../../api/prompt-variables", () => ({
   },
 }));
 vi.mock("react-i18next", () => {
-  const t = (_key: string, fallback?: string): string => fallback ?? _key;
+  // `t(key)` → key, `t(key, "fallback")` → fallback. #2263 added calls whose
+  // second argument is an interpolation object: those resolve to the key here,
+  // matching the "no locale files in unit tests" convention.
+  const t = (_key: string, second?: unknown): string =>
+    typeof second === "string" ? second : _key;
   return { useTranslation: () => ({ t }) };
 });
 
@@ -121,6 +142,10 @@ describe("AiPromptsSection (issue #119)", () => {
     render(<AiPromptsSection workspaceId={WORKSPACE_ID} />);
     await screen.findByTestId("prompt-need_to_sysreq-input");
 
+    // #2263: the section survived the async slot load and the CodeMirror
+    // editors it mounts — the E2E failure was a routing drop, not a render
+    // throw, so this pins the post-load state explicitly.
+    expect(screen.getByTestId("prompt-template-section")).toBeInTheDocument();
     for (const name of ALL_SLOT_NAMES) {
       expect(screen.getByTestId(`prompt-${name}-input`)).toBeInTheDocument();
     }
@@ -139,7 +164,7 @@ describe("AiPromptsSection (issue #119)", () => {
     render(<AiPromptsSection workspaceId={WORKSPACE_ID} />);
 
     const input = await screen.findByTestId("prompt-need_to_sysreq-input");
-    expect(input).toHaveValue("ws need");
+    expect(input.textContent).toBe("ws need");
     expect(screen.queryByTestId("prompt-template-error")).not.toBeInTheDocument();
 
     // Save/reset still work — the core flow is unaffected.
@@ -160,7 +185,7 @@ describe("AiPromptsSection (issue #119)", () => {
     render(<AiPromptsSection workspaceId={WORKSPACE_ID} />);
     const input = await screen.findByTestId("prompt-need_to_sysreq-input");
 
-    expect(input).toHaveValue("ws need");
+    expect(input.textContent).toBe("ws need");
     expect(screen.getByTestId("prompt-need_to_sysreq-origin")).toHaveTextContent(
       "Workspace-Override"
     );
@@ -170,7 +195,7 @@ describe("AiPromptsSection (issue #119)", () => {
     render(<AiPromptsSection workspaceId={WORKSPACE_ID} />);
     const input = await screen.findByTestId("prompt-testcase_derive-input");
 
-    expect(input).toHaveValue("factory testcase_derive");
+    expect(input.textContent).toBe("factory testcase_derive");
     expect(screen.getByTestId("prompt-testcase_derive-origin")).toHaveTextContent(
       "Werkseinstellung"
     );
@@ -178,9 +203,8 @@ describe("AiPromptsSection (issue #119)", () => {
 
   it("saves an edit as a workspace-scoped override", async () => {
     render(<AiPromptsSection workspaceId={WORKSPACE_ID} />);
-    const input = await screen.findByTestId("prompt-testcase_derive-input");
-    await userEvent.clear(input);
-    await userEvent.type(input, "tuned");
+    await screen.findByTestId("prompt-testcase_derive-input");
+    await setEditorText("prompt-testcase_derive-input", "tuned");
     await userEvent.click(screen.getByTestId("prompt-testcase_derive-save"));
 
     await waitFor(() =>
@@ -201,9 +225,7 @@ describe("AiPromptsSection (issue #119)", () => {
       expect(api.clearSlot).toHaveBeenCalledWith("need_to_sysreq", WORKSPACE_ID)
     );
     await waitFor(() =>
-      expect(screen.getByTestId("prompt-need_to_sysreq-input")).toHaveValue(
-        "global need"
-      )
+      expect(editorText("prompt-need_to_sysreq-input")).toBe("global need")
     );
   });
 
@@ -222,9 +244,7 @@ describe("AiPromptsSection (issue #119)", () => {
     await screen.findByTestId("prompt-need_to_sysreq-input");
 
     // The global scope shows the tenant-wide row, not the workspace override.
-    expect(screen.getByTestId("prompt-need_to_sysreq-input")).toHaveValue(
-      "global need"
-    );
+    expect(editorText("prompt-need_to_sysreq-input")).toBe("global need");
 
     await userEvent.click(screen.getByTestId("prompt-need_to_sysreq-save"));
     await waitFor(() =>
@@ -255,7 +275,10 @@ describe("AiPromptsSection (issue #119)", () => {
     await userEvent.click(await screen.findByTestId("prompt-need_to_sysreq-save"));
 
     expect(await screen.findByTestId("prompt-template-readonly")).toBeInTheDocument();
-    expect(screen.getByTestId("prompt-need_to_sysreq-input")).toBeDisabled();
+    expect(screen.getByTestId("prompt-need_to_sysreq-input")).toHaveAttribute(
+      "contenteditable",
+      "false"
+    );
     expect(screen.getByTestId("prompt-need_to_sysreq-save")).toBeDisabled();
     expect(screen.getByTestId("prompt-need_to_sysreq-reset")).toBeDisabled();
 

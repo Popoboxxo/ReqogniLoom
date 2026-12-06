@@ -32,16 +32,40 @@ async function extractIdFromTestid(locator: Locator, prefix: string): Promise<st
 /**
  * Der Beschreibungs-Editor im gemeinsamen `ArtifactForm` ist ein
  * `markdown_tab_group`-Widget (`MarkdownTabGroup` → `MarkdownPreview`); dessen
- * `<textarea>` trägt selbst keinen `data-testid`, wohl aber das Widget.
+ * Eingabefläche trägt selbst keinen `data-testid`, wohl aber das Widget.
  *
  * Issue #947: `page.locator('textarea').first()` war hier ein Blindflug — sobald
  * die Form ein weiteres Textfeld bekommt (rationale, custom fields, weitere
  * Widgets), füllt "das erste Textarea der Seite" stillschweigend das falsche
  * Feld und der Test prüft danach etwas anderes als er behauptet. Der gescopte
- * Locator bleibt stabil, egal wie viele Textareas dazukommen.
+ * Locator bleibt stabil, egal wie viele Textfelder dazukommen.
+ *
+ * #2267: der Markdown-Editor ist ein CodeMirror-`contenteditable`
+ * (`.cm-content`), kein `<textarea>` mehr. `fill()` und `press()` funktionieren
+ * auf `[contenteditable]`; gelesen wird der Inhalt über `toHaveText`/`.cm-line`.
  */
 function descriptionEditor(page: Page): Locator {
-  return page.locator('[data-testid="artifact-widget-description_editor"] textarea');
+  return page.locator(
+    '[data-testid="artifact-widget-description_editor"] .cm-content'
+  );
+}
+
+/**
+ * Set the whole text of a CodeMirror markdown editor (#2267).
+ *
+ * `fill()` on a `contenteditable` is version-sensitive; the project's proven
+ * pattern (mermaid editor, waterkettle spec) is select-all + retype.
+ * `keyboard.type` maps a `\n` in `text` to Enter.
+ */
+export async function setMarkdownEditorText(
+  page: Page,
+  editor: Locator,
+  text: string
+): Promise<void> {
+  await editor.click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Delete');
+  if (text) await page.keyboard.type(text, { delay: 5 });
 }
 
 /**
@@ -96,7 +120,7 @@ export async function createRequirementViaUI(
   if (data.description) {
     const descArea = descriptionEditor(page);
     if (await descArea.count() > 0) {
-      await descArea.fill(data.description);
+      await setMarkdownEditorText(page, descArea, data.description);
       await saveRequirementDetail(page, 'E2E: set description');
     }
   }
@@ -221,7 +245,7 @@ export async function createArchitectureElementViaUI(
   if (data.description) {
     const descArea = descriptionEditor(page);
     if (await descArea.count() > 0) {
-      await descArea.fill(data.description);
+      await setMarkdownEditorText(page, descArea, data.description);
     }
   }
   await page.locator('[data-testid="artifact-form-save"]').click();

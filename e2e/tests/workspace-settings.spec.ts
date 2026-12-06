@@ -42,6 +42,43 @@ test.describe('Workspace Settings', () => {
     ).toBeVisible({ timeout: 10000 });
   });
 
+  // #2263: the prompt editor is CodeMirror-based now — every fillable variable
+  // is a chip that inserts `{name}` at the cursor, and an unknown placeholder
+  // is marked *before* saving (local stage-1 lint, no write involved).
+  test('[#2263] prompt editor offers variable chips and marks unknown placeholders', async ({ page }) => {
+    await page.goto(`${FRONTEND_URL}/workspace-settings?tab=llm`);
+    await expect(page.locator('[data-testid="prompt-template-section"]')).toBeVisible({
+      timeout: 15000,
+    });
+
+    const editor = page.locator('[data-testid="prompt-need_to_sysreq-input"]');
+    await expect(editor).toBeVisible({ timeout: 10000 });
+
+    const chip = page
+      .locator('[data-testid^="prompt-need_to_sysreq-var-"]')
+      .first();
+    await expect(chip).toBeVisible();
+    const chipText = ((await chip.textContent()) ?? "").trim();
+    await editor.click();
+    await chip.click();
+    // The chip wrote the placeholder name (the braces are its own decoration).
+    await expect(editor).toContainText(chipText.replace(/[{}]/g, ""));
+
+    // Unknown placeholder → the advisory lint block appears while typing.
+    await editor.click();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Delete");
+    await page.keyboard.type("{definitely_unknown_variable}");
+    await expect(
+      page.locator('[data-testid="prompt-need_to_sysreq-lint"]')
+    ).toBeVisible({ timeout: 5000 });
+
+    // Advisory only: the draft was never saved, so Save is still the way out.
+    await expect(
+      page.locator('[data-testid="prompt-need_to_sysreq-save"]')
+    ).toBeEnabled();
+  });
+
   test('[REQ-L2-RF-012] can create new workspace', async ({ page }) => {
     await page.goto(`${FRONTEND_URL}/`);
     const btn = page.locator('[data-testid="create-workspace-btn"]');

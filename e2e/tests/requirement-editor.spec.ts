@@ -8,7 +8,7 @@ import {
   SEEDED_WORKSPACE_ID,
 } from '../helpers/auth';
 import { collapseInspector } from '../helpers/inspector';
-import { createAdrViaUI } from './wk-helpers';
+import { createAdrViaUI, setMarkdownEditorText } from './wk-helpers';
 // #2169: unchecked writes are silent losses; see helpers/write-response.mjs.
 import { assertWriteOk } from '../helpers/write-response.mjs';
 // #947/#604: the shared helper sends the `change_reason` the extended preset
@@ -62,19 +62,19 @@ test.describe('[COMP-RF-003] RequirementEditors', () => {
     await expect(previewBtn).toBeVisible();
     await expect(editBtn).toBeVisible();
 
-    // Toggling to preview hides the textarea (which is sibling)
+    // Toggling to preview hides the edit surface.
     await previewBtn.click();
-    // After clicking preview, no description textarea should be visible
-    // (the editor swaps textarea with the rendered markdown div)
+    // After clicking preview the editor is replaced by the rendered markdown.
     await editBtn.click();
-    // Switching back to edit mode should reveal a textarea again.
+    // Switching back to edit mode reveals the editor again.
     //
     // Issue #947: scoped to the description widget's own editor instead of
-    // `page.locator('textarea').first()`. The form renders several textareas
+    // `page.locator('textarea').first()`. The form renders several text fields
     // (rationale, custom fields), so "the first one on the page" is not the
-    // description field this test is about.
+    // description field this test is about. #2267: the control is a CodeMirror
+    // `contenteditable` now, hence `.cm-content`.
     await expect(
-      page.locator('[data-testid="artifact-widget-description_editor"] textarea')
+      page.locator('[data-testid="artifact-widget-description_editor"] .cm-content')
     ).toBeVisible({ timeout: 4000 });
   });
 
@@ -87,9 +87,9 @@ test.describe('[COMP-RF-003] RequirementEditors', () => {
     await createRequirementViaQuickForm(page, 'Toolbar E2E Requirement');
 
     const editor = page.locator(
-      '[data-testid="artifact-widget-description_editor"] textarea'
+      '[data-testid="artifact-widget-description_editor"] .cm-content'
     );
-    await editor.fill('line one\nline two\nline three');
+    await setMarkdownEditorText(page, editor, 'line one\nline two\nline three');
 
     const toolbar = page.locator('[data-testid="md-toolbar"]');
     if (!(await toolbar.isVisible())) {
@@ -99,7 +99,13 @@ test.describe('[COMP-RF-003] RequirementEditors', () => {
 
     // Empty selection at the end of the value → the markers are inserted there.
     await page.locator('[data-testid="md-toolbar-bold"]').click();
-    await expect(editor).toHaveValue(/line three\*\*/);
+    // CodeMirror renders each line as its own `.cm-line`; assert on the last
+    // one rather than on a textarea value.
+    await expect(
+      page
+        .locator('[data-testid="artifact-widget-description_editor"] .cm-line')
+        .last()
+    ).toContainText('line three**');
 
     // The toggle hides the toolbar and persists the user-level preference.
     await page.locator('[data-testid="md-toolbar-toggle"]').click();
@@ -114,11 +120,11 @@ test.describe('[COMP-RF-003] RequirementEditors', () => {
     await createRequirementViaQuickForm(page, 'Glossary chip E2E Requirement');
 
     const editor = page.locator(
-      '[data-testid="artifact-widget-description_editor"] textarea'
+      '[data-testid="artifact-widget-description_editor"] .cm-content'
     );
     const uuid = '11111111-1111-1111-1111-111111111111';
     const token = `[[glossary:${uuid}@1]]`;
-    await editor.fill(`see ${token} here`);
+    await setMarkdownEditorText(page, editor, `see ${token} here`);
 
     const strip = page.locator('[data-testid="reference-editor-chips"]');
     await expect(strip).toBeVisible({ timeout: 8000 });
@@ -129,7 +135,7 @@ test.describe('[COMP-RF-003] RequirementEditors', () => {
     await expect(chip).toContainText(/Unbekannter Begriff|Unknown term/);
 
     await chip.locator('[data-testid="glossary-editor-chip-remove"]').click();
-    await expect(editor).toHaveValue('see  here');
+    await expect(editor).toHaveText('see  here');
   });
 
   // #2269: the same strip renders artifact references. The stored token keeps
@@ -141,11 +147,11 @@ test.describe('[COMP-RF-003] RequirementEditors', () => {
     await createRequirementViaQuickForm(page, 'Artifact chip E2E Requirement');
 
     const editor = page.locator(
-      '[data-testid="artifact-widget-description_editor"] textarea'
+      '[data-testid="artifact-widget-description_editor"] .cm-content'
     );
     const uuid = '33333333-3333-3333-3333-333333333333';
     const token = `[[art:${uuid}]]`;
-    await editor.fill(`see ${token} here`);
+    await setMarkdownEditorText(page, editor, `see ${token} here`);
 
     const strip = page.locator('[data-testid="reference-editor-chips"]');
     await expect(strip).toBeVisible({ timeout: 8000 });
@@ -156,10 +162,10 @@ test.describe('[COMP-RF-003] RequirementEditors', () => {
     await expect(chip).toContainText(/Unbekanntes Artefakt|Unknown artifact/);
 
     // Roundtrip: the value still carries the canonical token.
-    await expect(editor).toHaveValue(`see ${token} here`);
+    await expect(editor).toHaveText(`see ${token} here`);
 
     await chip.locator('[data-testid="artifact-editor-chip-remove"]').click();
-    await expect(editor).toHaveValue('see  here');
+    await expect(editor).toHaveText('see  here');
   });
 
   test('[REQ-L3-RF003-002] workflow-state dropdown is visible and selectable', async ({ page }) => {

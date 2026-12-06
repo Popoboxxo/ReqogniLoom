@@ -59,6 +59,44 @@ export interface PromptSlotList {
 }
 
 /**
+ * One stage-1 finding (#2264). The codes are a stable wire vocabulary — the
+ * editor maps them to CodeMirror diagnostics and never parses the message.
+ */
+export interface PromptValidationFinding {
+  code:
+    | "PROMPT_UNKNOWN_VAR"
+    | "PROMPT_SLOT_VAR_MISMATCH"
+    | "PROMPT_HARDOFF_VIOLATION"
+    | "PROMPT_UNBALANCED"
+    | "PROMPT_MISSING_REQUIRED"
+    | "PROMPT_DUPLICATE_VAR"
+    | "PROMPT_TOO_LONG"
+    | "PROMPT_CONTRACT_MISSING"
+    | string;
+  severity: "error" | "warning";
+  message: string;
+  variable?: string | null;
+  field?: string | null;
+  /** Character offset the finding points at, when the backend can name one. */
+  position?: number | null;
+}
+
+/** 200 body of POST /prompt-templates/slots/<name>/validate/ (stage 1). */
+export interface PromptValidationResult {
+  slot: string;
+  content: string;
+  source: "provided" | "workspace" | "global" | "factory";
+  valid: boolean;
+  findings: PromptValidationFinding[];
+  counts: Record<string, number>;
+  placeholders: string[];
+  data_variables: string[];
+  config_variables: string[];
+  unknown_placeholders: string[];
+  hard_off: boolean;
+}
+
+/**
  * The slots that have a stable, human-labelled meaning in the UI, in the order
  * they are presented. Any further slot the backend reports (e.g. a template
  * created under a custom name via MCP) is rendered after these, so the UI
@@ -128,6 +166,34 @@ export const promptTemplatesApi = {
   ): Promise<PromptSlotState> {
     return apiClient.delete<PromptSlotState>(
       `/prompt-templates/slots/${encodeURIComponent(name)}/${scopeQuery(workspaceId)}`
+    );
+  },
+
+  /**
+   * Static (stage-1) validation of an unsaved editor buffer (#2264/#2263).
+   *
+   * `POST /prompt-templates/slots/<name>/validate/` is deterministic and
+   * LLM-free; it answers the same structured findings the save path reports,
+   * so the editor can mark an unknown placeholder *before* saving. Admin-only
+   * on the server — a caller without the role gets a typed 403, which the
+   * editor treats as "no server lint" rather than as a user-facing error.
+   *
+   * `signal` cancels a superseded request (the linter debounces, but a slow
+   * response for an outdated body must not overwrite the current one).
+   */
+  async validateSlot(
+    name: string,
+    content: string,
+    workspaceId?: string | null,
+    signal?: AbortSignal
+  ): Promise<PromptValidationResult> {
+    return apiClient.post<PromptValidationResult>(
+      `/prompt-templates/slots/${encodeURIComponent(name)}/validate/${scopeQuery(
+        workspaceId
+      )}`,
+      { content },
+      undefined,
+      signal ? { signal } : undefined
     );
   },
 };

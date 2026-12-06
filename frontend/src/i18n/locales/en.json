@@ -1671,6 +1671,19 @@
         "decision_to_adr": "Decision → ADR"
       }
     },
+    "promptEditor": {
+      "variablesLabel": "Available variables",
+      "insertVariable": "Insert variable {{name}} at the cursor",
+      "placeholder": "Prompt text …",
+      "lintSummary": "{{errors}} errors, {{warnings}} warnings",
+      "lint": {
+        "empty": "The prompt body is empty.",
+        "tooLong": "The prompt body is longer than {{max}} characters.",
+        "unknown": "Unknown placeholder, or one this slot cannot fill: {{name}}.",
+        "duplicate": "Placeholder {{name}} appears more than once.",
+        "unbalanced": "Unbalanced braces or a foreign placeholder dialect."
+      }
+    },
     "promptVariables": {
       "title": "Prompt Variables",
       "description": "Centrally managed values referenced in prompt texts as {name}. 'code-bound' means the value is computed by the system from real artifact data.",

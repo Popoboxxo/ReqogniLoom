@@ -1671,6 +1671,19 @@
         "decision_to_adr": "Entscheidung → ADR"
       }
     },
+    "promptEditor": {
+      "variablesLabel": "Verfügbare Variablen",
+      "insertVariable": "Variable {{name}} an der Cursorposition einfügen",
+      "placeholder": "Prompt-Text …",
+      "lintSummary": "{{errors}} Fehler, {{warnings}} Warnungen",
+      "lint": {
+        "empty": "Der Prompt-Text ist leer.",
+        "tooLong": "Der Prompt-Text ist länger als {{max}} Zeichen.",
+        "unknown": "Unbekannter oder für diesen Slot nicht verfügbarer Platzhalter: {{name}}.",
+        "duplicate": "Platzhalter {{name}} kommt mehrfach vor.",
+        "unbalanced": "Unausgeglichene Klammern oder ein fremdes Platzhalter-Format."
+      }
+    },
     "promptVariables": {
       "title": "Prompt-Variablen",
       "description": "Zentral verwaltete Werte, die in Prompt-Texten als {name} referenziert werden. 'code-gebunden' bedeutet: der Wert wird vom System aus echten Artefaktdaten berechnet.",

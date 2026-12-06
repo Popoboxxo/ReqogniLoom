@@ -65,15 +65,17 @@ test.describe('[COMP-RF-004] ArchitectureEditors', () => {
     await expect(previewBtn).toBeVisible();
     await expect(editBtn).toBeVisible();
 
-    // Edit mode reveals a textarea.
+    // Edit mode reveals the markdown editor.
     //
     // Issue #947: scoped to the description widget's own editor instead of
-    // `page.locator('textarea').first()` — the form renders further textareas
+    // `page.locator('textarea').first()` — the form renders further text fields
     // (custom fields, other widgets), so a positional selector does not
     // actually verify the markdown editor under test.
+    //
+    // #2267: that editor is a CodeMirror `contenteditable` (`.cm-content`).
     await editBtn.click();
     await expect(
-      page.locator('[data-testid="artifact-widget-description_editor"] textarea')
+      page.locator('[data-testid="artifact-widget-description_editor"] .cm-content')
     ).toBeVisible({ timeout: 4000 });
   });
 

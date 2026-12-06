@@ -33,3 +33,28 @@ if (typeof HTMLFormElement !== "undefined" && !HTMLFormElement.prototype.request
     this.dispatchEvent(event);
   };
 }
+
+// jsdom has no layout, so the geometry APIs CodeMirror's measure pass calls are
+// absent. Empty rects are sufficient: no unit test asserts real geometry, and
+// the editor's document buffer is what these suites read. Without this, CM6
+// throws `textRange(...).getClientRects is not a function` asynchronously after
+// a keystroke (#2263/#2267).
+function emptyRectList(): DOMRectList {
+  return Object.assign([], {
+    item: () => null,
+  }) as unknown as DOMRectList;
+}
+
+if (typeof Range !== "undefined") {
+  if (!Range.prototype.getClientRects) {
+    Range.prototype.getClientRects = emptyRectList;
+  }
+  if (!Range.prototype.getBoundingClientRect) {
+    Range.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 0, 0);
+  }
+}
+
+if (typeof Element !== "undefined" && !Element.prototype.getClientRects) {
+  Element.prototype.getClientRects = emptyRectList;
+}
+
