@@ -85,8 +85,9 @@ from application.interview_protocol import (
     ProtocolValidationError,
     parse_protocol_yaml,
 )
-from application.prompt_resolver import try_resolve_template_content
+from application.prompt_resolver import try_resolve_template
 from application.prompt_slots import get_prompt_slots
+from application.prompt_source import PromptSourceError
 from application.prompt_template_versioning import (
     get_active_template,
     list_active_templates,
@@ -253,14 +254,13 @@ class PromptTemplateToolGroup(BaseToolGroup):
             "name": "prompt_template.get",
             "description": (
                 "Return the effective LLM prompt content for a given template "
-                "name, for the active tenant (and, if workspace_id is given, "
-                "that workspace's override if one exists). Falls back to the "
-                "factory default for any of the 7 known derivation-flow "
-                "template names (need_to_sysreq | sysreq_to_arch_assign | "
-                "sysreq_decompose_next_level | testcase_derive | "
-                "architecture_to_risk | workspace_to_glossary | "
-                "decision_to_adr) or an interview.protocol.<ArtifactType> "
-                "name when no row has been created."
+                "name plus its provenance, for the active tenant (and, if "
+                "workspace_id is given, that workspace's override if one "
+                "exists). Resolution order: workspace row -> tenant-global "
+                "row -> configured prompt source (builtin|git-pinned|local, "
+                "issue #2265) -> factory default. The 'source' object reports "
+                "kind, git ref and the resolved commit SHA (or local path), "
+                "so a rendered prompt is reproducible."
             ),
             "inputSchema": {
                 "type": "object",
@@ -433,14 +433,28 @@ class PromptTemplateToolGroup(BaseToolGroup):
         slot = require_param(params, "slot")
         workspace_id = optional_uuid(params, "workspace_id")
 
-        # Spec §3.3: the workspace-first / tenant-global / factory-default
-        # precedence now lives in exactly one place
+        # Spec §3.3: the workspace-first / tenant-global / configured-source /
+        # factory-default precedence now lives in exactly one place
         # (application.prompt_resolver), shared with AiDerivationService and
         # interview_protocol.get_protocol — this tool no longer keeps its own
-        # merged factory-default table.
-        content = try_resolve_template_content(str(slot), auth_context, workspace_id)
-        if content is not None:
-            return ToolResult.ok({"slot": slot, "content": content})
+        # merged factory-default table. The resolved value carries its
+        # provenance (issue #2265): a git-sourced template reports the ref and
+        # the commit SHA it resolved to, a database row its version.
+        try:
+            resolved = try_resolve_template(str(slot), auth_context, workspace_id)
+        except PromptSourceError as exc:
+            # The configured prompt source is invalid or unreachable. Fail
+            # closed with a dedicated code instead of pretending the slot does
+            # not exist (which would read as "use the factory text").
+            return ToolResult.error(exc.code, str(exc))
+        if resolved is not None:
+            return ToolResult.ok(
+                {
+                    "slot": slot,
+                    "content": resolved.content,
+                    "source": resolved.provenance.as_dict(),
+                }
+            )
 
         return ToolResult.error(
             "NOT_FOUND",

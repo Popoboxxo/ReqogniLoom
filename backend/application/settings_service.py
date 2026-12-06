@@ -50,6 +50,7 @@ from uuid import UUID
 from django.db import IntegrityError
 
 from application.base import ServiceBase, ValidationError
+from application.prompt_source import ResolvedTemplate, TemplateProvenance
 from application.prompt_template_versioning import (
     deactivate_scope,
     get_active_template,
@@ -326,16 +327,25 @@ class _PromptSlotOps:
         workspace_row: PromptTemplate | None,
         global_row: PromptTemplate | None,
         factory_default: str | None,
+        source: ResolvedTemplate | None = None,
     ) -> tuple[str, str]:
         """Return ``(effective_content, effective_scope)`` for one slot.
 
-        The ``"workspace"`` > ``"global"`` > ``"factory"`` fallback chain,
-        mirroring ``AiDerivationService._get_template_content``.
+        The resolution chain, most specific first: ``"workspace"`` >
+        ``"global"`` > configured prompt **source** (``"git-pinned"`` or
+        ``"local"``, issue #2265; skipped when *source* is ``None``) >
+        ``"factory"``.
+        Mirrors :func:`application.prompt_resolver.try_resolve_template`; the
+        source level is only ever consulted when neither database scope has an
+        active row, so ``mode=builtin`` is byte-identical to the historical
+        behaviour.
         """
         if workspace_row is not None:
             return workspace_row.content, "workspace"
         if global_row is not None:
             return global_row.content, "global"
+        if source is not None:
+            return source.content, source.provenance.kind
         return (factory_default or ""), "factory"
 
     @staticmethod
@@ -356,6 +366,7 @@ class _PromptSlotOps:
         data_variables: list[str] | None = None,
         config_variables: list[str] | None = None,
         unknown_placeholders: list[str] | None = None,
+        source: ResolvedTemplate | None = None,
     ) -> dict[str, Any]:
         """Resolve one slot's per-scope rows into the wire representation.
 
@@ -372,17 +383,31 @@ class _PromptSlotOps:
                               references, or ``None``.
             unknown_placeholders: ``{placeholders}`` neither list can fill,
                               or ``None``.
+            source:          The configured prompt source's body for this slot
+                              (issue #2265), or ``None``. Only consulted when
+                              neither database scope has an active row; its
+                              provenance is reported in the ``source_*``
+                              fields so the UI can show ``git@v1.4.2`` next to
+                              an inherited prompt.
 
         Returns:
             A dict with the per-scope contents plus the resolved
-            ``effective_content``/``effective_scope``, plus the three
-            variable-catalog annotations (spec §5).
+            ``effective_content``/``effective_scope``, the provenance fields
+            (``source_kind``/``source_ref``/``source_sha``/``source_path``/
+            ``source_label``), and the three variable-catalog annotations
+            (spec §5).
         """
         effective, scope = cls.resolve_effective(
-            workspace_row, global_row, factory_default
+            workspace_row, global_row, factory_default, source
         )
         global_view = cls._row_view(global_row)
         workspace_view = cls._row_view(workspace_row)
+        provenance = cls._provenance(
+            workspace_row=workspace_row,
+            global_row=global_row,
+            source=source,
+            scope=scope,
+        )
         return {
             "name": name,
             "factory_default": factory_default,
@@ -393,10 +418,42 @@ class _PromptSlotOps:
             "has_workspace_override": workspace_row is not None,
             "effective_content": effective,
             "effective_scope": scope,
+            "source_kind": provenance["kind"],
+            "source_ref": provenance["ref"],
+            "source_sha": provenance["sha"],
+            "source_path": provenance["path"],
+            "source_label": provenance["label"],
             "data_variables": data_variables or [],
             "config_variables": config_variables or [],
             "unknown_placeholders": unknown_placeholders or [],
         }
+
+    @staticmethod
+    def _provenance(
+        *,
+        workspace_row: PromptTemplate | None,
+        global_row: PromptTemplate | None,
+        source: ResolvedTemplate | None,
+        scope: str,
+    ) -> dict[str, Any]:
+        """Return the wire provenance of the level that supplied the body.
+
+        Mirrors :meth:`resolve_effective`'s decision: a winning database row
+        reports its own version, a winning source reports the ``git-pinned`` ref +
+        resolved SHA or the ``local`` path, and the factory level reports
+        ``factory`` (issue #2265 requirement 2).
+        """
+        if scope == "workspace" and workspace_row is not None:
+            return TemplateProvenance(
+                kind="workspace", version=workspace_row.version
+            ).as_dict()
+        if scope == "global" and global_row is not None:
+            return TemplateProvenance(
+                kind="global", version=global_row.version
+            ).as_dict()
+        if source is not None and scope == source.provenance.kind:
+            return source.provenance.as_dict()
+        return TemplateProvenance(kind="factory").as_dict()
 
     @staticmethod
     def annotations(
@@ -472,20 +529,36 @@ class _PromptSlotOps:
         workspace_id: UUID | None,
         factory_default: str | None,
     ) -> dict[str, Any]:
-        """Fetch one slot's rows, resolve them, and annotate its variables."""
+        """Fetch one slot's rows, resolve them, and annotate its variables.
+
+        When neither database scope has an active row, the configured prompt
+        source (issue #2265) is consulted and its provenance reported. A
+        misconfigured or unreachable source raises (fail closed) — it never
+        silently degrades to the factory text.
+        """
+        from application.prompt_source import resolve_from_source
+
+        global_row = get_active_template(
+            tenant_id=ctx.tenant_id, name=name, workspace_id=None
+        )
+        workspace_row = (
+            get_active_template(
+                tenant_id=ctx.tenant_id, name=name, workspace_id=workspace_id
+            )
+            if workspace_id is not None
+            else None
+        )
+        source = (
+            resolve_from_source(name)
+            if global_row is None and workspace_row is None
+            else None
+        )
         state = self.build_state(
             name,
-            global_row=get_active_template(
-                tenant_id=ctx.tenant_id, name=name, workspace_id=None
-            ),
-            workspace_row=(
-                get_active_template(
-                    tenant_id=ctx.tenant_id, name=name, workspace_id=workspace_id
-                )
-                if workspace_id is not None
-                else None
-            ),
+            global_row=global_row,
+            workspace_row=workspace_row,
             factory_default=factory_default,
+            source=source,
         )
         data_vars, config_vars, unknown = self.annotations(
             ctx, name, state["effective_content"], workspace_id
@@ -503,7 +576,10 @@ class _PromptSlotOps:
         The result is the union of the factory slots and any additional
         names that already have an active row for this tenant — templates
         created under a custom name via MCP (``prompt_template.create``) would
-        otherwise be invisible to (and silently un-editable from) the UI.
+        otherwise be invisible to (and silently un-editable from) the UI. Any
+        additional name offered by the configured prompt source (issue #2265)
+        is listed too, so a git-pinned template that has no factory default
+        still shows up.
 
         Args:
             ctx:          Caller's auth context.
@@ -511,6 +587,7 @@ class _PromptSlotOps:
                           the tenant-global view only.
         """
         from application.prompt_resolver import resolve_config_values
+        from application.prompt_source import resolve_from_source, source_slot_names
 
         defaults = self.all_defaults()
         # One query for every active row of the tenant, then resolved in
@@ -526,14 +603,28 @@ class _PromptSlotOps:
         # this single request's DB roundtrips by the slot count for an
         # identical result every time.
         config_values = resolve_config_values(ctx, workspace_id)
-        names = set(defaults) | {r.name for r in rows}
+        # One listing call for the whole page (a single `git ls-tree` for a
+        # git-pinned source); reading a slot body only happens below, and only
+        # for names the source actually offers.
+        sourced_names = source_slot_names()
+        names = set(defaults) | {r.name for r in rows} | sourced_names
         slots: list[dict[str, Any]] = []
         for name in sorted(names):
+            global_row = global_rows.get(name)
+            workspace_row = workspace_rows.get(name)
+            source = (
+                resolve_from_source(name)
+                if global_row is None
+                and workspace_row is None
+                and name in sourced_names
+                else None
+            )
             state = self.build_state(
                 name,
-                global_row=global_rows.get(name),
-                workspace_row=workspace_rows.get(name),
+                global_row=global_row,
+                workspace_row=workspace_row,
                 factory_default=defaults.get(name),
+                source=source,
             )
             data_vars, config_vars, unknown = self.annotations(
                 ctx,

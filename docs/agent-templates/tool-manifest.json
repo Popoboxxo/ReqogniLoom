@@ -6667,7 +6667,7 @@
       "name": "prompt_template.get",
       "prefix": "prompt_template",
       "is_write": false,
-      "description": "Return the effective LLM prompt content for a given template name, for the active tenant (and, if workspace_id is given, that workspace's override if one exists). Falls back to the factory default for any of the 7 known derivation-flow template names (need_to_sysreq | sysreq_to_arch_assign | sysreq_decompose_next_level | testcase_derive | architecture_to_risk | workspace_to_glossary | decision_to_adr) or an interview.protocol.<ArtifactType> name when no row has been created.",
+      "description": "Return the effective LLM prompt content for a given template name plus its provenance, for the active tenant (and, if workspace_id is given, that workspace's override if one exists). Resolution order: workspace row -> tenant-global row -> configured prompt source (builtin|git-pinned|local, issue #2265) -> factory default. The 'source' object reports kind, git ref and the resolved commit SHA (or local path), so a rendered prompt is reproducible.",
       "inputSchema": {
         "type": "object",
         "properties": {

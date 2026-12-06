@@ -41,6 +41,11 @@ from application.prompt_slots import (
     get_slot_default,
     is_memory_hard_off,
 )
+from application.prompt_source import (
+    ResolvedTemplate,
+    TemplateProvenance,
+    resolve_from_source,
+)
 from application.prompt_template_versioning import get_active_template
 from application.prompt_variable_versioning import list_active_variables
 from application.prompt_variables import (
@@ -116,13 +121,34 @@ def render_template(content: str, /, **values: Any) -> str:
     return PLACEHOLDER_PATTERN.sub(_lookup, content)
 
 
-def try_resolve_template_content(
+def try_resolve_template(
     slot_name: str, ctx: AuthContext, workspace_id: UUID | str | None = None
-) -> str | None:
-    """Return the effective body for *slot_name*, or ``None`` if there is none.
+) -> ResolvedTemplate | None:
+    """Return the effective body **and its provenance**, or ``None``.
 
-    Chain, most specific first: active workspace row (only consulted when
-    *workspace_id* is given) -> active tenant-wide row -> factory default.
+    This is the one resolution chain of the product (spec §3.3) extended by
+    issue #2265 with the pluggable prompt source. Most specific first:
+
+    1. active **workspace** ``PromptTemplate`` row (only consulted when
+       *workspace_id* is given),
+    2. active **tenant-global** ``PromptTemplate`` row,
+    3. the deployment's configured **source** — ``git-pinned`` or ``local``
+       (see ``application.prompt_source``); skipped entirely for ``builtin``,
+    4. the **factory** default from ``application.prompt_slots``.
+
+    Steps 1–2 and 4 are the pre-existing behaviour, so ``mode=builtin`` (the
+    default) resolves exactly as before. Step 3 fails **closed**: a
+    misconfigured or unreachable source raises
+    :class:`~application.prompt_source.PromptSourceConfigError` /
+    :class:`~application.prompt_source.PromptSourceUnavailableError` instead of
+    silently serving the factory text (issue #2265 requirement 4). A source
+    that simply does not contain this slot is *not* a failure and falls
+    through to step 4.
+
+    Every returned value carries a
+    :class:`~application.prompt_source.TemplateProvenance`, so a caller can
+    report where a template came from (``git@v1.4.2`` with its SHA,
+    ``workspace``, ``factory``, …) — see :func:`resolve_template_provenance`.
     """
     scope = _as_uuid(workspace_id)
     if scope is not None:
@@ -130,17 +156,69 @@ def try_resolve_template_content(
             tenant_id=ctx.tenant_id, name=slot_name, workspace_id=scope
         )
         if row is not None:
-            return row.content
+            return ResolvedTemplate(
+                content=row.content,
+                provenance=TemplateProvenance(kind="workspace", version=row.version),
+            )
     row = get_active_template(tenant_id=ctx.tenant_id, name=slot_name, workspace_id=None)
     if row is not None:
-        return row.content
-    return get_slot_default(slot_name)
+        return ResolvedTemplate(
+            content=row.content,
+            provenance=TemplateProvenance(kind="global", version=row.version),
+        )
+
+    sourced = resolve_from_source(slot_name)
+    if sourced is not None:
+        return sourced
+
+    default = get_slot_default(slot_name)
+    if default is not None:
+        return ResolvedTemplate(
+            content=default, provenance=TemplateProvenance(kind="factory")
+        )
+    return None
+
+
+def try_resolve_template_content(
+    slot_name: str, ctx: AuthContext, workspace_id: UUID | str | None = None
+) -> str | None:
+    """Return the effective body for *slot_name*, or ``None`` if there is none.
+
+    Thin compatibility wrapper over :func:`try_resolve_template` for callers
+    that only need the text; provenance-aware callers use the latter.
+    """
+    resolved = try_resolve_template(slot_name, ctx, workspace_id)
+    return resolved.content if resolved is not None else None
+
+
+def resolve_template_provenance(
+    slot_name: str, ctx: AuthContext, workspace_id: UUID | str | None = None
+) -> dict[str, Any] | None:
+    """Return the wire-form provenance of the effective *slot_name*.
+
+    ``None`` when the slot exists nowhere. The dict is
+    :meth:`~application.prompt_source.TemplateProvenance.as_dict`:
+    ``{kind, ref, sha, path, version, label}`` — the REST slot serializer and
+    the MCP ``prompt_template.get`` envelope both report it, so an operator can
+    see whether a prompt came from git (and at which SHA), a workspace
+    override or the factory.
+
+    Raises the same source errors as :func:`try_resolve_template`.
+    """
+    resolved = try_resolve_template(slot_name, ctx, workspace_id)
+    if resolved is None:
+        return None
+    return resolved.provenance.as_dict()
 
 
 def resolve_template_content(
     slot_name: str, ctx: AuthContext, workspace_id: UUID | str | None = None
 ) -> str:
-    """Like :func:`try_resolve_template_content`, but fails loudly.
+    """Like :func:`try_resolve_template`, but fails loudly.
+
+    Uses the same four-level chain (workspace row -> tenant row -> configured
+    source -> factory default) and returns only the body; see
+    :func:`try_resolve_template` for the provenance-aware form.
 
     ``workspace_id`` is intentionally a separate parameter, never defaulted
     from ``ctx.workspace_id``: the scope that matters here is the workspace
@@ -517,6 +595,8 @@ __all__ = [
     "resolve_and_render",
     "resolve_config_values",
     "resolve_template_content",
+    "resolve_template_provenance",
+    "try_resolve_template",
     "try_resolve_template_content",
     "unknown_placeholders",
 ]
