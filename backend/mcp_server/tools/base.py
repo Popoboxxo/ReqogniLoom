@@ -640,6 +640,7 @@ def map_tool_exception(
     from application.base import (
         AdoptionHashMismatchError,
         AllocationConflictError,
+        ChangeImpactAdoptConflictError,
         ChangeImpactGateError,
         OptimisticLockError,
         WorkflowFrozenError,
@@ -673,6 +674,16 @@ def map_tool_exception(
         exc, AdoptionHashMismatchError | AllocationConflictError | WorkflowFrozenError
     ):
         return "CONFLICT", str(exc)
+    # Spec 2026-11-28 §4.5 / AC-27: adopting a finding into a change set is a
+    # genuine 409 ``CONFLICT`` on REST (a contradicting ``remove`` row), but
+    # ``ChangeImpactAdoptConflictError`` subclasses ``ValidationError``, so
+    # without this branch it would collapse into ``VALIDATION_ERROR`` and lose
+    # both its code and its structured ``details``. The subtype check MUST
+    # precede the generic ``ValidationError`` branch below. It is deliberately
+    # NOT a ``ChangeImpactGateError`` (it owns the existing ``CONFLICT`` code,
+    # not a gate code), which is why it is handled here and not above.
+    if isinstance(exc, ChangeImpactAdoptConflictError):
+        return "CONFLICT", str(exc), dict(getattr(exc, "details", None) or {})
     if isinstance(exc, ValidationError):
         return "VALIDATION_ERROR", str(exc)
     # #1966: a handler's own ``int()``/``float()`` conversion raises a plain

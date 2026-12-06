@@ -9,7 +9,9 @@ Spec 2026-11-28 §4.6 (REST-only table) and §4.6's conditional-request rule:
 
 ``If-Match`` mismatch answers 412, a stale body ``expected_version`` 409, an
 unknown body key 400. The legacy ``/changerequests/`` alias reaches the same
-actions. None of the four is exposed over MCP (API-key-only transport, AC-27).
+actions. Of the four, only ``adopt`` is exposed over MCP (Editor+, no
+human-session gate); the three disposition/waiver writes are API-key-hostile and
+stay REST-only (AC-27).
 """
 from __future__ import annotations
 
@@ -607,25 +609,32 @@ class TestTruncationWaiver:
 
 
 # ---------------------------------------------------------------------------
-# Not exposed over MCP (AC-27)
+# MCP surface split (AC-27)
 # ---------------------------------------------------------------------------
 
 
-def test_the_four_operations_are_not_mcp_tools() -> None:
+def test_the_human_only_operations_are_not_mcp_tools_but_adopt_is() -> None:
     from mcp_server.management.commands.export_tool_manifest import build_manifest
 
     names = {tool["name"] for tool in build_manifest()["tools"]}
-    # AC-27: REST-only. The MCP transport is API-key-only and can never be a
-    # human session, so none of these writes may be reachable over MCP.
+    # The MCP transport is API-key-only and can therefore never be a human
+    # session (``api_key_id is None``). These five writes demand one:
+    # ``set_finding_disposition``/``set_chain_disposition`` call
+    # ``_assert_human_session``, and ``waive_truncated_impact`` additionally
+    # needs an OTP-bearing session. An MCP tool for them would be a dead tool
+    # that can never succeed, so they stay REST-only.
     forbidden = {
         "change_request.impact_finding_disposition",
         "change_request.set_finding_disposition",
         "change_request.impact_chain_disposition",
         "change_request.set_chain_disposition",
-        "change_request.adopt_finding",
         "change_request.waive_truncated_impact",
     }
     assert forbidden & names == set(), sorted(forbidden & names)
+    # ``adopt_finding`` is the exception: it only requires Editor+
+    # (``_assert_write``, no human-session gate), so it is genuinely
+    # agent-usable and IS exposed over MCP (AC-27 narrowed).
+    assert "change_request.adopt_finding" in names
     # The read tools stay available (they are the MCP half of the surface).
     assert {
         "change_request.impact_context",

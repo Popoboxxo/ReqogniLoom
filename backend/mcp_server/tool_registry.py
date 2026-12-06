@@ -598,6 +598,7 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
     _GroupSpec(
         prefix="change_request", group_key="change_request",
         write_tools=(
+            "change_request.adopt_finding",
             "change_request.analyze_impact",
             "change_request.create",
             "change_request.delete",

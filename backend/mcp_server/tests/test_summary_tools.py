@@ -270,9 +270,9 @@ def test_manifest_keeps_48_prefixes_and_the_current_count() -> None:
     # #2264 added the three read-only ``prompt_template.*`` validation stages
     # (318 -> 321), #2233 added the five generic ``artifact.*`` lifecycle
     # tools (321 -> 326); its follow-ups added ``workspace.create`` and
-    # ``workspace.clone`` (326 -> 328) and ``audit.remediate`` (328 -> 329),
-    # none adding a prefix.
-    assert manifest["tool_count"] == 329
+    # ``workspace.clone`` (326 -> 328), ``audit.remediate`` (328 -> 329) and
+    # ``change_request.adopt_finding`` (329 -> 330), none adding a prefix.
+    assert manifest["tool_count"] == 330
     assert manifest["tool_count"] == len(manifest["tools"])
     assert len({t["prefix"] for t in manifest["tools"]}) == 50
 

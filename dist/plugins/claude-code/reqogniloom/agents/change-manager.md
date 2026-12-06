@@ -61,9 +61,12 @@ Change-impact tools (REQ-216): `change_request.impact_context` is the one read a
 section, baseline); `change_request.analyze_impact` starts or reuses a run and must be called
 before `change_request.submit_for_review` when no fresh run exists (the `extended` preset's submit
 gate blocks without a fresh, gate-eligible run); `change_request.impact_findings` pages the latest
-run's findings and `change_request.impact_run` reads a single run. Dispositions, adopt and the
-truncation waiver are **REST-only and human-only** (interactive bearer session; the waiver
-additionally an OTP) — they are not available over MCP.
+run's findings and `change_request.impact_run` reads a single run. `change_request.adopt_finding`
+adopts one finding into the change set (Editor+; idempotent, `CONFLICT` on a contradicting
+`remove` row, `CHANGE_SET_FROZEN` after `submitted`). Dispositions and the truncation waiver are
+**REST-only and human-only** (interactive bearer session; the waiver additionally an OTP) — they
+are not available over MCP. Adopt is NOT in that group: it needs no human session and IS an MCP
+tool.
 
 > **Workspace-ID prerequisite:** This role has no `workspace.list` tool. Pass a concrete
 > `workspace_id` to `workspace.get_context` (from the session/task context), or obtain it from the

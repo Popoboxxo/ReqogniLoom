@@ -1,6 +1,6 @@
 {
   "generated_from": "reqogniloom==unknown",
-  "tool_count": 329,
+  "tool_count": 330,
   "tools": [
     {
       "name": "admin.backup_create",
@@ -2580,6 +2580,33 @@
         },
         "required": [
           "id"
+        ]
+      }
+    },
+    {
+      "name": "change_request.adopt_finding",
+      "prefix": "change_request",
+      "is_write": true,
+      "description": "Adopt one change-impact finding into the change set (write, Editor+). Upserts the finding's artifact as an affected item with origin 'analysis', change_action 'modify' and a freshly captured before-state. Idempotent: re-adopting answers created=false without a second row; a contradicting existing row (a 'remove' decision) answers CONFLICT; from 'submitted' on the change set is frozen (CHANGE_SET_FROZEN). expected_version is the last-seen ChangeRequest.version (a stale value answers CONFLICT). The MCP twin of POST /api/v1/change-requests/{id}/impact-findings/{finding_id}/adopt/ — same fields, codes and Editor+ gate. The finding is named by change_request_id plus finding_id, not by workspace_id, so the dispatcher resolves the owning workspace from the Change Request.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "change_request_id": {
+            "type": "string",
+            "description": "UUID of the Change Request."
+          },
+          "finding_id": {
+            "type": "string",
+            "description": "UUID of the change-impact finding to adopt."
+          },
+          "expected_version": {
+            "type": "integer",
+            "description": "Last-seen ChangeRequest.version (stale -> CONFLICT), mirroring the REST 'expected_version' body key."
+          }
+        },
+        "required": [
+          "change_request_id",
+          "finding_id"
         ]
       }
     },

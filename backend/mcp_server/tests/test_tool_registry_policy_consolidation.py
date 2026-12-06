@@ -25,8 +25,9 @@ read-only `prompt_template` validation stages: 103 -> 106 read names; #2233
 added the five generic `artifact.*` lifecycle tools - one write
 (`artifact.transition`: 160 -> 161 writes) and four reads: 106 -> 110 read
 names; the #2233 follow-ups added the workspace create/clone twins
-(`workspace.create`, `workspace.clone`: 161 -> 163 writes) and the Adopt tool
-`audit.remediate` (163 -> 164 writes).
+(`workspace.create`, `workspace.clone`: 161 -> 163 writes), the Adopt tool
+`audit.remediate` (163 -> 164 writes) and `change_request.adopt_finding`
+(164 -> 165 writes).
 """
 from __future__ import annotations
 
@@ -89,5 +90,6 @@ def test_write_tool_names_are_pinned() -> None:
     # work_item.reactivate + ADR-032's three suggestion.* writes + #2233's
     # generic artifact.transition write (160 -> 161). #2264 added only reads.
     # The #2233 follow-ups added workspace.create and workspace.clone
-    # (161 -> 163 writes) and audit.remediate (163 -> 164 writes).
-    assert len(registry._WRITE_TOOL_PREFIXES) == 164
+    # (161 -> 163 writes), audit.remediate (163 -> 164 writes) and
+    # change_request.adopt_finding (164 -> 165 writes).
+    assert len(registry._WRITE_TOOL_PREFIXES) == 165

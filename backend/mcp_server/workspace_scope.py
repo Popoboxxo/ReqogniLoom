@@ -274,6 +274,12 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     "baseline.rollback_preview": (("id", "baseline"),),
     "baseline.rollback_request": (("id", "baseline"),),
     "baseline.rollback_apply": (("id", "baseline"),),
+    # AC-27 / S5.6: the adopt write names the Change Request by
+    # ``change_request_id`` (not ``workspace_id``), so the gate resolves the
+    # owning workspace from the CR itself. Without this entry an Editor in
+    # workspace A could adopt a finding into a CR living in workspace B on the
+    # tenant-wide role fallback.
+    "change_request.adopt_finding": (("change_request_id", "change_request"),),
     "change_request.delete": (("id", "change_request"),),
     "change_request.outdate": (("id", "change_request"),),
     "change_request.reactivate": (("id", "change_request"),),

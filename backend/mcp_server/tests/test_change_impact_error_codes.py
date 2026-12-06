@@ -14,6 +14,7 @@ from __future__ import annotations
 import pytest
 
 from application.base import (
+    ChangeImpactAdoptConflictError,
     ChangeImpactIncompleteError,
     ChangeImpactMissingError,
     ChangeImpactOpenFindingsError,
@@ -126,6 +127,34 @@ def test_plain_validation_error_keeps_the_legacy_two_tuple() -> None:
     mapped = map_tool_exception(ValidationError("bad input"))
 
     assert mapped == ("VALIDATION_ERROR", "bad input")
+
+
+def test_adopt_conflict_maps_to_the_rest_conflict_code_not_validation() -> None:
+    """AC-27 / S5.6: ``ChangeImpactAdoptConflictError`` is a 409 CONFLICT.
+
+    It subclasses ``persistence.errors.ValidationError``, so without a
+    dedicated branch it would collapse into ``VALIDATION_ERROR`` and lose both
+    its wire code and its ``details`` — the exact drift this file guards
+    against. ``CONFLICT`` already owns a JSON-RPC number, so the map test is an
+    identity assertion rather than a new-registration one.
+    """
+    details = {
+        "change_request_id": "cr-1",
+        "artifact_id": "art-1",
+        "affected_item_id": "ai-1",
+        "change_action": "remove",
+        "origin": "manual",
+    }
+
+    mapped = map_tool_exception(ChangeImpactAdoptConflictError(details=details))
+
+    assert mapped is not None
+    code, message, mapped_details = mapped
+    assert code == "CONFLICT"
+    assert code != "VALIDATION_ERROR"
+    assert message
+    assert mapped_details == details
+    assert ERROR_CODE_MAP[code] == -32011
 
 
 def test_no_duplicate_jsonrpc_numbers() -> None:

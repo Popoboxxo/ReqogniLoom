@@ -38,15 +38,18 @@ bewusst per `adopt` (siehe §8.4).
 | `analyze_impact` starten | — | ✓ | ✓ | ✓ | REST + MCP |
 | `force=true` (identischen Lauf erzwingen) | — | — | ✓ | ✓ | REST + MCP |
 | Finding-/Ketten-Disposition setzen | — | — | ✓ | ✓ | **nur REST** |
-| Finding ins Change Set übernehmen (`adopt`) | — | ✓ | ✓ | ✓ | **nur REST** |
+| Finding ins Change Set übernehmen (`adopt`) | — | ✓ | ✓ | ✓ | REST + MCP |
 | Truncation-Waiver setzen | — | — | ✓ | ✓ | **nur REST** |
 
-**Human-only ist eine Authentisierungsaussage, kein Rollenlabel.** Disposition,
-`adopt` und Waiver verlangen eine interaktive Bearer-Session
+**Human-only ist eine Authentisierungsaussage, kein Rollenlabel.** Disposition
+und Waiver verlangen eine interaktive Bearer-Session
 (`ctx.api_key_id is None`); ein „user"-API-Key oder Relay-Key wird mit
 `PERMISSION_DENIED` abgewiesen. Der Truncation-Waiver verlangt zusätzlich eine
 OTP-Session (`"otp" in ctx.amr`). Weil der MCP-Transport konstruktiv nur
-API-Keys akzeptiert, existieren diese vier Operationen dort nicht (AC-27).
+API-Keys akzeptiert, bleiben diese drei Operationen dort außen vor (AC-27).
+`adopt` ist die Ausnahme: es prüft nur Editor+ (`_assert_write`, **kein**
+Human-Session-Gate) und ist deshalb über MCP als `change_request.adopt_finding`
+verfügbar.
 
 Die Oberfläche (`frontend/src/components/ChangeRequests/ChangeRequestDetailView.tsx`)
 spiegelt dieselbe Matrix über `useHasRole`: `canAnalyze`/`canAdopt` =
@@ -378,7 +381,7 @@ PATCH /api/v1/change-requests/{id}/impact-chains/{chain_id}/
 Override, die Kette erbt wieder die Finding-Disposition. Die Antwort trägt die
 neue Zeile und den neuen `ETag`.
 
-### 8.4 Finding ins Change Set übernehmen (REST-only, Editor+)
+### 8.4 Finding ins Change Set übernehmen (REST + MCP, Editor+)
 
 ```http
 POST /api/v1/change-requests/{id}/impact-findings/{finding_id}/adopt/
@@ -391,7 +394,12 @@ Content-Type: application/json
 `201` bei Anlage, `200` mit `created=false` bei idempotentem Re-Adopt. Das neue
 Affected Item trägt `origin="analysis"`, `change_action="modify"` und einen
 frischen Vorher-Snapshot. Ab `submitted` antwortet der Pfad
-`CHANGE_SET_FROZEN`.
+`CHANGE_SET_FROZEN`; ein widersprechender `remove`-Eintrag `CONFLICT`.
+
+Als eines der wenigen CCB-Writes ist `adopt` auch über MCP erreichbar
+(`change_request.adopt_finding`, Editor+, Parameter `change_request_id`,
+`finding_id`, optional `expected_version`) — es verlangt **keine** interaktive
+Human-Session. Die Dispositionen und der Waiver bleiben REST-only.
 
 ### 8.5 Truncation quittieren (REST-only, Approver/Admin, OTP)
 
