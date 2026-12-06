@@ -45,6 +45,16 @@ from memory.consolidation_config import (
 # constants-only leaf with no Django imports, so importing it this early is safe.
 from rest_api.conditional_requests import CONDITIONAL_REQUESTS_DESCRIPTION
 
+# Issue #2265: the prompt-template source configuration is validated at settings
+# import (a bad git pin must abort startup, not show up at the first AI call).
+# ``application.prompt_source`` is a stdlib-only leaf (it imports nothing from
+# Django), so importing it this early cannot pull the app registry in.
+from application.prompt_source import (
+    PromptSourceConfig as _PromptSourceConfig,
+    PromptSourceConfigError as _PromptSourceConfigError,
+    validate_prompt_source_config as _validate_prompt_source_config,
+)
+
 
 def _get_required_secret(key: str) -> str:
     """
@@ -1496,6 +1506,53 @@ LLM_ALLOW_PRIVATE_BASE_URL: bool = config(
 # Comma-separated hosts that may resolve to a private address regardless of the
 # flag above, e.g. "ollama,llm.internal".
 LLM_BASE_URL_ALLOWED_HOSTS: str = config("LLM_BASE_URL_ALLOWED_HOSTS", default="")
+
+# ---------------------------------------------------------------------------
+# Prompt template source (issue #2265) — where prompt slot bodies come from
+#
+# One replaceable layer, three operating modes (documented in
+# application/prompt_source.py and .env.example):
+#   builtin     factory text in code (default, historical behaviour)
+#   git-pinned  read-only templates from a git ref; the ref MUST be a tag or a
+#               commit SHA. A branch name (main/master/...) is a moving
+#               pointer and is refused as a configuration error at startup.
+#   local       a directory of <slot>.md operator overrides
+#
+# Resolution order: workspace PromptTemplate row -> tenant-global row ->
+# configured source -> factory default. Provenance is reported for every
+# resolved slot (git ref + resolved SHA, local path, row version, "factory").
+#
+# Validation runs here, at settings import, so a bad pin fails the process
+# start instead of silently serving factory prompts later.
+# ---------------------------------------------------------------------------
+PROMPT_SOURCE_MODE: str = config("PROMPT_SOURCE_MODE", default="builtin")
+PROMPT_SOURCE_REPO: str = config("PROMPT_SOURCE_REPO", default="")
+PROMPT_SOURCE_REF: str = config("PROMPT_SOURCE_REF", default="")
+PROMPT_SOURCE_PATH: str = config("PROMPT_SOURCE_PATH", default="slots/")
+PROMPT_SOURCE_LOCAL_DIR: str = config("PROMPT_SOURCE_LOCAL_DIR", default="")
+PROMPT_SOURCE_CACHE_DIR: str = config("PROMPT_SOURCE_CACHE_DIR", default="")
+PROMPT_SOURCE_TIMEOUT_SECONDS: float = config(
+    "PROMPT_SOURCE_TIMEOUT", default=30, cast=float
+)
+PROMPT_SOURCE_AUTH_TOKEN: str = config("PROMPT_SOURCE_AUTH_TOKEN", default="")
+
+try:
+    _validate_prompt_source_config(
+        _PromptSourceConfig(
+            mode=PROMPT_SOURCE_MODE,
+            repo=PROMPT_SOURCE_REPO,
+            ref=PROMPT_SOURCE_REF,
+            path=PROMPT_SOURCE_PATH,
+            local_dir=PROMPT_SOURCE_LOCAL_DIR,
+            cache_dir=PROMPT_SOURCE_CACHE_DIR,
+            timeout_seconds=PROMPT_SOURCE_TIMEOUT_SECONDS,
+            auth_token=PROMPT_SOURCE_AUTH_TOKEN,
+        )
+    )
+except _PromptSourceConfigError as _prompt_source_exc:
+    raise ImproperlyConfigured(
+        f"Invalid prompt source configuration: {_prompt_source_exc}"
+    ) from _prompt_source_exc
 
 # REQ-084: hard upper bound (seconds) for synchronous LLM calls executed in
 # the request thread. Chosen below the typical 30s Gunicorn worker timeout so

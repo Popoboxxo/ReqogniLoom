@@ -6446,6 +6446,66 @@
       ]
     },
     {
+      "method": "post",
+      "path": "/api/v1/prompt-templates/slots/{name}/render-preview/",
+      "operationId": "prompt_templates_slots_render_preview_create",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/prompt-templates/slots/{name}/review/",
+      "operationId": "prompt_templates_slots_review_create",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/prompt-templates/slots/{name}/validate/",
+      "operationId": "prompt_templates_slots_validate_create",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
       "method": "get",
       "path": "/api/v1/prompt-variables/",
       "operationId": "prompt_variables_retrieve",
@@ -12067,12 +12127,21 @@
     "PreferenceLevel",
     "PreferenceRegistry",
     "PreferenceRegistryEntry",
+    "PromptFinding",
+    "PromptPreviewWarning",
+    "PromptRenderPreview",
+    "PromptRenderPreviewRequestRequest",
+    "PromptReview",
+    "PromptReviewIssue",
+    "PromptReviewRequestRequest",
+    "PromptStaticValidation",
     "PromptTemplate",
     "PromptTemplateRequest",
     "PromptTemplateResetRequestRequest",
     "PromptTemplateSlot",
     "PromptTemplateSlotList",
     "PromptTemplateSlotWriteRequest",
+    "PromptValidateRequestRequest",
     "PromptVariable",
     "PromptVariableList",
     "PromptVariableWriteRequest",

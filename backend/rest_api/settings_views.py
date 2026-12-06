@@ -439,12 +439,51 @@ class PromptTemplateSlotSerializer(serializers.Serializer):
     has_workspace_override = serializers.BooleanField()
     effective_content = serializers.CharField()
     effective_scope = serializers.ChoiceField(
-        choices=["workspace", "global", "factory"],
-        help_text="Level that supplied effective_content.",
+        choices=["workspace", "global", "git-pinned", "local", "factory"],
+        help_text=(
+            "Level that supplied effective_content: a PromptTemplate row, the "
+            "configured prompt source (issue #2265), or the factory default."
+        ),
+    )
+    source_kind = serializers.CharField(
+        required=False,
+        help_text=(
+            "Provenance kind (workspace|global|git|local|factory), issue #2265."
+        ),
+    )
+    source_ref = serializers.CharField(
+        required=False,
+        allow_null=True,
+        help_text="Configured git ref when source_kind='git', else null.",
+    )
+    source_sha = serializers.CharField(
+        required=False,
+        allow_null=True,
+        help_text=(
+            "Commit SHA the git ref resolved to (source_kind='git'); this is "
+            "what makes a rendered prompt reproducible."
+        ),
+    )
+    source_path = serializers.CharField(
+        required=False,
+        allow_null=True,
+        help_text="File path inside a git/local source, else null.",
+    )
+    source_label = serializers.CharField(
+        required=False,
+        help_text="Short origin label shown in the UI, e.g. 'git@v1.4.2'.",
     )
     data_variables = serializers.ListField(child=serializers.CharField())
     config_variables = serializers.ListField(child=serializers.CharField())
     unknown_placeholders = serializers.ListField(child=serializers.CharField())
+    validation = serializers.DictField(
+        required=False,
+        allow_null=True,
+        help_text=(
+            "Issue #2264: stage-1 static findings for the saved body (advisory; "
+            "a finding never blocks the write)."
+        ),
+    )
 
 
 class PromptTemplateSlotListSerializer(serializers.Serializer):
@@ -645,6 +684,20 @@ class PromptTemplateSlotDetailView(AdminScopeRequiredMixin, _PromptSlotAdminMixi
                 build_error_response("VALIDATION_ERROR", lang, message=str(exc)),
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        # Issue #2264: server-side static validation at save time. Additive and
+        # advisory — the factory default itself carries a HARD_OFF violation, so
+        # a finding must never block the write.
+        try:
+            from application.prompt_validation_service import PromptValidationService
+
+            slot["validation"] = PromptValidationService().validate_static(
+                ctx,
+                slot_name=name,
+                content=slot["effective_content"],
+                workspace_id=workspace_id,
+            )
+        except Exception:  # noqa: BLE001 - validation must never break a save
+            slot["validation"] = None
         return Response(slot)
 
     @extend_schema(

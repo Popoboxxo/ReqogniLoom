@@ -84,7 +84,7 @@ def test_hidden_aliases_are_well_formed_and_invisible() -> None:
     published = {schema["name"] for schema in _all_tools()}
     # 311 with P1.8, 313 after P2.8, 314 after ADR-032's suggestion.capture,
     # 318 after REQ-216 S2's three change_request.impact_* read tools.
-    assert len(published) == 318
+    assert len(published) == 321
 
     aliases = ToolRegistry().hidden_tool_aliases()
     assert aliases, "the legacy verb aliases disappeared — republish the metadata"

@@ -608,6 +608,11 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
         read_only=frozenset({
             "prompt_template.get",
             "prompt_template.list",
+            # Issue #2264: the three validation stages are read-only; the review
+            # stage's only side effect is the provider's own (advisory) call.
+            "prompt_template.render_preview",
+            "prompt_template.review",
+            "prompt_template.validate",
         }),
         governance_namespace=True,
     ),
