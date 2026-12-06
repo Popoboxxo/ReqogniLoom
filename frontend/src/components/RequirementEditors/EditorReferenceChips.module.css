@@ -1,5 +1,8 @@
 /*
- * <GlossaryEditorChips> (#2268) — reference strip under the markdown editor.
+ * <EditorReferenceChips> (#2268, #2269) — reference strip under the markdown
+ * editor. Shared by both reference kinds: one labelled group, chips in
+ * document order.
+ *
  * Every value reads `styles/tokens.css`; no literal colour or size.
  */
 

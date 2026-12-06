@@ -1,0 +1,57 @@
+/*
+ * <ArtifactReferenceChip> (#2269) — artifact-specific chip content.
+ *
+ * Geometry, tone and the remove control live in `ReferenceChipShell.module.css`
+ * (shared with the glossary chip). This module owns only what is about an
+ * *artifact*: the type badge, the key, the title, the state badge and the
+ * cross-workspace marker.
+ *
+ * Every value reads `styles/tokens.css` (design-token ratchet).
+ */
+
+/*
+ * The type badge is presentation-identical to every other badge (geometry and
+ * colour come from `<Badge>`); only its inline placement differs.
+ */
+.type {
+  flex: 0 0 auto;
+}
+
+/* The key is the chip's identity — monospace so `REQ-L1-007` stays scannable. */
+.key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-family: var(--font-mono);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+/* A stale reference is marked on the chip itself, not only in the tooltip. */
+.outdatedMarker {
+  color: var(--color-warning-text);
+  font-weight: var(--weight-semibold);
+}
+
+.title {
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 32ch;
+}
+
+.status {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+/* Cross-workspace reference: shown, never hidden (it stays valid). */
+.foreign {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}

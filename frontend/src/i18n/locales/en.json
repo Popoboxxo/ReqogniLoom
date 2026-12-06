@@ -1049,7 +1049,7 @@
       "unresolved": "Glossary term not found",
       "suggestions": "Glossary term suggestions",
       "versionBadge": "v{{version}}",
-      "editorChipsLabel": "Glossary references in this field",
+      "editorChipsLabel": "References in this field",
       "chipAria": "Glossary reference {{term}}",
       "chipAriaAbbr": "Glossary reference {{term}} ({{abbreviation}})",
       "chipAriaVersion": "Glossary reference {{term}}, version {{version}}",
@@ -1062,6 +1062,31 @@
       "remove": "Remove reference {{term}}",
       "removeUnknown": "Remove unknown reference",
       "driftTooltip": "Version {{resolved}}, current is {{head}}"
+    },
+    "artifactReference": {
+      "type": {
+        "Requirement": "Requirement",
+        "ArchitectureElement": "Architecture",
+        "StakeholderNeed": "Stakeholder need",
+        "TestCase": "Test case",
+        "Adr": "ADR",
+        "Risk": "Risk",
+        "Issue": "Issue",
+        "unknown": "Artifact"
+      },
+      "unknownLabel": "Unknown artifact",
+      "unknownHint": "Artifact not found — check the reference",
+      "loadingLabel": "Resolving…",
+      "keyMissing": "No key",
+      "chipAria": "Artifact reference {{key}} — {{title}}",
+      "chipAriaKeyOnly": "Artifact reference {{key}}",
+      "chipAriaUnknown": "Artifact reference, artifact not found",
+      "chipAriaPending": "Artifact reference, resolving",
+      "remove": "Remove reference {{key}}",
+      "removeUnknown": "Remove unknown artifact reference",
+      "statusLabel": "Status: {{status}}",
+      "foreignWorkspace": "Other workspace",
+      "foreignWorkspaceTooltip": "Points into workspace {{workspace}}"
     },
     "toolbar": {
       "label": "Formatting",
