@@ -255,6 +255,11 @@ from rest_api.suggestion_views import (
     SuggestionListView,
     SuggestionRejectView,
 )
+from rest_api.filter_views import (
+    FilterCapabilitiesView,
+    FilterDialectsView,
+    FilterValidateView,
+)
 from rest_api.traceability_suggest_views import (
     TraceabilitySuggestLinksStatusView,
     WorkspaceTraceabilitySuggestLinksView,
@@ -1486,6 +1491,24 @@ urlpatterns = [
         "artifacts/table/",
         TableQueryView.as_view(),
         name="api-v1-artifact-table",
+    ),
+    # #2224: the exchangeable filter-language surface — dialect registry,
+    # capability matrix and live validation. Plain collection routes on the
+    # ``filters/`` namespace.
+    path(
+        "filters/dialects/",
+        FilterDialectsView.as_view(),
+        name="api-v1-filter-dialects",
+    ),
+    path(
+        "filters/capabilities/",
+        FilterCapabilitiesView.as_view(),
+        name="api-v1-filter-capabilities",
+    ),
+    path(
+        "filters/validate/",
+        FilterValidateView.as_view(),
+        name="api-v1-filter-validate",
     ),
     # Slice 2 of the Tabellenansicht plan: the bulk workflow transition of the
     # table view (same collection-route form and ordering reason as bulk-update).

@@ -104,6 +104,37 @@ _ERROR_MESSAGES: dict[str, dict[str, str]] = {
         "en": "Validation failed.",
         "de": "Validierung fehlgeschlagen.",
     },
+    # #2224: the exchangeable filter language. Every rejection carries one of
+    # these codes plus a character position in ``details``; none of them is a
+    # server fault.
+    "FILTER_SYNTAX_ERROR": {
+        "en": "The filter expression has a syntax error.",
+        "de": "Der Filterausdruck enthält einen Syntaxfehler.",
+    },
+    "FILTER_UNKNOWN_FIELD": {
+        "en": "The filter expression names an unknown field.",
+        "de": "Der Filterausdruck nennt ein unbekanntes Feld.",
+    },
+    "FILTER_TYPE_MISMATCH": {
+        "en": "The filter expression uses a value or operator the field does not support.",
+        "de": "Der Filterausdruck verwendet einen Wert oder Operator, den das Feld nicht unterstützt.",
+    },
+    "FILTER_UNKNOWN_VALUE": {
+        "en": "The filter expression uses a value that does not belong to this field.",
+        "de": "Der Filterausdruck verwendet einen Wert, der nicht zu diesem Feld gehört.",
+    },
+    "FILTER_UNKNOWN_OPERATOR": {
+        "en": "The filter expression uses an unsupported operator or function.",
+        "de": "Der Filterausdruck verwendet einen nicht unterstützten Operator oder eine Funktion.",
+    },
+    "FILTER_LIMIT_EXCEEDED": {
+        "en": "The filter expression exceeds a size or complexity limit.",
+        "de": "Der Filterausdruck überschreitet ein Größen- oder Komplexitätslimit.",
+    },
+    "FILTER_UNKNOWN_DIALECT": {
+        "en": "The requested filter dialect is not available.",
+        "de": "Die angeforderte Filter-Sprache ist nicht verfügbar.",
+    },
     "REQUIRED_FIELD": {
         "en": "This field is required.",
         "de": "Dieses Feld ist erforderlich.",

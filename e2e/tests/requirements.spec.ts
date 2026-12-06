@@ -74,4 +74,26 @@ test.describe('Requirements Management', () => {
     // After save, the form persists or navigates — title field should have the value
     await expect(page.locator('[data-testid="artifact-field-title"]')).toHaveValue('UI E2E Requirement', { timeout: 8000 });
   });
+
+  test('[REQ-2223/2224] filter language and lifecycle axis are separate controls', async ({ page }) => {
+    await page.goto(`${FRONTEND_URL}/requirements`);
+    // #2224: the free-text filter expression input.
+    const expression = page.locator('[data-testid="req-list-filter-expression"]');
+    await expect(expression).toBeVisible({ timeout: 10000 });
+    // #2223: the lifecycle axis has its own control (workflow "Status" stays a
+    // separate select in the toolbar).
+    const lifecycle = page.locator('[data-testid="req-list-lifecycle"]');
+    await expect(lifecycle).toBeVisible();
+    await expect(lifecycle).toHaveValue('active');
+
+    // An unknown field is rejected with a typed, positioned server error.
+    await expression.fill('thisFieldDoesNotExist == "x"');
+    await expect(page.locator('[data-testid="req-list-filter-error"]')).toBeVisible({
+      timeout: 8000,
+    });
+
+    // Clearing the expression removes the error again.
+    await expression.fill('');
+    await expect(page.locator('[data-testid="req-list-filter-error"]')).toHaveCount(0);
+  });
 });
