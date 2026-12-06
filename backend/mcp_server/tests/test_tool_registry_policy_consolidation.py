@@ -20,7 +20,8 @@ P2.8 added the two work_item soft-delete writes: 154 -> 156; ADR-032 declared
 the three `suggestion.*` writes explicitly, which the fail-closed default had
 already gated: 156 -> 159; REQ-216 S2 added the three read-only
 `change_request.impact_*` tools: 100 -> 103 read names; S4.9 added the
-`change_request.analyze_impact` write: 159 -> 160 writes).
+`change_request.analyze_impact` write: 159 -> 160 writes; #2264 added the three
+read-only `prompt_template` validation stages: 103 -> 106 read names).
 """
 from __future__ import annotations
 
