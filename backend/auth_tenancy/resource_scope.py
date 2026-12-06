@@ -384,6 +384,12 @@ _WORKSPACE_VIA_REQUEST = (
     # collection below — the workspace in the query is the authority, and the
     # service binds every lookup (definition, rows, item rules) to it.
     "TableQueryView",
+    # #2224: capability matrix and live validation name their workspace in the
+    # query/body; the workspace is the authority and the service binds the
+    # definition lookup to it. Declared here so ADR-011 does not deny them as
+    # unclassified before the handler runs.
+    "FilterCapabilitiesView",
+    "FilterValidateView",
     "CsvExportView",
     "GenericEntityExportView",
     "SnapshotExportView",
@@ -664,6 +670,10 @@ _TENANT_SCOPED = {
     "SystemMemoryEntriesListView": "system-admin memory entries",
     "SystemMemoryProjectionView": "system-admin memory projection",
     "SystemMemoryEntriesExportView": "system-admin memory export",
+    # #2224: the dialect registry is static, tenant-independent metadata (no
+    # workspace-owned object behind it), so it is tenant-scoped like the theme
+    # palette catalogue.
+    "FilterDialectsView": "filter dialect registry (static metadata)",
 }
 for _name, _reason in _TENANT_SCOPED.items():
     _declare(_name, ResourceClassification(ResourceScope.TENANT, reason=_reason))
