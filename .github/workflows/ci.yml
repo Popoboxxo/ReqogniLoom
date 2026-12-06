@@ -596,6 +596,71 @@ jobs:
         # parameters, and untouched optional fields absent rather than empty.
         run: node integrations/hermes-agent-plugin/tests/plugin_ui_flow.mjs
 
+  # #2286: integrations/hermes-plugin/reqogniloom commits a package.json and a
+  # package-lock.json, and until now NO job installed, tested or built it. The
+  # matrix `npm audit` job (dependency-audit-extended.yml) reads the lockfile's
+  # advisory metadata only, and the job above targets the *other* plugin
+  # (hermes-agent-plugin), which has no package.json. A broken dependency set
+  # therefore stayed invisible on a fully green board. Concrete case: jest-dom
+  # 8 declares peerOptional `vitest ">=5 <6"` while this package pins vitest
+  # ^4, so a Dependabot bump of jest-dom cannot be resolved by `npm install`.
+  #
+  # WHAT EACH STEP ACTUALLY CATCHES (measured on Node 26 / npm 11, not
+  # assumed): `npm ci` rejects a lockfile that disagrees with package.json, but
+  # it installs an already-committed peer conflict *without* complaint -- npm
+  # 11.21.3 does not re-resolve the tree in ci mode, while npm 9.2.0 rejects
+  # the same lockfile with ERESOLVE. The functional tripwire is therefore
+  # `npm test`: with jest-dom 8 + vitest 4 the suite exits 1. The audit
+  # workflow's `npm install --dry-run` probe reports the same bump as an
+  # explicit ERESOLVE before anything is built.
+  #
+  # ENV LIMITATION this job CLOSES and does NOT close: it proves the package
+  # installs from its lockfile, its vitest suite is green and the vite build
+  # plus verify-build produce a bundle whose register() runs. It does NOT load
+  # that bundle into a live Hermes agent and does NOT exercise the plugin
+  # against a running ReqogniLoom backend -- that stays real-deployment
+  # territory.
+  hermes-reqogniloom-plugin-test:
+    name: "Hermes Plugin NPM package (integrations/hermes-plugin/reqogniloom)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Node.js
+        # Same pinned action and major as every other npm tree here (frontend,
+        # e2e, dependency-audit-extended): this is not a new Node line, it is
+        # the repo's existing one. It is also the supported floor, not a
+        # preference -- jsdom 31 declares `node ^22.22.2 || >=26` and a host
+        # Node 22.22.1 already warns EBADENGINE for it.
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: integrations/hermes-plugin/reqogniloom/package-lock.json
+
+      - name: Install dependencies (lockfile-exact)
+        # `npm ci` is the reproducible install this job exists for, and it
+        # fails closed on a lockfile that no longer matches package.json.
+        # Never add --legacy-peer-deps/--force here -- that is the flag which
+        # creates the silently inconsistent tree this issue is about.
+        working-directory: integrations/hermes-plugin/reqogniloom
+        run: npm ci
+
+      - name: Run the vitest suite
+        # package.json scripts.test is `vitest run` (single pass, no watch).
+        working-directory: integrations/hermes-plugin/reqogniloom
+        run: npm test
+
+      - name: Build the plugin bundle and verify it
+        # `npm run build` chains the package's postbuild `verify-build`
+        # (scripts/verify-build.mjs): it smoke-loads dist/plugin.js in a VM,
+        # calls register() and asserts the pane/status ids, so a bundle that is
+        # syntactically valid but unloadable fails here instead of at runtime.
+        working-directory: integrations/hermes-plugin/reqogniloom
+        run: npm run build
+
   frontend-test:
     runs-on: ubuntu-latest
     timeout-minutes: 15

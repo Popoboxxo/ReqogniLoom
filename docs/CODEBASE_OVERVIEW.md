@@ -1154,7 +1154,7 @@ Das optionale Honcho-Memory-Backend (`profiles: ["honcho"]`) pinnt alle aktiven 
 Repository nicht (mehr); die einzigen CI-Definitionen liegen unter
 `.github/workflows/`.
 
-`ci.yml` (Trigger `push`/`pull_request`) fährt zwölf Jobs:
+`ci.yml` (Trigger `push`/`pull_request`) fährt dreizehn Jobs:
 
 | Job | Inhalt |
 |-----|--------|
@@ -1163,6 +1163,7 @@ Repository nicht (mehr); die einzigen CI-Definitionen liegen unter
 | `requirements-drift-check` | Security-kritische Versions-Floors in `backend/requirements.txt` |
 | `agent-templates-test` | `docs/agent-templates`, `dist`, Repository-Skripte; Compose-/`.env.example`-Konsistenz, Version-Carrier |
 | `hermes-plugin-test` | Suite des Hermes-Agent-Plugins |
+| `hermes-reqogniloom-plugin-test` | NPM-Paket `integrations/hermes-plugin/reqogniloom`: `npm ci`, Vitest-Suite, Vite-Build inkl. `verify-build` |
 | `frontend-test` | Vitest |
 | `dependency-audit` | „Dependency Audit (npm + pip-audit)" — siehe unten |
 | `prompt-regression` | promptfoo-Regression (LLM-frei) |
