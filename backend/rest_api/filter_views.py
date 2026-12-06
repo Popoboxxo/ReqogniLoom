@@ -46,10 +46,17 @@ from rest_api.serializers import build_error_response, detect_lang
 from rest_api.views_common import _service_error_response
 
 __all__ = [
+    "FilterCapabilitiesResponseSerializer",
     "FilterCapabilitiesView",
+    "FilterDialectSerializer",
+    "FilterDialectsResponseSerializer",
     "FilterDialectsView",
-    "FilterErrorRequestSerializer",
+    "FilterFieldSerializer",
+    "FilterIssueSerializer",
+    "FilterLimitsSerializer",
+    "FilterValidateRequestSerializer",
     "FilterValidateView",
+    "FilterValidationResponseSerializer",
     "filter_error_response",
 ]
 
@@ -72,7 +79,75 @@ def filter_error_response(exc: FilterError, lang: str) -> Response:
     )
 
 
-class FilterErrorRequestSerializer(serializers.Serializer):
+class FilterDialectSerializer(serializers.Serializer):
+    """One registered filter dialect, as published by the registry."""
+
+    id = serializers.CharField(help_text="Dialect id, e.g. 'cel@1'.")
+    label = serializers.CharField(help_text="Human-readable dialect name.")
+    status = serializers.CharField(
+        help_text="'default' for the dialect every endpoint uses, else 'available'."
+    )
+
+
+class FilterDialectsResponseSerializer(serializers.Serializer):
+    """Body of ``GET /api/v1/filters/dialects/``."""
+
+    dialects = FilterDialectSerializer(many=True)
+    default = serializers.CharField(help_text="Id of the default dialect.")
+
+
+class FilterFieldSerializer(serializers.Serializer):
+    """One filterable field: its type and the operators the dialect accepts."""
+
+    name = serializers.CharField()
+    type = serializers.CharField(help_text="Attribute value type.")
+    kind = serializers.CharField(help_text="'core', an attribute kind, or 'pseudo'.")
+    operators = serializers.ListField(child=serializers.CharField())
+
+
+class FilterLimitsSerializer(serializers.Serializer):
+    """Parser ceilings applied before any ORM path is derived."""
+
+    max_expression_length = serializers.IntegerField()
+    max_depth = serializers.IntegerField()
+    max_terms = serializers.IntegerField()
+
+
+class FilterCapabilitiesResponseSerializer(serializers.Serializer):
+    """Body of ``GET /api/v1/filters/capabilities/``."""
+
+    item_type = serializers.CharField()
+    dialect = serializers.CharField(help_text="Id of the dialect in effect.")
+    dialects = FilterDialectSerializer(many=True)
+    fields = FilterFieldSerializer(many=True)
+    limits = FilterLimitsSerializer()
+
+
+class FilterIssueSerializer(serializers.Serializer):
+    """One structured problem with a filter expression."""
+
+    code = serializers.CharField(help_text="Stable FILTER_* code.")
+    message = serializers.CharField()
+    position = serializers.IntegerField(
+        help_text="0-based character offset of the offending token."
+    )
+    length = serializers.IntegerField(
+        help_text="Span length; 0 when the position marks a single character."
+    )
+
+
+class FilterValidationResponseSerializer(serializers.Serializer):
+    """Body of ``POST /api/v1/filters/validate/``.
+
+    A rejected expression is a 200 with ``valid: false``: the expression is the
+    subject of the request, not a malformed request.
+    """
+
+    valid = serializers.BooleanField()
+    issues = FilterIssueSerializer(many=True)
+
+
+class FilterValidateRequestSerializer(serializers.Serializer):
     """Body of ``POST /api/v1/filters/validate/``."""
 
     workspace_id = serializers.UUIDField()
@@ -90,11 +165,7 @@ class FilterDialectsView(APIView):
     @extend_schema(
         tags=["filters"],
         summary="List the registered filter dialects",
-        responses={
-            200: OpenApiResponse(
-                description='{"dialects": [{id, label, status}], "default": "cel@1"}'
-            ),
-        },
+        responses={200: FilterDialectsResponseSerializer},
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         return Response(
@@ -125,9 +196,7 @@ class FilterCapabilitiesView(APIView):
             ),
         ],
         responses={
-            200: OpenApiResponse(
-                description="Fields, their types/operators and the parser limits."
-            ),
+            200: FilterCapabilitiesResponseSerializer,
             400: OpenApiResponse(
                 description="Missing/invalid workspace_id or item_type."
             ),
@@ -160,18 +229,16 @@ class FilterValidateView(APIView):
     @extend_schema(
         tags=["filters"],
         summary="Validate a filter expression (no query executed)",
-        request=FilterErrorRequestSerializer,
+        request=FilterValidateRequestSerializer,
         responses={
-            200: OpenApiResponse(
-                description='{"valid": true, "issues": []} or a list of issues.'
-            ),
+            200: FilterValidationResponseSerializer,
             400: OpenApiResponse(description="Malformed request body."),
             403: OpenApiResponse(description="The caller has no read role."),
         },
     )
     def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         lang = detect_lang(request)
-        ser = FilterErrorRequestSerializer(data=request.data)
+        ser = FilterValidateRequestSerializer(data=request.data)
         if not ser.is_valid():
             return Response(
                 build_error_response(
