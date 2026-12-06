@@ -91,10 +91,15 @@ ENV PYTEST_ADDOPTS="-p no:cacheprovider"
 # so packages like libssl can carry CVEs Debian's repo has already fixed by
 # the time this image is built. Trivy's exit-code:1 gate in docker-publish.yml
 # found this class of issue in the frontend image on 2026-08-30.
+# git (issue #2265): PROMPT_SOURCE_MODE=git-pinned reads the pinned prompt
+# templates through read-only `git show`/`ls-tree` calls. Builtin mode (the
+# default) never invokes it, but a deployment that switches the mode must not
+# discover the missing binary only at the first prompt render.
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     libpq5 \
     curl \
     procps \
+    git \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy installed Python packages from builder stage

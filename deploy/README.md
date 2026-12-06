@@ -135,6 +135,58 @@ assessments. Every run is a **paid** completion, so the feature has four indepen
 Findings stay `WARNING` only; nothing here can block a baseline. Provider failures are recorded as
 a `failed` assessment row and are **not** retried automatically.
 
+## Prompt templates can come from git or a local directory (#2265)
+
+Prompt slots (the bodies behind requirement derivation, interview protocols, memory extraction,
+quality assessment, …) can be served from one replaceable source instead of only the database and
+the factory text in code. The mode is a single deployment setting — switching sources is not a code
+deploy:
+
+| `PROMPT_SOURCE_MODE` | Behaviour | Authority |
+|---|---|---|
+| `builtin` (default) | Factory templates compiled into the application. Identical to the historical behaviour. | Tool |
+| `git-pinned` | Read-only `<slot>.md` files read from a git ref. **`PROMPT_SOURCE_REF` is mandatory and must be a tag or a full commit SHA.** | Git |
+| `local` | A directory of `<slot>.md` operator overrides (`PROMPT_SOURCE_LOCAL_DIR`). | Operator |
+
+Resolution order, most specific first — unchanged for `builtin`:
+
+1. active **workspace** `PromptTemplate` row,
+2. active **tenant-global** `PromptTemplate` row,
+3. the configured **source** (`git-pinned` or `local`),
+4. the **factory** default.
+
+Every resolved slot reports its provenance: `source_kind`
+(`workspace`/`global`/`git-pinned`/`local`/`factory`), the configured git `ref`, the **resolved
+commit SHA** (so the exact prompt behind a rendered answer is reproducible), and the file `path`
+inside the source. Both `GET /api/v1/prompt-templates/slots/` and the MCP `prompt_template.get`
+tool return it.
+
+`git-pinned` keys:
+
+| Key | Meaning |
+|---|---|
+| `PROMPT_SOURCE_REPO` | Local repository path or remote URL (`https://…`, `ssh://…`, `git@…`). Never embed credentials in the URL. |
+| `PROMPT_SOURCE_REF` | Required. Tag (`v1.4.2`, `refs/tags/v1.4.2`) or full 40-character commit SHA. A branch name — `main`, `master`, `develop`, `HEAD`, `latest` — or `refs/heads/…` is rejected at **startup**. |
+| `PROMPT_SOURCE_PATH` | Directory inside the repository (default `slots/`). |
+| `PROMPT_SOURCE_CACHE_DIR` | Required for a remote URL: the local bare cache the pinned ref is fetched into. Mount it on persistent storage if you want the cache to survive a recreate. |
+| `PROMPT_SOURCE_TIMEOUT` | Seconds per git operation (default 30). |
+| `PROMPT_SOURCE_AUTH_TOKEN` | Optional HTTP bearer token for a private repository; passed to git via environment-based config, never on the command line. |
+
+Failure behaviour is **fail closed**:
+
+- an invalid configuration (unknown mode, missing or branch-shaped pin, `local` without a
+  directory, a remote repo without a cache directory) aborts startup with
+  `ImproperlyConfigured` — it does not fall back to the factory text;
+- an unreachable repository, a ref that does not resolve to a tag/commit, a missing `git` binary or
+  a timeout raises `PROMPT_SOURCE_UNAVAILABLE` at resolution time — again no silent fallback;
+- only a slot that the source does not contain falls through to the factory default (a source may
+  override a subset of slots). The committed factory defaults are not required in the repository.
+
+Non-SHA refs are resolved **exclusively** as `refs/tags/<name>`; a branch that happens to share the
+name can never be used as a pin. Reads use read-only git plumbing (`rev-parse`, `show`, `ls-tree`)
+through an argument list — no shell, no command execution from template content. The backend image
+ships `git` for this feature.
+
 ## One language for every AI answer (`Workspace.ai_language`, #1793/S7)
 
 Every LLM prompt of a deployment — requirement/test-case/risk/ADR derivation, architecture

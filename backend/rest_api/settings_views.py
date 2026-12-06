@@ -439,8 +439,39 @@ class PromptTemplateSlotSerializer(serializers.Serializer):
     has_workspace_override = serializers.BooleanField()
     effective_content = serializers.CharField()
     effective_scope = serializers.ChoiceField(
-        choices=["workspace", "global", "factory"],
-        help_text="Level that supplied effective_content.",
+        choices=["workspace", "global", "git-pinned", "local", "factory"],
+        help_text=(
+            "Level that supplied effective_content: a PromptTemplate row, the "
+            "configured prompt source (issue #2265), or the factory default."
+        ),
+    )
+    source_kind = serializers.CharField(
+        required=False,
+        help_text=(
+            "Provenance kind (workspace|global|git|local|factory), issue #2265."
+        ),
+    )
+    source_ref = serializers.CharField(
+        required=False,
+        allow_null=True,
+        help_text="Configured git ref when source_kind='git', else null.",
+    )
+    source_sha = serializers.CharField(
+        required=False,
+        allow_null=True,
+        help_text=(
+            "Commit SHA the git ref resolved to (source_kind='git'); this is "
+            "what makes a rendered prompt reproducible."
+        ),
+    )
+    source_path = serializers.CharField(
+        required=False,
+        allow_null=True,
+        help_text="File path inside a git/local source, else null.",
+    )
+    source_label = serializers.CharField(
+        required=False,
+        help_text="Short origin label shown in the UI, e.g. 'git@v1.4.2'.",
     )
     data_variables = serializers.ListField(child=serializers.CharField())
     config_variables = serializers.ListField(child=serializers.CharField())
