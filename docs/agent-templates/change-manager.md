@@ -25,6 +25,7 @@ tools:
 - change_request.query
 - change_request.impact_context
 - change_request.analyze_impact
+- change_request.adopt_finding
 - change_request.impact_findings
 - change_request.impact_run
 - review.list_pending
