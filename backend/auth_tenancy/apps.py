@@ -261,6 +261,21 @@ def _register_q1_preference_keys() -> None:
             ui_editor="checkbox",
             owner="2223",
         ),
+        # REQ-219 (#2214): the last view mode per user × workspace × artifact
+        # type. One user-level key carries every page: each entry is the string
+        # "<itemType>@<workspaceId>=<modeId>". Personal layout state, so the
+        # user level is the only allowed one — a workspace admin must not pin
+        # someone else's view. No generic settings editor (the switch on the
+        # artifact page is the editor).
+        PreferenceKey(
+            key="ui.view_mode.by_item_type",
+            value_type="str_list",
+            default=[],
+            levels=frozenset({PREFERENCE_SCOPE_USER}),
+            mode="override",
+            ui_editor=None,
+            owner="REQ-219",
+        ),
     )
     for spec in specs:
         try:
