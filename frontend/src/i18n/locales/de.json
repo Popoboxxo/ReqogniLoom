@@ -1049,7 +1049,7 @@
       "unresolved": "Glossarbegriff nicht gefunden",
       "suggestions": "Glossarbegriff-Vorschläge",
       "versionBadge": "v{{version}}",
-      "editorChipsLabel": "Glossar-Referenzen in diesem Feld",
+      "editorChipsLabel": "Referenzen in diesem Feld",
       "chipAria": "Glossar-Referenz {{term}}",
       "chipAriaAbbr": "Glossar-Referenz {{term}} ({{abbreviation}})",
       "chipAriaVersion": "Glossar-Referenz {{term}}, Version {{version}}",
@@ -1062,6 +1062,31 @@
       "remove": "Referenz {{term}} entfernen",
       "removeUnknown": "Unbekannte Referenz entfernen",
       "driftTooltip": "Version {{resolved}}, aktuell ist {{head}}"
+    },
+    "artifactReference": {
+      "type": {
+        "Requirement": "Anforderung",
+        "ArchitectureElement": "Architektur",
+        "StakeholderNeed": "Stakeholder-Bedarf",
+        "TestCase": "Testfall",
+        "Adr": "ADR",
+        "Risk": "Risiko",
+        "Issue": "Issue",
+        "unknown": "Artefakt"
+      },
+      "unknownLabel": "Unbekanntes Artefakt",
+      "unknownHint": "Artefakt nicht gefunden — Referenz prüfen",
+      "loadingLabel": "Wird aufgelöst…",
+      "keyMissing": "Ohne Schlüssel",
+      "chipAria": "Artefakt-Referenz {{key}} — {{title}}",
+      "chipAriaKeyOnly": "Artefakt-Referenz {{key}}",
+      "chipAriaUnknown": "Artefakt-Referenz, Artefakt nicht gefunden",
+      "chipAriaPending": "Artefakt-Referenz, wird aufgelöst",
+      "remove": "Referenz {{key}} entfernen",
+      "removeUnknown": "Unbekannte Artefakt-Referenz entfernen",
+      "statusLabel": "Status: {{status}}",
+      "foreignWorkspace": "Anderer Workspace",
+      "foreignWorkspaceTooltip": "Verweist in den Workspace {{workspace}}"
     },
     "toolbar": {
       "label": "Formatierung",

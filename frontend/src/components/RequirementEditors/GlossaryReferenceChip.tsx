@@ -7,23 +7,15 @@
  * resolved degrades to a labelled placeholder, never to a raw UUID and never
  * to a thrown error.
  *
- * Accessibility contract:
- *   - the chip root is a real focus stop (`tabIndex=0`) so keyboard users can
- *     reach it, and the global `:focus-visible` rule draws the ring;
- *   - `aria-label` carries the term (plus abbreviation/version) because the
- *     visible token text is not in the DOM — a screen reader hears the term,
- *     not the UUID;
- *   - `aria-describedby` points at the definition element, which is revealed
- *     on hover and on focus (`:focus-within`);
- *   - an editable field passes `onRemove`; the remove control is a real
- *     `<button>` with its own accessible name and never removes the chip
- *     visually only — the caller rewrites the value.
+ * #2269: the shell (focus stop, described-by description, remove control) moved
+ * into `<ReferenceChipShell>` so glossary and artifact chips share one
+ * accessibility implementation. This component now only owns *what a glossary
+ * chip says*: term, abbreviation, revision, drift.
  */
 
-import { useId } from "react";
 import { useTranslation } from "react-i18next";
-import { X } from "lucide-react";
 
+import { ReferenceChipShell } from "./ReferenceChipShell";
 import styles from "./GlossaryReferenceChip.module.css";
 
 export interface GlossaryReferenceChipProps {
@@ -57,7 +49,6 @@ export function GlossaryReferenceChip({
   testId = "glossary-reference-chip",
 }: GlossaryReferenceChipProps): JSX.Element {
   const { t } = useTranslation();
-  const descriptionId = useId();
 
   const drift =
     !unknown &&
@@ -106,68 +97,46 @@ export function GlossaryReferenceChip({
         })
       : definition || ariaLabel;
 
-  const className = [
-    styles.chip,
-    unknown ? styles.unknown : "",
-    drift ? styles.drift : "",
-    pending ? styles.pending : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
-
   const removeLabel = unknown
     ? t("markdown.reference.removeUnknown")
     : t("markdown.reference.remove", { term });
 
+  // Machine-readable state for tests and for CSS-free assertions; absent when
+  // the chip is a placeholder, exactly as before #2269.
+  const dataAttributes: Record<string, string | undefined> = {
+    "data-version":
+      !unknown && !pending && version !== null ? String(version) : undefined,
+    "data-drift": drift ? "true" : "false",
+    "data-unknown": unknown ? "true" : undefined,
+  };
+
+  const versionClassName = [styles.version, drift ? styles.versionAttention : ""]
+    .filter(Boolean)
+    .join(" ");
+
   return (
-    <span
-      className={className}
-      role="note"
-      tabIndex={0}
-      aria-label={ariaLabel}
-      aria-describedby={definition ? descriptionId : undefined}
+    <ReferenceChipShell
+      ariaLabel={ariaLabel}
       title={title}
-      data-testid={testId}
-      data-version={!unknown && !pending && version !== null ? version : undefined}
-      data-drift={drift ? "true" : "false"}
-      data-unknown={unknown ? "true" : undefined}
+      description={definition || undefined}
+      tone={
+        unknown ? "unknown" : pending ? "pending" : drift ? "attention" : "neutral"
+      }
+      onRemove={onRemove}
+      removeLabel={removeLabel}
+      testId={testId}
+      dataAttributes={dataAttributes}
     >
       <span className={styles.term}>{visibleTerm}</span>
       {hasAbbreviation ? (
         <span className={styles.abbreviation}>{abbreviation}</span>
       ) : null}
       {hasVersion ? (
-        <span className={styles.version}>
+        <span className={versionClassName}>
           {t("markdown.reference.versionBadge", { version: version ?? undefined })}
         </span>
       ) : null}
-      {definition ? (
-        <span
-          id={descriptionId}
-          role="tooltip"
-          className={styles.definition}
-        >
-          {definition}
-        </span>
-      ) : null}
-      {onRemove ? (
-        <button
-          type="button"
-          className={`btn-icon btn-sm ${styles.remove}`}
-          data-testid={`${testId}-remove`}
-          aria-label={removeLabel}
-          title={removeLabel}
-          onClick={(event) => {
-            // The chip is one interaction; removing must not also move the
-            // caret or open whatever the chip sits in.
-            event.stopPropagation();
-            onRemove();
-          }}
-        >
-          <X aria-hidden="true" size={12} />
-        </button>
-      ) : null}
-    </span>
+    </ReferenceChipShell>
   );
 }
 

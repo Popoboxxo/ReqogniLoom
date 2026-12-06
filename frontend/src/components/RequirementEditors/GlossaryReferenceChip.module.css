@@ -1,26 +1,13 @@
 /*
- * <GlossaryReferenceChip> (#2268) — inline glossary-reference chip.
+ * <GlossaryReferenceChip> (#2268) — glossary-specific chip content.
  *
- * Every colour, spacing, radius, type and motion value reads a token from
- * `styles/tokens.css` (design-token ratchet); the remove control uses the
- * shared `btn-icon` chrome instead of a hand-rolled button.
+ * Geometry, tone and the remove control live in `ReferenceChipShell.module.css`
+ * since #2269 (shared with the artifact chip). This module keeps only the parts
+ * that are about a *glossary term*: the term name, its abbreviation and the
+ * pinned version badge.
+ *
+ * Every value reads `styles/tokens.css` (design-token ratchet).
  */
-
-.chip {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: 0 var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-full);
-  background: var(--color-badge-neutral-bg);
-  color: var(--color-text);
-  font-size: var(--font-size-sm);
-  line-height: var(--leading-normal);
-  vertical-align: baseline;
-  max-width: 100%;
-}
 
 .term {
   font-weight: var(--weight-medium);
@@ -47,78 +34,11 @@
 }
 
 /*
- * An unresolvable token is a visible, labelled placeholder — never the raw
- * UUID. Danger is used as a border/text accent only (readable variants), so
- * the chip stays legible in every theme.
+ * While the pinned revision trails the term's head the badge joins the chip's
+ * warning accent. Set explicitly by the component (a cross-module
+ * `.shell.attention .version` selector cannot reach this module's scope).
  */
-.unknown {
-  border-color: var(--color-danger);
-  background: var(--color-badge-danger-bg);
-  color: var(--color-danger-text);
-}
-
-.unknown .term {
-  font-weight: var(--weight-semibold);
-}
-
-/* A pinned revision that is behind the term's current head. */
-.drift {
-  border-color: var(--color-warning);
-  background: var(--color-badge-warning-bg);
-  color: var(--color-warning-text);
-}
-
-.drift .version {
+.versionAttention {
   border-color: var(--color-warning);
   color: var(--color-warning-text);
-}
-
-.pending {
-  border-style: dashed;
-  color: var(--color-text-muted);
-}
-
-/*
- * Definition revealed on hover and on keyboard focus. Hover alone would leave
- * keyboard users without the definition (WCAG 1.4.13 / 2.1.1); a native
- * `title` alone is not reliable across assistive tech, so the definition is
- * also a described-by element that becomes visible on focus.
- */
-.definition {
-  position: absolute;
-  inset-inline-start: 0;
-  inset-block-start: calc(100% + var(--space-1));
-  z-index: 10;
-  max-width: 40ch;
-  padding: var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-raised);
-  color: var(--color-text);
-  box-shadow: var(--shadow-md);
-  font-size: var(--font-size-xs);
-  font-weight: var(--weight-regular);
-  line-height: var(--leading-normal);
-  white-space: normal;
-  visibility: hidden;
-  opacity: 0;
-  transition: opacity var(--transition-fast);
-}
-
-.chip:hover .definition,
-.chip:focus-within .definition {
-  visibility: visible;
-  opacity: 1;
-}
-
-/*
- * Icon-tier remove control. The shared `btn-icon`/`btn-sm` chrome carries the
- * geometry; this only tightens the inline placement inside a chip.
- */
-.remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: inherit;
-  flex: 0 0 auto;
 }

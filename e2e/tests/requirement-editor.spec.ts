@@ -120,7 +120,7 @@ test.describe('[COMP-RF-003] RequirementEditors', () => {
     const token = `[[glossary:${uuid}@1]]`;
     await editor.fill(`see ${token} here`);
 
-    const strip = page.locator('[data-testid="glossary-editor-chips"]');
+    const strip = page.locator('[data-testid="reference-editor-chips"]');
     await expect(strip).toBeVisible({ timeout: 8000 });
     const chip = strip.locator('[data-testid="glossary-editor-chip"]');
     await expect(chip).toHaveCount(1);
@@ -129,6 +129,36 @@ test.describe('[COMP-RF-003] RequirementEditors', () => {
     await expect(chip).toContainText(/Unbekannter Begriff|Unknown term/);
 
     await chip.locator('[data-testid="glossary-editor-chip-remove"]').click();
+    await expect(editor).toHaveValue('see  here');
+  });
+
+  // #2269: the same strip renders artifact references. The stored token keeps
+  // the UUID (identity), the chip shows a labelled placeholder for an id this
+  // workspace does not know — never the raw UUID — and removing it leaves the
+  // surrounding text untouched.
+  test('[#2269] artifact tokens render as editor chips, not raw UUIDs', async ({ page }) => {
+    await page.goto(`${FRONTEND_URL}/requirements`);
+    await createRequirementViaQuickForm(page, 'Artifact chip E2E Requirement');
+
+    const editor = page.locator(
+      '[data-testid="artifact-widget-description_editor"] textarea'
+    );
+    const uuid = '33333333-3333-3333-3333-333333333333';
+    const token = `[[art:${uuid}]]`;
+    await editor.fill(`see ${token} here`);
+
+    const strip = page.locator('[data-testid="reference-editor-chips"]');
+    await expect(strip).toBeVisible({ timeout: 8000 });
+    const chip = strip.locator('[data-testid="artifact-editor-chip"]');
+    await expect(chip).toHaveCount(1);
+    await expect(chip).toHaveAttribute('data-unknown', 'true');
+    await expect(chip).not.toContainText(uuid);
+    await expect(chip).toContainText(/Unbekanntes Artefakt|Unknown artifact/);
+
+    // Roundtrip: the value still carries the canonical token.
+    await expect(editor).toHaveValue(`see ${token} here`);
+
+    await chip.locator('[data-testid="artifact-editor-chip-remove"]').click();
     await expect(editor).toHaveValue('see  here');
   });
 

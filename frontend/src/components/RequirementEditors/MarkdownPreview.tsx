@@ -15,6 +15,11 @@
  * abbreviation + pinned version, unknown ids as a labelled placeholder) in a
  * strip under the textarea and makes them removable. The textarea keeps the
  * canonical token, so round-trips, diffs and exports stay byte-identical.
+ *
+ * #2269: the same strip also renders artifact references (`[[art:<uuid>]]`) —
+ * type, key (`REQ-L1-007`), title and workflow state — because the strip is
+ * kind-agnostic (`parseInlineReferences`). The token keeps the UUID, so a key
+ * rename or a copy into another workspace never rewrites the reference.
  */
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -25,18 +30,26 @@ import { SlidersHorizontal } from "lucide-react";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { glossaryApi } from "../../api/glossary";
 import {
+  resolveArtifactReferences,
+  type ResolvedArtifactReference,
+} from "../../api/artifact-reference-resolve";
+import {
   applyMarkdownFormat,
   type MarkdownAction,
 } from "../shared/MarkdownField/markdown-format";
 import { MarkdownToolbar } from "../shared/MarkdownField/MarkdownToolbar";
 import { GlossaryTooltip } from "./GlossaryTooltip";
 import { GlossaryReferenceChip } from "./GlossaryReferenceChip";
-import { GlossaryEditorChips } from "./GlossaryEditorChips";
+import { ArtifactReferenceChip } from "./ArtifactReferenceChip";
+import { EditorReferenceChips } from "./EditorReferenceChips";
 import {
+  ARTIFACT_REFERENCE_PATTERN,
+  ARTIFACT_REFERENCE_PRESENCE,
   GLOSSARY_REFERENCE_PATTERN,
   GLOSSARY_REFERENCE_PRESENCE,
+  parseArtifactReferences,
   referenceKey,
-} from "./glossary-references";
+} from "./reference-tokens";
 import {
   filterReferenceSuggestions,
   findReferenceTrigger,
@@ -93,6 +106,8 @@ const REMARK_PLUGINS = [remarkGfm];
 
 /** Internal markdown-link scheme carrying a reference through ReactMarkdown. */
 const REF_SCHEME = "glossary-ref:";
+/** Same mechanism for artifact references (#2269). */
+const ARTIFACT_REF_SCHEME = "artifact-ref:";
 
 export function MarkdownPreview({
   value,
@@ -107,9 +122,12 @@ export function MarkdownPreview({
 }: MarkdownPreviewProps): JSX.Element {
   const { t } = useTranslation();
   const [isPreview, setIsPreview] = useState(false);
-  const { activeWorkspace } = useWorkspace();
+  const { activeWorkspace, workspaces } = useWorkspace();
   const [terms, setTerms] = useState<GlossaryTerm[]>([]);
   const [resolved, setResolved] = useState<GlossaryReferenceResolutionPayload | null>(null);
+  const [artifactReferences, setArtifactReferences] = useState<
+    Record<string, ResolvedArtifactReference>
+  >({});
   const [trigger, setTrigger] = useState<ReferenceTrigger | null>(null);
   const [suggestionIndex, setSuggestionIndex] = useState(0);
   const suggestionListId = useId();
@@ -128,6 +146,7 @@ export function MarkdownPreview({
   const workspaceId = activeWorkspace?.id;
   const referenceMode = activeWorkspace?.glossary_reference_mode ?? "pinned";
   const hasToken = GLOSSARY_REFERENCE_PRESENCE.test(value ?? "");
+  const hasArtifactToken = ARTIFACT_REFERENCE_PRESENCE.test(value ?? "");
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -240,8 +259,70 @@ export function MarkdownPreview({
     return map;
   }, [resolved]);
 
-  // Pre-process markdown: `@Term` mentions and `[[glossary:…]]` tokens become
-  // links the custom `a` renderer can intercept.
+  /**
+   * #2269: artifact ids carried by this value. The UUID is the identity, so the
+   * same id may appear more than once — resolve each distinct id once.
+   */
+  const artifactIds = useMemo(() => {
+    if (!hasArtifactToken) return [] as string[];
+    return [
+      ...new Set(
+        parseArtifactReferences(value).map((reference) => reference.artifactId)
+      ),
+    ];
+  }, [hasArtifactToken, value]);
+
+  // #2269: resolve artifact tokens (identity → key/title/status). Same shape as
+  // the glossary effect: debounced while typing, immediate in preview/read-only.
+  // A field without an artifact token never calls the resolver at all.
+  useEffect(() => {
+    if (!workspaceId || artifactIds.length === 0) {
+      // Keep the previous object when it is already empty: a fresh `{}` per
+      // keystroke would re-render every markdown field in the app.
+      setArtifactReferences((current) =>
+        Object.keys(current).length === 0 ? current : {}
+      );
+      return;
+    }
+    let cancelled = false;
+    const run = (): void => {
+      // `Promise.resolve` + `catch` keep a partial client stub or a network
+      // failure from rejecting: the chip degrades to "resolving".
+      Promise.resolve(resolveArtifactReferences(artifactIds))
+        .then((byArtifactId) => {
+          if (cancelled || !byArtifactId) return;
+          // Keys are lower-cased so a hand-typed upper-case UUID in the token
+          // still finds the canonical id the API answers with.
+          const normalized: Record<string, ResolvedArtifactReference> = {};
+          Object.values(byArtifactId).forEach((entry) => {
+            normalized[entry.artifactId.toLowerCase()] = entry;
+          });
+          setArtifactReferences(normalized);
+        })
+        .catch(console.error);
+    };
+    if (isPreview || readOnly) {
+      run();
+      return () => {
+        cancelled = true;
+      };
+    }
+    const timer = setTimeout(run, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [artifactIds, isPreview, readOnly, workspaceId]);
+
+  /** Workspace display names, so a cross-workspace reference can name itself. */
+  const workspaceNames = useMemo(() => {
+    const map = new Map<string, string>();
+    (workspaces ?? []).forEach((workspace) => map.set(workspace.id, workspace.name));
+    return map;
+  }, [workspaces]);
+
+  // Pre-process markdown: `@Term` mentions, `[[glossary:…]]` and `[[art:…]]`
+  // tokens become links the custom `a` renderer can intercept.
   const processedValue = useMemo(() => {
     if (!value) return "*" + t("editor.empty") + "*";
 
@@ -253,7 +334,7 @@ export function MarkdownPreview({
       return match;
     });
 
-    return withMentions.replace(
+    const withGlossary = withMentions.replace(
       GLOSSARY_REFERENCE_PATTERN,
       (_match: string, uuid: string, revision: string | undefined) => {
         const key = referenceKey(uuid, revision ? Number(revision) : null);
@@ -267,7 +348,21 @@ export function MarkdownPreview({
         return `[${label}](${REF_SCHEME}${key})`;
       }
     );
-  }, [value, termsMap, resolutionMap, t]);
+
+    return withGlossary.replace(
+      ARTIFACT_REFERENCE_PATTERN,
+      (_match: string, artifactId: string) => {
+        const artifact = artifactReferences[artifactId.toLowerCase()];
+        // Same rule for artifacts (#2269): the label is the readable key, and
+        // an unresolved id becomes a placeholder — never the UUID.
+        const label = (artifact?.resolved && artifact.key
+          ? artifact.key
+          : t("markdown.artifactReference.unknownLabel")
+        ).replace(/[[\]]/g, "");
+        return `[${label}](${ARTIFACT_REF_SCHEME}${artifactId})`;
+      }
+    );
+  }, [value, termsMap, resolutionMap, artifactReferences, t]);
 
   const components = {
     a: ({
@@ -309,6 +404,47 @@ export function MarkdownPreview({
           />
         );
       }
+      if (href && href.startsWith(ARTIFACT_REF_SCHEME)) {
+        const artifactId = href.slice(ARTIFACT_REF_SCHEME.length);
+        const artifact = artifactReferences[artifactId.toLowerCase()];
+        if (artifact && artifact.resolved) {
+          const foreignWorkspaceId =
+            artifact.workspaceId &&
+            workspaceId &&
+            artifact.workspaceId !== workspaceId
+              ? artifact.workspaceId
+              : "";
+          return (
+            <ArtifactReferenceChip
+              artifactKey={artifact.key}
+              title={artifact.title}
+              entityType={artifact.entityType}
+              status={artifact.status}
+              foreignWorkspace={
+                foreignWorkspaceId
+                  ? (workspaceNames.get(foreignWorkspaceId) ??
+                    t("markdown.artifactReference.foreignWorkspace"))
+                  : ""
+              }
+              testId="artifact-reference-mark"
+            />
+          );
+        }
+        if (artifact && !artifact.resolved) {
+          return (
+            <ArtifactReferenceChip
+              unknown
+              testId="artifact-reference-unresolved"
+            />
+          );
+        }
+        return (
+          <ArtifactReferenceChip
+            pending
+            testId="artifact-reference-pending"
+          />
+        );
+      }
       if (href && href.startsWith("glossary:")) {
         const termId = href.split("glossary:")[1];
         const termData = terms.find((term) => term.id === termId);
@@ -329,7 +465,9 @@ export function MarkdownPreview({
    * react-markdown's sanitiser, everything else goes through its default.
    */
   const transformUrl = (url: string): string =>
-    url.startsWith(REF_SCHEME) || url.startsWith("glossary:")
+    url.startsWith(REF_SCHEME) ||
+    url.startsWith(ARTIFACT_REF_SCHEME) ||
+    url.startsWith("glossary:")
       ? url
       : defaultUrlTransform(url);
 
@@ -623,11 +761,14 @@ export function MarkdownPreview({
             className={styles.textarea}
             placeholder={t("editor.descriptionPlaceholder")}
           />
-          <GlossaryEditorChips
+          <EditorReferenceChips
             value={value}
             onChange={onChange}
             terms={terms}
-            resolved={resolved}
+            glossaryResolved={resolved}
+            artifacts={artifactReferences}
+            activeWorkspaceId={workspaceId}
+            workspaceName={(id) => workspaceNames.get(id)}
             disabled={disabled}
           />
           {trigger && suggestions.length > 0 && (
