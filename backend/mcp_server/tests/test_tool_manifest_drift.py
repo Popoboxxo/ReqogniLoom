@@ -251,7 +251,7 @@ def _raw_schema_names() -> list[str]:
 
 
 def test_raw_names_equal_published_names_in_production_registry() -> None:
-    """Against the real registry: raw names == published names == 333."""
+    """Against the real registry: raw names == published names == 336."""
     raw_names = _raw_schema_names()
     assert len(raw_names) == len(set(raw_names)), "raw tool schemas contain a duplicate"
     published = [tool["name"] for tool in build_manifest()["tools"]]
@@ -265,8 +265,9 @@ def test_raw_names_equal_published_names_in_production_registry() -> None:
     # lifecycle tools (321 -> 326); its follow-ups added ``workspace.create``
     # ``workspace.clone`` (326 -> 328), ``audit.remediate`` (328 -> 329) and
     # ``change_request.adopt_finding`` (329 -> 330) and #2214's three
-    # ``glossary.reference_*`` tools (330 -> 333).
-    assert len(raw_names) == len(published) == 333
+    # ``glossary.reference_*`` tools (330 -> 333) plus three ``saved_view.*``
+    # writes (333 -> 336).
+    assert len(raw_names) == len(published) == 336
 
 
 # ---------------------------------------------------------------------------

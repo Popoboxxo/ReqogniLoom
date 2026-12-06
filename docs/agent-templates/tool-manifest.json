@@ -1,6 +1,6 @@
 {
   "generated_from": "reqogniloom==unknown",
-  "tool_count": 333,
+  "tool_count": 336,
   "tools": [
     {
       "name": "admin.backup_create",
@@ -8407,6 +8407,77 @@
       }
     },
     {
+      "name": "saved_view.create",
+      "prefix": "saved_view",
+      "is_write": true,
+      "description": "Create a saved table view owned by the caller (write). Mirrors POST /api/v1/saved-views/: the filters and sort documents are validated against the attribute definition, a duplicate name for this owner is refused and visibility defaults to 'private' ('workspace' is the only cross-user surface). Returns the created view with version 1.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "Required. UUID of the workspace."
+          },
+          "item_type": {
+            "type": "string",
+            "description": "Required. Artifact type of the table, e.g. 'Requirement'."
+          },
+          "name": {
+            "type": "string",
+            "description": "Required. View name (max 255 characters)."
+          },
+          "columns": {
+            "type": "array",
+            "description": "Optional. Ordered column descriptors [{field, order}]."
+          },
+          "filters": {
+            "type": "object",
+            "description": "Optional. Filter DSL document: {'<field>': constraint | [constraint]}."
+          },
+          "sort": {
+            "type": "array",
+            "description": "Optional. Sort document [{field, dir}]."
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "private",
+              "workspace"
+            ],
+            "description": "Optional. 'private' (default, owner only) or 'workspace' (readable by every member)."
+          }
+        },
+        "required": [
+          "workspace_id",
+          "item_type",
+          "name"
+        ]
+      }
+    },
+    {
+      "name": "saved_view.delete",
+      "prefix": "saved_view",
+      "is_write": true,
+      "description": "Delete a saved table view (write; owner or workspace admin only). Mirrors DELETE /api/v1/saved-views/{id}/: the row is removed (a hard delete, not a workflow soft-delete) and a view of another workspace answers NOT_FOUND. Returns {deleted: true, id}.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "view_id": {
+            "type": "string",
+            "description": "Required. UUID of the saved view."
+          },
+          "workspace_id": {
+            "type": "string",
+            "description": "Required. UUID of the workspace the view belongs to; a view of another workspace answers NOT_FOUND."
+          }
+        },
+        "required": [
+          "view_id",
+          "workspace_id"
+        ]
+      }
+    },
+    {
       "name": "saved_view.list",
       "prefix": "saved_view",
       "is_write": false,
@@ -8424,6 +8495,57 @@
           }
         },
         "required": [
+          "workspace_id"
+        ]
+      }
+    },
+    {
+      "name": "saved_view.update",
+      "prefix": "saved_view",
+      "is_write": true,
+      "description": "Partially update a saved table view (write; owner or workspace admin only). Mirrors PATCH /api/v1/saved-views/{id}/: omitted fields keep their value, an unknown body field is a VALIDATION_ERROR, a stale expected_version answers CONFLICT (409) and a view of another workspace answers NOT_FOUND.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "view_id": {
+            "type": "string",
+            "description": "Required. UUID of the saved view."
+          },
+          "workspace_id": {
+            "type": "string",
+            "description": "Required. UUID of the workspace the view belongs to; a view of another workspace answers NOT_FOUND."
+          },
+          "name": {
+            "type": "string",
+            "description": "Optional. New view name."
+          },
+          "columns": {
+            "type": "array",
+            "description": "Optional. New ordered column descriptors."
+          },
+          "filters": {
+            "type": "object",
+            "description": "Optional. New filter DSL document."
+          },
+          "sort": {
+            "type": "array",
+            "description": "Optional. New sort document."
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "private",
+              "workspace"
+            ],
+            "description": "Optional. New visibility."
+          },
+          "expected_version": {
+            "type": "integer",
+            "description": "Optional. Last-seen version; a stale value answers CONFLICT."
+          }
+        },
+        "required": [
+          "view_id",
           "workspace_id"
         ]
       }

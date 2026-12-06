@@ -36,7 +36,7 @@ from workflow.services import create_default_workflow
 pytestmark = pytest.mark.django_db
 
 # #2016: +change_request.submit_for_review; P1.8/M-11: +9 workflow_default tools
-EXPECTED_TOOL_COUNT = 333  # #2264: +3 prompts; #2233: +5 lifecycle; follow-ups: +2 workspace, +1 audit, +1 adopt; #2214: +3 glossary.reference_*
+EXPECTED_TOOL_COUNT = 336  # #2264: +3 prompts; #2233: +5 lifecycle; follow-ups: +2 workspace, +1 audit, +1 adopt; #2214: +3 glossary.reference_*
 BULK_TOOL = "artifact.bulk_update"
 
 

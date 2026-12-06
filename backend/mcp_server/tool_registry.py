@@ -986,6 +986,15 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
     ),
     _GroupSpec(
         prefix="saved_view", group_key="saved_view",
+        # #2214: the three write tools. They name their target view AND the
+        # workspace it must belong to, so the dispatcher narrows the caller's
+        # roles to the named workspace (workspace_id is required in each
+        # schema) and the handler/service fences the view to it.
+        write_tools=(
+            "saved_view.create",
+            "saved_view.delete",
+            "saved_view.update",
+        ),
         read_only=frozenset({
             "saved_view.apply",
             "saved_view.list",

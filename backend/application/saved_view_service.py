@@ -514,12 +514,19 @@ class SavedViewService(_TableViewBase):
         sort: Any = _UNSET,
         visibility: Any = _UNSET,
         expected_version: int | None = None,
+        workspace_id: UUID | str | None = None,
     ) -> SavedViewDTO:
         """Partially update a saved view (owner or workspace admin only).
 
         Omitted fields keep their value (the :data:`_UNSET` sentinel — a
         ``None`` passed explicitly still means "clear"). A stale
         ``expected_version`` raises :class:`OptimisticLockError` (409).
+
+        ``workspace_id`` is an optional *fence* (added for the MCP twin in
+        #2214, mirroring :meth:`apply`): when given, a view that lives in
+        another workspace answers ``NotFoundError`` before anything is
+        mutated. REST passes nothing and keeps its object-derived authority
+        (ADR-011).
         """
         self._set_tenant_context(ctx)
         self._assert_write_permission(ctx)
@@ -530,6 +537,10 @@ class SavedViewService(_TableViewBase):
         )
         row = qs.first()
         if row is None:
+            raise NotFoundError(f"Saved view {view_id} not found")
+        if workspace_id is not None and str(row.workspace_id) != str(workspace_id):
+            # The named workspace is the authorization fence: a view of another
+            # workspace answers exactly like a missing one (no existence leak).
             raise NotFoundError(f"Saved view {view_id} not found")
         self._assert_mutable(ctx, row)
         assert_expected_version(row, expected_version, entity_type="SavedView")
@@ -585,11 +596,24 @@ class SavedViewService(_TableViewBase):
         return _dto(row)
 
     @atomic_transaction
-    def delete(self, ctx: AuthContext, view_id: UUID | str) -> None:
-        """Hard-delete a saved view (owner or workspace admin only)."""
+    def delete(
+        self,
+        ctx: AuthContext,
+        view_id: UUID | str,
+        *,
+        workspace_id: UUID | str | None = None,
+    ) -> None:
+        """Hard-delete a saved view (owner or workspace admin only).
+
+        ``workspace_id`` is the optional fence the MCP twin passes (#2214,
+        mirroring :meth:`apply`): a view of another workspace answers
+        ``NotFoundError`` and is left untouched. REST omits it.
+        """
         self._set_tenant_context(ctx)
         self._assert_write_permission(ctx)
         row = self._get(ctx, view_id)
+        if workspace_id is not None and str(row.workspace_id) != str(workspace_id):
+            raise NotFoundError(f"Saved view {view_id} not found")
         self._assert_mutable(ctx, row)
         row_id = row.id
         row.delete()

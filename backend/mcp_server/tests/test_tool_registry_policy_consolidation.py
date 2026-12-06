@@ -28,7 +28,8 @@ names; the #2233 follow-ups added the workspace create/clone twins
 (`workspace.create`, `workspace.clone`: 161 -> 163 writes), the Adopt tool
 `audit.remediate` (163 -> 164 writes) and `change_request.adopt_finding`
 (164 -> 165 writes); #2214 added the `glossary.reference_insert` write
-(165 -> 166 writes) and its two reference reads (110 -> 112 read names).
+(165 -> 166 writes), its two reference reads (110 -> 112 read names) and the
+three `saved_view.*` writes (166 -> 169 writes).
 """
 from __future__ import annotations
 
@@ -93,6 +94,6 @@ def test_write_tool_names_are_pinned() -> None:
     # The #2233 follow-ups added workspace.create and workspace.clone
     # (161 -> 163 writes), audit.remediate (163 -> 164 writes) and
     # change_request.adopt_finding (164 -> 165 writes). #2214 added the
-    # glossary.reference_insert write (165 -> 166 writes) plus two
-    # reference reads (110 -> 112 read names).
-    assert len(registry._WRITE_TOOL_PREFIXES) == 166
+    # glossary.reference_insert write (165 -> 166), its two reference reads
+    # (110 -> 112 read names) and the three saved_view writes (166 -> 169).
+    assert len(registry._WRITE_TOOL_PREFIXES) == 169

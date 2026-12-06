@@ -370,6 +370,14 @@ Tests sit next to the code (`application/tests/`, `rest_api/tests/`, `mcp_server
 
 ### Task 3.4: MCP `saved_view.list` and `saved_view.apply`
 
+> **Nachtrag (#2214):** Dieser Task beschreibt den Stand von Slice 3 und ist als
+> Historie unverändert. Später kam MCP-**Schreib**-Parität dazu:
+> `saved_view.create`, `saved_view.update` und `saved_view.delete` spiegeln
+> `POST`/`PATCH`/`DELETE /api/v1/saved-views/…` (Owner oder Workspace-Admin;
+> `expected_version` → 409, fremder Workspace → 404), damit ein Agent eine View,
+> die er wiederverwendet, auch pflegen kann. Die Aussage „read-only, die
+> Schreibstrecke ist eine UI-Handlung" gilt damit nicht mehr.
+
 **Files:**
 - Create: `backend/mcp_server/tools/saved_view.py`
 - Modify: `backend/mcp_server/tool_registry.py` (new group via `register_groups` at `:~1008`; add both names to `_READ_ONLY_TOOL_NAMES`: they are reads), `docs/agent-templates/tool-manifest.json`

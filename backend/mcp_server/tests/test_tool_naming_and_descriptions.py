@@ -87,9 +87,9 @@ def test_hidden_aliases_are_well_formed_and_invisible() -> None:
     # after #2264's three prompt_template validation stages, 326 after
     # #2233's five generic artifact.* lifecycle tools, 328 after its
     # workspace.create/workspace.clone follow-ups, 329 after audit.remediate
-    # and 330 after change_request.adopt_finding; 333 after #2214's three
-    # glossary.reference_* tools.
-    assert len(published) == 333
+    # and 330 after change_request.adopt_finding; 336 after #2214's three
+    # glossary.reference_* tools and three saved_view.* writes.
+    assert len(published) == 336
 
     aliases = ToolRegistry().hidden_tool_aliases()
     assert aliases, "the legacy verb aliases disappeared — republish the metadata"

@@ -272,8 +272,9 @@ def test_manifest_keeps_48_prefixes_and_the_current_count() -> None:
     # tools (321 -> 326); its follow-ups added ``workspace.create`` and
     # ``workspace.clone`` (326 -> 328), ``audit.remediate`` (328 -> 329) and
     # ``change_request.adopt_finding`` (329 -> 330) and #2214's three
-    # ``glossary.reference_*`` tools (330 -> 333), none adding a prefix.
-    assert manifest["tool_count"] == 333
+    # ``glossary.reference_*`` tools (330 -> 333) plus three ``saved_view.*``
+    # writes (333 -> 336), none adding a prefix.
+    assert manifest["tool_count"] == 336
     assert manifest["tool_count"] == len(manifest["tools"])
     assert len({t["prefix"] for t in manifest["tools"]}) == 50
 
