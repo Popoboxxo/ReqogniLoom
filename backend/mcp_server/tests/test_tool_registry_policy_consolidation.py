@@ -24,7 +24,8 @@ already gated: 156 -> 159; REQ-216 S2 added the three read-only
 read-only `prompt_template` validation stages: 103 -> 106 read names; #2233
 added the five generic `artifact.*` lifecycle tools - one write
 (`artifact.transition`: 160 -> 161 writes) and four reads: 106 -> 110 read
-names).
+names; the #2233 follow-ups added the workspace create/clone twins
+(`workspace.create`, `workspace.clone`: 161 -> 163 writes).
 """
 from __future__ import annotations
 
@@ -86,4 +87,6 @@ def test_write_tool_names_are_pinned() -> None:
     # + P1.8/M-11's seven workflow_default writes + P2.8's work_item.outdate/
     # work_item.reactivate + ADR-032's three suggestion.* writes + #2233's
     # generic artifact.transition write (160 -> 161). #2264 added only reads.
-    assert len(registry._WRITE_TOOL_PREFIXES) == 161
+    # The #2233 follow-ups added workspace.create and workspace.clone
+    # (161 -> 163 writes).
+    assert len(registry._WRITE_TOOL_PREFIXES) == 163

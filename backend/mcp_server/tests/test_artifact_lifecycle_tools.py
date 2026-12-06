@@ -41,8 +41,8 @@ from workflow.services import create_default_workflow
 pytestmark = pytest.mark.django_db
 
 # issue #2264: +3 prompt_template validation stages; #2233: +5 artifact
-# lifecycle tools.
-EXPECTED_TOOL_COUNT = 326
+# lifecycle tools; the #2233 follow-ups: +2 workspace create/clone tools.
+EXPECTED_TOOL_COUNT = 328
 
 READ_TOOLS = (
     "artifact.transitions",

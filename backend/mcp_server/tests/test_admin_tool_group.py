@@ -81,6 +81,22 @@ def _mock_workspace(
     return ws
 
 
+def _mock_created_workspace(
+    *,
+    id_val: UUID = None,
+    name: str = "Fresh Workspace",
+    preset: dict | None = None,
+    parent_workspace_id: UUID = None,
+    created_at: datetime = None,
+) -> MagicMock:
+    """Build a MagicMock shaped like a freshly created/cloned Workspace."""
+    ws = _mock_workspace(id_val=id_val, name=name, is_active=True)
+    ws.preset = preset if preset is not None else {"tier": "standard"}
+    ws.parent_workspace_id = parent_workspace_id
+    ws.created_at = created_at
+    return ws
+
+
 # ---------------------------------------------------------------------------
 # AdminToolGroup tests
 # ---------------------------------------------------------------------------
@@ -518,6 +534,267 @@ class TestAdminToolGroup:
 
 
 # ---------------------------------------------------------------------------
+# workspace.create / workspace.clone (#2233 follow-ups)
+# ---------------------------------------------------------------------------
+
+
+class TestWorkspaceCreateTool:
+    """``workspace.create`` — the MCP twin of ``POST /api/v1/workspaces/``."""
+
+    def _group(self, service=None):
+        service = service or MagicMock()
+        return AdminToolGroup(service=service, cross_cutting=MagicMock()), service
+
+    @patch("mcp_server.tools.admin.write_mcp_audit")
+    def test_forwards_the_documented_defaults_and_audits(self, mock_audit):
+        group, svc = self._group()
+        ws = _mock_created_workspace(created_at=datetime.now(UTC))
+        svc.create_workspace.return_value = ws
+
+        result = group.execute_tool(
+            tool_name="workspace.create",
+            params={"name": "  Fresh Workspace  "},
+            auth_context=EDITOR_CTX,
+            api_key=VALID_API_KEY,
+        )
+
+        assert result.success is True
+        assert result.data["workspace"]["id"] == str(WORKSPACE_UUID)
+        assert result.data["workspace"]["parent_workspace_id"] is None
+        svc.create_workspace.assert_called_once_with(
+            ctx=EDITOR_CTX,
+            name="Fresh Workspace",
+            preset="standard",
+            terminology_profile="se_mode",
+            language="de",
+        )
+        audit_kwargs = mock_audit.call_args.kwargs
+        assert audit_kwargs["tool_name"] == "workspace.create"
+        assert audit_kwargs["operation"] == "workspace.create"
+        assert audit_kwargs["entity_type"] == "Workspace"
+        assert audit_kwargs["entity_id"] == WORKSPACE_UUID
+        assert audit_kwargs["details"]["preset"] == "standard"
+
+    @patch("mcp_server.tools.admin.write_mcp_audit")
+    def test_accepts_the_round_tripped_preset_object_shape(self, mock_audit):
+        """GH-411: a GET response round-tripped back must not be rejected."""
+        group, svc = self._group()
+        svc.create_workspace.return_value = _mock_created_workspace()
+
+        result = group.execute_tool(
+            tool_name="workspace.create",
+            params={"name": "X", "preset": {"tier": "extended", "name": "extended"}},
+            auth_context=EDITOR_CTX,
+            api_key=VALID_API_KEY,
+        )
+
+        assert result.success is True
+        assert svc.create_workspace.call_args.kwargs["preset"] == "extended"
+
+    @patch("mcp_server.tools.admin.write_mcp_audit")
+    def test_forwards_configuration_fields(self, mock_audit):
+        group, svc = self._group()
+        svc.create_workspace.return_value = _mock_created_workspace()
+
+        result = group.execute_tool(
+            tool_name="workspace.create",
+            params={
+                "name": "Configured",
+                "terminology_profile": "dev_mode",
+                "language": "en",
+                "theme": "dark",
+                "decomposition_link_type": "decomposes",
+                "default_link_type": "derives-from",
+                "goals_enabled": True,
+                "goals_ai_enabled": "false",
+            },
+            auth_context=EDITOR_CTX,
+            api_key=VALID_API_KEY,
+        )
+
+        assert result.success is True
+        kwargs = svc.create_workspace.call_args.kwargs
+        assert kwargs["terminology_profile"] == "dev_mode"
+        assert kwargs["language"] == "en"
+        assert kwargs["theme"] == "dark"
+        assert kwargs["decomposition_link_type"] == "decomposes"
+        assert kwargs["default_link_type"] == "derives-from"
+        assert kwargs["goals_enabled"] is True
+        assert kwargs["goals_ai_enabled"] is False
+
+    def test_invalid_preset_shape_is_a_validation_error(self):
+        group, svc = self._group()
+        result = group.execute_tool(
+            tool_name="workspace.create",
+            params={"name": "X", "preset": ["standard"]},
+            auth_context=EDITOR_CTX,
+            api_key=VALID_API_KEY,
+        )
+        assert result.success is False
+        assert result.error_code == "VALIDATION_ERROR"
+        svc.create_workspace.assert_not_called()
+
+    def test_unknown_parameter_is_rejected(self):
+        group, svc = self._group()
+        result = group.execute_tool(
+            tool_name="workspace.create",
+            params={"name": "X", "bogus": 1},
+            auth_context=EDITOR_CTX,
+            api_key=VALID_API_KEY,
+        )
+        assert result.success is False
+        assert result.error_code == "VALIDATION_ERROR"
+        svc.create_workspace.assert_not_called()
+
+    def test_missing_name_is_a_validation_error(self):
+        group, svc = self._group()
+        result = group.execute_tool(
+            tool_name="workspace.create",
+            params={},
+            auth_context=EDITOR_CTX,
+            api_key=VALID_API_KEY,
+        )
+        assert result.success is False
+        assert result.error_code == "VALIDATION_ERROR"
+        svc.create_workspace.assert_not_called()
+
+    def test_permission_denied_from_service(self):
+        group, svc = self._group()
+        svc.create_workspace.side_effect = PermissionDeniedError(
+            "write operation requires at least 'editor' role"
+        )
+        result = group.execute_tool(
+            tool_name="workspace.create",
+            params={"name": "X"},
+            auth_context=VIEWER_CTX,
+            api_key=VALID_API_KEY,
+        )
+        assert result.success is False
+        assert result.error_code == "PERMISSION_DENIED"
+
+    def test_service_validation_error_is_mapped(self):
+        group, svc = self._group()
+        svc.create_workspace.side_effect = ValidationError("Invalid preset 'x'")
+        result = group.execute_tool(
+            tool_name="workspace.create",
+            params={"name": "X", "preset": "x"},
+            auth_context=EDITOR_CTX,
+            api_key=VALID_API_KEY,
+        )
+        assert result.success is False
+        assert result.error_code == "VALIDATION_ERROR"
+
+
+class TestWorkspaceCloneTool:
+    """``workspace.clone`` — the MCP twin of ``POST /workspaces/{pk}/clone/``."""
+
+    def _group(self, service=None):
+        service = service or MagicMock()
+        return AdminToolGroup(service=service, cross_cutting=MagicMock()), service
+
+    @patch("mcp_server.tools.admin.write_mcp_audit")
+    def test_calls_service_with_source_and_target_and_audits(self, mock_audit):
+        group, svc = self._group()
+        clone_id = UUID("00000000-0000-0000-0000-0000000000aa")
+        svc.clone_workspace.return_value = _mock_created_workspace(
+            id_val=clone_id,
+            name="Sandbox",
+            parent_workspace_id=WORKSPACE_UUID,
+        )
+
+        result = group.execute_tool(
+            tool_name="workspace.clone",
+            params={
+                "workspace_id": str(WORKSPACE_UUID),
+                "target_name": "  Sandbox  ",
+            },
+            auth_context=EDITOR_CTX,
+            api_key=VALID_API_KEY,
+        )
+
+        assert result.success is True
+        assert result.data["workspace"]["id"] == str(clone_id)
+        assert result.data["workspace"]["parent_workspace_id"] == str(WORKSPACE_UUID)
+        svc.clone_workspace.assert_called_once_with(
+            ctx=EDITOR_CTX,
+            source_id=WORKSPACE_UUID,
+            target_name="Sandbox",
+        )
+        audit_kwargs = mock_audit.call_args.kwargs
+        assert audit_kwargs["tool_name"] == "workspace.clone"
+        assert audit_kwargs["operation"] == "workspace.clone"
+        assert audit_kwargs["entity_id"] == clone_id
+        assert audit_kwargs["details"] == {
+            "source_id": str(WORKSPACE_UUID),
+            "target_name": "Sandbox",
+        }
+
+    def test_missing_workspace_id_is_a_validation_error(self):
+        group, svc = self._group()
+        result = group.execute_tool(
+            tool_name="workspace.clone",
+            params={"target_name": "Sandbox"},
+            auth_context=EDITOR_CTX,
+            api_key=VALID_API_KEY,
+        )
+        assert result.success is False
+        assert result.error_code == "VALIDATION_ERROR"
+        svc.clone_workspace.assert_not_called()
+
+    def test_missing_or_blank_target_name_is_a_validation_error(self):
+        group, svc = self._group()
+        for params in (
+            {"workspace_id": str(WORKSPACE_UUID)},
+            {"workspace_id": str(WORKSPACE_UUID), "target_name": "   "},
+        ):
+            result = group.execute_tool(
+                tool_name="workspace.clone",
+                params=params,
+                auth_context=EDITOR_CTX,
+                api_key=VALID_API_KEY,
+            )
+            assert result.success is False
+            assert result.error_code == "VALIDATION_ERROR"
+        svc.clone_workspace.assert_not_called()
+
+    def test_unknown_parameter_is_rejected(self):
+        group, svc = self._group()
+        result = group.execute_tool(
+            tool_name="workspace.clone",
+            params={
+                "workspace_id": str(WORKSPACE_UUID),
+                "target_name": "Sandbox",
+                "source_id": str(WORKSPACE_UUID),
+            },
+            auth_context=EDITOR_CTX,
+            api_key=VALID_API_KEY,
+        )
+        assert result.success is False
+        assert result.error_code == "VALIDATION_ERROR"
+        svc.clone_workspace.assert_not_called()
+
+    def test_not_found_and_permission_denied_are_mapped(self):
+        group, svc = self._group()
+        svc.clone_workspace.side_effect = NotFoundError("Workspace not found")
+        result = group.execute_tool(
+            tool_name="workspace.clone",
+            params={"workspace_id": str(WORKSPACE_UUID), "target_name": "S"},
+            auth_context=EDITOR_CTX,
+            api_key=VALID_API_KEY,
+        )
+        assert result.error_code == "NOT_FOUND"
+
+        svc.clone_workspace.side_effect = PermissionDeniedError("nope")
+        result = group.execute_tool(
+            tool_name="workspace.clone",
+            params={"workspace_id": str(WORKSPACE_UUID), "target_name": "S"},
+            auth_context=VIEWER_CTX,
+            api_key=VALID_API_KEY,
+        )
+        assert result.error_code == "PERMISSION_DENIED"
+
+
+# ---------------------------------------------------------------------------
 # Constructor / wiring tests
 # ---------------------------------------------------------------------------
 
@@ -531,9 +808,11 @@ class TestAdminToolGroupWiring:
         assert group._service is not None
         assert group._cross_cutting is not None
 
-    def test_tool_map_has_exactly_four_entries(self):
+    def test_tool_map_has_exactly_six_entries(self):
         """Guard against accidental additions or removals."""
         assert set(AdminToolGroup._TOOL_MAP.keys()) == {
+            "workspace.create",
+            "workspace.clone",
             "workspace.close",
             "workspace.reactivate",
             "workspace.delete",

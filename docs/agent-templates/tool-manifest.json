@@ -1,6 +1,6 @@
 {
   "generated_from": "reqogniloom==unknown",
-  "tool_count": 326,
+  "tool_count": 328,
   "tools": [
     {
       "name": "admin.backup_create",
@@ -10265,6 +10265,29 @@
       }
     },
     {
+      "name": "workspace.clone",
+      "prefix": "workspace",
+      "is_write": true,
+      "description": "Clone a workspace into a new sandbox workspace (SN-33; write, audited). The MCP twin of POST /api/v1/workspaces/{pk}/clone/: ``workspace_id`` names the SOURCE, ``target_name`` the new workspace. Requires editor-or-above in the source workspace (the dispatcher narrows the caller's roles to ``workspace_id``) and an ADMIN-tier API key. Response: the new workspace.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "UUID of the SOURCE workspace to clone."
+          },
+          "target_name": {
+            "type": "string",
+            "description": "Name of the new clone (unique in the tenant)."
+          }
+        },
+        "required": [
+          "workspace_id",
+          "target_name"
+        ]
+      }
+    },
+    {
       "name": "workspace.close",
       "prefix": "workspace",
       "is_write": true,
@@ -10279,6 +10302,59 @@
         },
         "required": [
           "workspace_id"
+        ]
+      }
+    },
+    {
+      "name": "workspace.create",
+      "prefix": "workspace",
+      "is_write": true,
+      "description": "Create a workspace plus its preset configuration (write, audited). The MCP twin of POST /api/v1/workspaces/: ``name`` is required; ``preset`` accepts a tier string or the round-tripped object shape ({'tier': ...}); ``terminology_profile`` defaults to se_mode and ``language`` to de. Requires editor-or-above in the tenant (the service's own write gate) and an ADMIN-tier API key (governance namespace). The creator is granted the admin role in the new workspace.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Workspace name (unique within the tenant)."
+          },
+          "preset": {
+            "type": [
+              "string",
+              "object"
+            ],
+            "description": "Rigor tier: a tier string (e.g. 'standard') or an object carrying it under 'tier'/'name'. Default 'standard'."
+          },
+          "terminology_profile": {
+            "type": "string",
+            "description": "dev_mode | se_mode (default 'se_mode')."
+          },
+          "language": {
+            "type": "string",
+            "description": "Content language (default 'de')."
+          },
+          "theme": {
+            "type": "string",
+            "description": "Optional UI theme stored on the preset blob."
+          },
+          "decomposition_link_type": {
+            "type": "string",
+            "description": "Link type used for decompositions; omit for the deployment default."
+          },
+          "default_link_type": {
+            "type": "string",
+            "description": "Default trace link type; omit for the deployment default."
+          },
+          "goals_enabled": {
+            "type": "boolean",
+            "description": "Enable the goals surface in this workspace."
+          },
+          "goals_ai_enabled": {
+            "type": "boolean",
+            "description": "Enable AI-assisted goal aggregation."
+          }
+        },
+        "required": [
+          "name"
         ]
       }
     },

@@ -316,7 +316,9 @@
     "workflow_default.initialize",
     "workflow_default.update_state",
     "workflow_default.update_transition",
+    "workspace.clone",
     "workspace.close",
+    "workspace.create",
     "workspace.delete",
     "workspace.reactivate"
   ]

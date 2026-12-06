@@ -121,8 +121,9 @@ def test_manifest_catalogue_is_50_prefixes_and_326_tools() -> None:
     # REQ-216 S2 added three ``change_request.impact_*`` tools (314 -> 318);
     # #2264 added the three read-only ``prompt_template.*`` validation stages
     # (318 -> 321) and #2233 added the five generic ``artifact.*`` lifecycle
-    # tools (321 -> 326, no new prefix).
-    assert manifest["tool_count"] == 326
+    # tools (321 -> 326, no new prefix); its follow-ups added the workspace
+    # create/clone twins (326 -> 328, no new prefix).
+    assert manifest["tool_count"] == 328
     assert len({tool["prefix"] for tool in manifest["tools"]}) == 50
     assert "saved_view" in {tool["prefix"] for tool in manifest["tools"]}
 

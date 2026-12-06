@@ -455,7 +455,13 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
     _GroupSpec(
         prefix="workspace", group_key="workspace",
         write_tools=(
+            # Issue #2233 follow-up: the create/clone twins of the workspace
+            # lifecycle. Both are Editor+ at the service layer (the same
+            # ``_assert_write_permission`` REST uses) and ADMIN-tier at the
+            # dispatcher because ``workspace`` is a governance namespace.
+            "workspace.clone",
             "workspace.close",
+            "workspace.create",
             "workspace.delete",
             "workspace.reactivate",
         ),
