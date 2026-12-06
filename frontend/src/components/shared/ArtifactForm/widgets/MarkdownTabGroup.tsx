@@ -63,6 +63,7 @@ export function MarkdownTabGroup({
               onChange={(next: string) => onChange(field, next)}
               disabled={disabled}
               artifactId={artifactId ?? null}
+              ariaLabelledBy={`${testId}-tab-${field}`}
             />
             {(errors?.[field] ?? []).map((message) => (
               <span key={message} className={styles.errors} role="alert">

@@ -717,7 +717,6 @@ const FONT_SIZE_LITERAL_BASELINE: Readonly<Record<string, number>> = {
   "0.9rem": 2,
   "0.65rem": 1,
   "0.7em": 1,
-  "0.95rem": 1,
   "10px": 1,
   "11px": 1,
   "1em": 1,

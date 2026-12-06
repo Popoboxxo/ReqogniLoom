@@ -245,8 +245,10 @@ describe("MarkdownPreview glossary references (#1266)", () => {
     await waitFor(() => expect(chip).toHaveTextContent("Autopilot"));
     expect(chip).toHaveTextContent("v1");
 
-    // The canonical token is still the value the user is editing.
-    expect(screen.getByRole("textbox")).toHaveValue(
+    // The canonical token is still the value the user is editing. #2267: the
+    // editor is a CodeMirror `contenteditable`, so the document text is read
+    // from its rendered content — the value contract itself is unchanged.
+    expect(screen.getByRole("textbox").textContent).toBe(
       `see [[glossary:${UUID}@1]] here`
     );
 
@@ -304,7 +306,7 @@ describe("MarkdownPreview artifact references (#2269)", () => {
     await waitFor(() => expect(chip).toHaveTextContent("REQ-L1-007"));
 
     // The identity stays in the field: renaming the key never rewrites it.
-    expect(screen.getByRole("textbox")).toHaveValue(
+    expect(screen.getByRole("textbox").textContent).toBe(
       `see [[art:${ARTIFACT_UUID}]] here`
     );
     expect(onChange).not.toHaveBeenCalled();

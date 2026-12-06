@@ -1,0 +1,26 @@
+/*
+ * <CodeEditor> host frame (#2263, #2267).
+ *
+ * The editor itself (`.cm-*`) is themed in `code-editor-theme.ts` because
+ * CodeMirror injects its own stylesheet. This module owns only the outer frame
+ * shared by every surface: border, radius, background and the disabled state.
+ * Colours and sizes are tokens — a theme switch recolours the frame for free.
+ */
+
+.host {
+  min-height: 140px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  overflow: hidden;
+}
+
+/* Keyboard focus is drawn by the CM theme on `.cm-focused`; the host only
+ * mirrors it so the frame also reacts when focus lands on the editor parts. */
+.host:focus-within {
+  border-color: var(--color-focus);
+}
+
+.hostDisabled {
+  opacity: 0.7;
+}

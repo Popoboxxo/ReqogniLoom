@@ -10,6 +10,7 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("react-i18next", () => ({
@@ -52,7 +53,7 @@ function effective(values: Record<string, unknown> = {}): void {
 function renderField(
   value: string,
   onChange = vi.fn()
-): { textarea: HTMLTextAreaElement; onChange: ReturnType<typeof vi.fn> } {
+): { editor: HTMLElement; onChange: ReturnType<typeof vi.fn> } {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -61,8 +62,10 @@ function renderField(
       <MarkdownField id="field" value={value} onChange={onChange} />
     </QueryClientProvider>
   );
+  // #2267: the field is a CodeMirror `contenteditable` now; `role="textbox"`
+  // is the stable handle (same role the textarea had).
   return {
-    textarea: screen.getByRole("textbox") as HTMLTextAreaElement,
+    editor: screen.getByRole("textbox") as HTMLElement,
     onChange,
   };
 }
@@ -99,14 +102,17 @@ describe("MarkdownField (#1287)", () => {
     expect(await screen.findByTestId("md-toolbar")).toBeInTheDocument();
   });
 
-  it("formats the selection through the existing textarea", async () => {
+  it("formats the selection through the editor", async () => {
     effective({ "ui.markdown.toolbar": "on" });
-    const { textarea, onChange } = renderField("text");
-    textarea.setSelectionRange(0, 4);
+    const { editor, onChange } = renderField("text");
+    // Select the whole document with the real keybinding the editor binds
+    // (`Mod-a`), then run the toolbar action against that selection.
+    editor.focus();
+    await userEvent.keyboard("{Control>}a{/Control}");
 
     fireEvent.click(await screen.findByTestId("md-toolbar-bold"));
 
-    expect(onChange).toHaveBeenCalledWith("**text**");
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("**text**"));
   });
 
   it("writes the user-level preference when the toolbar is toggled off", async () => {

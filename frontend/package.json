@@ -21,7 +21,11 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.1",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/lint": "^6.9.8",
+    "@codemirror/search": "^6.7.3",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.15",
     "@dagrejs/dagre": "^3.1.3",

@@ -13,8 +13,14 @@
  *
  * #2268: the edit view shows the same references as readable chips (term +
  * abbreviation + pinned version, unknown ids as a labelled placeholder) in a
- * strip under the textarea and makes them removable. The textarea keeps the
+ * strip under the editor and makes them removable. The editor keeps the
  * canonical token, so round-trips, diffs and exports stay byte-identical.
+ *
+ * #2267: the edit surface is the shared CodeMirror 6 host (`CodeEditor`) — one
+ * editor for every markdown field in the app. The `value`/`onChange` contract,
+ * the toolbar, the `[[` reference listbox and the chip strip are unchanged;
+ * cursor/selection commands now address the live editor view instead of a
+ * `<textarea>` selection.
  *
  * #2269: the same strip also renders artifact references (`[[art:<uuid>]]`) —
  * type, key (`REQ-L1-007`), title and workflow state — because the strip is
@@ -27,6 +33,7 @@ import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useTranslation } from "react-i18next";
 import { SlidersHorizontal } from "lucide-react";
+import { keymap, type EditorView } from "@codemirror/view";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { glossaryApi } from "../../api/glossary";
 import {
@@ -38,6 +45,8 @@ import {
   type MarkdownAction,
 } from "../shared/MarkdownField/markdown-format";
 import { MarkdownToolbar } from "../shared/MarkdownField/MarkdownToolbar";
+import { CodeEditor } from "../shared/CodeEditor/CodeEditor";
+import { markdownEditingExtensions } from "../shared/CodeEditor/markdown-extensions";
 import { GlossaryTooltip } from "./GlossaryTooltip";
 import { GlossaryReferenceChip } from "./GlossaryReferenceChip";
 import { ArtifactReferenceChip } from "./ArtifactReferenceChip";
@@ -67,14 +76,20 @@ interface MarkdownPreviewProps {
   onChange: (value: string) => void;
   disabled?: boolean;
   /**
-   * Id applied to the underlying `<textarea>` so a caller's `<label htmlFor>`
-   * resolves to a real form control (WCAG 1.3.1 / 4.1.2). Without it, the
-   * label and the textarea are visually adjacent but programmatically
-   * unrelated to assistive tech.
+   * Id of the editor host. The visible `<label htmlFor={id}>` is bridged to the
+   * `contenteditable` via `aria-labelledby` (a `contenteditable` is not a
+   * labelable element), so the field keeps its accessible name (WCAG 1.3.1 /
+   * 4.1.2).
    */
   id?: string;
   /** Accessible name fallback when no external `<label htmlFor>` is used. */
   ariaLabel?: string;
+  /**
+   * Id of the element naming the editor when the label is not a
+   * `<label htmlFor>` (e.g. a tab that owns the panel). Wins over the
+   * `id`-based label bridge.
+   */
+  ariaLabelledBy?: string;
   /**
    * #1266: backing Artifact id of the field's entity. Required to create the
    * usage trace link on insert (an unsaved artifact has none yet, so insertion
@@ -82,7 +97,7 @@ interface MarkdownPreviewProps {
    */
   artifactId?: string | null;
   /**
-   * #1287: show the markdown formatting toolbar above the edit textarea. The
+   * #1287: show the markdown formatting toolbar above the editor. The
    * decision (preference key + `auto` line threshold) lives in
    * `<MarkdownField>`; this editor only renders what it is told.
    */
@@ -95,7 +110,7 @@ interface MarkdownPreviewProps {
   onToggleToolbar?: () => void;
   /**
    * R4 document reading view: render the preview pane only — no edit/preview
-   * tabs and no textarea. The Markdown renderer stays the single place that
+   * tabs and no editor. The Markdown renderer stays the single place that
    * turns Markdown into DOM (react-markdown; raw HTML is never injected).
    */
   readOnly?: boolean;
@@ -115,6 +130,7 @@ export function MarkdownPreview({
   disabled = false,
   id,
   ariaLabel,
+  ariaLabelledBy,
   artifactId = null,
   showToolbar = false,
   onToggleToolbar,
@@ -131,31 +147,18 @@ export function MarkdownPreview({
   const [trigger, setTrigger] = useState<ReferenceTrigger | null>(null);
   const [suggestionIndex, setSuggestionIndex] = useState(0);
   const suggestionListId = useId();
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const termsLoadingRef = useRef(false);
   /**
-   * #1287: a formatting action changes `value`, which re-renders the textarea
-   * and puts the caret at the end. The offsets computed by
-   * `applyMarkdownFormat` are therefore applied after React committed the new
-   * value — never before (they would address the old string).
+   * #2267: the live CodeMirror view. Cursor/selection commands (toolbar,
+   * reference insertion, suggestion accept) address the view directly instead
+   * of a `<textarea>` selection, so they cannot act on a stale string.
    */
-  const pendingSelectionRef = useRef<{ start: number; end: number } | null>(
-    null
-  );
+  const viewRef = useRef<EditorView | null>(null);
+  const termsLoadingRef = useRef(false);
 
   const workspaceId = activeWorkspace?.id;
   const referenceMode = activeWorkspace?.glossary_reference_mode ?? "pinned";
   const hasToken = GLOSSARY_REFERENCE_PRESENCE.test(value ?? "");
   const hasArtifactToken = ARTIFACT_REFERENCE_PRESENCE.test(value ?? "");
-
-  useEffect(() => {
-    const el = textareaRef.current;
-    const pending = pendingSelectionRef.current;
-    if (!el || !pending) return;
-    pendingSelectionRef.current = null;
-    el.focus();
-    el.setSelectionRange(pending.start, pending.end);
-  }, [value]);
 
   // Terms supply the readable name + abbreviation for the chips (#2268), so
   // they are loaded in edit mode too — not only once a preview is shown. A
@@ -471,39 +474,77 @@ export function MarkdownPreview({
       ? url
       : defaultUrlTransform(url);
 
-  const insertAtCursor = useCallback(
-    (token: string): void => {
-      const el = textareaRef.current;
-      if (!el) {
-        onChange(`${value}${token}`);
+  /**
+   * #2267: every text mutation goes through the live view, never through a
+   * sliced `value`. The dispatch is what emits `onChange` (via the editor's
+   * update listener), so there is exactly one write path per keystroke and the
+   * caret lands where the command put it.
+   */
+  const dispatchReplace = useCallback(
+    (from: number, to: number, insert: string): void => {
+      const view = viewRef.current;
+      if (!view) {
+        const doc = value;
+        onChange(`${doc.slice(0, from)}${insert}${doc.slice(to)}`);
         return;
       }
-      const start = el.selectionStart ?? value.length;
-      const end = el.selectionEnd ?? value.length;
-      onChange(`${value.slice(0, start)}${token}${value.slice(end)}`);
+      const docLength = view.state.doc.length;
+      const safeFrom = Math.min(Math.max(from, 0), docLength);
+      const safeTo = Math.min(Math.max(to, safeFrom), docLength);
+      view.dispatch({
+        changes: { from: safeFrom, to: safeTo, insert },
+        selection: { anchor: safeFrom + insert.length },
+      });
+      view.focus();
     },
-    [value, onChange]
+    [onChange, value]
+  );
+
+  const insertAtCursor = useCallback(
+    (token: string): void => {
+      const view = viewRef.current;
+      const pos = view ? view.state.selection.main.head : value.length;
+      dispatchReplace(pos, pos, token);
+    },
+    [dispatchReplace, value.length]
   );
 
   /**
-   * #1287: run one toolbar action against the live textarea selection. The
+   * #1287: run one toolbar action against the live editor selection. The
    * marker placement is `applyMarkdownFormat`'s job; this callback only feeds
    * it the selection and restores the caret/selection it returns.
    */
   const handleFormat = useCallback(
     (action: MarkdownAction): void => {
-      const el = textareaRef.current;
-      const start = el?.selectionStart ?? value.length;
-      const end = el?.selectionEnd ?? value.length;
-      const result = applyMarkdownFormat(value, start, end, action);
-      pendingSelectionRef.current = {
-        start: result.selStart,
-        end: result.selEnd,
-      };
-      onChange(result.value);
+      const view = viewRef.current;
+      if (!view) {
+        const result = applyMarkdownFormat(value, value.length, value.length, action);
+        onChange(result.value);
+        return;
+      }
+      const doc = view.state.doc.toString();
+      const { from, to } = view.state.selection.main;
+      const result = applyMarkdownFormat(doc, from, to, action);
+      view.dispatch({
+        changes: { from: 0, to: doc.length, insert: result.value },
+        selection: { anchor: result.selStart, head: result.selEnd },
+      });
+      view.focus();
     },
     [value, onChange]
   );
+
+  const handleViewReady = useCallback((view: EditorView | null): void => {
+    viewRef.current = view;
+  }, []);
+
+  /**
+   * Suggestion keys must beat the editor's own bindings while the reference
+   * listbox is open (Arrow cycles, Enter/Tab accept, Escape closes). The
+   * handler lives in a ref so the keymap extension is created once and still
+   * sees the current suggestions.
+   */
+  const suggestionNavRef = useRef<(key: string) => boolean>(() => false);
 
   /**
    * Insert a reference for the chosen term. When the field belongs to a saved
@@ -540,10 +581,11 @@ export function MarkdownPreview({
   const chooseSuggestion = useCallback(
     async (term: GlossaryTerm): Promise<void> => {
       if (!trigger || !term.global_uuid) return;
-      const el = textareaRef.current;
+      const view = viewRef.current;
       const start = trigger.start;
-      const end =
-        el?.selectionEnd ?? trigger.start + 2 + trigger.query.length;
+      const end = view
+        ? view.state.selection.main.head
+        : trigger.start + 2 + trigger.query.length;
       let token = buildToken(term);
       if (workspaceId && artifactId) {
         try {
@@ -558,13 +600,81 @@ export function MarkdownPreview({
         }
       }
       setTrigger(null);
-      onChange(`${value.slice(0, start)}${token}${value.slice(end)}`);
-      pendingSelectionRef.current = {
-        start: start + token.length,
-        end: start + token.length,
-      };
+      dispatchReplace(start, end, token);
     },
-    [trigger, buildToken, workspaceId, artifactId, value, onChange]
+    [trigger, buildToken, workspaceId, artifactId, dispatchReplace]
+  );
+
+  suggestionNavRef.current = (key: string): boolean => {
+    if (!trigger || suggestions.length === 0) return false;
+    if (key === "ArrowDown") {
+      setSuggestionIndex((current) => (current + 1) % suggestions.length);
+      return true;
+    }
+    if (key === "ArrowUp") {
+      setSuggestionIndex(
+        (current) => (current - 1 + suggestions.length) % suggestions.length
+      );
+      return true;
+    }
+    if (key === "Enter" || key === "Tab") {
+      const chosen = suggestions[suggestionIndex];
+      if (chosen) void chooseSuggestion(chosen);
+      return true;
+    }
+    if (key === "Escape") {
+      setTrigger(null);
+      return true;
+    }
+    return false;
+  };
+
+  const suggestionKeymap = useMemo(
+    () =>
+      keymap.of(
+        (["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"] as const).map(
+          (name) => ({
+            key: name,
+            run: () => suggestionNavRef.current(name),
+          })
+        )
+      ),
+    []
+  );
+
+  const editorExtensions = useMemo(
+    () => [...markdownEditingExtensions, suggestionKeymap],
+    [suggestionKeymap]
+  );
+
+  const editorContentAttributes = useMemo<Record<string, string | undefined>>(
+    () => ({
+      "aria-autocomplete": trigger ? "list" : undefined,
+      "aria-controls":
+        trigger && suggestions.length > 0 ? suggestionListId : undefined,
+      "aria-activedescendant":
+        trigger && suggestions.length > 0
+          ? `${suggestionListId}-${suggestionIndex}`
+          : undefined,
+    }),
+    [trigger, suggestions.length, suggestionListId, suggestionIndex]
+  );
+
+  const handleEditorChange = useCallback(
+    (next: string): void => {
+      onChange(next);
+      const view = viewRef.current;
+      const caret = view ? view.state.selection.main.head : next.length;
+      const nextTrigger = findReferenceTrigger(next, caret);
+      if (nextTrigger) {
+        ensureTermsForAutocomplete();
+        setTrigger(nextTrigger);
+        setSuggestionIndex(0);
+      } else {
+        setTrigger(null);
+      }
+    },
+    [onChange, ensureTermsForAutocomplete]
   );
 
   const handleUpgradeToHead = useCallback(async (): Promise<void> => {
@@ -591,7 +701,7 @@ export function MarkdownPreview({
 
   /*
    * R4: a read-only consumer (document reading view) gets the preview pane
-   * only. No tablist and no textarea — an editable control on a read surface
+   * only. No tablist and no editor — an editable control on a read surface
    * would be a promise the caller cannot keep.
    */
   if (readOnly) {
@@ -706,60 +816,18 @@ export function MarkdownPreview({
           {showToolbar ? (
             <MarkdownToolbar onAction={handleFormat} disabled={disabled} />
           ) : null}
-          <textarea
-            ref={textareaRef}
+          <CodeEditor
             id={id}
-            data-testid={id ? `${id}-textarea` : "md-textarea"}
-            aria-label={id ? undefined : ariaLabel}
             value={value}
-            aria-autocomplete={trigger ? "list" : undefined}
-            aria-controls={
-              trigger && suggestions.length > 0 ? suggestionListId : undefined
-            }
-            aria-activedescendant={
-              trigger && suggestions.length > 0
-                ? `${suggestionListId}-${suggestionIndex}`
-                : undefined
-            }
-            onChange={(e) => {
-              const next = e.target.value;
-              onChange(next);
-              const caret = e.target.selectionStart ?? next.length;
-              const nextTrigger = findReferenceTrigger(next, caret);
-              if (nextTrigger) {
-                ensureTermsForAutocomplete();
-                setTrigger(nextTrigger);
-                setSuggestionIndex(0);
-              } else {
-                setTrigger(null);
-              }
-            }}
-            onKeyDown={(e) => {
-              if (!trigger || suggestions.length === 0) return;
-              if (e.key === "ArrowDown") {
-                e.preventDefault();
-                setSuggestionIndex(
-                  (current) => (current + 1) % suggestions.length
-                );
-              } else if (e.key === "ArrowUp") {
-                e.preventDefault();
-                setSuggestionIndex(
-                  (current) =>
-                    (current - 1 + suggestions.length) % suggestions.length
-                );
-              } else if (e.key === "Enter" || e.key === "Tab") {
-                e.preventDefault();
-                const chosen = suggestions[suggestionIndex];
-                if (chosen) void chooseSuggestion(chosen);
-              } else if (e.key === "Escape") {
-                e.preventDefault();
-                setTrigger(null);
-              }
-            }}
+            onChange={handleEditorChange}
+            onViewReady={handleViewReady}
+            testId={id ? `${id}-textarea` : "md-textarea"}
+            ariaLabel={ariaLabel}
+            ariaLabelledBy={ariaLabelledBy}
             disabled={disabled}
-            rows={6}
-            className={styles.textarea}
             placeholder={t("editor.descriptionPlaceholder")}
+            extensions={editorExtensions}
+            contentAttributes={editorContentAttributes}
           />
           <EditorReferenceChips
             value={value}
