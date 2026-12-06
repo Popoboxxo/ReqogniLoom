@@ -242,6 +242,25 @@ class AdminToolGroup(BaseToolGroup):
                         "type": "boolean",
                         "description": "Enable AI-assisted goal aggregation.",
                     },
+                    "glossary_reference_mode": {
+                        "type": "string",
+                        "enum": ["pinned", "always_head"],
+                        "description": (
+                            "How version-bound glossary reference tokens "
+                            "resolve: 'pinned' keeps the revision stored in the "
+                            "token (default), 'always_head' tracks the term's "
+                            "current head. Omit for the model default."
+                        ),
+                    },
+                    "ai_language": {
+                        "type": "string",
+                        "enum": ["auto", "de", "en"],
+                        "description": (
+                            "Language every AI-generated text uses: 'auto' "
+                            "inherits the content language (default), 'de'/'en' "
+                            "override it. Omit for the model default."
+                        ),
+                    },
                 },
                 "required": ["name"],
             },
@@ -377,7 +396,11 @@ class AdminToolGroup(BaseToolGroup):
         only the fields the REST endpoint forwards to the service are accepted,
         and the same defaults apply (``preset='standard'``,
         ``terminology_profile='se_mode'``, ``language='de'``). ``preset`` takes
-        either shape REST accepts (GH-411).
+        either shape REST accepts (GH-411). The optional configuration keys
+        mirror REST's ``_creatable`` tuple — including
+        ``glossary_reference_mode`` and ``ai_language`` — and are forwarded
+        only when the caller supplies them, so an omitted key keeps the model
+        default just like REST.
 
         The role gate is the service's own ``_assert_write_permission`` (the
         RBAC matrix's WRITE operation — Editor or above, evaluated on the
@@ -397,6 +420,8 @@ class AdminToolGroup(BaseToolGroup):
                 "default_link_type",
                 "goals_enabled",
                 "goals_ai_enabled",
+                "glossary_reference_mode",
+                "ai_language",
             ],
             "workspace.create",
         )
@@ -415,7 +440,13 @@ class AdminToolGroup(BaseToolGroup):
         language = str(params.get("language") or "de")
 
         config_kwargs: dict[str, Any] = {}
-        for key in ("theme", "decomposition_link_type", "default_link_type"):
+        for key in (
+            "theme",
+            "decomposition_link_type",
+            "default_link_type",
+            "glossary_reference_mode",
+            "ai_language",
+        ):
             value = params.get(key)
             if value is not None and str(value).strip():
                 config_kwargs[key] = str(value)

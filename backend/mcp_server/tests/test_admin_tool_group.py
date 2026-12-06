@@ -607,6 +607,8 @@ class TestWorkspaceCreateTool:
                 "default_link_type": "derives-from",
                 "goals_enabled": True,
                 "goals_ai_enabled": "false",
+                "glossary_reference_mode": "always_head",
+                "ai_language": "en",
             },
             auth_context=EDITOR_CTX,
             api_key=VALID_API_KEY,
@@ -621,6 +623,26 @@ class TestWorkspaceCreateTool:
         assert kwargs["default_link_type"] == "derives-from"
         assert kwargs["goals_enabled"] is True
         assert kwargs["goals_ai_enabled"] is False
+        # Parity with WorkspaceViewSet.create's ``_creatable`` tuple: these
+        # two are forwarded only when supplied (GH-2214 follow-up).
+        assert kwargs["glossary_reference_mode"] == "always_head"
+        assert kwargs["ai_language"] == "en"
+
+    @patch("mcp_server.tools.admin.write_mcp_audit")
+    def test_create_schema_advertises_glossary_and_ai_language(self, mock_audit):
+        """The two forwarded fields must be published, optional properties."""
+        group, _svc = self._group()
+        schema = {
+            s["name"]: s for s in group.get_tool_schemas()
+        }["workspace.create"]
+        properties = schema["inputSchema"]["properties"]
+        assert properties["glossary_reference_mode"]["enum"] == [
+            "pinned",
+            "always_head",
+        ]
+        assert properties["ai_language"]["enum"] == ["auto", "de", "en"]
+        assert "glossary_reference_mode" not in schema["inputSchema"]["required"]
+        assert "ai_language" not in schema["inputSchema"]["required"]
 
     def test_invalid_preset_shape_is_a_validation_error(self):
         group, svc = self._group()

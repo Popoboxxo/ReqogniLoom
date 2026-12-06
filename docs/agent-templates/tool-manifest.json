@@ -10417,6 +10417,23 @@
           "goals_ai_enabled": {
             "type": "boolean",
             "description": "Enable AI-assisted goal aggregation."
+          },
+          "glossary_reference_mode": {
+            "type": "string",
+            "enum": [
+              "pinned",
+              "always_head"
+            ],
+            "description": "How version-bound glossary reference tokens resolve: 'pinned' keeps the revision stored in the token (default), 'always_head' tracks the term's current head. Omit for the model default."
+          },
+          "ai_language": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "de",
+              "en"
+            ],
+            "description": "Language every AI-generated text uses: 'auto' inherits the content language (default), 'de'/'en' override it. Omit for the model default."
           }
         },
         "required": [
