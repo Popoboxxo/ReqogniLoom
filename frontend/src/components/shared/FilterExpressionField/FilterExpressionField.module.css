@@ -1,0 +1,43 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.input {
+  width: 100%;
+  min-width: 180px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font-family: var(--font-mono, monospace);
+  font-size: var(--font-size-sm);
+}
+
+.input:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+/* #2108: on a coarse pointer the field has to clear the 44px touch floor on
+   its own (the sweep measures the input, not a wrapping label). Without this
+   the dense padding/font rung renders ~30px tall. `.min-width` stays as
+   declared above (180px), so the square floor is satisfied on both axes. */
+@media (pointer: coarse) {
+  .input {
+    min-height: var(--btn-h-lg);
+  }
+}
+
+.error {
+  margin: 0;
+  color: var(--color-danger-text);
+  font-size: var(--font-size-xs);
+}

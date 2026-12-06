@@ -123,6 +123,9 @@ from application.document_reading_service import DocumentReadingService
 # Plan F F2-T5 (PR-F18a): the Document artifact's single write entry point
 # (ADR-01). Exposed over REST here; MCP follows in F2-T6.
 from application.document_service import DocumentService
+# #2224: the typed filter error the list endpoint maps to a structured 400.
+from application.filter_ast import FilterError
+from application.filter_service import FilterService
 from application.goal_service import GoalService
 from application.import_idempotency import (
     IdempotencyConflict,
@@ -202,6 +205,10 @@ from link_types.defaults import (
 from presets.exceptions import CrossTenantWorkspaceError
 from reqogniloom.health import sunset_header_value
 from rest_api.auth_enforcer import get_auth_context
+# #2224: maps a FilterError to the canonical 400 envelope. Imported from the
+# filter module (not rest_api.views) to avoid the views -> views_entity_core
+# import cycle.
+from rest_api.filter_views import filter_error_response
 from rest_api.mixins import (
     ETagMixin,
     FreeTextSanitizationMixin,
@@ -1171,21 +1178,42 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         status=True,
         search=True,
         strict=True,
-        extra=("allocated", "level"),
+        extra=(
+            "allocated",
+            "level",
+            # #2224 / #2223: the exchangeable filter language and the separate
+            # workflow/lifecycle axes.
+            "filter",
+            "dialect",
+            "workflow_state",
+            "lifecycle_status",
+        ),
     )
     def list(self, request: Request, **kwargs: Any) -> Response:
         """GET /api/v1/requirements/ — list all requirements.
 
-        REQ-144: optional ``?status=<state>`` filters by the WorkflowEngine
-        lifecycle mirror (e.g. ``?status=in_review`` for the review queue).
+        REQ-144: optional ``?workflow_state=<state>`` filters by the
+        WorkflowEngine's current state (e.g. ``in_review`` for the review
+        queue). ``?status=`` remains a deprecated alias for the same axis.
+
+        #2223 — the lifecycle axis is separate: ``?lifecycle_status=active``
+        (default) hides soft-deleted rows, ``outdated`` lists only those and
+        ``all`` lists both. ``?status=outdated`` is no longer accepted: it merged
+        the two axes into one overloaded word and answers 400
+        ``FILTER_UNKNOWN_VALUE`` with a hint to use ``lifecycle_status``.
+
+        #2224 — ``?filter=<expression>`` accepts a textual expression in the
+        dialect named by ``?dialect=`` (default ``cel@1``). It is parsed into a
+        neutral AST and compiled against the workspace's attribute definition;
+        unknown fields/operators, syntax errors and limit violations answer 400
+        with a stable ``FILTER_*`` code and a character position.
+
         Issue #267: optional ``?search=<term>`` case-insensitively filters on
         title/description/uid — previously read but never forwarded to the
         service, so the parameter had no effect.
-        GH-443: soft-deleted requirements (``status="outdated"``, the state
-        DELETE puts them in) are hidden by default; pass
+        GH-443: soft-deleted requirements are hidden by default; pass
         ``?include_outdated=true`` (deprecated alias: ``?include_deleted=true``)
-        to include them, or ``?status=outdated`` to
-        list only those.
+        or ``?lifecycle_status=all`` to include them.
         """
         lang = detect_lang(request)
         try:
@@ -1196,7 +1224,16 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             if error is not None:
                 return error
-            status_filter = request.query_params.get("status") or None
+            legacy_status = request.query_params.get("status") or None
+            canonical_state = request.query_params.get("workflow_state") or None
+            workflow_state = canonical_state or legacy_status or None
+            # Canonical wins when both are sent (same rule as include_outdated
+            # over include_deleted), so a stale `status=outdated` cannot veto a
+            # correct `workflow_state=`.
+            status_filter = None if canonical_state else legacy_status
+            lifecycle_status = request.query_params.get("lifecycle_status") or None
+            filter_expression = request.query_params.get("filter") or None
+            dialect_id = request.query_params.get("dialect") or None
             search = request.query_params.get("search") or None
             try:
                 allocated = parse_bool_param(
@@ -1214,11 +1251,33 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 workspace_id=workspace_id,
                 ctx=ctx,
                 include_deleted=parse_include_outdated(request.query_params),
+                # #2223: the workflow axis is the canonical parameter; ``status``
+                # is kept as a deprecated alias and its lifecycle overload is
+                # refused inside the service (FILTER_UNKNOWN_VALUE).
                 status=status_filter,
+                workflow_state=workflow_state,
+                lifecycle_status=lifecycle_status,
+                # #2224: layer 3 composes the exchangeable filter language and
+                # hands the compiled predicate to the domain service, which
+                # stays dialect-agnostic (and outside the filter module graph,
+                # R2S-009).
+                filter_q=(
+                    FilterService().compile_expression_q(
+                        ctx,
+                        workspace_id,
+                        "Requirement",
+                        filter_expression,
+                        dialect_id=dialect_id,
+                    )
+                    if filter_expression
+                    else None
+                ),
                 search=search,
                 allocated=allocated,
                 level=level,
             )
+        except FilterError as exc:
+            return filter_error_response(exc, lang)
         except (ValidationError, ValueError) as exc:
             return _service_error_response(exc if isinstance(exc, ValidationError) else ValidationError(str(exc)), lang)
         except PermissionDeniedError as exc:

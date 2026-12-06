@@ -1432,6 +1432,10 @@ class RequirementService(ServiceBase):
         search: str | None = None,
         allocated: bool | None = None,
         level: int | None = None,
+        *,
+        workflow_state: str | None = None,
+        lifecycle_status: str | None = None,
+        filter_q: Q | None = None,
     ) -> QuerySet[Requirement]:
         """Return Requirements in *workspace_id*.
 
@@ -1444,10 +1448,23 @@ class RequirementService(ServiceBase):
         Phase 1 — it does not affect the workflow engine and does not accept
         the client to *write* status (see ``update_requirement``).
 
-        GH-443: ``status="outdated"`` implies ``include_deleted``. Without
-        that, the default soft-delete exclusion ran first and the explicit
-        filter could only ever return an empty page — so the UI's status
-        filter had no way to surface soft-deleted requirements at all.
+        #2223 — two independent axes. ``workflow_state`` addresses the
+        WorkflowEngine state only; ``lifecycle_status`` (``active`` |
+        ``outdated`` | ``all``) addresses the soft-delete flag only. The old
+        ``status=outdated`` overload is refused with ``FILTER_UNKNOWN_VALUE``:
+        it merged the two axes and made two controls filter the same thing.
+        ``status`` stays as a deprecated alias for ``workflow_state`` (every
+        other value is forwarded unchanged); ``include_deleted`` stays as a
+        deprecated alias for ``lifecycle_status="all"``.
+
+        #2224 — ``filter_q`` is the already-compiled predicate of the
+        exchangeable filter language. The REST layer composes it through
+        :class:`application.filter_service.FilterService` (dialect parsing plus
+        the workspace's resolved attribute definition) and hands the opaque
+        ``Q`` in here, so this service stays dialect-agnostic and the filter
+        modules never import back into the domain services (R2S-009). It is
+        applied **after** the workspace and item-permission scoping, so it can
+        never widen what the caller may read.
 
         Issue #267 regression fix: ``search`` case-insensitively filters on
         title/description/uid via ``icontains`` (bound query parameters — not
@@ -1460,7 +1477,39 @@ class RequirementService(ServiceBase):
         e.g. the paginating ViewSet (REQ-034) — can slice with LIMIT/OFFSET
         instead of materialising the full result set.
         """
+        from application.filter_ast import (
+            FILTER_UNKNOWN_VALUE,
+            FilterError,
+            FilterIssue,
+        )
+        from workflow.services import outdated_item_ids
+
         self._set_tenant_context(ctx)
+        # #2223: the two axes are separate parameters. ``status`` remains a
+        # deprecated alias for the workflow axis only.
+        if status is not None and status in ("outdated", "archived", "deleted"):
+            raise FilterError(
+                FilterIssue(
+                    FILTER_UNKNOWN_VALUE,
+                    f"'{status}' is a lifecycle state, not a workflow state. "
+                    "Use lifecycle_status=outdated instead of status=outdated.",
+                    0,
+                )
+            )
+        effective_state = workflow_state if workflow_state is not None else status
+        effective_lifecycle = lifecycle_status
+        if effective_lifecycle is None:
+            effective_lifecycle = "all" if include_deleted else "active"
+        if effective_lifecycle not in ("active", "outdated", "all"):
+            raise FilterError(
+                FilterIssue(
+                    FILTER_UNKNOWN_VALUE,
+                    "lifecycle_status must be one of active, outdated, all; "
+                    f"got {effective_lifecycle!r}",
+                    0,
+                )
+            )
+
         # G2.2 (#1400): filter the denormalised workspace FK directly, so the
         # list query can use ``idx_req_ws_created`` (workspace, created_at, id)
         # instead of a join through ``pl_artifact``. The column is backfilled,
@@ -1473,24 +1522,28 @@ class RequirementService(ServiceBase):
         )
         # SEC-01: hide artifacts an explicit item-level ``none`` rule denies.
         qs = self._apply_item_read_filter(qs, ctx, workspace_id)
-        from workflow.services import outdated_item_ids
 
-        if not include_deleted and status != "outdated":
+        if effective_lifecycle == "active":
             # Datenmodell-Konsolidierung Phase 4 (D-3): delete_requirement()
             # routes through workflow.services.outdate(), which sets
             # Artifact.lifecycle_status and no longer writes an "outdated"
             # workflow state -- so this must read the flag seam, not
-            # state_reader.item_ids_in_state, which would match nothing. The
-            # ``status != "outdated"`` guard is unchanged: an explicit
-            # ``?status=outdated`` implies include_deleted, otherwise the two
-            # filters would contradict and always return an empty set.
+            # state_reader.item_ids_in_state, which would match nothing.
             qs = qs.exclude(
                 id__in=outdated_item_ids("Requirement", tenant_id=ctx.tenant_id)
             )
-        if status:
+        elif effective_lifecycle == "outdated":
+            # The lifecycle axis on its own: only soft-deleted rows. The
+            # workflow axis is deliberately unaffected (an outdated row can
+            # still carry any workflow state).
+            qs = qs.filter(
+                id__in=outdated_item_ids("Requirement", tenant_id=ctx.tenant_id)
+            )
+
+        if effective_state:
             # Datenmodell-Konsolidierung Phase 1: the mirror column this
             # filter used to read is no longer written by the engine, so an
-            # explicit ``?status=`` value is matched through WorkflowItemState.
+            # explicit workflow state is matched through WorkflowItemState.
             # BE-11: the match is a SQL subquery (``projected_state_q``) rather
             # than "materialise every id, then build an ``IN`` list" — the old
             # form made the query and its parameter list grow with the
@@ -1498,10 +1551,10 @@ class RequirementService(ServiceBase):
             # The projection keeps both documented behaviours: a row with no
             # WorkflowItemState falls back to the "draft" preset initial state,
             # and a soft-deleted row projects "outdated" (so it never matches a
-            # live state, even with ``include_deleted=True``).
+            # live state, even with ``lifecycle_status="all"``).
             qs = qs.filter(
                 state_reader.projected_state_q(
-                    "Requirement", status, tenant_id=ctx.tenant_id
+                    "Requirement", effective_state, tenant_id=ctx.tenant_id
                 )
             )
         if search:
@@ -1517,6 +1570,11 @@ class RequirementService(ServiceBase):
             # table filter DSL's ``allocated`` pseudo-field, so `?allocated=` and
             # a stored view filter cannot disagree about "allocated".
             qs = qs.filter(allocated_q(allocated=allocated, tenant_id=ctx.tenant_id))
+        if filter_q is not None:
+            # #2224: the predicate was parsed and compiled by
+            # ``FilterService`` (layer 3 composes it); this service only applies
+            # it, last, so it narrows the already-scoped queryset.
+            qs = qs.filter(filter_q)
         # P1: siblings follow the persistent fractional order. ``sort_key`` is
         # NULL for requirements created before the backfill or outside an
         # ordered block; those sort last, then by creation (the former

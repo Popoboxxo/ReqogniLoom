@@ -1,0 +1,37 @@
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.caption {
+  white-space: nowrap;
+}
+
+.select {
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+}
+
+.select:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+/* #2108: the lifecycle select is a touch target of its own (the sweep measures
+   the <select>, not the label row the way it measures checkboxes). The native
+   select has no height floor, so the dense font/padding rung renders ~30px.
+   Both axes are floored: the row is a flex child and a squeezed one must wrap
+   instead of collapsing into a sliver. */
+@media (pointer: coarse) {
+  .select {
+    min-height: var(--btn-h-lg);
+    min-width: var(--btn-h-lg);
+  }
+}

@@ -56,6 +56,21 @@ from django.db.models import F, Q
 from django.utils.dateparse import parse_date, parse_datetime
 
 from application.base import ValidationError
+from application.filter_ast import (
+    FILTER_TYPE_MISMATCH,
+    FILTER_UNKNOWN_FIELD,
+    FILTER_UNKNOWN_OPERATOR,
+    FILTER_UNKNOWN_VALUE,
+    And,
+    Call,
+    Compare,
+    FilterError,
+    FilterIssue,
+    FilterNode,
+    InList,
+    Not,
+    Or,
+)
 from application.requirement_filters import allocated_q, level_q
 from application.workspace_lookup import ENTITY_SPECS, import_entity_model
 
@@ -68,6 +83,7 @@ __all__ = [
     "TABLE_ITEM_TYPES",
     "TREE_SORT_FIELD",
     "allowed_operators",
+    "compile_filter_node",
     "compile_filters",
     "compile_sort",
     "filterable_field_names",
@@ -650,3 +666,414 @@ def _tree_order() -> tuple[Any, ...]:
         "created_at",
         "id",
     )
+
+
+# ---------------------------------------------------------------------------
+# compile_filter_node — the dialect-neutral compiler (issue #2224)
+# ---------------------------------------------------------------------------
+
+#: Neutral comparison operator -> Django lookup. ``eq``/``neq`` are handled
+#: separately because ``neq`` is a negated equality and an array column has no
+#: equality at all.
+_NEUTRAL_LOOKUPS: dict[str, str] = {
+    "<": "lt",
+    "<=": "lte",
+    ">": "gt",
+    ">=": "gte",
+}
+
+#: Predicate function -> Django lookup (case-insensitive on purpose: a filter is
+#: for finding rows, not for byte-exact text matching).
+_PREDICATE_LOOKUPS: dict[str, str] = {
+    "contains": "icontains",
+    "startsWith": "istartswith",
+    "endsWith": "iendswith",
+    "matches": "iregex",
+}
+
+#: Values that name the lifecycle axis, never a workflow state (#2223).
+_LIFECYCLE_STATE_NAMES = frozenset({"outdated", "archived", "deleted"})
+
+
+def compile_filter_node(
+    item_type: str,
+    attributes: Sequence[Mapping[str, Any]],
+    node: FilterNode,
+    *,
+    tenant_id: UUID,
+    workspace_id: UUID,
+) -> Q:
+    """Compile a dialect-neutral AST into one ``Q``.
+
+    This is the **only** place a filter expression becomes an ORM predicate;
+    dialects never see Django and views never see an AST. The field allow-list
+    is the supplied *attributes* document (the resolved workspace definition),
+    exactly like :func:`compile_filters` — an unknown/dotted/structural name is
+    refused before an ORM path is derived.
+
+    Raises:
+        FilterError: ``FILTER_UNKNOWN_FIELD``/``FILTER_TYPE_MISMATCH``/
+            ``FILTER_UNKNOWN_OPERATOR``/``FILTER_UNKNOWN_VALUE``, each carrying
+            the AST node's source position.
+    """
+    model = _entity_model(item_type)
+    return _compile_node(
+        item_type,
+        model,
+        attributes,
+        node,
+        tenant_id=tenant_id,
+        workspace_id=workspace_id,
+    )
+
+
+def _compile_node(
+    item_type: str,
+    model: Any,
+    attributes: Sequence[Mapping[str, Any]],
+    node: FilterNode,
+    *,
+    tenant_id: UUID,
+    workspace_id: UUID,
+) -> Q:
+    if isinstance(node, And):
+        return _compile_node(
+            item_type, model, attributes, node.left,
+            tenant_id=tenant_id, workspace_id=workspace_id,
+        ) & _compile_node(
+            item_type, model, attributes, node.right,
+            tenant_id=tenant_id, workspace_id=workspace_id,
+        )
+    if isinstance(node, Or):
+        return _compile_node(
+            item_type, model, attributes, node.left,
+            tenant_id=tenant_id, workspace_id=workspace_id,
+        ) | _compile_node(
+            item_type, model, attributes, node.right,
+            tenant_id=tenant_id, workspace_id=workspace_id,
+        )
+    if isinstance(node, Not):
+        return ~_compile_node(
+            item_type, model, attributes, node.operand,
+            tenant_id=tenant_id, workspace_id=workspace_id,
+        )
+    if isinstance(node, Compare):
+        return _compile_compare(
+            item_type, model, attributes, node,
+            tenant_id=tenant_id, workspace_id=workspace_id,
+        )
+    if isinstance(node, InList):
+        return _compile_in(
+            item_type, model, attributes, node,
+            tenant_id=tenant_id, workspace_id=workspace_id,
+        )
+    if isinstance(node, Call):
+        return _compile_call(item_type, model, attributes, node)
+    # A closed AST: an unknown node type is a programming error, not caller
+    # input. Converting it to a typed error keeps the "never a 500" promise.
+    raise FilterError(
+        FilterIssue(
+            FILTER_UNKNOWN_OPERATOR,
+            "Unsupported filter node",
+            0,
+        )
+    )
+
+
+def _unknown_field(name: str, position: int) -> FilterError:
+    return FilterError(
+        FilterIssue(
+            FILTER_UNKNOWN_FIELD,
+            f"Unknown field '{name}'",
+            position,
+            length=len(name),
+        )
+    )
+
+
+def _field_parts(
+    item_type: str,
+    attributes: Sequence[Mapping[str, Any]],
+    name: str,
+    position: int,
+) -> tuple[str, Mapping[str, Any]]:
+    """Return ``(kind, spec)`` for *name*, or raise a positioned FilterError."""
+    pseudo = PSEUDO_FIELDS.get(item_type, {})
+    if name in pseudo:
+        return "pseudo", pseudo[name]
+    try:
+        attribute = _attribute_by_name(attributes, name, item_type)
+    except ValidationError:
+        raise _unknown_field(name, position) from None
+    if not allowed_operators(attribute):
+        raise FilterError(
+            FilterIssue(
+                FILTER_TYPE_MISMATCH,
+                f"Field '{name}' is not filterable",
+                position,
+                length=len(name),
+            )
+        )
+    return "attribute", attribute
+
+
+def _compile_compare(
+    item_type: str,
+    model: Any,
+    attributes: Sequence[Mapping[str, Any]],
+    node: Compare,
+    *,
+    tenant_id: UUID,
+    workspace_id: UUID,
+) -> Q:
+    kind, spec = _field_parts(item_type, attributes, node.field, node.position)
+    if kind == "pseudo":
+        return _compile_pseudo_compare(
+            item_type, node, spec, tenant_id=tenant_id
+        )
+    attribute = spec
+    if attribute.get("editable") == "workflow":
+        return _compile_workflow_compare(
+            item_type, model, node, tenant_id=tenant_id, workspace_id=workspace_id
+        )
+
+    path = _safe_path(model, node.field, attribute, node.position)
+    value_type = str(attribute.get("type", "text"))
+    try:
+        if node.op == "==":
+            return Q(**{path: _coerce(node.field, value_type, node.value)})
+        if node.op == "!=":
+            return ~Q(**{path: _coerce(node.field, value_type, node.value)})
+        lookup = _NEUTRAL_LOOKUPS.get(node.op)
+        if lookup is None:
+            raise FilterError(
+                FilterIssue(
+                    FILTER_UNKNOWN_OPERATOR,
+                    f"Operator '{node.op}' is not supported",
+                    node.position,
+                )
+            )
+        if value_type not in ("number", "date"):
+            raise FilterError(
+                FilterIssue(
+                    FILTER_TYPE_MISMATCH,
+                    f"Operator '{node.op}' is only allowed on number/date fields; "
+                    f"'{node.field}' is {value_type}",
+                    node.position,
+                    length=len(node.field),
+                )
+            )
+        return Q(**{f"{path}__{lookup}": _coerce(node.field, value_type, node.value)})
+    except ValidationError as exc:
+        raise FilterError(
+            FilterIssue(FILTER_TYPE_MISMATCH, str(exc), node.position)
+        ) from None
+
+
+def _compile_in(
+    item_type: str,
+    model: Any,
+    attributes: Sequence[Mapping[str, Any]],
+    node: InList,
+    *,
+    tenant_id: UUID,
+    workspace_id: UUID,
+) -> Q:
+    kind, spec = _field_parts(item_type, attributes, node.field, node.position)
+    if kind == "pseudo":
+        raise FilterError(
+            FilterIssue(
+                FILTER_TYPE_MISMATCH,
+                f"'in' is not supported on pseudo-field '{node.field}'",
+                node.position,
+            )
+        )
+    attribute = spec
+    if attribute.get("editable") == "workflow":
+        values = _state_values(node.field, node.values, node.position)
+        ids = _status_matching_ids(
+            item_type, model, workspace_id, values, tenant_id=tenant_id
+        )
+        return Q(id__in=ids)
+
+    path = _safe_path(model, node.field, attribute, node.position)
+    value_type = str(attribute.get("type", "text"))
+    try:
+        coerced = [_coerce(node.field, value_type, entry) for entry in node.values]
+    except ValidationError as exc:
+        raise FilterError(
+            FilterIssue(FILTER_TYPE_MISMATCH, str(exc), node.position)
+        ) from None
+    if _is_array_field(model, path):
+        return Q(**{f"{path}__overlap": coerced})
+    return Q(**{f"{path}__in": coerced})
+
+
+def _compile_workflow_compare(
+    item_type: str,
+    model: Any,
+    node: Compare,
+    *,
+    tenant_id: UUID,
+    workspace_id: UUID,
+) -> Q:
+    if node.op not in ("==", "!="):
+        raise FilterError(
+            FilterIssue(
+                FILTER_TYPE_MISMATCH,
+                f"Operator '{node.op}' is not allowed on the workflow field",
+                node.position,
+            )
+        )
+    values = _state_values(node.field, (node.value,), node.position)
+    ids = _status_matching_ids(
+        item_type, model, workspace_id, values, tenant_id=tenant_id
+    )
+    return Q(id__in=ids) if node.op == "==" else ~Q(id__in=ids)
+
+
+def _state_values(
+    field: str, values: Sequence[Any], position: int
+) -> list[str]:
+    if not all(isinstance(entry, str) for entry in values):
+        raise FilterError(
+            FilterIssue(
+                FILTER_TYPE_MISMATCH,
+                f"Field '{field}' expects workflow state names",
+                position,
+            )
+        )
+    lifecycle = sorted(set(values) & _LIFECYCLE_STATE_NAMES)
+    if lifecycle:
+        raise FilterError(
+            FilterIssue(
+                FILTER_UNKNOWN_VALUE,
+                f"'{lifecycle[0]}' is a lifecycle state, not a workflow state. "
+                "Use the lifecycle filter instead.",
+                position,
+            )
+        )
+    return list(values)
+
+
+def _compile_pseudo_compare(
+    item_type: str,
+    node: Compare,
+    spec: Mapping[str, Any],
+    *,
+    tenant_id: UUID,
+) -> Q:
+    name = node.field
+    if name == "allocated":
+        if node.op not in ("==", "!="):
+            raise FilterError(
+                FilterIssue(
+                    FILTER_TYPE_MISMATCH,
+                    f"Operator '{node.op}' is not allowed on '{name}'",
+                    node.position,
+                )
+            )
+        try:
+            allocated = _coerce(name, "boolean", node.value)
+        except ValidationError as exc:
+            raise FilterError(
+                FilterIssue(FILTER_TYPE_MISMATCH, str(exc), node.position)
+            ) from None
+        q = allocated_q(allocated=bool(allocated), tenant_id=tenant_id)
+        return q if node.op == "==" else ~q
+
+    # level
+    if node.op == "in":
+        raise FilterError(
+            FilterIssue(
+                FILTER_TYPE_MISMATCH,
+                "'in' is not supported on pseudo-field 'level'",
+                node.position,
+            )
+        )
+    try:
+        number = _coerce(name, "number", node.value)
+    except ValidationError as exc:
+        raise FilterError(
+            FilterIssue(FILTER_TYPE_MISMATCH, str(exc), node.position)
+        ) from None
+    if isinstance(number, float) or not 1 <= number <= 4:
+        raise FilterError(
+            FilterIssue(
+                FILTER_UNKNOWN_VALUE,
+                "Field 'level' expects an integer between 1 and 4",
+                node.position,
+            )
+        )
+    if node.op == "==":
+        return level_q(int(number))
+    if node.op == "!=":
+        return ~level_q(int(number))
+    lookup = _NEUTRAL_LOOKUPS.get(node.op)
+    if lookup is None:  # pragma: no cover - parser restricts the operator set
+        raise FilterError(
+            FilterIssue(
+                FILTER_UNKNOWN_OPERATOR,
+                f"Operator '{node.op}' is not supported",
+                node.position,
+            )
+        )
+    return Q(**{f"level__{lookup}": int(number)})
+
+
+def _compile_call(
+    item_type: str,
+    model: Any,
+    attributes: Sequence[Mapping[str, Any]],
+    node: Call,
+) -> Q:
+    lookup = _PREDICATE_LOOKUPS.get(node.name)
+    if lookup is None:
+        raise FilterError(
+            FilterIssue(
+                FILTER_UNKNOWN_OPERATOR,
+                f"Unknown function '{node.name}'",
+                node.position,
+            )
+        )
+    _kind, attribute = _field_parts(item_type, attributes, node.field, node.position)
+    if attribute.get("editable") == "workflow":
+        raise FilterError(
+            FilterIssue(
+                FILTER_TYPE_MISMATCH,
+                f"{node.name}() is not allowed on the workflow field",
+                node.position,
+            )
+        )
+    if str(attribute.get("type", "")) not in ("text", "textarea"):
+        raise FilterError(
+            FilterIssue(
+                FILTER_TYPE_MISMATCH,
+                f"{node.name}() is only allowed on text fields",
+                node.position,
+            )
+        )
+    if not node.args or not isinstance(node.args[0], str):
+        raise FilterError(
+            FilterIssue(
+                FILTER_TYPE_MISMATCH,
+                f"{node.name}() expects a string argument",
+                node.position,
+            )
+        )
+    path = _safe_path(model, node.field, attribute, node.position)
+    return Q(**{f"{path}__{lookup}": node.args[0]})
+
+
+def _safe_path(
+    model: Any,
+    name: str,
+    attribute: Mapping[str, Any],
+    position: int,
+) -> str:
+    try:
+        return _orm_path(model, name, attribute)
+    except ValidationError as exc:
+        raise FilterError(
+            FilterIssue(FILTER_UNKNOWN_FIELD, str(exc), position, length=len(name))
+        ) from None

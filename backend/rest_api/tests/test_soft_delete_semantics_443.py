@@ -248,20 +248,34 @@ def test_list_hides_outdated_by_default_and_shows_it_on_request(
     assert {kept["id"], deleted["id"]} <= with_deleted
 
 
-def test_status_filter_can_select_outdated_requirements(authed_client, workspace):
-    """``?status=outdated`` used to be swallowed by the default exclusion and
-    always returned an empty page, which is what made soft-deleted items
-    invisible in the UI's status filter."""
+def test_lifecycle_status_filter_can_select_outdated_requirements(
+    authed_client, workspace
+):
+    """#2223: the lifecycle axis selects soft-deleted rows.
+
+    ``?status=outdated`` used to be the way to reach them (GH-443). That
+    overloaded the workflow word with the lifecycle axis, so the reference
+    implementation now uses ``lifecycle_status=outdated``; ``status=outdated``
+    is refused with ``FILTER_UNKNOWN_VALUE`` instead of quietly doing the other
+    axis' job.
+    """
     kept = _create_requirement(authed_client, workspace, "Kept for status filter")
     deleted = _create_requirement(authed_client, workspace, "Deleted for status filter")
     authed_client.delete(f"/api/v1/requirements/{deleted['id']}/", {"change_reason": "GH-443 regression"}, format="json")
 
     outdated_ids = _list_ids(
-        authed_client, "/api/v1/requirements/", workspace, status="outdated"
+        authed_client, "/api/v1/requirements/", workspace, lifecycle_status="outdated"
     )
 
     assert deleted["id"] in outdated_ids
     assert kept["id"] not in outdated_ids
+
+    refused = authed_client.get(
+        "/api/v1/requirements/",
+        {"workspace_id": str(workspace.id), "status": "outdated"},
+    )
+    assert refused.status_code == 400, refused.content
+    assert refused.json()["error"]["code"] == "FILTER_UNKNOWN_VALUE"
 
 
 def test_include_deleted_flag_only_reacts_to_truthy_values(authed_client, workspace):

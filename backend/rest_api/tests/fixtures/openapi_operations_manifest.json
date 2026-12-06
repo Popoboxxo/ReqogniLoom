@@ -790,6 +790,18 @@
       "get"
     ],
     [
+      "/api/v1/filters/capabilities/",
+      "get"
+    ],
+    [
+      "/api/v1/filters/dialects/",
+      "get"
+    ],
+    [
+      "/api/v1/filters/validate/",
+      "post"
+    ],
+    [
       "/api/v1/glossary/",
       "get"
     ],

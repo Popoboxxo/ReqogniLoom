@@ -46,6 +46,7 @@ import type {
 import { REQUIREMENT_LEVEL_FILTER_VALUES } from './useRequirementData';
 import { ArtifactRow } from '../shared/ArtifactRow';
 import type { ArtifactRowAttribute } from '../shared/ArtifactRow';
+import { FilterExpressionField } from '../shared/FilterExpressionField/FilterExpressionField';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { EmptyState } from '../shared/EmptyState';
 import { FormField } from '../shared/FormField';
@@ -315,9 +316,21 @@ interface RequirementListProps {
    */
   level: RequirementLevelFilter;
   onLevelChange: (value: RequirementLevelFilter) => void;
-  /** #2222: optional "Show outdated" control rendered in the toolbar's
-   * lifecycle slot (owned by RequirementEditors, which holds the toggle). */
+  /** #2222/#2223: the lifecycle control (active / all / outdated) rendered in
+   * the toolbar's lifecycle slot. The container owns the value and the
+   * preference that hides it. */
   lifecycle?: React.ReactNode;
+  /** #2224: the committed textual filter expression (server-side `?filter=`).
+   * Optional so existing list consumers/tests keep working; the requirement
+   * page always supplies it. */
+  filterExpression?: string;
+  onFilterExpressionChange?: (expression: string) => void;
+  /**
+   * #2223: show the "12 of 48" result counter. Defaults to true so existing
+   * consumers keep the old behaviour; the page supplies the resolved user
+   * preference.
+   */
+  showResultCounts?: boolean;
 }
 
 /**
@@ -343,6 +356,9 @@ export const RequirementList: React.FC<RequirementListProps> = ({
   level,
   onLevelChange,
   lifecycle,
+  filterExpression = '',
+  onFilterExpressionChange = () => undefined,
+  showResultCounts = true,
 }) => {
   const { t } = useTranslation();
   const { activeWorkspace } = useWorkspace();
@@ -467,7 +483,17 @@ export const RequirementList: React.FC<RequirementListProps> = ({
   // states additionally vary per rigor preset (minimal/standard/extended),
   // which no single hardcoded list could ever cover.
   const statusOptions = useMemo(
-    () => buildStatusFilterOptions(requirements, statusFilter, t),
+    () =>
+      buildStatusFilterOptions(requirements, statusFilter, t).filter(
+        (option) =>
+          // #2223: never offer a lifecycle value on the workflow axis. With
+          // lifecycle=all the loaded rows include soft-deleted ones, so the
+          // derived option set would otherwise reintroduce the exact overload
+          // this issue removes.
+          !["outdated", "deleted", "archived", "archiviert"].includes(
+            option.value.toLowerCase(),
+          ),
+      ),
     [requirements, statusFilter, t],
   );
 
@@ -494,7 +520,8 @@ export const RequirementList: React.FC<RequirementListProps> = ({
       categoryFilter ||
       statusFilter ||
       allocation !== 'all' ||
-      level !== 'all',
+      level !== 'all' ||
+      filterExpression,
   );
 
   const resetFilters = (): void => {
@@ -503,7 +530,63 @@ export const RequirementList: React.FC<RequirementListProps> = ({
     setStatusFilter('');
     onAllocationChange('all');
     onLevelChange('all');
+    onFilterExpressionChange('');
   };
+
+  // #2223: the counter is opt-out per user. The *active filters* stay visible
+  // as chips regardless — hiding the count must never create an invisible
+  // filter state. The preference is resolved by the container (a presentational
+  // list must not require a QueryClient just to render).
+  interface ActiveChip {
+    id: string;
+    label: string;
+    onRemove: () => void;
+  }
+  const activeChips: ActiveChip[] = [];
+  if (listSearch) {
+    activeChips.push({
+      id: 'search',
+      label: t('editor.chipSearch', { value: listSearch }),
+      onRemove: () => setListSearch(''),
+    });
+  }
+  if (categoryFilter) {
+    activeChips.push({
+      id: 'category',
+      label: `${t('editor.chipCategory')}: ${enumLabel(t, 'category', categoryFilter)}`,
+      onRemove: () => setCategoryFilter(''),
+    });
+  }
+  if (statusFilter) {
+    activeChips.push({
+      id: 'status',
+      label: `${t('editor.chipStatus')}: ${getWorkflowStatusLabel(statusFilter, t)}`,
+      onRemove: () => setStatusFilter(''),
+    });
+  }
+  if (allocation !== 'all') {
+    activeChips.push({
+      id: 'allocation',
+      label: `${t('editor.chipAllocation')}: ${t(
+        allocation === 'allocated' ? 'editor.allocated' : 'editor.unallocated',
+      )}`,
+      onRemove: () => onAllocationChange('all'),
+    });
+  }
+  if (level !== 'all') {
+    activeChips.push({
+      id: 'level',
+      label: `${t('editor.chipLevel')}: ${t(`reqLevel.L${level}`)}`,
+      onRemove: () => onLevelChange('all'),
+    });
+  }
+  if (filterExpression) {
+    activeChips.push({
+      id: 'expression',
+      label: `${t('editor.chipFilter')}: ${filterExpression}`,
+      onRemove: () => onFilterExpressionChange(''),
+    });
+  }
 
   // G1 (spec §4.1/§4.2): the group administration is no longer a permanently
   // mounted box above the tree — it moved into a dialog rendered by the page,
@@ -543,6 +626,41 @@ export const RequirementList: React.FC<RequirementListProps> = ({
 
   return (
     <div>
+      {/* #2224: the exchangeable filter language. The input validates against
+          the server while typing and shows the typed issue at its position;
+          the list endpoint re-validates and compiles it. */}
+      <div className={styles.expressionRow}>
+        <FilterExpressionField
+          workspaceId={activeWorkspace?.id ?? null}
+          value={filterExpression}
+          onCommit={onFilterExpressionChange}
+          testIdPrefix="req-list"
+        />
+      </div>
+      {/* #2223: active filters stay visible as removable chips even when the
+          result counter is hidden — no invisible filter state. */}
+      {activeChips.length > 0 ? (
+        <div className={styles.chips} data-testid="req-list-active-chips">
+          {activeChips.map((chip) => (
+            <span
+              key={chip.id}
+              className={styles.chip}
+              data-testid={`req-list-chip-${chip.id}`}
+            >
+              {chip.label}
+              <button
+                type="button"
+                className={`btn-ghost ${styles.chipRemove}`}
+                aria-label={t('editor.chipRemove', { filter: chip.label })}
+                data-testid={`req-list-chip-${chip.id}-remove`}
+                onClick={chip.onRemove}
+              >
+                <X aria-hidden="true" size={12} />
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : null}
       <ListToolbar
         testIdPrefix="req-list"
         searchValue={listSearch}
@@ -605,12 +723,14 @@ export const RequirementList: React.FC<RequirementListProps> = ({
         actions={toolbarActions}
         lifecycle={lifecycle}
         countLabel={
-          hasActiveListControls
-            ? t('editor.filteredCount', {
-                shown: visibleRequirements.length,
-                total: requirements.length,
-              })
-            : String(requirements.length)
+          !showResultCounts
+            ? null
+            : hasActiveListControls
+              ? t('editor.filteredCount', {
+                  shown: visibleRequirements.length,
+                  total: requirements.length,
+                })
+              : String(requirements.length)
         }
       />
 

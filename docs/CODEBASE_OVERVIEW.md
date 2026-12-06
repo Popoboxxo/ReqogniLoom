@@ -17,7 +17,7 @@ ReqFlow ist ein Requirements-Management-Tool mit AI- und Systems-Engineering-Sup
 **Architektur-Schichten:**
 - **Layer 0 (Foundation):** Persistierung, Auth/Tenancy, Konfiguration, Audit
 - **Layer 1 (Domain Services):** LLM-Adapter, Traceability, Workflow, Baseline, Diagram, ICD
-- **Layer 2 (Orchestration):** `application/*_service.py`-Fassade (104 Services, Single Entry Point)
+- **Layer 2 (Orchestration):** `application/*_service.py`-Fassade (105 Services, Single Entry Point)
 - **Layer 3 (Interfaces):** REST API + MCP Server (321 Tools, 50 Tool-Gruppen-Präfixe — Stand `1.9.0-beta.10`, gemessen 2026-11-30 gegen `docs/agent-templates/tool-manifest.json`, siehe [api/MCP-SURFACE.md](api/MCP-SURFACE.md) für die Messmethode)
 - **Layer 4 (Frontend):** React-SPA
 - **Cross-Cutting:** SeMetrics (Read Model), ResilienceOrchestrator
@@ -410,7 +410,7 @@ from icd.services import (
 ### Layer 2: Orchestration
 
 #### `application/` (ARCH-L1-004)
-**Modell:** Domain-Fassade pro Fachbereich (ADR-01: Layer 2 ist die einzige Domain-Fassade). Es gibt **kein** `application/services/`-Paket und **keine** Klasse `ApplicationService` — jede Domäne exportiert einen eigenen `*_service.py`-Service (104 Dateien, siehe `scripts/generate_doc_counts.py`). REST (Layer 3) und MCP (Layer 3) rufen ausschließlich diese Services auf, nie Layer 1 direkt.
+**Modell:** Domain-Fassade pro Fachbereich (ADR-01: Layer 2 ist die einzige Domain-Fassade). Es gibt **kein** `application/services/`-Paket und **keine** Klasse `ApplicationService` — jede Domäne exportiert einen eigenen `*_service.py`-Service (105 Dateien, siehe `scripts/generate_doc_counts.py`). REST (Layer 3) und MCP (Layer 3) rufen ausschließlich diese Services auf, nie Layer 1 direkt.
 
 **Import-Muster (real):**
 ```python
@@ -419,7 +419,7 @@ from application.requirement_service import RequirementService
 from application.change_request_service import ChangeRequestService
 ```
 
-**Komponenten (Auszug aus `backend/application/` — 104 `*_service.py` insgesamt)
+**Komponenten (Auszug aus `backend/application/` — 105 `*_service.py` insgesamt)
 - `artifact_service.py` — `ArtifactService`
 - `requirement_service.py` — `RequirementService`
 - `architecture_service.py` — `ArchitectureService`

@@ -38,19 +38,32 @@ export const requirementKeys = {
  * V6: `level` is the server-side V-Modell level filter (`1..4`, `undefined` =
  * all levels) and is part of the query key for the same reason.
  */
+export interface RequirementsListQueryOptions {
+  workflowState?: string;
+  lifecycleStatus?: "active" | "all" | "outdated";
+  filter?: string;
+  dialect?: string;
+}
+
 export function useRequirementsList(
   workspaceId: UUID | undefined,
   includeDeleted = false,
   allocated?: boolean,
   level?: number,
+  extra?: RequirementsListQueryOptions,
 ) {
   return useQuery({
     queryKey: [
       ...requirementKeys.list(workspaceId ?? ""),
-      { includeDeleted, allocated, level },
+      { includeDeleted, allocated, level, ...extra },
     ],
     queryFn: () =>
-      requirementsApi.listAll(workspaceId as UUID, { includeDeleted, allocated, level }),
+      requirementsApi.listAll(workspaceId as UUID, {
+        includeDeleted,
+        allocated,
+        level,
+        ...extra,
+      }),
     enabled: !!workspaceId,
   });
 }

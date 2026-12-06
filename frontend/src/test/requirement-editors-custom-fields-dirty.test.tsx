@@ -11,6 +11,7 @@
  * must NOT be the one reporting dirty, so any dirty state observed below can
  * only come from `customFieldsDraft`.
  */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -169,10 +170,19 @@ vi.mock("../api/requirements", () => ({
 }));
 
 // RequirementEditors reads create/delete via react-query hooks — mocked
-// directly so the test does not need a QueryClientProvider wrapper.
+// directly so the test does not need its own cache wiring.
 vi.mock("../queries/requirements", () => ({
   useCreateRequirement: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useDeleteRequirement: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}));
+
+// #2223: the lifecycle/count visibility is a Q1 preference read, i.e. a
+// TanStack query. Stubbed to the resolved default — this suite tests the
+// unsaved-changes gate, not the preference service.
+vi.mock("../api/preference-values", () => ({
+  preferenceValuesApi: {
+    effective: vi.fn().mockResolvedValue({ workspace_id: "ws-001", values: {} }),
+  },
 }));
 
 vi.mock("../api/workspaces", () => ({
@@ -182,6 +192,18 @@ vi.mock("../api/workspaces", () => ({
 // Must import AFTER vi.mock
 import RequirementEditors from "../components/RequirementEditors/RequirementEditors";
 
+/** Render the editor under the query cache its preference read needs. */
+function renderEditors(): ReturnType<typeof render> {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <RequirementEditors />
+    </QueryClientProvider>,
+  );
+}
+
 describe("RequirementEditors — sibling CustomFieldsEditor feeds the unsaved-changes gate", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -189,7 +211,7 @@ describe("RequirementEditors — sibling CustomFieldsEditor feeds the unsaved-ch
 
   it("navigates immediately when nothing was edited", async () => {
     const user = userEvent.setup();
-    render(<RequirementEditors />);
+    renderEditors();
 
     await user.click(await screen.findByTestId("req-list-select-other"));
 
@@ -199,7 +221,7 @@ describe("RequirementEditors — sibling CustomFieldsEditor feeds the unsaved-ch
 
   it("shows the unsaved-changes dialog when only a custom field was edited", async () => {
     const user = userEvent.setup();
-    render(<RequirementEditors />);
+    renderEditors();
 
     await user.click(await screen.findByTestId("custom-field-add"));
     await user.type(screen.getAllByTestId("custom-field-key")[0], "sap_id");
@@ -218,7 +240,7 @@ describe("RequirementEditors — sibling CustomFieldsEditor feeds the unsaved-ch
   // just after a later switch re-anchors via useEntityReset.
   it("clears the dirty flag immediately after a successful save, not just after a later requirement switch", async () => {
     const user = userEvent.setup();
-    render(<RequirementEditors />);
+    renderEditors();
 
     await user.click(await screen.findByTestId("custom-field-add"));
     await user.type(screen.getAllByTestId("custom-field-key")[0], "sap_id");

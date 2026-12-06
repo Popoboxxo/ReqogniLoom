@@ -148,10 +148,13 @@ def test_soft_deleted_requirement_projects_outdated():
     RequirementService().delete_requirement(deleted.id, env["ctx"])
 
     service = RequirementService()
+    # #2223: "outdated" is the lifecycle axis, not a workflow state. The
+    # projection below must still be exercised — the row is soft-deleted, so it
+    # carries Artifact.lifecycle_status="outdated" (D-3).
     outdated_ids = {
         row.id
         for row in service.list_requirements(
-            env["workspace"].id, env["ctx"], status="outdated"
+            env["workspace"].id, env["ctx"], lifecycle_status="outdated"
         )
     }
     draft_ids = {

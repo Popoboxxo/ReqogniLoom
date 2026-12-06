@@ -588,6 +588,22 @@
     "unallocatedCount": "{{count}} not allocated",
     "showDeleted": "Show deleted",
     "showOutdated": "Show outdated",
+    "lifecycleLabel": "Lifecycle",
+    "lifecycle": {
+      "active": "Active only",
+      "all": "Active and outdated",
+      "outdated": "Outdated only"
+    },
+    "filterExpressionLabel": "Filter expression",
+    "filterExpressionPlaceholder": "e.g. status in [\"draft\"] && contains(title, \"QS-\")",
+    "filterErrorPosition": "(at character {{position}})",
+    "chipSearch": "Search: {{value}}",
+    "chipCategory": "Category",
+    "chipStatus": "Status",
+    "chipAllocation": "Allocation",
+    "chipLevel": "Level",
+    "chipFilter": "Filter",
+    "chipRemove": "Remove filter {{filter}}",
     "outdatedBadge": "Outdated",
     "suspectBadge": "Suspect",
     "sortLabel": "Sort by",
@@ -4118,7 +4134,9 @@
     },
     "key": {
       "ui.ids.show_readable": "Show readable IDs",
-      "ui.markdown.toolbar": "Formatting toolbar in Markdown fields"
+      "ui.markdown.toolbar": "Formatting toolbar in Markdown fields",
+      "ui.list.show_result_counts": "Show result counters in lists",
+      "ui.list.show_lifecycle_control": "Show the lifecycle control in lists"
     },
     "choice": {
       "ui.markdown.toolbar": {
