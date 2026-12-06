@@ -25,7 +25,7 @@
 bash scripts/clients/install.sh --client hermes \
   --url "https://<host>" --key-env REQOGNILOOM_API_KEY
 hermes mcp test reqogniloom         # -> ✓ Connected
-# letzter QA-Lauf: 302 Tools; aktuelles Manifest: 330 Tools — nicht erneut ausgeführt
+# letzter QA-Lauf: 302 Tools; aktuelles Manifest: 333 Tools — nicht erneut ausgeführt
 ```
 
 ### Agent-/Dashboard-Plugin
@@ -84,8 +84,8 @@ mcp_servers:
 ## 5. Verifikation
 
 - **Befehl:** `hermes mcp test reqogniloom`
-- **Erwartet:** `✓ Connected` (letzter QA-Lauf: 2232 ms, 302 Tools); echte Calls: `requirement_query` → 49, `architecture_query` → 1. **Nicht erneut ausgeführt:** letzter QA-Lauf mit 302 Tools, aktuelles Manifest 330 Tools — der Live-Lauf über diesen Client steht aus.
-- **Tool-Call-Ergebnis:** 302/330 tools — letzter QA-Lauf 302, aktuelles Manifest 330, nicht erneut ausgeführt (last QA run 302, current manifest 330, not re-run); requirement_query = 49
+- **Erwartet:** `✓ Connected` (letzter QA-Lauf: 2232 ms, 302 Tools); echte Calls: `requirement_query` → 49, `architecture_query` → 1. **Nicht erneut ausgeführt:** letzter QA-Lauf mit 302 Tools, aktuelles Manifest 333 Tools — der Live-Lauf über diesen Client steht aus.
+- **Tool-Call-Ergebnis:** 302/333 tools — letzter QA-Lauf 302, aktuelles Manifest 333, nicht erneut ausgeführt (last QA run 302, current manifest 330, not re-run); requirement_query = 49
 
 ## 6. Fallstricke
 

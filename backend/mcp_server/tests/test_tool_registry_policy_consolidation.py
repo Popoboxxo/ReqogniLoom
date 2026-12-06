@@ -27,7 +27,8 @@ added the five generic `artifact.*` lifecycle tools - one write
 names; the #2233 follow-ups added the workspace create/clone twins
 (`workspace.create`, `workspace.clone`: 161 -> 163 writes), the Adopt tool
 `audit.remediate` (163 -> 164 writes) and `change_request.adopt_finding`
-(164 -> 165 writes).
+(164 -> 165 writes); #2214 added the `glossary.reference_insert` write
+(165 -> 166 writes) and its two reference reads (110 -> 112 read names).
 """
 from __future__ import annotations
 
@@ -91,5 +92,7 @@ def test_write_tool_names_are_pinned() -> None:
     # generic artifact.transition write (160 -> 161). #2264 added only reads.
     # The #2233 follow-ups added workspace.create and workspace.clone
     # (161 -> 163 writes), audit.remediate (163 -> 164 writes) and
-    # change_request.adopt_finding (164 -> 165 writes).
-    assert len(registry._WRITE_TOOL_PREFIXES) == 165
+    # change_request.adopt_finding (164 -> 165 writes). #2214 added the
+    # glossary.reference_insert write (165 -> 166 writes) plus two
+    # reference reads (110 -> 112 read names).
+    assert len(registry._WRITE_TOOL_PREFIXES) == 166

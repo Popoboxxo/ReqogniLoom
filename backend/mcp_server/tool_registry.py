@@ -592,8 +592,18 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
             "glossary.delete",
             "glossary.outdate",
             "glossary.reactivate",
+            "glossary.reference_insert",
             "glossary.update",
         ),
+        # #2214: the two reference-maintenance reads. ``resolve`` and
+        # ``upgrade_to_head`` only SELECT (see
+        # ``mcp_server/tools/glossary_reference.py`` for the evidence), so a
+        # READ_ONLY key may call them; ``reference_insert`` writes a TraceLink
+        # and stays in ``write_tools`` above.
+        read_only=frozenset({
+            "glossary.reference_resolve",
+            "glossary.reference_upgrade_to_head",
+        }),
     ),
     _GroupSpec(
         prefix="change_request", group_key="change_request",
@@ -1286,6 +1296,7 @@ class ToolRegistry:
         from mcp_server.tools.diagram import DiagramToolGroup
         from mcp_server.tools.document import DocumentToolGroup
         from mcp_server.tools.generic import GenericCrudToolGroup
+        from mcp_server.tools.glossary_reference import GlossaryReferenceToolGroup
         from mcp_server.tools.goals import GoalToolGroup, MainGoalToolGroup
         from mcp_server.tools.icd import IcdToolGroup
         from mcp_server.tools.interview import InterviewToolGroup
@@ -1330,8 +1341,8 @@ class ToolRegistry:
             "adr": lambda: GenericCrudToolGroup("adr", AdrService),
             "risk": lambda: GenericCrudToolGroup("risk", RiskService),
             "issue": lambda: GenericCrudToolGroup("issue", IssueService),
-            "glossary": lambda: GenericCrudToolGroup(
-                "glossary", GlossaryService, item_type="GlossaryTerm"
+            "glossary": lambda: GlossaryReferenceToolGroup(
+                GenericCrudToolGroup("glossary", GlossaryService, item_type="GlossaryTerm")
             ),
             "change_request": ChangeRequestToolGroup,
             "prompt_template": PromptTemplateToolGroup,

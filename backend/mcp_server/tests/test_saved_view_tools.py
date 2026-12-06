@@ -123,8 +123,9 @@ def test_manifest_catalogue_is_50_prefixes_and_326_tools() -> None:
     # (318 -> 321) and #2233 added the five generic ``artifact.*`` lifecycle
     # tools (321 -> 326, no new prefix); its follow-ups added the workspace
     # create/clone twins (326 -> 328) and audit.remediate (328 -> 329), and
-    # ``change_request.adopt_finding`` (329 -> 330), none adding a prefix.
-    assert manifest["tool_count"] == 330
+    # ``change_request.adopt_finding`` (329 -> 330), none adding a prefix;
+    # #2214 added the three ``glossary.reference_*`` tools (330 -> 333).
+    assert manifest["tool_count"] == 333
     assert len({tool["prefix"] for tool in manifest["tools"]}) == 50
     assert "saved_view" in {tool["prefix"] for tool in manifest["tools"]}
 

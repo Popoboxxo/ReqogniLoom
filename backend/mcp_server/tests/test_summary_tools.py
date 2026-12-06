@@ -271,8 +271,9 @@ def test_manifest_keeps_48_prefixes_and_the_current_count() -> None:
     # (318 -> 321), #2233 added the five generic ``artifact.*`` lifecycle
     # tools (321 -> 326); its follow-ups added ``workspace.create`` and
     # ``workspace.clone`` (326 -> 328), ``audit.remediate`` (328 -> 329) and
-    # ``change_request.adopt_finding`` (329 -> 330), none adding a prefix.
-    assert manifest["tool_count"] == 330
+    # ``change_request.adopt_finding`` (329 -> 330) and #2214's three
+    # ``glossary.reference_*`` tools (330 -> 333), none adding a prefix.
+    assert manifest["tool_count"] == 333
     assert manifest["tool_count"] == len(manifest["tools"])
     assert len({t["prefix"] for t in manifest["tools"]}) == 50
 

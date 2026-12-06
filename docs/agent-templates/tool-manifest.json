@@ -1,6 +1,6 @@
 {
   "generated_from": "reqogniloom==unknown",
-  "tool_count": 330,
+  "tool_count": 333,
   "tools": [
     {
       "name": "admin.backup_create",
@@ -4207,6 +4207,78 @@
         },
         "required": [
           "id"
+        ]
+      }
+    },
+    {
+      "name": "glossary.reference_insert",
+      "prefix": "glossary",
+      "is_write": true,
+      "description": "Insert a term reference into a text (write). Mirrors POST /api/v1/glossary/references/insert/: creates the usage trace link ('uses-term' when the workspace catalog still carries it, else 'references') and returns the token to insert, pinned to the term's current revision unless the workspace is in always_head mode. An unknown term answers NOT_FOUND; a duplicate edge is tolerated (the usage already exists).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "Required. UUID of the workspace."
+          },
+          "source_artifact_id": {
+            "type": "string",
+            "description": "Required. UUID of the artifact whose text receives the reference; it becomes the link source."
+          },
+          "global_uuid": {
+            "type": "string",
+            "description": "Required. The term's stable global identity (GlossaryTerm.global_uuid / artifact_id)."
+          }
+        },
+        "required": [
+          "workspace_id",
+          "source_artifact_id",
+          "global_uuid"
+        ]
+      }
+    },
+    {
+      "name": "glossary.reference_resolve",
+      "prefix": "glossary",
+      "is_write": false,
+      "description": "Resolve every [[glossary:<global_uuid>@<revision>]] reference token in a text (read-only). Mirrors POST /api/v1/glossary/references/resolve/: returns the workspace reference mode, has_drift and one entry per distinct (global_uuid, revision) token with the definition at the resolved revision, the head revision and the drift flag. Nothing is persisted.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "Required. UUID of the workspace."
+          },
+          "text": {
+            "type": "string",
+            "description": "Text whose reference tokens are resolved; omitted or empty answers the mode with no references."
+          }
+        },
+        "required": [
+          "workspace_id"
+        ]
+      }
+    },
+    {
+      "name": "glossary.reference_upgrade_to_head",
+      "prefix": "glossary",
+      "is_write": false,
+      "description": "Re-pin every version-pinned glossary reference token in a text to the term's current head (read-only; the stored text is not written). Mirrors POST /api/v1/glossary/references/upgrade-to-head/: returns {text, upgraded}. Bare tokens and tokens whose term is unknown are left untouched.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "Required. UUID of the workspace."
+          },
+          "text": {
+            "type": "string",
+            "description": "Text whose pinned reference tokens are rewritten to head; omitted or empty answers {text: '', upgraded: 0}."
+          }
+        },
+        "required": [
+          "workspace_id"
         ]
       }
     },
