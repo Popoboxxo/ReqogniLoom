@@ -520,11 +520,19 @@ export const apiClient = {
     return apiFetch<T>(path, options);
   },
 
-  post<T>(path: string, body: unknown, timeoutMs?: number): Promise<T> {
+  post<T>(
+    path: string,
+    body: unknown,
+    timeoutMs?: number,
+    options?: Pick<ApiFetchOptions, "signal">
+  ): Promise<T> {
     return apiFetch<T>(path, {
       method: "POST",
       body: JSON.stringify(body),
       timeoutMs,
+      // #2263: the prompt linter cancels a superseded validation request; an
+      // omitted signal keeps every existing caller byte-identical.
+      ...(options?.signal ? { signal: options.signal } : {}),
     });
   },
 

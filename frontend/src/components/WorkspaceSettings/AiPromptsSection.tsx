@@ -35,6 +35,7 @@ import {
 } from "../../api/prompt-templates";
 import { promptVariablesApi, type PromptVariableState } from "../../api/prompt-variables";
 import { PromptVariableTable } from "./PromptVariableTable";
+import { PromptEditor } from "./PromptEditor";
 import styles from "./AiPromptsSection.module.css";
 import {
   classifyUserError,
@@ -353,7 +354,11 @@ export function AiPromptsSection({
         const canReset = origin === scope;
         return (
           <div key={slot.name} className={styles.slot}>
-            <label className={styles.fieldLabel} htmlFor={`prompt-${slot.name}`}>
+            <label
+              className={styles.fieldLabel}
+              htmlFor={`prompt-${slot.name}`}
+              id={`prompt-${slot.name}-label`}
+            >
               {t(
                 `settings.promptTemplates.slot.${slot.name}`,
                 // The quality-assessment slots reuse the short
@@ -366,13 +371,22 @@ export function AiPromptsSection({
                 {originLabel(origin)}
               </span>
             </label>
-            <textarea
-              id={`prompt-${slot.name}`}
-              data-testid={`prompt-${slot.name}-input`}
+            {/* #2263: CodeMirror-based prompt editor — `{` completion from the
+                slot's allowed variables, variable chips and live stage-1 lint.
+                Same value/onChange contract as the textarea it replaces. */}
+            <PromptEditor
+              slotName={slot.name}
               value={value}
-              onChange={(e) => handleChange(slot.name, e.target.value)}
+              onChange={(next) => handleChange(slot.name, next)}
+              workspaceId={workspaceId ?? null}
+              allowedVariables={[
+                ...slot.data_variables,
+                ...slot.config_variables,
+              ]}
+              variables={variables}
+              ariaLabelledBy={`prompt-${slot.name}-label`}
               disabled={readOnly}
-              className={styles.textarea}
+              placeholder={t("settings.promptEditor.placeholder")}
             />
             <div className={styles.buttonRow}>
               <button
