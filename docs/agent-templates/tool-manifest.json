@@ -1,6 +1,6 @@
 {
   "generated_from": "reqogniloom==unknown",
-  "tool_count": 328,
+  "tool_count": 329,
   "tools": [
     {
       "name": "admin.backup_create",
@@ -2189,6 +2189,45 @@
             "description": "Page size (1..200, default 100)."
           }
         }
+      }
+    },
+    {
+      "name": "audit.remediate",
+      "prefix": "audit",
+      "is_write": true,
+      "description": "Apply the automatic remediation (Adopt) for one SE-Auditor finding, then re-run the audit to report whether it is gone. The MCP twin of POST /api/v1/workspaces/{workspace_id}/audit/remediate/: re-derives the proposal from current graph state, so a stale request or already-fixed data is handled gracefully. Requires editor-or-above in the workspace (REST documents Editor+, not approver/admin). Response: {applied, proposal, finding_resolved, created_link_id}. A finding with no unambiguous automatic fix answers VALIDATION_ERROR (the REST 422 the UI turns into a manual 'Modify' prompt).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "UUID of the target workspace."
+          },
+          "rule_id": {
+            "type": "string",
+            "description": "SE-Auditor rule of the finding, e.g. 'TRACE-P1'."
+          },
+          "artifact_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Artifacts the finding concerns, as returned by the audit report. Required and non-empty (same contract as REST's RemediateRequestSerializer)."
+          },
+          "scope": {
+            "type": "string",
+            "description": "Optional baseline scope used to locate the finding (document|project|global)."
+          },
+          "scope_artifact_id": {
+            "type": "string",
+            "description": "Document root; required when scope='document'."
+          }
+        },
+        "required": [
+          "workspace_id",
+          "rule_id",
+          "artifact_ids"
+        ]
       }
     },
     {

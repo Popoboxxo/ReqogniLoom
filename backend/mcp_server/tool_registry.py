@@ -504,7 +504,13 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
     ),
     _GroupSpec(
         prefix="audit", group_key="audit",
-        write_tools=("audit.waive_finding",),
+        write_tools=(
+            # #2233 follow-up: the Adopt path (REST POST .../audit/remediate/).
+            # Editor+ at the service layer, deliberately NOT governance-tier —
+            # REST documents Editor+ for that endpoint.
+            "audit.remediate",
+            "audit.waive_finding",
+        ),
         read_only=frozenset({
             "audit.ai_review",
             "audit.query",

@@ -251,7 +251,7 @@ def _raw_schema_names() -> list[str]:
 
 
 def test_raw_names_equal_published_names_in_production_registry() -> None:
-    """Against the real registry: raw names == published names == 328."""
+    """Against the real registry: raw names == published names == 329."""
     raw_names = _raw_schema_names()
     assert len(raw_names) == len(set(raw_names)), "raw tool schemas contain a duplicate"
     published = [tool["name"] for tool in build_manifest()["tools"]]
@@ -263,8 +263,8 @@ def test_raw_names_equal_published_names_in_production_registry() -> None:
     # Issue #2264: the three ``prompt_template.*`` validation stages added 3
     # (318 -> 321). Issue #2233 added the five generic ``artifact.*``
     # lifecycle tools (321 -> 326); its follow-ups added ``workspace.create``
-    # and ``workspace.clone`` (326 -> 328).
-    assert len(raw_names) == len(published) == 328
+    # and ``workspace.clone`` (326 -> 328) and ``audit.remediate`` (328 -> 329).
+    assert len(raw_names) == len(published) == 329
 
 
 # ---------------------------------------------------------------------------

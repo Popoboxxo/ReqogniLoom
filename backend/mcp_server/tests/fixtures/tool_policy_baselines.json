@@ -190,6 +190,7 @@
     "attribute_migration.apply",
     "attribute_migration.dry_run",
     "attribute_migration.rollback",
+    "audit.remediate",
     "audit.waive_finding",
     "baseline.create",
     "baseline.rollback_apply",

@@ -271,9 +271,17 @@ _ADMIN_ONLY_NAMESPACES = ("admin.", "audit.", "events.", "permissions.", "user."
 #                        GET .../audit/waivers/ (spec E12), so an Approver may
 #                        read it while an Editor/Viewer is denied (also proven
 #                        below).
+#   audit.remediate     — #2233 follow-up: the MCP twin of
+#                        POST .../audit/remediate/, which REST documents as
+#                        Editor+ (403: "Editor+ in the workspace required") and
+#                        AuditService.remediate enforces with
+#                        ``_assert_write_permission``. It is a plain WRITE
+#                        tool, not a governance one, so an Editor is a
+#                        legitimate caller.
 _ADMIN_NAMESPACE_NON_ADMIN_BY_DESIGN = frozenset(
     {
         "audit.ai_review",
+        "audit.remediate",
         "audit.se_audit",
         "audit.waive_finding",
         "audit.waivers",
