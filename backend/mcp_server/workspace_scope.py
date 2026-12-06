@@ -148,6 +148,17 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     # the role check instead of leaking a summary of its content. (Its sibling
     # ``artifact.get_tree`` needs no entry: ``workspace_id`` is required there.)
     "artifact.summary": (("artifact_id", "artifact"),),
+    # Issue #2233: the generic lifecycle tools name their target by
+    # ``artifact_id`` and declare no ``workspace_id``. Without these entries
+    # the reads would be unclassified (the coverage ratchet fails) and the
+    # write would fall back to the caller's tenant-wide role union. All five
+    # resolve the owning workspace from the artifact itself, so a foreign
+    # artifact fails the role gate instead of leaking its state/history/diff.
+    "artifact.transitions": (("artifact_id", "artifact"),),
+    "artifact.history": (("artifact_id", "artifact"),),
+    "artifact.versions": (("artifact_id", "artifact"),),
+    "artifact.diff": (("artifact_id", "artifact"),),
+    "artifact.transition": (("artifact_id", "artifact"),),
     # Issue #1793 (S6) deliberately has NO entry here: ``summary.get`` and
     # ``summary.refresh`` both require ``workspace_id`` in their published
     # schema, so the dispatcher narrows the caller's roles to it and gates

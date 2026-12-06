@@ -27,6 +27,10 @@ pytestmark = pytest.mark.django_db
 
 VALID_JSON_BLOCK = '{"nodes": [{"id": "A", "label": "Block A"}]}'
 VALID_JSON_BLOCK_V2 = '{"nodes": [{"id": "A", "label": "Block A v2"}]}'
+MERMAID_SOURCE = "graph TD\n  A[Start] --> B[End]"
+MERMAID_SOURCE_V2 = "graph TD\n  A[Start] --> B[Done]"
+CANVAS_STROKES = '{"strokes": [{"type": "rect", "x": 1, "y": 2, "width": 10, "height": 20}]}'
+CANVAS_STROKES_V2 = '{"strokes": [{"type": "rect", "x": 5, "y": 6, "width": 30, "height": 40}]}'
 
 
 def _make_tenant_workspace_ctx(name: str):
@@ -263,6 +267,81 @@ class TestDiagramToolGroupCrud:
             assert update_result.success is True
             assert update_result.data["diagram"]["version_number"] == 2
             assert update_result.data["diagram"]["content"] == VALID_JSON_BLOCK_V2
+        finally:
+            TenantContext.clear_tenant()
+
+    # Issue #2233 gap 4 (diagram write path): the REST sub-resource routes
+    # (mermaid-source PUT, canvas-strokes POST/PUT) are reachable over MCP
+    # through diagram.create/diagram.update + payload_format. This pins the two
+    # payload families an agent needs — Mermaid source and canvas strokes — not
+    # just the structured-JSON case in the round-trip above.
+    def test_mermaid_and_canvas_write_paths(self):
+        tenant, workspace, ctx = _make_tenant_workspace_ctx("diag-mcp-payloads")
+        group = DiagramToolGroup()
+
+        TenantContext.set_tenant(tenant.id)
+        try:
+            mermaid = group._handle_create(
+                params={
+                    "workspace_id": str(workspace.id),
+                    "name": "Mermaid source",
+                    "diagram_type": "mermaid",
+                    "payload_format": "mermaid",
+                    "content": MERMAID_SOURCE,
+                },
+                auth_context=ctx,
+                api_key="reqlo_x",
+            )
+            assert mermaid.success is True, mermaid.message
+            mermaid_id = mermaid.data["diagram"]["id"]
+
+            canvas = group._handle_create(
+                params={
+                    "workspace_id": str(workspace.id),
+                    "name": "Canvas strokes",
+                    "diagram_type": "canvas",
+                    "payload_format": "canvas_stroke",
+                    "content": CANVAS_STROKES,
+                },
+                auth_context=ctx,
+                api_key="reqlo_x",
+            )
+            assert canvas.success is True, canvas.message
+            canvas_id = canvas.data["diagram"]["id"]
+
+            # The Mermaid *source* update path (REST PUT .../mermaid-source/)
+            # is diagram.update with payload_format=mermaid.
+            updated = group._handle_update(
+                params={
+                    "id": mermaid_id,
+                    "payload_format": "mermaid",
+                    "content": MERMAID_SOURCE_V2,
+                },
+                auth_context=ctx,
+                api_key="reqlo_x",
+            )
+            assert updated.success is True, updated.message
+            assert updated.data["diagram"]["version_number"] == 2
+            assert updated.data["diagram"]["content"] == MERMAID_SOURCE_V2
+
+            # The canvas auto-save path (REST POST/PUT .../canvas-strokes/) is
+            # diagram.update with payload_format=canvas_stroke.
+            strokes = group._handle_update(
+                params={
+                    "id": canvas_id,
+                    "payload_format": "canvas_stroke",
+                    "content": CANVAS_STROKES_V2,
+                },
+                auth_context=ctx,
+                api_key="reqlo_x",
+            )
+            assert strokes.success is True, strokes.message
+            assert strokes.data["diagram"]["version_number"] == 2
+
+            read_back = group._handle_get(
+                params={"id": canvas_id}, auth_context=ctx, api_key="reqlo_x"
+            )
+            assert read_back.data["diagram"]["content"] == CANVAS_STROKES_V2
         finally:
             TenantContext.clear_tenant()
 

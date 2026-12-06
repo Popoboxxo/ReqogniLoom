@@ -109,7 +109,7 @@ def test_registry_classifies_both_as_reads() -> None:
         assert registry._is_write_tool(name) is is_write, name
 
 
-def test_manifest_catalogue_is_50_prefixes_and_313_tools() -> None:
+def test_manifest_catalogue_is_50_prefixes_and_326_tools() -> None:
     manifest = build_manifest()
 
     # main was at 299 tools / 48 prefixes (``tool.list_groups``, MCP-
@@ -118,8 +118,11 @@ def test_manifest_catalogue_is_50_prefixes_and_313_tools() -> None:
     # ``change_request.submit_for_review`` inside that prefix set (301 -> 302).
     # P1.8 / M-11 added the ``workflow_default`` group (9 tools, the 50th
     # prefix: 302 -> 311); ADR-032 added ``suggestion.capture`` (313 -> 314);
-    # REQ-216 S2 added three ``change_request.impact_*`` tools (314 -> 318).
-    assert manifest["tool_count"] == 321
+    # REQ-216 S2 added three ``change_request.impact_*`` tools (314 -> 318);
+    # #2264 added the three read-only ``prompt_template.*`` validation stages
+    # (318 -> 321) and #2233 added the five generic ``artifact.*`` lifecycle
+    # tools (321 -> 326, no new prefix).
+    assert manifest["tool_count"] == 326
     assert len({tool["prefix"] for tool in manifest["tools"]}) == 50
     assert "saved_view" in {tool["prefix"] for tool in manifest["tools"]}
 

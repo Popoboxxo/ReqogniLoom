@@ -406,11 +406,19 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
             "artifact.bulk_transition",
             "artifact.bulk_update",
             "artifact.move",
+            # Issue #2233: the generic single-artifact workflow transition.
+            "artifact.transition",
         ),
         read_only=frozenset({
             "artifact.get_tree",
             "artifact.search",
             "artifact.summary",
+            # Issue #2233: generic lifecycle reads — one tool per REST surface
+            # the per-entity routes already expose.
+            "artifact.transitions",
+            "artifact.history",
+            "artifact.versions",
+            "artifact.diff",
         }),
     ),
     _GroupSpec(

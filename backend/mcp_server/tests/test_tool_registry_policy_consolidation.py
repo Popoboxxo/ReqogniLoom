@@ -21,7 +21,10 @@ the three `suggestion.*` writes explicitly, which the fail-closed default had
 already gated: 156 -> 159; REQ-216 S2 added the three read-only
 `change_request.impact_*` tools: 100 -> 103 read names; S4.9 added the
 `change_request.analyze_impact` write: 159 -> 160 writes; #2264 added the three
-read-only `prompt_template` validation stages: 103 -> 106 read names).
+read-only `prompt_template` validation stages: 103 -> 106 read names; #2233
+added the five generic `artifact.*` lifecycle tools - one write
+(`artifact.transition`: 160 -> 161 writes) and four reads: 106 -> 110 read
+names).
 """
 from __future__ import annotations
 
@@ -75,11 +78,12 @@ def test_fail_closed_write_default_preserved() -> None:
 def test_write_tool_names_are_pinned() -> None:
     """The WRITE catalogue (an import-time tuple) is pinned too.
 
-    The 318-tool count itself is already gated by ``test_tool_manifest_drift``;
+    The 326-tool count itself is already gated by ``test_tool_manifest_drift``;
     this test only guards the policy set that consolidation rewrote.
     """
     assert isinstance(registry._WRITE_TOOL_PREFIXES, tuple)
     # 146 consolidation-era writes + #2016's change_request.submit_for_review
     # + P1.8/M-11's seven workflow_default writes + P2.8's work_item.outdate/
-    # work_item.reactivate + ADR-032's three suggestion.* writes.
-    assert len(registry._WRITE_TOOL_PREFIXES) == 160
+    # work_item.reactivate + ADR-032's three suggestion.* writes + #2233's
+    # generic artifact.transition write (160 -> 161). #2264 added only reads.
+    assert len(registry._WRITE_TOOL_PREFIXES) == 161

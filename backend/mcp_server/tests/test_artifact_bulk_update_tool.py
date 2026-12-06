@@ -36,7 +36,7 @@ from workflow.services import create_default_workflow
 pytestmark = pytest.mark.django_db
 
 # #2016: +change_request.submit_for_review; P1.8/M-11: +9 workflow_default tools
-EXPECTED_TOOL_COUNT = 321  # issue #2264: +3 prompt_template validation stages
+EXPECTED_TOOL_COUNT = 326  # #2264: +3 prompt stages; #2233: +5 artifact lifecycle tools
 BULK_TOOL = "artifact.bulk_update"
 
 

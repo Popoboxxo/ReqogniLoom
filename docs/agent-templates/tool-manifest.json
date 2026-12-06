@@ -1,6 +1,6 @@
 {
-  "generated_from": "reqogniloom==1.9.0-beta.10",
-  "tool_count": 321,
+  "generated_from": "reqogniloom==unknown",
+  "tool_count": 326,
   "tools": [
     {
       "name": "admin.backup_create",
@@ -1005,6 +1005,36 @@
       }
     },
     {
+      "name": "artifact.diff",
+      "prefix": "artifact",
+      "is_write": false,
+      "description": "Field-level diff between two revisions of an artifact (read-only). from_version defaults to 0 (creation baseline), to_version to the newest stored revision. Returns the shared ArtifactDiffService payload (from_version, to_version, entity_type, fields[], note) — the same contract GET .../diff/ serves, for every artifact type.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "artifact_id": {
+            "type": "string",
+            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) — not the typed row id."
+          },
+          "from_version": {
+            "type": "integer",
+            "description": "Source revision (default 0)."
+          },
+          "to_version": {
+            "type": "integer",
+            "description": "Target revision; omit for the newest stored revision."
+          },
+          "item_type": {
+            "type": "string",
+            "description": "Optional artifact type guard, e.g. 'Requirement'. When given it must match the artifact's stored type; a mismatch is a VALIDATION_ERROR instead of a silent retarget."
+          }
+        },
+        "required": [
+          "artifact_id"
+        ]
+      }
+    },
+    {
       "name": "artifact.get_tree",
       "prefix": "artifact",
       "is_write": false,
@@ -1024,6 +1054,44 @@
         "required": [
           "root_id",
           "workspace_id"
+        ]
+      }
+    },
+    {
+      "name": "artifact.history",
+      "prefix": "artifact",
+      "is_write": false,
+      "description": "Read an artifact's append-only history (read-only). source='workflow' (default) returns the transition audit trail (from/to state, actor, change_reason, timestamp, sealed) — the MCP twin of GET .../workflow-history/. source='audit' returns the operation trail (create/update/transition ...) with pagination — the MCP twin of GET /requirements/{id}/history/, available for every artifact type here.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "artifact_id": {
+            "type": "string",
+            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) — not the typed row id."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "workflow",
+              "audit"
+            ],
+            "description": "'workflow' (default) or 'audit'."
+          },
+          "item_type": {
+            "type": "string",
+            "description": "Optional artifact type guard, e.g. 'Requirement'. When given it must match the artifact's stored type; a mismatch is a VALIDATION_ERROR instead of a silent retarget."
+          },
+          "page": {
+            "type": "integer",
+            "description": "1-based page (audit source only, default 1)."
+          },
+          "page_size": {
+            "type": "integer",
+            "description": "Entries per page (audit source only, default 50, capped at 100)."
+          }
+        },
+        "required": [
+          "artifact_id"
         ]
       }
     },
@@ -1154,6 +1222,89 @@
           "depth": {
             "type": "integer",
             "description": "Trace hops to include: 1 (default) or 2. Values outside 1..2 are clamped, not rejected."
+          }
+        },
+        "required": [
+          "artifact_id"
+        ]
+      }
+    },
+    {
+      "name": "artifact.transition",
+      "prefix": "artifact",
+      "is_write": true,
+      "description": "Move ONE artifact into a workflow state (write, audited). Runs through the workspace's own workflow graph, so the usual gates apply: allowed roles, the change-reason policy and signature gates — no status column is written directly. Returns previous_state, new_state and the post-transition workflow version. Discover the legal targets with artifact.transitions. For 1..100 rows in one state use artifact.bulk_transition.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "artifact_id": {
+            "type": "string",
+            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) — not the typed row id."
+          },
+          "target_state": {
+            "type": "string",
+            "description": "Target state name as declared in the workspace's workflow graph."
+          },
+          "change_reason": {
+            "type": "string",
+            "description": "Reason recorded on the transition; required when the workspace preset or the transition demands one."
+          },
+          "credential": {
+            "type": "string",
+            "description": "Password/TOTP token for a signature-gated transition."
+          },
+          "expected_version": {
+            "type": "integer",
+            "description": "Optional last-seen workflow version (from artifact.transitions). A stale value is refused as CONFLICT instead of overwriting a concurrent change."
+          },
+          "item_type": {
+            "type": "string",
+            "description": "Optional artifact type guard, e.g. 'Requirement'. When given it must match the artifact's stored type; a mismatch is a VALIDATION_ERROR instead of a silent retarget."
+          }
+        },
+        "required": [
+          "artifact_id",
+          "target_state"
+        ]
+      }
+    },
+    {
+      "name": "artifact.transitions",
+      "prefix": "artifact",
+      "is_write": false,
+      "description": "Read an artifact's current workflow state and every transition allowed from it (read-only), for any workflow-backed artifact type. Returns current_state, the workflow version to echo back as expected_version, the full states list and allowed_transitions[] with the EFFECTIVE change-reason and signature gates. MCP twin of GET /api/v1/<entity>/{id}/transitions/; call this before artifact.transition instead of guessing state names.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "artifact_id": {
+            "type": "string",
+            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) — not the typed row id."
+          },
+          "item_type": {
+            "type": "string",
+            "description": "Optional artifact type guard, e.g. 'Requirement'. When given it must match the artifact's stored type; a mismatch is a VALIDATION_ERROR instead of a silent retarget."
+          }
+        },
+        "required": [
+          "artifact_id"
+        ]
+      }
+    },
+    {
+      "name": "artifact.versions",
+      "prefix": "artifact",
+      "is_write": false,
+      "description": "List an artifact's retrievable content revisions, oldest first (read-only): version, label, modified_at, content_available and is_creation_baseline per row, starting with the synthetic v0 creation baseline. MCP twin of GET .../versions/ for every artifact type that has the REST route.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "artifact_id": {
+            "type": "string",
+            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) — not the typed row id."
+          },
+          "item_type": {
+            "type": "string",
+            "description": "Optional artifact type guard, e.g. 'Requirement'. When given it must match the artifact's stored type; a mismatch is a VALIDATION_ERROR instead of a silent retarget."
           }
         },
         "required": [
