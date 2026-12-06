@@ -549,6 +549,11 @@ _TENANT_SCOPED = {
     "PromptTemplateResetView": "tenant-wide prompt template reset",
     "PromptTemplateSlotListView": "tenant-wide prompt slots",
     "PromptTemplateSlotDetailView": "tenant-wide prompt slot",
+    # Issue #2264: the three read-only validation stages operate on a slot and
+    # write nothing; the admin role gate is in the view.
+    "PromptTemplateSlotValidateView": "prompt slot validation (read-only)",
+    "PromptTemplateSlotRenderPreviewView": "prompt slot render preview (read-only)",
+    "PromptTemplateSlotReviewView": "prompt slot review (advisory, read-only)",
     "PromptVariableListView": "tenant-wide prompt variables",
     "PromptVariableDetailView": "tenant-wide prompt variable",
     "AttributeCatalogListView": "tenant-wide attribute catalog",

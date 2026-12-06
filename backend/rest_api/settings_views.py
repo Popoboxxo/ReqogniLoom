@@ -445,6 +445,14 @@ class PromptTemplateSlotSerializer(serializers.Serializer):
     data_variables = serializers.ListField(child=serializers.CharField())
     config_variables = serializers.ListField(child=serializers.CharField())
     unknown_placeholders = serializers.ListField(child=serializers.CharField())
+    validation = serializers.DictField(
+        required=False,
+        allow_null=True,
+        help_text=(
+            "Issue #2264: stage-1 static findings for the saved body (advisory; "
+            "a finding never blocks the write)."
+        ),
+    )
 
 
 class PromptTemplateSlotListSerializer(serializers.Serializer):
@@ -645,6 +653,20 @@ class PromptTemplateSlotDetailView(AdminScopeRequiredMixin, _PromptSlotAdminMixi
                 build_error_response("VALIDATION_ERROR", lang, message=str(exc)),
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        # Issue #2264: server-side static validation at save time. Additive and
+        # advisory — the factory default itself carries a HARD_OFF violation, so
+        # a finding must never block the write.
+        try:
+            from application.prompt_validation_service import PromptValidationService
+
+            slot["validation"] = PromptValidationService().validate_static(
+                ctx,
+                slot_name=name,
+                content=slot["effective_content"],
+                workspace_id=workspace_id,
+            )
+        except Exception:  # noqa: BLE001 - validation must never break a save
+            slot["validation"] = None
         return Response(slot)
 
     @extend_schema(

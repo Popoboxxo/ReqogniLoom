@@ -218,6 +218,11 @@ from rest_api.preference_value_views import (
     WorkspacePreferenceLevelView,
 )
 from rest_api.preference_views import UserPreferenceView
+from rest_api.prompt_validation_views import (
+    PromptTemplateSlotRenderPreviewView,
+    PromptTemplateSlotReviewView,
+    PromptTemplateSlotValidateView,
+)
 from rest_api.prompt_variable_views import (
     PromptVariableDetailView,
     PromptVariableListView,
@@ -820,6 +825,24 @@ urlpatterns = [
         "prompt-templates/slots/",
         PromptTemplateSlotListView.as_view(),
         name="prompt-template-slots",
+    ),
+    # Prompt validation (issue #2264) — read-only stages 1-3 on one slot. These
+    # must precede the plain detail route so the extra path segment is matched
+    # by the specific view instead of falling through.
+    path(
+        "prompt-templates/slots/<str:name>/validate/",
+        PromptTemplateSlotValidateView.as_view(),
+        name="prompt-template-slot-validate",
+    ),
+    path(
+        "prompt-templates/slots/<str:name>/render-preview/",
+        PromptTemplateSlotRenderPreviewView.as_view(),
+        name="prompt-template-slot-render-preview",
+    ),
+    path(
+        "prompt-templates/slots/<str:name>/review/",
+        PromptTemplateSlotReviewView.as_view(),
+        name="prompt-template-slot-review",
     ),
     path(
         "prompt-templates/slots/<str:name>/",

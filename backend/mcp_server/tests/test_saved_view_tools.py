@@ -119,7 +119,7 @@ def test_manifest_catalogue_is_50_prefixes_and_313_tools() -> None:
     # P1.8 / M-11 added the ``workflow_default`` group (9 tools, the 50th
     # prefix: 302 -> 311); ADR-032 added ``suggestion.capture`` (313 -> 314);
     # REQ-216 S2 added three ``change_request.impact_*`` tools (314 -> 318).
-    assert manifest["tool_count"] == 318
+    assert manifest["tool_count"] == 321
     assert len({tool["prefix"] for tool in manifest["tools"]}) == 50
     assert "saved_view" in {tool["prefix"] for tool in manifest["tools"]}
 

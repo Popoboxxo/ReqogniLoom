@@ -6,7 +6,12 @@ req_id  : REQ-L2-PT-001 (tenant-scoped editable prompt templates),
           REQ-L2-MC-009 (direct persistence access),
           REQ-L2-MC-012 (MCP audit trail for write tools)
 
-Exposes four tools:
+Exposes seven tools:
+  prompt_template.validate(slot, content?, workspace_id?) -> stage-1 findings
+  prompt_template.render_preview(slot, fixtures?, variables?, scope?,
+                                 workspace_id?) -> rendered text + values
+  prompt_template.review(slot, content?, workspace_id?, timeout?) -> advisory
+                                 LLM verdict, or a typed "unavailable" answer
   prompt_template.get(slot: str, workspace_id: str | None) -> str
     Return the effective content for a template name ("slot"), most-specific
     first: active workspace override -> active tenant-global row -> factory
@@ -71,6 +76,7 @@ regardless of whether a prior active row exists. Rationale:
 """
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from django.db import IntegrityError
@@ -86,6 +92,7 @@ from application.prompt_template_versioning import (
     list_active_templates,
     publish_new_version,
 )
+from application.prompt_validation_service import PromptValidationService
 from auth_tenancy.context import AuthContext
 from mcp_server.tools.base import (
     BaseToolGroup,
@@ -95,6 +102,8 @@ from mcp_server.tools.base import (
     write_mcp_audit,
 )
 from persistence.models import PromptTemplate
+
+logger = logging.getLogger(__name__)
 
 
 def _template_to_dict(row: PromptTemplate) -> dict[str, Any]:
@@ -115,9 +124,131 @@ class PromptTemplateToolGroup(BaseToolGroup):
         "prompt_template.list": "_handle_list",
         "prompt_template.create": "_handle_create_or_update",
         "prompt_template.update": "_handle_create_or_update",
+        "prompt_template.validate": "_handle_validate",
+        "prompt_template.render_preview": "_handle_render_preview",
+        "prompt_template.review": "_handle_review",
     }
 
     _TOOL_SCHEMAS = [
+        {
+            "name": "prompt_template.validate",
+            "description": (
+                "Stage 1 of prompt validation (issue #2264): deterministic, "
+                "offline static rules on a prompt body. Reports unknown "
+                "placeholders (PROMPT_UNKNOWN_VAR), variables the slot's "
+                "declared contract does not provide "
+                "(PROMPT_SLOT_VAR_MISMATCH), memory HARD_OFF violations "
+                "(PROMPT_HARDOFF_VIOLATION), unbalanced/typo'd delimiters "
+                "(PROMPT_UNBALANCED), an empty body (PROMPT_MISSING_REQUIRED) "
+                "and advisory warnings (duplicates, size, prompt-contract "
+                "gaps). No LLM call; nothing is written."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "slot": {
+                        "type": "string",
+                        "description": "Prompt slot whose contract applies.",
+                    },
+                    "content": {
+                        "type": "string",
+                        "description": (
+                            "Body to validate. Omit to validate the effective "
+                            "body (workspace -> tenant -> factory)."
+                        ),
+                    },
+                    "workspace_id": {
+                        "type": "string",
+                        "description": (
+                            "Optional workspace scope for config-variable and "
+                            "body resolution."
+                        ),
+                    },
+                },
+                "required": ["slot"],
+            },
+        },
+        {
+            "name": "prompt_template.render_preview",
+            "description": (
+                "Stage 2 of prompt validation (issue #2264): render the "
+                "template against a fixture set and return the substituted "
+                "text, the resolved variable values, the still-unfilled "
+                "placeholders, a token estimate and warnings. No LLM call; "
+                "nothing is written."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "slot": {
+                        "type": "string",
+                        "description": "Prompt slot to render.",
+                    },
+                    "fixtures": {
+                        "type": "string",
+                        "enum": ["none", "workspace"],
+                        "description": (
+                            "'workspace' fills data variables from real "
+                            "workspace artifacts (read-only) plus curated "
+                            "samples; 'none' (default) uses only config and "
+                            "explicit values."
+                        ),
+                    },
+                    "variables": {
+                        "type": "object",
+                        "description": (
+                            "Explicit {variable: value} map; wins over "
+                            "fixtures and config values."
+                        ),
+                    },
+                    "scope": {
+                        "type": "string",
+                        "enum": ["effective", "workspace", "global", "factory"],
+                        "description": "Which body level to preview.",
+                    },
+                    "workspace_id": {
+                        "type": "string",
+                        "description": "Optional workspace scope for fixtures.",
+                    },
+                },
+                "required": ["slot"],
+            },
+        },
+        {
+            "name": "prompt_template.review",
+            "description": (
+                "Stage 3 of prompt validation (issue #2264): optional advisory "
+                "LLM review of prompt quality (role clarity, ambiguity, "
+                "injection-prone instructions, contradictions). Never blocks "
+                "and never changes stored content. Degrades to "
+                "{status:'unavailable', reason: ...} when no real provider is "
+                "configured (the deployment default is 'mock')."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "slot": {
+                        "type": "string",
+                        "description": "Prompt slot to review.",
+                    },
+                    "content": {
+                        "type": "string",
+                        "description": (
+                            "Body to review. Omit to review the effective body."
+                        ),
+                    },
+                    "workspace_id": {
+                        "type": "string",
+                        "description": "Optional workspace scope.",
+                    },
+                    "timeout": {
+                        "type": "number",
+                        "description": "Per-call provider timeout in seconds.",
+                    },
+                },
+                "required": ["slot"],
+            },
+        },
         {
             "name": "prompt_template.get",
             "description": (
@@ -218,6 +349,79 @@ class PromptTemplateToolGroup(BaseToolGroup):
             },
         },
     ]
+
+    # ------------------------------------------------------------------
+    # prompt_template.validate / render_preview / review (issue #2264)
+    # ------------------------------------------------------------------
+
+    def _handle_validate(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """prompt_template.validate — stage-1 static rules (offline, no LLM)."""
+        slot = str(require_param(params, "slot"))
+        content = params.get("content")
+        workspace_id = optional_uuid(params, "workspace_id")
+        result = PromptValidationService().validate_static(
+            auth_context,
+            slot_name=slot,
+            content=None if content is None else str(content),
+            workspace_id=workspace_id,
+        )
+        return ToolResult.ok(result)
+
+    def _handle_render_preview(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """prompt_template.render_preview — stage-2 fixture render (no LLM)."""
+        slot = str(require_param(params, "slot"))
+        workspace_id = optional_uuid(params, "workspace_id")
+        variables = params.get("variables")
+        if variables is None:
+            variables = {}
+        if not isinstance(variables, dict):
+            return ToolResult.error(
+                "VALIDATION_ERROR", "'variables' must be a JSON object."
+            )
+        result = PromptValidationService().render_preview(
+            auth_context,
+            slot_name=slot,
+            variables=variables,
+            fixtures=str(params.get("fixtures") or "none"),
+            scope=str(params.get("scope") or "effective"),
+            workspace_id=workspace_id,
+        )
+        return ToolResult.ok(result)
+
+    def _handle_review(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """prompt_template.review — optional stage-3 advisory review."""
+        slot = str(require_param(params, "slot"))
+        content = params.get("content")
+        workspace_id = optional_uuid(params, "workspace_id")
+        raw_timeout = params.get("timeout")
+        timeout: float | None
+        if raw_timeout in (None, ""):
+            timeout = None
+        else:
+            try:
+                timeout = float(raw_timeout)
+            except (TypeError, ValueError):
+                return ToolResult.error(
+                    "VALIDATION_ERROR", "'timeout' must be a number."
+                )
+            if not 1.0 <= timeout <= 120.0:
+                return ToolResult.error(
+                    "VALIDATION_ERROR", "'timeout' must be between 1 and 120 seconds."
+                )
+        result = PromptValidationService().review(
+            auth_context,
+            slot_name=slot,
+            content=None if content is None else str(content),
+            workspace_id=workspace_id,
+            timeout=timeout,
+        )
+        return ToolResult.ok(result)
 
     # ------------------------------------------------------------------
     # prompt_template.get
@@ -374,12 +578,27 @@ class PromptTemplateToolGroup(BaseToolGroup):
             tool_name=f"prompt_template.{operation}",
             api_key=api_key,
         )
+        # Issue #2264: validate the body on the server at save time. The result
+        # is advisory and additive -- a finding never blocks the write (the
+        # factory default itself carries a HARD_OFF violation), but the caller
+        # sees it without a second round trip.
+        try:
+            validation = PromptValidationService().validate_static(
+                auth_context,
+                slot_name=str(name),
+                content=new_row.content,
+                workspace_id=workspace_id,
+            )
+        except Exception as exc:  # noqa: BLE001 - validation must never break a save
+            validation = None
+            logger.warning("prompt validation after save failed: %s", exc)
         return ToolResult.ok(
             {
                 "name": new_row.name,
                 "version": new_row.version,
                 "workspace_id": str(new_row.workspace_id) if new_row.workspace_id else None,
                 "content": new_row.content,
+                "validation": validation,
             }
         )
 
