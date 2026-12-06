@@ -63,6 +63,26 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: "${{ matrix.label }} - resolve the dependency tree (peer check)"
+        # #2286: `npm audit` reads advisory metadata out of the lockfile and
+        # never resolves the tree, so an install-time peer conflict leaves the
+        # audit green while the install is impossible. Concrete case: jest-dom
+        # 8 declares peerOptional `vitest ">=5 <6"` against this package's
+        # vitest ^4.
+        #
+        # `npm install --dry-run --ignore-scripts` (not `npm ci --dry-run`) is
+        # the command with measured signal: on Node 26 / npm 11 a dry-run ci
+        # re-installs the committed tree and does NOT re-validate peer
+        # ranges, so it exits 0 on a conflict; a dry-run install re-resolves
+        # the declared ranges and exits 1 with ERESOLVE, while writing nothing
+        # (--dry-run) and running no lifecycle script (--ignore-scripts).
+        # ci.yml's hermes-reqogniloom-plugin-test stays the authoritative gate;
+        # this is the cheap second tripwire in the job that already owns the
+        # directory.
+        if: matrix.directory == 'integrations/hermes-plugin/reqogniloom'
+        working-directory: ${{ matrix.directory }}
+        run: npm install --dry-run --ignore-scripts
+
       - name: "${{ matrix.label }} - npm audit (fails on high/critical)"
         run: |
           set -euo pipefail
