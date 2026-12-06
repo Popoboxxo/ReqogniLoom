@@ -25,6 +25,7 @@ import { Suspense, lazy, useEffect, useRef } from "react";
 import { Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { LegacyRedirect } from "./LegacyRedirect";
 import { AuthGate } from "./AuthGate";
 import { SidebarNavigation } from "./SidebarNavigation";
 import { LoginPage } from "./LoginPage";
@@ -323,9 +324,11 @@ function AppShell(): JSX.Element {
               <Route path="/system-settings" element={<SystemSettings />} />
               <Route path="/system-settings/link-types" element={<LinkTypeEditorPage scope="global" />} />
               <Route path="/user-management" element={<UserManagement />} />
+              {/* Legacy aliases keep their query string/hash: `/workspace-settings?tab=llm`
+                  has to open the LLM prompts tab, not the default one (#2263). */}
               <Route
                 path="/workspace-settings"
-                element={<Navigate to="/settings" replace />}
+                element={<LegacyRedirect to="/settings" />}
               />
               {/* #575: legacy paths from before the routes below were
                   renamed -- alias them to their current route instead of
@@ -334,19 +337,19 @@ function AppShell(): JSX.Element {
                   with no indication anything had moved. */}
               <Route
                 path="/trace-links"
-                element={<Navigate to="/traceability" replace />}
+                element={<LegacyRedirect to="/traceability" />}
               />
               <Route
                 path="/test-cases"
-                element={<Navigate to="/testcases" replace />}
+                element={<LegacyRedirect to="/testcases" />}
               />
               <Route
                 path="/impact-analysis"
-                element={<Navigate to="/impact" replace />}
+                element={<LegacyRedirect to="/impact" />}
               />
               <Route
                 path="/se-auditor"
-                element={<Navigate to="/audit" replace />}
+                element={<LegacyRedirect to="/audit" />}
               />
               {/* #2220: /dashboard used to fall through to the 404 view even
                   though it is the app's home (`/`). Redirect it like the other
@@ -354,7 +357,7 @@ function AppShell(): JSX.Element {
                   dashboard instead of a "Seite nicht gefunden" page. */}
               <Route
                 path="/dashboard"
-                element={<Navigate to="/" replace />}
+                element={<LegacyRedirect to="/" />}
               />
               <Route path="/goals" element={<GoalsPage />} />
               <Route path="/interviews" element={<InterviewEditors />} />

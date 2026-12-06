@@ -142,6 +142,10 @@ describe("AiPromptsSection (issue #119)", () => {
     render(<AiPromptsSection workspaceId={WORKSPACE_ID} />);
     await screen.findByTestId("prompt-need_to_sysreq-input");
 
+    // #2263: the section survived the async slot load and the CodeMirror
+    // editors it mounts — the E2E failure was a routing drop, not a render
+    // throw, so this pins the post-load state explicitly.
+    expect(screen.getByTestId("prompt-template-section")).toBeInTheDocument();
     for (const name of ALL_SLOT_NAMES) {
       expect(screen.getByTestId(`prompt-${name}-input`)).toBeInTheDocument();
     }

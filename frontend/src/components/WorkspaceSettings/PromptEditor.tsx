@@ -369,6 +369,15 @@ function localIssueToDiagnostic(
   };
 }
 
+/**
+ * Render a placeholder the way the author writes it. The braces have to be
+ * part of the *value*: i18next does not interpolate `{{{name}}}` (its scanner
+ * sees `{{` + `{`), so the message used to print the raw key text.
+ */
+function bracedName(variable: string | undefined): string {
+  return `{${variable ?? ""}}`;
+}
+
 function localIssueMessage(issue: PromptIssue, t: TFunction): string {
   switch (issue.code) {
     case "empty":
@@ -376,10 +385,12 @@ function localIssueMessage(issue: PromptIssue, t: TFunction): string {
     case "tooLong":
       return t("settings.promptEditor.lint.tooLong", { max: MAX_PROMPT_LENGTH });
     case "unknown":
-      return t("settings.promptEditor.lint.unknown", { name: issue.variable ?? "" });
+      return t("settings.promptEditor.lint.unknown", {
+        name: bracedName(issue.variable),
+      });
     case "duplicate":
       return t("settings.promptEditor.lint.duplicate", {
-        name: issue.variable ?? "",
+        name: bracedName(issue.variable),
       });
     case "unbalanced":
     default:

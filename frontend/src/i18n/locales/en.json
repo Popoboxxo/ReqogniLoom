@@ -1679,8 +1679,8 @@
       "lint": {
         "empty": "The prompt body is empty.",
         "tooLong": "The prompt body is longer than {{max}} characters.",
-        "unknown": "Unknown placeholder, or one this slot cannot fill: {{{name}}}.",
-        "duplicate": "Placeholder {{{name}}} appears more than once.",
+        "unknown": "Unknown placeholder, or one this slot cannot fill: {{name}}.",
+        "duplicate": "Placeholder {{name}} appears more than once.",
         "unbalanced": "Unbalanced braces or a foreign placeholder dialect."
       }
     },

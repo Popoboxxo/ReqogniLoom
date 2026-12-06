@@ -1679,8 +1679,8 @@
       "lint": {
         "empty": "Der Prompt-Text ist leer.",
         "tooLong": "Der Prompt-Text ist länger als {{max}} Zeichen.",
-        "unknown": "Unbekannter oder für diesen Slot nicht verfügbarer Platzhalter: {{{name}}}.",
-        "duplicate": "Platzhalter {{{name}}} kommt mehrfach vor.",
+        "unknown": "Unbekannter oder für diesen Slot nicht verfügbarer Platzhalter: {{name}}.",
+        "duplicate": "Platzhalter {{name}} kommt mehrfach vor.",
         "unbalanced": "Unausgeglichene Klammern oder ein fremdes Platzhalter-Format."
       }
     },

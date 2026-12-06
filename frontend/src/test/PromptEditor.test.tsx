@@ -39,8 +39,23 @@ vi.mock("../api/prompt-templates", async () => {
 });
 
 vi.mock("react-i18next", () => {
-  const t = (key: string, second?: unknown): string =>
-    typeof second === "string" ? second : key;
+  // The prompt linter's messages interpolate the placeholder name; the value
+  // carries the braces (`{nope}`) because i18next cannot interpolate a
+  // `{{{name}}}` template. Keeping a tiny template table lets the wired test
+  // assert the final sentence instead of the raw key.
+  const TEMPLATES: Record<string, string> = {
+    "settings.promptEditor.lint.unknown": "Unknown placeholder: {{name}}.",
+    "settings.promptEditor.lint.duplicate":
+      "Placeholder {{name}} appears more than once.",
+  };
+  const t = (key: string, second?: unknown): string => {
+    if (typeof second === "string") return second;
+    const template = TEMPLATES[key] ?? key;
+    if (!second || typeof second !== "object") return template;
+    return template.replace(/\{\{(\w+)\}\}/g, (_match, name: string) =>
+      String((second as Record<string, unknown>)[name] ?? "")
+    );
+  };
   return { useTranslation: () => ({ t }) };
 });
 
@@ -181,7 +196,9 @@ describe("prompt editor — wired", () => {
   it("marks an unknown placeholder before saving", async () => {
     render(<Harness initial="{nope}" />);
     const summary = await screen.findByTestId("prompt-slot-lint");
-    expect(summary).toHaveTextContent("settings.promptEditor.lint.unknown");
+    // The message names the placeholder as the author writes it (`{nope}`),
+    // not the raw i18n placeholder text.
+    expect(summary).toHaveTextContent("Unknown placeholder: {nope}.");
   });
 
   it("renders one chip per allowed variable and disables them read-only", () => {
