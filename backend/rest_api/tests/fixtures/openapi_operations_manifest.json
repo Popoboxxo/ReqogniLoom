@@ -1442,6 +1442,18 @@
       "put"
     ],
     [
+      "/api/v1/prompt-templates/slots/{name}/render-preview/",
+      "post"
+    ],
+    [
+      "/api/v1/prompt-templates/slots/{name}/review/",
+      "post"
+    ],
+    [
+      "/api/v1/prompt-templates/slots/{name}/validate/",
+      "post"
+    ],
+    [
       "/api/v1/prompt-variables/",
       "get"
     ],

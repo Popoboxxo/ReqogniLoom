@@ -1,6 +1,6 @@
 {
-  "generated_from": "reqogniloom==unknown",
-  "tool_count": 318,
+  "generated_from": "reqogniloom==1.9.0-beta.10",
+  "tool_count": 321,
   "tools": [
     {
       "name": "admin.backup_create",
@@ -6701,6 +6701,80 @@
       }
     },
     {
+      "name": "prompt_template.render_preview",
+      "prefix": "prompt_template",
+      "is_write": false,
+      "description": "Stage 2 of prompt validation (issue #2264): render the template against a fixture set and return the substituted text, the resolved variable values, the still-unfilled placeholders, a token estimate and warnings. No LLM call; nothing is written.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "slot": {
+            "type": "string",
+            "description": "Prompt slot to render."
+          },
+          "fixtures": {
+            "type": "string",
+            "enum": [
+              "none",
+              "workspace"
+            ],
+            "description": "'workspace' fills data variables from real workspace artifacts (read-only) plus curated samples; 'none' (default) uses only config and explicit values."
+          },
+          "variables": {
+            "type": "object",
+            "description": "Explicit {variable: value} map; wins over fixtures and config values."
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "effective",
+              "workspace",
+              "global",
+              "factory"
+            ],
+            "description": "Which body level to preview."
+          },
+          "workspace_id": {
+            "type": "string",
+            "description": "Optional workspace scope for fixtures."
+          }
+        },
+        "required": [
+          "slot"
+        ]
+      }
+    },
+    {
+      "name": "prompt_template.review",
+      "prefix": "prompt_template",
+      "is_write": false,
+      "description": "Stage 3 of prompt validation (issue #2264): optional advisory LLM review of prompt quality (role clarity, ambiguity, injection-prone instructions, contradictions). Never blocks and never changes stored content. Degrades to {status:'unavailable', reason: ...} when no real provider is configured (the deployment default is 'mock').",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "slot": {
+            "type": "string",
+            "description": "Prompt slot to review."
+          },
+          "content": {
+            "type": "string",
+            "description": "Body to review. Omit to review the effective body."
+          },
+          "workspace_id": {
+            "type": "string",
+            "description": "Optional workspace scope."
+          },
+          "timeout": {
+            "type": "number",
+            "description": "Per-call provider timeout in seconds."
+          }
+        },
+        "required": [
+          "slot"
+        ]
+      }
+    },
+    {
       "name": "prompt_template.update",
       "prefix": "prompt_template",
       "is_write": true,
@@ -6724,6 +6798,32 @@
         "required": [
           "name",
           "content"
+        ]
+      }
+    },
+    {
+      "name": "prompt_template.validate",
+      "prefix": "prompt_template",
+      "is_write": false,
+      "description": "Stage 1 of prompt validation (issue #2264): deterministic, offline static rules on a prompt body. Reports unknown placeholders (PROMPT_UNKNOWN_VAR), variables the slot's declared contract does not provide (PROMPT_SLOT_VAR_MISMATCH), memory HARD_OFF violations (PROMPT_HARDOFF_VIOLATION), unbalanced/typo'd delimiters (PROMPT_UNBALANCED), an empty body (PROMPT_MISSING_REQUIRED) and advisory warnings (duplicates, size, prompt-contract gaps). No LLM call; nothing is written.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "slot": {
+            "type": "string",
+            "description": "Prompt slot whose contract applies."
+          },
+          "content": {
+            "type": "string",
+            "description": "Body to validate. Omit to validate the effective body (workspace -> tenant -> factory)."
+          },
+          "workspace_id": {
+            "type": "string",
+            "description": "Optional workspace scope for config-variable and body resolution."
+          }
+        },
+        "required": [
+          "slot"
         ]
       }
     },

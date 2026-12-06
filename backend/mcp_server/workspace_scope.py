@@ -466,6 +466,19 @@ TOOL_ENFORCED_WORKSPACE_SCOPE: frozenset[str] = frozenset(
 #: * ``prompt_template.list`` — tenant-wide by contract, but the raw service
 #:   call also returns *other workspaces'* rows, so the handler now narrows the
 #:   result to the caller's accessible workspaces (see ``prompt_template.py``).
+#: * ``prompt_template.validate`` / ``.render_preview`` / ``.review``
+#:   (issue #2264) — the three read-only validation stages, the same shape as
+#:   the ``prompt_template.get`` entry above: omitting ``workspace_id`` resolves
+#:   only the *tenant-global* body, the factory default and the tenant-level
+#:   config values
+#:   (``_effective_content_and_scope`` consults a workspace row solely when one
+#:   is given; ``resolve_config_values`` keeps ``workspace_id is None`` rows), and
+#:   ``render_preview``'s ``fixtures="workspace"`` overlay reads workspace
+#:   artifacts only behind the same ``if workspace_id is not None`` guard
+#:   (``_fixture_values``). A supplied ``workspace_id`` is what makes the
+#:   workspace level participate — and then the dispatcher narrows the roles to
+#:   it and runs the read gate (the parameter *is* the target workspace, so
+#:   ``_TOOL_TARGETS`` would add nothing).
 #: * ``artifact.search`` — tenant-wide by design, but only across the
 #:   workspaces the caller holds a role in: the handler now passes
 #:   ``scope="tenant"`` when no ``workspace_id`` is given, which routes through
@@ -536,6 +549,9 @@ TENANT_SCOPED_READ_TOOLS: frozenset[str] = frozenset(
         "workspace.get_context",
         "prompt_template.get",
         "prompt_template.list",
+        "prompt_template.render_preview",
+        "prompt_template.review",
+        "prompt_template.validate",
         "prompt_variable.get",
         "prompt_variable.list",
         "artifact.search",
