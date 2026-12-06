@@ -125,6 +125,30 @@ never restart-loop over it — this gate is the only thing that catches it.
 every AI feature returns `400 MissingSessionID` while `/health` stays 200 and the
 UI loads normally.
 
+**Stored `LlmSettings` row vs. `.env` (#276).** Precedence: a row saved via the
+UI/API wins over the environment; the environment wins over the bootstrap-seeded
+default row (`is_operator_configured=false`, only created on a first run without
+real `LLM_*` configuration — the shipped `LLM_PROVIDER=mock` default does not
+count). A row that overrides a *different* environment value is
+reported with both values — in the `migrate` log, the backend log,
+`GET /api/v1/llm-settings/` (`config_source`, `env_override`) and the admin
+Systemstatus:
+
+```bash
+$DC logs migrate | grep 'LLM settings'
+# -> "... the stored database row overrides the environment configuration
+#     (provider: LLM_PROVIDER='anthropic' is overridden by the stored value 'mock')"
+$DC exec backend python -c \
+  "from llm_adapter.providers import resolve_env_provider_config as e; c=e(); \
+   print('env :', c.provider_name, c.model_name)"
+# To follow .env again, overwrite the row (PUT /api/v1/llm-settings/) or delete it.
+```
+
+Rollback of the accompanying schema migration (`0161`): `python manage.py migrate
+persistence 0160_workspace_id_fk_constraints` drops the `is_operator_configured`
+column. No row or configuration is removed — every remaining row is then
+authoritative again, which is exactly the pre-0161 behaviour.
+
 ```bash
 # 3a. The preflight gate. It must say OK; if it FAILED, the deploy aborted
 #     and backend/celery/celery-beat never started.
