@@ -186,4 +186,64 @@ test.describe("@layout master-detail widths (#2212 / #2218)", () => {
     ).toBeLessThan(empty.list);
     expect(selected.list).toBeLessThanOrEqual(empty.content * 0.8);
   });
+
+  // REQ-219 (#2214): the view is a named mode with a deep-link ID; an unknown
+  // ID degrades to the default instead of an error state, and the selection is
+  // restored after a reload (device cache + server preference).
+  test("?view=grid deep-links into the full-width table mode", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${FRONTEND_URL}/requirements?view=grid`);
+
+    await expect(page.getByTestId("artifact-table-view")).toBeVisible({
+      timeout: 15000,
+    });
+    await expect(page.getByTestId("requirements-page")).toHaveAttribute(
+      "data-view-mode",
+      "grid",
+    );
+    expect((await measureList(page)).hasDetail).toBe(false);
+  });
+
+  test("an unknown ?view=<id> falls back to explorer without an error", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${FRONTEND_URL}/requirements?view=not-a-mode`);
+
+    await expect(page.getByTestId("requirements-page")).toHaveAttribute(
+      "data-view-mode",
+      "explorer",
+      { timeout: 15000 },
+    );
+    await expect(page.getByTestId("artifact-table-view")).toHaveCount(0);
+    await expect(page.getByTestId("req-list-search-input")).toBeVisible({
+      timeout: 15000,
+    });
+  });
+
+  test("the selected mode survives a reload", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${FRONTEND_URL}/requirements`);
+    await page.getByTestId("req-view-toggle-table").click();
+    await expect(page.getByTestId("artifact-table-view")).toBeVisible({
+      timeout: 15000,
+    });
+
+    await page.reload();
+    await expect(page.getByTestId("requirements-page")).toHaveAttribute(
+      "data-view-mode",
+      "grid",
+      { timeout: 15000 },
+    );
+    await expect(page.getByTestId("artifact-table-view")).toBeVisible({
+      timeout: 15000,
+    });
+
+    // Leave the shared seeded account on the default mode: the choice is a
+    // per-user preference, so a leftover "grid" would leak into later specs.
+    await page.getByTestId("req-view-toggle-list").click();
+    await expect(page.getByTestId("artifact-table-view")).toHaveCount(0, {
+      timeout: 15000,
+    });
+  });
 });

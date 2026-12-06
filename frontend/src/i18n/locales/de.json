@@ -4175,6 +4175,8 @@
     "viewToggleLabel": "Ansicht",
     "viewList": "Liste",
     "viewTable": "Tabelle",
+    "openRowNamed": "Öffnen: {{title}}",
+    "rowActions": "Zeilenaktionen",
     "columnsButton": "Spalten",
     "loading": "Wird geladen…",
     "empty": "Keine Einträge gefunden.",
@@ -4493,6 +4495,38 @@
       "PRECONDITION_FAILED": "Der Eintrag wurde zwischenzeitlich geändert (veraltete Version). Neu laden und erneut versuchen.",
       "NOT_FOUND": "Der Change Request ist nicht (mehr) sichtbar. Zur Freigaben-Queue zurückkehren.",
       "UNKNOWN": "Die Anfrage ist fehlgeschlagen. Bitte erneut versuchen."
+    }
+  },
+  "viewModes": {
+    "switchLabel": "Ansicht",
+    "overlayTitle": "Detail",
+    "explorer": {
+      "label": "Liste & Detail",
+      "description": "Liste und Detail nebeneinander mit verstellbarer Trennlinie."
+    },
+    "grid": {
+      "label": "Tabelle",
+      "description": "Tabelle über die volle Inhaltsbreite; das Detail öffnet als Overlay."
+    },
+    "board": {
+      "label": "Board",
+      "description": "Reserviert: Kanban je Status bzw. Workflow."
+    },
+    "matrix": {
+      "label": "Matrix",
+      "description": "Reserviert: Trace- und Allokationsmatrix."
+    },
+    "timeline": {
+      "label": "Zeitachse",
+      "description": "Reserviert: Roadmap und Meilensteine."
+    },
+    "graph": {
+      "label": "Graph",
+      "description": "Reserviert: Abhängigkeiten und Allokationen als Graph."
+    },
+    "gallery": {
+      "label": "Galerie",
+      "description": "Reserviert: Karten- und Dokumentgalerie."
     }
   }
 }

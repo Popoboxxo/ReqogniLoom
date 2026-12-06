@@ -49,7 +49,6 @@ import { PREFERENCE_KEYS } from '../../constants/preferenceKeys';
 import { useCreateRequirement } from '../../queries/requirements';
 import { extractApiErrorMessage } from '../../api/client';
 import { useWorkspace } from '../../context/WorkspaceContext';
-import { SplitView } from '../SplitView/SplitView';
 import { PageHeader } from '../shared/PageHeader';
 import { ArtifactId } from '../shared/ArtifactId';
 import { StatusBadge } from '../shared/StatusBadge';
@@ -63,13 +62,12 @@ import {
   type LifecycleStatus,
 } from '../../utils/lifecycleStatus';
 import { RequirementList } from './RequirementList';
-import { ArtifactTableView } from '../shared/ArtifactTable';
 import {
-  RequirementViewToggle,
-  readRequirementViewMode,
-  writeRequirementViewMode,
-  type RequirementViewMode,
-} from './RequirementViewToggle';
+  ArtifactViewHost,
+  ViewModeSwitch,
+  getViewModesForItemType,
+  useViewMode,
+} from '../ArtifactViews';
 import {
   UnsavedChangesDialog,
   DeriveTestcaseDialog,
@@ -186,18 +184,24 @@ export default function RequirementEditors(): JSX.Element {
   const hasRole = useHasRole();
   // Shared with the other artifact routes so the CTA cannot drift.
   const interviewCta = useInterviewStartCta('Requirement');
-  // Task 4.9 (table view): list/table mode persists per browser. A blocked
-  // localStorage degrades to list mode instead of failing the page.
-  const [viewMode, setViewMode] = useState<RequirementViewMode>(readRequirementViewMode);
-  const handleViewModeChange = useCallback((mode: RequirementViewMode) => {
-    setViewMode(mode);
-    writeRequirementViewMode(mode);
-  }, []);
-  // #2212: the list/table switch is a page MODE, not a tool of the list
-  // column. In table mode the reusable SplitView contract is used the way it
-  // documents itself (`detail === null` → list takes the full content width),
-  // so the 424 px list column and the empty detail pane both disappear.
-  const isTableView = viewMode === 'table';
+  // REQ-219 (#2214): the view is a named mode from the registry, not a
+  // boolean switch. `useViewMode` resolves the descriptor from the URL, the
+  // per-user preference and the local cache; adding a mode needs no change
+  // here — only a registry entry for `Requirement`.
+  const requirementViewModes = useMemo(
+    () => getViewModesForItemType('Requirement'),
+    []
+  );
+  const viewMode = useViewMode({
+    itemType: 'Requirement',
+    workspaceId: activeWorkspace?.id,
+    modes: requirementViewModes,
+  });
+  const { activeMode } = viewMode;
+  // #2212: `full` modes take the whole content width (`SplitView` with
+  // `detail={null}`); only `split` modes build the list/detail panes. The
+  // decision is the descriptor's, never a mode-ID `if` in this page.
+  const isFullWidthMode = activeMode.layout === 'full';
   // GH-443 → #2223: the soft-delete opt-in became its own axis. The control is
   // a three-value lifecycle select (active / all / outdated), persisted per
   // workspace; it drives `?lifecycle_status=` server-side.
@@ -544,10 +548,21 @@ export default function RequirementEditors(): JSX.Element {
     <PageHeader
       title={t('nav.requirements')}
       summary={t('requirements.summary', { count: requirements.length })}
-      // #2212: the list/table switch is a page mode and lives in the page
+      // REQ-219 (#2214): the mode switch is a page mode and lives in the page
       // header (issue: "Umschalter auf Seitenebene"), not in the list column.
+      // It renders exactly the modes the registry offers for this context.
       viewToggle={
-        <RequirementViewToggle mode={viewMode} onChange={handleViewModeChange} />
+        <ViewModeSwitch
+          modes={viewMode.availableModes}
+          activeId={viewMode.activeModeId}
+          onSelect={viewMode.selectMode}
+          // Pre-#2214 test ids stay as aliases (migration plan §6).
+          testId="req-view-toggle"
+          testIds={{
+            explorer: 'req-view-toggle-list',
+            grid: 'req-view-toggle-table',
+          }}
+        />
       }
       // R2/T1: the route's primary create trigger is a write action — a
       // viewer must not find it in the DOM at all (same gate as Save/Delete/
@@ -926,6 +941,7 @@ export default function RequirementEditors(): JSX.Element {
           page level, SplitView filling the rest. */}
       <div
         data-testid="requirements-page"
+        data-view-mode={viewMode.activeModeId}
         className={styles.page}
       >
         {pageHeader}
@@ -946,35 +962,29 @@ export default function RequirementEditors(): JSX.Element {
               one auto footer row — so the footer is inside the height chain
               on every editor route instead of a sibling below SplitView.
 
-              #2212/#2218: both layout switches are the SAME SplitView
-              contract. Table mode → `detail={null}` (the table takes the full
-              content width). List mode without a route selection → `detail`
-              is `null` too (the tree takes the full width until a row is
-              chosen). Only a selection builds the 40/60 split with divider. */}
-          <SplitView
-            moduleType="requirements"
-            detailOwnScroll
+              #2212/#2218 → REQ-219 (#2214): the layout is the active mode's
+              descriptor contract. `layout: "full"` renders `SplitView` with
+              `detail={null}` (the mode owns the full content width); a
+              selection in such a mode opens the detail as the overlay the
+              descriptor's `selection` field names. `layout: "split"` keeps
+              the 40/60 panes — and no selection hands the width to the list. */}
+          <ArtifactViewHost
+            itemType="Requirement"
+            mode={activeMode}
+            list={leftPanel}
+            detail={rightPanel}
             detailKey={selectedId ?? null}
+            moduleType="requirements"
             treeWidth={treeWidth}
             onTreeWidthChange={setTreeWidth}
             defaultTreeWidth={defaultTreeWidth}
-            list={
-              isTableView ? (
-                // #2212: table mode is a page mode — list-specific controls
-                // (include-deleted toggle, tree toolbar) must not survive here;
-                // the table owns the full content width.
-                <div data-testid="requirements-table-panel">
-                  <ArtifactTableView itemType="Requirement" />
-                </div>
-              ) : (
-                leftPanel
-              )
-            }
-            detail={isTableView ? null : rightPanel}
             ratio={[40, 60]}
             minWidths={[320, 448]}
+            onOpenRow={selectRequirement}
+            onCloseOverlay={() => navigate('/requirements')}
+            overlayTitle={requirement?.title}
           />
-          {!isTableView && renderTraceFooter()}
+          {!isFullWidthMode && renderTraceFooter()}
         </div>
       </div>
     </>

@@ -16,7 +16,7 @@
 import { useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Lock } from "lucide-react";
+import { ArrowUpRight, Lock } from "lucide-react";
 
 import type { SortTerm, TableRow } from "../../../api/table-views";
 import { StatusBadge } from "../StatusBadge";
@@ -40,6 +40,12 @@ export interface ArtifactTableProps {
   onFilterClick?(column: TableColumn): void;
   /** Columns that currently carry at least one constraint. */
   activeFilterFields?: ReadonlySet<string>;
+  /**
+   * REQ-219 (#2214): opens one row in the page's detail surface. An explicit
+   * action column is rendered so the affordance never collides with inline
+   * editing (the identity cell is the editor trigger).
+   */
+  onOpenRow?(row: TableRow): void;
   loading: boolean;
 }
 
@@ -93,6 +99,7 @@ export function ArtifactTable({
   onStartInlineEdit,
   onFilterClick,
   activeFilterFields,
+  onOpenRow,
   loading,
 }: ArtifactTableProps): JSX.Element {
   const { t, i18n } = useTranslation();
@@ -149,7 +156,7 @@ export function ArtifactTable({
     onSelectionChange(new Set(rows.map((row) => row.id)));
   }
 
-  const columnCount = columns.length + 1;
+  const columnCount = columns.length + 1 + (onOpenRow ? 1 : 0);
 
   /**
    * #2107 — the column that carries the row's identity (the definition's
@@ -272,6 +279,14 @@ export function ArtifactTable({
                 )}
               </th>
             ))}
+            {onOpenRow && (
+              <th
+                scope="col"
+                className={styles.actionCell}
+                aria-label={t("table.rowActions")}
+                data-testid="artifact-table-open-header"
+              />
+            )}
           </tr>
         </thead>
         <tbody>
@@ -344,6 +359,21 @@ export function ArtifactTable({
                     </td>
                   );
                 })}
+                {onOpenRow && (
+                  <td className={styles.actionCell}>
+                    <button
+                      type="button"
+                      className={`btn btn-ghost ${styles.openRowButton}`}
+                      data-testid={`row-open-${row.id}`}
+                      aria-label={t("table.openRowNamed", {
+                        title: row.values.title ?? row.artifact_id ?? row.id,
+                      })}
+                      onClick={() => onOpenRow(row)}
+                    >
+                      <ArrowUpRight size={16} aria-hidden="true" />
+                    </button>
+                  </td>
+                )}
               </tr>
             ))}
           {virtualize && bottomPad > 0 && (

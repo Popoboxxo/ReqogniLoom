@@ -1,36 +1,37 @@
 /**
- * Task 4.9 — list/table switch for the Requirements page
- * (plan 2026-11-04-tabellenansicht-s4).
+ * @deprecated REQ-219 (#2214) — legacy list/table switch.
  *
- * The mode is persisted in `localStorage` on a best-effort basis: a browser
- * that blocks storage (privacy mode, quota) must not break the page — the
- * toggle then simply starts in list mode and the write is a no-op.
+ * The Requirements page no longer uses this module: it renders the registry's
+ * `explorer` / `grid` descriptors through `<ViewModeSwitch>` / `<ArtifactViewHost>`.
+ * The pre-#2214 storage format (`reqogniLoom.requirements.viewMode`, values
+ * `list` / `table`) is still **read** by the registry persistence layer
+ * (`ArtifactViews/storage.ts`, alias `list → explorer`, `table → grid`) and is
+ * never written again.
+ *
+ * This file survives only as the compatibility surface named in the migration
+ * plan (§6): the E2E/unit aliases `req-view-toggle-list` / `req-view-toggle-table`
+ * and the `readRequirementViewMode` / `writeRequirementViewMode` helpers that a
+ * few suites still exercise. New code must use the registry.
  */
 
 import { useTranslation } from "react-i18next";
 
+import { safeLocalStorage } from "../../utils/safeStorage";
 import styles from "./RequirementViewToggle.module.css";
 
 export type RequirementViewMode = "list" | "table";
 
+/** Legacy storage key — read-only for the registry, never rewritten by it. */
 export const REQUIREMENT_VIEW_MODE_KEY = "reqogniLoom.requirements.viewMode";
 
 export function readRequirementViewMode(): RequirementViewMode {
-  try {
-    return window.localStorage.getItem(REQUIREMENT_VIEW_MODE_KEY) === "table"
-      ? "table"
-      : "list";
-  } catch {
-    return "list";
-  }
+  return safeLocalStorage.getItem(REQUIREMENT_VIEW_MODE_KEY) === "table"
+    ? "table"
+    : "list";
 }
 
 export function writeRequirementViewMode(mode: RequirementViewMode): void {
-  try {
-    window.localStorage.setItem(REQUIREMENT_VIEW_MODE_KEY, mode);
-  } catch {
-    // Storage is a convenience, never a requirement.
-  }
+  safeLocalStorage.setItem(REQUIREMENT_VIEW_MODE_KEY, mode);
 }
 
 export interface RequirementViewToggleProps {
@@ -38,6 +39,7 @@ export interface RequirementViewToggleProps {
   onChange(mode: RequirementViewMode): void;
 }
 
+/** @deprecated Use `<ViewModeSwitch>` with the registry's available modes. */
 export function RequirementViewToggle({
   mode,
   onChange,

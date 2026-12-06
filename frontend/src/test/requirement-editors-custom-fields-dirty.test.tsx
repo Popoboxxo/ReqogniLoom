@@ -37,6 +37,9 @@ const navigateMock = vi.fn();
 vi.mock("react-router-dom", () => ({
   useParams: () => ({ id: "req-001" }),
   useNavigate: () => navigateMock,
+  // REQ-219 (#2214): the page resolves its view mode through a `?view=` deep
+  // link; an empty search keeps the default mode in this suite.
+  useSearchParams: () => [new URLSearchParams(), vi.fn()],
 }));
 
 vi.mock("../context/WorkspaceContext", () => ({
