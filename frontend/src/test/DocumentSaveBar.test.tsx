@@ -160,12 +160,8 @@ describe("DocumentSaveBar (R6.1)", () => {
       },
     ]);
     // One request for the whole batch, and the version follows the response.
-    await waitFor(() =>
-      expect(screen.getByTestId("draft-version")).toHaveTextContent("5")
-    );
-    expect(screen.getByTestId("draft-state")).toHaveTextContent(
-      "title:clean,description:clean"
-    );
+    await waitFor(() => expect(screen.getByTestId("draft-version")).toHaveTextContent("5"));
+    expect(screen.getByTestId("draft-state")).toHaveTextContent("title:clean,description:clean");
   });
 
   it("conflict_keeps_all_drafts_and_marks_the_artifact", async () => {
@@ -189,9 +185,7 @@ describe("DocumentSaveBar (R6.1)", () => {
         "title:conflict,description:conflict"
       )
     );
-    expect(
-      screen.getByTestId("document-save-bar-conflicts")
-    ).toHaveTextContent("2");
+    expect(screen.getByTestId("document-save-bar-conflicts")).toHaveTextContent("2");
     expect(screen.getByTestId("document-save-bar-error")).toHaveTextContent(
       "The document changed in the meantime."
     );
@@ -256,9 +250,7 @@ describe("DocumentSaveBar (R6.1)", () => {
     await user.click(screen.getByTestId("document-save-all"));
 
     await waitFor(() =>
-      expect(screen.getByTestId("draft-state")).toHaveTextContent(
-        "title:error,description:dirty"
-      )
+      expect(screen.getByTestId("draft-state")).toHaveTextContent("title:error,description:dirty")
     );
     expect(screen.getByTestId("document-save-bar-error")).toHaveTextContent(
       "The title is frozen after release."

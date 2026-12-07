@@ -40,8 +40,9 @@ describe("issue #2299 — pane consumers keep the h2 not-found state", () => {
       for (const usage of usages) {
         // Only the opening tag of this usage, not the whole rest of the file.
         const openingTag = usage.slice(0, usage.indexOf("/>"));
-        expect(openingTag, `${file} must not switch its pane state to h1`)
-          .not.toContain('level="h1"');
+        expect(openingTag, `${file} must not switch its pane state to h1`).not.toContain(
+          'level="h1"'
+        );
       }
     }
   });

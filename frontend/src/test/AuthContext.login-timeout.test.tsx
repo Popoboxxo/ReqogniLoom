@@ -3,12 +3,7 @@ import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { advanceAuthSessionGeneration } from "../api/client";
-import {
-  AuthProvider,
-  LoginRequestError,
-  useAuth,
-  type AuthState,
-} from "../context/AuthContext";
+import { AuthProvider, LoginRequestError, useAuth, type AuthState } from "../context/AuthContext";
 
 function response(body: unknown, status = 200): Response {
   return {
@@ -65,7 +60,7 @@ describe("AuthContext login timeout", () => {
           return Promise.resolve(response({}));
         }
         return Promise.resolve(response({}));
-      }),
+      })
     );
 
     render(
@@ -73,7 +68,7 @@ describe("AuthContext login timeout", () => {
         <AuthProvider>
           <Capture />
         </AuthProvider>
-      </StrictMode>,
+      </StrictMode>
     );
     await act(async () => {
       await Promise.resolve();

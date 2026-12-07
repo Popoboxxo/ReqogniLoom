@@ -49,7 +49,9 @@ export function assessQuality(
   force = false
 ): Promise<QualityAssessment> {
   return apiClient.post<QualityAssessment>(`${base(workspaceId)}/assess/`, {
-    entity_type: entityType, entity_id: entityId, force,
+    entity_type: entityType,
+    entity_id: entityId,
+    force,
   });
 }
 
@@ -69,7 +71,9 @@ export function getQualityHistory(
 export function isLlmUnavailableError(err: unknown): boolean {
   const code = (err as { error?: { code?: string } } | null)?.error?.code;
   if (typeof code === "string") {
-    return ["LLM_UNAVAILABLE", "LLM_TIMEOUT", "LLM_OUTPUT_INVALID", "SERVICE_UNAVAILABLE"].includes(code);
+    return ["LLM_UNAVAILABLE", "LLM_TIMEOUT", "LLM_OUTPUT_INVALID", "SERVICE_UNAVAILABLE"].includes(
+      code
+    );
   }
   const status = (err as { status?: number } | null)?.status;
   return status === 502 || status === 503 || status === 504;

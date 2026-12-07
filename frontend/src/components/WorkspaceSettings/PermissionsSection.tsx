@@ -53,19 +53,12 @@ import {
   type ItemPermission,
   type ItemPermissionLevel,
 } from "../../api/item-permissions";
-import {
-  workspaceMembersApi,
-  type WorkspaceMember,
-} from "../../api/workspace-members";
+import { workspaceMembersApi, type WorkspaceMember } from "../../api/workspace-members";
 import { artifactsApi } from "../../api/artifacts";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { useRequiredValidation } from "../shared/useRequiredValidation";
 import type { Artifact, UUID } from "../../types";
-import {
-  extractMessage,
-  isLastAdminError,
-  parseLastAdminMessage,
-} from "../shared/apiError";
+import { extractMessage, isLastAdminError, parseLastAdminMessage } from "../shared/apiError";
 import styles from "./PermissionsSection.module.css";
 import { toUserErrorMessage } from "../../utils/userErrorMessage";
 
@@ -79,9 +72,7 @@ export interface PermissionsSectionProps {
   workspaceId: UUID;
 }
 
-export function PermissionsSection({
-  workspaceId,
-}: PermissionsSectionProps): JSX.Element {
+export function PermissionsSection({ workspaceId }: PermissionsSectionProps): JSX.Element {
   const { t } = useTranslation();
 
   const [filterUserId, setFilterUserId] = useState("");
@@ -114,9 +105,10 @@ export function PermissionsSection({
   >({});
   // UI-09 (system audit P4): suspending a role is destructive (immediately
   // revokes it) — require explicit confirmation. Reactivation stays direct.
-  const [pendingSuspend, setPendingSuspend] = useState<
-    { member: WorkspaceMember; role: string } | null
-  >(null);
+  const [pendingSuspend, setPendingSuspend] = useState<{
+    member: WorkspaceMember;
+    role: string;
+  } | null>(null);
 
   // Load artifact options for the optional artifact-scoped rule.
   useEffect(() => {
@@ -186,9 +178,7 @@ export function PermissionsSection({
   } = useRequiredValidation();
 
   const handleGrant = useCallback(async (): Promise<void> => {
-    const fields = [
-      { name: "grantUserId", value: grantUserId, inputId: "permission-user-input" },
-    ];
+    const fields = [{ name: "grantUserId", value: grantUserId, inputId: "permission-user-input" }];
     const invalid = validate(fields);
     if (invalid.length > 0) {
       focusFirstInvalid(fields, invalid);
@@ -304,12 +294,9 @@ export function PermissionsSection({
     [workspaceId, loadMembers, handleMembersApiError]
   );
 
-  const requestSuspendRole = useCallback(
-    (member: WorkspaceMember, role: string): void => {
-      setPendingSuspend({ member, role });
-    },
-    []
-  );
+  const requestSuspendRole = useCallback((member: WorkspaceMember, role: string): void => {
+    setPendingSuspend({ member, role });
+  }, []);
 
   const confirmSuspendRole = useCallback(async (): Promise<void> => {
     if (!pendingSuspend) return;
@@ -347,9 +334,7 @@ export function PermissionsSection({
   const ghostMembers = Object.values(suspendedRoleSnapshots).filter(
     (m) => !memberById.has(m.user_id)
   );
-  const dedupedGhosts = Array.from(
-    new Map(ghostMembers.map((m) => [m.user_id, m])).values()
-  );
+  const dedupedGhosts = Array.from(new Map(ghostMembers.map((m) => [m.user_id, m])).values());
   const displayMembers = [...members, ...dedupedGhosts];
 
   const rolesForDisplay = useCallback(
@@ -378,9 +363,7 @@ export function PermissionsSection({
 
   return (
     <section className={styles.section} data-testid="permissions-section">
-      <h3 className={styles.heading}>
-        {t("permissions.title", "Item Permissions")}
-      </h3>
+      <h3 className={styles.heading}>{t("permissions.title", "Item Permissions")}</h3>
       <p className={styles.hint}>
         {t(
           "permissions.hint",
@@ -406,13 +389,15 @@ export function PermissionsSection({
           </p>
         ) : (
           <table data-testid="workspace-members-table" className={styles.table}>
-            <caption className="visually-hidden">
-              {t("common.tableCaption")}
-            </caption>
+            <caption className="visually-hidden">{t("common.tableCaption")}</caption>
             <thead>
               <tr>
-                <th scope="col" className={styles.th}>{t("permissions.members.member", "Member")}</th>
-                <th scope="col" className={styles.th}>{t("permissions.members.roles", "Roles")}</th>
+                <th scope="col" className={styles.th}>
+                  {t("permissions.members.member", "Member")}
+                </th>
+                <th scope="col" className={styles.th}>
+                  {t("permissions.members.roles", "Roles")}
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -444,9 +429,7 @@ export function PermissionsSection({
                               onClick={() => void handleReactivateRole(m, role)}
                               disabled={isPending}
                               className={`btn-secondary ${styles.roleActionBase} ${
-                                isPending
-                                  ? styles.reactivateActionPending
-                                  : styles.reactivateAction
+                                isPending ? styles.reactivateActionPending : styles.reactivateAction
                               }`}
                             >
                               {t("permissions.members.reactivate", "Reactivate")}
@@ -586,34 +569,31 @@ export function PermissionsSection({
       </div>
 
       {error && (
-        <p
-          role="alert"
-          data-testid="permissions-error"
-          className={styles.errorText}
-        >
+        <p role="alert" data-testid="permissions-error" className={styles.errorText}>
           {error}
         </p>
       )}
 
       {hasLoaded && permissions.length === 0 && !isLoading && (
-        <p
-          data-testid="permissions-empty"
-          className={styles.emptyText}
-        >
+        <p data-testid="permissions-empty" className={styles.emptyText}>
           {t("permissions.empty", "No permission rules for this user.")}
         </p>
       )}
 
       {permissions.length > 0 && (
         <table data-testid="permissions-table" className={styles.table}>
-          <caption className="visually-hidden">
-            {t("common.tableCaption")}
-          </caption>
+          <caption className="visually-hidden">{t("common.tableCaption")}</caption>
           <thead>
             <tr>
-              <th scope="col" className={styles.th}>{t("permissions.user", "User")}</th>
-              <th scope="col" className={styles.th}>{t("permissions.artifact", "Artifact")}</th>
-              <th scope="col" className={styles.th}>{t("permissions.level", "Level")}</th>
+              <th scope="col" className={styles.th}>
+                {t("permissions.user", "User")}
+              </th>
+              <th scope="col" className={styles.th}>
+                {t("permissions.artifact", "Artifact")}
+              </th>
+              <th scope="col" className={styles.th}>
+                {t("permissions.level", "Level")}
+              </th>
               <th scope="col" className={styles.th} />
             </tr>
           </thead>
@@ -621,8 +601,8 @@ export function PermissionsSection({
             {permissions.map((perm) => (
               <tr key={perm.id} data-testid={`permission-row-${perm.id}`}>
                 <td className={styles.td}>
-                  {members.find((m) => m.user_id === perm.user_id)
-                    ?.display_name ?? `${perm.user_id.slice(0, 8)}…`}
+                  {members.find((m) => m.user_id === perm.user_id)?.display_name ??
+                    `${perm.user_id.slice(0, 8)}…`}
                 </td>
                 <td className={`${styles.td} ${styles.tdMono}`}>
                   {perm.artifact_id
@@ -660,7 +640,7 @@ export function PermissionsSection({
           title={t("permissions.members.suspendConfirmTitle", "Suspend role")}
           message={t(
             "permissions.members.suspendConfirmMessage",
-            "Suspend role \"{{role}}\" for {{member}}? This immediately revokes it; it can be reactivated later.",
+            'Suspend role "{{role}}" for {{member}}? This immediately revokes it; it can be reactivated later.',
             { role: pendingSuspend.role, member: memberLabel(pendingSuspend.member) }
           )}
           confirmLabel={t("permissions.members.suspend", "Suspend")}

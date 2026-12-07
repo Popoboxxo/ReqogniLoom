@@ -59,9 +59,7 @@ export function persistLanguage(lng: string | null | undefined): void {
  * Anything that is not German resolves to English, matching the previous
  * `navigator.language.startsWith("de") ? "de" : "en"` behaviour.
  */
-export function browserLanguage(
-  navigatorLanguage: string | null | undefined
-): SupportedLanguage {
+export function browserLanguage(navigatorLanguage: string | null | undefined): SupportedLanguage {
   return navigatorLanguage?.toLowerCase().startsWith("de") ? "de" : "en";
 }
 

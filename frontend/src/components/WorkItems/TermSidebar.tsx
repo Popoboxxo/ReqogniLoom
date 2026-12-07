@@ -78,9 +78,7 @@ export function TermSidebar({
   return (
     <aside className={styles.termSidebar} data-testid={testId}>
       <div>
-        <h4 className={styles.sectionTitle}>
-          {t("work_items.termSidebar.title")}
-        </h4>
+        <h4 className={styles.sectionTitle}>{t("work_items.termSidebar.title")}</h4>
         <p className={styles.hint}>{t("work_items.termSidebar.hint")}</p>
       </div>
 

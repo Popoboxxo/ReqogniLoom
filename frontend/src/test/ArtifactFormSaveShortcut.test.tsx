@@ -33,8 +33,7 @@ vi.mock("react-i18next", () => ({
     t: (key: string, options?: Record<string, unknown>) => {
       const { defaultValue, ...interpolation } = options ?? {};
       const resolved =
-        resolveLocaleKey(key) ??
-        (typeof defaultValue === "string" ? defaultValue : key);
+        resolveLocaleKey(key) ?? (typeof defaultValue === "string" ? defaultValue : key);
       return Object.entries(interpolation).reduce(
         (acc, [name, value]) => acc.replace(`{{${name}}}`, String(value)),
         resolved
@@ -106,9 +105,7 @@ function fieldError(field: string, message: string): unknown {
  * `act()` because the hook's handler starts a save, which is a state update:
  * the same reason `fireEvent` wraps its dispatch.
  */
-async function pressSave(
-  init: KeyboardEventInit = {}
-): Promise<KeyboardEvent> {
+async function pressSave(init: KeyboardEventInit = {}): Promise<KeyboardEvent> {
   // Issue #1087 flake: `useSaveShortcut` attaches its document listener in a
   // PASSIVE effect, which React flushes asynchronously AFTER the commit that
   // `findByTestId` resolves on. Dispatching synchronously from the mount would
@@ -330,9 +327,7 @@ describe("ArtifactForm error-to-field focus (#1087)", () => {
 
     await pressSave();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("artifact-field-title")).toHaveFocus()
-    );
+    await waitFor(() => expect(screen.getByTestId("artifact-field-title")).toHaveFocus());
     // The message is at the field, not only in the top banner. `FieldShell`
     // identifies the error element by `id` (`{testId}-error`), not by a
     // `data-testid`, so the lookup goes through the id it wires into
@@ -347,11 +342,7 @@ describe("ArtifactForm error-to-field focus (#1087)", () => {
   });
 
   it("focuses the FIRST errored field in definition order", async () => {
-    const onSave = vi
-      .fn()
-      .mockRejectedValue(
-        fieldError("effort", "must be >= 1")
-      );
+    const onSave = vi.fn().mockRejectedValue(fieldError("effort", "must be >= 1"));
     await mountForm(onSave);
 
     await pressSave();
@@ -365,7 +356,13 @@ describe("ArtifactForm error-to-field focus (#1087)", () => {
     // before that render it would find no control and silently do nothing,
     // which is why the effect is keyed on the state update rather than issued
     // from the catch block.
-    const effort = spec({ name: "effort", type: "number", section: "advanced", order: 1, audience: "expert" });
+    const effort = spec({
+      name: "effort",
+      type: "number",
+      section: "advanced",
+      order: 1,
+      audience: "expert",
+    });
     vi.mocked(attributeDefinitionsApi.getWorkspace).mockResolvedValue({
       item_type: "Requirement",
       preset: "standard",
@@ -465,9 +462,7 @@ describe("ArtifactForm error-to-field focus (#1087)", () => {
 
     await pressSave();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("artifact-widget-risk_matrix")).toHaveFocus()
-    );
+    await waitFor(() => expect(screen.getByTestId("artifact-widget-risk_matrix")).toHaveFocus());
   });
 
   it("falls back to the form banner when the failure has no field mapping", async () => {

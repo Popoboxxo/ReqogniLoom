@@ -22,24 +22,18 @@ vi.mock("react-i18next", () => {
     "markdown.artifactReference.type.Requirement": "Requirement",
     "markdown.artifactReference.type.unknown": "Artifact",
     "markdown.artifactReference.unknownLabel": "Unknown artifact",
-    "markdown.artifactReference.unknownHint":
-      "Artifact not found — check the reference",
+    "markdown.artifactReference.unknownHint": "Artifact not found — check the reference",
     "markdown.artifactReference.loadingLabel": "Resolving…",
     "markdown.artifactReference.keyMissing": "No key",
-    "markdown.artifactReference.chipAria":
-      "Artifact reference {{key}} — {{title}}",
+    "markdown.artifactReference.chipAria": "Artifact reference {{key}} — {{title}}",
     "markdown.artifactReference.chipAriaKeyOnly": "Artifact reference {{key}}",
-    "markdown.artifactReference.chipAriaUnknown":
-      "Artifact reference, artifact not found",
-    "markdown.artifactReference.chipAriaPending":
-      "Artifact reference, resolving",
+    "markdown.artifactReference.chipAriaUnknown": "Artifact reference, artifact not found",
+    "markdown.artifactReference.chipAriaPending": "Artifact reference, resolving",
     "markdown.artifactReference.remove": "Remove reference {{key}}",
-    "markdown.artifactReference.removeUnknown":
-      "Remove unknown artifact reference",
+    "markdown.artifactReference.removeUnknown": "Remove unknown artifact reference",
     "markdown.artifactReference.statusLabel": "Status: {{status}}",
     "markdown.artifactReference.foreignWorkspace": "Other workspace",
-    "markdown.artifactReference.foreignWorkspaceTooltip":
-      "Points into workspace {{workspace}}",
+    "markdown.artifactReference.foreignWorkspaceTooltip": "Points into workspace {{workspace}}",
     "workflowStatus.approved": "Approved",
     "workflowStatus.outdated": "Outdated",
   };
@@ -145,12 +139,7 @@ describe("MarkdownPreview glossary references (#1266)", () => {
   });
 
   it("resolves a token and shows the term with its version", async () => {
-    render(
-      <MarkdownPreview
-        value={`see [[glossary:${UUID}@1]] here`}
-        onChange={vi.fn()}
-      />
-    );
+    render(<MarkdownPreview value={`see [[glossary:${UUID}@1]] here`} onChange={vi.fn()} />);
     fireEvent.click(screen.getByTestId("md-preview-btn"));
 
     const mark = await screen.findByTestId("glossary-reference-mark");
@@ -186,9 +175,7 @@ describe("MarkdownPreview glossary references (#1266)", () => {
       upgraded: 1,
     });
 
-    render(
-      <MarkdownPreview value={`see [[glossary:${UUID}@1]] here`} onChange={onChange} />
-    );
+    render(<MarkdownPreview value={`see [[glossary:${UUID}@1]] here`} onChange={onChange} />);
     fireEvent.click(screen.getByTestId("md-preview-btn"));
 
     const mark = await screen.findByTestId("glossary-reference-mark");
@@ -233,12 +220,7 @@ describe("MarkdownPreview glossary references (#1266)", () => {
 
   it("renders an editor chip strip with a removable reference and keeps the stored token", async () => {
     const onChange = vi.fn();
-    render(
-      <MarkdownPreview
-        value={`see [[glossary:${UUID}@1]] here`}
-        onChange={onChange}
-      />
-    );
+    render(<MarkdownPreview value={`see [[glossary:${UUID}@1]] here`} onChange={onChange} />);
 
     const strip = await screen.findByTestId("reference-editor-chips");
     const chip = screen.getByTestId("glossary-editor-chip");
@@ -248,9 +230,7 @@ describe("MarkdownPreview glossary references (#1266)", () => {
     // The canonical token is still the value the user is editing. #2267: the
     // editor is a CodeMirror `contenteditable`, so the document text is read
     // from its rendered content — the value contract itself is unchanged.
-    expect(screen.getByRole("textbox").textContent).toBe(
-      `see [[glossary:${UUID}@1]] here`
-    );
+    expect(screen.getByRole("textbox").textContent).toBe(`see [[glossary:${UUID}@1]] here`);
 
     fireEvent.click(screen.getByTestId("glossary-editor-chip-remove"));
 
@@ -275,12 +255,7 @@ describe("MarkdownPreview artifact references (#2269)", () => {
   });
 
   it("resolves an artifact token to its key, title and state", async () => {
-    render(
-      <MarkdownPreview
-        value={`see [[art:${ARTIFACT_UUID}]] here`}
-        onChange={vi.fn()}
-      />
-    );
+    render(<MarkdownPreview value={`see [[art:${ARTIFACT_UUID}]] here`} onChange={vi.fn()} />);
     fireEvent.click(screen.getByTestId("md-preview-btn"));
 
     const mark = await screen.findByTestId("artifact-reference-mark");
@@ -294,21 +269,14 @@ describe("MarkdownPreview artifact references (#2269)", () => {
 
   it("keeps the UUID token in the value — the key is display only", async () => {
     const onChange = vi.fn();
-    render(
-      <MarkdownPreview
-        value={`see [[art:${ARTIFACT_UUID}]] here`}
-        onChange={onChange}
-      />
-    );
+    render(<MarkdownPreview value={`see [[art:${ARTIFACT_UUID}]] here`} onChange={onChange} />);
 
     const strip = await screen.findByTestId("reference-editor-chips");
     const chip = screen.getByTestId("artifact-editor-chip");
     await waitFor(() => expect(chip).toHaveTextContent("REQ-L1-007"));
 
     // The identity stays in the field: renaming the key never rewrites it.
-    expect(screen.getByRole("textbox").textContent).toBe(
-      `see [[art:${ARTIFACT_UUID}]] here`
-    );
+    expect(screen.getByRole("textbox").textContent).toBe(`see [[art:${ARTIFACT_UUID}]] here`);
     expect(onChange).not.toHaveBeenCalled();
     expect(strip).toBeInTheDocument();
   });
@@ -318,22 +286,23 @@ describe("MarkdownPreview artifact references (#2269)", () => {
     const value = `[[art:${ARTIFACT_UUID}]] and [[art:${ARTIFACT_UUID}]]`;
     render(<MarkdownPreview value={value} onChange={onChange} />);
 
-    await waitFor(() =>
-      expect(screen.getAllByTestId("artifact-editor-chip")).toHaveLength(2)
-    );
-    fireEvent.click(
-      screen.getAllByTestId("artifact-editor-chip-remove")[1] as HTMLElement
-    );
+    await waitFor(() => expect(screen.getAllByTestId("artifact-editor-chip")).toHaveLength(2));
+    fireEvent.click(screen.getAllByTestId("artifact-editor-chip-remove")[1] as HTMLElement);
 
     expect(onChange).toHaveBeenCalledWith(`[[art:${ARTIFACT_UUID}]] and `);
   });
 
   it("marks an unresolvable id as unknown and never renders the UUID", async () => {
-    mockArtifact({ resolved: false, entityType: null, key: "", title: "", status: null, workspaceId: null });
+    mockArtifact({
+      resolved: false,
+      entityType: null,
+      key: "",
+      title: "",
+      status: null,
+      workspaceId: null,
+    });
 
-    render(
-      <MarkdownPreview value={`ghost [[art:${ARTIFACT_UUID}]]`} onChange={vi.fn()} />
-    );
+    render(<MarkdownPreview value={`ghost [[art:${ARTIFACT_UUID}]]`} onChange={vi.fn()} />);
     fireEvent.click(screen.getByTestId("md-preview-btn"));
 
     const placeholder = await screen.findByTestId("artifact-reference-unresolved");
@@ -345,9 +314,7 @@ describe("MarkdownPreview artifact references (#2269)", () => {
   it("shows the state of an outdated reference without opening a tooltip", async () => {
     mockArtifact({ status: "outdated", workspaceId: "ws-1" });
 
-    render(
-      <MarkdownPreview value={`old [[art:${ARTIFACT_UUID}]]`} onChange={vi.fn()} />
-    );
+    render(<MarkdownPreview value={`old [[art:${ARTIFACT_UUID}]]`} onChange={vi.fn()} />);
     fireEvent.click(screen.getByTestId("md-preview-btn"));
 
     const mark = await screen.findByTestId("artifact-reference-mark");
@@ -359,9 +326,7 @@ describe("MarkdownPreview artifact references (#2269)", () => {
   it("labels a reference that crosses the workspace boundary", async () => {
     mockArtifact({ workspaceId: "ws-2" });
 
-    render(
-      <MarkdownPreview value={`far [[art:${ARTIFACT_UUID}]]`} onChange={vi.fn()} />
-    );
+    render(<MarkdownPreview value={`far [[art:${ARTIFACT_UUID}]]`} onChange={vi.fn()} />);
     fireEvent.click(screen.getByTestId("md-preview-btn"));
 
     const mark = await screen.findByTestId("artifact-reference-mark");

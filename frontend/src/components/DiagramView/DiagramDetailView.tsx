@@ -178,11 +178,7 @@ export function DiagramDetailView({
 
   // Current-version ref for the ArtifactInspector (REQ-L2-RF-035).
   const currentVersion: VersionRef | undefined = useMemo(() => {
-    if (
-      !detail ||
-      detail.version_number === null ||
-      detail.version_number === undefined
-    ) {
+    if (!detail || detail.version_number === null || detail.version_number === undefined) {
       return undefined;
     }
     return {
@@ -208,7 +204,7 @@ export function DiagramDetailView({
   const isCanvas = previewKind === "canvas";
   const isNodeGraph = previewKind === "node_graph";
   const canRenderVisual = previewKind === "mermaid";
-  const activeSource = isEditing ? editContent : detail?.content ?? "";
+  const activeSource = isEditing ? editContent : (detail?.content ?? "");
   const editorRoute: string | null = previewConfig.editorRoute(diagramId);
 
   // Client-side Mermaid rendering for the Visual view.
@@ -313,12 +309,12 @@ export function DiagramDetailView({
         >
           {t("sidebar.inspector.skipLink", "Direkt zum Inspektor")}
         </a>
-        <h2 className={styles.title}>
-          {detail.name}
-        </h2>
+        <h2 className={styles.title}>{detail.name}</h2>
 
         <div className={styles.metaRow}>
-          <span>{t("diagrams.type", "Type")}: {detail.diagram_type}</span>
+          <span>
+            {t("diagrams.type", "Type")}: {detail.diagram_type}
+          </span>
           <span>·</span>
           <span>{detail.payload_format ?? "?"}</span>
           {detail.version_number !== null && (
@@ -335,11 +331,7 @@ export function DiagramDetailView({
           )}
         </div>
 
-        {detail.description && (
-          <p className={styles.description}>
-            {detail.description}
-          </p>
-        )}
+        {detail.description && <p className={styles.description}>{detail.description}</p>}
 
         {/* REQ-173: WorkflowEngine-driven status editor for the diagram. */}
         {diagramId && (
@@ -386,9 +378,7 @@ export function DiagramDetailView({
                 onClick={() => void handleSave()}
                 disabled={isSaving}
                 className={`btn-primary ${styles.formPrimaryButton} ${
-                  isSaving
-                    ? styles.formPrimaryButtonDisabled
-                    : styles.formPrimaryButtonEnabled
+                  isSaving ? styles.formPrimaryButtonDisabled : styles.formPrimaryButtonEnabled
                 }`}
               >
                 {isSaving ? t("actions.saving", "Saving...") : t("actions.save", "Save")}
@@ -417,11 +407,7 @@ export function DiagramDetailView({
         </div>
 
         {saveError && (
-          <p
-            role="alert"
-            data-testid="diagram-detail-error"
-            className={styles.saveError}
-          >
+          <p role="alert" data-testid="diagram-detail-error" className={styles.saveError}>
             {saveError}
           </p>
         )}
@@ -431,7 +417,11 @@ export function DiagramDetailView({
         {isNodeGraph ? (
           <div data-testid="diagram-node-graph-section" className={styles.previewBox}>
             {nodeGraphError ? (
-              <p role="alert" data-testid="diagram-node-graph-error" className={styles.previewError}>
+              <p
+                role="alert"
+                data-testid="diagram-node-graph-error"
+                className={styles.previewError}
+              >
                 {nodeGraphError}
               </p>
             ) : nodeGraphPayload ? (
@@ -459,9 +449,7 @@ export function DiagramDetailView({
                 onAutoLayout={() => {}}
               />
             ) : (
-              <p className={styles.previewEmpty}>
-                {t("diagrams.emptySource", "(no source)")}
-              </p>
+              <p className={styles.previewEmpty}>{t("diagrams.emptySource", "(no source)")}</p>
             )}
           </div>
         ) : isCanvas ? (
@@ -481,79 +469,76 @@ export function DiagramDetailView({
           </div>
         ) : (
           <>
-          {canRenderVisual && (
-            <div
-              role="group"
-              aria-label={t("diagrams.viewMode", "View mode")}
-              className={styles.viewModeRow}
-            >
-              <button
-                type="button"
-                data-testid="diagram-viewmode-code-btn"
-                aria-pressed={viewMode === "code"}
-                onClick={() => setViewMode("code")}
-                className={`btn-tab ${styles.viewModeButton} ${
-                  viewMode === "code"
-                    ? styles.viewModeButtonActive
-                    : styles.viewModeButtonInactive
-                }`}
+            {canRenderVisual && (
+              <div
+                role="group"
+                aria-label={t("diagrams.viewMode", "View mode")}
+                className={styles.viewModeRow}
               >
-                {t("diagrams.viewModeLabels.code", "Code")}
-              </button>
-              <button
-                type="button"
-                data-testid="diagram-viewmode-visual-btn"
-                aria-pressed={viewMode === "visual"}
-                onClick={() => setViewMode("visual")}
-                className={`btn-tab ${styles.viewModeButton} ${
-                  viewMode === "visual"
-                    ? styles.viewModeButtonActive
-                    : styles.viewModeButtonInactive
-                }`}
-              >
-                {t("diagrams.viewModeLabels.visual", "Visual")}
-              </button>
-            </div>
-          )}
-          {canRenderVisual && viewMode === "visual" ? (
-            <div data-testid="diagram-visual-preview" className={styles.previewBox}>
-              {renderError ? (
-                <p role="alert" data-testid="diagram-visual-error" className={styles.previewError}>
-                  {renderError}
-                </p>
-              ) : renderedSvg ? (
-                <div
-                  data-testid="diagram-visual-svg"
-                  dangerouslySetInnerHTML={{ __html: safeRenderedSvg }}
+                <button
+                  type="button"
+                  data-testid="diagram-viewmode-code-btn"
+                  aria-pressed={viewMode === "code"}
+                  onClick={() => setViewMode("code")}
+                  className={`btn-tab ${styles.viewModeButton} ${
+                    viewMode === "code"
+                      ? styles.viewModeButtonActive
+                      : styles.viewModeButtonInactive
+                  }`}
+                >
+                  {t("diagrams.viewModeLabels.code", "Code")}
+                </button>
+                <button
+                  type="button"
+                  data-testid="diagram-viewmode-visual-btn"
+                  aria-pressed={viewMode === "visual"}
+                  onClick={() => setViewMode("visual")}
+                  className={`btn-tab ${styles.viewModeButton} ${
+                    viewMode === "visual"
+                      ? styles.viewModeButtonActive
+                      : styles.viewModeButtonInactive
+                  }`}
+                >
+                  {t("diagrams.viewModeLabels.visual", "Visual")}
+                </button>
+              </div>
+            )}
+            {canRenderVisual && viewMode === "visual" ? (
+              <div data-testid="diagram-visual-preview" className={styles.previewBox}>
+                {renderError ? (
+                  <p
+                    role="alert"
+                    data-testid="diagram-visual-error"
+                    className={styles.previewError}
+                  >
+                    {renderError}
+                  </p>
+                ) : renderedSvg ? (
+                  <div
+                    data-testid="diagram-visual-svg"
+                    dangerouslySetInnerHTML={{ __html: safeRenderedSvg }}
+                  />
+                ) : (
+                  <p className={styles.previewEmpty}>{t("diagrams.emptySource", "(no source)")}</p>
+                )}
+              </div>
+            ) : isEditing ? (
+              <label className={styles.sourceLabel}>
+                <span className={styles.sourceLabelText}>{t("diagrams.source", "Source")}</span>
+                <textarea
+                  data-testid="diagram-source-textarea"
+                  value={editContent}
+                  onChange={(e) => setEditContent(e.target.value)}
+                  rows={18}
+                  className={styles.sourceTextarea}
                 />
-              ) : (
-                <p className={styles.previewEmpty}>
-                  {t("diagrams.emptySource", "(no source)")}
-                </p>
-              )}
-            </div>
-          ) : isEditing ? (
-          <label className={styles.sourceLabel}>
-            <span className={styles.sourceLabelText}>
-              {t("diagrams.source", "Source")}
-            </span>
-            <textarea
-              data-testid="diagram-source-textarea"
-              value={editContent}
-              onChange={(e) => setEditContent(e.target.value)}
-              rows={18}
-              className={styles.sourceTextarea}
-            />
-          </label>
-        ) : (
-          <pre
-            data-testid="diagram-source-preview"
-            className={styles.sourcePreview}
-          >
-            {detail.content || t("diagrams.emptySource", "(no source)")}
-          </pre>
-        )}
-        </>
+              </label>
+            ) : (
+              <pre data-testid="diagram-source-preview" className={styles.sourcePreview}>
+                {detail.content || t("diagrams.emptySource", "(no source)")}
+              </pre>
+            )}
+          </>
         )}
       </div>
 

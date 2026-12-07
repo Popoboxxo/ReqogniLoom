@@ -34,8 +34,7 @@ vi.mock("../../../api/client", async (importActual) => ({
 }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, second?: unknown) =>
-      typeof second === "string" ? second : key,
+    t: (key: string, second?: unknown) => (typeof second === "string" ? second : key),
   }),
 }));
 
@@ -55,7 +54,7 @@ const ELEMENTS = [0, 1, 2, 3, 4].map(
       version: 1,
       created_at: "2026-01-01T00:00:00Z",
       updated_at: "2026-01-01T00:00:00Z",
-    }) as ArchitectureElement,
+    }) as ArchitectureElement
 );
 
 /** Incoming nodes deliberately *not* in chain order. */
@@ -69,11 +68,7 @@ const INCOMING = [4, 0, 3, 1].map((level) => ({
   path: [CURRENT_ARTIFACT_ID, `art-${level}`],
 }));
 
-function station(
-  key: string,
-  level: number,
-  isCurrent = false,
-): ChainStation {
+function station(key: string, level: number, isCurrent = false): ChainStation {
   return {
     key,
     artifactType: "ArchitectureElement",
@@ -99,7 +94,7 @@ describe("useDerivationChain — architecture stations per tree level (M3-2)", (
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(tracelinksApi.impact).mockImplementation(async (_id, options) =>
-      options?.direction === "incoming" ? (INCOMING as never) : ([] as never),
+      options?.direction === "incoming" ? (INCOMING as never) : ([] as never)
     );
     vi.mocked(traceabilityApi.resolve).mockResolvedValue([]);
   });
@@ -108,13 +103,13 @@ describe("useDerivationChain — architecture stations per tree level (M3-2)", (
     const { result } = renderHook(() =>
       useDerivationChain(CURRENT_ARTIFACT_ID, "ArchitectureElement", 2, {
         architectureElements: ELEMENTS,
-      }),
+      })
     );
 
     await waitFor(() => expect(result.current.stations).toHaveLength(5));
     expect(result.current.stations.map((s) => s.level)).toEqual([0, 1, 2, 3, 4]);
     expect(result.current.stations.map((s) => s.key)).toEqual(
-      [0, 1, 2, 3, 4].map((level) => `ArchitectureElement:${level}`),
+      [0, 1, 2, 3, 4].map((level) => `ArchitectureElement:${level}`)
     );
     // Exactly one "you are here" station — the opened element's own level.
     expect(result.current.stations.filter((s) => s.isCurrent)).toHaveLength(1);
@@ -127,7 +122,7 @@ describe("useDerivationChain — architecture stations per tree level (M3-2)", (
     const { result } = renderHook(() =>
       useDerivationChain(CURRENT_ARTIFACT_ID, "ArchitectureElement", 2, {
         architectureElements: ELEMENTS,
-      }),
+      })
     );
 
     await waitFor(() => expect(result.current.stations).toHaveLength(1));
@@ -141,10 +136,10 @@ describe("TraceSpine — level badge and verification on architecture stations (
     render(
       <TraceSpine
         stations={[0, 1, 2, 3, 4].map((level) =>
-          station(`ArchitectureElement:${level}`, level, level === 2),
+          station(`ArchitectureElement:${level}`, level, level === 2)
         )}
         testId="spine"
-      />,
+      />
     );
 
     const stations = screen.getAllByTestId("spine-station");

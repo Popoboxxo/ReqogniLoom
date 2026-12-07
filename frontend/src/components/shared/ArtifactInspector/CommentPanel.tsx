@@ -93,51 +93,54 @@ export function CommentPanel({
               count: list.length,
               open,
               defaultValue: "{{count}} comments, {{open}} open.",
-            }),
+            })
       );
     },
-    [announcer, isTab, reportCount],
+    [announcer, isTab, reportCount]
   );
 
   // No Artifact UUID → no request at all. `load` stays a no-op so the
   // mount effect cannot leak a 404 into the panel's error state; it does drop
   // any rows it still holds from a previously inspected artifact.
-  const load = useCallback(async (options?: { announce?: boolean }): Promise<void> => {
-    if (!artifactId) {
-      // Function updater, not `setComments([])`: an already-empty list must
-      // keep its identity. The effect below also re-runs whenever `t` changes
-      // identity, and a fresh `[]` on every run would re-render forever.
-      setComments((prev) => (prev.length === 0 ? prev : []));
-      setError(null);
-      return;
-    }
-    try {
-      const list = await commentsApi.list(artifactId);
-      if (!mountedRef.current) return;
-      setComments(list);
-      setError(null);
-      if (options?.announce !== false) announceLoad(list);
-    } catch {
-      if (!mountedRef.current) return;
-      setError(tRef.current("comments.loadFailed", "Could not load comments."));
-      if (isTab && announcer) {
-        const wasRetry = retryingRef.current;
-        retryingRef.current = false;
-        const panelLabel = tRef.current("comments.heading", "Comments");
-        announcer.alert(
-          wasRetry
-            ? tRef.current("sidebar.inspector.live.retryFailed", {
-                panel: panelLabel,
-                defaultValue: "{{panel}} still unavailable.",
-              })
-            : tRef.current("sidebar.inspector.error.comments", {
-                panel: panelLabel,
-                defaultValue: "{{panel}} could not be loaded. Try again.",
-              }),
-        );
+  const load = useCallback(
+    async (options?: { announce?: boolean }): Promise<void> => {
+      if (!artifactId) {
+        // Function updater, not `setComments([])`: an already-empty list must
+        // keep its identity. The effect below also re-runs whenever `t` changes
+        // identity, and a fresh `[]` on every run would re-render forever.
+        setComments((prev) => (prev.length === 0 ? prev : []));
+        setError(null);
+        return;
       }
-    }
-  }, [artifactId, announceLoad, isTab, announcer]);
+      try {
+        const list = await commentsApi.list(artifactId);
+        if (!mountedRef.current) return;
+        setComments(list);
+        setError(null);
+        if (options?.announce !== false) announceLoad(list);
+      } catch {
+        if (!mountedRef.current) return;
+        setError(tRef.current("comments.loadFailed", "Could not load comments."));
+        if (isTab && announcer) {
+          const wasRetry = retryingRef.current;
+          retryingRef.current = false;
+          const panelLabel = tRef.current("comments.heading", "Comments");
+          announcer.alert(
+            wasRetry
+              ? tRef.current("sidebar.inspector.live.retryFailed", {
+                  panel: panelLabel,
+                  defaultValue: "{{panel}} still unavailable.",
+                })
+              : tRef.current("sidebar.inspector.error.comments", {
+                  panel: panelLabel,
+                  defaultValue: "{{panel}} could not be loaded. Try again.",
+                })
+          );
+        }
+      }
+    },
+    [artifactId, announceLoad, isTab, announcer]
+  );
 
   useEffect(() => {
     void load();
@@ -161,7 +164,7 @@ export function CommentPanel({
         t("sidebar.inspector.error.comments", {
           panel: t("comments.heading"),
           defaultValue: "{{panel}} could not be loaded. Try again.",
-        }),
+        })
       );
     } finally {
       setBusy(false);
@@ -174,9 +177,7 @@ export function CommentPanel({
       try {
         await commentsApi.resolve(comment.id);
         await load({ announce: false });
-        announcer?.polite(
-          t("sidebar.inspector.live.commentResolved"),
-        );
+        announcer?.polite(t("sidebar.inspector.live.commentResolved"));
       } catch {
         setError(t("comments.resolveFailed"));
       } finally {
@@ -217,10 +218,7 @@ export function CommentPanel({
         // No Artifact UUID for this kind (see the prop doc): say so instead of
         // rendering a load error from a request that cannot succeed (#1763).
         <p className={styles.empty} data-testid="comment-panel-unavailable">
-          {t(
-            "comments.unavailable",
-            "Comments are not available for this artifact yet."
-          )}
+          {t("comments.unavailable", "Comments are not available for this artifact yet.")}
         </p>
       ) : (
         <>

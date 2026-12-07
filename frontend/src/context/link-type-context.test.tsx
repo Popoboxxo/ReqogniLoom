@@ -56,15 +56,23 @@ function Probe() {
       <span data-testid="ok">{String(isAllowedPair("verifies", "TestCase", "Requirement"))}</span>
       <span data-testid="bad">{String(isAllowedPair("verifies", "Risk", "Requirement"))}</span>
       <span data-testid="wild">{String(isAllowedPair("references", "Risk", "Diagram"))}</span>
-      <span data-testid="sub">{String(isAllowedPair("verifies", "TestCase:unit", "Requirement"))}</span>
+      <span data-testid="sub">
+        {String(isAllowedPair("verifies", "TestCase:unit", "Requirement"))}
+      </span>
       <span data-testid="unknown">{String(isAllowedPair("nope", "TestCase", "Requirement"))}</span>
       {/* Caller-supplied "*" (e.g. CreateTraceLinkDialog before a target is
           picked yet) must match ANY real backend value on that side — not
           just a backend pair's own literal "*". */}
-      <span data-testid="callerTargetWild">{String(isAllowedPair("verifies", "TestCase", "*"))}</span>
-      <span data-testid="callerSourceWild">{String(isAllowedPair("verifies", "*", "Requirement"))}</span>
+      <span data-testid="callerTargetWild">
+        {String(isAllowedPair("verifies", "TestCase", "*"))}
+      </span>
+      <span data-testid="callerSourceWild">
+        {String(isAllowedPair("verifies", "*", "Requirement"))}
+      </span>
       {/* A caller-side "*" still can't rescue a genuinely wrong source. */}
-      <span data-testid="callerTargetWildBadSource">{String(isAllowedPair("verifies", "Risk", "*"))}</span>
+      <span data-testid="callerTargetWildBadSource">
+        {String(isAllowedPair("verifies", "Risk", "*"))}
+      </span>
       <span data-testid="label">{labelFor("verifies", "de", "neutral")}</span>
       <span data-testid="fallback">{labelFor("nope", "de", "neutral")}</span>
     </div>
@@ -79,7 +87,7 @@ describe("LinkTypeContext", () => {
     render(
       <LinkTypeProvider>
         <Probe />
-      </LinkTypeProvider>,
+      </LinkTypeProvider>
     );
     await waitFor(() => expect(screen.getByTestId("count")).toHaveTextContent("2"));
   });
@@ -89,7 +97,7 @@ describe("LinkTypeContext", () => {
     render(
       <LinkTypeProvider>
         <Probe />
-      </LinkTypeProvider>,
+      </LinkTypeProvider>
     );
     await waitFor(() => expect(screen.getByTestId("ok")).toHaveTextContent("true"));
     expect(screen.getByTestId("bad")).toHaveTextContent("false");
@@ -107,7 +115,7 @@ describe("LinkTypeContext", () => {
     render(
       <LinkTypeProvider>
         <Probe />
-      </LinkTypeProvider>,
+      </LinkTypeProvider>
     );
     await waitFor(() => expect(screen.getByTestId("callerTargetWild")).toHaveTextContent("true"));
     expect(screen.getByTestId("callerSourceWild")).toHaveTextContent("true");
@@ -120,7 +128,7 @@ describe("LinkTypeContext", () => {
     render(
       <LinkTypeProvider>
         <Probe />
-      </LinkTypeProvider>,
+      </LinkTypeProvider>
     );
     await waitFor(() => expect(screen.getByTestId("unknown")).toHaveTextContent("false"));
   });
@@ -130,7 +138,7 @@ describe("LinkTypeContext", () => {
     render(
       <LinkTypeProvider>
         <Probe />
-      </LinkTypeProvider>,
+      </LinkTypeProvider>
     );
     await waitFor(() => expect(screen.getByTestId("label")).toHaveTextContent("Verifikation"));
     expect(screen.getByTestId("fallback")).toHaveTextContent("nope");
@@ -141,7 +149,7 @@ describe("LinkTypeContext", () => {
     render(
       <LinkTypeProvider>
         <Probe />
-      </LinkTypeProvider>,
+      </LinkTypeProvider>
     );
     await waitFor(() => expect(screen.getByTestId("count")).toHaveTextContent("0"));
   });

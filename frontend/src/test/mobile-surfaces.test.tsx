@@ -7,8 +7,7 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string, fallback?: string) => fallback ?? key }),
 }));
 
-const css = (path: string): string =>
-  readFileSync(join(__dirname, "..", path), "utf-8");
+const css = (path: string): string => readFileSync(join(__dirname, "..", path), "utf-8");
 
 describe("lists and tables on touch devices", () => {
   it("wraps filter rows and actions into two phone-sized lines", () => {
@@ -50,24 +49,21 @@ describe("heavy mobile surfaces", () => {
       "utf-8"
     );
     expect(tsx).toContain('data-testid="allocation-trees-tabs"');
-    expect(tsx).toContain('data-mobile-hidden={mobileColumn');
+    expect(tsx).toContain("data-mobile-hidden={mobileColumn");
     expect(css("components/ConnectionView/AllocationTreesRenderer.module.css")).toContain(
       "@media (max-width: 768px)"
     );
   });
 
   it("shows a read-only hint on graph and canvas editors", async () => {
-    const { DesktopOnlyHint } = await import(
-      "../components/shared/DesktopOnlyHint/DesktopOnlyHint"
-    );
+    const { DesktopOnlyHint } =
+      await import("../components/shared/DesktopOnlyHint/DesktopOnlyHint");
     expect(DesktopOnlyHint).toBeTypeOf("function");
     for (const path of [
       "components/canvas/CanvasEditor.tsx",
       "components/DiagramGraphEditor/DiagramGraphEditorPage.tsx",
     ]) {
-      expect(
-        readFileSync(join(__dirname, "..", path), "utf-8")
-      ).toContain("DesktopOnlyHint");
+      expect(readFileSync(join(__dirname, "..", path), "utf-8")).toContain("DesktopOnlyHint");
     }
   });
 

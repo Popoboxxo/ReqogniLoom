@@ -96,17 +96,14 @@ const READ_ONLY_KEYS = new Set([
 ]);
 
 export function needToFormValues(need: StakeholderNeed): ArtifactFormValues {
-  const { custom_fields: customFields, ...rest } =
-    need as unknown as Record<string, unknown>;
+  const { custom_fields: customFields, ...rest } = need as unknown as Record<string, unknown>;
   return {
     ...rest,
     custom_fields: (customFields as Record<string, unknown>) ?? {},
   };
 }
 
-export function formValuesToNeedPatch(
-  values: ArtifactFormValues
-): Record<string, unknown> {
+export function formValuesToNeedPatch(values: ArtifactFormValues): Record<string, unknown> {
   const patch: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(values)) {
     if (READ_ONLY_KEYS.has(key)) continue;
@@ -187,12 +184,7 @@ export function NeedArtifactForm({
           return needToFormValues(saved);
         }}
         onDeprecate={async (targetState, changeReason) => {
-          await workflowTransitionsApi.transition(
-            "need",
-            need.id,
-            targetState,
-            changeReason
-          );
+          await workflowTransitionsApi.transition("need", need.id, targetState, changeReason);
           onDeleted();
         }}
       />

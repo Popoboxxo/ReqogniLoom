@@ -1,10 +1,7 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { MemorySettingsSection } from "./MemorySettingsSection";
-import {
-  memorySettingsApi,
-  type MemorySettings,
-} from "../../api/memory-settings";
+import { memorySettingsApi, type MemorySettings } from "../../api/memory-settings";
 
 vi.mock("../../api/memory-settings", () => ({
   memorySettingsApi: { get: vi.fn(), update: vi.fn() },
@@ -17,9 +14,7 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, fallback?: string, options?: { total?: number }) => {
       const text = fallback ?? key;
-      return options?.total === undefined
-        ? text
-        : text.replace("{{total}}", String(options.total));
+      return options?.total === undefined ? text : text.replace("{{total}}", String(options.total));
     },
   }),
 }));
@@ -77,9 +72,7 @@ describe("MemorySettingsSection", () => {
     render(<MemorySettingsSection workspaceId="ws-1" />);
     const toggle = await screen.findByTestId("memory-settings-toggle");
     fireEvent.click(toggle);
-    expect(
-      await screen.findByText("editor or admin role required.")
-    ).toBeInTheDocument();
+    expect(await screen.findByText("editor or admin role required.")).toBeInTheDocument();
     await waitFor(() => expect(toggle).toBeChecked());
   });
 
@@ -99,9 +92,7 @@ describe("MemorySettingsSection", () => {
     render(<MemorySettingsSection workspaceId="ws-1" />);
 
     expect(await screen.findByTestId("memory-settings-disabled-slots")).toBeInTheDocument();
-    const hardOff = await screen.findByTestId(
-      "memory-settings-slot-toggle-bundle-compression"
-    );
+    const hardOff = await screen.findByTestId("memory-settings-slot-toggle-bundle-compression");
     expect(hardOff).toBeDisabled();
     expect(hardOff).not.toBeChecked();
     expect(screen.getByText("never uses memory")).toBeInTheDocument();
@@ -149,9 +140,7 @@ describe("MemorySettingsSection", () => {
 
   it("toggling the allow_user_opt_out checkbox sends only that field", async () => {
     vi.mocked(memorySettingsApi.get).mockResolvedValue(settings());
-    vi.mocked(memorySettingsApi.update).mockResolvedValue(
-      settings({ allow_user_opt_out: false })
-    );
+    vi.mocked(memorySettingsApi.update).mockResolvedValue(settings({ allow_user_opt_out: false }));
     render(<MemorySettingsSection workspaceId="ws-1" />);
 
     const checkbox = await screen.findByTestId("memory-settings-allow-user-opt-out");
@@ -189,15 +178,11 @@ describe("MemorySettingsSection", () => {
     // The slot group stays mounted *below* the alert.
     const group = screen.getByTestId("memory-settings-disabled-slots");
     expect(group).toBeInTheDocument();
-    expect(
-      alert.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
+    expect(alert.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     const enabledToggle = screen.getByTestId("memory-settings-toggle");
     const allowUserOptOut = screen.getByTestId("memory-settings-allow-user-opt-out");
-    const slotToggle = screen.getByTestId(
-      "memory-settings-slot-toggle-testcase-derive"
-    );
+    const slotToggle = screen.getByTestId("memory-settings-slot-toggle-testcase-derive");
     expect(enabledToggle).toBeDisabled();
     expect(allowUserOptOut).toBeDisabled();
     expect(slotToggle).toBeDisabled();

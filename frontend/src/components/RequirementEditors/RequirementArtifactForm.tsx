@@ -107,20 +107,18 @@ export const REQUIREMENT_ATTRIBUTE_OVERRIDES: Record<string, Partial<AttributeSp
   category: { type: "enum", options: REQ_CATEGORY_OPTIONS },
 };
 
-export function requirementToFormValues(
-  requirement: Requirement
-): ArtifactFormValues {
-  const { custom_fields: customFields, ...rest } =
-    requirement as unknown as Record<string, unknown>;
+export function requirementToFormValues(requirement: Requirement): ArtifactFormValues {
+  const { custom_fields: customFields, ...rest } = requirement as unknown as Record<
+    string,
+    unknown
+  >;
   return {
     ...rest,
     custom_fields: (customFields as Record<string, unknown>) ?? {},
   };
 }
 
-export function formValuesToRequirementPatch(
-  values: ArtifactFormValues
-): Record<string, unknown> {
+export function formValuesToRequirementPatch(values: ArtifactFormValues): Record<string, unknown> {
   const patch: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(values)) {
     if (READ_ONLY_KEYS.has(key)) continue;
@@ -149,51 +147,66 @@ export function RequirementArtifactForm({
 }: RequirementArtifactFormProps): JSX.Element {
   const { activeWorkspace } = useWorkspace();
   const initialValues = useInitialFormValues(requirement, requirementToFormValues);
-  const quality = useQualityBadge(requirement.workspace_id, "Requirement", requirement.id, requirement.version);
+  const quality = useQualityBadge(
+    requirement.workspace_id,
+    "Requirement",
+    requirement.id,
+    requirement.version
+  );
 
   return (
     <>
       <ArtifactForm
-      itemType="Requirement"
-      artifactId={requirement.id}
-      initialValues={initialValues}
-      attributeOverrides={REQUIREMENT_ATTRIBUTE_OVERRIDES}
-      workflowArtifactType="requirement"
-      requiresChangeReason={activeWorkspace?.preset === "extended"}
-      // #2168: the detail instance carries its own root selector, so a check for
-      // "the detail editor is mounted" cannot be satisfied by the create dialog.
-      testId="artifact-form-detail"
-      headerActions={<QualityBadge latest={quality.latest} stale={quality.stale} open={quality.open} onToggle={quality.toggle} />}
-      onDirtyChange={onDirtyChange}
-      onSave={async (values) => {
-        const patch = formValuesToRequirementPatch(values);
-        patch.custom_fields = customFields ?? requirement.custom_fields ?? {};
-        // GH-868 / bundle #923: make the write conditional on the revision the
-        // form was opened with. `requirement` comes from the detail GET, so its
-        // `version` is the tag the server issued for this exact state; a
-        // concurrent edit now surfaces as a 412 the caller can report instead
-        // of a silent lost update.
-        const expectedVersion =
-          typeof values.version === "number" ? values.version : requirement.version;
-        const saved = await requirementsApi.update(
-          requirement.id,
-          patch,
-          expectedVersion
-        );
-        onSaved();
-        return requirementToFormValues(saved);
-      }}
-      onDeprecate={async (targetState, changeReason) => {
-        await workflowTransitionsApi.transition(
-          "requirement",
-          requirement.id,
-          targetState,
-          changeReason
-        );
-        onDeleted();
-      }}
-    />
-      {quality.open ? <QualityPanel workspaceId={requirement.workspace_id} entityType="Requirement" entityId={requirement.id} entityVersion={requirement.version} /> : null}
+        itemType="Requirement"
+        artifactId={requirement.id}
+        initialValues={initialValues}
+        attributeOverrides={REQUIREMENT_ATTRIBUTE_OVERRIDES}
+        workflowArtifactType="requirement"
+        requiresChangeReason={activeWorkspace?.preset === "extended"}
+        // #2168: the detail instance carries its own root selector, so a check for
+        // "the detail editor is mounted" cannot be satisfied by the create dialog.
+        testId="artifact-form-detail"
+        headerActions={
+          <QualityBadge
+            latest={quality.latest}
+            stale={quality.stale}
+            open={quality.open}
+            onToggle={quality.toggle}
+          />
+        }
+        onDirtyChange={onDirtyChange}
+        onSave={async (values) => {
+          const patch = formValuesToRequirementPatch(values);
+          patch.custom_fields = customFields ?? requirement.custom_fields ?? {};
+          // GH-868 / bundle #923: make the write conditional on the revision the
+          // form was opened with. `requirement` comes from the detail GET, so its
+          // `version` is the tag the server issued for this exact state; a
+          // concurrent edit now surfaces as a 412 the caller can report instead
+          // of a silent lost update.
+          const expectedVersion =
+            typeof values.version === "number" ? values.version : requirement.version;
+          const saved = await requirementsApi.update(requirement.id, patch, expectedVersion);
+          onSaved();
+          return requirementToFormValues(saved);
+        }}
+        onDeprecate={async (targetState, changeReason) => {
+          await workflowTransitionsApi.transition(
+            "requirement",
+            requirement.id,
+            targetState,
+            changeReason
+          );
+          onDeleted();
+        }}
+      />
+      {quality.open ? (
+        <QualityPanel
+          workspaceId={requirement.workspace_id}
+          entityType="Requirement"
+          entityId={requirement.id}
+          entityVersion={requirement.version}
+        />
+      ) : null}
     </>
   );
 }

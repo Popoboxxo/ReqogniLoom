@@ -8,19 +8,9 @@
  * in every widget.
  */
 
-import type {
-  LegacyTestCaseStep,
-  StepType,
-  TestCaseStep,
-} from "../api/testcases";
+import type { LegacyTestCaseStep, StepType, TestCaseStep } from "../api/testcases";
 
-export const STEP_TYPES: readonly StepType[] = [
-  "given",
-  "when",
-  "then",
-  "and",
-  "but",
-] as const;
+export const STEP_TYPES: readonly StepType[] = ["given", "when", "then", "and", "but"] as const;
 
 /** Turn any stored/legacy entry into a typed step. Never throws. */
 export function normalizeStep(entry: unknown): TestCaseStep {
@@ -103,8 +93,7 @@ export function stepsToPairs(steps: unknown): LegacyTestCaseStep[] {
     if ("step" in record || "expected_result" in record) {
       pairs.push({
         step: typeof record.step === "string" ? record.step : "",
-        expected_result:
-          typeof record.expected_result === "string" ? record.expected_result : "",
+        expected_result: typeof record.expected_result === "string" ? record.expected_result : "",
       });
       continue;
     }

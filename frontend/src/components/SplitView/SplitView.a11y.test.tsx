@@ -49,9 +49,13 @@ function stubContentWidth(width: number): void {
 function renderMobile() {
   return render(
     <SplitView
-      list={<div role="treeitem" aria-selected={false} tabIndex={0} data-testid="row">Zeile</div>}
+      list={
+        <div role="treeitem" aria-selected={false} tabIndex={0} data-testid="row">
+          Zeile
+        </div>
+      }
       detail={<div data-testid="detail-body">Detail</div>}
-    />,
+    />
   );
 }
 
@@ -61,7 +65,7 @@ function renderDesktop(moduleType?: string) {
       list={<div data-testid="list-body">List</div>}
       detail={<div data-testid="detail-body">Detail</div>}
       moduleType={moduleType}
-    />,
+    />
   );
 }
 

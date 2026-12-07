@@ -21,24 +21,18 @@ vi.mock("react-i18next", () => {
     "markdown.artifactReference.type.Risk": "Risk",
     "markdown.artifactReference.type.unknown": "Artifact",
     "markdown.artifactReference.unknownLabel": "Unknown artifact",
-    "markdown.artifactReference.unknownHint":
-      "Artifact not found — check the reference",
+    "markdown.artifactReference.unknownHint": "Artifact not found — check the reference",
     "markdown.artifactReference.loadingLabel": "Resolving…",
     "markdown.artifactReference.keyMissing": "No key",
-    "markdown.artifactReference.chipAria":
-      "Artifact reference {{key}} — {{title}}",
+    "markdown.artifactReference.chipAria": "Artifact reference {{key}} — {{title}}",
     "markdown.artifactReference.chipAriaKeyOnly": "Artifact reference {{key}}",
-    "markdown.artifactReference.chipAriaUnknown":
-      "Artifact reference, artifact not found",
-    "markdown.artifactReference.chipAriaPending":
-      "Artifact reference, resolving",
+    "markdown.artifactReference.chipAriaUnknown": "Artifact reference, artifact not found",
+    "markdown.artifactReference.chipAriaPending": "Artifact reference, resolving",
     "markdown.artifactReference.remove": "Remove reference {{key}}",
-    "markdown.artifactReference.removeUnknown":
-      "Remove unknown artifact reference",
+    "markdown.artifactReference.removeUnknown": "Remove unknown artifact reference",
     "markdown.artifactReference.statusLabel": "Status: {{status}}",
     "markdown.artifactReference.foreignWorkspace": "Other workspace",
-    "markdown.artifactReference.foreignWorkspaceTooltip":
-      "Points into workspace {{workspace}}",
+    "markdown.artifactReference.foreignWorkspaceTooltip": "Points into workspace {{workspace}}",
     "workflowStatus.approved": "Approved",
     "workflowStatus.draft": "Draft",
     "workflowStatus.outdated": "Outdated",
@@ -82,21 +76,15 @@ describe("ArtifactReferenceChip (#2269)", () => {
   });
 
   it("makes the workflow state distinguishable without the tooltip", () => {
-    const { rerender } = render(
-      <ArtifactReferenceChip artifactKey="REQ-L1-007" status="draft" />
-    );
+    const { rerender } = render(<ArtifactReferenceChip artifactKey="REQ-L1-007" status="draft" />);
     expect(screen.getByTestId("artifact-reference-chip-status")).toHaveAttribute(
       "data-status",
       "draft"
     );
-    expect(screen.getByTestId("artifact-reference-chip")).toHaveTextContent(
-      "Draft"
-    );
+    expect(screen.getByTestId("artifact-reference-chip")).toHaveTextContent("Draft");
 
     rerender(<ArtifactReferenceChip artifactKey="REQ-L1-007" status="approved" />);
-    expect(screen.getByTestId("artifact-reference-chip")).toHaveTextContent(
-      "Approved"
-    );
+    expect(screen.getByTestId("artifact-reference-chip")).toHaveTextContent("Approved");
 
     rerender(<ArtifactReferenceChip artifactKey="REQ-L1-007" status="outdated" />);
     const chip = screen.getByTestId("artifact-reference-chip");
@@ -133,9 +121,7 @@ describe("ArtifactReferenceChip (#2269)", () => {
     const chip = screen.getByTestId("artifact-reference-chip");
     expect(chip).toHaveTextContent("Unknown artifact");
     expect(chip).toHaveAttribute("data-unknown", "true");
-    expect(chip.getAttribute("aria-label")).not.toMatch(
-      /[0-9a-f]{8}-[0-9a-f]{4}/
-    );
+    expect(chip.getAttribute("aria-label")).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}/);
     expect(chip.getAttribute("title")).toContain("check the reference");
     expect(chip.textContent).not.toContain(uuid);
   });
@@ -165,13 +151,7 @@ describe("ArtifactReferenceChip (#2269)", () => {
 
   it("exposes an accessible remove control that removes the token", () => {
     const onRemove = vi.fn();
-    render(
-      <ArtifactReferenceChip
-        artifactKey="REQ-L1-007"
-        testId="chip"
-        onRemove={onRemove}
-      />
-    );
+    render(<ArtifactReferenceChip artifactKey="REQ-L1-007" testId="chip" onRemove={onRemove} />);
 
     const button = screen.getByTestId("chip-remove");
     expect(button.getAttribute("aria-label")).toContain("REQ-L1-007");

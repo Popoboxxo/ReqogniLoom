@@ -12,12 +12,12 @@
  * stay consistent with the surrounding editor forms.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import type { CustomFields, CustomFieldValue } from '../../types';
-import styles from './CustomFieldsEditor.module.css';
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { CustomFields, CustomFieldValue } from "../../types";
+import styles from "./CustomFieldsEditor.module.css";
 
-type FieldType = 'string' | 'number' | 'boolean';
+type FieldType = "string" | "number" | "boolean";
 
 interface FieldRow {
   id: string;
@@ -42,9 +42,9 @@ const nextRowId = (): string => {
 };
 
 const inferType = (value: CustomFieldValue): FieldType => {
-  if (typeof value === 'number') return 'number';
-  if (typeof value === 'boolean') return 'boolean';
-  return 'string';
+  if (typeof value === "number") return "number";
+  if (typeof value === "boolean") return "boolean";
+  return "string";
 };
 
 const toRows = (value: CustomFields | undefined): FieldRow[] => {
@@ -52,7 +52,7 @@ const toRows = (value: CustomFields | undefined): FieldRow[] => {
   return Object.entries(value).map(([key, val]) => ({
     id: nextRowId(),
     key,
-    value: val === null || val === undefined ? '' : String(val),
+    value: val === null || val === undefined ? "" : String(val),
     type: inferType(val),
   }));
 };
@@ -67,11 +67,11 @@ const rowsToMap = (rows: FieldRow[]): CustomFields => {
     const key = row.key.trim();
     if (!key) continue;
     let value: CustomFieldValue;
-    if (row.type === 'number') {
-      value = row.value.trim() === '' ? null : Number(row.value);
-      if (typeof value === 'number' && Number.isNaN(value)) value = null;
-    } else if (row.type === 'boolean') {
-      value = row.value === 'true';
+    if (row.type === "number") {
+      value = row.value.trim() === "" ? null : Number(row.value);
+      if (typeof value === "number" && Number.isNaN(value)) value = null;
+    } else if (row.type === "boolean") {
+      value = row.value === "true";
     } else {
       value = row.value;
     }
@@ -117,7 +117,7 @@ export const CustomFieldsEditor: React.FC<CustomFieldsEditorProps> = ({
   const addRow = useCallback((): void => {
     setRows((prev) => [
       ...prev,
-      { id: nextRowId(), key: '', value: '', type: 'string' as FieldType },
+      { id: nextRowId(), key: "", value: "", type: "string" as FieldType },
     ]);
   }, []);
 
@@ -133,7 +133,7 @@ export const CustomFieldsEditor: React.FC<CustomFieldsEditorProps> = ({
         // (see the updated `customFields.empty` copy), rather than a bare
         // "no fields" statement.
         <p data-testid="custom-fields-empty" className={styles.empty}>
-          {t('customFields.empty')}
+          {t("customFields.empty")}
         </p>
       )}
 
@@ -141,19 +141,19 @@ export const CustomFieldsEditor: React.FC<CustomFieldsEditorProps> = ({
         <div key={row.id} data-testid="custom-field-row" className={styles.row}>
           <input
             data-testid="custom-field-key"
-            aria-label={t('customFields.key')}
-            placeholder={t('customFields.key')}
+            aria-label={t("customFields.key")}
+            placeholder={t("customFields.key")}
             value={row.key}
             disabled={disabled}
             onChange={(e) => updateRow(row.id, { key: e.target.value })}
             className={styles.input}
           />
 
-          {row.type === 'boolean' ? (
+          {row.type === "boolean" ? (
             <select
               data-testid="custom-field-value"
-              aria-label={t('customFields.value')}
-              value={row.value === 'true' ? 'true' : 'false'}
+              aria-label={t("customFields.value")}
+              value={row.value === "true" ? "true" : "false"}
               disabled={disabled}
               onChange={(e) => updateRow(row.id, { value: e.target.value })}
               className={styles.input}
@@ -164,9 +164,9 @@ export const CustomFieldsEditor: React.FC<CustomFieldsEditorProps> = ({
           ) : (
             <input
               data-testid="custom-field-value"
-              aria-label={t('customFields.value')}
-              placeholder={t('customFields.value')}
-              type={row.type === 'number' ? 'number' : 'text'}
+              aria-label={t("customFields.value")}
+              placeholder={t("customFields.value")}
+              type={row.type === "number" ? "number" : "text"}
               value={row.value}
               disabled={disabled}
               onChange={(e) => updateRow(row.id, { value: e.target.value })}
@@ -176,30 +176,30 @@ export const CustomFieldsEditor: React.FC<CustomFieldsEditorProps> = ({
 
           <select
             data-testid="custom-field-type"
-            aria-label={t('customFields.type')}
+            aria-label={t("customFields.type")}
             value={row.type}
             disabled={disabled}
             onChange={(e) => {
               const type = e.target.value as FieldType;
               // Reset boolean value to a valid option when switching to boolean.
-              const value = type === 'boolean' && row.value !== 'true' ? 'false' : row.value;
+              const value = type === "boolean" && row.value !== "true" ? "false" : row.value;
               updateRow(row.id, { type, value });
             }}
             className={styles.input}
           >
-            <option value="string">{t('customFields.typeString')}</option>
-            <option value="number">{t('customFields.typeNumber')}</option>
-            <option value="boolean">{t('customFields.typeBoolean')}</option>
+            <option value="string">{t("customFields.typeString")}</option>
+            <option value="number">{t("customFields.typeNumber")}</option>
+            <option value="boolean">{t("customFields.typeBoolean")}</option>
           </select>
 
           <button
             type="button"
             data-testid="custom-field-remove"
-            aria-label={t('customFields.remove')}
-            title={t('customFields.remove')}
+            aria-label={t("customFields.remove")}
+            title={t("customFields.remove")}
             disabled={disabled}
             onClick={() => removeRow(row.id)}
-            className={`btn-icon ${styles.removeBtn} ${disabled ? styles.removeBtnDisabled : ''}`}
+            className={`btn-icon ${styles.removeBtn} ${disabled ? styles.removeBtnDisabled : ""}`}
           >
             ×
           </button>
@@ -213,10 +213,10 @@ export const CustomFieldsEditor: React.FC<CustomFieldsEditorProps> = ({
         disabled={disabled}
         onClick={addRow}
       >
-        + {t('customFields.addField')}
+        + {t("customFields.addField")}
       </button>
     </div>
   );
 };
 
-CustomFieldsEditor.displayName = 'CustomFieldsEditor';
+CustomFieldsEditor.displayName = "CustomFieldsEditor";

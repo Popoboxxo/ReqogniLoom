@@ -102,7 +102,7 @@ export function InspectorAnnounceProvider({
       clearPending();
       setPoliteText(message);
     },
-    [clearPending],
+    [clearPending]
   );
 
   const alert = useCallback(
@@ -110,7 +110,7 @@ export function InspectorAnnounceProvider({
       clearPending();
       setAlertText(message);
     },
-    [clearPending],
+    [clearPending]
   );
 
   const tabChanged = useCallback(
@@ -124,7 +124,7 @@ export function InspectorAnnounceProvider({
         setAlertText("");
       }, 0);
     },
-    [clearPending],
+    [clearPending]
   );
 
   useEffect(() => clearPending, [clearPending]);
@@ -135,11 +135,11 @@ export function InspectorAnnounceProvider({
 
   const announcer = useMemo<InspectorAnnouncer>(
     () => ({ polite, alert, tabChanged }),
-    [polite, alert, tabChanged],
+    [polite, alert, tabChanged]
   );
   const countsValue = useMemo<InspectorCounts>(
     () => ({ counts, reportCount }),
-    [counts, reportCount],
+    [counts, reportCount]
   );
 
   return (

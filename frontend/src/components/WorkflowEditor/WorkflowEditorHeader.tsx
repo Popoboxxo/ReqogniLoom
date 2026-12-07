@@ -86,16 +86,8 @@ export function WorkflowEditorHeader({
         onClick={onToggleEditMode}
         data-testid="workflow-edit-toggle"
       >
-        <span
-          className={`${styles.toggleTrack} ${
-            editMode ? styles.toggleTrackOn : ""
-          }`}
-        >
-          <span
-            className={`${styles.toggleThumb} ${
-              editMode ? styles.toggleThumbOn : ""
-            }`}
-          />
+        <span className={`${styles.toggleTrack} ${editMode ? styles.toggleTrackOn : ""}`}>
+          <span className={`${styles.toggleThumb} ${editMode ? styles.toggleThumbOn : ""}`} />
         </span>
         <span className={editMode ? styles.toggleTextOn : ""}>
           {editMode ? t("workflow.header.editing") : t("workflow.header.readOnly")}

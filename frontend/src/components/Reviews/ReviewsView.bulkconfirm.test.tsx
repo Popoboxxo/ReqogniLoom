@@ -23,8 +23,7 @@ import React from "react";
 vi.mock("../../api/requirements");
 vi.mock("../../context/WorkspaceContext");
 vi.mock("../../api/workflow-transitions", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../api/workflow-transitions")>();
+  const actual = await importOriginal<typeof import("../../api/workflow-transitions")>();
   return {
     ...actual,
     workflowTransitionsApi: {
@@ -45,10 +44,7 @@ vi.mock("../../api/reviews", async (importOriginal) => {
   return { ...actual, reviewsApi: { listPendingCount: vi.fn() } };
 });
 vi.mock("react-i18next", () => {
-  const t = (
-    key: string,
-    fallbackOrOptions?: string | Record<string, unknown>,
-  ): string =>
+  const t = (key: string, fallbackOrOptions?: string | Record<string, unknown>): string =>
     typeof fallbackOrOptions === "string" ? fallbackOrOptions : key;
   return { useTranslation: () => ({ t }) };
 });
@@ -115,7 +111,7 @@ const renderView = () => {
   return render(
     <QueryClientProvider client={queryClient}>
       <ReviewsView />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
 };
 
@@ -131,9 +127,7 @@ describe("bulk-confirm from the proposals queue (M4)", () => {
       previous: null,
       results: PROPOSED_REQUIREMENTS,
     } as any);
-    vi.mocked(workflowTransitionsApi.getTransitions).mockResolvedValue(
-      PROPOSED_TRANSITIONS as any,
-    );
+    vi.mocked(workflowTransitionsApi.getTransitions).mockResolvedValue(PROPOSED_TRANSITIONS as any);
     vi.mocked(workflowTransitionsApi.transition).mockResolvedValue({} as any);
   });
 
@@ -156,20 +150,10 @@ describe("bulk-confirm from the proposals queue (M4)", () => {
     // Assert the SOURCE, not just the value: the target must be looked up per
     // item. (Asserting only `target_state === "draft"` would pass on the buggy
     // version too, since the old fallback string happened to be "draft".)
-    expect(workflowTransitionsApi.getTransitions).toHaveBeenCalledWith(
-      "requirement",
-      "req-p1",
-    );
-    expect(workflowTransitionsApi.getTransitions).toHaveBeenCalledWith(
-      "requirement",
-      "req-p2",
-    );
+    expect(workflowTransitionsApi.getTransitions).toHaveBeenCalledWith("requirement", "req-p1");
+    expect(workflowTransitionsApi.getTransitions).toHaveBeenCalledWith("requirement", "req-p2");
     for (const id of ["req-p1", "req-p2"]) {
-      expect(workflowTransitionsApi.transition).toHaveBeenCalledWith(
-        "requirement",
-        id,
-        "draft",
-      );
+      expect(workflowTransitionsApi.transition).toHaveBeenCalledWith("requirement", id, "draft");
     }
   });
 
@@ -204,13 +188,13 @@ describe("bulk-confirm from the proposals queue (M4)", () => {
       expect(workflowTransitionsApi.transition).toHaveBeenCalledWith(
         "requirement",
         "req-p1",
-        "Entwurf",
+        "Entwurf"
       );
     });
     expect(workflowTransitionsApi.transition).not.toHaveBeenCalledWith(
       "requirement",
       "req-p1",
-      "draft",
+      "draft"
     );
   });
 
@@ -230,7 +214,7 @@ describe("bulk-confirm from the proposals queue (M4)", () => {
     expect(workflowTransitionsApi.transition).not.toHaveBeenCalledWith(
       "requirement",
       "req-p1",
-      "rejected",
+      "rejected"
     );
   });
 
@@ -242,17 +226,13 @@ describe("bulk-confirm from the proposals queue (M4)", () => {
     await user.click(await screen.findByTestId("review-select-req-p1"));
     await user.click(await screen.findByTestId("reviews-bulk-confirm-btn"));
 
-    expect(
-      await screen.findByTestId("reviews-bulk-confirm-result"),
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("reviews-bulk-confirm-result")).toBeInTheDocument();
 
     // Back to the review queue — the toast now describes a queue that is gone.
     await user.click(screen.getByTestId("reviews-queue-mode-checkbox"));
 
     await waitFor(() => {
-      expect(
-        screen.queryByTestId("reviews-bulk-confirm-result"),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByTestId("reviews-bulk-confirm-result")).not.toBeInTheDocument();
     });
   });
 });

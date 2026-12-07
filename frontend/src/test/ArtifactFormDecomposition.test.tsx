@@ -25,8 +25,7 @@ vi.mock("react-i18next", () => ({
     t: (key: string, options?: Record<string, unknown>) => {
       const { defaultValue, ...interpolation } = options ?? {};
       const resolved =
-        resolveLocaleKey(key) ??
-        (typeof defaultValue === "string" ? defaultValue : key);
+        resolveLocaleKey(key) ?? (typeof defaultValue === "string" ? defaultValue : key);
       return Object.entries(interpolation).reduce(
         (acc, [name, value]) => acc.replace(`{{${name}}}`, String(value)),
         resolved
@@ -65,11 +64,7 @@ import { usersApi } from "../api/users";
 import { actorsApi } from "../api/actors";
 import { workflowTransitionsApi } from "../api/workflow-transitions";
 import { ArtifactForm } from "../components/shared/ArtifactForm";
-import type {
-  AttributeSpec,
-  LayoutToken,
-  SectionSpec,
-} from "../api/attribute-definitions";
+import type { AttributeSpec, LayoutToken, SectionSpec } from "../api/attribute-definitions";
 
 function spec(over: Partial<AttributeSpec>): AttributeSpec {
   return {
@@ -144,10 +139,7 @@ describe("ArtifactForm decomposition — section grid & flow", () => {
         spec({ name: "title", section: "general", order: 0 }),
         spec({ name: "uid", section: "change_control", order: 0 }),
       ],
-      [
-        section({ name: "general", order: 0 }),
-        section({ name: "change_control", order: 1 }),
-      ],
+      [section({ name: "general", order: 0 }), section({ name: "change_control", order: 1 })],
       [
         { kind: "section", name: "change_control" },
         { kind: "spacer", size: "md" },
@@ -165,21 +157,13 @@ describe("ArtifactForm decomposition — section grid & flow", () => {
     await screen.findByTestId("artifact-field-title");
 
     const grid = screen.getByTestId("artifact-sections-grid");
-    expect(
-      Array.from(grid.children).map((child) => child.getAttribute("data-testid"))
-    ).toEqual([
+    expect(Array.from(grid.children).map((child) => child.getAttribute("data-testid"))).toEqual([
       "artifact-section-change_control",
       "artifact-section-spacer-1",
       "artifact-section-general",
     ]);
-    expect(screen.getByTestId("artifact-section-spacer-1")).toHaveAttribute(
-      "data-columns",
-      "2"
-    );
-    expect(screen.getByTestId("artifact-section-general")).toHaveAttribute(
-      "data-columns",
-      "12"
-    );
+    expect(screen.getByTestId("artifact-section-spacer-1")).toHaveAttribute("data-columns", "2");
+    expect(screen.getByTestId("artifact-section-general")).toHaveAttribute("data-columns", "12");
   });
 
   it("maps the attribute_flow of a section onto field cells and field spacers", async () => {
@@ -199,32 +183,17 @@ describe("ArtifactForm decomposition — section grid & flow", () => {
         }),
       ]
     );
-    render(
-      <ArtifactForm
-        itemType="Risk"
-        artifactId="r-1"
-        initialValues={{}}
-        onSave={vi.fn()}
-      />
-    );
+    render(<ArtifactForm itemType="Risk" artifactId="r-1" initialValues={{}} onSave={vi.fn()} />);
     await screen.findByTestId("artifact-field-a");
 
     const body = screen.getByTestId("artifact-section-body-general");
-    expect(
-      Array.from(body.children).map((child) => child.getAttribute("data-testid"))
-    ).toEqual([
+    expect(Array.from(body.children).map((child) => child.getAttribute("data-testid"))).toEqual([
       "artifact-field-cell-b",
       "artifact-field-spacer-general-1",
       "artifact-field-cell-a",
     ]);
-    expect(screen.getByTestId("artifact-field-cell-b")).toHaveAttribute(
-      "data-columns",
-      "6"
-    );
-    expect(screen.getByTestId("artifact-field-cell-a")).toHaveAttribute(
-      "data-columns",
-      "3"
-    );
+    expect(screen.getByTestId("artifact-field-cell-b")).toHaveAttribute("data-columns", "6");
+    expect(screen.getByTestId("artifact-field-cell-a")).toHaveAttribute("data-columns", "3");
   });
 });
 
@@ -257,14 +226,7 @@ describe("ArtifactForm decomposition — widget-owned field suppression", () => 
       spec({ name: "impact", type: "enum" }),
       spec({ name: "detection", type: "number" }),
     ]);
-    render(
-      <ArtifactForm
-        itemType="Risk"
-        artifactId="r-1"
-        initialValues={{}}
-        onSave={vi.fn()}
-      />
-    );
+    render(<ArtifactForm itemType="Risk" artifactId="r-1" initialValues={{}} onSave={vi.fn()} />);
     expect(await screen.findByTestId("artifact-widget-risk_matrix")).toBeInTheDocument();
   });
 });
@@ -275,14 +237,7 @@ describe("ArtifactForm decomposition — create-vs-edit section collapse", () =>
       spec({ name: "title", section: "general" }),
       spec({ name: "deep", section: "advanced", audience: "expert" }),
     ]);
-    render(
-      <ArtifactForm
-        itemType="Risk"
-        artifactId={null}
-        initialValues={{}}
-        onSave={vi.fn()}
-      />
-    );
+    render(<ArtifactForm itemType="Risk" artifactId={null} initialValues={{}} onSave={vi.fn()} />);
     await screen.findByTestId("artifact-field-title");
 
     const header = screen.getByTestId("artifact-section-toggle-advanced");
@@ -308,9 +263,7 @@ describe("ArtifactForm decomposition — create-vs-edit section collapse", () =>
     const toggle = screen.getByTestId("artifact-section-toggle-advanced");
     expect(toggle.tagName).toBe("BUTTON");
     expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(
-      screen.queryByTestId("artifact-section-body-advanced")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("artifact-section-body-advanced")).not.toBeInTheDocument();
 
     await userEvent.click(toggle);
     expect(screen.getByTestId("artifact-section-body-advanced")).toBeInTheDocument();
@@ -366,10 +319,7 @@ describe("ArtifactForm decomposition — create-vs-edit section collapse", () =>
 
 describe("ArtifactForm decomposition — save payload & change-reason gate", () => {
   it("strips a non-editable attribute and appends change_reason when required", async () => {
-    mockDefinition([
-      spec({ name: "title" }),
-      spec({ name: "uid", editable: false }),
-    ]);
+    mockDefinition([spec({ name: "title" }), spec({ name: "uid", editable: false })]);
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(
       <ArtifactForm
@@ -387,10 +337,7 @@ describe("ArtifactForm decomposition — save payload & change-reason gate", () 
     expect(onSave).not.toHaveBeenCalled();
     expect(await screen.findByTestId("artifact-form-error")).toBeInTheDocument();
 
-    await userEvent.type(
-      screen.getByTestId("artifact-form-change-reason"),
-      "clarify title"
-    );
+    await userEvent.type(screen.getByTestId("artifact-form-change-reason"), "clarify title");
     await userEvent.click(screen.getByTestId("artifact-form-save"));
 
     await waitFor(() =>
@@ -483,8 +430,6 @@ describe("ArtifactForm decomposition — deprecate flow", () => {
     await userEvent.click(await screen.findByTestId("artifact-form-deprecate"));
     expect(screen.getByTestId("artifact-form-deprecate-dialog")).toBeInTheDocument();
     await userEvent.click(screen.getByTestId("artifact-form-deprecate-confirm"));
-    await waitFor(() =>
-      expect(onDeprecate).toHaveBeenCalledWith("deprecated", "")
-    );
+    await waitFor(() => expect(onDeprecate).toHaveBeenCalledWith("deprecated", ""));
   });
 });

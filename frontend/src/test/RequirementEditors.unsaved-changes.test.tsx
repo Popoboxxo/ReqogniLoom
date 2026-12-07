@@ -102,14 +102,18 @@ vi.mock("../api/requirements", () => ({
       allowed_transitions: [],
     }),
     transition: vi.fn().mockResolvedValue({}),
-    aiDecomposeNextLevel: vi.fn().mockResolvedValue({ drafts: [], parent_requirement_id: "req-aaa" }),
+    aiDecomposeNextLevel: vi
+      .fn()
+      .mockResolvedValue({ drafts: [], parent_requirement_id: "req-aaa" }),
   },
 }));
 
 vi.mock("../api/tracelinks", () => ({
   tracelinksApi: {
     list: vi.fn(),
-    listForArtifact: vi.fn().mockResolvedValue({ count: 0, next: null, previous: null, results: [] }),
+    listForArtifact: vi
+      .fn()
+      .mockResolvedValue({ count: 0, next: null, previous: null, results: [] }),
     create: vi.fn(),
     delete: vi.fn(),
     impact: vi.fn().mockResolvedValue([]),
@@ -139,7 +143,9 @@ vi.mock("../api/workspaces", () => ({
 }));
 
 vi.mock("../api/testcases", () => ({
-  testcasesApi: { list: vi.fn().mockResolvedValue({ count: 0, next: null, previous: null, results: [] }) },
+  testcasesApi: {
+    list: vi.fn().mockResolvedValue({ count: 0, next: null, previous: null, results: [] }),
+  },
 }));
 
 // Task 25: RequirementEditors now renders RequirementArtifactForm, which
@@ -155,11 +161,25 @@ vi.mock("../api/attribute-definitions", () => ({
       version: 1,
       attributes: [
         {
-          name: "title", kind: "core", type: "text", widget_key: null, fields: [],
-          options: [], required: true, visible: true, locked: false, editable: true,
-          section: "general", order: 1, label: { de: "", en: "" },
-          help_text: { de: "", en: "" }, default: null, validation: {},
-          ai_elicit: false, export: true, audience: "basic",
+          name: "title",
+          kind: "core",
+          type: "text",
+          widget_key: null,
+          fields: [],
+          options: [],
+          required: true,
+          visible: true,
+          locked: false,
+          editable: true,
+          section: "general",
+          order: 1,
+          label: { de: "", en: "" },
+          help_text: { de: "", en: "" },
+          default: null,
+          validation: {},
+          ai_elicit: false,
+          export: true,
+          audience: "basic",
         },
       ],
     }),
@@ -243,7 +263,9 @@ describe("RequirementEditors — unsaved-changes confirmation before tree naviga
     const user = userEvent.setup();
     renderEditor(REQ_A.id);
 
-    await waitFor(() => expect(screen.getByTestId("artifact-field-title")).toHaveValue("Requirement A"));
+    await waitFor(() =>
+      expect(screen.getByTestId("artifact-field-title")).toHaveValue("Requirement A")
+    );
 
     await user.clear(screen.getByTestId("artifact-field-title"));
     await user.type(screen.getByTestId("artifact-field-title"), "Unsaved edit");
@@ -264,7 +286,9 @@ describe("RequirementEditors — unsaved-changes confirmation before tree naviga
     const user = userEvent.setup();
     renderEditor(REQ_A.id);
 
-    await waitFor(() => expect(screen.getByTestId("artifact-field-title")).toHaveValue("Requirement A"));
+    await waitFor(() =>
+      expect(screen.getByTestId("artifact-field-title")).toHaveValue("Requirement A")
+    );
 
     await user.clear(screen.getByTestId("artifact-field-title"));
     await user.type(screen.getByTestId("artifact-field-title"), "Unsaved edit");
@@ -284,7 +308,9 @@ describe("RequirementEditors — unsaved-changes confirmation before tree naviga
     const user = userEvent.setup();
     renderEditor(REQ_A.id);
 
-    await waitFor(() => expect(screen.getByTestId("artifact-field-title")).toHaveValue("Requirement A"));
+    await waitFor(() =>
+      expect(screen.getByTestId("artifact-field-title")).toHaveValue("Requirement A")
+    );
 
     await user.click(screen.getByTestId(`req-list-tree-node-${REQ_B.id}`));
 
@@ -314,7 +340,9 @@ describe("RequirementEditors — unsaved-changes confirmation before tree naviga
     const user = userEvent.setup();
     renderEditor(REQ_A.id);
 
-    await waitFor(() => expect(screen.getByTestId("artifact-field-title")).toHaveValue("Requirement A"));
+    await waitFor(() =>
+      expect(screen.getByTestId("artifact-field-title")).toHaveValue("Requirement A")
+    );
 
     await user.clear(screen.getByTestId("artifact-field-title"));
     await user.type(screen.getByTestId("artifact-field-title"), "Unsaved edit");
@@ -324,7 +352,9 @@ describe("RequirementEditors — unsaved-changes confirmation before tree naviga
     // form without ever going through the unsaved-changes confirm dialog.
     await user.click(screen.getByTestId("artifact-form-deprecate"));
     await user.click(screen.getByTestId("artifact-form-deprecate-confirm"));
-    await waitFor(() => expect(screen.queryByTestId("artifact-field-title")).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByTestId("artifact-field-title")).not.toBeInTheDocument()
+    );
 
     // A stale `isFormDirty=true` would now wrongly gate this click behind
     // the unsaved-changes dialog, even though no form is open anymore.

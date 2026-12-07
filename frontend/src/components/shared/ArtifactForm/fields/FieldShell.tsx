@@ -63,9 +63,7 @@ function missingLabelMarker(language: string): string {
  * `DisplayField.tsx` both consume it and are outside this change's file scope.
  */
 export function hasLabelDataGap(attribute: AttributeSpec, language: string): boolean {
-  const localized = language.startsWith("de")
-    ? attribute.label?.de
-    : attribute.label?.en;
+  const localized = language.startsWith("de") ? attribute.label?.de : attribute.label?.en;
   return !localized && !attribute.label?.en;
 }
 
@@ -98,9 +96,7 @@ export function optionLabel(option: AttributeOption, language: string): string {
 }
 
 export function helpText(attribute: AttributeSpec, language: string): string {
-  return (language.startsWith("de")
-    ? attribute.help_text?.de
-    : attribute.help_text?.en) ?? "";
+  return (language.startsWith("de") ? attribute.help_text?.de : attribute.help_text?.en) ?? "";
 }
 
 interface FieldShellProps {
@@ -153,18 +149,11 @@ export function FieldShell({
   // Only an editable control can carry required semantics; in the read-only
   // path the marker would be a glyph with no programmatic counterpart.
   const showRequiredMark = isRequired && !readOnly;
-  const labelProps = labelGap
-    ? { "data-label-gap": "true" as const, title: attribute.name }
-    : {};
+  const labelProps = labelGap ? { "data-label-gap": "true" as const, title: attribute.name } : {};
   return (
     <div className={styles.field}>
       {associateLabel ? (
-        <label
-          className={labelClassName}
-          htmlFor={testId}
-          id={`${testId}-label`}
-          {...labelProps}
-        >
+        <label className={labelClassName} htmlFor={testId} id={`${testId}-label`} {...labelProps}>
           {labelText}
           {showRequiredMark ? <RequiredMark /> : null}
         </label>
@@ -248,9 +237,7 @@ export function ariaProps(
     errors?.length ? `${testId}-error` : null,
   ].filter(Boolean);
   return {
-    "aria-required": options.groupContainer
-      ? undefined
-      : isEffectiveRequired(attribute),
+    "aria-required": options.groupContainer ? undefined : isEffectiveRequired(attribute),
     "aria-invalid": Boolean(errors?.length) || options.invalid === true,
     "aria-describedby": described.length ? described.join(" ") : undefined,
   };

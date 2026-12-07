@@ -8,14 +8,7 @@
 
 import { useTranslation } from "react-i18next";
 import { useReactFlow } from "@xyflow/react";
-import {
-  Code2,
-  Grid3x3,
-  HelpCircle,
-  Maximize2,
-  ZoomIn,
-  ZoomOut,
-} from "lucide-react";
+import { Code2, Grid3x3, HelpCircle, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
 import styles from "./WorkflowEditor.module.css";
 
 interface CanvasToolbarProps {
@@ -45,11 +38,7 @@ export function CanvasToolbar({
   const { zoomIn, zoomOut } = useReactFlow();
 
   return (
-    <div
-      className={styles.toolbar}
-      role="toolbar"
-      aria-label={t("workflow.toolbar.ariaLabel")}
-    >
+    <div className={styles.toolbar} role="toolbar" aria-label={t("workflow.toolbar.ariaLabel")}>
       <button
         type="button"
         className={`btn-icon ${styles.toolbarButton}`}
@@ -116,9 +105,7 @@ export function CanvasToolbar({
 
       <button
         type="button"
-        className={`btn-icon ${styles.toolbarButton} ${
-          helpOpen ? styles.toolbarButtonActive : ""
-        }`}
+        className={`btn-icon ${styles.toolbarButton} ${helpOpen ? styles.toolbarButtonActive : ""}`}
         onClick={onToggleHelp}
         aria-label={t("workflow.toolbar.keyboardShortcuts")}
         aria-pressed={helpOpen}

@@ -74,9 +74,7 @@ export const promptVariablesApi = {
    * workspace's overrides; omit it for the tenant-global view only.
    */
   async list(workspaceId?: string | null): Promise<PromptVariableList> {
-    return apiClient.get<PromptVariableList>(
-      `/prompt-variables/${scopeQuery(workspaceId)}`
-    );
+    return apiClient.get<PromptVariableList>(`/prompt-variables/${scopeQuery(workspaceId)}`);
   },
 
   /**
@@ -104,10 +102,7 @@ export const promptVariablesApi = {
    * the tenant default; clearing the tenant scope restores the factory value.
    * Returns the now-effective state.
    */
-  async clear(
-    name: string,
-    workspaceId?: string | null
-  ): Promise<PromptVariableState> {
+  async clear(name: string, workspaceId?: string | null): Promise<PromptVariableState> {
     return apiClient.delete<PromptVariableState>(
       `/prompt-variables/${encodeURIComponent(name)}/${scopeQuery(workspaceId)}`
     );

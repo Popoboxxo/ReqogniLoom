@@ -49,9 +49,19 @@ vi.mock("./DiagramCreateForm", () => ({
   DiagramCreateForm: ({ onCreated }: { onCreated: (id: string) => void }) =>
     React.createElement(
       "form",
-      { "data-testid": "create-diagram-form", onSubmit: (e: React.FormEvent) => { e.preventDefault(); onCreated("new-diagram-id"); } },
-      React.createElement("input", { "data-testid": "diagram-name-input", name: "name", placeholder: "Diagram name" }),
-      React.createElement("button", { type: "submit" }, "Create"),
+      {
+        "data-testid": "create-diagram-form",
+        onSubmit: (e: React.FormEvent) => {
+          e.preventDefault();
+          onCreated("new-diagram-id");
+        },
+      },
+      React.createElement("input", {
+        "data-testid": "diagram-name-input",
+        name: "name",
+        placeholder: "Diagram name",
+      }),
+      React.createElement("button", { type: "submit" }, "Create")
     ),
 }));
 

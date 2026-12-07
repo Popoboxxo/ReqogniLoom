@@ -29,10 +29,7 @@ vi.mock("../../api/client", () => ({
   // R2A-005: requirements.ts delegates the walk to this helper. Mirror the
   // real helper here: first page via getList, following pages via apiClient.get
   // (with the URL normalised), so the B1 pagination assertion stays meaningful.
-  getAllPagesWithCount: async (
-    path: string,
-    params: Record<string, string>
-  ) => {
+  getAllPagesWithCount: async (path: string, params: Record<string, string>) => {
     type MockPage = {
       count: number;
       next: string | null;
@@ -103,10 +100,7 @@ describe("reviewsResolver requirement queue pagination (B1)", () => {
       results: page2,
     });
 
-    const items = await getReviewsResolver("requirement").list(
-      WORKSPACE,
-      "in_review"
-    );
+    const items = await getReviewsResolver("requirement").list(WORKSPACE, "in_review");
 
     expect(items).toHaveLength(28);
     expect(mockGetList).toHaveBeenCalledWith(

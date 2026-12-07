@@ -176,10 +176,7 @@ describe("ReviewsView (REQ-144 smoke tests)", () => {
     expect(screen.getByText("Sensor fusion accuracy")).toBeInTheDocument();
 
     // Verifies the status filter was actually passed through to the API.
-    expect(requirementsModule.requirementsApi.list).toHaveBeenCalledWith(
-      "ws-rev-001",
-      "in_review"
-    );
+    expect(requirementsModule.requirementsApi.list).toHaveBeenCalledWith("ws-rev-001", "in_review");
   });
 
   it("[REQ-144] renders empty state when nothing is in_review", async () => {
@@ -311,9 +308,7 @@ describe("ReviewsView (REQ-144 smoke tests)", () => {
     await user.click(screen.getByTestId("review-approve-btn"));
 
     await waitFor(() => {
-      expect(screen.getByTestId("review-action-error")).toHaveTextContent(
-        "Missing approver role"
-      );
+      expect(screen.getByTestId("review-action-error")).toHaveTextContent("Missing approver role");
     });
   });
 

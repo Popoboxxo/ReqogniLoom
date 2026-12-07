@@ -63,10 +63,7 @@ function readStoredWidth(kind: ArtifactKind, fallback: number): number {
 export function useInspectorLayout(kind: ArtifactKind): InspectorLayout {
   const viewportWidth = useViewportWidth();
 
-  const region = useMemo<InspectorRegion>(
-    () => inspectorRegionFor(viewportWidth),
-    [viewportWidth],
-  );
+  const region = useMemo<InspectorRegion>(() => inspectorRegionFor(viewportWidth), [viewportWidth]);
 
   // The open state is seeded from the region's default and follows the
   // region while the viewport moves — but only until the user decides for
@@ -78,11 +75,11 @@ export function useInspectorLayout(kind: ArtifactKind): InspectorLayout {
   const setOpen = useCallback((next: boolean): void => setUserSetOpen(next), []);
   const toggleOpen = useCallback(
     (): void => setUserSetOpen((prev) => !(prev === null ? defaultOpen : prev)),
-    [defaultOpen],
+    [defaultOpen]
   );
 
   const [widthPx, setWidthState] = useState<number>(() =>
-    readStoredWidth(kind, inspectorDefaultWidth(inspectorRegionFor(viewportWidth))),
+    readStoredWidth(kind, inspectorDefaultWidth(inspectorRegionFor(viewportWidth)))
   );
 
   // A region change moves the *default* width with it (360 in R1, 320 in R2)
@@ -105,7 +102,7 @@ export function useInspectorLayout(kind: ArtifactKind): InspectorLayout {
       setWidthState(clamped);
       safeLocalStorage.setItem(inspectorWidthStorageKey(kind), String(clamped));
     },
-    [kind],
+    [kind]
   );
 
   const form = inspectorFormFor(region, open);
@@ -136,7 +133,7 @@ export function useInspectorLayout(kind: ArtifactKind): InspectorLayout {
  */
 export function readStoredTab<T extends string>(
   storageKey: string,
-  available: readonly T[],
+  available: readonly T[]
 ): T | null {
   const raw = safeSessionStorage.getItem(storageKey);
   if (raw === null) return null;

@@ -26,9 +26,8 @@ const validateMock = vi.fn();
 const signals: AbortSignal[] = [];
 
 vi.mock("../api/prompt-templates", async () => {
-  const actual = await vi.importActual<
-    typeof import("../api/prompt-templates")
-  >("../api/prompt-templates");
+  const actual =
+    await vi.importActual<typeof import("../api/prompt-templates")>("../api/prompt-templates");
   return {
     ...actual,
     promptTemplatesApi: {
@@ -45,8 +44,7 @@ vi.mock("react-i18next", () => {
   // assert the final sentence instead of the raw key.
   const TEMPLATES: Record<string, string> = {
     "settings.promptEditor.lint.unknown": "Unknown placeholder: {{name}}.",
-    "settings.promptEditor.lint.duplicate":
-      "Placeholder {{name}} appears more than once.",
+    "settings.promptEditor.lint.duplicate": "Placeholder {{name}} appears more than once.",
   };
   const t = (key: string, second?: unknown): string => {
     if (typeof second === "string") return second;
@@ -125,23 +123,16 @@ describe("prompt editor — pure rules", () => {
     };
     // The source only reads `matchBefore`/`explicit`; a full EditorState is not
     // needed to pin the option contract.
-    const result = await source(
-      context as unknown as Parameters<typeof source>[0]
-    );
+    const result = await source(context as unknown as Parameters<typeof source>[0]);
     expect(result).not.toBeNull();
-    expect(result?.options.map((option) => option.label)).toEqual([
-      "{need_title}",
-      "{n}",
-    ]);
+    expect(result?.options.map((option) => option.label)).toEqual(["{need_title}", "{n}"]);
   });
 
   it("does not offer completion without a brace", async () => {
     expect(
-      await promptCompletionSource([])(
-        { matchBefore: () => null } as unknown as Parameters<
-          ReturnType<typeof promptCompletionSource>
-        >[0]
-      )
+      await promptCompletionSource([])({ matchBefore: () => null } as unknown as Parameters<
+        ReturnType<typeof promptCompletionSource>
+      >[0])
     ).toBeNull();
   });
 
@@ -188,9 +179,7 @@ describe("prompt editor — wired", () => {
   it("inserts an allowed variable at the cursor from a chip", async () => {
     render(<Harness initial="" />);
     await userEvent.click(screen.getByTestId("prompt-slot-var-need_title"));
-    expect(screen.getByTestId("prompt-slot-input").textContent).toBe(
-      "{need_title}"
-    );
+    expect(screen.getByTestId("prompt-slot-input").textContent).toBe("{need_title}");
   });
 
   it("marks an unknown placeholder before saving", async () => {
@@ -240,9 +229,8 @@ describe("prompt editor — wired", () => {
       timeout: 3000,
     });
     await userEvent.type(input, " def", { delay: null });
-    await waitFor(
-      () => expect(signals.some((signal) => signal.aborted)).toBe(true),
-      { timeout: 3000 }
-    );
+    await waitFor(() => expect(signals.some((signal) => signal.aborted)).toBe(true), {
+      timeout: 3000,
+    });
   });
 });

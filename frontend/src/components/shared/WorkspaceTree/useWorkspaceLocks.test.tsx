@@ -26,13 +26,9 @@ describe("useWorkspaceLocks (P4.4)", () => {
   it("returns the batch lock map on success", async () => {
     mockedFetchLocks.mockResolvedValue({ "req-1": "Freigegeben" });
 
-    const { result } = renderHook(() =>
-      useWorkspaceLocks("ws-1", "requirement"),
-    );
+    const { result } = renderHook(() => useWorkspaceLocks("ws-1", "requirement"));
 
-    await waitFor(() =>
-      expect(result.current).toEqual({ "req-1": "Freigegeben" }),
-    );
+    await waitFor(() => expect(result.current).toEqual({ "req-1": "Freigegeben" }));
     expect(mockedFetchLocks).toHaveBeenCalledWith("ws-1", "requirement");
     expect(mockedFetchLocks).toHaveBeenCalledTimes(1);
   });
@@ -40,9 +36,7 @@ describe("useWorkspaceLocks (P4.4)", () => {
   it("degrades to 'no locks' when the read fails", async () => {
     mockedFetchLocks.mockRejectedValue(new Error("403"));
 
-    const { result } = renderHook(() =>
-      useWorkspaceLocks("ws-1", "architecture"),
-    );
+    const { result } = renderHook(() => useWorkspaceLocks("ws-1", "architecture"));
 
     await waitFor(() => expect(mockedFetchLocks).toHaveBeenCalledTimes(1));
     // Nothing is thrown and no marker is rendered — the tree stays usable.
@@ -71,12 +65,7 @@ describe("useWorkspaceLocks (P4.4)", () => {
 
     rerender({ id: "ws-real" });
 
-    await waitFor(() =>
-      expect(mockedFetchLocks).toHaveBeenCalledWith("ws-real", "requirement")
-    );
-    expect(mockedFetchLocks).not.toHaveBeenCalledWith(
-      PLACEHOLDER_ID,
-      "requirement"
-    );
+    await waitFor(() => expect(mockedFetchLocks).toHaveBeenCalledWith("ws-real", "requirement"));
+    expect(mockedFetchLocks).not.toHaveBeenCalledWith(PLACEHOLDER_ID, "requirement");
   });
 });

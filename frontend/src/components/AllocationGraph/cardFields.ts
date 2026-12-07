@@ -137,8 +137,7 @@ export function defaultCardFieldConfigMap(): CardFieldConfigMap {
 
 function isCardFieldKey(value: unknown): value is CardFieldKey {
   return (
-    typeof value === "string" &&
-    (CARD_FIELD_KEYS.requirement as readonly string[]).includes(value)
+    typeof value === "string" && (CARD_FIELD_KEYS.requirement as readonly string[]).includes(value)
   );
 }
 
@@ -160,10 +159,7 @@ function clampRows(value: unknown): number {
  * a missing mandatory marker is appended (visible). The result is safe to
  * render; it does not pretend that a hidden mandatory entry was requested.
  */
-export function normalizeCardFieldConfig(
-  kind: CardKind,
-  raw: unknown
-): CardFieldConfig {
+export function normalizeCardFieldConfig(kind: CardKind, raw: unknown): CardFieldConfig {
   const source =
     raw && typeof raw === "object" && !Array.isArray(raw)
       ? (raw as { fields?: unknown; rows?: unknown })
@@ -208,9 +204,7 @@ export function normalizeCardFieldConfig(
 /** Normalize a whole document; unknown/malformed entries fall back to defaults. */
 export function normalizeCardFieldConfigMap(raw: unknown): CardFieldConfigMap {
   const source =
-    raw && typeof raw === "object" && !Array.isArray(raw)
-      ? (raw as Record<string, unknown>)
-      : {};
+    raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   return {
     requirement: normalizeCardFieldConfig("requirement", source.requirement),
     element: normalizeCardFieldConfig("element", source.element),
@@ -224,10 +218,7 @@ export function normalizeCardFieldConfigMap(raw: unknown): CardFieldConfigMap {
  * "settings API rejects hiding them" rule), when a field occurs twice, or when
  * the row count is outside the supported range.
  */
-export function validateCardFieldConfig(
-  kind: CardKind,
-  config: CardFieldConfig
-): void {
+export function validateCardFieldConfig(kind: CardKind, config: CardFieldConfig): void {
   if (
     !Number.isInteger(config.rows) ||
     config.rows < MIN_CARD_ROWS ||
@@ -252,9 +243,7 @@ export function validateCardFieldConfig(
   for (const key of MANDATORY_CARD_FIELDS) {
     const field = config.fields.find((candidate) => candidate.key === key);
     if (!field || !field.visible) {
-      throw new Error(
-        `Mandatory card marker "${key}" cannot be hidden on a ${kind} card`
-      );
+      throw new Error(`Mandatory card marker "${key}" cannot be hidden on a ${kind} card`);
     }
   }
 }
@@ -344,10 +333,7 @@ export const cardFieldsApi = {
    * hidden mandatory marker never reaches the server) and propagates any
    * rejection so the settings editor can report a failed write.
    */
-  async save(
-    workspaceId: string,
-    config: CardFieldConfigMap
-  ): Promise<void> {
+  async save(workspaceId: string, config: CardFieldConfigMap): Promise<void> {
     validateCardFieldConfig("requirement", config.requirement);
     validateCardFieldConfig("element", config.element);
     await preferenceValuesApi.patchLevel(

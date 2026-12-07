@@ -165,18 +165,46 @@ vi.mock("../api/attribute-definitions", () => ({
       version: 1,
       attributes: [
         {
-          name: "title", kind: "core", type: "text", widget_key: null, fields: [],
-          options: [], required: true, visible: true, locked: false, editable: true,
-          section: "general", order: 1, label: { de: "Titel", en: "Title" },
-          help_text: { de: "", en: "" }, default: null, validation: {},
-          ai_elicit: false, export: true, audience: "basic",
+          name: "title",
+          kind: "core",
+          type: "text",
+          widget_key: null,
+          fields: [],
+          options: [],
+          required: true,
+          visible: true,
+          locked: false,
+          editable: true,
+          section: "general",
+          order: 1,
+          label: { de: "Titel", en: "Title" },
+          help_text: { de: "", en: "" },
+          default: null,
+          validation: {},
+          ai_elicit: false,
+          export: true,
+          audience: "basic",
         },
         {
-          name: "status", kind: "core", type: "enum", widget_key: null, fields: [],
-          options: [], required: false, visible: true, locked: true, editable: "workflow",
-          section: "general", order: 2, label: { de: "Status", en: "Status" },
-          help_text: { de: "", en: "" }, default: null, validation: {},
-          ai_elicit: false, export: true, audience: "basic",
+          name: "status",
+          kind: "core",
+          type: "enum",
+          widget_key: null,
+          fields: [],
+          options: [],
+          required: false,
+          visible: true,
+          locked: true,
+          editable: "workflow",
+          section: "general",
+          order: 2,
+          label: { de: "Status", en: "Status" },
+          help_text: { de: "", en: "" },
+          default: null,
+          validation: {},
+          ai_elicit: false,
+          export: true,
+          audience: "basic",
         },
       ],
     }),
@@ -211,11 +239,8 @@ vi.mock("../api/comments", () => ({
 }));
 
 vi.mock("../components/shared/ArtifactInspector", async (importActual) => {
-  const actual =
-    await importActual<typeof import("../components/shared/ArtifactInspector")>();
-  const { CommentPanel } = await import(
-    "../components/shared/ArtifactInspector/CommentPanel"
-  );
+  const actual = await importActual<typeof import("../components/shared/ArtifactInspector")>();
+  const { CommentPanel } = await import("../components/shared/ArtifactInspector/CommentPanel");
   return {
     ...actual,
     InspectorShell: (props: {
@@ -243,7 +268,7 @@ vi.mock("../components/shared/ArtifactInspector", async (importActual) => {
               "initialTab",
               "coveredRef",
               "onShowInSpine",
-            ].includes(key),
+            ].includes(key)
         ),
       };
       return inspectorProbe.renderRealComments ? (
@@ -334,13 +359,14 @@ describe("AdrEditors TraceLinkPanel (REQ-L2-TE-020)", () => {
 
     // #414: resolveArtifactRefs — bridge the Artifact id to the entity id,
     // then fetch the title with the *entity* id.
-    vi.mocked(traceabilityApi.resolve).mockImplementation(async (ids: string[]) =>
-      ids.map((artifact_id) => ({
-        artifact_id,
-        resolved: artifact_id === ARCH_ARTIFACT_ID,
-        entity_type: artifact_id === ARCH_ARTIFACT_ID ? "ArchitectureElement" : null,
-        entity_id: artifact_id === ARCH_ARTIFACT_ID ? ARCH_ENTITY_ID : null,
-      })) as any
+    vi.mocked(traceabilityApi.resolve).mockImplementation(
+      async (ids: string[]) =>
+        ids.map((artifact_id) => ({
+          artifact_id,
+          resolved: artifact_id === ARCH_ARTIFACT_ID,
+          entity_type: artifact_id === ARCH_ARTIFACT_ID ? "ArchitectureElement" : null,
+          entity_id: artifact_id === ARCH_ARTIFACT_ID ? ARCH_ENTITY_ID : null,
+        })) as any
     );
     vi.mocked(architectureApi.get).mockImplementation(async (id: string) =>
       // Passing the Artifact id here is the #414 bug — the real API 404s on it.
@@ -436,7 +462,12 @@ describe("AdrEditors Task 2.1 concept remodel (PageHeader / ArtifactRow / Dialog
       previous: null,
       results: [],
     } as any);
-    vi.mocked(adrsApi.list).mockResolvedValue({ results: [ADR], count: 1, next: null, previous: null });
+    vi.mocked(adrsApi.list).mockResolvedValue({
+      results: [ADR],
+      count: 1,
+      next: null,
+      previous: null,
+    });
     vi.mocked(adrsApi.listAll).mockResolvedValue([ADR]);
     vi.mocked(adrsApi.get).mockResolvedValue(ADR);
   });
@@ -640,7 +671,12 @@ describe("AdrEditors Supersede leaves no stale status (F-2 regression, code revi
   // form (and the WorkflowStatusEditor it renders) would keep showing the
   // pre-Supersede status.
   const APPROVED_ADR: Adr = { ...ADR, id: "adr-approved-1", status: "Approved" };
-  const SUCCESSOR_ADR: Adr = { ...ADR, id: "adr-successor-1", title: "Successor ADR", status: "Draft" };
+  const SUCCESSOR_ADR: Adr = {
+    ...ADR,
+    id: "adr-successor-1",
+    title: "Successor ADR",
+    status: "Draft",
+  };
   const SUPERSEDED_ADR: Adr = { ...APPROVED_ADR, status: "Superseded", version: 2 };
 
   beforeEach(() => {
@@ -682,10 +718,7 @@ describe("AdrEditors Supersede leaves no stale status (F-2 regression, code revi
 
     const user = userEvent.setup();
     await user.click(screen.getByTestId("adr-supersede-btn"));
-    await user.selectOptions(
-      screen.getByTestId("adr-supersede-target-select"),
-      SUCCESSOR_ADR.id
-    );
+    await user.selectOptions(screen.getByTestId("adr-supersede-target-select"), SUCCESSOR_ADR.id);
     await user.click(screen.getByTestId("adr-supersede-confirm-btn"));
 
     await waitFor(() => {
@@ -699,7 +732,12 @@ describe("AdrEditors Supersede leaves no stale status (F-2 regression, code revi
 });
 
 describe("AdrEditors — include_deleted reveals outdated ADRs (D6)", () => {
-  const OUTDATED_ADR: Adr = { ...ADR, id: "adr-outdated-1", title: "Retired ADR", status: "Superseded" };
+  const OUTDATED_ADR: Adr = {
+    ...ADR,
+    id: "adr-outdated-1",
+    title: "Retired ADR",
+    status: "Superseded",
+  };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -711,7 +749,7 @@ describe("AdrEditors — include_deleted reveals outdated ADRs (D6)", () => {
     } as any);
     vi.mocked(adrsApi.get).mockResolvedValue(ADR);
     vi.mocked(adrsApi.listAll).mockImplementation(async (_ws: string, includeDeleted?: boolean) =>
-      includeDeleted ? [ADR, OUTDATED_ADR] : [ADR],
+      includeDeleted ? [ADR, OUTDATED_ADR] : [ADR]
     );
   });
 
@@ -800,12 +838,10 @@ describe("AdrEditors — Task 5 trace footer host migration", () => {
     expect(screen.getAllByTestId("trace-footer")).toHaveLength(1);
     expect(
       ["splitview-list", "splitview-detail", "splitview-spine"].some(
-        (id) => footer.closest(`[data-testid="${id}"]`) !== null,
-      ),
+        (id) => footer.closest(`[data-testid="${id}"]`) !== null
+      )
     ).toBe(false);
-    expect(
-      footer.parentElement?.querySelector('[data-testid="splitview-list"]'),
-    ).not.toBeNull();
+    expect(footer.parentElement?.querySelector('[data-testid="splitview-list"]')).not.toBeNull();
     expect(screen.queryByTestId("splitview-spine")).not.toBeInTheDocument();
     expect(screen.queryByTestId("trace-spine")).not.toBeInTheDocument();
   });

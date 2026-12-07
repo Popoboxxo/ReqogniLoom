@@ -31,8 +31,7 @@ import type { AttributeSpec } from "../api/attribute-definitions";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, fallback?: unknown) =>
-      typeof fallback === "string" ? fallback : key,
+    t: (key: string, fallback?: unknown) => (typeof fallback === "string" ? fallback : key),
     i18n: { language: "de" },
   }),
 }));
@@ -250,12 +249,7 @@ describe("FormField + RequiredMark (GitHub #1393)", () => {
   // ---------------------------------------------------------------
   it("renders a missing-required hint and links the control to it (#1595)", () => {
     render(
-      <FormField
-        htmlFor="demo-title"
-        label="Titel"
-        required
-        hint="Titel ist erforderlich."
-      >
+      <FormField htmlFor="demo-title" label="Titel" required hint="Titel ist erforderlich.">
         <input id="demo-title" />
       </FormField>
     );
@@ -272,12 +266,7 @@ describe("FormField + RequiredMark (GitHub #1393)", () => {
 
   it("removes the hint and the invalid state once the value is entered (#1595)", () => {
     const { rerender } = render(
-      <FormField
-        htmlFor="demo-title"
-        label="Titel"
-        required
-        hint="Titel ist erforderlich."
-      >
+      <FormField htmlFor="demo-title" label="Titel" required hint="Titel ist erforderlich.">
         <input id="demo-title" defaultValue="" />
       </FormField>
     );
@@ -348,9 +337,7 @@ describe("useFieldContract resolves the create-dialog contract (GitHub #1393/#13
     getEffectiveCreateFormMock.mockResolvedValue({
       item_type: "Adr",
       scope: "default",
-      fields: [
-        { field_key: "title", visible: true, required: true, order: 1, default: null },
-      ],
+      fields: [{ field_key: "title", visible: true, required: true, order: 1, default: null }],
       catalog: [],
     });
   });
@@ -366,9 +353,7 @@ describe("useFieldContract resolves the create-dialog contract (GitHub #1393/#13
     getEffectiveCreateFormMock.mockResolvedValue({
       item_type: "Adr",
       scope: "workspace",
-      fields: [
-        { field_key: "title", visible: true, required: false, order: 1, default: null },
-      ],
+      fields: [{ field_key: "title", visible: true, required: false, order: 1, default: null }],
       catalog: [],
     });
 
@@ -399,9 +384,7 @@ describe("ADR create dialog honours the contract (GitHub #1393/#1392)", () => {
     getEffectiveCreateFormMock.mockResolvedValue({
       item_type: "Adr",
       scope: "default",
-      fields: [
-        { field_key: "title", visible: true, required: true, order: 1, default: null },
-      ],
+      fields: [{ field_key: "title", visible: true, required: true, order: 1, default: null }],
       catalog: [],
     });
   });
@@ -507,9 +490,7 @@ describe("useFieldContract static contract + no-request paths (#1393 review)", (
     getEffectiveCreateFormMock.mockResolvedValue({
       item_type: "Adr",
       scope: "default",
-      fields: [
-        { field_key: "title", visible: true, required: true, order: 1, default: null },
-      ],
+      fields: [{ field_key: "title", visible: true, required: true, order: 1, default: null }],
       catalog: [],
     });
   });
@@ -568,7 +549,11 @@ describe("Need create dialog caps category at the server's length (N1/#1392)", (
     useWorkspaceMock.mockReturnValue({ activeWorkspace: WS });
     getWorkspaceDefinitionMock.mockResolvedValue(
       resolvedDefinition([
-        attribute({ name: "title", label: { de: "Titel", en: "Title" }, validation: { length: 500 } }),
+        attribute({
+          name: "title",
+          label: { de: "Titel", en: "Title" },
+          validation: { length: 500 },
+        }),
         attribute({
           name: "category",
           required: false,
@@ -634,9 +619,7 @@ describe("useCreateFormFields keeps the form definition across close/re-open (N2
     getEffectiveCreateFormMock.mockResolvedValue({
       item_type: "Adr",
       scope: "default",
-      fields: [
-        { field_key: "title", visible: true, required: true, order: 1, default: null },
-      ],
+      fields: [{ field_key: "title", visible: true, required: true, order: 1, default: null }],
       catalog: [],
     });
   });

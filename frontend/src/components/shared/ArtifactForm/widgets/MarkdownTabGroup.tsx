@@ -28,9 +28,7 @@ export function MarkdownTabGroup({
       <div
         className={styles.tabList}
         role="tablist"
-        onKeyDown={(event) =>
-          handleTablistKeyDown(event, attribute.fields, active, setActive)
-        }
+        onKeyDown={(event) => handleTablistKeyDown(event, attribute.fields, active, setActive)}
       >
         {attribute.fields.map((field) => (
           <button

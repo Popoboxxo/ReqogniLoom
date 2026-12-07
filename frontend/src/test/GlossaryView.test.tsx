@@ -71,7 +71,8 @@ vi.mock("../components/shared/CreateTraceLinkDialog/create-trace-link-dialog", (
   }) =>
     props.isOpen ? (
       <div data-testid="mock-trace-link-dialog">
-        source:{props.sourceId} workspace:{props.workspaceId} types:{(props.allowedTypes ?? []).join(",")}
+        source:{props.sourceId} workspace:{props.workspaceId} types:
+        {(props.allowedTypes ?? []).join(",")}
       </div>
     ) : null,
 }));
@@ -115,8 +116,7 @@ vi.mock("../api/glossary", () => ({
 // `definition` required (with the column's own 255-char bound on `term`),
 // `abbreviation`/`synonyms` optional.
 vi.mock("../api/attribute-definitions", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../api/attribute-definitions")>();
+  const actual = await importOriginal<typeof import("../api/attribute-definitions")>();
   return {
     ...actual,
     attributeDefinitionsApi: {
@@ -381,7 +381,11 @@ describe("GlossaryView — C9 trace links + C10 synonym linking (REQ-006)", () =
   // -------------------------------------------------------------------
   describe("version history / diff wiring (UI-59) + inspector mount (#1762 M5)", () => {
     it("passes a real currentVersion into the InspectorShell once a versioned term is selected", async () => {
-      const versionedTerm: GlossaryTerm = { ...TERM_A, version: 3, updated_at: "2026-02-01T00:00:00Z" };
+      const versionedTerm: GlossaryTerm = {
+        ...TERM_A,
+        version: 3,
+        updated_at: "2026-02-01T00:00:00Z",
+      };
       vi.mocked(glossaryApi.list).mockResolvedValue([versionedTerm, TERM_B]);
       const user = userEvent.setup();
       renderView();
@@ -389,7 +393,9 @@ describe("GlossaryView — C9 trace links + C10 synonym linking (REQ-006)", () =
       await user.click(await screen.findByTestId("glossary-row-term-a"));
 
       await waitFor(() => {
-        const lastCall = inspectorShellPropsSpy.mock.calls[inspectorShellPropsSpy.mock.calls.length - 1]?.[0] as
+        const lastCall = inspectorShellPropsSpy.mock.calls[
+          inspectorShellPropsSpy.mock.calls.length - 1
+        ]?.[0] as
           | {
               kind: string;
               entityId: string;
@@ -403,7 +409,7 @@ describe("GlossaryView — C9 trace links + C10 synonym linking (REQ-006)", () =
         // is `global_uuid` (#1266/#1763), never the entity id.
         expect(lastCall?.artifactPk).toBe("artifact-term-a");
         expect(lastCall?.currentVersion).toEqual(
-          expect.objectContaining({ version: 3, label: "v3" }),
+          expect.objectContaining({ version: 3, label: "v3" })
         );
       });
     });
@@ -416,9 +422,10 @@ describe("GlossaryView — C9 trace links + C10 synonym linking (REQ-006)", () =
       await user.click(await screen.findByTestId("glossary-row-term-b"));
 
       await waitFor(() => {
-        const lastCall = inspectorShellPropsSpy.mock.calls[inspectorShellPropsSpy.mock.calls.length - 1]?.[0] as
-          | { entityId: string; artifactPk: string | null; currentVersion?: unknown }
-          | undefined;
+        const lastCall = inspectorShellPropsSpy.mock.calls[
+          inspectorShellPropsSpy.mock.calls.length - 1
+        ]?.[0] as
+          { entityId: string; artifactPk: string | null; currentVersion?: unknown } | undefined;
         expect(lastCall?.entityId).toBe("term-b");
         // No `global_uuid` on legacy data → null, never the entity id: the
         // shell then renders no comments tab at all (spec §4.3).

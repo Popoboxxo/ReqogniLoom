@@ -76,7 +76,11 @@ export function AttributeImportDialog({
       <p>{t("attributes.import.fileLabel", { name: fileName })}</p>
 
       {error ? (
-        <div className={editorStyles.error} role="alert" data-testid="attribute-import-dialog-error">
+        <div
+          className={editorStyles.error}
+          role="alert"
+          data-testid="attribute-import-dialog-error"
+        >
           {error}
         </div>
       ) : null}

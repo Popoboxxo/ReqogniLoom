@@ -13,10 +13,10 @@
  * every other AI action under the shared AI icon.
  */
 
-import React from 'react';
-import { useTranslation } from 'react-i18next';
-import type { ArchitectureElement } from '../../types';
-import styles from './DeriveRequirementForm.module.css';
+import React from "react";
+import { useTranslation } from "react-i18next";
+import type { ArchitectureElement } from "../../types";
+import styles from "./DeriveRequirementForm.module.css";
 
 export interface DeriveRequirementFormProps {
   isOpen: boolean;
@@ -69,21 +69,22 @@ export function DeriveRequirementForm({
         // distinct actions now; the manual one stays "Ableiten" and carries its
         // own hint so it is distinguishable from "KI-Ableitung" for screen
         // readers and on hover.
-        aria-label={t('actions.deriveManual', 'Ableiten')}
-        title={t('actions.deriveManualHint', 'Neue Anforderung manuell anlegen und einem Systemelement zuordnen')}
+        aria-label={t("actions.deriveManual", "Ableiten")}
+        title={t(
+          "actions.deriveManualHint",
+          "Neue Anforderung manuell anlegen und einem Systemelement zuordnen"
+        )}
       >
-        {t('actions.deriveManual', 'Ableiten')}
+        {t("actions.deriveManual", "Ableiten")}
       </button>
     );
   }
 
   return (
-    <form
-      data-testid={`${testIdPrefix}-derive-form`}
-      onSubmit={onSubmit}
-      className={styles.form}
-    >
-      <label htmlFor={titleInputId} className={styles.label}>{t('traceability.deriveTitle')} *</label>
+    <form data-testid={`${testIdPrefix}-derive-form`} onSubmit={onSubmit} className={styles.form}>
+      <label htmlFor={titleInputId} className={styles.label}>
+        {t("traceability.deriveTitle")} *
+      </label>
       <input
         id={titleInputId}
         type="text"
@@ -99,9 +100,9 @@ export function DeriveRequirementForm({
         <>
           <label htmlFor={archSelectId} className={styles.label}>
             {architectureRequired
-              ? t('traceability.deriveArchitectureElement')
-              : t('needs.deriveArchOptional')}
-            {architectureRequired ? ' *' : ''}
+              ? t("traceability.deriveArchitectureElement")
+              : t("needs.deriveArchOptional")}
+            {architectureRequired ? " *" : ""}
           </label>
           <select
             id={archSelectId}
@@ -112,7 +113,7 @@ export function DeriveRequirementForm({
             className={styles.input}
           >
             <option value="">
-              {architectureRequired ? t('editor.selectOption') : t('needs.priorityNone')}
+              {architectureRequired ? t("editor.selectOption") : t("needs.priorityNone")}
             </option>
             {architectureElements.map((el) => (
               <option key={el.id} value={el.id}>
@@ -138,7 +139,7 @@ export function DeriveRequirementForm({
           group in PageHeader.tsx (issue #314). */}
       <div className={styles.actions}>
         <button type="button" className="btn-ghost" onClick={onCancel} disabled={isSubmitting}>
-          {t('actions.cancel')}
+          {t("actions.cancel")}
         </button>
         <button
           type="submit"
@@ -146,7 +147,9 @@ export function DeriveRequirementForm({
           className="btn-primary"
           disabled={isSubmitting}
         >
-          {isSubmitting ? t('actions.derivingManual', 'Leitet ab…') : t('actions.deriveManual', 'Ableiten')}
+          {isSubmitting
+            ? t("actions.derivingManual", "Leitet ab…")
+            : t("actions.deriveManual", "Ableiten")}
         </button>
       </div>
     </form>

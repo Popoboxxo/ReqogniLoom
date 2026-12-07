@@ -34,11 +34,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Annotation, Compartment, EditorState, Prec, type Extension } from "@codemirror/state";
-import {
-  EditorView,
-  keymap,
-  placeholder as cmPlaceholder,
-} from "@codemirror/view";
+import { EditorView, keymap, placeholder as cmPlaceholder } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { search, searchKeymap } from "@codemirror/search";
 
@@ -109,12 +105,7 @@ function resolveLabelledBy(id: string | undefined, explicit?: string): string | 
 function buildContentAttributes(
   props: Pick<
     CodeEditorProps,
-    | "ariaLabel"
-    | "ariaDescribedBy"
-    | "testId"
-    | "disabled"
-    | "readOnly"
-    | "contentAttributes"
+    "ariaLabel" | "ariaDescribedBy" | "testId" | "disabled" | "readOnly" | "contentAttributes"
   >,
   labelledBy: string | undefined
 ): Record<string, string> {
@@ -169,9 +160,7 @@ export function CodeEditor(props: CodeEditorProps): JSX.Element {
    */
   const emittedValuesRef = useRef<Set<string>>(new Set());
 
-  const [resolvedLabelledBy, setResolvedLabelledBy] = useState<string | undefined>(
-    ariaLabelledBy
-  );
+  const [resolvedLabelledBy, setResolvedLabelledBy] = useState<string | undefined>(ariaLabelledBy);
 
   const contentAttrs = useMemo(
     () =>
@@ -179,15 +168,7 @@ export function CodeEditor(props: CodeEditorProps): JSX.Element {
         { ariaLabel, ariaDescribedBy, testId, disabled, readOnly, contentAttributes },
         resolvedLabelledBy
       ),
-    [
-      ariaLabel,
-      ariaDescribedBy,
-      testId,
-      disabled,
-      readOnly,
-      contentAttributes,
-      resolvedLabelledBy,
-    ]
+    [ariaLabel, ariaDescribedBy, testId, disabled, readOnly, contentAttributes, resolvedLabelledBy]
   );
 
   const compartments = useRef({
@@ -229,9 +210,7 @@ export function CodeEditor(props: CodeEditorProps): JSX.Element {
         lineWrapping ? EditorView.lineWrapping : [],
         codeEditorTheme,
         cmPlaceholder(placeholder ?? ""),
-        compartments.current.attributes.of(
-          EditorView.contentAttributes.of(attributes)
-        ),
+        compartments.current.attributes.of(EditorView.contentAttributes.of(attributes)),
         compartments.current.editable.of([
           EditorState.readOnly.of(disabled || readOnly),
           EditorView.editable.of(!disabled && !readOnly),
@@ -333,9 +312,7 @@ export function CodeEditor(props: CodeEditorProps): JSX.Element {
     if (extensionsRef.current === extensions) return;
     extensionsRef.current = extensions;
     view.dispatch({
-      effects: compartments.current.extensions.reconfigure(
-        Prec.highest(extensions ?? [])
-      ),
+      effects: compartments.current.extensions.reconfigure(Prec.highest(extensions ?? [])),
     });
   }, [extensions]);
 
@@ -343,9 +320,7 @@ export function CodeEditor(props: CodeEditorProps): JSX.Element {
     <div
       ref={hostRef}
       id={id}
-      className={`${styles.host} ${disabled ? styles.hostDisabled : ""} ${
-        className ?? ""
-      }`}
+      className={`${styles.host} ${disabled ? styles.hostDisabled : ""} ${className ?? ""}`}
       data-testid={testId ? `${testId}-editor` : undefined}
     />
   );

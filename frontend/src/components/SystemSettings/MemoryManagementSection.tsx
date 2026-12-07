@@ -6,10 +6,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Check } from "lucide-react";
-import {
-  memoryApi,
-  type WorkspaceMemoryOverviewRow,
-} from "../../api/memory";
+import { memoryApi, type WorkspaceMemoryOverviewRow } from "../../api/memory";
 import { Dialog } from "../shared/Dialog";
 import styles from "./MemoryManagementSection.module.css";
 import { toUserErrorMessage } from "../../utils/userErrorMessage";
@@ -43,9 +40,7 @@ export function MemoryManagementSection(): JSX.Element {
       })
       .catch((err: unknown) => {
         console.error("MemoryManagementSection: failed to load overview", err);
-        setLoadError(
-          toUserErrorMessage(err, t, t("systemSettings.memory.loadError"))
-        );
+        setLoadError(toUserErrorMessage(err, t, t("systemSettings.memory.loadError")));
         setHasLoaded(true);
       });
   }, [t]);
@@ -66,9 +61,7 @@ export function MemoryManagementSection(): JSX.Element {
       reload();
     } catch (err: unknown) {
       console.error("MemoryManagementSection: failed to delete workspace memory", err);
-      setDeleteError(
-        toUserErrorMessage(err, t, t("systemSettings.memory.deleteError"))
-      );
+      setDeleteError(toUserErrorMessage(err, t, t("systemSettings.memory.deleteError")));
     } finally {
       setIsDeleting(false);
     }
@@ -82,11 +75,7 @@ export function MemoryManagementSection(): JSX.Element {
       <p className={styles.hint}>{t("systemSettings.memory.hint")}</p>
 
       {isAnyDegraded && (
-        <p
-          role="status"
-          data-testid="memory-management-degraded"
-          className={styles.degraded}
-        >
+        <p role="status" data-testid="memory-management-degraded" className={styles.degraded}>
           {t("systemSettings.memory.degraded", "Gedächtnis aktuell nicht erreichbar.")}
         </p>
       )}
@@ -116,14 +105,9 @@ export function MemoryManagementSection(): JSX.Element {
            `.visually-hidden` header cells, which otherwise resolved against the
            initial containing block and grew `documentElement.scrollWidth` even
            while the table itself was clipped. */
-        <div
-          className={styles.tableScroll}
-          data-testid="memory-management-table-scroll"
-        >
+        <div className={styles.tableScroll} data-testid="memory-management-table-scroll">
           <table className={styles.table} data-testid="memory-management-table">
-            <caption className="visually-hidden">
-              {t("systemSettings.memory.caption")}
-            </caption>
+            <caption className="visually-hidden">{t("systemSettings.memory.caption")}</caption>
             <thead>
               <tr>
                 <th scope="col">{t("systemSettings.memory.colWorkspace")}</th>
@@ -135,9 +119,7 @@ export function MemoryManagementSection(): JSX.Element {
                 <th scope="col">{t("systemSettings.memory.colStatus")}</th>
                 <th scope="col">{t("systemSettings.memory.colLastConsolidated")}</th>
                 <th scope="col">
-                  <span className="visually-hidden">
-                    {t("systemSettings.memory.colActions")}
-                  </span>
+                  <span className="visually-hidden">{t("systemSettings.memory.colActions")}</span>
                 </th>
               </tr>
             </thead>

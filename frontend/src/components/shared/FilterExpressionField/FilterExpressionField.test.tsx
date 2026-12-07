@@ -39,7 +39,7 @@ describe("FilterExpressionField (#2224)", () => {
         value=""
         onCommit={onCommit}
         testIdPrefix="req-list"
-      />,
+      />
     );
     const input = screen.getByTestId("req-list-filter-expression");
     await userEvent.type(input, 'nope == "x"');
@@ -62,7 +62,7 @@ describe("FilterExpressionField (#2224)", () => {
         value=""
         onCommit={onCommit}
         testIdPrefix="req-list"
-      />,
+      />
     );
     const input = screen.getByTestId("req-list-filter-expression");
     await userEvent.type(input, 'title == "x"');
@@ -79,7 +79,7 @@ describe("FilterExpressionField (#2224)", () => {
         value=""
         onCommit={() => undefined}
         testIdPrefix="req-list"
-      />,
+      />
     );
     await new Promise((resolve) => window.setTimeout(resolve, 500));
     expect(validate).not.toHaveBeenCalled();

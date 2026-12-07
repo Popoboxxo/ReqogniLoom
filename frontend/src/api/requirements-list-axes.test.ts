@@ -8,8 +8,7 @@ const mockGetAllPagesWithCount = vi.fn();
 
 vi.mock("./client", () => ({
   apiClient: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
-  getAllPagesWithCount: (...args: unknown[]) =>
-    mockGetAllPagesWithCount(...args),
+  getAllPagesWithCount: (...args: unknown[]) => mockGetAllPagesWithCount(...args),
   extractErrorMessage: (err: unknown) => String(err),
 }));
 
@@ -37,9 +36,7 @@ describe("requirementsApi list axes", () => {
       filter: 'title == "x"',
       dialect: "cel@1",
     });
-    expect(mockGetAllPagesWithCount.mock.calls[0][1]).not.toHaveProperty(
-      "include_deleted",
-    );
+    expect(mockGetAllPagesWithCount.mock.calls[0][1]).not.toHaveProperty("include_deleted");
   });
 
   it("keeps includeDeleted as the deprecated lifecycle alias", async () => {

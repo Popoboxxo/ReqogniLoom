@@ -34,7 +34,9 @@ describe("CommentPanel", () => {
   beforeEach(() => {
     vi.mocked(commentsApi.list).mockReset().mockResolvedValue([comment]);
     vi.mocked(commentsApi.create).mockReset().mockResolvedValue(comment);
-    vi.mocked(commentsApi.resolve).mockReset().mockResolvedValue({ ...comment, resolved: true });
+    vi.mocked(commentsApi.resolve)
+      .mockReset()
+      .mockResolvedValue({ ...comment, resolved: true });
     vi.mocked(commentsApi.remove).mockReset().mockResolvedValue(undefined);
   });
 

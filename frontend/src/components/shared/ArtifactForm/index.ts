@@ -4,11 +4,7 @@ export {
   firstErroredField,
   groupIntoSections,
 } from "./ArtifactForm";
-export type {
-  ArtifactFormProps,
-  ArtifactFormValues,
-  FormSection,
-} from "./ArtifactForm";
+export type { ArtifactFormProps, ArtifactFormValues, FormSection } from "./ArtifactForm";
 export { fieldErrorsFromException, parseFieldErrors } from "./field-errors";
 export { stripNonEditableValues } from "./payload";
 export { useArtifactDefinition } from "./useArtifactDefinition";

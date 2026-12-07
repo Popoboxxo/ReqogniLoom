@@ -53,11 +53,7 @@ export interface ArtifactTableProps {
  * Click cycles asc → desc → off; shift-click adds (or cycles) a secondary
  * term. At most {@link SORT_LIMIT} terms are kept.
  */
-export function toggleSort(
-  sort: SortTerm[],
-  field: string,
-  additive: boolean
-): SortTerm[] {
+export function toggleSort(sort: SortTerm[], field: string, additive: boolean): SortTerm[] {
   const index = sort.findIndex((term) => term.field === field);
   const current = index === -1 ? null : sort[index];
   const nextDir = current === null ? "asc" : current.dir === "asc" ? "desc" : null;
@@ -115,15 +111,12 @@ export function ArtifactTable({
 
   const virtualItems = rowVirtualizer.getVirtualItems();
   const totalSize = rowVirtualizer.getTotalSize();
-  const topPad = virtualize ? virtualItems[0]?.start ?? 0 : 0;
+  const topPad = virtualize ? (virtualItems[0]?.start ?? 0) : 0;
   const bottomPad = virtualize
     ? Math.max(totalSize - (virtualItems[virtualItems.length - 1]?.end ?? 0), 0)
     : 0;
 
-  const topSpacerStyle = useMemo<React.CSSProperties>(
-    () => ({ height: `${topPad}px` }),
-    [topPad]
-  );
+  const topSpacerStyle = useMemo<React.CSSProperties>(() => ({ height: `${topPad}px` }), [topPad]);
   const bottomSpacerStyle = useMemo<React.CSSProperties>(
     () => ({ height: `${bottomPad}px` }),
     [bottomPad]
@@ -133,8 +126,7 @@ export function ArtifactTable({
     ? virtualItems.map((item) => rows[item.index]).filter(Boolean)
     : rows;
 
-  const allSelected =
-    rows.length > 0 && rows.every((row) => selectedIds.has(row.id));
+  const allSelected = rows.length > 0 && rows.every((row) => selectedIds.has(row.id));
   const someSelected = rows.some((row) => selectedIds.has(row.id));
   const selectAllRef = useRef<HTMLInputElement>(null);
   if (selectAllRef.current) {
@@ -168,19 +160,14 @@ export function ArtifactTable({
    * for no reader benefit.
    */
   const stickyColumn =
-    columns.find((column) => column.section === "identification")?.name ??
-    columns[0]?.name ??
-    null;
+    columns.find((column) => column.section === "identification")?.name ?? columns[0]?.name ?? null;
 
   function renderCell(column: TableColumn, row: TableRow): React.ReactNode {
     if (column.name === "status") {
       const status = formatValue(row.values[column.name]);
       return (
         <span className={styles.statusCell}>
-          <StatusBadge
-            status={status || "—"}
-            testId={`status-badge-${row.id}`}
-          />
+          <StatusBadge status={status || "—"} testId={`status-badge-${row.id}`} />
           <button
             type="button"
             className={`btn btn-icon ${styles.iconButton}`}
@@ -204,8 +191,7 @@ export function ArtifactTable({
           data-testid={`cell-${row.id}-${column.name}`}
           onClick={() => onStartInlineEdit?.(row.id, column.name)}
         >
-          {formatCell(column, row.values[column.name], t, i18n.language) ||
-            t("table.emptyCell")}
+          {formatCell(column, row.values[column.name], t, i18n.language) || t("table.emptyCell")}
         </button>
       );
     }
@@ -239,9 +225,7 @@ export function ArtifactTable({
                 className={`${styles.headerCell} ${
                   column.name === stickyColumn ? styles.stickyColumn : ""
                 }`}
-                data-sticky-column={
-                  column.name === stickyColumn ? column.name : undefined
-                }
+                data-sticky-column={column.name === stickyColumn ? column.name : undefined}
                 aria-sort={column.sortable ? ariaSortFor(column.name, sort) : undefined}
               >
                 {column.sortable ? (
@@ -250,9 +234,7 @@ export function ArtifactTable({
                     className={`btn btn-ghost ${styles.sortButton}`}
                     data-testid={`sort-${column.name}`}
                     aria-label={t("table.sortBy", { column: column.label })}
-                    onClick={(event) =>
-                      onSortChange(toggleSort(sort, column.name, event.shiftKey))
-                    }
+                    onClick={(event) => onSortChange(toggleSort(sort, column.name, event.shiftKey))}
                   >
                     {column.label}
                     <span className={styles.sortIndicator} aria-hidden="true">
@@ -345,8 +327,7 @@ export function ArtifactTable({
                     column.name === stickyColumn ? styles.stickyColumn : ""
                   }`;
                   const cellProps = {
-                    "data-sticky-column":
-                      column.name === stickyColumn ? column.name : undefined,
+                    "data-sticky-column": column.name === stickyColumn ? column.name : undefined,
                     className: cellClassName,
                   } as const;
                   return isRowHeader ? (

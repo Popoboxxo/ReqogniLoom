@@ -29,14 +29,7 @@ const SRC_DIR = join(__dirname, "..");
  * consolidation but re-introduced as built-ins in #950, so they are
  * deliberately absent here.
  */
-const RETIRED = [
-  "parent-child",
-  "implements",
-  "documents",
-  "traces",
-  "uses-term",
-  "copy-of",
-];
+const RETIRED = ["parent-child", "implements", "documents", "traces", "uses-term", "copy-of"];
 
 /**
  * Files that legitimately still name a retired type. Each entry needs a
@@ -88,9 +81,9 @@ const FILES = collectSourceFiles(SRC_DIR)
 describe("retired link-type literals", () => {
   it.each(RETIRED)("'%s' is not hardcoded anywhere in frontend/src", (retired) => {
     const pattern = new RegExp(`['"]${retired}['"]`);
-    const offenders = FILES.filter(([, full]) =>
-      pattern.test(readFileSync(full, "utf-8")),
-    ).map(([rel]) => rel);
+    const offenders = FILES.filter(([, full]) => pattern.test(readFileSync(full, "utf-8"))).map(
+      ([rel]) => rel
+    );
 
     expect(offenders).toEqual([]);
   });

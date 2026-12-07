@@ -15,8 +15,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, fallback?: unknown) =>
-      typeof fallback === "string" ? fallback : key,
+    t: (key: string, fallback?: unknown) => (typeof fallback === "string" ? fallback : key),
     i18n: { language: "de" },
   }),
 }));
@@ -128,7 +127,7 @@ describe("AdrEditors create dialog Ctrl/Cmd+S (#1100)", () => {
 
     expect(screen.getByTestId("adr-new-save-btn")).toHaveAttribute(
       "aria-keyshortcuts",
-      "Control+S Meta+S",
+      "Control+S Meta+S"
     );
   });
 

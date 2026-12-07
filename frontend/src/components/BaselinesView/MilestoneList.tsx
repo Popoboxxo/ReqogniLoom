@@ -74,12 +74,7 @@ interface CreateFormProps {
   onSubmit: (payload: Omit<MilestoneCreatePayload, "workspace_id">) => void;
 }
 
-function MilestoneCreateForm({
-  busy,
-  error,
-  onCancel,
-  onSubmit,
-}: CreateFormProps): JSX.Element {
+function MilestoneCreateForm({ busy, error, onCancel, onSubmit }: CreateFormProps): JSX.Element {
   const { t } = useTranslation();
   const [name, setName] = useState("");
   const [reviewType, setReviewType] = useState<MilestoneReviewType>("PDR");
@@ -141,9 +136,7 @@ function MilestoneCreateForm({
           data-testid="milestone-review-type-select"
           className={styles.select}
           value={reviewType}
-          onChange={(event) =>
-            setReviewType(event.target.value as MilestoneReviewType)
-          }
+          onChange={(event) => setReviewType(event.target.value as MilestoneReviewType)}
         >
           {MILESTONE_REVIEW_TYPES.map((value) => (
             <option key={value} value={value}>
@@ -175,9 +168,7 @@ function MilestoneCreateForm({
           data-testid="milestone-status-select"
           className={styles.select}
           value={status}
-          onChange={(event) =>
-            setStatus(event.target.value as MilestoneStatus)
-          }
+          onChange={(event) => setStatus(event.target.value as MilestoneStatus)}
         >
           {MILESTONE_STATUSES.map((value) => (
             <option key={value} value={value}>
@@ -233,9 +224,7 @@ function MilestoneEditForm({
 }: EditFormProps): JSX.Element {
   const { t } = useTranslation();
   const [name, setName] = useState(milestone.name);
-  const [reviewType, setReviewType] = useState<MilestoneReviewType>(
-    milestone.review_type
-  );
+  const [reviewType, setReviewType] = useState<MilestoneReviewType>(milestone.review_type);
   const [targetDate, setTargetDate] = useState(milestone.target_date);
   const [status, setStatus] = useState<MilestoneStatus>(milestone.status);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -285,10 +274,7 @@ function MilestoneEditForm({
           }}
         />
 
-        <label
-          htmlFor="milestone-edit-review-type"
-          className={styles.fieldLabel}
-        >
+        <label htmlFor="milestone-edit-review-type" className={styles.fieldLabel}>
           {t("milestone.reviewType")}
         </label>
         <select
@@ -296,9 +282,7 @@ function MilestoneEditForm({
           data-testid="milestone-edit-review-type"
           className={styles.select}
           value={reviewType}
-          onChange={(event) =>
-            setReviewType(event.target.value as MilestoneReviewType)
-          }
+          onChange={(event) => setReviewType(event.target.value as MilestoneReviewType)}
         >
           {MILESTONE_REVIEW_TYPES.map((value) => (
             <option key={value} value={value}>
@@ -330,9 +314,7 @@ function MilestoneEditForm({
           data-testid="milestone-edit-status"
           className={styles.select}
           value={status}
-          onChange={(event) =>
-            setStatus(event.target.value as MilestoneStatus)
-          }
+          onChange={(event) => setStatus(event.target.value as MilestoneStatus)}
         >
           {MILESTONE_STATUSES.map((value) => (
             <option key={value} value={value}>
@@ -426,9 +408,7 @@ function MilestoneActionPanel({
         <dd className={styles.detailValue}>{milestone.target_date}</dd>
 
         <dt className={styles.detailTerm}>{t("milestone.status")}</dt>
-        <dd className={styles.detailValue}>
-          {t(`milestone.statuses.${milestone.status}`)}
-        </dd>
+        <dd className={styles.detailValue}>{t(`milestone.statuses.${milestone.status}`)}</dd>
 
         <dt className={styles.detailTerm}>{t("milestone.baseline")}</dt>
         <dd className={styles.detailValue}>
@@ -458,10 +438,7 @@ function MilestoneActionPanel({
 
       {canEdit && (
         <div className={styles.actionPanel}>
-          <label
-            htmlFor="milestone-baseline-select"
-            className={styles.fieldLabel}
-          >
+          <label htmlFor="milestone-baseline-select" className={styles.fieldLabel}>
             {t("milestone.bindBaseline")}
           </label>
           <div className={styles.actionRow}>
@@ -509,16 +486,10 @@ function MilestoneActionPanel({
   );
 }
 
-export function MilestoneList({
-  workspaceId,
-  canEdit = false,
-}: MilestoneListProps): JSX.Element {
+export function MilestoneList({ workspaceId, canEdit = false }: MilestoneListProps): JSX.Element {
   const { t } = useTranslation();
   const milestonesQuery = useMilestonesList(workspaceId);
-  const milestones = useMemo(
-    () => milestonesQuery.data ?? [],
-    [milestonesQuery.data]
-  );
+  const milestones = useMemo(() => milestonesQuery.data ?? [], [milestonesQuery.data]);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
@@ -575,9 +546,7 @@ export function MilestoneList({
       setShowCreate(false);
       setSelectedId(created.id);
     } catch (err: unknown) {
-      setCreateError(
-        extractApiErrorMessage(err) ?? t("milestone.createFailed")
-      );
+      setCreateError(extractApiErrorMessage(err) ?? t("milestone.createFailed"));
     }
   };
 
@@ -594,9 +563,7 @@ export function MilestoneList({
       });
       setEditingId(null);
     } catch (err: unknown) {
-      setActionError(
-        extractApiErrorMessage(err) ?? t("milestone.updateFailed")
-      );
+      setActionError(extractApiErrorMessage(err) ?? t("milestone.updateFailed"));
     }
   };
 
@@ -610,9 +577,7 @@ export function MilestoneList({
         expectedVersion: selected.version,
       });
     } catch (err: unknown) {
-      setActionError(
-        extractApiErrorMessage(err) ?? t("milestone.bindFailed")
-      );
+      setActionError(extractApiErrorMessage(err) ?? t("milestone.bindFailed"));
     }
   };
 
@@ -625,9 +590,7 @@ export function MilestoneList({
         expectedVersion: selected.version,
       });
     } catch (err: unknown) {
-      setActionError(
-        extractApiErrorMessage(err) ?? t("milestone.auditFailed")
-      );
+      setActionError(extractApiErrorMessage(err) ?? t("milestone.auditFailed"));
     }
   };
 
@@ -649,9 +612,7 @@ export function MilestoneList({
           <h2 id="milestone-heading" className={styles.heading}>
             {t("milestone.title")}
           </h2>
-          <p className={styles.summary}>
-            {t("milestone.summary", { count: milestones.length })}
-          </p>
+          <p className={styles.summary}>{t("milestone.summary", { count: milestones.length })}</p>
         </div>
         {canEdit && (
           <button
@@ -693,8 +654,7 @@ export function MilestoneList({
       {milestonesQuery.isError && (
         <div role="alert" data-testid="milestone-error" className={styles.errorPanel}>
           <p className={styles.error}>
-            {extractApiErrorMessage(milestonesQuery.error) ??
-              t("milestone.loadFailed")}
+            {extractApiErrorMessage(milestonesQuery.error) ?? t("milestone.loadFailed")}
           </p>
           <button
             type="button"
@@ -707,45 +667,40 @@ export function MilestoneList({
         </div>
       )}
 
-      {!milestonesQuery.isLoading &&
-        !milestonesQuery.isError &&
-        milestones.length === 0 && (
-          <p data-testid="milestone-empty" className={styles.empty}>
-            {t("milestone.emptyDescription")}
-          </p>
-        )}
+      {!milestonesQuery.isLoading && !milestonesQuery.isError && milestones.length === 0 && (
+        <p data-testid="milestone-empty" className={styles.empty}>
+          {t("milestone.emptyDescription")}
+        </p>
+      )}
 
-      {!milestonesQuery.isLoading &&
-        !milestonesQuery.isError &&
-        milestones.length > 0 && (
-          <ul className={styles.list}>
-            {milestones.map((milestone) => {
-              const isSelected = milestone.id === selectedId;
-              return (
-                <li
-                  key={milestone.id}
-                  data-testid={`milestone-row-${milestone.id}`}
-                  className={`${styles.row} ${isSelected ? styles.rowSelected : ""}`}
+      {!milestonesQuery.isLoading && !milestonesQuery.isError && milestones.length > 0 && (
+        <ul className={styles.list}>
+          {milestones.map((milestone) => {
+            const isSelected = milestone.id === selectedId;
+            return (
+              <li
+                key={milestone.id}
+                data-testid={`milestone-row-${milestone.id}`}
+                className={`${styles.row} ${isSelected ? styles.rowSelected : ""}`}
+              >
+                <button
+                  type="button"
+                  data-testid={`milestone-row-select-${milestone.id}`}
+                  className={`btn-ghost ${styles.rowSelect}`}
+                  aria-pressed={isSelected}
+                  onClick={() => selectRow(milestone.id)}
                 >
-                  <button
-                    type="button"
-                    data-testid={`milestone-row-select-${milestone.id}`}
-                    className={`btn-ghost ${styles.rowSelect}`}
-                    aria-pressed={isSelected}
-                    onClick={() => selectRow(milestone.id)}
-                  >
-                    <span className={styles.rowName}>{milestone.name}</span>
-                    <span className={styles.rowMeta}>
-                      {t(`milestone.reviewTypes.${milestone.review_type}`)} ·{" "}
-                      {milestone.target_date} ·{" "}
-                      {t(`milestone.statuses.${milestone.status}`)}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+                  <span className={styles.rowName}>{milestone.name}</span>
+                  <span className={styles.rowMeta}>
+                    {t(`milestone.reviewTypes.${milestone.review_type}`)} · {milestone.target_date}{" "}
+                    · {t(`milestone.statuses.${milestone.status}`)}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
       {selected && editingId === selected.id && canEdit ? (
         <MilestoneEditForm

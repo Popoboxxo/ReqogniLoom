@@ -54,7 +54,7 @@
  * (`ACTIVE_CARD_STYLE` in `statusBadge.ts`).
  */
 
-import type { CSSProperties } from 'react';
+import type { CSSProperties } from "react";
 
 /**
  * Fixed outer height, in px, of every badge.
@@ -64,7 +64,7 @@ import type { CSSProperties } from 'react';
  * each have a 1px one, so without a border-box floor the bordered badges
  * would stand 2px taller than the unbordered one on the same row.
  */
-const BADGE_HEIGHT = '22px';
+const BADGE_HEIGHT = "22px";
 
 /**
  * Box model, radius and text size shared by every badge.
@@ -76,10 +76,10 @@ const BADGE_HEIGHT = '22px';
  * ```
  */
 export const BADGE_BASE_STYLE: CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  boxSizing: 'border-box',
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  boxSizing: "border-box",
   /* Never let a badge get squeezed by a flex sibling — tree rows and
      `<ArtifactRow>` both place badges next to a `flex: 1` title that would
      otherwise win the shrink negotiation and clip the badge text. */
@@ -89,11 +89,11 @@ export const BADGE_BASE_STYLE: CSSProperties = {
      2px vertical is below the `--space-*` scale's smallest step (4px), which
      at this height would read as a button rather than a badge. */
   padding: `2px var(--space-2)`,
-  borderRadius: 'var(--radius-sm)',
+  borderRadius: "var(--radius-sm)",
   /* ch. 9 assigns `--font-size-xs` (12px) to "Badges, Zähler, Fußnoten".
      `<StatusBadge>` was the outlier at `--font-size-sm`. */
-  fontSize: 'var(--font-size-xs)',
-  fontWeight: 'var(--weight-semibold)',
-  lineHeight: '16px',
-  whiteSpace: 'nowrap',
+  fontSize: "var(--font-size-xs)",
+  fontWeight: "var(--weight-semibold)",
+  lineHeight: "16px",
+  whiteSpace: "nowrap",
 };

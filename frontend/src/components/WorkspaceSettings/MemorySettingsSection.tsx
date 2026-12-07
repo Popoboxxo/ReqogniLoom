@@ -103,10 +103,7 @@ export function MemorySettingsSection({ workspaceId }: Props): JSX.Element {
     if (updated.available_slots) setAvailableSlots(updated.available_slots);
   };
 
-  const save = async (
-    update: MemorySettingsUpdate,
-    rollback: () => void
-  ): Promise<void> => {
+  const save = async (update: MemorySettingsUpdate, rollback: () => void): Promise<void> => {
     setIsSaving(true);
     setSaveError(null);
     setSavedOk(false);
@@ -134,9 +131,7 @@ export function MemorySettingsSection({ workspaceId }: Props): JSX.Element {
     if (slot.hard_off) return;
     if (loadError !== null) return;
     const previous = disabledSlots;
-    const next = nextOn
-      ? previous.filter((name) => name !== slot.name)
-      : [...previous, slot.name];
+    const next = nextOn ? previous.filter((name) => name !== slot.name) : [...previous, slot.name];
     setDisabledSlots(next);
     void save({ disabled_slots: next }, () => setDisabledSlots(previous));
   };
@@ -162,7 +157,7 @@ export function MemorySettingsSection({ workspaceId }: Props): JSX.Element {
       <p className={styles.description}>
         {t(
           "settings.memory.description",
-          "Learns and recalls facts from interactions in this workspace to improve AI-assisted suggestions over time.",
+          "Learns and recalls facts from interactions in this workspace to improve AI-assisted suggestions over time."
         )}
       </p>
 
@@ -195,11 +190,9 @@ export function MemorySettingsSection({ workspaceId }: Props): JSX.Element {
         </legend>
         {hardOffSlotCount > 0 && (
           <p className={styles.hardOffSummary}>
-            {t(
-              "settings.memory.hardOffSummary",
-              "AI activities that never use memory: {{total}}",
-              { total: hardOffSlotCount }
-            )}
+            {t("settings.memory.hardOffSummary", "AI activities that never use memory: {{total}}", {
+              total: hardOffSlotCount,
+            })}
           </p>
         )}
         {availableSlots.map((slot) => {

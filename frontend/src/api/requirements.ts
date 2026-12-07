@@ -194,7 +194,7 @@ export const requirementsApi = {
   async list(
     workspaceId: UUID,
     status?: string,
-    options?: RequirementListOptions,
+    options?: RequirementListOptions
   ): Promise<PaginatedResponse<Requirement>> {
     const effectiveStatus = status ?? options?.status;
     const params: Record<string, string> = { workspace_id: workspaceId };
@@ -222,10 +222,7 @@ export const requirementsApi = {
    * Fetch all requirements for a workspace, following pagination links until
    * exhaustion. Use this when the full list is needed (e.g. dropdowns).
    */
-  async listAll(
-    workspaceId: UUID,
-    options?: RequirementListOptions,
-  ): Promise<Requirement[]> {
+  async listAll(workspaceId: UUID, options?: RequirementListOptions): Promise<Requirement[]> {
     const params: Record<string, string> = { workspace_id: workspaceId };
     if (options?.status) params.status = options.status;
     if (options?.workflowState) params.workflow_state = options.workflowState;
@@ -250,11 +247,13 @@ export const requirementsApi = {
 
   // Definition-driven create carries core attributes at the top level and
   // extended attributes (including actor objects) in the custom_fields bag.
-  create(data: Record<string, unknown> & {
-    workspace_id: UUID;
-    title: string;
-    custom_fields?: Record<string, unknown>;
-  }): Promise<Requirement> {
+  create(
+    data: Record<string, unknown> & {
+      workspace_id: UUID;
+      title: string;
+      custom_fields?: Record<string, unknown>;
+    }
+  ): Promise<Requirement> {
     return apiClient.post<Requirement>("/requirements/", data);
   },
 
@@ -284,26 +283,18 @@ export const requirementsApi = {
   // CORS-exposed response header) is needed to obtain it. Should that format
   // ever drift, the failure direction is a 412 and a lost save — never a
   // silent overwrite.
-  update(
-    id: UUID,
-    data: Record<string, unknown>,
-    expectedVersion?: number
-  ): Promise<Requirement> {
+  update(id: UUID, data: Record<string, unknown>, expectedVersion?: number): Promise<Requirement> {
     return apiClient.patch<Requirement>(
       `/requirements/${id}/`,
       data,
       undefined,
-      expectedVersion !== undefined
-        ? { "If-Match": `"${expectedVersion}"` }
-        : undefined
+      expectedVersion !== undefined ? { "If-Match": `"${expectedVersion}"` } : undefined
     );
   },
 
   /** REQ-143: GET the current workflow state and allowed next transitions. */
   getTransitions(id: UUID): Promise<RequirementTransitions> {
-    return apiClient.get<RequirementTransitions>(
-      `/requirements/${id}/transitions/`
-    );
+    return apiClient.get<RequirementTransitions>(`/requirements/${id}/transitions/`);
   },
 
   /**
@@ -317,21 +308,16 @@ export const requirementsApi = {
     changeReason?: string,
     credential?: string
   ): Promise<RequirementTransitionResult> {
-    return apiClient.post<RequirementTransitionResult>(
-      `/requirements/${id}/transitions/`,
-      {
-        target_state: targetState,
-        change_reason: changeReason ?? "",
-        credential: credential ?? "",
-      }
-    );
+    return apiClient.post<RequirementTransitionResult>(`/requirements/${id}/transitions/`, {
+      target_state: targetState,
+      change_reason: changeReason ?? "",
+      credential: credential ?? "",
+    });
   },
 
   /** REQ-144: GET the append-only workflow transition history for a requirement. */
   getWorkflowHistory(id: UUID): Promise<WorkflowHistoryEntry[]> {
-    return apiClient.get<WorkflowHistoryEntry[]>(
-      `/requirements/${id}/workflow-history/`
-    );
+    return apiClient.get<WorkflowHistoryEntry[]>(`/requirements/${id}/workflow-history/`);
   },
 
   /**
@@ -353,10 +339,7 @@ export const requirementsApi = {
 
   /** GH-443: undo a soft-delete — restores the pre-delete workflow state. */
   reactivate(id: UUID): Promise<RequirementTransitionResult> {
-    return apiClient.post<RequirementTransitionResult>(
-      `/requirements/${id}/reactivate/`,
-      {},
-    );
+    return apiClient.post<RequirementTransitionResult>(`/requirements/${id}/reactivate/`, {});
   },
 
   diff(id: UUID, fromVersion: number, toVersion: number): Promise<ArtifactDiffResult> {
@@ -397,9 +380,7 @@ export const requirementsApi = {
    * `requirementsApi.create` per draft, which (from a user principal) is born
    * as a plain ``draft`` and stays invisible (#1089).
    */
-  aiDecomposeNextLevel(
-    id: UUID
-  ): Promise<{
+  aiDecomposeNextLevel(id: UUID): Promise<{
     drafts: Array<{
       title: string;
       description: string;
@@ -410,10 +391,7 @@ export const requirementsApi = {
     ephemeral?: boolean;
     note?: string;
   }> {
-    return apiClient.post(
-      `/requirements/${id}/decompose-next-level/`,
-      {}
-    );
+    return apiClient.post(`/requirements/${id}/decompose-next-level/`, {});
   },
 
   /**
@@ -444,10 +422,7 @@ export const requirementsApi = {
     }>;
     proposal: { is_proposal: boolean; reason?: string };
   }> {
-    return apiClient.post(
-      `/requirements/${id}/decompose-next-level/accept/`,
-      { drafts }
-    );
+    return apiClient.post(`/requirements/${id}/decompose-next-level/accept/`, { drafts });
   },
 
   /**
@@ -458,9 +433,7 @@ export const requirementsApi = {
    * (Draft/Accept pattern, REQ-L2-AI-001). Standard feature — no rigor-preset
    * gate, unlike aiDecomposeNextLevel.
    */
-  aiDeriveTestcase(
-    id: UUID
-  ): Promise<{
+  aiDeriveTestcase(id: UUID): Promise<{
     draft: {
       title: string;
       description: string;
@@ -478,10 +451,7 @@ export const requirementsApi = {
    * The backend returns 400 when the query requirement has no embedding yet,
    * and 503 when pgvector is unavailable — callers should surface these.
    */
-  getSimilarRequirements(
-    requirementId: UUID,
-    limit = 10
-  ): Promise<SimilarRequirement[]> {
+  getSimilarRequirements(requirementId: UUID, limit = 10): Promise<SimilarRequirement[]> {
     return apiClient.get<SimilarRequirement[]>(
       `/requirements/similar/?requirement_id=${requirementId}&limit=${limit}`
     );

@@ -227,11 +227,8 @@ vi.mock("../api/comments", () => ({
 }));
 
 vi.mock("../components/shared/ArtifactInspector", async (importActual) => {
-  const actual =
-    await importActual<typeof import("../components/shared/ArtifactInspector")>();
-  const { CommentPanel } = await import(
-    "../components/shared/ArtifactInspector/CommentPanel"
-  );
+  const actual = await importActual<typeof import("../components/shared/ArtifactInspector")>();
+  const { CommentPanel } = await import("../components/shared/ArtifactInspector/CommentPanel");
   return {
     ...actual,
     InspectorShell: (props: {
@@ -312,10 +309,24 @@ const MOCK_REQUIREMENT = {
 // uses (Task 24).
 function reqAttr(over: Record<string, unknown>) {
   return {
-    kind: "core", widget_key: null, fields: [], options: [], required: false,
-    visible: true, locked: false, editable: true, section: "general", order: 1,
-    label: { de: "", en: "" }, help_text: { de: "", en: "" }, default: null,
-    validation: {}, ai_elicit: false, export: true, audience: "basic", ...over,
+    kind: "core",
+    widget_key: null,
+    fields: [],
+    options: [],
+    required: false,
+    visible: true,
+    locked: false,
+    editable: true,
+    section: "general",
+    order: 1,
+    label: { de: "", en: "" },
+    help_text: { de: "", en: "" },
+    default: null,
+    validation: {},
+    ai_elicit: false,
+    export: true,
+    audience: "basic",
+    ...over,
   };
 }
 const REQ_DEFINITION = {
@@ -443,7 +454,7 @@ describe("RequirementEditors (COMP-RF-003 / REQ-L2-RF-003)", () => {
     vi.mocked(requirementsApi.get).mockReturnValue(
       new Promise(() => {
         /* never resolves: the detail stays in flight */
-      }) as never,
+      }) as never
     );
     renderEditor(MOCK_REQUIREMENT.id);
 
@@ -475,9 +486,7 @@ describe("RequirementEditors (COMP-RF-003 / REQ-L2-RF-003)", () => {
     // #2116: the head badge renders the translated label, never the raw
     // API value (the German UI showed a bare "draft" before this fix).
     const statusBadge = within(head).getByTestId("requirement-detail-status");
-    expect(statusBadge).toHaveTextContent(
-      getWorkflowStatusLabel(MOCK_REQUIREMENT.status, i18n.t),
-    );
+    expect(statusBadge).toHaveTextContent(getWorkflowStatusLabel(MOCK_REQUIREMENT.status, i18n.t));
     expect(statusBadge).not.toHaveTextContent(MOCK_REQUIREMENT.status);
   });
 
@@ -552,7 +561,7 @@ describe("RequirementEditors (COMP-RF-003 / REQ-L2-RF-003)", () => {
 
     // The draft is on screen; the preview alone must not report a save.
     expect(await screen.findByTestId("req-derive-drafts-title-0")).toHaveTextContent(
-      "Child requirement",
+      "Child requirement"
     );
     expect(screen.queryByTestId("req-ai-derive-status")).not.toBeInTheDocument();
     expect(requirementsApi.acceptAiDecomposition).not.toHaveBeenCalled();
@@ -872,9 +881,7 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
     const user = userEvent.setup();
     renderEditor();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("create-req-btn")).toBeInTheDocument());
     await user.click(screen.getByTestId("create-req-btn"));
     // Definition failed to load → the minimal fallback dialog renders.
     await screen.findByTestId("create-req-form");
@@ -883,9 +890,7 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
 
     const alert = await screen.findByTestId("req-create-error");
     expect(alert).toHaveAttribute("role", "alert");
-    expect(alert).toHaveTextContent(
-      "HTML markup is not permitted in free-text fields."
-    );
+    expect(alert).toHaveTextContent("HTML markup is not permitted in free-text fields.");
   });
 
   it("keeps the create form (and the typed title) open after a refused create", async () => {
@@ -894,9 +899,7 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
     const user = userEvent.setup();
     renderEditor();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("create-req-btn")).toBeInTheDocument());
     await user.click(screen.getByTestId("create-req-btn"));
     await screen.findByTestId("create-req-form");
     await user.type(screen.getByTestId("req-new-title-input"), "<b>x</b>");
@@ -913,9 +916,7 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
     const user = userEvent.setup();
     renderEditor();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("create-req-btn")).toBeInTheDocument());
     await user.click(screen.getByTestId("create-req-btn"));
     await screen.findByTestId("create-req-form");
     await user.type(screen.getByTestId("req-new-title-input"), "<b>x</b>");
@@ -924,9 +925,7 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
 
     await user.type(screen.getByTestId("req-new-title-input"), "y");
 
-    await waitFor(() =>
-      expect(screen.queryByTestId("req-create-error")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("req-create-error")).not.toBeInTheDocument());
   });
 
   it("falls back to localised copy when the rejection carries no message", async () => {
@@ -935,9 +934,7 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
     const user = userEvent.setup();
     renderEditor();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("create-req-btn")).toBeInTheDocument());
     await user.click(screen.getByTestId("create-req-btn"));
     await screen.findByTestId("create-req-form");
     await user.type(screen.getByTestId("req-new-title-input"), "Fine title");
@@ -962,9 +959,7 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
     const user = userEvent.setup();
     renderEditor();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("create-req-btn")).toBeInTheDocument());
     await user.click(screen.getByTestId("create-req-btn"));
 
     // #583 create path: the dialog exposes the legacy automation selectors
@@ -977,10 +972,7 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
     await user.click(save);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/required|erforderlich/i);
-    expect(screen.getByTestId("req-new-title-input")).toHaveAttribute(
-      "aria-invalid",
-      "true",
-    );
+    expect(screen.getByTestId("req-new-title-input")).toHaveAttribute("aria-invalid", "true");
     expect(requirementsApi.create).not.toHaveBeenCalled();
   });
 
@@ -988,9 +980,7 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
     const user = userEvent.setup();
     renderEditor();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("create-req-btn")).toBeInTheDocument());
     await user.click(screen.getByTestId("create-req-btn"));
     await screen.findByTestId("artifact-form-create");
     await user.type(screen.getByTestId("req-new-title-input"), "   ");
@@ -1012,9 +1002,7 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
     const user = userEvent.setup();
     renderEditor();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("create-req-btn")).toBeInTheDocument());
     await user.click(screen.getByTestId("create-req-btn"));
     await screen.findByTestId("artifact-form-create");
     // #1732: the action is always reachable; only the in-flight state
@@ -1045,9 +1033,7 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
     const user = userEvent.setup();
     renderEditor();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("create-req-btn")).toBeInTheDocument());
     await user.click(screen.getByTestId("create-req-btn"));
     await screen.findByTestId("artifact-form-create");
 
@@ -1068,7 +1054,7 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
     expect(input).toHaveAttribute("aria-invalid", "true");
     expect(input).toHaveAttribute(
       "aria-describedby",
-      expect.stringContaining("req-new-title-input-error"),
+      expect.stringContaining("req-new-title-input-error")
     );
     expect(input).toHaveFocus();
     // The submit is what asks for the verdict, so the summary names it now.
@@ -1090,9 +1076,7 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
     const user = userEvent.setup();
     renderEditor();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("create-req-btn")).toBeInTheDocument());
     await user.click(screen.getByTestId("create-req-btn"));
     await screen.findByTestId("artifact-form-create");
 
@@ -1108,10 +1092,7 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/required|erforderlich/i);
     expect(input).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByTestId("artifact-form-create-hint")).toHaveAttribute(
-      "role",
-      "status",
-    );
+    expect(screen.getByTestId("artifact-form-create-hint")).toHaveAttribute("role", "status");
   });
 
   it("surfaces a refused list-level action in the page banner", async () => {
@@ -1132,21 +1113,15 @@ describe("RequirementEditors — server validation errors are visible (#339/#340
     // UI-consistency P1: the PDF export is a rare action and now lives in the
     // page header's overflow menu (same as Architecture's export/decompose
     // entries), so it has to be opened before the item exists in the DOM.
-    await waitFor(() =>
-      expect(screen.getByTestId("page-header-overflow-trigger")).toBeEnabled()
-    );
+    await waitFor(() => expect(screen.getByTestId("page-header-overflow-trigger")).toBeEnabled());
     await user.click(screen.getByTestId("page-header-overflow-trigger"));
 
-    await waitFor(() =>
-      expect(screen.getByTestId("export-pdf-btn")).toBeEnabled()
-    );
+    await waitFor(() => expect(screen.getByTestId("export-pdf-btn")).toBeEnabled());
     await user.click(screen.getByTestId("export-pdf-btn"));
 
     const alert = await screen.findByTestId("req-action-error");
     expect(alert).toHaveAttribute("role", "alert");
-    expect(alert).toHaveTextContent(
-      "You do not have permission to perform this action."
-    );
+    expect(alert).toHaveTextContent("You do not have permission to perform this action.");
   });
 });
 
@@ -1203,9 +1178,7 @@ describe("RequirementEditors — delete flow surfaces server rejections (#811)",
     );
 
     await user.click(screen.getByTestId(`req-row-delete-${MOCK_REQUIREMENT.id}`));
-    await waitFor(() =>
-      expect(screen.getByTestId("req-delete-dialog")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("req-delete-dialog")).toBeInTheDocument());
 
     await user.click(screen.getByTestId("req-confirm-delete-btn"));
 
@@ -1221,10 +1194,12 @@ describe("RequirementEditors — delete flow surfaces server rejections (#811)",
 
   it("closes the dialog and clears the row on a successful delete (control case)", async () => {
     vi.mocked(requirementsApi.delete).mockResolvedValueOnce(undefined);
-    vi.mocked(requirementsApi.list).mockResolvedValueOnce({
-      results: [MOCK_REQUIREMENT],
-      count: 1,
-    } as any).mockResolvedValue({ results: [], count: 0 } as any);
+    vi.mocked(requirementsApi.list)
+      .mockResolvedValueOnce({
+        results: [MOCK_REQUIREMENT],
+        count: 1,
+      } as any)
+      .mockResolvedValue({ results: [], count: 0 } as any);
     vi.mocked(requirementsApi.listAll)
       .mockResolvedValueOnce([MOCK_REQUIREMENT] as any)
       .mockResolvedValue([]);
@@ -1236,14 +1211,10 @@ describe("RequirementEditors — delete flow surfaces server rejections (#811)",
     );
 
     await user.click(screen.getByTestId(`req-row-delete-${MOCK_REQUIREMENT.id}`));
-    await waitFor(() =>
-      expect(screen.getByTestId("req-delete-dialog")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("req-delete-dialog")).toBeInTheDocument());
     await user.click(screen.getByTestId("req-confirm-delete-btn"));
 
-    await waitFor(() =>
-      expect(screen.queryByTestId("req-delete-dialog")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("req-delete-dialog")).not.toBeInTheDocument());
     expect(requirementsApi.delete).toHaveBeenCalledWith(MOCK_REQUIREMENT.id, undefined);
   });
 });
@@ -1287,21 +1258,13 @@ describe("RequirementEditors — create form has description/category fields (BU
     const user = userEvent.setup();
     renderEditor();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("create-req-btn")).toBeInTheDocument());
     await user.click(screen.getByTestId("create-req-btn"));
     await screen.findByTestId("artifact-form-create");
 
     await user.type(screen.getByTestId("req-new-title-input"), "New Req");
-    await user.type(
-      screen.getByTestId("artifact-field-description"),
-      "Some description"
-    );
-    await user.selectOptions(
-      screen.getByTestId("artifact-field-category"),
-      "functional"
-    );
+    await user.type(screen.getByTestId("artifact-field-description"), "Some description");
+    await user.selectOptions(screen.getByTestId("artifact-field-category"), "functional");
     await user.click(screen.getByTestId("req-new-save-btn"));
 
     await waitFor(() =>
@@ -1339,16 +1302,26 @@ describe("RequirementEditors — create form has description/category fields (BU
         attributes: [
           reqAttr({ name: "title", type: "text", required: true, order: 1 }),
           reqAttr({ name: "description", type: "textarea", order: 2 }),
-          reqAttr({ name: "category", type: "enum", order: 3, options: [
-            { value: "functional", label_de: "Funktional", label_en: "Functional" },
-          ] }),
+          reqAttr({
+            name: "category",
+            type: "enum",
+            order: 3,
+            options: [{ value: "functional", label_de: "Funktional", label_en: "Functional" }],
+          }),
           // The #583 core case: a tenant-added extended attribute.
           reqAttr({
-            name: "sap_id", kind: "extended", type: "text", section: "custom", order: 4,
+            name: "sap_id",
+            kind: "extended",
+            type: "text",
+            section: "custom",
+            order: 4,
           }),
           // The read-only identity field the bootstrap marks editable=false.
           reqAttr({
-            name: "uid", section: "identification", order: 5, editable: false,
+            name: "uid",
+            section: "identification",
+            order: 5,
+            editable: false,
             audience: "expert",
           }),
         ],
@@ -1370,9 +1343,7 @@ describe("RequirementEditors — create form has description/category fields (BU
       const user = userEvent.setup();
       renderEditor();
 
-      await waitFor(() =>
-        expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
-      );
+      await waitFor(() => expect(screen.getByTestId("create-req-btn")).toBeInTheDocument());
       await user.click(screen.getByTestId("create-req-btn"));
       await screen.findByTestId("artifact-form-create");
 
@@ -1398,9 +1369,7 @@ describe("RequirementEditors — create form has description/category fields (BU
       const user = userEvent.setup();
       renderEditor();
 
-      await waitFor(() =>
-        expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
-      );
+      await waitFor(() => expect(screen.getByTestId("create-req-btn")).toBeInTheDocument());
       await user.click(screen.getByTestId("create-req-btn"));
       await screen.findByTestId("artifact-form-create");
 
@@ -1423,9 +1392,7 @@ describe("RequirementEditors — create form has description/category fields (BU
       const user = userEvent.setup();
       renderEditor();
 
-      await waitFor(() =>
-        expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
-      );
+      await waitFor(() => expect(screen.getByTestId("create-req-btn")).toBeInTheDocument());
       await user.click(screen.getByTestId("create-req-btn"));
       await screen.findByTestId("artifact-form-create");
 
@@ -1439,9 +1406,7 @@ describe("RequirementEditors — create form has description/category fields (BU
       const user = userEvent.setup();
       renderEditor();
 
-      await waitFor(() =>
-        expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
-      );
+      await waitFor(() => expect(screen.getByTestId("create-req-btn")).toBeInTheDocument());
       await user.click(screen.getByTestId("create-req-btn"));
       await screen.findByTestId("artifact-form-create");
 
@@ -1456,21 +1421,15 @@ describe("RequirementEditors — create form has description/category fields (BU
       await user.type(screen.getByTestId("req-new-title-input"), "Only title");
 
       // Typing the value clears that field's message; others stay until filled.
-      expect(
-        screen.queryByTestId("req-new-title-input-error"),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByTestId("req-new-title-input-error")).not.toBeInTheDocument();
     });
 
     it("falls back to the minimal dialog when the definition fails to load", async () => {
-      vi.mocked(attributeDefinitionsApi.getWorkspace).mockRejectedValue(
-        new Error("Network down")
-      );
+      vi.mocked(attributeDefinitionsApi.getWorkspace).mockRejectedValue(new Error("Network down"));
       const user = userEvent.setup();
       renderEditor();
 
-      await waitFor(() =>
-        expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
-      );
+      await waitFor(() => expect(screen.getByTestId("create-req-btn")).toBeInTheDocument());
       await user.click(screen.getByTestId("create-req-btn"));
 
       // The load error is announced, and the legacy minimal dialog renders.
@@ -1530,9 +1489,7 @@ describe("RequirementEditors — create dialog focus order (#800)", () => {
     const user = userEvent.setup();
     renderEditor();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("create-req-btn")).toBeInTheDocument());
     await user.click(screen.getByTestId("create-req-btn"));
     await screen.findByTestId("artifact-form-create");
 
@@ -1543,9 +1500,7 @@ describe("RequirementEditors — create dialog focus order (#800)", () => {
     const user = userEvent.setup();
     renderEditor();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("create-req-btn")).toBeInTheDocument());
     await user.click(screen.getByTestId("create-req-btn"));
     await screen.findByTestId("artifact-form-create");
 
@@ -1698,9 +1653,7 @@ describe("RequirementEditors — create dialog accessible name (issue #955)", ()
     const user = userEvent.setup();
     renderEditor();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("create-req-btn")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("create-req-btn")).toBeInTheDocument());
     await user.click(screen.getByTestId("create-req-btn"));
 
     expect(screen.getByTestId("req-new-dialog")).toHaveAccessibleName(
@@ -1771,12 +1724,10 @@ describe("RequirementEditors — Task 5 trace footer host migration", () => {
     expect(screen.getAllByTestId("trace-footer")).toHaveLength(1);
     expect(
       ["splitview-list", "splitview-detail", "splitview-spine"].some(
-        (id) => footer.closest(`[data-testid="${id}"]`) !== null,
-      ),
+        (id) => footer.closest(`[data-testid="${id}"]`) !== null
+      )
     ).toBe(false);
-    expect(
-      footer.parentElement?.querySelector('[data-testid="splitview-list"]'),
-    ).not.toBeNull();
+    expect(footer.parentElement?.querySelector('[data-testid="splitview-list"]')).not.toBeNull();
     expect(screen.queryByTestId("splitview-spine")).not.toBeInTheDocument();
     expect(screen.queryByTestId("trace-spine")).not.toBeInTheDocument();
   });

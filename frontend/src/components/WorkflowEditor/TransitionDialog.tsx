@@ -57,12 +57,8 @@ export function TransitionDialog({
   const [roles, setRoles] = useState(
     (initial?.allowed_roles ?? []).filter((r) => r !== "admin").join(", ")
   );
-  const [requireReason, setRequireReason] = useState(
-    initial?.requires_change_reason ?? false
-  );
-  const [signatureGate, setSignatureGate] = useState(
-    initial?.signature_gate ?? false
-  );
+  const [requireReason, setRequireReason] = useState(initial?.requires_change_reason ?? false);
+  const [signatureGate, setSignatureGate] = useState(initial?.signature_gate ?? false);
 
   const targets = states.filter((s) => s.id !== fromState);
   const canSubmit = to.length > 0 && !busy;
@@ -175,8 +171,7 @@ export function TransitionDialog({
         />
         <p className={styles.modalText}>
           <Trans i18nKey="workflow.transitionDialog.allowedRolesHint">
-            Comma-separated. <strong>admin</strong> always retains transition
-            rights.
+            Comma-separated. <strong>admin</strong> always retains transition rights.
           </Trans>
         </p>
       </div>
@@ -202,11 +197,7 @@ export function TransitionDialog({
       </label>
 
       {errorMessage && (
-        <p
-          className={styles.modalError}
-          role="alert"
-          data-testid="workflow-transition-error"
-        >
+        <p className={styles.modalError} role="alert" data-testid="workflow-transition-error">
           {errorMessage}
         </p>
       )}

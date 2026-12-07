@@ -83,7 +83,7 @@ async function settle(): Promise<void> {
     () => {
       expect(screen.getByTestId("diff-fields")).toBeInTheDocument();
     },
-    { timeout: SETTLE_TIMEOUT_MS },
+    { timeout: SETTLE_TIMEOUT_MS }
   );
 }
 
@@ -94,7 +94,7 @@ function renderDiff(
     currentVersion: number;
     initialFromVersion: number;
     onRangeChange: (r: ArtifactDiffRange | null) => void;
-  }> = {},
+  }> = {}
 ): { diffFetcher: ReturnType<typeof vi.fn> } {
   const diffFetcher = vi.fn().mockResolvedValue(result);
   const versionsFetcher = vi.fn().mockResolvedValue(versions);
@@ -108,7 +108,7 @@ function renderDiff(
       diffFetcher={diffFetcher as never}
       versionsFetcher={versionsFetcher as never}
       onClose={vi.fn()}
-    />,
+    />
   );
   return { diffFetcher };
 }
@@ -132,9 +132,7 @@ describe("ArtifactDiff — initial state vs. real comparison (M-04)", () => {
     // the key, so assert that rather than the old hardcoded English literal;
     // the actual DE/EN wording is pinned in ArtifactDiff.i18n.test.tsx.
     expect(screen.getByTestId("diff-field-title")).toHaveTextContent("diff.status.added");
-    expect(screen.getByTestId("diff-field-title")).toHaveTextContent(
-      "A brand new requirement",
-    );
+    expect(screen.getByTestId("diff-field-title")).toHaveTextContent("A brand new requirement");
   });
 
   it("does NOT claim an initial state when real snapshots sit below the head", async () => {
@@ -169,7 +167,7 @@ describe("ArtifactDiff — resolved range reporting (M-04)", () => {
       () => {
         expect(diffFetcher).toHaveBeenCalledWith(ENTITY_ID, 0, 1);
       },
-      { timeout: SETTLE_TIMEOUT_MS },
+      { timeout: SETTLE_TIMEOUT_MS }
     );
     await waitFor(
       () => {
@@ -179,12 +177,10 @@ describe("ArtifactDiff — resolved range reporting (M-04)", () => {
           isInitialState: true,
         });
       },
-      { timeout: SETTLE_TIMEOUT_MS },
+      { timeout: SETTLE_TIMEOUT_MS }
     );
     // The degenerate request itself must never be reported back.
-    expect(onRangeChange).not.toHaveBeenCalledWith(
-      expect.objectContaining({ from: 1, to: 1 }),
-    );
+    expect(onRangeChange).not.toHaveBeenCalledWith(expect.objectContaining({ from: 1, to: 1 }));
   });
 
   it("honours a host-selected left version that is a real predecessor", async () => {
@@ -202,7 +198,7 @@ describe("ArtifactDiff — resolved range reporting (M-04)", () => {
       () => {
         expect(diffFetcher).toHaveBeenCalledWith(ENTITY_ID, 1, 3);
       },
-      { timeout: SETTLE_TIMEOUT_MS },
+      { timeout: SETTLE_TIMEOUT_MS }
     );
     expect(diffFetcher).not.toHaveBeenCalledWith(ENTITY_ID, 2, 3);
     await waitFor(
@@ -213,7 +209,7 @@ describe("ArtifactDiff — resolved range reporting (M-04)", () => {
           isInitialState: false,
         });
       },
-      { timeout: SETTLE_TIMEOUT_MS },
+      { timeout: SETTLE_TIMEOUT_MS }
     );
   });
 
@@ -228,7 +224,7 @@ describe("ArtifactDiff — resolved range reporting (M-04)", () => {
         // Falls back to the automatic seeding (highest version below the head).
         expect(diffFetcher).toHaveBeenCalledWith(ENTITY_ID, 2, 3);
       },
-      { timeout: SETTLE_TIMEOUT_MS },
+      { timeout: SETTLE_TIMEOUT_MS }
     );
   });
 });

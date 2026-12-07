@@ -69,7 +69,7 @@ describe("every create flow renders through the shared Dialog (#1282)", () => {
     expect(
       reachesSharedDialog(source),
       `${relative} does not reach shared/Dialog — its create flow must be a modal ` +
-        "(role=dialog, focus trap, Escape), not an inline panel",
+        "(role=dialog, focus trap, Escape), not an inline panel"
     ).toBe(true);
   });
 
@@ -77,7 +77,7 @@ describe("every create flow renders through the shared Dialog (#1282)", () => {
     const source = readFileSync(join(COMPONENTS_DIR, relative), "utf-8");
     expect(
       rendersSharedDialog(source),
-      `${relative} reaches the Dialog but never renders it — the create flow is inline`,
+      `${relative} reaches the Dialog but never renders it — the create flow is inline`
     ).toBe(true);
   });
 });

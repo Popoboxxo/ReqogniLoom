@@ -84,18 +84,14 @@ function installLocalStorageStub(): void {
 // Mock preferences API
 // ---------------------------------------------------------------------------
 
-type RawKey =
-  | "adr" | "risk" | "issue" | "diagrams" | "icds" | "metrics"
-  | "_hide_all_optional";
+type RawKey = "adr" | "risk" | "issue" | "diagrams" | "icds" | "metrics" | "_hide_all_optional";
 
 type Wrapped = {
   overrides: Partial<Record<"adr" | "risk" | "issue" | "diagrams" | "icds" | "metrics", boolean>>;
   hideAllOptional: boolean;
 };
 
-function wrapPref(
-  raw: Partial<Record<RawKey, boolean>>
-): Wrapped {
+function wrapPref(raw: Partial<Record<RawKey, boolean>>): Wrapped {
   const overrides: Wrapped["overrides"] = {};
   for (const f of ["adr", "risk", "issue", "diagrams", "icds", "metrics"] as const) {
     const val = raw[f];
@@ -126,12 +122,10 @@ const mockGet = vi.fn(async (_workspaceId: string) => {
     pendingGetResolvers.push(resolve);
   });
 });
-const mockUpdate = vi.fn(
-  async (_ws: string, payload: Partial<Record<RawKey, boolean>>) => {
-    if (nextUpdateReturn) return nextUpdateReturn;
-    return wrapPref(payload);
-  }
-);
+const mockUpdate = vi.fn(async (_ws: string, payload: Partial<Record<RawKey, boolean>>) => {
+  if (nextUpdateReturn) return nextUpdateReturn;
+  return wrapPref(payload);
+});
 
 vi.mock("../api/preferences", () => ({
   preferencesApi: {
@@ -187,9 +181,13 @@ function AllOptionalDisplay(): JSX.Element {
       <span data-testid="visible-adr">{isFeatureVisible("adr") ? "visible" : "hidden"}</span>
       <span data-testid="visible-risk">{isFeatureVisible("risk") ? "visible" : "hidden"}</span>
       <span data-testid="visible-issue">{isFeatureVisible("issue") ? "visible" : "hidden"}</span>
-      <span data-testid="visible-diagrams">{isFeatureVisible("diagrams") ? "visible" : "hidden"}</span>
+      <span data-testid="visible-diagrams">
+        {isFeatureVisible("diagrams") ? "visible" : "hidden"}
+      </span>
       <span data-testid="visible-icds">{isFeatureVisible("icds") ? "visible" : "hidden"}</span>
-      <span data-testid="visible-metrics">{isFeatureVisible("metrics") ? "visible" : "hidden"}</span>
+      <span data-testid="visible-metrics">
+        {isFeatureVisible("metrics") ? "visible" : "hidden"}
+      </span>
     </div>
   );
 }
@@ -217,8 +215,7 @@ function OverrideHarness({
 }: {
   feature: "adr" | "risk" | "issue" | "diagrams" | "icds" | "metrics";
 }): JSX.Element {
-  const { setFeatureVisible, resetFeatureOverride, isFeatureOverridden } =
-    useWorkspace();
+  const { setFeatureVisible, resetFeatureOverride, isFeatureOverridden } = useWorkspace();
   return (
     <div>
       <span data-testid={`overridden-${feature}`}>
@@ -230,10 +227,7 @@ function OverrideHarness({
       >
         toggle
       </button>
-      <button
-        data-testid={`reset-${feature}`}
-        onClick={() => void resetFeatureOverride(feature)}
-      >
+      <button data-testid={`reset-${feature}`} onClick={() => void resetFeatureOverride(feature)}>
         reset
       </button>
     </div>
@@ -255,11 +249,7 @@ function MasterToggle(): JSX.Element {
   );
 }
 
-function ControlledWorkspace({
-  preset: _preset,
-}: {
-  preset: Workspace["preset"];
-}): JSX.Element {
+function ControlledWorkspace({ preset: _preset }: { preset: Workspace["preset"] }): JSX.Element {
   // The active workspace is driven by the workspacesApi.list mock.
   // Tests set ``nextListResult`` before render to inject the desired
   // workspace (id="ws-test") with the target preset.
@@ -307,15 +297,27 @@ describe("WorkspaceContext / User-preference overrides (REQ-L1-027)", () => {
     // these tests go through mocked api modules, not fetch.
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => ({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          user: { id: "u-1", username: "tester", email: "t@x", first_name: "", last_name: "", is_active: true, tenant_id: null, roles: ["admin"] },
-          tenant_id: null,
-          roles: ["admin"],
-        }),
-      }) as unknown as Response)
+      vi.fn(
+        async () =>
+          ({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              user: {
+                id: "u-1",
+                username: "tester",
+                email: "t@x",
+                first_name: "",
+                last_name: "",
+                is_active: true,
+                tenant_id: null,
+                roles: ["admin"],
+              },
+              tenant_id: null,
+              roles: ["admin"],
+            }),
+          }) as unknown as Response
+      )
     );
   });
 
@@ -327,7 +329,7 @@ describe("WorkspaceContext / User-preference overrides (REQ-L1-027)", () => {
       <AuthProvider>
         <ThemeProvider>
           <WorkspaceProvider>
-          <ControlledWorkspace preset="standard" />
+            <ControlledWorkspace preset="standard" />
           </WorkspaceProvider>
         </ThemeProvider>
       </AuthProvider>
@@ -353,7 +355,7 @@ describe("WorkspaceContext / User-preference overrides (REQ-L1-027)", () => {
       <AuthProvider>
         <ThemeProvider>
           <WorkspaceProvider>
-          <ControlledWorkspace preset="standard" />
+            <ControlledWorkspace preset="standard" />
           </WorkspaceProvider>
         </ThemeProvider>
       </AuthProvider>
@@ -375,7 +377,7 @@ describe("WorkspaceContext / User-preference overrides (REQ-L1-027)", () => {
       <AuthProvider>
         <ThemeProvider>
           <WorkspaceProvider>
-          <ControlledWorkspace preset="minimal" />
+            <ControlledWorkspace preset="minimal" />
           </WorkspaceProvider>
         </ThemeProvider>
       </AuthProvider>
@@ -420,7 +422,7 @@ describe("WorkspaceContext / User-preference overrides (REQ-L1-027)", () => {
       <AuthProvider>
         <ThemeProvider>
           <WorkspaceProvider>
-          <Harness />
+            <Harness />
           </WorkspaceProvider>
         </ThemeProvider>
       </AuthProvider>
@@ -468,7 +470,7 @@ describe("WorkspaceContext / User-preference overrides (REQ-L1-027)", () => {
       <AuthProvider>
         <ThemeProvider>
           <WorkspaceProvider>
-          <Harness />
+            <Harness />
           </WorkspaceProvider>
         </ThemeProvider>
       </AuthProvider>
@@ -494,7 +496,7 @@ describe("WorkspaceContext / User-preference overrides (REQ-L1-027)", () => {
       <AuthProvider>
         <ThemeProvider>
           <WorkspaceProvider>
-          <MasterToggle />
+            <MasterToggle />
           </WorkspaceProvider>
         </ThemeProvider>
       </AuthProvider>
@@ -530,7 +532,7 @@ describe("WorkspaceContext / User-preference overrides (REQ-L1-027)", () => {
       <AuthProvider>
         <ThemeProvider>
           <WorkspaceProvider>
-          <OverrideHarness feature="adr" />
+            <OverrideHarness feature="adr" />
           </WorkspaceProvider>
         </ThemeProvider>
       </AuthProvider>
@@ -539,18 +541,14 @@ describe("WorkspaceContext / User-preference overrides (REQ-L1-027)", () => {
     await waitFor(() => {
       expect(mockGet).toHaveBeenCalledWith("ws-test");
     });
-    expect(screen.getByTestId("overridden-adr").textContent).toBe(
-      "from-preset"
-    );
+    expect(screen.getByTestId("overridden-adr").textContent).toBe("from-preset");
 
     // Toggle away from the preset default → must become overridden.
     await act(async () => {
       screen.getByTestId("toggle-adr").click();
     });
     await waitFor(() => {
-      expect(screen.getByTestId("overridden-adr").textContent).toBe(
-        "overridden"
-      );
+      expect(screen.getByTestId("overridden-adr").textContent).toBe("overridden");
     });
 
     // Reset back to the preset default → override flag must clear, not
@@ -562,9 +560,7 @@ describe("WorkspaceContext / User-preference overrides (REQ-L1-027)", () => {
       expect(mockUpdate).toHaveBeenLastCalledWith("ws-test", { adr: true });
     });
     await waitFor(() => {
-      expect(screen.getByTestId("overridden-adr").textContent).toBe(
-        "from-preset"
-      );
+      expect(screen.getByTestId("overridden-adr").textContent).toBe("from-preset");
     });
   });
 
@@ -590,23 +586,19 @@ describe("WorkspaceContext / User-preference overrides (REQ-L1-027)", () => {
       <AuthProvider>
         <ThemeProvider>
           <WorkspaceProvider>
-          <OverrideHarness feature="adr" />
-          <OverrideHarness feature="risk" />
+            <OverrideHarness feature="adr" />
+            <OverrideHarness feature="risk" />
           </WorkspaceProvider>
         </ThemeProvider>
       </AuthProvider>
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId("overridden-adr").textContent).toBe(
-        "overridden"
-      );
+      expect(screen.getByTestId("overridden-adr").textContent).toBe("overridden");
     });
     // The bug: this used to also read "overridden" for every untouched
     // feature after a (re)load.
-    expect(screen.getByTestId("overridden-risk").textContent).toBe(
-      "from-preset"
-    );
+    expect(screen.getByTestId("overridden-risk").textContent).toBe("from-preset");
   });
 
   // Plan C / T-C4-2: the profile page's visibility rows used a hard-coded
@@ -676,9 +668,7 @@ describe("WorkspaceContext / User-preference overrides (REQ-L1-027)", () => {
       screen.getByTestId("toggle-adr").click();
     });
     await waitFor(() => {
-      expect(screen.getByTestId("overridden-adr").textContent).toBe(
-        "overridden"
-      );
+      expect(screen.getByTestId("overridden-adr").textContent).toBe("overridden");
     });
     expect(screen.getByTestId("visible-adr").textContent).toBe("hidden");
 
@@ -706,8 +696,7 @@ describe("WorkspaceContext / User-preference overrides (REQ-L1-027)", () => {
   // win. The hook is context-free, so it can be driven directly via renderHook.
   it("a read issued after the mutation still wins (#2156)", async () => {
     setListWorkspace("standard");
-    const firstWorkspace = (nextListResult as { results: Workspace[] })
-      .results[0];
+    const firstWorkspace = (nextListResult as { results: Workspace[] }).results[0];
 
     const { result, rerender } = renderHook(
       ({ activeWorkspace }: { activeWorkspace: Workspace }) =>

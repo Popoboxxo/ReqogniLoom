@@ -49,15 +49,18 @@ describe("FALLBACK_TRI_LABELS", () => {
     }
   });
 
-  it.each(EXPECTED_TYPES)("has non-empty DE+EN downstream/upstream/neutral labels for '%s'", (lt) => {
-    const entry = FALLBACK_TRI_LABELS[lt];
-    expect(entry.de.downstream).toBeTruthy();
-    expect(entry.de.upstream).toBeTruthy();
-    expect(entry.de.neutral).toBeTruthy();
-    expect(entry.en.downstream).toBeTruthy();
-    expect(entry.en.upstream).toBeTruthy();
-    expect(entry.en.neutral).toBeTruthy();
-  });
+  it.each(EXPECTED_TYPES)(
+    "has non-empty DE+EN downstream/upstream/neutral labels for '%s'",
+    (lt) => {
+      const entry = FALLBACK_TRI_LABELS[lt];
+      expect(entry.de.downstream).toBeTruthy();
+      expect(entry.de.upstream).toBeTruthy();
+      expect(entry.de.neutral).toBeTruthy();
+      expect(entry.en.downstream).toBeTruthy();
+      expect(entry.en.upstream).toBeTruthy();
+      expect(entry.en.neutral).toBeTruthy();
+    }
+  );
 
   it("mirrors the pinned Issue/Risk vocabulary labels (Plan F F1.1-T2)", () => {
     expect(FALLBACK_TRI_LABELS.blocks).toEqual({
@@ -82,7 +85,7 @@ describe("getTriLabel", () => {
         downstream: "prüft",
         upstream: "wird geprüft von",
         neutral: "Prüfung",
-      }),
+      })
     ).toBe("Prüfung");
   });
 

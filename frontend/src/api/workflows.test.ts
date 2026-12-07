@@ -66,10 +66,11 @@ describe("workflowsApi mutations", () => {
   it("updateState PATCHes the encoded old name", async () => {
     mockPatch.mockResolvedValue(rawGraph(["draft", "reviewing"]));
     await workflowsApi.updateState("Requirement", WS, "in review", "reviewing");
-    expect(mockPatch).toHaveBeenCalledWith(
-      "/workflows/definition/states/in%20review/",
-      { workspace_id: WS, item_type: "Requirement", name: "reviewing" }
-    );
+    expect(mockPatch).toHaveBeenCalledWith("/workflows/definition/states/in%20review/", {
+      workspace_id: WS,
+      item_type: "Requirement",
+      name: "reviewing",
+    });
   });
 
   it("deleteState DELETEs with query scope and derives the graph", async () => {
@@ -104,17 +105,14 @@ describe("workflowsApi mutations", () => {
       allowed_roles: ["editor"],
       requires_change_reason: true,
     });
-    expect(mockPost).toHaveBeenCalledWith(
-      "/workflows/definition/transitions/",
-      {
-        workspace_id: WS,
-        item_type: "Requirement",
-        from_state: "draft",
-        to_state: "in_review",
-        allowed_roles: ["editor"],
-        requires_change_reason: true,
-      }
-    );
+    expect(mockPost).toHaveBeenCalledWith("/workflows/definition/transitions/", {
+      workspace_id: WS,
+      item_type: "Requirement",
+      from_state: "draft",
+      to_state: "in_review",
+      allowed_roles: ["editor"],
+      requires_change_reason: true,
+    });
   });
 
   it("updateTransition PATCHes the composite id", async () => {
@@ -122,19 +120,18 @@ describe("workflowsApi mutations", () => {
     await workflowsApi.updateTransition("Requirement", WS, "draft", "in_review", {
       signature_gate: true,
     });
-    expect(mockPatch).toHaveBeenCalledWith(
-      "/workflows/definition/transitions/draft__in_review/",
-      { workspace_id: WS, item_type: "Requirement", signature_gate: true }
-    );
+    expect(mockPatch).toHaveBeenCalledWith("/workflows/definition/transitions/draft__in_review/", {
+      workspace_id: WS,
+      item_type: "Requirement",
+      signature_gate: true,
+    });
   });
 
   it("deleteTransition DELETEs the composite id with scope", async () => {
     mockDelete.mockResolvedValue(rawGraph(["draft", "in_review"]));
     await workflowsApi.deleteTransition("Requirement", WS, "draft", "in_review");
     const path = mockDelete.mock.calls[0][0] as string;
-    expect(path).toContain(
-      "/workflows/definition/transitions/draft__in_review/?"
-    );
+    expect(path).toContain("/workflows/definition/transitions/draft__in_review/?");
   });
 
   it("initializeWorkflow POSTs scope only", async () => {
@@ -151,9 +148,7 @@ describe("workflowsApi mutations", () => {
     mockDelete.mockRejectedValue({
       error: { message: "State 'draft' cannot be deleted" },
     });
-    await expect(
-      workflowsApi.deleteState("Requirement", WS, "draft")
-    ).rejects.toBeTruthy();
+    await expect(workflowsApi.deleteState("Requirement", WS, "draft")).rejects.toBeTruthy();
   });
 });
 
@@ -179,8 +174,6 @@ describe("extractWorkflowError", () => {
   });
 
   it("unwraps an ApiError message", () => {
-    expect(
-      extractWorkflowError({ error: { message: "duplicate state" } })
-    ).toBe("duplicate state");
+    expect(extractWorkflowError({ error: { message: "duplicate state" } })).toBe("duplicate state");
   });
 });

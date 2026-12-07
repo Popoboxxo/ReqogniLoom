@@ -61,9 +61,7 @@ export function ViewModeSwitch({
             data-view-mode={mode.id}
             aria-pressed={active}
             aria-label={label}
-            title={
-              mode.descriptionKey ? t(mode.descriptionKey) : label
-            }
+            title={mode.descriptionKey ? t(mode.descriptionKey) : label}
             onClick={() => onSelect(mode.id)}
           >
             <Icon size={16} aria-hidden="true" />

@@ -9,30 +9,24 @@
  * Behaviour is unchanged.
  */
 
-import {
-  useCallback,
-  useMemo,
-  useState,
-  type Dispatch,
-  type SetStateAction,
-} from 'react';
-import type { TFunction } from 'i18next';
-import { extractApiErrorMessage } from '../../../api/client';
-import type { TreeGroupDropOptions } from './tree-drag';
+import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import type { TFunction } from "i18next";
+import { extractApiErrorMessage } from "../../../api/client";
+import type { TreeGroupDropOptions } from "./tree-drag";
 import {
   artifactNodeId,
   groupFolderNodeId,
   resolveGroupReorderAfterId,
   type WorkspaceTreeGroup,
-} from './tree-groups';
+} from "./tree-groups";
 import {
   orderedSiblingIds,
   predictReorder,
   resolveStepTarget,
   type TreeStepDirection,
-} from './tree-reorder';
-import { describeMoveTarget } from './workspace-tree.logic';
-import type { WorkspaceTreeNode } from './workspace-tree';
+} from "./tree-reorder";
+import { describeMoveTarget } from "./workspace-tree.logic";
+import type { WorkspaceTreeNode } from "./workspace-tree";
 
 export interface TreeReorderOptions {
   /** The caller's node list (the optimistic prediction is pinned to it). */
@@ -44,12 +38,12 @@ export interface TreeReorderOptions {
   onReorder?: (
     id: string,
     newParentId: string | null,
-    afterId: string | null | undefined,
+    afterId: string | null | undefined
   ) => Promise<void>;
   onReorderGroupMember?: (
     groupId: string,
     id: string,
-    afterId: string | null | undefined,
+    afterId: string | null | undefined
   ) => Promise<void>;
   onAddToGroup?: (groupId: string, nodeId: string) => Promise<void>;
   /** Surfaces a rejected move (the tree's single error surface). */
@@ -70,7 +64,7 @@ export interface TreeReorderState {
   forwardReorder: (
     nodeId: string,
     newParentId: string | null,
-    afterId: string | null | undefined,
+    afterId: string | null | undefined
   ) => boolean;
   /** Alt+↑ / Alt+↓: one step inside the current sibling block. */
   stepReorder: (nodeId: string, direction: TreeStepDirection) => void;
@@ -103,18 +97,14 @@ export function useTreeReorder({
   // `nodes` array it was derived from, so the first prop update after a
   // successful move (the caller's refetch) discards it automatically.
   // `baseGroups` does the same for the group view.
-  const [pendingReorder, setPendingReorder] = useState<PendingReorder | null>(
-    null,
-  );
+  const [pendingReorder, setPendingReorder] = useState<PendingReorder | null>(null);
   // H-1: text of the polite live region that announces a successful move.
-  const [moveAnnouncement, setMoveAnnouncement] = useState('');
+  const [moveAnnouncement, setMoveAnnouncement] = useState("");
 
   // A pending prediction was derived from exactly this list, so it replaces it
   // wholesale (never re-wrapped by `buildGroupNodes`).
   const renderedNodes =
-    pendingReorder &&
-    pendingReorder.base === nodes &&
-    pendingReorder.baseGroups === groupsValue
+    pendingReorder && pendingReorder.base === nodes && pendingReorder.baseGroups === groupsValue
       ? pendingReorder.nodes
       : displayNodes;
 
@@ -127,11 +117,7 @@ export function useTreeReorder({
    * in `predictReorder`) and the same error handling.
    */
   const forwardReorder = useCallback(
-    (
-      nodeId: string,
-      newParentId: string | null,
-      afterId: string | null | undefined,
-    ): boolean => {
+    (nodeId: string, newParentId: string | null, afterId: string | null | undefined): boolean => {
       const moved = renderedNodes.find((node) => node.id === nodeId);
 
       // P4.4: a workflow-locked artifact is position/parent read-only. This is
@@ -153,9 +139,7 @@ export function useTreeReorder({
 
         if (newParentId === null) return false;
         if (newParentId !== folderId) {
-          const target = renderedNodes.find(
-            (node) => node.id === newParentId,
-          );
+          const target = renderedNodes.find((node) => node.id === newParentId);
           // "inside" a member has no meaning for a flat group order; read it
           // as "directly behind that member" so the gesture still does the
           // obvious thing.
@@ -163,12 +147,7 @@ export function useTreeReorder({
           afterCloneId = newParentId;
         }
 
-        const predicted = predictReorder(
-          renderedNodes,
-          nodeId,
-          folderId,
-          afterCloneId,
-        );
+        const predicted = predictReorder(renderedNodes, nodeId, folderId, afterCloneId);
         if (!predicted) return false;
 
         setPendingReorder({
@@ -178,31 +157,21 @@ export function useTreeReorder({
         });
 
         const movedMemberId = moved.sourceNodeId ?? moved.id;
-        const afterMemberId = resolveGroupReorderAfterId(
-          renderedNodes,
-          afterCloneId,
-        );
-        const position =
-          orderedSiblingIds(predicted, folderId).indexOf(nodeId) + 1;
+        const afterMemberId = resolveGroupReorderAfterId(renderedNodes, afterCloneId);
+        const position = orderedSiblingIds(predicted, folderId).indexOf(nodeId) + 1;
         setMoveAnnouncement(
-          t('editor.reorderDone', {
-            name: describeMoveTarget(moved, t('editor.moveNodeRoot')),
+          t("editor.reorderDone", {
+            name: describeMoveTarget(moved, t("editor.moveNodeRoot")),
             position,
-          }),
+          })
         );
 
         void (async (): Promise<void> => {
           try {
-            await onReorderGroupMember(
-              groupId,
-              movedMemberId,
-              afterMemberId,
-            );
+            await onReorderGroupMember(groupId, movedMemberId, afterMemberId);
           } catch (err: unknown) {
             setPendingReorder(null);
-            showTreeError(
-              extractApiErrorMessage(err) ?? t('editor.reorderFailed'),
-            );
+            showTreeError(extractApiErrorMessage(err) ?? t("editor.reorderFailed"));
           }
         })();
         return true;
@@ -213,18 +182,11 @@ export function useTreeReorder({
       // never target it.
       if (
         newParentId !== null &&
-        renderedNodes.some(
-          (node) => node.id === newParentId && node.isGroupFolder,
-        )
+        renderedNodes.some((node) => node.id === newParentId && node.isGroupFolder)
       ) {
         return false;
       }
-      const predicted = predictReorder(
-        renderedNodes,
-        nodeId,
-        newParentId,
-        afterId,
-      );
+      const predicted = predictReorder(renderedNodes, nodeId, newParentId, afterId);
       if (!predicted) return false;
 
       setPendingReorder({
@@ -236,13 +198,12 @@ export function useTreeReorder({
       // Announce the move with its 1-based position in the new sibling block:
       // a repeated move of the same node produces a different text, which the
       // single live region below needs in order to re-announce (F-01).
-      const position =
-        orderedSiblingIds(predicted, newParentId).indexOf(nodeId) + 1;
+      const position = orderedSiblingIds(predicted, newParentId).indexOf(nodeId) + 1;
       setMoveAnnouncement(
-        t('editor.reorderDone', {
-          name: describeMoveTarget(moved, t('editor.moveNodeRoot')),
+        t("editor.reorderDone", {
+          name: describeMoveTarget(moved, t("editor.moveNodeRoot")),
           position,
-        }),
+        })
       );
 
       void (async (): Promise<void> => {
@@ -250,22 +211,12 @@ export function useTreeReorder({
           await onReorder(nodeId, newParentId, afterId);
         } catch (err: unknown) {
           setPendingReorder(null);
-          showTreeError(
-            extractApiErrorMessage(err) ?? t('editor.reorderFailed'),
-          );
+          showTreeError(extractApiErrorMessage(err) ?? t("editor.reorderFailed"));
         }
       })();
       return true;
     },
-    [
-      nodes,
-      groupsValue,
-      onReorder,
-      onReorderGroupMember,
-      renderedNodes,
-      showTreeError,
-      t,
-    ],
+    [nodes, groupsValue, onReorder, onReorderGroupMember, renderedNodes, showTreeError, t]
   );
 
   /**
@@ -279,28 +230,23 @@ export function useTreeReorder({
   const handleAddToGroup = useCallback(
     (groupId: string, nodeId: string): void => {
       if (!onAddToGroup) return;
-      const moved = renderedNodes.find(
-        (node) => artifactNodeId(node) === nodeId,
-      );
-      const groupTitle =
-        groups?.find((candidate) => candidate.id === groupId)?.title ?? '';
+      const moved = renderedNodes.find((node) => artifactNodeId(node) === nodeId);
+      const groupTitle = groups?.find((candidate) => candidate.id === groupId)?.title ?? "";
       void (async (): Promise<void> => {
         try {
           await onAddToGroup(groupId, nodeId);
           setMoveAnnouncement(
-            t('editor.groupAddDone', {
-              name: describeMoveTarget(moved, t('editor.moveNodeRoot')),
+            t("editor.groupAddDone", {
+              name: describeMoveTarget(moved, t("editor.moveNodeRoot")),
               group: groupTitle,
-            }),
+            })
           );
         } catch (err: unknown) {
-          showTreeError(
-            extractApiErrorMessage(err) ?? t('editor.groupAddFailed'),
-          );
+          showTreeError(extractApiErrorMessage(err) ?? t("editor.groupAddFailed"));
         }
       })();
     },
-    [groups, onAddToGroup, renderedNodes, showTreeError, t],
+    [groups, onAddToGroup, renderedNodes, showTreeError, t]
   );
 
   /**
@@ -309,11 +255,8 @@ export function useTreeReorder({
    * one every pre-G3 consumer had.
    */
   const groupDrop = useMemo(
-    () =>
-      onAddToGroup && groups
-        ? { groups, onAddToGroup: handleAddToGroup }
-        : undefined,
-    [groups, handleAddToGroup, onAddToGroup],
+    () => (onAddToGroup && groups ? { groups, onAddToGroup: handleAddToGroup } : undefined),
+    [groups, handleAddToGroup, onAddToGroup]
   );
 
   /** Alt+↑ / Alt+↓: one step inside the current sibling block. */
@@ -324,7 +267,7 @@ export function useTreeReorder({
       if (!target) return;
       forwardReorder(nodeId, target.newParentId, target.afterId);
     },
-    [forwardReorder, onReorder, renderedNodes],
+    [forwardReorder, onReorder, renderedNodes]
   );
 
   return {

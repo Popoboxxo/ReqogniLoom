@@ -78,7 +78,7 @@ describe("buildTreeNodes", () => {
         element({ id: "b", title: "Unlocked", parent_id: "a", level: undefined, uid: null }),
       ],
       { a: "frozen" },
-      t,
+      t
     );
     expect(nodes[0]).toMatchObject({
       id: "a",
@@ -106,7 +106,7 @@ describe("buildArchSummary", () => {
         element({ lifecycle_status: undefined }),
         element({ lifecycle_status: "deprecated" }),
       ],
-      t,
+      t
     );
     expect(summary).toBe("3 · 2 active");
   });
@@ -123,9 +123,7 @@ describe("id maps", () => {
   });
 
   it("maps artifact ids and element ids to the element id", () => {
-    const map = buildElementIdByArtifactId([
-      element({ id: "a", artifact_id: "art-1" }),
-    ]);
+    const map = buildElementIdByArtifactId([element({ id: "a", artifact_id: "art-1" })]);
     expect(map.get("art-1")).toBe("a");
     expect(map.get("a")).toBe("a");
   });
@@ -141,9 +139,7 @@ describe("id maps", () => {
 describe("buildCurrentVersion", () => {
   it("uses updated_at with created_at fallback and returns nothing without an element", () => {
     expect(buildCurrentVersion(undefined)).toBeUndefined();
-    expect(
-      buildCurrentVersion(element({ version: 7, updated_at: undefined })),
-    ).toEqual({
+    expect(buildCurrentVersion(element({ version: 7, updated_at: undefined }))).toEqual({
       version: 7,
       label: "v7",
       createdAt: "2026-01-01T00:00:00Z",
@@ -161,10 +157,7 @@ describe("buildAiActions", () => {
     const decompose = vi.fn();
     const risk = vi.fn();
     const actions = buildAiActions(element(), t, decompose, risk, true);
-    expect(actions.map((a) => a.testId)).toEqual([
-      "arch-decompose-btn",
-      "arch-derive-risks-btn",
-    ]);
+    expect(actions.map((a) => a.testId)).toEqual(["arch-decompose-btn", "arch-derive-risks-btn"]);
     expect(actions[1].disabled).toBe(true);
     actions[0].onClick();
     actions[1].onClick();

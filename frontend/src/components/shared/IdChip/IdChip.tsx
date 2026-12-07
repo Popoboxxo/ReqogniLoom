@@ -162,13 +162,13 @@ export function IdChip({
     // A refused copy is a real outcome here (the user is told whether they got
     // a UUID), so it is reported rather than swallowed.
     const write = navigator.clipboard?.writeText?.(copyValue);
-      void Promise.resolve(write)
-        .then(() => {
-          report(copiesSystemId ? "system" : "uid", copyValue);
-        })
-        .catch(() => {
-          report("failed", null);
-        });
+    void Promise.resolve(write)
+      .then(() => {
+        report(copiesSystemId ? "system" : "uid", copyValue);
+      })
+      .catch(() => {
+        report("failed", null);
+      });
   }, [copyValue, copiesSystemId, report]);
 
   if (!shownValue && !copyValue) return null;

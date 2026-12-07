@@ -142,8 +142,6 @@ function mapKindToDiffEntityType(kind: ArtifactKind): DiffEntityType {
   return kind;
 }
 
-
-
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
@@ -172,11 +170,11 @@ export function DiffPanel({
         prev.to === next.to &&
         prev.isInitialState === next.isInitialState
           ? prev
-          : next,
+          : next
       );
       onRangeResolved?.(next);
     },
-    [onRangeResolved],
+    [onRangeResolved]
   );
 
   const sectionLabels = isTab
@@ -184,7 +182,12 @@ export function DiffPanel({
     : { "aria-labelledby": "inspector-diff-label" };
 
   return (
-    <section className={styles.panel} role="region" {...sectionLabels} data-testid="inspector-diff-panel">
+    <section
+      className={styles.panel}
+      role="region"
+      {...sectionLabels}
+      data-testid="inspector-diff-panel"
+    >
       {!isTab && (
         <h3 className={styles.title} id="inspector-diff-label">
           {t("sidebar.diff.title")}
@@ -207,9 +210,13 @@ export function DiffPanel({
           {range === null
             ? ""
             : range.isInitialState
-              ? t("sidebar.diff.initialState", "Ausgangszustand v{{to}} — kein Vorgänger vorhanden", {
-                  to: range.to,
-                })
+              ? t(
+                  "sidebar.diff.initialState",
+                  "Ausgangszustand v{{to}} — kein Vorgänger vorhanden",
+                  {
+                    to: range.to,
+                  }
+                )
               : t("sidebar.diff.compareCurrent", "Comparing v{{from}} → v{{to}}", {
                   from: range.from,
                   to: range.to,

@@ -10,11 +10,7 @@
 
 import { Handle, Position } from "@xyflow/react";
 
-import {
-  CardActions,
-  CardFieldRows,
-  CardMarkers,
-} from "./card-parts";
+import { CardActions, CardFieldRows, CardMarkers } from "./card-parts";
 import { primaryCardField } from "./cardFields";
 import type { AllocationCardData } from "./types";
 import styles from "./AllocationGraph.module.css";

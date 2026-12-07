@@ -67,15 +67,27 @@ vi.mock("../api/workspaces", () => ({
 function stubAuthFetch(roles: string[]): void {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        user: { id: "u-1", username: "tester", email: "t@x", first_name: "", last_name: "", is_active: true, tenant_id: null, roles },
-        tenant_id: null,
-        roles,
-      }),
-    }) as unknown as Response)
+    vi.fn(
+      async () =>
+        ({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            user: {
+              id: "u-1",
+              username: "tester",
+              email: "t@x",
+              first_name: "",
+              last_name: "",
+              is_active: true,
+              tenant_id: null,
+              roles,
+            },
+            tenant_id: null,
+            roles,
+          }),
+        }) as unknown as Response
+    )
   );
 }
 
@@ -157,12 +169,14 @@ describe("Workspace theme decoupling (Theme Presets)", () => {
         },
       ],
     });
-    (
-      themePalettesApi.getPreference as ReturnType<typeof vi.fn>
-    ).mockResolvedValue({ palette_key: null, mode: null });
-    (
-      themePalettesApi.getTenantDefault as ReturnType<typeof vi.fn>
-    ).mockResolvedValue({ palette_key: "default", mode: "dark" });
+    (themePalettesApi.getPreference as ReturnType<typeof vi.fn>).mockResolvedValue({
+      palette_key: null,
+      mode: null,
+    });
+    (themePalettesApi.getTenantDefault as ReturnType<typeof vi.fn>).mockResolvedValue({
+      palette_key: "default",
+      mode: "dark",
+    });
 
     consoleErrors = [];
     consoleWarns = [];

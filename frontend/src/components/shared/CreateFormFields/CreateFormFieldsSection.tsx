@@ -31,10 +31,7 @@ import {
   type CreateFormFieldEntry,
   type CreateFormScope,
 } from "../../../api/create-form-config";
-import {
-  CREATE_FORM_ITEM_TYPES,
-  mergeCreateFormEntries,
-} from "../../../hooks/useCreateFormFields";
+import { CREATE_FORM_ITEM_TYPES, mergeCreateFormEntries } from "../../../hooks/useCreateFormFields";
 import styles from "./CreateFormFieldsSection.module.css";
 
 export interface CreateFormFieldsSectionProps {
@@ -51,9 +48,7 @@ export interface CreateFormFieldsSectionProps {
 }
 
 function sortEntries(entries: CreateFormFieldEntry[]): CreateFormFieldEntry[] {
-  return [...entries].sort(
-    (a, b) => a.order - b.order || a.field_key.localeCompare(b.field_key)
-  );
+  return [...entries].sort((a, b) => a.order - b.order || a.field_key.localeCompare(b.field_key));
 }
 
 /** Re-number `order` to the list position, so move/reset stay dense. */
@@ -113,16 +108,10 @@ export function CreateFormFieldsSection({
   }, [scope, workspaceId, itemType]);
 
   /** The level's effective entries: the base overlaid with its stored row. */
-  const effective = useMemo(
-    () => mergeCreateFormEntries(catalog, stored),
-    [catalog, stored]
-  );
+  const effective = useMemo(() => mergeCreateFormEntries(catalog, stored), [catalog, stored]);
 
   /** The visible fields, in order — what the create dialog would render. */
-  const preview = useMemo(
-    () => effective.filter((entry) => entry.visible),
-    [effective]
-  );
+  const preview = useMemo(() => effective.filter((entry) => entry.visible), [effective]);
 
   const persist = useCallback(
     async (next: CreateFormFieldEntry[] | null): Promise<void> => {
@@ -131,11 +120,7 @@ export function CreateFormFieldsSection({
       setError(null);
       setStored(next);
       try {
-        await createFormConfigApi.set(
-          scope,
-          { itemType, fields: next },
-          workspaceId ?? null
-        );
+        await createFormConfigApi.set(scope, { itemType, fields: next }, workspaceId ?? null);
       } catch (err: unknown) {
         setStored(previous);
         setError(extractApiErrorMessage(err) ?? "");
@@ -162,9 +147,7 @@ export function CreateFormFieldsSection({
   const fieldLabel = useCallback(
     (key: string): string => {
       const entry = catalog.find((candidate) => candidate.field_key === key);
-      return entry
-        ? translateOr(`createForm.field.${key}`, key)
-        : key;
+      return entry ? translateOr(`createForm.field.${key}`, key) : key;
     },
     [catalog, translateOr]
   );
@@ -217,10 +200,7 @@ export function CreateFormFieldsSection({
           <div className={styles.panel}>
             <h4 className={styles.panelTitle}>{t("createForm.fieldsTitle")}</h4>
             {stored === null && (
-              <p
-                className={styles.inherited}
-                data-testid={`${testId}-inherited-${itemType}`}
-              >
+              <p className={styles.inherited} data-testid={`${testId}-inherited-${itemType}`}>
                 {t("createForm.inherited")}
               </p>
             )}
@@ -231,9 +211,7 @@ export function CreateFormFieldsSection({
                   className={styles.fieldRow}
                   data-testid={`${testId}-field-${entry.field_key}`}
                 >
-                  <span className={styles.fieldName}>
-                    {fieldLabel(entry.field_key)}
-                  </span>
+                  <span className={styles.fieldName}>{fieldLabel(entry.field_key)}</span>
                   <label className={styles.checkboxLabel}>
                     <input
                       type="checkbox"
@@ -279,10 +257,7 @@ export function CreateFormFieldsSection({
                     onClick={() =>
                       mutate((entries) => {
                         const next = sortEntries(entries);
-                        [next[index - 1], next[index]] = [
-                          next[index],
-                          next[index - 1],
-                        ];
+                        [next[index - 1], next[index]] = [next[index], next[index - 1]];
                         return next;
                       })
                     }
@@ -299,10 +274,7 @@ export function CreateFormFieldsSection({
                     onClick={() =>
                       mutate((entries) => {
                         const next = sortEntries(entries);
-                        [next[index + 1], next[index]] = [
-                          next[index],
-                          next[index + 1],
-                        ];
+                        [next[index + 1], next[index]] = [next[index], next[index + 1]];
                         return next;
                       })
                     }
@@ -332,10 +304,7 @@ export function CreateFormFieldsSection({
                     <span>
                       {fieldLabel(entry.field_key)}
                       {entry.required ? (
-                        <span
-                          className={styles.previewRequired}
-                          aria-hidden="true"
-                        >
+                        <span className={styles.previewRequired} aria-hidden="true">
                           {" *"}
                         </span>
                       ) : null}

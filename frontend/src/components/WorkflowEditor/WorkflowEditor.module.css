@@ -159,7 +159,9 @@
   font-size: var(--font-size-sm);
   font-family: inherit;
   cursor: pointer;
-  transition: background var(--transition-fast), border-color var(--transition-fast),
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
     color var(--transition-fast);
 }
 
@@ -347,7 +349,9 @@
   cursor: pointer;
   color: var(--color-text);
   font-family: inherit;
-  transition: background var(--transition-fast), border-color var(--transition-fast);
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast);
 }
 
 .entityItem:hover {
@@ -443,7 +447,9 @@
   border-radius: var(--radius-btn);
   color: var(--color-text);
   cursor: pointer;
-  transition: background var(--transition-fast), color var(--transition-fast);
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .toolbarButton:hover {
@@ -541,7 +547,9 @@
   border-radius: var(--radius-md);
   backdrop-filter: blur(8px);
   box-shadow: var(--shadow-card);
-  transition: transform var(--transition-fast), box-shadow var(--transition-fast),
+  transition:
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast),
     border-color var(--transition-fast);
   cursor: pointer;
   color: var(--color-text);
@@ -550,7 +558,10 @@
 .stateNode:hover {
   transform: translateY(-1px);
   border-color: var(--color-border-hover);
-  box-shadow: 0 0 0 1px var(--color-primary), var(--shadow-card), 0 0 18px var(--wf-glow);
+  box-shadow:
+    0 0 0 1px var(--color-primary),
+    var(--shadow-card),
+    0 0 18px var(--wf-glow);
 }
 
 .stateNode:focus-visible {
@@ -560,7 +571,9 @@
 
 .stateNodeSelected {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 2px var(--color-primary), var(--shadow-glow);
+  box-shadow:
+    0 0 0 2px var(--color-primary),
+    var(--shadow-glow);
 }
 
 /* Type variants */
@@ -584,7 +597,9 @@
 .typeError {
   --wf-accent: var(--color-danger);
   --wf-glow: var(--palette-red-500-a20);
-  box-shadow: var(--shadow-card), 0 0 8px var(--palette-red-500-a15);
+  box-shadow:
+    var(--shadow-card),
+    0 0 8px var(--palette-red-500-a15);
 }
 
 .stateNodeHeader {
@@ -687,7 +702,9 @@
   font-weight: 500;
   color: var(--color-text-muted);
   cursor: pointer;
-  transition: color var(--transition-fast), border-color var(--transition-fast),
+  transition:
+    color var(--transition-fast),
+    border-color var(--transition-fast),
     box-shadow var(--transition-fast);
   pointer-events: all;
 }
@@ -904,7 +921,9 @@
   font-family: inherit;
   font-size: var(--font-size-sm);
   cursor: pointer;
-  transition: background var(--transition-fast), border-color var(--transition-fast);
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast);
 }
 
 .transitionRow:hover {
@@ -1127,7 +1146,9 @@
   font-size: var(--font-size-sm);
   font-family: inherit;
   cursor: pointer;
-  transition: background var(--transition-fast), border-color var(--transition-fast);
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast);
 }
 
 .editActionButton:hover {
@@ -1264,7 +1285,9 @@
   border-radius: var(--radius-sm);
   color: var(--color-text-muted);
   cursor: pointer;
-  transition: background var(--transition-fast), color var(--transition-fast);
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .modalClose:hover {
@@ -1325,7 +1348,9 @@
   color: var(--color-text);
   font-size: var(--font-size-sm);
   font-family: inherit;
-  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
 }
 
 .fieldInput:focus,
@@ -1351,7 +1376,9 @@
   font-size: var(--font-size-sm);
   color: var(--color-text);
   cursor: pointer;
-  transition: border-color var(--transition-fast), background var(--transition-fast);
+  transition:
+    border-color var(--transition-fast),
+    background var(--transition-fast);
 }
 
 .radioOptionActive {
@@ -1425,7 +1452,9 @@
   font-weight: 500;
   font-family: inherit;
   cursor: pointer;
-  transition: background var(--transition-fast), border-color var(--transition-fast);
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast);
 }
 
 .btnGhost:hover {

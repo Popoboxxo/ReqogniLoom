@@ -29,9 +29,7 @@ import { resolveLocaleKey } from "./i18n-test-helpers";
 function t(key: string, opts?: Record<string, unknown>): string {
   const template = resolveLocaleKey(key) ?? key;
   if (!opts) return template;
-  return template.replace(/\{\{(\w+)\}\}/g, (_match, name: string) =>
-    String(opts[name] ?? "")
-  );
+  return template.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(opts[name] ?? ""));
 }
 
 vi.mock("react-i18next", () => ({
@@ -80,9 +78,7 @@ describe("AddToGroupDialog (G2)", () => {
     const dialog = screen.getByTestId("add-to-group-dialog");
     expect(dialog).toHaveAttribute("role", "dialog");
     expect(dialog).toHaveAttribute("aria-modal", "true");
-    expect(
-      within(dialog).getByText("Zu Gruppe hinzufügen: Brake pressure"),
-    ).toBeInTheDocument();
+    expect(within(dialog).getByText("Zu Gruppe hinzufügen: Brake pressure")).toBeInTheDocument();
   });
 
   it("existing_membership_is_disabled_and_checked", () => {
@@ -135,7 +131,7 @@ describe("AddToGroupDialog (G2)", () => {
     const { props } = renderDialog({ groups: [] });
 
     expect(screen.getByTestId("group-add-empty")).toHaveTextContent(
-      "Noch keine Gruppen vorhanden.",
+      "Noch keine Gruppen vorhanden."
     );
     // The existing create path (same two fields as the group manager) instead
     // of a dead end that only points at another dialog.

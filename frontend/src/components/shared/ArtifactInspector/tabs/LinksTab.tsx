@@ -27,12 +27,5 @@ export interface LinksTabProps {
 }
 
 export function LinksTab({ kind, entityId, onShowInSpine }: LinksTabProps): JSX.Element {
-  return (
-    <TracePanel
-      kind={kind}
-      entityId={entityId}
-      variant="tab"
-      onShowInSpine={onShowInSpine}
-    />
-  );
+  return <TracePanel kind={kind} entityId={entityId} variant="tab" onShowInSpine={onShowInSpine} />;
 }

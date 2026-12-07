@@ -39,9 +39,7 @@ describe("useWorkspaceSettingWrite", () => {
 
   it("maps an API rejection onto saveError and reports failure", async () => {
     const { result } = setup("ws-1");
-    const request = vi
-      .fn()
-      .mockRejectedValue({ error: { message: "nope" } });
+    const request = vi.fn().mockRejectedValue({ error: { message: "nope" } });
 
     let outcome: boolean | undefined;
     await act(async () => {

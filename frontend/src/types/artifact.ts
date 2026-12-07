@@ -27,13 +27,7 @@ export interface Artifact {
 // ADR (mirrors AdrSerializer, REQ-L1-029)
 // ---------------------------------------------------------------------------
 
-export type AdrStatus =
-  | "Draft"
-  | "In Review"
-  | "Approved"
-  | "Rejected"
-  | "Superseded"
-  | "Deleted"; // REQ-006: soft-delete marker; set by backend delete endpoint
+export type AdrStatus = "Draft" | "In Review" | "Approved" | "Rejected" | "Superseded" | "Deleted"; // REQ-006: soft-delete marker; set by backend delete endpoint
 
 export interface Adr extends SystemFieldValues {
   id: UUID;

@@ -12,10 +12,7 @@ import { ActiveFilterChips } from "../components/shared/ArtifactTable/ActiveFilt
 import { ColumnFilterPopover } from "../components/shared/ArtifactTable/ColumnFilterPopover";
 import type { TableColumn } from "../components/shared/ArtifactTable/columnModel";
 import type { FilterConstraint } from "../api/table-views";
-import {
-  constraintsFor,
-  withConstraints,
-} from "../components/shared/ArtifactTable/filters";
+import { constraintsFor, withConstraints } from "../components/shared/ArtifactTable/filters";
 
 function column(overrides: Partial<TableColumn>): TableColumn {
   return {
@@ -30,7 +27,6 @@ function column(overrides: Partial<TableColumn>): TableColumn {
     ...overrides,
   };
 }
-
 
 function Harness({
   column,
@@ -68,12 +64,7 @@ describe("ColumnFilterPopover", () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(
-      <ColumnFilterPopover
-        column={ENUM}
-        constraints={[]}
-        onChange={onChange}
-        onClose={vi.fn()}
-      />
+      <ColumnFilterPopover column={ENUM} constraints={[]} onChange={onChange} onClose={vi.fn()} />
     );
     await user.click(screen.getByTestId("filter-option-status-draft"));
     expect(onChange).toHaveBeenLastCalledWith([{ op: "in", value: ["draft"] }]);
@@ -175,7 +166,12 @@ describe("ActiveFilterChips", () => {
     render(
       <ActiveFilterChips
         columns={[column({ name: "score", type: "number" })]}
-        filters={{ score: [{ op: "gte", value: 1 }, { op: "lte", value: 5 }] }}
+        filters={{
+          score: [
+            { op: "gte", value: 1 },
+            { op: "lte", value: 5 },
+          ],
+        }}
         onChange={onChange}
       />
     );
@@ -187,9 +183,7 @@ describe("ActiveFilterChips", () => {
 
 describe("filters helpers", () => {
   it("removes the key when the constraint list is empty", () => {
-    expect(withConstraints({ title: { op: "contains", value: "x" } }, "title", [])).toEqual(
-      {}
-    );
+    expect(withConstraints({ title: { op: "contains", value: "x" } }, "title", [])).toEqual({});
     expect(constraintsFor({ title: { op: "contains", value: "x" } }, "title")).toEqual([
       { op: "contains", value: "x" },
     ]);

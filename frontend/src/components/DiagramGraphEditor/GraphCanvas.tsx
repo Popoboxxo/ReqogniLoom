@@ -183,7 +183,12 @@ function CanvasInner({
         proOptions={{ hideAttribution: true }}
       >
         {gridVisible && (
-          <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--color-border)" />
+          <Background
+            variant={BackgroundVariant.Dots}
+            gap={20}
+            size={1}
+            color="var(--color-border)"
+          />
         )}
       </ReactFlow>
 
@@ -201,7 +206,9 @@ function CanvasInner({
           <Waypoints size={40} className={styles.overlayIcon} aria-hidden="true" />
           <div className={styles.overlayTitle}>{t("diagramGraph.canvas.emptyTitle")}</div>
           <div className={styles.overlayText}>
-            {editMode ? t("diagramGraph.canvas.emptyHintEdit") : t("diagramGraph.canvas.emptyHintReadOnly")}
+            {editMode
+              ? t("diagramGraph.canvas.emptyHintEdit")
+              : t("diagramGraph.canvas.emptyHintReadOnly")}
           </div>
         </div>
       )}

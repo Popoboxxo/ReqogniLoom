@@ -197,13 +197,15 @@ const WRAPPING_LABEL_RULES: ReadonlyArray<{
     route: "/settings",
     file: "components/WorkspaceSettings/WorkspaceBannerSection.module.css",
     selector: ".checkboxLabel",
-    controls: "workspace-banner-enabled-toggle, workspace-banner-level-*, workspace-banner-dismissible-toggle",
+    controls:
+      "workspace-banner-enabled-toggle, workspace-banner-level-*, workspace-banner-dismissible-toggle",
   },
   {
     route: "/system-settings",
     file: "components/SystemSettings/BannerSection.module.css",
     selector: ".checkboxLabel",
-    controls: "banner-enabled-toggle, banner-level-*, banner-dismissible-toggle, banner-show-on-login-toggle",
+    controls:
+      "banner-enabled-toggle, banner-level-*, banner-dismissible-toggle, banner-show-on-login-toggle",
   },
   {
     route: "/settings",
@@ -229,8 +231,7 @@ const WRAPPING_LABEL_RULES: ReadonlyArray<{
     route: "/settings, /system-settings",
     file: "components/shared/CreateFormFields/CreateFormFieldsSection.module.css",
     selector: ".checkboxLabel",
-    controls:
-      "create-form-visible-*, create-form-required-* (Visibility/Required per field row)",
+    controls: "create-form-visible-*, create-form-required-* (Visibility/Required per field row)",
   },
   {
     route: "/requirements, /architecture",
@@ -293,9 +294,7 @@ describe("radio/checkbox hit targets meet WCAG 2.2 SC 2.5.8 (issue #1394)", () =
     // against the `.tsx` source, which can never contain a CSS declaration —
     // i.e. it passed even if the feature were reverted. The stylesheet is the
     // only place that can answer the question, so query THAT.
-    const tsx = readSource(
-      "components/shared/IncludeDeletedToggle/IncludeDeletedToggle.tsx"
-    );
+    const tsx = readSource("components/shared/IncludeDeletedToggle/IncludeDeletedToggle.tsx");
     expect(tsx).toMatch(/<label[\s\S]*<input[\s\S]*type="checkbox"[\s\S]*<\/label>/);
 
     const rules = parseRules(
@@ -323,18 +322,13 @@ describe("radio/checkbox hit targets meet WCAG 2.2 SC 2.5.8 (issue #1394)", () =
       expect(rules.length, file).toBeGreaterThan(0);
       for (const { selector, body } of rules) {
         if (!/(^|[\s>+~,(])input\b/.test(selector)) continue;
-        expect(body, `${file} ${selector}`).not.toMatch(
-          /(^|;)\s*(min-)?(width|height)\s*:/
-        );
+        expect(body, `${file} ${selector}`).not.toMatch(/(^|;)\s*(min-)?(width|height)\s*:/);
       }
     }
   });
 
   it("floors the RevealValue icon button at 24px (was --space-5 / 20px)", () => {
-    const rule = rulesFor(
-      readSource("components/shared/RevealValue.module.css"),
-      ".iconButton"
-    );
+    const rule = rulesFor(readSource("components/shared/RevealValue.module.css"), ".iconButton");
 
     expect(declaredFloor(rule, "min-height")).toBeGreaterThanOrEqual(HIT_TARGET_MIN_PX);
     expect(rule).not.toMatch(/var\(--space-5\)/);

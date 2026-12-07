@@ -44,9 +44,7 @@ describe("isSaveShortcutEvent", () => {
   it("matches Ctrl+S and Cmd+S", () => {
     expect(isSaveShortcutEvent(new KeyboardEvent("keydown", CTRL_S))).toBe(true);
     expect(
-      isSaveShortcutEvent(
-        new KeyboardEvent("keydown", { key: "s", code: "KeyS", metaKey: true })
-      )
+      isSaveShortcutEvent(new KeyboardEvent("keydown", { key: "s", code: "KeyS", metaKey: true }))
     ).toBe(true);
   });
 
@@ -59,7 +57,9 @@ describe("isSaveShortcutEvent", () => {
   });
 
   it("ignores a bare S, other chords and modified variants", () => {
-    expect(isSaveShortcutEvent(new KeyboardEvent("keydown", { key: "s", code: "KeyS" }))).toBe(false);
+    expect(isSaveShortcutEvent(new KeyboardEvent("keydown", { key: "s", code: "KeyS" }))).toBe(
+      false
+    );
     expect(
       isSaveShortcutEvent(new KeyboardEvent("keydown", { key: "r", code: "KeyR", ctrlKey: true }))
     ).toBe(false);
@@ -81,9 +81,7 @@ describe("isSaveShortcutEvent", () => {
     // The keystroke then belongs to the input method; acting on it (or
     // swallowing it) would interrupt text entry.
     expect(
-      isSaveShortcutEvent(
-        new KeyboardEvent("keydown", { ...CTRL_S, isComposing: true })
-      )
+      isSaveShortcutEvent(new KeyboardEvent("keydown", { ...CTRL_S, isComposing: true }))
     ).toBe(false);
   });
 });
@@ -263,9 +261,7 @@ describe("useSaveShortcut", () => {
     dialog.setAttribute("aria-modal", "true");
     document.body.appendChild(dialog);
     const containerRef = { current: form };
-    const { unmount } = renderHook(() =>
-      useSaveShortcut({ onSave, containerRef })
-    );
+    const { unmount } = renderHook(() => useSaveShortcut({ onSave, containerRef }));
 
     try {
       const covered = press(CTRL_S);

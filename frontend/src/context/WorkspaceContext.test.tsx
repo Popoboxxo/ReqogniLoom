@@ -18,11 +18,7 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AuthProvider, useAuth } from "./AuthContext";
-import {
-  DEFAULT_WORKSPACE,
-  WorkspaceProvider,
-  useWorkspace,
-} from "./WorkspaceContext";
+import { DEFAULT_WORKSPACE, WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
 import { workspacesApi } from "../api/workspaces";
 import type { Workspace } from "../types";
 

@@ -64,11 +64,7 @@ export interface PreferenceLevelSectionProps {
 }
 
 /** Resolve a translated label, falling back to a raw identifier. */
-function labelOr(
-  t: (key: string) => string,
-  key: string,
-  fallback: string
-): string {
+function labelOr(t: (key: string) => string, key: string, fallback: string): string {
   const translated = t(key);
   return translated === key ? fallback : translated;
 }
@@ -84,37 +80,27 @@ export function PreferenceLevelSection({
   const level = usePreferenceLevel(scope, workspaceId);
   // The workspace route is the only one that resolves *with* a workspace level;
   // the account-wide read covers `user > global > default` for the other two.
-  const effective = useEffectivePreferences(
-    scope === "workspace" ? workspaceId ?? null : null
-  );
+  const effective = useEffectivePreferences(scope === "workspace" ? (workspaceId ?? null) : null);
   const patch = usePatchPreferenceLevel(scope, workspaceId);
 
   const excluded = new Set(excludeKeys ?? []);
   const specs: PreferenceKeySpec[] = (registry.data?.keys ?? []).filter(
-    (spec) =>
-      spec.ui_editor !== null &&
-      spec.levels.includes(scope) &&
-      !excluded.has(spec.key)
+    (spec) => spec.ui_editor !== null && spec.levels.includes(scope) && !excluded.has(spec.key)
   );
 
   const storedValues = level.data?.values ?? {};
   const effectiveValues = effective.data?.values ?? {};
 
-  const isLoading =
-    registry.isLoading || level.isLoading || effective.isLoading;
+  const isLoading = registry.isLoading || level.isLoading || effective.isLoading;
   const loadError = registry.error ?? level.error ?? effective.error ?? null;
   const error = patch.error ?? loadError;
   const errorMessage =
-    error === null
-      ? null
-      : extractApiErrorMessage(error) ?? t("errors.generic");
+    error === null ? null : (extractApiErrorMessage(error) ?? t("errors.generic"));
 
   // TanStack keeps the variables of the in-flight write, which is the only
   // pending row — so a slow save disables exactly one control.
   const pendingKey =
-    patch.isPending && patch.variables
-      ? Object.keys(patch.variables)[0] ?? null
-      : null;
+    patch.isPending && patch.variables ? (Object.keys(patch.variables)[0] ?? null) : null;
 
   const inheritedLabel = (source: PreferenceSource): string =>
     t("preferences.inherited", {
@@ -142,41 +128,27 @@ export function PreferenceLevelSection({
       ) : (
         <div className={styles.rows}>
           {specs.map((spec) => {
-            const isSet = Object.prototype.hasOwnProperty.call(
-              storedValues,
-              spec.key
-            );
+            const isSet = Object.prototype.hasOwnProperty.call(storedValues, spec.key);
             const effectiveEntry = effectiveValues[spec.key];
             const source: PreferenceSource = effectiveEntry?.source ?? "default";
             const storedValue = isSet ? storedValues[spec.key] : undefined;
             const inheritedValue = effectiveEntry?.value ?? spec.default;
 
             const pendingValue =
-              pendingKey === spec.key && patch.variables
-                ? patch.variables[spec.key]
-                : undefined;
+              pendingKey === spec.key && patch.variables ? patch.variables[spec.key] : undefined;
             // `undefined` = no write in flight; `null` = a pending reset, which
             // falls back to the inherited value the refetch will report.
             const value =
               pendingValue === undefined
-                ? storedValue ?? inheritedValue
-                : pendingValue ?? inheritedValue;
-            const setNow =
-              pendingValue === undefined ? isSet : pendingValue !== null;
+                ? (storedValue ?? inheritedValue)
+                : (pendingValue ?? inheritedValue);
+            const setNow = pendingValue === undefined ? isSet : pendingValue !== null;
 
             const inputId = `preference-input-${spec.key}`;
-            const label = labelOr(
-              t,
-              `preferences.key.${spec.key}`,
-              spec.key
-            );
+            const label = labelOr(t, `preferences.key.${spec.key}`, spec.key);
 
             return (
-              <div
-                key={spec.key}
-                className={styles.row}
-                data-testid={`preference-row-${spec.key}`}
-              >
+              <div key={spec.key} className={styles.row} data-testid={`preference-row-${spec.key}`}>
                 <label className={styles.control} htmlFor={inputId}>
                   {spec.ui_editor === "checkbox" ? (
                     <input
@@ -185,9 +157,7 @@ export function PreferenceLevelSection({
                       className={styles.checkbox}
                       checked={Boolean(value)}
                       disabled={pendingKey !== null}
-                      onChange={(event) =>
-                        patch.mutate({ [spec.key]: event.target.checked })
-                      }
+                      onChange={(event) => patch.mutate({ [spec.key]: event.target.checked })}
                       data-testid={`preference-input-${spec.key}`}
                     />
                   ) : (
@@ -196,26 +166,17 @@ export function PreferenceLevelSection({
                       className="field-select"
                       value={typeof value === "string" ? value : ""}
                       disabled={pendingKey !== null}
-                      onChange={(event) =>
-                        patch.mutate({ [spec.key]: event.target.value })
-                      }
+                      onChange={(event) => patch.mutate({ [spec.key]: event.target.value })}
                       data-testid={`preference-input-${spec.key}`}
                     >
                       {(spec.choices ?? []).map((choice) => (
                         <option key={choice} value={choice}>
-                          {labelOr(
-                            t,
-                            `preferences.choice.${spec.key}.${choice}`,
-                            choice
-                          )}
+                          {labelOr(t, `preferences.choice.${spec.key}.${choice}`, choice)}
                         </option>
                       ))}
                     </select>
                   )}
-                  <span
-                    className={styles.keyLabel}
-                    title={spec.key}
-                  >
+                  <span className={styles.keyLabel} title={spec.key}>
                     {label}
                   </span>
                 </label>

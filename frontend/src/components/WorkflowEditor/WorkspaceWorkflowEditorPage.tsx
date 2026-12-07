@@ -19,14 +19,10 @@ import { WorkflowEditorInvalidEntity } from "./WorkflowEditorInvalidEntity";
 export function WorkspaceWorkflowEditorPage(): JSX.Element {
   const { entityType: entitySlug } = useParams<{ entityType: string }>();
   const hasEntitySlug = entitySlug != null && entitySlug.length > 0;
-  const entityType = hasEntitySlug
-    ? entityTypeFromSlug(entitySlug)
-    : DEFAULT_ENTITY_TYPE;
+  const entityType = hasEntitySlug ? entityTypeFromSlug(entitySlug) : DEFAULT_ENTITY_TYPE;
 
   if (!entityType) {
-    return (
-      <WorkflowEditorInvalidEntity slug={entitySlug ?? null} backTo="/workflows" />
-    );
+    return <WorkflowEditorInvalidEntity slug={entitySlug ?? null} backTo="/workflows" />;
   }
 
   // A workspace definition is preset-less: the body derives the displayed

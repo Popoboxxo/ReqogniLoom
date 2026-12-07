@@ -72,9 +72,7 @@ describe("entity-dependent global workflow presets", () => {
       "work_item_standard",
       "work_item_extended",
     ]);
-    expect(defaultWorkflowPreset("WorkItem", "standard")).toBe(
-      "work_item_standard"
-    );
+    expect(defaultWorkflowPreset("WorkItem", "standard")).toBe("work_item_standard");
     expect(isWorkflowPresetForEntity("WorkItem", "standard")).toBe(false);
     expect(isWorkflowPresetForEntity("WorkItem", "work_item_extended")).toBe(true);
   });

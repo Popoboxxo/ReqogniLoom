@@ -133,9 +133,7 @@ export const noStaticInlineStyle = {
       // Exact literal-object shape only: a `style` JSX attribute whose
       // expression is directly an ObjectExpression. No manual walk, no
       // Identifier/Conditional/Array/Template, no string literals.
-      'JSXAttribute[name.name="style"] > JSXExpressionContainer > ObjectExpression'(
-        node,
-      ) {
+      'JSXAttribute[name.name="style"] > JSXExpressionContainer > ObjectExpression'(node) {
         context.report({ node, messageId: "staticInlineStyle" });
       },
     };

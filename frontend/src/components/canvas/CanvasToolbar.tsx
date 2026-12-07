@@ -138,12 +138,7 @@ export function CanvasToolbar({
 
       {/* Trace / connector tool (REQ-L2-CV-004): drag from node to node */}
       <div className={styles.toolGroup}>
-        {toolButton(
-          "connector",
-          ICONS.connector,
-          t("canvas.toolbar.connector"),
-          styles.shapeTool
-        )}
+        {toolButton("connector", ICONS.connector, t("canvas.toolbar.connector"), styles.shapeTool)}
         <button
           type="button"
           data-testid="canvas-line-style"
@@ -302,9 +297,7 @@ export function CanvasToolbar({
         title={t("canvas.toolbar.save", "Save")}
         aria-label={t("canvas.toolbar.save", "Save")}
       >
-        {saveStatus === "saving"
-          ? t("actions.saving", "Saving...")
-          : t("actions.save", "Save")}
+        {saveStatus === "saving" ? t("actions.saving", "Saving...") : t("actions.save", "Save")}
       </button>
     </div>
   );

@@ -25,33 +25,27 @@
  * ids, and the hierarchy block renders the actual parents and children.
  */
 
-import React, { useState, useEffect } from 'react';
-import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
-import { tracelinksApi } from '../../api/tracelinks';
-import { testcasesApi } from '../../api/testcases';
-import { architectureApi } from '../../api/architecture';
-import { getArtifactRoute } from '../../utils/artifactRoutes';
+import React, { useState, useEffect } from "react";
+import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
+import { tracelinksApi } from "../../api/tracelinks";
+import { testcasesApi } from "../../api/testcases";
+import { architectureApi } from "../../api/architecture";
+import { getArtifactRoute } from "../../utils/artifactRoutes";
 import {
   formatShortId,
   hierarchyRelation,
   inferSelfArtifactId,
   neighborOf,
   type HierarchyRelation,
-} from '../../utils/traceEndpoints';
-import { ConfirmDialog } from '../shared/ConfirmDialog';
-import { CreateTraceLinkDialog } from '../shared/CreateTraceLinkDialog';
-import { RequirementTreeNode, type HierarchyNode } from './RequirementTreeNode';
-import { useHasRole } from '../../hooks/useHasRole';
-import { getLinkTypeLabel } from '../../constants/traceLinkLabels';
-import styles from './ReqTraceLinkPanel.module.css';
-import type {
-  Requirement,
-  TraceLink,
-  UUID,
-  TestCase,
-  ArchitectureElement,
-} from '../../types';
+} from "../../utils/traceEndpoints";
+import { ConfirmDialog } from "../shared/ConfirmDialog";
+import { CreateTraceLinkDialog } from "../shared/CreateTraceLinkDialog";
+import { RequirementTreeNode, type HierarchyNode } from "./RequirementTreeNode";
+import { useHasRole } from "../../hooks/useHasRole";
+import { getLinkTypeLabel } from "../../constants/traceLinkLabels";
+import styles from "./ReqTraceLinkPanel.module.css";
+import type { Requirement, TraceLink, UUID, TestCase, ArchitectureElement } from "../../types";
 
 /**
  * UI-P3: renders the far endpoint of a link whose artifact was soft-deleted.
@@ -79,11 +73,11 @@ function OutdatedEndpointLabel({
         data-testid={`${testId}-badge`}
         className={styles.outdatedBadge}
         title={t(
-          'tracelinks.outdatedHint',
-          'Das verknüpfte Artefakt wurde gelöscht. Der Link bleibt für den Audit-Trail erhalten.'
+          "tracelinks.outdatedHint",
+          "Das verknüpfte Artefakt wurde gelöscht. Der Link bleibt für den Audit-Trail erhalten."
         )}
       >
-        {t('tracelinks.outdated', 'Gelöscht')}
+        {t("tracelinks.outdated", "Gelöscht")}
       </span>
     </>
   );
@@ -122,7 +116,7 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
   // ungated ones in this feature area — a viewer saw controls the server
   // then rejected. Rendered conditionally, not merely disabled.
   const hasRole = useHasRole();
-  const canEdit = hasRole('editor');
+  const canEdit = hasRole("editor");
   const [links, setLinks] = useState<TraceLink[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -151,8 +145,7 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
         setLinks(resp.results);
       } catch (err: unknown) {
         if (cancelled) return;
-        const msg =
-          (err as { error?: { message?: string } })?.error?.message ?? String(err);
+        const msg = (err as { error?: { message?: string } })?.error?.message ?? String(err);
         setError(msg);
       } finally {
         if (!cancelled) setIsLoading(false);
@@ -175,10 +168,9 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        const msg =
-          (err as { error?: { message?: string } })?.error?.message ?? String(err);
-         
-        console.warn('Failed to load TestCases for trace-link target list:', msg);
+        const msg = (err as { error?: { message?: string } })?.error?.message ?? String(err);
+
+        console.warn("Failed to load TestCases for trace-link target list:", msg);
       });
     return () => {
       cancelled = true;
@@ -195,10 +187,9 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        const msg =
-          (err as { error?: { message?: string } })?.error?.message ?? String(err);
-         
-        console.warn('Failed to load ArchitectureElements for trace-link target list:', msg);
+        const msg = (err as { error?: { message?: string } })?.error?.message ?? String(err);
+
+        console.warn("Failed to load ArchitectureElements for trace-link target list:", msg);
       });
     return () => {
       cancelled = true;
@@ -276,11 +267,11 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
   }, [links, selfIds, entityIdByArtifactId]);
 
   const hierarchyGroups: [HierarchyRelation, HierarchyNode[]][] = React.useMemo(() => {
-    const parents = hierarchyNodes.filter((n) => n.relation === 'parent');
-    const children = hierarchyNodes.filter((n) => n.relation === 'child');
+    const parents = hierarchyNodes.filter((n) => n.relation === "parent");
+    const children = hierarchyNodes.filter((n) => n.relation === "child");
     const groups: [HierarchyRelation, HierarchyNode[]][] = [];
-    if (parents.length > 0) groups.push(['parent', parents]);
-    if (children.length > 0) groups.push(['child', children]);
+    if (parents.length > 0) groups.push(["parent", parents]);
+    if (children.length > 0) groups.push(["child", children]);
     return groups;
   }, [hierarchyNodes]);
 
@@ -299,7 +290,7 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
       if (hierarchyRelation(link, selfIds)) continue; // rendered as a tree above
       const neighbor = neighborOf(link, selfIds);
       if (!neighbor) continue;
-      if (neighbor.endpoint.artifactType === 'ArchitectureElement') arch.push(link);
+      if (neighbor.endpoint.artifactType === "ArchitectureElement") arch.push(link);
       else other.push(link);
     }
     return { archLinks: arch, otherLinks: other };
@@ -322,7 +313,7 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
         id: endpoint.id,
         artifactType: endpoint.artifactType,
         displayTitle: endpoint.title || localTitle || formatShortId(endpoint.id),
-        route: getArtifactRoute(endpoint.artifactType || 'Requirement', entityId),
+        route: getArtifactRoute(endpoint.artifactType || "Requirement", entityId),
         // UI-P3: the far artifact was soft-deleted but its link is retained
         // for the audit trail — the row must not look like a live relation.
         isOutdated: endpoint.isOutdated,
@@ -335,10 +326,10 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
   const allocations = React.useMemo(() => {
     const rows: Array<{ link: TraceLink; node: ReturnType<typeof resolveLinkRow> }> = [];
     for (const link of links) {
-      if (link.link_type !== 'allocated-to') continue;
+      if (link.link_type !== "allocated-to") continue;
       const neighbor = neighborOf(link, selfIds);
       if (!neighbor) continue;
-      if (neighbor.endpoint.artifactType !== 'ArchitectureElement') continue;
+      if (neighbor.endpoint.artifactType !== "ArchitectureElement") continue;
       rows.push({ link, node: resolveLinkRow(link) });
     }
     return rows;
@@ -350,7 +341,7 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
       setReloadKey((k) => k + 1);
       onLinksChanged();
     } catch (err: unknown) {
-      console.error('Delete tracelink failed:', err);
+      console.error("Delete tracelink failed:", err);
     }
   };
 
@@ -364,9 +355,7 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
   return (
     <div data-testid="req-tracelink-panel" className={styles.panel}>
       <div className={styles.panelHeader}>
-        <h4 className={styles.panelTitle}>
-          {t('arch.tracelinkPanelTitle')}
-        </h4>
+        <h4 className={styles.panelTitle}>{t("arch.tracelinkPanelTitle")}</h4>
         <div className={styles.actionRow}>
           {canEdit && (
             // Issue #926: same shared CreateTraceLinkDialog primitive as
@@ -377,17 +366,17 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
               className="btn-primary"
               onClick={() => setShowDialog(true)}
             >
-              {t('traceability.create')}
+              {t("traceability.create")}
             </button>
           )}
           <button
             type="button"
             data-testid="req-tracelink-viewall-btn"
             className="btn-secondary"
-            onClick={() => navigate('/traceability')}
-            title={t('nav.traceability')}
+            onClick={() => navigate("/traceability")}
+            title={t("nav.traceability")}
           >
-            {t('traceability.viewAll')}
+            {t("traceability.viewAll")}
           </button>
         </div>
       </div>
@@ -399,11 +388,13 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
           store (coverage / VCRM / SE-Auditor TRACE-P3 keep working). */}
       <section
         data-testid="req-allocation-section"
-        aria-label={t('allocation.heading', 'Systemelement-Zuordnung')}
+        aria-label={t("allocation.heading", "Systemelement-Zuordnung")}
         className={styles.allocationSection}
       >
         <div className={styles.allocationHeaderRow}>
-          <h5 className={styles.allocationHeading}>{t('allocation.heading', 'Systemelement-Zuordnung')}</h5>
+          <h5 className={styles.allocationHeading}>
+            {t("allocation.heading", "Systemelement-Zuordnung")}
+          </h5>
           {canEdit && (
             <button
               type="button"
@@ -411,26 +402,28 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
               data-testid="req-allocation-assign-btn"
               onClick={() => setShowAllocationDialog(true)}
               title={t(
-                'allocation.assignHint',
-                'Dieses Requirement einem Systemelement (Architekturelement) zuordnen'
+                "allocation.assignHint",
+                "Dieses Requirement einem Systemelement (Architekturelement) zuordnen"
               )}
             >
-              {t('allocation.assign', 'Systemelement zuordnen')}
+              {t("allocation.assign", "Systemelement zuordnen")}
             </button>
           )}
         </div>
         {allocations.length === 0 ? (
           <p data-testid="req-allocation-empty" className={styles.allocationEmpty}>
-            {t('allocation.none', 'Kein Systemelement zugeordnet.')}
+            {t("allocation.none", "Kein Systemelement zugeordnet.")}
           </p>
         ) : (
           <ul data-testid="req-allocation-list" className={styles.allocationList}>
             {allocations.map(({ link, node }) =>
               node ? (
-                <li key={link.id} data-testid="req-allocation-item" className={styles.allocationItem}>
-                  <span className={styles.allocationBadge}>
-                    {getLinkTypeLabel(link.link_type)}
-                  </span>
+                <li
+                  key={link.id}
+                  data-testid="req-allocation-item"
+                  className={styles.allocationItem}
+                >
+                  <span className={styles.allocationBadge}>{getLinkTypeLabel(link.link_type)}</span>
                   {node.isOutdated ? (
                     <OutdatedEndpointLabel
                       displayTitle={node.displayTitle}
@@ -452,8 +445,8 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
                       data-testid="req-allocation-remove-btn"
                       onClick={() => setPendingDeleteLinkId(link.id)}
                       className={`btn-icon ${styles.removeButton}`}
-                      title={t('allocation.remove', 'Zuordnung entfernen')}
-                      aria-label={t('allocation.remove', 'Zuordnung entfernen')}
+                      title={t("allocation.remove", "Zuordnung entfernen")}
+                      aria-label={t("allocation.remove", "Zuordnung entfernen")}
                     >
                       <span aria-hidden="true">×</span>
                     </button>
@@ -489,13 +482,13 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
           setReloadKey((k) => k + 1);
           onLinksChanged();
         }}
-        allowedTypes={['architecture']}
+        allowedTypes={["architecture"]}
         defaultLinkType="allocated-to"
       />
 
       {isLoading && (
         <p role="status" className={styles.loadingText}>
-          {t('loading')}
+          {t("loading")}
         </p>
       )}
 
@@ -506,9 +499,7 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
       )}
 
       {!isLoading && !error && links.length === 0 && (
-        <p className={styles.emptyText}>
-          {t('traceability.none')}
-        </p>
+        <p className={styles.emptyText}>{t("traceability.none")}</p>
       )}
 
       {links.length > 0 && (
@@ -517,19 +508,16 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
               current requirement, grouped by direction. The current artifact
               is deliberately NOT rendered: it is the context, not a result. */}
           {hierarchyGroups.length > 0 && (
-            <div
-              data-testid="req-tracelink-requirements-section"
-              className={styles.sectionBlock}
-            >
+            <div data-testid="req-tracelink-requirements-section" className={styles.sectionBlock}>
               <h5 className={styles.sectionHeading}>
-                {t('traceability.requirementsGroup')} (hierarchical view)
+                {t("traceability.requirementsGroup")} (hierarchical view)
               </h5>
               {hierarchyGroups.map(([relation, nodes]) => (
                 <div key={relation} data-testid={`req-hierarchy-group-${relation}`}>
                   <div className={styles.hierarchyGroupHeading}>
-                    {relation === 'parent'
-                      ? `↑ ${t('traceability.upstream')}`
-                      : `↓ ${t('traceability.downstream')}`}
+                    {relation === "parent"
+                      ? `↑ ${t("traceability.upstream")}`
+                      : `↓ ${t("traceability.downstream")}`}
                   </div>
                   {nodes.map((node) => (
                     <RequirementTreeNode
@@ -539,7 +527,9 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
                       depth={0}
                       visitedIds={selfIds}
                       entityIdByArtifactId={entityIdByArtifactId}
-                      onSelectRequirement={(id) => navigate(getArtifactRoute(node.artifactType || 'Requirement', id))}
+                      onSelectRequirement={(id) =>
+                        navigate(getArtifactRoute(node.artifactType || "Requirement", id))
+                      }
                     />
                   ))}
                 </div>
@@ -549,67 +539,58 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
 
           {/* ArchitectureElements flat list section */}
           {archLinks.length > 0 && (
-            <div
-              data-testid="req-tracelink-architecture-section"
-              className={styles.sectionBlock}
-            >
-              <h5 className={styles.sectionHeading}>
-                {t('traceability.architectureGroup')}
-              </h5>
-              <ul
-                data-testid="req-tracelink-architecture-list"
-                className={styles.linkList}
-              >
-                {archLinks
-                  .map((link) => {
-                    // #416: resolve against both ids; skip links this
-                    // requirement does not actually take part in.
-                    const row = resolveLinkRow(link);
-                    if (!row) return null;
-                    const { displayTitle, route, isOutdated } = row;
+            <div data-testid="req-tracelink-architecture-section" className={styles.sectionBlock}>
+              <h5 className={styles.sectionHeading}>{t("traceability.architectureGroup")}</h5>
+              <ul data-testid="req-tracelink-architecture-list" className={styles.linkList}>
+                {archLinks.map((link) => {
+                  // #416: resolve against both ids; skip links this
+                  // requirement does not actually take part in.
+                  const row = resolveLinkRow(link);
+                  if (!row) return null;
+                  const { displayTitle, route, isOutdated } = row;
 
-                    return (
-                      <li
-                        key={link.id}
-                        data-testid="req-tracelink-arch-item"
-                        className={styles.linkItem}
-                      >
-                        <span className={styles.linkTypeBadge}>
-                          {getLinkTypeLabel(link.link_type)}
-                        </span>
-                        {isOutdated ? (
-                          <OutdatedEndpointLabel
-                            displayTitle={displayTitle}
-                            testId="req-tracelink-arch-title-outdated"
-                          />
-                        ) : (
-                          <button
-                            type="button"
-                            data-testid="req-tracelink-arch-title"
-                            onClick={() => navigate(route)}
-                            className={`btn-ghost ${styles.titleButton}`}
-                            title={displayTitle}
-                          >
-                            {displayTitle}
-                          </button>
-                        )}
-                        {canEdit && (
-                          <button
-                            data-testid="req-tracelink-delete-btn"
-                            onClick={() => setPendingDeleteLinkId(link.id)}
-                            className={`btn-icon ${styles.removeButton}`}
-                            title={t('actions.delete')}
-                            // #741: title alone is only the last-resort fallback in
-                            // the accessible-name computation and is never surfaced on
-                            // touch — an icon-only button needs an explicit label.
-                            aria-label={t('actions.delete')}
-                          >
-                            <span aria-hidden="true">×</span>
-                          </button>
-                        )}
-                      </li>
-                    );
-                  })}
+                  return (
+                    <li
+                      key={link.id}
+                      data-testid="req-tracelink-arch-item"
+                      className={styles.linkItem}
+                    >
+                      <span className={styles.linkTypeBadge}>
+                        {getLinkTypeLabel(link.link_type)}
+                      </span>
+                      {isOutdated ? (
+                        <OutdatedEndpointLabel
+                          displayTitle={displayTitle}
+                          testId="req-tracelink-arch-title-outdated"
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          data-testid="req-tracelink-arch-title"
+                          onClick={() => navigate(route)}
+                          className={`btn-ghost ${styles.titleButton}`}
+                          title={displayTitle}
+                        >
+                          {displayTitle}
+                        </button>
+                      )}
+                      {canEdit && (
+                        <button
+                          data-testid="req-tracelink-delete-btn"
+                          onClick={() => setPendingDeleteLinkId(link.id)}
+                          className={`btn-icon ${styles.removeButton}`}
+                          title={t("actions.delete")}
+                          // #741: title alone is only the last-resort fallback in
+                          // the accessible-name computation and is never surfaced on
+                          // touch — an icon-only button needs an explicit label.
+                          aria-label={t("actions.delete")}
+                        >
+                          <span aria-hidden="true">×</span>
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}
@@ -618,62 +599,52 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
               TestCase<->Requirement links, which used to match no section). */}
           {otherLinks.length > 0 && (
             <div data-testid="req-tracelink-other-section">
-              <h5 className={styles.sectionHeading}>
-                {t('traceability.other', 'Other Links')}
-              </h5>
-              <ul
-                data-testid="req-tracelink-other-list"
-                className={styles.linkList}
-              >
-                {otherLinks
-                  .map((link) => {
-                    // #416: same endpoint resolution as the architecture list.
-                    const row = resolveLinkRow(link);
-                    if (!row) return null;
-                    const { displayTitle, route, isOutdated } = row;
+              <h5 className={styles.sectionHeading}>{t("traceability.other", "Other Links")}</h5>
+              <ul data-testid="req-tracelink-other-list" className={styles.linkList}>
+                {otherLinks.map((link) => {
+                  // #416: same endpoint resolution as the architecture list.
+                  const row = resolveLinkRow(link);
+                  if (!row) return null;
+                  const { displayTitle, route, isOutdated } = row;
 
-                    return (
-                      <li
-                        key={link.id}
-                        data-testid="req-tracelink-item"
-                        className={styles.linkItem}
-                      >
-                        <span className={styles.linkTypeBadge}>
-                          {getLinkTypeLabel(link.link_type)}
-                        </span>
-                        {isOutdated ? (
-                          <OutdatedEndpointLabel
-                            displayTitle={displayTitle}
-                            testId="req-tracelink-title-outdated"
-                          />
-                        ) : (
-                          <button
-                            type="button"
-                            data-testid="req-tracelink-title"
-                            onClick={() => navigate(route)}
-                            className={`btn-ghost ${styles.titleButton}`}
-                            title={displayTitle}
-                          >
-                            {displayTitle}
-                          </button>
-                        )}
-                        {canEdit && (
-                          <button
-                            data-testid="req-tracelink-delete-btn"
-                            onClick={() => setPendingDeleteLinkId(link.id)}
-                            className={`btn-icon ${styles.removeButton}`}
-                            title={t('actions.delete')}
-                            // #741: title alone is only the last-resort fallback in
-                            // the accessible-name computation and is never surfaced on
-                            // touch — an icon-only button needs an explicit label.
-                            aria-label={t('actions.delete')}
-                          >
-                            <span aria-hidden="true">×</span>
-                          </button>
-                        )}
-                      </li>
-                    );
-                  })}
+                  return (
+                    <li key={link.id} data-testid="req-tracelink-item" className={styles.linkItem}>
+                      <span className={styles.linkTypeBadge}>
+                        {getLinkTypeLabel(link.link_type)}
+                      </span>
+                      {isOutdated ? (
+                        <OutdatedEndpointLabel
+                          displayTitle={displayTitle}
+                          testId="req-tracelink-title-outdated"
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          data-testid="req-tracelink-title"
+                          onClick={() => navigate(route)}
+                          className={`btn-ghost ${styles.titleButton}`}
+                          title={displayTitle}
+                        >
+                          {displayTitle}
+                        </button>
+                      )}
+                      {canEdit && (
+                        <button
+                          data-testid="req-tracelink-delete-btn"
+                          onClick={() => setPendingDeleteLinkId(link.id)}
+                          className={`btn-icon ${styles.removeButton}`}
+                          title={t("actions.delete")}
+                          // #741: title alone is only the last-resort fallback in
+                          // the accessible-name computation and is never surfaced on
+                          // touch — an icon-only button needs an explicit label.
+                          aria-label={t("actions.delete")}
+                        >
+                          <span aria-hidden="true">×</span>
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}
@@ -689,12 +660,12 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
 
       {pendingDeleteLinkId && (
         <ConfirmDialog
-          title={t('traceability.deleteConfirmTitle', 'TraceLink löschen')}
+          title={t("traceability.deleteConfirmTitle", "TraceLink löschen")}
           message={t(
-            'traceability.deleteConfirmMessage',
-            'Diesen TraceLink löschen? Diese Aktion kann nicht rückgängig gemacht werden.'
+            "traceability.deleteConfirmMessage",
+            "Diesen TraceLink löschen? Diese Aktion kann nicht rückgängig gemacht werden."
           )}
-          confirmLabel={t('actions.delete', 'Löschen')}
+          confirmLabel={t("actions.delete", "Löschen")}
           onConfirm={() => void confirmDeleteLink()}
           onCancel={() => setPendingDeleteLinkId(null)}
           testId="req-tracelink-delete-confirm"
@@ -704,4 +675,4 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
   );
 };
 
-ReqTraceLinkPanel.displayName = 'ReqTraceLinkPanel';
+ReqTraceLinkPanel.displayName = "ReqTraceLinkPanel";

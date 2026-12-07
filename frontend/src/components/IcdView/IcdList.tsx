@@ -90,7 +90,11 @@ export function IcdList({ items, selectedId, onSelect, onCreateNew }: IcdListPro
         ]}
         onSortChange={(v) => setSortKey(v as SortKey)}
         sortLabel={t("editor.sortLabel", "Sort by")}
-        countLabel={hasActiveListControls ? t("editor.filteredCount", { shown: visible.length, total: items.length }) : String(items.length)}
+        countLabel={
+          hasActiveListControls
+            ? t("editor.filteredCount", { shown: visible.length, total: items.length })
+            : String(items.length)
+        }
       />
 
       {items.length === 0 ? (
@@ -110,9 +114,16 @@ export function IcdList({ items, selectedId, onSelect, onCreateNew }: IcdListPro
           // PageHeader's `create-icd-btn` above).
           description={t(
             "icds.emptyDescription",
-            'Interface Control Documents capture the contract between two architecture elements. Create your first ICD with the "New ICD" button.',
+            'Interface Control Documents capture the contract between two architecture elements. Create your first ICD with the "New ICD" button.'
           )}
-          actions={[{ label: t("icds.create", "New ICD"), prefixWithPlus: true, onClick: onCreateNew, testId: "icd-list-empty-create" }]}
+          actions={[
+            {
+              label: t("icds.create", "New ICD"),
+              prefixWithPlus: true,
+              onClick: onCreateNew,
+              testId: "icd-list-empty-create",
+            },
+          ]}
         />
       ) : visible.length === 0 ? (
         <EmptyState variant="no-match" testId="icd-list-no-match" onResetFilters={resetFilters} />

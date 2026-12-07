@@ -126,7 +126,12 @@ export default defineConfig({
     // #2144: transform the route graph before the first E2E request instead of
     // on the spec that happens to open it first.
     warmup: { clientFiles: WARMUP_CLIENT_FILES },
-    allowedHosts: process.env.VITE_ALLOWED_HOSTS === 'true' ? true : (process.env.VITE_ALLOWED_HOSTS ? process.env.VITE_ALLOWED_HOSTS.split(',') : true),
+    allowedHosts:
+      process.env.VITE_ALLOWED_HOSTS === "true"
+        ? true
+        : process.env.VITE_ALLOWED_HOSTS
+          ? process.env.VITE_ALLOWED_HOSTS.split(",")
+          : true,
     proxy: {
       // Proxy API requests to Django backend during development.
       // Defaults to the Docker Compose service hostname; override via

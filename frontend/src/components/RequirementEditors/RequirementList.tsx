@@ -19,48 +19,38 @@
  * making delete unreachable from the UI (Systemaudit 2026-08-27 UI-05).
  */
 
-import React, { useMemo, useCallback } from 'react';
-import { useTranslation } from 'react-i18next';
-import type { TFunction } from 'i18next';
-import { X, Layers, FolderPlus } from 'lucide-react';
-import { usePersistedListState } from '../../hooks/usePersistedListState';
-import { useHasRole } from '../../hooks/useHasRole';
-import { useWorkspace } from '../../context/WorkspaceContext';
-import { isPlaceholderWorkspaceId } from '../../utils/workspaceId';
-import { useArtifactList, artifactId } from '../../hooks/useArtifactList';
-import { ListToolbar } from '../shared/ListToolbar';
-import {
-  WorkspaceTree,
-  artifactNodeId,
-  getTypeBadgeAbbreviation,
-} from '../shared/WorkspaceTree';
-import { useWorkspaceLocks } from '../shared/WorkspaceTree/useWorkspaceLocks';
-import type {
-  WorkspaceTreeGroup,
-  WorkspaceTreeNode,
-} from '../shared/WorkspaceTree';
-import type {
-  RequirementAllocationFilter,
-  RequirementLevelFilter,
-} from './useRequirementData';
-import { REQUIREMENT_LEVEL_FILTER_VALUES } from './useRequirementData';
-import { ArtifactRow } from '../shared/ArtifactRow';
-import type { ArtifactRowAttribute } from '../shared/ArtifactRow';
-import { FilterExpressionField } from '../shared/FilterExpressionField/FilterExpressionField';
-import { ConfirmDialog } from '../shared/ConfirmDialog';
-import { EmptyState } from '../shared/EmptyState';
-import { FormField } from '../shared/FormField';
-import { Requirement, RequirementType, UUID } from '../../types';
-import { REQ_CATEGORIES } from '../../types';
-import styles from './RequirementList.module.css';
+import React, { useMemo, useCallback } from "react";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
+import { X, Layers, FolderPlus } from "lucide-react";
+import { usePersistedListState } from "../../hooks/usePersistedListState";
+import { useHasRole } from "../../hooks/useHasRole";
+import { useWorkspace } from "../../context/WorkspaceContext";
+import { isPlaceholderWorkspaceId } from "../../utils/workspaceId";
+import { useArtifactList, artifactId } from "../../hooks/useArtifactList";
+import { ListToolbar } from "../shared/ListToolbar";
+import { WorkspaceTree, artifactNodeId, getTypeBadgeAbbreviation } from "../shared/WorkspaceTree";
+import { useWorkspaceLocks } from "../shared/WorkspaceTree/useWorkspaceLocks";
+import type { WorkspaceTreeGroup, WorkspaceTreeNode } from "../shared/WorkspaceTree";
+import type { RequirementAllocationFilter, RequirementLevelFilter } from "./useRequirementData";
+import { REQUIREMENT_LEVEL_FILTER_VALUES } from "./useRequirementData";
+import { ArtifactRow } from "../shared/ArtifactRow";
+import type { ArtifactRowAttribute } from "../shared/ArtifactRow";
+import { FilterExpressionField } from "../shared/FilterExpressionField/FilterExpressionField";
+import { ConfirmDialog } from "../shared/ConfirmDialog";
+import { EmptyState } from "../shared/EmptyState";
+import { FormField } from "../shared/FormField";
+import { Requirement, RequirementType, UUID } from "../../types";
+import { REQ_CATEGORIES } from "../../types";
+import styles from "./RequirementList.module.css";
 import {
   buildStatusFilterOptions,
   compareWorkflowStatus,
   getWorkflowStatusLabel,
-} from '../../utils/workflowStatus';
-import { enumLabel } from '../../utils/enumLabels';
-import { isOutdatedState } from '../../utils/outdatedStates';
-import { useRequirementDelete } from './use-requirement-delete';
+} from "../../utils/workflowStatus";
+import { enumLabel } from "../../utils/enumLabels";
+import { isOutdatedState } from "../../utils/outdatedStates";
+import { useRequirementDelete } from "./use-requirement-delete";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -68,10 +58,14 @@ import { useRequirementDelete } from './use-requirement-delete';
 
 function getTypeColor(type?: RequirementType): string {
   switch (type) {
-    case 'SyReq': return 'var(--color-reqtype-syreq)';
-    case 'UseCase': return 'var(--color-reqtype-usecase)';
-    case 'FeatureReq': return 'var(--color-reqtype-featurereq)';
-    default:      return 'var(--color-reqtype-default)';
+    case "SyReq":
+      return "var(--color-reqtype-syreq)";
+    case "UseCase":
+      return "var(--color-reqtype-usecase)";
+    case "FeatureReq":
+      return "var(--color-reqtype-featurereq)";
+    default:
+      return "var(--color-reqtype-default)";
   }
 }
 
@@ -86,10 +80,14 @@ function getTypeColor(type?: RequirementType): string {
  */
 function getTypeTextColor(type?: RequirementType): string {
   switch (type) {
-    case 'SyReq': return 'var(--color-reqtype-syreq-text)';
-    case 'UseCase': return 'var(--color-reqtype-usecase-text)';
-    case 'FeatureReq': return 'var(--color-reqtype-featurereq-text)';
-    default:      return 'var(--color-reqtype-default-text)';
+    case "SyReq":
+      return "var(--color-reqtype-syreq-text)";
+    case "UseCase":
+      return "var(--color-reqtype-usecase-text)";
+    case "FeatureReq":
+      return "var(--color-reqtype-featurereq-text)";
+    default:
+      return "var(--color-reqtype-default-text)";
   }
 }
 
@@ -100,10 +98,7 @@ function getTypeTextColor(type?: RequirementType): string {
  * whenever present; `L${level}` stays the permanent fallback alias for rows
  * whose ladder lookup was unavailable (`tier_name: null`).
  */
-function reqTierFull(
-  req: Requirement,
-  t: TFunction,
-): string | undefined {
+function reqTierFull(req: Requirement, t: TFunction): string | undefined {
   if (req.tier_name) return req.tier_name;
   return req.level != null ? t(`reqLevel.L${req.level}`) : undefined;
 }
@@ -114,8 +109,8 @@ function reqTierFull(
  * the fallback — the alias is language-independent.
  */
 function reqTierPrefix(req: Requirement): string {
-  const short = req.tier_name ?? (req.level != null ? `L${req.level}` : '');
-  return short ? `${short} ` : '';
+  const short = req.tier_name ?? (req.level != null ? `L${req.level}` : "");
+  return short ? `${short} ` : "";
 }
 
 /**
@@ -124,24 +119,21 @@ function reqTierPrefix(req: Requirement): string {
  * `derived` keeps the pre-P2 wording and an unknown/absent value falls back to
  * "derived" exactly as before.
  */
-function reqLevelSourceLabel(
-  source: Requirement['level_source'],
-  t: TFunction,
-): string {
+function reqLevelSourceLabel(source: Requirement["level_source"], t: TFunction): string {
   switch (source) {
-    case 'manual':
-      return t('reqLevel.manual');
-    case 'derived_allocation':
-      return t('reqLevel.derivedAllocation');
-    case 'derived_hierarchy':
-      return t('reqLevel.derivedHierarchy');
-    case 'derived_type':
-      return t('reqLevel.derivedType');
-    case 'unresolved':
-      return t('reqLevel.unresolved');
-    case 'derived':
+    case "manual":
+      return t("reqLevel.manual");
+    case "derived_allocation":
+      return t("reqLevel.derivedAllocation");
+    case "derived_hierarchy":
+      return t("reqLevel.derivedHierarchy");
+    case "derived_type":
+      return t("reqLevel.derivedType");
+    case "unresolved":
+      return t("reqLevel.unresolved");
+    case "derived":
     default:
-      return t('reqLevel.derived');
+      return t("reqLevel.derived");
   }
 }
 
@@ -163,14 +155,14 @@ function reqToNode(
   req: Requirement,
   typeLabel?: string,
   levelLabel?: string,
-  typeShort?: string,
+  typeShort?: string
 ): WorkspaceTreeNode {
   const badge = req.type
     ? {
         text: reqTierPrefix(req) + (typeShort ?? getTypeBadgeAbbreviation(req.type)),
         bg: getTypeColor(req.type),
         color: getTypeTextColor(req.type),
-        title: levelLabel ? `${levelLabel} · ${typeLabel ?? ''}` : typeLabel,
+        title: levelLabel ? `${levelLabel} · ${typeLabel ?? ""}` : typeLabel,
       }
     : undefined;
   return {
@@ -179,7 +171,7 @@ function reqToNode(
     // always rendered through `renderRow` (see below), so `name` is used only
     // for search matching. The visible suspect marker lives on the row itself
     // (<ArtifactRow suspect>, #1092), never as an emoji in this string.
-    name: req.title || 'Untitled',
+    name: req.title || "Untitled",
     parentId: req.parent_id ?? null,
     badge,
   };
@@ -195,7 +187,7 @@ function formatUpdatedAt(iso: string): string {
 // Sorting
 // ---------------------------------------------------------------------------
 
-type ReqSortKey = 'default' | 'title' | 'status' | 'updated';
+type ReqSortKey = "default" | "title" | "status" | "updated";
 
 /**
  * Persistence guard for the session-stored sort key (`usePersistedListState`'s
@@ -206,23 +198,21 @@ type ReqSortKey = 'default' | 'title' | 'status' | 'updated';
  * contract; anything outside it falls back to the "default" initial value.
  */
 function isReqSortKey(value: unknown): value is ReqSortKey {
-  return (
-    value === 'default' || value === 'title' || value === 'status' || value === 'updated'
-  );
+  return value === "default" || value === "title" || value === "status" || value === "updated";
 }
 
 function sortRequirements(list: Requirement[], sortKey: ReqSortKey): Requirement[] {
   const sorted = [...list];
   switch (sortKey) {
-    case 'title':
+    case "title":
       sorted.sort((a, b) => a.title.localeCompare(b.title));
       break;
-    case 'status':
+    case "status":
       sorted.sort(
-        (a, b) => compareWorkflowStatus(a.status, b.status) || a.title.localeCompare(b.title),
+        (a, b) => compareWorkflowStatus(a.status, b.status) || a.title.localeCompare(b.title)
       );
       break;
-    case 'updated':
+    case "updated":
       sorted.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
       break;
     default:
@@ -256,7 +246,7 @@ interface RequirementListProps {
   onReorder?: (
     id: UUID,
     newParentId: UUID | null,
-    afterId: UUID | null | undefined,
+    afterId: UUID | null | undefined
   ) => Promise<void>;
   /**
    * P6 Task 6.3: the workspace's visual groups, resolved to tree node ids.
@@ -272,7 +262,7 @@ interface RequirementListProps {
   onReorderGroupMember?: (
     groupId: string,
     id: string,
-    afterId: string | null | undefined,
+    afterId: string | null | undefined
   ) => Promise<void>;
   /**
    * P6 Task 6.3 / G1: opens the group administration (create group, add/remove
@@ -356,7 +346,7 @@ export const RequirementList: React.FC<RequirementListProps> = ({
   level,
   onLevelChange,
   lifecycle,
-  filterExpression = '',
+  filterExpression = "",
   onFilterExpressionChange = () => undefined,
   showResultCounts = true,
 }) => {
@@ -370,7 +360,7 @@ export const RequirementList: React.FC<RequirementListProps> = ({
   // reload, so this also avoids a refresh flicker.
   const locks = useWorkspaceLocks(
     isPlaceholderWorkspaceId(activeWorkspace?.id) ? null : (activeWorkspace?.id ?? null),
-    'requirement'
+    "requirement"
   );
   // R2/T1 (systemaudit 2026-09-02): a viewer must not see the per-row Delete
   // trigger at all — only the server rejected the delete before. Shared with
@@ -379,7 +369,7 @@ export const RequirementList: React.FC<RequirementListProps> = ({
   // Issue #811: the extended preset requires a `change_reason` on delete too
   // (RequirementService.delete_requirement) — mirrors RequirementForm's own
   // `isChangeReasonRequired` gate for saves (#339).
-  const isChangeReasonRequired = activeWorkspace?.preset === 'extended';
+  const isChangeReasonRequired = activeWorkspace?.preset === "extended";
   const {
     confirmDeleteId,
     deleteChangeReason,
@@ -405,26 +395,26 @@ export const RequirementList: React.FC<RequirementListProps> = ({
   // whenever this key changes (F-03), so switching workspaces correctly
   // restores that workspace's own last-used selection (or the default, on
   // first visit).
-  const workspaceScope = activeWorkspace?.id ?? 'no-workspace';
+  const workspaceScope = activeWorkspace?.id ?? "no-workspace";
   const [listSearch, setListSearch] = usePersistedListState(
     `reqlo:list-state:requirements:${workspaceScope}:search`,
-    '',
+    ""
   );
   const [categoryFilter, setCategoryFilter] = usePersistedListState(
     `reqlo:list-state:requirements:${workspaceScope}:category`,
-    '',
+    ""
   );
   const [statusFilter, setStatusFilter] = usePersistedListState(
     `reqlo:list-state:requirements:${workspaceScope}:status`,
-    '',
+    ""
   );
   // G1 (audit follow-up): the stored sort key is a string union — the derived
   // shape check is too shallow for it, so `validate` narrows it explicitly
   // (see isReqSortKey).
   const [sortKey, setSortKey] = usePersistedListState<ReqSortKey>(
     `reqlo:list-state:requirements:${workspaceScope}:sort`,
-    'default',
-    { validate: isReqSortKey },
+    "default",
+    { validate: isReqSortKey }
   );
 
   // Phase 3a (F-13): same derivation chain as every other editor list —
@@ -440,7 +430,7 @@ export const RequirementList: React.FC<RequirementListProps> = ({
       if (statusFilter && req.status !== statusFilter) return false;
       return true;
     },
-    [categoryFilter, statusFilter],
+    [categoryFilter, statusFilter]
   );
 
   const toNode = useCallback(
@@ -449,15 +439,19 @@ export const RequirementList: React.FC<RequirementListProps> = ({
         req,
         req.type ? t(`reqType.${req.type}`) : undefined,
         reqTierFull(req, t),
-        req.type ? t(`reqTypeShort.${req.type}`) : undefined,
+        req.type ? t(`reqTypeShort.${req.type}`) : undefined
       ),
-    [t],
+    [t]
   );
 
   // Task 3.1: byId is the lookup used by renderRow to hydrate <ArtifactRow>
   // from the WorkspaceTreeNode id — avoids widening WorkspaceTreeNode's
   // shape.
-  const { visible: visibleRequirements, treeNodes, byId: reqById } = useArtifactList({
+  const {
+    visible: visibleRequirements,
+    treeNodes,
+    byId: reqById,
+  } = useArtifactList({
     items: requirements,
     query: listSearch,
     filter,
@@ -473,9 +467,9 @@ export const RequirementList: React.FC<RequirementListProps> = ({
   const lockedTreeNodes = useMemo(
     () =>
       treeNodes.map((node) =>
-        locks[node.id] ? { ...node, locked: { state: locks[node.id] } } : node,
+        locks[node.id] ? { ...node, locked: { state: locks[node.id] } } : node
       ),
-    [treeNodes, locks],
+    [treeNodes, locks]
   );
 
   // GH-453: options are derived from the loaded items, so their values are
@@ -490,11 +484,9 @@ export const RequirementList: React.FC<RequirementListProps> = ({
           // lifecycle=all the loaded rows include soft-deleted ones, so the
           // derived option set would otherwise reintroduce the exact overload
           // this issue removes.
-          !["outdated", "deleted", "archived", "archiviert"].includes(
-            option.value.toLowerCase(),
-          ),
+          !["outdated", "deleted", "archived", "archiviert"].includes(option.value.toLowerCase())
       ),
-    [requirements, statusFilter, t],
+    [requirements, statusFilter, t]
   );
 
   // V6: the four level options are fixed — the backend accepts exactly 1..4
@@ -508,29 +500,29 @@ export const RequirementList: React.FC<RequirementListProps> = ({
     () =>
       REQUIREMENT_LEVEL_FILTER_VALUES.map((value) => {
         const named = requirements.find(
-          (req) => String(req.level ?? '') === value && req.tier_name,
+          (req) => String(req.level ?? "") === value && req.tier_name
         );
         return { value, label: named?.tier_name ?? t(`reqLevel.L${value}`) };
       }),
-    [requirements, t],
+    [requirements, t]
   );
 
   const hasActiveListControls = Boolean(
     listSearch ||
-      categoryFilter ||
-      statusFilter ||
-      allocation !== 'all' ||
-      level !== 'all' ||
-      filterExpression,
+    categoryFilter ||
+    statusFilter ||
+    allocation !== "all" ||
+    level !== "all" ||
+    filterExpression
   );
 
   const resetFilters = (): void => {
-    setListSearch('');
-    setCategoryFilter('');
-    setStatusFilter('');
-    onAllocationChange('all');
-    onLevelChange('all');
-    onFilterExpressionChange('');
+    setListSearch("");
+    setCategoryFilter("");
+    setStatusFilter("");
+    onAllocationChange("all");
+    onLevelChange("all");
+    onFilterExpressionChange("");
   };
 
   // #2223: the counter is opt-out per user. The *active filters* stay visible
@@ -545,46 +537,46 @@ export const RequirementList: React.FC<RequirementListProps> = ({
   const activeChips: ActiveChip[] = [];
   if (listSearch) {
     activeChips.push({
-      id: 'search',
-      label: t('editor.chipSearch', { value: listSearch }),
-      onRemove: () => setListSearch(''),
+      id: "search",
+      label: t("editor.chipSearch", { value: listSearch }),
+      onRemove: () => setListSearch(""),
     });
   }
   if (categoryFilter) {
     activeChips.push({
-      id: 'category',
-      label: `${t('editor.chipCategory')}: ${enumLabel(t, 'category', categoryFilter)}`,
-      onRemove: () => setCategoryFilter(''),
+      id: "category",
+      label: `${t("editor.chipCategory")}: ${enumLabel(t, "category", categoryFilter)}`,
+      onRemove: () => setCategoryFilter(""),
     });
   }
   if (statusFilter) {
     activeChips.push({
-      id: 'status',
-      label: `${t('editor.chipStatus')}: ${getWorkflowStatusLabel(statusFilter, t)}`,
-      onRemove: () => setStatusFilter(''),
+      id: "status",
+      label: `${t("editor.chipStatus")}: ${getWorkflowStatusLabel(statusFilter, t)}`,
+      onRemove: () => setStatusFilter(""),
     });
   }
-  if (allocation !== 'all') {
+  if (allocation !== "all") {
     activeChips.push({
-      id: 'allocation',
-      label: `${t('editor.chipAllocation')}: ${t(
-        allocation === 'allocated' ? 'editor.allocated' : 'editor.unallocated',
+      id: "allocation",
+      label: `${t("editor.chipAllocation")}: ${t(
+        allocation === "allocated" ? "editor.allocated" : "editor.unallocated"
       )}`,
-      onRemove: () => onAllocationChange('all'),
+      onRemove: () => onAllocationChange("all"),
     });
   }
-  if (level !== 'all') {
+  if (level !== "all") {
     activeChips.push({
-      id: 'level',
-      label: `${t('editor.chipLevel')}: ${t(`reqLevel.L${level}`)}`,
-      onRemove: () => onLevelChange('all'),
+      id: "level",
+      label: `${t("editor.chipLevel")}: ${t(`reqLevel.L${level}`)}`,
+      onRemove: () => onLevelChange("all"),
     });
   }
   if (filterExpression) {
     activeChips.push({
-      id: 'expression',
-      label: `${t('editor.chipFilter')}: ${filterExpression}`,
-      onRemove: () => onFilterExpressionChange(''),
+      id: "expression",
+      label: `${t("editor.chipFilter")}: ${filterExpression}`,
+      onRemove: () => onFilterExpressionChange(""),
     });
   }
 
@@ -593,7 +585,7 @@ export const RequirementList: React.FC<RequirementListProps> = ({
   // and the toolbar keeps one trigger for it. `ListToolbar` must not receive an
   // empty actions slot (it would render an empty wrapper div), so the slot is
   // only built when it has content.
-  const showUnallocatedCount = allocation === 'unallocated';
+  const showUnallocatedCount = allocation === "unallocated";
   const toolbarActions =
     onManageGroups || showUnallocatedCount ? (
       <>
@@ -606,7 +598,7 @@ export const RequirementList: React.FC<RequirementListProps> = ({
             onClick={onManageGroups}
           >
             <Layers aria-hidden="true" size={14} />
-            {t('groups.manage')}
+            {t("groups.manage")}
           </button>
         )}
         {showUnallocatedCount && (
@@ -614,11 +606,8 @@ export const RequirementList: React.FC<RequirementListProps> = ({
           // rows, so its length *is* the gap count. Visible only while that
           // filter is active — a permanent "N unallocated" badge on an
           // unfiltered list would be a number without a scope.
-          <span
-            data-testid="req-list-unallocated-count"
-            className={styles.unallocatedCount}
-          >
-            {t('editor.unallocatedCount', { count: requirements.length })}
+          <span data-testid="req-list-unallocated-count" className={styles.unallocatedCount}>
+            {t("editor.unallocatedCount", { count: requirements.length })}
           </span>
         )}
       </>
@@ -642,16 +631,12 @@ export const RequirementList: React.FC<RequirementListProps> = ({
       {activeChips.length > 0 ? (
         <div className={styles.chips} data-testid="req-list-active-chips">
           {activeChips.map((chip) => (
-            <span
-              key={chip.id}
-              className={styles.chip}
-              data-testid={`req-list-chip-${chip.id}`}
-            >
+            <span key={chip.id} className={styles.chip} data-testid={`req-list-chip-${chip.id}`}>
               {chip.label}
               <button
                 type="button"
                 className={`btn-ghost ${styles.chipRemove}`}
-                aria-label={t('editor.chipRemove', { filter: chip.label })}
+                aria-label={t("editor.chipRemove", { filter: chip.label })}
                 data-testid={`req-list-chip-${chip.id}-remove`}
                 onClick={chip.onRemove}
               >
@@ -665,23 +650,23 @@ export const RequirementList: React.FC<RequirementListProps> = ({
         testIdPrefix="req-list"
         searchValue={listSearch}
         onSearchChange={setListSearch}
-        searchPlaceholder={t('editor.searchPlaceholder')}
+        searchPlaceholder={t("editor.searchPlaceholder")}
         filters={[
           {
-            id: 'category',
-            allLabel: t('editor.allCategories'),
+            id: "category",
+            allLabel: t("editor.allCategories"),
             value: categoryFilter,
             options: REQ_CATEGORIES.map((cat) => ({
               value: cat,
               // #2116: the category filter rendered the raw wire value
               // ("non-functional"). One shared registry, same as the form.
-              label: enumLabel(t, 'category', cat),
+              label: enumLabel(t, "category", cat),
             })),
             onChange: setCategoryFilter,
           },
           {
-            id: 'status',
-            allLabel: t('editor.allStatuses'),
+            id: "status",
+            allLabel: t("editor.allStatuses"),
             value: statusFilter,
             options: statusOptions,
             onChange: setStatusFilter,
@@ -690,43 +675,42 @@ export const RequirementList: React.FC<RequirementListProps> = ({
             // V6: server-side V-Modell level filter (`?level=1..4`). Not part of
             // the client-side `filter` chain below: `level` is derived per
             // ADR-005 and the backend owns the predicate.
-            id: 'level',
-            allLabel: t('editor.allLevels'),
-            value: level === 'all' ? '' : level,
+            id: "level",
+            allLabel: t("editor.allLevels"),
+            value: level === "all" ? "" : level,
             options: levelOptions,
-            onChange: (value) =>
-              onLevelChange((value || 'all') as RequirementLevelFilter),
+            onChange: (value) => onLevelChange((value || "all") as RequirementLevelFilter),
           },
           {
             // #1668: server-side allocation filter, not a client-side one —
             // "has an allocated-to link" is only known to the backend.
-            id: 'allocation',
-            allLabel: t('editor.allAllocations'),
-            value: allocation === 'all' ? '' : allocation,
+            id: "allocation",
+            allLabel: t("editor.allAllocations"),
+            value: allocation === "all" ? "" : allocation,
             options: [
-              { value: 'allocated', label: t('editor.allocated') },
-              { value: 'unallocated', label: t('editor.unallocated') },
+              { value: "allocated", label: t("editor.allocated") },
+              { value: "unallocated", label: t("editor.unallocated") },
             ],
             onChange: (value) =>
-              onAllocationChange((value || 'all') as RequirementAllocationFilter),
+              onAllocationChange((value || "all") as RequirementAllocationFilter),
           },
         ]}
         sortValue={sortKey}
         sortOptions={[
-          { value: 'default', label: t('editor.sortDefault') },
-          { value: 'title', label: t('editor.sortTitleAsc') },
-          { value: 'status', label: t('editor.sortStatus') },
-          { value: 'updated', label: t('editor.sortUpdatedDesc') },
+          { value: "default", label: t("editor.sortDefault") },
+          { value: "title", label: t("editor.sortTitleAsc") },
+          { value: "status", label: t("editor.sortStatus") },
+          { value: "updated", label: t("editor.sortUpdatedDesc") },
         ]}
         onSortChange={(value) => setSortKey(value as ReqSortKey)}
-        sortLabel={t('editor.sortLabel')}
+        sortLabel={t("editor.sortLabel")}
         actions={toolbarActions}
         lifecycle={lifecycle}
         countLabel={
           !showResultCounts
             ? null
             : hasActiveListControls
-              ? t('editor.filteredCount', {
+              ? t("editor.filteredCount", {
                   shown: visibleRequirements.length,
                   total: requirements.length,
                 })
@@ -748,11 +732,11 @@ export const RequirementList: React.FC<RequirementListProps> = ({
           dialog uses a real, translated key. */}
       {confirmDeleteId && (
         <ConfirmDialog
-          title={t('req.deleteTitle')}
-          message={t('actions.deleteConfirmPromptNamed', {
-            name: requirements.find((req) => req.id === confirmDeleteId)?.title ?? '',
+          title={t("req.deleteTitle")}
+          message={t("actions.deleteConfirmPromptNamed", {
+            name: requirements.find((req) => req.id === confirmDeleteId)?.title ?? "",
           })}
-          confirmLabel={isDeleting ? t('actions.deleting') : t('actions.delete')}
+          confirmLabel={isDeleting ? t("actions.deleting") : t("actions.delete")}
           onConfirm={() => void handleConfirmDelete()}
           onCancel={closeDeleteDialog}
           isSubmitting={isDeleting}
@@ -774,11 +758,11 @@ export const RequirementList: React.FC<RequirementListProps> = ({
                   control with the same `…-error` id the textarea describes. */}
               <FormField
                 htmlFor="req-delete-change-reason"
-                label={t('req.changeReason')}
+                label={t("req.changeReason")}
                 required
                 error={
                   deleteAttempted && !deleteChangeReason.trim()
-                    ? t('req.changeReasonRequired')
+                    ? t("req.changeReasonRequired")
                     : null
                 }
                 labelClassName={styles.deleteReasonLabel}
@@ -790,12 +774,16 @@ export const RequirementList: React.FC<RequirementListProps> = ({
                   onChange={(e) => {
                     onReasonChange(e.target.value);
                   }}
-                  placeholder={t('req.changeReasonPlaceholder')}
+                  placeholder={t("req.changeReasonPlaceholder")}
                   disabled={isDeleting}
                   required
                   aria-required="true"
                   aria-invalid={deleteAttempted && !deleteChangeReason.trim()}
-                  aria-describedby={deleteAttempted && !deleteChangeReason.trim() ? 'req-delete-change-reason-error' : undefined}
+                  aria-describedby={
+                    deleteAttempted && !deleteChangeReason.trim()
+                      ? "req-delete-change-reason-error"
+                      : undefined
+                  }
                   rows={2}
                   className={styles.deleteReasonInput}
                 />
@@ -812,21 +800,21 @@ export const RequirementList: React.FC<RequirementListProps> = ({
         <EmptyState
           variant="empty"
           testId="req-list-empty"
-          title={t('editor.emptyTitle')}
-          description={t('editor.emptyDescription')}
+          title={t("editor.emptyTitle")}
+          description={t("editor.emptyDescription")}
           // R2/T1: a viewer must not be offered a create action the server
           // would reject — same gate as the per-row Delete trigger below.
           actions={
-            hasRole('editor')
+            hasRole("editor")
               ? [
                   {
-                    label: t('requirements.newRequirement'),
+                    label: t("requirements.newRequirement"),
                     // #797: the same label shape the header's primary create
                     // action uses ("+ {Entity}") — a second wording for the
                     // same action on the same screen was the defect.
                     prefixWithPlus: true,
                     onClick: onCreateNew,
-                    testId: 'req-list-empty-create',
+                    testId: "req-list-empty-create",
                   },
                 ]
               : []
@@ -866,8 +854,8 @@ export const RequirementList: React.FC<RequirementListProps> = ({
           // WorkspaceTree's default single-line row estimate (34px); override
           // it so virtualized rows (>100 items, REQ-091) don't overlap.
           virtualRowHeight={88}
-          emptyLabel={t('editor.empty')}
-          noMatchesLabel={t('editor.noMatches')}
+          emptyLabel={t("editor.empty")}
+          noMatchesLabel={t("editor.noMatches")}
           renderRow={(node, { isSelected }) => {
             // P6: a grouped requirement is rendered as a clone with its own
             // synthetic row id; the artifact's own id is `sourceNodeId`.
@@ -885,42 +873,38 @@ export const RequirementList: React.FC<RequirementListProps> = ({
             // rather than faked.
             const attributes: ArtifactRowAttribute[] = [
               {
-                label: t('editor.category'),
+                label: t("editor.category"),
                 // #2116: `Requirement.category` is a free CharField and older
                 // rows carry "Functional" while the vocabulary emits
                 // "functional"; the shared registry is case-insensitive, so
                 // both resolve to the translated label instead of leaking the
                 // raw value (and its `categories.Functional` missing key).
-                value: req.category
-                  ? enumLabel(t, 'category', req.category)
-                  : null,
+                value: req.category ? enumLabel(t, "category", req.category) : null,
               },
               {
-                label: t('editor.level'),
+                label: t("editor.level"),
                 // P2.7: prefer the workspace ladder's display name
                 // (`tier_name`); the old `L${level}` alias stays the fallback.
                 // #1289: provenance is spelled out so a manual override is
                 // distinguishable from every derived rule.
-                value: tier
-                  ? `${tier} · ${reqLevelSourceLabel(req.level_source, t)}`
-                  : null,
+                value: tier ? `${tier} · ${reqLevelSourceLabel(req.level_source, t)}` : null,
               },
               {
-                label: t('editor.verificationMethod'),
+                label: t("editor.verificationMethod"),
                 // #2116: the shared registry (case-insensitive) instead of a
                 // dynamic `verificationMethod.${value}` key — a definition that
                 // emits the lowercase wire value ("analysis") would otherwise
                 // miss its key and print the raw token.
                 value: req.verification_method
-                  ? enumLabel(t, 'verification_method', req.verification_method)
+                  ? enumLabel(t, "verification_method", req.verification_method)
                   : null,
               },
               {
-                label: t('editor.complexityFibonacci'),
+                label: t("editor.complexityFibonacci"),
                 value: req.complexity_fibonacci ?? null,
               },
               {
-                label: t('editor.sortUpdatedDesc'),
+                label: t("editor.sortUpdatedDesc"),
                 value: req.updated_at ? formatUpdatedAt(req.updated_at) : null,
               },
             ];
@@ -942,7 +926,7 @@ export const RequirementList: React.FC<RequirementListProps> = ({
                           : t(`reqType.${req.type}`)
                         : undefined
                     }
-                    title={req.title || t('editor.untitled')}
+                    title={req.title || t("editor.untitled")}
                     suspect={req.suspect}
                     status={req.status}
                     statusLabel={getWorkflowStatusLabel(req.status, t)}
@@ -966,12 +950,12 @@ export const RequirementList: React.FC<RequirementListProps> = ({
                     viewer must not find it in the DOM at all, and the click
                     must not also select the row. The dialog opens on page
                     level, so `aria-haspopup="dialog"` is literally true. */}
-                {hasRole('editor') && onAddToGroup && (
+                {hasRole("editor") && onAddToGroup && (
                   <button
                     type="button"
                     data-testid={`req-row-group-${req.id}`}
-                    aria-label={t('groups.addAction')}
-                    title={t('groups.addAction')}
+                    aria-label={t("groups.addAction")}
+                    title={t("groups.addAction")}
                     aria-haspopup="dialog"
                     onClick={(e) => {
                       e.stopPropagation();
@@ -982,12 +966,12 @@ export const RequirementList: React.FC<RequirementListProps> = ({
                     <FolderPlus aria-hidden="true" size={14} />
                   </button>
                 )}
-                {hasRole('editor') && (
+                {hasRole("editor") && (
                   <button
                     type="button"
                     data-testid={`req-row-delete-${req.id}`}
-                    aria-label={t('actions.delete')}
-                    title={t('actions.delete')}
+                    aria-label={t("actions.delete")}
+                    title={t("actions.delete")}
                     onClick={(e) => {
                       e.stopPropagation();
                       requestDelete(req.id);
@@ -1006,4 +990,4 @@ export const RequirementList: React.FC<RequirementListProps> = ({
   );
 };
 
-RequirementList.displayName = 'RequirementList';
+RequirementList.displayName = "RequirementList";

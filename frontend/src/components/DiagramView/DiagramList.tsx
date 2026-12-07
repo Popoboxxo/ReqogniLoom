@@ -116,7 +116,7 @@ export function DiagramList({
       if (typeFilter && diagram.diagram_type !== typeFilter) return false;
       return true;
     },
-    [typeFilter],
+    [typeFilter]
   );
 
   const { visible } = useArtifactList({
@@ -143,13 +143,18 @@ export function DiagramList({
         searchValue={listSearch}
         onSearchChange={setListSearch}
         searchPlaceholder={t("editor.searchPlaceholder", "Search...")}
-        filters={[{
-          id: "type",
-          allLabel: t("diagrams.allTypes", "All Types"),
-          value: typeFilter,
-          options: DIAGRAM_TYPES.map((tp: DiagramType) => ({ value: tp, label: t(`diagrams.typeLabels.${tp}`, tp) })),
-          onChange: setTypeFilter,
-        }]}
+        filters={[
+          {
+            id: "type",
+            allLabel: t("diagrams.allTypes", "All Types"),
+            value: typeFilter,
+            options: DIAGRAM_TYPES.map((tp: DiagramType) => ({
+              value: tp,
+              label: t(`diagrams.typeLabels.${tp}`, tp),
+            })),
+            onChange: setTypeFilter,
+          },
+        ]}
         sortValue={sortKey}
         sortOptions={[
           { value: "default", label: t("editor.sortDefault", "Default") },
@@ -158,7 +163,11 @@ export function DiagramList({
         ]}
         onSortChange={(v) => setSortKey(v as SortKey)}
         sortLabel={t("editor.sortLabel", "Sort by")}
-        countLabel={hasActiveListControls ? t("editor.filteredCount", { shown: visible.length, total: items.length }) : String(items.length)}
+        countLabel={
+          hasActiveListControls
+            ? t("editor.filteredCount", { shown: visible.length, total: items.length })
+            : String(items.length)
+        }
       />
 
       {items.length === 0 ? (
@@ -168,16 +177,27 @@ export function DiagramList({
           title={t("diagrams.emptyTitle", "No diagrams yet")}
           description={t(
             "diagrams.emptyDescription",
-            "Diagrams visualize architecture, flows and state machines.",
+            "Diagrams visualize architecture, flows and state machines."
           )}
           // #797: "+ New Diagram" in both places. This empty-state CTA and
           // the <PageHeader> primary action are visible at the same time when
           // the list is empty; rendering the same action as "+ New Diagram"
           // and "New Diagram" was the reported "two labels" defect.
-          actions={[{ label: t("diagrams.create", "New Diagram"), prefixWithPlus: true, onClick: onCreateNew, testId: "diagram-list-empty-create" }]}
+          actions={[
+            {
+              label: t("diagrams.create", "New Diagram"),
+              prefixWithPlus: true,
+              onClick: onCreateNew,
+              testId: "diagram-list-empty-create",
+            },
+          ]}
         />
       ) : visible.length === 0 ? (
-        <EmptyState variant="no-match" testId="diagram-list-no-match" onResetFilters={resetFilters} />
+        <EmptyState
+          variant="no-match"
+          testId="diagram-list-no-match"
+          onResetFilters={resetFilters}
+        />
       ) : (
         <div className={styles.rows} data-testid="diagrams-list">
           {groups.map((group) => {

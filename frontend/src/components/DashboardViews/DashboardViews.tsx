@@ -132,9 +132,7 @@ export default function DashboardViews(): JSX.Element {
         </p>
       ) : error ? (
         <div role="alert" className={styles.errorBox}>
-          <p className={styles.errorText}>
-            {error}
-          </p>
+          <p className={styles.errorText}>{error}</p>
           <button
             onClick={() => window.location.reload()}
             className={`btn-secondary ${styles.reloadBtn}`}

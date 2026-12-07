@@ -101,7 +101,7 @@ export const reviewsApi = {
    */
   async listPendingCount(
     workspaceId: string,
-    artifactType?: WorkflowArtifactType,
+    artifactType?: WorkflowArtifactType
   ): Promise<number> {
     const params: Record<string, string> = {
       workspace_id: workspaceId,
@@ -110,10 +110,7 @@ export const reviewsApi = {
     if (artifactType) {
       params.item_type = REVIEW_ITEM_TYPE[artifactType];
     }
-    const resp: PaginatedResponse<PendingReviewItem> = await getList(
-      "/reviews/",
-      params,
-    );
+    const resp: PaginatedResponse<PendingReviewItem> = await getList("/reviews/", params);
     return resp.count;
   },
 };

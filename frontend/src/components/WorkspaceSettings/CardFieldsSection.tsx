@@ -48,9 +48,7 @@ export function CardFieldsSection({
   onDirtyChange,
 }: CardFieldsSectionProps): JSX.Element {
   const { t } = useTranslation();
-  const [config, setConfig] = useState<CardFieldConfigMap>(() =>
-    defaultCardFieldConfigMap()
-  );
+  const [config, setConfig] = useState<CardFieldConfigMap>(() => defaultCardFieldConfigMap());
   const [baseline, setBaseline] = useState<string>(() => "");
   const [kind, setKind] = useState<CardKind>("requirement");
   const [isLoading, setIsLoading] = useState(true);
@@ -58,9 +56,7 @@ export function CardFieldsSection({
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
-  const isPlaceholder = isPlaceholderWorkspaceId(
-    useOptionalWorkspace()?.activeWorkspace?.id
-  );
+  const isPlaceholder = isPlaceholderWorkspaceId(useOptionalWorkspace()?.activeWorkspace?.id);
 
   useEffect(() => {
     let cancelled = false;
@@ -88,7 +84,7 @@ export function CardFieldsSection({
 
   useReportDirty(
     !isLoading && baseline !== "" && JSON.stringify(config) !== baseline,
-    onDirtyChange,
+    onDirtyChange
   );
 
   const updateCurrent = useCallback(
@@ -111,9 +107,7 @@ export function CardFieldsSection({
     if (MANDATORY_CARD_FIELDS.includes(key) && !visible) return;
     updateCurrent({
       ...current,
-      fields: current.fields.map((field) =>
-        field.key === key ? { ...field, visible } : field
-      ),
+      fields: current.fields.map((field) => (field.key === key ? { ...field, visible } : field)),
     });
   };
 
@@ -176,11 +170,7 @@ export function CardFieldsSection({
       <h3 className={styles.heading}>{t("settings.cardFields.title")}</h3>
       <p className={styles.hint}>{t("settings.cardFields.hint")}</p>
 
-      <div
-        className={styles.kindSwitcher}
-        role="group"
-        aria-label={t("settings.cardFields.title")}
-      >
+      <div className={styles.kindSwitcher} role="group" aria-label={t("settings.cardFields.title")}>
         {KIND_ORDER.map((option) => (
           <button
             key={option}
@@ -238,9 +228,7 @@ export function CardFieldsSection({
                       checked={field.visible}
                       disabled={mandatory}
                       data-testid={`card-fields-visible-${field.key}`}
-                      onChange={(event) =>
-                        toggleVisible(field.key, event.target.checked)
-                      }
+                      onChange={(event) => toggleVisible(field.key, event.target.checked)}
                     />
                     {t(`allocationGraph.fields.${field.key}`)}
                   </label>

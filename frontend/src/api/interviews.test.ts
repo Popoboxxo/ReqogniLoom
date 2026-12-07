@@ -146,9 +146,7 @@ describe("interviewsApi multi-mode (plan Task 8)", () => {
   it("formalize() sends confirmed_proposal when given", async () => {
     mockPost.mockResolvedValue({ created: [], status: "completed" });
 
-    const proposal = [
-      { type: "StakeholderNeed", title: "N", fields: { title: "N" }, links: [] },
-    ];
+    const proposal = [{ type: "StakeholderNeed", title: "N", fields: { title: "N" }, links: [] }];
     await interviewsApi.formalize(SESSION, proposal);
 
     expect(mockPost).toHaveBeenCalledWith(`/interviews/${SESSION}/formalize/`, {

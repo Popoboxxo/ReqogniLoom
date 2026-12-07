@@ -60,13 +60,21 @@ export function NotificationFeed({
   return (
     <div className={styles.feed} data-testid="interview-widget-notifications">
       {status === "loading" && (
-        <p role="status" className={styles.state} data-testid="interview-widget-notifications-loading">
+        <p
+          role="status"
+          className={styles.state}
+          data-testid="interview-widget-notifications-loading"
+        >
           {t("notifications.loading", "Notifications are loading …")}
         </p>
       )}
 
       {status === "error" && (
-        <p role="status" className={styles.state} data-testid="interview-widget-notifications-error">
+        <p
+          role="status"
+          className={styles.state}
+          data-testid="interview-widget-notifications-error"
+        >
           {t("notifications.loadFailed", "Notifications could not be loaded.")}
         </p>
       )}
@@ -78,7 +86,10 @@ export function NotificationFeed({
       )}
 
       {preferencesFailed && (
-        <p className={styles.notice} data-testid="interview-widget-notifications-preferences-unavailable">
+        <p
+          className={styles.notice}
+          data-testid="interview-widget-notifications-preferences-unavailable"
+        >
           {t(
             "notifications.preferencesUnavailable",
             "Your notification settings could not be read, so these notifications are shown unfiltered."

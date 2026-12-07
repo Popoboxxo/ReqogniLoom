@@ -50,13 +50,13 @@ function setup(pathname: string) {
   const view = render(
     <MemoryRouter initialEntries={[pathname]}>
       <Harness pathname={pathname} />
-    </MemoryRouter>,
+    </MemoryRouter>
   );
   const navigateTo = (target: string): void => {
     view.rerender(
       <MemoryRouter initialEntries={[pathname]}>
         <Harness pathname={target} />
-      </MemoryRouter>,
+      </MemoryRouter>
     );
   };
   return { ...view, navigateTo };

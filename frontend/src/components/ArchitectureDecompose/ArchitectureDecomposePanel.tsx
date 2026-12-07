@@ -160,12 +160,8 @@ export function ArchitectureDecomposePanel({
       try {
         const catalog = await promptVariablesApi.list(workspaceId);
         if (cancelled) return;
-        setMaxBreadth(
-          capFromCatalog(catalog.variables, "max_breadth", FALLBACK_MAX_BREADTH)
-        );
-        setMaxDepth(
-          capFromCatalog(catalog.variables, "max_depth", FALLBACK_MAX_DEPTH)
-        );
+        setMaxBreadth(capFromCatalog(catalog.variables, "max_breadth", FALLBACK_MAX_BREADTH));
+        setMaxDepth(capFromCatalog(catalog.variables, "max_depth", FALLBACK_MAX_DEPTH));
       } catch {
         // Keep the fallbacks.
       }
@@ -188,11 +184,10 @@ export function ArchitectureDecomposePanel({
     setMaxBreadth(resolvedBreadth);
     setMaxDepth(resolvedDepth);
     try {
-      const next = await architectureDecomposeApi.generate(
-        workspaceId,
-        element.id,
-        { maxBreadth: resolvedBreadth, maxDepth: resolvedDepth }
-      );
+      const next = await architectureDecomposeApi.generate(workspaceId, element.id, {
+        maxBreadth: resolvedBreadth,
+        maxDepth: resolvedDepth,
+      });
       setDraft(next);
       setPhase("review");
     } catch (err) {
@@ -273,9 +268,7 @@ export function ArchitectureDecomposePanel({
           data-testid="arch-decompose-generate"
         >
           <AiActionIcon />
-          {phase === "generating"
-            ? t("archDecompose.generating")
-            : t("archDecompose.generate")}
+          {phase === "generating" ? t("archDecompose.generating") : t("archDecompose.generate")}
         </button>
       </div>
 
@@ -293,12 +286,12 @@ export function ArchitectureDecomposePanel({
           {findings && findings.length > 0 ? (
             <>
               <p className={styles.errorSummary}>{error}</p>
-              <ul
-                data-testid="arch-decompose-error-findings"
-                className={styles.errorFindingsList}
-              >
+              <ul data-testid="arch-decompose-error-findings" className={styles.errorFindingsList}>
                 {findings.map((finding, i) => (
-                  <li key={`${finding.rule_id}-${i}`} data-testid={`arch-decompose-error-finding-${finding.rule_id}`}>
+                  <li
+                    key={`${finding.rule_id}-${i}`}
+                    data-testid={`arch-decompose-error-finding-${finding.rule_id}`}
+                  >
                     <span className={styles.linkTag}>{finding.rule_id}</span>
                     {finding.message}
                   </li>
@@ -366,9 +359,7 @@ export function ArchitectureDecomposePanel({
               disabled={busy}
               data-testid="arch-decompose-commit"
             >
-              {phase === "committing"
-                ? t("archDecompose.committing")
-                : t("archDecompose.commit")}
+              {phase === "committing" ? t("archDecompose.committing") : t("archDecompose.commit")}
             </button>
             <button
               type="button"

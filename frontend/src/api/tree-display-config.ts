@@ -110,8 +110,7 @@ export const treeDisplayConfigApi = {
     options: { itemType?: string; workspaceId?: string | null } = {}
   ): Promise<TreeDisplayScopeMap | TreeDisplayScopePayload> {
     return apiClient.get<TreeDisplayScopeMap | TreeDisplayScopePayload>(
-      pathFor(scope, options.workspaceId) +
-        query({ item_type: options.itemType })
+      pathFor(scope, options.workspaceId) + query({ item_type: options.itemType })
     );
   },
 
@@ -140,9 +139,9 @@ export const treeDisplayConfigApi = {
     write: TreeDisplayConfigWrite,
     workspaceId?: string | null
   ): Promise<TreeDisplayScopePayload> {
-    return apiClient.patch<TreeDisplayScopePayload>(
-      pathFor(scope, workspaceId),
-      { item_type: write.itemType, fields: write.fields }
-    );
+    return apiClient.patch<TreeDisplayScopePayload>(pathFor(scope, workspaceId), {
+      item_type: write.itemType,
+      fields: write.fields,
+    });
   },
 };

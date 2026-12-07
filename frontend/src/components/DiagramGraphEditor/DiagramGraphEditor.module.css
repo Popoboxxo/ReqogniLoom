@@ -77,7 +77,9 @@
   font-size: var(--font-size-sm);
   font-family: inherit;
   cursor: pointer;
-  transition: background var(--transition-fast), border-color var(--transition-fast),
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
     color var(--transition-fast);
 }
 
@@ -238,7 +240,9 @@
   border-radius: var(--radius-btn);
   color: var(--color-text);
   cursor: pointer;
-  transition: background var(--transition-fast), color var(--transition-fast);
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .toolbarButton:hover:not(:disabled) {
@@ -333,7 +337,9 @@
   border-radius: var(--radius-md);
   backdrop-filter: blur(8px);
   box-shadow: var(--shadow-card);
-  transition: transform var(--transition-fast), box-shadow var(--transition-fast),
+  transition:
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast),
     border-color var(--transition-fast);
   cursor: pointer;
   color: var(--color-text);
@@ -342,7 +348,10 @@
 .graphNode:hover {
   transform: translateY(-1px);
   border-color: var(--color-border-hover);
-  box-shadow: 0 0 0 1px var(--color-primary), var(--shadow-card), 0 0 18px var(--gn-glow);
+  box-shadow:
+    0 0 0 1px var(--color-primary),
+    var(--shadow-card),
+    0 0 18px var(--gn-glow);
 }
 
 .graphNode:focus-visible {
@@ -352,7 +361,9 @@
 
 .graphNodeSelected {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 2px var(--color-primary), var(--shadow-glow);
+  box-shadow:
+    0 0 0 2px var(--color-primary),
+    var(--shadow-glow);
 }
 
 /* Shape variants (node_graph.NODE_TYPES) */
@@ -515,7 +526,9 @@
   font-weight: 500;
   color: var(--color-text-muted);
   cursor: pointer;
-  transition: color var(--transition-fast), border-color var(--transition-fast),
+  transition:
+    color var(--transition-fast),
+    border-color var(--transition-fast),
     box-shadow var(--transition-fast);
   pointer-events: all;
 }
@@ -636,7 +649,9 @@
   color: var(--color-text);
   font-size: var(--font-size-sm);
   font-family: inherit;
-  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
   margin-bottom: var(--space-2);
 }
 
@@ -704,7 +719,9 @@
   font-size: var(--font-size-sm);
   font-family: inherit;
   cursor: pointer;
-  transition: background var(--transition-fast), border-color var(--transition-fast);
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast);
 }
 
 .editActionButton:hover:not(:disabled) {
@@ -816,7 +833,9 @@
   cursor: pointer;
   font-size: var(--font-size-base);
   line-height: 1;
-  transition: background var(--transition-fast), color var(--transition-fast);
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .modalClose:hover {

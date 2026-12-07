@@ -46,8 +46,7 @@ export function stripNonEditableValues(
   const dropExtended = new Set<string>();
   for (const attribute of attributes) {
     const omit =
-      attribute.editable === "system" ||
-      (mode === "update" && attribute.editable === false);
+      attribute.editable === "system" || (mode === "update" && attribute.editable === false);
     if (!omit) continue;
     if (attribute.kind === "extended") dropExtended.add(attribute.name);
     else dropCore.add(attribute.name);

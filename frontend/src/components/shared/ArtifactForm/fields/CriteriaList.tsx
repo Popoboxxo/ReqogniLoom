@@ -15,12 +15,7 @@ import { useTranslation } from "react-i18next";
 
 import type { CriteriaItem } from "../../../../types";
 import styles from "../ArtifactForm.module.css";
-import {
-  FieldShell,
-  ariaProps,
-  isEffectiveRequired,
-  type FieldProps,
-} from "./FieldShell";
+import { FieldShell, ariaProps, isEffectiveRequired, type FieldProps } from "./FieldShell";
 
 export type { CriteriaItem };
 
@@ -78,9 +73,7 @@ export function CriteriaList({
         // a listbox, so the required state is carried by the accessible NAME
         // through the visually-hidden "${testId}-required" word — the same
         // choice MultiEnum documents.
-        aria-labelledby={
-          required ? `${testId}-label ${testId}-required` : `${testId}-label`
-        }
+        aria-labelledby={required ? `${testId}-label ${testId}-required` : `${testId}-label`}
         {...ariaProps(attribute, testId, errors, { groupContainer: true, invalid })}
       >
         {items.map((item, index) => (

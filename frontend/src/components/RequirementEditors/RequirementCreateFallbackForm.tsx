@@ -120,7 +120,7 @@ export function RequirementCreateFallbackForm({
           definition. */}
       <FormField
         htmlFor="new-req-title"
-        label={t('editor.title')}
+        label={t("editor.title")}
         required={FALLBACK_TITLE_CONTRACT.required}
         error={requiredErrors.title}
         labelClassName={styles.createLabel}
@@ -133,10 +133,10 @@ export function RequirementCreateFallbackForm({
           value={title}
           onChange={(e) => {
             onTitleChange(e.target.value);
-            clearError('title');
+            clearError("title");
           }}
           disabled={isCreating}
-          placeholder={t('editor.newRequirementTitle')}
+          placeholder={t("editor.newRequirementTitle")}
           className={styles.createInput}
           required
           aria-required="true"
@@ -147,7 +147,7 @@ export function RequirementCreateFallbackForm({
       {/* BUG-11: description/category — ordinary create() fields the backend
           already accepts, previously missing from this form. */}
       <label htmlFor="new-req-description" className={fieldHints.createLabelInline}>
-        {t('editor.description')}
+        {t("editor.description")}
       </label>
       <textarea
         id="new-req-description"
@@ -160,7 +160,7 @@ export function RequirementCreateFallbackForm({
       />
 
       <label htmlFor="new-req-category" className={fieldHints.createLabelInline}>
-        {t('editor.category')}
+        {t("editor.category")}
       </label>
       <select
         id="new-req-category"
@@ -170,11 +170,11 @@ export function RequirementCreateFallbackForm({
         disabled={isCreating}
         className={fieldHints.createInput}
       >
-        <option value="">{t('editor.categoryPlaceholder')} --</option>
+        <option value="">{t("editor.categoryPlaceholder")} --</option>
         {REQ_CATEGORIES.map((cat) => (
           <option key={cat} value={cat}>
             {/* #2116: the create dialog rendered the raw wire value. */}
-            {enumLabel(t, 'category', cat)}
+            {enumLabel(t, "category", cat)}
           </option>
         ))}
       </select>
@@ -199,7 +199,7 @@ export function RequirementCreateFallbackForm({
           onClick={onCancel}
           disabled={isCreating}
         >
-          {t('actions.cancel')}
+          {t("actions.cancel")}
         </button>
         <button
           data-testid="req-new-save-btn"
@@ -210,9 +210,9 @@ export function RequirementCreateFallbackForm({
           // silent disabled state.
           disabled={isCreating}
           aria-keyshortcuts={SAVE_SHORTCUT_ARIA}
-          title={t('artifactForm.saveShortcutHint', 'Speichern (Strg/Cmd+S)')}
+          title={t("artifactForm.saveShortcutHint", "Speichern (Strg/Cmd+S)")}
         >
-          {isCreating ? t('actions.saving') : t('actions.create', 'Erstellen')}
+          {isCreating ? t("actions.saving") : t("actions.create", "Erstellen")}
         </button>
       </div>
     </form>

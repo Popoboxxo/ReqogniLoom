@@ -3,10 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { MemorySection } from "./MemorySection";
 import { memoryApi, type MemoryEntry } from "../../api/memory";
-import {
-  memoryMeSettingsApi,
-  type MemorySelfServiceSettings,
-} from "../../api/memory-me-settings";
+import { memoryMeSettingsApi, type MemorySelfServiceSettings } from "../../api/memory-me-settings";
 import { memorySettingsApi, type MemorySettings } from "../../api/memory-settings";
 // Real i18n singleton — assertions rely on rendered copy resolving.
 import { i18n } from "../../i18n/index";
@@ -75,9 +72,7 @@ const OVERVIEW_TWO = {
 };
 
 /** Full current self-service payload (Plan A T-A1-4) with overrides. */
-function meSettings(
-  overrides: Partial<MemorySelfServiceSettings> = {}
-): MemorySelfServiceSettings {
+function meSettings(overrides: Partial<MemorySelfServiceSettings> = {}): MemorySelfServiceSettings {
   return {
     enabled: true,
     disabled_slots: [],
@@ -293,9 +288,7 @@ describe("MemorySection", () => {
     render(<MemorySection />);
 
     await screen.findByTestId("memory-self-service-enabled-toggle");
-    expect(
-      screen.queryByTestId("memory-self-service-optout-blocked-hint")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("memory-self-service-optout-blocked-hint")).not.toBeInTheDocument();
   });
 
   it("the self-service toggle sends only {enabled: …} to the me endpoint", async () => {
@@ -347,12 +340,12 @@ describe("MemorySection", () => {
 
     // 22 toggleable checkboxes + 6 explained rows = the full catalogue.
     expect(CONSUMER_NAMES.length + HARD_OFF_NAMES.length).toBe(28);
-    expect(
-      screen.getAllByTestId(/^memory-self-service-slot-toggle-/)
-    ).toHaveLength(CONSUMER_NAMES.length);
-    expect(
-      screen.getAllByTestId(/^memory-self-service-hard-off-/)
-    ).toHaveLength(HARD_OFF_NAMES.length);
+    expect(screen.getAllByTestId(/^memory-self-service-slot-toggle-/)).toHaveLength(
+      CONSUMER_NAMES.length
+    );
+    expect(screen.getAllByTestId(/^memory-self-service-hard-off-/)).toHaveLength(
+      HARD_OFF_NAMES.length
+    );
 
     // Every label is translated: the raw slot name (the `t(key, slot.name)`
     // fallback) must never be the visible text — for consumers or hard-off

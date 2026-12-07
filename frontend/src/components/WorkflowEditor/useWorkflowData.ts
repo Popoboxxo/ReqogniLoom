@@ -21,8 +21,7 @@ import type { WorkflowScope } from "./constants";
 
 export const workflowKeys = {
   all: ["workflow-graph"] as const,
-  workspace: (workspaceId: string) =>
-    ["workflow-graph", "workspace", workspaceId] as const,
+  workspace: (workspaceId: string) => ["workflow-graph", "workspace", workspaceId] as const,
   graph: (scope: WorkflowScope, entityType: WorkflowEntityType) =>
     scope.kind === "global"
       ? (["workflow-graph", "global", scope.preset, entityType] as const)
@@ -52,16 +51,14 @@ export function useWorkflowData(
   scope?: WorkflowScope
 ): WorkflowData {
   const { activeWorkspace, isLoadingWorkspace } = useWorkspace();
-  const effectiveScope: WorkflowScope =
-    scope ?? {
-      kind: "workspace",
-      workspaceId: activeWorkspace?.id,
-      preset: activeWorkspace?.preset,
-    };
+  const effectiveScope: WorkflowScope = scope ?? {
+    kind: "workspace",
+    workspaceId: activeWorkspace?.id,
+    preset: activeWorkspace?.preset,
+  };
 
   const isGlobal = effectiveScope.kind === "global";
-  const workspaceId =
-    effectiveScope.kind === "workspace" ? effectiveScope.workspaceId : undefined;
+  const workspaceId = effectiveScope.kind === "workspace" ? effectiveScope.workspaceId : undefined;
 
   const query = useQuery({
     queryKey: workflowKeys.graph(effectiveScope, entityType),

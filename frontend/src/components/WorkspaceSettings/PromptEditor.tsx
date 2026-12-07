@@ -168,19 +168,13 @@ export function PromptEditor({
     [slotName, workspaceId]
   );
 
-  const completion = useMemo(
-    () => promptCompletionSource(allowedMeta),
-    [allowedMeta]
-  );
+  const completion = useMemo(() => promptCompletionSource(allowedMeta), [allowedMeta]);
 
   const localLint = useMemo(
     () =>
       linter(
         (view) =>
-          localPromptIssues(
-            view.state.doc.toString(),
-            allowedSetRef.current
-          ).map((issue) =>
+          localPromptIssues(view.state.doc.toString(), allowedSetRef.current).map((issue) =>
             localIssueToDiagnostic(issue, tRef.current, view.state.doc.length)
           ),
         // Immediate-ish: an unknown placeholder is visible while typing, long
@@ -197,11 +191,7 @@ export function PromptEditor({
           const findings = await runRemoteValidation(view.state.doc.toString());
           const docLength = view.state.doc.length;
           return findings.map((finding): Diagnostic => {
-            const { from, to } = clampRange(
-              finding.from,
-              finding.to,
-              docLength
-            );
+            const { from, to } = clampRange(finding.from, finding.to, docLength);
             return {
               from,
               to,
@@ -219,11 +209,7 @@ export function PromptEditor({
   );
 
   const extensions = useMemo(
-    () => [
-      autocompletion({ override: [completion] }),
-      localLint,
-      remoteLint,
-    ],
+    () => [autocompletion({ override: [completion] }), localLint, remoteLint],
     [completion, localLint, remoteLint]
   );
 
@@ -253,10 +239,7 @@ export function PromptEditor({
     [onChange, value]
   );
 
-  const localIssues = useMemo(
-    () => localPromptIssues(value, allowedSet),
-    [value, allowedSet]
-  );
+  const localIssues = useMemo(() => localPromptIssues(value, allowedSet), [value, allowedSet]);
   const remoteFindings = useMemo(
     () => (remote && remote.content === value ? remote.findings : []),
     [remote, value]
@@ -344,21 +327,13 @@ export function PromptEditor({
 }
 
 /** Clamp a diagnostic range into the document (empty ranges are allowed). */
-function clampRange(
-  from: number,
-  to: number,
-  docLength: number
-): { from: number; to: number } {
+function clampRange(from: number, to: number, docLength: number): { from: number; to: number } {
   const safeFrom = Math.min(Math.max(from, 0), docLength);
   const safeTo = Math.min(Math.max(to, safeFrom), docLength);
   return { from: safeFrom, to: safeTo };
 }
 
-function localIssueToDiagnostic(
-  issue: PromptIssue,
-  t: TFunction,
-  docLength: number
-): Diagnostic {
+function localIssueToDiagnostic(issue: PromptIssue, t: TFunction, docLength: number): Diagnostic {
   const { from, to } = clampRange(issue.from, issue.to, docLength);
   return {
     from,

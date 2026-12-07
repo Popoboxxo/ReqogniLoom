@@ -82,13 +82,9 @@ describe("ArchitectureDecomposePanel caps (spec §4)", () => {
     renderPanel();
 
     await waitFor(() =>
-      expect(
-        (screen.getByTestId("arch-decompose-breadth") as HTMLInputElement).value
-      ).toBe("5")
+      expect((screen.getByTestId("arch-decompose-breadth") as HTMLInputElement).value).toBe("5")
     );
-    expect(
-      (screen.getByTestId("arch-decompose-depth") as HTMLInputElement).value
-    ).toBe("3");
+    expect((screen.getByTestId("arch-decompose-depth") as HTMLInputElement).value).toBe("3");
   });
 
   it("resolves the caps for the panel's workspace", async () => {
@@ -101,9 +97,7 @@ describe("ArchitectureDecomposePanel caps (spec §4)", () => {
     const user = userEvent.setup();
     renderPanel();
     await waitFor(() =>
-      expect(
-        (screen.getByTestId("arch-decompose-breadth") as HTMLInputElement).value
-      ).toBe("5")
+      expect((screen.getByTestId("arch-decompose-breadth") as HTMLInputElement).value).toBe("5")
     );
 
     await user.click(screen.getByTestId("arch-decompose-generate"));
@@ -119,9 +113,9 @@ describe("ArchitectureDecomposePanel caps (spec §4)", () => {
   it("explains that the numbers are upper bounds, not targets", async () => {
     renderPanel();
 
-    expect(
-      (await screen.findByTestId("arch-decompose-caps-hint")).textContent
-    ).toContain("archDecompose.capsHint");
+    expect((await screen.findByTestId("arch-decompose-caps-hint")).textContent).toContain(
+      "archDecompose.capsHint"
+    );
   });
 
   it("falls back to 5/3 when the catalog cannot be read", async () => {
@@ -129,12 +123,8 @@ describe("ArchitectureDecomposePanel caps (spec §4)", () => {
     renderPanel();
 
     await waitFor(() =>
-      expect(
-        (screen.getByTestId("arch-decompose-breadth") as HTMLInputElement).value
-      ).toBe("5")
+      expect((screen.getByTestId("arch-decompose-breadth") as HTMLInputElement).value).toBe("5")
     );
-    expect(
-      (screen.getByTestId("arch-decompose-depth") as HTMLInputElement).value
-    ).toBe("3");
+    expect((screen.getByTestId("arch-decompose-depth") as HTMLInputElement).value).toBe("3");
   });
 });

@@ -97,7 +97,7 @@ function renderTable(props: Partial<Parameters<typeof ImpactFindingsTable>[0]> =
       disposeReason="changeRequests.gate.dispose"
       adoptReason="changeRequests.gate.adopt"
       {...props}
-    />,
+    />
   );
 }
 
@@ -113,7 +113,7 @@ describe("ImpactFindingsTable — severities and gating", () => {
     expect(screen.queryByTestId("cr-impact-finding-dispose-toggle")).toBeNull();
     expect(screen.queryByTestId("cr-impact-adopt-finding")).toBeNull();
     expect(screen.getByTestId("cr-impact-dispose-reason")).toHaveTextContent(
-      "changeRequests.gate.dispose",
+      "changeRequests.gate.dispose"
     );
   });
 
@@ -141,12 +141,12 @@ describe("ImpactFindingsTable — severities and gating", () => {
     await user.click(screen.getByTestId("cr-impact-finding-dispose-toggle"));
     await user.selectOptions(
       screen.getByTestId("cr-impact-finding-disposition-select"),
-      "rejected",
+      "rejected"
     );
     await user.click(screen.getByTestId("cr-impact-finding-disposition-save"));
 
     expect(screen.getByTestId("cr-impact-write-validation")).toHaveTextContent(
-      "changeRequests.findings.noteRequired",
+      "changeRequests.findings.noteRequired"
     );
     expect(onSetFindingDisposition).not.toHaveBeenCalled();
 
@@ -155,7 +155,7 @@ describe("ImpactFindingsTable — severities and gating", () => {
     expect(onSetFindingDisposition).toHaveBeenCalledWith(
       expect.objectContaining({ id: "finding-row-1" }),
       "rejected",
-      "not applicable",
+      "not applicable"
     );
   });
 });
@@ -201,9 +201,7 @@ describe("ImpactFindingsTable — chains", () => {
       findings: [
         makeFinding({
           inherited_from_run_id: "11111111-2222-4333-8444-555555555555",
-          chains: [
-            makeChain({ inherited_from_run_id: "11111111-2222-4333-8444-555555555555" }),
-          ],
+          chains: [makeChain({ inherited_from_run_id: "11111111-2222-4333-8444-555555555555" })],
         }),
       ],
     });
@@ -214,7 +212,8 @@ describe("ImpactFindingsTable — chains", () => {
     expect(region.textContent).not.toContain("11111111-2222-4333-8444-555555555555");
   });
 
-  it("never renders a raw artifact UUID, not even for an unresolvable hop", async () => {    const user = userEvent.setup();
+  it("never renders a raw artifact UUID, not even for an unresolvable hop", async () => {
+    const user = userEvent.setup();
     renderTable({
       findings: [
         makeFinding({
@@ -295,7 +294,7 @@ describe("ImpactFindingsTable — caps", () => {
   it("names the truncation with shown/total", () => {
     renderTable({ truncated: true, totalCount: 12 });
     expect(screen.getByTestId("cr-impact-findings-truncated")).toHaveTextContent(
-      "changeRequests.findings.truncated:1/12",
+      "changeRequests.findings.truncated:1/12"
     );
   });
 

@@ -75,12 +75,8 @@ describe("enumLabels — registry completeness (#2116)", () => {
       // A registry entry pointing at a key that exists in neither locale file
       // resolves to the sentinel above; a raw value would mean the value is
       // not actually registered.
-      expect(german, `${domain}:${value} has no de.json entry`).not.toContain(
-        "<<missing:"
-      );
-      expect(english, `${domain}:${value} has no en.json entry`).not.toContain(
-        "<<missing:"
-      );
+      expect(german, `${domain}:${value} has no de.json entry`).not.toContain("<<missing:");
+      expect(english, `${domain}:${value} has no en.json entry`).not.toContain("<<missing:");
       expect(german).not.toBe(value);
     }
   });
@@ -93,9 +89,7 @@ describe("enumLabels — registry completeness (#2116)", () => {
     expect(enumLabel(deT, "workflow_status", "In Review")).toBe("In Prüfung");
     expect(enumLabel(deT, "workflow_status", "in_progress")).toBe("In Bearbeitung");
     expect(enumLabel(deT, "workflow_status", "open")).toBe("Offen");
-    expect(enumLabel(deT, "level_source", "derived_allocation")).toBe(
-      "abgeleitet (Allokation)"
-    );
+    expect(enumLabel(deT, "level_source", "derived_allocation")).toBe("abgeleitet (Allokation)");
     expect(enumLabel(deT, "level_source", "derived")).toBe("abgeleitet");
     expect(enumLabel(deT, "level_source", "manual")).toBe("manuell");
     expect(enumLabel(deT, "level", 1)).toBe("L1 System");

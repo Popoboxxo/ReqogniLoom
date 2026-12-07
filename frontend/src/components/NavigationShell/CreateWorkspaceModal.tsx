@@ -117,9 +117,7 @@ export function CreateWorkspaceModal({
     onClose();
   };
 
-  const handleSubmit = async (
-    event: React.FormEvent<HTMLFormElement>
-  ): Promise<void> => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     if (!formData.name.trim()) {
       // F-03 (code review, 2026-08-19): a client-side check surfaces at the
@@ -145,9 +143,7 @@ export function CreateWorkspaceModal({
     } catch (err) {
       const apiErr = err as { error?: { message?: string } };
       setCreateError(
-        apiErr?.error?.message ||
-          t("workspaceCreate.errorGeneric") ||
-          "Failed to create workspace"
+        apiErr?.error?.message || t("workspaceCreate.errorGeneric") || "Failed to create workspace"
       );
     } finally {
       setIsCreating(false);
@@ -196,14 +192,17 @@ export function CreateWorkspaceModal({
             data-testid="new-workspace-submit"
             disabled={isCreating}
           >
-            {isCreating
-              ? t("workspaceCreate.creating")
-              : t("workspaceCreate.submit")}
+            {isCreating ? t("workspaceCreate.creating") : t("workspaceCreate.submit")}
           </button>
         </>
       }
     >
-      <form id={formId} data-testid="create-workspace-form" onSubmit={handleSubmit} style={bodyStyle}>
+      <form
+        id={formId}
+        data-testid="create-workspace-form"
+        onSubmit={handleSubmit}
+        style={bodyStyle}
+      >
         <div>
           <label style={labelStyle} htmlFor="new-workspace-name">
             {t("workspaceCreate.namePlaceholder") || "Name"}
@@ -278,9 +277,7 @@ export function CreateWorkspaceModal({
             id="create-workspace-language"
             data-testid="create-workspace-language"
             value={formData.language}
-            onChange={(e) =>
-              setFormData((d) => ({ ...d, language: e.target.value }))
-            }
+            onChange={(e) => setFormData((d) => ({ ...d, language: e.target.value }))}
             disabled={isCreating}
             style={inputStyle}
           >
@@ -290,11 +287,7 @@ export function CreateWorkspaceModal({
         </div>
 
         {createError && (
-          <div
-            role="alert"
-            data-testid="create-workspace-error"
-            className={fieldHints.fieldError}
-          >
+          <div role="alert" data-testid="create-workspace-error" className={fieldHints.fieldError}>
             {createError}
           </div>
         )}

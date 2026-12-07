@@ -46,9 +46,7 @@ vi.mock("react-i18next", () => ({
       if (typeof raw !== "string") return key;
       return count === null
         ? raw
-        : raw.replace(/\{\{(\w+)\}\}/g, (_m, name: string) =>
-            String(options[name] ?? "")
-          );
+        : raw.replace(/\{\{(\w+)\}\}/g, (_m, name: string) => String(options[name] ?? ""));
     },
   }),
 }));
@@ -135,9 +133,7 @@ describe("InterviewWidget", () => {
   it("gives the icon-only toggle a translated accessible name", () => {
     renderWidget();
     const toggle = screen.getByTestId("interview-widget-toggle");
-    expect(toggle).toHaveAccessibleName(
-      /open interview assistant|interview-assistent öffnen/i
-    );
+    expect(toggle).toHaveAccessibleName(/open interview assistant|interview-assistent öffnen/i);
     expect(toggle.querySelector('[aria-hidden="true"]')).not.toBeNull();
   });
 
@@ -328,7 +324,9 @@ describe("InterviewWidget unread badge (ADR-009)", () => {
     vi.mocked(notificationsApi.list).mockReset();
     vi.mocked(notificationsApi.markRead).mockReset().mockResolvedValue(twoUnread[0]);
     vi.mocked(notificationsApi.markAllRead).mockReset().mockResolvedValue(2);
-    vi.mocked(notificationPreferencesApi.get).mockReset().mockResolvedValue({ ...ALL_ON });
+    vi.mocked(notificationPreferencesApi.get)
+      .mockReset()
+      .mockResolvedValue({ ...ALL_ON });
     seedFeed();
   });
 
@@ -398,9 +396,7 @@ describe("InterviewWidget unread badge (ADR-009)", () => {
     await user.click(screen.getByTestId("interview-widget-notifications-mark-all"));
 
     await waitFor(() => expect(notificationsApi.markAllRead).toHaveBeenCalled());
-    await waitFor(() =>
-      expect(screen.getByTestId("interview-widget-badge")).not.toBeVisible()
-    );
+    await waitFor(() => expect(screen.getByTestId("interview-widget-badge")).not.toBeVisible());
   });
 });
 
@@ -410,7 +406,9 @@ describe("InterviewWidget notification feed tab (ADR-009)", () => {
     vi.mocked(notificationsApi.list).mockReset();
     vi.mocked(notificationsApi.markRead).mockReset().mockResolvedValue(twoUnread[0]);
     vi.mocked(notificationsApi.markAllRead).mockReset().mockResolvedValue(2);
-    vi.mocked(notificationPreferencesApi.get).mockReset().mockResolvedValue({ ...ALL_ON });
+    vi.mocked(notificationPreferencesApi.get)
+      .mockReset()
+      .mockResolvedValue({ ...ALL_ON });
     seedFeed();
   });
 
@@ -486,12 +484,12 @@ describe("InterviewWidget notification feed tab (ADR-009)", () => {
     await user.click(screen.getByTestId("interview-widget-toggle"));
     await user.click(await screen.findByTestId("interview-widget-tab-notifications"));
 
-    expect(
-      screen.getByTestId("interview-widget-notification-item-n1")
-    ).toHaveTextContent("REQ-1 assigned to you");
-    expect(
-      screen.getByTestId("interview-widget-notification-item-n2")
-    ).toHaveTextContent("Someone commented on REQ-2");
+    expect(screen.getByTestId("interview-widget-notification-item-n1")).toHaveTextContent(
+      "REQ-1 assigned to you"
+    );
+    expect(screen.getByTestId("interview-widget-notification-item-n2")).toHaveTextContent(
+      "Someone commented on REQ-2"
+    );
   });
 
   it("offers the per-item action and the mark-all action moved over with the feed", async () => {
@@ -535,9 +533,7 @@ describe("InterviewWidget and the account-scoped opt-out (ADR-009)", () => {
     });
     renderWidget();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("interview-widget-badge")).toBeVisible()
-    );
+    await waitFor(() => expect(screen.getByTestId("interview-widget-badge")).toBeVisible());
     const user = userEvent.setup();
     await user.click(screen.getByTestId("interview-widget-toggle"));
     expect(screen.getByTestId("interview-widget-tab-notifications")).toBeInTheDocument();
@@ -595,9 +591,7 @@ describe("InterviewWidget and the account-scoped opt-out (ADR-009)", () => {
     vi.mocked(notificationPreferencesApi.get).mockRejectedValue(new Error("boom"));
     renderWidget();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("interview-widget-badge")).toBeVisible()
-    );
+    await waitFor(() => expect(screen.getByTestId("interview-widget-badge")).toBeVisible());
     const user = userEvent.setup();
     await user.click(screen.getByTestId("interview-widget-toggle"));
     await user.click(await screen.findByTestId("interview-widget-tab-notifications"));
@@ -607,4 +601,3 @@ describe("InterviewWidget and the account-scoped opt-out (ADR-009)", () => {
     ).toBeInTheDocument();
   });
 });
-

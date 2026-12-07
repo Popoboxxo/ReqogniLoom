@@ -44,10 +44,7 @@ vi.mock("../api/client", () => ({
   getList: (...a: unknown[]) => mockGetList(...a),
   // R2A-005: requirements.ts delegates the walk to this helper; back it with
   // mockGetList (plus the helper's page_size default) to keep these assertions.
-  getAllPagesWithCount: async (
-    path: string,
-    params: Record<string, string>
-  ) => {
+  getAllPagesWithCount: async (path: string, params: Record<string, string>) => {
     const page = await mockGetList(path, {
       ...params,
       page_size: params.page_size ?? "100",
@@ -121,9 +118,7 @@ describe("requirementsApi level filter (V6)", () => {
   });
 
   it("scopes the persisted key per workspace", () => {
-    expect(requirementLevelStorageKey("ws-a")).not.toBe(
-      requirementLevelStorageKey("ws-b"),
-    );
+    expect(requirementLevelStorageKey("ws-a")).not.toBe(requirementLevelStorageKey("ws-b"));
     expect(requirementLevelStorageKey(undefined)).toContain("no-workspace");
   });
 });
@@ -276,7 +271,7 @@ describe("RequirementList level filter (V6)", () => {
         onAllocationChange={vi.fn()}
         level="2"
         onLevelChange={onLevelChange}
-      />,
+      />
     );
 
     const select = screen.getByTestId("req-list-filter-level") as HTMLSelectElement;
@@ -300,7 +295,7 @@ describe("RequirementList level filter (V6)", () => {
         onAllocationChange={vi.fn()}
         level="all"
         onLevelChange={vi.fn()}
-      />,
+      />
     );
 
     const select = screen.getByTestId("req-list-filter-level") as HTMLSelectElement;
@@ -322,14 +317,12 @@ describe("RequirementList level filter (V6)", () => {
         onAllocationChange={vi.fn()}
         level="2"
         onLevelChange={vi.fn()}
-      />,
+      />
     );
 
     // `editor.filteredCount` is the "shown of total" label the toolbar shows
     // only while at least one control is active.
-    expect(
-      screen.getByTestId("list-toolbar"),
-    ).toHaveTextContent("editor.filteredCount:1:1");
+    expect(screen.getByTestId("list-toolbar")).toHaveTextContent("editor.filteredCount:1:1");
   });
 });
 
@@ -347,7 +340,7 @@ function LevelPersistenceHarness({ workspaceId }: { workspaceId: string }) {
   const [value, setValue] = usePersistedListState<RequirementLevelFilter>(
     requirementLevelStorageKey(workspaceId),
     "all",
-    { validate: isRequirementLevelFilter },
+    { validate: isRequirementLevelFilter }
   );
   return (
     <button type="button" data-testid="harness" onClick={() => setValue("3")}>

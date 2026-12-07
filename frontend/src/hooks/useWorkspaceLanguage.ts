@@ -88,8 +88,7 @@ export function useWorkspaceLanguage({
 }: UseWorkspaceLanguageOptions): UseWorkspaceLanguageResult {
   // Code-review F-04-Residual: deliberately state (not just a ref) — its
   // truthiness is read inside the restore effect's dependency array.
-  const [hasLocalLanguageOverride, setHasLocalLanguageOverride] =
-    useState<boolean>(false);
+  const [hasLocalLanguageOverride, setHasLocalLanguageOverride] = useState<boolean>(false);
 
   const markLanguageOverrideActive = useCallback((): void => {
     setHasLocalLanguageOverride(true);

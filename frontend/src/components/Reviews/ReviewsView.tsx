@@ -47,10 +47,7 @@ import {
 import { ForbiddenError } from "../../api/errors";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { useReviewsData, type ReviewQueueMode } from "./useReviewsData";
-import {
-  confirmTransition,
-  type ReviewBulkAction,
-} from "./review-bulk";
+import { confirmTransition, type ReviewBulkAction } from "./review-bulk";
 import { useReviewBulkActions } from "./use-review-bulk";
 import { useReviewSelection } from "./use-review-selection";
 export { bulkConfirm } from "./review-bulk";
@@ -91,10 +88,7 @@ type ReviewsListMode = ReviewQueueMode | "suggestions";
 // state depends on the selected entity type's workflow (e.g. a risk moves to
 // `mitigated`, an ADR to `accepted`). The server re-validates every move
 // against the configured state machine regardless (REQ-L3-WF-004).
-const REVIEW_ACTION_CONFIG: Record<
-  WorkflowArtifactType,
-  { approve: string; reject: string }
-> = {
+const REVIEW_ACTION_CONFIG: Record<WorkflowArtifactType, { approve: string; reject: string }> = {
   requirement: { approve: "approved", reject: "draft" },
   need: { approve: "approved", reject: "draft" },
   adr: { approve: "accepted", reject: "draft" },
@@ -129,9 +123,7 @@ const REVIEW_ACTION_CONFIG: Record<
 
 // REQ-168: the entity types the review queue can switch between, derived from
 // the action config so both stay in lockstep as new workflow types land.
-const ARTIFACT_TYPE_OPTIONS = Object.keys(
-  REVIEW_ACTION_CONFIG
-) as WorkflowArtifactType[];
+const ARTIFACT_TYPE_OPTIONS = Object.keys(REVIEW_ACTION_CONFIG) as WorkflowArtifactType[];
 
 /**
  * Confirm a list of proposals one at a time (spec §4.4, minimal bulk edit).
@@ -160,10 +152,13 @@ function findTransition(
  * for a per-item bulk lookup). Keeping the helpers below on this shape avoids
  * coupling presentation logic to either API module's concrete interface.
  */
-type TransitionDetail = {
-  current_state?: string | null;
-  allowed_transitions?: AllowedTransition[];
-} | null | undefined;
+type TransitionDetail =
+  | {
+      current_state?: string | null;
+      allowed_transitions?: AllowedTransition[];
+    }
+  | null
+  | undefined;
 
 /**
  * #1193 / REQ-144: turn a rejected transition into the message shown inline.
@@ -186,7 +181,7 @@ function getProposalOriginHint(
   queueMode: ReviewQueueMode,
   transitions: TransitionDetail,
   proposedBy: string | null | undefined,
-  t: TFunction,
+  t: TFunction
 ): string | null {
   if (queueMode !== "proposals") return null;
   if (!transitions || transitions.current_state !== PROPOSED_STATE) return null;
@@ -199,29 +194,24 @@ function getProposalOriginHint(
 function getActionTargets(
   queueMode: ReviewQueueMode,
   artifactType: WorkflowArtifactType,
-  transitions: TransitionDetail,
+  transitions: TransitionDetail
 ): { approve: string; reject: string } {
   if (queueMode !== "proposals") return REVIEW_ACTION_CONFIG[artifactType];
   const allowed = transitions?.allowed_transitions ?? [];
   return {
-    approve: allowed.find((candidate) => !candidate.requires_change_reason)
-      ?.target_state ?? "draft",
-    reject: allowed.find((candidate) => candidate.requires_change_reason)
-      ?.target_state ?? "rejected",
+    approve:
+      allowed.find((candidate) => !candidate.requires_change_reason)?.target_state ?? "draft",
+    reject:
+      allowed.find((candidate) => candidate.requires_change_reason)?.target_state ?? "rejected",
   };
 }
 
 /** Free-text filter over the loaded queue (title or uid, case-insensitive). */
-function filterReviewItems(
-  items: ReviewListItem[],
-  search: string,
-): ReviewListItem[] {
+function filterReviewItems(items: ReviewListItem[], search: string): ReviewListItem[] {
   const q = search.trim().toLowerCase();
   if (!q) return items;
   return items.filter(
-    (r) =>
-      r.title.toLowerCase().includes(q) ||
-      (r.uid ?? "").toLowerCase().includes(q),
+    (r) => r.title.toLowerCase().includes(q) || (r.uid ?? "").toLowerCase().includes(q)
   );
 }
 
@@ -229,12 +219,9 @@ function filterReviewItems(
  * Resolve the confirm move from an item's own transitions (#1193). A missing
  * move is a hard error so `bulkConfirm` can report *why* the row failed.
  */
-function findProposalConfirm(
-  detail: TransitionDetail,
-  t: TFunction,
-): AllowedTransition {
+function findProposalConfirm(detail: TransitionDetail, t: TFunction): AllowedTransition {
   const confirm = (detail?.allowed_transitions ?? []).find(
-    (candidate) => !candidate.requires_change_reason,
+    (candidate) => !candidate.requires_change_reason
   );
   if (!confirm) {
     throw new Error(t("reviews.transitionUnavailable"));
@@ -251,12 +238,12 @@ function resolveReviewBulkTransition(
   artifactType: WorkflowArtifactType,
   action: ReviewBulkAction,
   bulkReason: string,
-  t: TFunction,
+  t: TFunction
 ): AllowedTransition {
   const { approve, reject } = REVIEW_ACTION_CONFIG[artifactType];
   const target = findTransition(
     detail?.allowed_transitions,
-    action === "approve" ? approve : reject,
+    action === "approve" ? approve : reject
   );
   if (!target) {
     throw new Error(t("reviews.transitionUnavailable"));
@@ -301,8 +288,7 @@ export default function ReviewsView({
   // ADR-019 / WP6: one mode value drives all three left-panel surfaces; the
   // historical data hook below only ever sees the two queue modes it knows.
   const [listMode, setListMode] = useState<ReviewsListMode>("review");
-  const queueMode: ReviewQueueMode =
-    listMode === "proposals" ? "proposals" : "review";
+  const queueMode: ReviewQueueMode = listMode === "proposals" ? "proposals" : "review";
 
   const {
     items,
@@ -344,12 +330,10 @@ export default function ReviewsView({
   // `requirement` resolver hands back — still declares only the three original
   // keys. The cast is a workaround for that gap, not a claim that the field is
   // optional: it is null-or-string by contract.
-  const proposedBy = (
-    transitions as { proposed_by?: string | null } | null
-  )?.proposed_by;
+  const proposedBy = (transitions as { proposed_by?: string | null } | null)?.proposed_by;
   const proposalOrigin = useMemo(
     () => getProposalOriginHint(queueMode, transitions, proposedBy, t),
-    [queueMode, transitions, proposedBy, t],
+    [queueMode, transitions, proposedBy, t]
   );
 
   // In proposals mode the confirm target is the graph's own initial state and
@@ -366,13 +350,10 @@ export default function ReviewsView({
   // undefined and both buttons are disabled.
   const { approve: APPROVE_TARGET, reject: REJECT_TARGET } = useMemo(
     () => getActionTargets(queueMode, selectedArtifactType, transitions),
-    [queueMode, selectedArtifactType, transitions],
+    [queueMode, selectedArtifactType, transitions]
   );
 
-  const filtered = useMemo(
-    () => filterReviewItems(items, search),
-    [items, search],
-  );
+  const filtered = useMemo(() => filterReviewItems(items, search), [items, search]);
 
   // UI-34: page state for the queue list, reset whenever the filtered set's
   // origin changes (new search term or a different artifact type) so a page
@@ -382,11 +363,7 @@ export default function ReviewsView({
   const totalPages = Math.max(1, Math.ceil(filtered.length / REVIEWS_PAGE_SIZE));
   const clampedPage = Math.min(page, totalPages);
   const paged = useMemo(
-    () =>
-      filtered.slice(
-        (clampedPage - 1) * REVIEWS_PAGE_SIZE,
-        clampedPage * REVIEWS_PAGE_SIZE
-      ),
+    () => filtered.slice((clampedPage - 1) * REVIEWS_PAGE_SIZE, clampedPage * REVIEWS_PAGE_SIZE),
     [filtered, clampedPage]
   );
 
@@ -414,7 +391,6 @@ export default function ReviewsView({
     resetPage,
   });
 
-
   /**
    * Confirm one proposal, resolving its target state from the item ITSELF.
    *
@@ -434,10 +410,7 @@ export default function ReviewsView({
    */
   const confirmProposal = useCallback(
     async (id: string, reason = ""): Promise<void> => {
-      const detail = await workflowTransitionsApi.getTransitions(
-        selectedArtifactType,
-        id,
-      );
+      const detail = await workflowTransitionsApi.getTransitions(selectedArtifactType, id);
       // Resolution (and its human-readable failure cause) lives in
       // `findProposalConfirm`; the bulk handler receives the thrown message.
       const confirm = findProposalConfirm(detail, t);
@@ -445,14 +418,9 @@ export default function ReviewsView({
       // require one today, but dropping whatever the user typed previously hid
       // the case where a workspace's graph *does* require it — the server then
       // answered 400 and the caller never saw it.
-      await confirmTransition(
-        selectedArtifactType,
-        id,
-        confirm.target_state,
-        reason,
-      );
+      await confirmTransition(selectedArtifactType, id, confirm.target_state, reason);
     },
-    [selectedArtifactType, t],
+    [selectedArtifactType, t]
   );
 
   /**
@@ -481,10 +449,7 @@ export default function ReviewsView({
    */
   const confirmReviewItem = useCallback(
     async (id: string, action: ReviewBulkAction): Promise<void> => {
-      const detail = await workflowTransitionsApi.getTransitions(
-        selectedArtifactType,
-        id,
-      );
+      const detail = await workflowTransitionsApi.getTransitions(selectedArtifactType, id);
       // Target lookup and both gates live in `resolveReviewBulkTransition`:
       // a missing move (role/precondition/graph) or a missing batch reason
       // fails this row only, and `bulkConfirm` carries on with the rest.
@@ -493,20 +458,15 @@ export default function ReviewsView({
         selectedArtifactType,
         action,
         bulkReason,
-        t,
+        t
       );
       // One reason for the whole batch: there is no batch transition endpoint
       // (transitions are per-item POSTs) and
       // backend/workflow/transition_validator.py validates `change_reason`
       // per item, so the same string travels with every call.
-      await confirmTransition(
-        selectedArtifactType,
-        id,
-        target.target_state,
-        bulkReason,
-      );
+      await confirmTransition(selectedArtifactType, id, target.target_state, bulkReason);
     },
-    [selectedArtifactType, bulkReason, t],
+    [selectedArtifactType, bulkReason, t]
   );
 
   const { runReviewBulk, runProposalBulk } = useReviewBulkActions({
@@ -593,7 +553,7 @@ export default function ReviewsView({
         // Surfaced via actionError above; nothing further to do here.
       });
     },
-    [runTransition],
+    [runTransition]
   );
 
   // REQ-144: Approve/Reject first resolve the transition from the GET
@@ -636,9 +596,7 @@ export default function ReviewsView({
           type="checkbox"
           data-testid="reviews-queue-mode-checkbox"
           checked={listMode === "proposals"}
-          onChange={(e) =>
-            setListMode(e.target.checked ? "proposals" : "review")
-          }
+          onChange={(e) => setListMode(e.target.checked ? "proposals" : "review")}
         />
         {t("workflow.proposal.queueMode")}
         {/* #1089: "{{count}} KI-Vorschläge warten auf Prüfung". A bare number
@@ -649,10 +607,7 @@ export default function ReviewsView({
             proposals keeps the same label it always had. Rendered in review
             mode too: landing on /reviews is where the N has to be read. */}
         {proposalCountLoading ? null : pendingProposalCount > 0 ? (
-          <span
-            className={styles.queueModeHint}
-            data-testid="reviews-proposal-count-hint"
-          >
+          <span className={styles.queueModeHint} data-testid="reviews-proposal-count-hint">
             {t("workflow.proposal.pendingCount", { count: pendingProposalCount })}
           </span>
         ) : null}
@@ -674,10 +629,7 @@ export default function ReviewsView({
           reads as an empty, undiscoverable mode. This hint keeps the human
           reviewer from concluding the feature is broken when nothing was
           proposed yet. */}
-      <span
-        className={styles.queueModeHint}
-        data-testid="reviews-suggestions-mode-hint"
-      >
+      <span className={styles.queueModeHint} data-testid="reviews-suggestions-mode-hint">
         {t("suggestions.modeHint")}
       </span>
     </>

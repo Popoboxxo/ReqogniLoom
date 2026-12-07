@@ -30,8 +30,8 @@ describe("WorkflowStatusEditor proposal hint", () => {
 
     await waitFor(() =>
       expect(screen.getByTestId("workflow-proposal-hint")).toHaveTextContent(
-        "workflow.proposal.hint:Claude Code",
-      ),
+        "workflow.proposal.hint:Claude Code"
+      )
     );
   });
 
@@ -47,8 +47,8 @@ describe("WorkflowStatusEditor proposal hint", () => {
 
     await waitFor(() =>
       expect(screen.getByTestId("workflow-proposal-hint")).toHaveTextContent(
-        "workflow.proposal.hintUnknown",
-      ),
+        "workflow.proposal.hintUnknown"
+      )
     );
   });
 
@@ -62,8 +62,6 @@ describe("WorkflowStatusEditor proposal hint", () => {
 
     render(<WorkflowStatusEditor artifactType="requirement" artifactId="a3" />);
 
-    await waitFor(() =>
-      expect(screen.queryByTestId("workflow-proposal-hint")).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByTestId("workflow-proposal-hint")).toBeNull());
   });
 });

@@ -177,8 +177,7 @@ export const REBASELINE_ENTRY_POINTS: readonly RebaselineEntryPoint[] = [
     canonicalEnv: "DESIGN_SYSTEM_REBASELINE",
     placeholder: "<path|1>",
     legacyEnv: "DESIGN_SYSTEM_RATCHET_DUMP",
-    command:
-      "DESIGN_SYSTEM_REBASELINE=1 npx vitest run src/test/design-system-ratchet.test.ts",
+    command: "DESIGN_SYSTEM_REBASELINE=1 npx vitest run src/test/design-system-ratchet.test.ts",
     writes:
       "frontend/src/test/design-system-ratchet.baseline.json, in place; " +
       "a <path> value writes a candidate instead",
@@ -190,8 +189,7 @@ export const REBASELINE_ENTRY_POINTS: readonly RebaselineEntryPoint[] = [
     canonicalEnv: "TOOL_MANIFEST_REBASELINE",
     placeholder: "<path|1>",
     legacyEnv: "",
-    command:
-      "TOOL_MANIFEST_REBASELINE=1 pytest mcp_server/tests/test_tool_manifest_drift.py -q",
+    command: "TOOL_MANIFEST_REBASELINE=1 pytest mcp_server/tests/test_tool_manifest_drift.py -q",
     writes:
       "docs/agent-templates/tool-manifest.json, regenerated from the live " +
       "registry via export_tool_manifest; in Docker docs/ is mounted " +
@@ -201,9 +199,7 @@ export const REBASELINE_ENTRY_POINTS: readonly RebaselineEntryPoint[] = [
 ];
 
 /** Resolve a ratchet id (or pass through an entry point). */
-export function entryPoint(
-  id: RatchetId | RebaselineEntryPoint,
-): RebaselineEntryPoint {
+export function entryPoint(id: RatchetId | RebaselineEntryPoint): RebaselineEntryPoint {
   if (typeof id !== "string") return id;
   const found = REBASELINE_ENTRY_POINTS.find((point) => point.ratchet === id);
   if (found === undefined) {
@@ -214,9 +210,7 @@ export function entryPoint(
 }
 
 /** The copy-pasteable command, for failure messages that offer a way out. */
-export function rebaselineCommand(
-  id: RatchetId | RebaselineEntryPoint,
-): string {
+export function rebaselineCommand(id: RatchetId | RebaselineEntryPoint): string {
   return entryPoint(id).command;
 }
 
@@ -231,7 +225,7 @@ export function rebaselineCommand(
 export function resolveRebaselineTarget(
   id: RatchetId | RebaselineEntryPoint,
   defaultPath?: string,
-  env: Env = defaultEnv(),
+  env: Env = defaultEnv()
 ): string | null {
   const point = entryPoint(id);
   let raw = "";
@@ -248,7 +242,7 @@ export function resolveRebaselineTarget(
       throw new RatchetError(
         `${point.canonicalEnv}=${point.placeholder} asks for the committed ` +
           "file, but this ratchet declares no default path. Point the " +
-          `variable at an explicit path instead: ${point.canonicalEnv}=${point.placeholder}`,
+          `variable at an explicit path instead: ${point.canonicalEnv}=${point.placeholder}`
       );
     }
     return defaultPath;
@@ -267,7 +261,7 @@ export interface BaselineDiff {
 /** Split *measured* against *baselined* into (new, rotated). */
 export function splitBaseline(
   measured: Iterable<string>,
-  baselined: Iterable<string>,
+  baselined: Iterable<string>
 ): BaselineDiff {
   const live = new Set(measured);
   const known = new Set(baselined);
@@ -280,7 +274,7 @@ export function splitBaseline(
 /** Fail when the measurement produced a gap the baseline does not accept. */
 export function assertNoUndocumentedGaps(
   diff: BaselineDiff,
-  id: RatchetId | RebaselineEntryPoint,
+  id: RatchetId | RebaselineEntryPoint
 ): void {
   const point = entryPoint(id);
   if (diff.new.length === 0) return;
@@ -291,7 +285,7 @@ export function assertNoUndocumentedGaps(
       "Fix the defect (that is what the ratchet is for), or accept the gap " +
       "deliberately with\n" +
       `    ${point.command}\n` +
-      "and justify it in the baseline that command produces.",
+      "and justify it in the baseline that command produces."
   );
 }
 
@@ -304,7 +298,7 @@ export function assertNoUndocumentedGaps(
  */
 export function assertNoStaleEntries(
   diff: BaselineDiff,
-  id: RatchetId | RebaselineEntryPoint,
+  id: RatchetId | RebaselineEntryPoint
 ): void {
   const point = entryPoint(id);
   if (diff.rotated.length === 0) return;
@@ -314,7 +308,7 @@ export function assertNoStaleEntries(
       `${point.ratchet} ratchet:\n${listed}\n` +
       "Delete them from the baseline -- a claim nobody is checking is worse " +
       "than no claim. Re-baseline wholesale with:\n" +
-      `    ${point.command}`,
+      `    ${point.command}`
   );
 }
 
@@ -388,10 +382,7 @@ function issueProblem(issue: unknown, label: string): string | null {
 }
 
 /** Classify one entry as `{gap}` or `{problem}` — no source, no key default. */
-function classifyGapEntry(
-  entry: unknown,
-  key: string,
-): { gap: Gap } | { problem: string } {
+function classifyGapEntry(entry: unknown, key: string): { gap: Gap } | { problem: string } {
   if (typeof entry === "string") {
     if (!ISSUE_PATTERN.test(entry)) {
       return {
@@ -415,8 +406,7 @@ function classifyGapEntry(
     };
   }
   const record = entry as Record<string, unknown>;
-  const gapKey =
-    key !== "" ? key : typeof record.gap === "string" ? record.gap : "";
+  const gapKey = key !== "" ? key : typeof record.gap === "string" ? record.gap : "";
   if (gapKey.trim() === "") {
     return {
       problem:
@@ -445,10 +435,7 @@ function classifyGapEntry(
 }
 
 /** Validate one baseline entry and return it as a :class:`Gap`. */
-export function validateGapEntry(
-  entry: GapEntry,
-  options: GapEntryOptions = {},
-): Gap {
+export function validateGapEntry(entry: GapEntry, options: GapEntryOptions = {}): Gap {
   const source = options.source ?? "";
   const where = source === "" ? "" : `${source}: `;
   const classified = classifyGapEntry(entry, options.key ?? "");
@@ -464,10 +451,7 @@ export function validateGapEntry(
  * Enforced on LOAD: a baseline that carries an unjustified accepted gap fails
  * here, before any comparison runs.
  */
-export function loadGapEntries(
-  entries: readonly GapEntry[],
-  options: LoadGapOptions = {},
-): Gap[] {
+export function loadGapEntries(entries: readonly GapEntry[], options: LoadGapOptions = {}): Gap[] {
   const gaps: Gap[] = [];
   const problems: string[] = [];
   entries.forEach((entry, index) => {
@@ -484,17 +468,14 @@ export function loadGapEntries(
       `${problems.length} invalid accepted gap(s) in ${options.source ?? "the baseline"}:\n` +
         `${problems.join("\n")}\n` +
         `Every accepted gap needs a reason of at least ${GAP_MIN_REASON_LENGTH} ` +
-        "characters and an '#NNN' issue reference.",
+        "characters and an '#NNN' issue reference."
     );
   }
   return gaps;
 }
 
 /** The set of accepted gap keys in a baseline's gap list. */
-export function gapKeys(
-  entries: readonly GapEntry[],
-  options: LoadGapOptions = {},
-): Set<string> {
+export function gapKeys(entries: readonly GapEntry[], options: LoadGapOptions = {}): Set<string> {
   return new Set(loadGapEntries(entries, options).map((gap) => gap.key));
 }
 
@@ -504,10 +485,7 @@ export type Justification = string | { reason: string; issue?: string };
 /** Return a problem string, or null when the justification is usable. */
 function justificationProblem(value: Justification): string | null {
   if (typeof value === "string") {
-    return (
-      reasonProblem(value, "justification") ??
-      issueProblem(value, "justification")
-    );
+    return reasonProblem(value, "justification") ?? issueProblem(value, "justification");
   }
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return `justification must be a string or an object with a reason, got ${describeType(value)}`;
@@ -515,10 +493,7 @@ function justificationProblem(value: Justification): string | null {
   const record = value as Record<string, unknown>;
   return (
     reasonProblem(record.reason, "justification") ??
-    issueProblem(
-      typeof record.issue === "string" ? record.issue : record.reason,
-      "justification",
-    )
+    issueProblem(typeof record.issue === "string" ? record.issue : record.reason, "justification")
   );
 }
 
@@ -533,7 +508,7 @@ function justificationProblem(value: Justification): string | null {
  */
 export function loadJustifications(
   env: Env = defaultEnv(),
-  readFile: FileReader = noFileReader,
+  readFile: FileReader = noFileReader
 ): Record<string, Justification> {
   const raw = (env[JUSTIFICATION_ENV_VAR] ?? "").trim();
   if (raw === "") return {};
@@ -546,13 +521,13 @@ export function loadJustifications(
   } catch (error) {
     throw new GapSchemaError(
       `$${JUSTIFICATION_ENV_VAR} is neither a readable JSON file nor inline ` +
-        `JSON: ${(error as Error).message}`,
+        `JSON: ${(error as Error).message}`
     );
   }
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
     throw new GapSchemaError(
       `$${JUSTIFICATION_ENV_VAR} must decode to an object mapping gap key -> ` +
-        `justification, got ${describeType(data)}`,
+        `justification, got ${describeType(data)}`
     );
   }
   return data as Record<string, Justification>;
@@ -568,12 +543,11 @@ export function loadJustifications(
 export function unjustifiedKeys(
   diff: BaselineDiff,
   id: RatchetId | RebaselineEntryPoint,
-  justifications?: Record<string, Justification>,
+  justifications?: Record<string, Justification>
 ): string[] {
   const point = entryPoint(id);
   const supplied = justifications ?? loadJustifications();
-  const widening =
-    point.justifyDirection === JUSTIFY_ROTATED ? diff.rotated : diff.new;
+  const widening = point.justifyDirection === JUSTIFY_ROTATED ? diff.rotated : diff.new;
   const problems: string[] = [];
   for (const key of widening) {
     if (!Object.prototype.hasOwnProperty.call(supplied, key)) {
@@ -595,7 +569,7 @@ export function unjustifiedKeys(
 export function assertDumpJustified(
   diff: BaselineDiff,
   id: RatchetId | RebaselineEntryPoint,
-  justifications?: Record<string, Justification>,
+  justifications?: Record<string, Justification>
 ): void {
   const point = entryPoint(id);
   const problems = unjustifiedKeys(diff, point, justifications);
@@ -611,7 +585,7 @@ export function assertDumpJustified(
       "JSON file), one entry per widened key:\n" +
       `    ${JUSTIFICATION_ENV_VAR}='{"<gap key>": {"reason": "...", "issue": "#NNN"}}' \\\n` +
       `        ${point.command}\n` +
-      "Or fix the defect instead — that is what the ratchet is for.",
+      "Or fix the defect instead — that is what the ratchet is for."
   );
 }
 
@@ -627,7 +601,7 @@ export function assertCeilingNotRaised(
   check: string,
   previousMax: number,
   measured: number,
-  baselineExists: boolean,
+  baselineExists: boolean
 ): void {
   if (!baselineExists) return;
   if (measured > previousMax) {
@@ -636,7 +610,7 @@ export function assertCeilingNotRaised(
         `${measured}: the ratchet is monotonically non-increasing ` +
         "(#1103 / REQ-193).\n" +
         "Fix the new violation(s), or exempt them individually with a " +
-        "substantive reason. Never raise the ceiling.",
+        "substantive reason. Never raise the ceiling."
     );
   }
 }

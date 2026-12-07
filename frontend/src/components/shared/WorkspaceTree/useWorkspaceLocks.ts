@@ -22,7 +22,7 @@ import { fetchLocks, type LockMap, type LockTargetType } from "../../../api/lock
  */
 export function useWorkspaceLocks(
   workspaceId: string | null | undefined,
-  type: LockTargetType,
+  type: LockTargetType
 ): LockMap {
   const [locks, setLocks] = useState<LockMap>({});
 

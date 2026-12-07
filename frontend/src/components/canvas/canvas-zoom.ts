@@ -70,9 +70,9 @@ export function fitToContent<C extends ZoomCanvasLike>(
 ): number | null {
   if (!canvas || !Array.isArray(canvas.viewportTransform)) return null;
 
-  const objects = canvas.getObjects().filter(
-    (o) => (o.data as { type?: string } | undefined)?.type !== "connectorPreview"
-  );
+  const objects = canvas
+    .getObjects()
+    .filter((o) => (o.data as { type?: string } | undefined)?.type !== "connectorPreview");
   const cw = (canvas.width as number) || 800;
   const ch = (canvas.height as number) || 600;
 
@@ -96,9 +96,7 @@ export function fitToContent<C extends ZoomCanvasLike>(
   }
   const bw = Math.max(maxX - minX, 1);
   const bh = Math.max(maxY - minY, 1);
-  const z = clampZoom(
-    Math.min((cw - FIT_PADDING * 2) / bw, (ch - FIT_PADDING * 2) / bh, 1.5)
-  );
+  const z = clampZoom(Math.min((cw - FIT_PADDING * 2) / bw, (ch - FIT_PADDING * 2) / bh, 1.5));
   const vt = [z, 0, 0, z, cw / 2 - (minX + bw / 2) * z, ch / 2 - (minY + bh / 2) * z];
   canvas.setViewportTransform?.(vt);
   updateGrid(canvas);

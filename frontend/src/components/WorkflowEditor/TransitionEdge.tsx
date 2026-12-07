@@ -8,12 +8,7 @@
 
 import { useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  BaseEdge,
-  EdgeLabelRenderer,
-  getBezierPath,
-  type EdgeProps,
-} from "@xyflow/react";
+import { BaseEdge, EdgeLabelRenderer, getBezierPath, type EdgeProps } from "@xyflow/react";
 import { Lock } from "lucide-react";
 import type { TransitionFlowEdge } from "./layout";
 import styles from "./WorkflowEditor.module.css";
@@ -95,9 +90,7 @@ export function TransitionEdge({
       {transition && (
         <EdgeLabelRenderer>
           <div
-            className={`${styles.edgeLabel} ${
-              selected ? styles.edgeLabelSelected : ""
-            }`}
+            className={`${styles.edgeLabel} ${selected ? styles.edgeLabelSelected : ""}`}
             style={labelStyle}
             role="button"
             // UI-27 (systemaudit 2026-08-27): this was tabIndex={-1} —

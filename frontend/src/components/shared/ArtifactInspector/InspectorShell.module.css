@@ -27,11 +27,7 @@
      beta.8 clip itself came from the split pane above the rail (see the
      regression in `e2e/tests/inspector-rail-tablet.spec.ts`); this keeps the
      inspector from ever contributing to that class of overflow. */
-  --inspector-rail-w: clamp(
-    var(--btn-h-sm),
-    calc(var(--btn-h-sm) + var(--space-1) * 2),
-    100%
-  );
+  --inspector-rail-w: clamp(var(--btn-h-sm), calc(var(--btn-h-sm) + var(--space-1) * 2), 100%);
   --inspector-tab-h: var(--btn-h-sm);
   --inspector-row-h: var(--btn-h-md);
   --inspector-resize-hit: var(--btn-h-xs);

@@ -205,9 +205,7 @@ function refusedBatchBody(error: unknown): BulkUpdateResponseBody | null {
   if (!isRecord(error) || "error" in error) return null;
   if (!Array.isArray(error.errors)) return null;
   return {
-    updated: Array.isArray(error.updated)
-      ? (error.updated as BulkUpdatedEntry[])
-      : [],
+    updated: Array.isArray(error.updated) ? (error.updated as BulkUpdatedEntry[]) : [],
     errors: error.errors as BulkFailure[],
   };
 }
@@ -236,13 +234,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** `GET /saved-views/` may answer a paginated or a bare list; normalise both. */
-async function listSavedViews(
-  workspaceId: UUID,
-  itemType: string
-): Promise<SavedView[]> {
-  const response = await apiClient.get<
-    PaginatedResponse<SavedView> | SavedView[]
-  >(
+async function listSavedViews(workspaceId: UUID, itemType: string): Promise<SavedView[]> {
+  const response = await apiClient.get<PaginatedResponse<SavedView> | SavedView[]>(
     `/saved-views/?${new URLSearchParams({
       workspace_id: workspaceId,
       item_type: itemType,
@@ -272,10 +265,10 @@ export const tableApi = {
    */
   async bulkUpdate(body: BulkUpdateBody): Promise<BulkUpdateResult> {
     try {
-      const response = await apiClient.patch<BulkUpdateResponseBody>(
-        "/artifacts/bulk-update/",
-        { workspace_id: body.workspace_id, entries: body.entries }
-      );
+      const response = await apiClient.patch<BulkUpdateResponseBody>("/artifacts/bulk-update/", {
+        workspace_id: body.workspace_id,
+        entries: body.entries,
+      });
       return toBulkUpdateResult(response);
     } catch (error) {
       const refused = refusedBatchBody(error);
@@ -293,19 +286,14 @@ export const tableApi = {
    * `failed`; 400/403 still throw.
    */
   async bulkTransition(body: BulkTransitionBody): Promise<BulkTransitionResult> {
-    const response = await apiClient.post<BulkTransitionResult>(
-      "/artifacts/bulk-transition/",
-      {
-        item_type: body.item_type,
-        ids: body.ids,
-        to_state: body.to_state,
-        change_reason: body.change_reason,
-      }
-    );
+    const response = await apiClient.post<BulkTransitionResult>("/artifacts/bulk-transition/", {
+      item_type: body.item_type,
+      ids: body.ids,
+      to_state: body.to_state,
+      change_reason: body.change_reason,
+    });
     return {
-      transitioned: Array.isArray(response?.transitioned)
-        ? response.transitioned
-        : [],
+      transitioned: Array.isArray(response?.transitioned) ? response.transitioned : [],
       failed: Array.isArray(response?.failed) ? response.failed : [],
     };
   },
@@ -324,11 +312,7 @@ export const savedViewsApi = {
     return apiClient.get<SavedView>(`/saved-views/${id}/`);
   },
 
-  create(
-    workspaceId: UUID,
-    itemType: string,
-    input: SavedViewCreateInput
-  ): Promise<SavedView> {
+  create(workspaceId: UUID, itemType: string, input: SavedViewCreateInput): Promise<SavedView> {
     return apiClient.post<SavedView>("/saved-views/", {
       workspace_id: workspaceId,
       item_type: itemType,
@@ -383,11 +367,7 @@ export const tableViewStateApi = {
     };
   },
 
-  put(
-    workspaceId: UUID,
-    itemType: string,
-    state: TableViewState
-  ): Promise<TableViewState> {
+  put(workspaceId: UUID, itemType: string, state: TableViewState): Promise<TableViewState> {
     return apiClient.put<TableViewState>(
       `/users/me/table-view-state/?${new URLSearchParams({
         workspace_id: workspaceId,

@@ -132,9 +132,13 @@ describe("notification feed in the assistant panel (ADR-009, carried over from N
     vi.mocked(notificationsApi.list)
       .mockReset()
       .mockResolvedValue({ notifications: [unread], unreadCount: 1 });
-    vi.mocked(notificationsApi.markRead).mockReset().mockResolvedValue({ ...unread, read: true });
+    vi.mocked(notificationsApi.markRead)
+      .mockReset()
+      .mockResolvedValue({ ...unread, read: true });
     vi.mocked(notificationsApi.markAllRead).mockReset().mockResolvedValue(1);
-    vi.mocked(notificationPreferencesApi.get).mockReset().mockResolvedValue({ ...ALL_ON });
+    vi.mocked(notificationPreferencesApi.get)
+      .mockReset()
+      .mockResolvedValue({ ...ALL_ON });
   });
 
   it("fetches the feed once on mount", async () => {
@@ -218,7 +222,9 @@ describe("notification feed in the assistant panel (ADR-009, carried over from N
     await waitFor(() => expect(notificationsApi.list).toHaveBeenCalled());
 
     await openFeed(user);
-    expect(screen.getByTestId("interview-widget-notifications-empty")).toHaveTextContent("Nothing new.");
+    expect(screen.getByTestId("interview-widget-notifications-empty")).toHaveTextContent(
+      "Nothing new."
+    );
   });
 
   it("marks read and navigates to the artifact on click", async () => {

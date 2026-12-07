@@ -25,8 +25,8 @@
  *   "outside the filter", not "unallocated" (design §5.3).
  */
 
-import type { AllocationRow } from '../../api/allocation-view';
-import { compareRows } from './useAllocationView';
+import type { AllocationRow } from "../../api/allocation-view";
+import { compareRows } from "./useAllocationView";
 
 /** One requirement row placed in the requirement tree. */
 export interface AllocationRequirementNode {

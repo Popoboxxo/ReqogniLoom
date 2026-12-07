@@ -49,7 +49,7 @@ export const metricsKeys = {
  */
 export function useMetricsQuery(
   workspaceId: UUID | undefined,
-  options: MetricsFilterOptions = {},
+  options: MetricsFilterOptions = {}
 ): UseQueryResult<MetricsResult> {
   return useQuery<MetricsResult>({
     queryKey: metricsKeys.list(workspaceId, options.type),

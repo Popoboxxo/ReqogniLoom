@@ -19,16 +19,15 @@ vi.mock("../../api/workflow-transitions");
 const mockMainGoalTransitions = (
   ...allowed: { target_state: string; requires_change_reason?: boolean }[]
 ): void => {
-  vi.mocked(workflowTransitionsModule.workflowTransitionsApi.getTransitions)
-    .mockResolvedValue({
-      current_state: "Freigegeben",
-      states: ["Entwurf", "Freigegeben", "Archiviert"],
-      allowed_transitions: allowed.map((a) => ({
-        target_state: a.target_state,
-        requires_change_reason: a.requires_change_reason ?? false,
-        signature_gate: false,
-      })),
-    });
+  vi.mocked(workflowTransitionsModule.workflowTransitionsApi.getTransitions).mockResolvedValue({
+    current_state: "Freigegeben",
+    states: ["Entwurf", "Freigegeben", "Archiviert"],
+    allowed_transitions: allowed.map((a) => ({
+      target_state: a.target_state,
+      requires_change_reason: a.requires_change_reason ?? false,
+      signature_gate: false,
+    })),
+  });
 };
 
 const makeMainGoal = (overrides: Partial<MainGoal> = {}): MainGoal => ({
@@ -61,16 +60,20 @@ describe("MainGoalPanel", () => {
   it("generates a new draft via AI when enabled", async () => {
     vi.mocked(mainGoalModule.mainGoalApi.current).mockResolvedValue(null);
     vi.mocked(mainGoalModule.mainGoalApi.generate).mockResolvedValue(
-      makeMainGoal({ id: "mg2", sequence_number: 2, content: "AI draft.", source: "ai", status: "Entwurf" })
+      makeMainGoal({
+        id: "mg2",
+        sequence_number: 2,
+        content: "AI draft.",
+        source: "ai",
+        status: "Entwurf",
+      })
     );
 
     render(<MainGoalPanel workspaceId="w1" aiEnabled={true} />);
 
     fireEvent.click(await screen.findByTestId("main-goal-generate-button"));
 
-    await waitFor(() =>
-      expect(mainGoalModule.mainGoalApi.generate).toHaveBeenCalledWith("w1")
-    );
+    await waitFor(() => expect(mainGoalModule.mainGoalApi.generate).toHaveBeenCalledWith("w1"));
   });
 
   it("keeps the generate button visible when AI is disabled and surfaces the backend error", async () => {
@@ -135,9 +138,7 @@ describe("MainGoalPanel", () => {
 
     // Regression guard for finding C2: a bare {id, sequence_number, status}
     // approve response blanked the panel because `content` was undefined.
-    await waitFor(() =>
-      expect(screen.queryByTestId("main-goal-draft")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("main-goal-draft")).not.toBeInTheDocument());
     expect(screen.getByText("Draft content.")).toBeInTheDocument();
   });
 
@@ -146,18 +147,14 @@ describe("MainGoalPanel", () => {
     vi.mocked(mainGoalModule.mainGoalApi.generate).mockResolvedValue(
       makeMainGoal({ id: "mg5", content: "AI draft.", source: "ai", status: "Entwurf" })
     );
-    vi.mocked(mainGoalModule.mainGoalApi.approve).mockRejectedValue(
-      new Error("Role not allowed")
-    );
+    vi.mocked(mainGoalModule.mainGoalApi.approve).mockRejectedValue(new Error("Role not allowed"));
 
     render(<MainGoalPanel workspaceId="w1" aiEnabled={true} />);
 
     fireEvent.click(await screen.findByTestId("main-goal-generate-button"));
     fireEvent.click(await screen.findByTestId("main-goal-approve-button"));
 
-    expect(await screen.findByTestId("main-goal-error")).toHaveTextContent(
-      /Role not allowed/
-    );
+    expect(await screen.findByTestId("main-goal-error")).toHaveTextContent(/Role not allowed/);
   });
 
   // -------------------------------------------------------------------------
@@ -171,28 +168,28 @@ describe("MainGoalPanel", () => {
       .mockResolvedValueOnce(makeMainGoal())
       .mockResolvedValueOnce(null);
     mockMainGoalTransitions({ target_state: "Archiviert" });
-    vi.mocked(workflowTransitionsModule.workflowTransitionsApi.transition)
-      .mockResolvedValue({
-        id: "mg1",
-        previous_state: "Freigegeben",
-        new_state: "Archiviert",
-      });
+    vi.mocked(workflowTransitionsModule.workflowTransitionsApi.transition).mockResolvedValue({
+      id: "mg1",
+      previous_state: "Freigegeben",
+      new_state: "Archiviert",
+    });
 
     render(<MainGoalPanel workspaceId="w1" aiEnabled={false} />);
 
     fireEvent.click(await screen.findByTestId("main-goal-archive-button"));
     // Nothing happens until the confirmation is accepted.
     expect(await screen.findByTestId("main-goal-archive-dialog")).toBeInTheDocument();
-    expect(
-      workflowTransitionsModule.workflowTransitionsApi.transition
-    ).not.toHaveBeenCalled();
+    expect(workflowTransitionsModule.workflowTransitionsApi.transition).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByTestId("main-goal-archive-dialog-confirm"));
 
     await waitFor(() =>
-      expect(
-        workflowTransitionsModule.workflowTransitionsApi.transition
-      ).toHaveBeenCalledWith("main-goal", "mg1", "Archiviert", "")
+      expect(workflowTransitionsModule.workflowTransitionsApi.transition).toHaveBeenCalledWith(
+        "main-goal",
+        "mg1",
+        "Archiviert",
+        ""
+      )
     );
     // The panel re-fetches instead of assuming "none approved" (finding 1);
     // here the refetch legitimately reports none left.
@@ -210,12 +207,11 @@ describe("MainGoalPanel", () => {
       .mockResolvedValueOnce(v2)
       .mockResolvedValueOnce(v1);
     mockMainGoalTransitions({ target_state: "Archiviert" });
-    vi.mocked(workflowTransitionsModule.workflowTransitionsApi.transition)
-      .mockResolvedValue({
-        id: "mg2",
-        previous_state: "Freigegeben",
-        new_state: "Archiviert",
-      });
+    vi.mocked(workflowTransitionsModule.workflowTransitionsApi.transition).mockResolvedValue({
+      id: "mg2",
+      previous_state: "Freigegeben",
+      new_state: "Archiviert",
+    });
 
     render(<MainGoalPanel workspaceId="w1" aiEnabled={false} />);
 
@@ -225,9 +221,12 @@ describe("MainGoalPanel", () => {
     fireEvent.click(await screen.findByTestId("main-goal-archive-dialog-confirm"));
 
     await waitFor(() =>
-      expect(
-        workflowTransitionsModule.workflowTransitionsApi.transition
-      ).toHaveBeenCalledWith("main-goal", "mg2", "Archiviert", "")
+      expect(workflowTransitionsModule.workflowTransitionsApi.transition).toHaveBeenCalledWith(
+        "main-goal",
+        "mg2",
+        "Archiviert",
+        ""
+      )
     );
 
     expect(await screen.findByText("v1 content.")).toBeInTheDocument();
@@ -250,7 +249,7 @@ describe("MainGoalPanel", () => {
       () =>
         new Promise((resolve) => {
           resolveTransition = resolve;
-        }),
+        })
     );
 
     render(<MainGoalPanel workspaceId="w1" aiEnabled={false} />);
@@ -263,9 +262,7 @@ describe("MainGoalPanel", () => {
     await waitFor(() =>
       expect(screen.queryByTestId("main-goal-archive-dialog")).not.toBeInTheDocument()
     );
-    expect(
-      workflowTransitionsModule.workflowTransitionsApi.transition
-    ).toHaveBeenCalledTimes(1);
+    expect(workflowTransitionsModule.workflowTransitionsApi.transition).toHaveBeenCalledTimes(1);
 
     resolveTransition({ id: "mg1", previous_state: "Freigegeben", new_state: "Archiviert" });
     await waitFor(() => expect(mainGoalModule.mainGoalApi.current).toHaveBeenCalledTimes(2));
@@ -285,8 +282,9 @@ describe("MainGoalPanel", () => {
 
   it("keeps the archive control hidden when the transitions endpoint fails", async () => {
     vi.mocked(mainGoalModule.mainGoalApi.current).mockResolvedValue(makeMainGoal());
-    vi.mocked(workflowTransitionsModule.workflowTransitionsApi.getTransitions)
-      .mockRejectedValue(new Error("Not found"));
+    vi.mocked(workflowTransitionsModule.workflowTransitionsApi.getTransitions).mockRejectedValue(
+      new Error("Not found")
+    );
 
     render(<MainGoalPanel workspaceId="w1" aiEnabled={false} />);
 
@@ -299,17 +297,16 @@ describe("MainGoalPanel", () => {
   it("surfaces a rejected archive (role gate)", async () => {
     vi.mocked(mainGoalModule.mainGoalApi.current).mockResolvedValue(makeMainGoal());
     mockMainGoalTransitions({ target_state: "Archiviert" });
-    vi.mocked(workflowTransitionsModule.workflowTransitionsApi.transition)
-      .mockRejectedValue(new Error("Role not allowed"));
+    vi.mocked(workflowTransitionsModule.workflowTransitionsApi.transition).mockRejectedValue(
+      new Error("Role not allowed")
+    );
 
     render(<MainGoalPanel workspaceId="w1" aiEnabled={false} />);
 
     fireEvent.click(await screen.findByTestId("main-goal-archive-button"));
     fireEvent.click(await screen.findByTestId("main-goal-archive-dialog-confirm"));
 
-    expect(await screen.findByTestId("main-goal-error")).toHaveTextContent(
-      /Role not allowed/
-    );
+    expect(await screen.findByTestId("main-goal-error")).toHaveTextContent(/Role not allowed/);
     // The main goal is still there — a rejected move changes nothing.
     expect(screen.getByText("Current main goal.")).toBeInTheDocument();
   });
@@ -335,9 +332,7 @@ describe("MainGoalPanel", () => {
 
     render(<MainGoalPanel workspaceId="w1" aiEnabled={false} />);
 
-    expect(await screen.findByTestId("main-goal-draft")).toHaveTextContent(
-      "Reloaded draft."
-    );
+    expect(await screen.findByTestId("main-goal-draft")).toHaveTextContent("Reloaded draft.");
     expect(screen.getByTestId("main-goal-approve-button")).toBeInTheDocument();
   });
 
@@ -425,25 +420,25 @@ describe("MainGoalPanel", () => {
     const onActiveChange = vi.fn();
     vi.mocked(mainGoalModule.mainGoalApi.current).mockResolvedValue(makeMainGoal());
     vi.mocked(mainGoalModule.mainGoalApi.generate).mockResolvedValue(
-      makeMainGoal({ id: "mg2", sequence_number: 2, content: "AI draft.", source: "ai", status: "Entwurf" })
+      makeMainGoal({
+        id: "mg2",
+        sequence_number: 2,
+        content: "AI draft.",
+        source: "ai",
+        status: "Entwurf",
+      })
     );
 
-    render(
-      <MainGoalPanel workspaceId="w1" aiEnabled onActiveChange={onActiveChange} />,
-    );
+    render(<MainGoalPanel workspaceId="w1" aiEnabled onActiveChange={onActiveChange} />);
 
     await waitFor(() =>
-      expect(onActiveChange).toHaveBeenCalledWith(
-        expect.objectContaining({ id: "mg1" }),
-      )
+      expect(onActiveChange).toHaveBeenCalledWith(expect.objectContaining({ id: "mg1" }))
     );
 
     fireEvent.click(await screen.findByTestId("main-goal-generate-button"));
 
     await waitFor(() =>
-      expect(onActiveChange).toHaveBeenCalledWith(
-        expect.objectContaining({ id: "mg2" }),
-      )
+      expect(onActiveChange).toHaveBeenCalledWith(expect.objectContaining({ id: "mg2" }))
     );
   });
 
@@ -455,7 +450,7 @@ describe("MainGoalPanel", () => {
 
   it("clears a previous workspace's draft when the panel is reused for a different workspace (no remount)", async () => {
     vi.mocked(mainGoalModule.mainGoalApi.current).mockImplementation((workspaceId) =>
-      Promise.resolve(workspaceId === "a" ? makeMainGoal({ id: "mg-a-current" }) : null),
+      Promise.resolve(workspaceId === "a" ? makeMainGoal({ id: "mg-a-current" }) : null)
     );
     vi.mocked(mainGoalModule.mainGoalApi.list).mockImplementation((workspaceId) =>
       Promise.resolve(
@@ -468,24 +463,20 @@ describe("MainGoalPanel", () => {
                 status: "Entwurf",
               }),
             ]
-          : [],
-      ),
+          : []
+      )
     );
 
     const { rerender } = render(<MainGoalPanel workspaceId="a" aiEnabled={false} />);
 
-    expect(await screen.findByTestId("main-goal-draft")).toHaveTextContent(
-      "Workspace A draft.",
-    );
+    expect(await screen.findByTestId("main-goal-draft")).toHaveTextContent("Workspace A draft.");
 
     // Same component instance, new workspace — no remount happens here.
     rerender(<MainGoalPanel workspaceId="b" aiEnabled={false} />);
 
     // Workspace B has neither a draft nor an approved goal; A's draft (and
     // its Approve button, bound to A's draft id) must not linger.
-    await waitFor(() =>
-      expect(screen.queryByTestId("main-goal-draft")).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.queryByTestId("main-goal-draft")).not.toBeInTheDocument());
     expect(await screen.findByTestId("main-goal-empty")).toBeInTheDocument();
   });
 
@@ -493,19 +484,17 @@ describe("MainGoalPanel", () => {
     vi.mocked(mainGoalModule.mainGoalApi.current).mockImplementation((workspaceId) =>
       workspaceId === "a"
         ? Promise.reject(new Error("Workspace A failed to load."))
-        : Promise.resolve(null),
+        : Promise.resolve(null)
     );
 
     const { rerender } = render(<MainGoalPanel workspaceId="a" aiEnabled={false} />);
 
     expect(await screen.findByTestId("main-goal-error")).toHaveTextContent(
-      "Workspace A failed to load.",
+      "Workspace A failed to load."
     );
 
     rerender(<MainGoalPanel workspaceId="b" aiEnabled={false} />);
 
-    await waitFor(() =>
-      expect(screen.queryByTestId("main-goal-error")).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.queryByTestId("main-goal-error")).not.toBeInTheDocument());
   });
 });

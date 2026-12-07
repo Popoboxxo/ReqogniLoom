@@ -66,20 +66,17 @@ export default function DataTransferPage(): JSX.Element {
   const [restoreConfirm, setRestoreConfirm] = useState("");
   const [restoreResult, setRestoreResult] = useState<RestoreResult | null>(null);
 
-  const run = useCallback(
-    async (action: () => Promise<void>) => {
-      setBusy(true);
-      setError(null);
-      try {
-        await action();
-      } catch (exc) {
-        setError(exc instanceof Error ? exc.message : String(exc));
-      } finally {
-        setBusy(false);
-      }
-    },
-    []
-  );
+  const run = useCallback(async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (exc) {
+      setError(exc instanceof Error ? exc.message : String(exc));
+    } finally {
+      setBusy(false);
+    }
+  }, []);
 
   const onExport = () =>
     run(async () => {
@@ -221,9 +218,7 @@ export default function DataTransferPage(): JSX.Element {
           disabled={busy || importFile === null || !workspaceId}
           data-testid="snapshot-import-button"
         >
-          {dryRun
-            ? t("dataTransfer.import.preview")
-            : t("dataTransfer.import.action")}
+          {dryRun ? t("dataTransfer.import.preview") : t("dataTransfer.import.action")}
         </button>
         {importResult !== null && (
           <div className={styles.result} data-testid="snapshot-import-result">
@@ -240,7 +235,9 @@ export default function DataTransferPage(): JSX.Element {
               {t("dataTransfer.import.reconciled", { count: importResult.reconciled })}
             </span>
             {importResult.warnings.map((warning, index) => (
-              <p key={index} className={styles.warning}>{warning}</p>
+              <p key={index} className={styles.warning}>
+                {warning}
+              </p>
             ))}
           </div>
         )}
@@ -321,7 +318,9 @@ export default function DataTransferPage(): JSX.Element {
               })}
             </span>
             {restoreResult.warnings.map((warning, index) => (
-              <p key={index} className={styles.warning}>{warning}</p>
+              <p key={index} className={styles.warning}>
+                {warning}
+              </p>
             ))}
           </div>
         )}

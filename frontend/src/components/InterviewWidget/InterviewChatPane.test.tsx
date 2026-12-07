@@ -10,7 +10,12 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { StrictMode, type ReactElement } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { InterviewChatPane, type CreatedArtifactRef } from "./InterviewChatPane";
-import type { InterviewState, MultiFormalizeResult, ProposalItem, SingleFormalizeResult } from "../../api/interviews";
+import type {
+  InterviewState,
+  MultiFormalizeResult,
+  ProposalItem,
+  SingleFormalizeResult,
+} from "../../api/interviews";
 import { getArtifactRoute } from "../../utils/artifactRoutes";
 import { resolveLocaleKey } from "../../test/i18n-test-helpers";
 
@@ -117,7 +122,9 @@ describe("InterviewChatPane", () => {
     });
     renderPane(<InterviewChatPane interview={makeInterview()} onStateChange={onStateChange} />);
 
-    fireEvent.change(screen.getByTestId("interview-chat-input"), { target: { value: "We need SSO" } });
+    fireEvent.change(screen.getByTestId("interview-chat-input"), {
+      target: { value: "We need SSO" },
+    });
     fireEvent.click(screen.getByTestId("interview-chat-send"));
 
     await waitFor(() => expect(onStateChange).toHaveBeenCalled());
@@ -165,9 +172,7 @@ describe("InterviewChatPane guided first question", () => {
 
     renderPane(<InterviewChatPane interview={greeted} onStateChange={onStateChange} />);
 
-    await waitFor(() =>
-      expect(interviewsApi.chat).toHaveBeenCalledWith("s-fresh", "")
-    );
+    await waitFor(() => expect(interviewsApi.chat).toHaveBeenCalledWith("s-fresh", ""));
     expect(onStateChange).toHaveBeenCalledWith(greeted);
   });
 
@@ -185,9 +190,7 @@ describe("InterviewChatPane guided first question", () => {
       </StrictMode>
     );
 
-    await waitFor(() =>
-      expect(interviewsApi.chat).toHaveBeenCalledWith("s-strict", "")
-    );
+    await waitFor(() => expect(interviewsApi.chat).toHaveBeenCalledWith("s-strict", ""));
     expect(interviewsApi.chat).toHaveBeenCalledTimes(1);
     // Regression for F1: the first setup's cleanup used to cancel the only
     // reply, so the count passed while the question never reached the UI.
@@ -220,9 +223,7 @@ describe("InterviewChatPane guided first question", () => {
     const onStateChange = vi.fn();
     renderPane(<InterviewChatPane interview={fresh} onStateChange={onStateChange} />);
 
-    await waitFor(() =>
-      expect(interviewsApi.chat).toHaveBeenCalledWith("s-fail", "")
-    );
+    await waitFor(() => expect(interviewsApi.chat).toHaveBeenCalledWith("s-fail", ""));
     expect(onStateChange).not.toHaveBeenCalled();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByTestId("interview-chat-input")).not.toBeDisabled();
@@ -240,9 +241,7 @@ describe("InterviewChatPane guided first question", () => {
     const onStateChange = vi.fn();
     renderPane(<InterviewChatPane interview={fresh} onStateChange={onStateChange} />);
 
-    await waitFor(() =>
-      expect(interviewsApi.chat).toHaveBeenCalledWith("s-undefined", "")
-    );
+    await waitFor(() => expect(interviewsApi.chat).toHaveBeenCalledWith("s-undefined", ""));
     expect(onStateChange).not.toHaveBeenCalled();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByTestId("interview-chat-input")).not.toBeDisabled();
@@ -261,9 +260,7 @@ describe("InterviewChatPane multi-mode", () => {
   // Multi-aware state shape: `session_kind` now lives on the shared
   // InterviewState (backend get_state()/chat()/start() all emit it), so no
   // locally widened type is needed any more.
-  function makeMultiInterview(
-    overrides: Partial<InterviewState> = {}
-  ): InterviewState {
+  function makeMultiInterview(overrides: Partial<InterviewState> = {}): InterviewState {
     return { ...makeInterview(), ...overrides } as InterviewState;
   }
 
@@ -336,15 +333,9 @@ describe("InterviewChatPane multi-mode", () => {
     await screen.findByTestId("interview-multi-result");
 
     const needLink = screen.getByRole("link", { name: "a1" });
-    expect(needLink).toHaveAttribute(
-      "href",
-      getArtifactRoute("StakeholderNeed", "a1")
-    );
+    expect(needLink).toHaveAttribute("href", getArtifactRoute("StakeholderNeed", "a1"));
     expect(getArtifactRoute("StakeholderNeed", "a1")).toBe("/needs/a1");
-    expect(screen.getByRole("link", { name: "a2" })).toHaveAttribute(
-      "href",
-      "/requirements/a2"
-    );
+    expect(screen.getByRole("link", { name: "a2" })).toHaveAttribute("href", "/requirements/a2");
   });
 
   // F2 review fix: interview.multi.createdBadge must be consumed, not dead
@@ -366,9 +357,7 @@ describe("InterviewChatPane multi-mode", () => {
     fireEvent.click(await screen.findByTestId("interview-multi-confirm"));
     await screen.findByTestId("interview-multi-result");
 
-    expect(screen.getByTitle(CREATED_BADGE_TITLE)).toHaveTextContent(
-      "StakeholderNeed"
-    );
+    expect(screen.getByTitle(CREATED_BADGE_TITLE)).toHaveTextContent("StakeholderNeed");
   });
 
   // F3 review fix: two fast confirm clicks must fire exactly one formalize
@@ -396,7 +385,10 @@ describe("InterviewChatPane multi-mode", () => {
 
     expect(interviewsApi.formalize).toHaveBeenCalledTimes(1);
 
-    resolveFormalize({ status: "completed", created: [{ artifact_id: "a1", artifact_type: "StakeholderNeed" }] });
+    resolveFormalize({
+      status: "completed",
+      created: [{ artifact_id: "a1", artifact_type: "StakeholderNeed" }],
+    });
     expect(await screen.findByTestId("interview-multi-result")).toBeInTheDocument();
     expect(interviewsApi.formalize).toHaveBeenCalledTimes(1);
   });

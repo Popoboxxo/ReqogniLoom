@@ -139,8 +139,7 @@ export function BackendOptionsFieldset({
 
         if (field.type === "choice") {
           const raw = stagedValue(stagedOptions, values, field.name);
-          const valid =
-            raw === "" || (typeof raw === "string" && field.choices.includes(raw));
+          const valid = raw === "" || (typeof raw === "string" && field.choices.includes(raw));
           return (
             <label key={field.name} className={styles.field}>
               {label}
@@ -151,9 +150,7 @@ export function BackendOptionsFieldset({
                   onOptionChange(field.name, e.target.value === "" ? null : e.target.value)
                 }
               >
-                <option value="">
-                  {t("systemSettings.memorySettings.backendDefaultOption")}
-                </option>
+                <option value="">{t("systemSettings.memorySettings.backendDefaultOption")}</option>
                 {field.choices.map((choice) => (
                   <option key={choice} value={choice}>
                     {choice}

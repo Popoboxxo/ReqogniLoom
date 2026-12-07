@@ -24,10 +24,21 @@ const UNAVAILABLE = resolveLocaleKey("quality.error.unavailable") ?? "";
 const REASONING = '<script>alert("x")</script> keep **plain** text';
 
 const ASSESSMENT = {
-  assessment_id: "a1", entity_type: "Requirement", entity_id: "e1", score: 0.5, reasoning: REASONING,
-  suggestions: ["Tighten the acceptance criteria"], criteria: { atomic: 0.5 },
-  prompt_slot: "quality_requirement", prompt_scope: "factory", provider: "mock", model: "",
-  trigger: "manual", status: "ok", cached: false, assessed_at: "2026-10-21T10:00:00Z",
+  assessment_id: "a1",
+  entity_type: "Requirement",
+  entity_id: "e1",
+  score: 0.5,
+  reasoning: REASONING,
+  suggestions: ["Tighten the acceptance criteria"],
+  criteria: { atomic: 0.5 },
+  prompt_slot: "quality_requirement",
+  prompt_scope: "factory",
+  provider: "mock",
+  model: "",
+  trigger: "manual",
+  status: "ok",
+  cached: false,
+  assessed_at: "2026-10-21T10:00:00Z",
 };
 
 function renderPanel(roles: string[]) {
@@ -44,7 +55,9 @@ describe("QualityPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(getQualityHistory).mockResolvedValue({
-      assessments: [ASSESSMENT as never], count: 1, latest: ASSESSMENT as never,
+      assessments: [ASSESSMENT as never],
+      count: 1,
+      latest: ASSESSMENT as never,
     });
   });
   it("hides the assess button from a viewer", async () => {

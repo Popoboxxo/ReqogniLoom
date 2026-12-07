@@ -62,7 +62,7 @@ export function useNeedData(selectedId?: string, includeDeleted = false): NeedDa
 
   return {
     needs: listQuery.data ?? [],
-    need: selectedId ? detailQuery.data ?? null : null,
+    need: selectedId ? (detailQuery.data ?? null) : null,
     isLoading: isLoadingWorkspace || listQuery.isLoading || detailQuery.isLoading,
     error: rawError ? asError(rawError) : null,
     refresh,

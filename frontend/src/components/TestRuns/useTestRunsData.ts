@@ -23,8 +23,7 @@ export const testRunKeys = {
   all: ["testRuns"] as const,
   list: (workspaceId: string) => ["testRuns", "list", workspaceId] as const,
   detail: (id: string) => ["testRuns", "detail", id] as const,
-  testCaseOptions: (workspaceId: string) =>
-    ["testRuns", "testCaseOptions", workspaceId] as const,
+  testCaseOptions: (workspaceId: string) => ["testRuns", "testCaseOptions", workspaceId] as const,
 };
 
 /** Extract a `{ error: { message } }`-shaped API error message, if present. */
@@ -56,10 +55,7 @@ export interface TestRunsData {
   resetCreateError: () => void;
 }
 
-export function useTestRunsData(
-  selectedId: string | null,
-  createFormOpen: boolean,
-): TestRunsData {
+export function useTestRunsData(selectedId: string | null, createFormOpen: boolean): TestRunsData {
   const { activeWorkspace, isLoadingWorkspace } = useWorkspace();
   const workspaceId = activeWorkspace?.id;
   const queryClient = useQueryClient();
@@ -116,21 +112,18 @@ export function useTestRunsData(
       : detailQuery.error
         ? apiErrorMessage(detailQuery.error)
         : null,
-    selectedRun: selectedId ? detailQuery.data ?? null : null,
+    selectedRun: selectedId ? (detailQuery.data ?? null) : null,
     // Detail edits (e.g. close-in-place) update the cache so the panel stays
     // mounted with the new status instead of being replaced (REQ-012).
-    updateSelectedRun: (run) =>
-      queryClient.setQueryData(testRunKeys.detail(run.id), run),
+    updateSelectedRun: (run) => queryClient.setQueryData(testRunKeys.detail(run.id), run),
     refreshList,
     testCaseOptions: optionsQuery.data ?? [],
     testCaseOptionsLoading: optionsQuery.isFetching,
-    testCaseOptionsError: optionsQuery.error
-      ? apiErrorMessage(optionsQuery.error)
-      : null,
+    testCaseOptionsError: optionsQuery.error ? apiErrorMessage(optionsQuery.error) : null,
     createTestRun: (payload) => createMutation.mutateAsync(payload),
     isCreating: createMutation.isPending,
     createError: createMutation.error
-      ? apiErrorMessage(createMutation.error) ?? String(createMutation.error)
+      ? (apiErrorMessage(createMutation.error) ?? String(createMutation.error))
       : null,
     resetCreateError: () => createMutation.reset(),
   };

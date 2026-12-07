@@ -18,9 +18,7 @@ vi.mock("react-i18next", () => {
       .split(".")
       .reduce<unknown>(
         (node, segment) =>
-          node && typeof node === "object"
-            ? (node as Record<string, unknown>)[segment]
-            : undefined,
+          node && typeof node === "object" ? (node as Record<string, unknown>)[segment] : undefined,
         de
       );
     return typeof value === "string" ? value : undefined;
@@ -125,43 +123,27 @@ describe("TwoColumnRenderer", () => {
     renderTwoColumn();
     fireEvent.click(screen.getByTestId("twocol-req-select-r1"));
 
-    expect(screen.getByTestId("twocol-element-e1")).toHaveAttribute(
-      "data-highlighted",
-      "true"
-    );
-    expect(screen.getByTestId("twocol-element-e2")).toHaveAttribute(
-      "data-highlighted",
-      "false"
-    );
+    expect(screen.getByTestId("twocol-element-e1")).toHaveAttribute("data-highlighted", "true");
+    expect(screen.getByTestId("twocol-element-e2")).toHaveAttribute("data-highlighted", "false");
   });
 
   it("highlights every allocated requirement when an element is selected", () => {
     renderTwoColumn();
     fireEvent.click(screen.getByTestId("twocol-element-select-e2"));
 
-    expect(screen.getByTestId("twocol-req-r2")).toHaveAttribute(
-      "data-highlighted",
-      "true"
-    );
-    expect(screen.getByTestId("twocol-req-r1")).toHaveAttribute(
-      "data-highlighted",
-      "false"
-    );
+    expect(screen.getByTestId("twocol-req-r2")).toHaveAttribute("data-highlighted", "true");
+    expect(screen.getByTestId("twocol-req-r1")).toHaveAttribute("data-highlighted", "false");
   });
 
   it("allocates when a requirement is dragged onto an element", async () => {
-    const allocate = vi.fn<
-      (requirementId: string, elementId: string) => Promise<void>
-    >();
+    const allocate = vi.fn<(requirementId: string, elementId: string) => Promise<void>>();
     renderTwoColumn(allocate);
     const dataTransfer = fakeDataTransfer();
 
     fireEvent.dragStart(screen.getByTestId("twocol-req-r1"), { dataTransfer });
     fireEvent.drop(screen.getByTestId("twocol-element-e2"), { dataTransfer });
 
-    await waitFor(() =>
-      expect(allocate).toHaveBeenCalledWith("r1", "e2")
-    );
+    await waitFor(() => expect(allocate).toHaveBeenCalledWith("r1", "e2"));
   });
 });
 
@@ -194,9 +176,7 @@ describe("TwoColumnRenderer — element read state (V2 follow-up)", () => {
     );
 
     // The element column must not pretend to be empty while the read failed.
-    expect(
-      screen.queryByTestId("two-column-elements-empty")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("two-column-elements-empty")).not.toBeInTheDocument();
     expect(screen.getByTestId("connection-element-error")).toBeInTheDocument();
   });
 
@@ -211,10 +191,7 @@ describe("TwoColumnRenderer — element read state (V2 follow-up)", () => {
       />
     );
 
-    expect(
-      screen.queryByTestId("two-column-elements-empty")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("two-column-elements-empty")).not.toBeInTheDocument();
     expect(screen.getByTestId("connection-elements-loading")).toBeInTheDocument();
   });
 });
-

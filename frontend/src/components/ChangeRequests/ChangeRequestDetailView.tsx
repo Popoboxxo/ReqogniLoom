@@ -82,7 +82,10 @@ import {
   type ImpactDisposition,
   type ImpactFinding,
 } from "../../api/change-requests";
-import type { WorkflowAllowedTransition, WorkflowTransitionsResponse } from "../../api/workflow-transitions";
+import type {
+  WorkflowAllowedTransition,
+  WorkflowTransitionsResponse,
+} from "../../api/workflow-transitions";
 import { getApiErrorMeta } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import { useHasRole } from "../../hooks/useHasRole";
@@ -139,7 +142,9 @@ export function ChangeRequestDetailView(): JSX.Element {
   // read: losing it degrades the action block to "unavailable", never the page.
   const [transitions, setTransitions] = useState<WorkflowTransitionsResponse | null>(null);
   const [transitionsLoading, setTransitionsLoading] = useState(true);
-  const [pendingTransition, setPendingTransition] = useState<WorkflowAllowedTransition | null>(null);
+  const [pendingTransition, setPendingTransition] = useState<WorkflowAllowedTransition | null>(
+    null
+  );
   const [transitionReason, setTransitionReason] = useState("");
   const [transitionReasonMissing, setTransitionReasonMissing] = useState(false);
   const [transitionBusy, setTransitionBusy] = useState(false);
@@ -295,7 +300,7 @@ export function ChangeRequestDetailView(): JSX.Element {
           id,
           transition.target_state,
           reason,
-          transitions?.version,
+          transitions?.version
         );
         setPendingTransition(null);
         setTransitionReason("");
@@ -306,7 +311,7 @@ export function ChangeRequestDetailView(): JSX.Element {
         setTransitionMessage(
           t("changeRequests.transitions.done", {
             state: getWorkflowStatusLabel(transition.target_state, t),
-          }),
+          })
         );
         queueMicrotask(() => transitionsHeadingRef.current?.focus());
       } catch (err: unknown) {
@@ -323,7 +328,7 @@ export function ChangeRequestDetailView(): JSX.Element {
         setTransitionBusy(false);
       }
     },
-    [focusAnchor, id, load, loadTransitions, t, transitions?.version],
+    [focusAnchor, id, load, loadTransitions, t, transitions?.version]
   );
 
   const onSelectTransition = useCallback(
@@ -339,7 +344,7 @@ export function ChangeRequestDetailView(): JSX.Element {
       setTransitionReasonMissing(false);
       queueMicrotask(() => transitionReasonRef.current?.focus());
     },
-    [postTransition],
+    [postTransition]
   );
 
   const onConfirmTransition = useCallback((): void => {
@@ -366,7 +371,7 @@ export function ChangeRequestDetailView(): JSX.Element {
         setImpactWriteBusy(false);
       }
     },
-    [focusAnchor],
+    [focusAnchor]
   );
 
   const onSetFindingDisposition = useCallback(
@@ -382,7 +387,7 @@ export function ChangeRequestDetailView(): JSX.Element {
         setAnnouncement(t("changeRequests.findings.dispositionSaved"));
       }, "findings");
     },
-    [id, load, runImpactWrite, t],
+    [id, load, runImpactWrite, t]
   );
 
   const onSetChainDisposition = useCallback(
@@ -390,7 +395,7 @@ export function ChangeRequestDetailView(): JSX.Element {
       _finding: ImpactFinding,
       chain: ImpactChain,
       disposition: ImpactDisposition | null,
-      note: string,
+      note: string
     ): void => {
       if (!id) return;
       void runImpactWrite(async () => {
@@ -403,7 +408,7 @@ export function ChangeRequestDetailView(): JSX.Element {
         setAnnouncement(t("changeRequests.findings.dispositionSaved"));
       }, "findings");
     },
-    [id, load, runImpactWrite, t],
+    [id, load, runImpactWrite, t]
   );
 
   const onConfirmAdopt = useCallback((): void => {
@@ -411,18 +416,14 @@ export function ChangeRequestDetailView(): JSX.Element {
     const finding = adoptTarget;
     setAdoptTarget(null);
     void runImpactWrite(async () => {
-      const result = await changeRequestsApi.adoptFinding(
-        id,
-        finding.id,
-        state.detail.version,
-      );
+      const result = await changeRequestsApi.adoptFinding(id, finding.id, state.detail.version);
       await load();
       setAnnouncement(
         t(
           result.created
             ? "changeRequests.findings.adoptDone"
-            : "changeRequests.findings.adoptAlready",
-        ),
+            : "changeRequests.findings.adoptAlready"
+        )
       );
     }, "change-set");
   }, [adoptTarget, id, load, runImpactWrite, state, t]);
@@ -472,7 +473,7 @@ export function ChangeRequestDetailView(): JSX.Element {
                   impact_source: updated.impact_source ?? prev.detail.impact_source,
                 },
               }
-            : prev,
+            : prev
         );
         setAddendumOpen(false);
         setAnnouncement(t("changeRequests.summary.saved"));
@@ -567,14 +568,10 @@ export function ChangeRequestDetailView(): JSX.Element {
   const forceUnavailableReason = canForce
     ? t("changeRequests.gate.analyzeUnwired")
     : t("changeRequests.gate.force");
-  const impactWriteErrorCopy = impactWriteError
-    ? resolveImpactErrorCopy(impactWriteError)
-    : null;
+  const impactWriteErrorCopy = impactWriteError ? resolveImpactErrorCopy(impactWriteError) : null;
 
   const actionErrorCopy = actionError ? resolveImpactErrorCopy(actionError) : null;
-  const transitionErrorCopy = transitionError
-    ? resolveImpactErrorCopy(transitionError)
-    : null;
+  const transitionErrorCopy = transitionError ? resolveImpactErrorCopy(transitionError) : null;
   const transitionUnavailableReason = transitionsLoading
     ? null
     : canTransition
@@ -702,21 +699,17 @@ export function ChangeRequestDetailView(): JSX.Element {
           </div>
         ) : null}
 
-        {transitionUnavailableReason && transitions && transitions.allowed_transitions.length > 0 ? (
+        {transitionUnavailableReason &&
+        transitions &&
+        transitions.allowed_transitions.length > 0 ? (
           <p className={styles.gateNote} data-testid="change-request-transitions-role-reason">
             {transitionUnavailableReason}
           </p>
         ) : null}
 
         {pendingTransition ? (
-          <div
-            className={styles.addendumEditor}
-            data-testid="change-request-transition-reason"
-          >
-            <label
-              className={styles.formLabel}
-              htmlFor="change-request-transition-reason-input"
-            >
+          <div className={styles.addendumEditor} data-testid="change-request-transition-reason">
+            <label className={styles.formLabel} htmlFor="change-request-transition-reason-input">
               {t("changeRequests.transitions.reasonLabel")}
             </label>
             <p className={styles.hint}>{t("changeRequests.transitions.reasonHint")}</p>
@@ -825,9 +818,7 @@ export function ChangeRequestDetailView(): JSX.Element {
           ) : null}
         </p>
         {detail.impact_summary ? (
-          <MarkdownText testId="change-request-summary-text">
-            {detail.impact_summary}
-          </MarkdownText>
+          <MarkdownText testId="change-request-summary-text">{detail.impact_summary}</MarkdownText>
         ) : (
           <p className={styles.muted}>{t("changeRequests.summary.empty")}</p>
         )}
@@ -920,7 +911,11 @@ export function ChangeRequestDetailView(): JSX.Element {
               required
             />
             {addendumError ? (
-              <p className={styles.stateError} role="alert" data-testid="change-request-addendum-error">
+              <p
+                className={styles.stateError}
+                role="alert"
+                data-testid="change-request-addendum-error"
+              >
                 {addendumError}
               </p>
             ) : null}
@@ -1013,9 +1008,7 @@ export function ChangeRequestDetailView(): JSX.Element {
         disposeReason={canDispose ? null : t("changeRequests.gate.dispose")}
         adoptReason={canAdopt ? null : t("changeRequests.gate.adopt")}
         writeError={
-          impactWriteErrorCopy
-            ? t(`changeRequests.errors.${impactWriteErrorCopy.key}`)
-            : null
+          impactWriteErrorCopy ? t(`changeRequests.errors.${impactWriteErrorCopy.key}`) : null
         }
         isWriteBusy={impactWriteBusy}
         onSetFindingDisposition={onSetFindingDisposition}

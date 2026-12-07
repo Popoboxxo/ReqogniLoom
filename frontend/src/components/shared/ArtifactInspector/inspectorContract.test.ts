@@ -33,13 +33,7 @@ import type { ArtifactKind } from "./types";
 
 describe("inspectorContract — type matrix (spec §3)", () => {
   it("has exactly the five documented tabs, in order", () => {
-    expect(INSPECTOR_TAB_ORDER).toEqual([
-      "version",
-      "diff",
-      "links",
-      "comments",
-      "summary",
-    ]);
+    expect(INSPECTOR_TAB_ORDER).toEqual(["version", "diff", "links", "comments", "summary"]);
   });
 
   it("never gives mainGoal a links tab", () => {
@@ -100,9 +94,7 @@ describe("inspectorContract — tab labels (spec §11 D8)", () => {
   it("names the glossary Links tab after its usage vocabulary", () => {
     expect(inspectorTabLabelKey("glossary", "links")).toBe("glossary.usages");
     // Every other kind keeps the generic Links label.
-    expect(inspectorTabLabelKey("requirement", "links")).toBe(
-      "sidebar.inspector.tab.links",
-    );
+    expect(inspectorTabLabelKey("requirement", "links")).toBe("sidebar.inspector.tab.links");
     expect(inspectorTabLabelKey("icd", "links")).toBe("sidebar.inspector.tab.links");
     expect(inspectorTabLabelKey("diagram", "links")).toBe("sidebar.inspector.tab.links");
   });
@@ -156,7 +148,7 @@ describe("inspectorContract — id / testid inventory (spec §7, §8.4)", () => 
 describe("inspectorContract — persistence (spec §5.4)", () => {
   it("keys the tab per kind and artifact", () => {
     expect(inspectorTabStorageKey("requirement", "abc")).toBe(
-      "reqflow_inspector_tab_requirement_abc",
+      "reqflow_inspector_tab_requirement_abc"
     );
   });
 

@@ -12,7 +12,6 @@ import { useWorkspace } from "../../context/WorkspaceContext";
 import styles from "./TraceLinkPanel.module.css";
 import { toUserErrorMessage } from "../../utils/userErrorMessage";
 
-
 interface TraceLinkPanelProps {
   workspaceId: string;
   artifactId: string;
@@ -25,10 +24,7 @@ interface TraceLinkPanelProps {
  * `<AiActionSection>`, which owns the shared flat AI icon and the button
  * variant. The panel keeps trace-link concerns only.
  */
-export function TraceLinkPanel({
-  workspaceId,
-  artifactId,
-}: TraceLinkPanelProps): JSX.Element {
+export function TraceLinkPanel({ workspaceId, artifactId }: TraceLinkPanelProps): JSX.Element {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { activeWorkspace } = useWorkspace();
@@ -100,7 +96,9 @@ export function TraceLinkPanel({
       setRefsById(merged);
     } catch (err) {
       console.error("Failed to load trace links", err);
-      setError(toUserErrorMessage(err, t) || t("tracelinks.loadFailed", "Trace links could not be loaded."));
+      setError(
+        toUserErrorMessage(err, t) || t("tracelinks.loadFailed", "Trace links could not be loaded.")
+      );
     } finally {
       setLoading(false);
     }
@@ -119,7 +117,10 @@ export function TraceLinkPanel({
       loadLinks();
     } catch (err) {
       console.error("Delete tracelink failed:", err);
-      setError(toUserErrorMessage(err, t) || t("tracelinks.deleteFailed", "Trace link could not be deleted."));
+      setError(
+        toUserErrorMessage(err, t) ||
+          t("tracelinks.deleteFailed", "Trace link could not be deleted.")
+      );
     }
   };
 
@@ -159,11 +160,7 @@ export function TraceLinkPanel({
       <li
         key={trace.id}
         data-testid={isOutdated ? `trace-link-outdated-${trace.id}` : undefined}
-        className={
-          isOutdated
-            ? `${styles.linkItem} ${styles.linkItemOutdated}`
-            : styles.linkItem
-        }
+        className={isOutdated ? `${styles.linkItem} ${styles.linkItemOutdated}` : styles.linkItem}
       >
         <span
           className={styles.typeBadge}
@@ -197,10 +194,10 @@ export function TraceLinkPanel({
           </>
         ) : route ? (
           <button
-             type="button"
-             data-testid={`trace-link-open-${trace.id}`}
-             onClick={() => navigate(route)}
-             className={`btn-ghost ${styles.linkButton}`}
+            type="button"
+            data-testid={`trace-link-open-${trace.id}`}
+            onClick={() => navigate(route)}
+            className={`btn-ghost ${styles.linkButton}`}
           >
             {label}
           </button>
@@ -239,7 +236,10 @@ export function TraceLinkPanel({
           <a
             href="/traceability"
             className={`btn-secondary ${styles.showAllLink}`}
-            onClick={(e) => { e.preventDefault(); navigate('/traceability'); }}
+            onClick={(e) => {
+              e.preventDefault();
+              navigate("/traceability");
+            }}
           >
             {t("actions.showAll")}
           </a>
@@ -252,30 +252,36 @@ export function TraceLinkPanel({
         sourceId={artifactId}
         isOpen={showDialog}
         onClose={() => setShowDialog(false)}
-        onCreated={() => { setShowDialog(false); loadLinks(); }}
-        defaultLinkType={(activeWorkspace?.default_link_type as LinkType) || 'derives-from'}
+        onCreated={() => {
+          setShowDialog(false);
+          loadLinks();
+        }}
+        defaultLinkType={(activeWorkspace?.default_link_type as LinkType) || "derives-from"}
       />
 
       {error && (
-        <p
-          role="alert"
-          data-testid="trace-link-panel-error"
-          className={styles.errorText}
-        >
+        <p role="alert" data-testid="trace-link-panel-error" className={styles.errorText}>
           {error}
         </p>
       )}
 
-      {loading && (
-        <p className={styles.mutedText}>{t("loading")}</p>
-      )}
+      {loading && <p className={styles.mutedText}>{t("loading")}</p>}
 
       {!loading && (
         <div className={styles.columns}>
           {/* Upstream / Incoming */}
           <div>
             <h4 className={styles.columnHeading}>
-              {t("tracelinks.upstream", "Incoming")} {liveUpstreamCount > 0 && <Badge variant="info" testId="trace-link-upstream-count" className={styles.inlineCountBadge}>{liveUpstreamCount}</Badge>}
+              {t("tracelinks.upstream", "Incoming")}{" "}
+              {liveUpstreamCount > 0 && (
+                <Badge
+                  variant="info"
+                  testId="trace-link-upstream-count"
+                  className={styles.inlineCountBadge}
+                >
+                  {liveUpstreamCount}
+                </Badge>
+              )}
             </h4>
             {/* #28: an incoming link cannot be created from this panel — the
                 create dialog here fixes *this* artifact as the source, so it
@@ -284,13 +290,10 @@ export function TraceLinkPanel({
                 the global Traceability view (also reachable via "show all"
                 above). */}
             {upstream.length === 0 && (
-              <p
-                data-testid="tracelink-upstream-empty"
-                className={styles.emptyHint}
-              >
+              <p data-testid="tracelink-upstream-empty" className={styles.emptyHint}>
                 {t(
                   "tracelinks.upstreamEmpty",
-                  "No incoming links yet. Incoming links are created on the other artifact or in the Traceability view.",
+                  "No incoming links yet. Incoming links are created on the other artifact or in the Traceability view."
                 )}
               </p>
             )}
@@ -302,20 +305,26 @@ export function TraceLinkPanel({
           {/* Downstream / Outgoing */}
           <div>
             <h4 className={styles.columnHeading}>
-              {t("tracelinks.downstream", "Outgoing")} {liveDownstreamCount > 0 && <Badge variant="info" testId="trace-link-downstream-count" className={styles.inlineCountBadge}>{liveDownstreamCount}</Badge>}
+              {t("tracelinks.downstream", "Outgoing")}{" "}
+              {liveDownstreamCount > 0 && (
+                <Badge
+                  variant="info"
+                  testId="trace-link-downstream-count"
+                  className={styles.inlineCountBadge}
+                >
+                  {liveDownstreamCount}
+                </Badge>
+              )}
             </h4>
             {/* #28: this panel's "new link" dialog pins this artifact as the
                 source, so what it creates is an outgoing link — the guidance
                 names that real affordance instead of a create button that
                 does not exist for a specific direction. */}
             {downstream.length === 0 && (
-              <p
-                data-testid="tracelink-downstream-empty"
-                className={styles.emptyHint}
-              >
+              <p data-testid="tracelink-downstream-empty" className={styles.emptyHint}>
                 {t(
                   "tracelinks.downstreamEmpty",
-                  "No outgoing links yet. Create a new link above — this artifact is automatically the source.",
+                  "No outgoing links yet. Create a new link above — this artifact is automatically the source."
                 )}
               </p>
             )}

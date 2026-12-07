@@ -139,8 +139,18 @@ export interface CanvasHandlerContext {
  *          exactly once and further calls are no-ops.
  */
 export function registerCanvasHandlers(ctx: CanvasHandlerContext): () => void {
-  const { canvas, fabric, t, live, style, pushUndo, markDirty, setZoom, setActiveTool, updateGrid } =
-    ctx;
+  const {
+    canvas,
+    fabric,
+    t,
+    live,
+    style,
+    pushUndo,
+    markDirty,
+    setZoom,
+    setActiveTool,
+    updateGrid,
+  } = ctx;
 
   // Every registration goes through `on` so the returned unbind can mirror the
   // exact (event, handler) pairs that were bound — never a subset, never twice.
@@ -168,7 +178,10 @@ export function registerCanvasHandlers(ctx: CanvasHandlerContext): () => void {
     if (!obj) return false;
     const data = obj.data as { id?: string; type?: string } | undefined;
     return Boolean(
-      data?.id && data.type !== "connector" && data.type !== "label" && data.type !== "connectorPreview"
+      data?.id &&
+      data.type !== "connector" &&
+      data.type !== "label" &&
+      data.type !== "connectorPreview"
     );
   }
 
@@ -190,10 +203,20 @@ export function registerCanvasHandlers(ctx: CanvasHandlerContext): () => void {
     const tgtCenter = { x: tgtBR.left + tgtBR.width / 2, y: tgtBR.top + tgtBR.height / 2 };
     // Clip endpoints to the bounding-box edges (REQ-L2-CV-004).
     const s = getEdgePoint(
-      srcCenter.x, srcCenter.y, srcBR.width / 2, srcBR.height / 2, tgtCenter.x, tgtCenter.y
+      srcCenter.x,
+      srcCenter.y,
+      srcBR.width / 2,
+      srcBR.height / 2,
+      tgtCenter.x,
+      tgtCenter.y
     );
     const tp = getEdgePoint(
-      tgtCenter.x, tgtCenter.y, tgtBR.width / 2, tgtBR.height / 2, srcCenter.x, srcCenter.y
+      tgtCenter.x,
+      tgtCenter.y,
+      tgtBR.width / 2,
+      tgtBR.height / 2,
+      srcCenter.x,
+      srcCenter.y
     );
     const lineId = makeObjectId();
     const srcData = src.data as { id?: string } | undefined;
@@ -282,10 +305,20 @@ export function registerCanvasHandlers(ctx: CanvasHandlerContext): () => void {
       const tgtCenter = { x: tgtBR.left + tgtBR.width / 2, y: tgtBR.top + tgtBR.height / 2 };
       // Clip both endpoints to the bounding-box edges (REQ-L2-CV-004).
       const lineStart = getEdgePoint(
-        srcCenter.x, srcCenter.y, srcBR.width / 2, srcBR.height / 2, tgtCenter.x, tgtCenter.y
+        srcCenter.x,
+        srcCenter.y,
+        srcBR.width / 2,
+        srcBR.height / 2,
+        tgtCenter.x,
+        tgtCenter.y
       );
       const lineEnd = getEdgePoint(
-        tgtCenter.x, tgtCenter.y, tgtBR.width / 2, tgtBR.height / 2, srcCenter.x, srcCenter.y
+        tgtCenter.x,
+        tgtCenter.y,
+        tgtBR.width / 2,
+        tgtBR.height / 2,
+        srcCenter.x,
+        srcCenter.y
       );
 
       obj.set({ x1: lineStart.x, y1: lineStart.y, x2: lineEnd.x, y2: lineEnd.y });
@@ -484,7 +517,7 @@ export function registerCanvasHandlers(ctx: CanvasHandlerContext): () => void {
       live.connectorDrag.current = null;
       clearHighlight();
       canvas.remove(drag.line);
-      const target = opt.e ? canvas.findTarget?.(opt.e) ?? null : null;
+      const target = opt.e ? (canvas.findTarget?.(opt.e) ?? null) : null;
       if (isConnectable(target) && target !== drag.src) {
         createConnector(canvas, drag.src, target);
       } else {
@@ -567,7 +600,11 @@ export function registerCanvasHandlers(ctx: CanvasHandlerContext): () => void {
     // Snap node position to the grid while dragging.
     if (live.snap.current && typeof moved.left === "number" && typeof moved.top === "number") {
       const movedData = moved.data as { type?: string } | undefined;
-      if (movedData?.type === "rect" || movedData?.type === "ellipse" || movedData?.type === "text") {
+      if (
+        movedData?.type === "rect" ||
+        movedData?.type === "ellipse" ||
+        movedData?.type === "text"
+      ) {
         moved.set({
           left: Math.round(moved.left / SNAP_GRID) * SNAP_GRID,
           top: Math.round(moved.top / SNAP_GRID) * SNAP_GRID,
@@ -596,7 +633,12 @@ export function registerCanvasHandlers(ctx: CanvasHandlerContext): () => void {
     if (evt.ctrlKey || evt.metaKey) {
       const factor = Math.pow(0.999, evt.deltaY);
       const z = clampZoom((vt[0] || 1) * factor);
-      zoomViewportAt(canvas, z, evt.offsetX ?? (canvas.width as number) / 2, evt.offsetY ?? (canvas.height as number) / 2);
+      zoomViewportAt(
+        canvas,
+        z,
+        evt.offsetX ?? (canvas.width as number) / 2,
+        evt.offsetY ?? (canvas.height as number) / 2
+      );
       setZoom(z);
     } else {
       vt[4] -= evt.deltaX;

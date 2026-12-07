@@ -26,12 +26,7 @@ import type { Dispatch, SetStateAction } from "react";
 import type { TFunction } from "i18next";
 
 import { auditApi } from "../../api/audit";
-import type {
-  AuditCounts,
-  AuditFinding,
-  AuditReport,
-  AuditScopeKind,
-} from "../../api/audit";
+import type { AuditCounts, AuditFinding, AuditReport, AuditScopeKind } from "../../api/audit";
 import { extractErrorMessage } from "../../api/client";
 
 /** #596: findings per request (see the dashboard header for the measurement). */
@@ -56,9 +51,7 @@ export type ActionStateMap = Record<string, ActionState>;
  */
 export function resolveErrorMessage(err: unknown, fallback: string): string {
   const message =
-    err instanceof Error && !(err instanceof TypeError)
-      ? err.message
-      : extractErrorMessage(err);
+    err instanceof Error && !(err instanceof TypeError) ? err.message : extractErrorMessage(err);
   // A raw transport string ("Failed to fetch") is not a message; keep the
   // localized fallback instead of showing the browser's text.
   const trimmed = message.trim();
@@ -84,10 +77,7 @@ export function windowCounts(report: AuditReport): AuditCounts {
 
 /** #1383: the ground truth over the full run. */
 export function groundTruthCounts(report: AuditReport): AuditCounts {
-  if (
-    report.page_counts &&
-    report.counts.total === report.total_findings_available
-  ) {
+  if (report.page_counts && report.counts.total === report.total_findings_available) {
     return report.counts;
   }
   return {
@@ -113,10 +103,7 @@ export interface WindowCursor {
 }
 
 /** Resolve one window's paging state against the offset that produced it. */
-export function resolveWindowCursor(
-  report: AuditReport,
-  currentOffset: number
-): WindowCursor {
+export function resolveWindowCursor(report: AuditReport, currentOffset: number): WindowCursor {
   const cursor = nextWindowOffset(report);
   if (!report.truncated) return { hasMore: false, nextOffset: null, stalled: false };
   if (cursor === null || cursor <= currentOffset) {

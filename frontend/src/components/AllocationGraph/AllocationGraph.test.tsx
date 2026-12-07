@@ -16,10 +16,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import de from "../../i18n/locales/de.json";
 
 import type { AllocationRow } from "../../api/allocation-view";
-import {
-  defaultCardFieldConfigMap,
-  type CardFieldConfigMap,
-} from "./cardFields";
+import { defaultCardFieldConfigMap, type CardFieldConfigMap } from "./cardFields";
 import { AllocationGraph } from "./AllocationGraph";
 
 vi.mock("react-i18next", () => {
@@ -28,9 +25,7 @@ vi.mock("react-i18next", () => {
       .split(".")
       .reduce<unknown>(
         (node, segment) =>
-          node && typeof node === "object"
-            ? (node as Record<string, unknown>)[segment]
-            : undefined,
+          node && typeof node === "object" ? (node as Record<string, unknown>)[segment] : undefined,
         de
       );
     return typeof value === "string" ? value : undefined;
@@ -49,9 +44,7 @@ vi.mock("react-i18next", () => {
   };
 });
 
-vi.mock("@xyflow/react", async () =>
-  (await import("../../test/xyflow-stub")).createXyflowStub()
-);
+vi.mock("@xyflow/react", async () => (await import("../../test/xyflow-stub")).createXyflowStub());
 
 function row(overrides: Partial<AllocationRow>): AllocationRow {
   return {
@@ -105,13 +98,15 @@ const R2 = row({
 const E1 = element({ id: "e1", artifact_id: "art-e1", sort_key: "a", title: "Bremse" });
 const E2 = element({ id: "e2", artifact_id: "art-e2", sort_key: "b", title: "Lenkung" });
 
-function renderGraph(options: {
-  requirements?: AllocationRow[];
-  elements?: AllocationRow[];
-  canEdit?: boolean;
-  cardFields?: CardFieldConfigMap;
-  allocate?: ReturnType<typeof vi.fn>;
-} = {}): { allocate: ReturnType<typeof vi.fn> } {
+function renderGraph(
+  options: {
+    requirements?: AllocationRow[];
+    elements?: AllocationRow[];
+    canEdit?: boolean;
+    cardFields?: CardFieldConfigMap;
+    allocate?: ReturnType<typeof vi.fn>;
+  } = {}
+): { allocate: ReturnType<typeof vi.fn> } {
   const allocate =
     options.allocate ??
     vi
@@ -121,12 +116,7 @@ function renderGraph(options: {
     <AllocationGraph
       requirements={options.requirements ?? [R1, R2]}
       elements={options.elements ?? [E1, E2]}
-      allocate={
-        allocate as unknown as (
-          requirementId: string,
-          elementId: string
-        ) => Promise<void>
-      }
+      allocate={allocate as unknown as (requirementId: string, elementId: string) => Promise<void>}
       canEdit={options.canEdit ?? true}
       cardFields={options.cardFields}
     />
@@ -142,18 +132,10 @@ describe("AllocationGraph — view/edit mode", () => {
   it("renders no allocation handle and no connect path in the default view mode", () => {
     renderGraph();
 
-    expect(screen.getByTestId("graph-mode-view")).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    expect(screen.getByTestId("graph-mode-view")).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByTestId("req-allocate-handle-r1")).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId("stub-connect-req:r1__el:e1")
-    ).not.toBeInTheDocument();
-    expect(screen.getByTestId("xyflow-stub")).toHaveAttribute(
-      "data-connectable",
-      "false"
-    );
+    expect(screen.queryByTestId("stub-connect-req:r1__el:e1")).not.toBeInTheDocument();
+    expect(screen.getByTestId("xyflow-stub")).toHaveAttribute("data-connectable", "false");
   });
 
   it("requires write authority for the Bearbeiten mode", () => {
@@ -162,10 +144,7 @@ describe("AllocationGraph — view/edit mode", () => {
     const edit = screen.getByTestId("graph-mode-edit");
     expect(edit).toBeDisabled();
     fireEvent.click(edit);
-    expect(screen.getByTestId("graph-mode-view")).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    expect(screen.getByTestId("graph-mode-view")).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByTestId("req-allocate-handle-r1")).not.toBeInTheDocument();
   });
 });
@@ -201,9 +180,9 @@ describe("AllocationGraph — connection highlighting", () => {
 
     fireEvent.click(screen.getByTestId("stub-select-req:r2"));
 
-    expect(
-      screen.getByTestId("stub-edge-allocation:r2").getAttribute("data-classname")
-    ).toContain("allocationEdge--highlighted");
+    expect(screen.getByTestId("stub-edge-allocation:r2").getAttribute("data-classname")).toContain(
+      "allocationEdge--highlighted"
+    );
   });
 });
 

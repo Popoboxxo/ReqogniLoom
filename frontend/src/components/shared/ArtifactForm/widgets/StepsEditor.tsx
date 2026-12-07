@@ -4,11 +4,7 @@ import { Plus, Trash2 } from "lucide-react";
 import styles from "../ArtifactForm.module.css";
 import type { WidgetProps } from "../widget-registry";
 import type { StepType, TestCaseStep } from "../../../../api/testcases";
-import {
-  STEP_TYPES,
-  newStep,
-  normalizeSteps,
-} from "../../../../utils/testSteps";
+import { STEP_TYPES, newStep, normalizeSteps } from "../../../../utils/testSteps";
 
 /**
  * Ordered list editor for ``TestCase.steps``, now with the typed step kinds of
@@ -48,9 +44,7 @@ export function StepsEditor({
             onChange={(event) =>
               write(
                 steps.map((s, i) =>
-                  i === index
-                    ? { ...s, step_type: event.target.value as StepType }
-                    : s
+                  i === index ? { ...s, step_type: event.target.value as StepType } : s
                 )
               )
             }
@@ -70,11 +64,7 @@ export function StepsEditor({
             placeholder={t("deriveTestcase.stepPlaceholder")}
             aria-label={t("testcases.step", { index: index + 1 })}
             onChange={(event) =>
-              write(
-                steps.map((s, i) =>
-                  i === index ? { ...s, text: event.target.value } : s
-                )
-              )
+              write(steps.map((s, i) => (i === index ? { ...s, text: event.target.value } : s)))
             }
           />
           <button

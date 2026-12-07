@@ -3,7 +3,4 @@
  */
 
 export { AiDerivationDialog } from "./AiDerivationDialog";
-export type {
-  AiDerivationDialogProps,
-  AiDerivationDraft,
-} from "./AiDerivationDialog";
+export type { AiDerivationDialogProps, AiDerivationDraft } from "./AiDerivationDialog";

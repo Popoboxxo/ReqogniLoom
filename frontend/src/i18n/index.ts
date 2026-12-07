@@ -26,11 +26,7 @@ import { persistLanguage, readCachedLanguage, resolveInitialLanguage } from "./l
 /** Shape of the dev-only i18next options below (subset of `InitOptions`). */
 export interface MissingKeyDiagnostics {
   saveMissing?: boolean;
-  missingKeyHandler?: (
-    lngs: readonly string[],
-    _ns: string,
-    key: string
-  ) => void;
+  missingKeyHandler?: (lngs: readonly string[], _ns: string, key: string) => void;
 }
 
 /**
@@ -42,20 +38,12 @@ export interface MissingKeyDiagnostics {
  * so a test cannot flip that flag at runtime. The known 19/1223 ratchet
  * baselines stay untouched; source-scan ratchets remain the enforcement path.
  */
-export function createMissingKeyDiagnostics(
-  isDev: boolean
-): MissingKeyDiagnostics {
+export function createMissingKeyDiagnostics(isDev: boolean): MissingKeyDiagnostics {
   if (!isDev) return {};
   return {
     saveMissing: true,
-    missingKeyHandler: (
-      lngs: readonly string[],
-      _ns: string,
-      key: string
-    ): void => {
-      console.warn(
-        `[i18n] Missing translation key "${key}" (${lngs.join(", ")})`
-      );
+    missingKeyHandler: (lngs: readonly string[], _ns: string, key: string): void => {
+      console.warn(`[i18n] Missing translation key "${key}" (${lngs.join(", ")})`);
     },
   };
 }
@@ -66,20 +54,18 @@ const initialLanguage = resolveInitialLanguage(
   typeof navigator !== "undefined" ? navigator.language : undefined
 );
 
-i18n
-  .use(initReactI18next)
-  .init({
-    resources: {
-      en: { translation: en },
-      de: { translation: de },
-    },
-    lng: initialLanguage,
-    fallbackLng: "en",
-    interpolation: {
-      escapeValue: false, // React already escapes values
-    },
-    ...createMissingKeyDiagnostics(import.meta.env.DEV),
-  });
+i18n.use(initReactI18next).init({
+  resources: {
+    en: { translation: en },
+    de: { translation: de },
+  },
+  lng: initialLanguage,
+  fallbackLng: "en",
+  interpolation: {
+    escapeValue: false, // React already escapes values
+  },
+  ...createMissingKeyDiagnostics(import.meta.env.DEV),
+});
 
 // WCAG 3.1.1: the document language must match the rendered language even
 // before login/workspace resolution. Previously only the post-login shell set

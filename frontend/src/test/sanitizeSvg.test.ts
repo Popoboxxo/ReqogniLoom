@@ -33,7 +33,7 @@ describe("sanitizeSvg", () => {
 
   it("strips script elements", () => {
     const result = sanitizeSvg(
-      '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><circle r="1" /></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><circle r="1" /></svg>'
     );
     expect(result).not.toMatch(/<script/i);
     expect(result).toContain("<circle");
@@ -41,14 +41,14 @@ describe("sanitizeSvg", () => {
 
   it("strips javascript: URLs", () => {
     const result = sanitizeSvg(
-      '<svg xmlns="http://www.w3.org/2000/svg"><a href="javascript:alert(1)"><text>x</text></a></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><a href="javascript:alert(1)"><text>x</text></a></svg>'
     );
     expect(result).not.toMatch(/javascript:/i);
   });
 
   it("strips onmouseover handlers on the svg root", () => {
     const result = sanitizeSvg(
-      '<svg xmlns="http://www.w3.org/2000/svg" onmouseover="alert(1)"><g /></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" onmouseover="alert(1)"><g /></svg>'
     );
     expect(result).not.toMatch(/onmouseover/i);
   });
@@ -56,7 +56,7 @@ describe("sanitizeSvg", () => {
   it("keeps plain SVG text labels (mermaid runs with htmlLabels: false)", () => {
     const result = sanitizeSvg(
       '<svg xmlns="http://www.w3.org/2000/svg"><g class="node">' +
-        '<text><tspan x="0">Label</tspan></text></g></svg>',
+        '<text><tspan x="0">Label</tspan></text></g></svg>'
     );
     expect(result).toContain("Label");
     expect(result).toContain("<tspan");
@@ -68,7 +68,7 @@ describe("sanitizeSvg", () => {
     const result = sanitizeSvg(
       '<svg xmlns="http://www.w3.org/2000/svg"><foreignObject width="10" height="10">' +
         '<div xmlns="http://www.w3.org/1999/xhtml"><span>Label</span></div>' +
-        "</foreignObject></svg>",
+        "</foreignObject></svg>"
     );
     expect(result).not.toContain("Label");
   });

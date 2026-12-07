@@ -35,7 +35,7 @@ vi.mock("../../context/WorkspaceContext");
 // F6 (ui-review): mutable, so one test can exercise the read-only (viewer)
 // path without a second mock module. `vi.hoisted` keeps it out of the TDZ —
 // `vi.mock` factories run before the module body.
-const authState = vi.hoisted(() => ({ roles: ['admin'] as string[] }));
+const authState = vi.hoisted(() => ({ roles: ["admin"] as string[] }));
 vi.mock("../../context/AuthContext", () => ({
   useAuth: () => authState,
 }));
@@ -163,7 +163,7 @@ describe("BaselinesView container (REQ-053 smoke tests)", () => {
           params.tag === "Release"
             ? MOCK_BASELINES.filter((bl) => bl.tags.includes("Release"))
             : MOCK_BASELINES,
-      }),
+      })
     );
     const user = userEvent.setup();
 
@@ -196,9 +196,7 @@ describe("BaselinesView container (REQ-053 smoke tests)", () => {
     vi.mocked(baselinesModule.baselinesApi.list).mockResolvedValue({
       results: MOCK_BASELINES,
     } as never);
-    vi.mocked(baselinesModule.baselinesApi.get).mockResolvedValue(
-      MOCK_BASELINES[0] as never,
-    );
+    vi.mocked(baselinesModule.baselinesApi.get).mockResolvedValue(MOCK_BASELINES[0] as never);
     const user = userEvent.setup();
 
     renderBaselinesView();
@@ -276,7 +274,7 @@ describe("BaselinesView container (REQ-053 smoke tests)", () => {
   it("falls back to all tags when the selected label is no longer available (R2F-006)", async () => {
     let payload = MOCK_BASELINES;
     vi.mocked(baselinesModule.baselinesApi.list).mockImplementation(
-      async () => ({ results: payload }) as never,
+      async () => ({ results: payload }) as never
     );
     const user = userEvent.setup();
 
@@ -327,10 +325,7 @@ describe("BaselinesView container (REQ-053 smoke tests)", () => {
 
     // `!` is outside the label charset; the chip must not be committed and the
     // local key must be rendered instead of a backend round-trip.
-    await user.type(
-      screen.getByTestId("baseline-create-tags-input"),
-      "tag!{Enter}",
-    );
+    await user.type(screen.getByTestId("baseline-create-tags-input"), "tag!{Enter}");
 
     expect(screen.queryAllByTestId("tag-pill")).toHaveLength(0);
     expect(screen.getByText("baselines.tagInvalid")).toBeInTheDocument();
@@ -407,7 +402,7 @@ describe("BaselinesView container (REQ-053 smoke tests)", () => {
 
       await waitFor(() => {
         expect(baselinesModule.baselinesApi.create).toHaveBeenCalledWith(
-          expect.objectContaining({ name: "Release 1.2 sign-off" }),
+          expect.objectContaining({ name: "Release 1.2 sign-off" })
         );
       });
     });
@@ -438,7 +433,7 @@ describe("BaselinesView container (REQ-053 smoke tests)", () => {
         expect(baselinesModule.baselinesApi.create).toHaveBeenCalled();
       });
       expect(vi.mocked(baselinesModule.baselinesApi.create).mock.calls[0]![0]).not.toHaveProperty(
-        "name",
+        "name"
       );
     });
 
@@ -493,9 +488,9 @@ describe("BaselinesView container (REQ-053 smoke tests)", () => {
   });
 
   it("[REQ-053] renders error alert when API returns an error", async () => {
-    vi.mocked(baselinesModule.baselinesApi.list).mockRejectedValue(
-      { error: { message: "baseline service unavailable" } }
-    );
+    vi.mocked(baselinesModule.baselinesApi.list).mockRejectedValue({
+      error: { message: "baseline service unavailable" },
+    });
 
     renderBaselinesView();
 

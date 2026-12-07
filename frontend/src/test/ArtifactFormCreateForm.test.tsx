@@ -19,8 +19,7 @@ vi.mock("react-i18next", () => ({
     t: (key: string, options?: Record<string, unknown>) => {
       const { defaultValue, ...interpolation } = options ?? {};
       const resolved =
-        resolveLocaleKey(key) ??
-        (typeof defaultValue === "string" ? defaultValue : key);
+        resolveLocaleKey(key) ?? (typeof defaultValue === "string" ? defaultValue : key);
       return Object.entries(interpolation).reduce(
         (acc, [name, value]) => acc.replace(`{{${name}}}`, String(value)),
         resolved
@@ -89,9 +88,7 @@ function spec(over: Partial<AttributeSpec>): AttributeSpec {
 }
 
 function mockDefinition(attributes: AttributeSpec[]): void {
-  const sections: SectionSpec[] = [
-    { name: "general", order: 0, visible: true, layout: "full" },
-  ];
+  const sections: SectionSpec[] = [{ name: "general", order: 0, visible: true, layout: "full" }];
   vi.mocked(attributeDefinitionsApi.getWorkspace).mockResolvedValue({
     item_type: "Risk",
     preset: "standard",
@@ -135,10 +132,7 @@ beforeEach(() => {
 describe("ArtifactForm create-form overlay (#1263)", () => {
   it("hides a field the form definition marks invisible", async () => {
     mockDefinition([spec({ name: "title" }), spec({ name: "secret", order: 1 })]);
-    createFormEntries = [
-      entry("title"),
-      entry("secret", { visible: false, order: 1 }),
-    ];
+    createFormEntries = [entry("title"), entry("secret", { visible: false, order: 1 })];
     renderCreate();
 
     await screen.findByTestId("artifact-field-title");
@@ -165,20 +159,14 @@ describe("ArtifactForm create-form overlay (#1263)", () => {
     expect(control).toHaveAttribute("aria-invalid", "true");
     expect(control).toHaveAttribute(
       "aria-describedby",
-      expect.stringContaining("artifact-field-title-error"),
+      expect.stringContaining("artifact-field-title-error")
     );
     expect(control).toHaveFocus();
   });
 
   it("reorders the controls according to the form definition's order", async () => {
-    mockDefinition([
-      spec({ name: "alpha", order: 0 }),
-      spec({ name: "beta", order: 1 }),
-    ]);
-    createFormEntries = [
-      entry("beta", { order: 0 }),
-      entry("alpha", { order: 1 }),
-    ];
+    mockDefinition([spec({ name: "alpha", order: 0 }), spec({ name: "beta", order: 1 })]);
+    createFormEntries = [entry("beta", { order: 0 }), entry("alpha", { order: 1 })];
     renderCreate();
 
     await screen.findByTestId("artifact-field-beta");
@@ -186,10 +174,7 @@ describe("ArtifactForm create-form overlay (#1263)", () => {
       const cells = Array.from(
         document.querySelectorAll('[data-testid^="artifact-field-cell-"]')
       ).map((el) => el.getAttribute("data-testid"));
-      expect(cells).toEqual([
-        "artifact-field-cell-beta",
-        "artifact-field-cell-alpha",
-      ]);
+      expect(cells).toEqual(["artifact-field-cell-beta", "artifact-field-cell-alpha"]);
     });
   });
 
@@ -209,9 +194,7 @@ describe("ArtifactForm create-form overlay (#1263)", () => {
     createFormEntries = [entry("priority", { required: true, default: "high" })];
     renderCreate();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("artifact-field-priority")).toHaveValue("high")
-    );
+    await waitFor(() => expect(screen.getByTestId("artifact-field-priority")).toHaveValue("high"));
   });
 
   it("falls back to the attribute definition when no form definition resolved", async () => {

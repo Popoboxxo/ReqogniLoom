@@ -5,10 +5,7 @@
  * `useReviewBulk` hook can use the same sequential runner and the same
  * with/without-reason transition POST shape without an import cycle.
  */
-import {
-  workflowTransitionsApi,
-  type WorkflowArtifactType,
-} from "../../api/workflow-transitions";
+import { workflowTransitionsApi, type WorkflowArtifactType } from "../../api/workflow-transitions";
 import type { ReviewQueueMode } from "./useReviewsData";
 
 /** The two decisions a reviewer can apply to a bulk selection. */
@@ -36,7 +33,7 @@ export interface ReviewBulkResult {
 export async function bulkConfirm(
   ids: readonly string[],
   confirmOne: (id: string) => Promise<unknown>,
-  onError?: (id: string, error: unknown) => void,
+  onError?: (id: string, error: unknown) => void
 ): Promise<{ confirmed: string[]; failed: string[] }> {
   const confirmed: string[] = [];
   const failed: string[] = [];
@@ -61,7 +58,7 @@ export async function confirmTransition(
   artifactType: WorkflowArtifactType,
   id: string,
   targetState: string,
-  reason: string,
+  reason: string
 ): Promise<void> {
   if (reason.trim()) {
     await workflowTransitionsApi.transition(artifactType, id, targetState, reason);

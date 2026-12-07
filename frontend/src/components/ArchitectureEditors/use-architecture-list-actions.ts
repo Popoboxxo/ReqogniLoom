@@ -19,10 +19,7 @@ import { architectureApi } from "../../api/architecture";
 import { artifactsApi } from "../../api/artifacts";
 import { extractApiErrorMessage } from "../../api/client";
 import type { ArchitectureElement } from "../../types";
-import {
-  buildArtifactIdMap,
-  resolveArtifactId,
-} from "./architecture-editors.logic";
+import { buildArtifactIdMap, resolveArtifactId } from "./architecture-editors.logic";
 
 export interface UseArchitectureListActionsOptions {
   elements: ArchitectureElement[];
@@ -38,7 +35,7 @@ export interface UseArchitectureListActionsResult {
   handleReorder: (
     id: string,
     newParentId: string | null,
-    afterId: string | null | undefined,
+    afterId: string | null | undefined
   ) => Promise<void>;
   handleDelete: (id: string) => Promise<void>;
 }
@@ -66,16 +63,13 @@ export function useArchitectureListActions({
    * so every id in the triple is translated here. The rejection path is the
    * tree's toast, which is why this handler lets the error propagate.
    */
-  const artifactIdByElementId = useMemo(
-    () => buildArtifactIdMap(elements),
-    [elements],
-  );
+  const artifactIdByElementId = useMemo(() => buildArtifactIdMap(elements), [elements]);
 
   const handleReorder = useCallback(
     async (
       id: string,
       newParentId: string | null,
-      afterId: string | null | undefined,
+      afterId: string | null | undefined
     ): Promise<void> => {
       setListActionError(null);
       const toArtifactId = (nodeId: string | null): string | null =>
@@ -85,22 +79,18 @@ export function useArchitectureListActions({
       try {
         await artifactsApi.move(artifactId, {
           parent_id: toArtifactId(newParentId),
-          ...(afterId === undefined
-            ? {}
-            : { after_id: toArtifactId(afterId) }),
+          ...(afterId === undefined ? {} : { after_id: toArtifactId(afterId) }),
         });
         refresh();
       } catch (err: unknown) {
         // Keep the inline banner (#340) for a refused move while the tree
         // rolls its optimistic order back; rethrow so the tree also surfaces
         // the failure.
-        setListActionError(
-          extractApiErrorMessage(err) ?? t("arch.reparentFailed"),
-        );
+        setListActionError(extractApiErrorMessage(err) ?? t("arch.reparentFailed"));
         throw err;
       }
     },
-    [artifactIdByElementId, refresh, t],
+    [artifactIdByElementId, refresh, t]
   );
 
   const handleDelete = useCallback(

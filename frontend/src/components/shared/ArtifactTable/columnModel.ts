@@ -12,17 +12,10 @@ import type {
   AttributeSpec,
   AttributeType,
 } from "../../../api/attribute-definitions";
-import type {
-  FilterOperator,
-  SortTerm,
-  TableViewState,
-} from "../../../api/table-views";
+import type { FilterOperator, SortTerm, TableViewState } from "../../../api/table-views";
 import type { TFunction } from "i18next";
 
-import {
-  enumDomainForAttribute,
-  optionText,
-} from "../../../utils/enumLabels";
+import { enumDomainForAttribute, optionText } from "../../../utils/enumLabels";
 
 export interface TableColumn {
   name: string;
@@ -66,9 +59,7 @@ const FILTER_OPERATORS_BY_TYPE: Record<AttributeType, FilterOperator[]> = {
 /** `workflow`/`system`/`automation` are owned by the server, never bulk-writable. */
 export function isWorkflowOwned(attr: AttributeSpec): boolean {
   return (
-    attr.editable === "workflow" ||
-    attr.editable === "system" ||
-    attr.editable === "automation"
+    attr.editable === "workflow" || attr.editable === "system" || attr.editable === "automation"
   );
 }
 
@@ -85,9 +76,7 @@ export function operatorsForColumn(column: {
  * header must always show something).
  */
 export function columnLabel(attr: AttributeSpec, language: string): string {
-  const localized = language.startsWith("de")
-    ? attr.label?.de
-    : attr.label?.en;
+  const localized = language.startsWith("de") ? attr.label?.de : attr.label?.en;
   return localized || attr.label?.en || attr.name;
 }
 
@@ -102,8 +91,7 @@ function toColumn(attr: AttributeSpec, language: string): TableColumn {
     options: attr.options?.length ? attr.options : undefined,
     filterable: operators.length > 0,
     sortable: attr.kind === "core" && attr.type !== "criteria-list" && attr.type !== "widget",
-    inlineEditable:
-      attr.editable === true && attr.kind === "core" && attr.type !== "widget",
+    inlineEditable: attr.editable === true && attr.kind === "core" && attr.type !== "widget",
     section: attr.section,
   };
 }
@@ -152,10 +140,7 @@ export function sortableColumns(columns: TableColumn[]): TableColumn[] {
 }
 
 /** Normalise a stored sort list, dropping terms for unknown/non-sortable fields. */
-export function normaliseSort(
-  sort: SortTerm[] | undefined,
-  columns: TableColumn[]
-): SortTerm[] {
+export function normaliseSort(sort: SortTerm[] | undefined, columns: TableColumn[]): SortTerm[] {
   if (!sort) return [];
   const sortable = new Set(sortableColumns(columns).map((c) => c.name));
   return sort.filter(
@@ -197,10 +182,9 @@ export function formatCell(
       .map((entry) => {
         if (entry === null || entry === undefined || entry === "") return "";
         const raw = String(entry);
-        const option =
-          column.options?.find((candidate) => candidate.value === raw) ?? {
-            value: raw,
-          };
+        const option = column.options?.find((candidate) => candidate.value === raw) ?? {
+          value: raw,
+        };
         return optionText(t, column.name, option, language);
       })
       .filter(Boolean)

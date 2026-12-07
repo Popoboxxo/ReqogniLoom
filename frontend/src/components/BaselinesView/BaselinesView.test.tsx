@@ -51,9 +51,7 @@ describe("DiffItemRow (REQ-006)", () => {
       </ul>
     );
 
-    expect(screen.getByTestId("diff-item-name")).toHaveTextContent(
-      "Login must succeed"
-    );
+    expect(screen.getByTestId("diff-item-name")).toHaveTextContent("Login must succeed");
   });
 
   it("falls back to truncated item_id when artifact_name is null", () => {
@@ -64,9 +62,7 @@ describe("DiffItemRow (REQ-006)", () => {
       </ul>
     );
 
-    expect(screen.getByTestId("diff-item-name")).toHaveTextContent(
-      `${ITEM_ID.slice(0, 8)}…`
-    );
+    expect(screen.getByTestId("diff-item-name")).toHaveTextContent(`${ITEM_ID.slice(0, 8)}…`);
   });
 
   it("falls back to truncated item_id when artifact_name is absent", () => {
@@ -78,8 +74,6 @@ describe("DiffItemRow (REQ-006)", () => {
       </ul>
     );
 
-    expect(screen.getByTestId("diff-item-name")).toHaveTextContent(
-      `${ITEM_ID.slice(0, 8)}…`
-    );
+    expect(screen.getByTestId("diff-item-name")).toHaveTextContent(`${ITEM_ID.slice(0, 8)}…`);
   });
 });

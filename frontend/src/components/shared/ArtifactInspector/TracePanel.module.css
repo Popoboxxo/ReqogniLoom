@@ -52,7 +52,9 @@
   cursor: pointer;
   white-space: nowrap;
   font-family: inherit;
-  transition: background var(--transition-fast), color var(--transition-fast),
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
     border-color var(--transition-fast);
 }
 
@@ -136,7 +138,9 @@
   text-align: left;
   font-family: inherit;
   font-size: var(--font-size-sm);
-  transition: background var(--transition-fast), border-color var(--transition-fast);
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast);
 }
 
 .rowButton:hover {

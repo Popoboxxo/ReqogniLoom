@@ -26,12 +26,12 @@
  * No server call, no tenant data: see ADR-030 §Abgrenzung zu ADR-029.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { safeLocalStorage } from '../utils/safeStorage';
+import { safeLocalStorage } from "../utils/safeStorage";
 
 /** Sole storage key prefix. The removed UI-001 key family is never touched. */
-export const TREE_WIDTH_STORAGE_KEY = 'reqflow.splitview.treeWidth.v2.';
+export const TREE_WIDTH_STORAGE_KEY = "reqflow.splitview.treeWidth.v2.";
 
 /** Lower clamp — `minWidths[0]` / `--list-min` (ADR-030 F1). */
 export const TREE_WIDTH_MIN = 380;
@@ -110,7 +110,7 @@ export function treeWidthStorageKey(moduleType: string): string {
 export function computeTreeWidthEffMax(
   contentWidth: number,
   min: number = TREE_WIDTH_MIN,
-  detailMin: number = TREE_WIDTH_DETAIL_MIN,
+  detailMin: number = TREE_WIDTH_DETAIL_MIN
 ): number {
   if (!Number.isFinite(contentWidth) || contentWidth <= 0) return min;
   const byRatio = TREE_WIDTH_MAX_RATIO * contentWidth;
@@ -127,7 +127,7 @@ export function clampTreeWidth(width: number, min: number, max: number): number 
 function resolveBounds(bounds: TreeWidthBounds = {}): ResolvedBounds {
   const min = Number.isFinite(bounds.min) ? (bounds.min as number) : TREE_WIDTH_MIN;
   const contentWidth =
-    bounds.contentWidth ?? (typeof window === 'undefined' ? 0 : window.innerWidth);
+    bounds.contentWidth ?? (typeof window === "undefined" ? 0 : window.innerWidth);
   const max = Number.isFinite(bounds.max)
     ? (bounds.max as number)
     : computeTreeWidthEffMax(contentWidth, min);
@@ -145,7 +145,7 @@ export function defaultTreeWidthFor(moduleType: string, bounds: TreeWidthBounds 
 export function readTreeWidth(moduleType: string, bounds: TreeWidthBounds = {}): number {
   const fallback = defaultTreeWidthFor(moduleType, bounds);
   const raw = safeLocalStorage.getItem(treeWidthStorageKey(moduleType));
-  if (raw === null || raw.trim() === '') return fallback;
+  if (raw === null || raw.trim() === "") return fallback;
 
   const parsed = Number(raw);
   const { min, max } = resolveBounds(bounds);
@@ -206,8 +206,8 @@ export function useTreeWidth(moduleType: string, bounds: TreeWidthBounds = {}): 
         setWidth(readTreeWidth(moduleType, effectiveBounds));
       }
     };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, [moduleType, key, effectiveBounds]);
 
   const setTreeWidth = useCallback(

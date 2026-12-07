@@ -128,11 +128,7 @@ describe("WorkspaceContext / Terminology Profile (REQ-L2-RF-008)", () => {
 
 function VisibilityDisplay({ feature }: { feature: string }): JSX.Element {
   const { isFeatureVisible } = useWorkspace();
-  return (
-    <span data-testid="visible">
-      {isFeatureVisible(feature) ? "visible" : "hidden"}
-    </span>
-  );
+  return <span data-testid="visible">{isFeatureVisible(feature) ? "visible" : "hidden"}</span>;
 }
 
 function ControlledPreset({
@@ -218,9 +214,7 @@ describe("WorkspaceContext / Preset visibility (REQ-L2-RF-007)", () => {
 
 function WorkspaceCountDisplay(): JSX.Element {
   const { workspaces } = useWorkspace();
-  return (
-    <div data-testid="ws-count">{workspaces.length}</div>
-  );
+  return <div data-testid="ws-count">{workspaces.length}</div>;
 }
 
 function makeWorkspace(id: string, name: string): Workspace {

@@ -89,20 +89,13 @@ export function ProfileSection(): JSX.Element {
       <h3 className={styles.heading}>{t("profile.nameHeading")}</h3>
 
       {error && (
-        <div
-          role="alert"
-          data-testid="profile-error"
-          className={styles.error}
-        >
+        <div role="alert" data-testid="profile-error" className={styles.error}>
           {error}
         </div>
       )}
 
       {saved && !isEditing && (
-        <div
-          data-testid="profile-saved"
-          className={styles.saved}
-        >
+        <div data-testid="profile-saved" className={styles.saved}>
           {t("profile.saved")}
         </div>
       )}

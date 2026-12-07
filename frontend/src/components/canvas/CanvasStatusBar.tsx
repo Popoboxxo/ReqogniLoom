@@ -31,18 +31,16 @@ export function CanvasStatusBar({
       <span>
         {t("canvas.status.tool", "Tool")}: {activeTool}
       </span>
-      <span className={styles.statusHint}>
-        {t("canvas.status.hint")}
-      </span>
+      <span className={styles.statusHint}>{t("canvas.status.hint")}</span>
       <span
         className={
           saveStatus === "saved"
             ? styles.statusSaved
             : saveStatus === "error"
-            ? styles.statusError
-            : isDirty
-            ? styles.statusUnsaved
-            : ""
+              ? styles.statusError
+              : isDirty
+                ? styles.statusUnsaved
+                : ""
         }
         data-testid="canvas-save-status"
         role={saveStatus === "error" ? "alert" : "status"}
@@ -50,12 +48,12 @@ export function CanvasStatusBar({
         {saveStatus === "saving"
           ? t("canvas.status.saving", "Saving...")
           : saveStatus === "saved"
-          ? t("canvas.status.saved", "Saved")
-          : saveStatus === "error"
-          ? t("canvas.status.error", "Save failed")
-          : isDirty
-          ? t("canvas.status.unsaved", "Unsaved changes")
-          : t("canvas.status.idle", "Ready")}
+            ? t("canvas.status.saved", "Saved")
+            : saveStatus === "error"
+              ? t("canvas.status.error", "Save failed")
+              : isDirty
+                ? t("canvas.status.unsaved", "Unsaved changes")
+                : t("canvas.status.idle", "Ready")}
       </span>
     </div>
   );

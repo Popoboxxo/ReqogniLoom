@@ -1,7 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
-import { testcasesApi, type TestCase } from '../../api/testcases';
-import { isNotFoundError } from '../../queries/query-error';
-import { useWorkspace } from '../../context/WorkspaceContext';
+import { useState, useEffect, useCallback } from "react";
+import { testcasesApi, type TestCase } from "../../api/testcases";
+import { isNotFoundError } from "../../queries/query-error";
+import { useWorkspace } from "../../context/WorkspaceContext";
 
 export function useTestCaseData(selectedId?: string, includeDeleted = false) {
   const { activeWorkspace, isLoadingWorkspace } = useWorkspace();
@@ -32,7 +32,11 @@ export function useTestCaseData(selectedId?: string, includeDeleted = false) {
   }, [activeWorkspace, isLoadingWorkspace, includeDeleted]);
 
   const loadDetail = useCallback(async () => {
-    if (!selectedId) { setItem(null); setNotFound(false); return; }
+    if (!selectedId) {
+      setItem(null);
+      setNotFound(false);
+      return;
+    }
     setIsLoading(true);
     setNotFound(false);
     try {
@@ -46,8 +50,22 @@ export function useTestCaseData(selectedId?: string, includeDeleted = false) {
     }
   }, [selectedId]);
 
-  useEffect(() => { loadList(); }, [loadList]);
-  useEffect(() => { loadDetail(); }, [loadDetail]);
+  useEffect(() => {
+    loadList();
+  }, [loadList]);
+  useEffect(() => {
+    loadDetail();
+  }, [loadDetail]);
 
-  return { items, item, isLoading, error, notFound, refresh: () => { loadList(); loadDetail(); } };
+  return {
+    items,
+    item,
+    isLoading,
+    error,
+    notFound,
+    refresh: () => {
+      loadList();
+      loadDetail();
+    },
+  };
 }

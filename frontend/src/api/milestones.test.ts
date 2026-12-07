@@ -68,18 +68,17 @@ describe("milestonesApi (Plan B B6-T2)", () => {
   it("guards bind-baseline with the entity version in the body", async () => {
     await milestonesApi.bindBaseline(MILESTONE, BASELINE, 4);
 
-    expect(mockPost).toHaveBeenCalledWith(
-      `/milestones/${MILESTONE}/bind-baseline/`,
-      { baseline_id: BASELINE, expected_version: 4 }
-    );
+    expect(mockPost).toHaveBeenCalledWith(`/milestones/${MILESTONE}/bind-baseline/`, {
+      baseline_id: BASELINE,
+      expected_version: 4,
+    });
   });
 
   it("guards record-audit with the entity version in the body", async () => {
     await milestonesApi.recordAudit(MILESTONE, 5);
 
-    expect(mockPost).toHaveBeenCalledWith(
-      `/milestones/${MILESTONE}/record-audit/`,
-      { expected_version: 5 }
-    );
+    expect(mockPost).toHaveBeenCalledWith(`/milestones/${MILESTONE}/record-audit/`, {
+      expected_version: 5,
+    });
   });
 });

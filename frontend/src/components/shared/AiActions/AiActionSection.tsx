@@ -97,11 +97,7 @@ export function AiActionSection({
   if (actions.length === 0) return null;
 
   return (
-    <section
-      className={styles.section}
-      data-testid={testId}
-      aria-labelledby={headingId}
-    >
+    <section className={styles.section} data-testid={testId} aria-labelledby={headingId}>
       <h3 className={styles.heading} id={headingId}>
         <AiActionIcon />
         <span>{title}</span>
@@ -117,9 +113,7 @@ export function AiActionSection({
             disabled={action.disabled}
             data-testid={action.testId}
             {...(action.hint ? { title: action.hint } : {})}
-            {...(action.disabled && action.busyLabel
-              ? { "aria-label": action.busyLabel }
-              : {})}
+            {...(action.disabled && action.busyLabel ? { "aria-label": action.busyLabel } : {})}
           >
             <AiActionIcon />
             {action.label}

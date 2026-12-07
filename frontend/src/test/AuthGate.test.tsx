@@ -59,14 +59,15 @@ const MOCK_USER = {
  * instead of a sessionStorage token. ``authenticated`` decides whether that
  * bootstrap resolves to a user (200) or to the anonymous state (401).
  */
-function renderWithAuth(
-  initialPath: string,
-  authenticated: boolean
-): ReturnType<typeof render> {
+function renderWithAuth(initialPath: string, authenticated: boolean): ReturnType<typeof render> {
   vi.spyOn(globalThis, "fetch").mockImplementation((async (url: string) => {
     if (url.endsWith("/auth/me/")) {
       return authenticated
-        ? { ok: true, status: 200, json: async () => ({ user: MOCK_USER, tenant_id: "t-1", roles: ["viewer"] }) }
+        ? {
+            ok: true,
+            status: 200,
+            json: async () => ({ user: MOCK_USER, tenant_id: "t-1", roles: ["viewer"] }),
+          }
         : { ok: false, status: 401, json: async () => ({}) };
     }
     return { ok: true, status: 200, json: async () => ({ count: 0, results: [] }) };

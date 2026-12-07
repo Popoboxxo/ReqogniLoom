@@ -27,13 +27,7 @@ describe("GlossaryReferenceSection (#1266)", () => {
 
   it("shows the current mode and persists a change, then reloads", async () => {
     const onSaved = vi.fn().mockResolvedValue(undefined);
-    render(
-      <GlossaryReferenceSection
-        workspaceId={WORKSPACE_ID}
-        mode="pinned"
-        onSaved={onSaved}
-      />
-    );
+    render(<GlossaryReferenceSection workspaceId={WORKSPACE_ID} mode="pinned" onSaved={onSaved} />);
 
     expect(screen.getByTestId("glossary-reference-mode-pinned")).toBeChecked();
     expect(screen.getByTestId("glossary-reference-mode-always_head")).not.toBeChecked();
@@ -50,9 +44,7 @@ describe("GlossaryReferenceSection (#1266)", () => {
   });
 
   it("does nothing when the already-active mode is re-selected", async () => {
-    render(
-      <GlossaryReferenceSection workspaceId={WORKSPACE_ID} mode="pinned" onSaved={vi.fn()} />
-    );
+    render(<GlossaryReferenceSection workspaceId={WORKSPACE_ID} mode="pinned" onSaved={vi.fn()} />);
     await userEvent.click(screen.getByTestId("glossary-reference-mode-pinned"));
     expect(workspacesApi.update).not.toHaveBeenCalled();
   });

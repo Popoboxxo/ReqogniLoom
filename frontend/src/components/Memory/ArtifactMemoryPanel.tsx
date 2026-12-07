@@ -26,9 +26,7 @@ export interface ArtifactMemoryPanelProps {
   artifactId: UUID;
 }
 
-export function ArtifactMemoryPanel({
-  artifactId,
-}: ArtifactMemoryPanelProps): JSX.Element {
+export function ArtifactMemoryPanel({ artifactId }: ArtifactMemoryPanelProps): JSX.Element {
   const { t } = useTranslation();
   const hasRole = useHasRole();
   // The ask endpoint's path segment is always a workspace id, even for an
@@ -109,8 +107,7 @@ export function ArtifactMemoryPanel({
       await load();
     } catch (err: unknown) {
       setActionError(
-        extractApiErrorMessage(err) ??
-          t("memory.action.forgetError", "Vergessen fehlgeschlagen.")
+        extractApiErrorMessage(err) ?? t("memory.action.forgetError", "Vergessen fehlgeschlagen.")
       );
     } finally {
       setBusyId(null);
@@ -155,9 +152,7 @@ export function ArtifactMemoryPanel({
         aria-label={t("memory.digest.heading", "Digest")}
       >
         <div className={styles.digestHeader}>
-          <h4 className={styles.digestHeading}>
-            {t("memory.digest.heading", "Digest")}
-          </h4>
+          <h4 className={styles.digestHeading}>{t("memory.digest.heading", "Digest")}</h4>
           <button
             type="button"
             className="btn-secondary"
@@ -165,18 +160,12 @@ export function ArtifactMemoryPanel({
             disabled={isDigestLoading}
             onClick={loadDigest}
           >
-            {isDigestLoading
-              ? "…"
-              : t("memory.digest.refresh", "Digest aktualisieren")}
+            {isDigestLoading ? "…" : t("memory.digest.refresh", "Digest aktualisieren")}
           </button>
         </div>
 
         {digestError && (
-          <InlineAlert
-            tone="error"
-            testId="artifact-memory-digest-error"
-            className={styles.error}
-          >
+          <InlineAlert tone="error" testId="artifact-memory-digest-error" className={styles.error}>
             {digestError}
           </InlineAlert>
         )}
@@ -237,11 +226,7 @@ export function ArtifactMemoryPanel({
       </div>
 
       {degraded && (
-        <InlineAlert
-          tone="degraded"
-          testId="artifact-memory-degraded"
-          className={styles.degraded}
-        >
+        <InlineAlert tone="degraded" testId="artifact-memory-degraded" className={styles.degraded}>
           {t("memory.degraded", "Gedächtnis aktuell nicht erreichbar.")}
         </InlineAlert>
       )}
@@ -252,11 +237,7 @@ export function ArtifactMemoryPanel({
         </InlineAlert>
       )}
       {actionError && (
-        <InlineAlert
-          tone="error"
-          testId="artifact-memory-action-error"
-          className={styles.error}
-        >
+        <InlineAlert tone="error" testId="artifact-memory-action-error" className={styles.error}>
           {actionError}
         </InlineAlert>
       )}
@@ -286,12 +267,13 @@ export function ArtifactMemoryPanel({
                 <div className={styles.rowMain}>
                   <p className={styles.content}>{entry.content}</p>
                   <div className={styles.metaRow}>
-                    <span className={styles.badge} data-testid={`artifact-memory-contributor-${entry.entry_id}`}>
+                    <span
+                      className={styles.badge}
+                      data-testid={`artifact-memory-contributor-${entry.entry_id}`}
+                    >
                       {contributorLabel(entry, t)}
                     </span>
-                    <span className={styles.meta}>
-                      {formatMemoryDate(entry.created_at)}
-                    </span>
+                    <span className={styles.meta}>{formatMemoryDate(entry.created_at)}</span>
                   </div>
                 </div>
                 {hasRole("admin") && (

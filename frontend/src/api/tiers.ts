@@ -95,9 +95,7 @@ export interface ThreeNameLabels {
  * helper mirrors that so a quick-start ladder never shows an empty label when
  * the interface language is switched.
  */
-export function buildThreeNameLadder(
-  names: ThreeNameLabels
-): TierWriteEntry[] {
+export function buildThreeNameLadder(names: ThreeNameLabels): TierWriteEntry[] {
   const label = (value: string): TierName => ({ de: value, en: value });
   return [
     {
@@ -140,10 +138,7 @@ export const tiersApi = {
    * ladder with server-derived `position`/`level`, which is what the editor
    * must render (never a locally guessed order).
    */
-  async replace(
-    workspaceId: string,
-    tiers: TierWriteEntry[]
-  ): Promise<TierLadderPayload> {
+  async replace(workspaceId: string, tiers: TierWriteEntry[]): Promise<TierLadderPayload> {
     return apiClient.put<TierLadderPayload>(pathFor(workspaceId), { tiers });
   },
 };

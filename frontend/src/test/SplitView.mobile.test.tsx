@@ -36,17 +36,24 @@ vi.mock("react-i18next", () => ({
 }));
 
 const conceptList = (
-  <div role="treeitem" aria-selected={false} data-testid="concept-row">Zeile</div>
+  <div role="treeitem" aria-selected={false} data-testid="concept-row">
+    Zeile
+  </div>
 );
 
 describe("SplitView mobile — concept contract", () => {
   beforeEach(() => {
-    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })));
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+    );
     Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 390 });
   });
 
   it("starts in the list pane with a detail provided, and offers a back step after a row click", () => {
-    render(<SplitView list={conceptList} detail={<div data-testid="concept-detail">Detail</div>} />);
+    render(
+      <SplitView list={conceptList} detail={<div data-testid="concept-detail">Detail</div>} />
+    );
     expect(screen.getByTestId("splitview-list").style.display).not.toBe("none");
     expect(screen.getByTestId("splitview-detail").style.display).toBe("none");
     expect(screen.queryByTestId("splitview-back")).toBeNull();
@@ -63,7 +70,9 @@ describe("SplitView mobile — concept contract", () => {
   });
 
   it("reopens the detail when a row is clicked after going back", () => {
-    render(<SplitView list={conceptList} detail={<div data-testid="concept-detail">Detail</div>} />);
+    render(
+      <SplitView list={conceptList} detail={<div data-testid="concept-detail">Detail</div>} />
+    );
     fireEvent.click(screen.getByTestId("concept-row"));
     expect(screen.getByTestId("splitview-detail").style.display).not.toBe("none");
     fireEvent.click(screen.getByTestId("splitview-back"));
@@ -78,7 +87,9 @@ describe("SplitView mobile — concept contract", () => {
       <SplitView
         list={
           <>
-            <button type="button" aria-pressed={false} data-testid="fake-toggle">List</button>
+            <button type="button" aria-pressed={false} data-testid="fake-toggle">
+              List
+            </button>
             {conceptList}
           </>
         }
@@ -92,7 +103,11 @@ describe("SplitView mobile — concept contract", () => {
   });
 
   it("has no back affordance at desktop width", () => {
-    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1440 });
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      writable: true,
+      value: 1440,
+    });
     render(<SplitView list={conceptList} detail={<div>Detail</div>} />);
     expect(screen.queryByTestId("splitview-back")).toBeNull();
     expect(screen.getByTestId("splitview-list").style.display).not.toBe("none");
@@ -106,7 +121,7 @@ describe("SplitView mobile — concept contract", () => {
 
   it("keeps the tree-width divider inert in the mobile zone", () => {
     const { container } = render(
-      <SplitView list={conceptList} detail={<div data-testid="concept-detail">Detail</div>} />,
+      <SplitView list={conceptList} detail={<div data-testid="concept-detail">Detail</div>} />
     );
     expect(screen.queryByTestId("tree-width-separator")).toBeNull();
     expect(container.querySelector('[role="separator"]')).toBeNull();
@@ -120,7 +135,7 @@ describe("SplitView mobile — concept contract", () => {
         detail={<div data-testid="concept-detail">Detail</div>}
         treeWidth={520}
         moduleType="requirements"
-      />,
+      />
     );
     const list = screen.getByTestId("splitview-list");
     expect(list.style.flex).toBe("1 1 100%");
@@ -129,7 +144,9 @@ describe("SplitView mobile — concept contract", () => {
   });
 
   it("keeps the list pane (and its scroll position) mounted across back", () => {
-    render(<SplitView list={conceptList} detail={<div data-testid="concept-detail">Detail</div>} />);
+    render(
+      <SplitView list={conceptList} detail={<div data-testid="concept-detail">Detail</div>} />
+    );
     const list = screen.getByTestId("splitview-list");
     list.scrollTop = 123;
 
@@ -196,12 +213,24 @@ describe("SplitView mobile — concept contract", () => {
     expect(screen.getByTestId("splitview-detail").style.display).not.toBe("none");
 
     // Browser back / navigation to the index route: the key drops to null.
-    rerender(<SplitView list={conceptList} detail={<div data-testid="concept-detail">Detail</div>} detailKey={null} />);
+    rerender(
+      <SplitView
+        list={conceptList}
+        detail={<div data-testid="concept-detail">Detail</div>}
+        detailKey={null}
+      />
+    );
     expect(screen.getByTestId("splitview-list").style.display).not.toBe("none");
     expect(screen.getByTestId("splitview-detail").style.display).toBe("none");
 
     // A new route selection opens the detail again.
-    rerender(<SplitView list={conceptList} detail={<div data-testid="concept-detail">Detail</div>} detailKey="req-2" />);
+    rerender(
+      <SplitView
+        list={conceptList}
+        detail={<div data-testid="concept-detail">Detail</div>}
+        detailKey="req-2"
+      />
+    );
     expect(screen.getByTestId("splitview-detail").style.display).not.toBe("none");
   });
 });
@@ -243,7 +272,7 @@ describe("useSplitViewMobileState — extracted state machine", () => {
     const { result, rerender } = renderHook(
       ({ detailKey }: { detailKey: string | null }) =>
         useSplitViewMobileState(detail, { detailKey }),
-      { initialProps: { detailKey: "req-1" } },
+      { initialProps: { detailKey: "req-1" } }
     );
 
     expect(result.current.mobilePane).toBe("detail");
@@ -271,7 +300,7 @@ describe("useSplitViewMobileState — extracted state machine", () => {
         useSplitViewMobileState(showDetail ? <div>Detail</div> : null, {
           detailKey,
         }),
-      { initialProps: { detailKey: null as string | null, showDetail: false } },
+      { initialProps: { detailKey: null as string | null, showDetail: false } }
     );
 
     expect(result.current.mobilePane).toBe("list");

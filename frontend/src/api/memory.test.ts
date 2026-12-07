@@ -35,18 +35,15 @@ describe("memoryApi", () => {
   it("omits undefined/empty list params", async () => {
     vi.mocked(apiClient.get).mockResolvedValue({});
     await memoryApi.listWorkspaceEntries(WS, { scope: "artifact", q: "" });
-    expect(apiClient.get).toHaveBeenCalledWith(
-      `/workspaces/${WS}/memory/entries/?scope=artifact`
-    );
+    expect(apiClient.get).toHaveBeenCalledWith(`/workspaces/${WS}/memory/entries/?scope=artifact`);
   });
 
   it("creates a workspace-scoped fact", async () => {
     vi.mocked(apiClient.post).mockResolvedValue({});
     await memoryApi.createWorkspaceEntry(WS, { content: "fact" });
-    expect(apiClient.post).toHaveBeenCalledWith(
-      `/workspaces/${WS}/memory/entries/`,
-      { content: "fact" }
-    );
+    expect(apiClient.post).toHaveBeenCalledWith(`/workspaces/${WS}/memory/entries/`, {
+      content: "fact",
+    });
   });
 
   it("searches with q, scope and top_k", async () => {
@@ -94,19 +91,16 @@ describe("memoryApi", () => {
   it("promotes an entry into the target workspace", async () => {
     vi.mocked(apiClient.post).mockResolvedValue({});
     await memoryApi.promoteEntry(ENTRY, { workspace_id: WS });
-    expect(apiClient.post).toHaveBeenCalledWith(
-      `/memory/entries/${ENTRY}/promote/`,
-      { workspace_id: WS }
-    );
+    expect(apiClient.post).toHaveBeenCalledWith(`/memory/entries/${ENTRY}/promote/`, {
+      workspace_id: WS,
+    });
   });
 
   it("lists and creates artifact-scoped facts", async () => {
     vi.mocked(apiClient.get).mockResolvedValue({});
     vi.mocked(apiClient.post).mockResolvedValue({});
     await memoryApi.listArtifactMemory(ART, { page_size: 25 });
-    expect(apiClient.get).toHaveBeenCalledWith(
-      `/artifacts/${ART}/memory/?page_size=25`
-    );
+    expect(apiClient.get).toHaveBeenCalledWith(`/artifacts/${ART}/memory/?page_size=25`);
     await memoryApi.createArtifactMemory(ART, { content: "fact" });
     expect(apiClient.post).toHaveBeenCalledWith(`/artifacts/${ART}/memory/`, {
       content: "fact",
@@ -116,9 +110,7 @@ describe("memoryApi", () => {
   it("reads the self overview with include_entries=true", async () => {
     vi.mocked(apiClient.get).mockResolvedValue({});
     await memoryApi.getSelfOverview({ includeEntries: true, pageSize: 100 });
-    expect(apiClient.get).toHaveBeenCalledWith(
-      "/memory/me/?include_entries=true&page_size=100"
-    );
+    expect(apiClient.get).toHaveBeenCalledWith("/memory/me/?include_entries=true&page_size=100");
   });
 
   it("purges the caller's own memory", async () => {
@@ -165,9 +157,7 @@ describe("memoryApi", () => {
   it("deletes a workspace's memory through the system endpoint", async () => {
     vi.mocked(apiClient.delete).mockResolvedValue({});
     await memoryApi.deleteSystemWorkspaceMemory(WS);
-    expect(apiClient.delete).toHaveBeenCalledWith(
-      `/system/memory/workspaces/${WS}/`
-    );
+    expect(apiClient.delete).toHaveBeenCalledWith(`/system/memory/workspaces/${WS}/`);
   });
 
   it("lists system entries with scope, workspace_id and filter", async () => {
@@ -187,8 +177,6 @@ describe("memoryApi", () => {
   it("fetches the system projection", async () => {
     vi.mocked(apiClient.get).mockResolvedValue({ points: [] });
     await memoryApi.getSystemProjection({ scope: "global" });
-    expect(apiClient.get).toHaveBeenCalledWith(
-      "/system/memory/projection/?scope=global"
-    );
+    expect(apiClient.get).toHaveBeenCalledWith("/system/memory/projection/?scope=global");
   });
 });

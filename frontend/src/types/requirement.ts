@@ -19,14 +19,9 @@ import type { CustomFields, ISODateTime, SystemFieldValues, UUID } from "./commo
  * (`'SyReq' | 'SWReq' | 'HWReq'`) drifted from the backend: writing SWReq or
  * HWReq was rejected with 400 and the whole edit was discarded.
  */
-export type RequirementType = 'SyReq' | 'UseCase' | 'FeatureReq';
-export type MoscowPriority = 'Must' | 'Should' | 'Could' | "Won't";
-export type VerificationMethod =
-  | 'Test'
-  | 'Review'
-  | 'Analysis'
-  | 'Inspection'
-  | 'Demonstration';
+export type RequirementType = "SyReq" | "UseCase" | "FeatureReq";
+export type MoscowPriority = "Must" | "Should" | "Could" | "Won't";
+export type VerificationMethod = "Test" | "Review" | "Analysis" | "Inspection" | "Demonstration";
 
 /**
  * Issue #394: V-model cascade level (`persistence.models.RequirementLevel`).
@@ -57,12 +52,7 @@ export type RequirementLevel = 1 | 2 | 3 | 4;
  * value the backend can send instead of falling through silently.
  */
 export type RequirementLevelSource =
-  | "derived"
-  | "derived_allocation"
-  | "derived_hierarchy"
-  | "derived_type"
-  | "unresolved"
-  | "manual";
+  "derived" | "derived_allocation" | "derived_hierarchy" | "derived_type" | "unresolved" | "manual";
 
 // #1288: one structured acceptance criterion. `evidence_ref` is the optional
 // uuid of the verifying artifact/test-run set by an external verification tool.
@@ -159,7 +149,7 @@ export const REQ_CATEGORIES = [
   "integration",
 ] as const;
 
-export type ReqCategory = typeof REQ_CATEGORIES[number];
+export type ReqCategory = (typeof REQ_CATEGORIES)[number];
 
 /**
  * The same six values as `AttributeOption[]` — the shape the definition-driven

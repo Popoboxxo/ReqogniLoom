@@ -45,7 +45,8 @@ const CLUSTER_COLOR_CLASSES = [
 ];
 
 function clusterColorClass(clusterId: number): string {
-  const idx = ((clusterId % CLUSTER_COLOR_CLASSES.length) + CLUSTER_COLOR_CLASSES.length) %
+  const idx =
+    ((clusterId % CLUSTER_COLOR_CLASSES.length) + CLUSTER_COLOR_CLASSES.length) %
     CLUSTER_COLOR_CLASSES.length;
   return CLUSTER_COLOR_CLASSES[idx];
 }
@@ -92,7 +93,9 @@ export function MemoryVisualizationSection(): JSX.Element {
   const { t } = useTranslation();
   const { activeWorkspace } = useWorkspace();
 
-  const [scope, setScope] = useState<SystemMemoryVizScope>(activeWorkspace ? "workspace" : "global");
+  const [scope, setScope] = useState<SystemMemoryVizScope>(
+    activeWorkspace ? "workspace" : "global"
+  );
   const [view, setView] = useState<VizView>("list");
 
   // --- List view state -------------------------------------------------
@@ -260,17 +263,17 @@ export function MemoryVisualizationSection(): JSX.Element {
       <p className={styles.hint}>{t("systemSettings.memory.viz.hint")}</p>
 
       {isDegraded && (
-        <p
-          role="status"
-          data-testid="memory-viz-degraded"
-          className={styles.notice}
-        >
+        <p role="status" data-testid="memory-viz-degraded" className={styles.notice}>
           {t("systemSettings.memory.degraded", "Gedächtnis aktuell nicht erreichbar.")}
         </p>
       )}
 
       <div className={styles.switcherRow}>
-        <div className={styles.switcherGroup} role="group" aria-label={t("systemSettings.memory.viz.scopeLabel")}>
+        <div
+          className={styles.switcherGroup}
+          role="group"
+          aria-label={t("systemSettings.memory.viz.scopeLabel")}
+        >
           <button
             type="button"
             data-testid="memory-viz-scope-workspace"
@@ -292,7 +295,11 @@ export function MemoryVisualizationSection(): JSX.Element {
           </button>
         </div>
 
-        <div className={styles.switcherGroup} role="group" aria-label={t("systemSettings.memory.viz.viewLabel")}>
+        <div
+          className={styles.switcherGroup}
+          role="group"
+          aria-label={t("systemSettings.memory.viz.viewLabel")}
+        >
           <button
             type="button"
             data-testid="memory-viz-view-list"
@@ -499,10 +506,7 @@ export function MemoryVisualizationSection(): JSX.Element {
                   {/* Colour-only encoding is not sufficient: the legend names
                       each cluster (with its size) and the description below
                       carries the same information as text. */}
-                  <div
-                    className={styles.scatterLegend}
-                    data-testid="memory-viz-scatter-legend"
-                  >
+                  <div className={styles.scatterLegend} data-testid="memory-viz-scatter-legend">
                     {clusterGroups.map(([clusterId, members]) => (
                       <span key={clusterId} className={styles.scatterLegendItem}>
                         <span
@@ -536,10 +540,7 @@ export function MemoryVisualizationSection(): JSX.Element {
                       </circle>
                     ))}
                   </svg>
-                  <p
-                    id="memory-viz-scatter-description"
-                    className="visually-hidden"
-                  >
+                  <p id="memory-viz-scatter-description" className="visually-hidden">
                     {t("systemSettings.memory.viz.scatterDescription", {
                       count: projection.points.length,
                       clusters: clusterGroups.length,

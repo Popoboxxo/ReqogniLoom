@@ -41,12 +41,7 @@ import { apiClient } from "./client";
 export type PreferenceScope = "user" | "workspace" | "global";
 
 /** Where an effective value came from (`merged` = a `union`-mode key). */
-export type PreferenceSource =
-  | "user"
-  | "workspace"
-  | "global"
-  | "default"
-  | "merged";
+export type PreferenceSource = "user" | "workspace" | "global" | "default" | "merged";
 
 /** The value shapes a registered key can carry. */
 export type PreferenceValueType = "bool" | "enum" | "str_list";
@@ -127,10 +122,7 @@ export const preferenceValuesApi = {
   },
 
   /** GET one level's stored values (absent key = inherit, not empty). */
-  async getLevel(
-    scope: PreferenceScope,
-    workspaceId?: string
-  ): Promise<PreferenceLevel> {
+  async getLevel(scope: PreferenceScope, workspaceId?: string): Promise<PreferenceLevel> {
     return apiClient.get<PreferenceLevel>(levelPath(scope, workspaceId));
   },
 
@@ -149,9 +141,6 @@ export const preferenceValuesApi = {
     values: Record<string, unknown | null>,
     workspaceId?: string
   ): Promise<PreferenceLevel> {
-    return apiClient.patchKeepalive<PreferenceLevel>(
-      levelPath(scope, workspaceId),
-      { values }
-    );
+    return apiClient.patchKeepalive<PreferenceLevel>(levelPath(scope, workspaceId), { values });
   },
 };

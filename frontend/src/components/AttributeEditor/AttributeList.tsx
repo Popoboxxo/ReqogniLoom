@@ -149,11 +149,7 @@ function AttributeRow({
       </button>
       <span className={styles.badges}>
         {attribute.locked ? (
-          <Lock
-            aria-hidden="true"
-            size={14}
-            data-testid={`attribute-row-${attribute.name}-lock`}
-          />
+          <Lock aria-hidden="true" size={14} data-testid={`attribute-row-${attribute.name}-lock`} />
         ) : (
           <>
             <input
@@ -210,9 +206,7 @@ function AttributeRow({
           value={attribute.section}
           disabled={readOnly}
           aria-label={t("attributes.moveToSection")}
-          onChange={(event) =>
-            onMove(attribute.name, event.target.value, Number.MAX_SAFE_INTEGER)
-          }
+          onChange={(event) => onMove(attribute.name, event.target.value, Number.MAX_SAFE_INTEGER)}
         >
           {allSections.map((candidate) => (
             <option key={candidate} value={candidate}>

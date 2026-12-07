@@ -41,10 +41,7 @@ describe("cache purge on logout", () => {
       delete: del,
     });
     await purgePwaCaches();
-    expect(del.mock.calls.map((call) => call[0])).toEqual([
-      "workbox-precache-v2",
-      "reqlo-assets",
-    ]);
+    expect(del.mock.calls.map((call) => call[0])).toEqual(["workbox-precache-v2", "reqlo-assets"]);
     vi.unstubAllGlobals();
   });
 });

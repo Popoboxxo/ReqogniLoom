@@ -25,8 +25,7 @@ vi.mock("react-i18next", () => ({
     t: (key: string, options?: Record<string, unknown>) => {
       const { defaultValue, ...interpolation } = options ?? {};
       const resolved =
-        resolveLocaleKey(key) ??
-        (typeof defaultValue === "string" ? defaultValue : key);
+        resolveLocaleKey(key) ?? (typeof defaultValue === "string" ? defaultValue : key);
       return Object.entries(interpolation).reduce(
         (acc, [name, value]) => acc.replace(`{{${name}}}`, String(value)),
         resolved
@@ -63,11 +62,26 @@ const TEST_CASE = {
 
 function attr(over: Record<string, unknown>) {
   return {
-    name: "title", kind: "core", type: "text", widget_key: null, fields: [],
-    options: [], required: false, visible: true, locked: false, editable: true,
-    section: "general", order: 1, label: { de: "", en: "" },
-    help_text: { de: "", en: "" }, default: null, validation: {},
-    ai_elicit: false, export: true, audience: "basic", ...over,
+    name: "title",
+    kind: "core",
+    type: "text",
+    widget_key: null,
+    fields: [],
+    options: [],
+    required: false,
+    visible: true,
+    locked: false,
+    editable: true,
+    section: "general",
+    order: 1,
+    label: { de: "", en: "" },
+    help_text: { de: "", en: "" },
+    default: null,
+    validation: {},
+    ai_elicit: false,
+    export: true,
+    audience: "basic",
+    ...over,
   };
 }
 
@@ -81,8 +95,11 @@ describe("TestCaseArtifactForm", () => {
       attributes: [
         attr({ name: "title" }),
         attr({
-          name: "steps", type: "widget", widget_key: "steps_editor",
-          fields: ["steps_data"], order: 2,
+          name: "steps",
+          type: "widget",
+          widget_key: "steps_editor",
+          fields: ["steps_data"],
+          order: 2,
         }),
       ],
     } as never);
@@ -116,13 +133,7 @@ describe("TestCaseArtifactForm", () => {
   });
 
   it("renders the steps editor and appends a step", async () => {
-    render(
-      <TestCaseArtifactForm
-        testCase={TEST_CASE}
-        onSaved={vi.fn()}
-        onDeleted={vi.fn()}
-      />
-    );
+    render(<TestCaseArtifactForm testCase={TEST_CASE} onSaved={vi.fn()} onDeleted={vi.fn()} />);
     expect(await screen.findByTestId("artifact-widget-steps")).toBeInTheDocument();
     expect(screen.getByTestId("artifact-widget-steps-step-0")).toHaveValue("open");
     await userEvent.click(screen.getByTestId("artifact-widget-steps-add"));
@@ -135,13 +146,7 @@ describe("TestCaseArtifactForm", () => {
     // `string[]` shape; the widget normalises it to `when` rows on read, so
     // the saved PATCH carries typed steps.
     vi.mocked(testcasesApi.update).mockResolvedValue(TEST_CASE);
-    render(
-      <TestCaseArtifactForm
-        testCase={TEST_CASE}
-        onSaved={vi.fn()}
-        onDeleted={vi.fn()}
-      />
-    );
+    render(<TestCaseArtifactForm testCase={TEST_CASE} onSaved={vi.fn()} onDeleted={vi.fn()} />);
     await userEvent.click(await screen.findByTestId("artifact-widget-steps-add"));
     await userEvent.click(screen.getByTestId("artifact-form-save"));
     await waitFor(() =>
@@ -163,13 +168,7 @@ describe("TestCaseArtifactForm", () => {
   // on the TestCase form.
   it("announces a failed save with an assertive live region (#677)", async () => {
     vi.mocked(testcasesApi.update).mockRejectedValue(new Error("Server exploded"));
-    render(
-      <TestCaseArtifactForm
-        testCase={TEST_CASE}
-        onSaved={vi.fn()}
-        onDeleted={vi.fn()}
-      />
-    );
+    render(<TestCaseArtifactForm testCase={TEST_CASE} onSaved={vi.fn()} onDeleted={vi.fn()} />);
     await userEvent.click(await screen.findByTestId("artifact-form-save"));
     const banner = await screen.findByTestId("artifact-form-error");
     expect(banner).toHaveTextContent("Server exploded");
@@ -181,13 +180,7 @@ describe("TestCaseArtifactForm", () => {
   // contract), not a definition-driven attribute.
   it("sends the selected scenario_kind on save (#402)", async () => {
     vi.mocked(testcasesApi.update).mockResolvedValue(TEST_CASE);
-    render(
-      <TestCaseArtifactForm
-        testCase={TEST_CASE}
-        onSaved={vi.fn()}
-        onDeleted={vi.fn()}
-      />
-    );
+    render(<TestCaseArtifactForm testCase={TEST_CASE} onSaved={vi.fn()} onDeleted={vi.fn()} />);
     const select = await screen.findByTestId("tc-scenario-kind-select");
     expect(select).toHaveValue("nominal");
     await userEvent.selectOptions(select, "off_nominal");
@@ -236,13 +229,7 @@ describe("TestCaseArtifactForm", () => {
 
   it("announces a failed review without hiding the button (#424)", async () => {
     vi.mocked(testcasesApi.review).mockRejectedValue(new Error("not allowed"));
-    render(
-      <TestCaseArtifactForm
-        testCase={TEST_CASE}
-        onSaved={vi.fn()}
-        onDeleted={vi.fn()}
-      />
-    );
+    render(<TestCaseArtifactForm testCase={TEST_CASE} onSaved={vi.fn()} onDeleted={vi.fn()} />);
     await userEvent.click(await screen.findByTestId("tc-review-button"));
     const alert = await screen.findByTestId("tc-review-error");
     expect(alert).toHaveTextContent("not allowed");
@@ -266,29 +253,22 @@ describe("TestCaseArtifactForm", () => {
   });
 });
 
+it("lets the editor change a step's type and saves the typed steps", async () => {
+  vi.mocked(testcasesApi.update).mockResolvedValue(TEST_CASE);
+  render(<TestCaseArtifactForm testCase={TEST_CASE} onSaved={vi.fn()} onDeleted={vi.fn()} />);
+  const typeSelect = await screen.findByTestId("artifact-widget-steps-type-0");
+  await userEvent.selectOptions(typeSelect, "then");
+  await userEvent.click(screen.getByTestId("artifact-form-save"));
 
-  it("lets the editor change a step's type and saves the typed steps", async () => {
-    vi.mocked(testcasesApi.update).mockResolvedValue(TEST_CASE);
-    render(
-      <TestCaseArtifactForm
-        testCase={TEST_CASE}
-        onSaved={vi.fn()}
-        onDeleted={vi.fn()}
-      />
-    );
-    const typeSelect = await screen.findByTestId("artifact-widget-steps-type-0");
-    await userEvent.selectOptions(typeSelect, "then");
-    await userEvent.click(screen.getByTestId("artifact-form-save"));
-
-    await waitFor(() =>
-      expect(testcasesApi.update).toHaveBeenCalledWith(
-        "t-1",
-        expect.objectContaining({
-          steps: [
-            { step_type: "then", text: "open" },
-            { step_type: "when", text: "click" },
-          ],
-        })
-      )
-    );
-  });
+  await waitFor(() =>
+    expect(testcasesApi.update).toHaveBeenCalledWith(
+      "t-1",
+      expect.objectContaining({
+        steps: [
+          { step_type: "then", text: "open" },
+          { step_type: "when", text: "click" },
+        ],
+      })
+    )
+  );
+});

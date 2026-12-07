@@ -105,13 +105,7 @@
  * carried-over exemption that no longer satisfies the shared gap schema fails
  * it too.
  */
-import {
-  existsSync,
-  readdirSync,
-  readFileSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import de from "../i18n/locales/de.json";
@@ -165,8 +159,7 @@ const CHROME_CLASSES = [
 ] as const;
 
 /** `<button>`, plus anything that behaves like one. */
-const CLICK_HANDLER_PATTERN =
-  /\bon(?:Click|DoubleClick|PointerDown|MouseDown|TouchStart)\s*=/;
+const CLICK_HANDLER_PATTERN = /\bon(?:Click|DoubleClick|PointerDown|MouseDown|TouchStart)\s*=/;
 const BUTTON_ROLE_PATTERN = /\brole\s*=\s*["'{]?\s*["']?button\b/;
 const DATA_TESTID_PATTERN = /\bdata-testid\s*=\s*(?:"([^"]*)"|'([^']*)'|\{\s*`([^`]*)`)/;
 
@@ -243,9 +236,7 @@ const ARIA_LABELLEDBY_ATTR = "aria-labelledby";
 
 /** True when `attrs` carries `name` with a non-empty literal or any expression. */
 function hasNonEmptyAriaAttr(attrs: string, name: string): boolean {
-  const literal = new RegExp(
-    `\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`,
-  ).exec(attrs);
+  const literal = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(attrs);
   if (literal !== null) {
     const value = (literal[1] ?? literal[2] ?? "").trim();
     return value !== "";
@@ -326,7 +317,7 @@ function collectFiles(dir: string, extPattern: RegExp): string[] {
  */
 function collectComponentTsx(): string[] {
   return collectFiles(COMPONENTS_DIR, /\.tsx$/).filter(
-    (file) => !/\.(test|stories)\.tsx$/.test(file),
+    (file) => !/\.(test|stories)\.tsx$/.test(file)
   );
 }
 
@@ -591,9 +582,7 @@ function scanMissingDesignSystemClass(): Violation[] {
         CLICK_HANDLER_PATTERN.test(tag.attrs) || BUTTON_ROLE_PATTERN.test(tag.attrs);
       if (!isButton && !isClickable) continue;
 
-      const hasChrome = CHROME_CLASSES.some((cls) =>
-        new RegExp(`\\b${cls}\\b`).test(tag.attrs),
-      );
+      const hasChrome = CHROME_CLASSES.some((cls) => new RegExp(`\\b${cls}\\b`).test(tag.attrs));
       if (hasChrome) continue;
 
       const className = extractClassName(tag.attrs);
@@ -863,7 +852,7 @@ const BUTTON_SELECTOR_PATTERN = new RegExp(
     "(?<![A-Z0-9])[Pp]ill(?![a-z])",
     // `.segment`, `.segmentButton`; `.segmentedControl` is the wrapper, not a button.
     "(?<![A-Z0-9])[Ss]egment(?![a-z])",
-  ].join("|"),
+  ].join("|")
 );
 
 /**
@@ -961,10 +950,7 @@ const NON_BUTTON_SELECTOR_ALLOWLIST: readonly {
 ];
 
 /** The only radii a button may use; `--radius-btn` is the scale's own alias. */
-const ACCEPTED_BUTTON_RADII: readonly string[] = [
-  "var(--radius-btn)",
-  "var(--radius-full)",
-];
+const ACCEPTED_BUTTON_RADII: readonly string[] = ["var(--radius-btn)", "var(--radius-full)"];
 
 /**
  * A height that reads the button height scale. `--btn-h-xs` is the icon-button
@@ -1065,17 +1051,14 @@ function cssRules(source: string, baseOffset = 0, out: CssRule[] = []): CssRule[
  */
 function cssDeclarations(body: string, property: string): string[] {
   const values: string[] = [];
-  const declaration = new RegExp(
-    `(?:^|;)\\s*${property}\\s*:\\s*([^;}]+)`,
-    "g",
-  );
+  const declaration = new RegExp(`(?:^|;)\\s*${property}\\s*:\\s*([^;}]+)`, "g");
   let match: RegExpExecArray | null;
   while ((match = declaration.exec(body)) !== null) {
     values.push(
       match[1]
         .trim()
         .replace(/\s*!\s*important\s*$/i, "")
-        .replace(/\s+/g, " "),
+        .replace(/\s+/g, " ")
     );
   }
   return values;
@@ -1148,16 +1131,14 @@ function scanButtonGeometryInCss(rel: string, css: string): Violation[] {
       for (const value of cssDeclarations(rule.body, "border-radius")) {
         if (!ACCEPTED_BUTTON_RADII.includes(value)) {
           offToken.push(
-            `border-radius: ${value} (expected var(--radius-btn) or var(--radius-full))`,
+            `border-radius: ${value} (expected var(--radius-btn) or var(--radius-full))`
           );
         }
       }
       for (const property of ["height", "min-height"]) {
         for (const value of cssDeclarations(rule.body, property)) {
           if (!BUTTON_HEIGHT_TOKEN_PATTERN.test(value)) {
-            offToken.push(
-              `${property}: ${value} (expected a var(--btn-h-*) token: xs/sm/md/lg)`,
-            );
+            offToken.push(`${property}: ${value} (expected a var(--btn-h-*) token: xs/sm/md/lg)`);
           }
         }
       }
@@ -1346,15 +1327,13 @@ function measure(check: CheckId, baseline: BaselineFile): Measured {
     // widens the gate for the day someone re-introduces the same element.
     staleExemptions: splitBaseline(
       live,
-      [...exempted].filter((key) => key.startsWith(`${check}::`)),
+      [...exempted].filter((key) => key.startsWith(`${check}::`))
     ).rotated,
   };
 }
 
 function formatViolations(violations: Violation[]): string {
-  return violations
-    .map((v) => `  ${v.file}:${v.line}  <${v.element}>  ${v.reason}`)
-    .join("\n");
+  return violations.map((v) => `  ${v.file}:${v.line}  <${v.element}>  ${v.reason}`).join("\n");
 }
 
 /**
@@ -1400,7 +1379,7 @@ function assertBaselineNotRaised(
   check: CheckId,
   previousMax: number,
   measuredUnexempted: number,
-  baselineExists: boolean,
+  baselineExists: boolean
 ): void {
   try {
     assertCeilingNotRaised(check, previousMax, measuredUnexempted, baselineExists);
@@ -1444,7 +1423,7 @@ if (REBASELINE_TARGET !== null) {
       check,
       recordedCheck?.maxViolations ?? 0,
       result.unexempted.length,
-      existsSync(BASELINE_PATH) && recordedCheck !== undefined,
+      existsSync(BASELINE_PATH) && recordedCheck !== undefined
     );
     checks[check] = {
       maxViolations: result.unexempted.length,
@@ -1498,7 +1477,7 @@ if (process.env[REPORT_ENV_VAR] === "1") {
     console.log(
       `\n=== ${check} (${unexempted.length} unexempted, baseline ` +
         `${baseline.checks[check]?.maxViolations ?? "?"}) ===\n` +
-        formatViolations(unexempted),
+        formatViolations(unexempted)
     );
   }
 }
@@ -1507,7 +1486,7 @@ describe("design-system ratchet (#954, #797, #1091, #1092, #1093, #1099)", () =>
   it("records a baseline file for the re-baseline command to write", () => {
     expect(
       existsSync(BASELINE_PATH),
-      `missing ${BASELINE_PATH}; recreate it with ${REBASELINE_HINT}`,
+      `missing ${BASELINE_PATH}; recreate it with ${REBASELINE_HINT}`
     ).toBe(true);
     for (const check of Object.keys(SCANNERS) as CheckId[]) {
       expect(baseline.checks[check], `baseline has no entry for ${check}`).toBeDefined();
@@ -1522,7 +1501,7 @@ describe("design-system ratchet (#954, #797, #1091, #1092, #1093, #1099)", () =>
     // to the stylesheet and fails on a future phantom class.
     const css = readFileSync(join(SRC_DIR, "styles", "global.css"), "utf-8");
     const undefinedClasses = CHROME_CLASSES.filter(
-      (cls) => !new RegExp(`\\.${cls}(?=[\\s,{:])`).test(css),
+      (cls) => !new RegExp(`\\.${cls}(?=[\\s,{:])`).test(css)
     );
     expect(
       undefinedClasses,
@@ -1532,7 +1511,7 @@ describe("design-system ratchet (#954, #797, #1091, #1092, #1093, #1099)", () =>
         "",
         "Either add the variant to global.css (with tokens) or drop it from",
         "CHROME_CLASSES. Never bless a class the design system does not define.",
-      ].join("\n"),
+      ].join("\n")
     ).toEqual([]);
   });
 
@@ -1553,7 +1532,7 @@ describe("design-system ratchet (#954, #797, #1091, #1092, #1093, #1099)", () =>
         "accessible name — `aria-label`, `aria-labelledby` or a visually-hidden",
         "label. `title` alone is NOT sufficient (WCAG 4.1.2). See the contract",
         "above the `.btn-icon` rule in src/styles/global.css.",
-      ].join("\n"),
+      ].join("\n")
     ).toEqual([]);
   });
 
@@ -1578,7 +1557,7 @@ describe("design-system ratchet (#954, #797, #1091, #1092, #1093, #1099)", () =>
           "it is a legitimate exception, add a one-line-justified entry to the",
           "`exemptions` map in design-system-ratchet.baseline.json keyed by:",
           ...result.fresh.map((v) => `  ${v.key}`),
-        ].join("\n"),
+        ].join("\n")
       ).toEqual([]);
 
       // The count is the ratchet's headline number, and a consistency guard on
@@ -1589,7 +1568,7 @@ describe("design-system ratchet (#954, #797, #1091, #1092, #1093, #1099)", () =>
         result.unexempted.length,
         `${result.unexempted.length} unexempted "${check}" violation(s); the ` +
           `baseline allows ${limit}. The per-violation identities all matched, ` +
-          "so the baseline's `maxViolations` and `known` disagree — re-baseline.",
+          "so the baseline's `maxViolations` and `known` disagree — re-baseline."
       ).toBeLessThanOrEqual(limit);
     });
 
@@ -1607,7 +1586,7 @@ describe("design-system ratchet (#954, #797, #1091, #1092, #1093, #1099)", () =>
           "",
           "Lower the ceiling (or re-baseline wholesale):",
           REBASELINE_HINT,
-        ].join("\n"),
+        ].join("\n")
       ).toEqual([]);
     });
 
@@ -1623,7 +1602,7 @@ describe("design-system ratchet (#954, #797, #1091, #1092, #1093, #1099)", () =>
           "",
           "Delete them — an exemption that describes nothing silently widens",
           "the gate for the day the same element comes back.",
-        ].join("\n"),
+        ].join("\n")
       ).toEqual([]);
     });
   }
@@ -1651,18 +1630,18 @@ describe("design-system ratchet (#954, #797, #1091, #1092, #1093, #1099)", () =>
         `in at least ${GAP_MIN_REASON_LENGTH} characters. If a blanket exemption is`,
         "really what is needed, say so explicitly in the reason and reference the",
         "issue that accepts it.",
-      ].join("\n"),
+      ].join("\n")
     ).toEqual([]);
   });
 
   it("keys every exemption by a real check", () => {
     const checks = Object.keys(SCANNERS);
     const misfiled = Object.keys(baseline.exemptions).filter(
-      (key) => !checks.some((check) => key.startsWith(`${check}::`)),
+      (key) => !checks.some((check) => key.startsWith(`${check}::`))
     );
     expect(
       misfiled,
-      `exemption key(s) not prefixed with a known check id (${checks.join(", ")}):\n  ${misfiled.join("\n  ")}`,
+      `exemption key(s) not prefixed with a known check id (${checks.join(", ")}):\n  ${misfiled.join("\n  ")}`
     ).toEqual([]);
   });
 });
@@ -1701,9 +1680,9 @@ describe("button geometry scanner (#1258)", () => {
 
   it("flags a button with an off-token border-radius", () => {
     const css = [".primaryButton {", "  border-radius: 12px;", "}", ""].join("\n");
-    expect(
-      scanButtonGeometryInCss(FILE, css).map((violation) => violation.key),
-    ).toEqual([`button-geometry-off-token::${FILE}::.primaryButton`]);
+    expect(scanButtonGeometryInCss(FILE, css).map((violation) => violation.key)).toEqual([
+      `button-geometry-off-token::${FILE}::.primaryButton`,
+    ]);
   });
 
   it("selects the capitalised *Btn suffix without widening to btns/btngroup", () => {
@@ -1732,11 +1711,11 @@ describe("button geometry scanner (#1258)", () => {
     const unselected = [".btngroup", ".btns", ".table", "[tabindex]"];
     expect(
       selected.filter((selector) => !BUTTON_SELECTOR_PATTERN.test(selector)),
-      "selector(s) the button family must select",
+      "selector(s) the button family must select"
     ).toEqual([]);
     expect(
       unselected.filter((selector) => BUTTON_SELECTOR_PATTERN.test(selector)),
-      "selector(s) the button family must NOT select",
+      "selector(s) the button family must NOT select"
     ).toEqual([]);
   });
 
@@ -1744,9 +1723,9 @@ describe("button geometry scanner (#1258)", () => {
     // The exact shape the widened scan exists to catch: a `*Btn` call site with
     // a one-off height that the delimited `.btn` alternation could not see.
     const css = [".cancelBtn {", "  height: 30px;", "}", ""].join("\n");
-    expect(
-      scanButtonGeometryInCss(FILE, css).map((violation) => violation.key),
-    ).toEqual([`button-geometry-off-token::${FILE}::.cancelBtn`]);
+    expect(scanButtonGeometryInCss(FILE, css).map((violation) => violation.key)).toEqual([
+      `button-geometry-off-token::${FILE}::.cancelBtn`,
+    ]);
   });
 
   it("measures pseudo-class variants under the selector as written", () => {
@@ -1781,9 +1760,9 @@ describe("button geometry scanner (#1258)", () => {
       "}",
       "",
     ].join("\n");
-    expect(
-      scanButtonGeometryInCss(FILE, css).map((violation) => violation.element),
-    ).toEqual([':where(button, a, [role="button"]):focus-visible']);
+    expect(scanButtonGeometryInCss(FILE, css).map((violation) => violation.element)).toEqual([
+      ':where(button, a, [role="button"]):focus-visible',
+    ]);
   });
 
   it("flags a .btn-tab:first-child rule with an off-token radius", () => {
@@ -1796,9 +1775,9 @@ describe("button geometry scanner (#1258)", () => {
       "}",
       "",
     ].join("\n");
-    expect(
-      scanButtonGeometryInCss(FILE, css).map((violation) => violation.key),
-    ).toEqual([`button-geometry-off-token::${FILE}::.btn-tab:first-child`]);
+    expect(scanButtonGeometryInCss(FILE, css).map((violation) => violation.key)).toEqual([
+      `button-geometry-off-token::${FILE}::.btn-tab:first-child`,
+    ]);
   });
 
   it("keeps switch primitives and disclosure toggles out of the button family", () => {
@@ -1807,7 +1786,7 @@ describe("button geometry scanner (#1258)", () => {
     // change could only pass by raising the button ceiling — the one move the
     // ratchet forbids. Every entry names what it is and has to stay unselected.
     const regressions = NON_BUTTON_SELECTOR_ALLOWLIST.filter((entry) =>
-      BUTTON_SELECTOR_PATTERN.test(entry.selector),
+      BUTTON_SELECTOR_PATTERN.test(entry.selector)
     );
     expect(
       regressions.map((entry) => `${entry.file}  <${entry.selector}>`),
@@ -1818,7 +1797,7 @@ describe("button geometry scanner (#1258)", () => {
         "A switch primitive or a disclosure toggle inside the button family",
         "freezes geometry that is not button geometry: every legitimate change",
         "to it would have to raise the button ceiling, which the ratchet refuses.",
-      ].join("\n"),
+      ].join("\n")
     ).toEqual([]);
   });
 
@@ -1828,13 +1807,11 @@ describe("button geometry scanner (#1258)", () => {
     // widens the family selector the day that name is reused.
     const missing: string[] = [];
     for (const entry of NON_BUTTON_SELECTOR_ALLOWLIST) {
-      const source = blankOutCssComments(
-        readFileSync(join(SRC_DIR, entry.file), "utf-8"),
-      );
+      const source = blankOutCssComments(readFileSync(join(SRC_DIR, entry.file), "utf-8"));
       const present = cssRules(source).some((rule) =>
         splitSelectorList(rule.selector).some(
-          (part) => part.trim().replace(/\s+/g, " ") === entry.selector,
-        ),
+          (part) => part.trim().replace(/\s+/g, " ") === entry.selector
+        )
       );
       if (!present) missing.push(`  ${entry.file}  <${entry.selector}>`);
     }
@@ -1846,34 +1823,28 @@ describe("button geometry scanner (#1258)", () => {
         "",
         "Drop the entry (the primitive was renamed or removed) — a name-only",
         "allow-list is exactly the rot this check prevents.",
-      ].join("\n"),
+      ].join("\n")
     ).toEqual([]);
   });
 });
 
 describe("re-baseline monotonicity policy (#1099)", () => {
   it("allows a re-baseline that keeps the ceiling", () => {
-    expect(() =>
-      assertBaselineNotRaised("emoji-as-ui-glyph", 5, 5, true),
-    ).not.toThrow();
+    expect(() => assertBaselineNotRaised("emoji-as-ui-glyph", 5, 5, true)).not.toThrow();
   });
 
   it("allows a re-baseline that lowers the ceiling", () => {
-    expect(() =>
-      assertBaselineNotRaised("emoji-as-ui-glyph", 5, 3, true),
-    ).not.toThrow();
+    expect(() => assertBaselineNotRaised("emoji-as-ui-glyph", 5, 3, true)).not.toThrow();
   });
 
   it("refuses a re-baseline that would raise the ceiling", () => {
     expect(() => assertBaselineNotRaised("emoji-as-ui-glyph", 5, 6, true)).toThrow(
-      /monotonically non-increasing/,
+      /monotonically non-increasing/
     );
   });
 
   it("allows the bootstrap run that creates a missing baseline", () => {
-    expect(() =>
-      assertBaselineNotRaised("emoji-as-ui-glyph", 0, 6, false),
-    ).not.toThrow();
+    expect(() => assertBaselineNotRaised("emoji-as-ui-glyph", 0, 6, false)).not.toThrow();
   });
 });
 
@@ -1883,17 +1854,13 @@ describe("icon-button accessible-name predicate (#1099)", () => {
     expect(hasAccessibleName("aria-label={label}", null)).toBe(true);
     expect(hasAccessibleName('aria-labelledby="dialog-title"', null)).toBe(true);
     expect(hasAccessibleName("", "Schließen")).toBe(true);
-    expect(
-      hasAccessibleName("", '<span className="sr-only">Close</span>'),
-    ).toBe(true);
+    expect(hasAccessibleName("", '<span className="sr-only">Close</span>')).toBe(true);
   });
 
   it("rejects an icon-only button and a title-only button", () => {
     // No attributes, no children.
     expect(hasAccessibleName("", null)).toBe(false);
-    expect(
-      hasAccessibleName("", '<svg viewBox="0 0 16 16"><path /></svg>'),
-    ).toBe(false);
+    expect(hasAccessibleName("", '<svg viewBox="0 0 16 16"><path /></svg>')).toBe(false);
     // `title` alone is not the accessible name (WCAG 4.1.2).
     expect(hasAccessibleName('title="Close"', "<Icon />")).toBe(false);
   });

@@ -157,10 +157,7 @@ describe("AttributeCatalogDialog", () => {
     fireEvent.click(screen.getByTestId("attribute-catalog-add"));
 
     await waitFor(() =>
-      expect(onAdd).toHaveBeenCalledWith(
-        expect.objectContaining({ id: "e1" }),
-        "overwrite"
-      )
+      expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ id: "e1" }), "overwrite")
     );
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });

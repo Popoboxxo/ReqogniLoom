@@ -56,7 +56,7 @@ describe("useInitialFormValues", () => {
     const { result, rerender } = renderHook(
       (props: { artifact: Entity; toValues: (e: Entity) => FormValues }) =>
         useInitialFormValues(props.artifact, props.toValues),
-      { initialProps: { artifact: ENTITY, toValues: toFormValues } },
+      { initialProps: { artifact: ENTITY, toValues: toFormValues } }
     );
 
     const first = result.current;
@@ -70,7 +70,7 @@ describe("useInitialFormValues", () => {
     const next: Entity = { id: "a-2", title: "Beta" };
     const { result, rerender } = renderHook(
       (props: { artifact: Entity }) => useInitialFormValues(props.artifact, toFormValues),
-      { initialProps: { artifact: ENTITY } },
+      { initialProps: { artifact: ENTITY } }
     );
 
     const first = result.current;
@@ -89,7 +89,7 @@ describe("useInitialFormValues", () => {
     const { result, rerender } = renderHook(
       (props: { toValues: (e: Entity) => FormValues }) =>
         useInitialFormValues(ENTITY, props.toValues),
-      { initialProps: { toValues: first } },
+      { initialProps: { toValues: first } }
     );
 
     const initial = result.current;
@@ -104,7 +104,7 @@ describe("useInitialFormValues", () => {
     const spy = vi.fn(toFormValues);
     const { rerender } = renderHook(
       (props: { artifact: Entity }) => useInitialFormValues(props.artifact, spy),
-      { initialProps: { artifact: ENTITY } },
+      { initialProps: { artifact: ENTITY } }
     );
 
     // Same artifact, same (module-scope-stable) spy: no extra call.

@@ -75,7 +75,7 @@ function renderDashboard(): ReturnType<typeof render> {
   return render(
     <I18nextProvider i18n={i18n}>
       <MetricsDashboard />
-    </I18nextProvider>,
+    </I18nextProvider>
   );
 }
 
@@ -107,11 +107,9 @@ describe("MetricsDashboard i18n (BUG-10 regression: metric tile help texts)", ()
       await user.click(helpBtn);
 
       await waitFor(() => {
-        expect(screen.getByTestId(`metric-help-${name}`)).toHaveTextContent(
-          de.metrics.help[name],
-        );
+        expect(screen.getByTestId(`metric-help-${name}`)).toHaveTextContent(de.metrics.help[name]);
       });
-    },
+    }
   );
 
   it.each(METRIC_NAMES)(
@@ -125,16 +123,14 @@ describe("MetricsDashboard i18n (BUG-10 regression: metric tile help texts)", ()
       await user.click(helpBtn);
 
       await waitFor(() => {
-        expect(screen.getByTestId(`metric-help-${name}`)).toHaveTextContent(
-          en.metrics.help[name],
-        );
+        expect(screen.getByTestId(`metric-help-${name}`)).toHaveTextContent(en.metrics.help[name]);
       });
       // The English tile must not still show the German text — the actual
       // regression BUG-10 caused (always-German help text regardless of
       // the active UI language).
       expect(screen.getByTestId(`metric-help-${name}`)).not.toHaveTextContent(
-        de.metrics.help[name],
+        de.metrics.help[name]
       );
-    },
+    }
   );
 });

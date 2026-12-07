@@ -36,7 +36,7 @@ const TRACE_SPINE_CSS_FILE = join(
   "components",
   "shared",
   "TraceSpine",
-  "TraceSpine.module.css",
+  "TraceSpine.module.css"
 );
 const SPLIT_VIEW_TSX_FILE = join(SRC_DIR, "components", "SplitView", "SplitView.tsx");
 
@@ -94,12 +94,10 @@ function parseBreakpointTokens(tokensCss: string): Map<string, number> {
 /** Extract the numeric literal pairs of `export const BREAKPOINTS = { ... } as const;`. */
 function extractBreakpointMap(source: string): Record<string, number> {
   const declaration =
-    /export\s+const\s+BREAKPOINTS\s*(?::[^=]+)?=\s*\{([\s\S]*?)\n\}\s*as\s+const\s*;/.exec(
-      source,
-    );
+    /export\s+const\s+BREAKPOINTS\s*(?::[^=]+)?=\s*\{([\s\S]*?)\n\}\s*as\s+const\s*;/.exec(source);
   expect(
     declaration,
-    "hooks/useBreakpoint.ts must export `BREAKPOINTS = { ... } as const;` with one `key: <number>,` per line",
+    "hooks/useBreakpoint.ts must export `BREAKPOINTS = { ... } as const;` with one `key: <number>,` per line"
   ).not.toBeNull();
 
   const out: Record<string, number> = {};
@@ -163,7 +161,7 @@ describe("breakpoint token gate (S3.2 WP-2 / UI-003 / R2S-006)", () => {
   it("mirrors every JS breakpoint constant in the CSS custom property", () => {
     expect(
       existsSync(BREAKPOINT_HOOK_FILE),
-      "hooks/useBreakpoint.ts must exist — the JS breakpoint vocabulary is the gate's second source",
+      "hooks/useBreakpoint.ts must exist — the JS breakpoint vocabulary is the gate's second source"
     ).toBe(true);
 
     const jsMap = extractBreakpointMap(readFileSync(BREAKPOINT_HOOK_FILE, "utf-8"));
@@ -171,7 +169,7 @@ describe("breakpoint token gate (S3.2 WP-2 / UI-003 / R2S-006)", () => {
       expect(jsMap[key], `useBreakpoint.ts is missing BREAKPOINTS.${key}`).toBeDefined();
       expect(
         jsMap[key],
-        `BREAKPOINTS.${key} (${jsMap[key]}) must equal ${token} (${tokens.get(token)})`,
+        `BREAKPOINTS.${key} (${jsMap[key]}) must equal ${token} (${tokens.get(token)})`
       ).toBe(tokens.get(token));
     }
     expect(Object.keys(jsMap).sort()).toEqual(Object.keys(BREAKPOINT_TOKEN_BY_KEY).sort());
@@ -181,7 +179,7 @@ describe("breakpoint token gate (S3.2 WP-2 / UI-003 / R2S-006)", () => {
     for (const [key, token] of Object.entries(INSPECTOR_TOKEN_BY_KEY)) {
       expect(
         INSPECTOR_BREAKPOINTS[key as keyof typeof INSPECTOR_BREAKPOINTS],
-        `INSPECTOR_BREAKPOINTS.${key} must equal ${token}`,
+        `INSPECTOR_BREAKPOINTS.${key} must equal ${token}`
       ).toBe(tokens.get(token));
     }
   });
@@ -189,22 +187,19 @@ describe("breakpoint token gate (S3.2 WP-2 / UI-003 / R2S-006)", () => {
   it("uses a token value or a documented exception for every @media max-width literal", () => {
     const tokenValues = new Set(tokens.values());
     const offenders = collectMaxWidthLiterals().filter(
-      ({ value }) => !tokenValues.has(value) && !DOCUMENTED_MAX_WIDTH_EXCEPTIONS.has(value),
+      ({ value }) => !tokenValues.has(value) && !DOCUMENTED_MAX_WIDTH_EXCEPTIONS.has(value)
     );
     const details = offenders
       .map(({ value, file, line }) => `  ${value}px at ${relative(SRC_DIR, file)}:${line}`)
       .join("\n");
-    expect(
-      offenders,
-      `undocumented @media max-width literal(s):\n${details}`,
-    ).toEqual([]);
+    expect(offenders, `undocumented @media max-width literal(s):\n${details}`).toEqual([]);
   });
 
   it("keeps every documented exception explained in the tokens.css vocabulary", () => {
     for (const value of DOCUMENTED_MAX_WIDTH_EXCEPTIONS.keys()) {
       expect(
         tokensCss,
-        `${value}px is allow-listed in the gate but not documented in tokens.css`,
+        `${value}px is allow-listed in the gate but not documented in tokens.css`
       ).toContain(`${value}px`);
     }
   });
@@ -245,7 +240,7 @@ describe("trace-spine footer breakpoint cleanup (Schnitt 2c / Task 6)", () => {
   it("drops the TraceSpine vertical-to-horizontal footer media query", () => {
     expect(
       traceSpineCss,
-      "@media (max-width: 1024px) turned the rail horizontal — obsolete now that <TraceSpineFooter> is always horizontal",
+      "@media (max-width: 1024px) turned the rail horizontal — obsolete now that <TraceSpineFooter> is always horizontal"
     ).not.toMatch(/@media[^{}]*\(max-width:\s*1024px\)/);
     expect(traceSpineCss).not.toMatch(/\.rail\s*\{[^}]*overflow-x:\s*auto/);
     expect(traceSpineCss).not.toContain("flex-wrap: nowrap");
@@ -257,12 +252,10 @@ describe("trace-spine footer breakpoint cleanup (Schnitt 2c / Task 6)", () => {
   });
 
   it("removes the unoccupied spine slot from SplitView entirely", () => {
-    const spineLines = splitViewSrc
-      .split("\n")
-      .filter((line) => /spine/i.test(line));
+    const spineLines = splitViewSrc.split("\n").filter((line) => /spine/i.test(line));
     expect(
       spineLines,
-      "no host passes spine= since Schnitt 2b — the slot, its testid and its styles must be gone",
+      "no host passes spine= since Schnitt 2b — the slot, its testid and its styles must be gone"
     ).toEqual([]);
   });
 
@@ -270,13 +263,12 @@ describe("trace-spine footer breakpoint cleanup (Schnitt 2c / Task 6)", () => {
     expect(tokensForCleanup.get("--bp-lg")).toBe(1024);
     const vocabulary = tokensCssForCleanup.slice(
       tokensCssForCleanup.indexOf("Layout breakpoints"),
-      tokensCssForCleanup.indexOf("--bp-sm: 640px;"),
+      tokensCssForCleanup.indexOf("--bp-sm: 640px;")
     );
     expect(vocabulary).toMatch(/inspector/i);
-    expect(
-      vocabulary,
-      "the --bp-lg vocabulary must no longer mention the trace spine",
-    ).not.toMatch(/spine/i);
+    expect(vocabulary, "the --bp-lg vocabulary must no longer mention the trace spine").not.toMatch(
+      /spine/i
+    );
   });
 });
 
@@ -313,10 +305,7 @@ describe("tree-width persistence key gate (Schnitt 3b / Task 9)", () => {
           }
         });
     }
-    expect(
-      hits,
-      "ADR-030 forbids reading OR writing the removed UI-001 layout key",
-    ).toEqual([]);
+    expect(hits, "ADR-030 forbids reading OR writing the removed UI-001 layout key").toEqual([]);
   });
 
   it("writes only the namespaced v2 tree-width key", () => {

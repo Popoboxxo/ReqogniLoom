@@ -59,28 +59,15 @@ function wrapper(queryClient: QueryClient) {
 
 describe("preferenceKeys", () => {
   it("shapes the effective and level keys so a prefix invalidation matches both", () => {
-    expect(preferenceKeys.effective("ws-1")).toEqual([
-      "preferences",
-      "effective",
-      "ws-1",
-    ]);
-    expect(preferenceKeys.effective(null)).toEqual([
-      "preferences",
-      "effective",
-      null,
-    ]);
+    expect(preferenceKeys.effective("ws-1")).toEqual(["preferences", "effective", "ws-1"]);
+    expect(preferenceKeys.effective(null)).toEqual(["preferences", "effective", null]);
     expect(preferenceKeys.level("workspace", "ws-1")).toEqual([
       "preferences",
       "level",
       "workspace",
       "ws-1",
     ]);
-    expect(preferenceKeys.level("user")).toEqual([
-      "preferences",
-      "level",
-      "user",
-      null,
-    ]);
+    expect(preferenceKeys.level("user")).toEqual(["preferences", "level", "user", null]);
   });
 });
 
@@ -96,10 +83,9 @@ describe("useEffectivePreferences", () => {
     });
     const queryClient = newQueryClient();
 
-    const { result } = renderHook(
-      () => useEffectivePreferences("ws-1"),
-      { wrapper: wrapper(queryClient) }
-    );
+    const { result } = renderHook(() => useEffectivePreferences("ws-1"), {
+      wrapper: wrapper(queryClient),
+    });
 
     await waitFor(() =>
       expect(result.current.data?.values["ui.markdown.toolbar"]).toEqual({
@@ -108,9 +94,7 @@ describe("useEffectivePreferences", () => {
       })
     );
     expect(preferenceValuesApi.effective).toHaveBeenCalledWith("ws-1");
-    expect(
-      queryClient.getQueryData(preferenceKeys.effective("ws-1"))
-    ).toBeDefined();
+    expect(queryClient.getQueryData(preferenceKeys.effective("ws-1"))).toBeDefined();
   });
 
   it("reads the account-wide view when there is no workspace", async () => {
@@ -173,10 +157,9 @@ describe("usePreferenceValue", () => {
     });
     const queryClient = newQueryClient();
 
-    const { result } = renderHook(
-      () => usePreferenceValue("ui.markdown.toolbar", "auto"),
-      { wrapper: wrapper(queryClient) }
-    );
+    const { result } = renderHook(() => usePreferenceValue("ui.markdown.toolbar", "auto"), {
+      wrapper: wrapper(queryClient),
+    });
 
     expect(result.current).toBe("auto");
     await waitFor(() => expect(result.current).toBe("off"));
@@ -191,28 +174,22 @@ describe("usePreferenceValue", () => {
     });
     const queryClient = newQueryClient();
 
-    const { result } = renderHook(
-      () => usePreferenceValue("ui.ids.show_readable", true),
-      { wrapper: wrapper(queryClient) }
-    );
+    const { result } = renderHook(() => usePreferenceValue("ui.ids.show_readable", true), {
+      wrapper: wrapper(queryClient),
+    });
 
     await waitFor(() => expect(result.current).toBe(false));
   });
 
   it("degrades to the fallback when the read fails", async () => {
-    vi.mocked(preferenceValuesApi.effective).mockRejectedValue(
-      new Error("offline")
-    );
+    vi.mocked(preferenceValuesApi.effective).mockRejectedValue(new Error("offline"));
     const queryClient = newQueryClient();
 
-    const { result } = renderHook(
-      () => usePreferenceValue("ui.markdown.toolbar", "auto"),
-      { wrapper: wrapper(queryClient) }
-    );
+    const { result } = renderHook(() => usePreferenceValue("ui.markdown.toolbar", "auto"), {
+      wrapper: wrapper(queryClient),
+    });
 
-    await waitFor(() =>
-      expect(preferenceValuesApi.effective).toHaveBeenCalled()
-    );
+    await waitFor(() => expect(preferenceValuesApi.effective).toHaveBeenCalled());
     expect(result.current).toBe("auto");
   });
 
@@ -285,15 +262,9 @@ describe("usePreferenceLevel", () => {
     rerender();
 
     await waitFor(() =>
-      expect(preferenceValuesApi.getLevel).toHaveBeenCalledWith(
-        "workspace",
-        "ws-1"
-      )
+      expect(preferenceValuesApi.getLevel).toHaveBeenCalledWith("workspace", "ws-1")
     );
-    expect(preferenceValuesApi.getLevel).not.toHaveBeenCalledWith(
-      "workspace",
-      PLACEHOLDER
-    );
+    expect(preferenceValuesApi.getLevel).not.toHaveBeenCalledWith("workspace", PLACEHOLDER);
   });
 
   it("keeps account-wide levels readable while the workspace is a placeholder", async () => {
@@ -340,9 +311,7 @@ describe("usePatchPreferenceLevel", () => {
       { "ui.markdown.toolbar": "on" },
       undefined
     );
-    await waitFor(() =>
-      expect(invalidate).toHaveBeenCalledWith({ queryKey: ["preferences"] })
-    );
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["preferences"] }));
   });
 
   it("passes the workspace id through for the workspace level", async () => {
@@ -353,10 +322,9 @@ describe("usePatchPreferenceLevel", () => {
     });
     const queryClient = newQueryClient();
 
-    const { result } = renderHook(
-      () => usePatchPreferenceLevel("workspace", "ws-1"),
-      { wrapper: wrapper(queryClient) }
-    );
+    const { result } = renderHook(() => usePatchPreferenceLevel("workspace", "ws-1"), {
+      wrapper: wrapper(queryClient),
+    });
 
     await result.current.mutateAsync({ "ui.ids.show_readable": null });
 

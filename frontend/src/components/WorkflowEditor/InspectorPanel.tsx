@@ -8,23 +8,9 @@
  * intentionally absent here.
  */
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  ArrowRight,
-  Lock,
-  MousePointerClick,
-  Pencil,
-  Trash2,
-  Workflow,
-} from "lucide-react";
+import { ArrowRight, Lock, MousePointerClick, Pencil, Trash2, Workflow } from "lucide-react";
 import type {
   WorkflowGraph,
   WorkflowState,
@@ -130,10 +116,7 @@ export function InspectorPanel({
     function onMove(e: MouseEvent): void {
       if (!isResizingRef.current) return;
       const delta = startXRef.current - e.clientX; // drag left → wider
-      const next = Math.max(
-        MIN_WIDTH_PX,
-        Math.min(MAX_WIDTH_PX, startWidthRef.current + delta)
-      );
+      const next = Math.max(MIN_WIDTH_PX, Math.min(MAX_WIDTH_PX, startWidthRef.current + delta));
       setWidth(next);
     }
     function onUp(): void {
@@ -237,17 +220,11 @@ export function InspectorPanel({
             edit={edit}
           />
         ) : selectedTransition ? (
-          <TransitionInspector
-            transition={selectedTransition}
-            editMode={editMode}
-            edit={edit}
-          />
+          <TransitionInspector transition={selectedTransition} editMode={editMode} edit={edit} />
         ) : (
           <div className={styles.inspectorEmpty}>
             <Workflow size={32} aria-hidden="true" />
-            <div className={styles.overlayText}>
-              {t("workflow.inspector.emptyPrompt")}
-            </div>
+            <div className={styles.overlayText}>{t("workflow.inspector.emptyPrompt")}</div>
           </div>
         )}
       </div>
@@ -281,31 +258,23 @@ function StateInspector({
       <div className={styles.inspectorStateHeader}>
         <span className={styles.stateDot} aria-hidden="true" />
         <span className={styles.inspectorStateName}>{state.name}</span>
-        <span className={`${styles.typeBadge} ${TYPE_BADGE_CLASS[state.type]}`}>
-          {state.type}
-        </span>
+        <span className={`${styles.typeBadge} ${TYPE_BADGE_CLASS[state.type]}`}>{state.type}</span>
       </div>
 
       <div className={styles.sectionLabel}>
         {t("workflow.inspector.outgoingTransitions", { count: outgoing.length })}
       </div>
       {outgoing.length === 0 ? (
-        <div className={styles.emptyHint}>
-          {t("workflow.inspector.terminalStateHint")}
-        </div>
+        <div className={styles.emptyHint}>{t("workflow.inspector.terminalStateHint")}</div>
       ) : (
-        outgoing.map((tr) => (
-          <TransitionRow key={tr.id} transition={tr} onSelect={onSelect} />
-        ))
+        outgoing.map((tr) => <TransitionRow key={tr.id} transition={tr} onSelect={onSelect} />)
       )}
 
       <div className={styles.sectionLabel}>
         {t("workflow.inspector.incomingTransitions", { count: incoming.length })}
       </div>
       {incoming.length === 0 ? (
-        <div className={styles.emptyHint}>
-          {t("workflow.inspector.initialStateHint")}
-        </div>
+        <div className={styles.emptyHint}>{t("workflow.inspector.initialStateHint")}</div>
       ) : (
         incoming.map((tr) => (
           <TransitionRow key={tr.id} transition={tr} onSelect={onSelect} showSource />
@@ -319,9 +288,7 @@ function StateInspector({
               <input
                 type="checkbox"
                 checked={Boolean(state.frozen)}
-                onChange={(event) =>
-                  edit.onSetStateFreeze?.(state.id, event.target.checked)
-                }
+                onChange={(event) => edit.onSetStateFreeze?.(state.id, event.target.checked)}
               />
               {t("workflow.inspector.freezeState")}
             </label>
@@ -438,16 +405,11 @@ function TransitionInspector({
       </div>
 
       {editMode && edit && (
-        <div
-          className={styles.editActions}
-          data-testid="workflow-inspector-transition-actions"
-        >
+        <div className={styles.editActions} data-testid="workflow-inspector-transition-actions">
           <button
             type="button"
             className={`btn-secondary ${styles.editActionButton}`}
-            onClick={() =>
-              edit.onEditTransition(transition.from_state, transition.to_state)
-            }
+            onClick={() => edit.onEditTransition(transition.from_state, transition.to_state)}
             data-testid="workflow-inspector-edit-transition"
           >
             <Pencil size={14} aria-hidden="true" />
@@ -456,9 +418,7 @@ function TransitionInspector({
           <button
             type="button"
             className={`btn-danger ${styles.editActionButton} ${styles.editActionDanger}`}
-            onClick={() =>
-              edit.onDeleteTransition(transition.from_state, transition.to_state)
-            }
+            onClick={() => edit.onDeleteTransition(transition.from_state, transition.to_state)}
             data-testid="workflow-inspector-delete-transition"
           >
             <Trash2 size={14} aria-hidden="true" />

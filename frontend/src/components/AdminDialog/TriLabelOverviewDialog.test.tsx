@@ -22,9 +22,7 @@ const BUILTIN_LINK_TYPES = Object.keys(FALLBACK_TRI_LABELS);
 
 describe("TriLabelOverviewDialog", () => {
   it("renders nothing when isOpen is false", () => {
-    const { container } = render(
-      <TriLabelOverviewDialog isOpen={false} onClose={vi.fn()} />
-    );
+    const { container } = render(<TriLabelOverviewDialog isOpen={false} onClose={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
   });
 

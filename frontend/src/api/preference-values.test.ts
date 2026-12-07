@@ -41,9 +41,7 @@ describe("preferenceValuesApi", () => {
 
     await preferenceValuesApi.effective();
 
-    expect(apiClient.get).toHaveBeenCalledWith(
-      "/users/me/preference-values/effective/"
-    );
+    expect(apiClient.get).toHaveBeenCalledWith("/users/me/preference-values/effective/");
   });
 
   it("GETs the effective values through the workspace route when one is given", async () => {
@@ -54,9 +52,7 @@ describe("preferenceValuesApi", () => {
 
     await preferenceValuesApi.effective("ws-1");
 
-    expect(apiClient.get).toHaveBeenCalledWith(
-      "/workspaces/ws-1/preference-values/effective/"
-    );
+    expect(apiClient.get).toHaveBeenCalledWith("/workspaces/ws-1/preference-values/effective/");
   });
 
   it("GETs each level from its own route", async () => {
@@ -78,9 +74,7 @@ describe("preferenceValuesApi", () => {
   });
 
   it("refuses a workspace level call without a workspace id instead of guessing", async () => {
-    await expect(preferenceValuesApi.getLevel("workspace")).rejects.toThrow(
-      /workspace/i
-    );
+    await expect(preferenceValuesApi.getLevel("workspace")).rejects.toThrow(/workspace/i);
     await expect(
       preferenceValuesApi.patchLevel("workspace", { "ui.ids.show_readable": true })
     ).rejects.toThrow(/workspace/i);
@@ -134,15 +128,10 @@ describe("preferenceValuesApi", () => {
       values: {},
     });
 
-    await preferenceValuesApi.patchLevel(
-      "workspace",
-      { "ui.ids.show_readable": false },
-      "ws-1"
-    );
+    await preferenceValuesApi.patchLevel("workspace", { "ui.ids.show_readable": false }, "ws-1");
 
-    expect(apiClient.patchKeepalive).toHaveBeenCalledWith(
-      "/workspaces/ws-1/preference-values/",
-      { values: { "ui.ids.show_readable": false } }
-    );
+    expect(apiClient.patchKeepalive).toHaveBeenCalledWith("/workspaces/ws-1/preference-values/", {
+      values: { "ui.ids.show_readable": false },
+    });
   });
 });

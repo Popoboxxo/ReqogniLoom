@@ -45,9 +45,7 @@ beforeEach(() => {
 describe("card field configuration", () => {
   it("round-trips the defaults through serialization", () => {
     const defaults = defaultCardFieldConfigMap();
-    expect(parseCardFieldConfigMap(serializeCardFieldConfigMap(defaults))).toEqual(
-      defaults
-    );
+    expect(parseCardFieldConfigMap(serializeCardFieldConfigMap(defaults))).toEqual(defaults);
   });
 
   it("keeps order, visibility and row count through the round-trip", () => {
@@ -62,9 +60,7 @@ describe("card field configuration", () => {
       ],
     };
 
-    const parsed = parseCardFieldConfigMap(
-      serializeCardFieldConfigMap(custom)
-    );
+    const parsed = parseCardFieldConfigMap(serializeCardFieldConfigMap(custom));
 
     expect(parsed.requirement).toEqual(custom.requirement);
     expect(visibleCardFields(parsed.requirement)).toEqual(["title", "owner"]);
@@ -82,9 +78,7 @@ describe("card field configuration", () => {
 
     expect(normalized.fields).toContainEqual({ key: "lock", visible: true });
     expect(normalized.fields.some((field) => field.key === "lock")).toBe(true);
-    expect(
-      normalized.fields.some((field) => String(field.key) === "unknown")
-    ).toBe(false);
+    expect(normalized.fields.some((field) => String(field.key) === "unknown")).toBe(false);
   });
 
   it("rejects hiding a mandatory marker", () => {
@@ -93,19 +87,13 @@ describe("card field configuration", () => {
       field.key === "lock" ? { ...field, visible: false } : field
     );
 
-    expect(() => validateCardFieldConfig("requirement", config)).toThrow(
-      /lock/
-    );
+    expect(() => validateCardFieldConfig("requirement", config)).toThrow(/lock/);
   });
 
   it("rejects a row count outside the supported range", () => {
     const config = defaultCardFieldConfig("element");
-    expect(() =>
-      validateCardFieldConfig("element", { ...config, rows: 0 })
-    ).toThrow(/rows/);
-    expect(() =>
-      validateCardFieldConfig("element", { ...config, rows: 9 })
-    ).toThrow(/rows/);
+    expect(() => validateCardFieldConfig("element", { ...config, rows: 0 })).toThrow(/rows/);
+    expect(() => validateCardFieldConfig("element", { ...config, rows: 9 })).toThrow(/rows/);
   });
 
   it("distributes the visible fields over the configured rows", () => {
@@ -183,9 +171,9 @@ describe("cardFieldsApi — preference persistence without a local mirror", () =
       new Error("preference store unavailable")
     );
 
-    await expect(
-      cardFieldsApi.save("ws-1", defaultCardFieldConfigMap())
-    ).rejects.toThrow("preference store unavailable");
+    await expect(cardFieldsApi.save("ws-1", defaultCardFieldConfigMap())).rejects.toThrow(
+      "preference store unavailable"
+    );
   });
 
   it("treats an absent preference key as the built-in defaults", async () => {
@@ -200,9 +188,7 @@ describe("cardFieldsApi — preference persistence without a local mirror", () =
       values: {},
     });
 
-    await expect(cardFieldsApi.load("ws-1")).resolves.toEqual(
-      defaultCardFieldConfigMap()
-    );
+    await expect(cardFieldsApi.load("ws-1")).resolves.toEqual(defaultCardFieldConfigMap());
   });
 
   it("never rejects on a read error and ignores the removed local mirror", async () => {
@@ -216,8 +202,6 @@ describe("cardFieldsApi — preference persistence without a local mirror", () =
       error: { code: "VALIDATION_ERROR", message: "unknown key", details: [] },
     });
 
-    await expect(cardFieldsApi.load("ws-1")).resolves.toEqual(
-      defaultCardFieldConfigMap()
-    );
+    await expect(cardFieldsApi.load("ws-1")).resolves.toEqual(defaultCardFieldConfigMap());
   });
 });

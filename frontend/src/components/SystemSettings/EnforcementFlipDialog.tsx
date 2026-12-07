@@ -15,10 +15,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { FieldErrorText } from "../shared/FormField";
-import {
-  permissionDefaultsApi,
-  extractStaleMismatchCount,
-} from "../../api/permission-defaults";
+import { permissionDefaultsApi, extractStaleMismatchCount } from "../../api/permission-defaults";
 import styles from "./EnforcementFlipDialog.module.css";
 import { toUserErrorMessage } from "../../utils/userErrorMessage";
 
@@ -79,9 +76,7 @@ export function EnforcementFlipDialog({
         // Count changed between open and submit — re-confirm required.
         setCount(stale);
         setAcknowledged(false);
-        setError(
-          t("systemSettings.enforcementFlip.staleCountError", { count: stale })
-        );
+        setError(t("systemSettings.enforcementFlip.staleCountError", { count: stale }));
       } else {
         setError(toUserErrorMessage(err, t));
       }
@@ -128,9 +123,7 @@ export function EnforcementFlipDialog({
           onChange={(e) => setAcknowledged(e.target.checked)}
           disabled={loadingCount || busy}
         />
-        <span>
-          {t("systemSettings.enforcementFlip.acknowledgeLabel", { count: count ?? 0 })}
-        </span>
+        <span>{t("systemSettings.enforcementFlip.acknowledgeLabel", { count: count ?? 0 })}</span>
       </label>
       <FieldErrorText error={error} testId="workflow-confirm-error" />
     </ConfirmDialog>

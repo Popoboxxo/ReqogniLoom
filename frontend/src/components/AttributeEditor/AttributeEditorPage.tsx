@@ -37,10 +37,7 @@ import {
   type AttributeItemType,
   type OnCollision,
 } from "../../api/attribute-definitions";
-import {
-  attributeCatalogApi,
-  type AttributeCatalogEntry,
-} from "../../api/attributeCatalog";
+import { attributeCatalogApi, type AttributeCatalogEntry } from "../../api/attributeCatalog";
 import type { WorkflowPresetKey } from "../../api/workflows";
 import type { WorkspacePreset } from "../../types";
 import { useAuth } from "../../context/AuthContext";
@@ -54,10 +51,7 @@ import { useAttributeViewMode } from "./use-attribute-view-mode";
 import { WORKFLOW_PRESETS } from "../WorkflowEditor/constants";
 import styles from "./AttributeEditor.module.css";
 import { AttributeEditorDialogs } from "./AttributeEditorDialogs";
-import {
-  ATTRIBUTE_ITEM_TYPES,
-  AttributeEditorToolbar,
-} from "./AttributeEditorToolbar";
+import { ATTRIBUTE_ITEM_TYPES, AttributeEditorToolbar } from "./AttributeEditorToolbar";
 import { AttributeInspector } from "./AttributeInspector";
 import { AttributeList } from "./AttributeList";
 import { AttributeTable } from "./AttributeTable";
@@ -101,7 +95,7 @@ export function AttributeEditorPage({
   const isRouted = useMatch("/attributes/*") !== null;
 
   const itemType: AttributeItemType =
-    itemTypeFromSlug(isRouted ? entitySlug : searchParams.get("entityType") ?? undefined) ??
+    itemTypeFromSlug(isRouted ? entitySlug : (searchParams.get("entityType") ?? undefined)) ??
     DEFAULT_ITEM_TYPE;
   const preset = (WORKFLOW_PRESETS.find((p) => p === searchParams.get("preset")) ??
     "standard") as WorkspacePreset;
@@ -210,11 +204,17 @@ export function AttributeEditorPage({
       if (!pendingImport) return;
       if (isGlobal) {
         await attributeDefinitionsApi.importGlobal(
-          itemType, preset, pendingImport.document, onCollision
+          itemType,
+          preset,
+          pendingImport.document,
+          onCollision
         );
       } else if (activeWorkspace?.id) {
         await attributeDefinitionsApi.importWorkspace(
-          activeWorkspace.id, itemType, pendingImport.document, onCollision
+          activeWorkspace.id,
+          itemType,
+          pendingImport.document,
+          onCollision
         );
       }
       await load();
@@ -367,10 +367,7 @@ export function AttributeEditorPage({
       <div className={styles.page} data-testid="attribute-editor-admin-gate">
         <PageHeader title={t("nav.attributeCatalog")} />
         <p className={styles.error} data-testid="attribute-editor-admin-only">
-          {t(
-            "attributes.adminOnly",
-            "You must be an admin to view or edit the attribute catalog."
-          )}
+          {t("attributes.adminOnly", "You must be an admin to view or edit the attribute catalog.")}
         </p>
       </div>
     );
@@ -386,10 +383,7 @@ export function AttributeEditorPage({
           would break the "exactly one <h1> per route" rule (UI concept ch.
           12.1). So the heading is gated on the routed mount. */}
       {isRouted && (
-        <PageHeader
-          title={t("nav.attributeCatalog")}
-          summary={t("attributes.pageSummary")}
-        />
+        <PageHeader title={t("nav.attributeCatalog")} summary={t("attributes.pageSummary")} />
       )}
       <AttributeEditorToolbar
         draft={draft}
@@ -486,9 +480,7 @@ export function AttributeEditorPage({
             allAttributes={attributes}
             readOnly={!isAdmin}
             onPatch={(patch) =>
-              setAttributes((current) =>
-                patchAttribute(current, selectedAttribute.name, patch)
-              )
+              setAttributes((current) => patchAttribute(current, selectedAttribute.name, patch))
             }
             onSectionChange={(nextSection) =>
               handleInspectorSectionChange(selectedAttribute.name, nextSection)

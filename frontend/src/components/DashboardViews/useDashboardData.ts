@@ -68,8 +68,7 @@ function withMetrics(
     ...workspace,
     open_requirements: metrics.open_requirements,
     open_issues: metrics.open_issues,
-    change_requests_awaiting_approval:
-      metrics.change_requests_awaiting_approval,
+    change_requests_awaiting_approval: metrics.change_requests_awaiting_approval,
     last_activity_at: metrics.last_activity_at,
   };
 }
@@ -86,11 +85,7 @@ export function useDashboardData(): DashboardData {
   // Use real workspaces when available, otherwise fall back to the
   // single activeWorkspace (legacy / offline mode).
   const source: Workspace[] =
-    workspaces.length > 0
-      ? workspaces
-      : activeWorkspace
-        ? [activeWorkspace]
-        : [];
+    workspaces.length > 0 ? workspaces : activeWorkspace ? [activeWorkspace] : [];
 
   if (isLoadingWorkspace || overview.isLoading) {
     return {
@@ -110,9 +105,7 @@ export function useDashboardData(): DashboardData {
     };
   }
 
-  const rowsById = new Map(
-    (overview.data?.workspaces ?? []).map((row) => [row.workspace_id, row])
-  );
+  const rowsById = new Map((overview.data?.workspaces ?? []).map((row) => [row.workspace_id, row]));
   const enriched: WorkspaceWithMetrics[] = source.map((workspace) =>
     withMetrics(workspace, rowsById.get(workspace.id))
   );

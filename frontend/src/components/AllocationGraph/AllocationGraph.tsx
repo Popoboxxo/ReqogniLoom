@@ -47,14 +47,8 @@ import "@xyflow/react/dist/style.css";
 import type { AllocationRow as ApiAllocationRow } from "../../api/allocation-view";
 import { Dialog } from "../shared/Dialog";
 import { AllocationCard } from "./AllocationCard";
-import {
-  buildGraph,
-  type AllocationRow as ModelAllocationRow,
-} from "./buildGraph";
-import {
-  defaultCardFieldConfigMap,
-  type CardFieldConfigMap,
-} from "./cardFields";
+import { buildGraph, type AllocationRow as ModelAllocationRow } from "./buildGraph";
+import { defaultCardFieldConfigMap, type CardFieldConfigMap } from "./cardFields";
 import { toAllocationError, type AllocationErrorInfo } from "./errors";
 import styles from "./AllocationGraph.module.css";
 
@@ -101,8 +95,7 @@ function GraphCanvas({
   const [editMode, setEditMode] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [pickerRequirement, setPickerRequirement] =
-    useState<ApiAllocationRow | null>(null);
+  const [pickerRequirement, setPickerRequirement] = useState<ApiAllocationRow | null>(null);
   const [pickerQuery, setPickerQuery] = useState("");
   const [error, setError] = useState<AllocationErrorInfo | null>(null);
 
@@ -110,8 +103,7 @@ function GraphCanvas({
   const writeMode = editMode && canEdit;
 
   const rows = useMemo(
-    () =>
-      [...requirements, ...elements] as unknown as ModelAllocationRow[],
+    () => [...requirements, ...elements] as unknown as ModelAllocationRow[],
     [requirements, elements]
   );
 
@@ -136,19 +128,16 @@ function GraphCanvas({
     return counts;
   }, [requirements]);
 
-  const run = useCallback(
-    async (action: () => Promise<void>): Promise<boolean> => {
-      setError(null);
-      try {
-        await action();
-        return true;
-      } catch (err) {
-        setError(toAllocationError(err));
-        return false;
-      }
-    },
-    []
-  );
+  const run = useCallback(async (action: () => Promise<void>): Promise<boolean> => {
+    setError(null);
+    try {
+      await action();
+      return true;
+    } catch (err) {
+      setError(toAllocationError(err));
+      return false;
+    }
+  }, []);
 
   const toggleCollapse = useCallback((nodeId: string) => {
     setCollapsed((previous) => {
@@ -179,10 +168,7 @@ function GraphCanvas({
           data: {
             ...node.data,
             editMode: writeMode,
-            cardFields:
-              node.data.kind === "requirement"
-                ? fields.requirement
-                : fields.element,
+            cardFields: node.data.kind === "requirement" ? fields.requirement : fields.element,
             allocationCount,
             selected: selectedId === node.id,
             onToggleCollapse: toggleCollapse,
@@ -190,23 +176,14 @@ function GraphCanvas({
           },
         };
       }),
-    [
-      model.nodes,
-      writeMode,
-      fields,
-      allocationCounts,
-      selectedId,
-      toggleCollapse,
-      openAllocator,
-    ]
+    [model.nodes, writeMode, fields, allocationCounts, selectedId, toggleCollapse, openAllocator]
   );
 
   const decoratedEdges = useMemo(
     () =>
       model.edges.map((edge) => {
         const highlighted =
-          selectedId !== null &&
-          (edge.source === selectedId || edge.target === selectedId);
+          selectedId !== null && (edge.source === selectedId || edge.target === selectedId);
         if (!highlighted) return edge;
         return {
           ...edge,
@@ -257,16 +234,10 @@ function GraphCanvas({
   return (
     <div className={styles.graph} data-testid="allocation-graph">
       <div className={styles.toolbar}>
-        <div
-          className={styles.modeSwitcher}
-          role="group"
-          aria-label={t("allocationGraph.mode")}
-        >
+        <div className={styles.modeSwitcher} role="group" aria-label={t("allocationGraph.mode")}>
           <button
             type="button"
-            className={`btn-ghost ${styles.modeButton} ${
-              !editMode ? styles.modeButtonActive : ""
-            }`}
+            className={`btn-ghost ${styles.modeButton} ${!editMode ? styles.modeButtonActive : ""}`}
             data-testid="graph-mode-view"
             aria-pressed={!editMode}
             onClick={() => setEditMode(false)}
@@ -275,9 +246,7 @@ function GraphCanvas({
           </button>
           <button
             type="button"
-            className={`btn-ghost ${styles.modeButton} ${
-              editMode ? styles.modeButtonActive : ""
-            }`}
+            className={`btn-ghost ${styles.modeButton} ${editMode ? styles.modeButtonActive : ""}`}
             data-testid="graph-mode-edit"
             aria-pressed={editMode}
             disabled={!canEdit}
@@ -288,9 +257,7 @@ function GraphCanvas({
           </button>
         </div>
         <p className={styles.modeHint}>
-          {canEdit
-            ? t("allocationGraph.modeHint")
-            : t("allocationGraph.readOnly")}
+          {canEdit ? t("allocationGraph.modeHint") : t("allocationGraph.readOnly")}
         </p>
       </div>
 
@@ -301,18 +268,11 @@ function GraphCanvas({
           data-testid="allocation-graph-error"
           data-error-code={error.code}
         >
-          <strong className={styles.errorTitle}>
-            {t("allocationGraph.errorTitle")}
-          </strong>
-          <span
-            className={styles.errorCode}
-            data-testid="allocation-graph-error-code"
-          >
+          <strong className={styles.errorTitle}>{t("allocationGraph.errorTitle")}</strong>
+          <span className={styles.errorCode} data-testid="allocation-graph-error-code">
             {error.code}
           </span>
-          <span data-testid="allocation-graph-error-message">
-            {error.message}
-          </span>
+          <span data-testid="allocation-graph-error-message">{error.message}</span>
         </div>
       )}
 

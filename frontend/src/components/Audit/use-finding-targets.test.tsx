@@ -91,9 +91,7 @@ describe("useFindingTargets (GitHub #451)", () => {
     const findings = ids.map((id, i) => makeFinding(i, [id]));
     const { result } = renderHook(() => useFindingTargets(findings));
 
-    await waitFor(() =>
-      expect(Object.keys(result.current)).toHaveLength(ids.length)
-    );
+    await waitFor(() => expect(Object.keys(result.current)).toHaveLength(ids.length));
     expect(traceabilityApi.resolve).toHaveBeenCalledTimes(2);
     for (const call of vi.mocked(traceabilityApi.resolve).mock.calls) {
       expect(call[0].length).toBeLessThanOrEqual(RESOLVE_BATCH_LIMIT);

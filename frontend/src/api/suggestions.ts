@@ -25,11 +25,7 @@ import type { PaginatedResponse } from "../types";
 
 /** The suggestion kinds the backend registry knows (ADR-019 §2). */
 export type SuggestionKind =
-  | "artifact_create"
-  | "trace_link"
-  | "interview_grounding"
-  | "context_edge"
-  | "requirement_level";
+  "artifact_create" | "trace_link" | "interview_grounding" | "context_edge" | "requirement_level";
 
 /** Lifecycle states of a persisted suggestion. */
 export type SuggestionStatus = "open" | "accepted" | "rejected" | "superseded";
@@ -91,7 +87,7 @@ export interface ListSuggestionsParams {
 
 /** GET the (paginated) suggestion inbox for a workspace. */
 export async function listSuggestions(
-  params: ListSuggestionsParams,
+  params: ListSuggestionsParams
 ): Promise<PaginatedResponse<Suggestion>> {
   const query: Record<string, string> = {
     workspace_id: params.workspaceId,
@@ -119,6 +115,6 @@ export function rejectSuggestion(id: string, reason?: string): Promise<Suggestio
   const trimmed = reason?.trim();
   return apiClient.post<Suggestion>(
     `/suggestions/${id}/reject/`,
-    trimmed ? { reason: trimmed } : {},
+    trimmed ? { reason: trimmed } : {}
   );
 }

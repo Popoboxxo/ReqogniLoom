@@ -165,10 +165,7 @@ export const icdsApi = {
   },
 
   /** Update mutable ICD metadata. Use createVersion() to evolve the contract. */
-  update(
-    id: UUID,
-    data: Partial<Pick<CreateIcdPayload, "name">>
-  ): Promise<IcdDetail> {
+  update(id: UUID, data: Partial<Pick<CreateIcdPayload, "name">>): Promise<IcdDetail> {
     return apiClient.patch<IcdDetail>(`/icds/${id}/`, data);
   },
 

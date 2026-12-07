@@ -119,10 +119,7 @@ export const adrsApi = {
    * structures the free-text decision into an ADR draft. `ephemeral: true` —
    * nothing is persisted.
    */
-  derivePreview(
-    workspaceId: UUID,
-    decisionDescription: string
-  ): Promise<AdrDerivePreview> {
+  derivePreview(workspaceId: UUID, decisionDescription: string): Promise<AdrDerivePreview> {
     return apiClient.post<AdrDerivePreview>("/adrs/derive-from-decision/", {
       workspace_id: workspaceId,
       decision_description: decisionDescription,
@@ -135,10 +132,7 @@ export const adrsApi = {
    * persistence path (W12a) — persists through the same Layer-2 seam the MCP
    * tool uses, born `proposed` where the workflow supports it (#1089).
    */
-  deriveWrite(
-    workspaceId: UUID,
-    decisionDescription: string
-  ): Promise<AdrDeriveReceipt> {
+  deriveWrite(workspaceId: UUID, decisionDescription: string): Promise<AdrDeriveReceipt> {
     return apiClient.post<AdrDeriveReceipt>("/adrs/derive-from-decision/", {
       workspace_id: workspaceId,
       decision_description: decisionDescription,

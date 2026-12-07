@@ -44,7 +44,11 @@ function globToRegExp(glob: string): RegExp {
       if (end === -1) {
         source += "\\{";
       } else {
-        source += `(?:${glob.slice(i + 1, end).split(",").map(escapeRegExp).join("|")})`;
+        source += `(?:${glob
+          .slice(i + 1, end)
+          .split(",")
+          .map(escapeRegExp)
+          .join("|")})`;
         i = end;
       }
     } else {
@@ -87,8 +91,8 @@ describe("service worker cache policy", () => {
     expect(VITE_CONFIG).toContain('handler: "NetworkOnly"');
     expect(VITE_CONFIG).toContain('url.pathname.startsWith("/api/")');
     expect(VITE_CONFIG).toContain('url.pathname.startsWith("/mcp/")');
-    expect(VITE_CONFIG).toContain("registerType: \"prompt\"");
-    expect(VITE_CONFIG).not.toContain("registerType: \"autoUpdate\"");
+    expect(VITE_CONFIG).toContain('registerType: "prompt"');
+    expect(VITE_CONFIG).not.toContain('registerType: "autoUpdate"');
   });
 
   it("never caches an API response in any runtime rule", () => {
@@ -147,8 +151,12 @@ describe("PWA precache scope (PERF-007)", () => {
   });
 
   it("honours the size boundary for non-entry chunks", () => {
-    expect(shouldKeepPrecacheEntry({ url: "assets/small-a1b2c3.js", size: PWA_PRECACHE_JS_MAX_BYTES })).toBe(true);
-    expect(shouldKeepPrecacheEntry({ url: "assets/big-a1b2c3.js", size: PWA_PRECACHE_JS_MAX_BYTES + 1 })).toBe(false);
+    expect(
+      shouldKeepPrecacheEntry({ url: "assets/small-a1b2c3.js", size: PWA_PRECACHE_JS_MAX_BYTES })
+    ).toBe(true);
+    expect(
+      shouldKeepPrecacheEntry({ url: "assets/big-a1b2c3.js", size: PWA_PRECACHE_JS_MAX_BYTES + 1 })
+    ).toBe(false);
     expect(shouldKeepPrecacheEntry({ url: "assets/index-a1b2c3.js", size: 720_182 })).toBe(true);
   });
 

@@ -31,9 +31,9 @@
  * for the (separate) test-run execution states.
  */
 
-import type { TFunction } from 'i18next';
+import type { TFunction } from "i18next";
 
-import { enumLabelOrNull, humanizeEnumValue } from './enumLabels';
+import { enumLabelOrNull, humanizeEnumValue } from "./enumLabels";
 
 /**
  * Canonical lifecycle ordering, lowercased. Used only for sorting, so it may
@@ -43,46 +43,46 @@ import { enumLabelOrNull, humanizeEnumValue } from './enumLabels';
 const STATUS_ORDER: readonly string[] = [
   // AI proposal — precedes every human lifecycle state because an unconfirmed
   // proposal is upstream of "draft" (KI-Vorschlag-als-Zustand spec §4.1).
-  'proposed',
+  "proposed",
   // Pre-work / intake
-  'draft',
-  'entwurf',
-  'open',
-  'identified',
-  'submitted',
+  "draft",
+  "entwurf",
+  "open",
+  "identified",
+  "submitted",
   // Under way
-  'in progress',
-  'in_progress',
-  'ready',
-  'in review',
-  'in_review',
-  'review',
-  'under review',
-  'under_review',
-  'monitored',
+  "in progress",
+  "in_progress",
+  "ready",
+  "in review",
+  "in_review",
+  "review",
+  "under review",
+  "under_review",
+  "monitored",
   // Settled
-  'approved',
-  'freigegeben',
-  'accepted',
-  'mitigated',
-  'resolved',
-  'implemented',
-  'verified',
-  'done',
-  'closed',
+  "approved",
+  "freigegeben",
+  "accepted",
+  "mitigated",
+  "resolved",
+  "implemented",
+  "verified",
+  "done",
+  "closed",
   // Terminal / withdrawn
-  'rejected',
-  'wontfix',
-  'superseded',
-  'outdated',
-  'archiviert',
-  'archived',
-  'deprecated',
-  'deleted',
+  "rejected",
+  "wontfix",
+  "superseded",
+  "outdated",
+  "archiviert",
+  "archived",
+  "deprecated",
+  "deleted",
 ];
 
 const STATUS_RANK: ReadonlyMap<string, number> = new Map(
-  STATUS_ORDER.map((state, index) => [state, index]),
+  STATUS_ORDER.map((state, index) => [state, index])
 );
 
 /**
@@ -90,12 +90,12 @@ const STATUS_RANK: ReadonlyMap<string, number> = new Map(
  * of the raw value. Keys are the lowercased raw value.
  */
 const STATUS_LABELS: Readonly<Record<string, string>> = {
-  in_review: 'In Review',
-  'in review': 'In Review',
-  in_progress: 'In Progress',
-  'in progress': 'In Progress',
-  under_review: 'Under Review',
-  'under review': 'Under Review',
+  in_review: "In Review",
+  "in review": "In Review",
+  in_progress: "In Progress",
+  "in progress": "In Progress",
+  under_review: "Under Review",
+  "under review": "Under Review",
   wontfix: "Won't Fix",
 };
 
@@ -122,7 +122,7 @@ export function getWorkflowStatusLabel(status: string, t?: TFunction): string {
   const trimmed = status.trim();
   if (!trimmed) return trimmed;
   if (t) {
-    const translated = enumLabelOrNull(t, 'workflow_status', trimmed);
+    const translated = enumLabelOrNull(t, "workflow_status", trimmed);
     if (translated) return translated;
   }
   const key = trimmed.toLowerCase();
@@ -174,7 +174,7 @@ export interface WorkflowStatusOption {
 export function buildStatusFilterOptions(
   items: readonly { status?: string | null }[],
   activeValue?: string,
-  t?: TFunction,
+  t?: TFunction
 ): WorkflowStatusOption[] {
   const seen = new Set<string>();
   for (const item of items) {

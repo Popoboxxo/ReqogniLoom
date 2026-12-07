@@ -14,10 +14,7 @@ import "../i18n/index";
 import { attributeDefinitionsApi } from "../api/attribute-definitions";
 import type { AttributeCatalogEntry } from "../api/attributeCatalog";
 import { attributeCatalogApi } from "../api/attributeCatalog";
-import type {
-  AttributeSpec,
-  ResolvedAttributeDefinition,
-} from "../api/attribute-definitions";
+import type { AttributeSpec, ResolvedAttributeDefinition } from "../api/attribute-definitions";
 import { AttributeEditorPage } from "../components/AttributeEditor";
 
 const authState = vi.hoisted(() => ({ roles: ["admin"] as string[] }));
@@ -128,9 +125,7 @@ describe("AttributeEditorPage catalog entry (WS5 #942)", () => {
     renderPage();
     expect(screen.getByTestId("attribute-editor-admin-gate")).toBeInTheDocument();
     expect(screen.queryByTestId("attribute-editor")).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId("attribute-editor-add-from-catalog")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("attribute-editor-add-from-catalog")).not.toBeInTheDocument();
   });
 
   it("shows the entry point for admins and applies a chosen entry", async () => {
@@ -152,12 +147,8 @@ describe("AttributeEditorPage catalog entry (WS5 #942)", () => {
       })
     );
     // A successful apply reloads the definition (initial load + reload).
-    await waitFor(() =>
-      expect(attributeDefinitionsApi.getWorkspace).toHaveBeenCalledTimes(2)
-    );
-    expect(await screen.findByTestId("attribute-editor-toast")).toHaveTextContent(
-      "risk_score"
-    );
+    await waitFor(() => expect(attributeDefinitionsApi.getWorkspace).toHaveBeenCalledTimes(2));
+    expect(await screen.findByTestId("attribute-editor-toast")).toHaveTextContent("risk_score");
   });
 
   // #1281: /attributes is a routed page of its own and had no page heading at

@@ -48,9 +48,6 @@ export const contextGraphSettingsApi = {
 
   /** Manually trigger a rebuild (async — 202, does not touch `enabled`). */
   async rebuild(workspaceId: UUID): Promise<void> {
-    await apiClient.post<void>(
-      `/workspaces/${workspaceId}/context-graph-settings/rebuild/`,
-      {}
-    );
+    await apiClient.post<void>(`/workspaces/${workspaceId}/context-graph-settings/rebuild/`, {});
   },
 };

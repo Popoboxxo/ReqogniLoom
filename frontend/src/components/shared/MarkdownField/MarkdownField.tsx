@@ -27,10 +27,7 @@
 import { useContext } from "react";
 import { QueryClientContext } from "@tanstack/react-query";
 
-import {
-  usePatchPreferenceLevel,
-  usePreferenceValue,
-} from "../../../queries/preferences";
+import { usePatchPreferenceLevel, usePreferenceValue } from "../../../queries/preferences";
 import { MarkdownPreview } from "../../RequirementEditors/MarkdownPreview";
 
 /** Q1 key (Plan C §2.4); the registry default is `auto`. */
@@ -93,13 +90,8 @@ function MarkdownFieldView({
   );
 }
 
-function MarkdownFieldWithPreferences(
-  props: MarkdownFieldProps
-): JSX.Element {
-  const stored = usePreferenceValue<unknown>(
-    MARKDOWN_TOOLBAR_PREFERENCE_KEY,
-    "auto"
-  );
+function MarkdownFieldWithPreferences(props: MarkdownFieldProps): JSX.Element {
+  const stored = usePreferenceValue<unknown>(MARKDOWN_TOOLBAR_PREFERENCE_KEY, "auto");
   const mode = normalizeMode(stored);
   const patch = usePatchPreferenceLevel("user");
   const showToolbar = wantsToolbar(mode, props.value);
@@ -110,13 +102,7 @@ function MarkdownFieldWithPreferences(
     });
   };
 
-  return (
-    <MarkdownFieldView
-      {...props}
-      mode={mode}
-      onToggleToolbar={onToggleToolbar}
-    />
-  );
+  return <MarkdownFieldView {...props} mode={mode} onToggleToolbar={onToggleToolbar} />;
 }
 
 export function MarkdownField(props: MarkdownFieldProps): JSX.Element {

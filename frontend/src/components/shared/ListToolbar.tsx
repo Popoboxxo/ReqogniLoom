@@ -42,10 +42,10 @@
  * itself happens in the caller — this component only owns the controls.
  */
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
-import styles from './ListToolbar.module.css';
+import styles from "./ListToolbar.module.css";
 
 export interface ListToolbarFilterOption {
   value: string;
@@ -140,7 +140,7 @@ export interface ListToolbarProps {
    * `compact` tightens the row gap for narrow split-view panels. Page-level
    * toolbars use the default.
    */
-  density?: 'default' | 'compact';
+  density?: "default" | "compact";
 
   /** Prefix for data-testid attributes, e.g. "req-list" / "arch-tree". */
   testIdPrefix: string;
@@ -153,8 +153,8 @@ function ActionButton({
   onActivate,
 }: {
   action: ListToolbarAction;
-  variant: 'primary' | 'secondary' | 'ghost';
-  role?: 'menuitem';
+  variant: "primary" | "secondary" | "ghost";
+  role?: "menuitem";
   onActivate?: () => void;
 }): JSX.Element {
   return (
@@ -162,7 +162,7 @@ function ActionButton({
       type="button"
       role={role}
       className={
-        variant === 'primary' ? 'btn-primary' : variant === 'ghost' ? 'btn-ghost' : 'btn-secondary'
+        variant === "primary" ? "btn-primary" : variant === "ghost" ? "btn-ghost" : "btn-secondary"
       }
       data-testid={action.testId}
       aria-label={action.ariaLabel}
@@ -179,9 +179,9 @@ function ActionButton({
 
 export function ListToolbar({
   leading,
-  searchValue = '',
+  searchValue = "",
   onSearchChange,
-  searchPlaceholder = '',
+  searchPlaceholder = "",
   filters,
   sortValue,
   sortOptions,
@@ -194,7 +194,7 @@ export function ListToolbar({
   secondaryActions = [],
   overflowActions = [],
   actions,
-  density = 'default',
+  density = "default",
   testIdPrefix,
 }: ListToolbarProps): JSX.Element {
   const { t } = useTranslation();
@@ -213,7 +213,7 @@ export function ListToolbar({
   useEffect(() => {
     if (!menuOpen) return;
     const onKeyDown = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
+      if (e.key === "Escape") {
         e.stopPropagation();
         closeMenu(true);
       }
@@ -221,11 +221,11 @@ export function ListToolbar({
     const onPointerDown = (e: MouseEvent): void => {
       if (!containerRef.current?.contains(e.target as Node)) closeMenu(false);
     };
-    document.addEventListener('keydown', onKeyDown);
-    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onPointerDown);
     return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onPointerDown);
     };
   }, [menuOpen, closeMenu]);
 
@@ -242,7 +242,7 @@ export function ListToolbar({
       data-toolbar-prefix={testIdPrefix}
       data-toolbar-density={density}
       className={
-        density === 'compact' ? `${styles.toolbar} ${styles.toolbarCompact}` : styles.toolbar
+        density === "compact" ? `${styles.toolbar} ${styles.toolbarCompact}` : styles.toolbar
       }
     >
       {leading != null && (
@@ -269,7 +269,7 @@ export function ListToolbar({
               {(filters ?? []).map((filter) => (
                 <select
                   key={filter.id}
-                  data-slot={filter.id === 'status' ? 'status' : 'filter'}
+                  data-slot={filter.id === "status" ? "status" : "filter"}
                   data-filter-id={filter.id}
                   data-testid={`${testIdPrefix}-filter-${filter.id}`}
                   value={filter.value}
@@ -290,9 +290,9 @@ export function ListToolbar({
                 <select
                   data-slot="sort"
                   data-testid={`${testIdPrefix}-sort-select`}
-                  value={sortValue ?? ''}
+                  value={sortValue ?? ""}
                   onChange={(e) => onSortChange?.(e.target.value)}
-                  aria-label={sortLabel ?? 'Sort'}
+                  aria-label={sortLabel ?? "Sort"}
                   className={`${styles.control} ${styles.select} ${styles.selectFlex}`}
                 >
                   {sortOptions!.map((opt) => (
@@ -333,8 +333,8 @@ export function ListToolbar({
                     aria-haspopup="menu"
                     aria-expanded={menuOpen}
                     aria-controls={menuOpen ? menuId : undefined}
-                    aria-label={t('pageHeader.moreLabel', 'Weitere Aktionen anzeigen')}
-                    title={t('pageHeader.more', 'Weitere Aktionen')}
+                    aria-label={t("pageHeader.moreLabel", "Weitere Aktionen anzeigen")}
+                    title={t("pageHeader.more", "Weitere Aktionen")}
                     onClick={() => setMenuOpen((open) => !open)}
                   >
                     <span aria-hidden="true">⋯</span>
@@ -344,7 +344,7 @@ export function ListToolbar({
                       id={menuId}
                       role="menu"
                       data-testid={`${testIdPrefix}-overflow-menu`}
-                      aria-label={t('pageHeader.more', 'Weitere Aktionen')}
+                      aria-label={t("pageHeader.more", "Weitere Aktionen")}
                       className={styles.menu}
                     >
                       {[...secondaryActions, ...overflowActions].map((action) => (
@@ -385,4 +385,4 @@ export function ListToolbar({
   );
 }
 
-ListToolbar.displayName = 'ListToolbar';
+ListToolbar.displayName = "ListToolbar";

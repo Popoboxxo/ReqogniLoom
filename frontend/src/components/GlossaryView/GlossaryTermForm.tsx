@@ -135,7 +135,12 @@ export function GlossaryTermForm({
           <label className={styles.fieldLabel} htmlFor="glossary-synonyms-input">
             {t("glossary.synonyms")}
           </label>
-          <input id="glossary-synonyms-input" className={styles.input} value={formData.synonyms} onChange={(e) => onFieldChange("synonyms", e.target.value)} />
+          <input
+            id="glossary-synonyms-input"
+            className={styles.input}
+            value={formData.synonyms}
+            onChange={(e) => onFieldChange("synonyms", e.target.value)}
+          />
         </div>
       </div>
 

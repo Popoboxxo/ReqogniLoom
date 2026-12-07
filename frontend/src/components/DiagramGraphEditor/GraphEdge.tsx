@@ -10,12 +10,7 @@
 
 import { useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  BaseEdge,
-  EdgeLabelRenderer,
-  getBezierPath,
-  type EdgeProps,
-} from "@xyflow/react";
+import { BaseEdge, EdgeLabelRenderer, getBezierPath, type EdgeProps } from "@xyflow/react";
 import type { GraphFlowEdge } from "./graph-layout";
 import type { GraphEdgeType } from "../../types";
 import styles from "./DiagramGraphEditor.module.css";

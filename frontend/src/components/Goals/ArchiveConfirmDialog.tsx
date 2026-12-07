@@ -112,7 +112,7 @@ export function ArchiveConfirmDialog({
             rows={2}
             placeholder={t(
               "goals.archiveReasonPlaceholder",
-              "Warum wird dieses Artefakt archiviert?",
+              "Warum wird dieses Artefakt archiviert?"
             )}
             className={styles.textarea}
           />

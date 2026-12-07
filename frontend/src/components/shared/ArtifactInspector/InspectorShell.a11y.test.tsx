@@ -63,7 +63,7 @@ function renderShell(props: Partial<InspectorShellProps>): void {
       artifactPk="artifact-1"
       currentVersion={CURRENT_VERSION}
       {...props}
-    />,
+    />
   );
 }
 
@@ -130,15 +130,7 @@ describe("InspectorShell a11y (M1-3 / M1-10)", () => {
   // each of them, not just for Requirement. M3 (`architecture`) and M4
   // (`goal`) join the same matrix; `mainGoal` has its own case above because
   // its four-tab set is the interesting one.
-  it.each([
-    "stakeholderNeed",
-    "risk",
-    "adr",
-    "issue",
-    "testCase",
-    "architecture",
-    "goal",
-  ] as const)(
+  it.each(["stakeholderNeed", "risk", "adr", "issue", "testCase", "architecture", "goal"] as const)(
     "panel form: every button is named (%s, five tabs)",
     async (kind) => {
       setViewport(1440);
@@ -151,10 +143,11 @@ describe("InspectorShell a11y (M1-3 / M1-10)", () => {
         expect(screen.getByTestId(`inspector-tab-${key}`)).toBeInTheDocument();
       }
       expectEveryButtonNamed();
-    },
+    }
   );
 
-  it("rail form: every counter is named and the letter glyph is hidden", async () => {    setViewport(1440);
+  it("rail form: every counter is named and the letter glyph is hidden", async () => {
+    setViewport(1440);
     renderShell({ kind: "requirement" });
 
     fireEvent.click(await screen.findByTestId("inspector-close"));
@@ -181,16 +174,14 @@ describe("InspectorShell a11y (M1-3 / M1-10)", () => {
     });
 
     const surface = screen.getByTestId("inspector-shell");
-    for (const element of surface.querySelectorAll(
-      "[aria-controls], [aria-labelledby]",
-    )) {
+    for (const element of surface.querySelectorAll("[aria-controls], [aria-labelledby]")) {
       for (const attribute of ["aria-controls", "aria-labelledby"]) {
         const value = element.getAttribute(attribute);
         if (value === null) continue;
         for (const id of value.split(/\s+/)) {
           expect(
             document.getElementById(id),
-            `${attribute}="${id}" does not resolve`,
+            `${attribute}="${id}" does not resolve`
           ).not.toBeNull();
         }
       }

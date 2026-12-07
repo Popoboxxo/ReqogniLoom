@@ -14,10 +14,7 @@
 
 import { useEffect, useRef } from "react";
 
-export function useReportDirty(
-  dirty: boolean,
-  onChange?: (dirty: boolean) => void,
-): void {
+export function useReportDirty(dirty: boolean, onChange?: (dirty: boolean) => void): void {
   const callbackRef = useRef(onChange);
   callbackRef.current = onChange;
 

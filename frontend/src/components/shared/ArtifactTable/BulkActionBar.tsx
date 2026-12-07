@@ -120,9 +120,7 @@ export function BulkActionBar({
       });
       if (!result.committed) {
         setFailures(result.failed);
-        setConflict(
-          result.failed.length > 0 && result.failed.every((f) => f.code === "CONFLICT")
-        );
+        setConflict(result.failed.length > 0 && result.failed.every((f) => f.code === "CONFLICT"));
         return;
       }
       setEditing(false);
@@ -150,9 +148,7 @@ export function BulkActionBar({
   // without re-subscribing.
   const rowsRef = useRef(selectedRows);
   rowsRef.current = selectedRows;
-  const selectionKey = selectedRows
-    .map((row) => `${row.id}:${row.item_type}`)
-    .join(",");
+  const selectionKey = selectedRows.map((row) => `${row.id}:${row.item_type}`).join(",");
 
   useEffect(() => {
     if (!statusEditing) return undefined;
@@ -177,9 +173,7 @@ export function BulkActionBar({
           return;
         }
         const [first, ...rest] = usable;
-        setCommonStates(
-          first.filter((state) => rest.every((list) => list.includes(state)))
-        );
+        setCommonStates(first.filter((state) => rest.every((list) => list.includes(state))));
       })
       .catch(() => {
         if (!cancelled) setCommonStates([]);
@@ -301,9 +295,7 @@ export function BulkActionBar({
           {failures.length > 0 && (
             <ul className={styles.failureList} data-testid="bulk-failures">
               {failures.map((failure, index) => (
-                <li key={`${failure.artifact_id}-${index}`}>
-                  {failureLabel(failure, t)}
-                </li>
+                <li key={`${failure.artifact_id}-${index}`}>{failureLabel(failure, t)}</li>
               ))}
             </ul>
           )}
@@ -342,9 +334,7 @@ export function BulkActionBar({
               className={`btn btn-primary ${styles.primaryButton}`}
               data-testid="bulk-submit"
               disabled={
-                submitting ||
-                tooMany ||
-                Object.values(values).every((value) => value === "")
+                submitting || tooMany || Object.values(values).every((value) => value === "")
               }
               onClick={() => void submitEdit()}
             >
@@ -397,9 +387,7 @@ export function BulkActionBar({
           {failures.length > 0 && (
             <ul className={styles.failureList} data-testid="bulk-failures">
               {failures.map((failure, index) => (
-                <li key={`${failure.artifact_id}-${index}`}>
-                  {failureLabel(failure, t)}
-                </li>
+                <li key={`${failure.artifact_id}-${index}`}>{failureLabel(failure, t)}</li>
               ))}
             </ul>
           )}

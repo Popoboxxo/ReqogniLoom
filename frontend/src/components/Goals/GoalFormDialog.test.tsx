@@ -24,12 +24,7 @@ vi.mock("../../hooks/useFieldContract", () => ({
 function renderDialog() {
   const onSubmit = vi.fn();
   render(
-    <GoalFormDialog
-      editing={null}
-      isSubmitting={false}
-      onSubmit={onSubmit}
-      onClose={vi.fn()}
-    />,
+    <GoalFormDialog editing={null} isSubmitting={false} onSubmit={onSubmit} onClose={vi.fn()} />
   );
   return { onSubmit };
 }
@@ -54,10 +49,7 @@ describe("GoalFormDialog required validation (#1732)", () => {
 
     const title = screen.getByTestId("goal-title-input");
     expect(title).toHaveAttribute("aria-invalid", "true");
-    expect(title).toHaveAttribute(
-      "aria-describedby",
-      expect.stringContaining("goal-title-error"),
-    );
+    expect(title).toHaveAttribute("aria-describedby", expect.stringContaining("goal-title-error"));
     expect(title).toHaveFocus();
 
     expect(onSubmit).not.toHaveBeenCalled();
@@ -74,9 +66,7 @@ describe("GoalFormDialog required validation (#1732)", () => {
 
     // Typing clears the message; the field is no longer marked invalid.
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByTestId("goal-title-input")).not.toHaveAttribute(
-      "aria-invalid",
-    );
+    expect(screen.getByTestId("goal-title-input")).not.toHaveAttribute("aria-invalid");
 
     await user.click(screen.getByTestId("goal-create-button"));
     expect(onSubmit).toHaveBeenCalledWith({ title: "Ship beta.29", description: "" });

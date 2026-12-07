@@ -12,12 +12,7 @@
 
 import { memo, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
-import type {
-  Baseline,
-  BaselineDeltaEntry,
-  BaselineDiff,
-  DiffItem,
-} from "../../api/baselines";
+import type { Baseline, BaselineDeltaEntry, BaselineDiff, DiffItem } from "../../api/baselines";
 import styles from "./BaselinesPanels.module.css";
 
 interface BaselineEntriesSectionProps {
@@ -95,41 +90,23 @@ export function BaselineEntriesSection({
       {heading}
       <ul className={styles.entriesList}>
         {entries.map((entry) => (
-          <li
-            key={entry.item_id}
-            data-testid="baseline-entry-item"
-            className={styles.entryItem}
-          >
+          <li key={entry.item_id} data-testid="baseline-entry-item" className={styles.entryItem}>
             <div
               className={`${styles.entryHeaderRow} ${entry.state ? styles.entryHeaderRowSpaced : ""}`}
             >
-              <span
-                data-testid="baseline-entry-type"
-                className={styles.entryType}
-              >
+              <span data-testid="baseline-entry-type" className={styles.entryType}>
                 {entry.entity_type}
               </span>
-              <strong className={styles.entryLabel}>
-                {entryLabel(entry)}
-              </strong>
-              <span className={styles.entryVersion}>
-                v{entry.version}
-              </span>
+              <strong className={styles.entryLabel}>{entryLabel(entry)}</strong>
+              <span className={styles.entryVersion}>v{entry.version}</span>
             </div>
 
             {entry.state ? (
-              <dl
-                data-testid="baseline-entry-state"
-                className={styles.entryState}
-              >
+              <dl data-testid="baseline-entry-state" className={styles.entryState}>
                 {Object.entries(entry.state).map(([key, value]) => (
                   <div key={key} className={styles.entryStateRow}>
-                    <dt className={styles.entryStateKey}>
-                      {key}
-                    </dt>
-                    <dd className={styles.entryStateValue}>
-                      {formatStateValue(value)}
-                    </dd>
+                    <dt className={styles.entryStateKey}>{key}</dt>
+                    <dd className={styles.entryStateValue}>{formatStateValue(value)}</dd>
                   </div>
                 ))}
               </dl>
@@ -208,9 +185,7 @@ export function BaselineComparePanel({
 
   return (
     <div data-testid="baseline-compare-panel" className={styles.comparePanel}>
-      <h3 className={styles.compareHeading}>
-        {t("baselines.compareTitle", "Compare baselines")}
-      </h3>
+      <h3 className={styles.compareHeading}>{t("baselines.compareTitle", "Compare baselines")}</h3>
 
       <div className={styles.compareRow}>
         <label className={styles.compareField}>
@@ -254,28 +229,19 @@ export function BaselineComparePanel({
           disabled={disabled}
           className="btn-primary"
         >
-          {loading
-            ? t("baselines.comparing")
-            : t("baselines.compareRun", "Compare")}
+          {loading ? t("baselines.comparing") : t("baselines.compareRun", "Compare")}
         </button>
       </div>
 
       {error && (
-        <p
-          role="alert"
-          data-testid="compare-error"
-          className={styles.compareError}
-        >
+        <p role="alert" data-testid="compare-error" className={styles.compareError}>
           {error}
         </p>
       )}
 
       {diff && !loading && (
         <div data-testid="compare-result">
-          <div
-            data-testid="compare-summary"
-            className={styles.compareSummary}
-          >
+          <div data-testid="compare-summary" className={styles.compareSummary}>
             <SummaryBadge
               label={t("baselines.added")}
               count={diff.summary.added}
@@ -336,11 +302,7 @@ const SummaryBadge = memo(function SummaryBadge({
   const badgeStyle: CSSProperties = { border: `1px solid ${color}` };
   const countStyle: CSSProperties = { color };
   return (
-    <span
-      data-testid={testid}
-      className={styles.summaryBadge}
-      style={badgeStyle}
-    >
+    <span data-testid={testid} className={styles.summaryBadge} style={badgeStyle}>
       <span style={countStyle}>{count}</span>
       {label}
     </span>
@@ -355,16 +317,10 @@ const SummaryBadge = memo(function SummaryBadge({
  * payload, so memo prevents re-rendering every row when the parent re-renders
  * for unrelated reasons (e.g. loading flags, hover state).
  */
-export const DiffItemRow = memo(function DiffItemRow({
-  item,
-}: {
-  item: DiffItem;
-}): JSX.Element {
+export const DiffItemRow = memo(function DiffItemRow({ item }: { item: DiffItem }): JSX.Element {
   const { t } = useTranslation();
   const hasFieldChanges =
-    item.status === "changed" &&
-    item.field_changes != null &&
-    item.field_changes.length > 0;
+    item.status === "changed" && item.field_changes != null && item.field_changes.length > 0;
 
   // Issue #876 (Etappe 7): per-item runtime colour — hoisted identifier, not
   // a literal object (gap 4 of `eslint-rules/no-static-inline-style.js`).
@@ -372,28 +328,16 @@ export const DiffItemRow = memo(function DiffItemRow({
 
   const header = (
     <>
-      <span
-        data-testid="diff-item-status"
-        className={styles.diffStatus}
-        style={statusStyle}
-      >
+      <span data-testid="diff-item-status" className={styles.diffStatus} style={statusStyle}>
         {item.status}
       </span>
-      <span className={styles.diffEntityType}>
-        {item.entity_type}
-      </span>
+      <span className={styles.diffEntityType}>{item.entity_type}</span>
       {item.artifact_name ? (
-        <span
-          data-testid="diff-item-name"
-          className={styles.diffName}
-        >
+        <span data-testid="diff-item-name" className={styles.diffName}>
           {item.artifact_name}
         </span>
       ) : (
-        <code
-          data-testid="diff-item-name"
-          className={styles.diffNameCode}
-        >
+        <code data-testid="diff-item-name" className={styles.diffNameCode}>
           {item.item_id.slice(0, 8)}…
         </code>
       )}
@@ -403,9 +347,7 @@ export const DiffItemRow = memo(function DiffItemRow({
   if (!hasFieldChanges) {
     return (
       <li data-testid="diff-item" data-status={item.status} className={styles.diffRow}>
-        <div className={styles.diffHeaderRow}>
-          {header}
-        </div>
+        <div className={styles.diffHeaderRow}>{header}</div>
       </li>
     );
   }
@@ -413,10 +355,7 @@ export const DiffItemRow = memo(function DiffItemRow({
   return (
     <li data-testid="diff-item" data-status={item.status} className={styles.diffRow}>
       <details>
-        <summary
-          data-testid="diff-item-toggle"
-          className={styles.diffSummaryToggle}
-        >
+        <summary data-testid="diff-item-toggle" className={styles.diffSummaryToggle}>
           {header}
           <span className={`${styles.mutedText} ${styles.diffFieldCount}`}>
             {t("baselines.fieldChangesCount", {
@@ -425,34 +364,29 @@ export const DiffItemRow = memo(function DiffItemRow({
             })}
           </span>
         </summary>
-        <table
-          data-testid="diff-field-table"
-          className={styles.diffTable}
-        >
-          <caption className="visually-hidden">
-            {t("common.tableCaption")}
-          </caption>
+        <table data-testid="diff-field-table" className={styles.diffTable}>
+          <caption className="visually-hidden">{t("common.tableCaption")}</caption>
           <thead>
             <tr>
-              <th scope="col" className={styles.diffTh}>{t("baselines.field")}</th>
-              <th scope="col" className={styles.diffTh}>{t("baselines.before")}</th>
-              <th scope="col" className={styles.diffTh}>{t("baselines.after")}</th>
+              <th scope="col" className={styles.diffTh}>
+                {t("baselines.field")}
+              </th>
+              <th scope="col" className={styles.diffTh}>
+                {t("baselines.before")}
+              </th>
+              <th scope="col" className={styles.diffTh}>
+                {t("baselines.after")}
+              </th>
             </tr>
           </thead>
           <tbody>
             {(item.field_changes ?? []).map((fc) => (
               <tr key={fc.field_name} data-testid="diff-field-row">
                 <td className={styles.diffTd}>{fc.field_name}</td>
-                <td
-                  className={`${styles.diffTd} ${styles.diffTdOld}`}
-                  data-testid="diff-field-old"
-                >
+                <td className={`${styles.diffTd} ${styles.diffTdOld}`} data-testid="diff-field-old">
                   {formatStateValue(fc.old_value)}
                 </td>
-                <td
-                  className={`${styles.diffTd} ${styles.diffTdNew}`}
-                  data-testid="diff-field-new"
-                >
+                <td className={`${styles.diffTd} ${styles.diffTdNew}`} data-testid="diff-field-new">
                   {formatStateValue(fc.new_value)}
                 </td>
               </tr>

@@ -54,10 +54,7 @@ describe("stakeholderNeedApi.deriveRequirements", () => {
 
     const res = await stakeholderNeedApi.deriveRequirements(NEED);
 
-    expect(mockPost).toHaveBeenCalledWith(
-      `/needs/${NEED}/derive-requirements/`,
-      { n: 3 }
-    );
+    expect(mockPost).toHaveBeenCalledWith(`/needs/${NEED}/derive-requirements/`, { n: 3 });
     expect(res.drafts).toHaveLength(1);
     expect(res.drafts[0].title).toBe("SysReq A");
   });
@@ -67,10 +64,7 @@ describe("stakeholderNeedApi.deriveRequirements", () => {
 
     await stakeholderNeedApi.deriveRequirements(NEED, 5);
 
-    expect(mockPost).toHaveBeenCalledWith(
-      `/needs/${NEED}/derive-requirements/`,
-      { n: 5 }
-    );
+    expect(mockPost).toHaveBeenCalledWith(`/needs/${NEED}/derive-requirements/`, { n: 5 });
   });
 
   it("keeps the async task endpoint available under derive()", async () => {
@@ -101,10 +95,7 @@ describe("stakeholderNeedApi.acceptDerivedRequirements (#1095)", () => {
     ];
     const res = await stakeholderNeedApi.acceptDerivedRequirements(NEED, drafts);
 
-    expect(mockPost).toHaveBeenCalledWith(
-      `/needs/${NEED}/derive-requirements/accept/`,
-      { drafts }
-    );
+    expect(mockPost).toHaveBeenCalledWith(`/needs/${NEED}/derive-requirements/accept/`, { drafts });
     // The wrapper adds nothing of its own to the body: `drafts` is the only
     // accepted top-level key, so a client-set `status`/`from_ai` would be a 400.
     expect(mockPost.mock.calls[0][1]).toEqual({ drafts });
@@ -116,9 +107,8 @@ describe("stakeholderNeedApi.acceptDerivedRequirements (#1095)", () => {
 
     await stakeholderNeedApi.acceptDerivedRequirements(NEED, []);
 
-    expect(mockPost).toHaveBeenCalledWith(
-      `/needs/${NEED}/derive-requirements/accept/`,
-      { drafts: [] }
-    );
+    expect(mockPost).toHaveBeenCalledWith(`/needs/${NEED}/derive-requirements/accept/`, {
+      drafts: [],
+    });
   });
 });

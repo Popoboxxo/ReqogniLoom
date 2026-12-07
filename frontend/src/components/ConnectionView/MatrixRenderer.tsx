@@ -38,11 +38,7 @@ export function MatrixRenderer({
   const totalPages = Math.max(1, Math.ceil(requirements.length / pageSize));
   const currentPage = Math.min(Math.max(1, page), totalPages);
   const windowRows = useMemo(
-    () =>
-      requirements.slice(
-        (currentPage - 1) * pageSize,
-        currentPage * pageSize
-      ),
+    () => requirements.slice((currentPage - 1) * pageSize, currentPage * pageSize),
     [requirements, currentPage, pageSize]
   );
 
@@ -51,15 +47,14 @@ export function MatrixRenderer({
     () =>
       new Set(
         elements.flatMap((element) =>
-          element.artifact_id
-            ? [element.artifact_id, element.id]
-            : [element.id]
+          element.artifact_id ? [element.artifact_id, element.id] : [element.id]
         )
       ),
     [elements]
   );
 
-  const columnSums = useMemo(() => {    const sums = new Map<string, number>();
+  const columnSums = useMemo(() => {
+    const sums = new Map<string, number>();
     for (const element of elements) sums.set(element.id, 0);
     for (const row of windowRows) {
       // `allocated_to` is the element's backing *Artifact* id, while the
@@ -74,10 +69,7 @@ export function MatrixRenderer({
     return sums;
   }, [elements, windowRows]);
 
-  const totalDots = Array.from(columnSums.values()).reduce(
-    (sum, value) => sum + value,
-    0
-  );
+  const totalDots = Array.from(columnSums.values()).reduce((sum, value) => sum + value, 0);
 
   return (
     <div className={styles.matrixArea} data-testid="matrix-renderer">
@@ -129,28 +121,22 @@ export function MatrixRenderer({
                       aria-hidden="true"
                     />
                   )}
-                  {row.allocated_to &&
-                    !knownTargetArtifacts.has(row.allocated_to) && (
-                      <span
-                        className={`${styles.badge} ${styles.targetExternal}`}
-                        data-testid={`alloc-target-external-${row.id}`}
-                        title={t("connectionView.targetExternal")}
-                      >
-                        {t("connectionView.targetExternal")}
-                      </span>
-                    )}
+                  {row.allocated_to && !knownTargetArtifacts.has(row.allocated_to) && (
+                    <span
+                      className={`${styles.badge} ${styles.targetExternal}`}
+                      data-testid={`alloc-target-external-${row.id}`}
+                      title={t("connectionView.targetExternal")}
+                    >
+                      {t("connectionView.targetExternal")}
+                    </span>
+                  )}
                   {isRowLocked(row.locked) && (
                     <span
                       className={styles.lockIcon}
                       data-testid={`matrix-lock-${row.id}`}
-                      title={
-                        lockStateName(row.locked) ??
-                        t("connectionView.locked")
-                      }
+                      title={lockStateName(row.locked) ?? t("connectionView.locked")}
                       aria-label={t("connectionView.lockedTooltip", {
-                        state:
-                          lockStateName(row.locked) ??
-                          t("connectionView.locked"),
+                        state: lockStateName(row.locked) ?? t("connectionView.locked"),
                       })}
                     >
                       <Lock aria-hidden="true" size={14} />
@@ -158,8 +144,7 @@ export function MatrixRenderer({
                   )}
                 </th>
                 {elements.map((element) => {
-                  const allocated =
-                    (row.element_id ?? row.allocated_to) === element.id;
+                  const allocated = (row.element_id ?? row.allocated_to) === element.id;
                   return (
                     <td key={element.id}>
                       {allocated ? (
@@ -181,10 +166,7 @@ export function MatrixRenderer({
                 {t("connectionView.sum")}
               </th>
               {elements.map((element) => (
-                <td
-                  key={element.id}
-                  data-testid={`matrix-sum-${element.id}`}
-                >
+                <td key={element.id} data-testid={`matrix-sum-${element.id}`}>
                   {columnSums.get(element.id) ?? 0}
                 </td>
               ))}

@@ -45,11 +45,7 @@ describe("operatorsForColumn", () => {
   it("maps every type to the backend operator table", () => {
     expect(operatorsForColumn({ type: "text", kind: "core" })).toEqual(["contains"]);
     expect(operatorsForColumn({ type: "textarea", kind: "core" })).toEqual(["contains"]);
-    expect(operatorsForColumn({ type: "number", kind: "core" })).toEqual([
-      "eq",
-      "gte",
-      "lte",
-    ]);
+    expect(operatorsForColumn({ type: "number", kind: "core" })).toEqual(["eq", "gte", "lte"]);
     expect(operatorsForColumn({ type: "boolean", kind: "core" })).toEqual(["eq"]);
     expect(operatorsForColumn({ type: "enum", kind: "core" })).toEqual(["in"]);
     expect(operatorsForColumn({ type: "multi-enum", kind: "core" })).toEqual(["in"]);
@@ -141,11 +137,7 @@ describe("buildColumns", () => {
       attr("status", "enum", { order: 1, editable: "workflow" }),
       attr("description", "textarea", { order: 2 }),
     ];
-    const columns = buildColumns(
-      attributes,
-      { columns: [{ field: "status", order: 0 }] },
-      "en"
-    );
+    const columns = buildColumns(attributes, { columns: [{ field: "status", order: 0 }] }, "en");
     expect(columns.map((c) => c.name)).toEqual(["status"]);
   });
 
@@ -169,9 +161,7 @@ describe("buildColumns", () => {
   });
 
   it("falls back to the field name when no label exists", () => {
-    expect(
-      columnLabel(attr("bare", "text", { label: { de: "", en: "" } }), "de")
-    ).toBe("bare");
+    expect(columnLabel(attr("bare", "text", { label: { de: "", en: "" } }), "de")).toBe("bare");
     expect(columnLabel(attr("x", "text", { label: { de: "Titel", en: "Title" } }), "de")).toBe(
       "Titel"
     );

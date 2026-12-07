@@ -33,7 +33,7 @@ const INERT_ATTRIBUTE = "inert";
  */
 export function useInertBehindSheet(
   ref: React.RefObject<HTMLElement | null>,
-  active: boolean,
+  active: boolean
 ): void {
   useLayoutEffect(() => {
     const element = ref.current;

@@ -14,27 +14,25 @@ describe("classifyUserError", () => {
 
   it("classifies timeouts, statuses and unknown values", () => {
     expect(classifyUserError(new RequestTimeoutError("/x", 1000))).toBe("timeout");
-    expect(
-      classifyUserError(new ApiRequestError({ status: 429, message: "slow down" }))
-    ).toBe("rate_limited");
-    expect(
-      classifyUserError(new ApiRequestError({ status: 403, message: "no" }))
-    ).toBe("unauthorized");
-    expect(
-      classifyUserError(new ApiRequestError({ status: 404, message: "gone" }))
-    ).toBe("not_found");
-    expect(
-      classifyUserError(new ApiRequestError({ status: 502, message: "bad gateway" }))
-    ).toBe("server");
+    expect(classifyUserError(new ApiRequestError({ status: 429, message: "slow down" }))).toBe(
+      "rate_limited"
+    );
+    expect(classifyUserError(new ApiRequestError({ status: 403, message: "no" }))).toBe(
+      "unauthorized"
+    );
+    expect(classifyUserError(new ApiRequestError({ status: 404, message: "gone" }))).toBe(
+      "not_found"
+    );
+    expect(classifyUserError(new ApiRequestError({ status: 502, message: "bad gateway" }))).toBe(
+      "server"
+    );
     expect(classifyUserError(new Error("weird"))).toBe("generic");
   });
 });
 
 describe("toUserErrorMessage", () => {
   it("never leaks a browser transport string into the alert", () => {
-    expect(toUserErrorMessage(new TypeError("Failed to fetch"), t)).toBe(
-      "errors.network"
-    );
+    expect(toUserErrorMessage(new TypeError("Failed to fetch"), t)).toBe("errors.network");
   });
 
   it("uses the server message for validation errors", () => {

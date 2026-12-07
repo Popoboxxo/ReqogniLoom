@@ -40,9 +40,7 @@ function extractHttpStatus(err: unknown): number | null {
 
 /** Stable backend error code (`error.code`), or a typed error's name, or `null`. */
 function extractErrorCode(err: unknown): string | null {
-  const e = err as
-    | { error?: { code?: unknown }; code?: unknown; name?: unknown }
-    | null;
+  const e = err as { error?: { code?: unknown }; code?: unknown; name?: unknown } | null;
   if (typeof e?.error?.code === "string" && e.error.code) return e.error.code;
   if (typeof e?.code === "string" && e.code) return e.code;
   // Typed client errors (ForbiddenError / UnprocessableEntityError / …) carry
@@ -69,4 +67,3 @@ export function formatMemoryErrorMessage(err: unknown, fallback: string): string
   if (!suffix || base.includes(suffix)) return base;
   return `${base} ${suffix}`;
 }
-

@@ -41,9 +41,7 @@ describe("icd-view-shared", () => {
   });
 
   it("extractErrorMessage prefers the API message shape", () => {
-    expect(extractErrorMessage({ error: { message: "boom" } }, "fb")).toBe(
-      "boom",
-    );
+    expect(extractErrorMessage({ error: { message: "boom" } }, "fb")).toBe("boom");
     expect(extractErrorMessage(null, "fallback")).toBe("fallback");
   });
 

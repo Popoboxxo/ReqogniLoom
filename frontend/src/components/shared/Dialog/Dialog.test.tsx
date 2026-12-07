@@ -150,13 +150,11 @@ describe("<Dialog> — UI concept ch. 12.8", () => {
 
     const labelledBy = dialog.getAttribute("aria-labelledby");
     expect(labelledBy).toBeTruthy();
-    expect(document.getElementById(labelledBy as string)).toHaveTextContent(
-      "Legende",
-    );
+    expect(document.getElementById(labelledBy as string)).toHaveTextContent("Legende");
 
     const describedBy = dialog.getAttribute("aria-describedby");
     expect(document.getElementById(describedBy as string)).toHaveTextContent(
-      "Was die Farben bedeuten",
+      "Was die Farben bedeuten"
     );
   });
 
@@ -496,11 +494,7 @@ describe("useFocusTrap", () => {
     `;
     document.body.appendChild(container);
 
-    expect(getFocusableElements(container).map((el) => el.id)).toEqual([
-      "ok",
-      "link",
-      "span",
-    ]);
+    expect(getFocusableElements(container).map((el) => el.id)).toEqual(["ok", "link", "span"]);
 
     container.remove();
   });
@@ -519,10 +513,7 @@ describe("useFocusTrap", () => {
 // is exercised normally, through the DOM.
 
 const DIALOG_CSS = readFileSync(join(__dirname, "Dialog.module.css"), "utf-8");
-const TOKENS_CSS = readFileSync(
-  join(__dirname, "..", "..", "..", "styles", "tokens.css"),
-  "utf-8",
-);
+const TOKENS_CSS = readFileSync(join(__dirname, "..", "..", "..", "styles", "tokens.css"), "utf-8");
 
 /** The one query that switches the primitive from modal to bottom sheet. */
 const SHEET_QUERY = "@media (max-width: 640px) {";
@@ -553,11 +544,7 @@ class TestPointerEvent
 }
 
 /** Drag the grabber from `from` through `waypoints` and release. */
-function dragHandle(
-  handle: HTMLElement,
-  from: number,
-  ...waypoints: number[]
-): void {
+function dragHandle(handle: HTMLElement, from: number, ...waypoints: number[]): void {
   fireEvent.pointerDown(handle, { clientY: from, pointerId: 1 });
   for (const clientY of waypoints) {
     fireEvent.pointerMove(handle, { clientY, pointerId: 1 });
@@ -635,9 +622,7 @@ describe("<Dialog> — bottom sheet on smartphones (issue #874)", () => {
   it("anchors the panel to the bottom edge, full-bleed and top-rounded", () => {
     expect(SHEET_CSS).toContain("align-items: flex-end");
     expect(SHEET_CSS).toContain("padding: 0;");
-    expect(SHEET_CSS).toContain(
-      "border-radius: var(--radius-lg) var(--radius-lg) 0 0;",
-    );
+    expect(SHEET_CSS).toContain("border-radius: var(--radius-lg) var(--radius-lg) 0 0;");
     expect(SHEET_CSS).toMatch(/\.handle\s*\{[^}]*display: block/);
   });
 
@@ -645,7 +630,7 @@ describe("<Dialog> — bottom sheet on smartphones (issue #874)", () => {
     // 90dvh cap (DoD 1) + the visualViewport height (DoD 3), whichever is
     // smaller, and the keyboard inset pushing the sheet up.
     expect(SHEET_CSS).toContain(
-      "max-height: min(var(--sheet-max-height), var(--sheet-viewport-height));",
+      "max-height: min(var(--sheet-max-height), var(--sheet-viewport-height));"
     );
     expect(SHEET_CSS).toContain("margin-bottom: var(--sheet-keyboard-inset);");
     // Safe-area padding keeps the footer's buttons off the home indicator.
@@ -738,20 +723,16 @@ describe("<Dialog> — bottom sheet on smartphones (issue #874)", () => {
     render(
       <Dialog title="Titel" onClose={vi.fn()}>
         <button type="button">Knopf</button>
-      </Dialog>,
+      </Dialog>
     );
 
     const panel = screen.getByTestId("dialog");
-    expect(panel.style.getPropertyValue("--sheet-viewport-height")).toBe(
-      "500px",
-    );
+    expect(panel.style.getPropertyValue("--sheet-viewport-height")).toBe("500px");
     // 800px layout viewport - 500px visible = a 300px keyboard.
     expect(panel.style.getPropertyValue("--sheet-keyboard-inset")).toBe("300px");
 
     viewport.resize(620);
-    expect(panel.style.getPropertyValue("--sheet-viewport-height")).toBe(
-      "620px",
-    );
+    expect(panel.style.getPropertyValue("--sheet-viewport-height")).toBe("620px");
     expect(panel.style.getPropertyValue("--sheet-keyboard-inset")).toBe("180px");
   });
 
@@ -761,7 +742,7 @@ describe("<Dialog> — bottom sheet on smartphones (issue #874)", () => {
     const { unmount } = render(
       <Dialog title="Titel" onClose={vi.fn()}>
         <button type="button">Knopf</button>
-      </Dialog>,
+      </Dialog>
     );
     const panel = screen.getByTestId("dialog");
     expect(viewport.listeners.size).toBe(1);
@@ -779,7 +760,7 @@ describe("<Dialog> — bottom sheet on smartphones (issue #874)", () => {
     render(
       <Dialog title="Titel" onClose={vi.fn()}>
         <button type="button">Knopf</button>
-      </Dialog>,
+      </Dialog>
     );
 
     const panel = screen.getByTestId("dialog");

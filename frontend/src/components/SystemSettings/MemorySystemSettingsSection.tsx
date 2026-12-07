@@ -58,7 +58,10 @@ function textFieldValue(staged: string | null | undefined, loaded: string | null
 }
 
 /** Same staged-vs-loaded distinction as {@link textFieldValue}, for the one numeric field. */
-function numberFieldValue(staged: number | null | undefined, loaded: number | null): number | string {
+function numberFieldValue(
+  staged: number | null | undefined,
+  loaded: number | null
+): number | string {
   return staged !== undefined ? (staged ?? "") : (loaded ?? "");
 }
 
@@ -161,9 +164,7 @@ export function MemorySystemSettingsSection({
       })
       .catch((err: unknown) => {
         console.error("MemorySystemSettingsSection: failed to load settings", err);
-        setLoadError(
-          toUserErrorMessage(err, t, t("systemSettings.memorySettings.loadError"))
-        );
+        setLoadError(toUserErrorMessage(err, t, t("systemSettings.memorySettings.loadError")));
       });
   }, [t]);
 
@@ -182,7 +183,8 @@ export function MemorySystemSettingsSection({
   const isRiskyChange = useCallback((): boolean => {
     if (!settings) return false;
     const providerChanged =
-      form.embedding_provider !== undefined && form.embedding_provider !== settings.embedding_provider;
+      form.embedding_provider !== undefined &&
+      form.embedding_provider !== settings.embedding_provider;
     const backendChanged =
       form.memory_backend !== undefined && form.memory_backend !== settings.memory_backend;
     return providerChanged || backendChanged;
@@ -199,9 +201,7 @@ export function MemorySystemSettingsSection({
       setSavedNotice(t("actions.saved"));
     } catch (err) {
       console.error("MemorySystemSettingsSection: failed to save settings", err);
-      setSaveError(
-        toUserErrorMessage(err, t, t("systemSettings.memorySettings.saveError"))
-      );
+      setSaveError(toUserErrorMessage(err, t, t("systemSettings.memorySettings.saveError")));
     } finally {
       setIsSaving(false);
     }
@@ -225,42 +225,34 @@ export function MemorySystemSettingsSection({
       setSavedNotice(t("actions.saved"));
     } catch (err) {
       console.error("MemorySystemSettingsSection: failed to reset settings", err);
-      setSaveError(
-        toUserErrorMessage(err, t, t("systemSettings.memorySettings.saveError"))
-      );
+      setSaveError(toUserErrorMessage(err, t, t("systemSettings.memorySettings.saveError")));
     } finally {
       setIsSaving(false);
     }
   }, [t]);
 
-  const setNestedOption = useCallback(
-    (backend: string, field: string, value: unknown): void => {
-      setForm((f) => {
-        const options = { ...(f.backend_options ?? {}) };
-        options[backend] = { ...(options[backend] ?? {}), [field]: value };
-        return { ...f, backend_options: options };
-      });
-    },
-    []
-  );
+  const setNestedOption = useCallback((backend: string, field: string, value: unknown): void => {
+    setForm((f) => {
+      const options = { ...(f.backend_options ?? {}) };
+      options[backend] = { ...(options[backend] ?? {}), [field]: value };
+      return { ...f, backend_options: options };
+    });
+  }, []);
 
-  const setNestedSecret = useCallback(
-    (backend: string, field: string, value: string): void => {
-      setForm((f) => {
-        const secrets = { ...(f.backend_secrets ?? {}) };
-        const current = { ...(secrets[backend] ?? {}) };
-        if (value) current[field] = value;
-        else delete current[field];
-        if (Object.keys(current).length > 0) secrets[backend] = current;
-        else delete secrets[backend];
-        const next = { ...f };
-        if (Object.keys(secrets).length > 0) next.backend_secrets = secrets;
-        else delete next.backend_secrets;
-        return next;
-      });
-    },
-    []
-  );
+  const setNestedSecret = useCallback((backend: string, field: string, value: string): void => {
+    setForm((f) => {
+      const secrets = { ...(f.backend_secrets ?? {}) };
+      const current = { ...(secrets[backend] ?? {}) };
+      if (value) current[field] = value;
+      else delete current[field];
+      if (Object.keys(current).length > 0) secrets[backend] = current;
+      else delete secrets[backend];
+      const next = { ...f };
+      if (Object.keys(secrets).length > 0) next.backend_secrets = secrets;
+      else delete next.backend_secrets;
+      return next;
+    });
+  }, []);
 
   const setFlatOption = useCallback((field: string, value: unknown): void => {
     setForm((f) => {
@@ -366,7 +358,9 @@ export function MemorySystemSettingsSection({
         <select
           data-testid="memory-settings-backend"
           value={form.memory_backend ?? settings.memory_backend}
-          onChange={(e) => setForm((f) => ({ ...f, memory_backend: e.target.value as MemoryBackendName }))}
+          onChange={(e) =>
+            setForm((f) => ({ ...f, memory_backend: e.target.value as MemoryBackendName }))
+          }
         >
           {MEMORY_BACKENDS.map((b) => (
             <option key={b} value={b}>
@@ -505,17 +499,11 @@ export function MemorySystemSettingsSection({
           }
         />
         {settings.memory_write_rate_limit_per_hour_is_override ? (
-          <span
-            data-testid="write-rate-limit-override-badge"
-            className={styles.overrideBadge}
-          >
+          <span data-testid="write-rate-limit-override-badge" className={styles.overrideBadge}>
             {t("systemSettings.memorySettings.overrideBadge")}
           </span>
         ) : (
-          <span
-            data-testid="write-rate-limit-default-hint"
-            className={styles.hint}
-          >
+          <span data-testid="write-rate-limit-default-hint" className={styles.hint}>
             {t("systemSettings.memorySettings.usingDefault", "Standardwert aktiv")}
           </span>
         )}
@@ -554,7 +542,13 @@ export function MemorySystemSettingsSection({
         >
           {isSaving ? "…" : t("actions.save", "Save")}
         </button>
-        <button type="button" className="btn-secondary" data-testid="memory-settings-reset-btn" disabled={isSaving} onClick={() => setPendingResetConfirm(true)}>
+        <button
+          type="button"
+          className="btn-secondary"
+          data-testid="memory-settings-reset-btn"
+          disabled={isSaving}
+          onClick={() => setPendingResetConfirm(true)}
+        >
           {t("systemSettings.memorySettings.resetButton")}
         </button>
       </div>
@@ -581,10 +575,20 @@ export function MemorySystemSettingsSection({
           testId="memory-settings-confirm-dialog"
           footer={
             <div className={styles.dialogFooter}>
-              <button type="button" className="btn-secondary" onClick={() => setPendingWarningConfirm(false)}>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setPendingWarningConfirm(false)}
+              >
                 {t("actions.cancel", "Cancel")}
               </button>
-              <button type="button" className="btn-primary" data-testid="memory-settings-confirm-btn" disabled={isSaving} onClick={() => void doSave()}>
+              <button
+                type="button"
+                className="btn-primary"
+                data-testid="memory-settings-confirm-btn"
+                disabled={isSaving}
+                onClick={() => void doSave()}
+              >
                 {isSaving ? "…" : t("systemSettings.memorySettings.confirmButton")}
               </button>
             </div>
@@ -592,7 +596,11 @@ export function MemorySystemSettingsSection({
         >
           <p>{t("systemSettings.memorySettings.confirmBody")}</p>
           {saveError && (
-            <p role="alert" data-testid="memory-settings-confirm-dialog-error" className={styles.error}>
+            <p
+              role="alert"
+              data-testid="memory-settings-confirm-dialog-error"
+              className={styles.error}
+            >
               {saveError}
             </p>
           )}

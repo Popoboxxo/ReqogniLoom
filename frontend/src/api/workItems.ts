@@ -90,11 +90,7 @@ export interface WorkItemTransitionOptions {
 
 export const workItemsApi = {
   /** Every item of a workspace (optionally one document), all pages. */
-  listAll(
-    workspaceId: UUID,
-    documentId?: UUID,
-    includeDeleted = false
-  ): Promise<WorkItem[]> {
+  listAll(workspaceId: UUID, documentId?: UUID, includeDeleted = false): Promise<WorkItem[]> {
     return getAllPages<WorkItem>("/work-items/", {
       workspace_id: workspaceId,
       ...(documentId ? { document_id: documentId } : {}),
@@ -113,18 +109,12 @@ export const workItemsApi = {
   },
 
   /** PATCH an item; `expectedVersion` becomes the strong `If-Match` tag. */
-  update(
-    id: UUID,
-    payload: WorkItemUpdatePayload,
-    expectedVersion?: number
-  ): Promise<WorkItem> {
+  update(id: UUID, payload: WorkItemUpdatePayload, expectedVersion?: number): Promise<WorkItem> {
     return apiClient.patch<WorkItem>(
       `/work-items/${id}/`,
       payload,
       undefined,
-      expectedVersion !== undefined
-        ? { "If-Match": `"${expectedVersion}"` }
-        : undefined
+      expectedVersion !== undefined ? { "If-Match": `"${expectedVersion}"` } : undefined
     );
   },
 
@@ -138,16 +128,11 @@ export const workItemsApi = {
 
   /** Undo the soft delete (G1.5 V5). */
   reactivate(id: UUID): Promise<{ work_item: WorkItem }> {
-    return apiClient.post<{ work_item: WorkItem }>(
-      `/work-items/${id}/reactivate/`,
-      {}
-    );
+    return apiClient.post<{ work_item: WorkItem }>(`/work-items/${id}/reactivate/`, {});
   },
 
   transitions(id: UUID): Promise<WorkItemTransitionsResponse> {
-    return apiClient.get<WorkItemTransitionsResponse>(
-      `/work-items/${id}/transitions/`
-    );
+    return apiClient.get<WorkItemTransitionsResponse>(`/work-items/${id}/transitions/`);
   },
 
   transition(
@@ -159,9 +144,7 @@ export const workItemsApi = {
       target_state: targetState,
       change_reason: options.changeReason ?? "",
       credential: options.credential ?? "",
-      ...(options.blockedReason !== undefined
-        ? { blocked_reason: options.blockedReason }
-        : {}),
+      ...(options.blockedReason !== undefined ? { blocked_reason: options.blockedReason } : {}),
       ...(options.expectedVersion !== undefined
         ? { expected_version: options.expectedVersion }
         : {}),
@@ -173,11 +156,7 @@ export const workItemsApi = {
     return apiClient.get<ArtifactVersion[]>(`/work-items/${id}/versions/`);
   },
 
-  diff(
-    id: UUID,
-    fromVersion: number,
-    toVersion: number
-  ): Promise<ArtifactDiffResult> {
+  diff(id: UUID, fromVersion: number, toVersion: number): Promise<ArtifactDiffResult> {
     return apiClient.get<ArtifactDiffResult>(
       `/work-items/${id}/diff/?from_version=${fromVersion}&to_version=${toVersion}`
     );
@@ -188,18 +167,12 @@ export const workItemsApi = {
    * open item, sorted `(ordinal, id)`. Read-only by contract — it never
    * creates a heartbeat.
    */
-  resume(
-    workspaceId: UUID,
-    documentId: UUID,
-    actor = ""
-  ): Promise<WorkItemResume> {
+  resume(workspaceId: UUID, documentId: UUID, actor = ""): Promise<WorkItemResume> {
     const params = new URLSearchParams({
       workspace_id: workspaceId,
       document_id: documentId,
     });
     if (actor) params.set("actor", actor);
-    return apiClient.get<WorkItemResume>(
-      `/work-items/resume/?${params.toString()}`
-    );
+    return apiClient.get<WorkItemResume>(`/work-items/resume/?${params.toString()}`);
   },
 };

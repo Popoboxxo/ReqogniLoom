@@ -69,9 +69,7 @@ describe("InlineAlert", () => {
     // RTL always mounts into its own container <div>, so the check is on the
     // container's children, not on the paragraph's `parentElement`.
     expect(container.children).toHaveLength(1);
-    expect(container.firstElementChild).toBe(
-      screen.getByTestId("artifact-memory-error")
-    );
+    expect(container.firstElementChild).toBe(screen.getByTestId("artifact-memory-error"));
   });
 
   it("renders the retry row with the host wrapper and button classes", async () => {
@@ -91,9 +89,7 @@ describe("InlineAlert", () => {
       </InlineAlert>
     );
 
-    expect(screen.getByTestId("memory-digest-error").parentElement).toHaveClass(
-      "errorBlockClass"
-    );
+    expect(screen.getByTestId("memory-digest-error").parentElement).toHaveClass("errorBlockClass");
 
     const retry = screen.getByTestId("memory-digest-retry");
     expect(retry).toHaveTextContent("Erneut versuchen");

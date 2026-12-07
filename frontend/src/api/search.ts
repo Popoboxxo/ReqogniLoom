@@ -12,7 +12,14 @@ import type { UUID } from "../types";
 
 export interface SearchHit {
   id: UUID;
-  artifact_type: "Requirement" | "ArchitectureElement" | "TestCase" | "Adr" | "Risk" | "Issue" | "StakeholderNeed";
+  artifact_type:
+    | "Requirement"
+    | "ArchitectureElement"
+    | "TestCase"
+    | "Adr"
+    | "Risk"
+    | "Issue"
+    | "StakeholderNeed";
   title: string;
   description: string;
   relevance_score: number;
@@ -79,9 +86,7 @@ export const DEFAULT_SEARCH_MIN_SCORE = 0.4;
 
 /** A served-with-a-fallback signal derived from a search response (#2103). */
 export type SearchFallback =
-  | { kind: "keyword_only" }
-  | { kind: "backend_fallback" }
-  | { kind: "partial_semantic" };
+  { kind: "keyword_only" } | { kind: "backend_fallback" } | { kind: "partial_semantic" };
 
 /**
  * Which fallback (if any) served this response, for the muted note in the UI.

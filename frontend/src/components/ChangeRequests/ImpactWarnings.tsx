@@ -62,9 +62,7 @@ export function ImpactWarnings({ warnings }: ImpactWarningsProps): JSX.Element |
       </h2>
       <ul className={styles.warningList}>
         {warnings.map((warning, index) => {
-          const known = (KNOWN_WARNING_CODES as readonly string[]).includes(
-            warning.code,
-          );
+          const known = (KNOWN_WARNING_CODES as readonly string[]).includes(warning.code);
           return (
             <li
               // A code may legitimately repeat with a different detail (two

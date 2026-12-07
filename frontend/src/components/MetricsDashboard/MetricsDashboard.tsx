@@ -16,16 +16,9 @@
 
 import { useContext, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  QueryClient,
-  QueryClientContext,
-  QueryClientProvider,
-} from "@tanstack/react-query";
+import { QueryClient, QueryClientContext, QueryClientProvider } from "@tanstack/react-query";
 import { useWorkspace } from "../../context/WorkspaceContext";
-import {
-  type MetricCatalogEntry,
-  type MetricsResult,
-} from "../../api/metrics";
+import { type MetricCatalogEntry, type MetricsResult } from "../../api/metrics";
 import { useMetricsQuery } from "../../queries/metrics";
 import { PageHeader } from "../shared/PageHeader";
 import { MetricsWidgetConfig } from "./MetricsWidgetConfig";
@@ -262,7 +255,9 @@ function Sparkline({
   });
 
   const path = coords
-    .map((c, i) => (i === 0 ? `M ${c.x.toFixed(1)} ${c.y.toFixed(1)}` : `L ${c.x.toFixed(1)} ${c.y.toFixed(1)}`))
+    .map((c, i) =>
+      i === 0 ? `M ${c.x.toFixed(1)} ${c.y.toFixed(1)}` : `L ${c.x.toFixed(1)} ${c.y.toFixed(1)}`
+    )
     .join(" ");
 
   const last = coords[coords.length - 1];
@@ -285,9 +280,7 @@ function Sparkline({
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      {points.length > 0 && last && (
-        <circle cx={last.x} cy={last.y} r={2.5} fill={color} />
-      )}
+      {points.length > 0 && last && <circle cx={last.x} cy={last.y} r={2.5} fill={color} />}
     </svg>
   );
 }
@@ -335,16 +328,14 @@ function MetricTile({
   return (
     <div
       data-testid={`metric-tile-${spec.name}`}
-      className={styles.tile + (isStale ? ' ' + styles.tileStale : '')}
+      className={styles.tile + (isStale ? " " + styles.tileStale : "")}
     >
       <div className={styles.tileHeader}>
-        <span className={styles.tileTitle}>
-          {tileTitle}
-        </span>
+        <span className={styles.tileTitle}>{tileTitle}</span>
         <span
           data-testid={`metric-status-${spec.name}`}
           title={t(palette.labelKey, status)}
-          className={styles.statusDot + ' ' + STATUS_DOT_CLASS[status]}
+          className={styles.statusDot + " " + STATUS_DOT_CLASS[status]}
           // GESAMTTEST_BERICHT_2026-08-21.md §5 finding 7: aria-label on a
           // roleless <span> is not reliably exposed by all screen readers.
           // This is a purely visual status-dot icon (color-coded ok/warning/
@@ -358,53 +349,45 @@ function MetricTile({
 
       <div className={styles.valueRow}>
         {notComputed ? (
-          <span
-            data-testid={`metric-value-${spec.name}`}
-            className={styles.notComputedValue}
-          >
+          <span data-testid={`metric-value-${spec.name}`} className={styles.notComputedValue}>
             {t("metrics.notComputed", "Not calculated")}
           </span>
         ) : (
           <>
-            <span
-              data-testid={`metric-value-${spec.name}`}
-              className={styles.currentValue}
-            >
+            <span data-testid={`metric-value-${spec.name}`} className={styles.currentValue}>
               {spec.format(current)}
             </span>
-            {unit && (
-              <span className={styles.unit}>
-                {unit}
-              </span>
-            )}
+            {unit && <span className={styles.unit}>{unit}</span>}
           </>
         )}
       </div>
 
       {spec.direction !== "info" && (
-        <span
-          data-testid={`metric-thresholds-${spec.name}`}
-          className={styles.thresholds}
-        >
+        <span data-testid={`metric-thresholds-${spec.name}`} className={styles.thresholds}>
           {spec.direction === "lower-bad"
-            ? t("metrics.thresholdLowerBad", "Warning < {{warning}}{{unit}} · Critical < {{critical}}{{unit}}", {
-                warning: spec.thresholds.warning,
-                critical: spec.thresholds.critical,
-                unit,
-              })
-            : t("metrics.thresholdHigherBad", "Warning ≥ {{warning}}{{unit}} · Critical ≥ {{critical}}{{unit}}", {
-                warning: spec.thresholds.warning,
-                critical: spec.thresholds.critical,
-                unit,
-              })}
+            ? t(
+                "metrics.thresholdLowerBad",
+                "Warning < {{warning}}{{unit}} · Critical < {{critical}}{{unit}}",
+                {
+                  warning: spec.thresholds.warning,
+                  critical: spec.thresholds.critical,
+                  unit,
+                }
+              )
+            : t(
+                "metrics.thresholdHigherBad",
+                "Warning ≥ {{warning}}{{unit}} · Critical ≥ {{critical}}{{unit}}",
+                {
+                  warning: spec.thresholds.warning,
+                  critical: spec.thresholds.critical,
+                  unit,
+                }
+              )}
         </span>
       )}
 
       {helpMode && helpText && (
-        <p
-          data-testid={`metric-help-${spec.name}`}
-          className={styles.helpText}
-        >
+        <p data-testid={`metric-help-${spec.name}`} className={styles.helpText}>
           {helpText}
         </p>
       )}
@@ -416,10 +399,7 @@ function MetricTile({
           testId={`metric-sparkline-${spec.name}`}
           label={t("metrics.trendLabel", "{{metric}} trend", { metric: tileTitle })}
         />
-        <span
-          data-testid="metric-last-update"
-          className={styles.lastUpdate}
-        >
+        <span data-testid="metric-last-update" className={styles.lastUpdate}>
           {computedAt ? (
             <>
               {t("metrics.lastUpdate", "Last update")}
@@ -469,7 +449,7 @@ function MetricsDashboardContent(): JSX.Element {
   const visibleTiles = useMemo(() => {
     const order = new Map(visibleKeys.map((key, index) => [key, index]));
     return TILES.filter((spec) => order.has(spec.metricKey)).sort(
-      (a, b) => (order.get(a.metricKey) ?? 0) - (order.get(b.metricKey) ?? 0),
+      (a, b) => (order.get(a.metricKey) ?? 0) - (order.get(b.metricKey) ?? 0)
     );
   }, [visibleKeys]);
 
@@ -485,8 +465,7 @@ function MetricsDashboardContent(): JSX.Element {
   const error = useMemo(() => {
     const err = metricsQuery.error;
     if (!err) return null;
-    const apiMessage = (err as unknown as { error?: { message?: string } })
-      .error?.message;
+    const apiMessage = (err as unknown as { error?: { message?: string } }).error?.message;
     return apiMessage ?? String(err);
   }, [metricsQuery.error]);
 
@@ -539,7 +518,7 @@ function MetricsDashboardContent(): JSX.Element {
         title={t("metrics.title", "SE Process Metrics")}
         summary={t(
           "metrics.pageSummary",
-          "SE-Prozess-Kennzahlen: Traceability-Coverage, Volatilität, Workflow-Lücken und Risiken auf einen Blick.",
+          "SE-Prozess-Kennzahlen: Traceability-Coverage, Volatilität, Workflow-Lücken und Risiken auf einen Blick."
         )}
       />
 
@@ -555,9 +534,7 @@ function MetricsDashboardContent(): JSX.Element {
             <option value="">{t("metrics.filterAll", "All")}</option>
             <option value="coverage">{t("metrics.coverage", "Coverage")}</option>
             <option value="volatility">{t("metrics.volatility", "Volatility")}</option>
-            <option value="workflow_gaps">
-              {t("metrics.workflowGap", "Workflow Gap")}
-            </option>
+            <option value="workflow_gaps">{t("metrics.workflowGap", "Workflow Gap")}</option>
             <option value="open_risks">{t("metrics.openRisks", "Open Risks")}</option>
           </select>
         </label>
@@ -566,15 +543,9 @@ function MetricsDashboardContent(): JSX.Element {
           type="button"
           data-testid="metrics-help-toggle-btn"
           onClick={() => setHelpMode((h) => !h)}
-          title={
-            helpMode
-              ? t("metrics.hideHelp", "Hide help")
-              : t("metrics.showHelp", "Show help")
-          }
+          title={helpMode ? t("metrics.hideHelp", "Hide help") : t("metrics.showHelp", "Show help")}
           aria-label={
-            helpMode
-              ? t("metrics.hideHelp", "Hide help")
-              : t("metrics.showHelp", "Show help")
+            helpMode ? t("metrics.hideHelp", "Hide help") : t("metrics.showHelp", "Show help")
           }
           aria-pressed={helpMode}
           className={`btn-icon ${styles.helpToggle}`}
@@ -589,24 +560,18 @@ function MetricsDashboardContent(): JSX.Element {
           onClick={() => void metricsQuery.refetch()}
           disabled={isLoading}
           className={
-            'btn-primary ' +
+            "btn-primary " +
             styles.refreshButton +
-            ' ' +
+            " " +
             (isLoading ? styles.refreshDisabled : styles.refreshEnabled)
           }
         >
-          {isLoading
-            ? t("metrics.refreshing", "Refreshing...")
-            : t("metrics.refresh", "Refresh")}
+          {isLoading ? t("metrics.refreshing", "Refreshing...") : t("metrics.refresh", "Refresh")}
         </button>
       </div>
 
       {error && (
-        <div
-          role="alert"
-          data-testid="metrics-error"
-          className={styles.errorBanner}
-        >
+        <div role="alert" data-testid="metrics-error" className={styles.errorBanner}>
           {error}
         </div>
       )}
@@ -622,10 +587,7 @@ function MetricsDashboardContent(): JSX.Element {
       />
 
       {warningCount > 0 && metrics && (
-        <ul
-          data-testid="metrics-warnings"
-          className={styles.warningsList}
-        >
+        <ul data-testid="metrics-warnings" className={styles.warningsList}>
           {metrics.warnings.map((w, i) => (
             <li key={`${w.metric}-${i}`}>
               <strong>{w.metric}:</strong> {w.description}
@@ -669,10 +631,7 @@ function MetricsDashboardContent(): JSX.Element {
       )}
 
       {metrics && (
-        <div
-          data-testid="metrics-scope-footer"
-          className={styles.scopeFooter}
-        >
+        <div data-testid="metrics-scope-footer" className={styles.scopeFooter}>
           {t("metrics.timeframe", "Timeframe")}: <strong>{metrics.timeframe}</strong>
           {" · "}
           {t("metrics.workspace", "Workspace")}: <code>{metrics.workspace_id}</code>

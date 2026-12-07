@@ -29,10 +29,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("react-i18next", () => {
-  const t = (
-    key: string,
-    fallbackOrOptions?: string | Record<string, unknown>,
-  ): string => {
+  const t = (key: string, fallbackOrOptions?: string | Record<string, unknown>): string => {
     if (typeof fallbackOrOptions === "string") return fallbackOrOptions;
     if (fallbackOrOptions && typeof fallbackOrOptions === "object") {
       const rendered = Object.entries(fallbackOrOptions)
@@ -202,7 +199,7 @@ function renderEditors(): ReturnType<typeof render> {
   return render(
     <QueryClientProvider client={client}>
       <RequirementEditors />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
 }
 
@@ -263,15 +260,13 @@ describe("RequirementEditors — decompose-next-level draft flow (#1368)", () =>
 
     expect(aiDecomposeNextLevel).toHaveBeenCalledWith("req-001");
     expect(screen.getByTestId("req-derive-drafts-title-0")).toHaveTextContent(
-      "Decomposed requirement 1",
+      "Decomposed requirement 1"
     );
     expect(screen.getByTestId("req-derive-drafts-title-1")).toHaveTextContent(
-      "Decomposed requirement 2",
+      "Decomposed requirement 2"
     );
     // The preview is labelled as such — nothing is persisted yet.
-    expect(screen.getByTestId("req-derive-drafts-notice")).toHaveTextContent(
-      "aiDerivation.notice",
-    );
+    expect(screen.getByTestId("req-derive-drafts-notice")).toHaveTextContent("aiDerivation.notice");
     // And no success/queue claim exists at this point.
     expect(screen.queryByTestId("req-ai-derive-status")).not.toBeInTheDocument();
     expect(acceptAiDecomposition).not.toHaveBeenCalled();
@@ -300,7 +295,7 @@ describe("RequirementEditors — decompose-next-level draft flow (#1368)", () =>
     });
     await waitFor(() => {
       expect(screen.getByTestId("req-ai-derive-status")).toHaveTextContent(
-        "aiDerivation.statusCreated",
+        "aiDerivation.statusCreated"
       );
     });
     expect(screen.queryByTestId("req-derive-drafts-dialog")).not.toBeInTheDocument();
@@ -338,7 +333,7 @@ describe("RequirementEditors — decompose-next-level draft flow (#1368)", () =>
     });
     await waitFor(() => {
       expect(screen.getByTestId("req-ai-derive-status")).toHaveTextContent(
-        "aiDerivation.statusParked",
+        "aiDerivation.statusParked"
       );
     });
   });
@@ -368,7 +363,7 @@ describe("RequirementEditors — decompose-next-level draft flow (#1368)", () =>
 
     await waitFor(() => {
       expect(screen.getByTestId("req-derive-drafts-submit-error")).toHaveTextContent(
-        "no 'proposed' state in this graph",
+        "no 'proposed' state in this graph"
       );
     });
     // No success message, and the drafts stay on screen.
@@ -387,7 +382,7 @@ describe("RequirementEditors — decompose-next-level draft flow (#1368)", () =>
 
     await screen.findByTestId("req-derive-drafts-error");
     expect(screen.getByTestId("req-derive-drafts-error")).toHaveTextContent(
-      "no allocated architecture element",
+      "no allocated architecture element"
     );
     expect(acceptAiDecomposition).not.toHaveBeenCalled();
   });

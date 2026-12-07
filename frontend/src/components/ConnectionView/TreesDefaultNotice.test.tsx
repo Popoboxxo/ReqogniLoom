@@ -14,14 +14,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  type RenderResult,
-} from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, type RenderResult } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import de from "../../i18n/locales/de.json";
@@ -47,9 +40,7 @@ vi.mock("react-i18next", () => {
       .split(".")
       .reduce<unknown>(
         (node, segment) =>
-          node && typeof node === "object"
-            ? (node as Record<string, unknown>)[segment]
-            : undefined,
+          node && typeof node === "object" ? (node as Record<string, unknown>)[segment] : undefined,
         de
       );
     return typeof value === "string" ? value : undefined;
@@ -72,9 +63,7 @@ vi.mock("../../context/AuthContext", () => ({
   useAuth: () => ({ roles: ["editor"] }),
 }));
 
-vi.mock("@xyflow/react", async () =>
-  (await import("../../test/xyflow-stub")).createXyflowStub()
-);
+vi.mock("@xyflow/react", async () => (await import("../../test/xyflow-stub")).createXyflowStub());
 
 vi.mock("../../api/preference-values", () => ({
   preferenceValuesApi: {
@@ -165,10 +154,7 @@ function element(id: string, title: string): AllocationRow {
 }
 
 const RESPONSE = {
-  results: [
-    requirement({ id: "r1", title: "Bremsen" }),
-    element("e1", "Bremse"),
-  ],
+  results: [requirement({ id: "r1", title: "Bremsen" }), element("e1", "Bremse")],
   meta: {
     total: 2,
     unallocated: 1,
@@ -286,15 +272,11 @@ describe("ConnectionView — one-time trees default notice (S0.1/V.5)", () => {
     fireEvent.click(screen.getByTestId("trees-default-notice-dismiss"));
 
     expect(screen.queryByTestId("trees-default-notice")).toBeNull();
-    await waitFor(() =>
-      expect(saveTreesNoticeSeen).toHaveBeenCalledWith(true)
-    );
+    await waitFor(() => expect(saveTreesNoticeSeen).toHaveBeenCalledWith(true));
   });
 
   it("keeps the notice dismissed when the write fails, and reports it", async () => {
-    vi.mocked(saveTreesNoticeSeen).mockRejectedValue(
-      new Error("preference store unavailable")
-    );
+    vi.mocked(saveTreesNoticeSeen).mockRejectedValue(new Error("preference store unavailable"));
     renderView();
     await screen.findByTestId("trees-default-notice");
 
@@ -303,9 +285,9 @@ describe("ConnectionView — one-time trees default notice (S0.1/V.5)", () => {
     // Local state is authoritative: a failed write must not re-show the notice
     // in this session, and the view keeps working.
     expect(screen.queryByTestId("trees-default-notice")).toBeNull();
-    expect(
-      await screen.findByTestId("trees-default-notice-error")
-    ).toHaveTextContent("preference store unavailable");
+    expect(await screen.findByTestId("trees-default-notice-error")).toHaveTextContent(
+      "preference store unavailable"
+    );
     expect(screen.getByTestId("connection-view")).toBeInTheDocument();
   });
 });

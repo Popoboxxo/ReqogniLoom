@@ -42,7 +42,7 @@ function tokenize(name: string): Set<string> {
     name
       .toLowerCase()
       .split(/[\s\-_/]+/)
-      .filter((t) => t.length > 2),
+      .filter((t) => t.length > 2)
   );
 }
 
@@ -57,7 +57,7 @@ function similarity(a: string, b: string): number {
 export function findSimilarICDs(
   current: Icd,
   allICDs: Icd[],
-  threshold = 0.5,
+  threshold = 0.5
 ): Array<{ icd: Icd; score: number }> {
   return allICDs
     .filter((icd) => icd.id !== current.id)

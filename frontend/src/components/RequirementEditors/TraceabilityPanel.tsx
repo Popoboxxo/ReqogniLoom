@@ -43,15 +43,10 @@ function LinkItem({ link, linkedId, title, route }: LinkItemProps): JSX.Element 
 
   return (
     <li className={styles.item}>
-      <span
-        className={styles.title}
-        title={`${title} (${linkedId.slice(0, 8)}…)`}
-      >
+      <span className={styles.title} title={`${title} (${linkedId.slice(0, 8)}…)`}>
         {title}
       </span>
-      <span className={styles.linkTypeBadge}>
-        {link.link_type}
-      </span>
+      <span className={styles.linkTypeBadge}>{link.link_type}</span>
       <button
         onClick={handleClick}
         disabled={!isNavigable}
@@ -77,15 +72,10 @@ export function TraceabilityPanel({
   const { t } = useTranslation();
 
   return (
-    <aside
-      data-testid="traceability-panel"
-      className={styles.aside}
-    >
+    <aside data-testid="traceability-panel" className={styles.aside}>
       <h4 className={styles.headingUpstream}>{t("traceability.upstream")}</h4>
       {upstreamLinks.length === 0 ? (
-        <p className={styles.emptyText}>
-          {t("traceability.none")}
-        </p>
+        <p className={styles.emptyText}>{t("traceability.none")}</p>
       ) : (
         <ul className={styles.list}>
           {upstreamLinks.map((l) => (
@@ -102,9 +92,7 @@ export function TraceabilityPanel({
 
       <h4 className={styles.headingDownstream}>{t("traceability.downstream")}</h4>
       {downstreamLinks.length === 0 ? (
-        <p className={styles.emptyText}>
-          {t("traceability.none")}
-        </p>
+        <p className={styles.emptyText}>{t("traceability.none")}</p>
       ) : (
         <ul className={styles.list}>
           {downstreamLinks.map((l) => (

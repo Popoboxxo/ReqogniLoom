@@ -12,10 +12,7 @@ import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight } from "lucide-react";
 
-import type {
-  AttributeSpec,
-  SectionSpec,
-} from "../../../api/attribute-definitions";
+import type { AttributeSpec, SectionSpec } from "../../../api/attribute-definitions";
 import type { WorkflowArtifactType } from "../../../api/workflow-transitions";
 import styles from "./ArtifactForm.module.css";
 import {
@@ -24,11 +21,7 @@ import {
   spacerColumns,
   spanClassSuffix,
 } from "./layout-flow";
-import type {
-  ArtifactFormValues,
-  FormSection,
-  SectionEntry,
-} from "./artifact-form-types";
+import type { ArtifactFormValues, FormSection, SectionEntry } from "./artifact-form-types";
 import { renderAttribute } from "./renderAttribute";
 
 export interface ArtifactSectionsProps {
@@ -147,7 +140,9 @@ export function ArtifactSections({
                   )}
                   onClick={() => onToggleSection(section, open)}
                 >
-                  <span id={sectionLabelId}>{t(`sections.${section.name}`, { defaultValue: section.name })}</span>
+                  <span id={sectionLabelId}>
+                    {t(`sections.${section.name}`, { defaultValue: section.name })}
+                  </span>
                   {open ? (
                     <ChevronDown aria-hidden="true" size={16} />
                   ) : (
@@ -206,7 +201,9 @@ export function ArtifactSections({
                     // The adapter's create-dialog automation selectors (#583):
                     // E2E drives the definition-driven path through the same
                     // legacy testids the fallback form has always exposed.
-                    testId: fieldTestIds?.[fieldEntry.attribute.name] ?? `artifact-field-${fieldEntry.attribute.name}`,
+                    testId:
+                      fieldTestIds?.[fieldEntry.attribute.name] ??
+                      `artifact-field-${fieldEntry.attribute.name}`,
                   });
                   if (!rendered) return null;
                   return (

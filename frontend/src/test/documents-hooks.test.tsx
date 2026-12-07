@@ -60,12 +60,7 @@ vi.mock("../api/documents", () => ({
 }));
 
 import { documentsApi } from "../api/documents";
-import {
-  documentKeys,
-  useDocument,
-  useDocuments,
-  useUpdateDocument,
-} from "../queries/documents";
+import { documentKeys, useDocument, useDocuments, useUpdateDocument } from "../queries/documents";
 
 const listAll = documentsApi.listAll as ReturnType<typeof vi.fn>;
 const get = documentsApi.get as ReturnType<typeof vi.fn>;
@@ -73,9 +68,7 @@ const update = documentsApi.update as ReturnType<typeof vi.fn>;
 
 function wrapper(client: QueryClient) {
   return function Wrapper({ children }: { children: ReactNode }): JSX.Element {
-    return (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    );
+    return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   };
 }
 
@@ -161,11 +154,7 @@ describe("document query hooks", () => {
     });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(update).toHaveBeenCalledWith(
-      "doc-1",
-      { title: "Architecture guide v2" },
-      2
-    );
+    expect(update).toHaveBeenCalledWith("doc-1", { title: "Architecture guide v2" }, 2);
     expect(client.getQueryData(documentKeys.detail("doc-1"))).toEqual(UPDATED);
   });
 });

@@ -23,8 +23,8 @@
  * instead of a dagre implementation detail.
  */
 
-import dagre from '@dagrejs/dagre';
-import { MarkerType, Position, type Edge, type Node } from '@xyflow/react';
+import dagre from "@dagrejs/dagre";
+import { MarkerType, Position, type Edge, type Node } from "@xyflow/react";
 
 /** Requirement card width in graph units. */
 export const NODE_WIDTH = 220;
@@ -48,11 +48,11 @@ const DAGRE_MAX_NODES = 400;
 const DAGRE_MAX_DEPTH = 60;
 
 /** Grey stroke for parent → child edges. */
-export const HIERARCHY_STROKE = 'var(--color-border)';
+export const HIERARCHY_STROKE = "var(--color-border)";
 /** Blue stroke for the allocation edges between the two bands. */
-export const ALLOCATION_STROKE = 'var(--color-primary)';
+export const ALLOCATION_STROKE = "var(--color-primary)";
 
-export type AllocationRowKind = 'requirement' | 'element';
+export type AllocationRowKind = "requirement" | "element";
 
 /**
  * One row of the flat allocation view
@@ -109,14 +109,14 @@ export interface AllocationNodeData extends Record<string, unknown> {
 
 /** Data carried by a hierarchy or allocation edge. */
 export interface AllocationEdgeData extends Record<string, unknown> {
-  kind: 'hierarchy' | 'allocation';
+  kind: "hierarchy" | "allocation";
   /** Set for allocation edges only. */
   requirementId?: string;
   /** Set for allocation edges only. */
   elementId?: string;
 }
 
-export type AllocationFlowNode = Node<AllocationNodeData, 'allocationCard'>;
+export type AllocationFlowNode = Node<AllocationNodeData, "allocationCard">;
 export type AllocationFlowEdge = Edge<AllocationEdgeData>;
 
 export interface BuildGraphOptions {
@@ -143,7 +143,7 @@ interface RankEntry {
 }
 
 function nodeKey(row: AllocationRow): string {
-  return `${row.kind === 'requirement' ? 'req' : 'el'}:${row.id}`;
+  return `${row.kind === "requirement" ? "req" : "el"}:${row.id}`;
 }
 
 function compareRows(a: IndexedRow, b: IndexedRow): number {
@@ -192,7 +192,7 @@ export function buildGraph(rows: AllocationRow[], opts: BuildGraphOptions): Allo
     if (seenKeys.has(key)) return;
     seenKeys.add(key);
     keyByRow.set(row, key);
-    if (row.kind === 'requirement') {
+    if (row.kind === "requirement") {
       requirementRows.push({ row, index });
       if (!requirementByArtifact.has(row.artifact_id)) {
         requirementByArtifact.set(row.artifact_id, row);
@@ -207,7 +207,7 @@ export function buildGraph(rows: AllocationRow[], opts: BuildGraphOptions): Allo
   const parentOf = (row: AllocationRow): AllocationRow | null => {
     if (!row.parent_id) return null;
     const parent =
-      row.kind === 'requirement'
+      row.kind === "requirement"
         ? requirementByArtifact.get(row.parent_id)
         : elementById.get(row.parent_id);
     return parent && parent !== row ? parent : null;
@@ -356,7 +356,7 @@ export function buildGraph(rows: AllocationRow[], opts: BuildGraphOptions): Allo
     const graph = new dagre.graphlib.Graph();
     graph.setDefaultEdgeLabel(() => ({}));
     graph.setGraph({
-      rankdir: 'TB',
+      rankdir: "TB",
       nodesep: SIBLING_GAP,
       ranksep: LEVEL_GAP,
       marginx: BAND_MARGIN,
@@ -443,16 +443,16 @@ export function buildGraph(rows: AllocationRow[], opts: BuildGraphOptions): Allo
     const isDimmed = dimmed(row);
     nodes.push({
       id: key,
-      type: 'allocationCard',
+      type: "allocationCard",
       position,
       width: NODE_WIDTH,
       height: NODE_HEIGHT,
       sourcePosition: Position.Bottom,
       targetPosition: Position.Top,
-      className: isDimmed ? 'allocationNode allocationNode--dimmed' : 'allocationNode',
+      className: isDimmed ? "allocationNode allocationNode--dimmed" : "allocationNode",
       data: {
         row,
-        kind: 'requirement',
+        kind: "requirement",
         dimmed: isDimmed,
         unallocated: row.allocated_to == null,
         frozen: Boolean(row.locked),
@@ -473,16 +473,16 @@ export function buildGraph(rows: AllocationRow[], opts: BuildGraphOptions): Allo
     const isDimmed = dimmed(row);
     nodes.push({
       id: key,
-      type: 'allocationCard',
+      type: "allocationCard",
       position: { x: position.x + elementOffsetX, y: position.y },
       width: NODE_WIDTH,
       height: NODE_HEIGHT,
       sourcePosition: Position.Bottom,
       targetPosition: Position.Top,
-      className: isDimmed ? 'allocationNode allocationNode--dimmed' : 'allocationNode',
+      className: isDimmed ? "allocationNode allocationNode--dimmed" : "allocationNode",
       data: {
         row,
-        kind: 'element',
+        kind: "element",
         dimmed: isDimmed,
         unallocated: false,
         frozen: Boolean(row.locked),
@@ -505,10 +505,10 @@ export function buildGraph(rows: AllocationRow[], opts: BuildGraphOptions): Allo
       id: `hierarchy:${parentKey}->${key}`,
       source: parentKey,
       target: key,
-      type: 'default',
-      className: 'allocationEdge allocationEdge--hierarchy',
+      type: "default",
+      className: "allocationEdge allocationEdge--hierarchy",
       style: { stroke: HIERARCHY_STROKE, strokeWidth: 1 },
-      data: { kind: 'hierarchy' },
+      data: { kind: "hierarchy" },
     });
   }
 
@@ -530,12 +530,12 @@ export function buildGraph(rows: AllocationRow[], opts: BuildGraphOptions): Allo
       id: `allocation:${row.id}`,
       source: requirementKey,
       target: elementKey,
-      type: 'smoothstep',
-      className: 'allocationEdge allocationEdge--allocation',
+      type: "smoothstep",
+      className: "allocationEdge allocationEdge--allocation",
       style: {
         stroke: ALLOCATION_STROKE,
         strokeWidth: 1.5,
-        strokeDasharray: '6 4',
+        strokeDasharray: "6 4",
       },
       markerEnd: {
         type: MarkerType.ArrowClosed,
@@ -543,7 +543,7 @@ export function buildGraph(rows: AllocationRow[], opts: BuildGraphOptions): Allo
         height: 16,
         color: ALLOCATION_STROKE,
       },
-      data: { kind: 'allocation', requirementId: row.id, elementId: element.id },
+      data: { kind: "allocation", requirementId: row.id, elementId: element.id },
     });
   }
 

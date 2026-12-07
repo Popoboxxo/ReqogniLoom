@@ -105,9 +105,7 @@ export default function SystemSettings(): JSX.Element {
     return (
       <div className={styles.adminOnly}>
         <PageHeader title={t("nav.systemSettings", "System Settings")} />
-        <p className={styles.adminOnlyText}>
-          {t("systemSettings.adminOnly")}
-        </p>
+        <p className={styles.adminOnlyText}>{t("systemSettings.adminOnly")}</p>
       </div>
     );
   }
@@ -134,9 +132,18 @@ export default function SystemSettings(): JSX.Element {
 
   const TABS: { id: SystemTabId; label: string }[] = [
     { id: "administration", label: t("systemSettings.tabs.administration", "Administration") },
-    { id: "workflow-defaults", label: t("systemSettings.tabs.workflowDefaults", "Workflow Defaults") },
-    { id: "attribute-defaults", label: t("systemSettings.tabs.attributeDefaults", "Attribute Defaults") },
-    { id: "permission-defaults", label: t("systemSettings.tabs.permissionDefaults", "Permission Defaults") },
+    {
+      id: "workflow-defaults",
+      label: t("systemSettings.tabs.workflowDefaults", "Workflow Defaults"),
+    },
+    {
+      id: "attribute-defaults",
+      label: t("systemSettings.tabs.attributeDefaults", "Attribute Defaults"),
+    },
+    {
+      id: "permission-defaults",
+      label: t("systemSettings.tabs.permissionDefaults", "Permission Defaults"),
+    },
     { id: "display", label: t("systemSettings.tabs.display") },
     { id: "prompts", label: t("systemSettings.tabs.prompts") },
     { id: "llm", label: t("systemSettings.tabs.llm") },
@@ -149,17 +156,13 @@ export default function SystemSettings(): JSX.Element {
   return (
     <div
       data-testid="system-settings"
-      className={
-        styles.root +
-        " " +
-        (isEditorTab ? styles.rootEditor : styles.rootCentered)
-      }
+      className={styles.root + " " + (isEditorTab ? styles.rootEditor : styles.rootCentered)}
     >
       <PageHeader
         title={t("nav.systemSettings", "System Settings")}
         summary={t(
           "systemSettings.pageSummary",
-          "Tenant-weite Konfiguration: Administration, Workflow-Vorgaben und Berechtigungs-Standards.",
+          "Tenant-weite Konfiguration: Administration, Workflow-Vorgaben und Berechtigungs-Standards."
         )}
       />
 
@@ -184,9 +187,7 @@ export default function SystemSettings(): JSX.Element {
               // tabs at an ID that does not exist is an axe
               // aria-valid-attr-value violation and makes the tab/panel
               // relation unresolvable.
-              aria-controls={
-                isTabActive ? `system-settings-panel-${tab.id}` : undefined
-              }
+              aria-controls={isTabActive ? `system-settings-panel-${tab.id}` : undefined}
               tabIndex={tabRovingTabIndex(tab.id, activeTab)}
               onClick={() => requestTab(tab.id)}
               className="btn-tab"
@@ -256,9 +257,7 @@ export default function SystemSettings(): JSX.Element {
           <div data-testid="system-llm">
             {/* Issue #2234: the tenant-wide LLM provider row belongs to the
                 tenant scope, not the workspace settings tab. */}
-            <LlmSettingsSection
-              onDirtyChange={(dirty) => markSectionDirty("llm", dirty)}
-            />
+            <LlmSettingsSection onDirtyChange={(dirty) => markSectionDirty("llm", dirty)} />
           </div>
         )}
         {activeTab === "memory" && (

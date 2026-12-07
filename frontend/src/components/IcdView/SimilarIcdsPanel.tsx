@@ -36,10 +36,7 @@ function extractMessage(err: unknown): string {
   return e?.error?.message ?? String(err);
 }
 
-export function SimilarIcdsPanel({
-  icdId,
-  onSelect,
-}: SimilarIcdsPanelProps): JSX.Element {
+export function SimilarIcdsPanel({ icdId, onSelect }: SimilarIcdsPanelProps): JSX.Element {
   const { t } = useTranslation();
   const [state, setState] = useState<PanelState>({ status: "idle" });
 
@@ -63,9 +60,7 @@ export function SimilarIcdsPanel({
   return (
     <section data-testid="similar-icds-panel" className={styles.panel}>
       <div className={styles.header}>
-        <h4 className={styles.heading}>
-          {t("icds.similar.heading")}
-        </h4>
+        <h4 className={styles.heading}>{t("icds.similar.heading")}</h4>
         <button
           type="button"
           className={`btn-primary ${styles.findButton}`}
@@ -73,54 +68,36 @@ export function SimilarIcdsPanel({
           onClick={() => void handleFindSimilar()}
           disabled={state.status === "loading"}
         >
-          {state.status === "loading"
-            ? t("loading", "Loading…")
-            : t("icds.similar.findButton")}
+          {state.status === "loading" ? t("loading", "Loading…") : t("icds.similar.findButton")}
         </button>
       </div>
 
       {state.status === "no-embedding" && (
-        <p
-          data-testid="similar-icds-no-embedding"
-          className={styles.mutedText}
-        >
+        <p data-testid="similar-icds-no-embedding" className={styles.mutedText}>
           {t("icds.similar.noEmbedding")}
         </p>
       )}
 
       {state.status === "unavailable" && (
-        <p
-          data-testid="similar-icds-unavailable"
-          className={styles.mutedText}
-        >
+        <p data-testid="similar-icds-unavailable" className={styles.mutedText}>
           {t("icds.similar.unavailable")}
         </p>
       )}
 
       {state.status === "error" && (
-        <p
-          role="alert"
-          data-testid="similar-icds-error"
-          className={styles.errorText}
-        >
+        <p role="alert" data-testid="similar-icds-error" className={styles.errorText}>
           {state.message}
         </p>
       )}
 
       {state.status === "ready" && state.results.length === 0 && (
-        <p
-          data-testid="similar-icds-empty"
-          className={styles.mutedText}
-        >
+        <p data-testid="similar-icds-empty" className={styles.mutedText}>
           {t("icds.similar.empty")}
         </p>
       )}
 
       {state.status === "ready" && state.results.length > 0 && (
-        <ul
-          data-testid="similar-icds-results"
-          className={styles.results}
-        >
+        <ul data-testid="similar-icds-results" className={styles.results}>
           {state.results.map((hit) => (
             <li key={hit.icd_id}>
               <button

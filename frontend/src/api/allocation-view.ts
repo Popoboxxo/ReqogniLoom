@@ -27,11 +27,7 @@ export type AllocationRowKind = "requirement" | "element";
  * `null` when the row is writable). Older fixtures passed `{state}`; both
  * shapes are accepted so the UI keeps rendering after the backend switch.
  */
-export type AllocationLock =
-  | string
-  | { state?: string | null }
-  | boolean
-  | null;
+export type AllocationLock = string | { state?: string | null } | boolean | null;
 
 /** One flat row of the allocation view. */
 export interface AllocationRow {
@@ -185,10 +181,7 @@ function toSearchParams(query: AllocationViewQuery): string {
 
 export const allocationViewApi = {
   /** GET the flat allocation view for a workspace. */
-  view(
-    workspaceId: UUID,
-    query: AllocationViewQuery = {}
-  ): Promise<AllocationViewResponse> {
+  view(workspaceId: UUID, query: AllocationViewQuery = {}): Promise<AllocationViewResponse> {
     return apiClient.get<AllocationViewResponse>(
       `/workspaces/${workspaceId}/allocation-view/${toSearchParams(query)}`
     );
@@ -196,9 +189,7 @@ export const allocationViewApi = {
 
   /** GET the workspace tier ladder (labels for the tier filter). */
   tiers(workspaceId: UUID): Promise<WorkspaceTiersResponse> {
-    return apiClient.get<WorkspaceTiersResponse>(
-      `/workspaces/${workspaceId}/tiers/`
-    );
+    return apiClient.get<WorkspaceTiersResponse>(`/workspaces/${workspaceId}/tiers/`);
   },
 
   /**
@@ -219,9 +210,7 @@ export const allocationViewApi = {
    * POST an LLM suggestion for one unallocated requirement. Ephemeral: the
    * endpoint persists nothing, so the caller must confirm before writing.
    */
-  suggestArchitecture(
-    requirementId: UUID
-  ): Promise<SuggestArchitectureResponse> {
+  suggestArchitecture(requirementId: UUID): Promise<SuggestArchitectureResponse> {
     return apiClient.post<SuggestArchitectureResponse>(
       `/requirements/${requirementId}/suggest-architecture/`,
       {}

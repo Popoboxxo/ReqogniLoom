@@ -12,23 +12,11 @@
  * `isAvailable() === false`, so they never appear in the switch.
  */
 
-import {
-  CalendarRange,
-  Images,
-  Kanban,
-  LayoutGrid,
-  ListTree,
-  Network,
-  Table2,
-} from "lucide-react";
+import { CalendarRange, Images, Kanban, LayoutGrid, ListTree, Network, Table2 } from "lucide-react";
 
 import { ArtifactTableView } from "../shared/ArtifactTable";
 import type { AttributeItemType } from "../../api/attribute-definitions";
-import type {
-  ViewModeContext,
-  ViewModeDescriptor,
-  ViewModeId,
-} from "./types";
+import type { ViewModeContext, ViewModeDescriptor, ViewModeId } from "./types";
 
 export const DEFAULT_VIEW_MODE_ID = "explorer";
 export const EXPLORER_VIEW_MODE_ID = "explorer";
@@ -62,9 +50,7 @@ export const GRID_VIEW_MODE: ViewModeDescriptor = {
   render: (ctx) => (
     <ArtifactTableView
       itemType={ctx.itemType}
-      onOpenRow={
-        ctx.onOpenRow ? (row) => ctx.onOpenRow?.(row.id) : undefined
-      }
+      onOpenRow={ctx.onOpenRow ? (row) => ctx.onOpenRow?.(row.id) : undefined}
     />
   ),
 };
@@ -171,18 +157,13 @@ export function registerViewMode(
 ): void {
   const current = registeredModes.get(itemType) ?? [EXPLORER_VIEW_MODE];
   if (current.some((mode) => mode.id === descriptor.id)) {
-    throw new Error(
-      `View mode ${descriptor.id} is already registered for ${itemType}`
-    );
+    throw new Error(`View mode ${descriptor.id} is already registered for ${itemType}`);
   }
   registeredModes.set(itemType, [...current, descriptor]);
 }
 
 /** Remove a registration (used by the registry contract test's cleanup). */
-export function unregisterViewMode(
-  itemType: AttributeItemType | string,
-  modeId: ViewModeId
-): void {
+export function unregisterViewMode(itemType: AttributeItemType | string, modeId: ViewModeId): void {
   const current = registeredModes.get(itemType);
   if (!current) return;
   registeredModes.set(
@@ -219,9 +200,7 @@ export function resolveViewMode(
   defaultModeId: ViewModeId = DEFAULT_VIEW_MODE_ID
 ): ViewModeDescriptor {
   const pool = availableModes.length > 0 ? availableModes : [EXPLORER_VIEW_MODE];
-  const match = candidate
-    ? pool.find((mode) => mode.id === candidate)
-    : undefined;
+  const match = candidate ? pool.find((mode) => mode.id === candidate) : undefined;
   if (match) return match;
   const fallback = pool.find((mode) => mode.id === defaultModeId);
   return fallback ?? pool[0];

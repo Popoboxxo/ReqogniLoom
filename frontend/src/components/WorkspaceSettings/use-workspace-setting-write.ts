@@ -70,7 +70,7 @@ export interface WorkspaceSettingWrite {
   /** Executes one write, reloads the workspace and derives the status flags. */
   run: (
     request: () => Promise<unknown>,
-    options?: WorkspaceSettingWriteOptions,
+    options?: WorkspaceSettingWriteOptions
   ) => Promise<boolean>;
   /** Drops the "saved" banner — called when the user edits again. */
   resetSaved: () => void;
@@ -79,14 +79,13 @@ export interface WorkspaceSettingWrite {
 /** `err?.error?.message ?? String(err)` — the page's one error mapping. */
 function toErrorMessage(err: unknown): string {
   return (
-    (err as { error?: { message?: string } } | null | undefined)?.error?.message ??
-    String(err)
+    (err as { error?: { message?: string } } | null | undefined)?.error?.message ?? String(err)
   );
 }
 
 export function useWorkspaceSettingWrite(
   workspaceId: string | undefined,
-  reloadWorkspaces: (id: string) => Promise<void>,
+  reloadWorkspaces: (id: string) => Promise<void>
 ): WorkspaceSettingWrite {
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -99,7 +98,7 @@ export function useWorkspaceSettingWrite(
   const run = useCallback(
     async (
       request: () => Promise<unknown>,
-      options?: WorkspaceSettingWriteOptions,
+      options?: WorkspaceSettingWriteOptions
     ): Promise<boolean> => {
       // The page only renders these handlers with an active workspace; the
       // guard keeps the hook total instead of crashing on a phantom id.
@@ -119,11 +118,11 @@ export function useWorkspaceSettingWrite(
         if (options?.trackSaving) setIsSaving(false);
       }
     },
-    [workspaceId, reloadWorkspaces],
+    [workspaceId, reloadWorkspaces]
   );
 
   return useMemo(
     () => ({ isSaving, saveError, savedOk, run, resetSaved }),
-    [isSaving, saveError, savedOk, run, resetSaved],
+    [isSaving, saveError, savedOk, run, resetSaved]
   );
 }

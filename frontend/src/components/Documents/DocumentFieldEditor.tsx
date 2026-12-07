@@ -103,10 +103,7 @@ export function DocumentFieldEditor({
   }
 
   return (
-    <div
-      className={styles.fieldEditor}
-      data-testid={`document-field-editor-${field.name}`}
-    >
+    <div className={styles.fieldEditor} data-testid={`document-field-editor-${field.name}`}>
       <label className={styles.fieldName} htmlFor={inputId}>
         {label}
       </label>
@@ -152,9 +149,7 @@ export function DocumentFieldEditor({
             title={lockReason ?? t("documents.fieldFrozen")}
           >
             <Lock size={14} aria-hidden="true" />
-            <span className="visually-hidden">
-              {lockReason ?? t("documents.fieldFrozen")}
-            </span>
+            <span className="visually-hidden">{lockReason ?? t("documents.fieldFrozen")}</span>
           </span>
         )}
 
@@ -186,9 +181,7 @@ export function DocumentFieldEditor({
           data-testid={`document-field-conflict-${field.name}`}
           role="alert"
         >
-          <span>
-            {draft?.error ?? t("documents.fieldConflict")}
-          </span>
+          <span>{draft?.error ?? t("documents.fieldConflict")}</span>
           <button
             type="button"
             className="btn-ghost"
@@ -197,9 +190,7 @@ export function DocumentFieldEditor({
             aria-busy={isReloading || undefined}
             onClick={() => onReload(field.name)}
           >
-            {isReloading
-              ? t("documents.reloading")
-              : t("documents.reloadField")}
+            {isReloading ? t("documents.reloading") : t("documents.reloadField")}
           </button>
         </div>
       )}

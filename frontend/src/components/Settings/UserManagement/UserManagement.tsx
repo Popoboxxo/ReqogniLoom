@@ -49,11 +49,7 @@ import { usersApi, type ManagedUser } from "../../../api/users";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
 import { Dialog } from "../../shared/Dialog";
 import { PageHeader } from "../../shared/PageHeader";
-import {
-  extractMessage,
-  isLastAdminError,
-  parseLastAdminMessage,
-} from "../../shared/apiError";
+import { extractMessage, isLastAdminError, parseLastAdminMessage } from "../../shared/apiError";
 import styles from "./UserManagement.module.css";
 
 // ---------------------------------------------------------------------------
@@ -152,13 +148,16 @@ export function UserManagement(): JSX.Element {
 
   // Only deactivation is destructive (loses the user's session/access
   // immediately) — activation stays a direct one-click action.
-  const requestToggleActive = useCallback((u: ManagedUser): void => {
-    if (u.is_active) {
-      setPendingDeactivateUser(u);
-    } else {
-      void handleToggleActive(u);
-    }
-  }, [handleToggleActive]);
+  const requestToggleActive = useCallback(
+    (u: ManagedUser): void => {
+      if (u.is_active) {
+        setPendingDeactivateUser(u);
+      } else {
+        void handleToggleActive(u);
+      }
+    },
+    [handleToggleActive]
+  );
 
   const confirmDeactivate = useCallback(async (): Promise<void> => {
     if (!pendingDeactivateUser) return;
@@ -186,13 +185,16 @@ export function UserManagement(): JSX.Element {
 
   // Only revoking tenant-admin is destructive (loses elevated access
   // immediately) — granting stays a direct one-click action.
-  const requestToggleTenantAdmin = useCallback((u: ManagedUser): void => {
-    if (u.is_tenant_admin) {
-      setPendingRevokeAdminUser(u);
-    } else {
-      void handleToggleTenantAdmin(u);
-    }
-  }, [handleToggleTenantAdmin]);
+  const requestToggleTenantAdmin = useCallback(
+    (u: ManagedUser): void => {
+      if (u.is_tenant_admin) {
+        setPendingRevokeAdminUser(u);
+      } else {
+        void handleToggleTenantAdmin(u);
+      }
+    },
+    [handleToggleTenantAdmin]
+  );
 
   const confirmRevokeAdmin = useCallback(async (): Promise<void> => {
     if (!pendingRevokeAdminUser) return;
@@ -269,10 +271,18 @@ export function UserManagement(): JSX.Element {
             <table data-testid="user-management-table" className={styles.table}>
               <thead>
                 <tr className={styles.tableHeadRow}>
-                  <th scope="col" className={styles.th}>{t("settings.userManagement.username")}</th>
-                  <th scope="col" className={styles.th}>{t("settings.userManagement.email")}</th>
-                  <th scope="col" className={styles.th}>{t("settings.userManagement.status")}</th>
-                  <th scope="col" className={styles.th}>{t("settings.userManagement.tenantAdmin")}</th>
+                  <th scope="col" className={styles.th}>
+                    {t("settings.userManagement.username")}
+                  </th>
+                  <th scope="col" className={styles.th}>
+                    {t("settings.userManagement.email")}
+                  </th>
+                  <th scope="col" className={styles.th}>
+                    {t("settings.userManagement.status")}
+                  </th>
+                  <th scope="col" className={styles.th}>
+                    {t("settings.userManagement.tenantAdmin")}
+                  </th>
                   <th scope="col" className={styles.th} />
                 </tr>
               </thead>
@@ -289,7 +299,9 @@ export function UserManagement(): JSX.Element {
                     <td className={styles.td}>{u.username}</td>
                     <td className={styles.td}>{u.email}</td>
                     <td className={styles.td}>
-                      {u.is_active ? t("settings.userManagement.active") : t("settings.userManagement.inactive")}
+                      {u.is_active
+                        ? t("settings.userManagement.active")
+                        : t("settings.userManagement.inactive")}
                     </td>
                     <td
                       className={styles.td}
@@ -304,7 +316,9 @@ export function UserManagement(): JSX.Element {
                         onClick={() => requestToggleActive(u)}
                         className={`btn-secondary ${styles.actionButton}`}
                       >
-                        {u.is_active ? t("settings.userManagement.deactivate") : t("settings.userManagement.activate")}
+                        {u.is_active
+                          ? t("settings.userManagement.deactivate")
+                          : t("settings.userManagement.activate")}
                       </button>
                       <button
                         type="button"
@@ -386,7 +400,7 @@ export function UserManagement(): JSX.Element {
                 className="btn-primary"
                 disabled={isCreating || !canSubmitCreate}
               >
-                {isCreating ? t("actions.creating") : t('actions.create', 'Erstellen')}
+                {isCreating ? t("actions.creating") : t("actions.create", "Erstellen")}
               </button>
             </div>
           }
@@ -441,7 +455,11 @@ export function UserManagement(): JSX.Element {
               />
             </div>
             {createError && (
-              <p role="alert" data-testid="user-management-create-error" className={styles.formError}>
+              <p
+                role="alert"
+                data-testid="user-management-create-error"
+                className={styles.formError}
+              >
                 {createError}
               </p>
             )}

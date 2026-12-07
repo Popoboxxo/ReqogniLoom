@@ -50,21 +50,17 @@ describe("linkTypesApi", () => {
     vi.mocked(apiClient.get).mockResolvedValue([row]);
     const result = await linkTypesApi.listForWorkspace(row.workspace_id);
     expect(apiClient.get).toHaveBeenCalledWith(
-      `/workspaces/${row.workspace_id}/link-type-definitions/?page_size=100`,
+      `/workspaces/${row.workspace_id}/link-type-definitions/?page_size=100`
     );
     expect(result[0].key).toBe("verifies");
   });
 
   it("sends the definition wrapped in a definition envelope on update", async () => {
     vi.mocked(apiClient.put).mockResolvedValue({ ...row, is_customized: true });
-    const result = await linkTypesApi.updateForWorkspace(
-      row.workspace_id,
-      "verifies",
-      definition,
-    );
+    const result = await linkTypesApi.updateForWorkspace(row.workspace_id, "verifies", definition);
     expect(apiClient.put).toHaveBeenCalledWith(
       `/workspaces/${row.workspace_id}/link-type-definitions/verifies/`,
-      { definition },
+      { definition }
     );
     expect(result.is_customized).toBe(true);
   });
@@ -74,7 +70,7 @@ describe("linkTypesApi", () => {
     await linkTypesApi.resetForWorkspace(row.workspace_id, "verifies");
     expect(apiClient.post).toHaveBeenCalledWith(
       `/workspaces/${row.workspace_id}/link-type-definitions/verifies/reset/`,
-      {},
+      {}
     );
   });
 

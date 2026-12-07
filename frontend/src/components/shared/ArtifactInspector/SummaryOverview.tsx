@@ -36,11 +36,7 @@ import {
   type SummaryDegradedReason,
 } from "../../../api/artifact-summary";
 import { useInspectorAnnouncer } from "./InspectorLiveRegions";
-import {
-  REASON_FALLBACKS,
-  REASON_LABEL_KEYS,
-  formatGeneratedAt,
-} from "./summaryReasonLabels";
+import { REASON_FALLBACKS, REASON_LABEL_KEYS, formatGeneratedAt } from "./summaryReasonLabels";
 import type { ArtifactKind } from "./types";
 import styles from "./SummaryOverview.module.css";
 
@@ -114,7 +110,9 @@ export function SummaryOverview({
       })
       .catch(() => {
         if (!mountedRef.current || token !== requestRef.current) return;
-        setError(tRef.current("summary.overview.loadFailed", "The type summary could not be loaded."));
+        setError(
+          tRef.current("summary.overview.loadFailed", "The type summary could not be loaded.")
+        );
       })
       .finally(() => {
         if (mountedRef.current && token === requestRef.current) setLoading(false);
@@ -130,14 +128,12 @@ export function SummaryOverview({
       const next = await refreshTypeSummary(workspaceId, artifactType);
       if (!mountedRef.current || token !== requestRef.current) return;
       setSummary(next);
-      announcer?.polite(
-        tRef.current("summary.overview.refreshed", "Type summary refreshed."),
-      );
+      announcer?.polite(tRef.current("summary.overview.refreshed", "Type summary refreshed."));
     } catch {
       if (!mountedRef.current || token !== requestRef.current) return;
       const message = tRef.current(
         "summary.overview.refreshFailed",
-        "The type summary could not be refreshed.",
+        "The type summary could not be refreshed."
       );
       setError(message);
       announcer?.alert(message);
@@ -163,9 +159,7 @@ export function SummaryOverview({
       data-artifact-type={artifactType ?? ""}
     >
       <div className={styles.header}>
-        <h4 className={styles.heading}>
-          {t("summary.overview.title", "Overview")}
-        </h4>
+        <h4 className={styles.heading}>{t("summary.overview.title", "Overview")}</h4>
         {canRefresh && (
           <button
             type="button"

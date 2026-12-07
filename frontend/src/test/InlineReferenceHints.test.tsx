@@ -36,9 +36,7 @@ describe("InlineReferenceHints (F3-T9)", () => {
   });
 
   it("renders nothing for text without a reference token", () => {
-    const { container } = render(
-      <InlineReferenceHints text="Plain text" workspaceId="ws-1" />
-    );
+    const { container } = render(<InlineReferenceHints text="Plain text" workspaceId="ws-1" />);
     expect(container).toBeEmptyDOMElement();
   });
 
@@ -91,9 +89,7 @@ describe("InlineReferenceHints (F3-T9)", () => {
     render(<InlineReferenceHints text={TOKEN} workspaceId="ws-1" />);
 
     await waitFor(() =>
-      expect(screen.getByTestId("inline-reference-hints-dead")).toHaveTextContent(
-        "DOC-P7"
-      )
+      expect(screen.getByTestId("inline-reference-hints-dead")).toHaveTextContent("DOC-P7")
     );
   });
 });

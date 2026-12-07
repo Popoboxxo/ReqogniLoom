@@ -131,9 +131,9 @@ export const createFormConfigApi = {
     write: CreateFormConfigWrite,
     workspaceId?: string | null
   ): Promise<CreateFormScopePayload> {
-    return apiClient.patch<CreateFormScopePayload>(
-      pathFor(scope, workspaceId),
-      { item_type: write.itemType, fields: write.fields }
-    );
+    return apiClient.patch<CreateFormScopePayload>(pathFor(scope, workspaceId), {
+      item_type: write.itemType,
+      fields: write.fields,
+    });
   },
 };

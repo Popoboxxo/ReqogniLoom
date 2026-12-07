@@ -118,9 +118,7 @@ export function testCaseToFormValues(testCase: TestCase): ArtifactFormValues {
   };
 }
 
-export function formValuesToTestCasePatch(
-  values: ArtifactFormValues
-): Record<string, unknown> {
+export function formValuesToTestCasePatch(values: ArtifactFormValues): Record<string, unknown> {
   const patch: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(values)) {
     if (READ_ONLY_KEYS.has(key)) continue;
@@ -156,8 +154,7 @@ export function TestCaseArtifactForm({
   onReviewed,
 }: TestCaseArtifactFormProps): JSX.Element {
   const { t } = useTranslation();
-  const baselineScenarioKind: ScenarioKind =
-    testCase.scenario_kind ?? DEFAULT_SCENARIO_KIND;
+  const baselineScenarioKind: ScenarioKind = testCase.scenario_kind ?? DEFAULT_SCENARIO_KIND;
 
   const [scenarioKind, setScenarioKind] = useState<ScenarioKind>(baselineScenarioKind);
   const [artifactDirty, setArtifactDirty] = useState(false);
@@ -202,7 +199,12 @@ export function TestCaseArtifactForm({
 
   const headerActions = (
     <>
-      <QualityBadge latest={quality.latest} stale={quality.stale} open={quality.open} onToggle={quality.toggle} />
+      <QualityBadge
+        latest={quality.latest}
+        stale={quality.stale}
+        open={quality.open}
+        onToggle={quality.toggle}
+      />
       {isReviewed ? (
         <Badge variant="success" testId="tc-reviewed-badge">
           {t("testcases.reviewed")}
@@ -276,7 +278,14 @@ export function TestCaseArtifactForm({
         }}
       />
 
-      {quality.open ? <QualityPanel workspaceId={testCase.workspace_id} entityType="TestCase" entityId={testCase.id} entityVersion={testCase.version} /> : null}
+      {quality.open ? (
+        <QualityPanel
+          workspaceId={testCase.workspace_id}
+          entityType="TestCase"
+          entityId={testCase.id}
+          entityVersion={testCase.version}
+        />
+      ) : null}
     </>
   );
 }

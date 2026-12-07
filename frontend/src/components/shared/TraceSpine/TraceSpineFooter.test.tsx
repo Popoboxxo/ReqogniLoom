@@ -33,11 +33,7 @@ vi.mock("react-i18next", () => ({
           ? String((opts as { defaultValue: unknown }).defaultValue)
           : key;
       return template.replace(/\{\{(\w+)\}\}/g, (_m, k: string) =>
-        String(
-          opts && typeof opts === "object"
-            ? (opts as Record<string, unknown>)[k] ?? ""
-            : "",
-        ),
+        String(opts && typeof opts === "object" ? ((opts as Record<string, unknown>)[k] ?? "") : "")
       );
     },
   }),
@@ -89,7 +85,7 @@ function makeElements(descriptors: Descriptor[]): ArchitectureElement[] {
           version: 1,
           created_at: "2026-01-01T00:00:00Z",
           updated_at: "2026-01-01T00:00:00Z",
-        }) as ArchitectureElement,
+        }) as ArchitectureElement
     );
 }
 
@@ -107,8 +103,8 @@ function feedChain(
         resolved: true,
         entity_type: "Requirement",
         entity_id: `entity-${id}`,
-      })),
-    ),
+      }))
+    )
 ): Descriptor {
   const current = descriptors[currentIndex]!;
   vi.mocked(tracelinksApi.impact).mockImplementation(async (id, options) => {
@@ -125,16 +121,13 @@ function feedChain(
         path: [current.id, d.id],
       })) as never;
   });
-  vi.mocked(traceabilityApi.resolve).mockImplementation((ids) =>
-    resolveImpl(ids as string[]) as never,
+  vi.mocked(traceabilityApi.resolve).mockImplementation(
+    (ids) => resolveImpl(ids as string[]) as never
   );
   return current;
 }
 
-function renderFooter(
-  current: Descriptor,
-  descriptors: Descriptor[],
-): ReturnType<typeof render> {
+function renderFooter(current: Descriptor, descriptors: Descriptor[]): ReturnType<typeof render> {
   return render(
     <TraceSpineFooter
       artifact={{
@@ -144,7 +137,7 @@ function renderFooter(
       }}
       architectureElements={makeElements(descriptors)}
       onOpenArtifact={vi.fn()}
-    />,
+    />
   );
 }
 
@@ -154,7 +147,7 @@ function chipButtons(): HTMLButtonElement[] {
 
 function chipByKey(key: string): HTMLElement {
   const el = document.querySelector<HTMLElement>(
-    `[data-testid="trace-footer-station"][data-station-key="${key}"]`,
+    `[data-testid="trace-footer-station"][data-station-key="${key}"]`
   );
   if (!el) throw new Error(`no trace-footer chip for station key ${key}`);
   return el;
@@ -196,10 +189,7 @@ describe("TraceSpineFooter — Schnitt 2a contract (Task 4)", () => {
     await waitFor(() => expect(chipButtons()).toHaveLength(4));
     expect(screen.queryByTestId("trace-footer-more")).not.toBeInTheDocument();
     // Issue #2216: the footer root is the region focus mode hides by CSS.
-    expect(screen.getByTestId("trace-footer")).toHaveAttribute(
-      "data-region",
-      "page-footer",
-    );
+    expect(screen.getByTestId("trace-footer")).toHaveAttribute("data-region", "page-footer");
   });
 
   it("(b) 5 stations -> [+1 weitere]", async () => {
@@ -271,14 +261,10 @@ describe("TraceSpineFooter — Schnitt 2a contract (Task 4)", () => {
 
     // Case 3: resolve failed (rejects)
     vi.clearAllMocks();
-    current = feedChain(FIVE_WITH_ACTIVE_AT_4, 3, () =>
-      Promise.reject(new Error("resolve down")),
-    );
+    current = feedChain(FIVE_WITH_ACTIVE_AT_4, 3, () => Promise.reject(new Error("resolve down")));
     renderFooter(current, FIVE_WITH_ACTIVE_AT_4);
     await waitFor(() => expect(chipButtons().length).toBeGreaterThan(0));
-    await waitFor(() =>
-      expect(chipButtons().every((c) => c.disabled)).toBe(true),
-    );
+    await waitFor(() => expect(chipButtons().every((c) => c.disabled)).toBe(true));
     fireEvent.click(chipButtons()[0]!);
     expect(screen.queryByTestId("trace-station-popover")).not.toBeInTheDocument();
   });
@@ -306,9 +292,7 @@ describe("TraceSpineFooter — Schnitt 2a contract (Task 4)", () => {
     const current = feedChain(descriptors, 0);
     renderFooter(current, descriptors);
 
-    await waitFor(() =>
-      expect(screen.getByTestId("trace-footer-placeholder")).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByTestId("trace-footer-placeholder")).toBeInTheDocument());
     expect(screen.queryByTestId("trace-footer-more")).not.toBeInTheDocument();
   });
 
@@ -327,9 +311,9 @@ describe("TraceSpineFooter — Schnitt 2a contract (Task 4)", () => {
 // ratchet (interactive-hit-targets.test.ts) and the real boundingBox check in
 // e2e/tests/mobile-sheets.spec.ts. These tests pin the behaviour/ARIA/focus.
 // ---------------------------------------------------------------------------
-describe('TraceSpineFooter — mobile bottom sheet (plan §3.5)', () => {
+describe("TraceSpineFooter — mobile bottom sheet (plan §3.5)", () => {
   function setMobileViewport(): void {
-    Object.defineProperty(window, 'innerWidth', {
+    Object.defineProperty(window, "innerWidth", {
       configurable: true,
       writable: true,
       value: 390,
@@ -337,70 +321,70 @@ describe('TraceSpineFooter — mobile bottom sheet (plan §3.5)', () => {
   }
 
   function renderSingleStation(): void {
-    const descriptors: Descriptor[] = [{ id: 'solo', type: 'Current' }];
+    const descriptors: Descriptor[] = [{ id: "solo", type: "Current" }];
     const current = feedChain(descriptors, 0);
     renderFooter(current, descriptors);
   }
 
-  it('renders a non-modal collapsed bar; expanding moves focus into the sheet', async () => {
+  it("renders a non-modal collapsed bar; expanding moves focus into the sheet", async () => {
     setMobileViewport();
     renderSingleStation();
-    await waitFor(() => expect(screen.getByTestId('trace-footer-placeholder')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId("trace-footer-placeholder")).toBeInTheDocument());
 
-    const expand = screen.getByTestId('trace-footer-expand');
-    expect(expand).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByTestId('trace-footer-collapse')).not.toBeInTheDocument();
+    const expand = screen.getByTestId("trace-footer-expand");
+    expect(expand).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByTestId("trace-footer-collapse")).not.toBeInTheDocument();
     // Still region, never a dialog — the non-modal Inspector decision (#1762).
-    expect(screen.getByTestId('trace-footer')).toHaveAttribute('role', 'region');
-    expect(screen.getByTestId('trace-footer')).not.toHaveAttribute('aria-modal');
+    expect(screen.getByTestId("trace-footer")).toHaveAttribute("role", "region");
+    expect(screen.getByTestId("trace-footer")).not.toHaveAttribute("aria-modal");
 
     fireEvent.click(expand);
-    expect(expand).toHaveAttribute('aria-expanded', 'true');
-    const close = screen.getByTestId('trace-footer-collapse');
+    expect(expand).toHaveAttribute("aria-expanded", "true");
+    const close = screen.getByTestId("trace-footer-collapse");
     expect(close).toBeInTheDocument();
     expect(document.activeElement).toBe(close);
-    expect(getExpandedMobileSheet()).toBe('trace-footer');
+    expect(getExpandedMobileSheet()).toBe("trace-footer");
 
     fireEvent.click(close);
-    expect(expand).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByTestId('trace-footer-collapse')).not.toBeInTheDocument();
+    expect(expand).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByTestId("trace-footer-collapse")).not.toBeInTheDocument();
     expect(document.activeElement).toBe(expand);
     expect(getExpandedMobileSheet()).toBeNull();
   });
 
-  it('collapses when the inspector takes the single expanded-sheet slot', async () => {
+  it("collapses when the inspector takes the single expanded-sheet slot", async () => {
     setMobileViewport();
     renderSingleStation();
-    await waitFor(() => expect(screen.getByTestId('trace-footer-placeholder')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId("trace-footer-placeholder")).toBeInTheDocument());
 
-    fireEvent.click(screen.getByTestId('trace-footer-expand'));
-    expect(getExpandedMobileSheet()).toBe('trace-footer');
+    fireEvent.click(screen.getByTestId("trace-footer-expand"));
+    expect(getExpandedMobileSheet()).toBe("trace-footer");
 
     act(() => {
-      requestMobileSheet('inspector');
+      requestMobileSheet("inspector");
     });
-    expect(screen.getByTestId('trace-footer-expand')).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByTestId('trace-footer-collapse')).not.toBeInTheDocument();
+    expect(screen.getByTestId("trace-footer-expand")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByTestId("trace-footer-collapse")).not.toBeInTheDocument();
 
     // Releasing the inspector while the footer is collapsed stays a no-op.
     act(() => {
-      releaseMobileSheet('inspector');
+      releaseMobileSheet("inspector");
     });
     expect(getExpandedMobileSheet()).toBeNull();
   });
 
-  it('does not claim the sheet slot on desktop (side-by-side layout)', async () => {
-    Object.defineProperty(window, 'innerWidth', {
+  it("does not claim the sheet slot on desktop (side-by-side layout)", async () => {
+    Object.defineProperty(window, "innerWidth", {
       configurable: true,
       writable: true,
       value: 1440,
     });
     renderSingleStation();
-    await waitFor(() => expect(screen.getByTestId('trace-footer-placeholder')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId("trace-footer-placeholder")).toBeInTheDocument());
 
     // The bar exists in the DOM but is CSS-hidden on desktop; clicking it must
     // not claim the mobile slot (the coordinator is mobile-only).
-    fireEvent.click(screen.getByTestId('trace-footer-expand'));
+    fireEvent.click(screen.getByTestId("trace-footer-expand"));
     expect(getExpandedMobileSheet()).toBeNull();
   });
 });

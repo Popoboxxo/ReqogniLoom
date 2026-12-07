@@ -30,9 +30,7 @@ export interface AttributeTableProps {
 
 type SortKey = "name" | "type" | "section" | "required" | "visible" | "audience" | "origin";
 
-const COLUMNS: SortKey[] = [
-  "name", "type", "section", "required", "visible", "audience", "origin",
-];
+const COLUMNS: SortKey[] = ["name", "type", "section", "required", "visible", "audience", "origin"];
 
 function sortValue(
   attribute: AttributeSpec,
@@ -100,11 +98,7 @@ function AttributeTableRow({
       </td>
       <td>{attribute.audience}</td>
       <td>
-        <span
-          className={`${styles.originBadge} ${
-            originModifier ? styles[originModifier] : ""
-          }`}
-        >
+        <span className={`${styles.originBadge} ${originModifier ? styles[originModifier] : ""}`}>
           {t(`attributes.table.origin.${origin}`)}
         </span>
       </td>
@@ -147,9 +141,7 @@ export function AttributeTable({
 
   return (
     <table className={styles.table} data-testid="attribute-table">
-      <caption className="visually-hidden">
-        {t("common.tableCaption")}
-      </caption>
+      <caption className="visually-hidden">{t("common.tableCaption")}</caption>
       <thead>
         <tr>
           {COLUMNS.map((column) => (
@@ -167,7 +159,11 @@ export function AttributeTable({
                 data-testid={`attribute-table-sort-${column}`}
                 onClick={() => handleSort(column)}
               >
-                {t(column === "origin" ? "attributes.table.originHeader" : `attributes.table.${column}`)}
+                {t(
+                  column === "origin"
+                    ? "attributes.table.originHeader"
+                    : `attributes.table.${column}`
+                )}
                 {sortKey === column ? (ascending ? " ▲" : " ▼") : ""}
               </button>
             </th>

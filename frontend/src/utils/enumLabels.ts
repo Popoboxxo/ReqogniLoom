@@ -243,11 +243,7 @@ export function resetUnknownEnumValueReports(): void {
  * Translated label for `value` in `domain`, or `null` when the value is empty
  * or the domain has no key for it (the caller keeps its own fallback).
  */
-export function enumLabelOrNull(
-  t: TFunction,
-  domain: EnumDomain,
-  value: unknown
-): string | null {
+export function enumLabelOrNull(t: TFunction, domain: EnumDomain, value: unknown): string | null {
   const raw = normalizeEnumValue(value);
   if (raw === null) return null;
   const key = ENUM_LABEL_KEYS[domain][raw.toLowerCase()];
@@ -282,10 +278,7 @@ export function isKnownEnumValue(domain: EnumDomain, value: unknown): boolean {
   const raw = normalizeEnumValue(value);
   if (raw === null) return false;
   const token = raw.toLowerCase();
-  return (
-    ENUM_LABEL_KEYS[domain][token] !== undefined ||
-    PASS_THROUGH_VALUES[domain].has(token)
-  );
+  return ENUM_LABEL_KEYS[domain][token] !== undefined || PASS_THROUGH_VALUES[domain].has(token);
 }
 
 /** The subset of an `AttributeOption` this module needs. */
@@ -318,9 +311,7 @@ export function optionText(
   const domain = enumDomainForAttribute(attributeName);
   const translated = domain ? enumLabelOrNull(t, domain, option.value) : null;
   if (translated) return translated;
-  const localized = language.startsWith("de")
-    ? option.label_de
-    : option.label_en;
+  const localized = language.startsWith("de") ? option.label_de : option.label_en;
   return localized || option.value;
 }
 

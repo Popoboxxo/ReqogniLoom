@@ -16,7 +16,10 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, fallback?: unknown, options?: Record<string, string>) => {
       const fallbackStr = typeof fallback === "string" ? fallback : undefined;
-      const params = typeof fallback === "object" && fallback !== null ? (fallback as Record<string, string>) : options;
+      const params =
+        typeof fallback === "object" && fallback !== null
+          ? (fallback as Record<string, string>)
+          : options;
       const resolved = resolveLocaleKey(key) ?? fallbackStr ?? key;
       if (!params) return resolved;
       return Object.entries(params).reduce(

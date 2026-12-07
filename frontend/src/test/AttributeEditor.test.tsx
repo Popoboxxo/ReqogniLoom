@@ -44,11 +44,26 @@ vi.mock("../context/AuthContext", () => ({
 
 function attr(over: Partial<AttributeSpec>): AttributeSpec {
   return {
-    name: "title", kind: "core", type: "text", widget_key: null, fields: [],
-    options: [], required: false, visible: true, locked: false, editable: true,
-    section: "general", order: 0, label: { de: "", en: "" },
-    help_text: { de: "", en: "" }, default: null, validation: {},
-    ai_elicit: false, export: false, audience: "basic", ...over,
+    name: "title",
+    kind: "core",
+    type: "text",
+    widget_key: null,
+    fields: [],
+    options: [],
+    required: false,
+    visible: true,
+    locked: false,
+    editable: true,
+    section: "general",
+    order: 0,
+    label: { de: "", en: "" },
+    help_text: { de: "", en: "" },
+    default: null,
+    validation: {},
+    ai_elicit: false,
+    export: false,
+    audience: "basic",
+    ...over,
   };
 }
 
@@ -57,7 +72,10 @@ function section(over: Partial<SectionSpec>): SectionSpec {
 }
 
 const STATUS = attr({
-  name: "status", type: "enum", locked: true, editable: "workflow",
+  name: "status",
+  type: "enum",
+  locked: true,
+  editable: "workflow",
   options: [{ value: "draft", label_de: "E", label_en: "D" }],
 });
 
@@ -79,11 +97,7 @@ describe("attribute-edits", () => {
   });
 
   it("renames a section on every attribute in it", () => {
-    const out = renameSection(
-      [attr({ name: "a" }), attr({ name: "b" })],
-      "general",
-      "basics"
-    );
+    const out = renameSection([attr({ name: "a" }), attr({ name: "b" })], "general", "basics");
     expect(out.every((a) => a.section === "basics")).toBe(true);
   });
 
@@ -100,9 +114,7 @@ describe("attribute-edits", () => {
       "general",
       "basics"
     );
-    expect(out).toEqual([
-      { name: "basics", order: 0, visible: false, layout: "half" },
-    ]);
+    expect(out).toEqual([{ name: "basics", order: 0, visible: false, layout: "half" }]);
   });
 
   it("drops the source spec when renaming onto an existing section", () => {
@@ -122,10 +134,7 @@ describe("attribute-edits", () => {
 
   it("lists sections in first-appearance order", () => {
     expect(
-      sectionNames([
-        attr({ name: "a", section: "zzz" }),
-        attr({ name: "b", section: "general" }),
-      ])
+      sectionNames([attr({ name: "a", section: "zzz" }), attr({ name: "b", section: "general" })])
     ).toEqual(["zzz", "general"]);
   });
 
@@ -146,11 +155,9 @@ describe("attribute-edits", () => {
   });
 
   it("patches one attribute and leaves the rest untouched", () => {
-    const out = patchAttribute(
-      [attr({ name: "a" }), attr({ name: "b" })],
-      "a",
-      { audience: "expert" }
-    );
+    const out = patchAttribute([attr({ name: "a" }), attr({ name: "b" })], "a", {
+      audience: "expert",
+    });
     expect(out.find((x) => x.name === "a")!.audience).toBe("expert");
     expect(out.find((x) => x.name === "b")!.audience).toBe("basic");
   });
@@ -222,11 +229,12 @@ describe("AttributeEditorPage", () => {
     });
 
     await waitFor(() =>
-      expect(attributeDefinitionsApi.reorderWorkspace).toHaveBeenCalledWith(
-        "ws-1",
-        "Requirement",
-        { name: "title", section: "change_control", after: "uid", version: 7 }
-      )
+      expect(attributeDefinitionsApi.reorderWorkspace).toHaveBeenCalledWith("ws-1", "Requirement", {
+        name: "title",
+        section: "change_control",
+        after: "uid",
+        version: 7,
+      })
     );
     // No full PUT: the move went through the atomic endpoint only.
     expect(attributeDefinitionsApi.putWorkspace).not.toHaveBeenCalled();
@@ -285,9 +293,7 @@ describe("AttributeEditorPage", () => {
     // A buffered edit (the inspector's required toggle) makes the page dirty.
     await userEvent.click(await screen.findByTestId("attribute-row-title-select"));
     await userEvent.click(screen.getByTestId("attribute-inspector-required"));
-    await waitFor(() =>
-      expect(screen.getByTestId("attribute-editor-save")).not.toBeDisabled()
-    );
+    await waitFor(() => expect(screen.getByTestId("attribute-editor-save")).not.toBeDisabled());
 
     fireEvent.change(screen.getByTestId("attribute-row-title-section"), {
       target: { value: "change_control" },
@@ -297,11 +303,12 @@ describe("AttributeEditorPage", () => {
     // that flush produced — not the stale pre-save one.
     await waitFor(() => expect(attributeDefinitionsApi.putWorkspace).toHaveBeenCalled());
     await waitFor(() =>
-      expect(attributeDefinitionsApi.reorderWorkspace).toHaveBeenCalledWith(
-        "ws-1",
-        "Requirement",
-        { name: "title", section: "change_control", after: "uid", version: 4 }
-      )
+      expect(attributeDefinitionsApi.reorderWorkspace).toHaveBeenCalledWith("ws-1", "Requirement", {
+        name: "title",
+        section: "change_control",
+        after: "uid",
+        version: 4,
+      })
     );
   });
 
@@ -309,9 +316,7 @@ describe("AttributeEditorPage", () => {
     renderPage();
     await screen.findByTestId("attribute-row-status");
     expect(screen.getByTestId("attribute-row-status-lock")).toBeInTheDocument();
-    expect(
-      screen.queryByTestId("attribute-row-status-visible")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("attribute-row-status-visible")).not.toBeInTheDocument();
   });
 
   it("toggles audience through the expert switch", async () => {
@@ -344,9 +349,7 @@ describe("AttributeEditorPage", () => {
       expect(attributeDefinitionsApi.putWorkspace).toHaveBeenCalledWith(
         "ws-1",
         "Requirement",
-        expect.arrayContaining([
-          expect.objectContaining({ name: "title", audience: "expert" }),
-        ]),
+        expect.arrayContaining([expect.objectContaining({ name: "title", audience: "expert" })]),
         []
       )
     );
@@ -375,10 +378,7 @@ describe("AttributeEditorPage", () => {
     await userEvent.click(await screen.findByTestId("attribute-editor-reset"));
     await userEvent.click(screen.getByTestId("attribute-editor-reset-confirm"));
     await waitFor(() =>
-      expect(attributeDefinitionsApi.resetWorkspace).toHaveBeenCalledWith(
-        "ws-1",
-        "Requirement"
-      )
+      expect(attributeDefinitionsApi.resetWorkspace).toHaveBeenCalledWith("ws-1", "Requirement")
     );
   });
 
@@ -466,9 +466,7 @@ describe("AttributeEditorPage", () => {
   it("refuses to delete a section that still holds attributes", async () => {
     renderPage();
     await userEvent.click(await screen.findByTestId("attribute-section-general-delete"));
-    expect(await screen.findByTestId("attribute-editor-error")).toHaveTextContent(
-      "not empty"
-    );
+    expect(await screen.findByTestId("attribute-editor-error")).toHaveTextContent("not empty");
     expect(screen.getByTestId("attribute-section-general")).toBeInTheDocument();
   });
 
@@ -486,14 +484,9 @@ describe("AttributeEditorPage", () => {
       sections: [],
     });
     renderPage();
-    await userEvent.click(
-      await screen.findByTestId("attribute-section-change_control-up")
-    );
+    await userEvent.click(await screen.findByTestId("attribute-section-change_control-up"));
     const sections = screen.getAllByTestId(/^attribute-section-[a-z_]+$/);
-    expect(sections[0]).toHaveAttribute(
-      "data-testid",
-      "attribute-section-change_control"
-    );
+    expect(sections[0]).toHaveAttribute("data-testid", "attribute-section-change_control");
   });
 
   it("surfaces a backend rejection instead of silently discarding the edit", async () => {
@@ -515,9 +508,7 @@ describe("AttributeEditorPage", () => {
     await userEvent.click(await screen.findByTestId("attribute-row-title-select"));
     await userEvent.click(screen.getByTestId("attribute-inspector-audience"));
     await userEvent.click(screen.getByTestId("attribute-editor-save"));
-    expect(await screen.findByTestId("attribute-editor-error")).toHaveTextContent(
-      "not changeable"
-    );
+    expect(await screen.findByTestId("attribute-editor-error")).toHaveTextContent("not changeable");
   });
 
   it("switches entity type in place when embedded outside the routed /attributes path (e.g. WorkspaceSettings)", async () => {
@@ -532,10 +523,7 @@ describe("AttributeEditorPage", () => {
     await screen.findByTestId("attribute-row-title-select");
     expect(attributeDefinitionsApi.getWorkspace).toHaveBeenCalledWith("ws-1", "Requirement");
 
-    await userEvent.selectOptions(
-      screen.getByTestId("attribute-editor-entity-type"),
-      "Risk"
-    );
+    await userEvent.selectOptions(screen.getByTestId("attribute-editor-entity-type"), "Risk");
 
     // Must stay mounted in place (no navigation away from the host page) and
     // actually switch what it displays.

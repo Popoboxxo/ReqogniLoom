@@ -10,8 +10,6 @@
 export const PLACEHOLDER_WORKSPACE_ID = "00000000-0000-0000-0000-000000000000";
 
 /** True for the placeholder id (and only for it), including a null id. */
-export function isPlaceholderWorkspaceId(
-  id: string | null | undefined
-): boolean {
+export function isPlaceholderWorkspaceId(id: string | null | undefined): boolean {
   return id === PLACEHOLDER_WORKSPACE_ID;
 }

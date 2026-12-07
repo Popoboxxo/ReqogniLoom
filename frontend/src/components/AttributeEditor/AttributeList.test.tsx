@@ -128,10 +128,7 @@ describe("AttributeList cross-section keyboard move (feature #1260)", () => {
     render(
       <AttributeList
         {...defaultProps}
-        attributes={[
-          attr({ name: "title" }),
-          attr({ name: "note", section: "extra" }),
-        ]}
+        attributes={[attr({ name: "title" }), attr({ name: "note", section: "extra" })]}
         onToggleSectionVisible={vi.fn()}
         onSetSectionLayout={vi.fn()}
       />
@@ -141,10 +138,7 @@ describe("AttributeList cross-section keyboard move (feature #1260)", () => {
     expect(picker).toHaveValue("general");
     // Every rendered section is offered as a target (the mocked `t` echoes the
     // key, so the option's *value* is what identifies it here).
-    expect(Array.from(picker.options).map((option) => option.value)).toEqual([
-      "general",
-      "extra",
-    ]);
+    expect(Array.from(picker.options).map((option) => option.value)).toEqual(["general", "extra"]);
   });
 
   it("moves the row to the END of the chosen section via onMove", () => {
@@ -152,10 +146,7 @@ describe("AttributeList cross-section keyboard move (feature #1260)", () => {
     render(
       <AttributeList
         {...defaultProps}
-        attributes={[
-          attr({ name: "title" }),
-          attr({ name: "note", section: "extra" }),
-        ]}
+        attributes={[attr({ name: "title" }), attr({ name: "note", section: "extra" })]}
         onMove={onMove}
         onToggleSectionVisible={vi.fn()}
         onSetSectionLayout={vi.fn()}

@@ -45,7 +45,10 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, fallback?: unknown, options?: Record<string, string>) => {
       const fallbackStr = typeof fallback === "string" ? fallback : undefined;
-      const params = typeof fallback === "object" && fallback !== null ? (fallback as Record<string, string>) : options;
+      const params =
+        typeof fallback === "object" && fallback !== null
+          ? (fallback as Record<string, string>)
+          : options;
       const resolved = resolveLocaleKey(key) ?? fallbackStr ?? key;
       if (!params) return resolved;
       return Object.entries(params).reduce(
@@ -100,8 +103,7 @@ describe("UserManagement", () => {
     vi.mocked(usersApi.deactivate).mockRejectedValue({
       error: {
         code: "LAST_ADMIN",
-        message:
-          "Cannot complete this action: it would leave tenant abc123 with no active admin.",
+        message: "Cannot complete this action: it would leave tenant abc123 with no active admin.",
         details: [],
       },
     });
@@ -128,8 +130,7 @@ describe("UserManagement", () => {
     // mirrors this component, so the tolerant read must keep working.
     vi.mocked(usersApi.deactivate).mockRejectedValue({
       error: "LAST_ADMIN",
-      message:
-        "Cannot complete this action: it would leave tenant abc123 with no active admin.",
+      message: "Cannot complete this action: it would leave tenant abc123 with no active admin.",
     });
     render(<UserManagement />);
     await waitFor(() => expect(screen.getByText("alice")).toBeInTheDocument());
@@ -232,9 +233,7 @@ describe("UserManagement — create dialog accessible name (issue #955)", () => 
     const user = userEvent.setup();
     await user.click(screen.getByTestId("user-management-create-btn"));
 
-    expect(
-      screen.getByTestId("user-management-create-dialog")
-    ).toHaveAccessibleName(
+    expect(screen.getByTestId("user-management-create-dialog")).toHaveAccessibleName(
       resolveLocaleKey("settings.userManagement.createUser") ?? ""
     );
   });

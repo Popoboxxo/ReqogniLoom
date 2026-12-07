@@ -28,9 +28,7 @@ export interface PendingAiReviewNoteProps {
   workspaceId: string;
 }
 
-export function PendingAiReviewNote({
-  workspaceId,
-}: PendingAiReviewNoteProps): JSX.Element | null {
+export function PendingAiReviewNote({ workspaceId }: PendingAiReviewNoteProps): JSX.Element | null {
   const { t } = useTranslation();
   const [includeUnreviewedAi, setIncludeUnreviewedAi] = useState(false);
   const [summary, setSummary] = useState<RequirementCoverageReport["summary"] | null>(null);

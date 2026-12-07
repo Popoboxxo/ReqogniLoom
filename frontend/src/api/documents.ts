@@ -26,17 +26,8 @@
  */
 
 import { apiClient, getAllPages } from "./client";
-import {
-  postWorkflowTransition,
-  type WorkflowTransitionResult,
-} from "./workflow-transitions";
-import type {
-  CustomFields,
-  Document,
-  DocumentKind,
-  DocumentReading,
-  UUID,
-} from "../types";
+import { postWorkflowTransition, type WorkflowTransitionResult } from "./workflow-transitions";
+import type { CustomFields, Document, DocumentKind, DocumentReading, UUID } from "../types";
 
 export interface DocumentCreatePayload {
   workspace_id: UUID;
@@ -132,18 +123,12 @@ export const documentsApi = {
    * precondition (KA-F-08): a stale value answers 412, while a stale body
    * `expected_version` answers 409. The UI forwards the version it rendered.
    */
-  update(
-    id: UUID,
-    payload: DocumentUpdatePayload,
-    expectedVersion?: number
-  ): Promise<Document> {
+  update(id: UUID, payload: DocumentUpdatePayload, expectedVersion?: number): Promise<Document> {
     return apiClient.patch<Document>(
       `/documents/${id}/`,
       payload,
       undefined,
-      expectedVersion !== undefined
-        ? { "If-Match": `"${expectedVersion}"` }
-        : undefined
+      expectedVersion !== undefined ? { "If-Match": `"${expectedVersion}"` } : undefined
     );
   },
 
@@ -158,12 +143,7 @@ export const documentsApi = {
    * precondition would silently overwrite a concurrent edit — the exact
    * failure the reading view has to surface instead.
    */
-  updateField(
-    id: UUID,
-    field: string,
-    value: unknown,
-    expectedVersion: number
-  ): Promise<Document> {
+  updateField(id: UUID, field: string, value: unknown, expectedVersion: number): Promise<Document> {
     return apiClient.patch<Document>(
       `/documents/${id}/`,
       { [field]: value } as DocumentUpdatePayload,
@@ -185,17 +165,12 @@ export const documentsApi = {
 
   /** Undo a soft delete (G1.5 V5). */
   reactivate(id: UUID): Promise<{ document: Document }> {
-    return apiClient.post<{ document: Document }>(
-      `/documents/${id}/reactivate/`,
-      {}
-    );
+    return apiClient.post<{ document: Document }>(`/documents/${id}/reactivate/`, {});
   },
 
   /** GET the current state and the moves allowed from it. */
   transitions(id: UUID): Promise<DocumentTransitionsResponse> {
-    return apiClient.get<DocumentTransitionsResponse>(
-      `/documents/${id}/transitions/`
-    );
+    return apiClient.get<DocumentTransitionsResponse>(`/documents/${id}/transitions/`);
   },
 
   /**

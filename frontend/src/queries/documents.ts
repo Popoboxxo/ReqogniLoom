@@ -151,8 +151,7 @@ export function useDeleteDocument(
 ): UseMutationResult<void, Error, DeleteDocumentVariables> {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, changeReason }) =>
-      documentsApi.delete(id, changeReason),
+    mutationFn: ({ id, changeReason }) => documentsApi.delete(id, changeReason),
     onSuccess: (_data, { id }) => {
       void queryClient.invalidateQueries({
         queryKey: documentKeys.detail(id),
@@ -174,10 +173,7 @@ export function useReactivateDocument(
   return useMutation({
     mutationFn: (id: UUID) => documentsApi.reactivate(id),
     onSuccess: (response) => {
-      queryClient.setQueryData(
-        documentKeys.detail(response.document.id),
-        response.document
-      );
+      queryClient.setQueryData(documentKeys.detail(response.document.id), response.document);
       if (workspaceId) {
         void queryClient.invalidateQueries({
           queryKey: documentKeys.list(workspaceId, includeDeleted),
@@ -196,20 +192,12 @@ export interface TransitionDocumentVariables {
 export function useTransitionDocument(
   workspaceId: UUID | undefined,
   includeDeleted = false
-): UseMutationResult<
-  DocumentTransitionResult,
-  Error,
-  TransitionDocumentVariables
-> {
+): UseMutationResult<DocumentTransitionResult, Error, TransitionDocumentVariables> {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, targetState, options }) =>
-      documentsApi.transition(id, targetState, options),
+    mutationFn: ({ id, targetState, options }) => documentsApi.transition(id, targetState, options),
     onSuccess: (result) => {
-      queryClient.setQueryData(
-        documentKeys.detail(result.document.id),
-        result.document
-      );
+      queryClient.setQueryData(documentKeys.detail(result.document.id), result.document);
       void queryClient.invalidateQueries({
         queryKey: documentKeys.transitions(result.document.id),
       });

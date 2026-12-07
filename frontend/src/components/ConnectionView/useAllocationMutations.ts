@@ -22,9 +22,7 @@ import { allocationViewKeys } from "./useAllocationView";
 
 export interface AllocationActions {
   allocate: (requirementId: string, elementId: string) => Promise<void>;
-  allocateBulk: (
-    items: BulkAllocationItem[]
-  ) => Promise<BulkAllocationResult>;
+  allocateBulk: (items: BulkAllocationItem[]) => Promise<BulkAllocationResult>;
   deallocate: (allocationTraceLinkId: string) => Promise<void>;
 }
 
@@ -38,14 +36,12 @@ export function useAllocationMutations(): AllocationActions {
   }, [queryClient]);
 
   const bulkMutation = useMutation({
-    mutationFn: (items: BulkAllocationItem[]) =>
-      allocationViewApi.bulkAllocate(items),
+    mutationFn: (items: BulkAllocationItem[]) => allocationViewApi.bulkAllocate(items),
     onSuccess: invalidate,
   });
 
   const deallocateMutation = useMutation({
-    mutationFn: (traceLinkId: string) =>
-      allocationViewApi.deallocate(traceLinkId),
+    mutationFn: (traceLinkId: string) => allocationViewApi.deallocate(traceLinkId),
     onSuccess: invalidate,
   });
 
@@ -58,9 +54,7 @@ export function useAllocationMutations(): AllocationActions {
 
   const allocate = useCallback(
     async (requirementId: string, elementId: string) => {
-      await allocateBulk([
-        { requirement_id: requirementId, element_id: elementId },
-      ]);
+      await allocateBulk([{ requirement_id: requirementId, element_id: elementId }]);
     },
     [allocateBulk]
   );

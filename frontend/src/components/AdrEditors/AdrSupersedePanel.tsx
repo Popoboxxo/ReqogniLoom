@@ -9,64 +9,73 @@
  * `AdrArtifactForm`'s parity policy comment ("never cuts one") is why this
  * file exists rather than being deleted along with `AdrForm.tsx`.
  */
-import { useEffect, useState, useCallback } from 'react';
-import { useTranslation } from 'react-i18next';
-import { useWorkspace } from '../../context/WorkspaceContext';
-import type { Adr, TraceLink } from '../../types';
-import { adrsApi } from '../../api/adrs';
-import { tracelinksApi } from '../../api/tracelinks';
+import { useEffect, useState, useCallback } from "react";
+import { useTranslation } from "react-i18next";
+import { useWorkspace } from "../../context/WorkspaceContext";
+import type { Adr, TraceLink } from "../../types";
+import { adrsApi } from "../../api/adrs";
+import { tracelinksApi } from "../../api/tracelinks";
 
 // UI-32: hoisted named style constants (ui-ratchet.test.ts style-brace ceiling).
 const supersededByTextStyle: React.CSSProperties = {
-  fontSize: 'var(--font-size-sm)',
-  color: 'var(--color-text-muted)',
+  fontSize: "var(--font-size-sm)",
+  color: "var(--color-text-muted)",
   margin: 0,
 };
 const supersedePanelStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 'var(--space-2)',
-  padding: 'var(--space-3)',
-  border: '1px solid var(--color-border)',
-  borderRadius: 'var(--radius-md)',
-  background: 'var(--color-surface-raised)',
+  display: "flex",
+  flexDirection: "column",
+  gap: "var(--space-2)",
+  padding: "var(--space-3)",
+  border: "1px solid var(--color-border)",
+  borderRadius: "var(--radius-md)",
+  background: "var(--color-surface-raised)",
 };
 const supersedeTextareaStyle: React.CSSProperties = {
-  width: '100%',
-  border: '1px solid var(--color-border)',
-  borderRadius: 'var(--radius-md)',
-  padding: 'var(--space-3)',
-  fontFamily: 'var(--font-sans)',
-  fontSize: 'var(--font-size-base)',
-  marginBottom: 'var(--space-4)',
-  color: 'var(--color-text)',
-  background: 'var(--color-surface)',
-  boxSizing: 'border-box',
-  resize: 'vertical',
+  width: "100%",
+  border: "1px solid var(--color-border)",
+  borderRadius: "var(--radius-md)",
+  padding: "var(--space-3)",
+  fontFamily: "var(--font-sans)",
+  fontSize: "var(--font-size-base)",
+  marginBottom: "var(--space-4)",
+  color: "var(--color-text)",
+  background: "var(--color-surface)",
+  boxSizing: "border-box",
+  resize: "vertical",
 };
 const supersedeErrorStyle: React.CSSProperties = {
-  color: 'var(--color-danger)',
-  fontSize: 'var(--font-size-sm)',
+  color: "var(--color-danger)",
+  fontSize: "var(--font-size-sm)",
   margin: 0,
 };
 const supersedeActionsRowStyle: React.CSSProperties = {
-  display: 'flex',
-  gap: 'var(--space-2)',
+  display: "flex",
+  gap: "var(--space-2)",
 };
 const selectStyle: React.CSSProperties = {
-  width: '100%', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)',
-  padding: 'var(--space-3)', fontFamily: 'var(--font-sans)', fontSize: 'var(--font-size-base)',
-  marginBottom: 'var(--space-4)', color: 'var(--color-text)', background: 'var(--color-surface)',
-  boxSizing: 'border-box',
+  width: "100%",
+  border: "1px solid var(--color-border)",
+  borderRadius: "var(--radius-md)",
+  padding: "var(--space-3)",
+  fontFamily: "var(--font-sans)",
+  fontSize: "var(--font-size-base)",
+  marginBottom: "var(--space-4)",
+  color: "var(--color-text)",
+  background: "var(--color-surface)",
+  boxSizing: "border-box",
 };
 const labelStyle: React.CSSProperties = {
-  fontWeight: 500, color: 'var(--color-text)', display: 'block', marginBottom: 'var(--space-1)',
+  fontWeight: 500,
+  color: "var(--color-text)",
+  display: "block",
+  marginBottom: "var(--space-1)",
 };
 // F-4 (code review, Task 21 fix round): the old AdrForm rendered this panel
 // inside its own Card; as a standalone sibling it otherwise sits directly on
 // the page background with no separation from AdrArtifactForm above it.
 const supersedeWrapperStyle: React.CSSProperties = {
-  marginTop: 'var(--space-4)',
+  marginTop: "var(--space-4)",
 };
 
 interface AdrSupersedePanelProps {
@@ -81,21 +90,25 @@ interface AdrSupersedePanelProps {
   onSaved: (updated: Adr) => void;
 }
 
-export function AdrSupersedePanel({ adr, otherAdrs, onSaved }: AdrSupersedePanelProps): JSX.Element | null {
+export function AdrSupersedePanel({
+  adr,
+  otherAdrs,
+  onSaved,
+}: AdrSupersedePanelProps): JSX.Element | null {
   const { t } = useTranslation();
   const { activeWorkspace } = useWorkspace();
 
   const [supersedeOpen, setSupersedeOpen] = useState(false);
-  const [supersedeTargetId, setSupersedeTargetId] = useState('');
-  const [supersedeReason, setSupersedeReason] = useState('');
+  const [supersedeTargetId, setSupersedeTargetId] = useState("");
+  const [supersedeReason, setSupersedeReason] = useState("");
   const [isSuperseding, setIsSuperseding] = useState(false);
   const [supersedeError, setSupersedeError] = useState<string | null>(null);
   const [supersededByLink, setSupersededByLink] = useState<TraceLink | null>(null);
 
   useEffect(() => {
     setSupersedeOpen(false);
-    setSupersedeTargetId('');
-    setSupersedeReason('');
+    setSupersedeTargetId("");
+    setSupersedeReason("");
     setSupersedeError(null);
   }, [adr.id]);
 
@@ -105,7 +118,7 @@ export function AdrSupersedePanel({ adr, otherAdrs, onSaved }: AdrSupersedePanel
   // TraceLink graph is the single source of truth (REQ-L3-ADR-005).
   useEffect(() => {
     let cancelled = false;
-    if (adr.status !== 'Superseded' || !activeWorkspace) {
+    if (adr.status !== "Superseded" || !activeWorkspace) {
       setSupersededByLink(null);
       return undefined;
     }
@@ -114,7 +127,7 @@ export function AdrSupersedePanel({ adr, otherAdrs, onSaved }: AdrSupersedePanel
         const resp = await tracelinksApi.listForArtifact(activeWorkspace.id, adr.id);
         if (cancelled) return;
         const link = resp.results.find(
-          (l) => l.link_type === 'decides' && l.target_id === adr.id && l.source_type === 'Adr',
+          (l) => l.link_type === "decides" && l.target_id === adr.id && l.source_type === "Adr"
         );
         setSupersededByLink(link ?? null);
       } catch {
@@ -135,12 +148,12 @@ export function AdrSupersedePanel({ adr, otherAdrs, onSaved }: AdrSupersedePanel
   // 'Superseded' is 'Approved' -> 'Superseded' (backend/workflow/
   // definition_store.py::_adr_transitions — adr_default is currently the
   // only ADR workflow definition).
-  const canSupersede = adr.status === 'Approved';
+  const canSupersede = adr.status === "Approved";
 
   const openSupersede = useCallback((): void => {
     setSupersedeError(null);
-    setSupersedeTargetId('');
-    setSupersedeReason('');
+    setSupersedeTargetId("");
+    setSupersedeReason("");
     setSupersedeOpen(true);
   }, []);
 
@@ -160,19 +173,19 @@ export function AdrSupersedePanel({ adr, otherAdrs, onSaved }: AdrSupersedePanel
     } catch (err) {
       const msg =
         (err as { error?: { message?: string } })?.error?.message ??
-        t('adrs.supersedeFailed', 'Supersede fehlgeschlagen. Bitte erneut versuchen.');
+        t("adrs.supersedeFailed", "Supersede fehlgeschlagen. Bitte erneut versuchen.");
       setSupersedeError(msg);
     } finally {
       setIsSuperseding(false);
     }
   };
 
-  if (adr.status === 'Superseded') {
+  if (adr.status === "Superseded") {
     return supersededByLink ? (
       <p data-testid="adr-superseded-by" style={supersededByTextStyle}>
-        {t('adrs.supersededBy', {
+        {t("adrs.supersededBy", {
           title: supersededByLink.source_title || supersededByLink.source_id.slice(0, 8),
-          defaultValue: 'Abgelöst durch: {{title}}',
+          defaultValue: "Abgelöst durch: {{title}}",
         })}
       </p>
     ) : null;
@@ -190,20 +203,23 @@ export function AdrSupersedePanel({ adr, otherAdrs, onSaved }: AdrSupersedePanel
           title={
             !canSupersede
               ? t(
-                  'adrs.supersedeWrongStatus',
+                  "adrs.supersedeWrongStatus",
                   'Supersede ist nur für ADRs im Status "Approved" möglich.'
                 )
               : candidateSuccessors.length === 0
-                ? t('adrs.supersedeNoCandidates', 'Keine anderen ADRs in diesem Workspace vorhanden.')
+                ? t(
+                    "adrs.supersedeNoCandidates",
+                    "Keine anderen ADRs in diesem Workspace vorhanden."
+                  )
                 : undefined
           }
         >
-          {t('adrs.supersedeAction', 'Supersede durch...')}
+          {t("adrs.supersedeAction", "Supersede durch...")}
         </button>
       ) : (
         <div style={supersedePanelStyle}>
           <label htmlFor="adr-supersede-target" style={labelStyle}>
-            {t('adrs.supersedeTargetLabel', 'Abgelöst durch')}
+            {t("adrs.supersedeTargetLabel", "Abgelöst durch")}
           </label>
           <select
             id="adr-supersede-target"
@@ -212,7 +228,7 @@ export function AdrSupersedePanel({ adr, otherAdrs, onSaved }: AdrSupersedePanel
             onChange={(e) => setSupersedeTargetId(e.target.value)}
             style={selectStyle}
           >
-            <option value="">{t('adrs.supersedeTargetPlaceholder', 'ADR auswählen...')}</option>
+            <option value="">{t("adrs.supersedeTargetPlaceholder", "ADR auswählen...")}</option>
             {candidateSuccessors.map((candidate) => (
               <option key={candidate.id} value={candidate.id}>
                 {candidate.title || candidate.id.slice(0, 8)}
@@ -220,7 +236,7 @@ export function AdrSupersedePanel({ adr, otherAdrs, onSaved }: AdrSupersedePanel
             ))}
           </select>
           <label htmlFor="adr-supersede-reason" style={labelStyle}>
-            {t('adrs.supersedeReasonLabel', 'Begründung')}
+            {t("adrs.supersedeReasonLabel", "Begründung")}
           </label>
           <textarea
             id="adr-supersede-reason"
@@ -243,7 +259,9 @@ export function AdrSupersedePanel({ adr, otherAdrs, onSaved }: AdrSupersedePanel
               onClick={() => void handleSupersede()}
               disabled={isSuperseding || !supersedeTargetId}
             >
-              {isSuperseding ? t('actions.saving', 'Speichert...') : t('adrs.supersedeConfirm', 'Supersede bestätigen')}
+              {isSuperseding
+                ? t("actions.saving", "Speichert...")
+                : t("adrs.supersedeConfirm", "Supersede bestätigen")}
             </button>
             <button
               type="button"
@@ -252,7 +270,7 @@ export function AdrSupersedePanel({ adr, otherAdrs, onSaved }: AdrSupersedePanel
               onClick={closeSupersede}
               disabled={isSuperseding}
             >
-              {t('actions.cancel', 'Abbrechen')}
+              {t("actions.cancel", "Abbrechen")}
             </button>
           </div>
         </div>

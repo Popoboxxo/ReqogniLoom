@@ -45,9 +45,7 @@ export interface MetricWidgetsState {
  *   (e.g. the request failed). Kept caller-supplied so this hook owns no tile
  *   knowledge.
  */
-export function useMetricWidgets(
-  fallbackKeys: readonly string[],
-): MetricWidgetsState {
+export function useMetricWidgets(fallbackKeys: readonly string[]): MetricWidgetsState {
   const fallbackRef = useRef<readonly string[]>(fallbackKeys);
   const [catalog, setCatalog] = useState<MetricCatalogEntry[]>([]);
   const [defaultKeys, setDefaultKeys] = useState<string[]>([...fallbackKeys]);
@@ -63,12 +61,9 @@ export function useMetricWidgets(
     Promise.all([metricsApi.catalog(), displayPreferencesApi.get()])
       .then(([catalogResponse, preferences]) => {
         if (cancelled) return;
-        const entries = Array.isArray(catalogResponse.metrics)
-          ? catalogResponse.metrics
-          : [];
+        const entries = Array.isArray(catalogResponse.metrics) ? catalogResponse.metrics : [];
         const defaults =
-          Array.isArray(catalogResponse.default_keys) &&
-          catalogResponse.default_keys.length > 0
+          Array.isArray(catalogResponse.default_keys) && catalogResponse.default_keys.length > 0
             ? catalogResponse.default_keys
             : [...fallbackRef.current];
         const requested = preferences.visible_metrics ?? defaults;
@@ -122,7 +117,7 @@ export function useMetricWidgets(
           setIsSaving(false);
         });
     },
-    [defaultKeys, isSaving, visibleKeys],
+    [defaultKeys, isSaving, visibleKeys]
   );
 
   return { catalog, visibleKeys, isLoading, isSaving, error, toggle };

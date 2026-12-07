@@ -108,9 +108,7 @@ export function DeriveTestCasePanel({
 
   const handleCreate = useCallback(async () => {
     if (!draft) return;
-    const fields = [
-      { name: "title", value: draft.title, inputId: "derive-testcase-title" },
-    ];
+    const fields = [{ name: "title", value: draft.title, inputId: "derive-testcase-title" }];
     const invalid = validate(fields);
     if (invalid.length > 0) {
       focusFirstInvalid(fields, invalid);
@@ -151,24 +149,17 @@ export function DeriveTestCasePanel({
     setDraft((prev) => (prev ? { ...prev, ...patch } : prev));
   }, []);
 
-  const updateStep = useCallback(
-    (index: number, patch: Partial<LegacyTestCaseStep>) => {
-      setDraft((prev) => {
-        if (!prev) return prev;
-        const steps = prev.steps.map((s, i) =>
-          i === index ? { ...s, ...patch } : s
-        );
-        return { ...prev, steps };
-      });
-    },
-    []
-  );
+  const updateStep = useCallback((index: number, patch: Partial<LegacyTestCaseStep>) => {
+    setDraft((prev) => {
+      if (!prev) return prev;
+      const steps = prev.steps.map((s, i) => (i === index ? { ...s, ...patch } : s));
+      return { ...prev, steps };
+    });
+  }, []);
 
   const addStep = useCallback(() => {
     setDraft((prev) =>
-      prev
-        ? { ...prev, steps: [...prev.steps, { step: "", expected_result: "" }] }
-        : prev
+      prev ? { ...prev, steps: [...prev.steps, { step: "", expected_result: "" }] } : prev
     );
   }, []);
 
@@ -315,9 +306,7 @@ export function DeriveTestCasePanel({
               disabled={busy}
               data-testid="derive-testcase-create"
             >
-              {phase === "creating"
-                ? t("deriveTestcase.creating")
-                : t("deriveTestcase.create")}
+              {phase === "creating" ? t("deriveTestcase.creating") : t("deriveTestcase.create")}
             </button>
             <button
               type="button"

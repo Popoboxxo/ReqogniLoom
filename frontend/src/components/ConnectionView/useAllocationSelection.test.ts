@@ -49,18 +49,14 @@ const R3_LOCKED = requirement({
 
 describe("useAllocationSelection", () => {
   it("excludes locked rows from the selectable set", () => {
-    const { result } = renderHook(() =>
-      useAllocationSelection([R1, R2, R3_LOCKED])
-    );
+    const { result } = renderHook(() => useAllocationSelection([R1, R2, R3_LOCKED]));
 
     expect([...result.current.selectableIds].sort()).toEqual(["r1", "r2"]);
     expect(result.current.selectableIds.has("r3")).toBe(false);
   });
 
   it("toggles a selectable row and ignores a locked one", () => {
-    const { result } = renderHook(() =>
-      useAllocationSelection([R1, R2, R3_LOCKED])
-    );
+    const { result } = renderHook(() => useAllocationSelection([R1, R2, R3_LOCKED]));
 
     act(() => result.current.toggle("r1"));
     expect(result.current.isSelected("r1")).toBe(true);
@@ -76,32 +72,23 @@ describe("useAllocationSelection", () => {
   });
 
   it("selectAll covers visible unlocked rows only", () => {
-    const { result } = renderHook(() =>
-      useAllocationSelection([R1, R2, R3_LOCKED])
-    );
+    const { result } = renderHook(() => useAllocationSelection([R1, R2, R3_LOCKED]));
 
     act(() => result.current.selectAll());
 
-    expect(result.current.selectedRows.map((row) => row.id)).toEqual([
-      "r1",
-      "r2",
-    ]);
+    expect(result.current.selectedRows.map((row) => row.id)).toEqual(["r1", "r2"]);
     expect(result.current.isSelected("r3")).toBe(false);
   });
 
   it("keeps the tick across a filter change but only reports visible rows", () => {
     const { result, rerender } = renderHook(
-      ({ rows }: { rows: readonly AllocationRow[] }) =>
-        useAllocationSelection(rows),
+      ({ rows }: { rows: readonly AllocationRow[] }) => useAllocationSelection(rows),
       { initialProps: { rows: [R1, R2] as readonly AllocationRow[] } }
     );
 
     act(() => result.current.toggle("r1"));
     act(() => result.current.toggle("r2"));
-    expect(result.current.selectedRows.map((row) => row.id)).toEqual([
-      "r1",
-      "r2",
-    ]);
+    expect(result.current.selectedRows.map((row) => row.id)).toEqual(["r1", "r2"]);
 
     // The filter hides r2: the tick is kept, the reported selection is not.
     rerender({ rows: [R1] });
@@ -110,16 +97,12 @@ describe("useAllocationSelection", () => {
 
     // Widening the filter again restores it — nothing was thrown away.
     rerender({ rows: [R1, R2] });
-    expect(result.current.selectedRows.map((row) => row.id)).toEqual([
-      "r1",
-      "r2",
-    ]);
+    expect(result.current.selectedRows.map((row) => row.id)).toEqual(["r1", "r2"]);
   });
 
   it("selectAll does not drop ticks on rows the filter currently hides", () => {
     const { result, rerender } = renderHook(
-      ({ rows }: { rows: readonly AllocationRow[] }) =>
-        useAllocationSelection(rows),
+      ({ rows }: { rows: readonly AllocationRow[] }) => useAllocationSelection(rows),
       { initialProps: { rows: [R1, R2] as readonly AllocationRow[] } }
     );
 
@@ -128,16 +111,12 @@ describe("useAllocationSelection", () => {
     act(() => result.current.selectAll());
     rerender({ rows: [R1, R2] });
 
-    expect(result.current.selectedRows.map((row) => row.id)).toEqual([
-      "r1",
-      "r2",
-    ]);
+    expect(result.current.selectedRows.map((row) => row.id)).toEqual(["r1", "r2"]);
   });
 
   it("drops a row from the selection when it becomes locked", () => {
     const { result, rerender } = renderHook(
-      ({ rows }: { rows: readonly AllocationRow[] }) =>
-        useAllocationSelection(rows),
+      ({ rows }: { rows: readonly AllocationRow[] }) => useAllocationSelection(rows),
       { initialProps: { rows: [R1] as readonly AllocationRow[] } }
     );
 
@@ -150,8 +129,7 @@ describe("useAllocationSelection", () => {
 
   it("clear empties every tick, including hidden ones", () => {
     const { result, rerender } = renderHook(
-      ({ rows }: { rows: readonly AllocationRow[] }) =>
-        useAllocationSelection(rows),
+      ({ rows }: { rows: readonly AllocationRow[] }) => useAllocationSelection(rows),
       { initialProps: { rows: [R1, R2] as readonly AllocationRow[] } }
     );
 

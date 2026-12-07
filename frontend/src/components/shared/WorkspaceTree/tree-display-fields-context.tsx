@@ -64,10 +64,7 @@ export function useTreeDisplayFieldsContext(): ReadonlySet<string> | null {
  * @param visible the enclosing tree's selection, or `null` outside a tree.
  * @param key     the field key (`uid`, `level`, `status`, `updated_at`, …).
  */
-export function isTreeFieldVisible(
-  visible: ReadonlySet<string> | null,
-  key: string
-): boolean {
+export function isTreeFieldVisible(visible: ReadonlySet<string> | null, key: string): boolean {
   if (visible === null) return true;
   return visible.has(key);
 }

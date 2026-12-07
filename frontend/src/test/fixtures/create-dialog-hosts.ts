@@ -80,11 +80,7 @@ export const CREATE_FLOW_SHELL = "shared/EditorPageShell.tsx";
  *                    mark required; the only contract fact is the length cap,
  *                    which must sit on the name control as a named constant.
  */
-export type ContractStyle =
-  | "hook"
-  | "hook-static"
-  | "artifact-form"
-  | "static-constant";
+export type ContractStyle = "hook" | "hook-static" | "artifact-form" | "static-constant";
 
 export interface CreateDialogContract {
   /** Must be a member of `CREATE_FLOW_HOSTS` / `CREATE_FLOW_SHELL`. */
@@ -306,11 +302,7 @@ function enclosingFormFieldRegion(source: string, spreadIndex: number): string |
  * True when `region` binds `required` to the contract for `field` (directly or
  * through an alias) — i.e. `required={field("title").required}`.
  */
-function bindsContractRequired(
-  region: string,
-  field: string,
-  aliases: readonly string[]
-): boolean {
+function bindsContractRequired(region: string, field: string, aliases: readonly string[]): boolean {
   const direct = new RegExp(
     `required=\\{\\s*field\\(\\s*${quoteVariants(field)}\\s*\\)\\.required\\s*\\}`
   );
@@ -488,9 +480,7 @@ function staticConstantViolations(
       `${label} (${fileList}): the "${field}" control carries no named \`maxLength\` constant — the input is unbounded`
     );
   } else {
-    const declaration = new RegExp(
-      `const\\s+${applied[1]}\\s*=\\s*(\\d+)\\s*;`
-    ).exec(source);
+    const declaration = new RegExp(`const\\s+${applied[1]}\\s*=\\s*(\\d+)\\s*;`).exec(source);
     if (declaration === null || Number(declaration[1]) <= 0) {
       violations.push(
         `${label} (${fileList}): \`${applied[1]}\` is not declared as a positive numeric constant`

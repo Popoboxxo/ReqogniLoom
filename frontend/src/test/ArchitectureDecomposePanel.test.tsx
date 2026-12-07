@@ -108,9 +108,7 @@ describe("ArchitectureDecomposePanel", () => {
 
     await user.click(screen.getByTestId("arch-decompose-generate"));
 
-    await waitFor(() =>
-      expect(screen.getByTestId("arch-decompose-draft")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("arch-decompose-draft")).toBeInTheDocument());
     expect(generate).toHaveBeenCalledWith("ws-1", "el-1", {
       maxBreadth: 5,
       maxDepth: 3,
@@ -133,9 +131,7 @@ describe("ArchitectureDecomposePanel", () => {
     await screen.findByTestId("arch-decompose-draft");
     await user.click(screen.getByTestId("arch-decompose-commit"));
 
-    await waitFor(() =>
-      expect(screen.getByTestId("arch-decompose-result")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("arch-decompose-result")).toBeInTheDocument());
     expect(commit).toHaveBeenCalledWith("ws-1", DRAFT);
     expect(onCommitted).toHaveBeenCalledWith(COMMIT_RESULT);
     // Draft view is cleared after a successful commit.

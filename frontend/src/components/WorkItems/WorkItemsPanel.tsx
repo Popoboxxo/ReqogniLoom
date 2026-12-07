@@ -11,11 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { extractApiErrorMessage } from "../../api/client";
-import {
-  useCreateWorkItem,
-  useWorkItemResume,
-  useWorkItems,
-} from "../../queries/workItems";
+import { useCreateWorkItem, useWorkItemResume, useWorkItems } from "../../queries/workItems";
 import type { WorkItemCreatePayload } from "../../api/workItems";
 import { WorkItemCreateForm } from "./WorkItemCreateForm";
 import { WorkItemDetail } from "./WorkItemDetail";
@@ -75,9 +71,7 @@ export function WorkItemsPanel({
             setSelectedId(created.id);
           },
           onError: (error) => {
-            setCreateError(
-              extractApiErrorMessage(error) ?? t("work_items.createFailed")
-            );
+            setCreateError(extractApiErrorMessage(error) ?? t("work_items.createFailed"));
           },
         }
       );
@@ -90,9 +84,7 @@ export function WorkItemsPanel({
       <header className={styles.header}>
         <div>
           <h3 className={styles.title}>{t("work_items.title")}</h3>
-          <p className={styles.subtitle}>
-            {t("work_items.summary", { value: items.length })}
-          </p>
+          <p className={styles.subtitle}>{t("work_items.summary", { value: items.length })}</p>
         </div>
       </header>
 

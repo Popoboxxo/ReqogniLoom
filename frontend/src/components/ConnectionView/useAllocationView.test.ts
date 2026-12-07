@@ -112,9 +112,7 @@ describe("elementFiltersToQuery (V2/B-4)", () => {
     ["q", { q: "bremse" }],
   ])("forwards %s when it is the only active filter", (key, patch) => {
     const query = elementFiltersToQuery({ page: 1, pageSize: 25, ...patch });
-    expect(Object.keys(query).sort()).toEqual(
-      ["offset", "page_size", key].sort()
-    );
+    expect(Object.keys(query).sort()).toEqual(["offset", "page_size", key].sort());
   });
 
   it("uses the committed server window", () => {
@@ -187,32 +185,20 @@ describe("parseConnectionView", () => {
 
   it("tree_alias_opens_architecture", () => {
     // `tree` is the pre-V.5 name: saved views and bookmarks carry it.
-    expect(parseConnectionView(new URLSearchParams("view=tree"))).toBe(
-      "architecture"
-    );
-    expect(parseConnectionView(new URLSearchParams("view=architecture"))).toBe(
-      "architecture"
-    );
+    expect(parseConnectionView(new URLSearchParams("view=tree"))).toBe("architecture");
+    expect(parseConnectionView(new URLSearchParams("view=architecture"))).toBe("architecture");
     // An unknown mode is not a mode: it falls back to the default.
-    expect(parseConnectionView(new URLSearchParams("view=unknown"))).toBe(
-      "trees"
-    );
+    expect(parseConnectionView(new URLSearchParams("view=unknown"))).toBe("trees");
   });
 
   it("two_column_is_unchanged", () => {
-    expect(parseConnectionView(new URLSearchParams("view=two-column"))).toBe(
-      "two-column"
-    );
-    expect(parseConnectionView(new URLSearchParams("view=matrix"))).toBe(
-      "matrix"
-    );
+    expect(parseConnectionView(new URLSearchParams("view=two-column"))).toBe("two-column");
+    expect(parseConnectionView(new URLSearchParams("view=matrix"))).toBe("matrix");
     expect(parseConnectionView(new URLSearchParams("view=graph"))).toBe("graph");
     expect(parseConnectionView(new URLSearchParams("view=trees"))).toBe("trees");
     // V.5 (spec §5.8.8): the two-column URL keeps its filters untouched.
     expect(
-      parseConnectionView(
-        new URLSearchParams("view=two-column&q=bremse&allocated=false")
-      )
+      parseConnectionView(new URLSearchParams("view=two-column&q=bremse&allocated=false"))
     ).toBe("two-column");
   });
 

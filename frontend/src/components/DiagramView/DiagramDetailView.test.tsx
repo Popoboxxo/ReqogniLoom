@@ -23,10 +23,8 @@ import type { DiagramDetailData } from "./useDiagramData";
 import type { GraphCanvasProps } from "../DiagramGraphEditor/GraphCanvas";
 
 vi.mock("react-i18next", () => {
-  const t = (
-    key: string,
-    fallbackOrOptions?: string | Record<string, unknown>,
-  ): string => (typeof fallbackOrOptions === "string" ? fallbackOrOptions : key);
+  const t = (key: string, fallbackOrOptions?: string | Record<string, unknown>): string =>
+    typeof fallbackOrOptions === "string" ? fallbackOrOptions : key;
   return { useTranslation: () => ({ t }) };
 });
 
@@ -125,17 +123,13 @@ const renderDetail = () =>
         <Route
           path="/diagrams/:id"
           element={
-            <DiagramDetailView
-              diagramId={DIAGRAM_ID}
-              onBack={vi.fn()}
-              onChanged={vi.fn()}
-            />
+            <DiagramDetailView diagramId={DIAGRAM_ID} onBack={vi.fn()} onChanged={vi.fn()} />
           }
         />
         <Route path="/diagrams/:id/canvas" element={<div>canvas route</div>} />
         <Route path="/diagrams/:id/mermaid" element={<div>mermaid route</div>} />
       </Routes>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
 
 describe("DiagramDetailView preview (E2-D4)", () => {
@@ -148,7 +142,7 @@ describe("DiagramDetailView preview (E2-D4)", () => {
       hookResult({
         detail: detailRow({ payload_format: "canvas_stroke", content: null }),
         canvasSvg: '<svg data-testid="server-svg"><rect /></svg>',
-      }),
+      })
     );
 
     renderDetail();
@@ -163,7 +157,7 @@ describe("DiagramDetailView preview (E2-D4)", () => {
       hookResult({
         detail: detailRow({ payload_format: "canvas_stroke", content: null }),
         canvasSvg: undefined,
-      }),
+      })
     );
 
     renderDetail();
@@ -174,20 +168,18 @@ describe("DiagramDetailView preview (E2-D4)", () => {
 
   it("navigates a canvas diagram to the fullscreen canvas route", () => {
     useDiagramDetailMock.mockReturnValue(
-      hookResult({ detail: detailRow({ payload_format: "canvas_stroke" }) }),
+      hookResult({ detail: detailRow({ payload_format: "canvas_stroke" }) })
     );
 
     renderDetail();
     fireEvent.click(screen.getByTestId("diagram-open-editor-btn"));
 
-    expect(screen.getByTestId("location")).toHaveTextContent(
-      `/diagrams/${DIAGRAM_ID}/canvas`,
-    );
+    expect(screen.getByTestId("location")).toHaveTextContent(`/diagrams/${DIAGRAM_ID}/canvas`);
   });
 
   it("navigates a mermaid diagram to the fullscreen mermaid route instead of editing inline", () => {
     useDiagramDetailMock.mockReturnValue(
-      hookResult({ detail: detailRow({ payload_format: "mermaid" }) }),
+      hookResult({ detail: detailRow({ payload_format: "mermaid" }) })
     );
 
     renderDetail();
@@ -196,16 +188,14 @@ describe("DiagramDetailView preview (E2-D4)", () => {
 
     fireEvent.click(screen.getByTestId("diagram-open-editor-btn"));
 
-    expect(screen.getByTestId("location")).toHaveTextContent(
-      `/diagrams/${DIAGRAM_ID}/mermaid`,
-    );
+    expect(screen.getByTestId("location")).toHaveTextContent(`/diagrams/${DIAGRAM_ID}/mermaid`);
   });
 
   it("keeps the inline source editor for formats with no fullscreen editor", () => {
     useDiagramDetailMock.mockReturnValue(
       hookResult({
         detail: detailRow({ payload_format: "plantuml", content: "@startuml\n@enduml" }),
-      }),
+      })
     );
 
     renderDetail();
@@ -227,7 +217,7 @@ describe("DiagramDetailView preview (E2-D4)", () => {
             edges: [],
           }),
         }),
-      }),
+      })
     );
 
     renderDetail();
@@ -236,9 +226,7 @@ describe("DiagramDetailView preview (E2-D4)", () => {
 
     fireEvent.click(screen.getByTestId("diagram-open-editor-btn"));
 
-    expect(screen.getByTestId("location")).toHaveTextContent(
-      `/diagrams/${DIAGRAM_ID}/graph`,
-    );
+    expect(screen.getByTestId("location")).toHaveTextContent(`/diagrams/${DIAGRAM_ID}/graph`);
   });
 
   it("renders the read-only React Flow preview for a node_graph diagram", () => {
@@ -262,7 +250,7 @@ describe("DiagramDetailView preview (E2-D4)", () => {
             ],
           }),
         }),
-      }),
+      })
     );
 
     renderDetail();
@@ -296,7 +284,7 @@ describe("DiagramDetailView preview (E2-D4)", () => {
           payload_format: "node_graph",
           content: "{ invalid json",
         }),
-      }),
+      })
     );
 
     renderDetail();
@@ -318,7 +306,7 @@ describe("DiagramDetailView preview (E2-D4)", () => {
           payload_format: "node_graph",
           content: JSON.stringify({ schema_version: 1 }),
         }),
-      }),
+      })
     );
 
     renderDetail();
@@ -337,9 +325,7 @@ describe("DiagramDetailView — unknown id (issue #2299)", () => {
    * a second h1 of its own.
    */
   it("test_2299_diagram_detail_unknown_id_renders_headed_pane_without_h1", () => {
-    useDiagramDetailMock.mockReturnValue(
-      hookResult({ detail: null, isLoading: false }),
-    );
+    useDiagramDetailMock.mockReturnValue(hookResult({ detail: null, isLoading: false }));
 
     const { container } = renderDetail();
 
@@ -348,12 +334,9 @@ describe("DiagramDetailView — unknown id (issue #2299)", () => {
       screen.getByRole("heading", {
         level: 2,
         name: "artifactNotFound.title",
-      }),
+      })
     ).toBeInTheDocument();
     expect(container.querySelectorAll("h1")).toHaveLength(0);
-    expect(screen.getByTestId("artifact-not-found-back")).toHaveAttribute(
-      "href",
-      "/diagrams",
-    );
+    expect(screen.getByTestId("artifact-not-found-back")).toHaveAttribute("href", "/diagrams");
   });
 });

@@ -16,10 +16,7 @@ export function NotFoundPage(): JSX.Element {
 
   return (
     <section data-testid="not-found-page" className={styles.page}>
-      <PageHeader
-        title={t("notFound.heading")}
-        summary={t("notFound.summary")}
-      />
+      <PageHeader title={t("notFound.heading")} summary={t("notFound.summary")} />
       <p className={styles.path}>
         <code>{pathname}</code>
       </p>

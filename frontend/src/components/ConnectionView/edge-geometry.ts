@@ -16,7 +16,7 @@
  *   and runs at row height (`top + height / 2`) on both sides.
  */
 
-import type { AllocationEdge } from './allocation-trees';
+import type { AllocationEdge } from "./allocation-trees";
 
 /** Vertical extent of one rendered row, relative to the shared scroll content. */
 export interface RowRect {

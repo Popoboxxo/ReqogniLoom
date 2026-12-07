@@ -93,9 +93,9 @@ export const linkTypesApi = {
    * envelope and tolerates a legacy bare array.
    */
   async listForWorkspace(workspaceId: UUID): Promise<WorkspaceLinkType[]> {
-    const raw = await apiClient.get<
-      PaginatedResponse<WorkspaceLinkType> | WorkspaceLinkType[]
-    >(`/workspaces/${workspaceId}/link-type-definitions/?page_size=100`);
+    const raw = await apiClient.get<PaginatedResponse<WorkspaceLinkType> | WorkspaceLinkType[]>(
+      `/workspaces/${workspaceId}/link-type-definitions/?page_size=100`
+    );
     return asList<WorkspaceLinkType>(raw);
   },
 
@@ -103,11 +103,11 @@ export const linkTypesApi = {
   async updateForWorkspace(
     workspaceId: UUID,
     key: string,
-    definition: LinkTypeDefinition,
+    definition: LinkTypeDefinition
   ): Promise<WorkspaceLinkType> {
     return apiClient.put<WorkspaceLinkType>(
       `/workspaces/${workspaceId}/link-type-definitions/${key}/`,
-      { definition },
+      { definition }
     );
   },
 
@@ -115,7 +115,7 @@ export const linkTypesApi = {
   async resetForWorkspace(workspaceId: UUID, key: string): Promise<WorkspaceLinkType> {
     return apiClient.post<WorkspaceLinkType>(
       `/workspaces/${workspaceId}/link-type-definitions/${key}/reset/`,
-      {},
+      {}
     );
   },
 
@@ -126,7 +126,7 @@ export const linkTypesApi = {
    */
   async listGlobal(): Promise<GlobalLinkType[]> {
     const raw = await apiClient.get<PaginatedResponse<GlobalLinkType> | GlobalLinkType[]>(
-      "/link-type-defaults/?page_size=100",
+      "/link-type-defaults/?page_size=100"
     );
     return asList<GlobalLinkType>(raw);
   },

@@ -17,14 +17,7 @@
  * exactly as before.
  */
 
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react';
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 
 export interface WorkspaceTreeStateValue {
   /** Persisted expand state for `key`, or `null` if none was stored yet. */
@@ -38,8 +31,7 @@ const NOOP_STATE: WorkspaceTreeStateValue = {
   setExpanded: () => undefined,
 };
 
-const WorkspaceTreeStateContext =
-  createContext<WorkspaceTreeStateValue>(NOOP_STATE);
+const WorkspaceTreeStateContext = createContext<WorkspaceTreeStateValue>(NOOP_STATE);
 
 /** Order-insensitive membership check — avoids re-render churn on write. */
 function sameIds(a: readonly string[], b: readonly string[]): boolean {
@@ -48,18 +40,12 @@ function sameIds(a: readonly string[], b: readonly string[]): boolean {
   return b.every((id) => set.has(id));
 }
 
-export function WorkspaceTreeStateProvider({
-  children,
-}: {
-  children: ReactNode;
-}): JSX.Element {
-  const [expandedByKey, setExpandedByKey] = useState<
-    Record<string, string[]>
-  >({});
+export function WorkspaceTreeStateProvider({ children }: { children: ReactNode }): JSX.Element {
+  const [expandedByKey, setExpandedByKey] = useState<Record<string, string[]>>({});
 
   const getExpanded = useCallback(
     (key: string): string[] | null => expandedByKey[key] ?? null,
-    [expandedByKey],
+    [expandedByKey]
   );
 
   const setExpanded = useCallback((key: string, ids: string[]): void => {
@@ -70,10 +56,7 @@ export function WorkspaceTreeStateProvider({
     });
   }, []);
 
-  const value = useMemo(
-    () => ({ getExpanded, setExpanded }),
-    [getExpanded, setExpanded],
-  );
+  const value = useMemo(() => ({ getExpanded, setExpanded }), [getExpanded, setExpanded]);
 
   return (
     <WorkspaceTreeStateContext.Provider value={value}>

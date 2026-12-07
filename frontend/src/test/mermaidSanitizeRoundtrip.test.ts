@@ -33,7 +33,7 @@ describe("mermaid render -> sanitizeSvg", () => {
 
     const { svg } = await mermaid.render(
       "sanitize-roundtrip",
-      "flowchart TD\n  A[Alpha] --> B[Beta]",
+      "flowchart TD\n  A[Alpha] --> B[Beta]"
     );
 
     expect(svg).not.toMatch(/foreignobject/i);

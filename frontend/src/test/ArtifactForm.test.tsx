@@ -16,8 +16,7 @@ vi.mock("react-i18next", () => ({
     t: (key: string, options?: Record<string, unknown>) => {
       const { defaultValue, ...interpolation } = options ?? {};
       const resolved =
-        resolveLocaleKey(key) ??
-        (typeof defaultValue === "string" ? defaultValue : key);
+        resolveLocaleKey(key) ?? (typeof defaultValue === "string" ? defaultValue : key);
       return Object.entries(interpolation).reduce(
         (acc, [name, value]) => acc.replace(`{{${name}}}`, String(value)),
         resolved
@@ -177,9 +176,9 @@ describe("fieldErrorsFromException", () => {
   });
 
   it("falls back to parsing the message when no details are present", () => {
-    expect(
-      fieldErrorsFromException(new Error("x"), "title: is required")
-    ).toEqual({ title: ["is required"] });
+    expect(fieldErrorsFromException(new Error("x"), "title: is required")).toEqual({
+      title: ["is required"],
+    });
   });
 });
 
@@ -251,9 +250,7 @@ describe("stripNonEditableValues", () => {
 
   it("returns the same object when nothing is stripped", () => {
     const values = { title: "T" };
-    expect(
-      stripNonEditableValues(values, [spec({ name: "title" })], "update")
-    ).toBe(values);
+    expect(stripNonEditableValues(values, [spec({ name: "title" })], "update")).toBe(values);
   });
 });
 
@@ -413,14 +410,7 @@ describe("ArtifactForm", () => {
         section({ name: "wide", order: 2, layout: "full" }),
       ]
     );
-    render(
-      <ArtifactForm
-        itemType="Risk"
-        artifactId="r-1"
-        initialValues={{}}
-        onSave={vi.fn()}
-      />
-    );
+    render(<ArtifactForm itemType="Risk" artifactId="r-1" initialValues={{}} onSave={vi.fn()} />);
     await screen.findByTestId("artifact-field-a");
     expect(screen.getByTestId("artifact-section-left")).toHaveAttribute("data-layout", "half");
     expect(screen.getByTestId("artifact-section-right")).toHaveAttribute("data-layout", "half");
@@ -556,9 +546,7 @@ describe("ArtifactForm", () => {
     await userEvent.type(await screen.findByTestId("artifact-field-title"), "X");
     expect(screen.getByTestId("artifact-field-title")).toHaveValue("TX");
     // Same content, keys reordered.
-    rerender(
-      <ArtifactForm {...props} initialValues={{ status: "open", title: "T" }} />
-    );
+    rerender(<ArtifactForm {...props} initialValues={{ status: "open", title: "T" }} />);
     expect(screen.getByTestId("artifact-field-title")).toHaveValue("TX");
   });
 
@@ -612,10 +600,7 @@ describe("ArtifactForm", () => {
     );
     await userEvent.click(await screen.findByTestId("artifact-form-save"));
     await waitFor(() =>
-      expect(screen.getByTestId("artifact-field-title")).toHaveAttribute(
-        "aria-invalid",
-        "true"
-      )
+      expect(screen.getByTestId("artifact-field-title")).toHaveAttribute("aria-invalid", "true")
     );
   });
 
@@ -777,7 +762,10 @@ describe("ArtifactForm create required gate (issue #583)", () => {
         spec({ name: "title", required: true, section: "general" }),
         spec({ name: "locked_in", required: true, section: "hidden_section" }),
       ],
-      [section({ name: "general", order: 0 }), section({ name: "hidden_section", order: 1, visible: false })]
+      [
+        section({ name: "general", order: 0 }),
+        section({ name: "hidden_section", order: 1, visible: false }),
+      ]
     );
     render(
       <ArtifactForm
@@ -811,10 +799,7 @@ describe("ArtifactForm create required gate (issue #583)", () => {
     expect(save).toBeEnabled();
     await userEvent.click(save);
     expect(onSave).not.toHaveBeenCalled();
-    expect(await screen.findByTestId("artifact-field-note-error")).toHaveAttribute(
-      "role",
-      "alert",
-    );
+    expect(await screen.findByTestId("artifact-field-note-error")).toHaveAttribute("role", "alert");
 
     await userEvent.type(screen.getByTestId("artifact-field-note"), "filled");
     // Typing clears the click-time message again.
@@ -837,7 +822,13 @@ describe("ArtifactForm create required gate (issue #583)", () => {
         fields: ["probability", "impact", "detection"],
         section: "classification",
       }),
-      spec({ name: "probability", type: "enum", required: true, section: "classification", order: 4 }),
+      spec({
+        name: "probability",
+        type: "enum",
+        required: true,
+        section: "classification",
+        order: 4,
+      }),
       spec({ name: "impact", type: "enum", required: true, section: "classification", order: 5 }),
       spec({ name: "detection", type: "number", section: "classification", order: 8 }),
     ]);
@@ -868,9 +859,7 @@ describe("ArtifactForm create required gate (issue #583)", () => {
         artifactId={null}
         initialValues={{ title: "" }}
         onSave={vi.fn()}
-        definitionFallback={
-          <div data-testid="artifact-form-fallback">legacy minimal form</div>
-        }
+        definitionFallback={<div data-testid="artifact-form-fallback">legacy minimal form</div>}
       />
     );
     const banner = await screen.findByTestId("artifact-form-load-error");
@@ -888,9 +877,7 @@ describe("ArtifactForm create required gate (issue #583)", () => {
         artifactId={null}
         initialValues={{ title: "" }}
         onSave={vi.fn()}
-        definitionFallback={
-          <div data-testid="artifact-form-fallback">legacy minimal form</div>
-        }
+        definitionFallback={<div data-testid="artifact-form-fallback">legacy minimal form</div>}
       />
     );
     expect(await screen.findByTestId("artifact-form-create")).toBeInTheDocument();
@@ -931,9 +918,7 @@ describe("ArtifactForm create required gate (issue #583)", () => {
     expect(screen.getByTestId("artifact-form-save")).toBeEnabled();
     await userEvent.click(screen.getByTestId("artifact-form-save"));
     await waitFor(() =>
-      expect(onSave).toHaveBeenCalledWith(
-        expect.objectContaining({ title: "T", priority: "high" })
-      )
+      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ title: "T", priority: "high" }))
     );
   });
 
@@ -995,9 +980,7 @@ describe("ArtifactForm create required gate (issue #583)", () => {
     expect(await screen.findByTestId("artifact-field-priority")).toHaveValue("low");
     await userEvent.click(screen.getByTestId("artifact-form-save"));
     await waitFor(() =>
-      expect(onSave).toHaveBeenCalledWith(
-        expect.objectContaining({ title: "T", priority: "low" })
-      )
+      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ title: "T", priority: "low" }))
     );
   });
 
@@ -1041,14 +1024,7 @@ describe("ArtifactForm create required gate (issue #583)", () => {
         options: [{ value: "calm", label_de: "Ruhig", label_en: "Calm" }],
       }),
     ]);
-    render(
-      <ArtifactForm
-        itemType="Risk"
-        artifactId={null}
-        initialValues={{}}
-        onSave={vi.fn()}
-      />
-    );
+    render(<ArtifactForm itemType="Risk" artifactId={null} initialValues={{}} onSave={vi.fn()} />);
     // EnumSelect renders the empty "None" option for an optional select and
     // the state stays unset until the user picks one.
     expect(await screen.findByTestId("artifact-field-mood")).toHaveValue("");
@@ -1113,9 +1089,7 @@ describe("ArtifactForm requiresChangeReason", () => {
       await screen.findByTestId("artifact-form-change-reason"),
       "explaining the edit"
     );
-    expect(screen.getByTestId("artifact-form-change-reason")).toHaveValue(
-      "explaining the edit"
-    );
+    expect(screen.getByTestId("artifact-form-change-reason")).toHaveValue("explaining the edit");
     rerender(
       <ArtifactForm
         itemType="Risk"
@@ -1125,9 +1099,7 @@ describe("ArtifactForm requiresChangeReason", () => {
         requiresChangeReason
       />
     );
-    await waitFor(() =>
-      expect(screen.getByTestId("artifact-form-change-reason")).toHaveValue("")
-    );
+    await waitFor(() => expect(screen.getByTestId("artifact-form-change-reason")).toHaveValue(""));
   });
 
   it("reports dirty when only the change reason was typed, no field edited", async () => {
@@ -1143,10 +1115,7 @@ describe("ArtifactForm requiresChangeReason", () => {
         onDirtyChange={onDirtyChange}
       />
     );
-    await userEvent.type(
-      await screen.findByTestId("artifact-form-change-reason"),
-      "x"
-    );
+    await userEvent.type(await screen.findByTestId("artifact-form-change-reason"), "x");
     await waitFor(() => expect(onDirtyChange).toHaveBeenCalledWith(true));
   });
 });
@@ -1267,9 +1236,7 @@ describe("ArtifactForm widget guard", () => {
     expect(widget).toBeInTheDocument();
     // 3 x 3 x 4 — proves the widget actually received its bound values.
     expect(screen.getByTestId("artifact-widget-risk_matrix-rpn")).toHaveTextContent("36");
-    expect(
-      screen.queryByTestId("artifact-widget-unsupported-risk_matrix")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("artifact-widget-unsupported-risk_matrix")).not.toBeInTheDocument();
   });
 });
 
@@ -1392,9 +1359,13 @@ describe("ArtifactForm field mapping (WS2 #936)", () => {
     const control = await screen.findByTestId("artifact-field-priority");
     expect(control.tagName).toBe("SELECT");
     expect(control).toHaveValue("high");
-    expect(
-      Array.from(control.querySelectorAll("option")).map((o) => o.value)
-    ).toEqual(["", "low", "medium", "high", "critical"]);
+    expect(Array.from(control.querySelectorAll("option")).map((o) => o.value)).toEqual([
+      "",
+      "low",
+      "medium",
+      "high",
+      "critical",
+    ]);
   });
 
   it("renders the locked system id field as static text, never an editable input", async () => {
@@ -1528,7 +1499,6 @@ describe("ArtifactForm display properties (WS3 #937)", () => {
   });
 });
 
-
 describe("ArtifactForm layout engine (WS4 #938)", () => {
   beforeEach(() => {
     vi.mocked(attributeDefinitionsApi.getWorkspace).mockReset();
@@ -1567,10 +1537,7 @@ describe("ArtifactForm layout engine (WS4 #938)", () => {
         spec({ name: "title", section: "general", order: 0 }),
         spec({ name: "uid", section: "change_control", order: 0 }),
       ],
-      [
-        section({ name: "general", order: 0 }),
-        section({ name: "change_control", order: 1 }),
-      ],
+      [section({ name: "general", order: 0 }), section({ name: "change_control", order: 1 })],
       [
         { kind: "section", name: "change_control" },
         { kind: "spacer", size: "md" },
@@ -1587,17 +1554,12 @@ describe("ArtifactForm layout engine (WS4 #938)", () => {
     );
     await screen.findByTestId("artifact-field-title");
     const grid = screen.getByTestId("artifact-sections-grid");
-    expect(
-      Array.from(grid.children).map((child) => child.getAttribute("data-testid"))
-    ).toEqual([
+    expect(Array.from(grid.children).map((child) => child.getAttribute("data-testid"))).toEqual([
       "artifact-section-change_control",
       "artifact-section-spacer-1",
       "artifact-section-general",
     ]);
-    expect(screen.getByTestId("artifact-section-spacer-1")).toHaveAttribute(
-      "data-columns",
-      "2"
-    );
+    expect(screen.getByTestId("artifact-section-spacer-1")).toHaveAttribute("data-columns", "2");
   });
 
   it("maps attribute spans and spacers from the stored attribute_flow", async () => {
@@ -1628,9 +1590,7 @@ describe("ArtifactForm layout engine (WS4 #938)", () => {
     );
     await screen.findByTestId("artifact-field-a");
     const body = screen.getByTestId("artifact-section-body-general");
-    expect(
-      Array.from(body.children).map((child) => child.getAttribute("data-testid"))
-    ).toEqual([
+    expect(Array.from(body.children).map((child) => child.getAttribute("data-testid"))).toEqual([
       "artifact-field-cell-b",
       "artifact-field-spacer-general-1",
       "artifact-field-cell-a",
@@ -1651,14 +1611,7 @@ describe("ArtifactForm layout engine (WS4 #938)", () => {
       [spec({ name: "a", section: "left", order: 0 })],
       [section({ name: "left", order: 0, layout: "half" })]
     );
-    render(
-      <ArtifactForm
-        itemType="Risk"
-        artifactId="r-1"
-        initialValues={{}}
-        onSave={vi.fn()}
-      />
-    );
+    render(<ArtifactForm itemType="Risk" artifactId="r-1" initialValues={{}} onSave={vi.fn()} />);
     await screen.findByTestId("artifact-field-a");
     expect(screen.getByTestId("artifact-section-left")).toHaveAttribute("data-columns", "6");
   });
@@ -1690,9 +1643,7 @@ describe("ArtifactForm gate-required marking (#1192)", () => {
   });
 
   it("marks a gate-required field the definition declares required:false", async () => {
-    mockDefinition([
-      spec({ name: "acceptance_criteria", type: "textarea", required: false }),
-    ]);
+    mockDefinition([spec({ name: "acceptance_criteria", type: "textarea", required: false })]);
     vi.mocked(attributeDefinitionsApi.getSchema).mockResolvedValue([
       {
         entity_type: "Requirement",
@@ -1717,9 +1668,7 @@ describe("ArtifactForm gate-required marking (#1192)", () => {
     await waitFor(() => expect(control).toHaveAttribute("aria-required", "true"));
     // Visible marker: the label carries the shared `required` class, which the
     // stylesheet turns into the trailing `" *"` (ArtifactForm.module.css).
-    const label = document.querySelector(
-      'label[for="artifact-field-acceptance_criteria"]'
-    );
+    const label = document.querySelector('label[for="artifact-field-acceptance_criteria"]');
     expect(label?.className).toContain("required");
   });
 
@@ -1761,10 +1710,7 @@ describe("ArtifactForm gate-required marking (#1192)", () => {
     // Settle the discovery request first, so the negative assertion cannot pass
     // merely because the overlay had not arrived yet.
     await waitFor(() =>
-      expect(attributeDefinitionsApi.getSchema).toHaveBeenCalledWith(
-        "ws-1",
-        "Requirement"
-      )
+      expect(attributeDefinitionsApi.getSchema).toHaveBeenCalledWith("ws-1", "Requirement")
     );
     expect(control).toHaveAttribute("aria-required", "false");
     const label = document.querySelector('label[for="artifact-field-title"]');
@@ -1903,7 +1849,13 @@ describe("ArtifactForm validation timing (#2109)", () => {
   function renderEmptyCreateForm(onSave = vi.fn().mockResolvedValue(undefined)) {
     mockDefinition([
       spec({ name: "title", required: true }),
-      spec({ name: "note", required: true, type: "textarea", order: 1, label: { de: "Notiz", en: "Note" } }),
+      spec({
+        name: "note",
+        required: true,
+        type: "textarea",
+        order: 1,
+        label: { de: "Notiz", en: "Note" },
+      }),
     ]);
     render(
       <ArtifactForm
@@ -1927,10 +1879,7 @@ describe("ArtifactForm validation timing (#2109)", () => {
     expect(screen.queryByTestId("artifact-field-note-error")).toBeNull();
     expect(screen.queryByTestId("artifact-form-create-hint")).toBeNull();
     expect(title).not.toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByTestId("artifact-field-note")).not.toHaveAttribute(
-      "aria-invalid",
-      "true"
-    );
+    expect(screen.getByTestId("artifact-field-note")).not.toHaveAttribute("aria-invalid", "true");
   });
 
   it("(b) keeps a still-invalid field quiet while it has focus", async () => {
@@ -1965,10 +1914,7 @@ describe("ArtifactForm validation timing (#2109)", () => {
     );
     // The field the user never visited says nothing yet.
     expect(screen.queryByTestId("artifact-field-note-error")).toBeNull();
-    expect(screen.getByTestId("artifact-field-note")).not.toHaveAttribute(
-      "aria-invalid",
-      "true"
-    );
+    expect(screen.getByTestId("artifact-field-note")).not.toHaveAttribute("aria-invalid", "true");
   });
 
   it("(d) still surfaces every missing required field on submit", async () => {
@@ -1987,10 +1933,7 @@ describe("ArtifactForm validation timing (#2109)", () => {
       "role",
       "alert"
     );
-    expect(await screen.findByTestId("artifact-field-note-error")).toHaveAttribute(
-      "role",
-      "alert"
-    );
+    expect(await screen.findByTestId("artifact-field-note-error")).toHaveAttribute("role", "alert");
     expect(title).toHaveAttribute("aria-invalid", "true");
     expect(note).toHaveAttribute("aria-invalid", "true");
     // The summary names both, now that a click has asked for the verdict.

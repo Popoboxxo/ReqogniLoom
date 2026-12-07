@@ -24,9 +24,7 @@ vi.mock("react-i18next", () => {
       .split(".")
       .reduce<unknown>(
         (node, segment) =>
-          node && typeof node === "object"
-            ? (node as Record<string, unknown>)[segment]
-            : undefined,
+          node && typeof node === "object" ? (node as Record<string, unknown>)[segment] : undefined,
         de
       );
     return typeof value === "string" ? value : undefined;
@@ -160,16 +158,12 @@ describe("FilterBar — row 1 is always visible", () => {
     });
 
     // `q` lives in row 1, so it is not part of the badge.
-    expect(screen.getByTestId("filter-more-toggle")).toHaveTextContent(
-      "Weitere Filter (2)"
-    );
+    expect(screen.getByTestId("filter-more-toggle")).toHaveTextContent("Weitere Filter (2)");
   });
 
   it("shows the plain label when no popover filter is active", () => {
     renderBar();
-    expect(screen.getByTestId("filter-more-toggle")).toHaveTextContent(
-      "Weitere Filter"
-    );
+    expect(screen.getByTestId("filter-more-toggle")).toHaveTextContent("Weitere Filter");
   });
 });
 
@@ -187,9 +181,7 @@ describe("FilterBar — counters carry their context (issue #2113)", () => {
     expect(total).not.toHaveTextContent(/[A-Za-zÄÖÜäöü]/);
 
     const unallocated = screen.getByTestId("counter-unallocated");
-    expect(unallocated.closest("span")).toHaveTextContent(
-      /^Nicht allokiert: 2$/
-    );
+    expect(unallocated.closest("span")).toHaveTextContent(/^Nicht allokiert: 2$/);
     expect(screen.getByTestId("connection-counters")).toBeInTheDocument();
   });
 
@@ -214,14 +206,10 @@ describe("FilterBar — the popover", () => {
     expect(within(popover).getByTestId("filter-type")).toBeInTheDocument();
     expect(within(popover).getByTestId("filter-category")).toBeInTheDocument();
     expect(within(popover).getByTestId("filter-state")).toBeInTheDocument();
-    expect(
-      within(popover).getByTestId("filter-element-subtree")
-    ).toBeInTheDocument();
+    expect(within(popover).getByTestId("filter-element-subtree")).toBeInTheDocument();
     expect(within(popover).getByTestId("filter-group")).toBeInTheDocument();
     expect(within(popover).getByTestId("saved-view-name")).toBeInTheDocument();
-    expect(
-      within(popover).getByTestId("saved-view-apply-v1")
-    ).toHaveTextContent("Offene Bremsen");
+    expect(within(popover).getByTestId("saved-view-apply-v1")).toHaveTextContent("Offene Bremsen");
   });
 
   it("carries aria-expanded and a resolvable aria-controls", () => {
@@ -231,9 +219,7 @@ describe("FilterBar — the popover", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     const controls = toggle.getAttribute("aria-controls");
     expect(controls).toBeTruthy();
-    expect(document.getElementById(controls as string)).toBe(
-      screen.getByTestId("filter-more")
-    );
+    expect(document.getElementById(controls as string)).toBe(screen.getByTestId("filter-more"));
   });
 
   it("reports a filter patch from inside the popover", () => {

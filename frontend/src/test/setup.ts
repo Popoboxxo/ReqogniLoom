@@ -57,4 +57,3 @@ if (typeof Range !== "undefined") {
 if (typeof Element !== "undefined" && !Element.prototype.getClientRects) {
   Element.prototype.getClientRects = emptyRectList;
 }
-

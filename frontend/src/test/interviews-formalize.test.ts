@@ -40,9 +40,7 @@ expectTypeOf<ReturnType<typeof interviewsApi.formalize>>().toEqualTypeOf<
   Promise<SingleFormalizeResult | MultiFormalizeResult>
 >();
 
-const proposal: ProposalItem[] = [
-  { type: "Requirement", title: "Login", fields: {}, links: [] },
-];
+const proposal: ProposalItem[] = [{ type: "Requirement", title: "Login", fields: {}, links: [] }];
 
 function makeInterview(): InterviewState {
   return {

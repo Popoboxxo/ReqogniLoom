@@ -99,11 +99,7 @@ export function DocumentForm({
   };
 
   return (
-    <form
-      className={styles.form}
-      data-testid="document-form"
-      onSubmit={submit}
-    >
+    <form className={styles.form} data-testid="document-form" onSubmit={submit}>
       <div className={styles.formHeader}>
         <h2 className={styles.detailTitle}>{t("documents.editTitle")}</h2>
       </div>

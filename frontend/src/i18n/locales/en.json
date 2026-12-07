@@ -1,4 +1,5 @@
-{  "mobile": {
+{
+  "mobile": {
     "desktopOnly": "{{feature}}: editing is available on desktop only.",
     "featureDiagram": "Diagram",
     "featureCanvas": "Canvas"
@@ -4301,10 +4302,10 @@
       "linkedTests": "Linked test cases",
       "lastRun": "Latest test run",
       "lastRunNone": "No completed run",
-    "auditHeading": "Gated audit findings",
-    "auditRule": "Rule",
-    "auditSeverity": "Severity",
-    "auditMessage": "Finding"
+      "auditHeading": "Gated audit findings",
+      "auditRule": "Rule",
+      "auditSeverity": "Severity",
+      "auditMessage": "Finding"
     },
     "tagline": "Effect-chain analysis (CR)",
     "transitions": {
@@ -4382,7 +4383,7 @@
       "analyze": "Start impact analysis",
       "refresh": "Refresh",
       "refreshing": "Refreshing …",
-    "refreshed": "Status refreshed.",
+      "refreshed": "Status refreshed.",
       "force": "Force analysis",
       "forceHint": "Forcing bypasses the staleness check (approver/admin).",
       "policy": {

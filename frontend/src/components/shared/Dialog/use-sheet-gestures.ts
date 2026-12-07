@@ -100,18 +100,15 @@ export function useSwipeToDismiss({
       draggedRef.current = 0;
       event.currentTarget.setPointerCapture?.(event.pointerId);
     },
-    [enabled],
+    [enabled]
   );
 
-  const onPointerMove = useCallback(
-    (event: ReactPointerEvent<HTMLElement>): void => {
-      if (startYRef.current === null) return;
-      // Only downward movement counts; an upward drag is not a dismissal
-      // gesture and must not accumulate negative credit.
-      draggedRef.current = Math.max(0, event.clientY - startYRef.current);
-    },
-    [],
-  );
+  const onPointerMove = useCallback((event: ReactPointerEvent<HTMLElement>): void => {
+    if (startYRef.current === null) return;
+    // Only downward movement counts; an upward drag is not a dismissal
+    // gesture and must not accumulate negative credit.
+    draggedRef.current = Math.max(0, event.clientY - startYRef.current);
+  }, []);
 
   const onPointerUp = useCallback(
     (event: ReactPointerEvent<HTMLElement>): void => {
@@ -120,14 +117,14 @@ export function useSwipeToDismiss({
       endDrag(event);
       if (enabled && dragged >= threshold) onDismiss();
     },
-    [enabled, endDrag, onDismiss, threshold],
+    [enabled, endDrag, onDismiss, threshold]
   );
 
   const onPointerCancel = useCallback(
     (event: ReactPointerEvent<HTMLElement>): void => {
       endDrag(event);
     },
-    [endDrag],
+    [endDrag]
   );
 
   return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel };
@@ -156,14 +153,8 @@ export function useSheetViewport(panelRef: RefObject<HTMLElement | null>): void 
 
     const sync = (): void => {
       const visibleHeight = Math.round(viewport.height);
-      const covered = Math.max(
-        0,
-        Math.round(window.innerHeight) - visibleHeight,
-      );
-      panel.style.setProperty(
-        "--sheet-viewport-height",
-        `${visibleHeight}px`,
-      );
+      const covered = Math.max(0, Math.round(window.innerHeight) - visibleHeight);
+      panel.style.setProperty("--sheet-viewport-height", `${visibleHeight}px`);
       panel.style.setProperty("--sheet-keyboard-inset", `${covered}px`);
     };
 

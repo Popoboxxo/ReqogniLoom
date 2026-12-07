@@ -190,9 +190,7 @@ describe("resolveArtifactRefs (batch)", () => {
 
     expect(mockResolve).toHaveBeenCalledTimes(1);
     expect(refs[ARTIFACT_ID].route).toBe(`/requirements/${ENTITY_ID}`);
-    expect(refs[second].route).toBe(
-      "/testcases/77000000-0000-0000-0000-000000000001"
-    );
+    expect(refs[second].route).toBe("/testcases/77000000-0000-0000-0000-000000000001");
   });
 
   it("returns a non-navigable entry for every id the backend omits", async () => {
@@ -222,4 +220,3 @@ describe("resolveArtifactRefs (batch)", () => {
     expect(mockResolve).toHaveBeenCalledWith([ARTIFACT_ID]);
   });
 });
-

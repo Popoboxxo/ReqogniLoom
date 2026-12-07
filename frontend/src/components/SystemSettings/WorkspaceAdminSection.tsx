@@ -103,9 +103,7 @@ export function WorkspaceAdminSection(): JSX.Element {
 
   const handleCloneWorkspace = useCallback(async (): Promise<void> => {
     if (!activeWorkspace) return;
-    const fields = [
-      { name: "cloneName", value: cloneName, inputId: "clone-workspace-name" },
-    ];
+    const fields = [{ name: "cloneName", value: cloneName, inputId: "clone-workspace-name" }];
     const invalid = validate(fields);
     if (invalid.length > 0) {
       focusFirstInvalid(fields, invalid);
@@ -124,14 +122,7 @@ export function WorkspaceAdminSection(): JSX.Element {
     } finally {
       setIsCloning(false);
     }
-  }, [
-    activeWorkspace,
-    cloneName,
-    navigate,
-    reloadWorkspaces,
-    validate,
-    focusFirstInvalid,
-  ]);
+  }, [activeWorkspace, cloneName, navigate, reloadWorkspaces, validate, focusFirstInvalid]);
 
   if (!activeWorkspace) {
     return <p className={styles.emptyMessage}>{t("errors.generic")}</p>;
@@ -142,9 +133,7 @@ export function WorkspaceAdminSection(): JSX.Element {
       {/* System Health dashboard — infra status + recent audit log */}
       <section className={styles.card} data-testid="system-health-section">
         <h3 className={styles.heading}>{t("systemHealth.title", "System Health")}</h3>
-        <p
-          className={styles.sectionHint}
-        >
+        <p className={styles.sectionHint}>
           {t(
             "systemHealth.sectionHint",
             "Live status of database, redis, celery worker/beat, MCP server and LLM provider, plus recent audit-log entries."
@@ -160,17 +149,12 @@ export function WorkspaceAdminSection(): JSX.Element {
         </button>
       </section>
 
-      <SystemHealthDialog
-        isOpen={showSystemHealth}
-        onClose={() => setShowSystemHealth(false)}
-      />
+      <SystemHealthDialog isOpen={showSystemHealth} onClose={() => setShowSystemHealth(false)} />
 
       {/* Tri-Label Overview — read-only DE/EN TraceLink-type reference (UMSETZUNGSPLAN_SYSENG_2.0.md §1.3) */}
       <section className={styles.card} data-testid="tri-label-overview-section">
         <h3 className={styles.heading}>{t("triLabelOverview.title", "Tri-Label Overview")}</h3>
-        <p
-          className={styles.sectionHint}
-        >
+        <p className={styles.sectionHint}>
           {t(
             "triLabelOverview.sectionHint",
             "Read-only reference of all 14 TraceLink types with their German/English downstream, upstream and neutral labels."
@@ -196,7 +180,9 @@ export function WorkspaceAdminSection(): JSX.Element {
 
       {/* Workspace Administration (REQ-L1-042) */}
       <section className={styles.card} data-testid="lifecycle-section">
-        <h3 className={styles.heading}>{t("settings.lifecycleSection", "Workspace Administration")}</h3>
+        <h3 className={styles.heading}>
+          {t("settings.lifecycleSection", "Workspace Administration")}
+        </h3>
 
         {activeWorkspace.is_active !== false && (
           <button
@@ -238,9 +224,7 @@ export function WorkspaceAdminSection(): JSX.Element {
               onClick={() => void handleCloneWorkspace()}
               disabled={isCloning}
             >
-              {isCloning
-                ? t("settings.cloningSandbox")
-                : t("settings.createSandbox")}
+              {isCloning ? t("settings.cloningSandbox") : t("settings.createSandbox")}
             </button>
           </div>
         )}
@@ -269,7 +253,11 @@ export function WorkspaceAdminSection(): JSX.Element {
         <button
           type="button"
           data-testid="delete-workspace-btn"
-          onClick={() => { setShowDeleteModal(true); setDeleteError(null); setDeleteConfirmation(""); }}
+          onClick={() => {
+            setShowDeleteModal(true);
+            setDeleteError(null);
+            setDeleteConfirmation("");
+          }}
           className="btn-danger"
         >
           {t("settings.deleteWorkspace", "Delete Workspace")}
@@ -278,7 +266,11 @@ export function WorkspaceAdminSection(): JSX.Element {
         {showDeleteModal && (
           <Dialog
             title={t("settings.deleteConfirmTitle", "Delete Workspace")}
-            onClose={() => { setShowDeleteModal(false); setDeleteConfirmation(""); setDeleteError(null); }}
+            onClose={() => {
+              setShowDeleteModal(false);
+              setDeleteConfirmation("");
+              setDeleteError(null);
+            }}
             size="sm"
             testId="delete-modal"
             footer={
@@ -287,7 +279,11 @@ export function WorkspaceAdminSection(): JSX.Element {
                   type="button"
                   className="btn-secondary"
                   data-testid="delete-cancel-btn"
-                  onClick={() => { setShowDeleteModal(false); setDeleteConfirmation(""); setDeleteError(null); }}
+                  onClick={() => {
+                    setShowDeleteModal(false);
+                    setDeleteConfirmation("");
+                    setDeleteError(null);
+                  }}
                 >
                   {t("actions.cancel", "Cancel")}
                 </button>
@@ -310,7 +306,10 @@ export function WorkspaceAdminSection(): JSX.Element {
               data-testid="delete-confirmation-input"
               type="text"
               value={deleteConfirmation}
-              onChange={(e) => { setDeleteConfirmation(e.target.value); setDeleteError(null); }}
+              onChange={(e) => {
+                setDeleteConfirmation(e.target.value);
+                setDeleteError(null);
+              }}
               placeholder={activeWorkspace.name}
               className={styles.deleteInput}
             />

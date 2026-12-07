@@ -68,18 +68,14 @@ function buildElementTree(
     const node = nodes.get(element.id);
     if (!node) continue;
     const parent =
-      element.parent_id && nodes.has(element.parent_id)
-        ? nodes.get(element.parent_id)
-        : undefined;
+      element.parent_id && nodes.has(element.parent_id) ? nodes.get(element.parent_id) : undefined;
     if (parent) parent.children.push(node);
     else roots.push(node);
   }
 
   const unallocated: AllocationRow[] = [];
   for (const requirement of requirements) {
-    const target = requirement.element_id
-      ? nodes.get(requirement.element_id)
-      : undefined;
+    const target = requirement.element_id ? nodes.get(requirement.element_id) : undefined;
     if (target) target.requirements.push(requirement);
     else unallocated.push(requirement);
   }
@@ -104,16 +100,11 @@ export function TreeRenderer({
   elementsLoading = false,
 }: AllocationRendererProps): JSX.Element {
   const { t } = useTranslation();
-  const [draggingRequirementId, setDraggingRequirementId] = useState<
-    string | null
-  >(null);
+  const [draggingRequirementId, setDraggingRequirementId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
-  const [pickerRequirement, setPickerRequirement] =
-    useState<AllocationRow | null>(null);
+  const [pickerRequirement, setPickerRequirement] = useState<AllocationRow | null>(null);
   const [pickerQuery, setPickerQuery] = useState("");
-  const [error, setError] = useState<{ code: string; message: string } | null>(
-    null
-  );
+  const [error, setError] = useState<{ code: string; message: string } | null>(null);
 
   const { roots, unallocated } = useMemo(
     () => buildElementTree(elements, requirements),
@@ -150,10 +141,7 @@ export function TreeRenderer({
   const requirementById = (id: string): AllocationRow | undefined =>
     requirements.find((row) => row.id === id);
 
-  const handleDragStart = (
-    row: AllocationRow,
-    event: DragEvent<HTMLElement>
-  ): void => {
+  const handleDragStart = (row: AllocationRow, event: DragEvent<HTMLElement>): void => {
     if (isRowLocked(row.locked)) {
       event.preventDefault();
       return;
@@ -181,9 +169,7 @@ export function TreeRenderer({
     await run(() => allocate(requirementId, elementId));
   };
 
-  const handleDropOnUnallocated = async (
-    event: DragEvent<HTMLElement>
-  ): Promise<void> => {
+  const handleDropOnUnallocated = async (event: DragEvent<HTMLElement>): Promise<void> => {
     event.preventDefault();
     const requirementId = resolveDragged(event);
     setDraggingRequirementId(null);
@@ -192,9 +178,7 @@ export function TreeRenderer({
     const requirement = requirementById(requirementId);
     if (!requirement || isRowLocked(requirement.locked)) return;
     if (!requirement.allocation_trace_link_id) return;
-    await run(() =>
-      deallocate(requirement.allocation_trace_link_id as string)
-    );
+    await run(() => deallocate(requirement.allocation_trace_link_id as string));
   };
 
   const pickerElements = useMemo(() => {
@@ -202,10 +186,7 @@ export function TreeRenderer({
     return elements
       .slice()
       .sort(compareElementRows)
-      .filter(
-        (element) =>
-          !needle || element.title.toLowerCase().includes(needle)
-      );
+      .filter((element) => !needle || element.title.toLowerCase().includes(needle));
   }, [elements, pickerQuery]);
 
   const chooseElement = async (element: AllocationRow): Promise<void> => {
@@ -224,16 +205,13 @@ export function TreeRenderer({
     // V.4: state lives on the row. "Outside the filter" is a resolved target
     // the element read no longer contains — not the same as "unallocated".
     const targetExternal =
-      Boolean(row.allocated_to) &&
-      !targetTitleByArtifact.has(row.allocated_to as string);    return (
+      Boolean(row.allocated_to) && !targetTitleByArtifact.has(row.allocated_to as string);
+    return (
       <li
         key={row.id}
         data-testid={`req-row-${row.id}`}
         data-locked={locked ? "true" : "false"}
-        className={[
-          styles.reqRow,
-          locked ? styles.reqRowLocked : styles.reqRowDraggable,
-        ].join(" ")}
+        className={[styles.reqRow, locked ? styles.reqRowLocked : styles.reqRowDraggable].join(" ")}
         draggable={!locked}
         onDragStart={(event) => handleDragStart(row, event)}
         onDragEnd={() => setDraggingRequirementId(null)}
@@ -278,9 +256,7 @@ export function TreeRenderer({
             })}
           >
             <Lock aria-hidden="true" size={14} />
-            {lockedState && (
-              <span className={styles.lockState}>{lockedState}</span>
-            )}
+            {lockedState && <span className={styles.lockState}>{lockedState}</span>}
           </span>
         )}
         <button
@@ -307,10 +283,7 @@ export function TreeRenderer({
             "Allokieren auf …" button on every requirement row. */}
         {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
         <div
-          className={[
-            styles.elementNode,
-            isDropTarget ? styles.elementNodeDropTarget : "",
-          ]
+          className={[styles.elementNode, isDropTarget ? styles.elementNodeDropTarget : ""]
             .filter(Boolean)
             .join(" ")}
           data-testid={`element-node-${node.row.id}`}
@@ -327,38 +300,25 @@ export function TreeRenderer({
               <span
                 className={styles.lockIcon}
                 data-testid={`element-locked-${node.row.id}`}
-                title={
-                  lockStateName(node.row.locked) ?? t("connectionView.locked")
-                }
+                title={lockStateName(node.row.locked) ?? t("connectionView.locked")}
                 aria-label={t("connectionView.lockedTooltip", {
-                  state:
-                    lockStateName(node.row.locked) ??
-                    t("connectionView.locked"),
+                  state: lockStateName(node.row.locked) ?? t("connectionView.locked"),
                 })}
               >
                 <Lock aria-hidden="true" size={14} />
               </span>
             )}
-            {node.row.type && (
-              <span className={styles.badge}>{node.row.type}</span>
-            )}
-            <span
-              className={styles.countBadge}
-              data-testid={`element-count-${node.row.id}`}
-            >
+            {node.row.type && <span className={styles.badge}>{node.row.type}</span>}
+            <span className={styles.countBadge} data-testid={`element-count-${node.row.id}`}>
               {node.requirements.length}
             </span>
           </div>
           {node.requirements.length > 0 && (
-            <ul className={styles.reqList}>
-              {node.requirements.map(renderRequirement)}
-            </ul>
+            <ul className={styles.reqList}>{node.requirements.map(renderRequirement)}</ul>
           )}
         </div>
         {node.children.length > 0 && (
-          <ul className={styles.treeList}>
-            {node.children.map(renderNode)}
-          </ul>
+          <ul className={styles.treeList}>{node.children.map(renderNode)}</ul>
         )}
       </li>
     );
@@ -379,11 +339,7 @@ export function TreeRenderer({
       )}
 
       {elementsError ? (
-        <div
-          role="alert"
-          className={styles.error}
-          data-testid="connection-element-error"
-        >
+        <div role="alert" className={styles.error} data-testid="connection-element-error">
           {t("connectionView.elementsError", {
             message: elementsError.message,
           })}
@@ -397,9 +353,7 @@ export function TreeRenderer({
           {t("connectionView.empty")}
         </p>
       ) : (
-        <ul className={styles.treeList}>
-          {roots.map(renderNode)}
-        </ul>
+        <ul className={styles.treeList}>{roots.map(renderNode)}</ul>
       )}
 
       {/* Pointer drop target for deallocating; the keyboard path is the picker
@@ -421,17 +375,11 @@ export function TreeRenderer({
         onDragLeave={() => setDropTarget(null)}
         onDrop={(event) => void handleDropOnUnallocated(event)}
       >
-        <h2 className={styles.sectionTitle}>
-          {t("connectionView.unallocated")}
-        </h2>
+        <h2 className={styles.sectionTitle}>{t("connectionView.unallocated")}</h2>
         {unallocated.length > 0 ? (
-          <ul className={styles.reqList}>
-            {unallocated.map(renderRequirement)}
-          </ul>
+          <ul className={styles.reqList}>{unallocated.map(renderRequirement)}</ul>
         ) : (
-          <p className={styles.status}>
-            {t("connectionView.unallocatedEmpty")}
-          </p>
+          <p className={styles.status}>{t("connectionView.unallocatedEmpty")}</p>
         )}
       </section>
 

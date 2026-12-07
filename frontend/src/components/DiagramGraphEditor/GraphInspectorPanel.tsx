@@ -84,7 +84,9 @@ export function GraphInspectorPanel({
         {selectedNode ? (
           <NodeInspector
             flowNode={selectedNode}
-            groupNodes={nodes.filter((n) => n.data.node.type === "group" && n.id !== selectedNode.id)}
+            groupNodes={nodes.filter(
+              (n) => n.data.node.type === "group" && n.id !== selectedNode.id
+            )}
             editMode={editMode}
             onUpdate={(patch) => onUpdateNode(selectedNode.id, patch)}
             onDelete={() => onDeleteNode(selectedNode.id)}
@@ -139,7 +141,9 @@ function NodeInspector({
 
   return (
     <div data-testid="graph-inspector-node">
-      <label className={styles.sectionLabel} htmlFor="graph-inspector-node-label">{t("diagramGraph.inspector.label")}</label>
+      <label className={styles.sectionLabel} htmlFor="graph-inspector-node-label">
+        {t("diagramGraph.inspector.label")}
+      </label>
       <input
         id="graph-inspector-node-label"
         className={styles.fieldInput}
@@ -149,7 +153,9 @@ function NodeInspector({
         data-testid="graph-inspector-node-label"
       />
 
-      <label className={styles.sectionLabel} htmlFor="graph-inspector-node-type">{t("diagramGraph.inspector.type")}</label>
+      <label className={styles.sectionLabel} htmlFor="graph-inspector-node-type">
+        {t("diagramGraph.inspector.type")}
+      </label>
       <select
         id="graph-inspector-node-type"
         className={styles.fieldSelect}
@@ -165,7 +171,9 @@ function NodeInspector({
         ))}
       </select>
 
-      <label className={styles.sectionLabel} htmlFor="graph-inspector-node-accent">{t("diagramGraph.inspector.accent")}</label>
+      <label className={styles.sectionLabel} htmlFor="graph-inspector-node-accent">
+        {t("diagramGraph.inspector.accent")}
+      </label>
       <select
         id="graph-inspector-node-accent"
         className={styles.fieldSelect}
@@ -183,7 +191,9 @@ function NodeInspector({
 
       {groupNodes.length > 0 && (
         <>
-          <label className={styles.sectionLabel} htmlFor="graph-inspector-node-parent">{t("diagramGraph.inspector.parentGroup")}</label>
+          <label className={styles.sectionLabel} htmlFor="graph-inspector-node-parent">
+            {t("diagramGraph.inspector.parentGroup")}
+          </label>
           <select
             id="graph-inspector-node-parent"
             className={styles.fieldSelect}
@@ -280,7 +290,9 @@ function ArtifactRefPicker({
 
   return (
     <div data-testid="graph-inspector-artifact-ref">
-      <label className={styles.sectionLabel} htmlFor="graph-inspector-artifact-entity-type">{t("diagramGraph.inspector.artifactRef")}</label>
+      <label className={styles.sectionLabel} htmlFor="graph-inspector-artifact-entity-type">
+        {t("diagramGraph.inspector.artifactRef")}
+      </label>
       <select
         id="graph-inspector-artifact-entity-type"
         className={styles.fieldSelect}
@@ -359,7 +371,9 @@ function EdgeInspector({
 
   return (
     <div data-testid="graph-inspector-edge">
-      <label className={styles.sectionLabel} htmlFor="graph-inspector-edge-label">{t("diagramGraph.inspector.label")}</label>
+      <label className={styles.sectionLabel} htmlFor="graph-inspector-edge-label">
+        {t("diagramGraph.inspector.label")}
+      </label>
       <input
         id="graph-inspector-edge-label"
         className={styles.fieldInput}
@@ -369,7 +383,9 @@ function EdgeInspector({
         data-testid="graph-inspector-edge-label"
       />
 
-      <label className={styles.sectionLabel} htmlFor="graph-inspector-edge-type">{t("diagramGraph.inspector.type")}</label>
+      <label className={styles.sectionLabel} htmlFor="graph-inspector-edge-type">
+        {t("diagramGraph.inspector.type")}
+      </label>
       <select
         id="graph-inspector-edge-type"
         className={styles.fieldSelect}
@@ -385,7 +401,9 @@ function EdgeInspector({
         ))}
       </select>
 
-      <label className={styles.sectionLabel} htmlFor="graph-inspector-edge-line">{t("diagramGraph.inspector.lineStyle")}</label>
+      <label className={styles.sectionLabel} htmlFor="graph-inspector-edge-line">
+        {t("diagramGraph.inspector.lineStyle")}
+      </label>
       <select
         id="graph-inspector-edge-line"
         className={styles.fieldSelect}
@@ -399,7 +417,9 @@ function EdgeInspector({
       </select>
 
       <div className={styles.rulesGrid}>
-        <label className={styles.ruleKey} htmlFor="graph-inspector-edge-source-handle">{t("diagramGraph.inspector.sourceHandle")}</label>
+        <label className={styles.ruleKey} htmlFor="graph-inspector-edge-source-handle">
+          {t("diagramGraph.inspector.sourceHandle")}
+        </label>
         <select
           id="graph-inspector-edge-source-handle"
           className={styles.fieldSelect}
@@ -414,7 +434,9 @@ function EdgeInspector({
             </option>
           ))}
         </select>
-        <label className={styles.ruleKey} htmlFor="graph-inspector-edge-target-handle">{t("diagramGraph.inspector.targetHandle")}</label>
+        <label className={styles.ruleKey} htmlFor="graph-inspector-edge-target-handle">
+          {t("diagramGraph.inspector.targetHandle")}
+        </label>
         <select
           id="graph-inspector-edge-target-handle"
           className={styles.fieldSelect}

@@ -14,12 +14,7 @@ import type { AttributeOption, AttributeType } from "../../../api/attribute-defi
 import type { FilterOperator } from "../../../api/table-views";
 
 export type FilterControl =
-  | "text"
-  | "enum"
-  | "number-range"
-  | "date-range"
-  | "boolean"
-  | "reference";
+  "text" | "enum" | "number-range" | "date-range" | "boolean" | "reference";
 
 export function filterControlFor(type: AttributeType): FilterControl | null {
   switch (type) {

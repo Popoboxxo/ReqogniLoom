@@ -40,7 +40,9 @@ vi.mock("../../api/tracelinks", () => ({
   tracelinksApi: {
     impact: vi.fn().mockResolvedValue([]),
     list: vi.fn().mockResolvedValue({ count: 0, next: null, previous: null, results: [] }),
-    listForArtifact: vi.fn().mockResolvedValue({ count: 0, next: null, previous: null, results: [] }),
+    listForArtifact: vi
+      .fn()
+      .mockResolvedValue({ count: 0, next: null, previous: null, results: [] }),
     create: vi.fn(),
     delete: vi.fn(),
   },
@@ -143,19 +145,22 @@ describe("GoalsPage", () => {
     vi.mocked(mainGoalModule.mainGoalApi.current).mockResolvedValue(null);
     vi.mocked(goalsModule.goalsApi.versions).mockResolvedValue([]);
     vi.mocked(mainGoalModule.mainGoalApi.versions).mockResolvedValue([]);
-    vi.mocked(workflowTransitionsModule.workflowTransitionsApi.getTransitions)
-      .mockResolvedValue({
-        current_state: "Freigegeben",
-        states: ["Entwurf", "Freigegeben", "Archiviert"],
-        allowed_transitions: [],
-      });
+    vi.mocked(workflowTransitionsModule.workflowTransitionsApi.getTransitions).mockResolvedValue({
+      current_state: "Freigegeben",
+      states: ["Entwurf", "Freigegeben", "Archiviert"],
+      allowed_transitions: [],
+    });
     mockTransitions();
   });
 
   it("renders the two tree roots and shows the main goal by default", async () => {
     vi.mocked(goalsModule.goalsApi.list).mockResolvedValue([]);
 
-    render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
 
     expect(await screen.findByTestId("goals-tree-node-__main-goal__")).toBeInTheDocument();
     expect(screen.getByTestId("goals-tree-node-__goals__")).toBeInTheDocument();
@@ -169,7 +174,11 @@ describe("GoalsPage", () => {
       makeGoal({ id: "g2", lineage_id: "l2", title: "New Goal" })
     );
 
-    render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
 
     expect(await screen.findByText("Existing Goal")).toBeInTheDocument();
 
@@ -190,9 +199,7 @@ describe("GoalsPage", () => {
       })
     );
     // A successful create closes the dialog (ch. 12.8).
-    await waitFor(() =>
-      expect(screen.queryByTestId("goal-form-dialog")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("goal-form-dialog")).not.toBeInTheDocument());
   });
 
   // Issue #1405 / finding R1-07: the header CTA carries
@@ -207,7 +214,11 @@ describe("GoalsPage", () => {
     const user = userEvent.setup();
     vi.mocked(goalsModule.goalsApi.list).mockResolvedValue([]);
 
-    render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
 
     const createButton = await screen.findByTestId("create-goal-btn");
     fireEvent.click(createButton);
@@ -218,9 +229,7 @@ describe("GoalsPage", () => {
 
     await user.keyboard("{Escape}");
 
-    await waitFor(() =>
-      expect(screen.queryByTestId("goal-form-dialog")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("goal-form-dialog")).not.toBeInTheDocument());
     // ... and gets it back once the dialog is gone (ch. 12.8).
     expect(createButton).not.toBeDisabled();
     expect(document.activeElement).toBe(createButton);
@@ -229,7 +238,11 @@ describe("GoalsPage", () => {
   it("explains an empty title on click instead of disabling Create (#1732)", async () => {
     vi.mocked(goalsModule.goalsApi.list).mockResolvedValue([]);
 
-    render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
 
     fireEvent.click(await screen.findByTestId("create-goal-btn"));
 
@@ -238,10 +251,7 @@ describe("GoalsPage", () => {
 
     fireEvent.click(save);
     expect(await screen.findByRole("alert")).toHaveTextContent(/required|erforderlich/i);
-    expect(screen.getByTestId("goal-title-input")).toHaveAttribute(
-      "aria-invalid",
-      "true",
-    );
+    expect(screen.getByTestId("goal-title-input")).toHaveAttribute("aria-invalid", "true");
 
     fireEvent.change(screen.getByTestId("goal-title-input"), {
       target: { value: "Something" },
@@ -250,11 +260,13 @@ describe("GoalsPage", () => {
   });
 
   it("displays the workflow status of the selected goal", async () => {
-    vi.mocked(goalsModule.goalsApi.list).mockResolvedValue([
-      makeGoal({ status: "Freigegeben" }),
-    ]);
+    vi.mocked(goalsModule.goalsApi.list).mockResolvedValue([makeGoal({ status: "Freigegeben" })]);
 
-    render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
     await selectGoal("g1");
 
     expect(await screen.findByTestId("goal-status")).toHaveTextContent("Freigegeben");
@@ -265,7 +277,11 @@ describe("GoalsPage", () => {
     // status without a separator, rendering "Existing GoalEntwurf".
     vi.mocked(goalsModule.goalsApi.list).mockResolvedValue([makeGoal()]);
 
-    render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
 
     const row = await screen.findByTestId("goal-row-g1");
     expect(within(row).getByTestId("goal-row-g1-status")).toHaveTextContent("Entwurf");
@@ -282,7 +298,11 @@ describe("GoalsPage", () => {
       new_state: "Freigegeben",
     });
 
-    render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
     await selectGoal("g1");
 
     fireEvent.click(await screen.findByTestId("goal-transition-Freigegeben"));
@@ -295,41 +315,32 @@ describe("GoalsPage", () => {
       )
     );
     // The preset requires a non-empty reason for this move.
-    expect(
-      vi.mocked(goalsModule.goalsApi.transition).mock.calls[0][2]
-    ).toBeTruthy();
+    expect(vi.mocked(goalsModule.goalsApi.transition).mock.calls[0][2]).toBeTruthy();
   });
 
   it("hides the approve control when the workflow does not allow it", async () => {
-    vi.mocked(goalsModule.goalsApi.list).mockResolvedValue([
-      makeGoal({ status: "Freigegeben" }),
-    ]);
+    vi.mocked(goalsModule.goalsApi.list).mockResolvedValue([makeGoal({ status: "Freigegeben" })]);
     // From "Freigegeben" the goal_default preset offers archive / rework,
     // never another approval.
-    mockTransitions(
-      { target_state: "Archiviert" },
-      { target_state: "Entwurf" }
-    );
+    mockTransitions({ target_state: "Archiviert" }, { target_state: "Entwurf" });
 
-    render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
     await selectGoal("g1");
 
     await screen.findByTestId("goal-detail");
-    expect(
-      screen.queryByTestId("goal-transition-Freigegeben")
-    ).not.toBeInTheDocument();
-    expect(
-      await screen.findByTestId("goal-transition-Archiviert")
-    ).toBeInTheDocument();
+    expect(screen.queryByTestId("goal-transition-Freigegeben")).not.toBeInTheDocument();
+    expect(await screen.findByTestId("goal-transition-Archiviert")).toBeInTheDocument();
   });
 
   it("renders lifecycle buttons from allowed_transitions, not from the status name", async () => {
     // A workspace with a customised Goal state machine (ADR-06): neither the
     // state names nor the moves match the stock German preset. The button
     // must still appear, labelled with the server's target state.
-    vi.mocked(goalsModule.goalsApi.list).mockResolvedValue([
-      makeGoal({ status: "Proposed" }),
-    ]);
+    vi.mocked(goalsModule.goalsApi.list).mockResolvedValue([makeGoal({ status: "Proposed" })]);
     mockTransitions({ target_state: "Ratified", requires_change_reason: true });
     vi.mocked(goalsModule.goalsApi.transition).mockResolvedValue({
       id: "g1",
@@ -337,7 +348,11 @@ describe("GoalsPage", () => {
       new_state: "Ratified",
     });
 
-    render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
     await selectGoal("g1");
 
     const button = await screen.findByTestId("goal-transition-Ratified");
@@ -358,9 +373,7 @@ describe("GoalsPage", () => {
     // answers DELETE with 405 and drops archived rows from the list), so it
     // is confirmed first. The change reason is still omitted because the
     // preset does not demand one for this move.
-    vi.mocked(goalsModule.goalsApi.list).mockResolvedValue([
-      makeGoal({ status: "Freigegeben" }),
-    ]);
+    vi.mocked(goalsModule.goalsApi.list).mockResolvedValue([makeGoal({ status: "Freigegeben" })]);
     mockTransitions({ target_state: "Archiviert", requires_change_reason: false });
     vi.mocked(goalsModule.goalsApi.transition).mockResolvedValue({
       id: "g1",
@@ -368,7 +381,11 @@ describe("GoalsPage", () => {
       new_state: "Archiviert",
     });
 
-    render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
     await selectGoal("g1");
 
     fireEvent.click(await screen.findByTestId("goal-transition-Archiviert"));
@@ -380,11 +397,7 @@ describe("GoalsPage", () => {
     fireEvent.click(screen.getByTestId("goal-archive-dialog-confirm"));
 
     await waitFor(() =>
-      expect(goalsModule.goalsApi.transition).toHaveBeenCalledWith(
-        "g1",
-        "Archiviert",
-        ""
-      )
+      expect(goalsModule.goalsApi.transition).toHaveBeenCalledWith("g1", "Archiviert", "")
     );
   });
 
@@ -408,7 +421,11 @@ describe("GoalsPage", () => {
       new_state: "Withdrawn",
     });
 
-    render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
     await selectGoal("g1");
 
     fireEvent.click(await screen.findByTestId("goal-transition-Withdrawn"));
@@ -426,12 +443,14 @@ describe("GoalsPage", () => {
   });
 
   it("does not archive a goal when the confirmation is dismissed", async () => {
-    vi.mocked(goalsModule.goalsApi.list).mockResolvedValue([
-      makeGoal({ status: "Freigegeben" }),
-    ]);
+    vi.mocked(goalsModule.goalsApi.list).mockResolvedValue([makeGoal({ status: "Freigegeben" })]);
     mockTransitions({ target_state: "Archiviert" });
 
-    render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
     await selectGoal("g1");
 
     fireEvent.click(await screen.findByTestId("goal-transition-Archiviert"));
@@ -447,17 +466,17 @@ describe("GoalsPage", () => {
     // 404 = no workflow configured for this workspace/type. The detail pane
     // degrades to read-only instead of showing a control that cannot work.
     vi.mocked(goalsModule.goalsApi.list).mockResolvedValue([makeGoal()]);
-    vi.mocked(goalsModule.goalsApi.getTransitions).mockRejectedValue(
-      new Error("Not found")
-    );
+    vi.mocked(goalsModule.goalsApi.getTransitions).mockRejectedValue(new Error("Not found"));
 
-    render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
     await selectGoal("g1");
 
     await screen.findByTestId("goal-detail");
-    expect(
-      screen.queryByTestId("goal-transition-Freigegeben")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("goal-transition-Freigegeben")).not.toBeInTheDocument();
     // ...and no error banner: the goal itself loaded fine.
     expect(screen.queryByTestId("goals-error")).not.toBeInTheDocument();
   });
@@ -468,7 +487,11 @@ describe("GoalsPage", () => {
       makeGoal({ id: "g1-v2", sequence_number: 2, title: "Existing Goal, revised" })
     );
 
-    render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
     await selectGoal("g1");
 
     fireEvent.click(await screen.findByTestId("goal-edit-button"));
@@ -507,7 +530,11 @@ describe("GoalsPage", () => {
     const user = userEvent.setup();
     vi.mocked(goalsModule.goalsApi.list).mockResolvedValue([makeGoal()]);
 
-    render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
     await selectGoal("g1");
 
     const editButton = await screen.findByTestId("goal-edit-button");
@@ -519,9 +546,7 @@ describe("GoalsPage", () => {
 
     await user.keyboard("{Escape}");
 
-    await waitFor(() =>
-      expect(screen.queryByTestId("goal-form-dialog")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("goal-form-dialog")).not.toBeInTheDocument());
     expect(document.activeElement).toBe(editButton);
   });
 
@@ -531,7 +556,11 @@ describe("GoalsPage", () => {
       new Error("Goals are not enabled for this workspace")
     );
 
-    render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
 
     fireEvent.click(await screen.findByTestId("create-goal-btn"));
     fireEvent.change(await screen.findByTestId("goal-title-input"), {
@@ -540,9 +569,7 @@ describe("GoalsPage", () => {
     fireEvent.click(screen.getByTestId("goal-create-button"));
 
     // ch. 12.12: the cause is stated where the action was triggered...
-    expect(await screen.findByTestId("goal-form-error")).toHaveTextContent(
-      /Goals are not enabled/
-    );
+    expect(await screen.findByTestId("goal-form-error")).toHaveTextContent(/Goals are not enabled/);
     // ...and the dialog stays open so the input is not lost.
     expect(screen.getByTestId("goal-form")).toBeInTheDocument();
   });
@@ -550,11 +577,13 @@ describe("GoalsPage", () => {
   it("surfaces a rejected approval (role gate)", async () => {
     vi.mocked(goalsModule.goalsApi.list).mockResolvedValue([makeGoal()]);
     mockTransitions({ target_state: "Freigegeben", requires_change_reason: true });
-    vi.mocked(goalsModule.goalsApi.transition).mockRejectedValue(
-      new Error("Role not allowed")
-    );
+    vi.mocked(goalsModule.goalsApi.transition).mockRejectedValue(new Error("Role not allowed"));
 
-    render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
     await selectGoal("g1");
 
     fireEvent.click(await screen.findByTestId("goal-transition-Freigegeben"));
@@ -565,7 +594,11 @@ describe("GoalsPage", () => {
   it("offers the create action from the empty state, but not from the no-match state", async () => {
     vi.mocked(goalsModule.goalsApi.list).mockResolvedValue([]);
 
-    render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
 
     fireEvent.click(await screen.findByTestId("goals-empty-create"));
     expect(await screen.findByTestId("goal-form-dialog")).toBeInTheDocument();
@@ -597,15 +630,17 @@ describe("GoalsPage", () => {
       </MemoryRouter>
     );
 
-    await waitFor(() =>
-      expect(screen.queryByTestId("goals-error")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("goals-error")).not.toBeInTheDocument());
   });
 
   it("shows the no-match state with a filter reset when nothing matches the search", async () => {
     vi.mocked(goalsModule.goalsApi.list).mockResolvedValue([makeGoal()]);
 
-    render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
     await screen.findByText("Existing Goal");
 
     fireEvent.change(screen.getByTestId("goal-list-search-input"), {
@@ -629,16 +664,18 @@ describe("GoalsPage", () => {
       { version: 1, label: "v1", modified_at: "2026-01-01T00:00:00Z" },
     ]);
 
-    render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
     await selectGoal("g1");
 
     const inspector = await screen.findByTestId("inspector-shell");
     expect(inspector).toHaveAttribute("data-artifact-kind", "goal");
     // The version list is fetched for the Goal *entity* id — the versions
     // endpoint resolves the lineage from the row itself.
-    await waitFor(() =>
-      expect(goalsModule.goalsApi.versions).toHaveBeenCalledWith("g1")
-    );
+    await waitFor(() => expect(goalsModule.goalsApi.versions).toHaveBeenCalledWith("g1"));
   });
 
   it("mounts the artifact inspector for the main goal", async () => {
@@ -648,20 +685,26 @@ describe("GoalsPage", () => {
       { version: 1, label: "v1", modified_at: "2026-01-01T00:00:00Z" },
     ]);
 
-    render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
 
     const inspector = await screen.findByTestId("inspector-shell");
     expect(inspector).toHaveAttribute("data-artifact-kind", "mainGoal");
-    await waitFor(() =>
-      expect(mainGoalModule.mainGoalApi.versions).toHaveBeenCalledWith("mg1")
-    );
+    await waitFor(() => expect(mainGoalModule.mainGoalApi.versions).toHaveBeenCalledWith("mg1"));
   });
 
   it("shows no inspector while the main goal has nothing to inspect", async () => {
     vi.mocked(goalsModule.goalsApi.list).mockResolvedValue([]);
     vi.mocked(mainGoalModule.mainGoalApi.current).mockResolvedValue(null);
 
-    render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
 
     await screen.findByTestId("main-goal-empty");
     expect(screen.queryByTestId("inspector-shell")).not.toBeInTheDocument();
@@ -704,7 +747,11 @@ describe("GoalsPage — Task 5 trace footer host migration", () => {
     try {
       setTraceFooterVisible(true);
       mockOneGoal();
-      render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+      render(
+        <MemoryRouter>
+          <GoalsPage />
+        </MemoryRouter>
+      );
       await selectGoal("g1");
       await screen.findByTestId("splitview-detail");
       const separator = screen.getByTestId("tree-width-separator");
@@ -732,19 +779,21 @@ describe("GoalsPage — Task 5 trace footer host migration", () => {
   it("mounts exactly one trace-footer as a SplitView sibling; the spine slot is empty", async () => {
     setTraceFooterVisible(true);
     mockOneGoal();
-    render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
     await selectGoal("g1");
     const footer = await screen.findByTestId("trace-footer");
 
     expect(screen.getAllByTestId("trace-footer")).toHaveLength(1);
     expect(
       ["splitview-list", "splitview-detail", "splitview-spine"].some(
-        (id) => footer.closest(`[data-testid="${id}"]`) !== null,
-      ),
+        (id) => footer.closest(`[data-testid="${id}"]`) !== null
+      )
     ).toBe(false);
-    expect(
-      footer.parentElement?.querySelector('[data-testid="splitview-list"]'),
-    ).not.toBeNull();
+    expect(footer.parentElement?.querySelector('[data-testid="splitview-list"]')).not.toBeNull();
     expect(screen.queryByTestId("splitview-spine")).not.toBeInTheDocument();
     expect(screen.queryByTestId("trace-spine")).not.toBeInTheDocument();
   });
@@ -752,7 +801,11 @@ describe("GoalsPage — Task 5 trace footer host migration", () => {
   it("footer hidden -> no trace-footer in the DOM and zero chain RPCs", async () => {
     setTraceFooterVisible(false);
     mockOneGoal();
-    render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
     await selectGoal("g1");
     await screen.findByTestId("inspector-shell");
 
@@ -764,7 +817,11 @@ describe("GoalsPage — Task 5 trace footer host migration", () => {
   it("footer ON + inspector ON -> both link views are visible (D2b)", async () => {
     setTraceFooterVisible(true);
     mockOneGoal();
-    render(<MemoryRouter><GoalsPage /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <GoalsPage />
+      </MemoryRouter>
+    );
     await selectGoal("g1");
 
     await waitFor(() => {

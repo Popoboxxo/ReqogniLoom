@@ -38,15 +38,9 @@
 import type { ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import {
-  type ReviewListItem,
-  type WorkflowArtifactType,
-} from "../../api/workflow-transitions";
+import { type ReviewListItem, type WorkflowArtifactType } from "../../api/workflow-transitions";
 import { ListToolbar } from "../shared/ListToolbar";
-import {
-  type ReviewBulkAction,
-  type ReviewBulkResult,
-} from "./review-bulk";
+import { type ReviewBulkAction, type ReviewBulkResult } from "./review-bulk";
 import type { ReviewQueueMode } from "./useReviewsData";
 import styles from "./ReviewsView.module.css";
 
@@ -79,7 +73,7 @@ function bulkReportText(
     action?: ReviewBulkAction;
     mode: ReviewQueueMode;
   },
-  t: TFunction,
+  t: TFunction
 ): string {
   const { mode } = result;
   const done =
@@ -175,19 +169,14 @@ export function ReviewQueuePanel({
   return (
     <div data-testid="reviews-list">
       <div className={styles.typeRow}>
-        <label
-          htmlFor="reviews-type-select"
-          className={styles.typeLabel}
-        >
+        <label htmlFor="reviews-type-select" className={styles.typeLabel}>
           {t("reviews.typeLabel", "Type")}
         </label>
         <select
           id="reviews-type-select"
           data-testid="reviews-type-select"
           value={artifactType}
-          onChange={(e) =>
-            onArtifactTypeChange(e.target.value as WorkflowArtifactType)
-          }
+          onChange={(e) => onArtifactTypeChange(e.target.value as WorkflowArtifactType)}
           className={styles.typeSelect}
         >
           {artifactTypeOptions.map((type) => (
@@ -199,16 +188,11 @@ export function ReviewQueuePanel({
         {/* #1193: the per-type filter made the page look empty while 68
             approvals were pending elsewhere. The aggregate count answers "is
             anything waiting at all?" independent of the selected type. */}
-        {!totalPendingCountLoading &&
-          totalPendingCount !== null &&
-          totalPendingCount > 0 && (
-            <span
-              className={styles.totalBadge}
-              data-testid="reviews-total-pending"
-            >
-              {t("reviews.totalPending", { count: totalPendingCount })}
-            </span>
-          )}
+        {!totalPendingCountLoading && totalPendingCount !== null && totalPendingCount > 0 && (
+          <span className={styles.totalBadge} data-testid="reviews-total-pending">
+            {t("reviews.totalPending", { count: totalPendingCount })}
+          </span>
+        )}
       </div>
 
       {modeControls}
@@ -278,11 +262,7 @@ export function ReviewQueuePanel({
       {/* #1193: the cause behind the "N failed" count — previously the
           rejection was swallowed entirely. */}
       {bulkError && (
-        <p
-          role="alert"
-          data-testid="reviews-bulk-confirm-error"
-          className={styles.errorText}
-        >
+        <p role="alert" data-testid="reviews-bulk-confirm-error" className={styles.errorText}>
           {t("reviews.bulkConfirmError")}: {bulkError}
         </p>
       )}
@@ -300,10 +280,7 @@ export function ReviewQueuePanel({
           dozens of pending items under other types. This hint turns a silent
           empty queue into a discoverable one. */}
       {!isLoading && !error && otherTypesPendingCount > 0 && (
-        <p
-          data-testid="reviews-other-types-hint"
-          className={styles.mutedText}
-        >
+        <p data-testid="reviews-other-types-hint" className={styles.mutedText}>
           {t("reviews.otherTypesHint", { count: otherTypesPendingCount })}
         </p>
       )}
@@ -364,17 +341,11 @@ export function ReviewQueuePanel({
               data-testid={`review-list-item-${r.id}`}
               onClick={() => onSelect(r.id)}
               className={`btn-ghost ${styles.reviewItem} ${
-                r.id === selectedId
-                  ? styles.reviewItemSelected
-                  : styles.reviewItemUnselected
+                r.id === selectedId ? styles.reviewItemSelected : styles.reviewItemUnselected
               }`}
             >
               <div className={styles.reviewItemTitle}>{r.title}</div>
-              {r.uid && (
-                <div className={styles.reviewItemUid}>
-                  {r.uid}
-                </div>
-              )}
+              {r.uid && <div className={styles.reviewItemUid}>{r.uid}</div>}
               {/* #1089: every row in this queue is by definition in the
                   "proposed" state, so the badge is what tells the reviewer
                   *before* opening the item that the content came from the AI
@@ -393,10 +364,7 @@ export function ReviewQueuePanel({
       </ul>
 
       {filteredCount > REVIEWS_PAGE_SIZE && (
-        <div
-          data-testid="reviews-pagination"
-          className={styles.paginationRow}
-        >
+        <div data-testid="reviews-pagination" className={styles.paginationRow}>
           <button
             type="button"
             data-testid="reviews-pagination-prev"

@@ -42,7 +42,9 @@ function sortItems(list: InterviewSummary[], sortKey: SortKey): InterviewSummary
       break;
     case "status":
       sorted.sort(
-        (a, b) => compareWorkflowStatus(a.status, b.status) || a.artifact_type.localeCompare(b.artifact_type),
+        (a, b) =>
+          compareWorkflowStatus(a.status, b.status) ||
+          a.artifact_type.localeCompare(b.artifact_type)
       );
       break;
   }
@@ -70,19 +72,26 @@ export function InterviewList({
   // recomputes when something really changed.
   const filter = useCallback(
     (session: InterviewSummary, q: string) => {
-      if (q && !session.artifact_type.toLowerCase().includes(q) && !session.id.toLowerCase().includes(q)) {
+      if (
+        q &&
+        !session.artifact_type.toLowerCase().includes(q) &&
+        !session.id.toLowerCase().includes(q)
+      ) {
         return false;
       }
       if (statusFilter && session.status !== statusFilter) return false;
       return true;
     },
-    [statusFilter],
+    [statusFilter]
   );
 
   const toNode = useCallback(
     (session: InterviewSummary) =>
-      interviewToNode(session, t(`interviews.forType.${session.artifact_type}`, session.artifact_type)),
-    [t],
+      interviewToNode(
+        session,
+        t(`interviews.forType.${session.artifact_type}`, session.artifact_type)
+      ),
+    [t]
   );
 
   const { visible, treeNodes, byId } = useArtifactList({
@@ -145,11 +154,15 @@ export function InterviewList({
           title={t("interviews.emptyTitle", "No interviews yet")}
           description={t(
             "interviews.emptyDescription",
-            "Interviews walk a user through brainstorming a new artifact conversationally instead of a blank form. Start one from the chat button.",
+            "Interviews walk a user through brainstorming a new artifact conversationally instead of a blank form. Start one from the chat button."
           )}
         />
       ) : visible.length === 0 ? (
-        <EmptyState variant="no-match" testId="interview-list-no-match" onResetFilters={resetFilters} />
+        <EmptyState
+          variant="no-match"
+          testId="interview-list-no-match"
+          onResetFilters={resetFilters}
+        />
       ) : (
         <WorkspaceTree
           data-testid="interview-list-rows"

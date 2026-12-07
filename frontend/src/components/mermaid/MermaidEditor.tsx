@@ -72,9 +72,7 @@ export function MermaidEditor({
   const [previewSvg, setPreviewSvg] = useState<string>("");
   const [validationError, setValidationError] = useState<string>("");
   const [isDirty, setIsDirty] = useState(false);
-  const [saveStatus, setSaveStatus] = useState<
-    "idle" | "saving" | "saved" | "error"
-  >("idle");
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
   /** Issue #2299: a 404 on the source load means the diagram is gone — render
    * the page-level not-found state instead of an empty editor plus a logged
@@ -166,10 +164,7 @@ export function MermaidEditor({
       const state = EditorState.create({
         doc: source,
         extensions: [
-          keymap.of([
-            ...defaultKeymap,
-            ...historyKeymap,
-          ]),
+          keymap.of([...defaultKeymap, ...historyKeymap]),
           history(),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) {
@@ -266,9 +261,7 @@ export function MermaidEditor({
           setValidationError(resp.error_message || t("mermaid.preview.error", "Render error"));
         }
       } catch (err) {
-        const msg =
-          (err as { error?: { message?: string } })?.error?.message ??
-          String(err);
+        const msg = (err as { error?: { message?: string } })?.error?.message ?? String(err);
         setValidationError(msg);
       } finally {
         setIsLoadingPreview(false);
@@ -325,8 +318,7 @@ export function MermaidEditor({
         }
       } catch (err) {
         if (cancelled) return;
-        const msg =
-          err instanceof Error ? err.message : String(err);
+        const msg = err instanceof Error ? err.message : String(err);
         setValidationError(msg);
         setPreviewSvg("");
       }
@@ -445,11 +437,7 @@ export function MermaidEditor({
         <div className={styles.previewPane} data-testid="mermaid-preview-pane">
           <div className={styles.editorHeader}>
             <span>{t("mermaid.preview.title", "Live Preview")}</span>
-            {detectedType && (
-              <span className={styles.detectedType}>
-                {detectedType}
-              </span>
-            )}
+            {detectedType && <span className={styles.detectedType}>{detectedType}</span>}
           </div>
           <div className={styles.previewBody}>
             {isLoadingPreview ? (

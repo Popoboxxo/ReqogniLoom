@@ -7,34 +7,34 @@
  * Search + status filter + sort remain in ListToolbar; WorkspaceTree
  * receives the already-filtered list and renders it as compact tree rows.
  */
-import { useMemo, useCallback, useRef, type RefObject } from 'react';
-import { useTranslation } from 'react-i18next';
-import type { TFunction } from 'i18next';
-import { useNavigate } from 'react-router-dom';
-import { useArtifactList } from '../../hooks/useArtifactList';
-import { useNeedListFilters, type NeedSortKey } from './use-need-list-filters';
-import { ListToolbar } from '../shared/ListToolbar';
-import { EmptyState } from '../shared/EmptyState';
-import { Dialog } from '../shared/Dialog';
-import { FormField } from '../shared/FormField';
-import { useRequiredValidation } from '../shared/useRequiredValidation';
-import { useFieldContract } from '../../hooks/useFieldContract';
-import { SAVE_SHORTCUT_ARIA } from '../../hooks/useSaveShortcut';
-import { getStatusBadgeStyle } from '../../utils/statusBadge';
-import { WorkspaceTree } from '../shared/WorkspaceTree';
-import type { WorkspaceTreeNode } from '../shared/WorkspaceTree';
-import type { StakeholderNeed } from '../../types';
+import { useMemo, useCallback, useRef, type RefObject } from "react";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
+import { useNavigate } from "react-router-dom";
+import { useArtifactList } from "../../hooks/useArtifactList";
+import { useNeedListFilters, type NeedSortKey } from "./use-need-list-filters";
+import { ListToolbar } from "../shared/ListToolbar";
+import { EmptyState } from "../shared/EmptyState";
+import { Dialog } from "../shared/Dialog";
+import { FormField } from "../shared/FormField";
+import { useRequiredValidation } from "../shared/useRequiredValidation";
+import { useFieldContract } from "../../hooks/useFieldContract";
+import { SAVE_SHORTCUT_ARIA } from "../../hooks/useSaveShortcut";
+import { getStatusBadgeStyle } from "../../utils/statusBadge";
+import { WorkspaceTree } from "../shared/WorkspaceTree";
+import type { WorkspaceTreeNode } from "../shared/WorkspaceTree";
+import type { StakeholderNeed } from "../../types";
 import {
   buildStatusFilterOptions,
   compareWorkflowStatus,
   getWorkflowStatusLabel,
-} from '../../utils/workflowStatus';
-import { isOutdatedState } from '../../utils/outdatedStates';
+} from "../../utils/workflowStatus";
+import { isOutdatedState } from "../../utils/outdatedStates";
 // F-04 (code review, 2026-08-19): shared create-form field styles (see
 // frontend/src/components/shared/FieldHints.module.css header comment) —
 // keeping them in one shared place instead of duplicating them per component.
-import fieldHints from '../shared/FieldHints.module.css';
-import styles from './NeedList.module.css';
+import fieldHints from "../shared/FieldHints.module.css";
+import styles from "./NeedList.module.css";
 
 interface NeedListProps {
   needs: StakeholderNeed[];
@@ -86,25 +86,21 @@ interface NeedListProps {
   lifecycle?: React.ReactNode;
 }
 
-
-function sortNeeds(
-  list: StakeholderNeed[],
-  sortKey: NeedSortKey,
-): StakeholderNeed[] {
+function sortNeeds(list: StakeholderNeed[], sortKey: NeedSortKey): StakeholderNeed[] {
   const sorted = [...list];
   switch (sortKey) {
-    case 'title':
+    case "title":
       sorted.sort((a, b) => a.title.localeCompare(b.title));
       break;
-    case 'status':
+    case "status":
       sorted.sort(
-        (a, b) => compareWorkflowStatus(a.status, b.status) || a.title.localeCompare(b.title),
+        (a, b) => compareWorkflowStatus(a.status, b.status) || a.title.localeCompare(b.title)
       );
       break;
-    case 'updated':
+    case "updated":
       sorted.sort((a, b) => {
-        const d1 = a.updated_at || '';
-        const d2 = b.updated_at || '';
+        const d1 = a.updated_at || "";
+        const d2 = b.updated_at || "";
         return d2.localeCompare(d1);
       });
       break;
@@ -119,7 +115,7 @@ function needToNode(need: StakeholderNeed, t: TFunction): WorkspaceTreeNode {
   const style = getStatusBadgeStyle(need.status);
   return {
     id: need.id,
-    name: need.title || 'Untitled',
+    name: need.title || "Untitled",
     // Issue #932: the readable local uid is searchable — show it in the row too.
     identifier: need.uid,
     parentId: null,
@@ -157,7 +153,7 @@ export function NeedList({
   const { t } = useTranslation();
   // GitHub #1393/#1392: required + `maxLength` from the workspace's own
   // configuration — `StakeholderNeed.title` is required and 500 characters.
-  const { field } = useFieldContract('StakeholderNeed', {
+  const { field } = useFieldContract("StakeholderNeed", {
     enabled: !!showCreateForm,
   });
   const creationErrors = createFieldErrors ?? {};
@@ -201,7 +197,7 @@ export function NeedList({
       if (statusFilter && need.status !== statusFilter) return false;
       return true;
     },
-    [statusFilter],
+    [statusFilter]
   );
 
   const { visible: visibleNeeds, treeNodes } = useArtifactList({
@@ -218,7 +214,7 @@ export function NeedList({
   // hardcoded list never matched StakeholderNeed's lowercase vocabulary.
   const statusOptions = useMemo(
     () => buildStatusFilterOptions(needs, statusFilter, t),
-    [needs, statusFilter, t],
+    [needs, statusFilter, t]
   );
 
   const hasActiveListControls = Boolean(listSearch || statusFilter);
@@ -229,11 +225,11 @@ export function NeedList({
         testIdPrefix="need-list"
         searchValue={listSearch}
         onSearchChange={setListSearch}
-        searchPlaceholder={t('editor.searchPlaceholder', 'Search needs...')}
+        searchPlaceholder={t("editor.searchPlaceholder", "Search needs...")}
         filters={[
           {
-            id: 'status',
-            allLabel: t('editor.allStatuses', 'All Statuses'),
+            id: "status",
+            allLabel: t("editor.allStatuses", "All Statuses"),
             value: statusFilter,
             options: statusOptions,
             onChange: setStatusFilter,
@@ -241,17 +237,17 @@ export function NeedList({
         ]}
         sortValue={sortKey}
         sortOptions={[
-          { value: 'default', label: t('editor.sortDefault', 'Default') },
-          { value: 'title', label: t('editor.sortTitleAsc', 'Title (A-Z)') },
-          { value: 'status', label: t('editor.sortStatus', 'Status') },
-          { value: 'updated', label: t('editor.sortUpdatedDesc', 'Recently Updated') },
+          { value: "default", label: t("editor.sortDefault", "Default") },
+          { value: "title", label: t("editor.sortTitleAsc", "Title (A-Z)") },
+          { value: "status", label: t("editor.sortStatus", "Status") },
+          { value: "updated", label: t("editor.sortUpdatedDesc", "Recently Updated") },
         ]}
         onSortChange={(value) => setSortKey(value as NeedSortKey)}
-        sortLabel={t('editor.sortLabel', 'Sort by')}
+        sortLabel={t("editor.sortLabel", "Sort by")}
         lifecycle={lifecycle}
         countLabel={
           hasActiveListControls
-            ? t('editor.filteredCount', {
+            ? t("editor.filteredCount", {
                 shown: visibleNeeds.length,
                 total: needs.length,
               })
@@ -272,7 +268,7 @@ export function NeedList({
           Form markup, validation, i18n keys and data-testids are unchanged. */}
       {showCreateForm && setShowCreateForm && setNewTitle && onSubmitCreate && (
         <Dialog
-          title={t('needs.newNeed', 'Neuer Bedarf')}
+          title={t("needs.newNeed", "Neuer Bedarf")}
           onClose={() => setShowCreateForm(false)}
           testId="need-new-dialog"
           initialFocusRef={newTitleInputRef}
@@ -287,9 +283,7 @@ export function NeedList({
             noValidate
             onSubmit={(e) => {
               e.preventDefault();
-              const fields = [
-                { name: 'title', value: newTitle, inputId: 'need-new-title' },
-              ];
+              const fields = [{ name: "title", value: newTitle, inputId: "need-new-title" }];
               const invalid = validate(fields);
               if (invalid.length > 0) {
                 focusFirstInvalid(fields, invalid);
@@ -300,12 +294,12 @@ export function NeedList({
           >
             <FormField
               htmlFor="need-new-title"
-              label={t('editor.title', 'Title')}
-              required={field('title').required}
+              label={t("editor.title", "Title")}
+              required={field("title").required}
               // #1732: the empty-title refusal is a click-time message at the
               // field (role="alert" + aria wiring via FormField), replacing
               // the #1595 disabled button + standing hint.
-              error={requiredErrors.title ?? creationErrors.title?.join(', ')}
+              error={requiredErrors.title ?? creationErrors.title?.join(", ")}
               labelClassName={fieldHints.createLabel}
             >
               <input
@@ -316,11 +310,11 @@ export function NeedList({
                 value={newTitle}
                 onChange={(e) => {
                   setNewTitle(e.target.value);
-                  clearError('title');
+                  clearError("title");
                 }}
-                placeholder={t('editor.newNeedTitle')}
+                placeholder={t("editor.newNeedTitle")}
                 className={fieldHints.createInput}
-                {...field('title').controlProps}
+                {...field("title").controlProps}
               />
             </FormField>
 
@@ -334,19 +328,19 @@ export function NeedList({
                     htmlFor/id — this one was the odd one out. */}
                 <FormField
                   htmlFor="need-new-description"
-                  label={t('editor.description', 'Description')}
-                  required={field('description').required}
-                  error={creationErrors.description?.join(', ')}
+                  label={t("editor.description", "Description")}
+                  required={field("description").required}
+                  error={creationErrors.description?.join(", ")}
                   labelClassName={fieldHints.createLabel}
                 >
                   <textarea
                     id="need-new-description"
                     data-testid="need-new-description-input"
-                    value={newDescription || ''}
+                    value={newDescription || ""}
                     onChange={(e) => setNewDescription(e.target.value)}
                     rows={3}
                     className={fieldHints.createInput}
-                    {...field('description').controlProps}
+                    {...field("description").controlProps}
                   />
                 </FormField>
               </>
@@ -355,16 +349,16 @@ export function NeedList({
               <>
                 <FormField
                   htmlFor="need-new-category"
-                  label={t('editor.category', 'Category')}
-                  required={field('category').required}
-                  error={creationErrors.category?.join(', ')}
+                  label={t("editor.category", "Category")}
+                  required={field("category").required}
+                  error={creationErrors.category?.join(", ")}
                   labelClassName={fieldHints.createLabel}
                 >
                   <input
                     id="need-new-category"
                     type="text"
                     data-testid="need-new-category-input"
-                    value={newCategory || ''}
+                    value={newCategory || ""}
                     onChange={(e) => setNewCategory(e.target.value)}
                     className={fieldHints.createInput}
                     // N1 (#1392 regression): a text input must spread
@@ -373,7 +367,7 @@ export function NeedList({
                     // field silently lost `StakeholderNeed.category`'s
                     // 64-character server cap. Sibling title/description above
                     // already use `controlProps`.
-                    {...field('category').controlProps}
+                    {...field("category").controlProps}
                   />
                 </FormField>
               </>
@@ -403,7 +397,7 @@ export function NeedList({
                 onClick={() => setShowCreateForm(false)}
                 className="btn-secondary"
               >
-                {t('actions.cancel', 'Cancel')}
+                {t("actions.cancel", "Cancel")}
               </button>
               <button
                 type="submit"
@@ -414,16 +408,16 @@ export function NeedList({
                 // once (empty list + open form), and "Create"/"Erstellen" is
                 // generic enough to be worth disambiguating explicitly rather
                 // than relying on translation strings staying different.
-                aria-label={t('needs.submitCreateLabel', 'Bedarf jetzt erstellen')}
+                aria-label={t("needs.submitCreateLabel", "Bedarf jetzt erstellen")}
                 disabled={isCreating}
                 className="btn-primary"
                 // #1100: the submit button is reachable via `Ctrl`/`Cmd`+`S`
                 // (wired in NeedsEditors) — advertise the binding here, the
                 // same way ArtifactForm annotates its own save control.
                 aria-keyshortcuts={SAVE_SHORTCUT_ARIA}
-                title={t('artifactForm.saveShortcutHint', 'Speichern (Strg/Cmd+S)')}
+                title={t("artifactForm.saveShortcutHint", "Speichern (Strg/Cmd+S)")}
               >
-                {isCreating ? t('actions.saving', 'Saving...') : t('actions.create', 'Erstellen')}
+                {isCreating ? t("actions.saving", "Saving...") : t("actions.create", "Erstellen")}
               </button>
             </div>
           </form>
@@ -438,35 +432,31 @@ export function NeedList({
         <EmptyState
           variant="empty"
           testId="need-list-empty"
-          title={t('needs.emptyTitle', 'Noch keine Bedarfe')}
+          title={t("needs.emptyTitle", "Noch keine Bedarfe")}
           description={t(
-            'needs.emptyDescription',
-            'Stakeholder-Bedarfe beschreiben, was Stakeholder brauchen und warum.',
+            "needs.emptyDescription",
+            "Stakeholder-Bedarfe beschreiben, was Stakeholder brauchen und warum."
           )}
           actions={
             onCreateClick
               ? [
                   {
-                    label: t('needs.newNeed'),
+                    label: t("needs.newNeed"),
                     prefixWithPlus: true,
                     // #678: same visible wording as the PageHeader's primary
                     // action (both trigger the identical create flow), but a
                     // distinct accessible name — the two buttons coexist in
                     // the DOM whenever the list is empty.
-                    ariaLabel: t('needs.emptyCreateLabel', 'Ersten Bedarf anlegen'),
+                    ariaLabel: t("needs.emptyCreateLabel", "Ersten Bedarf anlegen"),
                     onClick: onCreateClick,
-                    testId: 'need-list-empty-create',
+                    testId: "need-list-empty-create",
                   },
                 ]
               : undefined
           }
         />
       ) : visibleNeeds.length === 0 ? (
-        <EmptyState
-          variant="no-match"
-          testId="need-list-no-match"
-          onResetFilters={resetFilters}
-        />
+        <EmptyState variant="no-match" testId="need-list-no-match" onResetFilters={resetFilters} />
       ) : (
         // Unified tree navigation — REQ-003
         // REQ-091: enable virtualization for this hot-path list (threshold 100).
@@ -486,4 +476,4 @@ export function NeedList({
   );
 }
 
-NeedList.displayName = 'NeedList';
+NeedList.displayName = "NeedList";

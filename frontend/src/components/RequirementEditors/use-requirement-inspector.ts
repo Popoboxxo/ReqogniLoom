@@ -28,10 +28,7 @@ export interface UseRequirementInspectorResult {
 export function useRequirementInspector({
   requirement,
 }: UseRequirementInspectorOptions): UseRequirementInspectorResult {
-  const currentVersion = useMemo(
-    () => buildCurrentVersion(requirement),
-    [requirement],
-  );
+  const currentVersion = useMemo(() => buildCurrentVersion(requirement), [requirement]);
 
   // #1762 (M1): the inspector's programmatic focus targets. Both live here in
   // the route, not in the shell, because the shell must not know the detail
@@ -39,16 +36,14 @@ export function useRequirementInspector({
   const detailScrollRef = useRef<HTMLDivElement | null>(null);
 
   const focusInspectorHeading = useCallback((): void => {
-    document.getElementById('inspector-heading')?.focus();
+    document.getElementById("inspector-heading")?.focus();
   }, []);
 
   // Spec §2.3 rule 1: the Links tab's summary line jumps into the spine. The
   // spine is a separate flex zone now, so this is the one place that knows its
   // first station.
   const focusSpine = useCallback((): void => {
-    document
-      .querySelector<HTMLElement>('[data-testid="trace-footer-station"]')
-      ?.focus();
+    document.querySelector<HTMLElement>('[data-testid="trace-footer-station"]')?.focus();
   }, []);
 
   return {

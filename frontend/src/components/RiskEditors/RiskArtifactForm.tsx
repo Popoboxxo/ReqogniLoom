@@ -17,12 +17,7 @@ import { QualityBadge } from "../shared/QualityBadge";
 import { QualityPanel } from "../shared/QualityPanel";
 
 /** Kept here (was in the deleted RiskForm) — RiskEditors imports it for its filter. */
-export const CATEGORY_OPTIONS = [
-  "technical",
-  "operational",
-  "organizational",
-  "business",
-] as const;
+export const CATEGORY_OPTIONS = ["technical", "operational", "organizational", "business"] as const;
 
 /**
  * Server-owned fields the form must never send back.
@@ -68,9 +63,7 @@ export function riskToFormValues(risk: Risk): ArtifactFormValues {
   };
 }
 
-export function formValuesToRiskPatch(
-  values: ArtifactFormValues
-): Record<string, unknown> {
+export function formValuesToRiskPatch(values: ArtifactFormValues): Record<string, unknown> {
   const patch: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(values)) {
     if (READ_ONLY_KEYS.has(key)) continue;
@@ -98,31 +91,45 @@ export function RiskArtifactForm({
   return (
     <>
       <ArtifactForm
-      itemType="Risk"
-      artifactId={risk.id}
-      initialValues={initialValues}
-      // DEVIATION from the plan brief: the brief wrote `"Risk"` here. The two
-      // type unions this call straddles use different casing on purpose —
-      // `AttributeItemType` mirrors the backend's `item_type` string
-      // ("Risk"), `WorkflowArtifactType` mirrors the frontend's own
-      // lowercase workflow-route family ("risk", see
-      // WorkflowStatusEditor/workflow-transitions.ts and the deleted
-      // RiskForm's own `artifactType="risk"`). `"Risk"` is not a member of
-      // `WorkflowArtifactType` and fails to compile.
-      workflowArtifactType="risk"
-      headerActions={<QualityBadge latest={quality.latest} stale={quality.stale} open={quality.open} onToggle={quality.toggle} />}
-      onDirtyChange={onDirtyChange}
-      onSave={async (values) => {
-        const saved = await risksApi.update(risk.id, formValuesToRiskPatch(values));
-        onSaved();
-        return riskToFormValues(saved);
-      }}
-      onDeprecate={async (targetState, changeReason) => {
-        await workflowTransitionsApi.transition("risk", risk.id, targetState, changeReason);
-        onDeleted();
-      }}
-    />
-      {quality.open ? <QualityPanel workspaceId={risk.workspace_id} entityType="Risk" entityId={risk.id} entityVersion={risk.version} /> : null}
+        itemType="Risk"
+        artifactId={risk.id}
+        initialValues={initialValues}
+        // DEVIATION from the plan brief: the brief wrote `"Risk"` here. The two
+        // type unions this call straddles use different casing on purpose —
+        // `AttributeItemType` mirrors the backend's `item_type` string
+        // ("Risk"), `WorkflowArtifactType` mirrors the frontend's own
+        // lowercase workflow-route family ("risk", see
+        // WorkflowStatusEditor/workflow-transitions.ts and the deleted
+        // RiskForm's own `artifactType="risk"`). `"Risk"` is not a member of
+        // `WorkflowArtifactType` and fails to compile.
+        workflowArtifactType="risk"
+        headerActions={
+          <QualityBadge
+            latest={quality.latest}
+            stale={quality.stale}
+            open={quality.open}
+            onToggle={quality.toggle}
+          />
+        }
+        onDirtyChange={onDirtyChange}
+        onSave={async (values) => {
+          const saved = await risksApi.update(risk.id, formValuesToRiskPatch(values));
+          onSaved();
+          return riskToFormValues(saved);
+        }}
+        onDeprecate={async (targetState, changeReason) => {
+          await workflowTransitionsApi.transition("risk", risk.id, targetState, changeReason);
+          onDeleted();
+        }}
+      />
+      {quality.open ? (
+        <QualityPanel
+          workspaceId={risk.workspace_id}
+          entityType="Risk"
+          entityId={risk.id}
+          entityVersion={risk.version}
+        />
+      ) : null}
     </>
   );
 }

@@ -29,9 +29,7 @@ vi.mock("react-i18next", () => {
       .split(".")
       .reduce<unknown>(
         (node, segment) =>
-          node && typeof node === "object"
-            ? (node as Record<string, unknown>)[segment]
-            : undefined,
+          node && typeof node === "object" ? (node as Record<string, unknown>)[segment] : undefined,
         de
       );
     return typeof value === "string" ? value : undefined;
@@ -93,18 +91,12 @@ describe("CardFieldsSection", () => {
     fireEvent.change(rows, { target: { value: "3" } });
     fireEvent.click(screen.getByTestId("card-fields-save"));
 
-    await waitFor(() =>
-      expect(preferenceValuesApi.patchLevel).toHaveBeenCalled()
-    );
+    await waitFor(() => expect(preferenceValuesApi.patchLevel).toHaveBeenCalled());
     expect(setItem).not.toHaveBeenCalled();
-    const [scope, values, workspaceId] = vi.mocked(
-      preferenceValuesApi.patchLevel
-    ).mock.calls[0];
+    const [scope, values, workspaceId] = vi.mocked(preferenceValuesApi.patchLevel).mock.calls[0];
     expect(scope).toBe("workspace");
     expect(workspaceId).toBe("ws-1");
-    const serialized = (
-      values as Record<string, string[]>
-    )[CARD_FIELDS_PREFERENCE_KEY];
+    const serialized = (values as Record<string, string[]>)[CARD_FIELDS_PREFERENCE_KEY];
     const requirement = JSON.parse(serialized[0]) as CardFieldConfigMap["requirement"];
     expect(requirement.rows).toBe(3);
     expect(await screen.findByTestId("card-fields-saved")).toBeInTheDocument();
@@ -117,9 +109,7 @@ describe("CardFieldsSection", () => {
     fireEvent.click(screen.getByTestId("card-fields-down-id"));
     fireEvent.click(screen.getByTestId("card-fields-save"));
 
-    await waitFor(() =>
-      expect(preferenceValuesApi.patchLevel).toHaveBeenCalled()
-    );
+    await waitFor(() => expect(preferenceValuesApi.patchLevel).toHaveBeenCalled());
     const values = vi.mocked(preferenceValuesApi.patchLevel).mock.calls[0][1] as Record<
       string,
       string[]
@@ -166,11 +156,11 @@ describe("CardFieldsSection", () => {
 
     fireEvent.click(screen.getByTestId("card-fields-reset"));
 
-    await waitFor(() =>
-      expect(preferenceValuesApi.patchLevel).toHaveBeenCalled()
-    );
-    const values = vi.mocked(preferenceValuesApi.patchLevel).mock.calls[0][1] as
-      Record<string, string[]>;
+    await waitFor(() => expect(preferenceValuesApi.patchLevel).toHaveBeenCalled());
+    const values = vi.mocked(preferenceValuesApi.patchLevel).mock.calls[0][1] as Record<
+      string,
+      string[]
+    >;
     expect(values[CARD_FIELDS_PREFERENCE_KEY]).toEqual(
       serializeCardFieldConfigMap(defaultCardFieldConfigMap())
     );
@@ -183,10 +173,7 @@ describe("CardFieldsSection", () => {
 
     fireEvent.click(screen.getByTestId("card-fields-kind-element"));
 
-    expect(screen.getByTestId("card-fields-kind-element")).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    expect(screen.getByTestId("card-fields-kind-element")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("card-fields-field-type")).toBeInTheDocument();
   });
 

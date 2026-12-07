@@ -76,10 +76,7 @@ describe("diagramsApi — Canvas Strokes", () => {
 
     const result = await diagramsApi.saveCanvasStrokes("abc-123", strokeData);
 
-    expect(mockPut).toHaveBeenCalledWith(
-      "/diagrams/abc-123/canvas-strokes/",
-      strokeData
-    );
+    expect(mockPut).toHaveBeenCalledWith("/diagrams/abc-123/canvas-strokes/", strokeData);
     expect(result).toEqual(mockResponse);
   });
 
@@ -98,10 +95,7 @@ describe("diagramsApi — Canvas Strokes", () => {
 
     const result = await diagramsApi.appendCanvasStrokes("abc-123", strokeData);
 
-    expect(mockPost).toHaveBeenCalledWith(
-      "/diagrams/abc-123/canvas-strokes/",
-      strokeData
-    );
+    expect(mockPost).toHaveBeenCalledWith("/diagrams/abc-123/canvas-strokes/", strokeData);
     expect(result.version_number).toBe(3);
   });
 });
@@ -137,10 +131,7 @@ describe("diagramsApi — Mermaid Source/Preview", () => {
     };
     mockPut.mockResolvedValue(mockResponse);
 
-    const result = await diagramsApi.saveMermaidSource(
-      "def-456",
-      "flowchart TD\n  A --> C"
-    );
+    const result = await diagramsApi.saveMermaidSource("def-456", "flowchart TD\n  A --> C");
 
     expect(mockPut).toHaveBeenCalledWith("/diagrams/def-456/mermaid-source/", {
       source: "flowchart TD\n  A --> C",
@@ -165,9 +156,7 @@ describe("diagramsApi — Mermaid Source/Preview", () => {
 
     const result = await diagramsApi.fetchMermaidPreview("def-456");
 
-    expect(mockGet).toHaveBeenCalledWith(
-      "/diagrams/def-456/mermaid-preview/"
-    );
+    expect(mockGet).toHaveBeenCalledWith("/diagrams/def-456/mermaid-preview/");
     expect(result.fallback_mode).toBe(false);
     expect(result.render_hints).toBeDefined();
   });

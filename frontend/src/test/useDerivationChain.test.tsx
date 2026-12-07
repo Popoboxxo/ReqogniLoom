@@ -78,9 +78,7 @@ function mockImpact(): void {
  * `isResolving` to true before it calls `traceabilityApi.resolve`, so once the
  * call is recorded the flag can only read false again in the `finally`.
  */
-async function waitForResolveSettled(
-  result: { current: { isResolving: boolean } },
-): Promise<void> {
+async function waitForResolveSettled(result: { current: { isResolving: boolean } }): Promise<void> {
   await waitFor(() => {
     expect(traceabilityApi.resolve).toHaveBeenCalledTimes(1);
     expect(result.current.isResolving).toBe(false);
@@ -104,9 +102,7 @@ describe("useDerivationChain — route resolution (Task 3.2b)", () => {
       },
     ]);
 
-    const { result } = renderHook(() =>
-      useDerivationChain(CURRENT_ID, "Requirement", null),
-    );
+    const { result } = renderHook(() => useDerivationChain(CURRENT_ID, "Requirement", null));
 
     await waitForResolveSettled(result);
 
@@ -115,7 +111,13 @@ describe("useDerivationChain — route resolution (Task 3.2b)", () => {
     const calledIds = vi.mocked(traceabilityApi.resolve).mock.calls[0][0];
     expect(calledIds).toEqual(expect.arrayContaining([CURRENT_ID, DERIVED_ID]));
 
-    const derivedArtifact = { id: DERIVED_ID, title: "Derived Element", uid: "ARCH-1", artifactType: "ArchitectureElement", linkType: "derived_from" };
+    const derivedArtifact = {
+      id: DERIVED_ID,
+      title: "Derived Element",
+      uid: "ARCH-1",
+      artifactType: "ArchitectureElement",
+      linkType: "derived_from",
+    };
     expect(result.current.isOpenable(derivedArtifact)).toBe(true);
     expect(result.current.resolveEntry(derivedArtifact)).toEqual({
       entityType: "ArchitectureElement",
@@ -129,13 +131,17 @@ describe("useDerivationChain — route resolution (Task 3.2b)", () => {
       { artifact_id: DERIVED_ID, resolved: false, entity_type: null, entity_id: null },
     ]);
 
-    const { result } = renderHook(() =>
-      useDerivationChain(CURRENT_ID, "Requirement", null),
-    );
+    const { result } = renderHook(() => useDerivationChain(CURRENT_ID, "Requirement", null));
 
     await waitForResolveSettled(result);
 
-    const derivedArtifact = { id: DERIVED_ID, title: "Derived Element", uid: "ARCH-1", artifactType: "ArchitectureElement", linkType: "derived_from" };
+    const derivedArtifact = {
+      id: DERIVED_ID,
+      title: "Derived Element",
+      uid: "ARCH-1",
+      artifactType: "ArchitectureElement",
+      linkType: "derived_from",
+    };
     expect(result.current.isOpenable(derivedArtifact)).toBe(false);
     expect(result.current.resolveEntry(derivedArtifact)).toBeNull();
   });
@@ -143,13 +149,17 @@ describe("useDerivationChain — route resolution (Task 3.2b)", () => {
   it("falls back to not-openable (not a crash) when the resolve call fails", async () => {
     vi.mocked(traceabilityApi.resolve).mockRejectedValue(new Error("network down"));
 
-    const { result } = renderHook(() =>
-      useDerivationChain(CURRENT_ID, "Requirement", null),
-    );
+    const { result } = renderHook(() => useDerivationChain(CURRENT_ID, "Requirement", null));
 
     await waitForResolveSettled(result);
 
-    const derivedArtifact = { id: DERIVED_ID, title: "Derived Element", uid: "ARCH-1", artifactType: "ArchitectureElement", linkType: "derived_from" };
+    const derivedArtifact = {
+      id: DERIVED_ID,
+      title: "Derived Element",
+      uid: "ARCH-1",
+      artifactType: "ArchitectureElement",
+      linkType: "derived_from",
+    };
     expect(result.current.isOpenable(derivedArtifact)).toBe(false);
     expect(result.current.resolveEntry(derivedArtifact)).toBeNull();
     // The chain itself must still have rendered — a resolve failure is

@@ -62,7 +62,7 @@ export function GlossarySynonyms({
         const pickerCandidates = isLinking
           ? terms.filter(
               (candidate) =>
-                candidate.id !== term.id && candidate.term.toLowerCase().includes(pickerQuery),
+                candidate.id !== term.id && candidate.term.toLowerCase().includes(pickerQuery)
             )
           : [];
         return (
@@ -116,9 +116,7 @@ export function GlossarySynonyms({
                     </button>
                   ))}
                   {pickerCandidates.length === 0 && (
-                    <p className={styles.synonymPickerEmpty}>
-                      {t("glossary.noTerms")}
-                    </p>
+                    <p className={styles.synonymPickerEmpty}>{t("glossary.noTerms")}</p>
                   )}
                 </div>
                 <button

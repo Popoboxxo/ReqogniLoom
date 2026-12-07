@@ -72,11 +72,7 @@ export function useArchitectureCreate({
   const createFormRef = useRef<HTMLFormElement | null>(null);
 
   const handleCreate = useCallback(
-    async (
-      parentId?: string,
-      customTitle?: string,
-      customDescription?: string
-    ): Promise<void> => {
+    async (parentId?: string, customTitle?: string, customDescription?: string): Promise<void> => {
       if (!workspaceId) return;
       onError("");
       setCreateFieldErrors({});

@@ -98,11 +98,7 @@ export function CsrfCookieWarning(): JSX.Element | null {
 // layout into another.
 // ---------------------------------------------------------------------------
 
-function WorkspaceScopedTreeState({
-  children,
-}: {
-  children: ReactNode;
-}): JSX.Element {
+function WorkspaceScopedTreeState({ children }: { children: ReactNode }): JSX.Element {
   const { activeWorkspace } = useWorkspace();
 
   return (

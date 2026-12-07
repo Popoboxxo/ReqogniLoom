@@ -330,13 +330,7 @@ const CHANGE_REQUESTS_SEVERITY_KEYS = ["info", "warning", "blocking"];
 
 const CHANGE_REQUESTS_ORIGIN_KEYS = ["deterministic", "semantic"];
 
-const CHANGE_REQUESTS_DISPOSITION_KEYS = [
-  "open",
-  "accepted",
-  "mitigated",
-  "rejected",
-  "waived",
-];
+const CHANGE_REQUESTS_DISPOSITION_KEYS = ["open", "accepted", "mitigated", "rejected", "waived"];
 
 const CHANGE_REQUESTS_CHAIN_KEYS = [
   "show",
@@ -468,7 +462,7 @@ describe.each([
       .split(".")
       .reduce<Record<string, unknown>>(
         (node, segment) => (node[segment] ?? {}) as Record<string, unknown>,
-        cr,
+        cr
       );
   const crKeys = (path: string, keys: string[]): void => {
     const group = crGroup(path);
@@ -506,12 +500,9 @@ describe.each([
     crKeys("gate", [key]);
   });
 
-  it.each(CHANGE_REQUESTS_TRANSITION_KEYS)(
-    "has changeRequests.transitions.%s",
-    (key) => {
-      crKeys("transitions", [key]);
-    },
-  );
+  it.each(CHANGE_REQUESTS_TRANSITION_KEYS)("has changeRequests.transitions.%s", (key) => {
+    crKeys("transitions", [key]);
+  });
 
   it.each(CHANGE_REQUESTS_CHANGE_SET_KEYS)("has changeRequests.changeSet.%s", (key) => {
     crKeys("changeSet", [key]);
@@ -521,14 +512,14 @@ describe.each([
     "has changeRequests.changeSet.columns.%s",
     (key) => {
       crKeys("changeSet.columns", [key]);
-    },
+    }
   );
 
   it.each(CHANGE_REQUESTS_CHANGE_SET_ACTION_KEYS)(
     "has changeRequests.changeSet.action.%s",
     (key) => {
       crKeys("changeSet.action", [key]);
-    },
+    }
   );
 
   it.each(CHANGE_REQUESTS_RUN_KEYS)("has changeRequests.run.%s", (key) => {
@@ -547,30 +538,24 @@ describe.each([
     crKeys("run.policy", [key]);
   });
 
-  it.each(CHANGE_REQUESTS_POLICY_VALUE_KEYS)(
-    "has changeRequests.run.policy.keys.%s",
-    (key) => {
-      crKeys("run.policy.keys", [key]);
-    },
-  );
+  it.each(CHANGE_REQUESTS_POLICY_VALUE_KEYS)("has changeRequests.run.policy.keys.%s", (key) => {
+    crKeys("run.policy.keys", [key]);
+  });
 
   it.each(CHANGE_REQUESTS_POLICY_SOURCE_KEYS)(
     "has changeRequests.run.policy.sourceValues.%s",
     (key) => {
       crKeys("run.policy.sourceValues", [key]);
-    },
+    }
   );
 
   it.each(CHANGE_REQUESTS_FINDINGS_KEYS)("has changeRequests.findings.%s", (key) => {
     crKeys("findings", [key]);
   });
 
-  it.each(CHANGE_REQUESTS_FINDING_COLUMN_KEYS)(
-    "has changeRequests.findings.columns.%s",
-    (key) => {
-      crKeys("findings.columns", [key]);
-    },
-  );
+  it.each(CHANGE_REQUESTS_FINDING_COLUMN_KEYS)("has changeRequests.findings.columns.%s", (key) => {
+    crKeys("findings.columns", [key]);
+  });
 
   it.each(CHANGE_REQUESTS_SEVERITY_KEYS)("has changeRequests.findings.severity.%s", (key) => {
     crKeys("findings.severity", [key]);
@@ -580,12 +565,9 @@ describe.each([
     crKeys("findings.origin", [key]);
   });
 
-  it.each(CHANGE_REQUESTS_DISPOSITION_KEYS)(
-    "has changeRequests.findings.disposition.%s",
-    (key) => {
-      crKeys("findings.disposition", [key]);
-    },
-  );
+  it.each(CHANGE_REQUESTS_DISPOSITION_KEYS)("has changeRequests.findings.disposition.%s", (key) => {
+    crKeys("findings.disposition", [key]);
+  });
 
   it.each(CHANGE_REQUESTS_CHAIN_KEYS)("has changeRequests.findings.chains.%s", (key) => {
     crKeys("findings.chains", [key]);

@@ -196,10 +196,7 @@ export function GlobalSearch({
   useEffect(() => {
     if (!isOpen) return;
     const handler = (event: MouseEvent): void => {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(event.target as Node)
-      ) {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
         setIsOpen(false);
         setActiveIndex(null);
       }
@@ -245,10 +242,7 @@ export function GlobalSearch({
       reset();
       return;
     }
-    debounceRef.current = setTimeout(
-      () => runSearch(value, { showAll }),
-      SEARCH_DEBOUNCE_MS
-    );
+    debounceRef.current = setTimeout(() => runSearch(value, { showAll }), SEARCH_DEBOUNCE_MS);
   };
 
   const toggleShowAll = (): void => {
@@ -271,9 +265,7 @@ export function GlobalSearch({
     setActiveIndex(Math.min(Math.max(next, 0), hits.length - 1));
   };
 
-  const handleKeyDown = (
-    event: React.KeyboardEvent<HTMLInputElement>
-  ): void => {
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>): void => {
     switch (event.key) {
       case "ArrowDown": {
         event.preventDefault();
@@ -342,8 +334,7 @@ export function GlobalSearch({
     }
   };
 
-  const showLimitHint =
-    truncated || query.length >= MAX_SEARCH_QUERY_LENGTH;
+  const showLimitHint = truncated || query.length >= MAX_SEARCH_QUERY_LENGTH;
   const trimmedQuery = query.trim();
   const hasHits = hits.length > 0;
 
@@ -377,9 +368,7 @@ export function GlobalSearch({
         aria-expanded={isOpen}
         aria-controls={listboxId}
         aria-autocomplete="list"
-        aria-activedescendant={
-          isOpen && activeIndex !== null ? optionId(activeIndex) : undefined
-        }
+        aria-activedescendant={isOpen && activeIndex !== null ? optionId(activeIndex) : undefined}
         aria-describedby={showLimitHint ? LIMIT_HINT_ID : undefined}
         value={query}
         maxLength={MAX_SEARCH_QUERY_LENGTH}
@@ -408,31 +397,19 @@ export function GlobalSearch({
             options (`aria-required-children`), and these are text, not
             choices. They stay siblings of the list instead. */}
         {isOpen && isSearching && (
-          <div
-            role="status"
-            data-testid="global-search-searching"
-            className={styles.statusRow}
-          >
+          <div role="status" data-testid="global-search-searching" className={styles.statusRow}>
             {t("nav.searching", "Suche läuft...")}
           </div>
         )}
         {isOpen && !isSearching && failed && (
-          <div
-            role="status"
-            data-testid="global-search-error"
-            className={styles.statusRow}
-          >
+          <div role="status" data-testid="global-search-error" className={styles.statusRow}>
             {t("nav.searchFailed")}
           </div>
         )}
         {/* Issue #2103: zero hits is a state of its own — distinct from
             "no query yet" (nothing is rendered then) and from an error. */}
         {isOpen && !isSearching && !failed && !hasHits && (
-          <div
-            role="status"
-            data-testid="global-search-empty"
-            className={styles.statusRow}
-          >
+          <div role="status" data-testid="global-search-empty" className={styles.statusRow}>
             {t("nav.searchNoResults", { query: trimmedQuery })}
           </div>
         )}

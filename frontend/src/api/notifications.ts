@@ -9,10 +9,7 @@ import { apiClient } from "./client";
 import type { UUID } from "../types";
 
 export type NotificationKind =
-  | "transition_pending"
-  | "suspect_flagged"
-  | "assigned"
-  | "comment_added";
+  "transition_pending" | "suspect_flagged" | "assigned" | "comment_added";
 
 interface NotificationWire {
   id: string;
@@ -75,10 +72,7 @@ export const notificationsApi = {
 
   /** Mark the whole feed read; returns how many rows changed. */
   async markAllRead(): Promise<number> {
-    const result = await apiClient.post<{ marked: number }>(
-      "/notifications/mark-all-read/",
-      {}
-    );
+    const result = await apiClient.post<{ marked: number }>("/notifications/mark-all-read/", {});
     return result.marked;
   },
 };

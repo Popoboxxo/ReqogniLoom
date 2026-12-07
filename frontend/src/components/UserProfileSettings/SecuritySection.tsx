@@ -323,27 +323,17 @@ export function SecuritySection(): JSX.Element {
             data-testid="password-change-submit"
             disabled={passwordBusy}
           >
-            {passwordBusy
-              ? t("security.password.saving")
-              : t("security.password.submit")}
+            {passwordBusy ? t("security.password.saving") : t("security.password.submit")}
           </button>
         </div>
 
         {passwordError && (
-          <p
-            role="alert"
-            className={styles.error}
-            data-testid="password-change-error"
-          >
+          <p role="alert" className={styles.error} data-testid="password-change-error">
             {passwordError}
           </p>
         )}
         {passwordChanged && (
-          <p
-            role="status"
-            className={styles.statusText}
-            data-testid="password-change-success"
-          >
+          <p role="status" className={styles.statusText} data-testid="password-change-success">
             {t("security.password.success")}
           </p>
         )}
@@ -372,9 +362,7 @@ export function SecuritySection(): JSX.Element {
                 : t("mfa.statusOff")}
             </p>
             {status.required && (
-              <span className={styles.policyBadge}>
-                {t("mfa.requiredByPolicy")}
-              </span>
+              <span className={styles.policyBadge}>{t("mfa.requiredByPolicy")}</span>
             )}
           </div>
 
@@ -516,10 +504,7 @@ export function SecuritySection(): JSX.Element {
 
               {showRegenerate && (
                 <form className={styles.card} onSubmit={handleRegenerate}>
-                  <label
-                    className={styles.fieldLabel}
-                    htmlFor="mfa-regenerate-code"
-                  >
+                  <label className={styles.fieldLabel} htmlFor="mfa-regenerate-code">
                     {t("login.mfa.codeLabel")}
                   </label>
                   <input
@@ -546,10 +531,7 @@ export function SecuritySection(): JSX.Element {
 
               {showDisable && (
                 <form className={styles.card} onSubmit={handleDisable}>
-                  <label
-                    className={styles.fieldLabel}
-                    htmlFor="mfa-disable-password"
-                  >
+                  <label className={styles.fieldLabel} htmlFor="mfa-disable-password">
                     {t("login.passwordLabel")}
                   </label>
                   <input

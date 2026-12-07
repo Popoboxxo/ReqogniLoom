@@ -162,7 +162,7 @@ function CopyableValue({
     () => () => {
       if (timerRef.current) clearTimeout(timerRef.current);
     },
-    [],
+    []
   );
 
   const handleCopy = useCallback(() => {
@@ -189,10 +189,7 @@ function CopyableValue({
     <div style={fieldStyle}>
       <div style={fieldLabelStyle}>{label}</div>
       <div style={multiline ? multilineValueRowStyle : valueRowStyle}>
-        <code
-          data-testid={`${testId}-value`}
-          style={multiline ? multilineValueStyle : valueStyle}
-        >
+        <code data-testid={`${testId}-value`} style={multiline ? multilineValueStyle : valueStyle}>
           {value}
         </code>
         <button
@@ -203,9 +200,7 @@ function CopyableValue({
           title={copyLabel}
           className="btn-secondary"
         >
-          {copied
-            ? t("settings.mcp.copied", "Kopiert")
-            : t("settings.mcp.copy", "Kopieren")}
+          {copied ? t("settings.mcp.copied", "Kopiert") : t("settings.mcp.copy", "Kopieren")}
         </button>
       </div>
     </div>
@@ -219,8 +214,7 @@ export function McpConnectionSection({
 }: McpConnectionSectionProps): JSX.Element {
   const { t } = useTranslation();
 
-  const baseOrigin =
-    origin ?? (typeof window !== "undefined" ? window.location.origin : "");
+  const baseOrigin = origin ?? (typeof window !== "undefined" ? window.location.origin : "");
   const httpEndpoint = `${baseOrigin}${MCP_HTTP_PATH}`;
   const sseEndpoint = `${baseOrigin}${MCP_SSE_PATH}`;
 
@@ -234,7 +228,7 @@ export function McpConnectionSection({
       },
     },
     null,
-    2,
+    2
   );
 
   return (
@@ -243,17 +237,14 @@ export function McpConnectionSection({
       <p style={hintStyle}>
         {t(
           "settings.mcp.hint",
-          "Alle Angaben, die ein MCP-Client (z. B. Claude Desktop oder Claude Code) benötigt, um sich mit diesem Workspace zu verbinden.",
+          "Alle Angaben, die ein MCP-Client (z. B. Claude Desktop oder Claude Code) benötigt, um sich mit diesem Workspace zu verbinden."
         )}
       </p>
 
       <CopyableValue
         label={t("settings.mcp.workspaceName", "Workspace-Name")}
         value={workspaceName}
-        copyLabel={t(
-          "settings.mcp.copyWorkspaceName",
-          "Workspace-Namen kopieren",
-        )}
+        copyLabel={t("settings.mcp.copyWorkspaceName", "Workspace-Namen kopieren")}
         testId="mcp-copy-workspace-name"
       />
 
@@ -266,7 +257,7 @@ export function McpConnectionSection({
       <p style={hintStyle} data-testid="mcp-workspace-id-hint">
         {t(
           "settings.mcp.workspaceIdHint",
-          "Der API-Key ist personen- und mandantengebunden, nicht workspace-gebunden. Fast alle MCP-Tools verlangen daher workspace_id als expliziten Parameter bei jedem tools/call.",
+          "Der API-Key ist personen- und mandantengebunden, nicht workspace-gebunden. Fast alle MCP-Tools verlangen daher workspace_id als expliziten Parameter bei jedem tools/call."
         )}
       </p>
 
@@ -285,13 +276,11 @@ export function McpConnectionSection({
       />
 
       <div style={fieldStyle}>
-        <div style={fieldLabelStyle}>
-          {t("settings.mcp.auth", "Authentifizierung")}
-        </div>
+        <div style={fieldLabelStyle}>{t("settings.mcp.auth", "Authentifizierung")}</div>
         <p style={tightHintStyle}>
           {t(
             "settings.mcp.authHint",
-            "Der API-Key muss als Header gesendet werden — X-API-Key: reqlo_… oder Authorization: Bearer reqlo_…. Ein api_key-Query-Parameter wird bewusst nicht unterstützt.",
+            "Der API-Key muss als Header gesendet werden — X-API-Key: reqlo_… oder Authorization: Bearer reqlo_…. Ein api_key-Query-Parameter wird bewusst nicht unterstützt."
           )}
         </p>
         {/* SC 2.5.8: `styles.tokenLink` floors the hit area at 24px
@@ -302,20 +291,14 @@ export function McpConnectionSection({
           style={linkStyle}
           className={styles.tokenLink}
         >
-          {t(
-            "settings.mcp.tokenLink",
-            "Personal Access Token im Profil erstellen",
-          )}
+          {t("settings.mcp.tokenLink", "Personal Access Token im Profil erstellen")}
         </Link>
       </div>
 
       <CopyableValue
         label={t("settings.mcp.configExample", "Beispiel-Konfiguration")}
         value={configSnippet}
-        copyLabel={t(
-          "settings.mcp.copyConfigExample",
-          "Beispiel-Konfiguration kopieren",
-        )}
+        copyLabel={t("settings.mcp.copyConfigExample", "Beispiel-Konfiguration kopieren")}
         testId="mcp-copy-config"
         multiline
       />

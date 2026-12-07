@@ -54,11 +54,7 @@ import styles from "./CsvImport.module.css";
 // Entity type options
 // ---------------------------------------------------------------------------
 
-const ENTITY_TYPES: EntityType[] = [
-  "Requirement",
-  "ArchitectureElement",
-  "TestCase",
-];
+const ENTITY_TYPES: EntityType[] = ["Requirement", "ArchitectureElement", "TestCase"];
 
 // C7 (frontend-feedback Cluster C): MVP export scope — Requirements,
 // StakeholderNeeds, ArchitectureElements.
@@ -226,9 +222,7 @@ function CsvPreviewPanel({ preview }: CsvPreviewPanelProps): JSX.Element {
 
           {previewHasBlockingIssue(preview) && (
             <ul data-testid="csv-preview-blocking" role="alert" className={styles.blockingList}>
-              {preview.missingRequiredColumn && (
-                <li>{t("import.previewMissingTitleColumn")}</li>
-              )}
+              {preview.missingRequiredColumn && <li>{t("import.previewMissingTitleColumn")}</li>}
               {preview.rowsWithEmptyTitle.length > 0 && (
                 <li>
                   {t("import.previewEmptyTitleRows", {
@@ -272,9 +266,7 @@ function CsvPreviewPanel({ preview }: CsvPreviewPanelProps): JSX.Element {
                       <th
                         key={`${header}-${idx}`}
                         scope="col"
-                        data-unknown={
-                          preview.unknownColumns.includes(header) ? "true" : undefined
-                        }
+                        data-unknown={preview.unknownColumns.includes(header) ? "true" : undefined}
                         className={
                           preview.unknownColumns.includes(header)
                             ? styles.previewHeaderUnknown
@@ -337,17 +329,15 @@ function ImportResultPanel({
         outcomeOf(result) === "imported"
           ? styles.resultBoxSuccess
           : outcomeOf(result) === "partial"
-          ? styles.resultBoxWarning
-          : styles.resultBoxError
+            ? styles.resultBoxWarning
+            : styles.resultBoxError
       }
     >
       {result.success ? (
         <div>
           <p
             data-testid="csv-import-success"
-            className={
-              outcomeOf(result) === "partial" ? styles.warningText : styles.successText
-            }
+            className={outcomeOf(result) === "partial" ? styles.warningText : styles.successText}
           >
             {outcomeOf(result) === "partial"
               ? t("import.partialSuccess", { count: result.imported_count })
@@ -375,18 +365,17 @@ function ImportResultPanel({
           {result.errors.length > 0 && (
             <>
               <ul data-testid="csv-import-error-list" className={styles.errorList}>
-                {(showAllErrors
-                  ? result.errors
-                  : result.errors.slice(0, ERROR_PREVIEW_LIMIT)
-                ).map((err, idx) => (
-                  <li key={idx} className={styles.errorListItem}>
-                    {t("import.errorRow", {
-                      row: err.row_number,
-                      field: err.field,
-                      message: err.message,
-                    })}
-                  </li>
-                ))}
+                {(showAllErrors ? result.errors : result.errors.slice(0, ERROR_PREVIEW_LIMIT)).map(
+                  (err, idx) => (
+                    <li key={idx} className={styles.errorListItem}>
+                      {t("import.errorRow", {
+                        row: err.row_number,
+                        field: err.field,
+                        message: err.message,
+                      })}
+                    </li>
+                  )
+                )}
               </ul>
               {result.errors.length > ERROR_PREVIEW_LIMIT && (
                 <button
@@ -430,19 +419,17 @@ function ImportResultPanel({
             {t("import.skippedSummary", { count: skipped.length })}
           </p>
           <ul data-testid="csv-import-skipped-list" className={styles.errorList}>
-            {(showAllSkipped ? skipped : skipped.slice(0, ERROR_PREVIEW_LIMIT)).map(
-              (item, idx) => (
-                <li key={idx} className={styles.errorListItem}>
-                  {t("import.skippedRow", {
-                    row: item.row ?? "-",
-                    identifier: item.identifier ?? "-",
-                    cause: item.cause
-                      ? `[${item.cause.code}] ${item.cause.message}`
-                      : t("import.skippedCauseUnknown"),
-                  })}
-                </li>
-              ),
-            )}
+            {(showAllSkipped ? skipped : skipped.slice(0, ERROR_PREVIEW_LIMIT)).map((item, idx) => (
+              <li key={idx} className={styles.errorListItem}>
+                {t("import.skippedRow", {
+                  row: item.row ?? "-",
+                  identifier: item.identifier ?? "-",
+                  cause: item.cause
+                    ? `[${item.cause.code}] ${item.cause.message}`
+                    : t("import.skippedCauseUnknown"),
+                })}
+              </li>
+            ))}
           </ul>
           {skipped.length > ERROR_PREVIEW_LIMIT && (
             <button
@@ -529,9 +516,7 @@ function ReqifImportSection({
               <p className={styles.fileMeta}>{(selectedFile.size / 1024).toFixed(1)} KB</p>
             </div>
           ) : (
-            <p className={styles.hintText}>
-              {t("import.reqifDropHint")}
-            </p>
+            <p className={styles.hintText}>{t("import.reqifDropHint")}</p>
           )}
         </div>
 
@@ -589,7 +574,10 @@ function ReqifImportSection({
 
             {importResult.idempotent_replay && (
               <p data-testid="reqif-import-replay-badge" className={styles.dryRunBadge}>
-                {t("import.reqifIdempotentReplay", "Replay of an earlier import — no second write.")}
+                {t(
+                  "import.reqifIdempotentReplay",
+                  "Replay of an earlier import — no second write."
+                )}
               </p>
             )}
 
@@ -616,9 +604,8 @@ function ReqifImportSection({
               return (
                 <div key={key} className={styles.reportBlock}>
                   <p className={styles.reportLine}>
-                    {label}: {t("import.reqifCreated")} {report.created},{" "}
-                    {t("import.reqifUpdated")} {report.updated},{" "}
-                    {t("import.reqifSkipped")} {report.skipped}
+                    {label}: {t("import.reqifCreated")} {report.created}, {t("import.reqifUpdated")}{" "}
+                    {report.updated}, {t("import.reqifSkipped")} {report.skipped}
                   </p>
                   {report.errors.length > 0 && (
                     <ul className={styles.errorList}>
@@ -723,11 +710,7 @@ function CsvExportSection({
             disabled={isExporting}
             className={`btn-primary ${styles.primaryBtn}`}
           >
-            {isExporting ? (
-              <Spinner label={t("export.downloading")} />
-            ) : (
-              t("export.download")
-            )}
+            {isExporting ? <Spinner label={t("export.downloading")} /> : t("export.download")}
           </button>
 
           {/* REQ-146: ReqIF 1.2 export — whole-workspace (Needs + Requirements
@@ -866,30 +849,21 @@ export function CsvImport(): JSX.Element {
    * `<div>`: a native button element cannot host the file input without
    * swallowing its click, so `role`/`tabIndex`/key handling are explicit.
    */
-  const handleDropZoneKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>): void => {
-      if (event.key !== "Enter" && event.key !== " ") return;
-      event.preventDefault();
-      (event.currentTarget.querySelector("input[type=file]") as HTMLInputElement | null)?.click();
-    },
-    []
-  );
+  const handleDropZoneKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>): void => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    (event.currentTarget.querySelector("input[type=file]") as HTMLInputElement | null)?.click();
+  }, []);
 
-  const handleDragOver = useCallback(
-    (event: React.DragEvent<HTMLDivElement>): void => {
-      event.preventDefault();
-      setIsDragOver(true);
-    },
-    []
-  );
+  const handleDragOver = useCallback((event: React.DragEvent<HTMLDivElement>): void => {
+    event.preventDefault();
+    setIsDragOver(true);
+  }, []);
 
-  const handleDragLeave = useCallback(
-    (event: React.DragEvent<HTMLDivElement>): void => {
-      event.preventDefault();
-      setIsDragOver(false);
-    },
-    []
-  );
+  const handleDragLeave = useCallback((event: React.DragEvent<HTMLDivElement>): void => {
+    event.preventDefault();
+    setIsDragOver(false);
+  }, []);
 
   /**
    * Switching the entity type re-runs the column check: the same header is
@@ -918,16 +892,10 @@ export function CsvImport(): JSX.Element {
     setShowAllErrors(false);
 
     try {
-      const importResult = await importApi.importCsv(
-        activeWorkspace.id,
-        selectedFile,
-        entityType
-      );
+      const importResult = await importApi.importCsv(activeWorkspace.id, selectedFile, entityType);
       setResult(importResult);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : t("import.errorGeneric", "Import failed")
-      );
+      setError(err instanceof Error ? err.message : t("import.errorGeneric", "Import failed"));
     } finally {
       setIsUploading(false);
     }
@@ -958,7 +926,7 @@ export function CsvImport(): JSX.Element {
         title={t("import.title", "CSV Import")}
         summary={t(
           "import.pageSummary",
-          "Massendaten per CSV importieren oder Requirements, Bedarfe und Architekturelemente exportieren.",
+          "Massendaten per CSV importieren oder Requirements, Bedarfe und Architekturelemente exportieren."
         )}
       />
 
@@ -999,11 +967,7 @@ export function CsvImport(): JSX.Element {
           disabled={!selectedFile || isUploading}
           className={`btn-primary ${styles.primaryBtn}`}
         >
-          {isUploading ? (
-            <Spinner label={t("import.uploading")} />
-          ) : (
-            t("import.upload")
-          )}
+          {isUploading ? <Spinner label={t("import.uploading")} /> : t("import.upload")}
         </button>
         {(result || error) && (
           <button

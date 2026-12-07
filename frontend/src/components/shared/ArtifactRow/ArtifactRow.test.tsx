@@ -27,7 +27,7 @@ function resolveLocaleKey(key: string): string | undefined {
     .reduce<unknown>(
       (node, segment) =>
         node && typeof node === "object" ? (node as Record<string, unknown>)[segment] : undefined,
-      deLocale,
+      deLocale
     );
   return typeof value === "string" ? value : undefined;
 }
@@ -40,8 +40,7 @@ vi.mock("react-i18next", () => ({
     t: (key: string, options?: Record<string, unknown>) => {
       const { defaultValue, ...interpolation } = options ?? {};
       const resolved =
-        resolveLocaleKey(key) ??
-        (typeof defaultValue === "string" ? defaultValue : key);
+        resolveLocaleKey(key) ?? (typeof defaultValue === "string" ? defaultValue : key);
       return Object.entries(interpolation).reduce(
         (acc, [name, value]) => acc.replace(`{{${name}}}`, String(value)),
         resolved
@@ -76,15 +75,13 @@ describe("ArtifactRow", () => {
         level={1}
         title="Hauptfunktion des Systems"
         status="Freigegeben"
-      />,
+      />
     );
     const title = screen.getByText("Hauptfunktion des Systems");
     const id = screen.getByTestId("artifact-row-id");
     // The title must come *before* the identifier in document order: the
     // artifact's name leads, the short reference follows.
-    expect(
-      title.compareDocumentPosition(id) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(title.compareDocumentPosition(id) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(id).toHaveTextContent("SYS-REQ-001");
     expect(screen.getByTestId("artifact-row-level")).toHaveTextContent("L1");
     // Issue #807: the identifier is visibly labelled ("ID") so a short hash
@@ -108,7 +105,7 @@ describe("ArtifactRow", () => {
           { label: "V-Modell-Ebene", value: "L1 System" },
           { label: "Verifikationsmethode", value: null },
         ]}
-      />,
+      />
     );
     const attrs = screen.getByTestId("artifact-row-attributes");
     expect(attrs).toHaveTextContent("Kategorie");
@@ -120,13 +117,7 @@ describe("ArtifactRow", () => {
   });
 
   it("renders no attribute line when every value is empty (issue #804)", () => {
-    render(
-      <ArtifactRow
-        id="X-1"
-        title="Leer"
-        attributes={[{ label: "Kategorie", value: "" }]}
-      />,
-    );
+    render(<ArtifactRow id="X-1" title="Leer" attributes={[{ label: "Kategorie", value: "" }]} />);
     expect(screen.queryByTestId("artifact-row-attributes")).not.toBeInTheDocument();
   });
 
@@ -142,15 +133,7 @@ describe("ArtifactRow", () => {
   });
 
   it("announces the selected state via aria-pressed, never aria-selected (issue #1421)", () => {
-    render(
-      <ArtifactRow
-        id="G-1"
-        title="Ziel"
-        status="Freigegeben"
-        selected
-        onClick={() => {}}
-      />,
-    );
+    render(<ArtifactRow id="G-1" title="Ziel" status="Freigegeben" selected onClick={() => {}} />);
     // `aria-selected` is not allowed on `role="button"` (axe
     // `aria-allowed-attr`, WCAG 4.1.2); the row announces its single-select
     // state with `aria-pressed` instead.
@@ -208,7 +191,7 @@ describe("ArtifactRow", () => {
         status={adr.status}
         version={adr.version}
         testId="adr-row"
-      />,
+      />
     );
     expect(screen.getByTestId("adr-row-id")).toHaveTextContent("ADR-004");
     // #2116: the row renders the translated status label — this file mocks
@@ -268,13 +251,7 @@ describe("ArtifactRow identity chip (issue #1094)", () => {
   it("does not select the row when the copy control is used", () => {
     const onClick = vi.fn();
     render(
-      <ArtifactRow
-        id="ARCH-001"
-        systemId={UUID}
-        title="Element"
-        onClick={onClick}
-        testId="row"
-      />
+      <ArtifactRow id="ARCH-001" systemId={UUID} title="Element" onClick={onClick} testId="row" />
     );
 
     fireEvent.click(screen.getByTestId("row-id-copy"));
@@ -285,9 +262,7 @@ describe("ArtifactRow identity chip (issue #1094)", () => {
 
   it("hides the readable identifier and its label when the preference is off", () => {
     setReadableIdsVisible(false);
-    render(
-      <ArtifactRow id="ARCH-001" systemId={UUID} title="Element" testId="row" />
-    );
+    render(<ArtifactRow id="ARCH-001" systemId={UUID} title="Element" testId="row" />);
 
     expect(screen.queryByTestId("row-id-value")).not.toBeInTheDocument();
     // Nothing is left for the "ID" label to label, so it goes with it.

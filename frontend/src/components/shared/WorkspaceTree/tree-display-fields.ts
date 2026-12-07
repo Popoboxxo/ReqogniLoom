@@ -16,11 +16,11 @@
  * therefore intentionally not re-implemented here.
  */
 
-import { useCallback } from 'react';
+import { useCallback } from "react";
 import {
   useTreeDisplayFields,
   useTreeDisplayFieldsLoader,
-} from '../../../hooks/useTreeDisplayFields';
+} from "../../../hooks/useTreeDisplayFields";
 
 export interface TreeDisplayFieldsSelection {
   /** The ordered field keys this tree renders. */
@@ -51,7 +51,7 @@ export function treeShowsField(fields: readonly string[], key: string): boolean 
  */
 export function useTreeDisplayFieldsSelection(
   itemType?: string | null,
-  workspaceId?: string | null,
+  workspaceId?: string | null
 ): TreeDisplayFieldsSelection {
   useTreeDisplayFieldsLoader(itemType, workspaceId ?? null);
   const displayFields = useTreeDisplayFields(itemType);
@@ -60,7 +60,7 @@ export function useTreeDisplayFieldsSelection(
   // tripping react-hooks/exhaustive-deps over a per-render Set.
   const showsField = useCallback(
     (key: string): boolean => treeShowsField(displayFields, key),
-    [displayFields],
+    [displayFields]
   );
   return { displayFields, showsField };
 }

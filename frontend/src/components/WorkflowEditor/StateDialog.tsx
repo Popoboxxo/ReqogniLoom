@@ -45,9 +45,7 @@ export function StateDialog({
   return (
     <WorkflowModal
       title={
-        mode === "add"
-          ? t("workflow.stateDialog.addTitle")
-          : t("workflow.stateDialog.editTitle")
+        mode === "add" ? t("workflow.stateDialog.addTitle") : t("workflow.stateDialog.editTitle")
       }
       onClose={onClose}
       preventClose={busy}
@@ -96,8 +94,8 @@ export function StateDialog({
       </div>
       <p className={styles.modalText}>
         <Trans i18nKey="workflow.stateDialog.typeHint">
-          The state <strong>type</strong> (initial · active · terminal ·
-          error) is derived automatically from the state&apos;s transitions.
+          The state <strong>type</strong> (initial · active · terminal · error) is derived
+          automatically from the state&apos;s transitions.
         </Trans>
       </p>
       {errorMessage && (

@@ -30,16 +30,12 @@ export function groupIntoSections(attributes: AttributeSpec[]): FormSection[] {
     bySection.get(attribute.section)!.push(attribute);
   }
   return order.map((name) => {
-    const sectionAttributes = [...bySection.get(name)!].sort(
-      (a, b) => a.order - b.order
-    );
+    const sectionAttributes = [...bySection.get(name)!].sort((a, b) => a.order - b.order);
     return {
       name,
       // A section is "expert" only when EVERY attribute in it is — one basic
       // attribute would otherwise be hidden behind a collapsed header.
-      audience: sectionAttributes.every((a) => a.audience === "expert")
-        ? "expert"
-        : "basic",
+      audience: sectionAttributes.every((a) => a.audience === "expert") ? "expert" : "basic",
       attributes: sectionAttributes,
     };
   });

@@ -133,10 +133,7 @@ export function usePersistedListState<T>(
   const setValue: Dispatch<SetStateAction<T>> = useCallback((update) => {
     setState((prev) => ({
       key: prev.key,
-      value:
-        typeof update === "function"
-          ? (update as (prevValue: T) => T)(prev.value)
-          : update,
+      value: typeof update === "function" ? (update as (prevValue: T) => T)(prev.value) : update,
     }));
   }, []);
 

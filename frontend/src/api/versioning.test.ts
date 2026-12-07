@@ -33,9 +33,7 @@ describe("extractErrorMessage — REQ-001", () => {
       error: {
         code: "VALIDATION_ERROR",
         message: "Validation failed",
-        details: [
-          { field: "title", errors: ["This field is required."] },
-        ],
+        details: [{ field: "title", errors: ["This field is required."] }],
       },
     };
     // The field name is part of the message on purpose: every caller renders

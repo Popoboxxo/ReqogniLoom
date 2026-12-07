@@ -101,7 +101,7 @@ function toArtifactSummary(wire: ArtifactSummaryWire): ArtifactSummary {
  */
 export async function fetchArtifactSummary(
   artifactId: UUID,
-  options: FetchArtifactSummaryOptions = {},
+  options: FetchArtifactSummaryOptions = {}
 ): Promise<ArtifactSummary> {
   const params = new URLSearchParams();
   if (options.refresh) params.set("refresh", "true");
@@ -109,7 +109,7 @@ export async function fetchArtifactSummary(
   const query = params.toString();
 
   const wire = await apiClient.get<ArtifactSummaryWire>(
-    `/artifacts/${artifactId}/summary/${query ? `?${query}` : ""}`,
+    `/artifacts/${artifactId}/summary/${query ? `?${query}` : ""}`
   );
   return toArtifactSummary(wire);
 }
@@ -209,11 +209,9 @@ function toStoredSummary(wire: StoredSummaryWire): StoredSummary {
  * Types that were never summarised are simply absent from the list — the
  * caller renders its own "nothing yet" state instead of inventing a reason.
  */
-export async function fetchWorkspaceSummaries(
-  workspaceId: UUID,
-): Promise<WorkspaceSummaryList> {
+export async function fetchWorkspaceSummaries(workspaceId: UUID): Promise<WorkspaceSummaryList> {
   const wire = await apiClient.get<WorkspaceSummaryListWire>(
-    `/workspaces/${workspaceId}/summaries/`,
+    `/workspaces/${workspaceId}/summaries/`
   );
   return {
     workspaceId: wire.workspace_id,
@@ -230,10 +228,10 @@ export async function fetchWorkspaceSummaries(
  */
 export async function fetchTypeSummary(
   workspaceId: UUID,
-  artifactType: string,
+  artifactType: string
 ): Promise<StoredSummary> {
   const wire = await apiClient.get<StoredSummaryWire>(
-    `/workspaces/${workspaceId}/summaries/${encodeURIComponent(artifactType)}/`,
+    `/workspaces/${workspaceId}/summaries/${encodeURIComponent(artifactType)}/`
   );
   return toStoredSummary(wire);
 }
@@ -245,11 +243,11 @@ export async function fetchTypeSummary(
  */
 export async function refreshTypeSummary(
   workspaceId: UUID,
-  artifactType: string,
+  artifactType: string
 ): Promise<RefreshedTypeSummary> {
   const wire = await apiClient.post<StoredSummaryRefreshWire>(
     `/workspaces/${workspaceId}/summaries/${encodeURIComponent(artifactType)}/refresh/`,
-    {},
+    {}
   );
   return { ...toStoredSummary(wire), outcome: wire.outcome };
 }

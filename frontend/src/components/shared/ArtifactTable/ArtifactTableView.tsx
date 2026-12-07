@@ -53,20 +53,17 @@ export interface ArtifactTableViewProps {
   onOpenRow?(row: TableRow): void;
 }
 
-export function ArtifactTableView({
-  itemType,
-  onOpenRow,
-}: ArtifactTableViewProps): JSX.Element {
+export function ArtifactTableView({ itemType, onOpenRow }: ArtifactTableViewProps): JSX.Element {
   const { t, i18n } = useTranslation();
   const workspace = useActiveWorkspace();
   const workspaceId = workspace?.id;
 
-  const { definition, loading: definitionLoading, error: definitionError } =
-    useArtifactDefinition(itemType);
-  const { state, setState, ready, error: stateError } = useTableViewState(
-    workspaceId,
-    itemType
-  );
+  const {
+    definition,
+    loading: definitionLoading,
+    error: definitionError,
+  } = useArtifactDefinition(itemType);
+  const { state, setState, ready, error: stateError } = useTableViewState(workspaceId, itemType);
 
   const [page, setPage] = useState(1);
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
@@ -85,8 +82,7 @@ export function ArtifactTableView({
   const sortKey = JSON.stringify(sort);
 
   const columns = useMemo(
-    () =>
-      buildColumns(definition?.attributes ?? [], state, i18n.language),
+    () => buildColumns(definition?.attributes ?? [], state, i18n.language),
     [definition, state, i18n.language]
   );
 
@@ -100,10 +96,7 @@ export function ArtifactTableView({
     setPage(1);
   }, [filterKey, sortKey]);
 
-  const activeFilterFields = useMemo(
-    () => new Set(Object.keys(filters)),
-    [filters]
-  );
+  const activeFilterFields = useMemo(() => new Set(Object.keys(filters)), [filters]);
 
   const filterColumn = columns.find((column) => column.name === filterOpen) ?? null;
 
@@ -155,9 +148,7 @@ export function ArtifactTableView({
     }
   }
 
-  const errorMessage = rowsQuery.error
-    ? extractApiErrorMessage(rowsQuery.error)
-    : null;
+  const errorMessage = rowsQuery.error ? extractApiErrorMessage(rowsQuery.error) : null;
 
   return (
     <div className={styles.view} data-testid="artifact-table-view">

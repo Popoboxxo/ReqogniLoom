@@ -190,124 +190,106 @@ export function SystemHealthDialog({
         )}
 
         {isLoading && !snapshot && (
-            <p role="status" className={styles.loadingText}>
-              {t("loading", "Loading...")}
-            </p>
-          )}
+          <p role="status" className={styles.loadingText}>
+            {t("loading", "Loading...")}
+          </p>
+        )}
 
-          {error && (
-            <p
-              role="alert"
-              data-testid="system-health-error"
-              className={styles.errorText}
-            >
-              {error}
-            </p>
-          )}
+        {error && (
+          <p role="alert" data-testid="system-health-error" className={styles.errorText}>
+            {error}
+          </p>
+        )}
 
-          {snapshot && (
-            <>
-              <section>
-                <h3 className={styles.sectionHeading}>
-                  {t("systemHealth.components", "Components")}
-                </h3>
-                <ul
-                  data-testid="system-health-components"
-                  className={styles.componentList}
-                >
-                  {snapshot.components.map((component) => (
-                    <li
-                      key={component.name}
-                      data-testid={`system-health-component-${component.name}`}
-                      className={styles.componentRow}
-                    >
-                      <span className={styles.componentMain}>
-                        <span
-                          aria-hidden="true"
-                          className={styles.statusDot + ' ' + STATUS_DOT_CLASS[component.status]}
-                        />
-                        <span className={styles.componentName}>
-                          {t(`systemHealth.componentNames.${component.name}`, component.name)}
-                        </span>
-                        <span className={styles.componentDetail}>
-                          {component.detail}
-                        </span>
+        {snapshot && (
+          <>
+            <section>
+              <h3 className={styles.sectionHeading}>
+                {t("systemHealth.components", "Components")}
+              </h3>
+              <ul data-testid="system-health-components" className={styles.componentList}>
+                {snapshot.components.map((component) => (
+                  <li
+                    key={component.name}
+                    data-testid={`system-health-component-${component.name}`}
+                    className={styles.componentRow}
+                  >
+                    <span className={styles.componentMain}>
+                      <span
+                        aria-hidden="true"
+                        className={styles.statusDot + " " + STATUS_DOT_CLASS[component.status]}
+                      />
+                      <span className={styles.componentName}>
+                        {t(`systemHealth.componentNames.${component.name}`, component.name)}
                       </span>
-                      <span className={styles.statusCluster}>
+                      <span className={styles.componentDetail}>{component.detail}</span>
+                    </span>
+                    <span className={styles.statusCluster}>
+                      <span
+                        data-testid={`system-health-status-${component.name}`}
+                        className={styles.statusText + " " + STATUS_TEXT_CLASS[component.status]}
+                      >
+                        {t(`systemHealth.status.${component.status}`, component.status)}
+                      </span>
+                      {component.status === "unknown" && (
                         <span
-                          data-testid={`system-health-status-${component.name}`}
-                          className={styles.statusText + ' ' + STATUS_TEXT_CLASS[component.status]}
+                          data-testid={`system-health-unknown-hint-${component.name}`}
+                          role="img"
+                          aria-label={t(
+                            "systemHealth.unknownExplanationLabel",
+                            "Why is this unknown?"
+                          )}
+                          title={t(
+                            "systemHealth.unknownExplanation",
+                            "This check cannot verify process liveness from this endpoint by design — it does not mean the component is down."
+                          )}
+                          className={styles.unknownHint}
                         >
-                          {t(`systemHealth.status.${component.status}`, component.status)}
+                          ?
                         </span>
-                        {component.status === "unknown" && (
-                          <span
-                            data-testid={`system-health-unknown-hint-${component.name}`}
-                            role="img"
-                            aria-label={t(
-                              "systemHealth.unknownExplanationLabel",
-                              "Why is this unknown?"
-                            )}
-                            title={t(
-                              "systemHealth.unknownExplanation",
-                              "This check cannot verify process liveness from this endpoint by design — it does not mean the component is down."
-                            )}
-                            className={styles.unknownHint}
-                          >
-                            ?
-                          </span>
-                        )}
-                      </span>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            <EmbeddingMaintenanceSection
+              component={
+                snapshot.components.find((component) => component.name === "embedding_state") ??
+                null
+              }
+              onChanged={() => void load()}
+            />
+
+            <section>
+              <h3 className={styles.sectionHeading}>
+                {t("systemHealth.recentEvents", "Recent Audit Events")}
+              </h3>
+              {snapshot.recent_events.length === 0 ? (
+                <p data-testid="system-health-events-empty" className={styles.eventsEmpty}>
+                  {t("systemHealth.noEvents", "No recent events.")}
+                </p>
+              ) : (
+                <ul data-testid="system-health-events" className={styles.eventsList}>
+                  {snapshot.recent_events.map((event) => (
+                    <li
+                      key={event.id}
+                      data-testid={`system-health-event-${event.id}`}
+                      className={styles.eventItem}
+                    >
+                      <span className={styles.eventTimestamp}>{formatDate(event.timestamp)}</span>
+                      {" — "}
+                      <strong>{event.actor}</strong>{" "}
+                      <span className={styles.eventSource}>[{event.source}]</span> {event.op}{" "}
+                      {event.entity_type}
                     </li>
                   ))}
                 </ul>
-              </section>
-
-              <EmbeddingMaintenanceSection
-                component={
-                  snapshot.components.find(
-                    (component) => component.name === "embedding_state"
-                  ) ?? null
-                }
-                onChanged={() => void load()}
-              />
-
-              <section>
-                <h3 className={styles.sectionHeading}>
-                  {t("systemHealth.recentEvents", "Recent Audit Events")}
-                </h3>
-                {snapshot.recent_events.length === 0 ? (
-                  <p
-                    data-testid="system-health-events-empty"
-                    className={styles.eventsEmpty}
-                  >
-                    {t("systemHealth.noEvents", "No recent events.")}
-                  </p>
-                ) : (
-                  <ul
-                    data-testid="system-health-events"
-                    className={styles.eventsList}
-                  >
-                    {snapshot.recent_events.map((event) => (
-                      <li
-                        key={event.id}
-                        data-testid={`system-health-event-${event.id}`}
-                        className={styles.eventItem}
-                      >
-                        <span className={styles.eventTimestamp}>
-                          {formatDate(event.timestamp)}
-                        </span>
-                        {" — "}
-                        <strong>{event.actor}</strong>{" "}
-                        <span className={styles.eventSource}>[{event.source}]</span>{" "}
-                        {event.op} {event.entity_type}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            </>
-          )}
+              )}
+            </section>
+          </>
+        )}
       </div>
     </Dialog>
   );

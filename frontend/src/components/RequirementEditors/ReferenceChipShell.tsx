@@ -72,9 +72,7 @@ export function ReferenceChipShell({
 }: ReferenceChipShellProps): JSX.Element {
   const descriptionId = useId();
 
-  const rootClassName = [styles.shell, styles[tone], className]
-    .filter(Boolean)
-    .join(" ");
+  const rootClassName = [styles.shell, styles[tone], className].filter(Boolean).join(" ");
 
   return (
     <span

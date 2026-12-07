@@ -24,10 +24,7 @@ const MAX_QUERY_LENGTH = 60;
  * Returns `null` when there is no opening `[[`, when a `]]` already closes it,
  * or when the text between them cannot be a term name (newline/bracket).
  */
-export function findReferenceTrigger(
-  text: string,
-  caret: number
-): ReferenceTrigger | null {
+export function findReferenceTrigger(text: string, caret: number): ReferenceTrigger | null {
   if (caret < 0 || caret > text.length) return null;
   const before = text.slice(0, caret);
   const open = before.lastIndexOf("[[");

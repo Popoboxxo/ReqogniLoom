@@ -23,11 +23,7 @@
 
 import { useEffect } from "react";
 
-import {
-  FOCUS_MODE_SHORTCUT,
-  getFocusMode,
-  setFocusMode,
-} from "./useFocusMode";
+import { FOCUS_MODE_SHORTCUT, getFocusMode, setFocusMode } from "./useFocusMode";
 
 /** Elements whose keydown must keep its native meaning (typing). */
 const EDITABLE_SELECTOR = ["input", "textarea", "select"].join(",");
@@ -36,8 +32,7 @@ const EDITABLE_SELECTOR = ["input", "textarea", "select"].join(",");
 const MODAL_SELECTOR = '[role="dialog"][aria-modal="true"]';
 
 /** The chrome regions focus mode hides (see `PageHeader` / `TraceSpineFooter`). */
-const HIDDEN_REGION_SELECTOR =
-  '[data-region="page-header"], [data-region="page-footer"]';
+const HIDDEN_REGION_SELECTOR = '[data-region="page-header"], [data-region="page-footer"]';
 
 /** `data-testid` of the floating exit affordance. */
 export const FOCUS_MODE_EXIT_TESTID = "focus-mode-exit";

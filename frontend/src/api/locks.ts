@@ -44,7 +44,7 @@ export const locksApi = {
   async list(workspaceId: string, type: LockTargetType): Promise<LockMap> {
     const query = new URLSearchParams({ type }).toString();
     const response = await apiClient.get<WorkspaceLocksResponse>(
-      `/workspaces/${workspaceId}/locks/?${query}`,
+      `/workspaces/${workspaceId}/locks/?${query}`
     );
     return response?.locks ?? {};
   },
@@ -54,9 +54,6 @@ export const locksApi = {
  * Convenience function form used by the tree consumers (and their tests).
  * Mirrors {@link locksApi.list}.
  */
-export function fetchLocks(
-  workspaceId: string,
-  type: LockTargetType,
-): Promise<LockMap> {
+export function fetchLocks(workspaceId: string, type: LockTargetType): Promise<LockMap> {
   return locksApi.list(workspaceId, type);
 }

@@ -95,7 +95,9 @@ describe("payloadToFlowNodes / payloadToFlowEdges / flowToPayload round-trip", (
   it("carries node position edits (drag) through to the saved payload", () => {
     const flowNodes = payloadToFlowNodes(FULL_PAYLOAD);
     const flowEdges = payloadToFlowEdges(FULL_PAYLOAD);
-    const moved = flowNodes.map((n) => (n.id === "n1" ? { ...n, position: { x: 999, y: 888 } } : n));
+    const moved = flowNodes.map((n) =>
+      n.id === "n1" ? { ...n, position: { x: 999, y: 888 } } : n
+    );
 
     const result = flowToPayload(moved, flowEdges, FULL_PAYLOAD.viewport);
     const n1 = result.nodes.find((n) => n.id === "n1")!;
@@ -181,8 +183,8 @@ describe("parseNodeGraphContentStrict (GH-353 final review I4)", () => {
   });
 
   it("throws when nodes/edges are missing (valid JSON, wrong shape) instead of silently falling back", () => {
-    expect(() =>
-      parseNodeGraphContentStrict(JSON.stringify({ schema_version: 1 }))
-    ).toThrow(/NodeGraphPayload/);
+    expect(() => parseNodeGraphContentStrict(JSON.stringify({ schema_version: 1 }))).toThrow(
+      /NodeGraphPayload/
+    );
   });
 });

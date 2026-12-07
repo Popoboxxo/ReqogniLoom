@@ -39,9 +39,7 @@ export function useTableViewState(
   workspaceId: string | undefined,
   itemType: string
 ): UseTableViewStateResult {
-  const [state, setStateInternal] = useState<TableViewState>(
-    EMPTY_TABLE_VIEW_STATE
-  );
+  const [state, setStateInternal] = useState<TableViewState>(EMPTY_TABLE_VIEW_STATE);
   const [ready, setReady] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 

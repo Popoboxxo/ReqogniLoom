@@ -125,13 +125,10 @@ export function PageHeader({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
-  const closeMenu = useCallback(
-    (restoreFocus: boolean) => {
-      setMenuOpen(false);
-      if (restoreFocus) triggerRef.current?.focus();
-    },
-    [],
-  );
+  const closeMenu = useCallback((restoreFocus: boolean) => {
+    setMenuOpen(false);
+    if (restoreFocus) triggerRef.current?.focus();
+  }, []);
 
   // Escape closes and returns focus to the trigger; a click anywhere outside
   // dismisses without stealing focus (ch. 12.8 dialog rules applied to the
@@ -237,84 +234,82 @@ export function PageHeader({
           already does. `flexWrap: "wrap"` + `minWidth: 0` let it reflow
           the same way. */}
       {hasActions && (
-      <div className={styles.actions}>
-        {viewToggle}
-        {secondaryActions.map((action) => (
-          <button
-            key={action.label}
-            ref={action.triggerRef}
-            type="button"
-            className="btn-secondary"
-            data-testid={action.testId}
-            aria-label={action.ariaLabel}
-            onClick={action.onClick}
-            disabled={action.disabled}
-          >
-            {action.label}
-          </button>
-        ))}
-
-        {primaryAction && (
-          <button
-            ref={primaryAction.triggerRef}
-            type="button"
-            className="btn-primary"
-            data-testid={primaryAction.testId ?? "page-header-primary-action"}
-            aria-label={primaryAction.ariaLabel}
-            onClick={primaryAction.onClick}
-            disabled={primaryAction.disabled}
-          >
-            {primaryAction.prefixWithPlus
-              ? `+ ${primaryAction.label}`
-              : primaryAction.label}
-          </button>
-        )}
-
-        {overflowActions.length > 0 && (
-          <div className={styles.overflow}>
+        <div className={styles.actions}>
+          {viewToggle}
+          {secondaryActions.map((action) => (
             <button
-              ref={triggerRef}
+              key={action.label}
+              ref={action.triggerRef}
               type="button"
               className="btn-secondary"
-              data-testid="page-header-overflow-trigger"
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              aria-controls={menuOpen ? menuId : undefined}
-              aria-label={t("pageHeader.moreLabel", "Weitere Aktionen anzeigen")}
-              title={t("pageHeader.more", "Weitere Aktionen")}
-              onClick={() => setMenuOpen((open) => !open)}
+              data-testid={action.testId}
+              aria-label={action.ariaLabel}
+              onClick={action.onClick}
+              disabled={action.disabled}
             >
-              <span aria-hidden="true">⋯</span>
+              {action.label}
             </button>
-            {menuOpen && (
-              <div
-                id={menuId}
-                role="menu"
-                data-testid="page-header-overflow-menu"
-                aria-label={t("pageHeader.more", "Weitere Aktionen")}
-                className={styles.menu}
+          ))}
+
+          {primaryAction && (
+            <button
+              ref={primaryAction.triggerRef}
+              type="button"
+              className="btn-primary"
+              data-testid={primaryAction.testId ?? "page-header-primary-action"}
+              aria-label={primaryAction.ariaLabel}
+              onClick={primaryAction.onClick}
+              disabled={primaryAction.disabled}
+            >
+              {primaryAction.prefixWithPlus ? `+ ${primaryAction.label}` : primaryAction.label}
+            </button>
+          )}
+
+          {overflowActions.length > 0 && (
+            <div className={styles.overflow}>
+              <button
+                ref={triggerRef}
+                type="button"
+                className="btn-secondary"
+                data-testid="page-header-overflow-trigger"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                aria-controls={menuOpen ? menuId : undefined}
+                aria-label={t("pageHeader.moreLabel", "Weitere Aktionen anzeigen")}
+                title={t("pageHeader.more", "Weitere Aktionen")}
+                onClick={() => setMenuOpen((open) => !open)}
               >
-                {effectiveOverflowActions.map((action) => (
-                  <button
-                    key={action.label}
-                    type="button"
-                    role="menuitem"
-                    data-testid={action.testId}
-                    disabled={action.disabled}
-                    onClick={() => {
-                      closeMenu(true);
-                      action.onClick();
-                    }}
-                    className={`btn-ghost ${styles.menuItem} ${action.disabled ? styles.menuItemDisabled : ""}`}
-                  >
-                    {action.label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+                <span aria-hidden="true">⋯</span>
+              </button>
+              {menuOpen && (
+                <div
+                  id={menuId}
+                  role="menu"
+                  data-testid="page-header-overflow-menu"
+                  aria-label={t("pageHeader.more", "Weitere Aktionen")}
+                  className={styles.menu}
+                >
+                  {effectiveOverflowActions.map((action) => (
+                    <button
+                      key={action.label}
+                      type="button"
+                      role="menuitem"
+                      data-testid={action.testId}
+                      disabled={action.disabled}
+                      onClick={() => {
+                        closeMenu(true);
+                        action.onClick();
+                      }}
+                      className={`btn-ghost ${styles.menuItem} ${action.disabled ? styles.menuItemDisabled : ""}`}
+                    >
+                      {action.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

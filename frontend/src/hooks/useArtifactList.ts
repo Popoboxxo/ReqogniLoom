@@ -38,9 +38,9 @@
  * blocks used, so call sites keep their recomputation semantics 1:1.
  */
 
-import { useMemo } from 'react';
+import { useMemo } from "react";
 
-import type { WorkspaceTreeNode } from '../components/shared/WorkspaceTree';
+import type { WorkspaceTreeNode } from "../components/shared/WorkspaceTree";
 
 /**
  * Shared `treeNodes` result for callers that pass no `toNode` (IcdList,
@@ -125,9 +125,9 @@ export function artifactId<T extends { id: string }>(item: T): string {
 }
 
 export function useArtifactList<T, S = string>(
-  options: UseArtifactListOptions<T, S>,
+  options: UseArtifactListOptions<T, S>
 ): UseArtifactListResult<T> {
-  const { items, query = '', filter, sortItems, sortKey, toNode, getKey } = options;
+  const { items, query = "", filter, sortItems, sortKey, toNode, getKey } = options;
 
   const visible = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -139,7 +139,7 @@ export function useArtifactList<T, S = string>(
 
   const treeNodes = useMemo(
     () => (toNode ? visible.map((item) => toNode(item)) : EMPTY_TREE_NODES),
-    [visible, toNode],
+    [visible, toNode]
   );
 
   const byId = useMemo(() => {

@@ -88,9 +88,7 @@ export function buildMetricCatalog(): MetricCatalog {
 
   return {
     metrics,
-    default_keys: metrics
-      .filter((entry) => entry.default_visible)
-      .map((entry) => entry.key),
+    default_keys: metrics.filter((entry) => entry.default_visible).map((entry) => entry.key),
     all_keys: metrics.map((entry) => entry.key),
   };
 }

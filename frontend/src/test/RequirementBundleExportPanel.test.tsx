@@ -57,7 +57,14 @@ describe("RequirementBundleExportPanel", () => {
   it("fetches and renders a raw JSON bundle on export", async () => {
     exportRaw.mockResolvedValue({
       format: "json",
-      items: [{ requirement_id: "r1", found_under_element_id: "a1", depth: 0, fields: { title: "Req A" } }],
+      items: [
+        {
+          requirement_id: "r1",
+          found_under_element_id: "a1",
+          depth: 0,
+          fields: { title: "Req A" },
+        },
+      ],
       truncated_at_depth: false,
     });
     const user = userEvent.setup();
@@ -65,39 +72,59 @@ describe("RequirementBundleExportPanel", () => {
 
     await user.click(screen.getByTestId("arch-bundle-export-submit"));
 
-    await waitFor(() => expect(screen.getByTestId("arch-bundle-export-result")).toBeInTheDocument());
-    expect(exportRaw).toHaveBeenCalledWith("elem-1", expect.objectContaining({ output_format: "json" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("arch-bundle-export-result")).toBeInTheDocument()
+    );
+    expect(exportRaw).toHaveBeenCalledWith(
+      "elem-1",
+      expect.objectContaining({ output_format: "json" })
+    );
     expect(screen.getByTestId("arch-bundle-export-result")).toHaveTextContent("Req A");
   });
 
   it("renders compressed sync text via markdown", async () => {
-    exportCompressed.mockResolvedValue({ text: "**compressed**", cache_hit: false, is_mock_fallback: true });
+    exportCompressed.mockResolvedValue({
+      text: "**compressed**",
+      cache_hit: false,
+      is_mock_fallback: true,
+    });
     const user = userEvent.setup();
     renderPanel();
 
     await user.click(screen.getByTestId("arch-bundle-export-mode-compressed"));
     await user.click(screen.getByTestId("arch-bundle-export-submit"));
 
-    await waitFor(() => expect(screen.getByTestId("arch-bundle-export-result")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByTestId("arch-bundle-export-result")).toBeInTheDocument()
+    );
     expect(screen.getByTestId("arch-bundle-export-mock-fallback")).toBeInTheDocument();
   });
 
   it("shows a cache-hit indicator when the compressed result was served from cache", async () => {
-    exportCompressed.mockResolvedValue({ text: "cached text", cache_hit: true, is_mock_fallback: false });
+    exportCompressed.mockResolvedValue({
+      text: "cached text",
+      cache_hit: true,
+      is_mock_fallback: false,
+    });
     const user = userEvent.setup();
     renderPanel();
 
     await user.click(screen.getByTestId("arch-bundle-export-mode-compressed"));
     await user.click(screen.getByTestId("arch-bundle-export-submit"));
 
-    await waitFor(() => expect(screen.getByTestId("arch-bundle-export-cache-hit")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByTestId("arch-bundle-export-cache-hit")).toBeInTheDocument()
+    );
     expect(screen.queryByTestId("arch-bundle-export-mock-fallback")).toBeNull();
   });
 
   it("polls for an async dispatch and renders the result once done", async () => {
     exportCompressed.mockResolvedValue({ task_id: "task-1" });
     getCompressionStatus.mockResolvedValue({
-      task_id: "task-1", status: "done", result: { result: "async compressed text" }, error: null,
+      task_id: "task-1",
+      status: "done",
+      result: { result: "async compressed text" },
+      error: null,
     });
     const user = userEvent.setup();
     renderPanel();
@@ -106,13 +133,20 @@ describe("RequirementBundleExportPanel", () => {
     await user.click(screen.getByTestId("arch-bundle-export-async"));
     await user.click(screen.getByTestId("arch-bundle-export-submit"));
 
-    await waitFor(() => expect(screen.getByTestId("arch-bundle-export-result")).toHaveTextContent("async compressed text"));
+    await waitFor(() =>
+      expect(screen.getByTestId("arch-bundle-export-result")).toHaveTextContent(
+        "async compressed text"
+      )
+    );
   });
 
   it("shows a fallback error when an async compression poll ends in 'not_found'", async () => {
     exportCompressed.mockResolvedValue({ task_id: "task-1" });
     getCompressionStatus.mockResolvedValue({
-      task_id: "task-1", status: "not_found", result: null, error: null,
+      task_id: "task-1",
+      status: "not_found",
+      result: null,
+      error: null,
     });
     const user = userEvent.setup();
     renderPanel();
@@ -122,14 +156,19 @@ describe("RequirementBundleExportPanel", () => {
     await user.click(screen.getByTestId("arch-bundle-export-submit"));
 
     await waitFor(() => expect(screen.getByTestId("arch-bundle-export-error")).toBeInTheDocument());
-    expect(screen.getByTestId("arch-bundle-export-error")).toHaveTextContent("bundleExport.taskNotFound");
+    expect(screen.getByTestId("arch-bundle-export-error")).toHaveTextContent(
+      "bundleExport.taskNotFound"
+    );
     expect(screen.queryByTestId("arch-bundle-export-polling")).toBeNull();
   });
 
   it("shows a fallback error when an async compression poll ends in 'failed' with no error message", async () => {
     exportCompressed.mockResolvedValue({ task_id: "task-1" });
     getCompressionStatus.mockResolvedValue({
-      task_id: "task-1", status: "failed", result: null, error: null,
+      task_id: "task-1",
+      status: "failed",
+      result: null,
+      error: null,
     });
     const user = userEvent.setup();
     renderPanel();
@@ -139,7 +178,9 @@ describe("RequirementBundleExportPanel", () => {
     await user.click(screen.getByTestId("arch-bundle-export-submit"));
 
     await waitFor(() => expect(screen.getByTestId("arch-bundle-export-error")).toBeInTheDocument());
-    expect(screen.getByTestId("arch-bundle-export-error")).toHaveTextContent("bundleExport.compressionFailed");
+    expect(screen.getByTestId("arch-bundle-export-error")).toHaveTextContent(
+      "bundleExport.compressionFailed"
+    );
   });
 
   it("shows an error on failure and lets the user retry", async () => {
@@ -149,7 +190,9 @@ describe("RequirementBundleExportPanel", () => {
 
     await user.click(screen.getByTestId("arch-bundle-export-submit"));
 
-    await waitFor(() => expect(screen.getByTestId("arch-bundle-export-error")).toHaveTextContent("Element not found"));
+    await waitFor(() =>
+      expect(screen.getByTestId("arch-bundle-export-error")).toHaveTextContent("Element not found")
+    );
     expect(screen.getByTestId("arch-bundle-export-submit")).not.toBeDisabled();
   });
 

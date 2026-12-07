@@ -21,15 +21,8 @@ import { useSearchParams } from "react-router-dom";
 
 import type { AttributeItemType } from "../../api/attribute-definitions";
 import { PREFERENCE_KEYS } from "../../constants/preferenceKeys";
-import {
-  usePatchPreferenceLevel,
-  usePreferenceValue,
-} from "../../queries/preferences";
-import {
-  DEFAULT_VIEW_MODE_ID,
-  getAvailableViewModes,
-  resolveViewMode,
-} from "./registry";
+import { usePatchPreferenceLevel, usePreferenceValue } from "../../queries/preferences";
+import { DEFAULT_VIEW_MODE_ID, getAvailableViewModes, resolveViewMode } from "./registry";
 import {
   VIEW_MODE_QUERY_PARAM,
   readAssignedViewMode,
@@ -76,14 +69,8 @@ export function useViewMode({
     EMPTY_ASSIGNMENTS
   );
 
-  const context = useMemo(
-    () => ({ itemType, workspaceId }),
-    [itemType, workspaceId]
-  );
-  const availableModes = useMemo(
-    () => getAvailableViewModes(modes, context),
-    [modes, context]
-  );
+  const context = useMemo(() => ({ itemType, workspaceId }), [itemType, workspaceId]);
+  const availableModes = useMemo(() => getAvailableViewModes(modes, context), [modes, context]);
 
   const [modeId, setModeId] = useState<string>(() => {
     const candidates = [

@@ -31,9 +31,7 @@ describe("artifactRoutes", () => {
 
     it("defensively routes any residual case variant to /testcases", () => {
       expect(getArtifactRoute("TestCase:unit", id)).toBe(`/testcases/${id}`);
-      expect(getArtifactRoute("TestCase:SomeFutureType", id)).toBe(
-        `/testcases/${id}`
-      );
+      expect(getArtifactRoute("TestCase:SomeFutureType", id)).toBe(`/testcases/${id}`);
     });
   });
 

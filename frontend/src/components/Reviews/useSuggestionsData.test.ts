@@ -13,11 +13,7 @@ import { suggestionKeys } from "./useSuggestionsData";
 describe("suggestionKeys.list", () => {
   it("includes kind so different kind filters never share a cache entry", () => {
     const traceLink = suggestionKeys.list("ws-1", "open", "trace_link");
-    const artifactCreate = suggestionKeys.list(
-      "ws-1",
-      "open",
-      "artifact_create",
-    );
+    const artifactCreate = suggestionKeys.list("ws-1", "open", "artifact_create");
 
     expect(traceLink).not.toEqual(artifactCreate);
     expect(traceLink).toContain("trace_link");
@@ -26,7 +22,7 @@ describe("suggestionKeys.list", () => {
 
   it("distinguishes an omitted kind filter from a specific one", () => {
     expect(suggestionKeys.list("ws-1", "open")).not.toEqual(
-      suggestionKeys.list("ws-1", "open", "trace_link"),
+      suggestionKeys.list("ws-1", "open", "trace_link")
     );
   });
 });

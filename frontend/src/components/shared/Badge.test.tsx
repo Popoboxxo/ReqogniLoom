@@ -61,7 +61,7 @@ describe("<Badge> (issue #675)", () => {
     render(
       <Badge variant="danger" testId="b" title="tip">
         Blocked
-      </Badge>,
+      </Badge>
     );
     const badge = screen.getByTestId("b");
     expect(badge).toHaveTextContent("Blocked");
@@ -85,7 +85,7 @@ describe("<Badge> (issue #675)", () => {
     render(
       <Badge testId="b" style={{ letterSpacing: "var(--tracking-wide)" }}>
         L1
-      </Badge>,
+      </Badge>
     );
     const badge = screen.getByTestId("b");
     expect(badge.style.letterSpacing).toBe("var(--tracking-wide)");
@@ -94,9 +94,19 @@ describe("<Badge> (issue #675)", () => {
   });
 
   it("references only design tokens for size, radius and colour (no hardcoded values)", () => {
-    render(<Badge variant="success" testId="b">Done</Badge>);
+    render(
+      <Badge variant="success" testId="b">
+        Done
+      </Badge>
+    );
     const style = screen.getByTestId("b").style;
-    for (const property of ["padding", "borderRadius", "fontSize", "background", "color"] as const) {
+    for (const property of [
+      "padding",
+      "borderRadius",
+      "fontSize",
+      "background",
+      "color",
+    ] as const) {
       expect(style[property], property).toContain("var(--");
     }
   });
@@ -106,11 +116,13 @@ describe("shared badges render through the one <Badge> (issue #675)", () => {
   it("gives status, level and version badges identical box metrics", () => {
     render(
       <>
-        <Badge variant="neutral" testId="reference">ref</Badge>
+        <Badge variant="neutral" testId="reference">
+          ref
+        </Badge>
         <StatusBadge status="Freigegeben" testId="status" />
         <LevelBadge level={1} testId="level" />
         <VersionBadge version={2} />
-      </>,
+      </>
     );
 
     const reference = readBoxMetrics(screen.getByTestId("reference"));
@@ -124,7 +136,7 @@ describe("shared badges render through the one <Badge> (issue #675)", () => {
       <>
         <LevelBadge level={1} testId="level" title="System Requirement" />
         <VersionBadge version={3} />
-      </>,
+      </>
     );
 
     // Level: wide tracking for the all-caps L{n} label + the spelled-out title.
@@ -144,7 +156,7 @@ describe("shared badges render through the one <Badge> (issue #675)", () => {
         <StatusBadge status="approved" testId="approved" />
         <StatusBadge status="blocked" testId="blocked" />
         <StatusBadge status="draft" testId="draft" />
-      </>,
+      </>
     );
 
     expect(screen.getByTestId("approved").style.background).toBe("var(--color-badge-success-bg)");

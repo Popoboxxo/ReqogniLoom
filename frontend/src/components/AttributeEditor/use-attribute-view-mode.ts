@@ -15,9 +15,7 @@ export type AttributeViewMode = "list" | "table";
 const VIEW_MODE_STORAGE_KEY = "attributeEditor.viewMode";
 
 function loadViewMode(): AttributeViewMode {
-  return safeLocalStorage.getItem(VIEW_MODE_STORAGE_KEY) === "table"
-    ? "table"
-    : "list";
+  return safeLocalStorage.getItem(VIEW_MODE_STORAGE_KEY) === "table" ? "table" : "list";
 }
 
 export interface UseAttributeViewModeResult {

@@ -57,8 +57,10 @@ describe("tableApi", () => {
       page_size: 50,
     });
 
-    const [path, params] = (getList as unknown as ReturnType<typeof vi.fn>).mock
-      .calls[0] as [string, Record<string, string>];
+    const [path, params] = (getList as unknown as ReturnType<typeof vi.fn>).mock.calls[0] as [
+      string,
+      Record<string, string>,
+    ];
     expect(path).toBe("/artifacts/table/");
     expect(params.workspace_id).toBe(WS);
     expect(params.item_type).toBe("Requirement");
@@ -86,8 +88,10 @@ describe("tableApi", () => {
       sort: [],
     });
 
-    const [, params] = (getList as unknown as ReturnType<typeof vi.fn>).mock
-      .calls[0] as [string, Record<string, string>];
+    const [, params] = (getList as unknown as ReturnType<typeof vi.fn>).mock.calls[0] as [
+      string,
+      Record<string, string>,
+    ];
     expect(params.sort).toBe("[]");
     expect(params.filters).toBe("{}");
   });
@@ -105,8 +109,10 @@ describe("tableApi", () => {
       sort: [{ field: "title", dir: "asc" }],
     });
 
-    const [, params] = (getList as unknown as ReturnType<typeof vi.fn>).mock
-      .calls[0] as [string, Record<string, string>];
+    const [, params] = (getList as unknown as ReturnType<typeof vi.fn>).mock.calls[0] as [
+      string,
+      Record<string, string>,
+    ];
     // `{"<field>": {"op": …, "value": …}}`, not a bare `{field: value}` search.
     expect(JSON.parse(params.filters)).toEqual({
       title: { op: "contains", value: "Alpha" },
@@ -122,18 +128,14 @@ describe("tableApi", () => {
 
     const result = await tableApi.bulkUpdate({
       workspace_id: WS,
-      entries: [
-        { artifact_id: "artifact-1", expected_version: 4, fields: { title: "New" } },
-      ],
+      entries: [{ artifact_id: "artifact-1", expected_version: 4, fields: { title: "New" } }],
     });
 
     const [path, body] = mockPatch.mock.calls[0];
     expect(path).toBe("/artifacts/bulk-update/");
     expect(body).toEqual({
       workspace_id: WS,
-      entries: [
-        { artifact_id: "artifact-1", expected_version: 4, fields: { title: "New" } },
-      ],
+      entries: [{ artifact_id: "artifact-1", expected_version: 4, fields: { title: "New" } }],
     });
     expect(result.committed).toBe(true);
     expect(result.updated).toEqual([{ artifact_id: "artifact-1", version: 5 }]);
@@ -143,7 +145,13 @@ describe("tableApi", () => {
   it("maps a 409 refusal body to committed:false with the per-entry errors", async () => {
     const errors = [
       { index: 0, artifact_id: "artifact-1", code: "CONFLICT", message: "stale version" },
-      { index: 1, artifact_id: "artifact-2", code: "FIELD_FROZEN", message: "frozen", field: "title" },
+      {
+        index: 1,
+        artifact_id: "artifact-2",
+        code: "FIELD_FROZEN",
+        message: "frozen",
+        field: "title",
+      },
     ];
     mockPatch.mockRejectedValue({ updated: [], errors });
 
@@ -168,14 +176,12 @@ describe("tableApi", () => {
       })
       .mockRejectedValueOnce({ error: { code: "FORBIDDEN", message: "no role" } });
 
-    await expect(
-      tableApi.bulkUpdate({ workspace_id: WS, entries: [] })
-    ).rejects.toEqual({
+    await expect(tableApi.bulkUpdate({ workspace_id: WS, entries: [] })).rejects.toEqual({
       error: { code: "VALIDATION_ERROR", message: "bad body", details: [] },
     });
-    await expect(
-      tableApi.bulkUpdate({ workspace_id: WS, entries: [] })
-    ).rejects.toEqual({ error: { code: "FORBIDDEN", message: "no role" } });
+    await expect(tableApi.bulkUpdate({ workspace_id: WS, entries: [] })).rejects.toEqual({
+      error: { code: "FORBIDDEN", message: "no role" },
+    });
   });
 
   it("posts the bulk transition body without a workspace_id", async () => {
@@ -200,9 +206,7 @@ describe("tableApi", () => {
       change_reason: "ok",
     });
     expect(body).not.toHaveProperty("workspace_id");
-    expect(result.transitioned).toEqual([
-      { artifact_id: "artifact-1", state: "approved" },
-    ]);
+    expect(result.transitioned).toEqual([{ artifact_id: "artifact-1", state: "approved" }]);
     expect(result.failed).toEqual([]);
   });
 });
@@ -265,9 +269,7 @@ describe("tableViewStateApi", () => {
       sort: [],
     });
     const [path, body] = mockPut.mock.calls[0];
-    expect(path).toContain(
-      `/users/me/table-view-state/?workspace_id=${WS}&item_type=Requirement`
-    );
+    expect(path).toContain(`/users/me/table-view-state/?workspace_id=${WS}&item_type=Requirement`);
     expect(body.columns).toHaveLength(1);
 
     mockGet.mockResolvedValue({});

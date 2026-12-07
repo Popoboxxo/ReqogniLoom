@@ -87,8 +87,7 @@ export function useToast(dismissMs: number = TOAST_DISMISS_MS): ToastController 
   const pause = useCallback((): void => {
     if (timerRef.current === null) return;
     const deadline = deadlineRef.current;
-    const remaining =
-      deadline === null ? dismissMs : Math.max(0, deadline - Date.now());
+    const remaining = deadline === null ? dismissMs : Math.max(0, deadline - Date.now());
     cancelTimer();
     remainingRef.current = remaining;
   }, [cancelTimer, dismissMs]);

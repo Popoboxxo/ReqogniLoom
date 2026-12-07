@@ -94,12 +94,8 @@ describe("audit dashboard constants", () => {
 describe("display helpers", () => {
   it("prefers title, then name, then a truncated id for artifact labels", () => {
     const base = { id: "1234567890abcdef", artifact_type: "Requirement" } as Artifact;
-    expect(artifactLabel({ ...base, title: "Sys req" } as Artifact)).toBe(
-      "Requirement — Sys req"
-    );
-    expect(artifactLabel({ ...base, name: "Fallback" } as Artifact)).toBe(
-      "Requirement — Fallback"
-    );
+    expect(artifactLabel({ ...base, title: "Sys req" } as Artifact)).toBe("Requirement — Sys req");
+    expect(artifactLabel({ ...base, name: "Fallback" } as Artifact)).toBe("Requirement — Fallback");
     expect(artifactLabel(base)).toBe("Requirement — 12345678…");
   });
 
@@ -169,16 +165,16 @@ describe("computeCounts", () => {
 
   it("shrinks total/blockers/warnings for an adopted finding", () => {
     const adopted = finding({ severity: "blocker" });
-    expect(
-      computeCounts(counts(), [adopted], [])
-    ).toEqual(counts({ total: 9, blockers: 5, warnings: 4 }));
+    expect(computeCounts(counts(), [adopted], [])).toEqual(
+      counts({ total: 9, blockers: 5, warnings: 4 })
+    );
   });
 
   it("shrinks warnings for an adopted non-blocker", () => {
     const adopted = finding({ severity: "warning" });
-    expect(
-      computeCounts(counts(), [adopted], [])
-    ).toEqual(counts({ total: 9, blockers: 6, warnings: 3 }));
+    expect(computeCounts(counts(), [adopted], [])).toEqual(
+      counts({ total: 9, blockers: 6, warnings: 3 })
+    );
   });
 
   it("excludes a waived blocker from the effective count but adds it to suppressions", () => {
@@ -193,18 +189,16 @@ describe("computeCounts", () => {
       severity: "blocker",
       suppressed: true,
     });
-    expect(
-      computeCounts(counts({ suppressed: 0, suppressed_blockers: 0 }), [], [])
-    ).toEqual(counts({ suppressed: 0, suppressed_blockers: 0 }));
+    expect(computeCounts(counts({ suppressed: 0, suppressed_blockers: 0 }), [], [])).toEqual(
+      counts({ suppressed: 0, suppressed_blockers: 0 })
+    );
     expect(
       computeCounts(
         counts({ suppressed: 0, suppressed_blockers: 0 }),
         [adoptedSuppressedBlocker],
         []
       )
-    ).toEqual(
-      counts({ total: 9, blockers: 5, suppressed: 0, suppressed_blockers: 0 })
-    );
+    ).toEqual(counts({ total: 9, blockers: 5, suppressed: 0, suppressed_blockers: 0 }));
   });
 });
 

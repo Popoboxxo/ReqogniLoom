@@ -16,10 +16,7 @@
  * generic ``workflowTransitionsApi`` helpers (RESOURCE_PATH-backed).
  */
 
-import {
-  requirementsApi,
-  type RequirementTransitions,
-} from "../../api/requirements";
+import { requirementsApi, type RequirementTransitions } from "../../api/requirements";
 import {
   workflowTransitionsApi,
   type WorkflowArtifactType,
@@ -40,42 +37,28 @@ export interface ReviewsResolver {
     credential?: string
   ): Promise<WorkflowTransitionResult>;
   getWorkflowHistory(id: string): Promise<WorkflowHistoryEntry[]>;
-  diff(
-    id: string,
-    fromVersion: number,
-    toVersion: number
-  ): Promise<ArtifactDiffResult>;
+  diff(id: string, fromVersion: number, toVersion: number): Promise<ArtifactDiffResult>;
   versions(id: string): Promise<ArtifactVersion[]>;
 }
 
 const requirementResolver: ReviewsResolver = {
-  list: (workspaceId, status) =>
-    requirementsApi.list(workspaceId, status).then((r) => r.results),
+  list: (workspaceId, status) => requirementsApi.list(workspaceId, status).then((r) => r.results),
   getTransitions: (id) => requirementsApi.getTransitions(id),
   transition: (id, targetState, changeReason, credential) =>
     requirementsApi.transition(id, targetState, changeReason, credential),
   getWorkflowHistory: (id) => requirementsApi.getWorkflowHistory(id),
-  diff: (id, fromVersion, toVersion) =>
-    requirementsApi.diff(id, fromVersion, toVersion),
+  diff: (id, fromVersion, toVersion) => requirementsApi.diff(id, fromVersion, toVersion),
   versions: (id) => requirementsApi.versions(id),
 };
 
 /** Builds a generic resolver over the workflow-transitions API for any type. */
 function genericResolver(type: WorkflowArtifactType): ReviewsResolver {
   return {
-    list: (workspaceId, status) =>
-      workflowTransitionsApi.listByStatus(type, workspaceId, status),
+    list: (workspaceId, status) => workflowTransitionsApi.listByStatus(type, workspaceId, status),
     getTransitions: (id) => workflowTransitionsApi.getTransitions(type, id),
     transition: (id, targetState, changeReason, credential) =>
-      workflowTransitionsApi.transition(
-        type,
-        id,
-        targetState,
-        changeReason,
-        credential
-      ),
-    getWorkflowHistory: (id) =>
-      workflowTransitionsApi.getWorkflowHistory(type, id),
+      workflowTransitionsApi.transition(type, id, targetState, changeReason, credential),
+    getWorkflowHistory: (id) => workflowTransitionsApi.getWorkflowHistory(type, id),
     diff: (id, fromVersion, toVersion) =>
       workflowTransitionsApi.diff(type, id, fromVersion, toVersion),
     versions: (id) => workflowTransitionsApi.versions(type, id),
@@ -83,10 +66,6 @@ function genericResolver(type: WorkflowArtifactType): ReviewsResolver {
 }
 
 /** Resolves the data operations for the given artifact type. */
-export function getReviewsResolver(
-  artifactType: WorkflowArtifactType
-): ReviewsResolver {
-  return artifactType === "requirement"
-    ? requirementResolver
-    : genericResolver(artifactType);
+export function getReviewsResolver(artifactType: WorkflowArtifactType): ReviewsResolver {
+  return artifactType === "requirement" ? requirementResolver : genericResolver(artifactType);
 }

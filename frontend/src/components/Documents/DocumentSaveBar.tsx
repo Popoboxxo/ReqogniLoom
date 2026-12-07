@@ -43,8 +43,7 @@ export function DocumentSaveBar({
   const { t } = useTranslation();
   const hasChanges = dirtyCount > 0;
   const conflictCount = conflicts.length;
-  const errorText =
-    error === MISSING_ARTIFACT ? t("documents.saveAllMissingArtifact") : error;
+  const errorText = error === MISSING_ARTIFACT ? t("documents.saveAllMissingArtifact") : error;
 
   return (
     <div
@@ -58,10 +57,7 @@ export function DocumentSaveBar({
       </p>
 
       {conflictCount > 0 && (
-        <p
-          className={styles.fieldConflictNote}
-          data-testid="document-save-bar-conflicts"
-        >
+        <p className={styles.fieldConflictNote} data-testid="document-save-bar-conflicts">
           {t("documents.saveBarConflicts", { value: conflictCount })}
         </p>
       )}

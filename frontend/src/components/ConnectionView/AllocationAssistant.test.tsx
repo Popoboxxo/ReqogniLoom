@@ -34,9 +34,7 @@ vi.mock("react-i18next", () => {
       .split(".")
       .reduce<unknown>(
         (node, segment) =>
-          node && typeof node === "object"
-            ? (node as Record<string, unknown>)[segment]
-            : undefined,
+          node && typeof node === "object" ? (node as Record<string, unknown>)[segment] : undefined,
         de
       );
     return typeof value === "string" ? value : undefined;
@@ -114,9 +112,7 @@ function Harness({
   requirements: AllocationRow[];
   elements: AllocationRow[];
   allocateBulk: (items: BulkAllocationItem[]) => Promise<{ allocated: [] }>;
-  suggestArchitecture: (
-    requirementId: string
-  ) => Promise<SuggestArchitectureResponse>;
+  suggestArchitecture: (requirementId: string) => Promise<SuggestArchitectureResponse>;
   canEdit: boolean;
 }): JSX.Element {
   const selection = useAllocationSelection(requirements);
@@ -153,35 +149,35 @@ function Harness({
   );
 }
 
-function renderAssistant(options: {
-  requirements?: AllocationRow[];
-  elements?: AllocationRow[];
-  allocateBulk?: ReturnType<typeof vi.fn>;
-  suggestArchitecture?: ReturnType<typeof vi.fn>;
-  canEdit?: boolean;
-} = {}): {
+function renderAssistant(
+  options: {
+    requirements?: AllocationRow[];
+    elements?: AllocationRow[];
+    allocateBulk?: ReturnType<typeof vi.fn>;
+    suggestArchitecture?: ReturnType<typeof vi.fn>;
+    canEdit?: boolean;
+  } = {}
+): {
   allocateBulk: ReturnType<typeof vi.fn>;
   suggestArchitecture: ReturnType<typeof vi.fn>;
 } {
   const allocateBulk =
     options.allocateBulk ??
-    vi.fn<(items: BulkAllocationItem[]) => Promise<{ allocated: [] }>>(
-      async () => ({ allocated: [] })
-    );
+    vi.fn<(items: BulkAllocationItem[]) => Promise<{ allocated: [] }>>(async () => ({
+      allocated: [],
+    }));
   const suggestArchitecture =
     options.suggestArchitecture ??
-    vi.fn<(requirementId: string) => Promise<SuggestArchitectureResponse>>(
-      async () => ({ suggested_arch_element_ids: [] })
-    );
+    vi.fn<(requirementId: string) => Promise<SuggestArchitectureResponse>>(async () => ({
+      suggested_arch_element_ids: [],
+    }));
 
   render(
     <Harness
       requirements={options.requirements ?? [R1, R2]}
       elements={options.elements ?? [E1, E2]}
       allocateBulk={
-        allocateBulk as unknown as (
-          items: BulkAllocationItem[]
-        ) => Promise<{ allocated: [] }>
+        allocateBulk as unknown as (items: BulkAllocationItem[]) => Promise<{ allocated: [] }>
       }
       suggestArchitecture={
         suggestArchitecture as unknown as (
@@ -208,9 +204,7 @@ describe("AllocationAssistant — presentational bar (V.4)", () => {
   it("action_bar_visible_without_selection", () => {
     renderAssistant();
 
-    expect(screen.getByTestId("assistant-selection-count")).toHaveTextContent(
-      "0 ausgewählt"
-    );
+    expect(screen.getByTestId("assistant-selection-count")).toHaveTextContent("0 ausgewählt");
     expect(screen.getByTestId("assistant-select-all")).toBeEnabled();
     // Only the write needs a selection; the ephemeral suggestion read does not.
     expect(screen.getByTestId("assistant-allocate")).toBeDisabled();
@@ -229,13 +223,8 @@ describe("AllocationAssistant — presentational bar (V.4)", () => {
     fireEvent.click(screen.getByTestId("harness-select-all"));
 
     // r3 is frozen and stays unselectable, so the visible selection is 2.
-    expect(screen.getByTestId("assistant-selection-count")).toHaveTextContent(
-      "2 ausgewählt"
-    );
-    expect(screen.getByTestId("assistant-select-all")).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    expect(screen.getByTestId("assistant-selection-count")).toHaveTextContent("2 ausgewählt");
+    expect(screen.getByTestId("assistant-select-all")).toHaveAttribute("aria-pressed", "true");
   });
 
   it("keeps the suggestion read available without a write role", () => {
@@ -252,14 +241,10 @@ describe("AllocationAssistant — multi-select bulk allocation", () => {
 
     fireEvent.click(screen.getByTestId("harness-toggle-r1"));
     fireEvent.click(screen.getByTestId("harness-toggle-r2"));
-    expect(screen.getByTestId("assistant-selection-count")).toHaveTextContent(
-      "2 ausgewählt"
-    );
+    expect(screen.getByTestId("assistant-selection-count")).toHaveTextContent("2 ausgewählt");
 
     fireEvent.click(screen.getByTestId("assistant-allocate"));
-    fireEvent.click(
-      await screen.findByTestId("assistant-element-picker-option-e1")
-    );
+    fireEvent.click(await screen.findByTestId("assistant-element-picker-option-e1"));
 
     await waitFor(() =>
       expect(allocateBulk).toHaveBeenCalledWith([
@@ -272,9 +257,7 @@ describe("AllocationAssistant — multi-select bulk allocation", () => {
       "2 Anforderung(en) auf „Bremse“ allokiert."
     );
     // A successful write consumes the page-level selection.
-    expect(screen.getByTestId("assistant-selection-count")).toHaveTextContent(
-      "0 ausgewählt"
-    );
+    expect(screen.getByTestId("assistant-selection-count")).toHaveTextContent("0 ausgewählt");
   });
 
   it("reports a rejected batch verbatim and says nothing was written", async () => {
@@ -290,15 +273,13 @@ describe("AllocationAssistant — multi-select bulk allocation", () => {
 
     fireEvent.click(screen.getByTestId("harness-toggle-r1"));
     fireEvent.click(screen.getByTestId("assistant-allocate"));
-    fireEvent.click(
-      await screen.findByTestId("assistant-element-picker-option-e1")
-    );
+    fireEvent.click(await screen.findByTestId("assistant-element-picker-option-e1"));
 
     const alert = await screen.findByTestId("assistant-error");
     expect(alert).toHaveAttribute("data-error-code", "WORKFLOW_FROZEN");
-    expect(
-      within(alert).getByTestId("assistant-error-message")
-    ).toHaveTextContent("Requirement ist durch den Workflow gesperrt");
+    expect(within(alert).getByTestId("assistant-error-message")).toHaveTextContent(
+      "Requirement ist durch den Workflow gesperrt"
+    );
     expect(alert).toHaveTextContent(
       "Es wurde nichts geschrieben — der Batch ist alles-oder-nichts."
     );
@@ -312,9 +293,7 @@ describe("AllocationAssistant — suggestions", () => {
     const suggestArchitecture = vi
       .fn<(requirementId: string) => Promise<SuggestArchitectureResponse>>()
       .mockResolvedValue({
-        suggested_elements: [
-          { element_id: "e1", reason: "Bremst das Fahrzeug ab" },
-        ],
+        suggested_elements: [{ element_id: "e1", reason: "Bremst das Fahrzeug ab" }],
       });
     const { allocateBulk } = renderAssistant({ suggestArchitecture });
 
@@ -327,16 +306,12 @@ describe("AllocationAssistant — suggestions", () => {
     expect(allocateBulk).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByTestId("assistant-accept-all"));
-    expect(
-      await screen.findByTestId("assistant-suggestion-confirm")
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("assistant-suggestion-confirm")).toBeInTheDocument();
     expect(allocateBulk).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByTestId("assistant-confirm-write"));
     await waitFor(() =>
-      expect(allocateBulk).toHaveBeenCalledWith([
-        { requirement_id: "r1", element_id: "e1" },
-      ])
+      expect(allocateBulk).toHaveBeenCalledWith([{ requirement_id: "r1", element_id: "e1" }])
     );
     expect(allocateBulk).toHaveBeenCalledTimes(1);
   });
@@ -349,9 +324,7 @@ describe("AllocationAssistant — suggestions", () => {
 
     fireEvent.click(screen.getByTestId("assistant-suggest"));
 
-    await waitFor(() =>
-      expect(suggestArchitecture).toHaveBeenCalledTimes(2)
-    );
+    await waitFor(() => expect(suggestArchitecture).toHaveBeenCalledTimes(2));
     expect(suggestArchitecture).toHaveBeenCalledWith("r1");
     expect(suggestArchitecture).toHaveBeenCalledWith("r2");
   });
@@ -369,9 +342,7 @@ describe("AllocationAssistant — suggestions", () => {
 
     fireEvent.click(screen.getByTestId("assistant-confirm-write"));
     await waitFor(() =>
-      expect(allocateBulk).toHaveBeenCalledWith([
-        { requirement_id: "r1", element_id: "e2" },
-      ])
+      expect(allocateBulk).toHaveBeenCalledWith([{ requirement_id: "r1", element_id: "e2" }])
     );
   });
 });
@@ -391,16 +362,12 @@ describe("AllocationAssistant — locks (P4.4)", () => {
     fireEvent.click(screen.getByTestId("harness-toggle-r1"));
     fireEvent.click(screen.getByTestId("assistant-allocate"));
 
-    const option = await screen.findByTestId(
-      "assistant-element-picker-option-e3"
-    );
+    const option = await screen.findByTestId("assistant-element-picker-option-e3");
     expect(option).toBeEnabled();
     fireEvent.click(option);
 
     await waitFor(() =>
-      expect(allocateBulk).toHaveBeenCalledWith([
-        { requirement_id: "r1", element_id: "e3" },
-      ])
+      expect(allocateBulk).toHaveBeenCalledWith([{ requirement_id: "r1", element_id: "e3" }])
     );
   });
 });

@@ -136,9 +136,10 @@ describe("TracePanel (REQ-L2-RF-037)", () => {
     render(<TracePanel kind="requirement" entityId={mockArtifactId} />);
 
     await waitFor(() => {
-      expect(
-        tracelinksModule.tracelinksApi.listForArtifact
-      ).toHaveBeenCalledWith(mockWorkspace.id, mockArtifactId);
+      expect(tracelinksModule.tracelinksApi.listForArtifact).toHaveBeenCalledWith(
+        mockWorkspace.id,
+        mockArtifactId
+      );
     });
   });
 
@@ -263,34 +264,29 @@ describe("TracePanel (REQ-L2-RF-037)", () => {
     await waitFor(() => {
       expect(screen.getByText("Tenant Invented Target")).toBeInTheDocument();
     });
-    expect(
-      screen.getByTestId("trace-filter-chip-conflicts-with")
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("trace-filter-chip-conflicts-with")).toBeInTheDocument();
   });
 
   it("should reload links when artifact ID changes", async () => {
-    const { rerender } = render(
-      <TracePanel kind="requirement" entityId={mockArtifactId} />
-    );
+    const { rerender } = render(<TracePanel kind="requirement" entityId={mockArtifactId} />);
 
     await waitFor(() => {
-      expect(
-        tracelinksModule.tracelinksApi.listForArtifact
-      ).toHaveBeenCalledWith(mockWorkspace.id, mockArtifactId);
+      expect(tracelinksModule.tracelinksApi.listForArtifact).toHaveBeenCalledWith(
+        mockWorkspace.id,
+        mockArtifactId
+      );
     });
 
-    const callCountBefore = vi.mocked(
-      tracelinksModule.tracelinksApi.listForArtifact
-    ).mock.calls.length;
+    const callCountBefore = vi.mocked(tracelinksModule.tracelinksApi.listForArtifact).mock.calls
+      .length;
 
     // Rerender with new artifact ID
     const newArtifactId = "artifact-002";
     rerender(<TracePanel kind="requirement" entityId={newArtifactId} />);
 
     await waitFor(() => {
-      const callCountAfter = vi.mocked(
-        tracelinksModule.tracelinksApi.listForArtifact
-      ).mock.calls.length;
+      const callCountAfter = vi.mocked(tracelinksModule.tracelinksApi.listForArtifact).mock.calls
+        .length;
       expect(callCountAfter).toBeGreaterThan(callCountBefore);
     });
   });
@@ -313,9 +309,7 @@ describe("TracePanel — Links-tab create entry (#1827)", () => {
     } as any);
     vi.mocked(linkTypeModule.useLinkTypes).mockReturnValue({
       linkTypes: [{ key: "allocated-to", definition: { label: {}, allowed_pairs: [] } }],
-      creatableLinkTypes: [
-        { key: "allocated-to", definition: { label: {}, allowed_pairs: [] } },
-      ],
+      creatableLinkTypes: [{ key: "allocated-to", definition: { label: {}, allowed_pairs: [] } }],
       isLoading: false,
       error: null,
       reload: vi.fn(),
@@ -361,14 +355,14 @@ describe("TracePanel — Links-tab create entry (#1827)", () => {
     await user.click(await screen.findByTestId("trace-link-panel-open-dialog"));
     await user.click(await screen.findByTestId("create-trace-link-target-element-req-1"));
 
-    const callsBeforeCreate = vi.mocked(tracelinksModule.tracelinksApi.listForArtifact)
-      .mock.calls.length;
+    const callsBeforeCreate = vi.mocked(tracelinksModule.tracelinksApi.listForArtifact).mock.calls
+      .length;
     await user.click(screen.getByTestId("create-trace-link-submit"));
 
     await waitFor(() => {
-      expect(
-        vi.mocked(tracelinksModule.tracelinksApi.listForArtifact).mock.calls.length
-      ).toBe(callsBeforeCreate + 1);
+      expect(vi.mocked(tracelinksModule.tracelinksApi.listForArtifact).mock.calls.length).toBe(
+        callsBeforeCreate + 1
+      );
     });
     // The dialog closes itself once the link exists.
     await waitFor(() => {
@@ -403,4 +397,3 @@ describe("TracePanel — Links-tab create entry (#1827)", () => {
     expect(screen.queryByTestId("trace-link-panel-open-dialog")).toBeNull();
   });
 });
-

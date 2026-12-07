@@ -12,9 +12,7 @@ import { FieldShell, ariaProps, isEffectiveRequired, type FieldProps } from "./F
 /** The `actor` attribute's value: one entry, or the `multiple` wrapper. */
 export type ActorFieldValue = ActorValue | { multiple: true; items: ActorValue[] } | null;
 
-function isMultipleValue(
-  value: ActorFieldValue
-): value is { multiple: true; items: ActorValue[] } {
+function isMultipleValue(value: ActorFieldValue): value is { multiple: true; items: ActorValue[] } {
   return typeof value === "object" && value !== null && "multiple" in value;
 }
 
@@ -30,11 +28,7 @@ function actorKey(actor: ActorValue): string {
  * shown instead of silently rendering an empty chip, so an assigned owner is
  * never mistaken for "unassigned".
  */
-function actorLabel(
-  actor: ActorValue,
-  candidates: ActorCandidate[],
-  unknownLabel: string
-): string {
+function actorLabel(actor: ActorValue, candidates: ActorCandidate[], unknownLabel: string): string {
   if (actor.kind === "external") return actor.name;
   const match = candidates.find((candidate) => candidate.id === actor.id);
   return match?.name ?? unknownLabel.replace("{{value}}", actor.id);
@@ -106,9 +100,7 @@ export function ActorPicker({
     allowExternal &&
     trimmedQuery.length > 0 &&
     !selectedKeys.has(`external:${externalKey}`) &&
-    !candidates.some(
-      (candidate) => candidate.name.toLocaleLowerCase() === externalKey
-    );
+    !candidates.some((candidate) => candidate.name.toLocaleLowerCase() === externalKey);
   const clearable = !attribute.required && selected.length > 0;
 
   // The popup's option list: member matches first, the external-create
@@ -175,9 +167,7 @@ export function ActorPicker({
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
       setOpen(true);
-      setActiveIndex((current) =>
-        optionCount ? (current - 1 + optionCount) % optionCount : -1
-      );
+      setActiveIndex((current) => (optionCount ? (current - 1 + optionCount) % optionCount : -1));
     } else if (event.key === "Enter") {
       if (open && optionCount && activeIndex >= 0) {
         event.preventDefault();
@@ -193,12 +183,7 @@ export function ActorPicker({
       .map((actor) => actorLabel(actor, candidates, t("artifactForm.unknownValue")))
       .join(", ");
     return (
-      <FieldShell
-        attribute={attribute}
-        language={i18n.language}
-        errors={errors}
-        testId={testId}
-      >
+      <FieldShell attribute={attribute} language={i18n.language} errors={errors} testId={testId}>
         <textarea
           id={testId}
           data-testid={testId}
@@ -213,12 +198,7 @@ export function ActorPicker({
   }
 
   return (
-    <FieldShell
-      attribute={attribute}
-      language={i18n.language}
-      errors={errors}
-      testId={testId}
-    >
+    <FieldShell attribute={attribute} language={i18n.language} errors={errors} testId={testId}>
       <div
         className={styles.root}
         data-testid={testId}
@@ -228,17 +208,9 @@ export function ActorPicker({
         {multiple && selected.length > 0 ? (
           <div className={styles.chipRow}>
             {selected.map((actor) => {
-              const label = actorLabel(
-                actor,
-                candidates,
-                t("artifactForm.unknownValue")
-              );
+              const label = actorLabel(actor, candidates, t("artifactForm.unknownValue"));
               return (
-                <span
-                  key={actorKey(actor)}
-                  className={styles.chip}
-                  data-testid={`${testId}-chip`}
-                >
+                <span key={actorKey(actor)} className={styles.chip} data-testid={`${testId}-chip`}>
                   <span className={styles.chipLabel}>{label}</span>
                   <button
                     type="button"
@@ -262,9 +234,7 @@ export function ActorPicker({
           id={testId}
           data-testid={multiple ? `${testId}-search` : `${testId}-input`}
           ref={inputRef}
-          className={`${formStyles.control} ${
-            errors?.length ? formStyles.controlInvalid : ""
-          }`}
+          className={`${formStyles.control} ${errors?.length ? formStyles.controlInvalid : ""}`}
           type="text"
           role="combobox"
           aria-expanded={open}
@@ -290,12 +260,7 @@ export function ActorPicker({
         />
 
         {open ? (
-          <ul
-            className={styles.listbox}
-            id={listboxId}
-            role="listbox"
-            data-testid={listboxId}
-          >
+          <ul className={styles.listbox} id={listboxId} role="listbox" data-testid={listboxId}>
             {loading ? (
               <li className={styles.status} role="presentation" aria-busy="true">
                 {t("artifactForm.actorLoading")}
@@ -307,11 +272,7 @@ export function ActorPicker({
               </li>
             ) : null}
             {!loading && !loadError && matches.length === 0 ? (
-              <li
-                className={styles.status}
-                role="presentation"
-                data-testid={`${testId}-empty`}
-              >
+              <li className={styles.status} role="presentation" data-testid={`${testId}-empty`}>
                 {candidates.length === 0
                   ? t("artifactForm.actorEmpty")
                   : t("artifactForm.actorNoMatches", { query: trimmedQuery })}

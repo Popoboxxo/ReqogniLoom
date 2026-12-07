@@ -8,10 +8,7 @@
  */
 import { useTranslation } from "react-i18next";
 
-import {
-  LIFECYCLE_STATUS_VALUES,
-  type LifecycleStatus,
-} from "../../../utils/lifecycleStatus";
+import { LIFECYCLE_STATUS_VALUES, type LifecycleStatus } from "../../../utils/lifecycleStatus";
 import styles from "./LifecycleStatusSelect.module.css";
 
 export interface LifecycleStatusSelectProps {

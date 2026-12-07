@@ -29,10 +29,7 @@ import {
 } from "@xyflow/react";
 import { AlertCircle, Pencil, Workflow } from "lucide-react";
 import type { WorkflowEntityType, WorkflowGraph } from "../../api/workflows";
-import {
-  layoutWorkflow,
-  resolveEdgeLabelOffsets,
-} from "./layout";
+import { layoutWorkflow, resolveEdgeLabelOffsets } from "./layout";
 import {
   FIT_MAX_ZOOM,
   FIT_PADDING,
@@ -197,12 +194,10 @@ function CanvasInner({
       if (!el) return;
       const { width, height } = el.getBoundingClientRect();
       if (width <= 0 || height <= 0) return;
-      const plan = planFitViewport(
-        boundsOfNodes(nodesRef.current),
-        width,
-        height,
-        { padding: FIT_PADDING, minZoom: fitMinZoomFor(mode) }
-      );
+      const plan = planFitViewport(boundsOfNodes(nodesRef.current), width, height, {
+        padding: FIT_PADDING,
+        minZoom: fitMinZoomFor(mode),
+      });
       setOverviewClamped(mode === "overview" && !plan.fits);
       // Suppress the gesture notice for this fit's own move stream (the tween
       // keeps emitting `onMove` after the call returns).
@@ -348,11 +343,7 @@ function CanvasInner({
       ) {
         e.preventDefault();
         onDeleteSelection();
-      } else if (
-        (e.ctrlKey || e.metaKey) &&
-        e.shiftKey &&
-        (e.key === "F" || e.key === "f")
-      ) {
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === "F" || e.key === "f")) {
         e.preventDefault();
         applyFit("overview", 300);
       }
@@ -362,11 +353,7 @@ function CanvasInner({
   }, [applyFit, onSelect, editMode, selection, onDeleteSelection]);
 
   const isEmpty = graph.states.length === 0;
-  const fitNotice: "fit" | "zoom" | null = overviewClamped
-    ? "fit"
-    : subFloorZoom
-      ? "zoom"
-      : null;
+  const fitNotice: "fit" | "zoom" | null = overviewClamped ? "fit" : subFloorZoom ? "zoom" : null;
 
   return (
     <div className={styles.canvasWrap} data-testid="workflow-canvas" ref={wrapRef}>
@@ -447,11 +434,7 @@ function CanvasInner({
           data-testid="workflow-fit-clamped"
           data-reason={fitNotice}
         >
-          {t(
-            fitNotice === "zoom"
-              ? "workflow.canvas.zoomTooSmall"
-              : "workflow.canvas.fitClamped"
-          )}
+          {t(fitNotice === "zoom" ? "workflow.canvas.zoomTooSmall" : "workflow.canvas.fitClamped")}
         </div>
       )}
 
@@ -520,9 +503,7 @@ export function WorkflowCanvas(props: WorkflowCanvasProps): JSX.Element {
         >
           <Workflow size={48} className={styles.overlayIcon} aria-hidden="true" />
           <div className={styles.overlayTitle}>{t("workflow.canvas.noWorkflowTitle")}</div>
-          <div className={styles.overlayText}>
-            {t("workflow.canvas.noWorkflowText")}
-          </div>
+          <div className={styles.overlayText}>{t("workflow.canvas.noWorkflowText")}</div>
           {editMode && (
             <button
               type="button"

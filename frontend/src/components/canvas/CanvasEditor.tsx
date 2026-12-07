@@ -119,8 +119,6 @@ type FabricCanvas = any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyObj = Record<string, any>;
 
-
-
 // ---------------------------------------------------------------------------
 // CanvasEditor component
 // ---------------------------------------------------------------------------
@@ -555,7 +553,7 @@ export function CanvasEditor({
 
   return (
     <div className={styles.container} data-testid="canvas-editor">
-      <DesktopOnlyHint feature="Canvas" />      {/* Toolbar */}
+      <DesktopOnlyHint feature="Canvas" /> {/* Toolbar */}
       <CanvasToolbar
         activeTool={activeTool}
         setActiveTool={setActiveTool}
@@ -583,20 +581,15 @@ export function CanvasEditor({
         saveStatus={saveStatus}
         onSave={() => void performAutoSave()}
       />
-
       {/* Canvas area */}
       <div className={styles.canvasWrapper} ref={wrapperRef} data-testid="canvas-wrapper">
         <canvas ref={canvasRef} data-testid="canvas-element" />
         {!isInitialized && (
-          <div className={styles.emptyState}>
-            {t("canvas.loading", "Loading canvas...")}
-          </div>
+          <div className={styles.emptyState}>{t("canvas.loading", "Loading canvas...")}</div>
         )}
       </div>
-
       {/* Status bar */}
       <CanvasStatusBar activeTool={activeTool} isDirty={isDirty} saveStatus={saveStatus} />
     </div>
   );
 }
-

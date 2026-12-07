@@ -29,13 +29,7 @@
  */
 
 export type MarkdownAction =
-  | "bold"
-  | "italic"
-  | "heading"
-  | "bulletList"
-  | "numberedList"
-  | "link"
-  | "code";
+  "bold" | "italic" | "heading" | "bulletList" | "numberedList" | "link" | "code";
 
 export interface MarkdownFormatResult {
   value: string;
@@ -78,11 +72,7 @@ function wrapSelection(
   };
 }
 
-function applyLink(
-  value: string,
-  selStart: number,
-  selEnd: number
-): MarkdownFormatResult {
+function applyLink(value: string, selStart: number, selEnd: number): MarkdownFormatResult {
   const before = value.slice(0, selStart);
   const selected = value.slice(selStart, selEnd);
   const after = value.slice(selEnd);
@@ -105,11 +95,7 @@ function applyLink(
   };
 }
 
-function applyHeading(
-  value: string,
-  selStart: number,
-  selEnd: number
-): MarkdownFormatResult {
+function applyHeading(value: string, selStart: number, selEnd: number): MarkdownFormatResult {
   const lineStart = value.lastIndexOf("\n", selStart - 1) + 1;
   const lineEndCandidate = value.indexOf("\n", selStart);
   const lineEnd = lineEndCandidate === -1 ? value.length : lineEndCandidate;

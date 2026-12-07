@@ -78,7 +78,7 @@ export const filtersApi = {
     workspaceId: string,
     expression: string,
     itemType = "Requirement",
-    dialect?: string,
+    dialect?: string
   ): Promise<FilterValidationResult> {
     return apiClient.post<FilterValidationResult>(`${BASE}/validate/`, {
       workspace_id: workspaceId,

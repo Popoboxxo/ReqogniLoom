@@ -64,9 +64,7 @@ describe("DiffTab — baseline pair line (M1-8)", () => {
   });
 
   it("renders exactly one pair line and updates it without navigating", () => {
-    render(
-      <DiffTab kind="requirement" entityId="req-1" leftVersion={1} rightVersion={4} />,
-    );
+    render(<DiffTab kind="requirement" entityId="req-1" leftVersion={1} rightVersion={4} />);
 
     const pair = screen.getByTestId("inspector-diff-pair");
     expect(screen.getAllByTestId("inspector-diff-pair")).toHaveLength(1);
@@ -76,17 +74,13 @@ describe("DiffTab — baseline pair line (M1-8)", () => {
 
     fireEvent.click(screen.getByTestId("diff-emit"));
 
-    expect(screen.getByTestId("inspector-diff-pair")).toHaveTextContent(
-      "Comparison v1 → v4",
-    );
+    expect(screen.getByTestId("inspector-diff-pair")).toHaveTextContent("Comparison v1 → v4");
     expect(window.location.pathname).toBe(pathnameBefore);
     expect(screen.getAllByTestId("inspector-diff-pair")).toHaveLength(1);
   });
 
   it("renders the diff panel in tab form — no area heading of its own", () => {
-    render(
-      <DiffTab kind="requirement" entityId="req-1" leftVersion={1} rightVersion={4} />,
-    );
+    render(<DiffTab kind="requirement" entityId="req-1" leftVersion={1} rightVersion={4} />);
 
     expect(screen.getByTestId("inspector-diff-panel")).toBeInTheDocument();
     expect(screen.queryByRole("heading")).not.toBeInTheDocument();

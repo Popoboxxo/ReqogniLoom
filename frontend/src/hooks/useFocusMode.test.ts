@@ -13,12 +13,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  getFocusMode,
-  setFocusMode,
-  toggleFocusMode,
-  useFocusMode,
-} from "./useFocusMode";
+import { getFocusMode, setFocusMode, toggleFocusMode, useFocusMode } from "./useFocusMode";
 import {
   getTraceFooterVisible,
   setTraceFooterVisible,

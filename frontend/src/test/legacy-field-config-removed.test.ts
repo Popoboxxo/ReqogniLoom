@@ -48,11 +48,7 @@ describe("legacy field-config surface is gone", () => {
 
   it("has no module referencing the removed API wrappers", () => {
     expect(
-      offenders(files, [
-        "attributeVisibilityApi",
-        "customFieldsApi",
-        "AttributeVisibilityConfig",
-      ])
+      offenders(files, ["attributeVisibilityApi", "customFieldsApi", "AttributeVisibilityConfig"])
     ).toEqual([]);
   });
 
@@ -79,9 +75,7 @@ describe("legacy field-config surface is gone", () => {
     ];
     const hits = files.filter((file) => {
       const source = readFileSync(file, "utf-8");
-      return deleted.some((name) =>
-        new RegExp(`from ['"][^'"]*/${name}['"]`).test(source)
-      );
+      return deleted.some((name) => new RegExp(`from ['"][^'"]*/${name}['"]`).test(source));
     });
     expect(hits).toEqual([]);
   });

@@ -108,7 +108,11 @@ describe("BannerStack", () => {
     fireEvent.click(screen.getByTestId("banner-global-dismiss"));
     expect(screen.queryByTestId("banner-global")).toBeNull();
 
-    const edited = { ...GLOBAL_BANNER, message: "Updated notice", updated_at: "2026-08-24T00:00:00Z" };
+    const edited = {
+      ...GLOBAL_BANNER,
+      message: "Updated notice",
+      updated_at: "2026-08-24T00:00:00Z",
+    };
     vi.mocked(bannersApi.getGlobal).mockResolvedValueOnce(edited);
     unmount();
     render(<BannerStack />);

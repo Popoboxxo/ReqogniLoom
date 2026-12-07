@@ -40,10 +40,7 @@ import {
   resolveArtifactReferences,
   type ResolvedArtifactReference,
 } from "../../api/artifact-reference-resolve";
-import {
-  applyMarkdownFormat,
-  type MarkdownAction,
-} from "../shared/MarkdownField/markdown-format";
+import { applyMarkdownFormat, type MarkdownAction } from "../shared/MarkdownField/markdown-format";
 import { MarkdownToolbar } from "../shared/MarkdownField/MarkdownToolbar";
 import { CodeEditor } from "../shared/CodeEditor/CodeEditor";
 import { markdownEditingExtensions } from "../shared/CodeEditor/markdown-extensions";
@@ -268,11 +265,7 @@ export function MarkdownPreview({
    */
   const artifactIds = useMemo(() => {
     if (!hasArtifactToken) return [] as string[];
-    return [
-      ...new Set(
-        parseArtifactReferences(value).map((reference) => reference.artifactId)
-      ),
-    ];
+    return [...new Set(parseArtifactReferences(value).map((reference) => reference.artifactId))];
   }, [hasArtifactToken, value]);
 
   // #2269: resolve artifact tokens (identity → key/title/status). Same shape as
@@ -282,9 +275,7 @@ export function MarkdownPreview({
     if (!workspaceId || artifactIds.length === 0) {
       // Keep the previous object when it is already empty: a fresh `{}` per
       // keystroke would re-render every markdown field in the app.
-      setArtifactReferences((current) =>
-        Object.keys(current).length === 0 ? current : {}
-      );
+      setArtifactReferences((current) => (Object.keys(current).length === 0 ? current : {}));
       return;
     }
     let cancelled = false;
@@ -344,10 +335,10 @@ export function MarkdownPreview({
         const ref = resolutionMap.get(key);
         // Never let a raw UUID become the rendered label (#2268): an
         // unresolved token degrades to a labelled placeholder chip.
-        const label = (ref?.resolved
-          ? ref.term
-          : t("markdown.reference.unknownLabel")
-        ).replace(/[[\]]/g, "");
+        const label = (ref?.resolved ? ref.term : t("markdown.reference.unknownLabel")).replace(
+          /[[\]]/g,
+          ""
+        );
         return `[${label}](${REF_SCHEME}${key})`;
       }
     );
@@ -358,9 +349,10 @@ export function MarkdownPreview({
         const artifact = artifactReferences[artifactId.toLowerCase()];
         // Same rule for artifacts (#2269): the label is the readable key, and
         // an unresolved id becomes a placeholder — never the UUID.
-        const label = (artifact?.resolved && artifact.key
-          ? artifact.key
-          : t("markdown.artifactReference.unknownLabel")
+        const label = (
+          artifact?.resolved && artifact.key
+            ? artifact.key
+            : t("markdown.artifactReference.unknownLabel")
         ).replace(/[[\]]/g, "");
         return `[${label}](${ARTIFACT_REF_SCHEME}${artifactId})`;
       }
@@ -391,13 +383,7 @@ export function MarkdownPreview({
           );
         }
         if (ref && !ref.resolved) {
-          return (
-            <GlossaryReferenceChip
-              term=""
-              unknown
-              testId="glossary-reference-unresolved"
-            />
-          );
+          return <GlossaryReferenceChip term="" unknown testId="glossary-reference-unresolved" />;
         }
         return (
           <GlossaryReferenceChip
@@ -412,9 +398,7 @@ export function MarkdownPreview({
         const artifact = artifactReferences[artifactId.toLowerCase()];
         if (artifact && artifact.resolved) {
           const foreignWorkspaceId =
-            artifact.workspaceId &&
-            workspaceId &&
-            artifact.workspaceId !== workspaceId
+            artifact.workspaceId && workspaceId && artifact.workspaceId !== workspaceId
               ? artifact.workspaceId
               : "";
           return (
@@ -434,19 +418,9 @@ export function MarkdownPreview({
           );
         }
         if (artifact && !artifact.resolved) {
-          return (
-            <ArtifactReferenceChip
-              unknown
-              testId="artifact-reference-unresolved"
-            />
-          );
+          return <ArtifactReferenceChip unknown testId="artifact-reference-unresolved" />;
         }
-        return (
-          <ArtifactReferenceChip
-            pending
-            testId="artifact-reference-pending"
-          />
-        );
+        return <ArtifactReferenceChip pending testId="artifact-reference-pending" />;
       }
       if (href && href.startsWith("glossary:")) {
         const termId = href.split("glossary:")[1];
@@ -468,9 +442,7 @@ export function MarkdownPreview({
    * react-markdown's sanitiser, everything else goes through its default.
    */
   const transformUrl = (url: string): string =>
-    url.startsWith(REF_SCHEME) ||
-    url.startsWith(ARTIFACT_REF_SCHEME) ||
-    url.startsWith("glossary:")
+    url.startsWith(REF_SCHEME) || url.startsWith(ARTIFACT_REF_SCHEME) || url.startsWith("glossary:")
       ? url
       : defaultUrlTransform(url);
 
@@ -557,11 +529,7 @@ export function MarkdownPreview({
       if (!term) return;
       if (workspaceId && artifactId) {
         try {
-          const result = await glossaryApi.insertReference(
-            workspaceId,
-            artifactId,
-            globalUuid
-          );
+          const result = await glossaryApi.insertReference(workspaceId, artifactId, globalUuid);
           insertAtCursor(result.token);
           return;
         } catch (err) {
@@ -583,9 +551,7 @@ export function MarkdownPreview({
       if (!trigger || !term.global_uuid) return;
       const view = viewRef.current;
       const start = trigger.start;
-      const end = view
-        ? view.state.selection.main.head
-        : trigger.start + 2 + trigger.query.length;
+      const end = view ? view.state.selection.main.head : trigger.start + 2 + trigger.query.length;
       let token = buildToken(term);
       if (workspaceId && artifactId) {
         try {
@@ -612,9 +578,7 @@ export function MarkdownPreview({
       return true;
     }
     if (key === "ArrowUp") {
-      setSuggestionIndex(
-        (current) => (current - 1 + suggestions.length) % suggestions.length
-      );
+      setSuggestionIndex((current) => (current - 1 + suggestions.length) % suggestions.length);
       return true;
     }
     if (key === "Enter" || key === "Tab") {
@@ -632,12 +596,10 @@ export function MarkdownPreview({
   const suggestionKeymap = useMemo(
     () =>
       keymap.of(
-        (["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"] as const).map(
-          (name) => ({
-            key: name,
-            run: () => suggestionNavRef.current(name),
-          })
-        )
+        (["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"] as const).map((name) => ({
+          key: name,
+          run: () => suggestionNavRef.current(name),
+        }))
       ),
     []
   );
@@ -650,12 +612,9 @@ export function MarkdownPreview({
   const editorContentAttributes = useMemo<Record<string, string | undefined>>(
     () => ({
       "aria-autocomplete": trigger ? "list" : undefined,
-      "aria-controls":
-        trigger && suggestions.length > 0 ? suggestionListId : undefined,
+      "aria-controls": trigger && suggestions.length > 0 ? suggestionListId : undefined,
       "aria-activedescendant":
-        trigger && suggestions.length > 0
-          ? `${suggestionListId}-${suggestionIndex}`
-          : undefined,
+        trigger && suggestions.length > 0 ? `${suggestionListId}-${suggestionIndex}` : undefined,
     }),
     [trigger, suggestions.length, suggestionListId, suggestionIndex]
   );
@@ -779,8 +738,7 @@ export function MarkdownPreview({
                   value=""
                   onFocus={() => void loadTermsForInsert(true)}
                   onChange={(event) => {
-                    if (event.target.value)
-                      void handleInsertTerm(event.target.value);
+                    if (event.target.value) void handleInsertTerm(event.target.value);
                   }}
                 >
                   <option value="">{t("markdown.reference.pick")}</option>
@@ -799,12 +757,8 @@ export function MarkdownPreview({
                 type="button"
                 className="btn-icon"
                 data-testid="md-toolbar-toggle"
-                aria-label={t(
-                  showToolbar ? "markdown.toolbar.hide" : "markdown.toolbar.show"
-                )}
-                title={t(
-                  showToolbar ? "markdown.toolbar.hide" : "markdown.toolbar.show"
-                )}
+                aria-label={t(showToolbar ? "markdown.toolbar.hide" : "markdown.toolbar.show")}
+                title={t(showToolbar ? "markdown.toolbar.hide" : "markdown.toolbar.show")}
                 aria-pressed={showToolbar}
                 disabled={disabled}
                 onClick={onToggleToolbar}
@@ -813,9 +767,7 @@ export function MarkdownPreview({
               </button>
             ) : null}
           </div>
-          {showToolbar ? (
-            <MarkdownToolbar onAction={handleFormat} disabled={disabled} />
-          ) : null}
+          {showToolbar ? <MarkdownToolbar onAction={handleFormat} disabled={disabled} /> : null}
           <CodeEditor
             id={id}
             value={value}

@@ -116,9 +116,7 @@ describe("useInspectorVisible", () => {
 
     act(() => {
       window.localStorage.setItem(INSPECTOR_STORAGE_KEY, "false");
-      window.dispatchEvent(
-        new StorageEvent("storage", { key: INSPECTOR_STORAGE_KEY })
-      );
+      window.dispatchEvent(new StorageEvent("storage", { key: INSPECTOR_STORAGE_KEY }));
     });
 
     expect(inspector.result.current[0]).toBe(false);

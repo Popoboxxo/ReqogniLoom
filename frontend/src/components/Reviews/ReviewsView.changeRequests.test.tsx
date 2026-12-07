@@ -19,8 +19,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 vi.mock("../../api/requirements");
 vi.mock("../../context/WorkspaceContext");
 vi.mock("../../api/workflow-transitions", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../api/workflow-transitions")>();
+  const actual = await importOriginal<typeof import("../../api/workflow-transitions")>();
   return {
     ...actual,
     workflowTransitionsApi: {
@@ -76,7 +75,7 @@ const renderView = () => {
   return render(
     <QueryClientProvider client={queryClient}>
       <ReviewsView />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
 };
 
@@ -87,29 +86,21 @@ describe("ReviewsView — ChangeRequests queue (S6.14)", () => {
       activeWorkspace: WS,
     } as never);
     vi.mocked(reviewsApi.listPendingCount).mockResolvedValue(0);
-    vi.mocked(workflowTransitionsApi.listByStatus).mockResolvedValue(
-      [] as never,
-    );
-    vi.mocked(workflowTransitionsApi.getTransitions).mockResolvedValue(
-      CR_TRANSITIONS as never,
-    );
-    vi.mocked(workflowTransitionsApi.getWorkflowHistory).mockResolvedValue(
-      [] as never,
-    );
+    vi.mocked(workflowTransitionsApi.listByStatus).mockResolvedValue([] as never);
+    vi.mocked(workflowTransitionsApi.getTransitions).mockResolvedValue(CR_TRANSITIONS as never);
+    vi.mocked(workflowTransitionsApi.getWorkflowHistory).mockResolvedValue([] as never);
   });
 
   it("offers change-request as its own queue type and lists under_review CRs", async () => {
     const user = userEvent.setup();
-    vi.mocked(workflowTransitionsApi.listByStatus).mockResolvedValue([
-      CR_ROW,
-    ] as never);
+    vi.mocked(workflowTransitionsApi.listByStatus).mockResolvedValue([CR_ROW] as never);
 
     renderView();
 
     const select = screen.getByTestId("reviews-type-select");
-    expect(
-      Array.from(select.querySelectorAll("option")).map((o) => o.value),
-    ).toContain("change-request");
+    expect(Array.from(select.querySelectorAll("option")).map((o) => o.value)).toContain(
+      "change-request"
+    );
 
     await user.selectOptions(select, "change-request");
 
@@ -117,17 +108,15 @@ describe("ReviewsView — ChangeRequests queue (S6.14)", () => {
       expect(workflowTransitionsApi.listByStatus).toHaveBeenCalledWith(
         "change-request",
         WS.id,
-        "under_review",
-      ),
+        "under_review"
+      )
     );
     expect(await screen.findByText("Retire legacy export")).toBeInTheDocument();
   });
 
   it("resolves Approve/Reject to the CCB decision targets", async () => {
     const user = userEvent.setup();
-    vi.mocked(workflowTransitionsApi.listByStatus).mockResolvedValue([
-      CR_ROW,
-    ] as never);
+    vi.mocked(workflowTransitionsApi.listByStatus).mockResolvedValue([CR_ROW] as never);
     vi.mocked(workflowTransitionsApi.transition).mockResolvedValue({
       id: "w-1",
       previous_state: "under_review",
@@ -143,10 +132,7 @@ describe("ReviewsView — ChangeRequests queue (S6.14)", () => {
     expect(approve).toBeEnabled();
     expect(screen.getByTestId("review-reject-btn")).toBeEnabled();
 
-    await user.type(
-      screen.getByTestId("review-change-reason-input"),
-      "CCB approved",
-    );
+    await user.type(screen.getByTestId("review-change-reason-input"), "CCB approved");
     await user.click(approve);
 
     await waitFor(() =>
@@ -155,8 +141,8 @@ describe("ReviewsView — ChangeRequests queue (S6.14)", () => {
         "cr-1",
         "approved",
         "CCB approved",
-        undefined,
-      ),
+        undefined
+      )
     );
   });
 });

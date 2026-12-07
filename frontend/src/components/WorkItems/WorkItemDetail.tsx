@@ -23,11 +23,7 @@ import type { WorkItem } from "../../types";
 import type { WorkItemUpdatePayload } from "../../api/workItems";
 import { InlineReferenceHints } from "./InlineReferenceHints";
 import { WorkItemEditForm } from "./WorkItemEditForm";
-import {
-  workItemKindLabel,
-  workItemKindVariant,
-  workItemStatusLabel,
-} from "./workItemLabels";
+import { workItemKindLabel, workItemKindVariant, workItemStatusLabel } from "./workItemLabels";
 import styles from "./WorkItems.module.css";
 
 export interface WorkItemDetailProps {
@@ -41,10 +37,7 @@ function ProgressBar({ value }: { value: number }): JSX.Element {
   const { t } = useTranslation();
   const clamped = Math.min(100, Math.max(0, value));
   return (
-    <span
-      className={styles.progress}
-      data-testid="work-item-detail-progress"
-    >
+    <span className={styles.progress} data-testid="work-item-detail-progress">
       <progress
         className={styles.progressNative}
         value={clamped}
@@ -95,9 +88,7 @@ export function WorkItemDetail({
       {
         onSuccess: () => setEditing(false),
         onError: (error) => {
-          setActionError(
-            extractApiErrorMessage(error) ?? t("work_items.saveFailed")
-          );
+          setActionError(extractApiErrorMessage(error) ?? t("work_items.saveFailed"));
         },
       }
     );
@@ -113,9 +104,7 @@ export function WorkItemDetail({
         options: {
           changeReason: reason.trim(),
           credential,
-          blockedReason: needsBlockedReason
-            ? blockedReason.trim()
-            : undefined,
+          blockedReason: needsBlockedReason ? blockedReason.trim() : undefined,
           expectedVersion: item.version,
         },
       },
@@ -127,9 +116,7 @@ export function WorkItemDetail({
           setBlockedReason("");
         },
         onError: (error) => {
-          setActionError(
-            extractApiErrorMessage(error) ?? t("work_items.transitionError")
-          );
+          setActionError(extractApiErrorMessage(error) ?? t("work_items.transitionError"));
         },
       }
     );
@@ -155,16 +142,12 @@ export function WorkItemDetail({
     <article className={styles.detail} data-testid="work-item-detail">
       <header className={styles.detailHeader}>
         <div>
-          <h3 className={styles.detailTitle}>
-            {item.title || t("work_items.untitled")}
-          </h3>
+          <h3 className={styles.detailTitle}>{item.title || t("work_items.untitled")}</h3>
           <p className={styles.detailMeta}>
             <Badge variant={workItemKindVariant(item.kind)}>
               {workItemKindLabel(t, item.kind)}
             </Badge>
-            <span data-testid="work-item-detail-uid">
-              {item.uid ?? item.id.slice(0, 8)}
-            </span>
+            <span data-testid="work-item-detail-uid">{item.uid ?? item.id.slice(0, 8)}</span>
             <StatusBadge
               status={currentState}
               label={workItemStatusLabel(t, currentState)}
@@ -192,18 +175,14 @@ export function WorkItemDetail({
 
       {item.next_action && (
         <section className={styles.section}>
-          <h4 className={styles.sectionTitle}>
-            {t("work_items.nextAction")}
-          </h4>
+          <h4 className={styles.sectionTitle}>{t("work_items.nextAction")}</h4>
           <p data-testid="work-item-detail-next">{item.next_action}</p>
         </section>
       )}
 
       {item.blocked_reason && (
         <section className={styles.section}>
-          <h4 className={styles.sectionTitle}>
-            {t("work_items.blockedReason")}
-          </h4>
+          <h4 className={styles.sectionTitle}>{t("work_items.blockedReason")}</h4>
           <p className={styles.hintWarning} data-testid="work-item-detail-blocked">
             {item.blocked_reason}
           </p>
@@ -212,9 +191,7 @@ export function WorkItemDetail({
 
       {item.progress !== null && (
         <section className={styles.section}>
-          <h4 className={styles.sectionTitle}>
-            {t("work_items.progressLabel")}
-          </h4>
+          <h4 className={styles.sectionTitle}>{t("work_items.progressLabel")}</h4>
           <ProgressBar value={item.progress} />
         </section>
       )}
@@ -236,9 +213,7 @@ export function WorkItemDetail({
 
       {item.exit_criteria && (
         <section className={styles.section}>
-          <h4 className={styles.sectionTitle}>
-            {t("work_items.exitCriteria")}
-          </h4>
+          <h4 className={styles.sectionTitle}>{t("work_items.exitCriteria")}</h4>
           <p data-testid="work-item-detail-exit">{item.exit_criteria}</p>
         </section>
       )}
@@ -274,13 +249,9 @@ export function WorkItemDetail({
             </button>
           </span>
         )}
-        {!transitionsQuery.isLoading &&
-          !transitionsQuery.error &&
-          allowed.length === 0 && (
-            <span data-testid="work-item-transition-none">
-              {t("work_items.transitionNone")}
-            </span>
-          )}
+        {!transitionsQuery.isLoading && !transitionsQuery.error && allowed.length === 0 && (
+          <span data-testid="work-item-transition-none">{t("work_items.transitionNone")}</span>
+        )}
 
         {canWrite && allowed.length > 0 && (
           <div className={styles.actions}>

@@ -25,13 +25,7 @@
  *     to the trigger after close/transition
  */
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, AlertCircle, Loader2 } from "lucide-react";
@@ -86,8 +80,7 @@ export function WorkflowStatusEditor({
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   // Transition awaiting a mandatory change reason before it can be posted.
-  const [pendingReason, setPendingReason] =
-    useState<WorkflowAllowedTransition | null>(null);
+  const [pendingReason, setPendingReason] = useState<WorkflowAllowedTransition | null>(null);
   const [reason, setReason] = useState("");
   // #1732: the mandatory change reason is validated on click; the Confirm
   // button is only disabled while a transition is in flight.
@@ -107,10 +100,7 @@ export function WorkflowStatusEditor({
   const allowed = useMemo(() => data?.allowed_transitions ?? [], [data]);
   const currentState = data?.current_state ?? currentStatus;
   // "not initialized": the item has neither a state nor a configured workflow.
-  const notInitialized =
-    data !== null &&
-    data.current_state === null &&
-    data.states.length === 0;
+  const notInitialized = data !== null && data.current_state === null && data.states.length === 0;
   const interactive = !disabled && allowed.length > 0;
   // Spec §4.4: a proposal replaces the plain status badge with an explicit
   // "proposed by X" hint. The transition buttons stay exactly as they are —
@@ -122,10 +112,7 @@ export function WorkflowStatusEditor({
     setLoading(true);
     setError(null);
     try {
-      const resp = await workflowTransitionsApi.getTransitions(
-        artifactType,
-        artifactId
-      );
+      const resp = await workflowTransitionsApi.getTransitions(artifactType, artifactId);
       setData(resp);
     } catch {
       // A missing endpoint / uninitialized workflow degrades to read-only —
@@ -210,16 +197,13 @@ export function WorkflowStatusEditor({
     [runTransition]
   );
 
-  const onTriggerKeyDown = useCallback(
-    (e: ReactKeyboardEvent<HTMLButtonElement>): void => {
-      if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
-        e.preventDefault();
-        setActiveIndex(0);
-        setMenuOpen(true);
-      }
-    },
-    []
-  );
+  const onTriggerKeyDown = useCallback((e: ReactKeyboardEvent<HTMLButtonElement>): void => {
+    if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
+      e.preventDefault();
+      setActiveIndex(0);
+      setMenuOpen(true);
+    }
+  }, []);
 
   const onMenuKeyDown = useCallback(
     (e: ReactKeyboardEvent<HTMLDivElement>): void => {
@@ -257,22 +241,16 @@ export function WorkflowStatusEditor({
 
   // #2116: every status the control shows (badge text and both aria-labels) is
   // the translated label, never the raw machine value (`draft`).
-  const currentStateLabel = currentState
-    ? getWorkflowStatusLabel(currentState, t)
-    : "";
+  const currentStateLabel = currentState ? getWorkflowStatusLabel(currentState, t) : "";
 
   return (
     <div
-      className={styles.root + (className ? ' ' + className : '')}
+      className={styles.root + (className ? " " + className : "")}
       data-testid="workflow-status-editor"
     >
       <div className={styles.triggerRow}>
         {isProposal && (
-          <span
-            data-testid="workflow-proposal-hint"
-            role="note"
-            className={styles.proposalHint}
-          >
+          <span data-testid="workflow-proposal-hint" role="note" className={styles.proposalHint}>
             {proposedBy
               ? t("workflow.proposal.hint", { agent: proposedBy })
               : t("workflow.proposal.hintUnknown")}
@@ -289,13 +267,7 @@ export function WorkflowStatusEditor({
           data-status={currentState || undefined}
           style={badgeStyle}
         >
-          {(loading || busy) && (
-            <Loader2
-              size={12}
-              aria-hidden="true"
-              className={styles.spinner}
-            />
-          )}
+          {(loading || busy) && <Loader2 size={12} aria-hidden="true" className={styles.spinner} />}
           {currentStateLabel || "—"}
         </span>
 
@@ -346,12 +318,10 @@ export function WorkflowStatusEditor({
                   to: getWorkflowStatusLabel(tr.target_state, t),
                 })}
                 className={
-                  'btn-ghost ' +
+                  "btn-ghost " +
                   styles.menuItem +
-                  ' ' +
-                  (idx === activeIndex
-                    ? styles.menuItemActive
-                    : styles.menuItemInactive)
+                  " " +
+                  (idx === activeIndex ? styles.menuItemActive : styles.menuItemInactive)
                 }
               >
                 <span>{`→ ${getWorkflowStatusLabel(tr.target_state, t)}`}</span>
@@ -372,34 +342,22 @@ export function WorkflowStatusEditor({
 
       {/* Not-initialized hint (read-only) */}
       {notInitialized && !loading && (
-        <span
-          data-testid="workflow-not-initialized"
-          className={styles.hint}
-        >
+        <span data-testid="workflow-not-initialized" className={styles.hint}>
           {t("workflowEditor.notInitialized")}
         </span>
       )}
 
       {/* Read-only, no-moves hint for an initialized-but-terminal state */}
       {!interactive && !notInitialized && !loading && !disabled && (
-        <span
-          data-testid="workflow-no-transitions"
-          className={styles.hint}
-        >
+        <span data-testid="workflow-no-transitions" className={styles.hint}>
           {t("workflowEditor.noTransitions")}
         </span>
       )}
 
       {/* Mandatory change-reason prompt before posting the transition */}
       {pendingReason && (
-        <div
-          data-testid="workflow-reason-prompt"
-          className={styles.reasonPrompt}
-        >
-          <label
-            htmlFor="workflow-reason-input"
-            className={styles.reasonLabel}
-          >
+        <div data-testid="workflow-reason-prompt" className={styles.reasonPrompt}>
+          <label htmlFor="workflow-reason-input" className={styles.reasonLabel}>
             {t("workflowEditor.reasonFor", {
               to: pendingReason.target_state
                 ? getWorkflowStatusLabel(pendingReason.target_state, t)
@@ -468,11 +426,7 @@ export function WorkflowStatusEditor({
 
       {/* Error state */}
       {error && (
-        <span
-          role="alert"
-          data-testid="workflow-error"
-          className={styles.errorText}
-        >
+        <span role="alert" data-testid="workflow-error" className={styles.errorText}>
           <AlertCircle size={12} aria-hidden="true" />
           {error}
         </span>

@@ -70,7 +70,7 @@ const DIFF: ArtifactDiffResult = {
 
 function renderDiff(
   versions: ArtifactVersion[] = VERSIONS,
-  currentVersion = 2,
+  currentVersion = 2
 ): ReturnType<typeof render> {
   return render(
     <I18nextProvider i18n={i18n}>
@@ -82,7 +82,7 @@ function renderDiff(
         versionsFetcher={vi.fn().mockResolvedValue(versions)}
         onClose={vi.fn()}
       />
-    </I18nextProvider>,
+    </I18nextProvider>
   );
 }
 
@@ -118,9 +118,7 @@ describe("ArtifactDiff i18n (C-L9)", () => {
 
     const text = document.body.textContent ?? "";
     const leaked = ENGLISH_CHROME.filter((needle) => text.includes(needle));
-    expect(leaked, `English chrome leaked into the German UI: ${leaked.join(", ")}`).toEqual(
-      [],
-    );
+    expect(leaked, `English chrome leaked into the German UI: ${leaked.join(", ")}`).toEqual([]);
   });
 
   it("renders the German title, status labels and version labels", async () => {
@@ -142,18 +140,13 @@ describe("ArtifactDiff i18n (C-L9)", () => {
     expect(screen.getByText(de.diff.status.modified)).toBeInTheDocument();
     expect(screen.getByText(de.diff.status.unchanged)).toBeInTheDocument();
 
-    const title = de.diff.title.replace(
-      "{{entity}}",
-      de.diff.entity.requirement,
-    );
+    const title = de.diff.title.replace("{{entity}}", de.diff.entity.requirement);
     expect(screen.getByRole("heading", { level: 3 })).toHaveTextContent(title);
     expect(screen.getByText(de.diff.close)).toBeInTheDocument();
     expect(screen.getByTestId("diff-from-version").closest("label")).toHaveTextContent(
-      de.diff.from,
+      de.diff.from
     );
-    expect(screen.getByTestId("diff-to-version").closest("label")).toHaveTextContent(
-      de.diff.to,
-    );
+    expect(screen.getByTestId("diff-to-version").closest("label")).toHaveTextContent(de.diff.to);
   });
 
   it("localises the creation baseline in the version dropdowns (B1)", async () => {
@@ -163,16 +156,15 @@ describe("ArtifactDiff i18n (C-L9)", () => {
 
     await waitFor(() => {
       expect(screen.getByTestId("diff-from-version")).toHaveTextContent(
-        de.sidebar.version.creationBaseline,
+        de.sidebar.version.creationBaseline
       );
     });
 
     const fromSelect = screen.getByTestId("diff-from-version") as HTMLSelectElement;
     const toSelect = screen.getByTestId("diff-to-version") as HTMLSelectElement;
-    const optionTexts = [
-      ...Array.from(fromSelect.options),
-      ...Array.from(toSelect.options),
-    ].map((option) => option.textContent ?? "");
+    const optionTexts = [...Array.from(fromSelect.options), ...Array.from(toSelect.options)].map(
+      (option) => option.textContent ?? ""
+    );
 
     expect(optionTexts).toContain(de.sidebar.version.creationBaseline);
     expect(optionTexts.join("\n")).not.toContain("Creation baseline");

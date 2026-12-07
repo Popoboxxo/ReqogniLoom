@@ -54,22 +54,22 @@
  * step: `npm run typecheck:test`. Do not re-add it to the suite without giving
  * it an isolated pool.
  */
-import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from "vitest";
 
-import { assertCeilingNotRaised } from './ratchet-framework';
+import { assertCeilingNotRaised } from "./ratchet-framework";
 
 /** The frontend project root: vitest runs with it as cwd (see vite.config.ts). */
 const PROJECT_ROOT = process.cwd();
 
-const BASELINE_PATH = join(PROJECT_ROOT, 'src', 'test', 'typecheck-test-ratchet.baseline.json');
+const BASELINE_PATH = join(PROJECT_ROOT, "src", "test", "typecheck-test-ratchet.baseline.json");
 
-const TSCONFIG_NAME = 'tsconfig.test.json';
+const TSCONFIG_NAME = "tsconfig.test.json";
 
-const REBASELINE_ENV_VAR = 'TYPECHECK_TEST_REBASELINE';
+const REBASELINE_ENV_VAR = "TYPECHECK_TEST_REBASELINE";
 
 /**
  * The total at gate time, hard-coded on purpose.
@@ -131,7 +131,7 @@ export interface Comparison {
 
 /** Normalise a reported path so Windows separators cannot split a file in two. */
 function normalisePath(file: string): string {
-  return file.replace(/\\/g, '/').trim();
+  return file.replace(/\\/g, "/").trim();
 }
 
 /**
@@ -191,7 +191,7 @@ export function isClean(comparison: Comparison): boolean {
 export function describeWorsening(comparison: Comparison, baseline: BaselineFile): string {
   const lines: string[] = [];
   if (comparison.grown.length > 0) {
-    lines.push('files with more errors than the baseline allows:');
+    lines.push("files with more errors than the baseline allows:");
     for (const entry of comparison.grown) {
       lines.push(
         `  ${entry.file}: ${entry.measured} (baseline ${entry.allowed}, ` +
@@ -200,18 +200,18 @@ export function describeWorsening(comparison: Comparison, baseline: BaselineFile
     }
   }
   if (comparison.appeared.length > 0) {
-    lines.push('files that are not in the baseline and already have errors:');
+    lines.push("files that are not in the baseline and already have errors:");
     for (const entry of comparison.appeared) {
       lines.push(`  ${entry.file}: ${entry.measured} (baseline 0)`);
     }
   }
   return (
-    `${lines.join('\n')}\n\n` +
+    `${lines.join("\n")}\n\n` +
     `The test tree has ${comparison.grown.length + comparison.appeared.length} ` +
-    'worsened file(s) against the #2129 baseline ' +
+    "worsened file(s) against the #2129 baseline " +
     `(${baseline.total} errors / ${Object.keys(baseline.files).length} files).\n` +
-    'Fix the new type error(s) — that is what this ratchet is for. If the ' +
-    'widening is deliberate, re-baseline and say why in the commit message:\n' +
+    "Fix the new type error(s) — that is what this ratchet is for. If the " +
+    "widening is deliberate, re-baseline and say why in the commit message:\n" +
     `    ${REBASELINE_ENV_VAR}=1 npm run typecheck:test`
   );
 }
@@ -221,9 +221,9 @@ export function resolveRebaselineTarget(
   raw: string | undefined,
   committedPath: string
 ): string | null {
-  const value = (raw ?? '').trim();
-  if (value === '') return null;
-  if (['1', 'true', 'yes'].includes(value.toLowerCase())) return committedPath;
+  const value = (raw ?? "").trim();
+  if (value === "") return null;
+  if (["1", "true", "yes"].includes(value.toLowerCase())) return committedPath;
   return value;
 }
 
@@ -235,16 +235,16 @@ export function resolveRebaselineTarget(
  * errors until the backlog reaches zero.
  */
 export function measureTestProgram(): Measurement {
-  const tsc = join(PROJECT_ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
-  const result = spawnSync(process.execPath, [tsc, '--noEmit', '-p', TSCONFIG_NAME], {
+  const tsc = join(PROJECT_ROOT, "node_modules", "typescript", "bin", "tsc");
+  const result = spawnSync(process.execPath, [tsc, "--noEmit", "-p", TSCONFIG_NAME], {
     cwd: PROJECT_ROOT,
-    encoding: 'utf8',
+    encoding: "utf8",
     timeout: MEASURE_TIMEOUT_MS,
   });
   if (result.error !== undefined && result.error !== null) {
     throw new Error(`could not run "tsc --noEmit -p ${TSCONFIG_NAME}": ${result.error.message}`);
   }
-  const output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
+  const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
   // Exit 0 means "clean"; exit 2 means "diagnostics". Anything else is tsc
   // failing to run (bad config, missing file), which must not be mistaken for
   // "zero errors" — that would silently disarm the gate.
@@ -259,7 +259,7 @@ export function measureTestProgram(): Measurement {
 
 /** Read the committed baseline. */
 function loadBaseline(): BaselineFile {
-  return JSON.parse(readFileSync(BASELINE_PATH, 'utf-8')) as BaselineFile;
+  return JSON.parse(readFileSync(BASELINE_PATH, "utf-8")) as BaselineFile;
 }
 
 /** Render a baseline document in the committed shape. */
@@ -278,13 +278,13 @@ function renderBaseline(measured: Measurement, recordedAt: string): string {
 // Policy — pure functions, no compiler involved.
 // ---------------------------------------------------------------------------
 
-describe('typecheck-test ratchet policy (#2129)', () => {
+describe("typecheck-test ratchet policy (#2129)", () => {
   const baseline: BaselineFile = {
     version: 1,
-    recordedAt: '2026-11-29',
-    recordedBy: 'fixture',
+    recordedAt: "2026-11-29",
+    recordedBy: "fixture",
     total: 5,
-    files: { 'src/a.test.ts': 3, 'src/b.test.tsx': 2 },
+    files: { "src/a.test.ts": 3, "src/b.test.tsx": 2 },
   };
 
   const measurement = (files: FileCounts): Measurement => ({
@@ -293,84 +293,84 @@ describe('typecheck-test ratchet policy (#2129)', () => {
     fileCount: Object.keys(files).length,
   });
 
-  it('accepts an unchanged tree', () => {
+  it("accepts an unchanged tree", () => {
     const comparison = compareToBaseline(
-      measurement({ 'src/a.test.ts': 3, 'src/b.test.tsx': 2 }),
+      measurement({ "src/a.test.ts": 3, "src/b.test.tsx": 2 }),
       baseline
     );
     expect(comparison).toEqual({ grown: [], appeared: [], shrunk: [] });
     expect(isClean(comparison)).toBe(true);
   });
 
-  it('goes red when one file gains an error', () => {
+  it("goes red when one file gains an error", () => {
     const comparison = compareToBaseline(
-      measurement({ 'src/a.test.ts': 4, 'src/b.test.tsx': 2 }),
+      measurement({ "src/a.test.ts": 4, "src/b.test.tsx": 2 }),
       baseline
     );
-    expect(comparison.grown).toEqual([{ file: 'src/a.test.ts', measured: 4, allowed: 3 }]);
+    expect(comparison.grown).toEqual([{ file: "src/a.test.ts", measured: 4, allowed: 3 }]);
     expect(isClean(comparison)).toBe(false);
-    expect(describeWorsening(comparison, baseline)).toContain('src/a.test.ts: 4 (baseline 3, +1)');
+    expect(describeWorsening(comparison, baseline)).toContain("src/a.test.ts: 4 (baseline 3, +1)");
   });
 
-  it('goes red when a brand-new file arrives with errors', () => {
+  it("goes red when a brand-new file arrives with errors", () => {
     const comparison = compareToBaseline(
-      measurement({ 'src/a.test.ts': 3, 'src/b.test.tsx': 2, 'src/c.test.ts': 1 }),
+      measurement({ "src/a.test.ts": 3, "src/b.test.tsx": 2, "src/c.test.ts": 1 }),
       baseline
     );
-    expect(comparison.appeared).toEqual([{ file: 'src/c.test.ts', measured: 1 }]);
+    expect(comparison.appeared).toEqual([{ file: "src/c.test.ts", measured: 1 }]);
     expect(isClean(comparison)).toBe(false);
-    expect(describeWorsening(comparison, baseline)).toContain('src/c.test.ts: 1 (baseline 0)');
+    expect(describeWorsening(comparison, baseline)).toContain("src/c.test.ts: 1 (baseline 0)");
   });
 
-  it('stays green when a file improves, and names it', () => {
+  it("stays green when a file improves, and names it", () => {
     const comparison = compareToBaseline(
-      measurement({ 'src/a.test.ts': 1, 'src/b.test.tsx': 2 }),
+      measurement({ "src/a.test.ts": 1, "src/b.test.tsx": 2 }),
       baseline
     );
     expect(isClean(comparison)).toBe(true);
-    expect(comparison.shrunk).toEqual([{ file: 'src/a.test.ts', measured: 1, allowed: 3 }]);
+    expect(comparison.shrunk).toEqual([{ file: "src/a.test.ts", measured: 1, allowed: 3 }]);
   });
 
-  it('stays green when a file is fixed completely', () => {
-    const comparison = compareToBaseline(measurement({ 'src/b.test.tsx': 2 }), baseline);
+  it("stays green when a file is fixed completely", () => {
+    const comparison = compareToBaseline(measurement({ "src/b.test.tsx": 2 }), baseline);
     expect(isClean(comparison)).toBe(true);
-    expect(comparison.shrunk).toEqual([{ file: 'src/a.test.ts', measured: 0, allowed: 3 }]);
+    expect(comparison.shrunk).toEqual([{ file: "src/a.test.ts", measured: 0, allowed: 3 }]);
   });
 
-  it('refuses a re-baseline that raises the total ceiling', () => {
-    expect(() => assertCeilingNotRaised('typecheck-test', 124, 125, true)).toThrow(
+  it("refuses a re-baseline that raises the total ceiling", () => {
+    expect(() => assertCeilingNotRaised("typecheck-test", 124, 125, true)).toThrow(
       /refusing to raise the "typecheck-test" baseline from 124 to 125/
     );
   });
 
-  it('allows the bootstrap run that creates a missing baseline', () => {
-    expect(() => assertCeilingNotRaised('typecheck-test', 124, 125, false)).not.toThrow();
+  it("allows the bootstrap run that creates a missing baseline", () => {
+    expect(() => assertCeilingNotRaised("typecheck-test", 124, 125, false)).not.toThrow();
   });
 
-  it('allows a re-baseline that lowers the ceiling', () => {
-    expect(() => assertCeilingNotRaised('typecheck-test', 124, 100, true)).not.toThrow();
+  it("allows a re-baseline that lowers the ceiling", () => {
+    expect(() => assertCeilingNotRaised("typecheck-test", 124, 100, true)).not.toThrow();
   });
 
-  it('treats an unset re-baseline variable as a read-only run', () => {
+  it("treats an unset re-baseline variable as a read-only run", () => {
     expect(resolveRebaselineTarget(undefined, BASELINE_PATH)).toBeNull();
-    expect(resolveRebaselineTarget('  ', BASELINE_PATH)).toBeNull();
-    expect(resolveRebaselineTarget('1', BASELINE_PATH)).toBe(BASELINE_PATH);
-    expect(resolveRebaselineTarget('/tmp/x.json', BASELINE_PATH)).toBe('/tmp/x.json');
+    expect(resolveRebaselineTarget("  ", BASELINE_PATH)).toBeNull();
+    expect(resolveRebaselineTarget("1", BASELINE_PATH)).toBe(BASELINE_PATH);
+    expect(resolveRebaselineTarget("/tmp/x.json", BASELINE_PATH)).toBe("/tmp/x.json");
   });
 
-  it('counts one error per diagnostic, not per explanation line', () => {
+  it("counts one error per diagnostic, not per explanation line", () => {
     const output = [
       "src/a.test.ts(12,7): error TS2322: Type 'string' is not assignable.",
       "  Type 'string' is not assignable to type 'number'.",
       "    The expected type comes from property 'x'.",
       "src/a.test.ts(20,3): error TS2345: Argument of type 'A' …",
       "src/dir with space/b.test.tsx(1,1): error TS6133: 'React' is declared but never read.",
-      '',
-    ].join('\n');
+      "",
+    ].join("\n");
     const measured = parseDiagnostics(output);
     expect(measured.files).toEqual({
-      'src/a.test.ts': 2,
-      'src/dir with space/b.test.tsx': 1,
+      "src/a.test.ts": 2,
+      "src/dir with space/b.test.tsx": 1,
     });
     expect(measured.total).toBe(3);
     expect(measured.fileCount).toBe(2);
@@ -381,7 +381,7 @@ describe('typecheck-test ratchet policy (#2129)', () => {
 // The gate — measures the real tree.
 // ---------------------------------------------------------------------------
 
-describe('typecheck-test ratchet (#2129)', () => {
+describe("typecheck-test ratchet (#2129)", () => {
   const measured = measureTestProgram();
   const rebaselineTarget = resolveRebaselineTarget(process.env[REBASELINE_ENV_VAR], BASELINE_PATH);
 
@@ -392,7 +392,7 @@ describe('typecheck-test ratchet (#2129)', () => {
     // file, so fail".
     const baselineExists = existsSync(BASELINE_PATH);
     assertCeilingNotRaised(
-      'typecheck-test',
+      "typecheck-test",
       baselineExists ? loadBaseline().total : 0,
       measured.total,
       baselineExists
@@ -400,12 +400,12 @@ describe('typecheck-test ratchet (#2129)', () => {
     writeFileSync(
       rebaselineTarget,
       renderBaseline(measured, new Date().toISOString().slice(0, 10)),
-      'utf-8'
+      "utf-8"
     );
   }
 
   it(
-    'is measurable at all',
+    "is measurable at all",
     () => {
       // A measurement of zero errors would mean the program silently stopped
       // covering the test tree — the failure mode this whole gate exists to
@@ -416,7 +416,7 @@ describe('typecheck-test ratchet (#2129)', () => {
   );
 
   it(
-    'has not worsened against the committed per-file baseline',
+    "has not worsened against the committed per-file baseline",
     () => {
       const baseline = loadBaseline();
       const comparison = compareToBaseline(measured, baseline);
@@ -426,7 +426,7 @@ describe('typecheck-test ratchet (#2129)', () => {
   );
 
   it(
-    'does not exceed the committed total',
+    "does not exceed the committed total",
     () => {
       const baseline = loadBaseline();
       expect(measured.total).toBeLessThanOrEqual(baseline.total);
@@ -435,7 +435,7 @@ describe('typecheck-test ratchet (#2129)', () => {
   );
 
   it(
-    'never records a total above the gate-time value',
+    "never records a total above the gate-time value",
     () => {
       // A baseline is a contract with the future, and the JSON is just text. This
       // pins the recorded ceiling to the number that was measured when the gate
@@ -446,7 +446,7 @@ describe('typecheck-test ratchet (#2129)', () => {
   );
 
   it(
-    'would notice a baseline entry that no longer reproduces',
+    "would notice a baseline entry that no longer reproduces",
     () => {
       // Guards the opposite direction: if the baseline keeps an entry for a file
       // that is already clean, the recorded number is a claim nobody checks. The
@@ -456,7 +456,7 @@ describe('typecheck-test ratchet (#2129)', () => {
       if (comparison.shrunk.length > 0) {
         const stale = comparison.shrunk
           .map((e) => `  ${e.file}: baseline ${e.allowed}, now ${e.measured}`)
-          .join('\n');
+          .join("\n");
         console.info(
           `typecheck-test baseline can be lowered for ${comparison.shrunk.length} ` +
             `file(s) — re-baseline with ${REBASELINE_ENV_VAR}=1 npm run typecheck:test:\n${stale}`

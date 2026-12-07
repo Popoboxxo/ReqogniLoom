@@ -88,12 +88,7 @@ export function WorkItemCreateForm({
     // `noValidate`: the app's own click-time validation is the contract
     // (#1732); the browser bubble would pre-empt it and break the
     // `aria-invalid`/`role="alert"` pairing.
-    <form
-      className={styles.form}
-      data-testid="work-item-create"
-      noValidate
-      onSubmit={submit}
-    >
+    <form className={styles.form} data-testid="work-item-create" noValidate onSubmit={submit}>
       <div className={styles.field}>
         <label className={styles.label} htmlFor="work-item-create-title">
           {t("work_items.fieldTitle")}

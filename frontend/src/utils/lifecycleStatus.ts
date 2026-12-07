@@ -9,11 +9,7 @@
 export type LifecycleStatus = "active" | "all" | "outdated";
 
 /** Selectable values in display order; `active` is the default. */
-export const LIFECYCLE_STATUS_VALUES: readonly LifecycleStatus[] = [
-  "active",
-  "all",
-  "outdated",
-];
+export const LIFECYCLE_STATUS_VALUES: readonly LifecycleStatus[] = ["active", "all", "outdated"];
 
 /** Shape guard for the persisted (sessionStorage) value. */
 export function isLifecycleStatus(value: unknown): value is LifecycleStatus {

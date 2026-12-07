@@ -11,7 +11,7 @@
  * in `workspace-tree.tsx`.
  */
 
-import type { WorkspaceTreeNode } from './workspace-tree';
+import type { WorkspaceTreeNode } from "./workspace-tree";
 
 // ---------------------------------------------------------------------------
 // Internal tree model
@@ -35,22 +35,15 @@ export function buildInternalTree(nodes: WorkspaceTreeNode[]): InternalNode[] {
 
   const childrenByParent = new Map<string | null, WorkspaceTreeNode[]>();
   for (const n of nodes) {
-    const parentKey =
-      n.parentId && byId.has(n.parentId) ? n.parentId : null;
+    const parentKey = n.parentId && byId.has(n.parentId) ? n.parentId : null;
     const bucket = childrenByParent.get(parentKey);
     if (bucket) bucket.push(n);
     else childrenByParent.set(parentKey, [n]);
   }
 
-  const toInternal = (
-    n: WorkspaceTreeNode,
-    depth: number,
-    seen: Set<string>,
-  ): InternalNode => {
+  const toInternal = (n: WorkspaceTreeNode, depth: number, seen: Set<string>): InternalNode => {
     seen.add(n.id);
-    const kids = (childrenByParent.get(n.id) ?? []).filter(
-      (c) => !seen.has(c.id),
-    );
+    const kids = (childrenByParent.get(n.id) ?? []).filter((c) => !seen.has(c.id));
     return {
       node: n,
       depth,
@@ -59,9 +52,7 @@ export function buildInternalTree(nodes: WorkspaceTreeNode[]): InternalNode[] {
   };
 
   const seen = new Set<string>();
-  return (childrenByParent.get(null) ?? []).map((root) =>
-    toInternal(root, 0, seen),
-  );
+  return (childrenByParent.get(null) ?? []).map((root) => toInternal(root, 0, seen));
 }
 
 export interface FlatRow {
@@ -93,7 +84,7 @@ export function flattenVisible(
   roots: InternalNode[],
   expanded: Set<string>,
   visibleIds: Set<string> | null,
-  out: FlatRow[] = [],
+  out: FlatRow[] = []
 ): FlatRow[] {
   appendVisibleRows(roots, expanded, visibleIds, out, 1);
   return out;
@@ -104,12 +95,10 @@ function appendVisibleRows(
   expanded: Set<string>,
   visibleIds: Set<string> | null,
   out: FlatRow[],
-  level: number,
+  level: number
 ): void {
   const visibleSiblings =
-    visibleIds === null
-      ? siblings
-      : siblings.filter((c) => visibleIds.has(c.node.id));
+    visibleIds === null ? siblings : siblings.filter((c) => visibleIds.has(c.node.id));
   const setSize = visibleSiblings.length;
 
   visibleSiblings.forEach((internal, index) => {
@@ -142,7 +131,7 @@ function appendVisibleRows(
  */
 export function describeMoveTarget(
   node: WorkspaceTreeNode | null | undefined,
-  rootLabel: string,
+  rootLabel: string
 ): string {
   if (!node) return rootLabel;
   return node.identifier ? `${node.identifier} · ${node.name}` : node.name;

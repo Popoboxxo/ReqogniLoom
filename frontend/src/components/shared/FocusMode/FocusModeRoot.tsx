@@ -18,10 +18,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Minimize2 } from "lucide-react";
 
-import {
-  FOCUS_MODE_EXIT_SHORTCUT_ARIA,
-  useFocusMode,
-} from "../../../hooks/useFocusMode";
+import { FOCUS_MODE_EXIT_SHORTCUT_ARIA, useFocusMode } from "../../../hooks/useFocusMode";
 import {
   FOCUS_MODE_EXIT_TESTID,
   exitFocusMode,

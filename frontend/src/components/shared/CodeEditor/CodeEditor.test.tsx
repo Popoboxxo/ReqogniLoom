@@ -24,12 +24,7 @@ function Controlled({ initial = "" }: { initial?: string }): JSX.Element {
   return (
     <>
       <label htmlFor="field">Beschreibung</label>
-      <CodeEditor
-        id="field"
-        value={value}
-        onChange={setValue}
-        testId="field-input"
-      />
+      <CodeEditor id="field" value={value} onChange={setValue} testId="field-input" />
       <output data-testid="echo">{value}</output>
     </>
   );
@@ -49,9 +44,7 @@ describe("CodeEditor (#2267)", () => {
   it("does not revert to a stale value while the parent catches up", async () => {
     // A render that still holds the previous value must not overwrite what the
     // user just typed — the classic "one keystroke behind" controlled bug.
-    const { rerender } = render(
-      <CodeEditor value="" onChange={() => {}} testId="stale-input" />
-    );
+    const { rerender } = render(<CodeEditor value="" onChange={() => {}} testId="stale-input" />);
     const input = screen.getByTestId("stale-input");
     input.focus();
     await userEvent.type(input, "ab", { delay: null });
@@ -82,15 +75,9 @@ describe("CodeEditor (#2267)", () => {
   it("takes its accessible name from the caller's label", async () => {
     render(<Controlled initial="x" />);
     await waitFor(() =>
-      expect(screen.getByTestId("field-input")).toHaveAttribute(
-        "aria-labelledby",
-        "field-label"
-      )
+      expect(screen.getByTestId("field-input")).toHaveAttribute("aria-labelledby", "field-label")
     );
     expect(screen.getByRole("textbox")).toBe(screen.getByTestId("field-input"));
-    expect(screen.getByRole("textbox")).toHaveAttribute(
-      "aria-multiline",
-      "true"
-    );
+    expect(screen.getByRole("textbox")).toHaveAttribute("aria-multiline", "true");
   });
 });

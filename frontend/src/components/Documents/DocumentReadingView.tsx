@@ -151,11 +151,7 @@ export function DocumentReadingView({
                 }}
               />
             ) : (
-              <FieldValue
-                field={field}
-                chapterCount={reading.chapters.length}
-                t={t}
-              />
+              <FieldValue field={field} chapterCount={reading.chapters.length} t={t} />
             )}
           </div>
         ))}
@@ -175,13 +171,9 @@ export function DocumentReadingView({
             {reading.title || t("documents.untitled")}
           </h2>
           <p className={styles.meta}>
-            <span data-testid="document-detail-uid">
-              {reading.uid ?? reading.id.slice(0, 8)}
-            </span>
+            <span data-testid="document-detail-uid">{reading.uid ?? reading.id.slice(0, 8)}</span>
             <span aria-hidden="true">·</span>
-            <span data-testid="document-detail-kind">
-              {t(KIND_LABEL_KEY[reading.kind])}
-            </span>
+            <span data-testid="document-detail-kind">{t(KIND_LABEL_KEY[reading.kind])}</span>
             <span aria-hidden="true">·</span>
             <span data-testid="document-detail-status">
               {getWorkflowStatusLabel(reading.status, t)}
@@ -193,9 +185,7 @@ export function DocumentReadingView({
             {reading.doc_date && (
               <>
                 <span aria-hidden="true">·</span>
-                <span data-testid="document-detail-date">
-                  {reading.doc_date}
-                </span>
+                <span data-testid="document-detail-date">{reading.doc_date}</span>
               </>
             )}
           </p>
@@ -282,13 +272,8 @@ export function DocumentReadingView({
       )}
 
       {onTransitionComplete && (
-        <section
-          className={styles.lifecycle}
-          aria-label={t("documents.lifecycle")}
-        >
-          <span className={styles.sectionLabel}>
-            {t("documents.lifecycle")}
-          </span>
+        <section className={styles.lifecycle} aria-label={t("documents.lifecycle")}>
+          <span className={styles.sectionLabel}>{t("documents.lifecycle")}</span>
           <DocumentLifecycle
             document={document}
             canWrite={canWrite}
@@ -323,21 +308,14 @@ export function DocumentReadingView({
           )}
           {readOnlyReason && (
             <p data-testid="document-read-only-reason">
-              {t(
-                READ_ONLY_REASON_KEY[readOnlyReason] ??
-                  "documents.readOnlyPermission"
-              )}
+              {t(READ_ONLY_REASON_KEY[readOnlyReason] ?? "documents.readOnlyPermission")}
             </p>
           )}
         </div>
       )}
 
       {actionError && (
-        <p
-          role="alert"
-          className={styles.error}
-          data-testid="document-action-error"
-        >
+        <p role="alert" className={styles.error} data-testid="document-action-error">
           {actionError}
         </p>
       )}
@@ -375,11 +353,7 @@ export function DocumentReadingView({
         testId="document-inline-reference-hints"
       />
 
-      <WorkItemsPanel
-        documentId={reading.id}
-        workspaceId={workspaceId}
-        canWrite={canWrite}
-      />
+      <WorkItemsPanel documentId={reading.id} workspaceId={workspaceId} canWrite={canWrite} />
     </article>
   );
 }
@@ -400,9 +374,7 @@ function FieldValue({
 }): JSX.Element {
   return (
     <>
-      <span className={styles.fieldName}>
-        {t(FIELD_LABEL_KEY[field.name] ?? field.name)}
-      </span>
+      <span className={styles.fieldName}>{t(FIELD_LABEL_KEY[field.name] ?? field.name)}</span>
       <span className={styles.fieldValue}>
         <span>{fieldValueText(field, chapterCount, t)}</span>
         {!field.editable && field.locked && (
@@ -420,18 +392,12 @@ function FieldValue({
  * Wire value of one reading field, as text.
  */
 
-function fieldValueText(
-  field: ReadingField,
-  chapterCount: number,
-  t: TFunction
-): string {
+function fieldValueText(field: ReadingField, chapterCount: number, t: TFunction): string {
   if (field.name === "body") {
     return t("documents.readingBodyInChapters", { total: chapterCount });
   }
   if (field.name === "custom_fields") {
-    const entries = Object.entries(
-      (field.value ?? {}) as Record<string, unknown>
-    );
+    const entries = Object.entries((field.value ?? {}) as Record<string, unknown>);
     if (entries.length === 0) return t("documents.fieldEmpty");
     return entries.map(([key, value]) => `${key}: ${String(value)}`).join(", ");
   }

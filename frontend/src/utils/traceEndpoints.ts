@@ -72,10 +72,7 @@ export type HierarchyRelation = "parent" | "child";
  * hierarchy-edge status is an open decision (ADR candidate vi), mirroring
  * backend `traceability/audit/hierarchy.py`.
  */
-export const HIERARCHY_LINK_TYPES: readonly LinkType[] = [
-  "derives-from",
-  "decomposes",
-];
+export const HIERARCHY_LINK_TYPES: readonly LinkType[] = ["derives-from", "decomposes"];
 
 /** Link types that constitute verification coverage (TestCase -> artifact). */
 export const VERIFICATION_LINK_TYPES: readonly LinkType[] = ["verifies"];
@@ -126,10 +123,7 @@ export function endpointOf(link: TraceLink, side: "source" | "target"): TraceEnd
  * the link touches neither (a link that does not belong to this node) and for
  * self-links, which carry no information for a neighbour list.
  */
-export function neighborOf(
-  link: TraceLink,
-  selfIds: ReadonlySet<UUID>
-): TraceNeighbor | null {
+export function neighborOf(link: TraceLink, selfIds: ReadonlySet<UUID>): TraceNeighbor | null {
   const isSource = selfIds.has(link.source_id);
   const isTarget = selfIds.has(link.target_id);
   if (isSource === isTarget) return null; // neither side, or a self-link
@@ -142,10 +136,7 @@ export function neighborOf(
  * resolve one (dangling endpoint, or a pre-REQ-002 API response).
  * `fallbackTitle` lets callers inject a locally known title first.
  */
-export function endpointLabel(
-  endpoint: TraceEndpoint,
-  fallbackTitle?: string
-): string {
+export function endpointLabel(endpoint: TraceEndpoint, fallbackTitle?: string): string {
   if (endpoint.title) return endpoint.title;
   if (fallbackTitle) return fallbackTitle;
   return formatShortId(endpoint.id);
@@ -197,8 +188,7 @@ export function collectVerifiedArtifactIds(links: readonly TraceLink[]): Set<UUI
   const verified = new Set<UUID>();
   for (const link of links) {
     if (!VERIFICATION_LINK_TYPES.includes(link.link_type as LinkType)) continue;
-    const sourceIsTestCase =
-      normalizeArtifactType(link.source_type) === ARTIFACT_TYPE_TEST_CASE;
+    const sourceIsTestCase = normalizeArtifactType(link.source_type) === ARTIFACT_TYPE_TEST_CASE;
     verified.add(sourceIsTestCase ? link.target_id : link.source_id);
   }
   return verified;
@@ -236,9 +226,7 @@ export function inferSelfArtifactId(links: readonly TraceLink[]): UUID | null {
  * already ships on every link. Keyed by Artifact id, so it is safe to look up
  * with a TraceLink endpoint id — unlike a map built from entity list responses.
  */
-export function buildArtifactTitleIndex(
-  links: readonly TraceLink[]
-): Record<UUID, string> {
+export function buildArtifactTitleIndex(links: readonly TraceLink[]): Record<UUID, string> {
   const titles: Record<UUID, string> = {};
   for (const link of links) {
     if (link.source_title) titles[link.source_id] = link.source_title;

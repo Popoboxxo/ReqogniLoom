@@ -118,10 +118,7 @@ function artifactTypeToKind(rawType: string | undefined): ArtifactKind {
   }
 }
 
-function mapTraceLink(
-  link: TraceLink,
-  currentArtifactId: string
-): TraceLinkRow | null {
+function mapTraceLink(link: TraceLink, currentArtifactId: string): TraceLinkRow | null {
   const isSource = link.source_id === currentArtifactId;
   const isTarget = link.target_id === currentArtifactId;
   if (!isSource && !isTarget) return null;
@@ -205,9 +202,7 @@ export function TracePanel({
   // artifact), so a "selected" set would have to be re-seeded every time it
   // grows — and any chip missed by that re-seed would hide links. Everything
   // is visible until the user switches something off.
-  const [deselected, setDeselected] = useState<Set<LinkType>>(
-    () => new Set<LinkType>()
-  );
+  const [deselected, setDeselected] = useState<Set<LinkType>>(() => new Set<LinkType>());
   const chipRowRef = useRef<HTMLDivElement | null>(null);
 
   // -------------------------------------------------------------------------
@@ -233,7 +228,7 @@ export function TracePanel({
               count: total,
               derived,
               defaultValue: "{{count}} links loaded, {{derived}} shown in the spine.",
-            }),
+            })
       );
     };
     if (!activeWorkspace) {
@@ -243,10 +238,7 @@ export function TracePanel({
       return;
     }
     try {
-      const paginated = await tracelinksApi.listForArtifact(
-        activeWorkspace.id,
-        String(entityId)
-      );
+      const paginated = await tracelinksApi.listForArtifact(activeWorkspace.id, String(entityId));
       const mapped = paginated.results
         .map((link) => mapTraceLink(link, String(entityId)))
         .filter((row): row is TraceLinkRow => row !== null);
@@ -275,7 +267,7 @@ export function TracePanel({
             : tRef.current("sidebar.inspector.error.links", {
                 panel: panelLabel,
                 defaultValue: "{{panel}} could not be loaded. Try again.",
-              }),
+              })
         );
       }
     }
@@ -302,9 +294,7 @@ export function TracePanel({
   const chipTypes = useMemo<LinkType[]>(() => {
     const fromCatalog = linkTypes.map((row) => row.key);
     const known = new Set(fromCatalog);
-    const extras = [...new Set(links.map((l) => l.linkType))].filter(
-      (key) => !known.has(key)
-    );
+    const extras = [...new Set(links.map((l) => l.linkType))].filter((key) => !known.has(key));
     return [...fromCatalog, ...extras];
   }, [linkTypes, links]);
 
@@ -341,10 +331,7 @@ export function TracePanel({
   );
 
   const rowLinks = useMemo<TraceLinkRow[]>(
-    () =>
-      partition
-        ? filteredLinks.filter((l) => !isSpineLinkType(l.linkType))
-        : filteredLinks,
+    () => (partition ? filteredLinks.filter((l) => !isSpineLinkType(l.linkType)) : filteredLinks),
     [partition, filteredLinks]
   );
 
@@ -508,9 +495,7 @@ export function TracePanel({
           data-testid="trace-filter-toggle-all"
           onClick={allSelected ? clearFilters : selectAllFilters}
         >
-          {allSelected
-            ? t("sidebar.trace.filter.clear")
-            : t("sidebar.trace.filter.allSelected")}
+          {allSelected ? t("sidebar.trace.filter.clear") : t("sidebar.trace.filter.allSelected")}
         </button>
       </div>
     );
@@ -536,7 +521,9 @@ export function TracePanel({
           // #261: react-router 7's navigate() returns void | Promise<void>
           // (async view-transition support) — an explicit `: void` return
           // annotation here no longer type-checks against that.
-          onClick={() => { void navigate(link.otherArtifact.route); }}
+          onClick={() => {
+            void navigate(link.otherArtifact.route);
+          }}
         >
           <span className={styles.linkType}>{typeLabel}</span>
           <span className={styles.artifactTitle}>{title}</span>
@@ -636,16 +623,8 @@ export function TracePanel({
             </p>
           ) : (
             <>
-              {renderSection(
-                t("sidebar.trace.inbound"),
-                inbound,
-                "inspector-trace-inbound"
-              )}
-              {renderSection(
-                t("sidebar.trace.outbound"),
-                outbound,
-                "inspector-trace-outbound"
-              )}
+              {renderSection(t("sidebar.trace.inbound"), inbound, "inspector-trace-inbound")}
+              {renderSection(t("sidebar.trace.outbound"), outbound, "inspector-trace-outbound")}
             </>
           )}
         </>

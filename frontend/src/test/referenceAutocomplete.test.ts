@@ -61,19 +61,12 @@ describe("filterReferenceSuggestions", () => {
   ];
 
   it("matches by name, synonym and abbreviation", () => {
-    expect(filterReferenceSuggestions(terms, "tra").map((t) => t.term)).toEqual([
-      "Trace",
-    ]);
-    expect(filterReferenceSuggestions(terms, "link").map((t) => t.term)).toEqual([
-      "Trace",
-    ]);
+    expect(filterReferenceSuggestions(terms, "tra").map((t) => t.term)).toEqual(["Trace"]);
+    expect(filterReferenceSuggestions(terms, "link").map((t) => t.term)).toEqual(["Trace"]);
   });
 
   it("offers every referencable term for an empty query", () => {
-    expect(filterReferenceSuggestions(terms, "").map((t) => t.term)).toEqual([
-      "Trace",
-      "Baseline",
-    ]);
+    expect(filterReferenceSuggestions(terms, "").map((t) => t.term)).toEqual(["Trace", "Baseline"]);
   });
 
   it("never offers a term without a global uuid", () => {

@@ -27,11 +27,7 @@ export interface InspectorSheetProps {
   children: ReactNode;
 }
 
-export function InspectorSheet({
-  mode,
-  onClose,
-  children,
-}: InspectorSheetProps): JSX.Element {
+export function InspectorSheet({ mode, onClose, children }: InspectorSheetProps): JSX.Element {
   function onKeyDown(event: React.KeyboardEvent<HTMLDivElement>): void {
     // Spec §5.1: Esc closes the sheet. The composer keeps its draft — closing
     // is not a form reset (the textarea state lives in CommentPanel).

@@ -104,9 +104,9 @@ describe("useAdrData (REQ-049)", () => {
   });
 
   it("[REQ-049] surfaces list error via error property", async () => {
-    vi.mocked(adrsModule.adrsApi.listAll).mockRejectedValue(
-      { error: { message: "Forbidden: missing workspace access" } }
-    );
+    vi.mocked(adrsModule.adrsApi.listAll).mockRejectedValue({
+      error: { message: "Forbidden: missing workspace access" },
+    });
 
     const { result } = renderHook(() => useAdrData(), { wrapper: createWrapper() });
 
@@ -141,7 +141,7 @@ describe("useAdrData (REQ-049)", () => {
       });
 
       await waitFor(() => expect(result.current.item?.status).toBe("Superseded"));
-    },
+    }
   );
 
   it("[REQ-049] returns empty items when no workspace is active", () => {
@@ -160,7 +160,7 @@ describe("useAdrData (REQ-049)", () => {
   it("[FE-04] flags notFound when the detail request answers 404", async () => {
     vi.mocked(adrsModule.adrsApi.listAll).mockResolvedValue([] as any);
     vi.mocked(adrsModule.adrsApi.get).mockRejectedValue(
-      new ApiRequestError({ status: 404, message: "Not found" }),
+      new ApiRequestError({ status: 404, message: "Not found" })
     );
 
     const { result } = renderHook(() => useAdrData("missing-adr"), {

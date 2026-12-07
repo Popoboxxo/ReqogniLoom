@@ -29,10 +29,7 @@ export function useTableRows(
   page: number
 ) {
   return useQuery({
-    queryKey: [
-      ...tableKeys.rows(workspaceId ?? "", itemType),
-      { filters, sort, page },
-    ],
+    queryKey: [...tableKeys.rows(workspaceId ?? "", itemType), { filters, sort, page }],
     queryFn: () =>
       tableApi.query({
         workspace_id: workspaceId as UUID,

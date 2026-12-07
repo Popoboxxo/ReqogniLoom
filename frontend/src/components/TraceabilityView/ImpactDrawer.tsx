@@ -114,7 +114,7 @@ export function ImpactDrawer({
         </div>
       </div>
     </div>,
-    document.body,
+    document.body
   );
 }
 

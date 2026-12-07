@@ -34,24 +34,13 @@ export function TwoColumnRenderer({
   elementsLoading = false,
 }: AllocationRendererProps): JSX.Element {
   const { t } = useTranslation();
-  const [selectedRequirementId, setSelectedRequirementId] = useState<
-    string | null
-  >(null);
-  const [selectedElementId, setSelectedElementId] = useState<string | null>(
-    null
-  );
-  const [draggingRequirementId, setDraggingRequirementId] = useState<
-    string | null
-  >(null);
+  const [selectedRequirementId, setSelectedRequirementId] = useState<string | null>(null);
+  const [selectedElementId, setSelectedElementId] = useState<string | null>(null);
+  const [draggingRequirementId, setDraggingRequirementId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
-  const [error, setError] = useState<{ code: string; message: string } | null>(
-    null
-  );
+  const [error, setError] = useState<{ code: string; message: string } | null>(null);
 
-  const sortedRequirements = useMemo(
-    () => requirements.slice().sort(sortRows),
-    [requirements]
-  );
+  const sortedRequirements = useMemo(() => requirements.slice().sort(sortRows), [requirements]);
   const sortedElements = useMemo(() => elements.slice().sort(sortRows), [elements]);
 
   /** V.4: target resolution for the row markers (`allocated_to` = Artifact id). */
@@ -70,14 +59,10 @@ export function TwoColumnRenderer({
   }, [elements]);
 
   const highlightedElementId = selectedRequirementId
-    ? sortedRequirements.find((row) => row.id === selectedRequirementId)
-        ?.allocated_to ?? null
+    ? (sortedRequirements.find((row) => row.id === selectedRequirementId)?.allocated_to ?? null)
     : null;
 
-  const handleDragStart = (
-    row: AllocationRow,
-    event: DragEvent<HTMLElement>
-  ): void => {
+  const handleDragStart = (row: AllocationRow, event: DragEvent<HTMLElement>): void => {
     if (isRowLocked(row.locked)) {
       event.preventDefault();
       return;
@@ -89,19 +74,13 @@ export function TwoColumnRenderer({
     setSelectedElementId(null);
   };
 
-  const handleDrop = async (
-    elementId: string,
-    event: DragEvent<HTMLElement>
-  ): Promise<void> => {
+  const handleDrop = async (elementId: string, event: DragEvent<HTMLElement>): Promise<void> => {
     event.preventDefault();
-    const requirementId =
-      event.dataTransfer?.getData("text/plain") || draggingRequirementId;
+    const requirementId = event.dataTransfer?.getData("text/plain") || draggingRequirementId;
     setDraggingRequirementId(null);
     setDropTarget(null);
     if (!requirementId) return;
-    const requirement = sortedRequirements.find(
-      (row) => row.id === requirementId
-    );
+    const requirement = sortedRequirements.find((row) => row.id === requirementId);
     if (!requirement || isRowLocked(requirement.locked)) return;
     setError(null);
     try {
@@ -137,8 +116,7 @@ export function TwoColumnRenderer({
               : undefined;
             // V.4: "outside the filter" ≠ "unallocated" (design §5.6).
             const targetExternal =
-              Boolean(row.allocated_to) &&
-              !targetTitleByArtifact.has(row.allocated_to as string);
+              Boolean(row.allocated_to) && !targetTitleByArtifact.has(row.allocated_to as string);
             return (
               <li
                 key={row.id}
@@ -205,21 +183,14 @@ export function TwoColumnRenderer({
       <section className={styles.column} aria-label={t("connectionView.elements")}>
         <h2 className={styles.columnTitle}>{t("connectionView.elements")}</h2>
         {elementsError ? (
-          <div
-            role="alert"
-            className={styles.error}
-            data-testid="connection-element-error"
-          >
+          <div role="alert" className={styles.error} data-testid="connection-element-error">
             {t("connectionView.elementsError", {
               message: elementsError.message,
             })}
           </div>
         ) : elementsLoading ? (
           // A pending element read must not look like an empty element column.
-          <p
-            className={styles.status}
-            data-testid="connection-elements-loading"
-          >
+          <p className={styles.status} data-testid="connection-elements-loading">
             {t("connectionView.elementsLoading")}
           </p>
         ) : sortedElements.length === 0 ? (

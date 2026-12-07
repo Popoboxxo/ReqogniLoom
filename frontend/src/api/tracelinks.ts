@@ -9,12 +9,7 @@
 
 import { apiClient, getAllPages, getAllPagesWithProgress, getList } from "./client";
 import type { PageWalkProgress } from "./client";
-import type {
-  TraceLink,
-  PaginatedResponse,
-  SimilarTraceLink,
-  UUID,
-} from "../types";
+import type { TraceLink, PaginatedResponse, SimilarTraceLink, UUID } from "../types";
 
 export type { PageWalkProgress } from "./client";
 
@@ -110,10 +105,7 @@ export const tracelinksApi = {
    * that much earlier. The full walk (`listAllProgressively`) then supersedes
    * this page with the complete set.
    */
-  listFirstPage(
-    workspaceId: UUID,
-    pageSize = 100
-  ): Promise<PaginatedResponse<TraceLink>> {
+  listFirstPage(workspaceId: UUID, pageSize = 100): Promise<PaginatedResponse<TraceLink>> {
     return getList<TraceLink>("/tracelinks/", {
       workspace_id: workspaceId,
       page_size: String(pageSize),
@@ -146,21 +138,14 @@ export const tracelinksApi = {
     ).results;
   },
 
-  listForArtifact(
-    workspaceId: UUID,
-    artifactId: UUID
-  ): Promise<PaginatedResponse<TraceLink>> {
+  listForArtifact(workspaceId: UUID, artifactId: UUID): Promise<PaginatedResponse<TraceLink>> {
     return getList<TraceLink>("/tracelinks/", {
       workspace_id: workspaceId,
       artifact_id: artifactId,
     });
   },
 
-  create(data: {
-    source_id: UUID;
-    target_id: UUID;
-    link_type: string;
-  }): Promise<TraceLink> {
+  create(data: { source_id: UUID; target_id: UUID; link_type: string }): Promise<TraceLink> {
     return apiClient.post<TraceLink>("/tracelinks/", data);
   },
 
@@ -192,9 +177,7 @@ export const tracelinksApi = {
 
   /** Cycles detected in a workspace trace graph (REQ-L2-TE-019). */
   cycles(workspaceId: UUID): Promise<CyclesResponse> {
-    return apiClient.get<CyclesResponse>(
-      `/tracelinks/cycles/?workspace_id=${workspaceId}`
-    );
+    return apiClient.get<CyclesResponse>(`/tracelinks/cycles/?workspace_id=${workspaceId}`);
   },
 
   /**

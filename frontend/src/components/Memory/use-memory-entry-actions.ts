@@ -96,10 +96,7 @@ export function useMemoryEntryActions({
         reloadEntries(page);
       } catch (err: unknown) {
         setActionError(
-          formatMemoryErrorMessage(
-            err,
-            t("memory.action.forgetError", "Vergessen fehlgeschlagen.")
-          )
+          formatMemoryErrorMessage(err, t("memory.action.forgetError", "Vergessen fehlgeschlagen."))
         );
         setRetryableAction({ kind: "forget", entry });
       } finally {

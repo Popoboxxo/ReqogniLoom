@@ -34,17 +34,8 @@ export function AuthGate({ children }: AuthGateProps): JSX.Element {
     // Suspense fallback in NavigationShell. Before this, assistive tech
     // announced nothing and a stalled restore left an empty document.
     return (
-      <main
-        role="main"
-        className={styles.restoring}
-        data-testid="auth-restoring-main"
-      >
-        <div
-          role="status"
-          aria-live="polite"
-          aria-busy="true"
-          data-testid="auth-restoring"
-        >
+      <main role="main" className={styles.restoring} data-testid="auth-restoring-main">
+        <div role="status" aria-live="polite" aria-busy="true" data-testid="auth-restoring">
           {t("restoringSession")}
         </div>
       </main>

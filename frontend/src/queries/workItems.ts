@@ -47,20 +47,13 @@ export function useWorkItems(
 ): UseQueryResult<WorkItem[], Error> {
   return useQuery({
     queryKey: workItemKeys.list(workspaceId ?? "", documentId, includeDeleted),
-    queryFn: () =>
-      workItemsApi.listAll(
-        workspaceId as UUID,
-        documentId as UUID,
-        includeDeleted
-      ),
+    queryFn: () => workItemsApi.listAll(workspaceId as UUID, documentId as UUID, includeDeleted),
     enabled: enabled && !!workspaceId && !!documentId,
   });
 }
 
 /** One item. A soft-deleted item still resolves with `status=outdated`. */
-export function useWorkItem(
-  id: UUID | undefined
-): UseQueryResult<WorkItem, Error> {
+export function useWorkItem(id: UUID | undefined): UseQueryResult<WorkItem, Error> {
   return useQuery({
     queryKey: workItemKeys.detail(id ?? ""),
     queryFn: () => workItemsApi.get(id as UUID),
@@ -87,8 +80,7 @@ export function useWorkItemResume(
 ): UseQueryResult<WorkItemResume, Error> {
   return useQuery({
     queryKey: workItemKeys.resume(workspaceId ?? "", documentId ?? ""),
-    queryFn: () =>
-      workItemsApi.resume(workspaceId as UUID, documentId as UUID),
+    queryFn: () => workItemsApi.resume(workspaceId as UUID, documentId as UUID),
     enabled: enabled && !!workspaceId && !!documentId,
   });
 }
@@ -129,11 +121,7 @@ export function useCreateWorkItem(
   includeDeleted = false
 ): UseMutationResult<WorkItem, Error, CreateWorkItemVariables> {
   const queryClient = useQueryClient();
-  const invalidate = useInvalidateWorkItems(
-    workspaceId,
-    documentId,
-    includeDeleted
-  );
+  const invalidate = useInvalidateWorkItems(workspaceId, documentId, includeDeleted);
   return useMutation({
     mutationFn: ({ payload }) => workItemsApi.create(payload),
     onSuccess: (created) => {
@@ -155,11 +143,7 @@ export function useUpdateWorkItem(
   includeDeleted = false
 ): UseMutationResult<WorkItem, Error, UpdateWorkItemVariables> {
   const queryClient = useQueryClient();
-  const invalidate = useInvalidateWorkItems(
-    workspaceId,
-    documentId,
-    includeDeleted
-  );
+  const invalidate = useInvalidateWorkItems(workspaceId, documentId, includeDeleted);
   return useMutation({
     mutationFn: ({ id, payload, expectedVersion }) =>
       workItemsApi.update(id, payload, expectedVersion),
@@ -180,14 +164,9 @@ export function useDeleteWorkItem(
   documentId: UUID | undefined,
   includeDeleted = false
 ): UseMutationResult<void, Error, DeleteWorkItemVariables> {
-  const invalidate = useInvalidateWorkItems(
-    workspaceId,
-    documentId,
-    includeDeleted
-  );
+  const invalidate = useInvalidateWorkItems(workspaceId, documentId, includeDeleted);
   return useMutation({
-    mutationFn: ({ id, changeReason }) =>
-      workItemsApi.delete(id, changeReason),
+    mutationFn: ({ id, changeReason }) => workItemsApi.delete(id, changeReason),
     onSuccess: (_data, { id }) => invalidate(id),
   });
 }
@@ -198,18 +177,11 @@ export function useReactivateWorkItem(
   includeDeleted = false
 ): UseMutationResult<{ work_item: WorkItem }, Error, UUID> {
   const queryClient = useQueryClient();
-  const invalidate = useInvalidateWorkItems(
-    workspaceId,
-    documentId,
-    includeDeleted
-  );
+  const invalidate = useInvalidateWorkItems(workspaceId, documentId, includeDeleted);
   return useMutation({
     mutationFn: (id: UUID) => workItemsApi.reactivate(id),
     onSuccess: (response) => {
-      queryClient.setQueryData(
-        workItemKeys.detail(response.work_item.id),
-        response.work_item
-      );
+      queryClient.setQueryData(workItemKeys.detail(response.work_item.id), response.work_item);
       invalidate(response.work_item.id);
     },
   });
@@ -225,25 +197,13 @@ export function useTransitionWorkItem(
   workspaceId: UUID | undefined,
   documentId: UUID | undefined,
   includeDeleted = false
-): UseMutationResult<
-  WorkItemTransitionResult,
-  Error,
-  TransitionWorkItemVariables
-> {
+): UseMutationResult<WorkItemTransitionResult, Error, TransitionWorkItemVariables> {
   const queryClient = useQueryClient();
-  const invalidate = useInvalidateWorkItems(
-    workspaceId,
-    documentId,
-    includeDeleted
-  );
+  const invalidate = useInvalidateWorkItems(workspaceId, documentId, includeDeleted);
   return useMutation({
-    mutationFn: ({ id, targetState, options }) =>
-      workItemsApi.transition(id, targetState, options),
+    mutationFn: ({ id, targetState, options }) => workItemsApi.transition(id, targetState, options),
     onSuccess: (result) => {
-      queryClient.setQueryData(
-        workItemKeys.detail(result.work_item.id),
-        result.work_item
-      );
+      queryClient.setQueryData(workItemKeys.detail(result.work_item.id), result.work_item);
       invalidate(result.work_item.id);
     },
   });

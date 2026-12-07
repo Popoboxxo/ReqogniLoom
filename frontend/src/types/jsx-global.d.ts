@@ -21,7 +21,7 @@
  * augments it, and libraries that add custom elements target
  * `React.JSX.IntrinsicElements` nowadays, which stays augmentable.
  */
-import type * as React from 'react';
+import type * as React from "react";
 
 declare global {
   namespace JSX {

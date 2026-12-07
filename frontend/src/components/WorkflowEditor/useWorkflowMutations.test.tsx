@@ -91,15 +91,11 @@ function createWrapper(client: QueryClient) {
   };
 }
 
-function renderMutations(
-  scope: WorkflowScope,
-  onPropagated?: (count: number) => void
-) {
+function renderMutations(scope: WorkflowScope, onPropagated?: (count: number) => void) {
   const client = createClient();
-  const view = renderHook(
-    () => useWorkflowMutations("Requirement", scope, onPropagated),
-    { wrapper: createWrapper(client) }
-  );
+  const view = renderHook(() => useWorkflowMutations("Requirement", scope, onPropagated), {
+    wrapper: createWrapper(client),
+  });
   return { ...view, client };
 }
 
@@ -119,15 +115,9 @@ describe("useWorkflowMutations — scope dispatch (P2.5)", () => {
     });
 
     expect(ok).toBe(true);
-    expect(workflowsApi.createState).toHaveBeenCalledWith(
-      "Requirement",
-      WORKSPACE_ID,
-      "Review"
-    );
+    expect(workflowsApi.createState).toHaveBeenCalledWith("Requirement", WORKSPACE_ID, "Review");
     expect(workflowDefaultsApi.createState).not.toHaveBeenCalled();
-    expect(
-      client.getQueryData(workflowKeys.graph(workspaceScope, "Requirement"))
-    ).toEqual(created);
+    expect(client.getQueryData(workflowKeys.graph(workspaceScope, "Requirement"))).toEqual(created);
   });
 
   it("dispatches state creation to the global endpoints in global scope", async () => {
@@ -152,9 +142,7 @@ describe("useWorkflowMutations — scope dispatch (P2.5)", () => {
     );
     expect(workflowsApi.createState).not.toHaveBeenCalled();
     expect(onPropagated).toHaveBeenCalledWith(2);
-    expect(
-      client.getQueryData(workflowKeys.graph(globalScope, "Requirement"))
-    ).toEqual(created);
+    expect(client.getQueryData(workflowKeys.graph(globalScope, "Requirement"))).toEqual(created);
   });
 
   it("keeps every other method on the same dispatch", async () => {

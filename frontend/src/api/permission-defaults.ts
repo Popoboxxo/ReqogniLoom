@@ -137,9 +137,7 @@ export const permissionDefaultsApi = {
     const qs = windowDays
       ? `?${new URLSearchParams({ window_days: String(windowDays) }).toString()}`
       : "";
-    return apiClient.get<EnforcementStatus>(
-      `/permission-defaults/enforcement/${qs}`
-    );
+    return apiClient.get<EnforcementStatus>(`/permission-defaults/enforcement/${qs}`);
   },
 
   /**
@@ -204,16 +202,13 @@ export const permissionDefaultsApi = {
         params[key] = String(value);
       }
     }
-    return getList<PermissionDecisionMismatch>(
-      "/permission-mismatches/",
-      params
-    );
+    return getList<PermissionDecisionMismatch>("/permission-mismatches/", params);
   },
 };
 
 /** Extract the fresh server count from a 409 MISMATCH_COUNT_STALE error body. */
 export function extractStaleMismatchCount(err: unknown): number | null {
-  const detail = (err as { error?: { details?: Array<{ current_count?: number }> } })
-    ?.error?.details?.[0];
+  const detail = (err as { error?: { details?: Array<{ current_count?: number }> } })?.error
+    ?.details?.[0];
   return typeof detail?.current_count === "number" ? detail.current_count : null;
 }

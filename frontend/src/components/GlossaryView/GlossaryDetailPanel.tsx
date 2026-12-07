@@ -38,14 +38,10 @@ export function GlossaryDetailPanel({
           <div className={styles.detailTitleRow}>
             <h2 className={styles.detailTitle}>{term.term}</h2>
             {term.abbreviation && (
-              <span className={styles.abbreviationBadge}>
-                {term.abbreviation}
-              </span>
+              <span className={styles.abbreviationBadge}>{term.abbreviation}</span>
             )}
             {term.workspace_id === null && (
-              <span className={styles.globalBadgeDetail}>
-                {t("glossary.global")}
-              </span>
+              <span className={styles.globalBadgeDetail}>{t("glossary.global")}</span>
             )}
           </div>
         </div>

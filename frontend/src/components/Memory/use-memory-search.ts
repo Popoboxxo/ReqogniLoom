@@ -66,9 +66,7 @@ export function useMemorySearch({
     const query = searchInput.trim();
     if (!query || !workspaceId) return;
     if (scope === "artifact" && !artifactId) {
-      setSearchError(
-        t("memory.artifactRequired", "Bitte zuerst ein Artefakt auswählen.")
-      );
+      setSearchError(t("memory.artifactRequired", "Bitte zuerst ein Artefakt auswählen."));
       return;
     }
     setIsSearching(true);

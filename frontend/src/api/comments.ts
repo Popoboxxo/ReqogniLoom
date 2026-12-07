@@ -56,9 +56,7 @@ export const commentsApi = {
   /** List an artifact's comments, oldest first. */
   async list(artifactId: UUID, options: ListCommentsOptions = {}): Promise<Comment[]> {
     const suffix = options.includeResolved === false ? "?include_resolved=false" : "";
-    const rows = await apiClient.get<CommentWire[]>(
-      `/artifacts/${artifactId}/comments/${suffix}`
-    );
+    const rows = await apiClient.get<CommentWire[]>(`/artifacts/${artifactId}/comments/${suffix}`);
     return rows.map(toComment);
   },
 

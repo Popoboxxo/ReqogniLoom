@@ -72,11 +72,10 @@ export function MainGoalPanel({
   // LLM call is in flight) fired a second, fully independent
   // `generate_ai` request — each one persists its own MainGoal draft row.
   const [generating, setGenerating] = useState(false);
-  const [archiveTransition, setArchiveTransition] =
-    useState<WorkflowAllowedTransition | null>(null);
-  const [archivePending, setArchivePending] = useState<WorkflowAllowedTransition | null>(
-    null,
+  const [archiveTransition, setArchiveTransition] = useState<WorkflowAllowedTransition | null>(
+    null
   );
+  const [archivePending, setArchivePending] = useState<WorkflowAllowedTransition | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -119,9 +118,7 @@ export function MainGoalPanel({
         if (cancelled || !Array.isArray(versions)) return;
         const approvedSeq = approved?.sequence_number ?? -1;
         const pendingDraft = versions
-          .filter(
-            (mg) => mg.sequence_number > approvedSeq && isDraftState(mg.status),
-          )
+          .filter((mg) => mg.sequence_number > approvedSeq && isDraftState(mg.status))
           .sort((a, b) => b.sequence_number - a.sequence_number)[0];
         // Review round 2, recommendation 4: if the user generated/authored
         // their own fresh draft while this hydration fetch was still in
@@ -160,12 +157,8 @@ export function MainGoalPanel({
       try {
         const resp = await workflowTransitionsApi.getTransitions("main-goal", target.id);
         if (cancelled) return;
-        const allowed = Array.isArray(resp?.allowed_transitions)
-          ? resp.allowed_transitions
-          : [];
-        setArchiveTransition(
-          allowed.find((tr) => isArchiveTransition(tr.target_state)) ?? null,
-        );
+        const allowed = Array.isArray(resp?.allowed_transitions) ? resp.allowed_transitions : [];
+        setArchiveTransition(allowed.find((tr) => isArchiveTransition(tr.target_state)) ?? null);
       } catch {
         if (!cancelled) setArchiveTransition(null);
       }
@@ -234,7 +227,7 @@ export function MainGoalPanel({
                   state: transition.target_state,
                   defaultValue: `Statuswechsel nach ${transition.target_state}.`,
                 })
-            : "",
+            : ""
         );
         // `MainGoalService.get_current()` returns the NEWEST `Freigegeben`
         // row, which is not necessarily `null` after archiving: e.g. v1
@@ -249,7 +242,7 @@ export function MainGoalPanel({
         setError(toUserErrorMessage(err, t));
       }
     },
-    [current, t, workspaceId],
+    [current, t, workspaceId]
   );
 
   // Issue #238 finding 2: the dialog closes BEFORE the request starts (same
@@ -263,7 +256,7 @@ export function MainGoalPanel({
       setArchivePending(null);
       void handleArchive(transition, changeReason);
     },
-    [archivePending, handleArchive],
+    [archivePending, handleArchive]
   );
 
   const archiveLabel = archiveTransition
@@ -275,9 +268,7 @@ export function MainGoalPanel({
   return (
     <div data-testid="main-goal-panel" className={styles.mainGoalPanel}>
       <div className={styles.mainGoalHeader}>
-        <h2 className={styles.mainGoalTitle}>
-          {t("goals.mainGoal", "Haupt-Ziel")}
-        </h2>
+        <h2 className={styles.mainGoalTitle}>{t("goals.mainGoal", "Haupt-Ziel")}</h2>
         {current && (
           <div className={styles.identityRow} data-testid="main-goal-artifact-head">
             {/* #1762/M4 DoD 2: the main goal's artifact head carries identity
@@ -296,11 +287,7 @@ export function MainGoalPanel({
       </div>
 
       {error && (
-        <p
-          data-testid="main-goal-error"
-          role="alert"
-          className={styles.mainGoalError}
-        >
+        <p data-testid="main-goal-error" role="alert" className={styles.mainGoalError}>
           {error}
         </p>
       )}
@@ -315,7 +302,7 @@ export function MainGoalPanel({
           <p className={styles.mainGoalEmptyHint}>
             {t(
               "goals.mainGoalNoneHint",
-              "Das Haupt-Ziel fasst die freigegebenen Ziele des Workspace zusammen.",
+              "Das Haupt-Ziel fasst die freigegebenen Ziele des Workspace zusammen."
             )}
           </p>
         </div>
@@ -334,7 +321,7 @@ export function MainGoalPanel({
               ? undefined
               : t(
                   "goals.generateDisabledHint",
-                  "KI-Generierung ist für diesen Workspace deaktiviert.",
+                  "KI-Generierung ist für diesen Workspace deaktiviert."
                 )
           }
         >
@@ -384,10 +371,7 @@ export function MainGoalPanel({
           }}
           className={styles.mainGoalManualForm}
         >
-          <label
-            htmlFor="main-goal-manual"
-            className={styles.mainGoalManualLabel}
-          >
+          <label htmlFor="main-goal-manual" className={styles.mainGoalManualLabel}>
             {t("goals.manualPlaceholder", "Haupt-Ziel")}
           </label>
           <textarea
@@ -411,10 +395,7 @@ export function MainGoalPanel({
       )}
 
       {draft && (
-        <div
-          data-testid="main-goal-draft"
-          className={styles.mainGoalDraft}
-        >
+        <div data-testid="main-goal-draft" className={styles.mainGoalDraft}>
           <div className={styles.mainGoalDraftHeader}>
             <StatusBadge status={draft.status} testId="main-goal-draft-status" />
             <VersionBadge version={draft.sequence_number} hideWhenFirst />
@@ -432,7 +413,7 @@ export function MainGoalPanel({
             >
               {t(
                 "goals.mockFallback",
-                "Hinweis: deterministischer Mock-Output (kein echter LLM-Provider konfiguriert).",
+                "Hinweis: deterministischer Mock-Output (kein echter LLM-Provider konfiguriert)."
               )}
             </p>
           )}

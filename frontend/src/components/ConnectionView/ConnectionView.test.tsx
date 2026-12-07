@@ -41,9 +41,7 @@ vi.mock("react-i18next", () => {
       .split(".")
       .reduce<unknown>(
         (node, segment) =>
-          node && typeof node === "object"
-            ? (node as Record<string, unknown>)[segment]
-            : undefined,
+          node && typeof node === "object" ? (node as Record<string, unknown>)[segment] : undefined,
         de
       );
     return typeof value === "string" ? value : undefined;
@@ -66,9 +64,7 @@ vi.mock("../../context/AuthContext", () => ({
   useAuth: () => ({ roles: ["editor"] }),
 }));
 
-vi.mock("@xyflow/react", async () =>
-  (await import("../../test/xyflow-stub")).createXyflowStub()
-);
+vi.mock("@xyflow/react", async () => (await import("../../test/xyflow-stub")).createXyflowStub());
 
 vi.mock("../../api/preference-values", () => ({
   preferenceValuesApi: {
@@ -196,7 +192,8 @@ function fakeDataTransfer(): {
   };
 }
 
-function renderView(initialPath = "/connections"): RenderResult {  const queryClient = new QueryClient({
+function renderView(initialPath = "/connections"): RenderResult {
+  const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return render(
@@ -273,14 +270,8 @@ describe("ConnectionView — filters are URL state", () => {
 
     expect(await screen.findByTestId("matrix-renderer")).toBeInTheDocument();
     expect(screen.getByTestId("filter-q")).toHaveValue("bremse");
-    expect(screen.getByTestId("quick-unallocated")).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
-    expect(screen.getByTestId("view-switch-matrix")).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    expect(screen.getByTestId("quick-unallocated")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("view-switch-matrix")).toHaveAttribute("aria-pressed", "true");
     expect(allocationViewApi.view).toHaveBeenLastCalledWith(
       "ws-1",
       expect.objectContaining({ q: "bremse", allocated: false })
@@ -296,10 +287,7 @@ describe("ConnectionView — filters are URL state", () => {
     fireEvent.click(screen.getByTestId("view-switch-graph"));
 
     expect(await screen.findByTestId("allocation-graph")).toBeInTheDocument();
-    expect(screen.getByTestId("view-switch-graph")).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    expect(screen.getByTestId("view-switch-graph")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("filter-q")).toHaveValue("bremse");
     expect(allocationViewApi.view).toHaveBeenLastCalledWith(
       "ws-1",
@@ -312,17 +300,12 @@ describe("ConnectionView — filters are URL state", () => {
 
     expect(await screen.findByTestId("two-column-renderer")).toBeInTheDocument();
     expect(screen.getByTestId("filter-q")).toHaveValue("bremse");
-    expect(screen.getByTestId("quick-unallocated")).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    expect(screen.getByTestId("quick-unallocated")).toHaveAttribute("aria-pressed", "true");
   });
 
   it("renders the counters from the read object's meta", async () => {
     renderView();
-    await waitFor(() =>
-      expect(screen.getByTestId("counter-total")).toHaveTextContent("4")
-    );
+    await waitFor(() => expect(screen.getByTestId("counter-total")).toHaveTextContent("4"));
     expect(screen.getByTestId("counter-unallocated")).toHaveTextContent("2");
     expect(screen.getByTestId("counter-locked")).toHaveTextContent("0");
     expect(screen.getByTestId("counter-findings")).toHaveTextContent("0");
@@ -334,23 +317,13 @@ describe("ConnectionView — default mode, alias and the edge switch (V.5)", () 
     renderView();
 
     // S0 = option (a): a URL without `view` opens the two trees.
-    expect(
-      await screen.findByTestId("allocation-trees-renderer")
-    ).toBeInTheDocument();
-    expect(screen.getByTestId("view-switch-trees")).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
-    expect(screen.getByTestId("view-switch-architecture")).toHaveAttribute(
-      "aria-pressed",
-      "false"
-    );
+    expect(await screen.findByTestId("allocation-trees-renderer")).toBeInTheDocument();
+    expect(screen.getByTestId("view-switch-trees")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("view-switch-architecture")).toHaveAttribute("aria-pressed", "false");
 
     // V.4: the assistant is presentational — the tree checkboxes are the one
     // selection, the action bar only reads it.
-    expect(screen.getByTestId("assistant-selection-count")).toHaveTextContent(
-      "0 ausgewählt"
-    );
+    expect(screen.getByTestId("assistant-selection-count")).toHaveTextContent("0 ausgewählt");
     expect(screen.queryByTestId("assistant-check-r1")).not.toBeInTheDocument();
     expect(screen.queryByTestId("assistant-row-r1")).not.toBeInTheDocument();
   });
@@ -360,26 +333,15 @@ describe("ConnectionView — default mode, alias and the edge switch (V.5)", () 
     renderView("/connections?view=tree");
 
     expect(await screen.findByTestId("tree-renderer")).toBeInTheDocument();
-    expect(
-      screen.queryByTestId("allocation-trees-renderer")
-    ).not.toBeInTheDocument();
-    expect(screen.getByTestId("view-switch-architecture")).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    expect(screen.queryByTestId("allocation-trees-renderer")).not.toBeInTheDocument();
+    expect(screen.getByTestId("view-switch-architecture")).toHaveAttribute("aria-pressed", "true");
   });
 
   it("five_switch_entries", async () => {
     renderView();
     await screen.findByTestId("allocation-trees-renderer");
 
-    for (const mode of [
-      "trees",
-      "architecture",
-      "two-column",
-      "matrix",
-      "graph",
-    ]) {
+    for (const mode of ["trees", "architecture", "two-column", "matrix", "graph"]) {
       expect(screen.getByTestId(`view-switch-${mode}`)).toBeInTheDocument();
     }
     // The pre-V.5 test id is gone — `tree` is not a mode any more.
@@ -429,14 +391,10 @@ describe("ConnectionView — default mode, alias and the edge switch (V.5)", () 
     vi.mocked(loadShowEdges).mockResolvedValue(false);
 
     renderView();
-    expect(
-      await screen.findByTestId("allocation-trees-renderer")
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("allocation-trees-renderer")).toBeInTheDocument();
 
     // Spec §5.8.13: no overlay …
-    await waitFor(() =>
-      expect(screen.queryByTestId("allocation-edges")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("allocation-edges")).not.toBeInTheDocument());
     // … but the target text on the row stays.
     expect(screen.getByTestId("alloc-target-r1")).toHaveTextContent("Bremse");
   });
@@ -509,9 +467,7 @@ describe("ConnectionView — default mode, alias and the edge switch (V.5)", () 
     writes[1].settle();
 
     // A failed predecessor must not flip the switch the user just set.
-    await waitFor(() =>
-      expect(screen.getByTestId("connection-view-show-edges")).toBeChecked()
-    );
+    await waitFor(() => expect(screen.getByTestId("connection-view-show-edges")).toBeChecked());
   });
 
   it("saved_view_with_old_params_still_works", async () => {
@@ -519,15 +475,9 @@ describe("ConnectionView — default mode, alias and the edge switch (V.5)", () 
     renderView("/connections?q=bremse&allocated=false&view=tree");
 
     expect(await screen.findByTestId("tree-renderer")).toBeInTheDocument();
-    expect(screen.getByTestId("view-switch-architecture")).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    expect(screen.getByTestId("view-switch-architecture")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("filter-q")).toHaveValue("bremse");
-    expect(screen.getByTestId("quick-unallocated")).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    expect(screen.getByTestId("quick-unallocated")).toHaveAttribute("aria-pressed", "true");
   });
 });
 
@@ -549,7 +499,8 @@ describe("ConnectionView — writes go through the atomic bulk endpoint", () => 
   });
 });
 
-describe("ConnectionView — saved views", () => {  it("creates a saved view from the current filters and reapplies it", async () => {
+describe("ConnectionView — saved views", () => {
+  it("creates a saved view from the current filters and reapplies it", async () => {
     renderView();
     await openMoreFilters();
 
@@ -574,15 +525,11 @@ describe("ConnectionView — saved views", () => {  it("creates a saved view fro
     await waitFor(() => expect(screen.getByTestId("filter-q")).toHaveValue(""));
 
     fireEvent.click(await screen.findByText("Meine Sicht"));
-    await waitFor(() =>
-      expect(screen.getByTestId("filter-q")).toHaveValue("bremse")
-    );
+    await waitFor(() => expect(screen.getByTestId("filter-q")).toHaveValue("bremse"));
   });
 
   it("surfaces a rejected save instead of swallowing it", async () => {
-    vi.mocked(connectionViewsApi.save).mockRejectedValue(
-      new Error("preference store unavailable")
-    );
+    vi.mocked(connectionViewsApi.save).mockRejectedValue(new Error("preference store unavailable"));
     renderView();
     await openMoreFilters();
 
@@ -591,9 +538,7 @@ describe("ConnectionView — saved views", () => {  it("creates a saved view fro
     });
     fireEvent.click(screen.getByTestId("saved-view-save"));
 
-    const alert = await screen.findByTestId(
-      "connection-view-saved-views-error"
-    );
+    const alert = await screen.findByTestId("connection-view-saved-views-error");
     expect(alert).toHaveTextContent("preference store unavailable");
   });
 });
@@ -613,9 +558,7 @@ describe("ConnectionView — action bar and filter row (V.4)", () => {
     renderView();
     await screen.findByTestId("allocation-trees-renderer");
 
-    expect(screen.getByTestId("assistant-selection-count")).toHaveTextContent(
-      "0 ausgewählt"
-    );
+    expect(screen.getByTestId("assistant-selection-count")).toHaveTextContent("0 ausgewählt");
     expect(screen.getByTestId("assistant-allocate")).toBeDisabled();
     expect(screen.getByTestId("assistant-suggest")).toBeEnabled();
   });
@@ -640,9 +583,7 @@ describe("ConnectionView — action bar and filter row (V.4)", () => {
     fireEvent.click(screen.getByTestId("assistant-select-all"));
 
     // r3 is frozen: the visible selection is the two unlocked rows.
-    expect(screen.getByTestId("assistant-selection-count")).toHaveTextContent(
-      "2 ausgewählt"
-    );
+    expect(screen.getByTestId("assistant-selection-count")).toHaveTextContent("2 ausgewählt");
   });
 
   it("filter_more_state_follows_preference", async () => {
@@ -651,16 +592,11 @@ describe("ConnectionView — action bar and filter row (V.4)", () => {
 
     // The stored preference opens the row without a click.
     expect(await screen.findByTestId("filter-more")).toBeInTheDocument();
-    expect(screen.getByTestId("filter-more-toggle")).toHaveAttribute(
-      "aria-expanded",
-      "true"
-    );
+    expect(screen.getByTestId("filter-more-toggle")).toHaveAttribute("aria-expanded", "true");
 
     fireEvent.click(screen.getByTestId("filter-more-toggle"));
 
-    await waitFor(() =>
-      expect(screen.queryByTestId("filter-more")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("filter-more")).not.toBeInTheDocument());
     expect(saveFiltersExpanded).toHaveBeenCalledWith(false);
   });
 
@@ -674,9 +610,7 @@ describe("ConnectionView — action bar and filter row (V.4)", () => {
   });
 
   it("failed_preference_write_keeps_popover_open", async () => {
-    vi.mocked(saveFiltersExpanded).mockRejectedValue(
-      new Error("preference store unavailable")
-    );
+    vi.mocked(saveFiltersExpanded).mockRejectedValue(new Error("preference store unavailable"));
     renderView();
     await waitFor(() => expect(loadFiltersExpanded).toHaveBeenCalled());
 
@@ -806,10 +740,7 @@ describe("ConnectionView — filter writes never overwrite newer intent (#2155)"
         expect.objectContaining({ kind: "requirement", allocated: false })
       )
     );
-    expect(screen.getByTestId("quick-unallocated")).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    expect(screen.getByTestId("quick-unallocated")).toHaveAttribute("aria-pressed", "true");
 
     // One commit window: clear the chip, then switch the renderer. The second
     // handler closes over the pre-clear URL unless the write path owns the
@@ -820,10 +751,7 @@ describe("ConnectionView — filter writes never overwrite newer intent (#2155)"
     });
 
     expect(await screen.findByTestId("matrix-renderer")).toBeInTheDocument();
-    expect(screen.getByTestId("quick-unallocated")).toHaveAttribute(
-      "aria-pressed",
-      "false"
-    );
+    expect(screen.getByTestId("quick-unallocated")).toHaveAttribute("aria-pressed", "false");
 
     const requirementReads = vi
       .mocked(allocationViewApi.view)

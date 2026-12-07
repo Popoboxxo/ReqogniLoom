@@ -197,9 +197,7 @@ function ArtifactTreeNode({
         setEdges(toChildEdges(node.id, resp.results, childVisitedIds));
         if (!node.title) setResolvedSelf(selfTitleFromLinks(node.id, resp.results));
       } catch (err: unknown) {
-        const msg =
-          (err as { error?: { message?: string } })?.error?.message ??
-          String(err);
+        const msg = (err as { error?: { message?: string } })?.error?.message ?? String(err);
         setError(msg);
         setEdges([]);
       } finally {
@@ -213,17 +211,14 @@ function ArtifactTreeNode({
   // title. Dangling links (empty title — e.g. orphaned/deleted target) are
   // hidden when the filter is on. No dedicated "active" flag exists on
   // TraceLink yet (see header note).
-  const visibleEdges = (edges ?? []).filter(
-    (edge) => !onlyActive || edge.child.title !== ""
-  );
+  const visibleEdges = (edges ?? []).filter((edge) => !onlyActive || edge.child.title !== "");
   const groups = groupEdges(visibleEdges);
 
   // #415: root and child nodes share one title code path — backend-resolved
   // title first, then the title recovered from this node's own links, then a
   // shortened id (never the full raw UUID the audit saw on the root).
   const displayType = node.artifactType || resolvedSelf?.artifactType || "?";
-  const displayTitle =
-    node.title || resolvedSelf?.title || formatShortId(node.id);
+  const displayTitle = node.title || resolvedSelf?.title || formatShortId(node.id);
   const toggleDisabled = atMaxDepth || isCycle;
 
   return (
@@ -248,7 +243,9 @@ function ArtifactTreeNode({
           onClick={() => void toggle()}
           disabled={toggleDisabled}
           aria-expanded={expanded}
-          aria-label={expanded ? t('editor.collapseNode', 'Collapse') : t('editor.expandNode', 'Expand')}
+          aria-label={
+            expanded ? t("editor.collapseNode", "Collapse") : t("editor.expandNode", "Expand")
+          }
           title={
             isCycle
               ? t("impact.cycleDetected", "Bereits im Pfad enthalten (Zyklus)")
@@ -265,9 +262,7 @@ function ArtifactTreeNode({
         <span data-testid="impact-node-type" className={styles.typeBadge}>
           {displayType}
         </span>
-        <span className={styles.nodeTitle}>
-          {displayTitle}
-        </span>
+        <span className={styles.nodeTitle}>{displayTitle}</span>
         {isCycle && (
           <span data-testid="impact-cycle-badge" className={styles.cycleBadge}>
             ↺ {t("impact.cycleBadge", "Zyklus")}
@@ -283,11 +278,7 @@ function ArtifactTreeNode({
             </p>
           )}
           {error && (
-            <p
-              role="alert"
-              data-testid="impact-node-error"
-              className={styles.nodeError}
-            >
+            <p role="alert" data-testid="impact-node-error" className={styles.nodeError}>
               {error}
             </p>
           )}
@@ -385,9 +376,7 @@ export function ImpactView(): JSX.Element {
       setHits(resp.results);
       setHasSearched(true);
     } catch (err: unknown) {
-      const msg =
-        (err as { error?: { message?: string } })?.error?.message ??
-        String(err);
+      const msg = (err as { error?: { message?: string } })?.error?.message ?? String(err);
       setSearchError(msg);
       setHits([]);
       setHasSearched(false);
@@ -422,16 +411,16 @@ export function ImpactView(): JSX.Element {
 
       {!activeWorkspace ? (
         <p className={styles.mutedText}>
-          {t("traceability.noArtifacts", "Keine Architekturelemente verfügbar. Bitte zuerst Elemente anlegen.")}
+          {t(
+            "traceability.noArtifacts",
+            "Keine Architekturelemente verfügbar. Bitte zuerst Elemente anlegen."
+          )}
         </p>
       ) : (
         <>
           <section className={styles.searchPanel}>
             <div className={styles.searchFieldGroup}>
-              <label
-                htmlFor="impact-search-input"
-                className={styles.searchLabel}
-              >
+              <label htmlFor="impact-search-input" className={styles.searchLabel}>
                 {t("impact.searchLabel", "Start-Artefakt suchen")}
               </label>
               <div className={styles.searchRow}>
@@ -450,10 +439,7 @@ export function ImpactView(): JSX.Element {
                       void runSearch();
                     }
                   }}
-                  placeholder={t(
-                    "impact.searchPlaceholder",
-                    "Name oder ID…"
-                  )}
+                  placeholder={t("impact.searchPlaceholder", "Name oder ID…")}
                   className={styles.searchInput}
                 />
                 <button
@@ -475,20 +461,13 @@ export function ImpactView(): JSX.Element {
             </div>
 
             {searchError && (
-              <p
-                role="alert"
-                data-testid="impact-search-error"
-                className={styles.searchError}
-              >
+              <p role="alert" data-testid="impact-search-error" className={styles.searchError}>
                 {searchError}
               </p>
             )}
 
             {hits.length > 0 && (
-              <ul
-                data-testid="impact-search-results"
-                className={styles.searchResults}
-              >
+              <ul data-testid="impact-search-results" className={styles.searchResults}>
                 {hits.map((hit) => (
                   <li key={hit.id}>
                     <button
@@ -497,9 +476,7 @@ export function ImpactView(): JSX.Element {
                       onClick={() => selectHit(hit)}
                       className={`btn-ghost ${styles.searchResult}`}
                     >
-                      <span className={styles.typeBadge}>
-                        {hit.artifact_type}
-                      </span>
+                      <span className={styles.typeBadge}>{hit.artifact_type}</span>
                       <span>{hit.title}</span>
                     </button>
                   </li>
@@ -508,10 +485,7 @@ export function ImpactView(): JSX.Element {
             )}
 
             {hasSearched && !searching && !searchError && hits.length === 0 && (
-              <p
-                data-testid="impact-search-empty"
-                className={styles.searchEmpty}
-              >
+              <p data-testid="impact-search-empty" className={styles.searchEmpty}>
                 {t("impact.searchNoResults", "0 Treffer für „{{query}}“.", {
                   query: query.trim(),
                 })}

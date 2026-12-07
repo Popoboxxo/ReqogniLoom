@@ -158,26 +158,22 @@ function InspectorShellBody({
   const expandedSheet = useSyncExternalStore(
     subscribeToMobileSheet,
     getExpandedMobileSheet,
-    getExpandedMobileSheet,
+    getExpandedMobileSheet
   );
   const isSheetForm = layout.form === "sheet" || layout.form === "fullscreen";
   const announcer = useInspectorAnnouncer();
   const countsValue = useInspectorCounts();
   const counts = useMemo(() => countsValue?.counts ?? {}, [countsValue]);
 
-  const tabs = useMemo(
-    () => inspectorTabKeys(kind, artifactPk),
-    [kind, artifactPk],
-  );
+  const tabs = useMemo(() => inspectorTabKeys(kind, artifactPk), [kind, artifactPk]);
 
-  const storageKey = useMemo(
-    () => inspectorTabStorageKey(kind, entityId),
-    [kind, entityId],
-  );
+  const storageKey = useMemo(() => inspectorTabStorageKey(kind, entityId), [kind, entityId]);
 
   const [tabState, setTabState] = useState<InspectorTabKey>(() => {
     if (initialTab && tabs.includes(initialTab)) return initialTab;
-    return readTabFromUrl(tabs) ?? readStoredTab(storageKey, tabs) ?? tabs[0] ?? INSPECTOR_DEFAULT_TAB;
+    return (
+      readTabFromUrl(tabs) ?? readStoredTab(storageKey, tabs) ?? tabs[0] ?? INSPECTOR_DEFAULT_TAB
+    );
   });
 
   // A tab that disappeared (e.g. the comments tab after `artifactPk` went
@@ -224,7 +220,7 @@ function InspectorShellBody({
       if (currentVersion) setDiffLeft(currentVersion.version);
       setDiffRight(version);
     },
-    [currentVersion],
+    [currentVersion]
   );
 
   const handleCompareVersions = useCallback((a: number, b: number): void => {
@@ -239,10 +235,7 @@ function InspectorShellBody({
   // Spec §4.2: the sheet covers the detail area, so that area is `inert`
   // while it is open — the list stays operable, and no focusable element is
   // left hidden behind the sheet (SC 2.4.11).
-  useInertBehindSheet(
-    coveredRef ?? noCoveredRef,
-    layout.form === "sheet" && layout.open,
-  );
+  useInertBehindSheet(coveredRef ?? noCoveredRef, layout.form === "sheet" && layout.open);
 
   // -------------------------------------------------------------------------
   // Focus moves (spec §5.1)
@@ -275,7 +268,7 @@ function InspectorShellBody({
   // Kind-only lookup, no prop — see `inspectorTabLabelKey`.
   const tabLabel = useCallback(
     (key: InspectorTabKey): string => t(inspectorTabLabelKey(kind, key)),
-    [kind, t],
+    [kind, t]
   );
 
   const activateTab = useCallback(
@@ -291,10 +284,10 @@ function InspectorShellBody({
           tab: tabLabel(next),
           count: counts[next] ?? 0,
           defaultValue: "{{tab}} section, {{count}} items.",
-        }),
+        })
       );
     },
-    [activeTab, announcer, counts, storageKey, tabLabel, t],
+    [activeTab, announcer, counts, storageKey, tabLabel, t]
   );
 
   const openOnTab = useCallback(
@@ -304,7 +297,7 @@ function InspectorShellBody({
       writeTabToUrl(next);
       layout.setOpen(true);
     },
-    [layout, storageKey],
+    [layout, storageKey]
   );
 
   const close = useCallback((): void => {
@@ -339,9 +332,7 @@ function InspectorShellBody({
       const target = event.target as HTMLElement | null;
       if (
         target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.isContentEditable)
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
       ) {
         return;
       }
@@ -373,7 +364,7 @@ function InspectorShellBody({
       document.body.style.cursor = "col-resize";
       event.preventDefault();
     },
-    [layout.widthPx],
+    [layout.widthPx]
   );
 
   useEffect(() => {
@@ -416,10 +407,10 @@ function InspectorShellBody({
         t("sidebar.inspector.live.resized", {
           width: next,
           defaultValue: "Inspector {{width}} pixels wide.",
-        }),
+        })
       );
     },
-    [announcer, close, layout, t],
+    [announcer, close, layout, t]
   );
 
   // -------------------------------------------------------------------------
@@ -428,11 +419,7 @@ function InspectorShellBody({
 
   const header = (
     <div className={styles.header} ref={headerRef} tabIndex={-1}>
-      <h2
-        id={INSPECTOR_HEADING_ID}
-        className={styles.heading}
-        tabIndex={-1}
-      >
+      <h2 id={INSPECTOR_HEADING_ID} className={styles.heading} tabIndex={-1}>
         {t("sidebar.inspector.title")}
       </h2>
       {/* "this artifact came out of an interview" — the badge used to live in

@@ -93,11 +93,8 @@ vi.mock("../api/comments", () => ({
 }));
 
 vi.mock("../components/shared/ArtifactInspector", async (importActual) => {
-  const actual =
-    await importActual<typeof import("../components/shared/ArtifactInspector")>();
-  const { CommentPanel } = await import(
-    "../components/shared/ArtifactInspector/CommentPanel"
-  );
+  const actual = await importActual<typeof import("../components/shared/ArtifactInspector")>();
+  const { CommentPanel } = await import("../components/shared/ArtifactInspector/CommentPanel");
   return {
     ...actual,
     InspectorShell: (props: {
@@ -125,7 +122,7 @@ vi.mock("../components/shared/ArtifactInspector", async (importActual) => {
               "initialTab",
               "coveredRef",
               "onShowInSpine",
-            ].includes(key),
+            ].includes(key)
         ),
       };
       return inspectorProbe.renderRealComments ? (
@@ -210,9 +207,7 @@ describe("NeedsEditors — create form sends description/category to the API (BU
     const user = userEvent.setup();
     renderEditor();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("create-need-btn")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("create-need-btn")).toBeInTheDocument());
     await user.click(screen.getByTestId("create-need-btn"));
 
     // NeedList's title input has no data-testid/id (pre-existing, out of
@@ -222,10 +217,7 @@ describe("NeedsEditors — create form sends description/category to the API (BU
     // active language, so it's a reliable, language-independent selector.
     const titleInput = await screen.findByPlaceholderText("e.g. As a user, I need...");
     await user.type(titleInput, "New Need");
-    await user.type(
-      screen.getByTestId("need-new-description-input"),
-      "Some description"
-    );
+    await user.type(screen.getByTestId("need-new-description-input"), "Some description");
     await user.type(screen.getByTestId("need-new-category-input"), "security");
 
     // The submit button carries a distinct aria-label; use its test-id to
@@ -259,9 +251,7 @@ describe("NeedsEditors — create form sends description/category to the API (BU
 
     await user.keyboard("{Escape}");
 
-    await waitFor(() =>
-      expect(screen.queryByTestId("need-new-dialog")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("need-new-dialog")).not.toBeInTheDocument());
     expect(trigger).not.toBeDisabled();
     expect(document.activeElement).toBe(trigger);
   });
@@ -335,13 +325,19 @@ describe("NeedsEditors — inspector shell mount (#1762 M2)", () => {
 });
 
 describe("NeedsEditors — include_deleted reveals outdated needs (D6)", () => {
-  const OUTDATED_NEED = { ...NEED, id: "need-outdated-1", title: "Retired need", status: "deprecated" };
+  const OUTDATED_NEED = {
+    ...NEED,
+    id: "need-outdated-1",
+    title: "Retired need",
+    status: "deprecated",
+  };
 
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(stakeholderNeedApi.get).mockResolvedValue(NEED as never);
-    vi.mocked(stakeholderNeedApi.listAll).mockImplementation(async (_ws: string, includeDeleted?: boolean) =>
-      (includeDeleted ? [NEED, OUTDATED_NEED] : [NEED]) as never,
+    vi.mocked(stakeholderNeedApi.listAll).mockImplementation(
+      async (_ws: string, includeDeleted?: boolean) =>
+        (includeDeleted ? [NEED, OUTDATED_NEED] : [NEED]) as never
     );
   });
 
@@ -434,12 +430,10 @@ describe("NeedsEditors — Task 5 trace footer host migration", () => {
     // Not nested in any SplitView pane — it is a sibling of the SplitView.
     expect(
       ["splitview-list", "splitview-detail", "splitview-spine"].some(
-        (id) => footer.closest(`[data-testid="${id}"]`) !== null,
-      ),
+        (id) => footer.closest(`[data-testid="${id}"]`) !== null
+      )
     ).toBe(false);
-    expect(
-      footer.parentElement?.querySelector('[data-testid="splitview-list"]'),
-    ).not.toBeNull();
+    expect(footer.parentElement?.querySelector('[data-testid="splitview-list"]')).not.toBeNull();
     expect(screen.queryByTestId("splitview-spine")).not.toBeInTheDocument();
     expect(screen.queryByTestId("trace-spine")).not.toBeInTheDocument();
   });

@@ -81,7 +81,11 @@ const MOCK_CREATABLE_LINK_TYPES = [
     key: "derives-from",
     definition: {
       label: {
-        de: { downstream: "leitet sich ab von", upstream: "ist Grundlage für", neutral: "Ableitung" },
+        de: {
+          downstream: "leitet sich ab von",
+          upstream: "ist Grundlage für",
+          neutral: "Ableitung",
+        },
         en: { downstream: "derives from", upstream: "is basis for", neutral: "Derivation" },
       },
       allowed_pairs: [{ source_type: "Requirement", target_type: "Requirement" }],
@@ -107,7 +111,8 @@ vi.mock("../../context/LinkTypeContext", () => ({
       MOCK_CREATABLE_LINK_TYPES.find((row) => row.key === key)?.definition,
     isAllowedPair: () => true,
     labelFor: (key: string, lang: "de" | "en") =>
-      MOCK_CREATABLE_LINK_TYPES.find((row) => row.key === key)?.definition.label[lang]?.neutral ?? key,
+      MOCK_CREATABLE_LINK_TYPES.find((row) => row.key === key)?.definition.label[lang]?.neutral ??
+      key,
   }),
 }));
 
@@ -181,11 +186,7 @@ vi.mock("../shared/PreferenceLevelSection/PreferenceLevelSection", () => ({
 // TierLadderSection.test.tsx. The stub exposes its dirty channel so the
 // unsaved-guard contract can be driven from here.
 vi.mock("./TierLadderSection", () => ({
-  TierLadderSection: ({
-    onDirtyChange,
-  }: {
-    onDirtyChange?: (dirty: boolean) => void;
-  }) => (
+  TierLadderSection: ({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void }) => (
     <div data-testid="stub-tier-ladder">
       <button
         type="button"
@@ -231,7 +232,9 @@ describe("WorkspaceSettings tabs (REQ-015)", () => {
   // Name" heading), not just visually adjacent to it.
   it("a11y: the workspace-name field is queryable by its accessible name", () => {
     render(<WorkspaceSettings />);
-    expect(screen.getByLabelText("Workspace Name")).toBe(screen.getByTestId("workspace-name-input"));
+    expect(screen.getByLabelText("Workspace Name")).toBe(
+      screen.getByTestId("workspace-name-input")
+    );
   });
 
   // Issue #986: the settings surface must not leave a button to the browser
@@ -305,7 +308,10 @@ describe("WorkspaceSettings tabs (REQ-015)", () => {
     render(<WorkspaceSettings />);
     await userEvent.click(screen.getByTestId("settings-tab-workflows-permissions"));
 
-    expect(screen.getByTestId("settings-tab-workflows-permissions")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("settings-tab-workflows-permissions")).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
     expect(screen.getByTestId("stub-workflow-permissions")).toBeInTheDocument();
     expect(screen.getByTestId("stub-permissions")).toBeInTheDocument();
   });
@@ -314,7 +320,10 @@ describe("WorkspaceSettings tabs (REQ-015)", () => {
     render(<WorkspaceSettings />);
     await userEvent.click(screen.getByTestId("settings-tab-traceability"));
 
-    expect(screen.getByTestId("settings-tab-traceability")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("settings-tab-traceability")).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
     // Issue #2234: the dead decomposition-link-type option is gone from the UI.
     expect(screen.queryByTestId("decomposition-link-type-select")).not.toBeInTheDocument();
     expect(screen.getByTestId("default-link-type-select")).toBeInTheDocument();

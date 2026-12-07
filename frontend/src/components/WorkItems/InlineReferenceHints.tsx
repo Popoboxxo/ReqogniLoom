@@ -18,8 +18,7 @@ import { glossaryApi } from "../../api/glossary";
 import type { GlossaryReferenceResolution } from "../../types";
 import styles from "./WorkItems.module.css";
 
-const REFERENCE_PRESENCE =
-  /\[\[\s*glossary:[0-9a-fA-F-]{36}(?:@\d+)?\s*\]\]/;
+const REFERENCE_PRESENCE = /\[\[\s*glossary:[0-9a-fA-F-]{36}(?:@\d+)?\s*\]\]/;
 
 export interface InlineReferenceHintsProps {
   text: string;
@@ -34,9 +33,7 @@ export function InlineReferenceHints({
 }: InlineReferenceHintsProps): JSX.Element | null {
   const { t } = useTranslation();
   const hasTokens = REFERENCE_PRESENCE.test(text ?? "");
-  const [references, setReferences] = useState<GlossaryReferenceResolution[]>(
-    []
-  );
+  const [references, setReferences] = useState<GlossaryReferenceResolution[]>([]);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -74,11 +71,7 @@ export function InlineReferenceHints({
         {t("work_items.references.count", { count: references.length })}
       </p>
       {unresolved.length > 0 && (
-        <p
-          role="status"
-          className={styles.hintWarning}
-          data-testid={`${testId}-dead`}
-        >
+        <p role="status" className={styles.hintWarning} data-testid={`${testId}-dead`}>
           {t("work_items.references.dead", { count: unresolved.length })}
         </p>
       )}

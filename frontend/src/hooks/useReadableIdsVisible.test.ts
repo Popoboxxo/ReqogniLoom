@@ -86,9 +86,7 @@ describe("useReadableIdsVisible", () => {
     window.localStorage.setItem(READABLE_IDS_STORAGE_KEY, "false");
 
     act(() => {
-      window.dispatchEvent(
-        new StorageEvent("storage", { key: READABLE_IDS_STORAGE_KEY })
-      );
+      window.dispatchEvent(new StorageEvent("storage", { key: READABLE_IDS_STORAGE_KEY }));
     });
 
     expect(result.current[0]).toBe(false);

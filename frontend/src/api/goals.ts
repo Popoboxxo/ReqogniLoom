@@ -11,10 +11,7 @@
 
 import { apiClient, getList } from "./client";
 import type { ArtifactDiffResult, ArtifactVersion, Goal, UUID } from "../types";
-import type {
-  WorkflowTransitionResult,
-  WorkflowTransitionsResponse,
-} from "./workflow-transitions";
+import type { WorkflowTransitionResult, WorkflowTransitionsResponse } from "./workflow-transitions";
 
 export const goalsApi = {
   /** GET /goals/?workspace_id= — the latest version of every Goal lineage. */
@@ -24,10 +21,7 @@ export const goalsApi = {
   },
 
   /** POST /goals/ — start a new Goal lineage. */
-  create(
-    workspaceId: UUID,
-    payload: { title: string; description: string }
-  ): Promise<Goal> {
+  create(workspaceId: UUID, payload: { title: string; description: string }): Promise<Goal> {
     return apiClient.post<Goal>("/goals/", { workspace_id: workspaceId, ...payload });
   },
 
@@ -64,9 +58,7 @@ export const goalsApi = {
    * generic editor UI does not (yet) render Goals.
    */
   getTransitions(goalId: UUID): Promise<WorkflowTransitionsResponse> {
-    return apiClient.get<WorkflowTransitionsResponse>(
-      `/goals/${goalId}/transitions/`
-    );
+    return apiClient.get<WorkflowTransitionsResponse>(`/goals/${goalId}/transitions/`);
   },
 
   /**
@@ -80,9 +72,9 @@ export const goalsApi = {
     targetState: string,
     changeReason?: string
   ): Promise<WorkflowTransitionResult> {
-    return apiClient.post<WorkflowTransitionResult>(
-      `/goals/${goalId}/transitions/`,
-      { target_state: targetState, change_reason: changeReason ?? "" }
-    );
+    return apiClient.post<WorkflowTransitionResult>(`/goals/${goalId}/transitions/`, {
+      target_state: targetState,
+      change_reason: changeReason ?? "",
+    });
   },
 };

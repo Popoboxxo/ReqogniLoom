@@ -81,10 +81,10 @@ function deferred<T>(): {
 }
 
 function renderPanel(
-  overrides: Partial<React.ComponentProps<typeof SummaryPanel>> = {},
+  overrides: Partial<React.ComponentProps<typeof SummaryPanel>> = {}
 ): ReturnType<typeof render> {
   return render(
-    <SummaryPanel artifactId={ARTIFACT_ID} artifactType="requirement" {...overrides} />,
+    <SummaryPanel artifactId={ARTIFACT_ID} artifactType="requirement" {...overrides} />
   );
 }
 
@@ -124,9 +124,7 @@ describe("SummaryPanel (#1792 S2)", () => {
       pending.resolve(OK_SUMMARY);
     });
 
-    expect(await screen.findByTestId("summary-text")).toHaveTextContent(
-      OK_SUMMARY.summary ?? "",
-    );
+    expect(await screen.findByTestId("summary-text")).toHaveTextContent(OK_SUMMARY.summary ?? "");
     expect(button).toBeEnabled();
     expect(button).toHaveTextContent("Refresh");
     expect(button).toHaveFocus();
@@ -140,7 +138,7 @@ describe("SummaryPanel (#1792 S2)", () => {
     await user.click(screen.getByTestId("summary-trigger"));
 
     expect(await screen.findByTestId("summary-text")).toHaveTextContent(
-      "The export stays deterministic because ordering is pinned.",
+      "The export stays deterministic because ordering is pinned."
     );
     const meta = screen.getByTestId("summary-meta");
     expect(meta).toHaveTextContent("Neighbours: 3 · depth 1");
@@ -199,7 +197,7 @@ describe("SummaryPanel (#1792 S2)", () => {
     await user.click(screen.getByTestId("summary-trigger"));
 
     expect(await screen.findByTestId("summary-degraded-reason")).toHaveTextContent(
-      "No reason given.",
+      "No reason given."
     );
   });
 
@@ -214,7 +212,7 @@ describe("SummaryPanel (#1792 S2)", () => {
     await user.click(button);
 
     expect(await screen.findByTestId("summary-error")).toHaveTextContent(
-      "The summary could not be loaded.",
+      "The summary could not be loaded."
     );
     expect(button).toHaveTextContent("Try again");
     expect(button).toBeEnabled();
@@ -280,7 +278,7 @@ describe("SummaryPanel (#1792 S2)", () => {
 
     expect(screen.getByTestId("summary-panel")).toHaveAttribute(
       "data-artifact-type",
-      "architecture",
+      "architecture"
     );
   });
 });

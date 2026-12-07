@@ -119,9 +119,7 @@ const EDITABLE_FIELDS = [
   },
 ];
 
-function makeReading(
-  overrides: Partial<DocumentReading> = {}
-): DocumentReading {
+function makeReading(overrides: Partial<DocumentReading> = {}): DocumentReading {
   return {
     ...READING,
     fields: EDITABLE_FIELDS,
@@ -137,9 +135,7 @@ function renderView(
     defaultOptions: { queries: { retry: false } },
   });
   function Wrapper({ children }: { children: ReactNode }): JSX.Element {
-    return (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    );
+    return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   }
   const ui = (next: DocumentReading) => (
     <Wrapper>
@@ -163,17 +159,11 @@ describe("DocumentFieldEditor (R5.1)", () => {
   it("edit_enabled_only_for_editable_fields", () => {
     renderView(makeReading());
 
-    expect(
-      screen.getByTestId("document-field-input-title")
-    ).not.toHaveAttribute("readonly");
-    expect(
-      screen.getByTestId("document-field-input-description")
-    ).not.toHaveAttribute("readonly");
+    expect(screen.getByTestId("document-field-input-title")).not.toHaveAttribute("readonly");
+    expect(screen.getByTestId("document-field-input-description")).not.toHaveAttribute("readonly");
     // The server reports `doc_date` as not editable: the control stays
     // readable but never accepts a write.
-    expect(screen.getByTestId("document-field-input-doc_date")).toHaveAttribute(
-      "readonly"
-    );
+    expect(screen.getByTestId("document-field-input-doc_date")).toHaveAttribute("readonly");
   });
 
   it("patch_sends_if_match_header", async () => {
@@ -188,9 +178,8 @@ describe("DocumentFieldEditor (R5.1)", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
     try {
-      const { documentsApi: realApi } = await vi.importActual<
-        typeof import("../api/documents")
-      >("../api/documents");
+      const { documentsApi: realApi } =
+        await vi.importActual<typeof import("../api/documents")>("../api/documents");
 
       await realApi.updateField("doc-1", "title", "New title", 4);
 
@@ -219,17 +208,10 @@ describe("DocumentFieldEditor (R5.1)", () => {
     await user.click(screen.getByTestId("document-field-save-title"));
 
     await waitFor(() => {
-      expect(updateField).toHaveBeenCalledWith(
-        "doc-1",
-        "title",
-        "Renamed guide",
-        4
-      );
+      expect(updateField).toHaveBeenCalledWith("doc-1", "title", "Renamed guide", 4);
     });
     await waitFor(() => {
-      expect(screen.getByTestId("document-detail-version")).toHaveTextContent(
-        "v5"
-      );
+      expect(screen.getByTestId("document-detail-version")).toHaveTextContent("v5");
     });
   });
 
@@ -256,9 +238,7 @@ describe("DocumentFieldEditor (R5.1)", () => {
       "aria-invalid",
       "true"
     );
-    expect(
-      screen.queryByTestId("document-field-conflict-description")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("document-field-conflict-description")).not.toBeInTheDocument();
 
     await user.click(screen.getByTestId("document-field-reload-title"));
     expect(onReload).toHaveBeenCalled();
@@ -306,9 +286,7 @@ describe("DocumentFieldEditor (R5.1)", () => {
           title: "External marker",
           version: 5,
           fields: EDITABLE_FIELDS.map((field) =>
-            field.name === "title"
-              ? { ...field, value: "External marker" }
-              : field
+            field.name === "title" ? { ...field, value: "External marker" } : field
           ),
         })
       )
@@ -318,13 +296,9 @@ describe("DocumentFieldEditor (R5.1)", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByTestId("document-field-input-title")).toHaveValue(
-        "External marker"
-      );
+      expect(screen.getByTestId("document-field-input-title")).toHaveValue("External marker");
     });
-    expect(
-      screen.queryByTestId("document-field-conflict-title")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("document-field-conflict-title")).not.toBeInTheDocument();
   });
 
   it("failed_reload_keeps_the_conflict_and_the_local_value", async () => {
@@ -349,9 +323,7 @@ describe("DocumentFieldEditor (R5.1)", () => {
     await user.click(screen.getByTestId("document-field-reload-title"));
 
     await waitFor(() => {
-      expect(
-        screen.getByTestId("document-field-conflict-title")
-      ).toBeInTheDocument();
+      expect(screen.getByTestId("document-field-conflict-title")).toBeInTheDocument();
     });
     expect(screen.getByTestId("document-field-input-title")).toHaveValue(
       "Architecture guideLocal marker"
@@ -386,9 +358,7 @@ describe("DocumentFieldEditor (R5.1)", () => {
       "The title is frozen after release."
     );
     // A frozen field offers no save affordance at all.
-    expect(
-      screen.queryByTestId("document-field-save-title")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("document-field-save-title")).not.toBeInTheDocument();
   });
 
   it("validation_error_is_shown_at_the_field", async () => {

@@ -21,12 +21,7 @@
 import { getApiErrorMeta } from "../../api/client";
 
 /** A section of the CR detail view the copy refers to. */
-export type ImpactErrorAnchor =
-  | "findings"
-  | "run"
-  | "change-set"
-  | "addendum"
-  | null;
+export type ImpactErrorAnchor = "findings" | "run" | "change-set" | "addendum" | null;
 
 export interface ImpactErrorCopy {
   /** Translation key inside the `changeRequests.errors.*` namespace. */

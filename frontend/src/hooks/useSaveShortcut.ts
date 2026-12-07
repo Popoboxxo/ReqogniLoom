@@ -232,9 +232,7 @@ export function useSaveShortcut({
         }
         const active = document.activeElement;
         const focusModal =
-          active instanceof Element
-            ? active.closest('[role="dialog"][aria-modal="true"]')
-            : null;
+          active instanceof Element ? active.closest('[role="dialog"][aria-modal="true"]') : null;
         if (focusModal && !focusModal.contains(container)) {
           event.preventDefault();
           return;

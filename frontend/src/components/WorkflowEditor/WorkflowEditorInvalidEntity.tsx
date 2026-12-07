@@ -28,20 +28,10 @@ export function WorkflowEditorInvalidEntity({
 
   return (
     <div className={styles.page} data-testid="workflow-editor-page">
-      <div
-        className={styles.scopeError}
-        role="alert"
-        data-testid="workflow-invalid-entity"
-      >
-        <AlertCircle
-          size={32}
-          className={styles.overlayIcon}
-          aria-hidden="true"
-        />
+      <div className={styles.scopeError} role="alert" data-testid="workflow-invalid-entity">
+        <AlertCircle size={32} className={styles.overlayIcon} aria-hidden="true" />
         <div>
-          <h1 className={styles.overlayTitle}>
-            {t("workflow.invalidEntity.title")}
-          </h1>
+          <h1 className={styles.overlayTitle}>{t("workflow.invalidEntity.title")}</h1>
           <p className={styles.overlayText}>
             {t("workflow.invalidEntity.message", { slug: slug ?? "" })}
           </p>

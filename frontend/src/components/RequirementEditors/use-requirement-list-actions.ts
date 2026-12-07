@@ -15,10 +15,7 @@ import { artifactsApi } from "../../api/artifacts";
 import { extractApiErrorMessage } from "../../api/client";
 import { useDeleteRequirement } from "../../queries/requirements";
 import type { Requirement } from "../../types";
-import {
-  buildArtifactIdMap,
-  resolveArtifactId,
-} from "./requirement-editors.logic";
+import { buildArtifactIdMap, resolveArtifactId } from "./requirement-editors.logic";
 
 export interface UseRequirementListActionsOptions {
   requirements: Requirement[];
@@ -33,7 +30,7 @@ export interface UseRequirementListActionsResult {
   handleReorder: (
     id: string,
     newParentId: string | null,
-    afterId: string | null | undefined,
+    afterId: string | null | undefined
   ) => Promise<void>;
   handleDelete: (id: string, changeReason?: string) => Promise<boolean>;
 }
@@ -57,16 +54,13 @@ export function useRequirementListActions({
    * backing Artifact id. Both id spaces exist side by side here, so the
    * mapping is explicit rather than a cast.
    */
-  const artifactIdByRequirementId = useMemo(
-    () => buildArtifactIdMap(requirements),
-    [requirements],
-  );
+  const artifactIdByRequirementId = useMemo(() => buildArtifactIdMap(requirements), [requirements]);
 
   const handleReorder = useCallback(
     async (
       id: string,
       newParentId: string | null,
-      afterId: string | null | undefined,
+      afterId: string | null | undefined
     ): Promise<void> => {
       const toArtifactId = (nodeId: string | null): string | null =>
         resolveArtifactId(artifactIdByRequirementId, nodeId);
@@ -74,13 +68,11 @@ export function useRequirementListActions({
       if (artifactId === null) return;
       await artifactsApi.move(artifactId, {
         parent_id: toArtifactId(newParentId),
-        ...(afterId === undefined
-          ? {}
-          : { after_id: toArtifactId(afterId) }),
+        ...(afterId === undefined ? {} : { after_id: toArtifactId(afterId) }),
       });
       refresh();
     },
-    [artifactIdByRequirementId, refresh],
+    [artifactIdByRequirementId, refresh]
   );
 
   /**
@@ -93,12 +85,12 @@ export function useRequirementListActions({
       setActionError(null);
       try {
         await deleteRequirement.mutateAsync({ id, workspaceId, changeReason });
-        navigate('/requirements');
+        navigate("/requirements");
         return true;
       } catch (err: unknown) {
         // #340: a refused delete (permission, workflow gate) must not look
         // like the row simply stayed where it was.
-        setActionError(extractApiErrorMessage(err) ?? t('req.deleteFailed'));
+        setActionError(extractApiErrorMessage(err) ?? t("req.deleteFailed"));
         return false;
       }
     },

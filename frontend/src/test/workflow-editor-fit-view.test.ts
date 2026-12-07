@@ -44,8 +44,15 @@ const SRC = join(__dirname, "..");
 // ---------------------------------------------------------------------------
 
 const EXTENDED_STATES = [
-  "draft", "proposed", "in_review", "approved", "implemented",
-  "verified", "released", "deprecated", "rejected",
+  "draft",
+  "proposed",
+  "in_review",
+  "approved",
+  "implemented",
+  "verified",
+  "released",
+  "deprecated",
+  "rejected",
 ];
 const EXTENDED_PAIRS: ReadonlyArray<readonly [string, string]> = [
   ["draft", "in_review"],
@@ -114,26 +121,23 @@ describe("workflow canvas fit — overview frames every state (#2111)", () => {
     expect(bounds.height).toBeGreaterThan(1200);
   });
 
-  it.each(CANVASES)(
-    "frames 9 states with padding in a %s canvas",
-    (_label, width, height) => {
-      const plan = planFitViewport(bounds, width, height, {
-        padding: FIT_PADDING,
-        minZoom: fitMinZoomFor("overview"),
-      });
-      expect(plan.fits).toBe(true);
-      expect(plan.zoom).toBeLessThan(MIN_CANVAS_ZOOM);
-      expect(plan.zoom).toBeGreaterThanOrEqual(FIT_MIN_ZOOM);
-      // The real assertion: after applying the plan, no node escapes the
-      // canvas — this is the geometric equivalent of the reported
-      // "5 of 9 states outside".
-      expect(bounds.width * plan.zoom).toBeLessThanOrEqual(width);
-      expect(bounds.height * plan.zoom).toBeLessThanOrEqual(height);
-      // …and it is a padded frame, not a tight one.
-      expect(bounds.width * plan.zoom).toBeLessThan(width * (1 - FIT_PADDING / 2));
-      expect(bounds.height * plan.zoom).toBeLessThan(height * (1 - FIT_PADDING / 2));
-    }
-  );
+  it.each(CANVASES)("frames 9 states with padding in a %s canvas", (_label, width, height) => {
+    const plan = planFitViewport(bounds, width, height, {
+      padding: FIT_PADDING,
+      minZoom: fitMinZoomFor("overview"),
+    });
+    expect(plan.fits).toBe(true);
+    expect(plan.zoom).toBeLessThan(MIN_CANVAS_ZOOM);
+    expect(plan.zoom).toBeGreaterThanOrEqual(FIT_MIN_ZOOM);
+    // The real assertion: after applying the plan, no node escapes the
+    // canvas — this is the geometric equivalent of the reported
+    // "5 of 9 states outside".
+    expect(bounds.width * plan.zoom).toBeLessThanOrEqual(width);
+    expect(bounds.height * plan.zoom).toBeLessThanOrEqual(height);
+    // …and it is a padded frame, not a tight one.
+    expect(bounds.width * plan.zoom).toBeLessThan(width * (1 - FIT_PADDING / 2));
+    expect(bounds.height * plan.zoom).toBeLessThan(height * (1 - FIT_PADDING / 2));
+  });
 
   it("is centred on the graph, not pinned to the top-left corner", () => {
     const [width, height] = [652, 667];
@@ -203,10 +207,7 @@ describe("workflow canvas fit — readable landing vs overview (#2111)", () => {
 
 describe("boundsOfNodes", () => {
   it("includes each node's full box", () => {
-    const bounds = boundsOfNodes([
-      { position: { x: 0, y: 0 } },
-      { position: { x: 300, y: 200 } },
-    ]);
+    const bounds = boundsOfNodes([{ position: { x: 0, y: 0 } }, { position: { x: 300, y: 200 } }]);
     expect(bounds).toEqual({
       x: 0,
       y: 0,

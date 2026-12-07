@@ -37,9 +37,7 @@ import type { PromptSlotState } from "../../api/prompt-templates";
 import * as promptVariablesModule from "../../api/prompt-variables";
 
 vi.mock("../../api/prompt-templates", async () => {
-  const actual = await vi.importActual<typeof promptTemplatesModule>(
-    "../../api/prompt-templates"
-  );
+  const actual = await vi.importActual<typeof promptTemplatesModule>("../../api/prompt-templates");
   return {
     ...actual,
     promptTemplatesApi: {
@@ -169,16 +167,12 @@ describe("AiPromptsSection (issue #119)", () => {
 
     // Save/reset still work — the core flow is unaffected.
     await userEvent.click(screen.getByTestId("prompt-need_to_sysreq-reset"));
-    await waitFor(() =>
-      expect(api.clearSlot).toHaveBeenCalledWith("need_to_sysreq", WORKSPACE_ID)
-    );
+    await waitFor(() => expect(api.clearSlot).toHaveBeenCalledWith("need_to_sysreq", WORKSPACE_ID));
   });
 
   it("loads the slots scoped to the active workspace", async () => {
     render(<AiPromptsSection workspaceId={WORKSPACE_ID} />);
-    await waitFor(() =>
-      expect(api.listSlots).toHaveBeenCalledWith(WORKSPACE_ID)
-    );
+    await waitFor(() => expect(api.listSlots).toHaveBeenCalledWith(WORKSPACE_ID));
   });
 
   it("shows the workspace override as the effective value and flags its origin", async () => {
@@ -208,11 +202,7 @@ describe("AiPromptsSection (issue #119)", () => {
     await userEvent.click(screen.getByTestId("prompt-testcase_derive-save"));
 
     await waitFor(() =>
-      expect(api.saveSlot).toHaveBeenCalledWith(
-        "testcase_derive",
-        "tuned",
-        WORKSPACE_ID
-      )
+      expect(api.saveSlot).toHaveBeenCalledWith("testcase_derive", "tuned", WORKSPACE_ID)
     );
   });
 
@@ -221,12 +211,8 @@ describe("AiPromptsSection (issue #119)", () => {
     const resetBtn = await screen.findByTestId("prompt-need_to_sysreq-reset");
     await userEvent.click(resetBtn);
 
-    await waitFor(() =>
-      expect(api.clearSlot).toHaveBeenCalledWith("need_to_sysreq", WORKSPACE_ID)
-    );
-    await waitFor(() =>
-      expect(editorText("prompt-need_to_sysreq-input")).toBe("global need")
-    );
+    await waitFor(() => expect(api.clearSlot).toHaveBeenCalledWith("need_to_sysreq", WORKSPACE_ID));
+    await waitFor(() => expect(editorText("prompt-need_to_sysreq-input")).toBe("global need"));
   });
 
   it("disables reset for a slot that has nothing to clear at this scope", async () => {
@@ -248,11 +234,7 @@ describe("AiPromptsSection (issue #119)", () => {
 
     await userEvent.click(screen.getByTestId("prompt-need_to_sysreq-save"));
     await waitFor(() =>
-      expect(api.saveSlot).toHaveBeenCalledWith(
-        "need_to_sysreq",
-        "global need",
-        null
-      )
+      expect(api.saveSlot).toHaveBeenCalledWith("need_to_sysreq", "global need", null)
     );
   });
 

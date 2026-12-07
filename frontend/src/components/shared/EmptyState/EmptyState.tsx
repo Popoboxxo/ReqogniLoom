@@ -198,7 +198,7 @@ export function EmptyState(props: EmptyStateProps): JSX.Element | null {
       props.description ??
       t(
         "emptyState.noMatch.description",
-        "Es gibt Einträge, aber keiner passt zum aktuellen Filter.",
+        "Es gibt Einträge, aber keiner passt zum aktuellen Filter."
       );
     return (
       <div className={styles.root} data-testid={props.testId ?? testId}>

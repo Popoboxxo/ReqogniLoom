@@ -39,16 +39,9 @@ describe("displayPreferencesApi", () => {
   it("declares both new snake_case fields on the wire interface", () => {
     // The wrapper is a generic passthrough, so runtime tests cannot assert a
     // TypeScript interface. Pin the field names at source level instead.
-    const source = readFileSync(
-      resolve(__dirname, "./display-preferences.ts"),
-      "utf8"
-    );
-    expect(source).toMatch(
-      /interface DisplayPreferences[\s\S]*?trace_footer_enabled:\s*boolean/
-    );
-    expect(source).toMatch(
-      /interface DisplayPreferences[\s\S]*?inspector_enabled:\s*boolean/
-    );
+    const source = readFileSync(resolve(__dirname, "./display-preferences.ts"), "utf8");
+    expect(source).toMatch(/interface DisplayPreferences[\s\S]*?trace_footer_enabled:\s*boolean/);
+    expect(source).toMatch(/interface DisplayPreferences[\s\S]*?inspector_enabled:\s*boolean/);
   });
 
   it("GETs the caller's own display flags from the self-service route", async () => {

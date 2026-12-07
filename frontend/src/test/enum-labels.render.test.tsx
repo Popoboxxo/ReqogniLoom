@@ -55,15 +55,9 @@ import { EnumSelect } from "../components/shared/ArtifactForm/fields";
 import { StatusBadge } from "../components/shared/StatusBadge";
 import { RequirementList } from "../components/RequirementEditors/RequirementList";
 import type { Requirement } from "../types";
-import {
-  registeredEnumValues,
-  type EnumDomain,
-} from "../utils/enumLabels";
+import { registeredEnumValues, type EnumDomain } from "../utils/enumLabels";
 
-function enumSpec(
-  name: string,
-  options: AttributeSpec["options"]
-): AttributeSpec {
+function enumSpec(name: string, options: AttributeSpec["options"]): AttributeSpec {
   return {
     name,
     kind: "core",
@@ -101,9 +95,7 @@ describe("#2116 — EnumSelect renders translated labels, never raw values", () 
     for (const value of registeredEnumValues(domain)) {
       const { unmount } = render(
         <EnumSelect
-          attribute={enumSpec(domain, [
-            { value, label_de: value, label_en: value },
-          ])}
+          attribute={enumSpec(domain, [{ value, label_de: value, label_en: value }])}
           value={value}
           onChange={vi.fn()}
           disabled
@@ -160,17 +152,14 @@ describe("#2116 — EnumSelect renders translated labels, never raw values", () 
   it("labels the category options instead of the raw wire values", () => {
     render(
       <EnumSelect
-        attribute={enumSpec(
-          "category",
-          [
-            { value: "functional", label_de: "functional", label_en: "functional" },
-            {
-              value: "non-functional",
-              label_de: "non-functional",
-              label_en: "non-functional",
-            },
-          ]
-        )}
+        attribute={enumSpec("category", [
+          { value: "functional", label_de: "functional", label_en: "functional" },
+          {
+            value: "non-functional",
+            label_de: "non-functional",
+            label_en: "non-functional",
+          },
+        ])}
         value="functional"
         onChange={vi.fn()}
         disabled
@@ -178,12 +167,8 @@ describe("#2116 — EnumSelect renders translated labels, never raw values", () 
       />
     );
     expect(screen.getByRole("option", { name: "Funktional" })).toBeInTheDocument();
-    expect(
-      screen.getByRole("option", { name: "Nicht-funktional" })
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("option", { name: "functional" })
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Nicht-funktional" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "functional" })).not.toBeInTheDocument();
   });
 });
 

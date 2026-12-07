@@ -21,9 +21,7 @@ vi.mock("../context/WorkspaceContext", () => ({
   useOptionalWorkspace: () => ({ terminologyLabel: (key: string) => key }),
 }));
 
-function makeWorkspace(
-  overrides: Partial<WorkspaceWithMetrics> = {}
-): WorkspaceWithMetrics {
+function makeWorkspace(overrides: Partial<WorkspaceWithMetrics> = {}): WorkspaceWithMetrics {
   return {
     id: "ws-001",
     name: "Test Workspace",
@@ -132,9 +130,9 @@ describe("WorkspaceCard KPI values (Issue #2131)", () => {
       />
     );
 
-    const values = Array.from(
-      screen.getByTestId("workspace-card").querySelectorAll("strong")
-    ).map((node) => node.textContent);
+    const values = Array.from(screen.getByTestId("workspace-card").querySelectorAll("strong")).map(
+      (node) => node.textContent
+    );
     expect(values).toEqual(["7", "4"]);
   });
 });
@@ -150,13 +148,8 @@ describe("WorkspaceCard active-workspace indicator (BUG-18)", () => {
       />
     );
 
-    expect(
-      screen.queryByTestId("workspace-card-active-badge")
-    ).not.toBeInTheDocument();
-    expect(screen.getByTestId("workspace-card")).toHaveAttribute(
-      "data-active",
-      "false"
-    );
+    expect(screen.queryByTestId("workspace-card-active-badge")).not.toBeInTheDocument();
+    expect(screen.getByTestId("workspace-card")).toHaveAttribute("data-active", "false");
   });
 
   it("shows an active badge and data-active=true for the active workspace", () => {
@@ -169,12 +162,7 @@ describe("WorkspaceCard active-workspace indicator (BUG-18)", () => {
       />
     );
 
-    expect(
-      screen.getByTestId("workspace-card-active-badge")
-    ).toBeInTheDocument();
-    expect(screen.getByTestId("workspace-card")).toHaveAttribute(
-      "data-active",
-      "true"
-    );
+    expect(screen.getByTestId("workspace-card-active-badge")).toBeInTheDocument();
+    expect(screen.getByTestId("workspace-card")).toHaveAttribute("data-active", "true");
   });
 });

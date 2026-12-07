@@ -52,8 +52,8 @@ function EntityTypeItem({
   const countLabel = isLoading
     ? t("workflow.entitySelector.loadingCount")
     : notInitialized
-    ? t("workflow.entitySelector.notInitialized")
-    : t("workflow.entitySelector.stateCount", { count });
+      ? t("workflow.entitySelector.notInitialized")
+      : t("workflow.entitySelector.stateCount", { count });
 
   return (
     <li>
@@ -80,13 +80,9 @@ export function EntityTypeSelector({
   const { activeWorkspace } = useWorkspace();
   const workspacePreset = activeWorkspace?.preset ?? "standard";
   const preset =
-    scope?.kind === "global"
-      ? scope.preset
-      : defaultWorkflowPreset(selected, workspacePreset);
+    scope?.kind === "global" ? scope.preset : defaultWorkflowPreset(selected, workspacePreset);
   const globalTier =
-    scope?.kind === "global"
-      ? workflowPresetTier(scope.preset) ?? "standard"
-      : workspacePreset;
+    scope?.kind === "global" ? (workflowPresetTier(scope.preset) ?? "standard") : workspacePreset;
   const scopeForEntity = (type: WorkflowEntityType): WorkflowScope | undefined =>
     scope?.kind === "global"
       ? { kind: "global", preset: defaultWorkflowPreset(type, globalTier) }

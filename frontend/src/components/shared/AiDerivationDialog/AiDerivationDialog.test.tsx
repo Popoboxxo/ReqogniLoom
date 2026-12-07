@@ -24,8 +24,7 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, opts?: Record<string, unknown>) => {
       const map: Record<string, string> = {
-        "aiDerivation.notice":
-          "Nichts wird gespeichert, bis du bestätigst.",
+        "aiDerivation.notice": "Nichts wird gespeichert, bis du bestätigst.",
         "aiDerivation.preview": "Vorschau erzeugen",
         "aiDerivation.loading": "Entwürfe werden erzeugt…",
         "aiDerivation.saving": "Wird gespeichert…",
@@ -82,22 +81,16 @@ describe("AiDerivationDialog", () => {
 
     const list = screen.getByTestId("ai-derive-drafts");
     expect(list).toBeInTheDocument();
-    expect(screen.getByTestId("ai-derive-title-0")).toHaveTextContent(
-      "Decomposed requirement 1"
-    );
+    expect(screen.getByTestId("ai-derive-title-0")).toHaveTextContent("Decomposed requirement 1");
     expect(screen.getByTestId("ai-derive-description-0")).toHaveTextContent(
       "Subsystem shall refine the parent."
     );
     expect(screen.getByTestId("ai-derive-rationale-0")).toHaveTextContent(
       "Begründung: mock rationale"
     );
-    expect(screen.getByTestId("ai-derive-title-1")).toHaveTextContent(
-      "Decomposed requirement 2"
-    );
+    expect(screen.getByTestId("ai-derive-title-1")).toHaveTextContent("Decomposed requirement 2");
     // The honest "nothing is written without confirmation" contract.
-    expect(screen.getByTestId("ai-derive-notice")).toHaveTextContent(
-      "Nichts wird gespeichert"
-    );
+    expect(screen.getByTestId("ai-derive-notice")).toHaveTextContent("Nichts wird gespeichert");
   });
 
   it("offers the preview trigger while the preview has not run", () => {
@@ -131,9 +124,7 @@ describe("AiDerivationDialog", () => {
     renderDialog({ drafts: null, loadError: "Provider nicht erreichbar" });
 
     expect(screen.getByTestId("ai-derive-error")).toHaveAttribute("role", "alert");
-    expect(screen.getByTestId("ai-derive-error")).toHaveTextContent(
-      "Provider nicht erreichbar"
-    );
+    expect(screen.getByTestId("ai-derive-error")).toHaveTextContent("Provider nicht erreichbar");
   });
 
   it("hands the drafts to confirm only through the two save actions", async () => {
@@ -202,10 +193,7 @@ describe("AiDerivationDialog", () => {
   it("shows a write failure next to the drafts and keeps them reviewable", () => {
     renderDialog({ submitError: "Serverfehler" });
 
-    expect(screen.getByTestId("ai-derive-submit-error")).toHaveAttribute(
-      "role",
-      "alert"
-    );
+    expect(screen.getByTestId("ai-derive-submit-error")).toHaveAttribute("role", "alert");
     expect(screen.getByTestId("ai-derive-drafts")).toBeInTheDocument();
     expect(screen.getByTestId("ai-derive-confirm")).toBeEnabled();
   });

@@ -50,12 +50,9 @@ describe("definition-bounded text fields (#1282)", () => {
         onChange={vi.fn()}
         disabled={false}
         testId="artifact-field-description"
-      />,
+      />
     );
-    expect(screen.getByTestId("artifact-field-description")).toHaveAttribute(
-      "maxlength",
-      "300",
-    );
+    expect(screen.getByTestId("artifact-field-description")).toHaveAttribute("maxlength", "300");
   });
 
   it("shows the counter at 80% of the limit on a textarea", () => {
@@ -66,11 +63,9 @@ describe("definition-bounded text fields (#1282)", () => {
         onChange={vi.fn()}
         disabled={false}
         testId="artifact-field-description"
-      />,
+      />
     );
-    expect(screen.getByTestId("artifact-field-description-length")).toHaveTextContent(
-      "85 / 100",
-    );
+    expect(screen.getByTestId("artifact-field-description-length")).toHaveTextContent("85 / 100");
   });
 
   it("shows no counter for an unbounded field", () => {
@@ -81,10 +76,8 @@ describe("definition-bounded text fields (#1282)", () => {
         onChange={vi.fn()}
         disabled={false}
         testId="artifact-field-description"
-      />,
+      />
     );
-    expect(
-      screen.queryByTestId("artifact-field-description-length"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("artifact-field-description-length")).not.toBeInTheDocument();
   });
 });

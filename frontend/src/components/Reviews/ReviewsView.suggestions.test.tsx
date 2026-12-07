@@ -16,8 +16,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 vi.mock("../../api/requirements");
 vi.mock("../../context/WorkspaceContext");
 vi.mock("../../api/workflow-transitions", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../api/workflow-transitions")>();
+  const actual = await importOriginal<typeof import("../../api/workflow-transitions")>();
   return {
     ...actual,
     workflowTransitionsApi: {
@@ -44,10 +43,7 @@ vi.mock("../../api/suggestions", async (importOriginal) => {
   };
 });
 vi.mock("react-i18next", () => {
-  const t = (
-    key: string,
-    fallbackOrOptions?: string | Record<string, unknown>,
-  ): string =>
+  const t = (key: string, fallbackOrOptions?: string | Record<string, unknown>): string =>
     typeof fallbackOrOptions === "string" ? fallbackOrOptions : key;
   return { useTranslation: () => ({ t }) };
 });
@@ -66,7 +62,7 @@ const renderView = () => {
   return render(
     <QueryClientProvider client={queryClient}>
       <ReviewsView />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
 };
 
@@ -82,9 +78,11 @@ describe("ReviewsView — suggestions mode (O6)", () => {
       previous: null,
       results: [],
     } as never);
-    vi.mocked(requirementsModule.requirementsApi.getTransitions).mockResolvedValue(
-      { current_state: null, states: [], allowed_transitions: [] } as never,
-    );
+    vi.mocked(requirementsModule.requirementsApi.getTransitions).mockResolvedValue({
+      current_state: null,
+      states: [],
+      allowed_transitions: [],
+    } as never);
     vi.mocked(listSuggestions).mockResolvedValue({
       count: 1,
       next: null,
@@ -118,9 +116,7 @@ describe("ReviewsView — suggestions mode (O6)", () => {
 
     // #1245: the mode toggle carries a hint that the inbox is agent-populated,
     // so it is discoverable without prior knowledge of the fail-closed rule.
-    expect(
-      screen.getByTestId("reviews-suggestions-mode-hint"),
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("reviews-suggestions-mode-hint")).toBeInTheDocument();
 
     await user.click(screen.getByTestId("reviews-suggestions-mode-checkbox"));
 

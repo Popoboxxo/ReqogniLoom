@@ -91,10 +91,7 @@ export function useUnsavedChangesGuard(isDirty: boolean): UnsavedChangesGuard {
       }
       if (url.origin !== window.location.origin) return;
       // A same-page anchor is not an exit — let the browser handle it.
-      if (
-        url.pathname === window.location.pathname &&
-        url.search === window.location.search
-      ) {
+      if (url.pathname === window.location.pathname && url.search === window.location.search) {
         return;
       }
 
@@ -126,7 +123,7 @@ export function useUnsavedChangesGuard(isDirty: boolean): UnsavedChangesGuard {
       }
       navigate(to);
     },
-    [navigate],
+    [navigate]
   );
 
   return {

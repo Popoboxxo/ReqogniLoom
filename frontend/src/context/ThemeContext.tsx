@@ -158,8 +158,7 @@ export function ThemeProvider({ children }: { children: ReactNode }): JSX.Elemen
       .then(([paletteList, userPref, tenantDefault]) => {
         if (cancelled) return;
         setPalettes(Array.isArray(paletteList?.results) ? paletteList.results : []);
-        const resolvedKey =
-          userPref.palette_key || tenantDefault.palette_key || FALLBACK_PALETTE;
+        const resolvedKey = userPref.palette_key || tenantDefault.palette_key || FALLBACK_PALETTE;
         const resolvedMode = userPref.mode || tenantDefault.mode || resolveFallbackMode();
         setPaletteKey(resolvedKey);
         setMode(resolvedMode);

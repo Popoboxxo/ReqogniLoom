@@ -86,8 +86,7 @@ export function BaselineDriftBadge({
     Promise.resolve(request)
       .then((response) => {
         const memberships =
-          (response as { memberships?: ArtifactBaselineMembership[] } | null)
-            ?.memberships ?? [];
+          (response as { memberships?: ArtifactBaselineMembership[] } | null)?.memberships ?? [];
         if (!cancelled) setMemberships(memberships);
       })
       .catch(() => {

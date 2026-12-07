@@ -96,7 +96,7 @@ describe("FieldShell label rendering", () => {
     render(
       <FieldShell attribute={spec()} language="de" testId="artifact-field-level">
         <input id="artifact-field-level" />
-      </FieldShell>,
+      </FieldShell>
     );
 
     const label = screen.getByText("Ebene");
@@ -110,7 +110,7 @@ describe("FieldShell label rendering", () => {
     render(
       <FieldShell attribute={noLabels} language="de" testId="artifact-field-level">
         <input id="artifact-field-level" />
-      </FieldShell>,
+      </FieldShell>
     );
 
     const label = screen.getByText("[de-Label fehlt]");

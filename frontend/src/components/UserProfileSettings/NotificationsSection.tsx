@@ -96,7 +96,10 @@ export function NotificationsSection(): JSX.Element {
       case "transition_pending":
         return t("notificationPreferences.transition_pending", "A workflow transition awaits me");
       case "suspect_flagged":
-        return t("notificationPreferences.suspect_flagged", "One of my artifacts was flagged suspect");
+        return t(
+          "notificationPreferences.suspect_flagged",
+          "One of my artifacts was flagged suspect"
+        );
     }
   };
 
@@ -112,7 +115,8 @@ export function NotificationsSection(): JSX.Element {
 
       {error !== null && (
         <p role="alert" data-testid="notification-preferences-error" className={styles.error}>
-          {error || t("notificationPreferences.error", "Notification preferences could not be saved.")}
+          {error ||
+            t("notificationPreferences.error", "Notification preferences could not be saved.")}
         </p>
       )}
 

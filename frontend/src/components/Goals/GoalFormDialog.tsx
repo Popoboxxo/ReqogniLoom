@@ -156,7 +156,7 @@ export function GoalFormDialog({
           <p className={styles.dialogHint} data-testid="goal-form-version-hint">
             {t(
               "goals.editHint",
-              "Bearbeiten legt eine neue Version desselben Ziels an. Die bisherige Version bleibt in der Historie erhalten.",
+              "Bearbeiten legt eine neue Version desselben Ziels an. Die bisherige Version bleibt in der Historie erhalten."
             )}
           </p>
         )}

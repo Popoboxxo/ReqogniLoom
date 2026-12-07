@@ -17,11 +17,7 @@ import { StatusBadge } from "../shared/StatusBadge";
 import type { WorkItem } from "../../types";
 import { WORK_ITEM_KINDS } from "../../types";
 import { buildStatusFilterOptions } from "../../utils/workflowStatus";
-import {
-  workItemKindLabel,
-  workItemKindVariant,
-  workItemStatusLabel,
-} from "./workItemLabels";
+import { workItemKindLabel, workItemKindVariant, workItemStatusLabel } from "./workItemLabels";
 import styles from "./WorkItems.module.css";
 
 export interface WorkItemListProps {
@@ -179,9 +175,7 @@ export function WorkItemList({
               <li key={item.id}>
                 <button
                   type="button"
-                  className={`${styles.rowLayout} ${
-                    selected ? styles.rowSelected : ""
-                  } btn-ghost`}
+                  className={`${styles.rowLayout} ${selected ? styles.rowSelected : ""} btn-ghost`}
                   data-testid={`work-item-row-${item.id}`}
                   aria-current={selected ? "true" : undefined}
                   onClick={() => onSelect(item.id)}
@@ -210,9 +204,7 @@ export function WorkItemList({
                       </span>
                     )}
                     {item.next_action && (
-                      <span data-testid={`work-item-next-${item.id}`}>
-                        {item.next_action}
-                      </span>
+                      <span data-testid={`work-item-next-${item.id}`}>{item.next_action}</span>
                     )}
                   </span>
                   {item.progress !== null && (

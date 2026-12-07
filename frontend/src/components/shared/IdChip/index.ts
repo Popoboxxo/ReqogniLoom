@@ -7,9 +7,4 @@
  */
 
 export { IdChip } from "./IdChip";
-export type {
-  IdChipProps,
-  IdChipDisplay,
-  IdChipCopyResult,
-  IdChipCopyStatus,
-} from "./IdChip";
+export type { IdChipProps, IdChipDisplay, IdChipCopyResult, IdChipCopyStatus } from "./IdChip";

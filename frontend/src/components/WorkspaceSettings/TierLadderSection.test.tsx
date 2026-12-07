@@ -24,8 +24,7 @@ vi.mock("../../api/tiers", async (importOriginal) => {
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, options?: unknown): string =>
-      typeof options === "string" ? options : key,
+    t: (key: string, options?: unknown): string => (typeof options === "string" ? options : key),
     i18n: { language: "de" },
   }),
 }));
@@ -84,9 +83,7 @@ describe("TierLadderSection", () => {
       workspace_id: "ws-1",
       tiers: DEFAULT_TIERS,
     });
-    vi.mocked(tiersApi.replace).mockImplementation(async (_id, tiers) =>
-      serverEcho(tiers)
-    );
+    vi.mocked(tiersApi.replace).mockImplementation(async (_id, tiers) => serverEcho(tiers));
   });
 
   it("renders the loaded ladder with its rules and from_end heights", async () => {
@@ -158,11 +155,7 @@ describe("TierLadderSection", () => {
     await waitFor(() => expect(tiersApi.replace).toHaveBeenCalledTimes(1));
 
     const [, body] = vi.mocked(tiersApi.replace).mock.calls[0];
-    expect(body.map((tier) => tier.tier_key)).toEqual([
-      "erste",
-      "vorletzte",
-      "letzte",
-    ]);
+    expect(body.map((tier) => tier.tier_key)).toEqual(["erste", "vorletzte", "letzte"]);
   });
 
   it("reorders the ladder in the draft and saves the new order", async () => {

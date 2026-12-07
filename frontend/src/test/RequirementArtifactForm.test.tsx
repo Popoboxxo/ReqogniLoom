@@ -19,8 +19,7 @@ vi.mock("react-i18next", () => ({
     t: (key: string, options?: Record<string, unknown>) => {
       const { defaultValue, ...interpolation } = options ?? {};
       const resolved =
-        resolveLocaleKey(key) ??
-        (typeof defaultValue === "string" ? defaultValue : key);
+        resolveLocaleKey(key) ?? (typeof defaultValue === "string" ? defaultValue : key);
       return Object.entries(interpolation).reduce(
         (acc, [name, value]) => acc.replace(`{{${name}}}`, String(value)),
         resolved
@@ -100,11 +99,26 @@ const FULL_REQUIREMENT_GET_PAYLOAD = {
 
 function attr(over: Record<string, unknown>) {
   return {
-    name: "title", kind: "core", type: "text", widget_key: null, fields: [],
-    options: [], required: false, visible: true, locked: false, editable: true,
-    section: "general", order: 1, label: { de: "", en: "" },
-    help_text: { de: "", en: "" }, default: null, validation: {},
-    ai_elicit: false, export: true, audience: "basic", ...over,
+    name: "title",
+    kind: "core",
+    type: "text",
+    widget_key: null,
+    fields: [],
+    options: [],
+    required: false,
+    visible: true,
+    locked: false,
+    editable: true,
+    section: "general",
+    order: 1,
+    label: { de: "", en: "" },
+    help_text: { de: "", en: "" },
+    default: null,
+    validation: {},
+    ai_elicit: false,
+    export: true,
+    audience: "basic",
+    ...over,
   };
 }
 
@@ -120,8 +134,11 @@ describe("RequirementArtifactForm", () => {
         attr({ name: "title", required: true }),
         attr({ name: "acceptance_criteria", type: "textarea", order: 2 }),
         attr({
-          name: "verification_method", type: "enum", section: "classification",
-          order: 1, audience: "expert",
+          name: "verification_method",
+          type: "enum",
+          section: "classification",
+          order: 1,
+          audience: "expert",
           options: [{ value: "test", label_de: "Test", label_en: "Test" }],
         }),
         // `audience: "expert"` (bootstrap default is "basic", but the real
@@ -132,7 +149,13 @@ describe("RequirementArtifactForm", () => {
         // as disabled" test below exercises (click-to-reveal). With the
         // bootstrap default of "basic" this single-attribute section would
         // already be open, and the test's own click would collapse it instead.
-        attr({ name: "uid", section: "change_control", order: 1, editable: false, audience: "expert" }),
+        attr({
+          name: "uid",
+          section: "change_control",
+          order: 1,
+          editable: false,
+          audience: "expert",
+        }),
       ],
     } as never);
     vi.mocked(requirementsApi.update).mockReset();
@@ -213,27 +236,16 @@ describe("RequirementArtifactForm", () => {
     );
     await userEvent.click(await screen.findByTestId("artifact-form-save"));
     await waitFor(() => expect(requirementsApi.update).toHaveBeenCalled());
-    const patch = vi.mocked(requirementsApi.update).mock.calls[0][1] as Record<
-      string,
-      unknown
-    >;
+    const patch = vi.mocked(requirementsApi.update).mock.calls[0][1] as Record<string, unknown>;
     expect(patch).not.toHaveProperty("baseline_drift");
   });
 
   it("renders the classification and change-control sections", async () => {
     render(
-      <RequirementArtifactForm
-        requirement={REQUIREMENT}
-        onSaved={vi.fn()}
-        onDeleted={vi.fn()}
-      />
+      <RequirementArtifactForm requirement={REQUIREMENT} onSaved={vi.fn()} onDeleted={vi.fn()} />
     );
-    expect(
-      await screen.findByTestId("artifact-section-toggle-classification")
-    ).toBeInTheDocument();
-    expect(
-      screen.getByTestId("artifact-section-toggle-change_control")
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("artifact-section-toggle-classification")).toBeInTheDocument();
+    expect(screen.getByTestId("artifact-section-toggle-change_control")).toBeInTheDocument();
   });
 
   // GitHub #803: the Requirement detail form used to show its SE attributes as
@@ -255,11 +267,17 @@ describe("RequirementArtifactForm", () => {
         attr({ name: "description", type: "textarea", section: "content", order: 1 }),
         attr({ name: "acceptance_criteria", type: "textarea", section: "content", order: 2 }),
         attr({
-          name: "category", type: "enum", section: "classification", order: 1,
+          name: "category",
+          type: "enum",
+          section: "classification",
+          order: 1,
           options: [{ value: "functional", label_de: "Funktional", label_en: "Functional" }],
         }),
         attr({
-          name: "verification_method", type: "enum", section: "verification", order: 1,
+          name: "verification_method",
+          type: "enum",
+          section: "verification",
+          order: 1,
           options: [{ value: "test", label_de: "Test", label_en: "Test" }],
         }),
         attr({ name: "origin_link", section: "traceability", order: 1 }),
@@ -267,11 +285,7 @@ describe("RequirementArtifactForm", () => {
     } as never);
 
     render(
-      <RequirementArtifactForm
-        requirement={REQUIREMENT}
-        onSaved={vi.fn()}
-        onDeleted={vi.fn()}
-      />
+      <RequirementArtifactForm requirement={REQUIREMENT} onSaved={vi.fn()} onDeleted={vi.fn()} />
     );
 
     // Labelled groups, in the definition's canonical order — not raw section
@@ -318,17 +332,14 @@ describe("RequirementArtifactForm", () => {
       ],
     } as never);
     render(
-      <RequirementArtifactForm
-        requirement={REQUIREMENT}
-        onSaved={vi.fn()}
-        onDeleted={vi.fn()}
-      />
+      <RequirementArtifactForm requirement={REQUIREMENT} onSaved={vi.fn()} onDeleted={vi.fn()} />
     );
     const control = await screen.findByTestId("artifact-field-category");
     expect(control.tagName).toBe("SELECT");
-    expect(
-      Array.from(control.querySelectorAll("option")).map((option) => option.value)
-    ).toEqual(["", ...REQ_CATEGORIES]);
+    expect(Array.from(control.querySelectorAll("option")).map((option) => option.value)).toEqual([
+      "",
+      ...REQ_CATEGORIES,
+    ]);
     expect(control).toHaveValue("functional");
     // The old free-text control is gone.
     expect(screen.getByTestId("artifact-field-category").tagName).not.toBe("INPUT");
@@ -347,11 +358,7 @@ describe("RequirementArtifactForm", () => {
     } as never);
     vi.mocked(requirementsApi.update).mockResolvedValue(REQUIREMENT);
     render(
-      <RequirementArtifactForm
-        requirement={REQUIREMENT}
-        onSaved={vi.fn()}
-        onDeleted={vi.fn()}
-      />
+      <RequirementArtifactForm requirement={REQUIREMENT} onSaved={vi.fn()} onDeleted={vi.fn()} />
     );
     const control = await screen.findByTestId("artifact-field-category");
     await userEvent.selectOptions(control, "api");
@@ -369,25 +376,15 @@ describe("RequirementArtifactForm", () => {
 
   it("renders an editable=false attribute as disabled", async () => {
     render(
-      <RequirementArtifactForm
-        requirement={REQUIREMENT}
-        onSaved={vi.fn()}
-        onDeleted={vi.fn()}
-      />
+      <RequirementArtifactForm requirement={REQUIREMENT} onSaved={vi.fn()} onDeleted={vi.fn()} />
     );
-    await userEvent.click(
-      await screen.findByTestId("artifact-section-toggle-change_control")
-    );
+    await userEvent.click(await screen.findByTestId("artifact-section-toggle-change_control"));
     expect(screen.getByTestId("artifact-field-uid")).toBeDisabled();
   });
 
   it("does not ask for a change reason outside the extended preset", async () => {
     render(
-      <RequirementArtifactForm
-        requirement={REQUIREMENT}
-        onSaved={vi.fn()}
-        onDeleted={vi.fn()}
-      />
+      <RequirementArtifactForm requirement={REQUIREMENT} onSaved={vi.fn()} onDeleted={vi.fn()} />
     );
     await screen.findByTestId("artifact-field-title");
     expect(screen.queryByTestId("artifact-form-change-reason")).not.toBeInTheDocument();
@@ -397,21 +394,14 @@ describe("RequirementArtifactForm", () => {
     workspace.current = { id: "ws-1", preset: "extended" };
     vi.mocked(requirementsApi.update).mockResolvedValue(REQUIREMENT);
     render(
-      <RequirementArtifactForm
-        requirement={REQUIREMENT}
-        onSaved={vi.fn()}
-        onDeleted={vi.fn()}
-      />
+      <RequirementArtifactForm requirement={REQUIREMENT} onSaved={vi.fn()} onDeleted={vi.fn()} />
     );
     const save = await screen.findByTestId("artifact-form-save");
     expect(screen.getByTestId("artifact-form-change-reason")).toBeInTheDocument();
     await userEvent.click(save);
     expect(requirementsApi.update).not.toHaveBeenCalled();
 
-    await userEvent.type(
-      screen.getByTestId("artifact-form-change-reason"),
-      "clarified wording"
-    );
+    await userEvent.type(screen.getByTestId("artifact-form-change-reason"), "clarified wording");
     await userEvent.click(save);
     await waitFor(() =>
       expect(requirementsApi.update).toHaveBeenCalledWith(
@@ -443,11 +433,7 @@ describe("RequirementArtifactForm", () => {
     vi.mocked(workflowTransitionsApi.transition).mockResolvedValue({} as never);
     const onDeleted = vi.fn();
     render(
-      <RequirementArtifactForm
-        requirement={REQUIREMENT}
-        onSaved={vi.fn()}
-        onDeleted={onDeleted}
-      />
+      <RequirementArtifactForm requirement={REQUIREMENT} onSaved={vi.fn()} onDeleted={onDeleted} />
     );
     await userEvent.click(await screen.findByTestId("artifact-form-deprecate"));
     await userEvent.click(screen.getByTestId("artifact-form-deprecate-confirm"));
@@ -475,17 +461,10 @@ describe("RequirementArtifactForm", () => {
     vi.mocked(workflowTransitionsApi.transition).mockResolvedValue({} as never);
     const onDeleted = vi.fn();
     render(
-      <RequirementArtifactForm
-        requirement={REQUIREMENT}
-        onSaved={vi.fn()}
-        onDeleted={onDeleted}
-      />
+      <RequirementArtifactForm requirement={REQUIREMENT} onSaved={vi.fn()} onDeleted={onDeleted} />
     );
     await userEvent.click(await screen.findByTestId("artifact-form-deprecate"));
-    await userEvent.type(
-      screen.getByTestId("artifact-form-deprecate-reason"),
-      "no longer needed"
-    );
+    await userEvent.type(screen.getByTestId("artifact-form-deprecate-reason"), "no longer needed");
     await userEvent.click(screen.getByTestId("artifact-form-deprecate-confirm"));
     await waitFor(() =>
       expect(workflowTransitionsApi.transition).toHaveBeenCalledWith(
@@ -509,11 +488,7 @@ describe("RequirementArtifactForm", () => {
       proposed_by: null,
     });
     render(
-      <RequirementArtifactForm
-        requirement={REQUIREMENT}
-        onSaved={vi.fn()}
-        onDeleted={vi.fn()}
-      />
+      <RequirementArtifactForm requirement={REQUIREMENT} onSaved={vi.fn()} onDeleted={vi.fn()} />
     );
     await userEvent.click(await screen.findByTestId("artifact-form-deprecate"));
     expect(screen.getByTestId("artifact-form-deprecate-confirm")).toBeDisabled();
@@ -527,11 +502,7 @@ describe("RequirementArtifactForm", () => {
   it("announces a failed save with an assertive live region (#677)", async () => {
     vi.mocked(requirementsApi.update).mockRejectedValue(new Error("Server exploded"));
     render(
-      <RequirementArtifactForm
-        requirement={REQUIREMENT}
-        onSaved={vi.fn()}
-        onDeleted={vi.fn()}
-      />
+      <RequirementArtifactForm requirement={REQUIREMENT} onSaved={vi.fn()} onDeleted={vi.fn()} />
     );
     await userEvent.click(await screen.findByTestId("artifact-form-save"));
     const banner = await screen.findByTestId("artifact-form-error");

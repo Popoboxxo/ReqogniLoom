@@ -7,13 +7,7 @@
  */
 
 import dagre from "@dagrejs/dagre";
-import {
-  getBezierPath,
-  MarkerType,
-  Position,
-  type Edge,
-  type Node,
-} from "@xyflow/react";
+import { getBezierPath, MarkerType, Position, type Edge, type Node } from "@xyflow/react";
 import type { WorkflowState, WorkflowTransition } from "../../api/workflows";
 
 /** Data carried by a state node. */
@@ -169,12 +163,9 @@ export function computeEdgeLabelCenter(
   if (!source || !target) return { x: 0, y: 0 };
 
   const isSelfLoop = edge.source === edge.target;
-  const sourceX =
-    source.position.x +
-    (isSelfLoop ? NODE_WIDTH + HANDLE_OVERHANG : NODE_WIDTH / 2);
+  const sourceX = source.position.x + (isSelfLoop ? NODE_WIDTH + HANDLE_OVERHANG : NODE_WIDTH / 2);
   const sourceY =
-    source.position.y +
-    (isSelfLoop ? NODE_HEIGHT / 2 : NODE_HEIGHT + HANDLE_OVERHANG);
+    source.position.y + (isSelfLoop ? NODE_HEIGHT / 2 : NODE_HEIGHT + HANDLE_OVERHANG);
   const targetX = target.position.x + NODE_WIDTH / 2;
   const targetY = target.position.y - HANDLE_OVERHANG;
 
@@ -242,10 +233,8 @@ export function resolveEdgeLabelOffsets(
         if (distance >= LABEL_CLEARANCE) continue;
 
         const push = (LABEL_CLEARANCE - distance) / 2 + 0.5;
-        const axis =
-          distance < 1e-6 || Math.abs(dy) >= Math.abs(dx) ? "y" : "x";
-        const direction =
-          axis === "y" ? (dy === 0 ? 1 : Math.sign(dy)) : Math.sign(dx);
+        const axis = distance < 1e-6 || Math.abs(dy) >= Math.abs(dx) ? "y" : "x";
+        const direction = axis === "y" ? (dy === 0 ? 1 : Math.sign(dy)) : Math.sign(dx);
         offsets[i][axis] -= push * direction;
         offsets[j][axis] += push * direction;
         moved = true;

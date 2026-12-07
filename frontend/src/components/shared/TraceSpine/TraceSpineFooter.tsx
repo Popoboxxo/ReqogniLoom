@@ -128,7 +128,7 @@ export function TraceSpineFooter({
   const expandedSheet = useSyncExternalStore(
     subscribeToMobileSheet,
     getExpandedMobileSheet,
-    getExpandedMobileSheet,
+    getExpandedMobileSheet
   );
 
   const artifactId = artifact?.artifactId ?? artifact?.id ?? null;
@@ -137,7 +137,7 @@ export function TraceSpineFooter({
     artifactId,
     artifact?.artifactType ?? "",
     artifact?.artifactType === ARTIFACT_TYPE_ARCHITECTURE ? (artifact?.level ?? 0) : null,
-    { architectureElements, enabled: !!artifact && !!artifactId },
+    { architectureElements, enabled: !!artifact && !!artifactId }
   );
 
   const [expanded, setExpanded] = useState(false);
@@ -155,9 +155,7 @@ export function TraceSpineFooter({
   // so no host route needs a new prop; make it inert only while the sheet is open.
   const coveredRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    coveredRef.current = document.querySelector<HTMLElement>(
-      '[data-testid="splitview-detail"]'
-    );
+    coveredRef.current = document.querySelector<HTMLElement>('[data-testid="splitview-detail"]');
   }, [mobileSheetOpen]);
   useInertBehindSheet(coveredRef, !!isMobile && mobileSheetOpen);
 
@@ -246,7 +244,7 @@ export function TraceSpineFooter({
           return station.artifactType;
       }
     },
-    [t],
+    [t]
   );
 
   const stations = chain.stations;
@@ -279,7 +277,7 @@ export function TraceSpineFooter({
   const hiddenCount = collapsed ? stations.length - 4 : 0;
 
   const activeStation = openStationKey
-    ? stations.find((station) => station.key === openStationKey) ?? null
+    ? (stations.find((station) => station.key === openStationKey) ?? null)
     : null;
   const popoverItems: ChainArtifact[] = activeStation
     ? [...activeStation.artifacts, ...activeStation.verifications]
@@ -340,7 +338,9 @@ export function TraceSpineFooter({
         aria-controls={stations.length >= 2 ? `${testId}-station-list` : undefined}
         onClick={openMobileSheet}
       >
-        <span className={styles.mobileBarLabel} aria-hidden="true">◆</span>
+        <span className={styles.mobileBarLabel} aria-hidden="true">
+          ◆
+        </span>
         <span className={styles.mobileBarText}>
           {regionLabel}
           {currentStationLabel ? ` · ${currentStationLabel}` : ""}
@@ -362,156 +362,156 @@ export function TraceSpineFooter({
       )}
 
       <div className={styles.chainWrap}>
-      {stations.length === 0 ? (
-        <span className={styles.hint} role="status" data-testid={`${testId}-placeholder`}>
-          {t("traceSpine.loading", "Kette wird geladen...")}
-        </span>
-      ) : stations.length === 1 ? (
-        // One station = the opened artifact with no chain. One line, no crash.
-        <p className={styles.placeholder} data-testid={`${testId}-placeholder`}>
-          <span className={styles.glyph} aria-hidden="true">
-            {stationGlyph(stations[0])}
+        {stations.length === 0 ? (
+          <span className={styles.hint} role="status" data-testid={`${testId}-placeholder`}>
+            {t("traceSpine.loading", "Kette wird geladen...")}
           </span>
-          <span
-            className={styles.placeholderStation}
-            tabIndex={-1}
-            data-testid={`${testId}-station`}
-            data-station-key={stations[0].key}
-            data-active={stations[0].isCurrent ? "true" : undefined}
-            aria-current={stations[0].isCurrent ? "step" : undefined}
-          >
-            {stationLabel(stations[0])}
-          </span>
-          <span className={styles.placeholderHint}>
-            {t(
-              "traceSpine.footer.singleStation",
-              "Dieses Artefakt ist noch mit keinem anderen verknüpft.",
-            )}
-          </span>
-        </p>
-      ) : (
-        <ol id={`${testId}-station-list`} className={styles.chain} aria-label={regionLabel}>
-          {visibleStations.map(({ station }, position) => {
-            const artifacts = station.artifacts;
-            const verifications = station.verifications;
-            const canOpen =
-              artifacts.some(effectiveIsOpenable) || verifications.some(effectiveIsOpenable);
-            return (
-              <li
-                key={station.key}
-                className={styles.stationItem}
-                data-testid={`${testId}-station-item`}
-                data-station-key={station.key}
-                data-active={station.isCurrent ? "true" : undefined}
-              >
-                <span className={styles.glyph} aria-hidden="true">
-                  {stationGlyph(station)}
-                </span>
-                <button
-                  type="button"
-                  className={`btn-ghost ${styles.stationTrigger}`}
-                  data-testid={`${testId}-station`}
+        ) : stations.length === 1 ? (
+          // One station = the opened artifact with no chain. One line, no crash.
+          <p className={styles.placeholder} data-testid={`${testId}-placeholder`}>
+            <span className={styles.glyph} aria-hidden="true">
+              {stationGlyph(stations[0])}
+            </span>
+            <span
+              className={styles.placeholderStation}
+              tabIndex={-1}
+              data-testid={`${testId}-station`}
+              data-station-key={stations[0].key}
+              data-active={stations[0].isCurrent ? "true" : undefined}
+              aria-current={stations[0].isCurrent ? "step" : undefined}
+            >
+              {stationLabel(stations[0])}
+            </span>
+            <span className={styles.placeholderHint}>
+              {t(
+                "traceSpine.footer.singleStation",
+                "Dieses Artefakt ist noch mit keinem anderen verknüpft."
+              )}
+            </span>
+          </p>
+        ) : (
+          <ol id={`${testId}-station-list`} className={styles.chain} aria-label={regionLabel}>
+            {visibleStations.map(({ station }, position) => {
+              const artifacts = station.artifacts;
+              const verifications = station.verifications;
+              const canOpen =
+                artifacts.some(effectiveIsOpenable) || verifications.some(effectiveIsOpenable);
+              return (
+                <li
+                  key={station.key}
+                  className={styles.stationItem}
+                  data-testid={`${testId}-station-item`}
                   data-station-key={station.key}
                   data-active={station.isCurrent ? "true" : undefined}
-                  aria-current={station.isCurrent ? "step" : undefined}
-                  aria-haspopup="dialog"
-                  disabled={!canOpen}
-                  title={stationLabel(station)}
-                  onClick={(event) => openPopover(event, station)}
                 >
-                  <span className={styles.stationName}>{stationLabel(station)}</span>
-                  {station.artifactType === ARTIFACT_TYPE_ARCHITECTURE && (
-                    <LevelBadge level={station.level} testId={`${testId}-level`} />
-                  )}
-                  {station.isCurrent && (
-                    <span className={styles.here}>
-                      <span aria-hidden="true">◀ </span>
-                      {t("traceSpine.here", "hier")}
-                    </span>
-                  )}
-                </button>
-
-                <span className={styles.markers}>
-                  {artifacts.length > 0 && (
-                    <span
-                      className={styles.countBadge}
-                      data-testid={`${testId}-count`}
-                      title={t("traceSpine.stationCount_other", {
-                        count: artifacts.length,
-                        defaultValue: "{{count}} Artefakte",
-                      })}
-                    >
-                      {artifacts.length}
-                    </span>
-                  )}
-                  {artifacts.length === 0 && !station.isCurrent && (
-                    <span
-                      className={styles.warning}
-                      data-testid={`${testId}-no-coverage`}
-                      role="img"
-                      aria-label={t("traceSpine.noCoverage", "Keine Abdeckung")}
-                    >
-                      <TriangleAlert aria-hidden="true" size={14} />
-                    </span>
-                  )}
-                  {(verifications.length > 0 ||
-                    station.artifactType === ARTIFACT_TYPE_REQUIREMENT ||
-                    station.artifactType === ARTIFACT_TYPE_ARCHITECTURE) && (
-                    <span
-                      className={
-                        verifications.length > 0 ? styles.verification : styles.verificationEmpty
-                      }
-                      data-testid={`${testId}-verification`}
-                    >
-                      <span aria-hidden="true">V</span>
-                      <span>·{verifications.length}</span>
-                    </span>
-                  )}
-                </span>
-
-                {position < visibleStations.length - 1 && (
-                  <span className={styles.arrow} aria-hidden="true">
-                    →
+                  <span className={styles.glyph} aria-hidden="true">
+                    {stationGlyph(station)}
                   </span>
-                )}
-              </li>
-            );
-          })}
+                  <button
+                    type="button"
+                    className={`btn-ghost ${styles.stationTrigger}`}
+                    data-testid={`${testId}-station`}
+                    data-station-key={station.key}
+                    data-active={station.isCurrent ? "true" : undefined}
+                    aria-current={station.isCurrent ? "step" : undefined}
+                    aria-haspopup="dialog"
+                    disabled={!canOpen}
+                    title={stationLabel(station)}
+                    onClick={(event) => openPopover(event, station)}
+                  >
+                    <span className={styles.stationName}>{stationLabel(station)}</span>
+                    {station.artifactType === ARTIFACT_TYPE_ARCHITECTURE && (
+                      <LevelBadge level={station.level} testId={`${testId}-level`} />
+                    )}
+                    {station.isCurrent && (
+                      <span className={styles.here}>
+                        <span aria-hidden="true">◀ </span>
+                        {t("traceSpine.here", "hier")}
+                      </span>
+                    )}
+                  </button>
 
-          {hiddenCount > 0 && (
-            <li className={styles.moreItem}>
-              <button
-                type="button"
-                className={`btn-ghost ${styles.more}`}
-                data-testid={`${testId}-more`}
-                aria-expanded={expanded}
-                aria-controls={`${testId}-station-list`}
-                onClick={() => setExpanded(true)}
-              >
-                {t("traceSpine.footer.more", {
-                  count: hiddenCount,
-                  defaultValue: "+{{count}} weitere",
-                })}
-              </button>
-            </li>
-          )}
-          {expanded && stations.length >= 5 && !isMobile && (
-            <li className={styles.moreItem}>
-              <button
-                type="button"
-                className={`btn-ghost ${styles.more}`}
-                data-testid={`${testId}-collapse`}
-                aria-expanded={expanded}
-                aria-controls={`${testId}-station-list`}
-                onClick={() => setExpanded(false)}
-              >
-                <span aria-hidden="true">▲ </span>
-                {t("traceSpine.footer.collapse", "Einklappen")}
-              </button>
-            </li>
-          )}
-        </ol>
-      )}
+                  <span className={styles.markers}>
+                    {artifacts.length > 0 && (
+                      <span
+                        className={styles.countBadge}
+                        data-testid={`${testId}-count`}
+                        title={t("traceSpine.stationCount_other", {
+                          count: artifacts.length,
+                          defaultValue: "{{count}} Artefakte",
+                        })}
+                      >
+                        {artifacts.length}
+                      </span>
+                    )}
+                    {artifacts.length === 0 && !station.isCurrent && (
+                      <span
+                        className={styles.warning}
+                        data-testid={`${testId}-no-coverage`}
+                        role="img"
+                        aria-label={t("traceSpine.noCoverage", "Keine Abdeckung")}
+                      >
+                        <TriangleAlert aria-hidden="true" size={14} />
+                      </span>
+                    )}
+                    {(verifications.length > 0 ||
+                      station.artifactType === ARTIFACT_TYPE_REQUIREMENT ||
+                      station.artifactType === ARTIFACT_TYPE_ARCHITECTURE) && (
+                      <span
+                        className={
+                          verifications.length > 0 ? styles.verification : styles.verificationEmpty
+                        }
+                        data-testid={`${testId}-verification`}
+                      >
+                        <span aria-hidden="true">V</span>
+                        <span>·{verifications.length}</span>
+                      </span>
+                    )}
+                  </span>
+
+                  {position < visibleStations.length - 1 && (
+                    <span className={styles.arrow} aria-hidden="true">
+                      →
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+
+            {hiddenCount > 0 && (
+              <li className={styles.moreItem}>
+                <button
+                  type="button"
+                  className={`btn-ghost ${styles.more}`}
+                  data-testid={`${testId}-more`}
+                  aria-expanded={expanded}
+                  aria-controls={`${testId}-station-list`}
+                  onClick={() => setExpanded(true)}
+                >
+                  {t("traceSpine.footer.more", {
+                    count: hiddenCount,
+                    defaultValue: "+{{count}} weitere",
+                  })}
+                </button>
+              </li>
+            )}
+            {expanded && stations.length >= 5 && !isMobile && (
+              <li className={styles.moreItem}>
+                <button
+                  type="button"
+                  className={`btn-ghost ${styles.more}`}
+                  data-testid={`${testId}-collapse`}
+                  aria-expanded={expanded}
+                  aria-controls={`${testId}-station-list`}
+                  onClick={() => setExpanded(false)}
+                >
+                  <span aria-hidden="true">▲ </span>
+                  {t("traceSpine.footer.collapse", "Einklappen")}
+                </button>
+              </li>
+            )}
+          </ol>
+        )}
       </div>
 
       {/* Mobile sheet close/back control — the single visible sheet dismissal

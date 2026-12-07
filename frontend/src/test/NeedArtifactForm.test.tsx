@@ -17,8 +17,7 @@ vi.mock("react-i18next", () => ({
     t: (key: string, options?: Record<string, unknown>) => {
       const { defaultValue, ...interpolation } = options ?? {};
       const resolved =
-        resolveLocaleKey(key) ??
-        (typeof defaultValue === "string" ? defaultValue : key);
+        resolveLocaleKey(key) ?? (typeof defaultValue === "string" ? defaultValue : key);
       return Object.entries(interpolation).reduce(
         (acc, [name, value]) => acc.replace(`{{${name}}}`, String(value)),
         resolved
@@ -88,19 +87,47 @@ const FULL_NEED_GET_PAYLOAD = {
 } as never;
 
 const TITLE_ATTRIBUTE = {
-  name: "title", kind: "core", type: "text", widget_key: null, fields: [],
-  options: [], required: true, visible: true, locked: false, editable: true,
-  section: "general", order: 1, label: { de: "Titel", en: "Title" },
-  help_text: { de: "", en: "" }, default: null, validation: {},
-  ai_elicit: true, export: true, audience: "basic",
+  name: "title",
+  kind: "core",
+  type: "text",
+  widget_key: null,
+  fields: [],
+  options: [],
+  required: true,
+  visible: true,
+  locked: false,
+  editable: true,
+  section: "general",
+  order: 1,
+  label: { de: "Titel", en: "Title" },
+  help_text: { de: "", en: "" },
+  default: null,
+  validation: {},
+  ai_elicit: true,
+  export: true,
+  audience: "basic",
 } as never;
 
 const MOSCOW_ATTRIBUTE = {
-  name: "moscow_priority", kind: "core", type: "enum", widget_key: null, fields: [],
-  options: [], required: false, visible: false, locked: false, editable: true,
-  section: "classification", order: 2, label: { de: "", en: "" },
-  help_text: { de: "", en: "" }, default: null, validation: {},
-  ai_elicit: false, export: true, audience: "basic",
+  name: "moscow_priority",
+  kind: "core",
+  type: "enum",
+  widget_key: null,
+  fields: [],
+  options: [],
+  required: false,
+  visible: false,
+  locked: false,
+  editable: true,
+  section: "classification",
+  order: 2,
+  label: { de: "", en: "" },
+  help_text: { de: "", en: "" },
+  default: null,
+  validation: {},
+  ai_elicit: false,
+  export: true,
+  audience: "basic",
 } as never;
 
 describe("NeedArtifactForm", () => {
@@ -169,9 +196,7 @@ describe("NeedArtifactForm", () => {
   it("hides an attribute the definition marks invisible", async () => {
     render(<NeedArtifactForm need={NEED} onSaved={vi.fn()} onDeleted={vi.fn()} />);
     await screen.findByTestId("artifact-field-title");
-    expect(
-      screen.queryByTestId("artifact-field-moscow_priority")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("artifact-field-moscow_priority")).not.toBeInTheDocument();
   });
 
   it("saves through stakeholderNeedApi.update", async () => {
@@ -267,9 +292,7 @@ describe("NeedArtifactForm", () => {
         title: "Other need",
       } as never;
       rerender(<NeedArtifactForm need={otherNeed} onSaved={vi.fn()} onDeleted={vi.fn()} />);
-      await waitFor(() =>
-        expect(screen.getByTestId("need-change-reason-input")).toHaveValue("")
-      );
+      await waitFor(() => expect(screen.getByTestId("need-change-reason-input")).toHaveValue(""));
     });
 
     // S-1: DELETE is gated by the same is_change_reason_required check as
@@ -319,10 +342,7 @@ describe("NeedArtifactForm", () => {
         />
       );
       onDirtyChange.mockClear();
-      await userEvent.type(
-        await screen.findByTestId("need-change-reason-input"),
-        "x"
-      );
+      await userEvent.type(await screen.findByTestId("need-change-reason-input"), "x");
       await waitFor(() => expect(onDirtyChange).toHaveBeenCalledWith(true));
     });
   });
@@ -399,9 +419,7 @@ describe("NeedArtifactForm", () => {
       custom_fields: { a: "1" },
     } as never;
     vi.mocked(stakeholderNeedApi.update).mockResolvedValue(NEED);
-    render(
-      <NeedArtifactForm need={needWithCustomFields} onSaved={vi.fn()} onDeleted={vi.fn()} />
-    );
+    render(<NeedArtifactForm need={needWithCustomFields} onSaved={vi.fn()} onDeleted={vi.fn()} />);
     await userEvent.click(await screen.findByTestId("artifact-form-save"));
     await waitFor(() =>
       expect(stakeholderNeedApi.update).toHaveBeenCalledWith(

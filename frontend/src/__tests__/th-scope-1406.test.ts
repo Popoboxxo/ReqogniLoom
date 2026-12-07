@@ -44,7 +44,7 @@ describe("table header scope (#1406)", () => {
   it("finds the header cells at all (guards against a vacuous scan)", () => {
     const total = tsxFiles(COMPONENTS_ROOT).reduce(
       (sum, file) => sum + thTags(readFileSync(file, "utf8")).length,
-      0,
+      0
     );
 
     // The repo carried 77 when this test was written. A lower bound keeps the
@@ -60,9 +60,7 @@ describe("table header scope (#1406)", () => {
       for (const tag of thTags(source)) {
         if (!/\bscope\s*=/.test(tag)) {
           offenders.push(
-            `${file.slice(COMPONENTS_ROOT.length + 1)}: ${tag
-              .replace(/\s+/g, " ")
-              .slice(0, 120)}`,
+            `${file.slice(COMPONENTS_ROOT.length + 1)}: ${tag.replace(/\s+/g, " ").slice(0, 120)}`
           );
         }
       }

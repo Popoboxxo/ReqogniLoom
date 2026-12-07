@@ -32,11 +32,7 @@ import { useOptionalWorkspace } from "../../../context/WorkspaceContext";
 import { useHasRole } from "../../../hooks/useHasRole";
 import { useInspectorAnnouncer } from "./InspectorLiveRegions";
 import { SUMMARY_TYPE_BY_KIND, SummaryOverview } from "./SummaryOverview";
-import {
-  REASON_FALLBACKS,
-  REASON_LABEL_KEYS,
-  formatGeneratedAt,
-} from "./summaryReasonLabels";
+import { REASON_FALLBACKS, REASON_LABEL_KEYS, formatGeneratedAt } from "./summaryReasonLabels";
 import type { ArtifactKind } from "./types";
 import styles from "./SummaryPanel.module.css";
 
@@ -47,10 +43,7 @@ export interface SummaryPanelProps {
   artifactType: string;
 }
 
-export function SummaryPanel({
-  artifactId,
-  artifactType,
-}: SummaryPanelProps): JSX.Element {
+export function SummaryPanel({ artifactId, artifactType }: SummaryPanelProps): JSX.Element {
   const { t } = useTranslation();
   // Async callbacks must not re-key on `t`'s identity (some hosts return a
   // fresh function per render); the ref carries the latest translator.
@@ -108,17 +101,14 @@ export function SummaryPanel({
         announcer?.polite(tRef.current("summary.loaded", "Summary loaded."));
       } catch {
         if (!mountedRef.current || token !== requestRef.current) return;
-        const message = tRef.current(
-          "summary.error",
-          "The summary could not be loaded.",
-        );
+        const message = tRef.current("summary.error", "The summary could not be loaded.");
         setError(message);
         announcer?.alert(message);
       } finally {
         if (mountedRef.current && token === requestRef.current) setLoading(false);
       }
     },
-    [artifactId, announcer],
+    [artifactId, announcer]
   );
 
   const hasSummary = summary !== null;
@@ -144,91 +134,91 @@ export function SummaryPanel({
         artifactType={summaryArtifactType}
         canRefresh={canRefresh}
       />
-    <section
-      className={styles.panel}
-      aria-label={t("summary.ariaLabel", "AI summary")}
-      aria-busy={loading}
-      data-testid="summary-panel"
-      data-artifact-type={artifactType}
-    >
-      <div className={styles.header}>
-        <h3 className={styles.heading}>{t("summary.title", "Summary")}</h3>
-        <button
-          type="button"
-          className={`btn-secondary ${styles.action}`}
-          disabled={loading || !artifactId}
-          onClick={(): void => void load(hasSummary)}
-          data-testid="summary-trigger"
-        >
-          {actionLabel}
-        </button>
-      </div>
-
-      {loading && (
-        <p className={styles.loading} role="status" data-testid="summary-loading">
-          {t("summary.loading", "Generating summary …")}
-        </p>
-      )}
-
-      {error && (
-        <p className={styles.error} data-testid="summary-error">
-          {error}
-        </p>
-      )}
-
-      {summary && summary.summary && (
-        <p className={styles.text} data-testid="summary-text">
-          {summary.summary}
-        </p>
-      )}
-
-      {summary?.degraded && (
-        <div className={styles.degraded} data-testid="summary-degraded">
-          <p className={styles.degradedTitle}>
-            {t("summary.degraded", "No AI summary available.")}
-          </p>
-          <p className={styles.degradedReason} data-testid="summary-degraded-reason">
-            {reasonLabel(summary.degradedReason)}
-          </p>
+      <section
+        className={styles.panel}
+        aria-label={t("summary.ariaLabel", "AI summary")}
+        aria-busy={loading}
+        data-testid="summary-panel"
+        data-artifact-type={artifactType}
+      >
+        <div className={styles.header}>
+          <h3 className={styles.heading}>{t("summary.title", "Summary")}</h3>
+          <button
+            type="button"
+            className={`btn-secondary ${styles.action}`}
+            disabled={loading || !artifactId}
+            onClick={(): void => void load(hasSummary)}
+            data-testid="summary-trigger"
+          >
+            {actionLabel}
+          </button>
         </div>
-      )}
 
-      {summary && (
-        <p className={styles.meta} data-testid="summary-meta">
-          {t("summary.meta", {
-            n: summary.neighbourCount,
-            depth: summary.traceDepth,
-            defaultValue: "Neighbours: {{n}} · depth {{depth}}",
-          })}
-          {summary.omittedNeighbours > 0 && (
-            <>
-              {" · "}
-              {t("summary.omitted", {
-                n: summary.omittedNeighbours,
-                defaultValue: "{{n}} more omitted",
-              })}
-            </>
-          )}
-          {" · "}
-          {t("summary.generatedAt", {
-            date: formatGeneratedAt(summary.generatedAt),
-            defaultValue: "Generated: {{date}}",
-          })}
-          {summary.cacheHit && (
-            <>
-              {" · "}
-              {t("summary.cacheHit", "from cache")}
-            </>
-          )}
-        </p>
-      )}
+        {loading && (
+          <p className={styles.loading} role="status" data-testid="summary-loading">
+            {t("summary.loading", "Generating summary …")}
+          </p>
+        )}
 
-      {!loading && !error && !summary && (
-        <p className={styles.empty} data-testid="summary-empty">
-          {t("summary.idle", "Not summarized yet.")}
-        </p>
-      )}
-    </section>
+        {error && (
+          <p className={styles.error} data-testid="summary-error">
+            {error}
+          </p>
+        )}
+
+        {summary && summary.summary && (
+          <p className={styles.text} data-testid="summary-text">
+            {summary.summary}
+          </p>
+        )}
+
+        {summary?.degraded && (
+          <div className={styles.degraded} data-testid="summary-degraded">
+            <p className={styles.degradedTitle}>
+              {t("summary.degraded", "No AI summary available.")}
+            </p>
+            <p className={styles.degradedReason} data-testid="summary-degraded-reason">
+              {reasonLabel(summary.degradedReason)}
+            </p>
+          </div>
+        )}
+
+        {summary && (
+          <p className={styles.meta} data-testid="summary-meta">
+            {t("summary.meta", {
+              n: summary.neighbourCount,
+              depth: summary.traceDepth,
+              defaultValue: "Neighbours: {{n}} · depth {{depth}}",
+            })}
+            {summary.omittedNeighbours > 0 && (
+              <>
+                {" · "}
+                {t("summary.omitted", {
+                  n: summary.omittedNeighbours,
+                  defaultValue: "{{n}} more omitted",
+                })}
+              </>
+            )}
+            {" · "}
+            {t("summary.generatedAt", {
+              date: formatGeneratedAt(summary.generatedAt),
+              defaultValue: "Generated: {{date}}",
+            })}
+            {summary.cacheHit && (
+              <>
+                {" · "}
+                {t("summary.cacheHit", "from cache")}
+              </>
+            )}
+          </p>
+        )}
+
+        {!loading && !error && !summary && (
+          <p className={styles.empty} data-testid="summary-empty">
+            {t("summary.idle", "Not summarized yet.")}
+          </p>
+        )}
+      </section>
     </>
   );
 }

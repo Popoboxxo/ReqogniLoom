@@ -165,30 +165,17 @@ export function BackupRestoreSection(): JSX.Element {
       </div>
 
       {error && (
-        <p
-          role="alert"
-          data-testid="backup-restore-error"
-          className={styles.errorText}
-        >
+        <p role="alert" data-testid="backup-restore-error" className={styles.errorText}>
           {error}
         </p>
       )}
 
       {/* Restore result summary */}
       {restoreResult && (
-        <div
-          data-testid="restore-result"
-          role="status"
-          className={styles.restoreResult}
-        >
-          <strong>
-            {t("adminOps.restoreDone", "Restore completed")}
-          </strong>{" "}
-          — {restoreResult.restored_tables.length}{" "}
-          {t("adminOps.tablesRestored", "tables restored")}
-          {restoreResult.completed_at
-            ? ` (${formatDate(restoreResult.completed_at)})`
-            : ""}
+        <div data-testid="restore-result" role="status" className={styles.restoreResult}>
+          <strong>{t("adminOps.restoreDone", "Restore completed")}</strong> —{" "}
+          {restoreResult.restored_tables.length} {t("adminOps.tablesRestored", "tables restored")}
+          {restoreResult.completed_at ? ` (${formatDate(restoreResult.completed_at)})` : ""}
         </div>
       )}
 
@@ -198,10 +185,7 @@ export function BackupRestoreSection(): JSX.Element {
           {t("loading", "Loading...")}
         </p>
       ) : backups.length === 0 ? (
-        <p
-          data-testid="backups-empty"
-          className={styles.emptyText}
-        >
+        <p data-testid="backups-empty" className={styles.emptyText}>
           {t("adminOps.empty", "No backups yet.")}
         </p>
       ) : (
@@ -216,9 +200,7 @@ export function BackupRestoreSection(): JSX.Element {
            containing block and pushed `documentElement.scrollWidth` out. */
         <div className={styles.tableScroll} data-testid="backups-table-scroll">
           <table data-testid="backups-table" className={styles.table}>
-            <caption className={styles.visuallyHidden}>
-              {t("adminOps.tableCaption")}
-            </caption>
+            <caption className={styles.visuallyHidden}>{t("adminOps.tableCaption")}</caption>
             <thead>
               <tr>
                 <th scope="col" className={styles.th}>
@@ -237,9 +219,7 @@ export function BackupRestoreSection(): JSX.Element {
                   {t("adminOps.created", "Created")}
                 </th>
                 <th scope="col" className={styles.th}>
-                  <span className={styles.visuallyHidden}>
-                    {t("adminOps.columnActions")}
-                  </span>
+                  <span className={styles.visuallyHidden}>{t("adminOps.columnActions")}</span>
                 </th>
               </tr>
             </thead>
@@ -247,9 +227,7 @@ export function BackupRestoreSection(): JSX.Element {
               {backups.map((backup) => (
                 <React.Fragment key={backup.id}>
                   <tr data-testid={`backup-row-${backup.id}`}>
-                    <td className={`${styles.td} ${styles.tdMono}`}>
-                      {backup.id.slice(0, 8)}…
-                    </td>
+                    <td className={`${styles.td} ${styles.tdMono}`}>{backup.id.slice(0, 8)}…</td>
                     <td className={styles.td}>{backup.backup_type}</td>
                     <td className={styles.td}>{backup.status}</td>
                     <td className={styles.td}>{formatBytes(backup.file_size_bytes)}</td>
@@ -260,9 +238,7 @@ export function BackupRestoreSection(): JSX.Element {
                           type="button"
                           data-testid={`backup-restore-${backup.id}`}
                           onClick={() => {
-                            setRestoreTargetId(
-                              restoreTargetId === backup.id ? null : backup.id
-                            );
+                            setRestoreTargetId(restoreTargetId === backup.id ? null : backup.id);
                             setConfirmationText("");
                             setRestoreResult(null);
                           }}
@@ -278,10 +254,7 @@ export function BackupRestoreSection(): JSX.Element {
                   {restoreTargetId === backup.id && (
                     <tr>
                       <td colSpan={6} className={`${styles.td} ${styles.tdRaised}`}>
-                        <div
-                          data-testid="restore-confirm-box"
-                          className={styles.restoreConfirmRow}
-                        >
+                        <div data-testid="restore-confirm-box" className={styles.restoreConfirmRow}>
                           <label
                             htmlFor="restore-confirmation-input"
                             className={styles.captchaLabel}
@@ -307,15 +280,10 @@ export function BackupRestoreSection(): JSX.Element {
                             type="button"
                             data-testid="restore-confirm-btn"
                             onClick={() => void handleRestore()}
-                            disabled={
-                              isRestoring ||
-                              confirmationText !== RESTORE_CONFIRMATION_TEXT
-                            }
+                            disabled={isRestoring || confirmationText !== RESTORE_CONFIRMATION_TEXT}
                             className="btn-danger"
                           >
-                            {isRestoring
-                              ? "…"
-                              : t("adminOps.restoreConfirm", "Restore now")}
+                            {isRestoring ? "…" : t("adminOps.restoreConfirm", "Restore now")}
                           </button>
                         </div>
                       </td>
@@ -333,14 +301,8 @@ export function BackupRestoreSection(): JSX.Element {
           (and it is a text hint, not a decorative shadow, so it survives a
           forced-colors theme too). */}
       {!isLoading && backups.length > 0 && (
-        <p
-          data-testid="backups-table-scroll-hint"
-          className={styles.scrollHint}
-        >
-          {t(
-            "adminOps.tableScrollHint",
-            "Scroll sideways to reach every column and action.",
-          )}
+        <p data-testid="backups-table-scroll-hint" className={styles.scrollHint}>
+          {t("adminOps.tableScrollHint", "Scroll sideways to reach every column and action.")}
         </p>
       )}
     </section>

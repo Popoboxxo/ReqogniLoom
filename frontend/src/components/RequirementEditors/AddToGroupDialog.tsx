@@ -86,9 +86,7 @@ export function AddToGroupDialog({
     try {
       await onAdd(group.id, requirementId);
     } catch (err: unknown) {
-      setActionError(
-        extractApiErrorMessage(err) ?? t("groups.addFailed"),
-      );
+      setActionError(extractApiErrorMessage(err) ?? t("groups.addFailed"));
     } finally {
       setBusyGroupId(null);
     }
@@ -212,7 +210,10 @@ export function AddToGroupDialog({
                       <span className={styles.groupDescription}>{group.description}</span>
                     )}
                     {member && (
-                      <span className={styles.memberHint} data-testid={`group-add-ismember-${group.id}`}>
+                      <span
+                        className={styles.memberHint}
+                        data-testid={`group-add-ismember-${group.id}`}
+                      >
                         {t("groups.alreadyMember")}
                       </span>
                     )}

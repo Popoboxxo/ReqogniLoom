@@ -14,11 +14,7 @@
  */
 
 import { ForbiddenError } from "../../api/errors";
-import type {
-  AuditCounts,
-  AuditFinding,
-  AuditScopeKind,
-} from "../../api/audit";
+import type { AuditCounts, AuditFinding, AuditScopeKind } from "../../api/audit";
 import type { ApiError, Artifact } from "../../types";
 
 // ---------------------------------------------------------------------------
@@ -139,8 +135,7 @@ const UUID_IN_TEXT = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
  * tooltip — presentation only, the message itself is never altered.
  */
 export type MessageSegment =
-  | { kind: "text"; value: string }
-  | { kind: "id"; value: string; short: string };
+  { kind: "text"; value: string } | { kind: "id"; value: string; short: string };
 
 /** Split a finding message into prose runs and shortened UUID handles. */
 export function segmentMessage(message: string): MessageSegment[] {
@@ -172,12 +167,10 @@ export function filterFindings(
   findings: AuditFinding[],
   severityFilter: "all" | "blocker" | "warning",
   ruleFilter: string,
-  showSuppressed: boolean,
+  showSuppressed: boolean
 ): AuditFinding[] {
   let list =
-    severityFilter === "all"
-      ? findings
-      : findings.filter((f) => f.severity === severityFilter);
+    severityFilter === "all" ? findings : findings.filter((f) => f.severity === severityFilter);
   // #1262: rule filter (client-side) — the rule-id select shows per-rule
   // counters derived from the currently loaded findings.
   if (ruleFilter !== "all") list = list.filter((f) => f.rule_id === ruleFilter);
@@ -208,7 +201,7 @@ export function buildRuleOptions(findings: AuditFinding[]): [string, number][] {
 export function computeCounts(
   reportCounts: AuditCounts | null,
   adoptedSinceRun: AuditFinding[],
-  waivedSinceRun: AuditFinding[],
+  waivedSinceRun: AuditFinding[]
 ): AuditCounts {
   if (!reportCounts) return EMPTY_COUNTS;
   const adoptedBlockers = adoptedSinceRun.filter((f) => f.severity === "blocker").length;
@@ -224,10 +217,7 @@ export function computeCounts(
     // Every adopted finding removed exactly one row from the run, so the
     // warnings are the adopted findings that were not blockers.
     warnings: decrement(reportCounts.warnings, adoptedSinceRun.length - adoptedBlockers),
-    suppressed: Math.max(
-      0,
-      reportCounts.suppressed + waivedSinceRun.length - adoptedSuppressed
-    ),
+    suppressed: Math.max(0, reportCounts.suppressed + waivedSinceRun.length - adoptedSuppressed),
     suppressed_blockers: Math.max(
       0,
       reportCounts.suppressed_blockers + waivedBlockers - adoptedSuppressedBlockers
@@ -236,9 +226,7 @@ export function computeCounts(
 }
 
 /** Group the visible rows by rule id, with a stable rule-id ordering. */
-export function groupFindingsByRule(
-  findings: AuditFinding[],
-): [string, AuditFinding[]][] {
+export function groupFindingsByRule(findings: AuditFinding[]): [string, AuditFinding[]][] {
   const groups = new Map<string, AuditFinding[]>();
   for (const f of findings) {
     const list = groups.get(f.rule_id) ?? [];

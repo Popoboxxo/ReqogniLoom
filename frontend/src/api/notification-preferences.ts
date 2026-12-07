@@ -23,10 +23,7 @@ import { apiClient } from "./client";
 
 /** The four notification triggers a user can switch on or off. */
 export type NotificationPreferenceKind =
-  | "assigned"
-  | "comment_added"
-  | "transition_pending"
-  | "suspect_flagged";
+  "assigned" | "comment_added" | "transition_pending" | "suspect_flagged";
 
 /** All kinds, in display order. Mirrors OPTIONAL_FEATURES in preferences.ts. */
 export const NOTIFICATION_PREFERENCE_KINDS: readonly NotificationPreferenceKind[] = [

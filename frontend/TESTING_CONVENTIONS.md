@@ -20,6 +20,7 @@ src/
 ```
 
 **Rationale:**
+
 - Centralized test discovery and maintenance
 - Clear separation between implementation and tests
 - Easier to manage shared test utilities and fixtures
@@ -37,6 +38,7 @@ src/api/
 ```
 
 **Rationale:**
+
 - Tight coupling between utility and its test
 - Simpler to maintain for small, focused modules
 

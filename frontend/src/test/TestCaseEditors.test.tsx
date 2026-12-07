@@ -90,7 +90,9 @@ vi.mock("../api/testcases", () => ({
 vi.mock("../api/tracelinks", () => ({
   tracelinksApi: {
     list: vi.fn(),
-    listForArtifact: vi.fn().mockResolvedValue({ count: 0, next: null, previous: null, results: [] }),
+    listForArtifact: vi
+      .fn()
+      .mockResolvedValue({ count: 0, next: null, previous: null, results: [] }),
     create: vi.fn(),
     delete: vi.fn(),
     // Task 3.3: <TraceSpine>'s useDerivationChain calls impact() on mount.
@@ -154,11 +156,8 @@ vi.mock("../api/comments", () => ({
 }));
 
 vi.mock("../components/shared/ArtifactInspector", async (importActual) => {
-  const actual =
-    await importActual<typeof import("../components/shared/ArtifactInspector")>();
-  const { CommentPanel } = await import(
-    "../components/shared/ArtifactInspector/CommentPanel"
-  );
+  const actual = await importActual<typeof import("../components/shared/ArtifactInspector")>();
+  const { CommentPanel } = await import("../components/shared/ArtifactInspector/CommentPanel");
   return {
     ...actual,
     InspectorShell: (props: {
@@ -186,7 +185,7 @@ vi.mock("../components/shared/ArtifactInspector", async (importActual) => {
               "initialTab",
               "coveredRef",
               "onShowInSpine",
-            ].includes(key),
+            ].includes(key)
         ),
       };
       return inspectorProbe.renderRealComments ? (
@@ -240,7 +239,12 @@ function renderEditor(initialPath = `/testcases/${TEST_CASE.id}`): ReturnType<ty
 describe("TestCaseEditors Task 2.4 concept remodel (PageHeader / ArtifactRow / Dialog / EmptyState)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(testcasesApi.list).mockResolvedValue({ results: [TEST_CASE], count: 1, next: null, previous: null });
+    vi.mocked(testcasesApi.list).mockResolvedValue({
+      results: [TEST_CASE],
+      count: 1,
+      next: null,
+      previous: null,
+    });
     vi.mocked(testcasesApi.listAll).mockResolvedValue([TEST_CASE]);
     vi.mocked(testcasesApi.get).mockResolvedValue(TEST_CASE);
   });
@@ -279,7 +283,7 @@ describe("TestCaseEditors Task 2.4 concept remodel (PageHeader / ArtifactRow / D
     // GH-453: the API value is lowercase ("draft"); the badge renders the
     // human-readable label ("Draft"). See utils/workflowStatus.
     expect(screen.getByTestId(`tc-row-${TEST_CASE.id}-status`)).toHaveTextContent(
-      getWorkflowStatusLabel(TEST_CASE.status),
+      getWorkflowStatusLabel(TEST_CASE.status)
     );
   });
 
@@ -518,8 +522,14 @@ describe("TestCaseEditors Task 2.4 concept remodel (PageHeader / ArtifactRow / D
       if (path === "/auth/me/") {
         return Promise.resolve({
           user: {
-            id: "u-1", username: "tester", email: "t@x.test", first_name: "",
-            last_name: "", is_active: true, tenant_id: "t-1", roles: ["admin"],
+            id: "u-1",
+            username: "tester",
+            email: "t@x.test",
+            first_name: "",
+            last_name: "",
+            is_active: true,
+            tenant_id: "t-1",
+            roles: ["admin"],
           },
           tenant_id: "t-1",
           roles: ["admin"],
@@ -531,9 +541,14 @@ describe("TestCaseEditors Task 2.4 concept remodel (PageHeader / ArtifactRow / D
           drifted: true,
           memberships: [
             {
-              baseline_id: "b-1", baseline_name: "Release 1.8", scope: "project",
-              baselined_at: "2026-09-01T10:00:00Z", baselined_version: 3,
-              current_version: 4, drifted: true, drift_known: true,
+              baseline_id: "b-1",
+              baseline_name: "Release 1.8",
+              scope: "project",
+              baselined_at: "2026-09-01T10:00:00Z",
+              baselined_version: 3,
+              current_version: 4,
+              drifted: true,
+              drift_known: true,
             },
           ],
         });
@@ -566,8 +581,14 @@ describe("TestCaseEditors Task 2.4 concept remodel (PageHeader / ArtifactRow / D
       if (path === "/auth/me/") {
         return Promise.resolve({
           user: {
-            id: "u-1", username: "tester", email: "t@x.test", first_name: "",
-            last_name: "", is_active: true, tenant_id: "t-1", roles: ["admin"],
+            id: "u-1",
+            username: "tester",
+            email: "t@x.test",
+            first_name: "",
+            last_name: "",
+            is_active: true,
+            tenant_id: "t-1",
+            roles: ["admin"],
           },
           tenant_id: "t-1",
           roles: ["admin"],
@@ -579,9 +600,14 @@ describe("TestCaseEditors Task 2.4 concept remodel (PageHeader / ArtifactRow / D
           drifted: true,
           memberships: [
             {
-              baseline_id: "b-1", baseline_name: "Release 1.8", scope: "project",
-              baselined_at: "2026-09-01T10:00:00Z", baselined_version: 3,
-              current_version: 4, drifted: true, drift_known: true,
+              baseline_id: "b-1",
+              baseline_name: "Release 1.8",
+              scope: "project",
+              baselined_at: "2026-09-01T10:00:00Z",
+              baselined_version: 3,
+              current_version: 4,
+              drifted: true,
+              drift_known: true,
             },
           ],
         });
@@ -620,7 +646,12 @@ describe("TestCaseEditors — inspector shell mount (#1762 M2)", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(testcasesApi.list).mockResolvedValue({ results: [TC_WITH_ARTIFACT], count: 1, next: null, previous: null } as any);
+    vi.mocked(testcasesApi.list).mockResolvedValue({
+      results: [TC_WITH_ARTIFACT],
+      count: 1,
+      next: null,
+      previous: null,
+    } as any);
     vi.mocked(testcasesApi.listAll).mockResolvedValue([TC_WITH_ARTIFACT] as any);
     vi.mocked(testcasesApi.get).mockResolvedValue(TC_WITH_ARTIFACT as any);
     vi.mocked(tracelinksApi.listForArtifact).mockResolvedValue({
@@ -654,7 +685,9 @@ describe("TestCaseEditors — inspector shell mount (#1762 M2)", () => {
     try {
       renderEditor(`/testcases/${TEST_CASE.id}`);
 
-      await waitFor(() => expect(commentsApi.list).toHaveBeenCalledWith(TC_WITH_ARTIFACT.artifact_id));
+      await waitFor(() =>
+        expect(commentsApi.list).toHaveBeenCalledWith(TC_WITH_ARTIFACT.artifact_id)
+      );
       expect(commentsApi.list).not.toHaveBeenCalledWith(TEST_CASE.id);
     } finally {
       inspectorProbe.renderRealComments = false;
@@ -686,13 +719,19 @@ describe("TestCaseEditors — inspector shell mount (#1762 M2)", () => {
 });
 
 describe("TestCaseEditors — include_deleted reveals outdated test cases (D6)", () => {
-  const OUTDATED_TC = { ...TEST_CASE, id: "tc-outdated-1", title: "Retired test case", status: "Deprecated" };
+  const OUTDATED_TC = {
+    ...TEST_CASE,
+    id: "tc-outdated-1",
+    title: "Retired test case",
+    status: "Deprecated",
+  };
 
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(testcasesApi.get).mockResolvedValue(TEST_CASE as never);
-    vi.mocked(testcasesApi.listAll).mockImplementation(async (_ws: string, includeDeleted?: boolean) =>
-      (includeDeleted ? [TEST_CASE, OUTDATED_TC] : [TEST_CASE]) as never,
+    vi.mocked(testcasesApi.listAll).mockImplementation(
+      async (_ws: string, includeDeleted?: boolean) =>
+        (includeDeleted ? [TEST_CASE, OUTDATED_TC] : [TEST_CASE]) as never
     );
   });
 
@@ -738,7 +777,12 @@ describe("TestCaseEditors — trace-link list in the detail area (T-C3-1)", () =
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(testcasesApi.list).mockResolvedValue({ results: [TEST_CASE], count: 1, next: null, previous: null });
+    vi.mocked(testcasesApi.list).mockResolvedValue({
+      results: [TEST_CASE],
+      count: 1,
+      next: null,
+      previous: null,
+    });
     vi.mocked(testcasesApi.listAll).mockResolvedValue([TEST_CASE]);
     vi.mocked(testcasesApi.get).mockResolvedValue(TEST_CASE);
     vi.mocked(tracelinksApi.listForArtifact).mockResolvedValue({
@@ -857,12 +901,10 @@ describe("TestCaseEditors — Task 5 trace footer host migration", () => {
     expect(screen.getAllByTestId("trace-footer")).toHaveLength(1);
     expect(
       ["splitview-list", "splitview-detail", "splitview-spine"].some(
-        (id) => footer.closest(`[data-testid="${id}"]`) !== null,
-      ),
+        (id) => footer.closest(`[data-testid="${id}"]`) !== null
+      )
     ).toBe(false);
-    expect(
-      footer.parentElement?.querySelector('[data-testid="splitview-list"]'),
-    ).not.toBeNull();
+    expect(footer.parentElement?.querySelector('[data-testid="splitview-list"]')).not.toBeNull();
     expect(screen.queryByTestId("splitview-spine")).not.toBeInTheDocument();
     expect(screen.queryByTestId("trace-spine")).not.toBeInTheDocument();
   });

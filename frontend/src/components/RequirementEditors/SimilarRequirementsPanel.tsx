@@ -17,11 +17,11 @@
  *   - 503 SERVICE_UNAVAILABLE: pgvector is not available.
  */
 
-import { useCallback, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { requirementsApi } from '../../api/requirements';
-import type { ApiError, SimilarRequirement, UUID } from '../../types';
-import styles from './SimilarRequirementsPanel.module.css';
+import { useCallback, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { requirementsApi } from "../../api/requirements";
+import type { ApiError, SimilarRequirement, UUID } from "../../types";
+import styles from "./SimilarRequirementsPanel.module.css";
 import { toUserErrorMessage } from "../../utils/userErrorMessage";
 
 interface SimilarRequirementsPanelProps {
@@ -31,45 +31,42 @@ interface SimilarRequirementsPanelProps {
 }
 
 type PanelState =
-  | { status: 'idle' }
-  | { status: 'loading' }
-  | { status: 'no-embedding' }
-  | { status: 'unavailable' }
-  | { status: 'error'; message: string }
-  | { status: 'ready'; results: SimilarRequirement[] };
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "no-embedding" }
+  | { status: "unavailable" }
+  | { status: "error"; message: string }
+  | { status: "ready"; results: SimilarRequirement[] };
 
 export function SimilarRequirementsPanel({
   requirementId,
   onSelect,
 }: SimilarRequirementsPanelProps): JSX.Element {
   const { t } = useTranslation();
-  const [state, setState] = useState<PanelState>({ status: 'idle' });
+  const [state, setState] = useState<PanelState>({ status: "idle" });
 
   const handleFindSimilar = useCallback(async (): Promise<void> => {
-    setState({ status: 'loading' });
+    setState({ status: "loading" });
     try {
       const results = await requirementsApi.getSimilarRequirements(requirementId, 10);
-      setState({ status: 'ready', results });
+      setState({ status: "ready", results });
     } catch (err: unknown) {
       const code = (err as Partial<ApiError>)?.error?.code;
-      if (code === 'VALIDATION_ERROR') {
-        setState({ status: 'no-embedding' });
-      } else if (code === 'SERVICE_UNAVAILABLE') {
-        setState({ status: 'unavailable' });
+      if (code === "VALIDATION_ERROR") {
+        setState({ status: "no-embedding" });
+      } else if (code === "SERVICE_UNAVAILABLE") {
+        setState({ status: "unavailable" });
       } else {
-        setState({ status: 'error', message: toUserErrorMessage(err, t) });
+        setState({ status: "error", message: toUserErrorMessage(err, t) });
       }
     }
   }, [requirementId]);
 
   return (
-    <section
-      data-testid="similar-requirements-panel"
-      className={styles.panel}
-    >
+    <section data-testid="similar-requirements-panel" className={styles.panel}>
       <div className={styles.header}>
         <h4 className={styles.heading}>
-          {t('requirements.similar.heading', 'Similar Requirements')}
+          {t("requirements.similar.heading", "Similar Requirements")}
         </h4>
         {/* Issue #926 (part 2): the hand-rolled inline-styled primary button
             moved onto the canonical `btn-primary` class, so its height/radius
@@ -80,65 +77,46 @@ export function SimilarRequirementsPanel({
           className="btn-primary"
           data-testid="find-similar-btn"
           onClick={() => void handleFindSimilar()}
-          disabled={state.status === 'loading'}
+          disabled={state.status === "loading"}
         >
-          {state.status === 'loading'
-            ? t('loading', 'Loading…')
-            : t('requirements.similar.findButton', 'Find Similar')}
+          {state.status === "loading"
+            ? t("loading", "Loading…")
+            : t("requirements.similar.findButton", "Find Similar")}
         </button>
       </div>
 
       {/* Defensive-only since issue #847: the backend generates a missing
           embedding lazily and degrades to an empty 'ready' result, so this
           400 VALIDATION_ERROR branch is no longer expected to be reached. */}
-      {state.status === 'no-embedding' && (
-        <p
-          data-testid="similar-no-embedding"
-          className={styles.mutedText}
-        >
+      {state.status === "no-embedding" && (
+        <p data-testid="similar-no-embedding" className={styles.mutedText}>
           {t(
-            'requirements.similar.noEmbedding',
-            'No embedding available — similarity search not possible.'
+            "requirements.similar.noEmbedding",
+            "No embedding available — similarity search not possible."
           )}
         </p>
       )}
 
-      {state.status === 'unavailable' && (
-        <p
-          data-testid="similar-unavailable"
-          className={styles.mutedText}
-        >
-          {t(
-            'requirements.similar.unavailable',
-            'Similarity search is temporarily unavailable.'
-          )}
+      {state.status === "unavailable" && (
+        <p data-testid="similar-unavailable" className={styles.mutedText}>
+          {t("requirements.similar.unavailable", "Similarity search is temporarily unavailable.")}
         </p>
       )}
 
-      {state.status === 'error' && (
-        <p
-          role="alert"
-          data-testid="similar-error"
-          className={styles.errorText}
-        >
+      {state.status === "error" && (
+        <p role="alert" data-testid="similar-error" className={styles.errorText}>
           {state.message}
         </p>
       )}
 
-      {state.status === 'ready' && state.results.length === 0 && (
-        <p
-          data-testid="similar-empty"
-          className={styles.mutedText}
-        >
-          {t('requirements.similar.empty', 'No similar requirements found.')}
+      {state.status === "ready" && state.results.length === 0 && (
+        <p data-testid="similar-empty" className={styles.mutedText}>
+          {t("requirements.similar.empty", "No similar requirements found.")}
         </p>
       )}
 
-      {state.status === 'ready' && state.results.length > 0 && (
-        <ul
-          data-testid="similar-results"
-          className={styles.results}
-        >
+      {state.status === "ready" && state.results.length > 0 && (
+        <ul data-testid="similar-results" className={styles.results}>
           {state.results.map((hit) => (
             <li key={hit.id}>
               <button
@@ -147,12 +125,12 @@ export function SimilarRequirementsPanel({
                 className={`btn-ghost ${styles.resultButton}`}
               >
                 <span className={styles.resultName}>
-                  {hit.uid ? `${hit.uid} · ` : ''}
+                  {hit.uid ? `${hit.uid} · ` : ""}
                   {hit.title}
                 </span>
                 <span className={styles.resultMeta}>
                   {`${Math.round(hit.similarity_score * 100)}%`}
-                  {hit.status ? ` · ${hit.status}` : ''}
+                  {hit.status ? ` · ${hit.status}` : ""}
                 </span>
               </button>
             </li>

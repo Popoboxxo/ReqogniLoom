@@ -40,7 +40,9 @@
 /* The panel is programmatically focusable (tabIndex=-1); when it takes the
    focus itself — a dialog without any control — that has to be visible. */
 .panel:focus-visible {
-  box-shadow: var(--shadow-card), 0 0 0 2px var(--color-focus);
+  box-shadow:
+    var(--shadow-card),
+    0 0 0 2px var(--color-focus);
 }
 
 /* Bottom-sheet drag handle (issue #874). Hidden above the sheet breakpoint:

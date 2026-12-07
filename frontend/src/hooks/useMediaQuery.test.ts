@@ -24,11 +24,9 @@ interface MatchMediaStub {
 /** Install a controllable `window.matchMedia` for one test. */
 function installMatchMedia(initialMatches: boolean): MatchMediaStub {
   const listeners = new Set<ChangeListener>();
-  const removeEventListener = vi.fn(
-    (_type: string, listener: ChangeListener) => {
-      listeners.delete(listener);
-    }
-  );
+  const removeEventListener = vi.fn((_type: string, listener: ChangeListener) => {
+    listeners.delete(listener);
+  });
   const mediaQueryList = {
     matches: initialMatches,
     media: "",
@@ -100,10 +98,9 @@ describe("useMediaQuery", () => {
 
   it("re-reads the match when the query changes", () => {
     const { emit } = installMatchMedia(true);
-    const { result, rerender } = renderHook(
-      ({ query }) => useMediaQuery(query),
-      { initialProps: { query: "(max-width: 1024px)" } }
-    );
+    const { result, rerender } = renderHook(({ query }) => useMediaQuery(query), {
+      initialProps: { query: "(max-width: 1024px)" },
+    });
     expect(result.current).toBe(true);
 
     rerender({ query: "(max-width: 600px)" });

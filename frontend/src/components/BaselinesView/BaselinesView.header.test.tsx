@@ -49,7 +49,7 @@ const renderBaselinesView = () => {
   return render(
     <QueryClientProvider client={queryClient}>
       <BaselinesView />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
 };
 

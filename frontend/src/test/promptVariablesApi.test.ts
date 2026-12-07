@@ -41,9 +41,7 @@ describe("promptVariablesApi", () => {
 
     await promptVariablesApi.list(WORKSPACE_ID);
 
-    expect(get).toHaveBeenCalledWith(
-      `/prompt-variables/?workspace_id=${WORKSPACE_ID}`
-    );
+    expect(get).toHaveBeenCalledWith(`/prompt-variables/?workspace_id=${WORKSPACE_ID}`);
   });
 
   it("saves a value as a JSON body at the requested scope", async () => {

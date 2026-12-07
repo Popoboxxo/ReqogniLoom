@@ -22,10 +22,7 @@ import React from "react";
 vi.mock("../../api/milestones");
 vi.mock("../../api/baselines");
 vi.mock("react-i18next", () => {
-  const t = (
-    key: string,
-    fallbackOrOptions?: string | Record<string, unknown>
-  ): string =>
+  const t = (key: string, fallbackOrOptions?: string | Record<string, unknown>): string =>
     typeof fallbackOrOptions === "string" ? fallbackOrOptions : key;
   return { useTranslation: () => ({ t }) };
 });
@@ -136,10 +133,7 @@ describe("MilestoneList (Plan B B6-T2)", () => {
     renderList();
     await user.click(screen.getByTestId("milestone-create-button"));
 
-    await user.type(
-      screen.getByTestId("milestone-name-input"),
-      "CDR Fahrwerk"
-    );
+    await user.type(screen.getByTestId("milestone-name-input"), "CDR Fahrwerk");
     fireEvent.change(screen.getByTestId("milestone-target-date-input"), {
       target: { value: "2027-01-15" },
     });
@@ -202,9 +196,9 @@ describe("MilestoneList (Plan B B6-T2)", () => {
         },
       ],
     });
-    vi.mocked(
-      milestonesModule.milestonesApi.bindBaseline
-    ).mockResolvedValue(makeMilestone({ baseline_id: "bl-1", version: 4 }));
+    vi.mocked(milestonesModule.milestonesApi.bindBaseline).mockResolvedValue(
+      makeMilestone({ baseline_id: "bl-1", version: 4 })
+    );
 
     renderList();
     await user.click(await screen.findByTestId("milestone-row-select-ms-1"));
@@ -217,9 +211,7 @@ describe("MilestoneList (Plan B B6-T2)", () => {
     await user.click(screen.getByTestId("milestone-bind-baseline"));
 
     await waitFor(() => {
-      expect(
-        milestonesModule.milestonesApi.bindBaseline
-      ).toHaveBeenCalledWith("ms-1", "bl-1", 3);
+      expect(milestonesModule.milestonesApi.bindBaseline).toHaveBeenCalledWith("ms-1", "bl-1", 3);
     });
   });
 
@@ -241,9 +233,7 @@ describe("MilestoneList (Plan B B6-T2)", () => {
     await user.click(screen.getByTestId("milestone-record-audit"));
 
     await waitFor(() => {
-      expect(
-        milestonesModule.milestonesApi.recordAudit
-      ).toHaveBeenCalledWith("ms-1", 3);
+      expect(milestonesModule.milestonesApi.recordAudit).toHaveBeenCalledWith("ms-1", 3);
     });
   });
 });

@@ -21,10 +21,7 @@ import { useTranslation } from "react-i18next";
 import { StatusBadge } from "../shared/StatusBadge";
 import { getWorkflowStatusLabel } from "../../utils/workflowStatus";
 import { extractApiErrorMessage } from "../../api/client";
-import {
-  useDocumentTransitions,
-  useTransitionDocument,
-} from "../../queries/documents";
+import { useDocumentTransitions, useTransitionDocument } from "../../queries/documents";
 import type { Document } from "../../types";
 import styles from "./Documents.module.css";
 
@@ -49,8 +46,7 @@ export function DocumentLifecycle({
     () => transitionsQuery.data?.allowed_transitions ?? [],
     [transitionsQuery.data]
   );
-  const currentState =
-    transitionsQuery.data?.current_state ?? document.status;
+  const currentState = transitionsQuery.data?.current_state ?? document.status;
 
   const [targetState, setTargetState] = useState("");
   const [reason, setReason] = useState("");
@@ -66,9 +62,7 @@ export function DocumentLifecycle({
     }
   }, [allowed, targetState]);
 
-  const selected = allowed.find(
-    (item) => item.target_state === targetState
-  );
+  const selected = allowed.find((item) => item.target_state === targetState);
   const needsReason = Boolean(selected?.requires_change_reason);
   const needsCredential = Boolean(selected?.signature_gate);
   const canExecute =
@@ -131,20 +125,13 @@ export function DocumentLifecycle({
         </span>
       )}
 
-      {!transitionsQuery.isLoading &&
-        !transitionsQuery.error &&
-        allowed.length === 0 && (
-          <span data-testid="document-lifecycle-none">
-            {t("documents.transitionNone")}
-          </span>
-        )}
+      {!transitionsQuery.isLoading && !transitionsQuery.error && allowed.length === 0 && (
+        <span data-testid="document-lifecycle-none">{t("documents.transitionNone")}</span>
+      )}
 
       {canWrite && allowed.length > 0 && (
         <div className={styles.transitionControls}>
-          <label
-            className={styles.label}
-            htmlFor="document-transition-select"
-          >
+          <label className={styles.label} htmlFor="document-transition-select">
             {t("documents.transitionLabel")}
           </label>
           <select
@@ -165,10 +152,7 @@ export function DocumentLifecycle({
 
           {needsReason && (
             <>
-              <label
-                className={styles.label}
-                htmlFor="document-transition-reason"
-              >
+              <label className={styles.label} htmlFor="document-transition-reason">
                 {t("documents.transitionReason")}
               </label>
               <textarea
@@ -186,10 +170,7 @@ export function DocumentLifecycle({
 
           {needsCredential && (
             <>
-              <label
-                className={styles.label}
-                htmlFor="document-transition-credential"
-              >
+              <label className={styles.label} htmlFor="document-transition-credential">
                 {t("documents.transitionCredential")}
               </label>
               <input
@@ -221,8 +202,7 @@ export function DocumentLifecycle({
 
       {transitionMutation.error && (
         <p role="alert" className={styles.error} data-testid="document-transition-error">
-          {extractApiErrorMessage(transitionMutation.error) ??
-            t("documents.transitionError")}
+          {extractApiErrorMessage(transitionMutation.error) ?? t("documents.transitionError")}
         </p>
       )}
     </div>

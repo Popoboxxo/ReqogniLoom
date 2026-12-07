@@ -51,12 +51,7 @@ export interface LegacyTestCaseStep {
  * path.
  */
 export type TestCaseType =
-  | "system"
-  | "integration"
-  | "unit"
-  | "inspection"
-  | "analysis"
-  | "demonstration";
+  "system" | "integration" | "unit" | "inspection" | "analysis" | "demonstration";
 
 /**
  * #424: provenance of a TestCase's content — mirror of
@@ -176,10 +171,7 @@ export const testcasesApi = {
    * `POST /api/v1/testcases/{id}/review/`. Idempotent server-side; `reviewed`
    * defaults to `true`. The response is the full updated TestCase.
    */
-  review(
-    id: UUID,
-    data: { reviewed?: boolean; change_reason?: string } = {}
-  ): Promise<TestCase> {
+  review(id: UUID, data: { reviewed?: boolean; change_reason?: string } = {}): Promise<TestCase> {
     return apiClient.post<TestCase>(`/testcases/${id}/review/`, data);
   },
 

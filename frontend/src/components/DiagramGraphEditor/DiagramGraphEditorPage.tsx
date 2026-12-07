@@ -74,10 +74,21 @@ export function DiagramGraphEditorPage(): JSX.Element {
   const navigate = useNavigate();
   const { id: diagramId } = useParams<{ id: string }>();
 
-  const { payload, diagramName, isLoading, error, save, flush, isSaving, saveError, resetSaveError } =
-    useGraphPayload(diagramId);
+  const {
+    payload,
+    diagramName,
+    isLoading,
+    error,
+    save,
+    flush,
+    isSaving,
+    saveError,
+    resetSaveError,
+  } = useGraphPayload(diagramId);
 
-  const [draft, setDraft] = useState<{ nodes: GraphFlowNode[]; edges: GraphFlowEdge[] } | null>(null);
+  const [draft, setDraft] = useState<{ nodes: GraphFlowNode[]; edges: GraphFlowEdge[] } | null>(
+    null
+  );
   const [loadedForId, setLoadedForId] = useState<string | undefined>(undefined);
   const [selection, setSelection] = useState<Selection>({ kind: "none" });
   const [editMode, setEditMode] = useState(false);
@@ -95,7 +106,6 @@ export function DiagramGraphEditorPage(): JSX.Element {
 
   const nodes = draft?.nodes ?? EMPTY_FLOW_NODES;
   const edges = draft?.edges ?? EMPTY_FLOW_EDGES;
-
 
   // --- draft mutations (local only, until Save) ---------------------------
 
@@ -135,15 +145,12 @@ export function DiagramGraphEditorPage(): JSX.Element {
     [handleUpdateNode]
   );
 
-  const handleNodeDragStop = useCallback(
-    (id: string, position: { x: number; y: number }): void => {
-      setDraft((prev) => {
-        if (!prev) return prev;
-        return { ...prev, nodes: prev.nodes.map((n) => (n.id === id ? { ...n, position } : n)) };
-      });
-    },
-    []
-  );
+  const handleNodeDragStop = useCallback((id: string, position: { x: number; y: number }): void => {
+    setDraft((prev) => {
+      if (!prev) return prev;
+      return { ...prev, nodes: prev.nodes.map((n) => (n.id === id ? { ...n, position } : n)) };
+    });
+  }, []);
 
   const handleAddNode = useCallback((): void => {
     const id = newNodeId();
@@ -298,7 +305,11 @@ export function DiagramGraphEditorPage(): JSX.Element {
   // dirty/save-status indicator and both exit guards. The manual Save button
   // below is deliberately left untouched and unconditional: autosave is
   // additive, it does not replace the explicit save path.
-  const { status: saveStatus, isDirty, saveNow } = useGraphAutosave({
+  const {
+    status: saveStatus,
+    isDirty,
+    saveNow,
+  } = useGraphAutosave({
     draft,
     buildPayload,
     save,
@@ -327,21 +338,21 @@ export function DiagramGraphEditorPage(): JSX.Element {
     saveStatus === "saving"
       ? t("diagramGraph.status.saving")
       : saveStatus === "saved"
-      ? t("diagramGraph.status.saved")
-      : saveStatus === "error"
-      ? t("diagramGraph.status.error")
-      : isDirty
-      ? t("diagramGraph.status.unsaved")
-      : "";
+        ? t("diagramGraph.status.saved")
+        : saveStatus === "error"
+          ? t("diagramGraph.status.error")
+          : isDirty
+            ? t("diagramGraph.status.unsaved")
+            : "";
 
   const saveStatusClassName =
     saveStatus === "saved"
       ? styles.saveStatusSaved
       : saveStatus === "error"
-      ? styles.saveStatusError
-      : isDirty || saveStatus === "dirty"
-      ? styles.saveStatusDirty
-      : "";
+        ? styles.saveStatusError
+        : isDirty || saveStatus === "dirty"
+          ? styles.saveStatusDirty
+          : "";
 
   const toggleEditMode = useCallback((): void => {
     setEditMode((v) => {
@@ -373,12 +384,18 @@ export function DiagramGraphEditorPage(): JSX.Element {
         </button>
         <div className={styles.headerTitleGroup}>
           <span className={styles.headerDot} aria-hidden="true" />
-          <h1 className={styles.headerTitle}>{diagramName || t("diagramGraph.header.titleDefault")}</h1>
+          <h1 className={styles.headerTitle}>
+            {diagramName || t("diagramGraph.header.titleDefault")}
+          </h1>
         </div>
 
         <div className={styles.headerSpacer} />
 
-        <div role="group" aria-label={t("diagramGraph.header.viewMode")} className={styles.viewModeGroup}>
+        <div
+          role="group"
+          aria-label={t("diagramGraph.header.viewMode")}
+          className={styles.viewModeGroup}
+        >
           <button
             type="button"
             data-testid="graph-viewmode-visual-btn"
@@ -428,9 +445,7 @@ export function DiagramGraphEditorPage(): JSX.Element {
           role={saveStatus === "error" ? "alert" : "status"}
           aria-live={saveStatus === "error" ? "assertive" : "polite"}
         >
-          {saveStatusLabel !== "" && (
-            <span className={styles.saveStatusDot} aria-hidden="true" />
-          )}
+          {saveStatusLabel !== "" && <span className={styles.saveStatusDot} aria-hidden="true" />}
           {saveStatusLabel}
         </span>
 
@@ -494,7 +509,11 @@ export function DiagramGraphEditorPage(): JSX.Element {
         />
       )}
       {saveError && (
-        <div className={`${styles.toast} ${styles.toastError}`} role="alert" data-testid="graph-editor-error-toast">
+        <div
+          className={`${styles.toast} ${styles.toastError}`}
+          role="alert"
+          data-testid="graph-editor-error-toast"
+        >
           <AlertCircle size={16} className={styles.toastIcon} aria-hidden="true" />
           {saveError}
           <button

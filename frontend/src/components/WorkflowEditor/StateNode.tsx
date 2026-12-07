@@ -23,10 +23,7 @@ const TYPE_CLASS: Record<WorkflowStateType, string> = {
   error: styles.typeError,
 };
 
-function StateNodeComponent({
-  data,
-  selected,
-}: NodeProps<StateFlowNode>): JSX.Element {
+function StateNodeComponent({ data, selected }: NodeProps<StateFlowNode>): JSX.Element {
   const { t } = useTranslation();
   const { state, editMode, onRename } = data;
   const typeClass = TYPE_CLASS[state.type];
@@ -57,9 +54,7 @@ function StateNodeComponent({
 
   return (
     <div
-      className={`${styles.stateNode} ${typeClass} ${
-        selected ? styles.stateNodeSelected : ""
-      }`}
+      className={`${styles.stateNode} ${typeClass} ${selected ? styles.stateNodeSelected : ""}`}
       role="button"
       tabIndex={0}
       aria-label={t("workflow.canvas.stateAriaLabel", {
@@ -124,11 +119,7 @@ function StateNodeComponent({
 
       <div className={styles.stateNodeHeader}>
         {state.isInitial ? (
-          <ChevronRight
-            size={12}
-            className={styles.stateInitialIcon}
-            aria-hidden="true"
-          />
+          <ChevronRight size={12} className={styles.stateInitialIcon} aria-hidden="true" />
         ) : (
           <span className={styles.stateDot} aria-hidden="true" />
         )}

@@ -3,11 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PwaNotices } from "../components/shared/PwaNotices/PwaNotices";
 import { registerPwa } from "../pwa/register";
-import {
-  resetPwaRegisterMock,
-  setApplyUpdate,
-  triggerNeedRefresh,
-} from "./mocks/pwa-register";
+import { resetPwaRegisterMock, setApplyUpdate, triggerNeedRefresh } from "./mocks/pwa-register";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (_key: string, fallback?: string) => fallback ?? _key }),

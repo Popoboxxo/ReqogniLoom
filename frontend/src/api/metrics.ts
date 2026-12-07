@@ -31,12 +31,7 @@ import type { ISODateTime, UUID } from "../types";
 // ---------------------------------------------------------------------------
 
 export type MetricType =
-  | "volatility"
-  | "traceability_coverage"
-  | "workflow_gaps"
-  | "open_risks"
-  | "coverage"
-  | "all";
+  "volatility" | "traceability_coverage" | "workflow_gaps" | "open_risks" | "coverage" | "all";
 
 export interface VolatileRequirement {
   requirement_id: string;
@@ -179,10 +174,7 @@ export const metricsApi = {
    * GET /api/v1/metrics/?workspace_id=...&type=...&timeframe=...
    * Returns the full MetricsResult for the workspace.
    */
-  list(
-    workspaceId: UUID,
-    options: MetricsQueryOptions = {},
-  ): Promise<MetricsResult> {
+  list(workspaceId: UUID, options: MetricsQueryOptions = {}): Promise<MetricsResult> {
     const params = new URLSearchParams();
     params.set("workspace_id", workspaceId);
     if (options.type) params.set("type", options.type);
@@ -202,10 +194,7 @@ export const metricsApi = {
    * GET /api/v1/metrics/?workspace_id=...&keys=... (Issue #1265) — the
    * *values* of the selected statistics, reusing the cached computation.
    */
-  values(
-    workspaceId: UUID,
-    options: MetricValuesQueryOptions = {},
-  ): Promise<MetricValues> {
+  values(workspaceId: UUID, options: MetricValuesQueryOptions = {}): Promise<MetricValues> {
     const params = new URLSearchParams();
     params.set("workspace_id", workspaceId);
     if (options.keys && options.keys.length > 0) {

@@ -172,8 +172,11 @@ export function useArtifactFormState({
   saveTestId = "artifact-form-save",
 }: UseArtifactFormStateArgs): ArtifactFormState {
   const { t, i18n } = useTranslation();
-  const { definition: resolvedDefinition, loading, error: loadError } =
-    useArtifactDefinition(itemType);
+  const {
+    definition: resolvedDefinition,
+    loading,
+    error: loadError,
+  } = useArtifactDefinition(itemType);
   // GitHub #1192: field names the active preset's approval gate (Rule 5) will
   // demand — a superset of the definition's own `required` flags. Best-effort;
   // an empty set when the discovery request fails.
@@ -213,9 +216,7 @@ export function useArtifactFormState({
       : {
           ...overridden,
           attributes: overridden.attributes.map((attribute) =>
-            gateRequired.has(attribute.name)
-              ? { ...attribute, is_required: true }
-              : attribute
+            gateRequired.has(attribute.name) ? { ...attribute, is_required: true } : attribute
           ),
         };
     // Issue #1263: overlay the create-form definition (visible / order /
@@ -270,9 +271,7 @@ export function useArtifactFormState({
   const changeReasonNeeded = requiresChangeReason && artifactId !== null && !isReadOnly;
   const changeReasonMissing = changeReasonNeeded && !changeReason.trim();
   const allowedTransitions = useAllowedTransitions(workflowArtifactType, artifactId);
-  const deprecateTransition = isReadOnly
-    ? undefined
-    : findOutdatedTransition(allowedTransitions);
+  const deprecateTransition = isReadOnly ? undefined : findOutdatedTransition(allowedTransitions);
   const deprecateReasonNeeded = deprecateTransition?.requires_change_reason === true;
   const deprecateReasonMissing = deprecateReasonNeeded && !deprecateReason.trim();
   // Issue #977 (proof-journey finding): track "the save was refused for a
@@ -393,9 +392,10 @@ export function useArtifactFormState({
   }, [combinedDirty, onDirtyChange]);
 
   const visible = useMemo(
-    () => (definition?.attributes ?? []).filter(
-      (a) => a.visible && (artifactId !== null || a.editable === true)
-    ),
+    () =>
+      (definition?.attributes ?? []).filter(
+        (a) => a.visible && (artifactId !== null || a.editable === true)
+      ),
     [definition, artifactId]
   );
 
@@ -470,9 +470,7 @@ export function useArtifactFormState({
     for (const section of groupedSections) {
       if (!order.includes(section.name)) order.push(section.name);
     }
-    const visibleOrder = order.filter(
-      (name) => sectionMeta.get(name)?.visible !== false
-    );
+    const visibleOrder = order.filter((name) => sectionMeta.get(name)?.visible !== false);
     return orderedSectionTokens(definition?.section_flow, visibleOrder).flatMap(
       (token): SectionEntry[] => {
         if (token.kind === "spacer") return [{ kind: "spacer", size: token.size }];
@@ -495,7 +493,10 @@ export function useArtifactFormState({
     const attributes = new Map<string, AttributeSpec>();
     for (const entry of sectionEntries) {
       if (entry.kind !== "section") continue;
-      for (const field of resolveAttributeFlow(sectionMeta.get(entry.section.name), entry.section.attributes)) {
+      for (const field of resolveAttributeFlow(
+        sectionMeta.get(entry.section.name),
+        entry.section.attributes
+      )) {
         if (field.kind !== "attribute") continue;
         const attribute = field.attribute;
         if (attribute.type === "widget") continue;
@@ -518,10 +519,7 @@ export function useArtifactFormState({
   const attributeByControlId = useMemo(() => {
     const map = new Map<string, AttributeSpec>();
     for (const attribute of renderedEditableAttributes) {
-      map.set(
-        fieldTestIds?.[attribute.name] ?? `artifact-field-${attribute.name}`,
-        attribute
-      );
+      map.set(fieldTestIds?.[attribute.name] ?? `artifact-field-${attribute.name}`, attribute);
     }
     return map;
   }, [renderedEditableAttributes, fieldTestIds]);
@@ -532,7 +530,8 @@ export function useArtifactFormState({
     if (!isCreateMode) return values;
     return renderedEditableAttributes.reduce((current, attribute) => {
       const value = readValue(current, attribute);
-      if (attribute.type !== "enum" || !attribute.required || (value != null && value !== "")) return current;
+      if (attribute.type !== "enum" || !attribute.required || (value != null && value !== ""))
+        return current;
       const initial = attribute.default ?? attribute.options[0]?.value;
       return initial == null ? current : writeValue(current, attribute, initial);
     }, values);
@@ -550,11 +549,7 @@ export function useArtifactFormState({
       // is reachable without hunting. A widget's errors belong to its bound
       // fields, which live in the same section by construction.
       if (section.attributes.some((a) => fieldErrors[a.name]?.length)) return true;
-      if (
-        section.attributes.some((a) =>
-          a.fields.some((name) => fieldErrors[name]?.length)
-        )
-      ) {
+      if (section.attributes.some((a) => a.fields.some((name) => fieldErrors[name]?.length))) {
         return true;
       }
       return section.audience !== "expert";
@@ -562,12 +557,9 @@ export function useArtifactFormState({
     [artifactId, expanded, fieldErrors]
   );
 
-  const onToggleSection = useCallback(
-    (section: FormSection, open: boolean): void => {
-      setExpanded((current) => ({ ...current, [section.name]: !open }));
-    },
-    []
-  );
+  const onToggleSection = useCallback((section: FormSection, open: boolean): void => {
+    setExpanded((current) => ({ ...current, [section.name]: !open }));
+  }, []);
 
   const update = useCallback((attribute: AttributeSpec, next: unknown): void => {
     setValues((current) => writeValue(current, attribute, next));
@@ -621,16 +613,19 @@ export function useArtifactFormState({
     [attributeByControlId, formValues, isCreateMode, t]
   );
 
-  const onChangeChangeReason = useCallback((value: string): void => {
-    setChangeReason(value);
-    // Preserve the original guard exactly: only a previously-refused change
-    // reason clears the shared banner — typing here must NOT wipe an unrelated
-    // server error that happens to be showing at the same time.
-    if (changeReasonInvalid) {
-      setChangeReasonInvalid(false);
-      setFormError(null);
-    }
-  }, [changeReasonInvalid]);
+  const onChangeChangeReason = useCallback(
+    (value: string): void => {
+      setChangeReason(value);
+      // Preserve the original guard exactly: only a previously-refused change
+      // reason clears the shared banner — typing here must NOT wipe an unrelated
+      // server error that happens to be showing at the same time.
+      if (changeReasonInvalid) {
+        setChangeReasonInvalid(false);
+        setFormError(null);
+      }
+    },
+    [changeReasonInvalid]
+  );
 
   // Create requiredness comes from the definition, not from edit-time gates.
   // The bootstrap rule is `required = not blank AND not has_default`, so a
@@ -655,10 +650,7 @@ export function useArtifactFormState({
   // (blur) or asked for the verdict (submit) — the same two events that raise
   // the per-field messages, so both channels always agree.
   const createHintVisible = useMemo(
-    () =>
-      missingCreateAttributes.some(
-        (attribute) => touchedFields[attribute.name] === true
-      ),
+    () => missingCreateAttributes.some((attribute) => touchedFields[attribute.name] === true),
     [missingCreateAttributes, touchedFields]
   );
 
@@ -828,12 +820,7 @@ export function useArtifactFormState({
   useEffect(() => {
     if (focusRequest === null) return;
     const target = focusRequest.field
-      ? findFieldControl(
-          formRef.current,
-          focusRequest.field,
-          fieldTestIds,
-          definition?.attributes
-        )
+      ? findFieldControl(formRef.current, focusRequest.field, fieldTestIds, definition?.attributes)
       : null;
     if (target) {
       // A widget draws its bound fields inside one composite, so the focus
@@ -842,7 +829,8 @@ export function useArtifactFormState({
       // order, which is what a composite wants).
       if (!FOCUSABLE_SELECTOR.test(target.tagName) && target.tabIndex < 0) {
         target.tabIndex = -1;
-      }      target.focus();
+      }
+      target.focus();
       return;
     }
     // Form-level failure (no field mapping, or a field that is not rendered):

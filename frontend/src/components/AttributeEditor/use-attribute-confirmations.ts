@@ -69,9 +69,7 @@ export function useAttributeConfirmations({
   const [deleteUsageCount, setDeleteUsageCount] = useState<number | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [removeOptionTarget, setRemoveOptionTarget] = useState<string | null>(null);
-  const [removeOptionUsageCount, setRemoveOptionUsageCount] = useState<number | null>(
-    null
-  );
+  const [removeOptionUsageCount, setRemoveOptionUsageCount] = useState<number | null>(null);
 
   const requestDeleteAttribute = useCallback(
     (name: string): void => {
@@ -101,11 +99,7 @@ export function useAttributeConfirmations({
       if (isGlobal) {
         await attributeDefinitionsApi.deleteGlobalAttribute(itemType, preset, deleteTarget);
       } else if (workspaceId) {
-        await attributeDefinitionsApi.deleteWorkspaceAttribute(
-          workspaceId,
-          itemType,
-          deleteTarget
-        );
+        await attributeDefinitionsApi.deleteWorkspaceAttribute(workspaceId, itemType, deleteTarget);
       }
       setDeleteTarget(null);
       await reload();
@@ -122,12 +116,7 @@ export function useAttributeConfirmations({
       setRemoveOptionUsageCount(null);
       if (!isGlobal && workspaceId && selectedAttribute) {
         void attributeDefinitionsApi
-          .getUsageCount(
-            workspaceId,
-            itemType,
-            selectedAttribute.name,
-            optionValue
-          )
+          .getUsageCount(workspaceId, itemType, selectedAttribute.name, optionValue)
           .then(setRemoveOptionUsageCount)
           .catch(() => setRemoveOptionUsageCount(0));
       } else {
@@ -146,9 +135,7 @@ export function useAttributeConfirmations({
     if (!removeOptionTarget || !selectedAttribute) return;
     setAttributes((current) =>
       patchAttribute(current, selectedAttribute.name, {
-        options: selectedAttribute.options.filter(
-          (option) => option.value !== removeOptionTarget
-        ),
+        options: selectedAttribute.options.filter((option) => option.value !== removeOptionTarget),
       })
     );
     setRemoveOptionTarget(null);

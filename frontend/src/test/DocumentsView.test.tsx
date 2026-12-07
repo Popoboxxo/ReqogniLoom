@@ -91,10 +91,7 @@ vi.mock("../components/shared/WorkspaceTree", () => ({
     onSelect,
   }: {
     nodes: Array<{ id: string }>;
-    renderRow?: (
-      node: { id: string },
-      ctx: { isSelected: boolean }
-    ) => ReactNode;
+    renderRow?: (node: { id: string }, ctx: { isSelected: boolean }) => ReactNode;
     selectedId?: string;
     onSelect: (id: string) => void;
   }) => (
@@ -162,9 +159,7 @@ function readingFor(
 ): Record<string, unknown> {
   const fields = ["title", "description", "body", "doc_date"].map((name) => {
     const value =
-      name === "doc_date"
-        ? document.doc_date
-        : document[name as "title" | "description" | "body"];
+      name === "doc_date" ? document.doc_date : document[name as "title" | "description" | "body"];
     const frozen = document.frozen_fields.includes(name);
     return {
       name,
@@ -191,9 +186,7 @@ function readingFor(
     status: document.status,
     frozen_at: document.frozen_at,
     frozen_fields: document.frozen_fields,
-    editable_fields: fields
-      .filter((field) => field.editable)
-      .map((field) => field.name),
+    editable_fields: fields.filter((field) => field.editable).map((field) => field.name),
     fields,
     capabilities: {
       can_write: canWrite,
@@ -267,9 +260,7 @@ describe("Documents route (F2-T8)", () => {
   it("renders the list rows on success", async () => {
     renderRoute("/documents");
 
-    await waitFor(() =>
-      expect(screen.getByTestId("document-row-doc-1")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("document-row-doc-1")).toBeInTheDocument());
     expect(screen.getByTestId("documents-view")).toBeInTheDocument();
     // #2218: with no document selected there is no detail pane at all — the
     // list runs at full content width.
@@ -281,18 +272,14 @@ describe("Documents route (F2-T8)", () => {
     listAll.mockResolvedValue([]);
     renderRoute("/documents");
 
-    await waitFor(() =>
-      expect(screen.getByTestId("documents-list-empty")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("documents-list-empty")).toBeInTheDocument());
   });
 
   it("renders an error state with a retry action when the list request fails", async () => {
     listAll.mockRejectedValue(new Error("list failed"));
     renderRoute("/documents");
 
-    await waitFor(() =>
-      expect(screen.getByTestId("documents-list-error")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("documents-list-error")).toBeInTheDocument());
   });
 
   it("renders an error state when the detail request fails", async () => {
@@ -300,35 +287,27 @@ describe("Documents route (F2-T8)", () => {
     get.mockRejectedValue(new Error("detail failed"));
     renderRoute("/documents/doc-1");
 
-    await waitFor(() =>
-      expect(screen.getByTestId("document-detail-error")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("document-detail-error")).toBeInTheDocument());
   });
 
   it("starts writers in read mode with rendered chapters and no raw editors", async () => {
     const { container } = renderRoute("/documents/doc-1");
 
-    await waitFor(() =>
-      expect(screen.getByTestId("document-reading-view")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("document-reading-view")).toBeInTheDocument());
 
     const modeToggle = screen.getByTestId("document-mode-toggle");
-    expect(
-      within(modeToggle).getByTestId("document-mode-read")
-    ).toHaveAttribute("aria-pressed", "true");
-    expect(
-      within(modeToggle).getByTestId("document-mode-edit")
-    ).toHaveAttribute("aria-pressed", "false");
+    expect(within(modeToggle).getByTestId("document-mode-read")).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(within(modeToggle).getByTestId("document-mode-edit")).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
     expect(screen.getByTestId("document-reading-toc")).toBeInTheDocument();
-    expect(
-      screen.getByTestId("document-reading-chapter-guide")
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByTestId("document-field-input-body")
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId("document-mode-immediate")
-    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("document-reading-chapter-guide")).toBeInTheDocument();
+    expect(screen.queryByTestId("document-field-input-body")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("document-mode-immediate")).not.toBeInTheDocument();
     expect(screen.queryByTestId("document-save-bar")).not.toBeInTheDocument();
     expect(container.querySelector("textarea")).toBeNull();
   });
@@ -337,13 +316,9 @@ describe("Documents route (F2-T8)", () => {
     const { container } = renderRoute("/documents/doc-1");
 
     await waitFor(() =>
-      expect(
-        screen.getByTestId("document-reading-chapter-guide")
-      ).toBeInTheDocument()
+      expect(screen.getByTestId("document-reading-chapter-guide")).toBeInTheDocument()
     );
-    const chapter = within(
-      screen.getByTestId("document-reading-chapter-guide")
-    );
+    const chapter = within(screen.getByTestId("document-reading-chapter-guide"));
 
     expect(chapter.getByRole("list")).toBeInTheDocument();
     expect(chapter.getAllByRole("listitem")).toHaveLength(2);
@@ -359,17 +334,11 @@ describe("Documents route (F2-T8)", () => {
     readingView.mockResolvedValue(readingFor(DOC, false));
     const { container } = renderRoute("/documents/doc-1");
 
-    await waitFor(() =>
-      expect(screen.getByTestId("document-reading-view")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("document-reading-view")).toBeInTheDocument());
 
-    expect(
-      screen.queryByTestId("document-mode-toggle")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("document-mode-toggle")).not.toBeInTheDocument();
     expect(screen.queryByTestId("document-edit")).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId("document-field-input-body")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("document-field-input-body")).not.toBeInTheDocument();
     expect(screen.getByTestId("document-reading-toc")).toBeInTheDocument();
     expect(container.querySelector("textarea")).toBeNull();
   });
@@ -378,15 +347,10 @@ describe("Documents route (F2-T8)", () => {
     const user = userEvent.setup();
     renderRoute("/documents/doc-1");
 
-    await waitFor(() =>
-      expect(screen.getByTestId("document-mode-read")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("document-mode-read")).toBeInTheDocument());
     await user.click(screen.getByTestId("document-mode-edit"));
 
-    expect(screen.getByTestId("document-mode-edit")).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    expect(screen.getByTestId("document-mode-edit")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("document-field-input-body")).toBeInTheDocument();
     expect(screen.getByTestId("document-mode-immediate")).toBeInTheDocument();
     expect(screen.getByTestId("document-edit")).toBeInTheDocument();
@@ -395,9 +359,7 @@ describe("Documents route (F2-T8)", () => {
     expect(screen.getByTestId("document-save-bar")).toBeInTheDocument();
 
     await user.click(screen.getByTestId("document-mode-read"));
-    expect(
-      screen.queryByTestId("document-field-input-body")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("document-field-input-body")).not.toBeInTheDocument();
     expect(screen.queryByTestId("document-mode-batch")).not.toBeInTheDocument();
     expect(screen.queryByTestId("document-save-bar")).not.toBeInTheDocument();
 
@@ -419,9 +381,7 @@ describe("Documents route (F2-T8)", () => {
     const user = userEvent.setup();
     renderRoute("/documents/doc-1", client);
 
-    await waitFor(() =>
-      expect(screen.getByTestId("document-mode-read")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("document-mode-read")).toBeInTheDocument());
     await user.click(screen.getByTestId("document-mode-edit"));
     await user.click(screen.getByTestId("document-edit"));
     expect(screen.getByTestId("document-form")).toBeInTheDocument();
@@ -431,30 +391,22 @@ describe("Documents route (F2-T8)", () => {
       await client.invalidateQueries({ queryKey: ["documents", "reading"] });
     });
 
-    await waitFor(() =>
-      expect(screen.queryByTestId("document-form")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("document-form")).not.toBeInTheDocument());
     expect(screen.getByTestId("document-reading-view")).toBeInTheDocument();
     expect(screen.queryByTestId("document-mode-toggle")).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId("document-field-input-body")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("document-field-input-body")).not.toBeInTheDocument();
   });
 
   it("resets to read mode when the selected document changes", async () => {
     listAll.mockResolvedValue([DOC, FROZEN]);
-    get.mockImplementation((id: string) =>
-      Promise.resolve(id === "doc-2" ? FROZEN : DOC)
-    );
+    get.mockImplementation((id: string) => Promise.resolve(id === "doc-2" ? FROZEN : DOC));
     readingView.mockImplementation((id: string) =>
       Promise.resolve(readingFor(id === "doc-2" ? FROZEN : DOC))
     );
     const user = userEvent.setup();
     renderRoute("/documents/doc-1");
 
-    await waitFor(() =>
-      expect(screen.getByTestId("document-mode-read")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("document-mode-read")).toBeInTheDocument());
     await user.click(screen.getByTestId("document-mode-edit"));
     expect(screen.getByTestId("document-field-input-body")).toBeInTheDocument();
 
@@ -462,21 +414,13 @@ describe("Documents route (F2-T8)", () => {
 
     await waitFor(() =>
       expect(
-        within(screen.getByTestId("document-reading-view")).getByRole(
-          "heading",
-          {
-            name: "Released spec",
-          }
-        )
+        within(screen.getByTestId("document-reading-view")).getByRole("heading", {
+          name: "Released spec",
+        })
       ).toBeInTheDocument()
     );
-    expect(screen.getByTestId("document-mode-read")).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
-    expect(
-      screen.queryByTestId("document-field-input-body")
-    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("document-mode-read")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTestId("document-field-input-body")).not.toBeInTheDocument();
   });
 
   it("shows the freeze banner and disables frozen editor fields", async () => {
@@ -485,12 +429,8 @@ describe("Documents route (F2-T8)", () => {
     readingView.mockResolvedValue(readingFor(FROZEN));
     renderRoute("/documents/doc-2");
 
-    await waitFor(() =>
-      expect(screen.getByTestId("document-reading-view")).toBeInTheDocument()
-    );
-    expect(
-      screen.getByTestId("document-reading-capability-notice")
-    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("document-reading-view")).toBeInTheDocument());
+    expect(screen.getByTestId("document-reading-capability-notice")).toBeInTheDocument();
     expect(screen.getByTestId("document-frozen-banner")).toBeInTheDocument();
     expect(screen.getByTestId("document-frozen-fields")).toBeInTheDocument();
 
@@ -509,16 +449,11 @@ describe("Documents route (F2-T8)", () => {
     renderRoute("/documents/doc-1");
 
     await waitFor(() =>
-      expect(
-        screen.getByTestId("document-transition-select")
-      ).toBeInTheDocument()
+      expect(screen.getByTestId("document-transition-select")).toBeInTheDocument()
     );
     expect(transitions).toHaveBeenCalledWith("doc-1");
 
-    await userEvent.selectOptions(
-      screen.getByTestId("document-transition-select"),
-      "In Prüfung"
-    );
+    await userEvent.selectOptions(screen.getByTestId("document-transition-select"), "In Prüfung");
     await userEvent.click(screen.getByTestId("document-transition-execute"));
 
     await waitFor(() =>
@@ -533,16 +468,11 @@ describe("Documents route (F2-T8)", () => {
   it("creates a document from the create dialog", async () => {
     renderRoute("/documents");
 
-    await waitFor(() =>
-      expect(screen.getByTestId("document-row-doc-1")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("document-row-doc-1")).toBeInTheDocument());
     await userEvent.click(screen.getByTestId("documents-new"));
     expect(screen.getByTestId("document-create-dialog")).toBeInTheDocument();
 
-    await userEvent.type(
-      screen.getByTestId("document-create-title"),
-      "New concept"
-    );
+    await userEvent.type(screen.getByTestId("document-create-title"), "New concept");
     await userEvent.click(screen.getByTestId("document-create-save"));
 
     await waitFor(() =>
@@ -573,10 +503,7 @@ describe("Documents unknown id (issue #2299)", () => {
     expect(await screen.findByTestId("artifact-not-found")).toBeInTheDocument();
     expect(container.querySelectorAll("h1")).toHaveLength(1);
     expect(container.querySelectorAll("h2")).toHaveLength(1);
-    expect(screen.getByTestId("artifact-not-found-back")).toHaveAttribute(
-      "href",
-      "/documents"
-    );
+    expect(screen.getByTestId("artifact-not-found-back")).toHaveAttribute("href", "/documents");
     // Issue #2299: the reading view must not fire for a document that 404ed —
     // that parallel request was the second 404.
     expect(readingView).not.toHaveBeenCalled();
@@ -585,9 +512,7 @@ describe("Documents unknown id (issue #2299)", () => {
   it("test_2299_documents_reading_branch_renders_headed_pane", async () => {
     listAll.mockResolvedValue([DOC]);
     get.mockResolvedValue(DOC);
-    readingView.mockRejectedValue(
-      new ApiRequestError({ status: 404, code: "NOT_FOUND" })
-    );
+    readingView.mockRejectedValue(new ApiRequestError({ status: 404, code: "NOT_FOUND" }));
     const { container } = renderRoute("/documents/doc-1");
 
     expect(await screen.findByTestId("artifact-not-found")).toBeInTheDocument();

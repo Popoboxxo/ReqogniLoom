@@ -56,13 +56,8 @@ export function DocumentReadingChapters({
         <ol className={styles.tocList}>
           {chapters.map((chapter) => (
             <li key={chapter.anchor} className={styles.tocItem}>
-              <a
-                className={styles.tocLink}
-                href={`#${chapterDomId(chapter.anchor)}`}
-              >
-                {chapter.number && (
-                  <span className={styles.tocNumber}>{chapter.number}</span>
-                )}
+              <a className={styles.tocLink} href={`#${chapterDomId(chapter.anchor)}`}>
+                {chapter.number && <span className={styles.tocNumber}>{chapter.number}</span>}
                 <span>{chapter.title || documentTitle}</span>
               </a>
             </li>
@@ -73,10 +68,7 @@ export function DocumentReadingChapters({
 
       <div className={styles.chapters}>
         {chapters.map((chapter) => (
-          <ReadingChapterSection
-            key={chapter.anchor}
-            chapter={chapter}
-          />
+          <ReadingChapterSection key={chapter.anchor} chapter={chapter} />
         ))}
       </div>
     </div>
@@ -87,9 +79,7 @@ interface ReadingChapterSectionProps {
   chapter: ReadingChapter;
 }
 
-function ReadingChapterSection({
-  chapter,
-}: ReadingChapterSectionProps): JSX.Element {
+function ReadingChapterSection({ chapter }: ReadingChapterSectionProps): JSX.Element {
   const { t } = useTranslation();
   const headingId = `${chapterDomId(chapter.anchor)}-heading`;
   const isPreamble = chapter.level === 0 && chapter.title.length === 0;
@@ -108,9 +98,7 @@ function ReadingChapterSection({
     >
       {chapter.level >= 2 ? (
         <h3 id={headingId} className={headingClass}>
-          {chapter.number && (
-            <span className={styles.chapterNumber}>{chapter.number}</span>
-          )}
+          {chapter.number && <span className={styles.chapterNumber}>{chapter.number}</span>}
           {chapter.title}
         </h3>
       ) : (
@@ -119,9 +107,7 @@ function ReadingChapterSection({
             t("documents.readingPreamble")
           ) : (
             <>
-              {chapter.number && (
-                <span className={styles.chapterNumber}>{chapter.number}</span>
-              )}
+              {chapter.number && <span className={styles.chapterNumber}>{chapter.number}</span>}
               {chapter.title}
             </>
           )}
@@ -130,11 +116,7 @@ function ReadingChapterSection({
 
       <div className={styles.chapterBody}>
         {chapter.body.trim().length > 0 ? (
-          <MarkdownPreview
-            value={chapter.body}
-            onChange={ignoreChange}
-            readOnly
-          />
+          <MarkdownPreview value={chapter.body} onChange={ignoreChange} readOnly />
         ) : (
           <p className={styles.chapterEmpty}>{t("documents.bodyEmpty")}</p>
         )}

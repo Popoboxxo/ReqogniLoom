@@ -42,11 +42,14 @@ const ENUM_OPTIONS = [
   { value: "high", label_de: "Hoch", label_en: "High" },
 ];
 
-function renderInspector(overrides: Partial<AttributeSpec> = {}, props: Partial<{
-  onPatch: (patch: Partial<AttributeSpec>) => void;
-  onRequestRemoveOption: (optionValue: string) => void;
-  readOnly: boolean;
-}> = {}) {
+function renderInspector(
+  overrides: Partial<AttributeSpec> = {},
+  props: Partial<{
+    onPatch: (patch: Partial<AttributeSpec>) => void;
+    onRequestRemoveOption: (optionValue: string) => void;
+    readOnly: boolean;
+  }> = {}
+) {
   const attribute = attr(overrides);
   const onPatch = props.onPatch ?? vi.fn();
   const onRequestRemoveOption = props.onRequestRemoveOption ?? vi.fn();
@@ -95,10 +98,7 @@ describe("AttributeInspector options editor", () => {
       target: { value: "Very low" },
     });
     expect(onPatch).toHaveBeenCalledWith({
-      options: [
-        { value: "low", label_de: "Niedrig", label_en: "Very low" },
-        ENUM_OPTIONS[1],
-      ],
+      options: [{ value: "low", label_de: "Niedrig", label_en: "Very low" }, ENUM_OPTIONS[1]],
     });
   });
 

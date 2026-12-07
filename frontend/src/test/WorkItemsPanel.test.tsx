@@ -159,15 +159,9 @@ describe("WorkItemsPanel (F3-T9)", () => {
   it("renders the item list, the chips and the resume panel", async () => {
     renderPanel();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("work-item-row-wi-1")).toBeInTheDocument()
-    );
-    expect(screen.getByTestId("work-item-kind-wi-1")).toHaveTextContent(
-      "Schritt"
-    );
-    expect(screen.getByTestId("work-item-status-wi-1")).toHaveTextContent(
-      "In Arbeit"
-    );
+    await waitFor(() => expect(screen.getByTestId("work-item-row-wi-1")).toBeInTheDocument());
+    expect(screen.getByTestId("work-item-kind-wi-1")).toHaveTextContent("Schritt");
+    expect(screen.getByTestId("work-item-status-wi-1")).toHaveTextContent("In Arbeit");
     expect(screen.getByTestId("work-item-resume")).toBeInTheDocument();
     expect(screen.getByTestId("work-item-resume-checkpoint-item-wi-9")).toBeInTheDocument();
     expect(screen.getByTestId("work-item-resume-item-wi-1")).toBeInTheDocument();
@@ -179,9 +173,7 @@ describe("WorkItemsPanel (F3-T9)", () => {
     resume.mockResolvedValue({ checkpoint: null, open_items: [] });
     renderPanel();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("work-items-list-empty")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("work-items-list-empty")).toBeInTheDocument());
     expect(screen.getByTestId("work-item-select-prompt")).toBeInTheDocument();
     expect(screen.getByTestId("work-item-resume-empty")).toBeInTheDocument();
   });
@@ -190,32 +182,23 @@ describe("WorkItemsPanel (F3-T9)", () => {
     listAll.mockRejectedValue(new Error("list failed"));
     renderPanel();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("work-items-list-error")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("work-items-list-error")).toBeInTheDocument());
   });
 
   it("renders an error state with retry for the resume panel", async () => {
     resume.mockRejectedValue(new Error("resume failed"));
     renderPanel();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("work-item-resume-error")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("work-item-resume-error")).toBeInTheDocument());
     expect(screen.getByTestId("work-item-resume-retry")).toBeInTheDocument();
   });
 
   it("creates an item inside the open document", async () => {
     renderPanel();
-    await waitFor(() =>
-      expect(screen.getByTestId("work-item-new")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("work-item-new")).toBeInTheDocument());
 
     await userEvent.click(screen.getByTestId("work-item-new"));
-    await userEvent.type(
-      screen.getByTestId("work-item-create-title"),
-      "Next phase"
-    );
+    await userEvent.type(screen.getByTestId("work-item-create-title"), "Next phase");
     await userEvent.click(screen.getByTestId("work-item-create-save"));
 
     await waitFor(() =>
@@ -232,9 +215,7 @@ describe("WorkItemsPanel (F3-T9)", () => {
 
   it("saves content with the rendered item version as the precondition", async () => {
     renderPanel();
-    await waitFor(() =>
-      expect(screen.getByTestId("work-item-edit")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("work-item-edit")).toBeInTheDocument());
 
     await userEvent.click(screen.getByTestId("work-item-edit"));
     const title = screen.getByTestId("work-item-edit-title");
@@ -243,11 +224,7 @@ describe("WorkItemsPanel (F3-T9)", () => {
     await userEvent.click(screen.getByTestId("work-item-edit-save"));
 
     await waitFor(() =>
-      expect(update).toHaveBeenCalledWith(
-        "wi-1",
-        expect.objectContaining({ title: "Renamed" }),
-        3
-      )
+      expect(update).toHaveBeenCalledWith("wi-1", expect.objectContaining({ title: "Renamed" }), 3)
     );
   });
 
@@ -257,10 +234,7 @@ describe("WorkItemsPanel (F3-T9)", () => {
       expect(screen.getByTestId("work-item-transition-select")).toBeInTheDocument()
     );
 
-    await userEvent.selectOptions(
-      screen.getByTestId("work-item-transition-select"),
-      "blocked"
-    );
+    await userEvent.selectOptions(screen.getByTestId("work-item-transition-select"), "blocked");
     await userEvent.type(
       screen.getByTestId("work-item-transition-blocked-reason"),
       "waiting for review"

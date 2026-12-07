@@ -32,11 +32,7 @@ import styles from "./ArtifactForm.module.css";
 // Re-exported so `./ArtifactForm` still provides the public helpers/types the
 // barrel `index.ts` (and its consumers) import from it — no API change.
 export { findFieldControl, firstErroredField, groupIntoSections } from "./form-helpers";
-export type {
-  ArtifactFormProps,
-  ArtifactFormValues,
-  FormSection,
-} from "./artifact-form-types";
+export type { ArtifactFormProps, ArtifactFormValues, FormSection } from "./artifact-form-types";
 
 export function ArtifactForm({
   itemType,

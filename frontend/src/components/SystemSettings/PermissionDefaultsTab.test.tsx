@@ -7,9 +7,9 @@ import { permissionDefaultsApi, normalizeMatrix } from "../../api/permission-def
 import type { GlobalPermissionDefinition, EnforcementStatus } from "../../api/permission-defaults";
 
 vi.mock("../../api/permission-defaults", async () => {
-  const actual = await vi.importActual<
-    typeof import("../../api/permission-defaults")
-  >("../../api/permission-defaults");
+  const actual = await vi.importActual<typeof import("../../api/permission-defaults")>(
+    "../../api/permission-defaults"
+  );
   return {
     ...actual,
     permissionDefaultsApi: {

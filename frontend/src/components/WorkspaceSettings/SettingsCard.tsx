@@ -39,11 +39,7 @@ export interface SettingsCardProps {
   children: ReactNode;
 }
 
-export function SettingsCard({
-  title,
-  headingId,
-  children,
-}: SettingsCardProps): JSX.Element {
+export function SettingsCard({ title, headingId, children }: SettingsCardProps): JSX.Element {
   return (
     <section className={styles.card}>
       <h3 id={headingId} className={styles.heading}>

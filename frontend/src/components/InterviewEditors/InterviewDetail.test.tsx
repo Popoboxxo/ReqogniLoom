@@ -67,9 +67,7 @@ const MULTI_STATE = {
 /** Literal `POST /interviews/{id}/chat/` body for a multi session. */
 const MULTI_CHAT_RESPONSE = {
   reply: "Sounds like a need and a requirement.",
-  proposal: [
-    { type: "StakeholderNeed", title: "Need A", fields: { title: "Need A" }, links: [] },
-  ],
+  proposal: [{ type: "StakeholderNeed", title: "Need A", fields: { title: "Need A" }, links: [] }],
   state: {
     id: SESSION_ID,
     status: "in_progress",

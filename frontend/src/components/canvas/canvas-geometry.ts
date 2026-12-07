@@ -45,16 +45,21 @@ export function zoomViewportAt(canvas: FabricCanvas, zoom: number, x: number, y:
  * Bounding-box rect of a Fabric object. Prefers getBoundingRect(true) and falls
  * back to left/top + width/height for lightweight/mocked objects.
  */
-export function boundingRect(
-  obj: Record<string, unknown>
-): { left: number; top: number; width: number; height: number } {
+export function boundingRect(obj: Record<string, unknown>): {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+} {
   if (typeof obj.getBoundingRect === "function") {
-    return (obj.getBoundingRect as (absolute?: boolean) => {
-      left: number;
-      top: number;
-      width: number;
-      height: number;
-    })(true);
+    return (
+      obj.getBoundingRect as (absolute?: boolean) => {
+        left: number;
+        top: number;
+        width: number;
+        height: number;
+      }
+    )(true);
   }
   return {
     left: (obj.left as number) ?? 0,
@@ -66,9 +71,12 @@ export function boundingRect(
 
 /** Returns the point on the axis-aligned bounding box edge in direction of (tx, ty) from center (cx, cy). */
 export function getEdgePoint(
-  cx: number, cy: number,
-  halfW: number, halfH: number,
-  tx: number, ty: number
+  cx: number,
+  cy: number,
+  halfW: number,
+  halfH: number,
+  tx: number,
+  ty: number
 ): { x: number; y: number } {
   const dx = tx - cx;
   const dy = ty - cy;
@@ -104,11 +112,10 @@ export function extractStrokeData(canvas: FabricCanvas): CanvasStrokeData {
     // Extract path points for free-hand strokes (Fabric.js type === "path")
     if (o.type === "path") {
       const pathObj = o as { path?: Array<Array<string | number>> };
-      stroke.points = (pathObj.path ?? [])
-        .map((segment) => ({
-          x: segment[segment.length - 2] as number,
-          y: segment[segment.length - 1] as number,
-        }));
+      stroke.points = (pathObj.path ?? []).map((segment) => ({
+        x: segment[segment.length - 2] as number,
+        y: segment[segment.length - 1] as number,
+      }));
     }
 
     strokes.push(stroke);
@@ -128,8 +135,12 @@ export function extractStrokeData(canvas: FabricCanvas): CanvasStrokeData {
  * object reconstruction from all stroke types is deferred to a future
  * iteration — this simplified version handles pen strokes.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function loadStrokesToCanvas(canvas: FabricCanvas, fabric: any, strokes: CanvasStroke[]): void {
+export function loadStrokesToCanvas(
+  canvas: FabricCanvas,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  fabric: any,
+  strokes: CanvasStroke[]
+): void {
   for (const stroke of strokes) {
     if (stroke.type === "pen" && stroke.points && stroke.points.length > 0) {
       const pathData = stroke.points
@@ -141,7 +152,7 @@ export function loadStrokesToCanvas(canvas: FabricCanvas, fabric: any, strokes: 
         fill: "transparent",
         opacity: stroke.opacity,
         strokeLineCap: "round",
-        strokeLineJoin: "round"
+        strokeLineJoin: "round",
       });
       canvas.add(path);
     }

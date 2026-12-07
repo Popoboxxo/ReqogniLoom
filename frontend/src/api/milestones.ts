@@ -16,14 +16,7 @@ import { apiClient, getList } from "./client";
 import type { ISODateTime, PaginatedResponse, UUID } from "../types";
 
 /** Formal review a milestone plans (`Milestone.ReviewType`). */
-export const MILESTONE_REVIEW_TYPES = [
-  "SRR",
-  "PDR",
-  "CDR",
-  "TRR",
-  "ORR",
-  "OTHER",
-] as const;
+export const MILESTONE_REVIEW_TYPES = ["SRR", "PDR", "CDR", "TRR", "ORR", "OTHER"] as const;
 export type MilestoneReviewType = (typeof MILESTONE_REVIEW_TYPES)[number];
 
 /** Planning/execution state (`Milestone.Status`). */
@@ -105,18 +98,12 @@ export const milestonesApi = {
    * precondition (`"<version>"`, exactly the backend's ETag); a stale value
    * answers 412 instead of overwriting a concurrent edit.
    */
-  update(
-    id: UUID,
-    payload: MilestoneUpdatePayload,
-    expectedVersion?: number
-  ): Promise<Milestone> {
+  update(id: UUID, payload: MilestoneUpdatePayload, expectedVersion?: number): Promise<Milestone> {
     return apiClient.patch<Milestone>(
       `/milestones/${id}/`,
       payload,
       undefined,
-      expectedVersion !== undefined
-        ? { "If-Match": `"${expectedVersion}"` }
-        : undefined
+      expectedVersion !== undefined ? { "If-Match": `"${expectedVersion}"` } : undefined
     );
   },
 
@@ -130,35 +117,21 @@ export const milestonesApi = {
     expectedVersion?: number,
     changeReason?: string
   ): Promise<Milestone> {
-    return apiClient.post<Milestone>(
-      `/milestones/${id}/bind-baseline/`,
-      {
-        baseline_id: baselineId,
-        ...(expectedVersion !== undefined
-          ? { expected_version: expectedVersion }
-          : {}),
-        ...(changeReason ? { change_reason: changeReason } : {}),
-      }
-    );
+    return apiClient.post<Milestone>(`/milestones/${id}/bind-baseline/`, {
+      baseline_id: baselineId,
+      ...(expectedVersion !== undefined ? { expected_version: expectedVersion } : {}),
+      ...(changeReason ? { change_reason: changeReason } : {}),
+    });
   },
 
   /**
    * Freeze the workspace's current SE-Auditor counts onto the milestone.
    * Open blockers do not refuse the record (unlike the baseline gate).
    */
-  recordAudit(
-    id: UUID,
-    expectedVersion?: number,
-    changeReason?: string
-  ): Promise<Milestone> {
-    return apiClient.post<Milestone>(
-      `/milestones/${id}/record-audit/`,
-      {
-        ...(expectedVersion !== undefined
-          ? { expected_version: expectedVersion }
-          : {}),
-        ...(changeReason ? { change_reason: changeReason } : {}),
-      }
-    );
+  recordAudit(id: UUID, expectedVersion?: number, changeReason?: string): Promise<Milestone> {
+    return apiClient.post<Milestone>(`/milestones/${id}/record-audit/`, {
+      ...(expectedVersion !== undefined ? { expected_version: expectedVersion } : {}),
+      ...(changeReason ? { change_reason: changeReason } : {}),
+    });
   },
 };

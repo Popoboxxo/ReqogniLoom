@@ -34,10 +34,7 @@ vi.mock("./client", () => ({
   getAllPages: vi.fn(),
 }));
 
-import {
-  postWorkflowTransition,
-  workflowTransitionsApi,
-} from "./workflow-transitions";
+import { postWorkflowTransition, workflowTransitionsApi } from "./workflow-transitions";
 import type { DocumentWorkflowArtifactType } from "./workflow-transitions";
 import { documentsApi } from "./documents";
 import { workItemsApi } from "./workItems";
@@ -82,12 +79,7 @@ describe("workflowTransitionsApi — document/work-item routes (P1.9)", () => {
       new_state: "released",
     });
 
-    await workflowTransitionsApi.transition(
-      "document",
-      DOC_ID,
-      "released",
-      "sign-off"
-    );
+    await workflowTransitionsApi.transition("document", DOC_ID, "released", "sign-off");
 
     expect(mockPost).toHaveBeenCalledWith(`/documents/${DOC_ID}/transitions/`, {
       target_state: "released",
@@ -105,14 +97,7 @@ describe("workflowTransitionsApi — document/work-item routes (P1.9)", () => {
       version: 5,
     });
 
-    await workflowTransitionsApi.transition(
-      "document",
-      DOC_ID,
-      "released",
-      "",
-      "",
-      4
-    );
+    await workflowTransitionsApi.transition("document", DOC_ID, "released", "", "", 4);
 
     expect(mockPost).toHaveBeenCalledWith(`/documents/${DOC_ID}/transitions/`, {
       target_state: "released",
@@ -125,21 +110,18 @@ describe("workflowTransitionsApi — document/work-item routes (P1.9)", () => {
   it.each<[DocumentWorkflowArtifactType, string, string]>([
     ["document", DOC_ID, "documents"],
     ["work-item", ITEM_ID, "work-items"],
-  ])(
-    "takes the %s path from the shared resource table",
-    async (type, id, segment) => {
-      mockGet.mockResolvedValue(DOCUMENT_TRANSITIONS);
-      mockPost.mockResolvedValue({ id, previous_state: "a", new_state: "b" });
+  ])("takes the %s path from the shared resource table", async (type, id, segment) => {
+    mockGet.mockResolvedValue(DOCUMENT_TRANSITIONS);
+    mockPost.mockResolvedValue({ id, previous_state: "a", new_state: "b" });
 
-      await workflowTransitionsApi.getTransitions(type, id);
-      await postWorkflowTransition(type, id, { target_state: "a" });
+    await workflowTransitionsApi.getTransitions(type, id);
+    await postWorkflowTransition(type, id, { target_state: "a" });
 
-      expect(mockGet).toHaveBeenCalledWith(`/${segment}/${id}/transitions/`);
-      expect(mockPost).toHaveBeenCalledWith(`/${segment}/${id}/transitions/`, {
-        target_state: "a",
-      });
-    }
-  );
+    expect(mockGet).toHaveBeenCalledWith(`/${segment}/${id}/transitions/`);
+    expect(mockPost).toHaveBeenCalledWith(`/${segment}/${id}/transitions/`, {
+      target_state: "a",
+    });
+  });
 });
 
 describe("documentsApi.transition (P1.9 delegation)", () => {
@@ -213,17 +195,14 @@ describe("workItemsApi.transition (P1.9 delegation)", () => {
       actor: "agent-1",
     });
 
-    expect(mockPost).toHaveBeenCalledWith(
-      `/work-items/${ITEM_ID}/transitions/`,
-      {
-        target_state: "blocked",
-        change_reason: "waiting for review",
-        credential: "",
-        blocked_reason: "review pending",
-        expected_version: 2,
-        actor: "agent-1",
-      }
-    );
+    expect(mockPost).toHaveBeenCalledWith(`/work-items/${ITEM_ID}/transitions/`, {
+      target_state: "blocked",
+      change_reason: "waiting for review",
+      credential: "",
+      blocked_reason: "review pending",
+      expected_version: 2,
+      actor: "agent-1",
+    });
     expect(resp).toEqual(result);
   });
 

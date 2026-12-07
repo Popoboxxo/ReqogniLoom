@@ -47,11 +47,7 @@ export interface UseAdrDeriveResult {
   handleDeriveDecision: (parked: boolean) => Promise<void>;
 }
 
-export function useAdrDerive({
-  workspaceId,
-  t,
-  refresh,
-}: UseAdrDeriveOptions): UseAdrDeriveResult {
+export function useAdrDerive({ workspaceId, t, refresh }: UseAdrDeriveOptions): UseAdrDeriveResult {
   const [deriveOpen, setDeriveOpen] = useState(false);
   const [deriveDecision, setDeriveDecision] = useState("");
   const [deriveDrafts, setDeriveDrafts] = useState<AiDerivationDraft[] | null>(null);

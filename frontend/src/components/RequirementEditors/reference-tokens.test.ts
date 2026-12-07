@@ -57,9 +57,7 @@ describe("parseGlossaryReferences (#2268)", () => {
   });
 
   it("ignores malformed and unrelated brackets", () => {
-    expect(
-      parseGlossaryReferences("[[glossary:not-a-uuid]] [[REQ-042]] plain")
-    ).toEqual([]);
+    expect(parseGlossaryReferences("[[glossary:not-a-uuid]] [[REQ-042]] plain")).toEqual([]);
   });
 
   it("exposes a non-global presence check", () => {
@@ -88,9 +86,7 @@ describe("parseArtifactReferences (#2269)", () => {
   });
 
   it("keeps the UUID exactly as written, so identity survives a rename", () => {
-    const [reference] = parseArtifactReferences(
-      `[[art:${UUID.toUpperCase()}]]`
-    );
+    const [reference] = parseArtifactReferences(`[[art:${UUID.toUpperCase()}]]`);
     expect(reference.artifactId).toBe(UUID.toUpperCase());
   });
 
@@ -113,9 +109,7 @@ describe("parseArtifactReferences (#2269)", () => {
   });
 
   it("keeps the exported global pattern usable with String.replace", () => {
-    expect(
-      `a [[art:${UUID}]] b`.replace(ARTIFACT_REFERENCE_PATTERN, "X")
-    ).toBe("a X b");
+    expect(`a [[art:${UUID}]] b`.replace(ARTIFACT_REFERENCE_PATTERN, "X")).toBe("a X b");
   });
 });
 
@@ -124,18 +118,13 @@ describe("parseInlineReferences (#2269)", () => {
     const text = `[[art:${UUID}]] then [[glossary:${UUID}@3]]`;
     const references = parseInlineReferences(text);
 
-    expect(references.map((reference) => reference.kind)).toEqual([
-      "artifact",
-      "glossary",
-    ]);
+    expect(references.map((reference) => reference.kind)).toEqual(["artifact", "glossary"]);
     expect(references[0].start).toBe(0);
     expect(references[1].start).toBeGreaterThan(references[0].end);
   });
 
   it("discriminates the payload by kind", () => {
-    const [artifact, glossary] = parseInlineReferences(
-      `[[art:${UUID}]] [[glossary:${UUID}]]`
-    );
+    const [artifact, glossary] = parseInlineReferences(`[[art:${UUID}]] [[glossary:${UUID}]]`);
 
     expect(artifact.kind === "artifact" && artifact.artifactId).toBe(UUID);
     expect(glossary.kind === "glossary" && glossary.globalUuid).toBe(UUID);
@@ -151,9 +140,7 @@ describe("parseInlineReferences (#2269)", () => {
 
 describe("referenceKey (#2268)", () => {
   it("normalises the UUID so hand-typed casing still matches the resolver", () => {
-    expect(referenceKey(UUID.toUpperCase(), 3)).toBe(
-      referenceKey(UUID.toLowerCase(), 3)
-    );
+    expect(referenceKey(UUID.toUpperCase(), 3)).toBe(referenceKey(UUID.toLowerCase(), 3));
   });
 
   it("distinguishes a head token from a pinned revision", () => {

@@ -18,8 +18,7 @@ vi.mock("react-i18next", () => ({
     t: (key: string, options?: Record<string, unknown>) => {
       const { defaultValue, ...interpolation } = options ?? {};
       const resolved =
-        resolveLocaleKey(key) ??
-        (typeof defaultValue === "string" ? defaultValue : key);
+        resolveLocaleKey(key) ?? (typeof defaultValue === "string" ? defaultValue : key);
       return Object.entries(interpolation).reduce(
         (acc, [name, value]) => acc.replace(`{{${name}}}`, String(value)),
         resolved
@@ -93,11 +92,25 @@ const FULL_ISSUE_GET_PAYLOAD = {
 } as never;
 
 const TITLE_ATTRIBUTE = {
-  name: "title", kind: "core", type: "text", widget_key: null, fields: [],
-  options: [], required: true, visible: true, locked: false, editable: true,
-  section: "general", order: 1, label: { de: "Titel", en: "Title" },
-  help_text: { de: "", en: "" }, default: null, validation: {},
-  ai_elicit: true, export: true, audience: "basic",
+  name: "title",
+  kind: "core",
+  type: "text",
+  widget_key: null,
+  fields: [],
+  options: [],
+  required: true,
+  visible: true,
+  locked: false,
+  editable: true,
+  section: "general",
+  order: 1,
+  label: { de: "Titel", en: "Title" },
+  help_text: { de: "", en: "" },
+  default: null,
+  validation: {},
+  ai_elicit: true,
+  export: true,
+  audience: "basic",
 } as never;
 
 // F-1 fix, Task 20 review round: `severity` (plain enum) and `tags` (JSONField,
@@ -105,33 +118,74 @@ const TITLE_ATTRIBUTE = {
 // `introspect_core_attributes("Issue", ...)` — verified live against the real
 // bootstrap command, not a synthetic minimal shape.
 const SEVERITY_ATTRIBUTE = {
-  name: "severity", kind: "core", type: "enum", widget_key: null, fields: [],
+  name: "severity",
+  kind: "core",
+  type: "enum",
+  widget_key: null,
+  fields: [],
   options: [
     { value: "low", label_de: "Niedrig", label_en: "Low" },
     { value: "medium", label_de: "Mittel", label_en: "Medium" },
     { value: "high", label_de: "Hoch", label_en: "High" },
     { value: "critical", label_de: "Kritisch", label_en: "Critical" },
   ],
-  required: false, visible: true, locked: false, editable: true,
-  section: "general", order: 2, label: { de: "Schweregrad", en: "Severity" },
-  help_text: { de: "", en: "" }, default: null, validation: {},
-  ai_elicit: false, export: true, audience: "basic",
+  required: false,
+  visible: true,
+  locked: false,
+  editable: true,
+  section: "general",
+  order: 2,
+  label: { de: "Schweregrad", en: "Severity" },
+  help_text: { de: "", en: "" },
+  default: null,
+  validation: {},
+  ai_elicit: false,
+  export: true,
+  audience: "basic",
 } as never;
 
 const TAGS_WIDGET_ATTRIBUTE = {
-  name: "tag_list", kind: "core", type: "widget", widget_key: "tag_input",
-  fields: ["tags"], options: [], required: false, visible: true, locked: false,
-  editable: true, section: "general", order: 30, label: { de: "Tags", en: "Tags" },
-  help_text: { de: "", en: "" }, default: null, validation: {},
-  ai_elicit: false, export: false, audience: "basic",
+  name: "tag_list",
+  kind: "core",
+  type: "widget",
+  widget_key: "tag_input",
+  fields: ["tags"],
+  options: [],
+  required: false,
+  visible: true,
+  locked: false,
+  editable: true,
+  section: "general",
+  order: 30,
+  label: { de: "Tags", en: "Tags" },
+  help_text: { de: "", en: "" },
+  default: null,
+  validation: {},
+  ai_elicit: false,
+  export: false,
+  audience: "basic",
 } as never;
 
 const DUE_DATE_ATTRIBUTE = {
-  name: "due_date", kind: "core", type: "date", widget_key: null, fields: [],
-  options: [], required: false, visible: true, locked: false, editable: true,
-  section: "general", order: 4, label: { de: "Fällig am", en: "Due date" },
-  help_text: { de: "", en: "" }, default: null, validation: {},
-  ai_elicit: false, export: true, audience: "basic",
+  name: "due_date",
+  kind: "core",
+  type: "date",
+  widget_key: null,
+  fields: [],
+  options: [],
+  required: false,
+  visible: true,
+  locked: false,
+  editable: true,
+  section: "general",
+  order: 4,
+  label: { de: "Fällig am", en: "Due date" },
+  help_text: { de: "", en: "" },
+  default: null,
+  validation: {},
+  ai_elicit: false,
+  export: true,
+  audience: "basic",
 } as never;
 
 describe("IssueArtifactForm", () => {
@@ -199,9 +253,7 @@ describe("IssueArtifactForm", () => {
   it("saves through issuesApi.update", async () => {
     vi.mocked(issuesApi.update).mockResolvedValue(ISSUE);
     const onSaved = vi.fn();
-    render(
-      <IssueArtifactForm issue={ISSUE} onSaved={onSaved} onDeleted={vi.fn()} />
-    );
+    render(<IssueArtifactForm issue={ISSUE} onSaved={onSaved} onDeleted={vi.fn()} />);
     await userEvent.click(await screen.findByTestId("artifact-form-save"));
     await waitFor(() => expect(issuesApi.update).toHaveBeenCalled());
     expect(onSaved).toHaveBeenCalled();
@@ -210,18 +262,11 @@ describe("IssueArtifactForm", () => {
   it("marks the issue outdated through the shared confirm dialog", async () => {
     vi.mocked(workflowTransitionsApi.transition).mockResolvedValue({} as never);
     const onDeleted = vi.fn();
-    render(
-      <IssueArtifactForm issue={ISSUE} onSaved={vi.fn()} onDeleted={onDeleted} />
-    );
+    render(<IssueArtifactForm issue={ISSUE} onSaved={vi.fn()} onDeleted={onDeleted} />);
     await userEvent.click(await screen.findByTestId("artifact-form-deprecate"));
     await userEvent.click(screen.getByTestId("artifact-form-deprecate-confirm"));
     await waitFor(() =>
-      expect(workflowTransitionsApi.transition).toHaveBeenCalledWith(
-        "issue",
-        "i-1",
-        "wontfix",
-        ""
-      )
+      expect(workflowTransitionsApi.transition).toHaveBeenCalledWith("issue", "i-1", "wontfix", "")
     );
     expect(onDeleted).toHaveBeenCalled();
   });
@@ -238,14 +283,17 @@ describe("IssueArtifactForm", () => {
         preset: "standard",
         is_customized: false,
         version: 1,
-        attributes: [TITLE_ATTRIBUTE, SEVERITY_ATTRIBUTE, TAGS_WIDGET_ATTRIBUTE, DUE_DATE_ATTRIBUTE],
+        attributes: [
+          TITLE_ATTRIBUTE,
+          SEVERITY_ATTRIBUTE,
+          TAGS_WIDGET_ATTRIBUTE,
+          DUE_DATE_ATTRIBUTE,
+        ],
       });
     });
 
     it("renders an editable severity select", async () => {
-      render(
-        <IssueArtifactForm issue={ISSUE} onSaved={vi.fn()} onDeleted={vi.fn()} />
-      );
+      render(<IssueArtifactForm issue={ISSUE} onSaved={vi.fn()} onDeleted={vi.fn()} />);
       const select = await screen.findByTestId("artifact-field-severity");
       expect(select).not.toBeDisabled();
       expect((select as HTMLSelectElement).value).toBe("high");
@@ -299,9 +347,7 @@ describe("IssueArtifactForm", () => {
       attributes: [TITLE_ATTRIBUTE, DUE_DATE_ATTRIBUTE],
     });
     vi.mocked(issuesApi.update).mockResolvedValue(ISSUE);
-    render(
-      <IssueArtifactForm issue={ISSUE} onSaved={vi.fn()} onDeleted={vi.fn()} />
-    );
+    render(<IssueArtifactForm issue={ISSUE} onSaved={vi.fn()} onDeleted={vi.fn()} />);
     const dateField = await screen.findByTestId("artifact-field-due_date");
     fireEvent.change(dateField, { target: { value: "" } });
 

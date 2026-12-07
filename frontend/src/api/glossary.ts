@@ -1,4 +1,4 @@
-import { apiClient, getAllPages } from './client';
+import { apiClient, getAllPages } from "./client";
 import type {
   ArtifactDiffResult,
   ArtifactVersion,
@@ -6,7 +6,7 @@ import type {
   GlossaryReferenceResolutionPayload,
   GlossaryReferenceUpgradeResult,
   GlossaryTerm,
-} from '../types';
+} from "../types";
 
 export interface GlossaryTermPayload {
   workspace_id: string;
@@ -23,7 +23,7 @@ export const glossaryApi = {
    * capped at PAGE_SIZE=25, silently hiding the rest of the glossary).
    */
   list: async (workspaceId: string): Promise<GlossaryTerm[]> => {
-    return getAllPages<GlossaryTerm>('/glossary/', { workspace_id: workspaceId });
+    return getAllPages<GlossaryTerm>("/glossary/", { workspace_id: workspaceId });
   },
 
   get: async (id: string): Promise<GlossaryTerm> => {
@@ -31,7 +31,7 @@ export const glossaryApi = {
   },
 
   create: async (payload: GlossaryTermPayload): Promise<GlossaryTerm> => {
-    return apiClient.post<GlossaryTerm>('/glossary/', payload);
+    return apiClient.post<GlossaryTerm>("/glossary/", payload);
   },
 
   update: async (id: string, payload: Partial<GlossaryTermPayload>): Promise<GlossaryTerm> => {
@@ -78,10 +78,10 @@ export const glossaryApi = {
     workspaceId: string,
     text: string
   ): Promise<GlossaryReferenceResolutionPayload> => {
-    return apiClient.post<GlossaryReferenceResolutionPayload>(
-      '/glossary/references/resolve/',
-      { workspace_id: workspaceId, text }
-    );
+    return apiClient.post<GlossaryReferenceResolutionPayload>("/glossary/references/resolve/", {
+      workspace_id: workspaceId,
+      text,
+    });
   },
 
   /**
@@ -95,14 +95,11 @@ export const glossaryApi = {
     sourceArtifactId: string,
     globalUuid: string
   ): Promise<GlossaryReferenceInsertResult> => {
-    return apiClient.post<GlossaryReferenceInsertResult>(
-      '/glossary/references/insert/',
-      {
-        workspace_id: workspaceId,
-        source_artifact_id: sourceArtifactId,
-        global_uuid: globalUuid,
-      }
-    );
+    return apiClient.post<GlossaryReferenceInsertResult>("/glossary/references/insert/", {
+      workspace_id: workspaceId,
+      source_artifact_id: sourceArtifactId,
+      global_uuid: globalUuid,
+    });
   },
 
   /**
@@ -113,10 +110,10 @@ export const glossaryApi = {
     workspaceId: string,
     text: string
   ): Promise<GlossaryReferenceUpgradeResult> => {
-    return apiClient.post<GlossaryReferenceUpgradeResult>(
-      '/glossary/references/upgrade-to-head/',
-      { workspace_id: workspaceId, text }
-    );
+    return apiClient.post<GlossaryReferenceUpgradeResult>("/glossary/references/upgrade-to-head/", {
+      workspace_id: workspaceId,
+      text,
+    });
   },
 
   // -----------------------------------------------------------------------
@@ -128,7 +125,7 @@ export const glossaryApi = {
    * drafts for the workspace. `ephemeral: true` — nothing is persisted.
    */
   derivePreview: async (workspaceId: string): Promise<GlossaryDerivePreview> => {
-    return apiClient.post<GlossaryDerivePreview>('/glossary/derive/', {
+    return apiClient.post<GlossaryDerivePreview>("/glossary/derive/", {
       workspace_id: workspaceId,
     });
   },
@@ -139,9 +136,9 @@ export const glossaryApi = {
    * MCP tool uses, born `proposed` where the workflow supports it (#1089).
    */
   deriveWrite: async (workspaceId: string): Promise<GlossaryDeriveReceipt> => {
-    return apiClient.post<GlossaryDeriveReceipt>('/glossary/derive/', {
+    return apiClient.post<GlossaryDeriveReceipt>("/glossary/derive/", {
       workspace_id: workspaceId,
-      mode: 'write',
+      mode: "write",
     });
   },
 };

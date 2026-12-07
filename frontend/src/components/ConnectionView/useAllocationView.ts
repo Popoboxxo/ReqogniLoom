@@ -40,12 +40,7 @@ import { useWorkspace } from "../../context/WorkspaceContext";
  * architecture tree (`tree` until V.5), two columns, the matrix and the card
  * graph.
  */
-export type ConnectionViewMode =
-  | "trees"
-  | "architecture"
-  | "two-column"
-  | "matrix"
-  | "graph";
+export type ConnectionViewMode = "trees" | "architecture" | "two-column" | "matrix" | "graph";
 
 export const CONNECTION_VIEW_MODES: readonly ConnectionViewMode[] = [
   "trees",
@@ -120,14 +115,9 @@ function readBoolean(raw: string | null): boolean | undefined {
 }
 
 /** Parse the connection view's filter state out of a `URLSearchParams`. */
-export function parseConnectionSearch(
-  params: URLSearchParams
-): ConnectionFilters {
+export function parseConnectionSearch(params: URLSearchParams): ConnectionFilters {
   const page = Number.parseInt(params.get("page") ?? "1", 10);
-  const pageSize = Number.parseInt(
-    params.get("page_size") ?? String(DEFAULT_PAGE_SIZE),
-    10
-  );
+  const pageSize = Number.parseInt(params.get("page_size") ?? String(DEFAULT_PAGE_SIZE), 10);
   return {
     allocated: readBoolean(params.get("allocated")),
     open: readBoolean(params.get("open")),
@@ -154,9 +144,7 @@ export function parseConnectionSearch(
  * filter object — it is orthogonal (switching the renderer must never reset a
  * filter), so the caller composes it separately.
  */
-export function buildConnectionSearch(
-  filters: ConnectionFilters
-): URLSearchParams {
+export function buildConnectionSearch(filters: ConnectionFilters): URLSearchParams {
   const params = new URLSearchParams();
   if (filters.allocated !== undefined) {
     params.set("allocated", String(filters.allocated));
@@ -182,9 +170,7 @@ export function buildConnectionSearch(
 }
 
 /** Only the filters the committed backend accepts go over the wire. */
-export function filtersToQuery(
-  filters: ConnectionFilters
-): AllocationViewQuery {
+export function filtersToQuery(filters: ConnectionFilters): AllocationViewQuery {
   const query: AllocationViewQuery = {
     page_size: SERVER_PAGE_SIZE,
     offset: 0,
@@ -219,9 +205,7 @@ export function filtersToQuery(
  * `hasFindings` are client-side. `type` and `state` do apply to elements
  * (element type and its workflow state), so they stay.
  */
-export function elementFiltersToQuery(
-  filters: ConnectionFilters
-): AllocationViewQuery {
+export function elementFiltersToQuery(filters: ConnectionFilters): AllocationViewQuery {
   const query: AllocationViewQuery = {
     page_size: SERVER_PAGE_SIZE,
     offset: 0,
@@ -246,10 +230,7 @@ export function parseConnectionView(params: URLSearchParams): ConnectionViewMode
 }
 
 /** Whether a row passes the two client-side quick filters. */
-export function rowMatchesClientFilters(
-  row: AllocationRow,
-  filters: ConnectionFilters
-): boolean {
+export function rowMatchesClientFilters(row: AllocationRow, filters: ConnectionFilters): boolean {
   if (row.kind !== "requirement") return true;
   if (filters.locked && !isRowLocked(row.locked)) return false;
   if (filters.hasFindings && row.findings.length === 0) return false;
@@ -361,10 +342,7 @@ export function useAllocationView(): UseAllocationViewResult {
     [setSearchParams]
   );
 
-  const filters = useMemo(
-    () => parseConnectionSearch(searchParams),
-    [searchParams]
-  );
+  const filters = useMemo(() => parseConnectionSearch(searchParams), [searchParams]);
   const view = parseConnectionView(searchParams);
   const query = useMemo(() => filtersToQuery(filters), [filters]);
   // V2/B-4: the element read gets its own, narrower filter set —
@@ -438,17 +416,12 @@ export function useAllocationView(): UseAllocationViewResult {
   /** Membership set of the active group filter (empty when none is active). */
   const groupMemberArtifactIds = useMemo((): Set<string> => {
     if (!filters.group) return new Set<string>();
-    const group = (groupsQuery.data ?? []).find(
-      (candidate) => candidate.id === filters.group
-    );
+    const group = (groupsQuery.data ?? []).find((candidate) => candidate.id === filters.group);
     if (!group) return new Set<string>();
     return new Set(group.members.map((member) => member.requirement_artifact_id));
   }, [filters.group, groupsQuery.data]);
 
-  const allRows = useMemo(
-    () => rowsQuery.data?.results ?? [],
-    [rowsQuery.data]
-  );
+  const allRows = useMemo(() => rowsQuery.data?.results ?? [], [rowsQuery.data]);
 
   const allRequirements = useMemo(
     () =>
@@ -460,9 +433,7 @@ export function useAllocationView(): UseAllocationViewResult {
   );
 
   const requirements = useMemo(() => {
-    const filtered = allRequirements.filter((row) =>
-      rowMatchesClientFilters(row, filters)
-    );
+    const filtered = allRequirements.filter((row) => rowMatchesClientFilters(row, filters));
     // P6: the group filter is a client-side membership join (no server
     // parameter exists on the committed read object).
     if (!filters.group) return filtered;
@@ -559,9 +530,7 @@ export function useAllocationView(): UseAllocationViewResult {
   // element read must reach the caller instead of leaving the element column
   // silently empty, so both the aggregate and the dedicated field reflect it.
   const rowsError = rowsQuery.error ? asError(rowsQuery.error) : null;
-  const elementsError = elementsQuery.error
-    ? asError(elementsQuery.error)
-    : null;
+  const elementsError = elementsQuery.error ? asError(elementsQuery.error) : null;
 
   return {
     workspaceId,

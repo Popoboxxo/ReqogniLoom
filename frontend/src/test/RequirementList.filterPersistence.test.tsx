@@ -89,9 +89,7 @@ describe("RequirementList filter persistence (BUG-19)", () => {
   it("keeps the category filter selection across an unmount/remount cycle", () => {
     renderList();
 
-    const categorySelect = screen.getByTestId(
-      "req-list-filter-category"
-    ) as HTMLSelectElement;
+    const categorySelect = screen.getByTestId("req-list-filter-category") as HTMLSelectElement;
     fireEvent.change(categorySelect, { target: { value: "data" } });
     expect(categorySelect.value).toBe("data");
 
@@ -116,9 +114,7 @@ describe("RequirementList filter persistence (BUG-19)", () => {
 
     renderList();
 
-    const sortSelect = screen.getByTestId(
-      "req-list-sort-select"
-    ) as HTMLSelectElement;
+    const sortSelect = screen.getByTestId("req-list-sort-select") as HTMLSelectElement;
     expect(sortSelect.value).toBe("default");
     // The persistence effect mirrors the effective state back into storage on
     // mount, so the stored value after render proves the *fallback* actually
@@ -126,35 +122,27 @@ describe("RequirementList filter persistence (BUG-19)", () => {
     // option, which alone cannot distinguish the two states): with only the
     // shallow shape check the foreign string round-trips unchanged; with the
     // `validate` guard it is replaced by "default".
-    expect(window.sessionStorage.getItem(sortStorageKey)).toBe(
-      JSON.stringify("default")
-    );
+    expect(window.sessionStorage.getItem(sortStorageKey)).toBe(JSON.stringify("default"));
   });
 
   it("keeps the sort selection across an unmount/remount cycle", () => {
     renderList();
 
-    const sortSelect = screen.getByTestId(
-      "req-list-sort-select"
-    ) as HTMLSelectElement;
+    const sortSelect = screen.getByTestId("req-list-sort-select") as HTMLSelectElement;
     fireEvent.change(sortSelect, { target: { value: "title" } });
     expect(sortSelect.value).toBe("title");
 
     cleanup();
     renderList();
 
-    const sortSelectAfterRemount = screen.getByTestId(
-      "req-list-sort-select"
-    ) as HTMLSelectElement;
+    const sortSelectAfterRemount = screen.getByTestId("req-list-sort-select") as HTMLSelectElement;
     expect(sortSelectAfterRemount.value).toBe("title");
   });
 
   it("does not leak the filter selection to a different workspace (F-02)", () => {
     const { rerender } = renderList();
 
-    const categorySelect = screen.getByTestId(
-      "req-list-filter-category"
-    ) as HTMLSelectElement;
+    const categorySelect = screen.getByTestId("req-list-filter-category") as HTMLSelectElement;
     fireEvent.change(categorySelect, { target: { value: "data" } });
     expect(categorySelect.value).toBe("data");
 

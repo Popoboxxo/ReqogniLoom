@@ -54,15 +54,13 @@ const FOCUSABLE_SELECTOR = [
  * cycle, e.g. the Dialog's close button) had no effect at all.
  */
 export function getFocusableElements(container: HTMLElement): HTMLElement[] {
-  return Array.from(
-    container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
-  ).filter(
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
     (element) =>
       element.getAttribute("tabindex") !== "-1" &&
       !element.hasAttribute("hidden") &&
       element.getAttribute("aria-hidden") !== "true" &&
       !element.closest("[inert]") &&
-      !element.closest('[aria-hidden="true"]'),
+      !element.closest('[aria-hidden="true"]')
   );
 }
 
@@ -139,9 +137,7 @@ export function useFocusTrap({
 
     const previouslyFocused =
       triggerRef?.current ??
-      (document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null);
+      (document.activeElement instanceof HTMLElement ? document.activeElement : null);
 
     const focusInitial = (): void => {
       const explicit = initialFocusRef?.current;

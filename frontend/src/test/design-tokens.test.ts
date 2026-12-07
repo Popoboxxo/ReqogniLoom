@@ -43,7 +43,7 @@ function collectFiles(dir: string, extPattern: RegExp): string[] {
  */
 function collectScannableFiles(dir: string): string[] {
   return collectFiles(dir, /\.tsx$|\.ts$|\.css$|\.scss$/).filter(
-    (f) => resolve(f) !== resolve(__filename),
+    (f) => resolve(f) !== resolve(__filename)
   );
 }
 
@@ -192,24 +192,22 @@ describe("design token existence (Task 7.1)", () => {
       // accidentally defined in tokens.css — if someone adds a definition there,
       // the global one wins and the exemption must be re-evaluated.
       const exempt = [...STRUCTURAL_INLINE_STYLE_TOKENS.keys()].filter(
-        (name) => !definedTokens.has(name),
+        (name) => !definedTokens.has(name)
       );
-      const filteredReferences = undefinedReferences.filter(
-        (ref) => !exempt.includes(ref.name),
-      );
+      const filteredReferences = undefinedReferences.filter((ref) => !exempt.includes(ref.name));
 
       if (filteredReferences.length > 0) {
         const details = filteredReferences
           .map((ref) => `  ${relative(SRC_DIR, ref.file)}:${ref.line} -> ${ref.name}`)
           .join("\n");
         throw new Error(
-          `Found ${filteredReferences.length} reference(s) to token(s) not defined in styles/tokens.css:\n${details}`,
+          `Found ${filteredReferences.length} reference(s) to token(s) not defined in styles/tokens.css:\n${details}`
         );
       }
 
       expect(filteredReferences).toEqual([]);
     },
-    SOURCE_SCAN_TIMEOUT_MS,
+    SOURCE_SCAN_TIMEOUT_MS
   );
 
   it(
@@ -228,11 +226,11 @@ describe("design token existence (Task 7.1)", () => {
       for (const [name] of STRUCTURAL_INLINE_STYLE_TOKENS) {
         expect(
           referencedNames.has(name),
-          `stale exemption: '${name}' is listed in STRUCTURAL_INLINE_STYLE_TOKENS but no longer referenced anywhere in src/`,
+          `stale exemption: '${name}' is listed in STRUCTURAL_INLINE_STYLE_TOKENS but no longer referenced anywhere in src/`
         ).toBe(true);
       }
     },
-    SOURCE_SCAN_TIMEOUT_MS,
+    SOURCE_SCAN_TIMEOUT_MS
   );
 });
 
@@ -263,15 +261,14 @@ describe("shared button system tokens (#954)", () => {
    * `.btn-ghost` line inside this selector list would otherwise be picked up
    * as a standalone rule.
    */
-  const BASE_RULE =
-    /\.btn-primary,\s*\.btn-secondary,\s*\.btn-danger,\s*\.btn-ghost\s*\{[^}]*\}/g;
+  const BASE_RULE = /\.btn-primary,\s*\.btn-secondary,\s*\.btn-danger,\s*\.btn-ghost\s*\{[^}]*\}/g;
 
   it("defines the button metric token scale", () => {
     const defined = collectDefinedTokens(tokensCss);
     const missing = BUTTON_METRIC_TOKENS.filter((name) => !defined.has(name));
     expect(
       missing,
-      `styles/tokens.css is missing button metric token(s): ${missing.join(", ")}`,
+      `styles/tokens.css is missing button metric token(s): ${missing.join(", ")}`
     ).toEqual([]);
   });
 
@@ -301,7 +298,7 @@ describe("shared button system tokens (#954)", () => {
     const base = new RegExp(BASE_RULE.source).exec(globalCss);
     expect(
       base,
-      "expected the base `.btn-primary, .btn-secondary, .btn-danger, .btn-ghost` rule in styles/global.css",
+      "expected the base `.btn-primary, .btn-secondary, .btn-danger, .btn-ghost` rule in styles/global.css"
     ).not.toBeNull();
 
     const body = /^[^{]*\{([^}]*)\}$/.exec(base![0])![1];
@@ -320,7 +317,7 @@ describe("shared button system tokens (#954)", () => {
       // metric tokens; a per-variant re-declaration is what let the nine
       // heights diverge in the first place.
       expect(rule![1]).not.toMatch(/border-radius|min-height|padding\s*:/);
-    },
+    }
   );
 });
 
@@ -356,7 +353,7 @@ function collectCssBlocks(tokensCss: string): CssBlock[] {
   const withoutComments = tokensCss.replace(/\/\*[\s\S]*?\*\//g, (comment) =>
     // Preserve line count (for debuggability) and non-brace length roughly,
     // while removing any brace characters the comment body might contain.
-    comment.replace(/[{}]/g, " "),
+    comment.replace(/[{}]/g, " ")
   );
 
   const blocks: CssBlock[] = [];
@@ -416,7 +413,10 @@ describe("per-theme --color-* key-set parity (theming phase 3, Task 2, #568)", (
     "theme '%s' defines the same --color-* key set as the dark theme",
     (themeId) => {
       const themeBlock = blocks.find((b) => b.theme === themeId);
-      expect(themeBlock, `expected a :root[data-theme="${themeId}"] block in tokens.css`).toBeDefined();
+      expect(
+        themeBlock,
+        `expected a :root[data-theme="${themeId}"] block in tokens.css`
+      ).toBeDefined();
 
       const themeColorTokens = collectColorTokenNames(themeBlock!.body);
       const darkList = Array.from(darkColorTokens).sort();
@@ -427,13 +427,13 @@ describe("per-theme --color-* key-set parity (theming phase 3, Task 2, #568)", (
 
       expect(
         missing,
-        `theme '${themeId}' is missing --color-* tokens present in dark: ${missing.join(", ")}`,
+        `theme '${themeId}' is missing --color-* tokens present in dark: ${missing.join(", ")}`
       ).toEqual([]);
       expect(
         extra,
-        `theme '${themeId}' defines --color-* tokens not present in dark: ${extra.join(", ")}`,
+        `theme '${themeId}' defines --color-* tokens not present in dark: ${extra.join(", ")}`
       ).toEqual([]);
       expect(themeList).toEqual(darkList);
-    },
+    }
   );
 });

@@ -28,11 +28,7 @@ export interface ItemPermission {
 
 export const itemPermissionsApi = {
   /** List permission rules for a (user, workspace) pair. Admin-only. */
-  async list(
-    workspaceId: UUID,
-    userId: UUID,
-    artifactId?: UUID
-  ): Promise<ItemPermission[]> {
+  async list(workspaceId: UUID, userId: UUID, artifactId?: UUID): Promise<ItemPermission[]> {
     const query = new URLSearchParams({ user_id: userId });
     if (artifactId) query.set("artifact_id", artifactId);
     const resp = await apiClient.get<{ permissions: ItemPermission[] }>(

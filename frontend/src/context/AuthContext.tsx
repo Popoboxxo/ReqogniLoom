@@ -41,11 +41,7 @@ const AUTH_TRANSITION_TIMEOUT_MS = 30_000;
  * telling every user "invalid credentials" (a 502 proxy outage, a 429 lockout
  * and a wrong password all looked identical before — usability review H1).
  */
-export type LoginFailureKind =
-  | "invalid"
-  | "rate_limited"
-  | "server"
-  | "network";
+export type LoginFailureKind = "invalid" | "rate_limited" | "server" | "network";
 
 export class LoginRequestError extends Error {
   constructor(
@@ -205,24 +201,21 @@ export function AuthProvider({
     clearAuth();
   }, [clearAuth]);
 
-  const enqueueCookieTransition = useCallback(
-    <T,>(operation: () => Promise<T>): Promise<T> => {
-      const transition = cookieTransitionTail.current.then(async () => {
-        cookieTransitionInFlight.current += 1;
-        try {
-          return await operation();
-        } finally {
-          cookieTransitionInFlight.current = Math.max(0, cookieTransitionInFlight.current - 1);
-        }
-      });
-      cookieTransitionTail.current = transition.then(
-        () => undefined,
-        () => undefined
-      );
-      return transition;
-    },
-    []
-  );
+  const enqueueCookieTransition = useCallback(<T,>(operation: () => Promise<T>): Promise<T> => {
+    const transition = cookieTransitionTail.current.then(async () => {
+      cookieTransitionInFlight.current += 1;
+      try {
+        return await operation();
+      } finally {
+        cookieTransitionInFlight.current = Math.max(0, cookieTransitionInFlight.current - 1);
+      }
+    });
+    cookieTransitionTail.current = transition.then(
+      () => undefined,
+      () => undefined
+    );
+    return transition;
+  }, []);
 
   const applyIdentity = useCallback((data: IdentityPayload, generation: number) => {
     if (generation !== authGeneration.current) return;
@@ -336,7 +329,7 @@ export function AuthProvider({
               roles: data.roles ?? [],
               is_tenant_admin: data.is_tenant_admin ?? false,
             },
-            generation,
+            generation
           );
           return { kind: "authenticated" };
         } catch (error) {
@@ -377,9 +370,7 @@ export function AuthProvider({
       const generation = authGeneration.current;
       const identity = await mfaApi.loginMfa({
         mfa_challenge: challenge,
-        ...("code" in factor
-          ? { code: factor.code }
-          : { recovery_code: factor.recoveryCode }),
+        ...("code" in factor ? { code: factor.code } : { recovery_code: factor.recoveryCode }),
       });
       if (generation !== authGeneration.current) return;
       applyIdentity(
@@ -389,22 +380,19 @@ export function AuthProvider({
           roles: identity.roles ?? [],
           is_tenant_admin: identity.is_tenant_admin ?? false,
         },
-        generation,
+        generation
       );
     },
     [applyIdentity]
   );
 
   /** Updates the current user's profile via PATCH /api/v1/auth/me/ (REQ-006). */
-  const updateProfile = useCallback(
-    async (update: ProfileUpdate): Promise<void> => {
-      const generation = authGeneration.current;
-      const data = await apiClient.patch<{ user: AuthUser }>("/auth/me/", update);
-      if (generation !== authGeneration.current) return;
-      setUser(data.user);
-    },
-    []
-  );
+  const updateProfile = useCallback(async (update: ProfileUpdate): Promise<void> => {
+    const generation = authGeneration.current;
+    const data = await apiClient.patch<{ user: AuthUser }>("/auth/me/", update);
+    if (generation !== authGeneration.current) return;
+    setUser(data.user);
+  }, []);
 
   /**
    * Changes the current user's password via POST /auth/password/change/.
@@ -454,7 +442,18 @@ export function AuthProvider({
       changePassword,
       logout,
     }),
-    [status, user, tenantId, roles, isTenantAdmin, login, completeMfaLogin, updateProfile, changePassword, logout]
+    [
+      status,
+      user,
+      tenantId,
+      roles,
+      isTenantAdmin,
+      login,
+      completeMfaLogin,
+      updateProfile,
+      changePassword,
+      logout,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

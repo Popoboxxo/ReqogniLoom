@@ -73,9 +73,7 @@ describe("artifact list wrappers expose include_deleted (D6)", () => {
 
   it("stakeholderNeedApi.listAll forwards include_deleted only when asked", async () => {
     await stakeholderNeedApi.listAll(WORKSPACE, true);
-    expect(mockGetAllPages.mock.calls[0][0]).toBe(
-      `/workspaces/${WORKSPACE}/needs/`,
-    );
+    expect(mockGetAllPages.mock.calls[0][0]).toBe(`/workspaces/${WORKSPACE}/needs/`);
     expect(mockGetAllPages.mock.calls[0][1]).toMatchObject({
       include_deleted: "true",
     });

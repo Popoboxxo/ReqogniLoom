@@ -63,11 +63,14 @@ describe("AuthContext session restore (REQ-052)", () => {
   it("renders a restoring state, then authenticated on /auth/me/ 200", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => ({
-        ok: true,
-        status: 200,
-        json: async () => ({ user: MOCK_USER, tenant_id: "t-1", roles: ["admin"] }),
-      }) as unknown as Response)
+      vi.fn(
+        async () =>
+          ({
+            ok: true,
+            status: 200,
+            json: async () => ({ user: MOCK_USER, tenant_id: "t-1", roles: ["admin"] }),
+          }) as unknown as Response
+      )
     );
 
     renderProbe();
@@ -88,9 +91,7 @@ describe("AuthContext session restore (REQ-052)", () => {
 
     renderProbe();
 
-    await vi.waitFor(() =>
-      expect(screen.getByTestId("status").textContent).toBe("anonymous")
-    );
+    await vi.waitFor(() => expect(screen.getByTestId("status").textContent).toBe("anonymous"));
     expect(screen.getByTestId("is-auth").textContent).toBe("false");
   });
 
@@ -106,7 +107,12 @@ describe("AuthContext session restore (REQ-052)", () => {
       return {
         ok: true,
         status: 200,
-        json: async () => ({ token: "secret-jwt", user: MOCK_USER, tenant_id: "t-1", roles: ["admin"] }),
+        json: async () => ({
+          token: "secret-jwt",
+          user: MOCK_USER,
+          tenant_id: "t-1",
+          roles: ["admin"],
+        }),
       } as Response;
     });
     vi.stubGlobal("fetch", fetchSpy as unknown as typeof fetch);
@@ -171,9 +177,9 @@ describe("AuthContext session restore (REQ-052)", () => {
     );
 
     await vi.waitFor(() => expect(loginFn).not.toBeNull());
-    await expect(
-      loginFn!({ username: "tester", password: "pw" })
-    ).resolves.toEqual({ kind: "authenticated" });
+    await expect(loginFn!({ username: "tester", password: "pw" })).resolves.toEqual({
+      kind: "authenticated",
+    });
 
     await vi.waitFor(() => {
       expect(screen.getByTestId("status").textContent).toBe("authenticated");
@@ -215,9 +221,7 @@ describe("AuthContext session restore (REQ-052)", () => {
     await vi.waitFor(() => {
       expect(screen.getByTestId("status").textContent).toBe("anonymous");
     });
-    await expect(
-      loginFn!({ username: "tester", password: "pw" })
-    ).resolves.toEqual({
+    await expect(loginFn!({ username: "tester", password: "pw" })).resolves.toEqual({
       kind: "mfa",
       challenge: "signed-challenge",
       methods: ["totp", "recovery_code"],
@@ -255,9 +259,7 @@ describe("AuthContext session restore (REQ-052)", () => {
       </AuthProvider>
     );
 
-    await vi.waitFor(() =>
-      expect(screen.getByTestId("status").textContent).toBe("anonymous")
-    );
+    await vi.waitFor(() => expect(screen.getByTestId("status").textContent).toBe("anonymous"));
 
     const pendingLogin = captured!.login({ username: "tester", password: "pw" });
     await vi.waitFor(() =>

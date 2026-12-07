@@ -56,9 +56,7 @@ export function deleteCanvasObjects<C extends CanvasDeleteHost>(
 
   const toRemove = new Set<CanvasObjectLike>(active);
   const removedShapeIds = new Set<string>(
-    active
-      .map((o) => o.data?.id)
-      .filter((id: string | undefined): id is string => Boolean(id))
+    active.map((o) => o.data?.id).filter((id: string | undefined): id is string => Boolean(id))
   );
 
   // Cascade: connectors referencing a removed shape (or selected directly).
@@ -83,7 +81,11 @@ export function deleteCanvasObjects<C extends CanvasDeleteHost>(
   );
   for (const obj of canvas.getObjects()) {
     const data = obj.data;
-    if (data?.type === "arrowHead" && data.connectorId && removedConnectorIds.has(data.connectorId)) {
+    if (
+      data?.type === "arrowHead" &&
+      data.connectorId &&
+      removedConnectorIds.has(data.connectorId)
+    ) {
       toRemove.add(obj);
     }
     if (data?.type === "label" && data.labelFor && removedShapeIds.has(data.labelFor)) {

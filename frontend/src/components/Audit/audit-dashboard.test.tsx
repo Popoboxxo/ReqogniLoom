@@ -118,7 +118,11 @@ const PROJECT_REPORT: AuditReport = {
         reason: "Exactly one plausible parent found; will create a derives-from link.",
         finding_artifact_ids: ["11111111-1111-1111-1111-111111111111"],
         action_kind: "create_trace_link",
-        params: { source_id: "11111111-1111-1111-1111-111111111111", target_id: "22222222-2222-2222-2222-222222222222", link_type: "derives-from" },
+        params: {
+          source_id: "11111111-1111-1111-1111-111111111111",
+          target_id: "22222222-2222-2222-2222-222222222222",
+          link_type: "derives-from",
+        },
       },
     },
     {
@@ -558,9 +562,7 @@ describe("AuditDashboard (SysEng 2.0 Phase 3)", () => {
     render(<AuditDashboard />);
 
     const reason = await screen.findByTestId("audit-modify-reason-1");
-    expect(reason.textContent).toContain(
-      "A dangling parent cannot be invented automatically."
-    );
+    expect(reason.textContent).toContain("A dangling parent cannot be invented automatically.");
   });
 
   // GitHub #451: a control that cannot do anything is worse than no control —
@@ -572,9 +574,7 @@ describe("AuditDashboard (SysEng 2.0 Phase 3)", () => {
     render(<AuditDashboard />);
 
     const reason = await screen.findByTestId("audit-modify-reason-0");
-    expect(reason.textContent).toContain(
-      "This finding references no artifact that can be opened"
-    );
+    expect(reason.textContent).toContain("This finding references no artifact that can be opened");
     expect(screen.queryByTestId("audit-modify-0")).not.toBeInTheDocument();
   });
 
@@ -600,9 +600,7 @@ describe("AuditDashboard (SysEng 2.0 Phase 3)", () => {
     fireEvent.click(screen.getByTestId("audit-refresh-btn"));
     expect(scopeSelect).not.toBeDisabled();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("audit-refresh-btn")).not.toBeDisabled()
-    );
+    await waitFor(() => expect(screen.getByTestId("audit-refresh-btn")).not.toBeDisabled());
     expect(scopeSelect).not.toBeDisabled();
   });
 
@@ -868,9 +866,7 @@ describe("AuditDashboard — paged findings (#596)", () => {
     vi.mocked(auditApi.run).mockImplementation((_wsId, options) => {
       const offset = options?.offset ?? 0;
       const limit = options?.limit ?? 250;
-      return Promise.resolve(
-        windowReport(offset, Math.max(0, Math.min(limit, 250 - offset)))
-      );
+      return Promise.resolve(windowReport(offset, Math.max(0, Math.min(limit, 250 - offset))));
     });
   }
 
@@ -1060,8 +1056,20 @@ describe("AuditDashboard — paged findings (#596)", () => {
       if (offset === 0) {
         return Promise.resolve({
           ...windowReport(0, 2),
-          counts: { total: 250, blockers: 200, warnings: 50, suppressed: 0, suppressed_blockers: 0 },
-          page_counts: { total: 2, blockers: 2, warnings: 0, suppressed: 0, suppressed_blockers: 0 },
+          counts: {
+            total: 250,
+            blockers: 200,
+            warnings: 50,
+            suppressed: 0,
+            suppressed_blockers: 0,
+          },
+          page_counts: {
+            total: 2,
+            blockers: 2,
+            warnings: 0,
+            suppressed: 0,
+            suppressed_blockers: 0,
+          },
           truncated: true,
           total_findings_available: 250,
           total_blockers_available: 200,
@@ -1099,9 +1107,7 @@ describe("AuditDashboard — paged findings (#596)", () => {
 
     fireEvent.click(await screen.findByTestId("audit-adopt-0"));
     fireEvent.click(await screen.findByTestId("audit-adopt-confirm-confirm"));
-    await waitFor(() =>
-      expect(screen.queryByTestId("audit-finding-0")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("audit-finding-0")).not.toBeInTheDocument());
 
     fireEvent.click(screen.getByTestId("audit-load-more-btn"));
 
@@ -1196,9 +1202,7 @@ describe("AuditDashboard — paged findings (#596)", () => {
         expect.objectContaining({ offset: 0 })
       )
     );
-    await waitFor(() =>
-      expect(mountedFindingMessages()).toEqual(["finding 2", "finding 3"])
-    );
+    await waitFor(() => expect(mountedFindingMessages()).toEqual(["finding 2", "finding 3"]));
 
     fireEvent.click(screen.getByTestId("audit-load-more-btn"));
     await waitFor(() =>
@@ -1210,12 +1214,7 @@ describe("AuditDashboard — paged findings (#596)", () => {
     // Complete mounted set: the two adopted rows are gone, old 2..5 are
     // mounted exactly once each — nothing was skipped.
     await waitFor(() =>
-      expect(mountedFindingMessages()).toEqual([
-        "finding 2",
-        "finding 3",
-        "finding 4",
-        "finding 5",
-      ])
+      expect(mountedFindingMessages()).toEqual(["finding 2", "finding 3", "finding 4", "finding 5"])
     );
   });
 
@@ -1271,9 +1270,7 @@ describe("AuditDashboard — paged findings (#596)", () => {
 
     // Only old 2 was resolved — old 1, which shares the old numeric index, is
     // still mounted.
-    await waitFor(() =>
-      expect(mountedFindingMessages()).toEqual(["finding 1", "finding 3"])
-    );
+    await waitFor(() => expect(mountedFindingMessages()).toEqual(["finding 1", "finding 3"]));
   });
 
   // NFA-2 (MEDIUM, waive half): the in-place suppression map was keyed on
@@ -1323,8 +1320,9 @@ describe("AuditDashboard — paged findings (#596)", () => {
     fireEvent.click(screen.getByTestId("audit-waive-confirm"));
 
     await waitFor(() =>
-      expect(within(findingRow("finding 2")).getByTestId("audit-suppressed-badge-1"))
-        .toBeInTheDocument()
+      expect(
+        within(findingRow("finding 2")).getByTestId("audit-suppressed-badge-1")
+      ).toBeInTheDocument()
     );
     // The other row that happened to carry index 1 stays untouched, and only
     // one suppression is visible in total.
@@ -1537,10 +1535,7 @@ describe("AuditDashboard — waivers (#569)", () => {
     // textarea (role="alert") instead of leaving a disabled control.
     expect(confirm).not.toBeDisabled();
     fireEvent.click(confirm);
-    expect(screen.getByTestId("audit-waive-reason-error")).toHaveAttribute(
-      "role",
-      "alert",
-    );
+    expect(screen.getByTestId("audit-waive-reason-error")).toHaveAttribute("role", "alert");
     expect(auditApi.waive).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByTestId("audit-waive-reason"), {
@@ -1551,9 +1546,7 @@ describe("AuditDashboard — waivers (#569)", () => {
     // The finding is marked in-place (never removed) with its justification.
     const badge = await screen.findByTestId("audit-suppressed-badge-0");
     expect(badge.textContent).toContain(WAIVE_REASON);
-    expect(screen.getByTestId("audit-suppression-reason-0").textContent).toContain(
-      WAIVE_REASON
-    );
+    expect(screen.getByTestId("audit-suppression-reason-0").textContent).toContain(WAIVE_REASON);
     expect(screen.getByTestId("audit-count-suppressed").textContent).toContain("1");
     expect(screen.getByTestId("audit-toast")).toBeInTheDocument();
 
@@ -1608,9 +1601,7 @@ describe("AuditDashboard — waivers (#569)", () => {
     expect(filter.checked).toBe(true);
 
     fireEvent.click(filter);
-    await waitFor(() =>
-      expect(screen.queryByTestId("audit-finding-0")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("audit-finding-0")).not.toBeInTheDocument());
     // Only the suppressed row disappears; the other finding is untouched.
     expect(screen.getByTestId("audit-finding-1")).toBeInTheDocument();
 
@@ -1643,9 +1634,7 @@ describe("AuditDashboard — waivers (#569)", () => {
     fireEvent.click(screen.getByTestId("audit-waive-confirm"));
 
     const error = await screen.findByTestId("audit-waive-error");
-    expect(error.textContent).toContain(
-      "The justification does not satisfy the policy."
-    );
+    expect(error.textContent).toContain("The justification does not satisfy the policy.");
 
     // The finding keeps its Adopt action and never gains a Modify action.
     expect(screen.getByTestId("audit-adopt-0")).toBeInTheDocument();
@@ -1709,12 +1698,8 @@ describe("AuditDashboard — waivers (#569)", () => {
     render(<AuditDashboard />);
 
     expect(await screen.findByTestId("audit-waivers")).toBeInTheDocument();
-    expect(screen.getByTestId("audit-waiver-state-w-active").textContent).toMatch(
-      /active/i
-    );
-    expect(screen.getByTestId("audit-waiver-state-w-expired").textContent).toMatch(
-      /expired/i
-    );
+    expect(screen.getByTestId("audit-waiver-state-w-active").textContent).toMatch(/active/i);
+    expect(screen.getByTestId("audit-waiver-state-w-expired").textContent).toMatch(/expired/i);
     // Visually distinguishable: the two lifecycle states do not share the same
     // badge styling (active = neutral, expired = warning).
     expect(screen.getByTestId("audit-waiver-state-w-active").getAttribute("style")).not.toBe(

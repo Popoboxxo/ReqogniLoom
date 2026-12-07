@@ -48,10 +48,12 @@ export default function DiagramView(): JSX.Element {
         if (diagramId === id) navigate("/diagrams");
       } catch (err) {
         console.error("Failed to delete diagram", err);
-        setDeleteError(toUserErrorMessage(err, t) || t("diagrams.deleteFailed", "Failed to delete diagram."));
+        setDeleteError(
+          toUserErrorMessage(err, t) || t("diagrams.deleteFailed", "Failed to delete diagram.")
+        );
       }
     },
-    [id, deleteDiagram, navigate, t],
+    [id, deleteDiagram, navigate, t]
   );
 
   const confirmDelete = useCallback((): void => {
@@ -84,69 +86,63 @@ export default function DiagramView(): JSX.Element {
       />
 
       {deleteError && (
-        <p
-          role="alert"
-          data-testid="diagrams-delete-error"
-          className={styles.deleteError}
-        >
+        <p role="alert" data-testid="diagrams-delete-error" className={styles.deleteError}>
           {deleteError}
         </p>
       )}
 
       <div className={styles.splitHost}>
-      <SplitView
-        minWidths={[280, 520]}
-        list={
-          <DiagramList
-            items={items}
-            selectedId={!showCreate ? id : undefined}
-            onSelect={(item) => {
-              setShowCreate(false);
-              navigate(`/diagrams/${item.id}`);
-            }}
-            onCreateNew={openCreateForm}
-            onDelete={(diagramId) => setPendingDeleteId(diagramId)}
-          />
-        }
-        detail={
-          // The create dialog wins over the route selection (the dialog is
-          // opened from the list while a diagram may still be selected), but
-          // `id` must NOT select this branch on its own: doing so rendered the
-          // create form instead of <DiagramDetailView>, so a selected/deep-
-          // linked diagram lost its detail pane — and with it the inspector
-          // shell Phase 4d collapses (#2218 follow-up).
-          showCreate ? (
-          // F-08 (Dialog migration): wrapped in the shared Dialog primitive
-          // (GESAMTTEST_BERICHT 2026-08-21 §5 finding 8); form markup unchanged.
-          <Dialog
-            title={t("diagrams.create", "New Diagram")}
-            onClose={() => setShowCreate(false)}
-            initialFocusRef={diagramNameInputRef}
-            size="lg"
-            testId="create-diagram-dialog"
-          >
-          <DiagramCreateForm
-            onCreated={async (newId) => {
-              setShowCreate(false);
-              await refresh();
-              navigate(`/diagrams/${newId}`);
-            }}
-            onCancel={() => setShowCreate(false)}
-            nameInputRef={diagramNameInputRef}
-          />
-          </Dialog>
-        ) : id ? (
-          <DiagramDetailView
-            diagramId={id}
-            onBack={() => navigate("/diagrams")}
-            onChanged={refresh}
-          />
-        ) : (
-          // #2218: no selection → no detail pane; the list runs full width.
-          null
-          )
-        }
-      />
+        <SplitView
+          minWidths={[280, 520]}
+          list={
+            <DiagramList
+              items={items}
+              selectedId={!showCreate ? id : undefined}
+              onSelect={(item) => {
+                setShowCreate(false);
+                navigate(`/diagrams/${item.id}`);
+              }}
+              onCreateNew={openCreateForm}
+              onDelete={(diagramId) => setPendingDeleteId(diagramId)}
+            />
+          }
+          detail={
+            // The create dialog wins over the route selection (the dialog is
+            // opened from the list while a diagram may still be selected), but
+            // `id` must NOT select this branch on its own: doing so rendered the
+            // create form instead of <DiagramDetailView>, so a selected/deep-
+            // linked diagram lost its detail pane — and with it the inspector
+            // shell Phase 4d collapses (#2218 follow-up).
+            showCreate ? (
+              // F-08 (Dialog migration): wrapped in the shared Dialog primitive
+              // (GESAMTTEST_BERICHT 2026-08-21 §5 finding 8); form markup unchanged.
+              <Dialog
+                title={t("diagrams.create", "New Diagram")}
+                onClose={() => setShowCreate(false)}
+                initialFocusRef={diagramNameInputRef}
+                size="lg"
+                testId="create-diagram-dialog"
+              >
+                <DiagramCreateForm
+                  onCreated={async (newId) => {
+                    setShowCreate(false);
+                    await refresh();
+                    navigate(`/diagrams/${newId}`);
+                  }}
+                  onCancel={() => setShowCreate(false)}
+                  nameInputRef={diagramNameInputRef}
+                />
+              </Dialog>
+            ) : id ? (
+              <DiagramDetailView
+                diagramId={id}
+                onBack={() => navigate("/diagrams")}
+                onChanged={refresh}
+              />
+            ) : /* #2218: no selection → no detail pane; the list runs full width. */
+            null
+          }
+        />
       </div>
 
       {pendingDeleteId && (

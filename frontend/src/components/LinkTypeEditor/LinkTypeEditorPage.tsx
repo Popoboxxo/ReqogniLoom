@@ -279,13 +279,22 @@ interface LinkTypeFormProps {
   isNew?: boolean;
 }
 
-function LinkTypeForm({ form, onChange, onSave, onCancel, saving, isNew }: LinkTypeFormProps): JSX.Element {
+function LinkTypeForm({
+  form,
+  onChange,
+  onSave,
+  onCancel,
+  saving,
+  isNew,
+}: LinkTypeFormProps): JSX.Element {
   const { t } = useTranslation();
 
   const updatePair = (index: number, field: keyof LinkTypePair, value: string): void => {
     onChange({
       ...form,
-      allowedPairs: form.allowedPairs.map((pair, i) => (i === index ? { ...pair, [field]: value } : pair)),
+      allowedPairs: form.allowedPairs.map((pair, i) =>
+        i === index ? { ...pair, [field]: value } : pair
+      ),
     });
   };
 
@@ -308,7 +317,10 @@ function LinkTypeForm({ form, onChange, onSave, onCancel, saving, isNew }: LinkT
   };
 
   const addPair = (): void => {
-    onChange({ ...form, allowedPairs: [...form.allowedPairs, { source_type: "*", target_type: "*" }] });
+    onChange({
+      ...form,
+      allowedPairs: [...form.allowedPairs, { source_type: "*", target_type: "*" }],
+    });
   };
 
   const removePair = (index: number): void => {
@@ -468,7 +480,12 @@ function LinkTypeForm({ form, onChange, onSave, onCancel, saving, isNew }: LinkT
               </div>
             );
           })}
-          <button type="button" className="btn-secondary" data-testid="link-type-pair-add" onClick={addPair}>
+          <button
+            type="button"
+            className="btn-secondary"
+            data-testid="link-type-pair-add"
+            onClick={addPair}
+          >
             {t("actions.add")}
           </button>
         </div>
@@ -587,7 +604,11 @@ export function LinkTypeEditorPage({ scope }: LinkTypeEditorPageProps): JSX.Elem
         const updated = await linkTypesApi.updateGlobal(editingKey as string, definition);
         setRows((prev) => prev.map((row) => (row.key === editingKey ? updated : row)));
       } else if (workspaceId) {
-        const updated = await linkTypesApi.updateForWorkspace(workspaceId, editingKey as string, definition);
+        const updated = await linkTypesApi.updateForWorkspace(
+          workspaceId,
+          editingKey as string,
+          definition
+        );
         setRows((prev) => prev.map((row) => (row.key === editingKey ? updated : row)));
       }
       closeForm();
@@ -673,7 +694,13 @@ export function LinkTypeEditorPage({ scope }: LinkTypeEditorPageProps): JSX.Elem
                 )}
               </div>
               {editingKey === row.key && form && (
-                <LinkTypeForm form={form} onChange={setForm} onSave={() => void handleSave()} onCancel={closeForm} saving={saving} />
+                <LinkTypeForm
+                  form={form}
+                  onChange={setForm}
+                  onSave={() => void handleSave()}
+                  onCancel={closeForm}
+                  saving={saving}
+                />
               )}
             </li>
           );
@@ -681,7 +708,14 @@ export function LinkTypeEditorPage({ scope }: LinkTypeEditorPageProps): JSX.Elem
       </ul>
 
       {creatingNew && form && (
-        <LinkTypeForm form={form} onChange={setForm} onSave={() => void handleSave()} onCancel={closeForm} saving={saving} isNew />
+        <LinkTypeForm
+          form={form}
+          onChange={setForm}
+          onSave={() => void handleSave()}
+          onCancel={closeForm}
+          saving={saving}
+          isNew
+        />
       )}
 
       {error && (

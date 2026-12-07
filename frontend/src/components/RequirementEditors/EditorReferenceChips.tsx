@@ -82,10 +82,7 @@ export function EditorReferenceChips({
   const resolutionMap = useMemo(() => {
     const map = new Map<string, GlossaryReferenceResolution>();
     glossaryResolved?.references.forEach((reference) =>
-      map.set(
-        referenceKey(reference.global_uuid, reference.requested_revision),
-        reference
-      )
+      map.set(referenceKey(reference.global_uuid, reference.requested_revision), reference)
     );
     return map;
   }, [glossaryResolved]);
@@ -100,8 +97,7 @@ export function EditorReferenceChips({
       <ul className={styles.list} aria-labelledby={labelId}>
         {references.map((reference) => {
           const key = `${reference.start}-${reference.raw}`;
-          const removeToken = (): void =>
-            onChange(removeReference(value, reference));
+          const removeToken = (): void => onChange(removeReference(value, reference));
 
           if (reference.kind === "glossary") {
             const resolution = resolutionMap.get(
@@ -110,14 +106,9 @@ export function EditorReferenceChips({
             const termData = termsByUuid.get(reference.globalUuid.toLowerCase());
             const unknown = resolution ? !resolution.resolved : false;
             const pending = !resolution && !termData;
-            const term = resolution?.resolved
-              ? resolution.term
-              : termData?.term ?? "";
+            const term = resolution?.resolved ? resolution.term : (termData?.term ?? "");
             const version =
-              resolution?.resolved_revision ??
-              reference.revision ??
-              termData?.version ??
-              null;
+              resolution?.resolved_revision ?? reference.revision ?? termData?.version ?? null;
 
             return (
               <li key={key} className={styles.item}>
@@ -136,8 +127,7 @@ export function EditorReferenceChips({
             );
           }
 
-          const artifact =
-            artifacts?.[reference.artifactId.trim().toLowerCase()];
+          const artifact = artifacts?.[reference.artifactId.trim().toLowerCase()];
           const foreignWorkspaceId =
             artifact?.resolved &&
             artifact.workspaceId &&

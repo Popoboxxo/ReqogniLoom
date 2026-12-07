@@ -22,8 +22,7 @@ vi.mock("react-i18next", () => ({
     t: (key: string, options?: Record<string, unknown>) => {
       const { defaultValue, ...interpolation } = options ?? {};
       const resolved =
-        resolveLocaleKey(key) ??
-        (typeof defaultValue === "string" ? defaultValue : key);
+        resolveLocaleKey(key) ?? (typeof defaultValue === "string" ? defaultValue : key);
       return Object.entries(interpolation).reduce(
         (acc, [name, value]) => acc.replace(`{{${name}}}`, String(value)),
         resolved
@@ -39,10 +38,7 @@ vi.mock("../../api/display-preferences", () => ({
 
 import { AppearanceSection } from "./AppearanceSection";
 import { displayPreferencesApi } from "../../api/display-preferences";
-import {
-  INSPECTOR_VISIBLE_DEFAULT,
-  setInspectorVisible,
-} from "../../hooks/useInspectorVisible";
+import { INSPECTOR_VISIBLE_DEFAULT, setInspectorVisible } from "../../hooks/useInspectorVisible";
 import {
   TRACE_FOOTER_VISIBLE_DEFAULT,
   setTraceFooterVisible,
@@ -181,27 +177,19 @@ describe("AppearanceSection (Task 2)", () => {
     await user.tab();
     expect(switches[0]).toHaveFocus();
     await user.keyboard(" ");
-    await waitFor(() =>
-      expect(switches[0]).toHaveAttribute("aria-checked", "false")
-    );
+    await waitFor(() => expect(switches[0]).toHaveAttribute("aria-checked", "false"));
     await user.tab();
     expect(switches[1]).toHaveFocus();
 
     // jsdom does not apply CSS-module styles; the focus ring is provided by the
     // global `:focus-visible` rule, asserted here as the binding contract.
-    const globalCss = readFileSync(
-      resolve(__dirname, "../../styles/global.css"),
-      "utf8"
-    );
+    const globalCss = readFileSync(resolve(__dirname, "../../styles/global.css"), "utf8");
     expect(globalCss).toContain(":focus-visible");
     expect(globalCss).toContain("outline: 2px solid var(--color-focus");
   });
 
   it("lives in UserProfileSettings and NOT in the WorkspaceSettings appearance tab", () => {
-    const profileSource = readFileSync(
-      resolve(__dirname, "./UserProfileSettings.tsx"),
-      "utf8"
-    );
+    const profileSource = readFileSync(resolve(__dirname, "./UserProfileSettings.tsx"), "utf8");
     const workspaceSource = readFileSync(
       resolve(__dirname, "../WorkspaceSettings/WorkspaceSettings.tsx"),
       "utf8"

@@ -21,16 +21,16 @@
  * class names, `data-testid`s, the disclosure ARIA and the mouse/focus parity.
  */
 
-import { memo, type DragEvent, type ReactNode } from 'react';
-import { useTranslation } from 'react-i18next';
-import { ChevronRight, Lock, X } from 'lucide-react';
+import { memo, type DragEvent, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { ChevronRight, Lock, X } from "lucide-react";
 
-import type { AllocationRow } from '../../api/allocation-view';
-import { isRowLocked, lockStateName } from '../../utils/allocation';
-import styles from './AllocationTreesRenderer.module.css';
+import type { AllocationRow } from "../../api/allocation-view";
+import { isRowLocked, lockStateName } from "../../utils/allocation";
+import styles from "./AllocationTreesRenderer.module.css";
 
 /** Stable emphasis trigger shared by every memoized row. */
-export type Emphasise = (kind: 'requirement' | 'element', id: string) => void;
+export type Emphasise = (kind: "requirement" | "element", id: string) => void;
 
 export interface EmphasisRequirementRowProps {
   rowId: string;
@@ -142,17 +142,17 @@ export function EmphasisRequirementRowView({
   return (
     <li
       data-testid={`alloc-req-${rowId}`}
-      data-locked={locked ? 'true' : 'false'}
-      data-selected={selected ? 'true' : 'false'}
-      data-emphasized={emphasized ? 'true' : 'false'}
+      data-locked={locked ? "true" : "false"}
+      data-selected={selected ? "true" : "false"}
+      data-emphasized={emphasized ? "true" : "false"}
       className={[
         styles.node,
-        selected ? styles.nodeSelected : '',
-        emphasized ? styles.nodeEmphasized : '',
-        locked ? styles.nodeLocked : '',
+        selected ? styles.nodeSelected : "",
+        emphasized ? styles.nodeEmphasized : "",
+        locked ? styles.nodeLocked : "",
       ]
         .filter(Boolean)
-        .join(' ')}
+        .join(" ")}
       draggable={canEdit && !locked}
       onDragStart={(event) => onDragStart(row, event)}
       onDragEnd={onDragEnd}
@@ -169,8 +169,8 @@ export function EmphasisRequirementRowView({
         // are the two equivalent triggers, neither changes data. The highlight
         // stays after leave, so a click on the row keeps it. The handler is
         // created HERE (once per row render), not inline in the parent.
-        onMouseEnter={() => emphasise('requirement', rowId)}
-        onFocus={() => emphasise('requirement', rowId)}
+        onMouseEnter={() => emphasise("requirement", rowId)}
+        onFocus={() => emphasise("requirement", rowId)}
       >
         <RowChrome
           rowId={rowId}
@@ -184,7 +184,7 @@ export function EmphasisRequirementRowView({
           <span
             className={styles.unallocatedMarker}
             data-testid={`unallocated-marker-${rowId}`}
-            title={t('connectionView.unallocated')}
+            title={t("connectionView.unallocated")}
             aria-hidden="true"
           />
         )}
@@ -213,9 +213,9 @@ export function EmphasisRequirementRowView({
           <span
             className={styles.lock}
             data-testid={`alloc-locked-${rowId}`}
-            title={lockedState ?? t('connectionView.locked')}
-            aria-label={t('connectionView.lockedTooltip', {
-              state: lockedState ?? t('connectionView.locked'),
+            title={lockedState ?? t("connectionView.locked")}
+            aria-label={t("connectionView.lockedTooltip", {
+              state: lockedState ?? t("connectionView.locked"),
             })}
           >
             <Lock aria-hidden="true" size={12} />
@@ -226,7 +226,7 @@ export function EmphasisRequirementRowView({
             type="button"
             className={`btn-ghost ${styles.rowAction}`}
             data-testid={`alloc-deallocate-${rowId}`}
-            aria-label={t('connectionView.trees.deallocate', {
+            aria-label={t("connectionView.trees.deallocate", {
               title: row.title,
             })}
             onClick={() => onDeallocateRow(row.allocation_trace_link_id as string)}
@@ -236,18 +236,18 @@ export function EmphasisRequirementRowView({
         )}
         {/* Last in the row: the target text sits next to the corridor. */}
         <span
-          className={`${styles.target} ${targetExternal ? styles.targetExternal : ''}`}
+          className={`${styles.target} ${targetExternal ? styles.targetExternal : ""}`}
           data-testid={targetExternal ? `alloc-target-external-${rowId}` : `alloc-target-${rowId}`}
-          data-external={targetExternal ? 'true' : 'false'}
+          data-external={targetExternal ? "true" : "false"}
           title={
             targetExternal
-              ? t('connectionView.targetExternal')
-              : (targetTitle ?? t('connectionView.unallocated'))
+              ? t("connectionView.targetExternal")
+              : (targetTitle ?? t("connectionView.unallocated"))
           }
         >
           {targetExternal
-            ? t('connectionView.targetExternal')
-            : (targetTitle ?? t('connectionView.unallocated'))}
+            ? t("connectionView.targetExternal")
+            : (targetTitle ?? t("connectionView.unallocated"))}
         </span>
       </div>
       {children}
@@ -284,12 +284,12 @@ export function EmphasisElementRowView({
   return (
     <li
       data-testid={`alloc-el-${rowId}`}
-      data-drop-target={isDropTarget ? 'true' : 'false'}
-      data-emphasized={emphasized ? 'true' : 'false'}
+      data-drop-target={isDropTarget ? "true" : "false"}
+      data-emphasized={emphasized ? "true" : "false"}
       className={
         isDropTarget
           ? styles.nodeDropTarget
-          : [styles.node, emphasized ? styles.nodeEmphasized : ''].filter(Boolean).join(' ')
+          : [styles.node, emphasized ? styles.nodeEmphasized : ""].filter(Boolean).join(" ")
       }
       onDragOver={(event) => onDragOverElement(rowId, event)}
       onDragLeave={onDragLeaveElement}
@@ -300,8 +300,8 @@ export function EmphasisElementRowView({
         className={styles.rowLine}
         data-alloc-row={rowId}
         data-alloc-kind="element"
-        onMouseEnter={() => emphasise('element', rowId)}
-        onFocus={() => emphasise('element', rowId)}
+        onMouseEnter={() => emphasise("element", rowId)}
+        onFocus={() => emphasise("element", rowId)}
       >
         <RowChrome
           rowId={rowId}
@@ -323,9 +323,9 @@ export function EmphasisElementRowView({
           <span
             className={styles.lock}
             data-testid={`alloc-el-locked-${rowId}`}
-            title={lockStateName(row.locked) ?? t('connectionView.locked')}
-            aria-label={t('connectionView.lockedTooltip', {
-              state: lockStateName(row.locked) ?? t('connectionView.locked'),
+            title={lockStateName(row.locked) ?? t("connectionView.locked")}
+            aria-label={t("connectionView.lockedTooltip", {
+              state: lockStateName(row.locked) ?? t("connectionView.locked"),
             })}
           >
             <Lock aria-hidden="true" size={12} />

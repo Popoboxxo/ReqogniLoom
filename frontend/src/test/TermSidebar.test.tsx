@@ -51,40 +51,29 @@ describe("TermSidebar (F3-T9)", () => {
     render(<TermSidebar workspaceId="ws-1" onInsert={onInsert} />);
 
     await waitFor(() =>
-      expect(
-        screen.getByTestId(`term-sidebar-item-${TERM.global_uuid}`)
-      ).toBeInTheDocument()
+      expect(screen.getByTestId(`term-sidebar-item-${TERM.global_uuid}`)).toBeInTheDocument()
     );
     fireEvent.click(screen.getByTestId(`term-sidebar-item-${TERM.global_uuid}`));
 
-    expect(onInsert).toHaveBeenCalledWith(
-      `[[glossary:${TERM.global_uuid}@2]]`
-    );
+    expect(onInsert).toHaveBeenCalledWith(`[[glossary:${TERM.global_uuid}@2]]`);
   });
 
   it("puts the same token on the drag data transfer", async () => {
     render(<TermSidebar workspaceId="ws-1" onInsert={vi.fn()} />);
 
-    const button = await screen.findByTestId(
-      `term-sidebar-item-${TERM.global_uuid}`
-    );
+    const button = await screen.findByTestId(`term-sidebar-item-${TERM.global_uuid}`);
     const setData = vi.fn();
     fireEvent.dragStart(button, {
       dataTransfer: { setData, effectAllowed: "" },
     });
 
-    expect(setData).toHaveBeenCalledWith(
-      "text/plain",
-      `[[glossary:${TERM.global_uuid}@2]]`
-    );
+    expect(setData).toHaveBeenCalledWith("text/plain", `[[glossary:${TERM.global_uuid}@2]]`);
   });
 
   it("shows the empty state when the workspace has no terms", async () => {
     listMock.mockResolvedValue([]);
     render(<TermSidebar workspaceId="ws-1" onInsert={vi.fn()} />);
 
-    await waitFor(() =>
-      expect(screen.getByTestId("term-sidebar-empty")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("term-sidebar-empty")).toBeInTheDocument());
   });
 });

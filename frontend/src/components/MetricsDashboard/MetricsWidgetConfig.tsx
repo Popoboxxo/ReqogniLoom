@@ -50,12 +50,8 @@ export function MetricsWidgetConfig({
 
   return (
     <fieldset className={styles.widgetConfig} data-testid="metrics-widget-config">
-      <legend className={styles.widgetConfigLegend}>
-        {t("metrics.widgetConfigTitle")}
-      </legend>
-      <span className={styles.widgetConfigHint}>
-        {t("metrics.widgetConfigHint")}
-      </span>
+      <legend className={styles.widgetConfigLegend}>{t("metrics.widgetConfigTitle")}</legend>
+      <span className={styles.widgetConfigHint}>{t("metrics.widgetConfigHint")}</span>
 
       <div className={styles.widgetConfigList}>
         {catalog.map((entry) => (

@@ -76,9 +76,7 @@ export function SavedViewBar({
   }, [load]);
 
   const selected = views.find((view) => view.id === selectedId) ?? null;
-  const canModify = selected
-    ? selected.owner_id === currentUserId || isAdmin
-    : false;
+  const canModify = selected ? selected.owner_id === currentUserId || isAdmin : false;
 
   async function applyView(view: SavedView): Promise<void> {
     setError(null);
@@ -249,9 +247,7 @@ export function SavedViewBar({
               className={styles.select}
               data-testid="saved-view-visibility"
               value={visibility}
-              onChange={(event) =>
-                setVisibility(event.target.value as SavedViewVisibility)
-              }
+              onChange={(event) => setVisibility(event.target.value as SavedViewVisibility)}
             >
               <option value="private">{t("table.visibilityPrivate")}</option>
               <option value="workspace">{t("table.visibilityWorkspace")}</option>

@@ -9,17 +9,20 @@
  *
  * Design reference: docs/architecture §12.5.
  */
-import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import {
-  artifactNodeId,
-  isGroupFolderNode,
-} from './tree-groups';
-import type { FlatRow } from './workspace-tree.logic';
-import type { TreeStepDirection } from './tree-reorder';
+  type KeyboardEvent as ReactKeyboardEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { artifactNodeId, isGroupFolderNode } from "./tree-groups";
+import type { FlatRow } from "./workspace-tree.logic";
+import type { TreeStepDirection } from "./tree-reorder";
 
 /** The subset of the virtualizer this hook needs. */
 export interface TreeKeyboardVirtualizer {
-  scrollToIndex: (index: number, options?: { align?: 'auto' | 'start' | 'center' | 'end' }) => void;
+  scrollToIndex: (index: number, options?: { align?: "auto" | "start" | "center" | "end" }) => void;
 }
 
 export interface UseTreeKeyboardOptions {
@@ -101,17 +104,16 @@ export function useTreeKeyboard({
       } else {
         pendingFocusIdRef.current = targetId;
         if (useVirtual) {
-          rowVirtualizer.scrollToIndex(index, { align: 'auto' });
+          rowVirtualizer.scrollToIndex(index, { align: "auto" });
         }
       }
     },
-    [visibleRows, useVirtual, rowVirtualizer],
+    [visibleRows, useVirtual, rowVirtualizer]
   );
 
   // The row that currently owns tabIndex=0 for keyboard entry into the tree,
   // even before any key has been pressed (falls back to selection, then root).
-  const effectiveFocusedId =
-    focusedId ?? selectedId ?? visibleRows[0]?.internal.node.id ?? null;
+  const effectiveFocusedId = focusedId ?? selectedId ?? visibleRows[0]?.internal.node.id ?? null;
 
   const handleTreeKeyDown = useCallback(
     (e: ReactKeyboardEvent<HTMLUListElement>): void => {
@@ -126,7 +128,7 @@ export function useTreeKeyboard({
       // (`<li role="treeitem">`) are unaffected — keyboard navigation between
       // rows still runs through the switch below.
       const eventTarget = e.target as HTMLElement | null;
-      if (eventTarget?.closest('button, a, input, select, textarea')) return;
+      if (eventTarget?.closest("button, a, input, select, textarea")) return;
       if (visibleRows.length === 0) return;
       const currentId = focusedId ?? selectedId ?? visibleRows[0].internal.node.id;
       const currentIndex = visibleRows.findIndex((r) => r.internal.node.id === currentId);
@@ -134,25 +136,25 @@ export function useTreeKeyboard({
       const currentRow = visibleRows[safeIndex];
 
       switch (e.key) {
-        case 'ArrowDown':
+        case "ArrowDown":
           e.preventDefault();
           if (e.altKey) {
             // P1 Task 1.7: the keyboard alternative to dragging (WCAG 2.1.1 /
             // 2.5.7) — one sibling step, no pointer needed.
-            stepReorder(currentRow.internal.node.id, 'down');
+            stepReorder(currentRow.internal.node.id, "down");
             break;
           }
           focusRowAtIndex(Math.min(safeIndex + 1, visibleRows.length - 1));
           break;
-        case 'ArrowUp':
+        case "ArrowUp":
           e.preventDefault();
           if (e.altKey) {
-            stepReorder(currentRow.internal.node.id, 'up');
+            stepReorder(currentRow.internal.node.id, "up");
             break;
           }
           focusRowAtIndex(Math.max(safeIndex - 1, 0));
           break;
-        case 'ArrowRight':
+        case "ArrowRight":
           e.preventDefault();
           if (currentRow.hasChildren && !currentRow.isExpanded) {
             toggleExpand(currentRow.internal.node.id);
@@ -161,30 +163,28 @@ export function useTreeKeyboard({
             focusRowAtIndex(safeIndex + 1);
           }
           break;
-        case 'ArrowLeft': {
+        case "ArrowLeft": {
           e.preventDefault();
           if (currentRow.hasChildren && currentRow.isExpanded) {
             toggleExpand(currentRow.internal.node.id);
           } else {
             const parentId = currentRow.internal.node.parentId;
             if (parentId) {
-              const parentIndex = visibleRows.findIndex(
-                (r) => r.internal.node.id === parentId,
-              );
+              const parentIndex = visibleRows.findIndex((r) => r.internal.node.id === parentId);
               if (parentIndex !== -1) focusRowAtIndex(parentIndex);
             }
           }
           break;
         }
-        case 'Home':
+        case "Home":
           e.preventDefault();
           focusRowAtIndex(0);
           break;
-        case 'End':
+        case "End":
           e.preventDefault();
           focusRowAtIndex(visibleRows.length - 1);
           break;
-        case 'Enter':
+        case "Enter":
           // Same activation the row's onClick already performs. A group folder
           // is chrome, not an artifact: activating it opens/closes it.
           e.preventDefault();
@@ -194,7 +194,7 @@ export function useTreeKeyboard({
           }
           onSelect(artifactNodeId(currentRow.internal.node));
           break;
-        case '*': {
+        case "*": {
           // ARIA treeview convention: expand every sibling at the current
           // item's level (i.e. every node sharing its parentId).
           e.preventDefault();
@@ -238,7 +238,7 @@ export function useTreeKeyboard({
       focusRowAtIndex,
       stepReorder,
       setExpanded,
-    ],
+    ]
   );
 
   return {

@@ -67,9 +67,7 @@ export function ArtifactViewHost({
   const { t } = useTranslation();
 
   const isFullWidth = mode.layout === "full";
-  const content = mode.render
-    ? mode.render({ itemType, list, detail, onOpenRow })
-    : list;
+  const content = mode.render ? mode.render({ itemType, list, detail, onOpenRow }) : list;
 
   const overlayOpen =
     isFullWidth && mode.selection === "overlay" && detail !== null && detail !== undefined;

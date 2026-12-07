@@ -61,12 +61,7 @@ function wrapper(queryClient: QueryClient) {
 
 describe("metricsKeys", () => {
   it("includes the workspace and filter so a context switch cannot reuse a payload", () => {
-    expect(metricsKeys.list(WS, "requirement")).toEqual([
-      "metrics",
-      "list",
-      WS,
-      "requirement",
-    ]);
+    expect(metricsKeys.list(WS, "requirement")).toEqual(["metrics", "list", WS, "requirement"]);
     expect(metricsKeys.list(WS)).toEqual(["metrics", "list", WS, null]);
     expect(metricsKeys.list(undefined, "requirement")).toEqual([
       "metrics",
@@ -84,16 +79,13 @@ describe("useMetricsQuery", () => {
     vi.mocked(metricsApi.list).mockResolvedValue(RESULT);
     const queryClient = newQueryClient();
 
-    const { result } = renderHook(
-      () => useMetricsQuery(WS, { type: "requirement" }),
-      { wrapper: wrapper(queryClient) }
-    );
+    const { result } = renderHook(() => useMetricsQuery(WS, { type: "requirement" }), {
+      wrapper: wrapper(queryClient),
+    });
 
     await waitFor(() => expect(result.current.data).toEqual(RESULT));
     expect(metricsApi.list).toHaveBeenCalledWith(WS, { type: "requirement" });
-    expect(queryClient.getQueryData(metricsKeys.list(WS, "requirement"))).toEqual(
-      RESULT
-    );
+    expect(queryClient.getQueryData(metricsKeys.list(WS, "requirement"))).toEqual(RESULT);
   });
 
   it("is disabled without a workspace", () => {

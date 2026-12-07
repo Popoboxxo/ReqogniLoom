@@ -14,22 +14,18 @@ vi.mock("react-i18next", () => {
   const messages: Record<string, string> = {
     "markdown.reference.versionBadge": "v{{version}}",
     "markdown.reference.chipAria": "Glossary reference {{term}}",
-    "markdown.reference.chipAriaAbbr":
-      "Glossary reference {{term}} ({{abbreviation}})",
-    "markdown.reference.chipAriaVersion":
-      "Glossary reference {{term}}, version {{version}}",
+    "markdown.reference.chipAriaAbbr": "Glossary reference {{term}} ({{abbreviation}})",
+    "markdown.reference.chipAriaVersion": "Glossary reference {{term}}, version {{version}}",
     "markdown.reference.chipAriaAbbrVersion":
       "Glossary reference {{term}} ({{abbreviation}}), version {{version}}",
-    "markdown.reference.chipAriaUnknown":
-      "Glossary reference, term not found",
+    "markdown.reference.chipAriaUnknown": "Glossary reference, term not found",
     "markdown.reference.chipAriaPending": "Glossary reference, resolving",
     "markdown.reference.unknownLabel": "Unknown term",
     "markdown.reference.unknownHint": "Term not found — check the reference",
     "markdown.reference.loadingLabel": "Resolving…",
     "markdown.reference.remove": "Remove reference {{term}}",
     "markdown.reference.removeUnknown": "Remove unknown reference",
-    "markdown.reference.driftTooltip":
-      "Version {{resolved}}, current is {{head}}",
+    "markdown.reference.driftTooltip": "Version {{resolved}}, current is {{head}}",
   };
   const t = (key: string, options?: unknown): string => {
     if (typeof options === "string") return options;
@@ -92,20 +88,12 @@ describe("GlossaryReferenceChip (#2268)", () => {
     const chip = screen.getByTestId("glossary-reference-chip");
     expect(chip).toHaveTextContent("Unknown term");
     expect(chip).toHaveAttribute("data-unknown", "true");
-    expect(chip.getAttribute("aria-label")).not.toMatch(
-      /[0-9a-f]{8}-[0-9a-f]{4}/
-    );
+    expect(chip.getAttribute("aria-label")).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}/);
     expect(chip.getAttribute("title")).toContain("check the reference");
   });
 
   it("marks version drift against the term's head", () => {
-    render(
-      <GlossaryReferenceChip
-        term="Freigabe-Workflow"
-        version={7}
-        headRevision={12}
-      />
-    );
+    render(<GlossaryReferenceChip term="Freigabe-Workflow" version={7} headRevision={12} />);
 
     const chip = screen.getByTestId("glossary-reference-chip");
     expect(chip).toHaveAttribute("data-drift", "true");

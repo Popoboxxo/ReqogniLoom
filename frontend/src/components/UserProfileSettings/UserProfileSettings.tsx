@@ -77,7 +77,7 @@ export default function UserProfileSettings(): JSX.Element {
         title={t("nav.profile")}
         summary={t(
           "profile.pageSummary",
-          "Persönliche Einstellungen: Profil, Personal Access Tokens und Sichtbarkeit optionaler Artefakttypen.",
+          "Persönliche Einstellungen: Profil, Personal Access Tokens und Sichtbarkeit optionaler Artefakttypen."
         )}
       />
 
@@ -122,19 +122,15 @@ export default function UserProfileSettings(): JSX.Element {
           above owns their user-facing switches via the HTTP fields. */}
       <PreferenceLevelSection
         scope="user"
-        excludeKeys={[
-          "ui.ids.show_readable",
-          "ui.trace_footer.enabled",
-          "ui.inspector.enabled",
-        ]}
+        excludeKeys={["ui.ids.show_readable", "ui.trace_footer.enabled", "ui.inspector.enabled"]}
       />
 
       {activeWorkspace && (
         <section className={styles.visibilitySection} data-testid="visibility-section">
-          <h3 className={styles.visibilityHeading}>{t("settings.visibility")} (Workspace: {activeWorkspace.name})</h3>
-          <p
-            className={styles.visibilityHint}
-          >
+          <h3 className={styles.visibilityHeading}>
+            {t("settings.visibility")} (Workspace: {activeWorkspace.name})
+          </h3>
+          <p className={styles.visibilityHint}>
             {t(
               "settings.visibilityHint",
               "Blendet einzelne optionale Artefakttypen in der Navigation und den Editoren ein oder aus. Overrides wirken nur für dich in diesem Workspace und überschreiben die Preset-Vorgabe."
@@ -142,10 +138,7 @@ export default function UserProfileSettings(): JSX.Element {
           </p>
 
           {saveError && (
-            <div
-              role="alert"
-              className={styles.saveError}
-            >
+            <div role="alert" className={styles.saveError}>
               {saveError}
             </div>
           )}
@@ -162,8 +155,7 @@ export default function UserProfileSettings(): JSX.Element {
               >
                 <label
                   className={
-                    styles.featureLabel +
-                    (isPending ? " " + styles.featureLabelPending : "")
+                    styles.featureLabel + (isPending ? " " + styles.featureLabelPending : "")
                   }
                 >
                   <input
@@ -174,12 +166,8 @@ export default function UserProfileSettings(): JSX.Element {
                     data-testid={`visibility-checkbox-${feature}`}
                   />
                   <span>
-                    <span className={styles.featureName}>
-                      {t(`profile.visibility.${feature}`)}
-                    </span>
-                    <span
-                      className={styles.featureSource}
-                    >
+                    <span className={styles.featureName}>{t(`profile.visibility.${feature}`)}</span>
+                    <span className={styles.featureSource}>
                       {overridden
                         ? t("settings.visibilityOverridden", "(überschrieben)")
                         : t("settings.visibilityFromPreset")}

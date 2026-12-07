@@ -36,9 +36,7 @@ function normalize(raw: string | null): boolean {
   return raw !== "false";
 }
 
-let snapshot: boolean = normalize(
-  safeLocalStorage.getItem(TRACE_FOOTER_STORAGE_KEY)
-);
+let snapshot: boolean = normalize(safeLocalStorage.getItem(TRACE_FOOTER_STORAGE_KEY));
 const listeners = new Set<() => void>();
 let storageBound = false;
 

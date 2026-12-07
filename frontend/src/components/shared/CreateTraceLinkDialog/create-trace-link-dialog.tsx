@@ -14,33 +14,27 @@
  *   - Optional sourceId: when absent, a source ElementPicker is shown too
  */
 
-import React, {
-  useState,
-  useEffect,
-  useId,
-  useMemo,
-  useCallback,
-  useRef,
-} from 'react';
-import { useTranslation } from 'react-i18next';
-import { requirementsApi } from '../../../api/requirements';
-import { architectureApi } from '../../../api/architecture';
-import { testcasesApi } from '../../../api/testcases';
-import { adrsApi } from '../../../api/adrs';
-import { risksApi } from '../../../api/risks';
-import { issuesApi } from '../../../api/issues';
-import { tracelinksApi } from '../../../api/tracelinks';
-import { useLinkTypes } from '../../../context/LinkTypeContext';
-import { Dialog } from '../Dialog';
-import { LinkTypeListbox } from './link-type-listbox';
-import type { LinkType } from '../../../types';
-import styles from './create-trace-link-dialog.module.css';
+import React, { useState, useEffect, useId, useMemo, useCallback, useRef } from "react";
+import { useTranslation } from "react-i18next";
+import { requirementsApi } from "../../../api/requirements";
+import { architectureApi } from "../../../api/architecture";
+import { testcasesApi } from "../../../api/testcases";
+import { adrsApi } from "../../../api/adrs";
+import { risksApi } from "../../../api/risks";
+import { issuesApi } from "../../../api/issues";
+import { tracelinksApi } from "../../../api/tracelinks";
+import { useLinkTypes } from "../../../context/LinkTypeContext";
+import { Dialog } from "../Dialog";
+import { LinkTypeListbox } from "./link-type-listbox";
+import type { LinkType } from "../../../types";
+import styles from "./create-trace-link-dialog.module.css";
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-export type ArtifactTypeKey = 'all' | 'requirement' | 'architecture' | 'testcase' | 'adr' | 'risk' | 'issue';
+export type ArtifactTypeKey =
+  "all" | "requirement" | "architecture" | "testcase" | "adr" | "risk" | "issue";
 
 /**
  * `ArtifactTypeKey` -> the backend's PascalCase `artifact_type` spelling
@@ -49,13 +43,13 @@ export type ArtifactTypeKey = 'all' | 'requirement' | 'architecture' | 'testcase
  * which expects the backend spelling, not this component's internal short keys.
  * `'all'` is a filter-tab-only value, never an actual element's artifactType.
  */
-const ARTIFACT_TYPE_KEY_TO_BACKEND: Record<Exclude<ArtifactTypeKey, 'all'>, string> = {
-  requirement: 'Requirement',
-  architecture: 'ArchitectureElement',
-  testcase: 'TestCase',
-  adr: 'Adr',
-  risk: 'Risk',
-  issue: 'Issue',
+const ARTIFACT_TYPE_KEY_TO_BACKEND: Record<Exclude<ArtifactTypeKey, "all">, string> = {
+  requirement: "Requirement",
+  architecture: "ArchitectureElement",
+  testcase: "TestCase",
+  adr: "Adr",
+  risk: "Risk",
+  issue: "Issue",
 };
 
 interface TargetElement {
@@ -90,35 +84,35 @@ export interface CreateTraceLinkDialogProps {
 // ---------------------------------------------------------------------------
 
 const ALL_FILTER_TYPES: ArtifactTypeKey[] = [
-  'all',
-  'requirement',
-  'architecture',
-  'testcase',
-  'adr',
-  'risk',
-  'issue',
+  "all",
+  "requirement",
+  "architecture",
+  "testcase",
+  "adr",
+  "risk",
+  "issue",
 ];
 
 /** Map artifact type key to i18n label key. */
 const TYPE_LABEL_KEYS: Record<ArtifactTypeKey, string> = {
-  all: 'createTraceLinkDialog.typeAll',
-  requirement: 'createTraceLinkDialog.typeRequirement',
-  architecture: 'createTraceLinkDialog.typeArchitecture',
-  testcase: 'createTraceLinkDialog.typeTestCase',
-  adr: 'createTraceLinkDialog.typeAdr',
-  risk: 'createTraceLinkDialog.typeRisk',
-  issue: 'createTraceLinkDialog.typeIssue',
+  all: "createTraceLinkDialog.typeAll",
+  requirement: "createTraceLinkDialog.typeRequirement",
+  architecture: "createTraceLinkDialog.typeArchitecture",
+  testcase: "createTraceLinkDialog.typeTestCase",
+  adr: "createTraceLinkDialog.typeAdr",
+  risk: "createTraceLinkDialog.typeRisk",
+  issue: "createTraceLinkDialog.typeIssue",
 };
 
 /** Map artifact type key to a short display badge label. */
 const TYPE_DISPLAY_LABELS: Record<ArtifactTypeKey, string> = {
-  all: 'All',
-  requirement: 'REQ',
-  architecture: 'ARCH',
-  testcase: 'TC',
-  adr: 'ADR',
-  risk: 'RISK',
-  issue: 'ISSUE',
+  all: "All",
+  requirement: "REQ",
+  architecture: "ARCH",
+  testcase: "TC",
+  adr: "ADR",
+  risk: "RISK",
+  issue: "ISSUE",
 };
 
 // ---------------------------------------------------------------------------
@@ -149,12 +143,12 @@ function ElementPicker({
   visibleTypeFilters,
 }: ElementPickerProps): JSX.Element {
   const { t } = useTranslation();
-  const [search, setSearch] = useState('');
-  const [typeFilter, setTypeFilter] = useState<ArtifactTypeKey>('all');
+  const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState<ArtifactTypeKey>("all");
 
   const filtered = useMemo<TargetElement[]>(() => {
     let list = elements;
-    if (typeFilter !== 'all') {
+    if (typeFilter !== "all") {
       list = list.filter((el) => el.artifactType === typeFilter);
     }
     const q = search.trim().toLowerCase();
@@ -172,16 +166,16 @@ function ElementPicker({
         data-testid={`${testIdPrefix}-search`}
         value={search}
         onChange={(e) => setSearch(e.target.value)}
-        placeholder={t('createTraceLinkDialog.searchPlaceholder', 'Filter by title…')}
+        placeholder={t("createTraceLinkDialog.searchPlaceholder", "Filter by title…")}
         className={styles.input}
-        aria-label={t('createTraceLinkDialog.searchLabel', 'Search elements')}
+        aria-label={t("createTraceLinkDialog.searchLabel", "Search elements")}
       />
 
       {/* Type filter tabs */}
       {visibleTypeFilters.length > 1 && (
         <div
           role="group"
-          aria-label={t('createTraceLinkDialog.typeFilterLabel', 'Filter by type')}
+          aria-label={t("createTraceLinkDialog.typeFilterLabel", "Filter by type")}
           className={styles.typeTabs}
         >
           {visibleTypeFilters.map((key) => (
@@ -195,9 +189,9 @@ function ElementPicker({
               // without changing the interaction model.
               aria-pressed={typeFilter === key}
               className={
-                'btn-tab ' +
+                "btn-tab " +
                 styles.typeTab +
-                ' ' +
+                " " +
                 (typeFilter === key ? styles.typeTabActive : styles.typeTabInactive)
               }
             >
@@ -210,21 +204,14 @@ function ElementPicker({
       {/* Element list */}
       <div data-testid={`${testIdPrefix}-list`} className={styles.elementList}>
         {isLoading ? (
-          <p
-            role="status"
-            className={styles.listStatus}
-          >
-            {t('loading', 'Loading…')}
+          <p role="status" className={styles.listStatus}>
+            {t("loading", "Loading…")}
           </p>
         ) : filtered.length === 0 ? (
-          <p
-            role="status"
-            data-testid={`${testIdPrefix}-empty`}
-            className={styles.listStatus}
-          >
+          <p role="status" data-testid={`${testIdPrefix}-empty`} className={styles.listStatus}>
             {search.trim()
-              ? t('editor.noMatches', 'No matches found.')
-              : t('traceability.noArtifacts', 'No artifacts available.')}
+              ? t("editor.noMatches", "No matches found.")
+              : t("traceability.noArtifacts", "No artifacts available.")}
           </p>
         ) : (
           <ul className={styles.list}>
@@ -240,21 +227,17 @@ function ElementPicker({
                     // of toggle-style buttons.
                     aria-pressed={isSelected}
                     className={
-                      'btn-ghost ' +
+                      "btn-ghost " +
                       styles.elementButton +
-                      ' ' +
-                      (isSelected
-                        ? styles.elementButtonSelected
-                        : styles.elementButtonUnselected)
+                      " " +
+                      (isSelected ? styles.elementButtonSelected : styles.elementButtonUnselected)
                     }
                   >
                     <span
                       className={
                         styles.typeBadge +
-                        ' ' +
-                        (isSelected
-                          ? styles.typeBadgeSelected
-                          : styles.typeBadgeUnselected)
+                        " " +
+                        (isSelected ? styles.typeBadgeSelected : styles.typeBadgeUnselected)
                       }
                     >
                       {TYPE_DISPLAY_LABELS[el.artifactType]}
@@ -297,7 +280,7 @@ export function CreateTraceLinkDialog({
   onClose,
   onCreated,
   allowedTypes,
-  defaultLinkType = 'derives-from',
+  defaultLinkType = "derives-from",
 }: CreateTraceLinkDialogProps): JSX.Element | null {
   const { t, i18n } = useTranslation();
   // Link-type neutral labels come from the dedicated Tri-Label table
@@ -308,7 +291,7 @@ export function CreateTraceLinkDialog({
   // `derives-from`, shown even with a German UI). Resolve against the
   // active language instead, matching the `i18n.language.startsWith("de")`
   // convention used elsewhere (e.g. SidebarNavigation.tsx).
-  const triLabelLang = i18n?.language?.startsWith('de') ? 'de' : 'en';
+  const triLabelLang = i18n?.language?.startsWith("de") ? "de" : "en";
 
   const { creatableLinkTypes, isAllowedPair, labelFor } = useLinkTypes();
 
@@ -327,8 +310,8 @@ export function CreateTraceLinkDialog({
   const [isLoadingElements, setIsLoadingElements] = useState(false);
 
   // Form state
-  const [selectedSourceId, setSelectedSourceId] = useState('');
-  const [selectedTargetId, setSelectedTargetId] = useState('');
+  const [selectedSourceId, setSelectedSourceId] = useState("");
+  const [selectedTargetId, setSelectedTargetId] = useState("");
   const [linkType, setLinkType] = useState<LinkType>(defaultLinkType);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -347,12 +330,16 @@ export function CreateTraceLinkDialog({
   // the corresponding element has been fetched.
   const effectiveSourceType = useMemo(() => {
     const el = allElements.find((e) => e.id === effectiveSourceId);
-    return el ? ARTIFACT_TYPE_KEY_TO_BACKEND[el.artifactType as Exclude<ArtifactTypeKey, 'all'>] : undefined;
+    return el
+      ? ARTIFACT_TYPE_KEY_TO_BACKEND[el.artifactType as Exclude<ArtifactTypeKey, "all">]
+      : undefined;
   }, [allElements, effectiveSourceId]);
 
   const selectedTargetType = useMemo(() => {
     const el = allElements.find((e) => e.id === selectedTargetId);
-    return el ? ARTIFACT_TYPE_KEY_TO_BACKEND[el.artifactType as Exclude<ArtifactTypeKey, 'all'>] : undefined;
+    return el
+      ? ARTIFACT_TYPE_KEY_TO_BACKEND[el.artifactType as Exclude<ArtifactTypeKey, "all">]
+      : undefined;
   }, [allElements, selectedTargetId]);
 
   // Only the types whose allowed_pairs actually fit the chosen endpoints
@@ -371,9 +358,9 @@ export function CreateTraceLinkDialog({
   const availableLinkTypes = useMemo(
     () =>
       creatableLinkTypes.filter((row) =>
-        isAllowedPair(row.key, effectiveSourceType ?? '*', selectedTargetType ?? '*'),
+        isAllowedPair(row.key, effectiveSourceType ?? "*", selectedTargetType ?? "*")
       ),
-    [creatableLinkTypes, isAllowedPair, effectiveSourceType, selectedTargetType],
+    [creatableLinkTypes, isAllowedPair, effectiveSourceType, selectedTargetType]
   );
 
   // Keep the selection valid when the endpoints change under it.
@@ -402,14 +389,38 @@ export function CreateTraceLinkDialog({
         issuesApi.listAll(workspaceId).catch(() => []),
       ]);
 
-      const untitled = tRef.current('editor.untitled');
+      const untitled = tRef.current("editor.untitled");
       const all: TargetElement[] = [
-        ...reqs.map((r) => ({ id: r.id, title: r.title || untitled, artifactType: 'requirement' as const })),
-        ...archs.map((a) => ({ id: a.id, title: a.title || untitled, artifactType: 'architecture' as const })),
-        ...tcs.map((tc) => ({ id: tc.id, title: tc.title || untitled, artifactType: 'testcase' as const })),
-        ...adrList.map((a) => ({ id: a.id, title: a.title || untitled, artifactType: 'adr' as const })),
-        ...riskList.map((r) => ({ id: r.id, title: r.title || untitled, artifactType: 'risk' as const })),
-        ...issueList.map((i) => ({ id: i.id, title: i.title || untitled, artifactType: 'issue' as const })),
+        ...reqs.map((r) => ({
+          id: r.id,
+          title: r.title || untitled,
+          artifactType: "requirement" as const,
+        })),
+        ...archs.map((a) => ({
+          id: a.id,
+          title: a.title || untitled,
+          artifactType: "architecture" as const,
+        })),
+        ...tcs.map((tc) => ({
+          id: tc.id,
+          title: tc.title || untitled,
+          artifactType: "testcase" as const,
+        })),
+        ...adrList.map((a) => ({
+          id: a.id,
+          title: a.title || untitled,
+          artifactType: "adr" as const,
+        })),
+        ...riskList.map((r) => ({
+          id: r.id,
+          title: r.title || untitled,
+          artifactType: "risk" as const,
+        })),
+        ...issueList.map((i) => ({
+          id: i.id,
+          title: i.title || untitled,
+          artifactType: "issue" as const,
+        })),
       ];
 
       // #832: the six listAll() calls may return the same artifact id more
@@ -431,7 +442,7 @@ export function CreateTraceLinkDialog({
 
       setAllElements(Array.from(allById.values()));
     } catch (err) {
-      console.error('CreateTraceLinkDialog: failed to load elements', err);
+      console.error("CreateTraceLinkDialog: failed to load elements", err);
     } finally {
       setIsLoadingElements(false);
     }
@@ -440,8 +451,8 @@ export function CreateTraceLinkDialog({
   // Reset form and load elements when the dialog opens
   useEffect(() => {
     if (!isOpen) return;
-    setSelectedSourceId('');
-    setSelectedTargetId('');
+    setSelectedSourceId("");
+    setSelectedTargetId("");
     setLinkType(defaultLinkType);
     setSubmitError(null);
     setIsTypeMenuOpen(false);
@@ -451,7 +462,7 @@ export function CreateTraceLinkDialog({
   // Determine which type filter tabs are visible
   const visibleTypeFilters = useMemo<ArtifactTypeKey[]>(() => {
     if (!allowedTypes) return ALL_FILTER_TYPES;
-    return ALL_FILTER_TYPES.filter((k) => k === 'all' || allowedTypes.includes(k));
+    return ALL_FILTER_TYPES.filter((k) => k === "all" || allowedTypes.includes(k));
   }, [allowedTypes]);
 
   // Elements available as targets (exclude the fixed/chosen source)
@@ -474,15 +485,15 @@ export function CreateTraceLinkDialog({
       e.preventDefault();
 
       if (!effectiveSourceId) {
-        setSubmitError(t('traceability.sourceRequired'));
+        setSubmitError(t("traceability.sourceRequired"));
         return;
       }
       if (!selectedTargetId) {
-        setSubmitError(t('traceability.targetRequired'));
+        setSubmitError(t("traceability.targetRequired"));
         return;
       }
       if (effectiveSourceId === selectedTargetId) {
-        setSubmitError(t('traceability.sameEndpoints'));
+        setSubmitError(t("traceability.sameEndpoints"));
         return;
       }
 
@@ -498,7 +509,9 @@ export function CreateTraceLinkDialog({
         onClose();
       } catch (err: unknown) {
         const apiErr = err as { error?: { message?: string } };
-        setSubmitError(apiErr?.error?.message ?? t('errors.generic', 'An unexpected error occurred.'));
+        setSubmitError(
+          apiErr?.error?.message ?? t("errors.generic", "An unexpected error occurred.")
+        );
       } finally {
         setIsSubmitting(false);
       }
@@ -509,21 +522,21 @@ export function CreateTraceLinkDialog({
   if (!isOpen) return null;
 
   const isGlobalMode = sourceId === undefined;
-  const formId = 'create-trace-link-form';
+  const formId = "create-trace-link-form";
 
   // #53 Bug 3: the submit button used to disable silently with no
   // explanation. Surface the concrete missing piece as a tooltip.
   const submitDisabledReason = isSubmitting
     ? undefined
     : isGlobalMode && !selectedSourceId
-      ? t('traceability.sourceRequired', 'Please select a source artifact.')
+      ? t("traceability.sourceRequired", "Please select a source artifact.")
       : !selectedTargetId
-        ? t('traceability.targetRequired', 'Please select a target artifact.')
+        ? t("traceability.targetRequired", "Please select a target artifact.")
         : undefined;
 
   return (
     <Dialog
-      title={t('createTraceLinkDialog.title', 'Create Trace Link')}
+      title={t("createTraceLinkDialog.title", "Create Trace Link")}
       onClose={() => {
         // UI-24: Escape used to close the dialog even mid-submit, leaving
         // the create request running with nothing left to report its
@@ -542,7 +555,7 @@ export function CreateTraceLinkDialog({
             onClick={onClose}
             disabled={isSubmitting}
           >
-            {t('actions.cancel', 'Cancel')}
+            {t("actions.cancel", "Cancel")}
           </button>
           <button
             type="submit"
@@ -558,8 +571,8 @@ export function CreateTraceLinkDialog({
             title={submitDisabledReason}
           >
             {isSubmitting
-              ? t('traceability.submitting', 'Creating...')
-              : t('traceability.submit', 'Create')}
+              ? t("traceability.submitting", "Creating...")
+              : t("traceability.submit", "Create")}
           </button>
         </div>
       }
@@ -572,8 +585,7 @@ export function CreateTraceLinkDialog({
         {isGlobalMode && (
           <fieldset className={styles.fieldset}>
             <legend className={styles.legend}>
-              {t('traceability.source', 'Source')}{' '}
-              <span className={styles.requiredMark}>*</span>
+              {t("traceability.source", "Source")} <span className={styles.requiredMark}>*</span>
             </legend>
             <ElementPicker
               elements={sourceElements}
@@ -582,7 +594,7 @@ export function CreateTraceLinkDialog({
               onSelect={(id) => {
                 setSelectedSourceId(id);
                 // Reset target if it happens to be the same as new source
-                if (id === selectedTargetId) setSelectedTargetId('');
+                if (id === selectedTargetId) setSelectedTargetId("");
               }}
               testIdPrefix="create-trace-link-source"
               visibleTypeFilters={visibleTypeFilters}
@@ -593,8 +605,7 @@ export function CreateTraceLinkDialog({
         {/* Target picker with search */}
         <fieldset className={styles.fieldset}>
           <legend className={styles.legend}>
-            {t('traceability.target', 'Target')}{' '}
-            <span className={styles.requiredMark}>*</span>
+            {t("traceability.target", "Target")} <span className={styles.requiredMark}>*</span>
           </legend>
           <ElementPicker
             elements={targetElements}
@@ -614,12 +625,12 @@ export function CreateTraceLinkDialog({
             state deterministic. */}
         <div>
           <span id={linkTypeLabelId} className={styles.label}>
-            {t('traceability.linkType', 'Link Type')}
+            {t("traceability.linkType", "Link Type")}
           </span>
           <LinkTypeListbox
             options={availableLinkTypes.map((row) => ({
               key: row.key,
-              label: labelFor(row.key, triLabelLang, 'neutral'),
+              label: labelFor(row.key, triLabelLang, "neutral"),
             }))}
             value={linkType}
             onSelect={(key) => setLinkType(key as LinkType)}
@@ -627,17 +638,21 @@ export function CreateTraceLinkDialog({
             onOpenChange={setIsTypeMenuOpen}
             labelledBy={linkTypeLabelId}
             describedBy={availableLinkTypes.length === 0 ? linkTypeHintId : undefined}
-            emptyMessage={t('traceability.noLinkTypeForPair')}
+            emptyMessage={t("traceability.noLinkTypeForPair")}
             testId="create-trace-link-type-select"
             optionTestIdPrefix="create-trace-link-type"
             disabled={isSubmitting}
           />
           {availableLinkTypes.length === 0 && (
-            <p id={linkTypeHintId} data-testid="create-trace-link-no-types" className={styles.noTypesHint}>
+            <p
+              id={linkTypeHintId}
+              data-testid="create-trace-link-no-types"
+              className={styles.noTypesHint}
+            >
               {t(
-                'traceability.noLinkTypeForPair',
-                'No link type in this workspace connects these two artifact types.',
-              )}{' '}
+                "traceability.noLinkTypeForPair",
+                "No link type in this workspace connects these two artifact types."
+              )}{" "}
               {/* #1253: an actionable next step, not just a statement. A
                   plain anchor keeps the hint usable wherever the dialog is
                   mounted (the app navigates on the route; unit tests need no
@@ -647,7 +662,7 @@ export function CreateTraceLinkDialog({
                 data-testid="create-trace-link-manage-types"
                 className={styles.noTypesLink}
               >
-                {t('traceability.manageLinkTypes')}
+                {t("traceability.manageLinkTypes")}
               </a>
             </p>
           )}
@@ -655,11 +670,7 @@ export function CreateTraceLinkDialog({
 
         {/* Error message */}
         {submitError && (
-          <p
-            role="alert"
-            data-testid="create-trace-link-error"
-            className={styles.errorText}
-          >
+          <p role="alert" data-testid="create-trace-link-error" className={styles.errorText}>
             {submitError}
           </p>
         )}
@@ -668,4 +679,4 @@ export function CreateTraceLinkDialog({
   );
 }
 
-CreateTraceLinkDialog.displayName = 'CreateTraceLinkDialog';
+CreateTraceLinkDialog.displayName = "CreateTraceLinkDialog";

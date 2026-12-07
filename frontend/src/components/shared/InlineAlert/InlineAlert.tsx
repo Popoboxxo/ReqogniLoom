@@ -108,12 +108,7 @@ export function InlineAlert({
   return (
     <div className={containerClassName}>
       {paragraph}
-      <button
-        type="button"
-        className="btn-secondary"
-        data-testid={retryTestId}
-        onClick={onRetry}
-      >
+      <button type="button" className="btn-secondary" data-testid={retryTestId} onClick={onRetry}>
         {retryLabel}
       </button>
     </div>

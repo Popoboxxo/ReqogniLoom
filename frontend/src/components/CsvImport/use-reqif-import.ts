@@ -49,19 +49,14 @@ export function useReqifImport({
   // ADR-014 §3: one key per selected file/attempt.
   const reqifIdempotencyKeyRef = useRef<string | null>(null);
 
-  const handleReqifFileSelect = useCallback(
-    (event: React.ChangeEvent<HTMLInputElement>): void => {
-      const file = event.target.files?.[0] ?? null;
-      setSelectedReqifFile(file);
-      setReqifImportResult(null);
-      setReqifImportError(null);
-      // A new file selection starts a new idempotency scope.
-      reqifIdempotencyKeyRef.current = file
-        ? `reqif-${generateIdempotencyUuid()}`
-        : null;
-    },
-    []
-  );
+  const handleReqifFileSelect = useCallback((event: React.ChangeEvent<HTMLInputElement>): void => {
+    const file = event.target.files?.[0] ?? null;
+    setSelectedReqifFile(file);
+    setReqifImportResult(null);
+    setReqifImportError(null);
+    // A new file selection starts a new idempotency scope.
+    reqifIdempotencyKeyRef.current = file ? `reqif-${generateIdempotencyUuid()}` : null;
+  }, []);
 
   const handleReqifImport = useCallback(async (): Promise<void> => {
     if (!selectedReqifFile || !workspaceId) return;

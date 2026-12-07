@@ -171,8 +171,7 @@ export function IcdContractFields({
   const idSuffix = VARIANT_ID_SUFFIX[variant];
   const testIdSuffix = VARIANT_TESTID_SUFFIX[variant];
 
-  const id = (field: keyof IcdContractValue): string =>
-    `${idPrefix}-${idSuffix[field]}`;
+  const id = (field: keyof IcdContractValue): string => `${idPrefix}-${idSuffix[field]}`;
   const testId = (field: keyof IcdContractValue): string =>
     `${testIdPrefix}-${testIdSuffix[field]}`;
 
@@ -180,18 +179,12 @@ export function IcdContractFields({
   const labelStyleProp = isDialog ? undefined : labelStyle;
   const selectClassName = isDialog ? viewStyles.fieldInput : undefined;
   const selectStyle = isDialog ? undefined : inputStyle;
-  const textareaClassName = isDialog
-    ? viewStyles.fieldTextarea
-    : detailStyles.newVersionTextarea;
+  const textareaClassName = isDialog ? viewStyles.fieldTextarea : detailStyles.newVersionTextarea;
   const textareaStyle = isDialog ? undefined : inputStyle;
 
   const body = (
     <>
-      <label
-        htmlFor={id("direction")}
-        className={labelClassName}
-        style={labelStyleProp}
-      >
+      <label htmlFor={id("direction")} className={labelClassName} style={labelStyleProp}>
         {t("icds.direction")}
       </label>
       <select
@@ -214,11 +207,7 @@ export function IcdContractFields({
         ))}
       </select>
 
-      <label
-        htmlFor={id("interfaceType")}
-        className={labelClassName}
-        style={labelStyleProp}
-      >
+      <label htmlFor={id("interfaceType")} className={labelClassName} style={labelStyleProp}>
         {t("icds.interfaceType")}
       </label>
       <select
@@ -237,11 +226,7 @@ export function IcdContractFields({
         ))}
       </select>
 
-      <label
-        htmlFor={id("contract")}
-        className={labelClassName}
-        style={labelStyleProp}
-      >
+      <label htmlFor={id("contract")} className={labelClassName} style={labelStyleProp}>
         {t("icds.contract")}
       </label>
       <textarea
@@ -256,11 +241,7 @@ export function IcdContractFields({
         disabled={disabled}
       />
 
-      <label
-        htmlFor={id("preconditions")}
-        className={labelClassName}
-        style={labelStyleProp}
-      >
+      <label htmlFor={id("preconditions")} className={labelClassName} style={labelStyleProp}>
         {t("icds.preconditions")}
       </label>
       <textarea
@@ -275,11 +256,7 @@ export function IcdContractFields({
         disabled={disabled}
       />
 
-      <label
-        htmlFor={id("postconditions")}
-        className={labelClassName}
-        style={labelStyleProp}
-      >
+      <label htmlFor={id("postconditions")} className={labelClassName} style={labelStyleProp}>
         {t("icds.postconditions")}
       </label>
       <textarea
@@ -294,11 +271,7 @@ export function IcdContractFields({
         disabled={disabled}
       />
 
-      <label
-        htmlFor={id("invariants")}
-        className={labelClassName}
-        style={labelStyleProp}
-      >
+      <label htmlFor={id("invariants")} className={labelClassName} style={labelStyleProp}>
         {t("icds.invariants")}
       </label>
       <textarea

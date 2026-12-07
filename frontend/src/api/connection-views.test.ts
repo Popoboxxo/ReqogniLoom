@@ -110,9 +110,7 @@ describe("connectionViewsApi — preference-backed saved views", () => {
       new Error("preference store unavailable")
     );
 
-    await expect(connectionViewsApi.save(VIEWS)).rejects.toThrow(
-      "preference store unavailable"
-    );
+    await expect(connectionViewsApi.save(VIEWS)).rejects.toThrow("preference store unavailable");
   });
 
   it("writes no local mirror on save", async () => {
@@ -242,9 +240,9 @@ describe("connection view display preferences (navigation plan V.0)", () => {
     await expect(saveShowEdges(localState.showEdges)).rejects.toThrow(
       "preference store unavailable"
     );
-    await expect(
-      saveFiltersExpanded(localState.filtersExpanded)
-    ).rejects.toThrow("preference store unavailable");
+    await expect(saveFiltersExpanded(localState.filtersExpanded)).rejects.toThrow(
+      "preference store unavailable"
+    );
 
     // The failure is reported (above) and changes nothing else: the local state
     // keeps the user's choice, and the module kept no mirror of the value it
@@ -262,9 +260,7 @@ describe("connection view display preferences (navigation plan V.0)", () => {
 
 describe("trees default notice preference (navigation plan S0.1 / V.5)", () => {
   it("registers a user-scoped boolean defaulting to not-yet-acknowledged", () => {
-    expect(TREES_NOTICE_PREFERENCE_KEY).toBe(
-      "ui.connection_view.trees_notice_seen"
-    );
+    expect(TREES_NOTICE_PREFERENCE_KEY).toBe("ui.connection_view.trees_notice_seen");
     expect(TREES_NOTICE_DEFAULT).toBe(false);
   });
 
@@ -316,8 +312,6 @@ describe("trees default notice preference (navigation plan S0.1 / V.5)", () => {
       new Error("preference store unavailable")
     );
 
-    await expect(saveTreesNoticeSeen(true)).rejects.toThrow(
-      "preference store unavailable"
-    );
+    await expect(saveTreesNoticeSeen(true)).rejects.toThrow("preference store unavailable");
   });
 });

@@ -59,7 +59,9 @@
   font-size: var(--font-size-sm);
   font-family: inherit;
   color: var(--color-text-muted);
-  transition: background var(--transition-fast), color var(--transition-fast),
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
     border-color var(--transition-fast);
   min-width: var(--btn-h-sm);
   width: var(--btn-h-sm);
@@ -106,7 +108,9 @@
   border-radius: 50%;
   cursor: pointer;
   flex-shrink: 0;
-  transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+  transition:
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast);
 }
 
 .swatch:hover {
@@ -114,7 +118,9 @@
 }
 
 .swatchActive {
-  box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-primary);
+  box-shadow:
+    0 0 0 2px var(--color-surface),
+    0 0 0 4px var(--color-primary);
 }
 
 /* "No fill" swatch: white with a red diagonal. Theming phase 2, checkpoint 2:
@@ -181,7 +187,9 @@
   font-weight: 600;
   font-family: inherit;
   height: var(--btn-h-sm);
-  transition: opacity var(--transition-fast), background var(--transition-fast);
+  transition:
+    opacity var(--transition-fast),
+    background var(--transition-fast);
 }
 
 .saveButton:hover:not(:disabled) {

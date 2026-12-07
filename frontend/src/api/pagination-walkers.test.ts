@@ -59,31 +59,23 @@ function mockPages(pages: Record<string, Page>) {
 describe("R2A-008 — normalizeApiUrl", () => {
   it("strips an absolute next URL with a different host and keeps the query", () => {
     expect(
-      normalizeApiUrl(
-        "https://external.example.org:8443/api/v1/requirements/?page=2&page_size=100"
-      )
+      normalizeApiUrl("https://external.example.org:8443/api/v1/requirements/?page=2&page_size=100")
     ).toBe("/requirements/?page=2&page_size=100");
   });
 
   it("strips a /api/v1-prefixed relative URL", () => {
-    expect(normalizeApiUrl("/api/v1/architecture/?page=3")).toBe(
-      "/architecture/?page=3"
-    );
+    expect(normalizeApiUrl("/api/v1/architecture/?page=3")).toBe("/architecture/?page=3");
   });
 
   it("leaves an already-relative URL untouched", () => {
-    expect(normalizeApiUrl("/requirements/?page=2")).toBe(
-      "/requirements/?page=2"
-    );
+    expect(normalizeApiUrl("/requirements/?page=2")).toBe("/requirements/?page=2");
   });
 });
 
 describe("R2A-005 — getAllPages / getAllPagesWithCount", () => {
   const FIRST = "/api/v1/requirements/?page_size=100";
-  const FIRST_WITH_STATUS =
-    "/api/v1/requirements/?status=in_review&page_size=100";
-  const SECOND =
-    "/api/v1/requirements/?page=2&page_size=100&status=in_review";
+  const FIRST_WITH_STATUS = "/api/v1/requirements/?status=in_review&page_size=100";
+  const SECOND = "/api/v1/requirements/?page=2&page_size=100&status=in_review";
 
   beforeEach(() => {
     vi.restoreAllMocks();

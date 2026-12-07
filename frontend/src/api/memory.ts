@@ -136,12 +136,7 @@ export const MEMORY_REASONING_LEVELS: readonly MemoryReasoningLevel[] = [
  * demonstrably failed" vs. "this backend cannot derive" vs. "cannot tell".
  * The same F9 discipline applied to the deriver rather than the store.
  */
-export type MemoryDerivationStatus =
-  | "ok"
-  | "none"
-  | "failed"
-  | "unsupported"
-  | "unknown";
+export type MemoryDerivationStatus = "ok" | "none" | "failed" | "unsupported" | "unknown";
 
 /** Caller-facing `ask` options: `query` is mandatory, the rest narrows scope/effort. */
 export interface MemoryAskQuery {
@@ -372,10 +367,7 @@ export const memoryApi = {
   // -- workspace scope ---------------------------------------------------
 
   /** GET /workspaces/{ws}/memory/entries/ — list live entries for the scope. */
-  listWorkspaceEntries(
-    workspaceId: UUID,
-    query: MemoryListQuery = {}
-  ): Promise<MemoryEntryPage> {
+  listWorkspaceEntries(workspaceId: UUID, query: MemoryListQuery = {}): Promise<MemoryEntryPage> {
     const qs = buildQueryString({
       scope: query.scope,
       artifact_id: query.artifact_id,
@@ -384,43 +376,28 @@ export const memoryApi = {
       page: query.page,
       page_size: query.page_size,
     });
-    return apiClient.get<MemoryEntryPage>(
-      `/workspaces/${workspaceId}/memory/entries/${qs}`
-    );
+    return apiClient.get<MemoryEntryPage>(`/workspaces/${workspaceId}/memory/entries/${qs}`);
   },
 
   /** POST /workspaces/{ws}/memory/entries/ — create a workspace-scoped fact. */
-  createWorkspaceEntry(
-    workspaceId: UUID,
-    payload: MemoryWritePayload
-  ): Promise<MemoryEntry> {
-    return apiClient.post<MemoryEntry>(
-      `/workspaces/${workspaceId}/memory/entries/`,
-      payload
-    );
+  createWorkspaceEntry(workspaceId: UUID, payload: MemoryWritePayload): Promise<MemoryEntry> {
+    return apiClient.post<MemoryEntry>(`/workspaces/${workspaceId}/memory/entries/`, payload);
   },
 
   /** GET /workspaces/{ws}/memory/search/ — semantic search for one scope. */
-  searchWorkspaceMemory(
-    workspaceId: UUID,
-    query: MemorySearchQuery
-  ): Promise<MemorySearchResult> {
+  searchWorkspaceMemory(workspaceId: UUID, query: MemorySearchQuery): Promise<MemorySearchResult> {
     const qs = buildQueryString({
       q: query.q,
       scope: query.scope,
       artifact_id: query.artifact_id,
       top_k: query.top_k,
     });
-    return apiClient.get<MemorySearchResult>(
-      `/workspaces/${workspaceId}/memory/search/${qs}`
-    );
+    return apiClient.get<MemorySearchResult>(`/workspaces/${workspaceId}/memory/search/${qs}`);
   },
 
   /** GET /workspaces/{ws}/memory/digest/ — consolidated workspace digest. */
   getWorkspaceDigest(workspaceId: UUID): Promise<MemoryDigest> {
-    return apiClient.get<MemoryDigest>(
-      `/workspaces/${workspaceId}/memory/digest/`
-    );
+    return apiClient.get<MemoryDigest>(`/workspaces/${workspaceId}/memory/digest/`);
   },
 
   /**
@@ -435,10 +412,7 @@ export const memoryApi = {
     const payload: MemoryAskPayload = { query: query.query };
     if (query.artifactId) payload.artifact_id = query.artifactId;
     if (query.reasoningLevel) payload.reasoning_level = query.reasoningLevel;
-    return apiClient.post<MemoryAnswer>(
-      `/workspaces/${workspaceId}/memory/ask/`,
-      payload
-    );
+    return apiClient.post<MemoryAnswer>(`/workspaces/${workspaceId}/memory/ask/`, payload);
   },
 
   // -- entry detail ------------------------------------------------------
@@ -449,25 +423,14 @@ export const memoryApi = {
   },
 
   /** DELETE /memory/entries/{entry_id}/ — forget one entry. */
-  forgetEntry(
-    entryId: string,
-    changeReason?: string
-  ): Promise<{ deleted: boolean }> {
+  forgetEntry(entryId: string, changeReason?: string): Promise<{ deleted: boolean }> {
     const qs = buildQueryString({ change_reason: changeReason });
-    return apiClient.delete<{ deleted: boolean }>(
-      `/memory/entries/${entryId}/${qs}`
-    );
+    return apiClient.delete<{ deleted: boolean }>(`/memory/entries/${entryId}/${qs}`);
   },
 
   /** POST /memory/entries/{entry_id}/promote/ — promote user -> workspace. */
-  promoteEntry(
-    entryId: string,
-    payload: MemoryPromotePayload = {}
-  ): Promise<MemoryEntry> {
-    return apiClient.post<MemoryEntry>(
-      `/memory/entries/${entryId}/promote/`,
-      payload
-    );
+  promoteEntry(entryId: string, payload: MemoryPromotePayload = {}): Promise<MemoryEntry> {
+    return apiClient.post<MemoryEntry>(`/memory/entries/${entryId}/promote/`, payload);
   },
 
   // -- artifact scope ----------------------------------------------------
@@ -491,14 +454,8 @@ export const memoryApi = {
   },
 
   /** POST /artifacts/{artifact_id}/memory/ — create an artifact-scoped fact. */
-  createArtifactMemory(
-    artifactId: UUID,
-    payload: MemoryWritePayload
-  ): Promise<MemoryEntry> {
-    return apiClient.post<MemoryEntry>(
-      `/artifacts/${artifactId}/memory/`,
-      payload
-    );
+  createArtifactMemory(artifactId: UUID, payload: MemoryWritePayload): Promise<MemoryEntry> {
+    return apiClient.post<MemoryEntry>(`/artifacts/${artifactId}/memory/`, payload);
   },
 
   // -- self service ------------------------------------------------------
@@ -525,9 +482,7 @@ export const memoryApi = {
    * system-health snapshot. Admin-only, matching the parent endpoint.
    */
   async getMemoryHealth(): Promise<MemoryHealth> {
-    const snapshot = await apiClient.get<{ components?: RawHealthComponent[] }>(
-      "/admin/health/"
-    );
+    const snapshot = await apiClient.get<{ components?: RawHealthComponent[] }>("/admin/health/");
     const component = snapshot.components?.find((c) => c.name === "memory");
     if (!component) {
       throw new Error("System health response has no 'memory' component");
@@ -545,15 +500,11 @@ export const memoryApi = {
 
   /** GET /system/memory/workspaces/ — per-workspace overview. */
   listSystemWorkspaceOverview(): Promise<{ results: WorkspaceMemoryOverviewRow[] }> {
-    return apiClient.get<{ results: WorkspaceMemoryOverviewRow[] }>(
-      "/system/memory/workspaces/"
-    );
+    return apiClient.get<{ results: WorkspaceMemoryOverviewRow[] }>("/system/memory/workspaces/");
   },
 
   /** DELETE /system/memory/workspaces/{ws}/ — purge both tiers + artifacts. */
-  deleteSystemWorkspaceMemory(
-    workspaceId: UUID
-  ): Promise<WorkspaceMemoryDeleteResult> {
+  deleteSystemWorkspaceMemory(workspaceId: UUID): Promise<WorkspaceMemoryDeleteResult> {
     return apiClient.delete<WorkspaceMemoryDeleteResult>(
       `/system/memory/workspaces/${workspaceId}/`
     );
@@ -572,9 +523,7 @@ export const memoryApi = {
   },
 
   /** GET /system/memory/projection/ — 2D PCA projection + clustering. */
-  getSystemProjection(
-    query: SystemMemoryProjectionQuery
-  ): Promise<MemoryProjection> {
+  getSystemProjection(query: SystemMemoryProjectionQuery): Promise<MemoryProjection> {
     const qs = buildQueryString({
       scope: query.scope,
       workspace_id: query.workspaceId,

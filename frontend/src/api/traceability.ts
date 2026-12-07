@@ -40,9 +40,7 @@ export const traceabilityApi = {
     if (params.linkTypes && params.linkTypes.length > 0) {
       query.set("link_types", params.linkTypes.join(","));
     }
-    return apiClient.get<ImpactNode[]>(
-      `/traceability/impact/?${query.toString()}`
-    );
+    return apiClient.get<ImpactNode[]>(`/traceability/impact/?${query.toString()}`);
   },
 
   /** Shortest path(s) between two artifacts (REQ-L2-TE-019). */
@@ -52,16 +50,12 @@ export const traceabilityApi = {
       target_id: targetId,
     });
     if (maxDepth != null) query.set("max_depth", String(maxDepth));
-    return apiClient.get<TracePath[]>(
-      `/traceability/path/?${query.toString()}`
-    );
+    return apiClient.get<TracePath[]>(`/traceability/path/?${query.toString()}`);
   },
 
   /** Cycles detected in a workspace trace graph (REQ-L2-TE-019). */
   cycles(workspaceId: UUID): Promise<CyclesResponse> {
-    return apiClient.get<CyclesResponse>(
-      `/traceability/cycles/?workspace_id=${workspaceId}`
-    );
+    return apiClient.get<CyclesResponse>(`/traceability/cycles/?workspace_id=${workspaceId}`);
   },
 
   /**
@@ -78,8 +72,6 @@ export const traceabilityApi = {
     if (unique.length === 0) return Promise.resolve([]);
     const capped = unique.slice(0, RESOLVE_BATCH_LIMIT);
     const query = new URLSearchParams({ artifact_ids: capped.join(",") });
-    return apiClient.get<ResolvedArtifact[]>(
-      `/traceability/resolve/?${query.toString()}`
-    );
+    return apiClient.get<ResolvedArtifact[]>(`/traceability/resolve/?${query.toString()}`);
   },
 };

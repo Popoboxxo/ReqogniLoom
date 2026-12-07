@@ -19,10 +19,7 @@ import { render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 
 import { ArtifactRow } from "../ArtifactRow/ArtifactRow";
-import {
-  resetTreeDisplayFields,
-  setTreeDisplayFields,
-} from "../../../hooks/useTreeDisplayFields";
+import { resetTreeDisplayFields, setTreeDisplayFields } from "../../../hooks/useTreeDisplayFields";
 import { WorkspaceTree } from "./workspace-tree";
 import type { WorkspaceTreeNode } from "./workspace-tree";
 
@@ -38,8 +35,7 @@ vi.mock("react-i18next", () => ({
 // asynchronously and warn about an unwrapped `act`. Behaviour of the store and
 // loader themselves is covered by `hooks/useTreeDisplayFields.test.ts`.
 vi.mock("../../../api/tree-display-config", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../../api/tree-display-config")>();
+  const actual = await importOriginal<typeof import("../../../api/tree-display-config")>();
   return {
     ...actual,
     treeDisplayConfigApi: {
@@ -70,13 +66,7 @@ const NODES: WorkspaceTreeNode[] = [
 
 function renderTree(props: Partial<ComponentProps<typeof WorkspaceTree>> = {}) {
   return render(
-    <WorkspaceTree
-      nodes={NODES}
-      onSelect={vi.fn()}
-      showLevelBadge
-      data-testid="tree"
-      {...props}
-    />
+    <WorkspaceTree nodes={NODES} onSelect={vi.fn()} showLevelBadge data-testid="tree" {...props} />
   );
 }
 

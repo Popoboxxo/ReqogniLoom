@@ -97,13 +97,12 @@ function messageOf(body: Record<string, unknown>, fallback: string): string {
  * Export a versioned full snapshot of the given workspace.
  * The returned document can be handed straight back to `importSnapshot`.
  */
-export async function exportSnapshot(
-  workspaceId: string
-): Promise<SnapshotDocument> {
-  const resp = await fetch(
-    `/api/v1/workspaces/${workspaceId}/export/snapshot/`,
-    { method: "POST", headers: headers(), credentials: "same-origin" }
-  );
+export async function exportSnapshot(workspaceId: string): Promise<SnapshotDocument> {
+  const resp = await fetch(`/api/v1/workspaces/${workspaceId}/export/snapshot/`, {
+    method: "POST",
+    headers: headers(),
+    credentials: "same-origin",
+  });
   const body = await parseBody(resp);
   if (!resp.ok) {
     throw new Error(messageOf(body, `Snapshot export failed (HTTP ${resp.status})`));
@@ -134,15 +133,12 @@ export async function importSnapshot(
   if (options.dryRun) body.dry_run = true;
   if (options.conflictMode) body.conflict_mode = options.conflictMode;
 
-  const resp = await fetch(
-    `/api/v1/workspaces/${workspaceId}/import/snapshot/`,
-    {
-      method: "POST",
-      headers: headers(),
-      credentials: "same-origin",
-      body: JSON.stringify(body),
-    }
-  );
+  const resp = await fetch(`/api/v1/workspaces/${workspaceId}/import/snapshot/`, {
+    method: "POST",
+    headers: headers(),
+    credentials: "same-origin",
+    body: JSON.stringify(body),
+  });
   const parsed = await parseBody(resp);
   if (!resp.ok) {
     throw new Error(messageOf(parsed, `Snapshot import failed (HTTP ${resp.status})`));

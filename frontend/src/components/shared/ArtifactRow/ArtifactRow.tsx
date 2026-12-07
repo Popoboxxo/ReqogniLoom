@@ -172,10 +172,9 @@ export function ArtifactRow({
     ? { ...activation, role: "button" as const, "aria-pressed": selected }
     : {};
   // `undefined` keeps the translated default; `null` explicitly opts out.
-  const resolvedIdLabel =
-    idLabel === undefined ? t("artifactId.shortLabel", "ID") : idLabel;
+  const resolvedIdLabel = idLabel === undefined ? t("artifactId.shortLabel", "ID") : idLabel;
   const visibleAttributes = (attributes ?? []).filter(
-    (attr) => attr.value != null && String(attr.value).trim() !== "",
+    (attr) => attr.value != null && String(attr.value).trim() !== ""
   );
   // With the readable id hidden there is nothing left for the "ID" label to
   // label, so it goes with it rather than floating over a bare copy button.

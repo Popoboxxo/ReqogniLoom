@@ -126,7 +126,7 @@ export function useRequiredValidation(): RequiredValidation {
       setErrors(next);
       return Object.keys(next);
     },
-    [requiredMessage],
+    [requiredMessage]
   );
 
   const errorId = useCallback((name: string): string => `${name}-required-error`, []);
@@ -141,7 +141,7 @@ export function useRequiredValidation(): RequiredValidation {
       element.focus();
       element.scrollIntoView?.({ block: "nearest" });
     },
-    [errors],
+    [errors]
   );
 
   const clearError = useCallback((name?: string): void => {
@@ -157,12 +157,11 @@ export function useRequiredValidation(): RequiredValidation {
   }, []);
 
   const fieldProps = useMemo(
-    () =>
-      (name: string) => ({
-        "aria-invalid": errors[name] ? (true as const) : undefined,
-        "aria-describedby": errors[name] ? errorId(name) : undefined,
-      }),
-    [errors, errorId],
+    () => (name: string) => ({
+      "aria-invalid": errors[name] ? (true as const) : undefined,
+      "aria-describedby": errors[name] ? errorId(name) : undefined,
+    }),
+    [errors, errorId]
   );
 
   return { errors, validate, focusFirstInvalid, clearError, fieldProps, errorId };

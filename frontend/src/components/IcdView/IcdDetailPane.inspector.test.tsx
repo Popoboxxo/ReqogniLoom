@@ -111,7 +111,7 @@ function renderPane(detail: IcdDetail): ReturnType<typeof render> {
         nvInv=""
         setNvInv={() => undefined}
       />
-    </MemoryRouter>,
+    </MemoryRouter>
   );
 }
 

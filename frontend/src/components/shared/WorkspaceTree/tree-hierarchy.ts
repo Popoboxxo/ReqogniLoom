@@ -36,7 +36,7 @@ export interface HierarchyRef {
  */
 export function collectSelfAndDescendantIds(
   nodes: readonly HierarchyRef[],
-  nodeId: string,
+  nodeId: string
 ): Set<string> {
   const childrenByParent = new Map<string, string[]>();
   for (const node of nodes) {
@@ -80,10 +80,7 @@ export function collectSelfAndDescendantIds(
  * @param nodeId - The node whose ancestors are wanted.
  * @returns Ancestor ids ordered from the direct parent up to the root.
  */
-export function collectAncestorIds(
-  nodes: readonly HierarchyRef[],
-  nodeId: string,
-): string[] {
+export function collectAncestorIds(nodes: readonly HierarchyRef[], nodeId: string): string[] {
   const parentById = new Map<string, string | null>();
   for (const node of nodes) parentById.set(node.id, node.parentId ?? null);
 

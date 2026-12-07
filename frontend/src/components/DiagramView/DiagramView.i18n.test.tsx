@@ -72,7 +72,7 @@ function renderDiagramView(): ReturnType<typeof render> {
           </Routes>
         </MemoryRouter>
       </QueryClientProvider>
-    </I18nextProvider>,
+    </I18nextProvider>
   );
 }
 

@@ -26,11 +26,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams, useNavigate } from "react-router-dom";
-import {
-  type CreateIcdPayload,
-  type Icd,
-  type NewVersionPayload,
-} from "../../api/icds";
+import { type CreateIcdPayload, type Icd, type NewVersionPayload } from "../../api/icds";
 import type { ArchitectureElement } from "../../types";
 import { SplitView } from "../SplitView/SplitView";
 import { PageHeader } from "../shared/PageHeader";
@@ -42,11 +38,7 @@ import { IcdContractFields, type IcdContractValue } from "./IcdContractFields";
 import { IcdDetailPane } from "./IcdDetailPane";
 import { IcdList } from "./IcdList";
 import { useIcdData } from "./useIcdData";
-import {
-  joinListField,
-  parseListField,
-  shortId,
-} from "./icd-view-shared";
+import { joinListField, parseListField, shortId } from "./icd-view-shared";
 import styles from "./IcdView.module.css";
 import { toUserErrorMessage } from "../../utils/userErrorMessage";
 
@@ -80,15 +72,15 @@ export default function IcdView(): JSX.Element {
   // GitHub #1393/#1392: required + `maxLength` from the workspace's own
   // configuration (`Icd.name` is required, 500 characters; the two endpoint
   // selections are required too).
-  const { field } = useFieldContract('Icd', { enabled: showCreate });
+  const { field } = useFieldContract("Icd", { enabled: showCreate });
 
   // Create form fields
   const [formName, setFormName] = useState("");
   const [formSource, setFormSource] = useState("");
   const [formTarget, setFormTarget] = useState("");
-  const [formDirection, setFormDirection] = useState<
-    "unidirectional" | "bidirectional"
-  >("unidirectional");
+  const [formDirection, setFormDirection] = useState<"unidirectional" | "bidirectional">(
+    "unidirectional"
+  );
   const [formInterfaceType, setFormInterfaceType] = useState("");
   const [formContract, setFormContract] = useState("");
   const [formPre, setFormPre] = useState("");
@@ -96,9 +88,9 @@ export default function IcdView(): JSX.Element {
   const [formInv, setFormInv] = useState("");
 
   // New-version form fields (pre-filled with current values)
-  const [nvDirection, setNvDirection] = useState<
-    "unidirectional" | "bidirectional"
-  >("unidirectional");
+  const [nvDirection, setNvDirection] = useState<"unidirectional" | "bidirectional">(
+    "unidirectional"
+  );
   const [nvInterfaceType, setNvInterfaceType] = useState("");
   const [nvContract, setNvContract] = useState("");
   const [nvPre, setNvPre] = useState("");
@@ -154,19 +146,16 @@ export default function IcdView(): JSX.Element {
 
   // IcdContractFields reports partial patches; each key keeps its own setter so
   // `resetCreateForm` and the `handleCreate` payload stay untouched.
-  const handleCreateContractChange = useCallback(
-    (patch: Partial<IcdContractValue>): void => {
-      if (patch.direction !== undefined) setFormDirection(patch.direction);
-      if (patch.interfaceType !== undefined) {
-        setFormInterfaceType(patch.interfaceType);
-      }
-      if (patch.contract !== undefined) setFormContract(patch.contract);
-      if (patch.preconditions !== undefined) setFormPre(patch.preconditions);
-      if (patch.postconditions !== undefined) setFormPost(patch.postconditions);
-      if (patch.invariants !== undefined) setFormInv(patch.invariants);
-    },
-    [],
-  );
+  const handleCreateContractChange = useCallback((patch: Partial<IcdContractValue>): void => {
+    if (patch.direction !== undefined) setFormDirection(patch.direction);
+    if (patch.interfaceType !== undefined) {
+      setFormInterfaceType(patch.interfaceType);
+    }
+    if (patch.contract !== undefined) setFormContract(patch.contract);
+    if (patch.preconditions !== undefined) setFormPre(patch.preconditions);
+    if (patch.postconditions !== undefined) setFormPost(patch.postconditions);
+    if (patch.invariants !== undefined) setFormInv(patch.invariants);
+  }, []);
 
   // F-08: initial-focus target for Dialog's focus trap — the form's first
   // real field (name input), not Dialog's own × close button.
@@ -262,17 +251,7 @@ export default function IcdView(): JSX.Element {
     } finally {
       setIsSaving(false);
     }
-  }, [
-    routeId,
-    nvDirection,
-    nvInterfaceType,
-    nvContract,
-    nvPre,
-    nvPost,
-    nvInv,
-    t,
-    createVersion,
-  ]);
+  }, [routeId, nvDirection, nvInterfaceType, nvContract, nvPre, nvPost, nvInv, t, createVersion]);
 
   // ---- Derived data --------------------------------------------------------
 
@@ -288,7 +267,7 @@ export default function IcdView(): JSX.Element {
       if (el) return `${el.title} (${el.element_type})`;
       return shortId(id);
     },
-    [architectureById],
+    [architectureById]
   );
 
   // ---- Render: loading / error states --------------------------------------
@@ -300,10 +279,7 @@ export default function IcdView(): JSX.Element {
     return (
       <div data-testid="icd-view">
         <PageHeader title={t("icds.title")} />
-        <p
-          role="status"
-          className={styles.viewLoading}
-        >
+        <p role="status" className={styles.viewLoading}>
           {t("loading")}
         </p>
       </div>
@@ -316,10 +292,7 @@ export default function IcdView(): JSX.Element {
         <PageHeader title={t("icds.title")} />
         <div role="alert" className={styles.errorPanel}>
           <p className={styles.errorPanelText}>{error}</p>
-          <button
-            onClick={() => navigate(0)}
-            className={`btn-secondary ${styles.reloadButton}`}
-          >
+          <button onClick={() => navigate(0)} className={`btn-secondary ${styles.reloadButton}`}>
             {t("actions.reload")}
           </button>
         </div>
@@ -330,10 +303,7 @@ export default function IcdView(): JSX.Element {
   // ---- Render: split-view ----------------------------------------------------
 
   return (
-    <div
-      data-testid="icd-view"
-      className={styles.root}
-    >
+    <div data-testid="icd-view" className={styles.root}>
       {/* 12.1: exactly one <h1>, always-visible summary, one primary action
           — replaces the bare <h3>({count}) header that used to live inline
           in the left panel. */}
@@ -349,218 +319,198 @@ export default function IcdView(): JSX.Element {
       />
 
       <div className={styles.splitHost}>
-      <SplitView
-        minWidths={[280, 520]}
-        list={
-          <IcdList
-            items={icds}
-            selectedId={!showCreate ? routeId : undefined}
-            onSelect={handleSelectIcd}
-            onCreateNew={openCreateForm}
-          />
-        }
-        detail={
-          showCreate ? (
-          // F-08 (Dialog migration): wrapped in the shared Dialog primitive
-          // (GESAMTTEST_BERICHT 2026-08-21 §5 finding 8); form markup unchanged.
-          <Dialog
-            title={t("icds.create")}
-            onClose={handleCancelCreate}
-            initialFocusRef={icdNameInputRef}
-            size="lg"
-            testId="create-icd-dialog"
-          >
-          <div data-testid="create-icd-form" className={styles.createForm}>
-            <h3
-              className={styles.createHeading}
-            >
-              + {t("icds.create")}
-            </h3>
-
-            {!isLoadingArch && architectureElements.length < 2 && (
-              <p
-                data-testid="icd-needs-elements-hint"
-                className={styles.needsElementsHint}
+        <SplitView
+          minWidths={[280, 520]}
+          list={
+            <IcdList
+              items={icds}
+              selectedId={!showCreate ? routeId : undefined}
+              onSelect={handleSelectIcd}
+              onCreateNew={openCreateForm}
+            />
+          }
+          detail={
+            showCreate ? (
+              // F-08 (Dialog migration): wrapped in the shared Dialog primitive
+              // (GESAMTTEST_BERICHT 2026-08-21 §5 finding 8); form markup unchanged.
+              <Dialog
+                title={t("icds.create")}
+                onClose={handleCancelCreate}
+                initialFocusRef={icdNameInputRef}
+                size="lg"
+                testId="create-icd-dialog"
               >
-                {t("icds.needsElementsHint")}
-              </p>
-            )}
+                <div data-testid="create-icd-form" className={styles.createForm}>
+                  <h3 className={styles.createHeading}>+ {t("icds.create")}</h3>
 
-            {/* #1393: all three are required on the server (the view returns
+                  {!isLoadingArch && architectureElements.length < 2 && (
+                    <p data-testid="icd-needs-elements-hint" className={styles.needsElementsHint}>
+                      {t("icds.needsElementsHint")}
+                    </p>
+                  )}
+
+                  {/* #1393: all three are required on the server (the view returns
                 `400 … "name, workspace_id, source_element_id,
                 target_element_id are required"`); #1392 adds the name's own
                 500-character bound. */}
-            <FormField
-              htmlFor="icd-name"
-              label={t("icds.nameLabel")}
-              required={field("name").required}
-              error={formFieldErrors.name?.join(", ")}
-              labelClassName={styles.fieldLabel}
-            >
-              <input
-                id="icd-name"
-                data-testid="icd-name-input"
-                ref={icdNameInputRef}
-                type="text"
-                value={formName}
-                onChange={(e) => setFormName(e.target.value)}
-                placeholder={t("icds.namePlaceholder")}
-                className={styles.fieldInput}
-                {...field("name").controlProps}
-              />
-            </FormField>
+                  <FormField
+                    htmlFor="icd-name"
+                    label={t("icds.nameLabel")}
+                    required={field("name").required}
+                    error={formFieldErrors.name?.join(", ")}
+                    labelClassName={styles.fieldLabel}
+                  >
+                    <input
+                      id="icd-name"
+                      data-testid="icd-name-input"
+                      ref={icdNameInputRef}
+                      type="text"
+                      value={formName}
+                      onChange={(e) => setFormName(e.target.value)}
+                      placeholder={t("icds.namePlaceholder")}
+                      className={styles.fieldInput}
+                      {...field("name").controlProps}
+                    />
+                  </FormField>
 
-            <FormField
-              htmlFor="icd-source"
-              label={t("icds.source")}
-              required={field("source_element_id").required}
-              error={formFieldErrors.source_element_id?.join(", ")}
-              labelClassName={styles.fieldLabel}
-            >
-              <select
-                id="icd-source"
-                data-testid="icd-source-select"
-                value={formSource}
-                onChange={(e) => setFormSource(e.target.value)}
-                disabled={isLoadingArch && architectureElements.length === 0}
-                className={styles.fieldInput}
-                {...field("source_element_id").selectProps}
-              >
-                <option value="">
-                  {isLoadingArch && architectureElements.length === 0
-                    ? t("loading")
-                    : t("icds.selectSource")}
-                </option>
-                {architectureElements.map((el) => (
-                  <option key={el.id} value={el.id}>
-                    {el.title} ({el.element_type})
-                  </option>
-                ))}
-              </select>
-            </FormField>
+                  <FormField
+                    htmlFor="icd-source"
+                    label={t("icds.source")}
+                    required={field("source_element_id").required}
+                    error={formFieldErrors.source_element_id?.join(", ")}
+                    labelClassName={styles.fieldLabel}
+                  >
+                    <select
+                      id="icd-source"
+                      data-testid="icd-source-select"
+                      value={formSource}
+                      onChange={(e) => setFormSource(e.target.value)}
+                      disabled={isLoadingArch && architectureElements.length === 0}
+                      className={styles.fieldInput}
+                      {...field("source_element_id").selectProps}
+                    >
+                      <option value="">
+                        {isLoadingArch && architectureElements.length === 0
+                          ? t("loading")
+                          : t("icds.selectSource")}
+                      </option>
+                      {architectureElements.map((el) => (
+                        <option key={el.id} value={el.id}>
+                          {el.title} ({el.element_type})
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
 
-            <FormField
-              htmlFor="icd-target"
-              label={t("icds.target")}
-              required={field("target_element_id").required}
-              error={formFieldErrors.target_element_id?.join(", ")}
-              labelClassName={styles.fieldLabel}
-            >
-              <select
-                id="icd-target"
-                data-testid="icd-target-select"
-                value={formTarget}
-                onChange={(e) => setFormTarget(e.target.value)}
-                disabled={isLoadingArch && architectureElements.length === 0}
-                className={styles.fieldInput}
-                {...field("target_element_id").selectProps}
-              >
-                <option value="">
-                  {isLoadingArch && architectureElements.length === 0
-                    ? t("loading")
-                    : t("icds.selectTarget")}
-                </option>
-                {architectureElements.map((el) => (
-                  <option key={el.id} value={el.id}>
-                    {el.title} ({el.element_type})
-                  </option>
-                ))}
-              </select>
-            </FormField>
+                  <FormField
+                    htmlFor="icd-target"
+                    label={t("icds.target")}
+                    required={field("target_element_id").required}
+                    error={formFieldErrors.target_element_id?.join(", ")}
+                    labelClassName={styles.fieldLabel}
+                  >
+                    <select
+                      id="icd-target"
+                      data-testid="icd-target-select"
+                      value={formTarget}
+                      onChange={(e) => setFormTarget(e.target.value)}
+                      disabled={isLoadingArch && architectureElements.length === 0}
+                      className={styles.fieldInput}
+                      {...field("target_element_id").selectProps}
+                    >
+                      <option value="">
+                        {isLoadingArch && architectureElements.length === 0
+                          ? t("loading")
+                          : t("icds.selectTarget")}
+                      </option>
+                      {architectureElements.map((el) => (
+                        <option key={el.id} value={el.id}>
+                          {el.title} ({el.element_type})
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
 
-            <IcdContractFields
-              variant="dialog"
-              idPrefix="icd"
-              testIdPrefix="icd"
-              value={{
-                direction: formDirection,
-                interfaceType: formInterfaceType,
-                contract: formContract,
-                preconditions: formPre,
-                postconditions: formPost,
-                invariants: formInv,
-              }}
-              onChange={handleCreateContractChange}
-            />
+                  <IcdContractFields
+                    variant="dialog"
+                    idPrefix="icd"
+                    testIdPrefix="icd"
+                    value={{
+                      direction: formDirection,
+                      interfaceType: formInterfaceType,
+                      contract: formContract,
+                      preconditions: formPre,
+                      postconditions: formPost,
+                      invariants: formInv,
+                    }}
+                    onChange={handleCreateContractChange}
+                  />
 
-            {formError && (
-              <p
-                role="alert"
-                data-testid="create-icd-error"
-                className={styles.formError}
-              >
-                {formError}
+                  {formError && (
+                    <p role="alert" data-testid="create-icd-error" className={styles.formError}>
+                      {formError}
+                    </p>
+                  )}
+
+                  <div className={styles.formActions}>
+                    <button
+                      type="button"
+                      data-testid="create-icd-submit"
+                      onClick={() => void handleCreate()}
+                      disabled={isSaving || isLoadingArch || architectureElements.length < 2}
+                      className={`${styles.submitButton} ${
+                        isSaving || isLoadingArch
+                          ? styles.submitButtonDisabled
+                          : styles.submitButtonEnabled
+                      }`}
+                    >
+                      {isSaving ? t("actions.saving") : t("actions.save")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCancelCreate}
+                      className={styles.cancelButton}
+                    >
+                      {t("actions.cancel")}
+                    </button>
+                  </div>
+                </div>
+              </Dialog>
+            ) : routeId && isLoadingDetail ? (
+              <p role="status" className={styles.detailLoading}>
+                {t("loading")}
               </p>
-            )}
-
-            <div
-              className={styles.formActions}
-            >
-              <button
-                type="button"
-                data-testid="create-icd-submit"
-                onClick={() => void handleCreate()}
-                disabled={
-                  isSaving || isLoadingArch || architectureElements.length < 2
-                }
-                className={`${styles.submitButton} ${
-                  isSaving || isLoadingArch
-                    ? styles.submitButtonDisabled
-                    : styles.submitButtonEnabled
-                }`}
-              >
-                {isSaving ? t("actions.saving") : t("actions.save")}
-              </button>
-              <button
-                type="button"
-                onClick={handleCancelCreate}
-                className={styles.cancelButton}
-              >
-                {t("actions.cancel")}
-              </button>
-            </div>
-          </div>
-          </Dialog>
-        ) : routeId && isLoadingDetail ? (
-          <p
-            role="status"
-            className={styles.detailLoading}
-          >
-            {t("loading")}
-          </p>
-        ) : routeId && selectedDetail ? (
-          <IcdDetailPane
-            detail={selectedDetail}
-            allICDs={icds}
-            artifactLabel={artifactLabel}
-            onSelectIcd={(id) => navigate(`/icds/${id}`)}
-            showNewVersion={showNewVersion}
-            setShowNewVersion={setShowNewVersion}
-            formError={formError}
-            setFormError={setFormError}
-            isSaving={isSaving}
-            onNewVersion={() => void handleNewVersion()}
-            nvDirection={nvDirection}
-            setNvDirection={setNvDirection}
-            nvInterfaceType={nvInterfaceType}
-            setNvInterfaceType={setNvInterfaceType}
-            nvContract={nvContract}
-            setNvContract={setNvContract}
-            nvPre={nvPre}
-            setNvPre={setNvPre}
-            nvPost={nvPost}
-            setNvPost={setNvPost}
-            nvInv={nvInv}
-            setNvInv={setNvInv}
-            onWorkflowTransition={handleWorkflowTransition}
-          />
-        ) : (
-          // #2218: no route selection → no detail pane; the list takes the
-          // full content width. The old placeholder occupied 57 % of the page.
-          null
-          )
-        }
-      />
+            ) : routeId && selectedDetail ? (
+              <IcdDetailPane
+                detail={selectedDetail}
+                allICDs={icds}
+                artifactLabel={artifactLabel}
+                onSelectIcd={(id) => navigate(`/icds/${id}`)}
+                showNewVersion={showNewVersion}
+                setShowNewVersion={setShowNewVersion}
+                formError={formError}
+                setFormError={setFormError}
+                isSaving={isSaving}
+                onNewVersion={() => void handleNewVersion()}
+                nvDirection={nvDirection}
+                setNvDirection={setNvDirection}
+                nvInterfaceType={nvInterfaceType}
+                setNvInterfaceType={setNvInterfaceType}
+                nvContract={nvContract}
+                setNvContract={setNvContract}
+                nvPre={nvPre}
+                setNvPre={setNvPre}
+                nvPost={nvPost}
+                setNvPost={setNvPost}
+                nvInv={nvInv}
+                setNvInv={setNvInv}
+                onWorkflowTransition={handleWorkflowTransition}
+              />
+            ) : /* #2218: no route selection → no detail pane; the list takes the
+               full content width. The old placeholder occupied 57 % of the page. */
+            null
+          }
+        />
       </div>
     </div>
   );

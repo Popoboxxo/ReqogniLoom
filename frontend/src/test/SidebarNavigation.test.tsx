@@ -17,10 +17,7 @@ import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { AuthProvider } from "../context/AuthContext";
-import {
-  WorkspaceProvider,
-  DEFAULT_WORKSPACE,
-} from "../context/WorkspaceContext";
+import { WorkspaceProvider, DEFAULT_WORKSPACE } from "../context/WorkspaceContext";
 import { ThemeProvider } from "../context/ThemeContext";
 import { SidebarNavigation } from "../components/NavigationShell/SidebarNavigation";
 import { i18n } from "../i18n/index";
@@ -132,7 +129,6 @@ function installLocalStorageStub(): void {
   });
 }
 
-
 function stubAuthFetch(roles: string[], isTenantAdmin?: boolean): void {
   vi.stubGlobal(
     "fetch",
@@ -154,7 +150,16 @@ function stubAuthFetch(roles: string[], isTenantAdmin?: boolean): void {
         ok: true,
         status: 200,
         json: async () => ({
-          user: { id: "u-1", username: "tester", email: "t@x", first_name: "", last_name: "", is_active: true, tenant_id: null, roles },
+          user: {
+            id: "u-1",
+            username: "tester",
+            email: "t@x",
+            first_name: "",
+            last_name: "",
+            is_active: true,
+            tenant_id: null,
+            roles,
+          },
           tenant_id: null,
           roles,
           is_tenant_admin: isTenantAdmin,
@@ -231,12 +236,14 @@ describe("SidebarNavigation — theme mode quick toggle", () => {
         },
       ],
     });
-    (
-      themePalettesApi.getPreference as ReturnType<typeof vi.fn>
-    ).mockResolvedValue({ palette_key: "bauhaus", mode: "dark" });
-    (
-      themePalettesApi.getTenantDefault as ReturnType<typeof vi.fn>
-    ).mockResolvedValue({ palette_key: "default", mode: "dark" });
+    (themePalettesApi.getPreference as ReturnType<typeof vi.fn>).mockResolvedValue({
+      palette_key: "bauhaus",
+      mode: "dark",
+    });
+    (themePalettesApi.getTenantDefault as ReturnType<typeof vi.fn>).mockResolvedValue({
+      palette_key: "default",
+      mode: "dark",
+    });
   });
 
   it("flips the mode without changing the palette", async () => {
@@ -608,8 +615,7 @@ describe("SidebarNavigation — collapsible nav groups (T-C4-4)", () => {
       vi.fn(async (input: unknown, init?: RequestInit) => {
         const url = String(input);
         const method = (init?.method ?? "GET").toUpperCase();
-        const body =
-          typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : null;
+        const body = typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : null;
         requests.push({ url, method, body });
 
         if (url.includes("/preference-values/")) {
@@ -619,8 +625,7 @@ describe("SidebarNavigation — collapsible nav groups (T-C4-4)", () => {
                 error: { code: "INTERNAL_SERVER_ERROR", message: "boom" },
               });
             }
-            const values =
-              (body as { values?: Record<string, unknown> } | null)?.values ?? {};
+            const values = (body as { values?: Record<string, unknown> } | null)?.values ?? {};
             for (const [key, value] of Object.entries(values)) {
               if (value === null) delete effectiveValues[key];
               else effectiveValues[key] = value;
@@ -669,8 +674,7 @@ describe("SidebarNavigation — collapsible nav groups (T-C4-4)", () => {
   function userLevelPatches(): RecordedRequest[] {
     return requests.filter(
       (request) =>
-        request.method === "PATCH" &&
-        request.url.includes("/users/me/preference-values/")
+        request.method === "PATCH" && request.url.includes("/users/me/preference-values/")
     );
   }
 
@@ -700,17 +704,12 @@ describe("SidebarNavigation — collapsible nav groups (T-C4-4)", () => {
     const adminToggle = await screen.findByTestId("sidebar-group-toggle-admin");
     await waitFor(() => expect(adminToggle).toHaveAttribute("aria-expanded", "true"));
     // The disclosure wiring is the ARIA pattern the header has to follow.
-    expect(adminToggle).toHaveAttribute(
-      "aria-controls",
-      "sidebar-nav-group-panel-admin"
-    );
+    expect(adminToggle).toHaveAttribute("aria-controls", "sidebar-nav-group-panel-admin");
 
     fireEvent.click(adminToggle);
 
     await waitFor(() => expect(adminToggle).toHaveAttribute("aria-expanded", "false"));
-    expect(
-      document.getElementById("sidebar-nav-group-panel-admin")
-    ).toHaveAttribute("hidden");
+    expect(document.getElementById("sidebar-nav-group-panel-admin")).toHaveAttribute("hidden");
     // The collapsed panel is out of the accessibility tree — its links are no
     // longer reachable by role, not merely visually clipped.
     expect(screen.queryByRole("link", { name: "Import" })).not.toBeInTheDocument();
@@ -752,13 +751,9 @@ describe("SidebarNavigation — collapsible nav groups (T-C4-4)", () => {
     effectiveValues = { [COLLAPSED_GROUPS_KEY]: ["requirements"] };
     renderSidebar(["/requirements"]);
 
-    const requirementsToggle = await screen.findByTestId(
-      "sidebar-group-toggle-requirements"
-    );
+    const requirementsToggle = await screen.findByTestId("sidebar-group-toggle-requirements");
     // A collapsed group would hide the very link the user is on.
-    await waitFor(() =>
-      expect(requirementsToggle).toHaveAttribute("aria-expanded", "true")
-    );
+    await waitFor(() => expect(requirementsToggle).toHaveAttribute("aria-expanded", "true"));
     const link = screen.getByText("System Requirements").closest("a");
     expect(link).toHaveAttribute("href", "/requirements");
     expect(link).toBeVisible();
@@ -774,9 +769,7 @@ describe("SidebarNavigation — collapsible nav groups (T-C4-4)", () => {
     for (const groupId of GROUP_IDS) {
       expect(toggle(groupId)).toHaveAttribute("aria-expanded", "true");
     }
-    expect(
-      screen.getByTestId("sidebar-group-toggle-overview")
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("sidebar-group-toggle-overview")).toBeInTheDocument();
     expect(screen.getByText(i18n.t("nav.dashboard")).closest("a")).toBeVisible();
   });
 });
@@ -804,9 +797,7 @@ describe("SidebarNavigation — bounded global search (#1971)", () => {
     fireEvent.change(input, { target: { value: oversized } });
 
     expect(input).toHaveValue("a".repeat(MAX_SEARCH_QUERY_LENGTH));
-    expect(
-      await screen.findByTestId("global-search-limit-hint")
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("global-search-limit-hint")).toBeInTheDocument();
 
     await waitFor(
       () =>
@@ -829,9 +820,7 @@ describe("SidebarNavigation — bounded global search (#1971)", () => {
     fireEvent.change(input, { target: { value: query } });
 
     expect(input).toHaveValue(query);
-    expect(
-      screen.queryByTestId("global-search-limit-hint")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("global-search-limit-hint")).not.toBeInTheDocument();
     await waitFor(
       () =>
         expect(searchApi.search).toHaveBeenCalledWith(query, DEFAULT_WORKSPACE.id, {
@@ -850,9 +839,7 @@ describe("SidebarNavigation — bounded global search (#1971)", () => {
       target: { value: "a".repeat(MAX_SEARCH_QUERY_LENGTH) },
     });
 
-    expect(
-      await screen.findByTestId("global-search-limit-hint")
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("global-search-limit-hint")).toBeInTheDocument();
     expect(input).toHaveAttribute("aria-describedby", "global-search-limit-hint");
   });
 });
@@ -909,10 +896,7 @@ describe("SidebarNavigation — section labels stay readable (issue #2113)", () 
     // The header's accessible name doubles as its tooltip, so a locale whose
     // translation is longer than the rail still exposes the full section name.
     expect(toggle).toHaveAttribute("title", "Requirements Engineering");
-    expect(toggle).toHaveAttribute(
-      "aria-label",
-      "Collapse Requirements Engineering"
-    );
+    expect(toggle).toHaveAttribute("aria-label", "Collapse Requirements Engineering");
   });
 
   it("keeps the uppercase-off / dense / touch-floor declarations in CSS", () => {
@@ -938,8 +922,7 @@ describe("SidebarNavigation — section labels stay readable (issue #2113)", () 
 
     // Touch: every row and every group disclosure is floored at the 44px
     // touch step (--btn-h-lg), which the interactive-hit-targets gate pins.
-    const coarseBlock =
-      /@media\s*\(pointer:\s*coarse\)\s*\{([\s\S]*?)\n\}/.exec(SIDEBAR_CSS);
+    const coarseBlock = /@media\s*\(pointer:\s*coarse\)\s*\{([\s\S]*?)\n\}/.exec(SIDEBAR_CSS);
     expect(coarseBlock).not.toBeNull();
     expect(coarseBlock?.[1]).toContain(".navLink");
     expect(coarseBlock?.[1]).toContain(".navGroupLabel");
