@@ -1,0 +1,9 @@
+# Formatting-only commits excluded from `git blame` (and GitHub's blame view).
+#
+# These revisions change whitespace, quoting and other notation only, so the
+# commit that actually introduced a line is more useful than the reformat.
+# Commit hashes are full 40-character SHAs, newest last.
+#
+# 2026-12-07 — one-off `prettier --write` after aligning .prettierrc
+# (singleQuote: false). See the commit subject for details.
+0012f8b428b3d6de55da6a2720e602ee8b54158e
