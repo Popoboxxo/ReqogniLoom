@@ -215,7 +215,7 @@ export const LIST_PAGES: ListPageSpec[] = [
   {
     route: '/reviews',
     itemType: 'Review',
-    componentFile: 'Reviews/ReviewsView.tsx',
+    componentFile: 'Reviews/ReviewQueuePanel.tsx',
     slots: ['search', 'count'],
     deviation: [
       {
