@@ -31,23 +31,9 @@ import { WorkItemsPanel } from "../WorkItems/WorkItemsPanel";
 import { InlineReferenceHints } from "../WorkItems/InlineReferenceHints";
 import { getWorkflowStatusLabel } from "../../utils/workflowStatus";
 import { isOutdatedState } from "../../utils/outdatedStates";
-import type {
-  Document,
-  DocumentKind,
-  DocumentReading,
-  ReadingField,
-} from "../../types";
+import type { Document, DocumentReading, ReadingField } from "../../types";
+import { KIND_LABEL_KEY } from "./document-kinds";
 import styles from "./Documents.module.css";
-
-const KIND_LABEL_KEY: Record<DocumentKind, string> = {
-  Spec: "documents.kinds.spec",
-  Plan: "documents.kinds.plan",
-  AuditReport: "documents.kinds.auditReport",
-  Review: "documents.kinds.review",
-  Conclusion: "documents.kinds.conclusion",
-  Concept: "documents.kinds.concept",
-  Guide: "documents.kinds.guide",
-};
 
 const FIELD_LABEL_KEY: Record<string, string> = {
   title: "documents.fieldTitle",

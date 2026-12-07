@@ -60,6 +60,8 @@ import { useLinkTypes } from "../../context/LinkTypeContext";
 import { PageHeader } from "../shared/PageHeader";
 import { handleTablistKeyDown, tabRovingTabIndex } from "../shared/tablistKeyboardNav";
 import { useUnsavedChangesGuard } from "../../hooks/use-unsaved-changes-guard";
+import { SettingsCard } from "./SettingsCard";
+import { useWorkspaceSettingWrite } from "./use-workspace-setting-write";
 import styles from "./WorkspaceSettings.module.css";
 
 const PRESET_FEATURES: Record<WorkspacePreset, { baselines: boolean; changeReason: string; workflow: string }> = {
@@ -140,9 +142,12 @@ export default function WorkspaceSettings(): JSX.Element {
   useEffect(() => {
     setName(activeWorkspace?.name ?? "");
   }, [activeWorkspace?.id, activeWorkspace?.name]);
-  const [isSaving, setIsSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [savedOk, setSavedOk] = useState(false);
+  // The page's one write path (plan P4): seven settings repeated the
+  // "reset status → write → reload the workspace → saved / mapped error"
+  // sequence. The hook owns the status flags; the per-field no-op guards, the
+  // #1732 validation and the i18n side effects stay below, at their call site.
+  const write = useWorkspaceSettingWrite(activeWorkspace?.id, reloadWorkspaces);
+  const { isSaving, saveError, savedOk } = write;
   // #609: allow deep-linking a tab via ?tab=llm (e.g. the /prompts redirect)
   // instead of always landing on "general".
   const [searchParams] = useSearchParams();
@@ -204,16 +209,8 @@ export default function WorkspaceSettings(): JSX.Element {
 
   const handlePresetChange = useCallback(async (preset: WorkspacePreset): Promise<void> => {
     if (!activeWorkspace || preset === activeWorkspace.preset) return;
-    setSaveError(null);
-    setSavedOk(false);
-    try {
-      await workspacesApi.setPreset(activeWorkspace.id, preset);
-      await reloadWorkspaces(activeWorkspace.id);
-      setSavedOk(true);
-    } catch (err: unknown) {
-      setSaveError((err as { error?: { message?: string } })?.error?.message ?? String(err));
-    }
-  }, [activeWorkspace, reloadWorkspaces]);
+    await write.run(() => workspacesApi.setPreset(activeWorkspace.id, preset));
+  }, [activeWorkspace, write]);
 
   const requestPresetChange = useCallback((preset: WorkspacePreset): void => {
     if (!activeWorkspace) return;
@@ -234,31 +231,19 @@ export default function WorkspaceSettings(): JSX.Element {
 
   const handleProfileChange = useCallback(async (profile: TerminologyProfile): Promise<void> => {
     if (!activeWorkspace || profile === activeWorkspace.terminology_profile) return;
-    setSaveError(null);
-    setSavedOk(false);
-    try {
-      await workspacesApi.update(activeWorkspace.id, { terminology_profile: profile });
-      await reloadWorkspaces(activeWorkspace.id);
-      setSavedOk(true);
-    } catch (err: unknown) {
-      setSaveError((err as { error?: { message?: string } })?.error?.message ?? String(err));
-    }
-  }, [activeWorkspace, reloadWorkspaces]);
+    await write.run(() =>
+      workspacesApi.update(activeWorkspace.id, { terminology_profile: profile })
+    );
+  }, [activeWorkspace, write]);
 
   const handleLanguageChange = useCallback(async (lang: string): Promise<void> => {
+    // Both run before the no-op guard: picking the language the workspace
+    // already has must still switch the UI immediately.
     void i18n.changeLanguage(lang);
     document.documentElement.lang = lang;
     if (!activeWorkspace || lang === activeWorkspace.language) return;
-    setSaveError(null);
-    setSavedOk(false);
-    try {
-      await workspacesApi.update(activeWorkspace.id, { language: lang });
-      await reloadWorkspaces(activeWorkspace.id);
-      setSavedOk(true);
-    } catch (err: unknown) {
-      setSaveError((err as { error?: { message?: string } })?.error?.message ?? String(err));
-    }
-  }, [activeWorkspace, reloadWorkspaces]);
+    await write.run(() => workspacesApi.update(activeWorkspace.id, { language: lang }));
+  }, [activeWorkspace, write]);
 
   // Theme Presets: two independent axes (palette x mode), resolved and
   // persisted by ThemeContext — no longer a workspace-owned `theme` field.
@@ -288,19 +273,11 @@ export default function WorkspaceSettings(): JSX.Element {
     // A no-op rename (identical value) is accepted: a silent disabled button
     // was the #1732 defect, and the PATCH is idempotent.
     if (name.trim() === activeWorkspace.name) return;
-    setSaveError(null);
-    setSavedOk(false);
-    setIsSaving(true);
-    try {
-      await workspacesApi.update(activeWorkspace.id, { name: name.trim() });
-      await reloadWorkspaces(activeWorkspace.id);
-      setSavedOk(true);
-    } catch (err: unknown) {
-      setSaveError((err as { error?: { message?: string } })?.error?.message ?? String(err));
-    } finally {
-      setIsSaving(false);
-    }
-  }, [activeWorkspace, name, reloadWorkspaces, validate, focusFirstInvalid]);
+    await write.run(
+      () => workspacesApi.update(activeWorkspace.id, { name: name.trim() }),
+      { trackSaving: true },
+    );
+  }, [activeWorkspace, name, write, validate, focusFirstInvalid]);
 
   // Early returns AFTER hooks to keep hook order stable across renders.
   if (!activeWorkspace) {
@@ -378,8 +355,10 @@ export default function WorkspaceSettings(): JSX.Element {
         {activeTab === "general" && (
           <>
             {/* Workspace Name */}
-            <section className={styles.card}>
-              <h3 id="workspace-name-heading" className={styles.heading}>{t("settings.workspaceName", "Workspace Name")}</h3>
+            <SettingsCard
+              title={t("settings.workspaceName", "Workspace Name")}
+              headingId="workspace-name-heading"
+            >
               <div className={styles.row}>
                 <input
                   id="workspace-name-input"
@@ -388,7 +367,7 @@ export default function WorkspaceSettings(): JSX.Element {
                   value={name}
                   onChange={(e) => {
                     setName(e.target.value);
-                    setSavedOk(false);
+                    write.resetSaved();
                     clearError("name");
                   }}
                   className="field-input"
@@ -414,11 +393,10 @@ export default function WorkspaceSettings(): JSX.Element {
                   {requiredErrors.name}
                 </p>
               ) : null}
-            </section>
+            </SettingsCard>
 
             {/* Preset */}
-            <section className={styles.card}>
-              <h3 className={styles.heading}>{t("settings.preset")}</h3>
+            <SettingsCard title={t("settings.preset")}>
               <div data-testid="preset-selector">
                 {(["minimal", "standard", "extended"] as WorkspacePreset[]).map((preset) => {
                   const features = PRESET_FEATURES[preset];
@@ -478,11 +456,10 @@ export default function WorkspaceSettings(): JSX.Element {
                   );
                 })}
               </div>
-            </section>
+            </SettingsCard>
 
             {/* Terminology Profile */}
-            <section className={styles.card}>
-              <h3 className={styles.heading}>{t("settings.terminologyProfile")}</h3>
+            <SettingsCard title={t("settings.terminologyProfile")}>
               {(["dev_mode", "se_mode"] as TerminologyProfile[]).map((profile) => (
                 <label
                   key={profile}
@@ -506,7 +483,7 @@ export default function WorkspaceSettings(): JSX.Element {
                   </div>
                 </label>
               ))}
-            </section>
+            </SettingsCard>
 
             {/* Requirement tier ladder (P2 Task 2.10): the named positions a
                 requirement's tier can take. Workspace configuration, so it sits
@@ -519,8 +496,7 @@ export default function WorkspaceSettings(): JSX.Element {
             />
 
             {/* Ziele (Goal/MainGoal, REQ-L2-TE-020) — feature + AI-generation toggle */}
-            <section className={styles.card}>
-              <h3 className={styles.heading}>{t("settings.goals", "Ziele")}</h3>
+            <SettingsCard title={t("settings.goals", "Ziele")}>
               <label className={styles.controlRow}>
                 <input
                   type="checkbox"
@@ -528,12 +504,9 @@ export default function WorkspaceSettings(): JSX.Element {
                   checked={!!activeWorkspace.goals_enabled}
                   onChange={(e) => {
                     const val = e.target.checked;
-                    setSaveError(null);
-                    setSavedOk(false);
-                    workspacesApi.update(activeWorkspace.id, { goals_enabled: val })
-                      .then(() => reloadWorkspaces(activeWorkspace.id))
-                      .then(() => setSavedOk(true))
-                      .catch((err) => setSaveError(err?.error?.message ?? String(err)));
+                    void write.run(() =>
+                      workspacesApi.update(activeWorkspace.id, { goals_enabled: val })
+                    );
                   }}
                 />
                 {t("settings.goalsEnabled", "Ziele-Feature aktivieren")}
@@ -546,21 +519,17 @@ export default function WorkspaceSettings(): JSX.Element {
                   disabled={!activeWorkspace.goals_enabled}
                   onChange={(e) => {
                     const val = e.target.checked;
-                    setSaveError(null);
-                    setSavedOk(false);
-                    workspacesApi.update(activeWorkspace.id, { goals_ai_enabled: val })
-                      .then(() => reloadWorkspaces(activeWorkspace.id))
-                      .then(() => setSavedOk(true))
-                      .catch((err) => setSaveError(err?.error?.message ?? String(err)));
+                    void write.run(() =>
+                      workspacesApi.update(activeWorkspace.id, { goals_ai_enabled: val })
+                    );
                   }}
                 />
                 {t("settings.goalsAiEnabled", "KI-Generierung für Haupt-Ziel aktivieren")}
               </label>
-            </section>
+            </SettingsCard>
 
             {/* Data Management — link to the CSV import page (REQ-L0-013) */}
-            <section className={styles.card}>
-              <h3 className={styles.heading}>{t("settings.dataManagement", "Datenmanagement")}</h3>
+            <SettingsCard title={t("settings.dataManagement", "Datenmanagement")}>
               <button
                 type="button"
                 className="btn-secondary"
@@ -569,7 +538,7 @@ export default function WorkspaceSettings(): JSX.Element {
               >
                 {t("settings.csvImport", "CSV-Import")}
               </button>
-            </section>
+            </SettingsCard>
 
             {/* MCP connection info — read-only, everything an MCP client needs
                 to address this workspace (endpoints, workspace_id, auth). */}
@@ -593,8 +562,7 @@ export default function WorkspaceSettings(): JSX.Element {
         {activeTab === "appearance" && (
           <>
             {/* Language */}
-            <section className={styles.card}>
-              <h3 className={styles.heading}>{t("settings.language")}</h3>
+            <SettingsCard title={t("settings.language")}>
               {["de", "en"].map((lang) => (
                 <label key={lang} className={styles.controlRow}>
                   <input
@@ -608,11 +576,10 @@ export default function WorkspaceSettings(): JSX.Element {
                   {lang === "de" ? "Deutsch" : "English"}
                 </label>
               ))}
-            </section>
+            </SettingsCard>
 
             {/* Theme (Theme Presets): independent palette + mode pickers */}
-            <section className={styles.card}>
-              <h3 className={styles.heading}>{t("settings.theme")}</h3>
+            <SettingsCard title={t("settings.theme")}>
               <div data-testid="theme-palette-picker" className={styles.palettePicker}>
                 {palettes.map((p) => (
                   <button
@@ -647,7 +614,7 @@ export default function WorkspaceSettings(): JSX.Element {
                   {t("nav.lightMode")}
                 </button>
               </div>
-            </section>
+            </SettingsCard>
 
             {/* Issue #1257: the workspace default for the navigation tree's
                 fields. Personal (UserProfileSettings) and tenant-wide
@@ -679,8 +646,7 @@ export default function WorkspaceSettings(): JSX.Element {
 
         {/* ---------------- Traceability ---------------- */}
         {activeTab === "traceability" && (
-          <section className={styles.card}>
-            <h3 className={styles.heading}>{t("settings.traceability", "Traceability")}</h3>
+          <SettingsCard title={t("settings.traceability", "Traceability")}>
             <p className={styles.hint}>
               {t("settings.traceabilityHint", "Konfiguriere, welcher Trace Link Typ standardmäßig bei der Ableitung von Requirements verwendet wird.")}
             </p>
@@ -694,12 +660,9 @@ export default function WorkspaceSettings(): JSX.Element {
                 value={activeWorkspace.default_link_type || "derives-from"}
                 onChange={(e) => {
                   const val = e.target.value;
-                  setSaveError(null);
-                  setSavedOk(false);
-                  workspacesApi.update(activeWorkspace.id, { default_link_type: val })
-                    .then(() => reloadWorkspaces(activeWorkspace.id))
-                    .then(() => setSavedOk(true))
-                    .catch(err => setSaveError(err?.error?.message ?? String(err)));
+                  void write.run(() =>
+                    workspacesApi.update(activeWorkspace.id, { default_link_type: val })
+                  );
                 }}
                 className="field-select"
                 data-testid="default-link-type-select"
@@ -714,7 +677,7 @@ export default function WorkspaceSettings(): JSX.Element {
                 )}
               </select>
             </div>
-          </section>
+          </SettingsCard>
         )}
         {activeTab === "traceability" && (
           <ContextGraphSettingsSection workspaceId={activeWorkspace.id} />

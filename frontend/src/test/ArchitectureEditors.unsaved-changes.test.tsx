@@ -212,6 +212,17 @@ function renderEditor(elementId: string): ReturnType<typeof render> {
   );
 }
 
+/**
+ * A cold mount of ArchitectureEditors + ArchitectureForm + WorkspaceTree is
+ * far heavier than a component-level render, so its first paint can exceed
+ * the 1s default `waitFor` budget under CPU contention — measured on HEAD:
+ * 3 of 18 full-suite runs failed on the very first assertion (the title
+ * lookup), before any tree interaction; origin/main failed 0 of 10. The
+ * assertions below are unchanged; only this budget is larger. Reused by
+ * every first-render wait in this file.
+ */
+const FIRST_RENDER_TIMEOUT_MS = 5000;
+
 describe("ArchitectureEditors — unsaved-changes confirmation before tree navigation (#672)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -222,7 +233,10 @@ describe("ArchitectureEditors — unsaved-changes confirmation before tree navig
     const user = userEvent.setup();
     renderEditor(ELEMENT_A.id);
 
-    await waitFor(() => expect(screen.getByTestId("artifact-field-title")).toHaveValue("Element A"));
+    await waitFor(
+      () => expect(screen.getByTestId("artifact-field-title")).toHaveValue("Element A"),
+      { timeout: FIRST_RENDER_TIMEOUT_MS }
+    );
 
     await user.clear(screen.getByTestId("artifact-field-title"));
     await user.type(screen.getByTestId("artifact-field-title"), "Unsaved edit");
@@ -242,7 +256,10 @@ describe("ArchitectureEditors — unsaved-changes confirmation before tree navig
     const user = userEvent.setup();
     renderEditor(ELEMENT_A.id);
 
-    await waitFor(() => expect(screen.getByTestId("artifact-field-title")).toHaveValue("Element A"));
+    await waitFor(
+      () => expect(screen.getByTestId("artifact-field-title")).toHaveValue("Element A"),
+      { timeout: FIRST_RENDER_TIMEOUT_MS }
+    );
 
     await user.clear(screen.getByTestId("artifact-field-title"));
     await user.type(screen.getByTestId("artifact-field-title"), "Unsaved edit");
@@ -260,7 +277,10 @@ describe("ArchitectureEditors — unsaved-changes confirmation before tree navig
     const user = userEvent.setup();
     renderEditor(ELEMENT_A.id);
 
-    await waitFor(() => expect(screen.getByTestId("artifact-field-title")).toHaveValue("Element A"));
+    await waitFor(
+      () => expect(screen.getByTestId("artifact-field-title")).toHaveValue("Element A"),
+      { timeout: FIRST_RENDER_TIMEOUT_MS }
+    );
 
     await user.click(screen.getByTestId(`arch-tree-node-${ELEMENT_B.id}`));
 
@@ -281,7 +301,10 @@ describe("ArchitectureEditors — unsaved-changes confirmation before tree navig
     const user = userEvent.setup();
     renderEditor(ELEMENT_A.id);
 
-    await waitFor(() => expect(screen.getByTestId("artifact-field-title")).toHaveValue("Element A"));
+    await waitFor(
+      () => expect(screen.getByTestId("artifact-field-title")).toHaveValue("Element A"),
+      { timeout: FIRST_RENDER_TIMEOUT_MS }
+    );
 
     await user.clear(screen.getByTestId("artifact-field-title"));
     await user.type(screen.getByTestId("artifact-field-title"), "Unsaved edit");

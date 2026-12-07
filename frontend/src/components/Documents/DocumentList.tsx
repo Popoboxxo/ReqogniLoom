@@ -18,24 +18,15 @@ import { EmptyState } from "../shared/EmptyState";
 import { WorkspaceTree } from "../shared/WorkspaceTree";
 import type { WorkspaceTreeNode } from "../shared/WorkspaceTree";
 import { IncludeDeletedToggle } from "../shared/IncludeDeletedToggle/IncludeDeletedToggle";
-import type { Document, DocumentKind } from "../../types";
+import type { Document } from "../../types";
 import { DOCUMENT_KINDS } from "../../types";
 import {
   buildStatusFilterOptions,
   getWorkflowStatusLabel,
 } from "../../utils/workflowStatus";
 import { isOutdatedState } from "../../utils/outdatedStates";
+import { KIND_LABEL_KEY } from "./document-kinds";
 import styles from "./Documents.module.css";
-
-const KIND_LABEL_KEY: Record<DocumentKind, string> = {
-  Spec: "documents.kinds.spec",
-  Plan: "documents.kinds.plan",
-  AuditReport: "documents.kinds.auditReport",
-  Review: "documents.kinds.review",
-  Conclusion: "documents.kinds.conclusion",
-  Concept: "documents.kinds.concept",
-  Guide: "documents.kinds.guide",
-};
 
 export interface DocumentListProps {
   items: Document[];
