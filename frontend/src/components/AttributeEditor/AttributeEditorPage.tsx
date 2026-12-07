@@ -26,7 +26,7 @@
  * catalog copy), the presentational state and the JSX.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMatch, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
@@ -41,6 +41,7 @@ import {
   attributeCatalogApi,
   type AttributeCatalogEntry,
 } from "../../api/attributeCatalog";
+import type { WorkflowPresetKey } from "../../api/workflows";
 import type { WorkspacePreset } from "../../types";
 import { useAuth } from "../../context/AuthContext";
 import { useWorkspace } from "../../context/WorkspaceContext";
@@ -50,33 +51,19 @@ import { Toast } from "../shared/Toast/Toast";
 import { useAttributeConfirmations } from "./use-attribute-confirmations";
 import { useAttributeDefinitionDraft } from "./use-attribute-definition-draft";
 import { useAttributeViewMode } from "./use-attribute-view-mode";
-import { PresetSegmentedControl } from "../WorkflowEditor/PresetSegmentedControl";
 import { WORKFLOW_PRESETS } from "../WorkflowEditor/constants";
 import styles from "./AttributeEditor.module.css";
 import { AttributeEditorDialogs } from "./AttributeEditorDialogs";
+import {
+  ATTRIBUTE_ITEM_TYPES,
+  AttributeEditorToolbar,
+} from "./AttributeEditorToolbar";
 import { AttributeInspector } from "./AttributeInspector";
 import { AttributeList } from "./AttributeList";
 import { AttributeTable } from "./AttributeTable";
 import { LayoutFlowEditor } from "./LayoutFlowEditor";
 import { patchAttribute } from "./attribute-edits";
 import { toUserErrorMessage } from "../../utils/userErrorMessage";
-
-/** The 10 bootstrapped item types (`AttributeItemType`, see
- * `api/attribute-definitions.ts`) — deliberately its own list, not
- * `WORKFLOW_ENTITY_TYPES` (see module docstring above). */
-const ATTRIBUTE_ITEM_TYPES: readonly AttributeItemType[] = [
-  "Requirement",
-  "StakeholderNeed",
-  "ArchitectureElement",
-  "TestCase",
-  "Adr",
-  "Risk",
-  "Issue",
-  "Goal",
-  "Icd",
-  "GlossaryTerm",
-  "ChangeRequest",
-];
 
 const DEFAULT_ITEM_TYPE: AttributeItemType = "Requirement";
 
@@ -141,9 +128,6 @@ export function AttributeEditorPage({
     emptySections,
     selected,
     origins,
-    isDirty,
-    isCustomized,
-    saving,
     error,
     pendingUndo,
     setAttributes,
@@ -176,7 +160,6 @@ export function AttributeEditorPage({
     fileName: string;
   } | null>(null);
   const [showCatalog, setShowCatalog] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const { viewMode, setViewMode } = useAttributeViewMode();
 
   // Task 11 (spec section 6): download the current definition as a
@@ -331,6 +314,47 @@ export function AttributeEditorPage({
     [isRouted, navigate, setSearchParams]
   );
 
+  // Toolbar wiring. Every handler stays in the host, so the extracted
+  // `AttributeEditorToolbar` holds no state of its own; the "new section" input
+  // state in particular stays here, because the type/preset reset above closes
+  // it.
+  const handlePresetChange = useCallback(
+    (next: WorkflowPresetKey): void => {
+      setSearchParams((params) => {
+        params.set("preset", next);
+        return params;
+      });
+    },
+    [setSearchParams]
+  );
+
+  const handleToggleLayout = useCallback((): void => {
+    setShowLayout((current) => !current);
+  }, []);
+
+  const handleOpenCatalog = useCallback((): void => {
+    setShowCatalog(true);
+  }, []);
+
+  const handleStartNewSection = useCallback((): void => {
+    setNewSection("");
+  }, []);
+
+  const handleRequestReset = useCallback((): void => {
+    setConfirmReset(true);
+  }, []);
+
+  const handleSectionNameKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLInputElement>): void => {
+      if (event.key === "Enter" && newSection?.trim()) {
+        createEmptySection(newSection);
+        setNewSection(null);
+      }
+      if (event.key === "Escape") setNewSection(null);
+    },
+    [createEmptySection, newSection]
+  );
+
   // #1596: the sidebar entry is admin-gated (`requires: "admin"`), but the
   // direct URL was not — a viewer opening /attributes got the whole editor
   // (export/import included, merely disabled). Mirror the
@@ -367,153 +391,28 @@ export function AttributeEditorPage({
           summary={t("attributes.pageSummary")}
         />
       )}
-      <div className={styles.toolbar}>
-        <label className={styles.toolbarField}>
-          <span>{t("attributes.entityType")}</span>
-          <select
-            className={styles.control}
-            data-testid="attribute-editor-entity-type"
-            value={itemType}
-            onChange={(event) =>
-              handleSelectItemType(event.target.value as AttributeItemType)
-            }
-          >
-            {ATTRIBUTE_ITEM_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {t(`attributes.entityTypes.${type}`, { defaultValue: type })}
-              </option>
-            ))}
-          </select>
-        </label>
-        {isGlobal ? (
-          <PresetSegmentedControl
-            value={preset}
-            onChange={(next) =>
-              setSearchParams((params) => {
-                params.set("preset", next);
-                return params;
-              })
-            }
-          />
-        ) : null}
-        <span className={styles.spacer} />
-        <span className={styles.toolbarField} role="group" aria-label={t("attributes.viewMode.list")}>
-          <button
-            type="button"
-            className="btn-tab"
-            data-testid="attribute-editor-view-list"
-            aria-pressed={viewMode === "list"}
-            disabled={viewMode === "list"}
-            onClick={() => setViewMode("list")}
-          >
-            {t("attributes.viewMode.list")}
-          </button>
-          <button
-            type="button"
-            className="btn-tab"
-            data-testid="attribute-editor-view-table"
-            aria-pressed={viewMode === "table"}
-            disabled={viewMode === "table"}
-            onClick={() => setViewMode("table")}
-          >
-            {t("attributes.viewMode.table")}
-          </button>
-        </span>
-        <button
-          type="button"
-          className="btn-secondary"
-          data-testid="attribute-editor-layout-toggle"
-          aria-pressed={showLayout}
-          onClick={() => setShowLayout((current) => !current)}
-        >
-          {t("attributes.layout.title")}
-        </button>
-        <button
-          type="button"
-          className="btn-secondary"
-          data-testid="attribute-editor-export"
-          disabled={!isAdmin}
-          onClick={() => void handleExport()}
-        >
-          {t("actions.exportAttributes")}
-        </button>
-        <button
-          type="button"
-          className="btn-secondary"
-          data-testid="attribute-editor-import"
-          disabled={!isAdmin}
-          onClick={() => fileInputRef.current?.click()}
-        >
-          {t("actions.importAttributes")}
-        </button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="application/json"
-          data-testid="attribute-editor-import-file"
-          hidden
-          onChange={handleFileSelected}
-        />
-        {/* WS5 #942: catalog entries are admin-managed tenant configuration
-            (the REST layer 403s an editor), so the entry point is not merely
-            disabled for non-admins — it is not rendered at all. */}
-        {isAdmin ? (
-          <button
-            type="button"
-            className="btn-secondary"
-            data-testid="attribute-editor-add-from-catalog"
-            onClick={() => setShowCatalog(true)}
-          >
-            {t("attributes.catalog.addButton")}
-          </button>
-        ) : null}
-        {newSection === null ? (
-          <button
-            type="button"
-            className="btn-secondary"
-            data-testid="attribute-editor-add-section"
-            disabled={!isAdmin}
-            onClick={() => setNewSection("")}
-          >
-            {t("attributes.addSection")}
-          </button>
-        ) : (
-          <input
-            className={styles.control}
-            data-testid="attribute-editor-new-section-name"
-            value={newSection}
-            autoFocus
-            onChange={(event) => setNewSection(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && newSection.trim()) {
-                createEmptySection(newSection);
-                setNewSection(null);
-              }
-              if (event.key === "Escape") setNewSection(null);
-            }}
-          />
-        )}
-        {!isGlobal && isCustomized ? (
-          <button
-            type="button"
-            className="btn-danger"
-            data-testid="attribute-editor-reset"
-            disabled={!isAdmin}
-            onClick={() => setConfirmReset(true)}
-          >
-            {t("attributes.reset")}
-          </button>
-        ) : null}
-        <button
-          type="button"
-          className="btn-primary"
-          data-testid="attribute-editor-save"
-          disabled={!isAdmin || saving || !isDirty}
-          onClick={() => void handleSave()}
-        >
-          {t("actions.save")}
-        </button>
-      </div>
+      <AttributeEditorToolbar
+        draft={draft}
+        isGlobal={isGlobal}
+        isAdmin={isAdmin}
+        itemType={itemType}
+        onSelectItemType={handleSelectItemType}
+        preset={preset}
+        onPresetChange={handlePresetChange}
+        viewMode={viewMode}
+        onViewMode={setViewMode}
+        showLayout={showLayout}
+        onToggleLayout={handleToggleLayout}
+        onExport={() => void handleExport()}
+        onImportFileSelected={handleFileSelected}
+        onAddFromCatalog={handleOpenCatalog}
+        newSection={newSection}
+        onNewSectionChange={setNewSection}
+        onStartNewSection={handleStartNewSection}
+        onSectionNameKeyDown={handleSectionNameKeyDown}
+        onReset={handleRequestReset}
+        onSave={() => void handleSave()}
+      />
 
       {error ? (
         <div className={styles.error} role="alert" data-testid="attribute-editor-error">
