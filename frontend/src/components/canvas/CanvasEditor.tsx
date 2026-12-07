@@ -45,6 +45,9 @@ import {
   makeObjectId,
   zoomViewportAt,
 } from "./canvas-geometry";
+import { deleteCanvasObjects } from "./canvas-object-delete";
+import { applyZoomTo, clampZoom, fitToContent } from "./canvas-zoom";
+import { useCanvasUndoRedo } from "./use-canvas-undo-redo";
 import { DesktopOnlyHint } from "../shared/DesktopOnlyHint/DesktopOnlyHint";
 
 // ---------------------------------------------------------------------------
@@ -52,13 +55,10 @@ import { DesktopOnlyHint } from "../shared/DesktopOnlyHint/DesktopOnlyHint";
 // ---------------------------------------------------------------------------
 
 const AUTO_SAVE_INTERVAL_MS = 5000;
-const MAX_UNDO_HISTORY = 50;
 /** Logical snap resolution in scene units. */
 const SNAP_GRID = 10;
 /** Visual dot-grid spacing at zoom 1 (kept in sync with the CSS default). */
 const VISUAL_GRID = 20;
-const MIN_ZOOM = 0.25;
-const MAX_ZOOM = 4;
 // Theming phase 2, checkpoint 2: investigated migrating this (and
 // TOOLBAR_COLORS/FILL_COLORS/CONTROL_STYLE.cornerColor below) onto
 // var(--color-*) tokens, per the checkpoint's plan. NOT done — every one of
@@ -173,8 +173,6 @@ export function CanvasEditor({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const fabricRef = useRef<FabricCanvas>(null);
   const resizeObserverRef = useRef<ResizeObserver | null>(null);
-  const undoStackRef = useRef<string[]>([]);
-  const redoStackRef = useRef<string[]>([]);
   // FE-04: the 2s "saved -> idle" reset must be tracked so unmount clears it.
   const saveStatusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // FE-05 (audit 2026-12-04): a save that takes longer than the 5s autosave
@@ -199,8 +197,6 @@ export function CanvasEditor({
   const [isDirty, setIsDirty] = useState(false);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [isInitialized, setIsInitialized] = useState(false);
-  const [canUndo, setCanUndo] = useState(false);
-  const [canRedo, setCanRedo] = useState(false);
 
   // Live-value refs so canvas event handlers (bound once at init) always read
   // the current tool/color/width without being re-bound on every change.
@@ -264,54 +260,20 @@ export function CanvasEditor({
   // Undo / Redo
   // -----------------------------------------------------------------------
 
-  const pushUndoState = useCallback((canvas: FabricCanvas): void => {
-    const json = JSON.stringify(canvas.toJSON());
-    undoStackRef.current.push(json);
-    if (undoStackRef.current.length > MAX_UNDO_HISTORY) {
-      undoStackRef.current.shift();
-    }
-    redoStackRef.current = [];
-    setCanUndo(true);
-    setCanRedo(false);
-  }, []);
-
-  const handleUndo = useCallback((): void => {
-    const canvas = fabricRef.current;
-    if (!canvas || undoStackRef.current.length === 0) return;
-
-    const currentState = JSON.stringify(canvas.toJSON());
-    redoStackRef.current.push(currentState);
-
-    const prevState = undoStackRef.current.pop();
-    if (prevState) {
-      canvas.loadFromJSON(JSON.parse(prevState)).then(() => {
-        canvas.backgroundColor = "";
-        canvas.renderAll();
-      });
-    }
-    setCanUndo(undoStackRef.current.length > 0);
-    setCanRedo(true);
+  // Stable for the hook's lifetime; `undo`/`redo` depend on it.
+  const markDirty = useCallback((): void => {
     setIsDirty(true);
   }, []);
 
-  const handleRedo = useCallback((): void => {
-    const canvas = fabricRef.current;
-    if (!canvas || redoStackRef.current.length === 0) return;
-
-    const currentState = JSON.stringify(canvas.toJSON());
-    undoStackRef.current.push(currentState);
-
-    const nextState = redoStackRef.current.pop();
-    if (nextState) {
-      canvas.loadFromJSON(JSON.parse(nextState)).then(() => {
-        canvas.backgroundColor = "";
-        canvas.renderAll();
-      });
-    }
-    setCanUndo(true);
-    setCanRedo(redoStackRef.current.length > 0);
-    setIsDirty(true);
-  }, []);
+  // `push` keeps the empty-dependency identity the eleven once-bound Fabric
+  // handlers captured at init; `undo`/`redo` are ref/setter-only callbacks.
+  const {
+    push: pushUndoState,
+    undo: handleUndo,
+    redo: handleRedo,
+    canUndo,
+    canRedo,
+  } = useCanvasUndoRedo({ canvasRef: fabricRef, markDirty });
 
   // -----------------------------------------------------------------------
   // Zoom controls
@@ -320,14 +282,9 @@ export function CanvasEditor({
   const applyZoom = useCallback(
     (nextZoom: number, centerX?: number, centerY?: number): void => {
       const canvas = fabricRef.current;
-      if (!canvas || !Array.isArray(canvas.viewportTransform)) return;
-      const z = clampZoom(nextZoom);
-      const cx = centerX ?? (canvas.width as number) / 2;
-      const cy = centerY ?? (canvas.height as number) / 2;
-      zoomViewportAt(canvas, z, cx, cy);
-      setZoom(z);
-      updateGridBackground(canvas);
-      canvas.renderAll();
+      if (!canvas) return;
+      const z = applyZoomTo(canvas, nextZoom, centerX, centerY, updateGridBackground);
+      if (z !== null) setZoom(z);
     },
     [updateGridBackground]
   );
@@ -338,41 +295,9 @@ export function CanvasEditor({
   /** Fit all content into the viewport with padding; reset to 100% when empty. */
   const handleZoomFit = useCallback((): void => {
     const canvas = fabricRef.current;
-    if (!canvas || !Array.isArray(canvas.viewportTransform)) return;
-    const objects = (canvas.getObjects() as AnyObj[]).filter(
-      (o) => (o.data as { type?: string } | undefined)?.type !== "connectorPreview"
-    );
-    const cw = (canvas.width as number) || 800;
-    const ch = (canvas.height as number) || 600;
-
-    if (objects.length === 0) {
-      canvas.setViewportTransform?.([1, 0, 0, 1, 0, 0]);
-      setZoom(1);
-      updateGridBackground(canvas);
-      canvas.renderAll();
-      return;
-    }
-
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const obj of objects) {
-      const br = boundingRect(obj);
-      minX = Math.min(minX, br.left);
-      minY = Math.min(minY, br.top);
-      maxX = Math.max(maxX, br.left + br.width);
-      maxY = Math.max(maxY, br.top + br.height);
-    }
-    const pad = 48;
-    const bw = Math.max(maxX - minX, 1);
-    const bh = Math.max(maxY - minY, 1);
-    const z = clampZoom(Math.min((cw - pad * 2) / bw, (ch - pad * 2) / bh, 1.5));
-    const vt = [z, 0, 0, z, cw / 2 - (minX + bw / 2) * z, ch / 2 - (minY + bh / 2) * z];
-    canvas.setViewportTransform?.(vt);
-    setZoom(z);
-    updateGridBackground(canvas);
-    canvas.renderAll();
+    if (!canvas) return;
+    const z = fitToContent(canvas, updateGridBackground);
+    if (z !== null) setZoom(z);
   }, [updateGridBackground]);
 
   // -----------------------------------------------------------------------
@@ -380,59 +305,13 @@ export function CanvasEditor({
   // -----------------------------------------------------------------------
 
   /**
-   * Remove the current selection and any connectors/arrowheads/labels anchored
-   * to it. Deleting a shape must not leave dangling connectors: every
-   * fabric.Line whose `data.fromId`/`data.toId` references a removed shape is
-   * removed too, along with the arrowhead Triangle carrying the matching
-   * `data.connectorId` and any label with a matching `data.labelFor`.
+   * Remove the current selection plus any connectors/arrowheads/labels anchored
+   * to it (cascade lives in `canvas-object-delete.ts`), then mark the document
+   * dirty.
    */
   const deleteActiveObjects = useCallback(
     (canvas: FabricCanvas): void => {
-      const active = canvas.getActiveObjects?.() ?? [];
-      if (active.length === 0) return;
-
-      const toRemove = new Set<unknown>(active);
-      const removedShapeIds = new Set<string>(
-        active
-          .map((o: AnyObj) => (o.data as { id?: string } | undefined)?.id)
-          .filter((id: string | undefined): id is string => Boolean(id))
-      );
-
-      // Cascade: connectors referencing a removed shape (or selected directly).
-      for (const obj of canvas.getObjects() as AnyObj[]) {
-        const data = obj.data as { type?: string; fromId?: string; toId?: string } | undefined;
-        if (
-          data?.type === "connector" &&
-          ((data.fromId && removedShapeIds.has(data.fromId)) ||
-            (data.toId && removedShapeIds.has(data.toId)))
-        ) {
-          toRemove.add(obj);
-        }
-      }
-
-      // Cascade: arrowheads whose connector is being removed.
-      const removedConnectorIds = new Set<string>(
-        [...toRemove]
-          .map((o) => (o as AnyObj).data as { type?: string; id?: string } | undefined)
-          .filter((d): d is { type?: string; id?: string } => d?.type === "connector")
-          .map((d) => d.id)
-          .filter((id): id is string => Boolean(id))
-      );
-      for (const obj of canvas.getObjects() as AnyObj[]) {
-        const data = obj.data as { type?: string; connectorId?: string; labelFor?: string } | undefined;
-        if (data?.type === "arrowHead" && data.connectorId && removedConnectorIds.has(data.connectorId)) {
-          toRemove.add(obj);
-        }
-        if (data?.type === "label" && data.labelFor && removedShapeIds.has(data.labelFor)) {
-          toRemove.add(obj);
-        }
-      }
-
-      toRemove.forEach((obj) => canvas.remove(obj));
-      canvas.discardActiveObject();
-      pushUndoState(canvas);
-      setIsDirty(true);
-      canvas.renderAll();
+      if (deleteCanvasObjects(canvas, pushUndoState)) setIsDirty(true);
     },
     [pushUndoState]
   );
@@ -1468,11 +1347,3 @@ export function CanvasEditor({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-
-function clampZoom(z: number): number {
-  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
-}
