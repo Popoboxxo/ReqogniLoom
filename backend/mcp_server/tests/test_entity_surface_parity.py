@@ -52,6 +52,7 @@ from mcp_server.tests.entity_surface_matrix import (
     REST_ONLY_BY_DESIGN,
     TOOL_REST_TWINS,
     load_operations_manifest,
+    rest_write_only_keys,
 )
 from mcp_server.tests.ratchet_framework import (
     BaselineDiff,
@@ -840,6 +841,20 @@ def test_the_mapping_only_names_real_operations() -> None:
         + "\n  ".join(unknown)
         + "\nEither the route is not published (fix the mapping) or the "
         "inventory is stale (regenerate it deliberately)."
+    )
+
+
+def test_mapped_operations_are_not_also_declared_rest_only() -> None:
+    """One operation cannot be both MAPPED and REST_WRITE_ONLY_BY_DESIGN."""
+    rest_only = rest_write_only_keys()
+    overlap = sorted(
+        f"{method} {path}"
+        for operations in TOOL_REST_TWINS.values()
+        for method, path in operations
+        if f"{method} {path}" in rest_only
+    )
+    assert not overlap, (
+        f"{overlap} are mapped to an MCP tool AND declared REST-only by design."
     )
 
 

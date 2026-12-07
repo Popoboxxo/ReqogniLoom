@@ -31,9 +31,13 @@ form, in the ratchet style of
   ``(METHOD, path)`` REST operation(s) exposing the same capability. Every pair
   is checked against the committed operations inventory *and* the live URLconf,
   so a renamed route fails instead of silently unmapping a tool.
+* :data:`REST_WRITE_ONLY_BY_DESIGN` (#2214) — write operations that stay
+  REST-only on purpose (credential paths, human-facing feeds, operator
+  configuration), each with a reason and a tracker item.
 
-Those three structures carry the three-bucket classification the tool-side
-ratchet (``test_entity_surface_parity.py``) reads back: **MAPPED** (in
+Those four structures carry the three-bucket classification the write-side
+ratchet (``test_rest_write_surface_parity.py``) and the tool-side one
+(``test_entity_surface_parity.py``) both read: **MAPPED** (in
 ``TOOL_REST_TWINS``), **BY_DESIGN** (in one of the two exclusion lists) or
 **OPEN** (measured, recorded in a committed baseline JSON with an ``#NNN``
 marker). Nothing may be in two buckets and nothing may be in none.
@@ -472,6 +476,231 @@ MCP_ONLY_BY_DESIGN: tuple[_Exclusion, ...] = (
     ),
 )
 
+
+
+#: Operations (`(METHOD, path)`) that are deliberately REST-only: an MCP twin
+#: would advertise a surface no agent can use, or would hand an agent a
+#: credential/identity path it must never drive. Each entry carries a reason and
+#: the issue that records the decision, exactly like :data:`REST_ONLY_BY_DESIGN`
+#: does for whole collections.
+@dataclass(frozen=True)
+class _OperationExclusion:
+    """One ``(METHOD, path)`` pair that stays REST-only, with its reason."""
+
+    method: str
+    path: str
+    reason: str
+    issue: str = ""
+
+    @property
+    def key(self) -> str:
+        """``POST /api/v1/auth/login/`` — the stable baseline/error key."""
+        return f"{self.method} {self.path}"
+
+
+def _writes(
+    *pairs: tuple[str, str], reason: str, issue: str = ""
+) -> tuple[_OperationExclusion, ...]:
+    """Group several write operations under one REST-only reason."""
+    return tuple(
+        _OperationExclusion(method=method, path=path, reason=reason, issue=issue)
+        for method, path in pairs
+    )
+
+
+#: Write operations that are REST-only *on purpose* (#2214).
+REST_WRITE_ONLY_BY_DESIGN: tuple[_OperationExclusion, ...] = (
+    *_writes(
+        ("POST", "/api/v1/api-keys/"),
+        ("DELETE", "/api/v1/api-keys/{id}/"),
+        reason=(
+            "API-key management is a REST-only governance path by decision: no "
+            "MCP tool may mint or revoke a key, so a compromised MCP client "
+            "cannot escalate its own credential (same decision as the "
+            "/api/v1/api-keys/ entry in REST_ONLY_BY_DESIGN)."
+        ),
+        issue="#865",
+    ),
+    *_writes(
+        ("POST", "/api/v1/auth/login/"),
+        ("POST", "/api/v1/auth/login/mfa/"),
+        ("POST", "/api/v1/auth/logout/"),
+        ("PATCH", "/api/v1/auth/me/"),
+        ("POST", "/api/v1/auth/mfa/disable/"),
+        ("POST", "/api/v1/auth/mfa/recovery-codes/regenerate/"),
+        ("POST", "/api/v1/auth/mfa/totp/confirm/"),
+        ("POST", "/api/v1/auth/mfa/totp/enroll/"),
+        ("POST", "/api/v1/auth/password/change/"),
+        ("POST", "/api/v1/auth/refresh/"),
+        reason=(
+            "Authentication, MFA/TOTP enrolment and session refresh are the "
+            "human identity path. An MCP client authenticates with an API key, "
+            "so an agent-callable login/enrol surface would be a second, weaker "
+            "identity system reachable without a human."
+        ),
+        issue="#2214",
+    ),
+    *_writes(
+        ("POST", "/api/v1/notifications/"),
+        ("POST", "/api/v1/notifications/mark-all-read/"),
+        ("DELETE", "/api/v1/notifications/{id}/"),
+        ("PATCH", "/api/v1/notifications/{id}/"),
+        ("POST", "/api/v1/notifications/{id}/read/"),
+        reason=(
+            "The notification feed is human-facing only (Menschen-im-System "
+            "spec section 5). Agents report through artifacts and comments, not "
+            "through a person's notification centre."
+        ),
+        issue="#2214",
+    ),
+    *_writes(
+        ("POST", "/api/v1/workflows/"),
+        ("POST", "/api/v1/workflows/definition/initialize/"),
+        ("POST", "/api/v1/workflows/definition/reset/"),
+        ("POST", "/api/v1/workflows/definition/states/"),
+        ("DELETE", "/api/v1/workflows/definition/states/{state_id}/"),
+        ("PATCH", "/api/v1/workflows/definition/states/{state_id}/"),
+        ("POST", "/api/v1/workflows/definition/transitions/"),
+        ("DELETE", "/api/v1/workflows/definition/transitions/{transition_id}/"),
+        ("PATCH", "/api/v1/workflows/definition/transitions/{transition_id}/"),
+        ("DELETE", "/api/v1/workflows/{id}/"),
+        ("PATCH", "/api/v1/workflows/{id}/"),
+        reason=(
+            "The workspace-level workflow editor is operator configuration of "
+            "the state machine the agents are then governed by: an agent that "
+            "can edit the graph can widen its own transitions. The tenant-wide "
+            "workflow_default.* group is the governed counterpart and *is* on "
+            "MCP; the workspace override editor stays human-only."
+        ),
+        issue="#2214",
+    ),
+    *_writes(
+        ("POST", "/api/v1/memory/webhooks/honcho/"),
+        ("POST", "/api/v1/memory/webhooks/{provider}/"),
+        reason=(
+            "Inbound provider webhooks authenticate with the provider's HMAC "
+            "signature, a deployment secret that is never a caller credential. "
+            "An MCP caller would always be rejected, so a tool would advertise a "
+            "surface no agent can use."
+        ),
+        issue="#1302",
+    ),
+    *_writes(
+        ("DELETE", "/api/v1/memory/me/"),
+        ("POST", "/api/v1/memory/me/"),
+        ("PUT", "/api/v1/memory/me/settings/"),
+        reason=(
+            "Self-service memory surface over the caller's OWN user memory plus "
+            "its switches: a UI/self-service concern. The agent-facing memory "
+            "surface is memory.* (workspace/artifact scope)."
+        ),
+        issue="#1302",
+    ),
+    *_writes(
+        ("PUT", "/api/v1/workspaces/{workspace_id}/memory-settings/"),
+        ("POST", "/api/v1/system/memory-settings/reset/"),
+        reason=(
+            "Per-workspace memory enable/disable and the deployment-global "
+            "override reset are configuration switches (the reset is "
+            "Django-superuser-only), not part of the agent-facing memory surface."
+        ),
+        issue="#1302",
+    ),
+    *_writes(
+        ("PATCH", "/api/v1/permission-defaults/"),
+        ("PUT", "/api/v1/permission-defaults/"),
+        ("POST", "/api/v1/permission-defaults/enforcement/flip/"),
+        ("PATCH", "/api/v1/workspaces/{workspace_id}/permission-definition/"),
+        ("PUT", "/api/v1/workspaces/{workspace_id}/permission-definition/"),
+        ("POST", "/api/v1/workspaces/{workspace_id}/permission-definition/reset/"),
+        reason=(
+            "Security configuration: the tenant permission defaults, the "
+            "enforcement flip and one workspace's permission-definition matrix. "
+            "Same reasoning as API keys -- an MCP client must not be able to "
+            "widen access defaults as a side effect of an agent task "
+            "(docs/api/MCP-SURFACE.md section 3)."
+        ),
+        issue="#2214",
+    ),
+    *_writes(
+        ("PUT", "/api/v1/attribute-defaults/{item_type}/{preset}/"),
+        reason=(
+            "Wholesale replacement of a tenant-wide preset attribute definition: "
+            "the default every workspace inherits. Per-workspace editing *is* "
+            "on MCP (attribute_definition.update); changing the shared default "
+            "stays on the admin API (docs/api/MCP-SURFACE.md section 3)."
+        ),
+        issue="#2214",
+    ),
+    *_writes(
+        ("POST", "/api/v1/workspaces/{id}/export/snapshot/"),
+        ("POST", "/api/v1/workspaces/{id}/export/snapshot/zip/"),
+        ("POST", "/api/v1/workspaces/{id}/import/csv/"),
+        ("POST", "/api/v1/workspaces/{id}/import/reqif/"),
+        ("POST", "/api/v1/workspaces/{id}/import/snapshot/"),
+        reason=(
+            "File transfer is transport-shaped: multipart uploads and streamed "
+            "or base64 blobs do not fit JSON-RPC tool arguments, and a "
+            "workspace-sized payload would blow the response budget (#2090). "
+            "The same rows stay writable field-by-field over MCP."
+        ),
+        issue="#2090",
+    ),
+    *_writes(
+        ("PATCH", "/api/v1/change-requests/{id}/impact-findings/{finding_id}/"),
+        ("PATCH", "/api/v1/change-requests/{id}/impact-chains/{chain_id}/"),
+        ("POST", "/api/v1/change-requests/{id}/waive-truncated-impact/"),
+        ("PATCH", "/api/v1/changerequests/{id}/impact-findings/{finding_id}/"),
+        ("PATCH", "/api/v1/changerequests/{id}/impact-chains/{chain_id}/"),
+        ("POST", "/api/v1/changerequests/{id}/waive-truncated-impact/"),
+        reason=(
+            "Change-impact dispositions and the truncation waiver are human-only "
+            "decisions by spec (2026-11-28 section 4.6 / AC-27): they require an "
+            "interactive Bearer session plus an OTP for the waiver, which the "
+            "API-key-only MCP transport can never satisfy. MCP exposes the "
+            "read/trigger side instead (docs/api/MCP-SURFACE.md section 3)."
+        ),
+        issue="#2214",
+    ),
+    *_writes(
+        ("PUT", "/api/v1/admin/banners/global/"),
+        ("PUT", "/api/v1/workspaces/{workspace_id}/banner/"),
+        ("POST", "/api/v1/admin/embeddings/align/"),
+        ("POST", "/api/v1/admin/embeddings/reembed/"),
+        ("DELETE", "/api/v1/admin/rate-limits/"),
+        ("PUT", "/api/v1/admin/rate-limits/"),
+        ("DELETE", "/api/v1/admin/rate-limits/global/"),
+        ("PUT", "/api/v1/admin/rate-limits/global/"),
+        ("POST", "/api/v1/admin/theme-palettes/"),
+        ("DELETE", "/api/v1/admin/theme-palettes/{key}/"),
+        ("PUT", "/api/v1/system/theme-default/"),
+        ("PUT", "/api/v1/system/artifact-vector-settings/"),
+        ("POST", "/api/v1/system/artifact-vector-settings/reset/"),
+        ("PATCH", "/api/v1/llm-settings/"),
+        ("PUT", "/api/v1/llm-settings/"),
+        reason=(
+            "Operator/deployment configuration (instance banners, embedding "
+            "maintenance, rate limits, theme palettes, vector backend, LLM "
+            "credentials). These are operator gates, not workspace content; the "
+            "MCP admin.* group covers backup/restore only."
+        ),
+        issue="#2214",
+    ),
+    *_writes(
+        ("PATCH", "/api/v1/users/me/display-preferences/"),
+        ("PATCH", "/api/v1/users/me/notification-preferences/"),
+        ("PATCH", "/api/v1/users/me/preferences/"),
+        ("PUT", "/api/v1/users/me/table-view-state/"),
+        ("PUT", "/api/v1/users/me/theme-preference/"),
+        reason=(
+            "Per-user UI state (display, notifications, theme, table view). It "
+            "describes what a human wants to see on screen and has no meaning "
+            "for an agent; the governed preference surface is the "
+            "preference.* tools (user/workspace/global levels)."
+        ),
+        issue="#2214",
+    ),
+)
 
 
 # ---------------------------------------------------------------------------
@@ -1267,6 +1496,10 @@ OPERATIONS_MANIFEST_PATH = (
     / "openapi_operations_manifest.json"
 )
 
+#: The HTTP methods that mutate state.
+WRITE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
+
+
 def load_operations_manifest() -> set[tuple[str, str]]:
     """Return the committed inventory as a set of ``(METHOD, path)`` pairs.
 
@@ -1291,19 +1524,45 @@ def load_operations_manifest() -> set[tuple[str, str]]:
     return {(str(method).upper(), path) for path, method in operations}
 
 
+def load_write_operations() -> set[tuple[str, str]]:
+    """The ``post``/``put``/``patch``/``delete`` subset, as ``{(METHOD, path)}``."""
+    return {
+        (method, path)
+        for method, path in load_operations_manifest()
+        if method in WRITE_METHODS
+    }
+
+
 def operations_of(tool_name: str) -> tuple[tuple[str, str], ...]:
     """The REST operations twin to *tool_name* (empty when unmapped)."""
     return TOOL_REST_TWINS.get(tool_name, ())
 
+
+def rest_write_only_keys() -> set[str]:
+    """``"METHOD /path"`` keys of the operations that stay REST-only."""
+    return {exclusion.key for exclusion in REST_WRITE_ONLY_BY_DESIGN}
+
+
+def rest_write_only_operations() -> set[tuple[str, str]]:
+    """The same set as ``(METHOD, path)`` tuples."""
+    return {
+        (exclusion.method, exclusion.path)
+        for exclusion in REST_WRITE_ONLY_BY_DESIGN
+    }
 
 
 __all__ = [
     "ENTITY_SPECS",
     "MCP_ONLY_BY_DESIGN",
     "REST_ONLY_BY_DESIGN",
+    "REST_WRITE_ONLY_BY_DESIGN",
     "OPERATIONS_MANIFEST_PATH",
     "TOOL_REST_TWINS",
+    "WRITE_METHODS",
     "load_operations_manifest",
+    "load_write_operations",
     "mapped_rest_operations",
     "operations_of",
+    "rest_write_only_keys",
+    "rest_write_only_operations",
 ]

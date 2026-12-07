@@ -510,15 +510,33 @@ classification. Every live MCP tool is in exactly one bucket:
 | **MCP_ONLY_BY_DESIGN** | No REST twin, on purpose, with a reason and a tracker item. | `MCP_ONLY_BY_DESIGN` |
 | **OPEN** | Measured, but no twin recorded yet. | `mcp_tool_route_baseline.json` |
 
-One gate enforces it, registered in the shared ratchet framework
+The mirror question — "has every REST write operation an MCP tool?" — uses the
+same spine in the other direction, over the `post`/`put`/`patch`/`delete` subset
+of the drift-gated operations inventory
+(`rest_api/tests/fixtures/openapi_operations_manifest.json`):
+
+| Bucket | Meaning | Authoritative structure |
+|--------|---------|-------------------------|
+| **MAPPED** | A live, `is_write`-classified tool names the operation. | `TOOL_REST_TWINS` |
+| **REST_ONLY_BY_DESIGN** | Genuinely agent-hostile: credentials, notifications, the workspace workflow editor, provider webhooks, operator configuration. | `REST_WRITE_ONLY_BY_DESIGN` |
+| **OPEN** | Measured, no twin recorded yet. | `rest_write_surface_baseline.json` |
+
+Two gates enforce it, both registered in the shared ratchet framework
 (`mcp_server/tests/ratchet_framework.py`, the one table of re-baseline entry
-points): `mcp_server/tests/test_entity_surface_parity.py`
-(`$MCP_TOOL_ROUTE_REBASELINE`). It fails when a tool is in no bucket, in two
-buckets, or when a baselined OPEN entry no longer reproduces. The OPEN bucket is
-a *measurement*: it only shrinks by classifying an entry into MAPPED or
+points):
+
+* `mcp_server/tests/test_entity_surface_parity.py` — the tool side
+  (`$MCP_TOOL_ROUTE_REBASELINE`);
+* `mcp_server/tests/test_rest_write_surface_parity.py` — the write side
+  (`$REST_WRITE_SURFACE_REBASELINE`).
+
+Both fail when a tool or a write operation is in no bucket, in two buckets, or
+when a baselined OPEN entry no longer reproduces. The OPEN buckets are
+*measurements*: they only shrink by classifying an entry into MAPPED or
 BY_DESIGN, and a new entry there is a regression that has to be justified.
-Counts as measured at #2214: 336 tools — 312 MAPPED, 24 MCP-only, 0 OPEN.
-Re-derive them from the baseline rather than trusting this sentence.
+Counts as measured at #2214: 336 tools — 312 MAPPED, 24 MCP-only, 0 OPEN;
+363 write operations — 234 MAPPED, 73 REST-only, 56 OPEN. Re-derive them from
+the two baselines rather than trusting this sentence.
 
 ---
 
@@ -552,7 +570,12 @@ ran on a call that persists nothing (`AuditService.run_audit` enumerates
 findings, loads suppressions for decision-time matching and returns a report).
 The tool is now declared read-only, and
 `test_tool_registry_policy_consolidation.py` pins the allowlist so the next
-omission fails instead of silently re-gating a documented read tool.
+omission fails instead of silently re-gating a documented read tool. The
+neighbouring POST-shaped read capabilities (`audit.ai_review`,
+`document.projection_status`, `glossary.reference_resolve`,
+`prompt_template.review` / `validate` / `render_preview`) were already correct;
+they are listed in the write-side OPEN baseline precisely because a POST verb
+does not make a capability a write.
 
 Note that `baseline.list` / `baseline.get` / `baseline.compare` /
 `baseline.rollback_preview` stay READ-tier; the mutating baseline tools —
