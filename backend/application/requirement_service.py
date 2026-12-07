@@ -2259,6 +2259,10 @@ class RequirementService(ServiceBase):
         """
         self._set_tenant_context(ctx)
 
+        from llm_adapter.providers import (
+            LLM_CAPABILITY_DISABLED,
+            LlmCapabilityDisabledError,
+        )
         from llm_adapter.services import check_consistency as _llm_check_consistency
         from workflow.services import outdated_item_ids
 
@@ -2277,6 +2281,17 @@ class RequirementService(ServiceBase):
         result = _llm_check_consistency(str(workspace_id), artifacts=artifacts)
         if isinstance(result, dict) and "error" in result:
             code = result["error"].get("code", "")
+            if code == LLM_CAPABILITY_DISABLED:
+                # #2312: a capability gated off by LLM_CAPABILITIES is an
+                # intentional, caller-visible deployment decision, not a server
+                # defect. Raise it typed -- matching the code exactly, never by
+                # substring -- so the MCP boundary can answer LLM_CAPABILITY_DISABLED
+                # (-32012) instead of collapsing it into INTERNAL_ERROR.
+                raise LlmCapabilityDisabledError(
+                    result["error"].get(
+                        "message", "LLM capability 'check_consistency' is disabled."
+                    )
+                )
             if "NOT_CONFIGURED" in code:
                 raise LlmNotConfiguredError("LLM not configured")
             raise ValueError(result["error"].get("message", str(result)))

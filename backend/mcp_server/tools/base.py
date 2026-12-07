@@ -684,6 +684,17 @@ def map_tool_exception(
     # not a gate code), which is why it is handled here and not above.
     if isinstance(exc, ChangeImpactAdoptConflictError):
         return "CONFLICT", str(exc), dict(getattr(exc, "details", None) or {})
+    # #2312: a capability gated off by LLM_CAPABILITIES is an intentional,
+    # caller-visible deployment decision. The application service raises the
+    # typed error (instead of the anonymous ValueError it used to replay the
+    # message into), so it reaches this central seam and resolves to the
+    # already-registered -32012 code (#1148) rather than INTERNAL_ERROR.
+    try:
+        from llm_adapter.providers import LlmCapabilityDisabledError
+    except ImportError:  # pragma: no cover - llm_adapter is always installed
+        LlmCapabilityDisabledError = ()  # type: ignore[assignment,misc]
+    if LlmCapabilityDisabledError and isinstance(exc, LlmCapabilityDisabledError):
+        return "LLM_CAPABILITY_DISABLED", str(exc)
     if isinstance(exc, ValidationError):
         return "VALIDATION_ERROR", str(exc)
     # #1966: a handler's own ``int()``/``float()`` conversion raises a plain
