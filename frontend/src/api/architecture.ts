@@ -9,7 +9,13 @@
  */
 
 import { apiClient, getAllPages, getList } from "./client";
-import type { ArchitectureElement, PaginatedResponse, UUID, ArtifactDiffResult, ArtifactVersion } from "../types";
+import type {
+  ArchitectureElement,
+  PaginatedResponse,
+  UUID,
+  ArtifactDiffResult,
+  ArtifactVersion,
+} from "../types";
 
 export const architectureApi = {
   list(workspaceId: UUID): Promise<PaginatedResponse<ArchitectureElement>> {
@@ -33,7 +39,7 @@ export const architectureApi = {
   listAll(
     workspaceId: UUID,
     includeDeleted = false,
-    status?: string,
+    status?: string
   ): Promise<ArchitectureElement[]> {
     // R2A-005: use the central walker so this helper gets the same de-duplication
     // and 100-page truncation warning as every other full-pagination caller.
@@ -118,10 +124,7 @@ export const architectureApi = {
    * persisted.
    */
   deriveRisksPreview(id: UUID): Promise<ArchitectureDeriveRisksPreview> {
-    return apiClient.post<ArchitectureDeriveRisksPreview>(
-      `/architecture/${id}/derive-risks/`,
-      {}
-    );
+    return apiClient.post<ArchitectureDeriveRisksPreview>(`/architecture/${id}/derive-risks/`, {});
   },
 
   /**
@@ -131,10 +134,9 @@ export const architectureApi = {
    * supports it (#1089).
    */
   deriveRisksWrite(id: UUID): Promise<ArchitectureDeriveRisksReceipt> {
-    return apiClient.post<ArchitectureDeriveRisksReceipt>(
-      `/architecture/${id}/derive-risks/`,
-      { mode: "write" }
-    );
+    return apiClient.post<ArchitectureDeriveRisksReceipt>(`/architecture/${id}/derive-risks/`, {
+      mode: "write",
+    });
   },
 };
 

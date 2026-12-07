@@ -15,10 +15,7 @@ import { useTranslation } from "react-i18next";
 import { extractApiErrorMessage } from "../../api/client";
 import { useRequiredValidation } from "../shared/useRequiredValidation";
 import type { Requirement } from "../../types";
-import type {
-  GroupManagerGroup,
-  UseRequirementGroupsResult,
-} from "./useRequirementGroups";
+import type { GroupManagerGroup, UseRequirementGroupsResult } from "./useRequirementGroups";
 import styles from "./GroupManager.module.css";
 
 /** Maximum number of search hits offered per group (keeps the panel compact). */
@@ -78,9 +75,7 @@ export function GroupManager({
     try {
       await action();
     } catch (err: unknown) {
-      setActionError(
-        extractApiErrorMessage(err) ?? t("groups.actionFailed")
-      );
+      setActionError(extractApiErrorMessage(err) ?? t("groups.actionFailed"));
     } finally {
       setBusyKey(null);
     }
@@ -112,9 +107,7 @@ export function GroupManager({
           ? []
           : requirements
               .filter(
-                (requirement) =>
-                  !memberIds.has(requirement.id) &&
-                  matchesQuery(requirement, query)
+                (requirement) => !memberIds.has(requirement.id) && matchesQuery(requirement, query)
               )
               .slice(0, MAX_SEARCH_RESULTS);
     }
@@ -200,32 +193,20 @@ export function GroupManager({
             const candidates = searchCandidates[group.id] ?? [];
             const query = searchByGroup[group.id] ?? "";
             return (
-              <li
-                key={group.id}
-                className={styles.group}
-                data-testid={`group-item-${group.id}`}
-              >
+              <li key={group.id} className={styles.group} data-testid={`group-item-${group.id}`}>
                 <div className={styles.groupHeader}>
                   <span className={styles.groupTitle}>{group.title}</span>
                   {group.description && (
-                    <span className={styles.groupDescription}>
-                      {group.description}
-                    </span>
+                    <span className={styles.groupDescription}>{group.description}</span>
                   )}
                 </div>
 
                 {group.members.length === 0 ? (
-                  <p
-                    className={styles.status}
-                    data-testid={`group-members-empty-${group.id}`}
-                  >
+                  <p className={styles.status} data-testid={`group-members-empty-${group.id}`}>
                     {t("groups.noMembers")}
                   </p>
                 ) : (
-                  <ul
-                    className={styles.memberList}
-                    data-testid={`group-members-${group.id}`}
-                  >
+                  <ul className={styles.memberList} data-testid={`group-members-${group.id}`}>
                     {group.members.map((member) => (
                       <li
                         key={member.requirementId}
@@ -282,9 +263,7 @@ export function GroupManager({
                     data-testid={`group-search-results-${group.id}`}
                   >
                     {candidates.length === 0 ? (
-                      <li className={styles.status}>
-                        {t("groups.searchEmpty")}
-                      </li>
+                      <li className={styles.status}>{t("groups.searchEmpty")}</li>
                     ) : (
                       candidates.map((candidate) => (
                         <li key={candidate.id} className={styles.candidate}>

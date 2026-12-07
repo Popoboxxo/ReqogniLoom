@@ -75,11 +75,7 @@ export function ArtifactNotFound({
       )}
       <p className={styles.body}>{body ?? t("artifactNotFound.body")}</p>
       <div className={styles.actions}>
-        <Link
-          to={backTo}
-          className="btn-secondary"
-          data-testid="artifact-not-found-back"
-        >
+        <Link to={backTo} className="btn-secondary" data-testid="artifact-not-found-back">
           {backLabel ?? t("artifactNotFound.back")}
         </Link>
       </div>

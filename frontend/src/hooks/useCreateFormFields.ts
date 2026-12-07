@@ -17,10 +17,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import {
-  createFormConfigApi,
-  type CreateFormFieldEntry,
-} from "../api/create-form-config";
+import { createFormConfigApi, type CreateFormFieldEntry } from "../api/create-form-config";
 import { useActiveWorkspace } from "./useActiveWorkspace";
 
 /**
@@ -81,10 +78,7 @@ export function mergeCreateFormEntries(
  * create dialog renders the full contract immediately instead of flashing
  * contract-less until the refetch lands (see the `loadedKeyRef` note below).
  */
-export function useCreateFormFields(
-  itemType: string,
-  enabled: boolean
-): UseCreateFormFieldsResult {
+export function useCreateFormFields(itemType: string, enabled: boolean): UseCreateFormFieldsResult {
   // No provider means "no workspace to resolve against" — the documented
   // `entries === null` degradation, not a crash (see useActiveWorkspace).
   const activeWorkspace = useActiveWorkspace();

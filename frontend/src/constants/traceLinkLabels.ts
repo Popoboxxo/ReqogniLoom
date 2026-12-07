@@ -77,7 +77,11 @@ export const FALLBACK_TRI_LABELS: Record<string, TriLabelEntry> = {
     en: { downstream: "validates", upstream: "is validated by", neutral: "Validation" },
   },
   decides: {
-    de: { downstream: "entscheidet über", upstream: "wird entschieden durch", neutral: "Entscheidung" },
+    de: {
+      downstream: "entscheidet über",
+      upstream: "wird entschieden durch",
+      neutral: "Entscheidung",
+    },
     en: { downstream: "decides", upstream: "is decided by", neutral: "Decision" },
   },
   mitigates: {
@@ -134,7 +138,7 @@ export function getTriLabel(
   key: string,
   lang: SupportedLang,
   direction: LinkDirection,
-  catalogLabel?: TriLabel,
+  catalogLabel?: TriLabel
 ): string {
   if (catalogLabel) return catalogLabel[direction];
   return FALLBACK_TRI_LABELS[key]?.[lang]?.[direction] ?? key;

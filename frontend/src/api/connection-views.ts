@@ -43,8 +43,7 @@ export const SHOW_EDGES_PREFERENCE_KEY = "ui.connection_view.show_edges";
  * Key of the extra-filter popover's expanded state (navigation plan V.0, spec
  * D8). Registered as a user-scoped `bool` with default `false`.
  */
-export const FILTERS_EXPANDED_PREFERENCE_KEY =
-  "ui.connection_view.filters_expanded";
+export const FILTERS_EXPANDED_PREFERENCE_KEY = "ui.connection_view.filters_expanded";
 
 /**
  * Key of the one-time "trees is the new default" acknowledgement (navigation
@@ -52,8 +51,7 @@ export const FILTERS_EXPANDED_PREFERENCE_KEY =
  * with default `false` — an acknowledgement is personal, so it is never
  * shareable at the workspace or global level.
  */
-export const TREES_NOTICE_PREFERENCE_KEY =
-  "ui.connection_view.trees_notice_seen";
+export const TREES_NOTICE_PREFERENCE_KEY = "ui.connection_view.trees_notice_seen";
 
 /** Registry default of {@link SHOW_EDGES_PREFERENCE_KEY}. */
 export const SHOW_EDGES_DEFAULT = true;
@@ -129,10 +127,7 @@ export const connectionViewsApi = {
  * non-boolean outcome: absent key, `null`, a foreign type, or a failed read.
  * A preference must never keep a page from painting, so the read cannot reject.
  */
-async function loadUserBoolean(
-  key: string,
-  fallback: boolean
-): Promise<boolean> {
+async function loadUserBoolean(key: string, fallback: boolean): Promise<boolean> {
   try {
     const level = await preferenceValuesApi.getLevel("user");
     const raw = level.values[key];
@@ -174,10 +169,7 @@ export async function saveShowEdges(showEdges: boolean): Promise<void> {
  * popover starts collapsed — when the store is unreachable or unset (D8).
  */
 export async function loadFiltersExpanded(): Promise<boolean> {
-  return loadUserBoolean(
-    FILTERS_EXPANDED_PREFERENCE_KEY,
-    FILTERS_EXPANDED_DEFAULT
-  );
+  return loadUserBoolean(FILTERS_EXPANDED_PREFERENCE_KEY, FILTERS_EXPANDED_DEFAULT);
 }
 
 /** Persist the popover state; a rejected write reaches the caller. */

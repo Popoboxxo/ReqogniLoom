@@ -169,11 +169,7 @@ describe("ArtifactDiff (REQ-053 smoke tests)", () => {
 
     // diffFetcher is called automatically once fromVersion + toVersion are set
     await waitFor(() => {
-      expect(diffFetcher).toHaveBeenCalledWith(
-        ENTITY_ID,
-        expect.any(Number),
-        expect.any(Number)
-      );
+      expect(diffFetcher).toHaveBeenCalledWith(ENTITY_ID, expect.any(Number), expect.any(Number));
     });
   });
 

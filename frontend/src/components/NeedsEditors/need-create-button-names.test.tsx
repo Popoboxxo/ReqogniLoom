@@ -57,7 +57,7 @@ function renderNeedsPage() {
         createError={null}
         onCreateClick={vi.fn()}
       />
-    </MemoryRouter>,
+    </MemoryRouter>
   );
 }
 
@@ -98,8 +98,8 @@ describe("NeedsEditors — create-trigger accessible names (issue #678)", () => 
     // accessible name (not the raw visible text) — must resolve to exactly
     // the form's submit button now that the other two carry distinct
     // aria-labels.
-    expect(
-      screen.getByRole("button", { name: /create|erstellen/i }),
-    ).toBe(screen.getByTestId("need-create-submit-btn"));
+    expect(screen.getByRole("button", { name: /create|erstellen/i })).toBe(
+      screen.getByTestId("need-create-submit-btn")
+    );
   });
 });

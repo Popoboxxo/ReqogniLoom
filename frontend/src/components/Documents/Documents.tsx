@@ -40,10 +40,7 @@ import {
 import type { DocumentKind } from "../../types";
 import type { DocumentUpdatePayload } from "../../api/documents";
 import { DocumentList } from "./DocumentList";
-import {
-  DocumentReadingView,
-  type DocumentPresentationMode,
-} from "./DocumentReadingView";
+import { DocumentReadingView, type DocumentPresentationMode } from "./DocumentReadingView";
 import { DocumentForm } from "./DocumentForm";
 import { DocumentFields } from "./DocumentFields";
 import styles from "./Documents.module.css";
@@ -75,20 +72,12 @@ export default function Documents(): JSX.Element {
   const workspaceId = activeWorkspace?.id;
 
   const [includeDeleted, setIncludeDeleted] = useState(false);
-  const listQuery = useDocuments(
-    workspaceId,
-    includeDeleted,
-    !isLoadingWorkspace
-  );
+  const listQuery = useDocuments(workspaceId, includeDeleted, !isLoadingWorkspace);
   const detailQuery = useDocument(selectedId);
   // Issue #2299: the reading view is a function of the document, so it must
   // not be requested until the document itself resolved. Both reads used to
   // fire in parallel and an unknown id therefore produced two 404s.
-  const readingQuery = useDocumentReading(
-    selectedId,
-    workspaceId,
-    detailQuery.isSuccess
-  );
+  const readingQuery = useDocumentReading(selectedId, workspaceId, detailQuery.isSuccess);
   const serverCanWrite = readingQuery.data?.capabilities.can_write;
 
   const createMutation = useCreateDocument(workspaceId, includeDeleted);
@@ -97,13 +86,11 @@ export default function Documents(): JSX.Element {
   const reactivateMutation = useReactivateDocument(workspaceId, includeDeleted);
 
   const [isEditing, setIsEditing] = useState(false);
-  const [presentationMode, setPresentationMode] =
-    useState<DocumentPresentationMode>("read");
+  const [presentationMode, setPresentationMode] = useState<DocumentPresentationMode>("read");
   const [actionError, setActionError] = useState<string | null>(null);
 
   const [createOpen, setCreateOpen] = useState(false);
-  const [createForm, setCreateForm] =
-    useState<CreateFormState>(EMPTY_CREATE_FORM);
+  const [createForm, setCreateForm] = useState<CreateFormState>(EMPTY_CREATE_FORM);
   const [createError, setCreateError] = useState<string | null>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
 
@@ -170,9 +157,7 @@ export default function Documents(): JSX.Element {
           navigate(`/documents/${created.id}`);
         },
         onError: (error) => {
-          setCreateError(
-            extractApiErrorMessage(error) ?? t("documents.createFailed")
-          );
+          setCreateError(extractApiErrorMessage(error) ?? t("documents.createFailed"));
         },
       }
     );
@@ -188,9 +173,7 @@ export default function Documents(): JSX.Element {
         {
           onSuccess: () => setIsEditing(false),
           onError: (error) => {
-            setActionError(
-              extractApiErrorMessage(error) ?? t("documents.saveFailed")
-            );
+            setActionError(extractApiErrorMessage(error) ?? t("documents.saveFailed"));
           },
         }
       );
@@ -210,9 +193,7 @@ export default function Documents(): JSX.Element {
           setDeleteReason("");
         },
         onError: (error) => {
-          setDeleteError(
-            extractApiErrorMessage(error) ?? t("documents.deleteFailed")
-          );
+          setDeleteError(extractApiErrorMessage(error) ?? t("documents.deleteFailed"));
         },
       }
     );
@@ -224,9 +205,7 @@ export default function Documents(): JSX.Element {
     setActionError(null);
     reactivateMutation.mutate(document.id, {
       onError: (error) => {
-        setActionError(
-          extractApiErrorMessage(error) ?? t("documents.reactivateFailed")
-        );
+        setActionError(extractApiErrorMessage(error) ?? t("documents.reactivateFailed"));
       },
     });
   }, [detailQuery.data, reactivateMutation, t]);
@@ -441,9 +420,7 @@ export default function Documents(): JSX.Element {
             idPrefix="document-create"
             titleInputRef={titleInputRef}
             value={createForm}
-            onChange={(patch) =>
-              setCreateForm((prev) => ({ ...prev, ...patch }))
-            }
+            onChange={(patch) => setCreateForm((prev) => ({ ...prev, ...patch }))}
           />
         </EditorPageShell>
       )}

@@ -10,11 +10,7 @@ import { useTranslation } from "react-i18next";
 
 import { isLlmUnavailableError, type QualityEntityType } from "../../api/quality";
 import { useHasRole } from "../../hooks/useHasRole";
-import {
-  isAssessmentStale,
-  useAssessQuality,
-  useQualityHistory,
-} from "../../queries/quality";
+import { isAssessmentStale, useAssessQuality, useQualityHistory } from "../../queries/quality";
 import type { UUID } from "../../types";
 import { formatQualityScore } from "./QualityBadge";
 import styles from "./QualityPanel.module.css";
@@ -54,7 +50,11 @@ export function QualityPanel({
     >
       <div className={styles.header}>
         <h3 className={styles.title}>{t("quality.badge.label")}</h3>
-        {latest ? <span className={styles.score}>{formatQualityScore(latest.score)}</span> : <span className={styles.muted}>{t("quality.badge.none")}</span>}
+        {latest ? (
+          <span className={styles.score}>{formatQualityScore(latest.score)}</span>
+        ) : (
+          <span className={styles.muted}>{t("quality.badge.none")}</span>
+        )}
         {canAssess ? (
           <button
             type="button"
@@ -72,10 +72,14 @@ export function QualityPanel({
       <p className={styles.advisory}>{t("quality.advisoryNote")}</p>
       {stale ? <p className={styles.advisory}>{t("quality.stale")}</p> : null}
       {assessError ? (
-        <div role="alert" className={styles.error} data-testid="quality-error">{assessError}</div>
+        <div role="alert" className={styles.error} data-testid="quality-error">
+          {assessError}
+        </div>
       ) : null}
       {history.isError ? (
-        <div role="alert" className={styles.error} data-testid="quality-history-error">{toUserErrorMessage(history.error, t)}</div>
+        <div role="alert" className={styles.error} data-testid="quality-history-error">
+          {toUserErrorMessage(history.error, t)}
+        </div>
       ) : null}
 
       {latest && latest.reasoning.trim() !== "" ? (
@@ -90,7 +94,9 @@ export function QualityPanel({
         <div className={styles.block}>
           <h4 className={styles.sectionTitle}>{t("quality.suggestions")}</h4>
           <ul className={styles.suggestions}>
-            {latest.suggestions.map((suggestion, index) => <li key={index}>{suggestion}</li>)}
+            {latest.suggestions.map((suggestion, index) => (
+              <li key={index}>{suggestion}</li>
+            ))}
           </ul>
         </div>
       ) : null}
@@ -100,7 +106,11 @@ export function QualityPanel({
         {history.data && history.data.assessments.length > 0 ? (
           <ul className={styles.history}>
             {history.data.assessments.map((assessment, index) => (
-              <li key={assessment.assessment_id} className={styles.historyRow} data-testid={`quality-history-row-${index}`}>
+              <li
+                key={assessment.assessment_id}
+                className={styles.historyRow}
+                data-testid={`quality-history-row-${index}`}
+              >
                 <span>{new Date(assessment.assessed_at).toLocaleDateString()}</span>
                 <span>{formatQualityScore(assessment.score)}</span>
                 <span className={styles.muted}>{assessment.prompt_scope}</span>

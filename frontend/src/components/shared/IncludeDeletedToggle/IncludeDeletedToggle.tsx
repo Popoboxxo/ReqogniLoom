@@ -15,10 +15,7 @@ export function IncludeDeletedToggle({
 }: IncludeDeletedToggleProps): JSX.Element {
   const { t } = useTranslation();
   return (
-    <label
-      data-testid={`${testIdPrefix}-include-deleted-label`}
-      className={styles.toggle}
-    >
+    <label data-testid={`${testIdPrefix}-include-deleted-label`} className={styles.toggle}>
       <input
         type="checkbox"
         data-testid={`${testIdPrefix}-include-deleted`}

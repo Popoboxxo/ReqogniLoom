@@ -11,13 +11,7 @@ import type { CustomFields, ISODateTime, UUID } from "./common";
 
 /** `persistence.models.Document.Kind` — the seven document kinds. */
 export type DocumentKind =
-  | "Spec"
-  | "Plan"
-  | "AuditReport"
-  | "Review"
-  | "Conclusion"
-  | "Concept"
-  | "Guide";
+  "Spec" | "Plan" | "AuditReport" | "Review" | "Conclusion" | "Concept" | "Guide";
 
 /** Every kind, in the backend's declaration order. */
 export const DOCUMENT_KINDS: readonly DocumentKind[] = [

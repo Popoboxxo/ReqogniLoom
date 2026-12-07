@@ -15,12 +15,7 @@ export function TextArea({
 }: FieldProps<string | null>): JSX.Element {
   const { i18n } = useTranslation();
   return (
-    <FieldShell
-      attribute={attribute}
-      language={i18n.language}
-      errors={errors}
-      testId={testId}
-    >
+    <FieldShell attribute={attribute} language={i18n.language} errors={errors} testId={testId}>
       <textarea
         id={testId}
         data-testid={testId}
@@ -36,11 +31,7 @@ export function TextArea({
         {...ariaProps(attribute, testId, errors, { invalid })}
       />
       {/* #1282: show proximity to the definition's length limit (80%+). */}
-      <LengthFeedback
-        value={value}
-        maxLength={attribute.validation?.length}
-        testId={testId}
-      />
+      <LengthFeedback value={value} maxLength={attribute.validation?.length} testId={testId} />
     </FieldShell>
   );
 }

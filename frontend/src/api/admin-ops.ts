@@ -230,10 +230,7 @@ export const adminOpsApi = {
     reason?: string;
     backup_type?: BackupTypeValue;
   }): Promise<BackupMetadata> {
-    const resp = await apiClient.post<{ backup: BackupMetadata }>(
-      "/admin/backups/",
-      data ?? {}
-    );
+    const resp = await apiClient.post<{ backup: BackupMetadata }>("/admin/backups/", data ?? {});
     return resp.backup;
   },
 
@@ -246,10 +243,7 @@ export const adminOpsApi = {
     confirmation_text: string;
     restore_type?: BackupTypeValue;
   }): Promise<RestoreResult> {
-    const resp = await apiClient.post<{ restore: RestoreResult }>(
-      "/admin/restore/",
-      data
-    );
+    const resp = await apiClient.post<{ restore: RestoreResult }>("/admin/restore/", data);
     return resp.restore;
   },
 
@@ -280,10 +274,7 @@ export const adminOpsApi = {
     confirm?: string;
     change_reason?: string;
   }): Promise<AlignPreview | AlignResult> {
-    return apiClient.post<AlignPreview | AlignResult>(
-      "/admin/embeddings/align/",
-      body
-    );
+    return apiClient.post<AlignPreview | AlignResult>("/admin/embeddings/align/", body);
   },
 
   /**
@@ -299,9 +290,6 @@ export const adminOpsApi = {
     confirm?: string;
     change_reason?: string;
   }): Promise<ReembedPreview | ReembedResult> {
-    return apiClient.post<ReembedPreview | ReembedResult>(
-      "/admin/embeddings/reembed/",
-      body
-    );
+    return apiClient.post<ReembedPreview | ReembedResult>("/admin/embeddings/reembed/", body);
   },
 };

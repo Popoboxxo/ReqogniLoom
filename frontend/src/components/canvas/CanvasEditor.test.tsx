@@ -19,9 +19,7 @@ function render(ui: ReactElement) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return rtlRender(
-    <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>
-  );
+  return rtlRender(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
 }
 
 // Mock the diagrams API
@@ -49,9 +47,7 @@ vi.mock("../../api/diagrams", () => ({
 // FE-04: capture the canvas event handlers CanvasEditor registers so a test
 // can mark the canvas dirty through the real `path:created` path. The
 // save-status reset timer only exists after a completed save.
-const fabricHandlers = vi.hoisted(
-  () => new Map<string, (...args: unknown[]) => void>()
-);
+const fabricHandlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => void>());
 
 // Mock Fabric.js
 vi.mock("fabric", () => ({
@@ -177,9 +173,7 @@ describe("CanvasEditor", () => {
 
   it("calls onAutoSave callback when provided", async () => {
     const onAutoSave = vi.fn();
-    render(
-      <CanvasEditor diagramId="test-diagram-id" onAutoSave={onAutoSave} />
-    );
+    render(<CanvasEditor diagramId="test-diagram-id" onAutoSave={onAutoSave} />);
 
     // The component should be ready to auto-save
     expect(screen.getByTestId("canvas-editor")).toBeInTheDocument();
@@ -222,15 +216,16 @@ describe("CanvasEditor — Stroke persistence (IF-L1-058)", () => {
       {
         id: "s1",
         type: "pen" as const,
-        points: [{ x: 0, y: 0 }, { x: 10, y: 10 }],
+        points: [
+          { x: 0, y: 0 },
+          { x: 10, y: 10 },
+        ],
         color: "#000000",
         width: 2,
       },
     ];
 
-    render(
-      <CanvasEditor diagramId="test-diagram-id" initialStrokes={strokes} />
-    );
+    render(<CanvasEditor diagramId="test-diagram-id" initialStrokes={strokes} />);
 
     expect(screen.getByTestId("canvas-editor")).toBeInTheDocument();
   });

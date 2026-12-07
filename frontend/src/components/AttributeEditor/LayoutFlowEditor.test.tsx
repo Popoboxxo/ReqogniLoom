@@ -10,10 +10,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 
 import { LayoutFlowEditor } from "./LayoutFlowEditor";
-import type {
-  AttributeSpec,
-  SectionSpec,
-} from "../../api/attribute-definitions";
+import type { AttributeSpec, SectionSpec } from "../../api/attribute-definitions";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),

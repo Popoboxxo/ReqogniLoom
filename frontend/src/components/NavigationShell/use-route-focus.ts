@@ -38,7 +38,7 @@ import type { RefObject } from "react";
 export function useRouteFocus(
   mainRef: RefObject<HTMLElement | null>,
   pathname: string,
-  pageTitle: string,
+  pageTitle: string
 ): string {
   const [announcement, setAnnouncement] = useState("");
   const previousPathRef = useRef(pathname);

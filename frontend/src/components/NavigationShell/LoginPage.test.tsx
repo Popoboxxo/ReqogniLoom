@@ -128,9 +128,7 @@ describe("LoginPage banner", () => {
   it("renders the banner message when configured", async () => {
     vi.mocked(bannersApi.getLoginBanner).mockResolvedValue(DISMISSIBLE_BANNER);
     renderLoginPage();
-    expect(await screen.findByTestId("login-page-banner")).toHaveTextContent(
-      "Maintenance tonight"
-    );
+    expect(await screen.findByTestId("login-page-banner")).toHaveTextContent("Maintenance tonight");
   });
 
   it("shows a dismiss button when the banner is dismissible", async () => {
@@ -168,9 +166,7 @@ describe("LoginPage banner", () => {
     renderLoginPage();
 
     await waitFor(() => expect(bannersApi.getLoginBanner).toHaveBeenCalled());
-    await waitFor(() =>
-      expect(screen.queryByTestId("login-page-banner")).toBeNull()
-    );
+    await waitFor(() => expect(screen.queryByTestId("login-page-banner")).toBeNull());
   });
 
   it("reappears when the admin edits the banner (updated_at changes)", async () => {
@@ -223,16 +219,10 @@ describe("LoginPage password visibility toggle (#2119)", () => {
     const toggle = screen.getByTestId("login-password-visibility-toggle");
 
     fireEvent.click(toggle);
-    expect(screen.getByTestId("login-password-input")).toHaveAttribute(
-      "type",
-      "text"
-    );
+    expect(screen.getByTestId("login-password-input")).toHaveAttribute("type", "text");
 
     fireEvent.click(toggle);
-    expect(screen.getByTestId("login-password-input")).toHaveAttribute(
-      "type",
-      "password"
-    );
+    expect(screen.getByTestId("login-password-input")).toHaveAttribute("type", "password");
   });
 
   it("keeps the typed value and autoComplete while revealing", async () => {
@@ -250,8 +240,7 @@ describe("LoginPage password visibility toggle (#2119)", () => {
 
   it("describes the current state to assistive technology", async () => {
     await renderLoginPageSettled();
-    const toggle = (): HTMLElement =>
-      screen.getByTestId("login-password-visibility-toggle");
+    const toggle = (): HTMLElement => screen.getByTestId("login-password-visibility-toggle");
 
     expect(toggle()).toHaveAttribute("aria-pressed", "false");
     expect(toggle()).toHaveAttribute("aria-label", "login.passwordShow");
@@ -266,50 +255,46 @@ describe("LoginPage password visibility toggle (#2119)", () => {
 
   it("is a plain button, never a submit control", async () => {
     await renderLoginPageSettled();
-    expect(
-      screen.getByTestId("login-password-visibility-toggle")
-    ).toHaveAttribute("type", "button");
+    expect(screen.getByTestId("login-password-visibility-toggle")).toHaveAttribute(
+      "type",
+      "button"
+    );
   });
 
   it.each([
     ["Enter", "{Enter}"],
     ["Space", " "],
-  ])(
-    "does not submit the form when %s activates the toggle",
-    async (_label, keys) => {
-      const login = vi.fn();
-      stubPublicEndpoints(login);
+  ])("does not submit the form when %s activates the toggle", async (_label, keys) => {
+    const login = vi.fn();
+    stubPublicEndpoints(login);
 
-      const user = userEvent.setup();
-      await renderLoginPageSettled();
-      // Filled in on purpose: with empty credentials a stray submit would only
-      // fail validation, which would make the assertion below vacuous.
-      fireEvent.change(screen.getByTestId("login-username-input"), {
-        target: { value: "somebody" },
-      });
-      fireEvent.change(screen.getByTestId("login-password-input"), {
-        target: { value: "secret-password" },
-      });
+    const user = userEvent.setup();
+    await renderLoginPageSettled();
+    // Filled in on purpose: with empty credentials a stray submit would only
+    // fail validation, which would make the assertion below vacuous.
+    fireEvent.change(screen.getByTestId("login-username-input"), {
+      target: { value: "somebody" },
+    });
+    fireEvent.change(screen.getByTestId("login-password-input"), {
+      target: { value: "secret-password" },
+    });
 
-      const toggle = screen.getByTestId("login-password-visibility-toggle");
-      toggle.focus();
-      expect(toggle).toHaveFocus();
+    const toggle = screen.getByTestId("login-password-visibility-toggle");
+    toggle.focus();
+    expect(toggle).toHaveFocus();
 
-      await user.keyboard(keys);
+    await user.keyboard(keys);
 
-      expect(login).not.toHaveBeenCalled();
-      expect(screen.queryByRole("alert")).toBeNull();
-      // Proof the keystroke really activated the control — otherwise this test
-      // would pass just as well as if the keypress had been swallowed.
-      expect(
-        screen.getByTestId("login-password-visibility-toggle")
-      ).toHaveAttribute("aria-pressed", "true");
-      expect(screen.getByTestId("login-password-input")).toHaveAttribute(
-        "type",
-        "text"
-      );
-    }
-  );
+    expect(login).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+    // Proof the keystroke really activated the control — otherwise this test
+    // would pass just as well as if the keypress had been swallowed.
+    expect(screen.getByTestId("login-password-visibility-toggle")).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(screen.getByTestId("login-password-input")).toHaveAttribute("type", "text");
+  });
 
   it("does not exist on the MFA step", async () => {
     stubPublicEndpoints(
@@ -360,9 +345,7 @@ describe("LoginPage sign-in help (#2119)", () => {
     expect(form?.querySelectorAll("a")).toHaveLength(0);
     expect(screen.queryByText(/forgot/i)).toBeNull();
     expect(screen.queryByText(/vergessen/i)).toBeNull();
-    expect(
-      screen.queryByRole("link", { name: /reset|zurücksetzen/i })
-    ).toBeNull();
+    expect(screen.queryByRole("link", { name: /reset|zurücksetzen/i })).toBeNull();
   });
 });
 
@@ -434,9 +417,7 @@ describe("LoginPage MFA second step", () => {
     });
     fireEvent.click(screen.getByTestId("login-mfa-submit"));
 
-    await waitFor(() =>
-      expect(complete).toHaveBeenCalledWith(challenge, { code: "123456" })
-    );
+    await waitFor(() => expect(complete).toHaveBeenCalledWith(challenge, { code: "123456" }));
   });
 
   it("switches to a recovery code and submits it", async () => {
@@ -459,9 +440,7 @@ describe("LoginPage MFA second step", () => {
   });
 
   it("shows an invalid-code error without losing the step", async () => {
-    const complete = vi
-      .fn()
-      .mockRejectedValue(new MfaLoginError("MFA_INVALID_CODE", 401));
+    const complete = vi.fn().mockRejectedValue(new MfaLoginError("MFA_INVALID_CODE", 401));
     setupAuth({ kind: "mfa", challenge, methods: ["totp"] }, complete);
     renderLoginPage();
 
@@ -471,16 +450,12 @@ describe("LoginPage MFA second step", () => {
     });
     fireEvent.click(screen.getByTestId("login-mfa-submit"));
 
-    expect(await screen.findByTestId("login-mfa-error")).toHaveTextContent(
-      "login.mfa.invalidCode"
-    );
+    expect(await screen.findByTestId("login-mfa-error")).toHaveTextContent("login.mfa.invalidCode");
     expect(screen.getByTestId("login-mfa-step")).toBeInTheDocument();
   });
 
   it("shows the lockout minutes from Retry-After", async () => {
-    const complete = vi
-      .fn()
-      .mockRejectedValue(new MfaLoginError("MFA_LOCKED", 429, 120));
+    const complete = vi.fn().mockRejectedValue(new MfaLoginError("MFA_LOCKED", 429, 120));
     setupAuth({ kind: "mfa", challenge, methods: ["totp"] }, complete);
     renderLoginPage();
 
@@ -496,9 +471,7 @@ describe("LoginPage MFA second step", () => {
   });
 
   it("returns to step one when the challenge expired", async () => {
-    const complete = vi
-      .fn()
-      .mockRejectedValue(new MfaLoginError("MFA_CHALLENGE_INVALID", 401));
+    const complete = vi.fn().mockRejectedValue(new MfaLoginError("MFA_CHALLENGE_INVALID", 401));
     setupAuth({ kind: "mfa", challenge, methods: ["totp"] }, complete);
     renderLoginPage();
 
@@ -508,9 +481,7 @@ describe("LoginPage MFA second step", () => {
     });
     fireEvent.click(screen.getByTestId("login-mfa-submit"));
 
-    await waitFor(() =>
-      expect(screen.queryByTestId("login-mfa-step")).toBeNull()
-    );
+    await waitFor(() => expect(screen.queryByTestId("login-mfa-step")).toBeNull());
     expect(screen.getByTestId("login-password-input")).toBeInTheDocument();
   });
 
@@ -520,9 +491,7 @@ describe("LoginPage MFA second step", () => {
 
     await submitCredentials();
 
-    expect(screen.getByTestId("login-mfa-step")).toHaveTextContent(
-      "login.mfa.enrollRequired"
-    );
+    expect(screen.getByTestId("login-mfa-step")).toHaveTextContent("login.mfa.enrollRequired");
   });
 });
 

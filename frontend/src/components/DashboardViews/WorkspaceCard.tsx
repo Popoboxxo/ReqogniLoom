@@ -53,9 +53,7 @@ export function WorkspaceCard({
   const reqLabel = terminologyLabel("requirements");
 
   const terminologyText =
-    workspace.terminology_profile === "dev_mode"
-      ? t("settings.devMode")
-      : t("settings.seMode");
+    workspace.terminology_profile === "dev_mode" ? t("settings.devMode") : t("settings.seMode");
 
   return (
     // GESAMTTEST_BERICHT_2026-08-21.md §5 finding 6: `data-testid="workspace-card"`
@@ -113,20 +111,14 @@ export function WorkspaceCard({
 
         <div className={styles.statsGrid}>
           <div className={styles.statColumn}>
-            <strong className={styles.statValue}>
-              {workspace.open_requirements}
-            </strong>
+            <strong className={styles.statValue}>{workspace.open_requirements}</strong>
             <span className={styles.statLabel}>
               {t("dashboard.metric.openTerm", { term: reqLabel })}
             </span>
           </div>
           <div className={styles.statColumn}>
-            <strong className={styles.statValue}>
-              {workspace.open_issues}
-            </strong>
-            <span className={styles.statLabel}>
-              {t("dashboard.metric.openIssues")}
-            </span>
+            <strong className={styles.statValue}>{workspace.open_issues}</strong>
+            <span className={styles.statLabel}>{t("dashboard.metric.openIssues")}</span>
           </div>
         </div>
       </div>

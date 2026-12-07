@@ -33,16 +33,13 @@ export function toAllocationError(err: unknown): AllocationErrorInfo {
 
   const envelopeCode = envelope?.error?.code;
   const envelopeMessage = envelope?.error?.message;
-  const status =
-    typeof envelope?.status === "number" ? envelope.status : undefined;
+  const status = typeof envelope?.status === "number" ? envelope.status : undefined;
 
   if (typeof envelopeCode === "string" && envelopeCode) {
     return {
       code: envelopeCode,
       message:
-        typeof envelopeMessage === "string" && envelopeMessage
-          ? envelopeMessage
-          : envelopeCode,
+        typeof envelopeMessage === "string" && envelopeMessage ? envelopeMessage : envelopeCode,
       status,
     };
   }
@@ -57,10 +54,7 @@ export function toAllocationError(err: unknown): AllocationErrorInfo {
           : "UNKNOWN_ERROR";
     return {
       code,
-      message:
-        typeof typed.message === "string" && typed.message
-          ? typed.message
-          : code,
+      message: typeof typed.message === "string" && typed.message ? typed.message : code,
       status: typeof typed.status === "number" ? typed.status : status,
     };
   }

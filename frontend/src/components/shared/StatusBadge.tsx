@@ -51,11 +51,7 @@ export function StatusBadge({
   // state is exposed separately as `data-status` — an assertion can then prove
   // which state is shown without pinning a slug into presentation text.
   return (
-    <Badge
-      variant={resolveBadgeVariant(status, badgeVariant)}
-      testId={testId}
-      dataStatus={status}
-    >
+    <Badge variant={resolveBadgeVariant(status, badgeVariant)} testId={testId} dataStatus={status}>
       {label ?? getWorkflowStatusLabel(status, t)}
     </Badge>
   );

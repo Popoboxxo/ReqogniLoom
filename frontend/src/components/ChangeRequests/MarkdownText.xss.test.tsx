@@ -23,7 +23,7 @@ const LINK_PAYLOAD = "[click me](javascript:window.__pwned=true)";
 describe("MarkdownText — XSS", () => {
   it("never creates an element from an <img onerror> payload", () => {
     const { container } = render(
-      <MarkdownText testId="md">{`Before\n\n${IMG_PAYLOAD}\n\nAfter`}</MarkdownText>,
+      <MarkdownText testId="md">{`Before\n\n${IMG_PAYLOAD}\n\nAfter`}</MarkdownText>
     );
 
     expect(container.querySelector("img")).toBeNull();
@@ -34,9 +34,7 @@ describe("MarkdownText — XSS", () => {
   });
 
   it("drops a javascript: URL instead of rendering it as an href", () => {
-    const { container } = render(
-      <MarkdownText testId="md">{LINK_PAYLOAD}</MarkdownText>,
-    );
+    const { container } = render(<MarkdownText testId="md">{LINK_PAYLOAD}</MarkdownText>);
 
     const anchors = Array.from(container.querySelectorAll("a"));
     for (const anchor of anchors) {
@@ -48,7 +46,7 @@ describe("MarkdownText — XSS", () => {
 
   it("does not execute a script payload", () => {
     const { container } = render(
-      <MarkdownText testId="md">{'<script>window.__pwned = true</script>'}</MarkdownText>,
+      <MarkdownText testId="md">{"<script>window.__pwned = true</script>"}</MarkdownText>
     );
     expect(container.querySelector("script")).toBeNull();
     expect((window as unknown as { __pwned?: boolean }).__pwned).toBeUndefined();

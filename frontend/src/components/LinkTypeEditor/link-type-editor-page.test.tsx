@@ -107,17 +107,15 @@ describe("LinkTypeEditorPage", () => {
       expect(linkTypesApi.updateForWorkspace).toHaveBeenCalledWith(
         "ws-1",
         "verifies",
-        expect.objectContaining({ impact_weight: 0.6 }),
-      ),
+        expect.objectContaining({ impact_weight: 0.6 })
+      )
     );
   });
 
   it("round-trips a pair subtype as Typ:Subtag", async () => {
     const subtypeDefinition = {
       ...definition,
-      allowed_pairs: [
-        { source_type: "Requirement", target_type: "ArchitectureElement:function" },
-      ],
+      allowed_pairs: [{ source_type: "Requirement", target_type: "ArchitectureElement:function" }],
     };
     vi.mocked(linkTypesApi.listForWorkspace).mockResolvedValue([
       { ...verifies, definition: subtypeDefinition },
@@ -133,9 +131,7 @@ describe("LinkTypeEditorPage", () => {
 
     // Load: the stored Typ:Subtag pair is split into base type + tag, and the
     // Requirement side stays inert (no registered subtype field).
-    expect(await screen.findByTestId("link-type-pair-target-0")).toHaveValue(
-      "ArchitectureElement",
-    );
+    expect(await screen.findByTestId("link-type-pair-target-0")).toHaveValue("ArchitectureElement");
     expect(screen.getByTestId("link-type-pair-target-subtype-0")).toHaveValue("function");
     expect(screen.getByTestId("link-type-pair-source-subtype-0")).toBeDisabled();
 
@@ -153,8 +149,8 @@ describe("LinkTypeEditorPage", () => {
           allowed_pairs: [
             { source_type: "Requirement", target_type: "ArchitectureElement:component" },
           ],
-        }),
-      ),
+        })
+      )
     );
   });
 
@@ -195,14 +191,10 @@ describe("LinkTypeEditorPage", () => {
   });
 
   it("surfaces a save error instead of silently discarding the edit", async () => {
-    vi.mocked(linkTypesApi.updateForWorkspace).mockRejectedValue(
-      new Error("suspect_rule invalid"),
-    );
+    vi.mocked(linkTypesApi.updateForWorkspace).mockRejectedValue(new Error("suspect_rule invalid"));
     render(<LinkTypeEditorPage scope="workspace" />);
     await userEvent.click(await screen.findByTestId("link-type-edit-verifies"));
     await userEvent.click(screen.getByTestId("link-type-save-button"));
-    expect(await screen.findByTestId("link-type-error")).toHaveTextContent(
-      "suspect_rule invalid",
-    );
+    expect(await screen.findByTestId("link-type-error")).toHaveTextContent("suspect_rule invalid");
   });
 });

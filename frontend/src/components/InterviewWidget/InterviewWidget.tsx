@@ -50,7 +50,10 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { useNotificationFeed } from "../../hooks/useNotificationFeed";
-import { INTERVIEW_ARTIFACT_TYPES, MULTI_START_PARAM } from "../../constants/interviewArtifactTypes";
+import {
+  INTERVIEW_ARTIFACT_TYPES,
+  MULTI_START_PARAM,
+} from "../../constants/interviewArtifactTypes";
 import { safeLocalStorage } from "../../utils/safeStorage";
 import { NotificationFeed } from "./NotificationFeed";
 import styles from "./InterviewWidget.module.css";
@@ -117,10 +120,7 @@ export function InterviewWidget(): JSX.Element {
 
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== "Escape") return;
-      if (
-        ownedByInnerControl(event.target) ||
-        ownedByInnerControl(document.activeElement)
-      ) {
+      if (ownedByInnerControl(event.target) || ownedByInnerControl(document.activeElement)) {
         return;
       }
       event.preventDefault();
@@ -238,9 +238,9 @@ export function InterviewWidget(): JSX.Element {
       markPending={feed.markPending}
       preferencesFailed={feed.preferencesFailed}
       onOpen={(notification) => {
-        void feed.openNotification(notification).then(() =>
-          followArtifact(notification.artifactId)
-        );
+        void feed
+          .openNotification(notification)
+          .then(() => followArtifact(notification.artifactId));
       }}
       onMarkAllRead={() => void feed.markAllRead()}
     />

@@ -51,20 +51,20 @@
  *
  * Failures name the file and line, so a new violation is trivially located.
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
 
-const SRC_DIR = resolve(__dirname, '..');
+const SRC_DIR = resolve(__dirname, "..");
 
 /** The only file allowed to contain raw colour values (token primitives). */
-const TOKENS_FILE = 'styles/tokens.css';
+const TOKENS_FILE = "styles/tokens.css";
 
 /** Directory names never scanned (tests, fixtures, generated mocks). */
-const EXCLUDED_DIR_NAMES = new Set(['test', '__tests__', '__mocks__']);
+const EXCLUDED_DIR_NAMES = new Set(["test", "__tests__", "__mocks__"]);
 
 /** Path prefixes (relative to `src/`) never scanned. */
-const EXCLUDED_PREFIXES = ['i18n/locales/'];
+const EXCLUDED_PREFIXES = ["i18n/locales/"];
 
 /** `*.test.ts`, `*.spec.tsx`, … are test code, not production styles. */
 const TEST_FILE_PATTERN = /\.(test|spec)\.tsx?$/;
@@ -135,47 +135,47 @@ const BASELINE: Readonly<Record<string, BaselineEntry>> = {
   // these cannot be CSS custom properties. Kept as-is until the canvas layer
   // gets a token->literal resolver (same exception class as
   // `ui-ratchet.test.ts`'s CanvasEditor entry).
-  'components/canvas/CanvasEditor.tsx': {
+  "components/canvas/CanvasEditor.tsx": {
     count: 15,
-    reason: 'Fabric.js canvas engine requires literal colour strings; no token resolver yet.',
+    reason: "Fabric.js canvas engine requires literal colour strings; no token resolver yet.",
   },
-  'components/canvas/canvas-geometry.ts': {
+  "components/canvas/canvas-geometry.ts": {
     count: 1,
-    reason: 'Fallback stroke colour for a Fabric.js object without a stroke.',
+    reason: "Fallback stroke colour for a Fabric.js object without a stroke.",
   },
-  'components/canvas/use-canvas-tool-settings.ts': {
+  "components/canvas/use-canvas-tool-settings.ts": {
     count: 2,
-    reason: 'Initial tool colours for the Fabric.js canvas (state defaults).',
+    reason: "Initial tool colours for the Fabric.js canvas (state defaults).",
   },
-  'styles/components/CanvasEditor.module.css': {
+  "styles/components/CanvasEditor.module.css": {
     count: 1,
     reason:
-      'Inset canvas-frame shadow at 4% slate-900; no alpha token exists at this step ' +
-      '(the 5% sibling already reads --palette-slate-900-a05).',
+      "Inset canvas-frame shadow at 4% slate-900; no alpha token exists at this step " +
+      "(the 5% sibling already reads --palette-slate-900-a05).",
   },
-  'components/DiagramGraphEditor/GraphEdge.tsx': {
+  "components/DiagramGraphEditor/GraphEdge.tsx": {
     count: 1,
-    reason: 'Containment edge colour has no adequately close token (see tokens.css).',
+    reason: "Containment edge colour has no adequately close token (see tokens.css).",
   },
   // Focus-ring / node-glow shadows: alpha variants of a palette colour. The
   // ones with a matching --palette-*-aNN rung now read that token; these are
   // the single-call-site alphas with no rung of their own.
-  'components/DiagramGraphEditor/DiagramGraphEditor.module.css': {
+  "components/DiagramGraphEditor/DiagramGraphEditor.module.css": {
     count: 1,
-    reason: 'Dashed ghost-node backdrop tint (slate-400 at 6%); no alpha token at this step.',
+    reason: "Dashed ghost-node backdrop tint (slate-400 at 6%); no alpha token at this step.",
   },
   // Modal backdrop tint: the only remaining workflow-editor literal. Its
   // equivalent (slate-950) is not in the primitive palette pool, so per the
   // E3 forced-tokenisation principle it stays a documented one-off.
-  'components/WorkflowEditor/WorkflowEditor.module.css': {
+  "components/WorkflowEditor/WorkflowEditor.module.css": {
     count: 1,
     reason:
-      'Canvas backdrop (slate-950 at 60%) — documented one-off; slate-950 is not ' +
-      'in the palette pool (E3 forced tokenisation).',
+      "Canvas backdrop (slate-950 at 60%) — documented one-off; slate-950 is not " +
+      "in the palette pool (E3 forced tokenisation).",
   },
-  'components/shared/Dialog/Dialog.module.css': {
+  "components/shared/Dialog/Dialog.module.css": {
     count: 1,
-    reason: 'Modal overlay dim layer; no overlay token exists yet.',
+    reason: "Modal overlay dim layer; no overlay token exists yet.",
   },
 };
 
@@ -194,8 +194,8 @@ function collectSourceFiles(dir: string, files: string[] = []): string[] {
     }
     const relativePath = full
       .slice(SRC_DIR.length + 1)
-      .split('\\')
-      .join('/');
+      .split("\\")
+      .join("/");
     if (relativePath === TOKENS_FILE) {
       continue;
     }
@@ -215,7 +215,7 @@ function collectSourceFiles(dir: string, files: string[] = []): string[] {
  * comment outright.
  */
 function blankBlockComments(text: string): string {
-  return text.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '));
+  return text.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "));
 }
 
 /**
@@ -227,8 +227,8 @@ function blankBlockComments(text: string): string {
  * trade-off for not shipping a JS tokenizer in a lint test.
  */
 function blankLineComment(line: string): string {
-  const marker = line.indexOf('//');
-  return marker === -1 ? line : line.slice(0, marker) + ' '.repeat(line.length - marker);
+  const marker = line.indexOf("//");
+  return marker === -1 ? line : line.slice(0, marker) + " ".repeat(line.length - marker);
 }
 
 /** Return the argument text of the call whose `(` is at `openIndex`, plus its end. */
@@ -236,9 +236,9 @@ function readCall(text: string, openIndex: number): { argument: string; endIndex
   let depth = 0;
   for (let index = openIndex; index < text.length; index += 1) {
     const character = text[index];
-    if (character === '(') {
+    if (character === "(") {
       depth += 1;
-    } else if (character === ')') {
+    } else if (character === ")") {
       depth -= 1;
       if (depth === 0) {
         return { argument: text.slice(openIndex + 1, index), endIndex: index };
@@ -250,7 +250,7 @@ function readCall(text: string, openIndex: number): { argument: string; endIndex
 
 /** Collapse whitespace and cap the length, for a one-line failure message. */
 function abbreviate(text: string, maxLength = 60): string {
-  const collapsed = text.replace(/\s+/g, ' ').trim();
+  const collapsed = text.replace(/\s+/g, " ").trim();
   return collapsed.length > maxLength ? `${collapsed.slice(0, maxLength)}…` : collapsed;
 }
 
@@ -261,13 +261,13 @@ function abbreviate(text: string, maxLength = 60): string {
  * stops matching is worse than no lint.
  */
 export function findColorViolations(text: string, file: string, suffix: string): ColorViolation[] {
-  const isCss = suffix === '.css';
+  const isCss = suffix === ".css";
   // Comments are blanked (not deleted) so indices and line numbers stay those
   // of the original file. Line comments only exist in JS/TS, not in CSS.
   const lines = blankBlockComments(text)
-    .split('\n')
+    .split("\n")
     .map((line) => (isCss ? line : blankLineComment(line)));
-  const scanText = lines.join('\n');
+  const scanText = lines.join("\n");
   const violations: ColorViolation[] = [];
 
   lines.forEach((line, index) => {
@@ -287,10 +287,10 @@ export function findColorViolations(text: string, file: string, suffix: string):
     const openIndex = match.index + match[0].length - 1;
     const { argument, endIndex } = readCall(scanText, openIndex);
     // An argument that is a `var()` call is a token reference, not a literal.
-    if (argument.trim().toLowerCase().startsWith('var(')) {
+    if (argument.trim().toLowerCase().startsWith("var(")) {
       continue;
     }
-    const line = scanText.slice(0, openIndex).split('\n').length;
+    const line = scanText.slice(0, openIndex).split("\n").length;
     violations.push({
       file,
       line,
@@ -307,10 +307,10 @@ function scanTree(): Map<string, ColorViolation[]> {
   for (const fullPath of collectSourceFiles(SRC_DIR)) {
     const file = fullPath
       .slice(SRC_DIR.length + 1)
-      .split('\\')
-      .join('/');
-    const suffix = fullPath.endsWith('.css') ? '.css' : '.ts';
-    const violations = findColorViolations(readFileSync(fullPath, 'utf8'), file, suffix);
+      .split("\\")
+      .join("/");
+    const suffix = fullPath.endsWith(".css") ? ".css" : ".ts";
+    const violations = findColorViolations(readFileSync(fullPath, "utf8"), file, suffix);
     if (violations.length > 0) {
       grouped.set(file, violations);
     }
@@ -325,8 +325,8 @@ function formatViolations(violations: readonly ColorViolation[]): string[] {
   );
 }
 
-describe('hardcoded colour literals', () => {
-  it('does not introduce literals beyond the documented baseline', () => {
+describe("hardcoded colour literals", () => {
+  it("does not introduce literals beyond the documented baseline", () => {
     const grouped = scanTree();
     const problems: string[] = [];
 
@@ -335,7 +335,7 @@ describe('hardcoded colour literals', () => {
       if (allowance === undefined) {
         problems.push(
           `${file}: ${violations.length} hardcoded colour literal(s) — use a ` +
-            'token reference, a CSS class, or `rgb()` around an `-rgb` token',
+            "token reference, a CSS class, or `rgb()` around an `-rgb` token",
           ...formatViolations(violations)
         );
         continue;
@@ -351,17 +351,17 @@ describe('hardcoded colour literals', () => {
 
     expect(
       problems,
-      problems.length === 0 ? '' : `Hardcoded colours found:\n${problems.join('\n')}`
+      problems.length === 0 ? "" : `Hardcoded colours found:\n${problems.join("\n")}`
     ).toEqual([]);
   });
 
-  it('keeps every baseline entry attached to a real file', () => {
+  it("keeps every baseline entry attached to a real file", () => {
     const productionFiles = new Set(
       collectSourceFiles(SRC_DIR).map((fullPath) =>
         fullPath
           .slice(SRC_DIR.length + 1)
-          .split('\\')
-          .join('/')
+          .split("\\")
+          .join("/")
       )
     );
 
@@ -372,15 +372,15 @@ describe('hardcoded colour literals', () => {
     expect(
       dead,
       dead.length === 0
-        ? ''
-        : `BASELINE names files that no longer exist (remove the entries): ${dead.join(', ')}`
+        ? ""
+        : `BASELINE names files that no longer exist (remove the entries): ${dead.join(", ")}`
     ).toEqual([]);
   });
 });
 
-describe('findColorViolations scanner', () => {
-  const scan = (text: string, suffix = '.tsx'): ColorViolation[] =>
-    findColorViolations(text, 'sample.tsx', suffix);
+describe("findColorViolations scanner", () => {
+  const scan = (text: string, suffix = ".tsx"): ColorViolation[] =>
+    findColorViolations(text, "sample.tsx", suffix);
 
   /**
    * Compose a `var()` reference from its parts instead of spelling it out.
@@ -390,67 +390,67 @@ describe('findColorViolations scanner', () => {
    * — which the fixtures below deliberately do not (they illustrate arbitrary
    * names, e.g. a bare `--x`).
    */
-  const tokenReference = (name: string): string => 'var(' + name + ')';
+  const tokenReference = (name: string): string => "var(" + name + ")";
 
-  it('flags 3-, 6- and 8-digit hex colours', () => {
+  it("flags 3-, 6- and 8-digit hex colours", () => {
     expect(scan('a = "#fff"')).toHaveLength(1);
     expect(scan('a = "#1f2937"')).toHaveLength(1);
     expect(scan('a = "#1f2937ff"')).toHaveLength(1);
-    expect(scan('a = "' + tokenReference('--color-text') + '"')).toHaveLength(0);
+    expect(scan('a = "' + tokenReference("--color-text") + '"')).toHaveLength(0);
   });
 
-  it('flags rgb/rgba/hsl/hsla literals', () => {
+  it("flags rgb/rgba/hsl/hsla literals", () => {
     expect(scan('style={{ color: "rgb(1, 2, 3)" }}')).toHaveLength(1);
     expect(scan('style={{ color: "rgba(1, 2, 3, 0.5)" }}')).toHaveLength(1);
     expect(scan('style={{ color: "hsl(1, 2%, 3%)" }}')).toHaveLength(1);
     expect(scan('style={{ color: "hsla(1, 2%, 3%, 0.5)" }}')).toHaveLength(1);
   });
 
-  it('allows rgb() wrapped around a token reference', () => {
-    const primary = tokenReference('--color-primary-rgb');
-    expect(scan('color: rgba(' + primary + ', 0.5);')).toHaveLength(0);
-    expect(scan('color: rgb(' + tokenReference('--color-fg-rgb') + ');')).toHaveLength(0);
+  it("allows rgb() wrapped around a token reference", () => {
+    const primary = tokenReference("--color-primary-rgb");
+    expect(scan("color: rgba(" + primary + ", 0.5);")).toHaveLength(0);
+    expect(scan("color: rgb(" + tokenReference("--color-fg-rgb") + ");")).toHaveLength(0);
   });
 
-  it('recognises a token reference that spans several lines', () => {
-    const reference = tokenReference('--color-primary-rgb');
-    const text = ['color: rgba(', `  ${reference},`, '  0.5', ');'].join('\n');
+  it("recognises a token reference that spans several lines", () => {
+    const reference = tokenReference("--color-primary-rgb");
+    const text = ["color: rgba(", `  ${reference},`, "  0.5", ");"].join("\n");
 
-    expect(scan(text, '.css')).toHaveLength(0);
+    expect(scan(text, ".css")).toHaveLength(0);
   });
 
-  it('reports the offending call itself, not just the function name', () => {
-    const [violation] = scan('color: rgba(1, 2, 3, 0.5);', '.css');
+  it("reports the offending call itself, not just the function name", () => {
+    const [violation] = scan("color: rgba(1, 2, 3, 0.5);", ".css");
 
-    expect(violation.literal).toBe('rgba(1, 2, 3, 0.5)');
+    expect(violation.literal).toBe("rgba(1, 2, 3, 0.5)");
   });
 
-  it('allows var() references and plain token usage', () => {
-    expect(scan('color: ' + tokenReference('--color-text') + ';')).toHaveLength(0);
+  it("allows var() references and plain token usage", () => {
+    expect(scan("color: " + tokenReference("--color-text") + ";")).toHaveLength(0);
     expect(
-      scan('.x { background: ' + tokenReference('--palette-blue-500') + '; }', '.css')
+      scan(".x { background: " + tokenReference("--palette-blue-500") + "; }", ".css")
     ).toHaveLength(0);
   });
 
-  it('ignores issue references written as 3-digit hashes', () => {
+  it("ignores issue references written as 3-digit hashes", () => {
     expect(scan('const note = "see #317";')).toHaveLength(0);
   });
 
-  it('ignores line and block comments but keeps line numbers intact', () => {
-    const text = ['// color: #fff', '/* #000', 'rgb(1,2,3) */', 'a = "#fff";'].join('\n');
+  it("ignores line and block comments but keeps line numbers intact", () => {
+    const text = ["// color: #fff", "/* #000", "rgb(1,2,3) */", 'a = "#fff";'].join("\n");
     const violations = scan(text);
 
     expect(violations).toHaveLength(1);
     expect(violations[0].line).toBe(4);
   });
 
-  it('reports the file and 1-based line of each hit', () => {
-    const [violation] = findColorViolations("\n\nx = '#abcdef';", 'src/x.ts', '.ts');
+  it("reports the file and 1-based line of each hit", () => {
+    const [violation] = findColorViolations("\n\nx = '#abcdef';", "src/x.ts", ".ts");
 
     expect(violation).toEqual({
-      file: 'src/x.ts',
+      file: "src/x.ts",
       line: 3,
-      literal: '#abcdef',
+      literal: "#abcdef",
     });
   });
 });

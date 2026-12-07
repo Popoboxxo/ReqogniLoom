@@ -25,11 +25,7 @@ export const RISK_IMPACT_SCORE: Record<string, number> = {
  * back to 5 (mirrors the backend's `self.detection or 5`). A divergence here
  * would show the user a number the server never stores.
  */
-export function computeRpn(
-  probability: unknown,
-  impact: unknown,
-  detection: unknown
-): number {
+export function computeRpn(probability: unknown, impact: unknown, detection: unknown): number {
   const p = RISK_PROBABILITY_SCORE[String(probability)] ?? 1;
   const i = RISK_IMPACT_SCORE[String(impact)] ?? 1;
   const d = typeof detection === "number" && detection > 0 ? detection : 5;

@@ -79,25 +79,13 @@ describe("MarkdownPreview — [[ reference autocomplete (F3-T9)", () => {
     render(<Harness onValue={onValue} />);
 
     await userEvent.type(screen.getByTestId("md-body-textarea"), "See [[[[Tra");
-    await waitFor(() =>
-      expect(screen.getByTestId("md-reference-suggestions")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("md-reference-suggestions")).toBeInTheDocument());
 
-    await userEvent.click(
-      screen.getByTestId(`md-reference-option-${TERM.global_uuid}`)
-    );
+    await userEvent.click(screen.getByTestId(`md-reference-option-${TERM.global_uuid}`));
 
+    await waitFor(() => expect(insertMock).toHaveBeenCalledWith("ws-1", "art-1", TERM.global_uuid));
     await waitFor(() =>
-      expect(insertMock).toHaveBeenCalledWith(
-        "ws-1",
-        "art-1",
-        TERM.global_uuid
-      )
-    );
-    await waitFor(() =>
-      expect(onValue).toHaveBeenLastCalledWith(
-        `See [[glossary:${TERM.global_uuid}@2]]`
-      )
+      expect(onValue).toHaveBeenLastCalledWith(`See [[glossary:${TERM.global_uuid}@2]]`)
     );
     expect(screen.queryByTestId("md-reference-suggestions")).not.toBeInTheDocument();
   });
@@ -107,15 +95,11 @@ describe("MarkdownPreview — [[ reference autocomplete (F3-T9)", () => {
     render(<Harness onValue={onValue} />);
 
     await userEvent.type(screen.getByTestId("md-body-textarea"), "[[[[Tra");
-    await waitFor(() =>
-      expect(screen.getByTestId("md-reference-suggestions")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("md-reference-suggestions")).toBeInTheDocument());
     await userEvent.keyboard("{Enter}");
 
     await waitFor(() =>
-      expect(onValue).toHaveBeenLastCalledWith(
-        `[[glossary:${TERM.global_uuid}@2]]`
-      )
+      expect(onValue).toHaveBeenLastCalledWith(`[[glossary:${TERM.global_uuid}@2]]`)
     );
   });
 
@@ -124,9 +108,7 @@ describe("MarkdownPreview — [[ reference autocomplete (F3-T9)", () => {
     render(<Harness onValue={onValue} />);
 
     await userEvent.type(screen.getByTestId("md-body-textarea"), "[[[[Tra");
-    await waitFor(() =>
-      expect(screen.getByTestId("md-reference-suggestions")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("md-reference-suggestions")).toBeInTheDocument());
     await userEvent.keyboard("{Escape}");
 
     expect(screen.queryByTestId("md-reference-suggestions")).not.toBeInTheDocument();

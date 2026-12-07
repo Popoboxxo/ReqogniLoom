@@ -159,11 +159,7 @@ export const importApi = {
    * @param entityType - Entity type to import.
    * @returns ImportResult with counts and per-row errors.
    */
-  async importCsv(
-    workspaceId: UUID,
-    file: File,
-    entityType: EntityType
-  ): Promise<ImportResult> {
+  async importCsv(workspaceId: UUID, file: File, entityType: EntityType): Promise<ImportResult> {
     // Auth flows via the httpOnly cookie (REQ-052); this POST additionally
     // carries the CSRF token from the csrftoken cookie.
     const headers: Record<string, string> = {};
@@ -176,15 +172,12 @@ export const importApi = {
     formData.append("file", file);
     formData.append("entity_type", entityType);
 
-    const resp = await fetch(
-      `/api/v1/workspaces/${workspaceId}/import/csv/`,
-      {
-        method: "POST",
-        headers,
-        credentials: "same-origin",
-        body: formData,
-      }
-    );
+    const resp = await fetch(`/api/v1/workspaces/${workspaceId}/import/csv/`, {
+      method: "POST",
+      headers,
+      credentials: "same-origin",
+      body: formData,
+    });
 
     let body: ImportResult | { error?: { message?: string } };
     try {
@@ -242,15 +235,12 @@ export const importApi = {
     formData.append("file", file);
 
     const query = dryRun ? "?dry_run=true" : "";
-    const resp = await fetch(
-      `/api/v1/workspaces/${workspaceId}/import/reqif/${query}`,
-      {
-        method: "POST",
-        headers,
-        credentials: "same-origin",
-        body: formData,
-      }
-    );
+    const resp = await fetch(`/api/v1/workspaces/${workspaceId}/import/reqif/${query}`, {
+      method: "POST",
+      headers,
+      credentials: "same-origin",
+      body: formData,
+    });
 
     let body: ReqifImportResult | { error?: { message?: string } };
     try {

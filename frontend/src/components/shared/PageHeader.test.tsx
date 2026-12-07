@@ -29,10 +29,7 @@ describe("PageHeader (#718)", () => {
     expect(headings[0]).toHaveTextContent("Requirements");
     expect(headings[0]).toHaveStyle({ fontSize: "var(--font-size-3xl)" });
     // Issue #2216: the shell hides this root in focus mode by region marker.
-    expect(screen.getByTestId("page-header")).toHaveAttribute(
-      "data-region",
-      "page-header",
-    );
+    expect(screen.getByTestId("page-header")).toHaveAttribute("data-region", "page-header");
   });
 
   it("renders no actions row when no action is given (#718 regression)", () => {
@@ -49,22 +46,17 @@ describe("PageHeader (#718)", () => {
       <PageHeader
         title="Requirements"
         primaryAction={{ label: "New requirement", onClick: () => {} }}
-      />,
+      />
     );
     const header = screen.getByTestId("page-header");
     expect(header.children).toHaveLength(2);
-    expect(
-      screen.getByTestId("page-header-primary-action"),
-    ).toHaveTextContent("New requirement");
+    expect(screen.getByTestId("page-header-primary-action")).toHaveTextContent("New requirement");
   });
 
   it("injects the focus-mode command into an existing overflow menu (#2216)", () => {
     setFocusMode(false);
     render(
-      <PageHeader
-        title="Requirements"
-        overflowActions={[{ label: "Export", onClick: () => {} }]}
-      />,
+      <PageHeader title="Requirements" overflowActions={[{ label: "Export", onClick: () => {} }]} />
     );
 
     fireEvent.click(screen.getByTestId("page-header-overflow-trigger"));

@@ -52,9 +52,7 @@ vi.mock("../../../context/LinkTypeContext", () => ({
     // #1827: the Links tab mounts the shared `CreateTraceLinkDialog`, which
     // reads the creatable subset of the catalog — the mock has to carry the
     // whole context shape, not just what the read-only panel needs.
-    creatableLinkTypes: [
-      { key: "verifies", definition: { label: {}, allowed_pairs: [] } },
-    ],
+    creatableLinkTypes: [{ key: "verifies", definition: { label: {}, allowed_pairs: [] } }],
     isLoading: false,
     error: null,
     reload: vi.fn(),
@@ -71,7 +69,10 @@ vi.mock("react-router-dom", () => ({
     to,
     children,
     ...rest
-  }: { to: string; children?: React.ReactNode } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
+  }: {
+    to: string;
+    children?: React.ReactNode;
+  } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
     <a href={to} {...rest}>
       {children}
     </a>
@@ -105,7 +106,7 @@ function setViewport(width: number): void {
 }
 
 function renderShell(
-  props: Partial<React.ComponentProps<typeof InspectorShell>> = {},
+  props: Partial<React.ComponentProps<typeof InspectorShell>> = {}
 ): ReturnType<typeof render> {
   return render(
     <InspectorShell
@@ -114,7 +115,7 @@ function renderShell(
       artifactPk="artifact-1"
       currentVersion={CURRENT_VERSION}
       {...props}
-    />,
+    />
   );
 }
 
@@ -256,7 +257,7 @@ describe("InspectorShell (#1762 M1)", () => {
       refresh: false,
     });
     expect(await screen.findByTestId("summary-text")).toHaveTextContent(
-      "Pinned ordering keeps exports stable.",
+      "Pinned ordering keeps exports stable."
     );
   });
 
@@ -270,9 +271,7 @@ describe("InspectorShell (#1762 M1)", () => {
       expect(new URLSearchParams(window.location.search).get("inspector")).toBe("links");
     });
     expect(window.location.pathname).toBe(before);
-    expect(sessionStorage.getItem("reqflow_inspector_tab_requirement_req-entity-1")).toBe(
-      "links",
-    );
+    expect(sessionStorage.getItem("reqflow_inspector_tab_requirement_req-entity-1")).toBe("links");
   });
 
   it("restores the tab from ?inspector= on mount", async () => {
@@ -313,7 +312,7 @@ describe("InspectorShell (#1762 M1)", () => {
 
     expect(await screen.findByTestId("inspector-panel-links")).toBeInTheDocument();
     const openOnLinks = sessionStorage.getItem(
-      "reqflow_inspector_tab_requirement_req-entity-1",
+      "reqflow_inspector_tab_requirement_req-entity-1"
     ) as InspectorTabKey | null;
     expect(openOnLinks).toBe("links");
   });
@@ -372,21 +371,18 @@ describe("InspectorShell (#1762 M1)", () => {
     [1024, "rail", "320px"],
     [768, "rail", "320px"],
     [320, "rail", "320px"],
-  ] as const)(
-    "renders the %i px band as %s (M1-4)",
-    async (width, expectedForm, expectedWidth) => {
-      setViewport(width);
-      const view = renderShell();
+  ] as const)("renders the %i px band as %s (M1-4)", async (width, expectedForm, expectedWidth) => {
+    setViewport(width);
+    const view = renderShell();
 
-      const aside = screen.getByTestId("inspector-shell");
-      expect(aside).toHaveAttribute("data-inspector-form", expectedForm);
-      expect(aside).toHaveAttribute("data-inspector-width", expectedWidth.replace("px", ""));
-      // The width reaches CSS through a custom property, not a style object.
-      expect(aside.style.getPropertyValue("--inspector-width")).toBe(expectedWidth);
+    const aside = screen.getByTestId("inspector-shell");
+    expect(aside).toHaveAttribute("data-inspector-form", expectedForm);
+    expect(aside).toHaveAttribute("data-inspector-width", expectedWidth.replace("px", ""));
+    // The width reaches CSS through a custom property, not a style object.
+    expect(aside.style.getPropertyValue("--inspector-width")).toBe(expectedWidth);
 
-      view.unmount();
-    },
-  );
+    view.unmount();
+  });
 
   it("resizes in 16 px steps with arrows and snaps with Home/End (M1-4)", async () => {
     renderShell();
@@ -428,7 +424,7 @@ describe("InspectorShell (#1762 M1)", () => {
 
     expect(await screen.findByTestId("interview-provenance-badge")).toHaveAttribute(
       "href",
-      "/interviews/sess-42",
+      "/interviews/sess-42"
     );
     expect(interviewsModule.interviewsApi.getProvenance).toHaveBeenCalledWith("artifact-1");
   });
@@ -437,9 +433,7 @@ describe("InspectorShell (#1762 M1)", () => {
     renderShell({ artifactPk: null });
 
     await waitFor(() => {
-      expect(interviewsModule.interviewsApi.getProvenance).toHaveBeenCalledWith(
-        "req-entity-1",
-      );
+      expect(interviewsModule.interviewsApi.getProvenance).toHaveBeenCalledWith("req-entity-1");
     });
     expect(screen.queryByTestId("interview-provenance-badge")).not.toBeInTheDocument();
   });

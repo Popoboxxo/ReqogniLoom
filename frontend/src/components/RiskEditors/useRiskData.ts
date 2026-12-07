@@ -64,7 +64,7 @@ export function useRiskData(selectedId?: string, includeDeleted = false): RiskDa
 
   return {
     items: listQuery.data ?? [],
-    item: selectedId ? detailQuery.data ?? null : null,
+    item: selectedId ? (detailQuery.data ?? null) : null,
     isLoading: isLoadingWorkspace || listQuery.isLoading || detailQuery.isLoading,
     error: rawError ? asError(rawError) : null,
     notFound: isNotFoundError(detailQuery.error),

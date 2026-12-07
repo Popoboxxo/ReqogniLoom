@@ -48,8 +48,7 @@ vi.mock("react-i18next", () => ({
       if (typeof options === "string") return options;
       if (options && typeof options === "object") {
         const opts = options as Record<string, unknown>;
-        const template =
-          typeof opts.defaultValue === "string" ? opts.defaultValue : key;
+        const template = typeof opts.defaultValue === "string" ? opts.defaultValue : key;
         return template.replace(/\{\{(\w+)\}\}/g, (match, name: string) =>
           name in opts ? String(opts[name]) : match
         );
@@ -361,9 +360,7 @@ describe("MemoryPage", () => {
 
     await user.click(screen.getByTestId("memory-digest-btn"));
 
-    expect(await screen.findByTestId("memory-digest-error")).toHaveTextContent(
-      "digest boom"
-    );
+    expect(await screen.findByTestId("memory-digest-error")).toHaveTextContent("digest boom");
   });
 
   it("re-invokes the digest endpoint on refresh", async () => {
@@ -528,22 +525,19 @@ describe("MemoryPage", () => {
   });
 });
 
-  it("keeps submit enabled and explains empty content (#2062)", async () => {
-    const user = userEvent.setup();
-    render(<MemoryPage />);
-    await screen.findByTestId("memory-row-w1");
+it("keeps submit enabled and explains empty content (#2062)", async () => {
+  const user = userEvent.setup();
+  render(<MemoryPage />);
+  await screen.findByTestId("memory-row-w1");
 
-    await user.click(screen.getByTestId("memory-add-fact-btn"));
-    const dialog = await screen.findByTestId("memory-add-fact-dialog");
-    const submit = within(dialog).getByTestId("memory-add-submit");
-    expect(submit).not.toBeDisabled();
+  await user.click(screen.getByTestId("memory-add-fact-btn"));
+  const dialog = await screen.findByTestId("memory-add-fact-dialog");
+  const submit = within(dialog).getByTestId("memory-add-submit");
+  expect(submit).not.toBeDisabled();
 
-    await user.click(submit);
+  await user.click(submit);
 
-    expect(within(dialog).getByTestId("memory-add-error")).toBeInTheDocument();
-    expect(within(dialog).getByTestId("memory-add-content")).toHaveAttribute(
-      "aria-invalid",
-      "true",
-    );
-    expect(memoryApi.createWorkspaceEntry).not.toHaveBeenCalled();
-  });
+  expect(within(dialog).getByTestId("memory-add-error")).toBeInTheDocument();
+  expect(within(dialog).getByTestId("memory-add-content")).toHaveAttribute("aria-invalid", "true");
+  expect(memoryApi.createWorkspaceEntry).not.toHaveBeenCalled();
+});

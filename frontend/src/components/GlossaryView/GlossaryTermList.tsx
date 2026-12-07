@@ -55,19 +55,13 @@ function GlossaryTermRow({
         <div className={styles.rowTitleLine}>
           <span className={styles.rowTerm}>{term.term}</span>
           {term.abbreviation && (
-            <span className={styles.abbreviationBadge}>
-              {term.abbreviation}
-            </span>
+            <span className={styles.abbreviationBadge}>{term.abbreviation}</span>
           )}
           {term.workspace_id === null && (
-            <span className={styles.globalBadge}>
-              {t("glossary.global")}
-            </span>
+            <span className={styles.globalBadge}>{t("glossary.global")}</span>
           )}
         </div>
-        <p className={styles.rowDefinition}>
-          {term.definition}
-        </p>
+        <p className={styles.rowDefinition}>{term.definition}</p>
       </div>
       <div className={styles.rowActions}>
         <button

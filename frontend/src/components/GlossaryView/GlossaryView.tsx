@@ -154,7 +154,6 @@ export default function GlossaryView(): JSX.Element {
     reloadTerms: loadTerms,
   });
 
-
   // C10 (REQ-006): synonym linking (own module, #598 S2).
   const {
     linkingSynonym,
@@ -204,9 +203,9 @@ export default function GlossaryView(): JSX.Element {
           statusFilter,
           workspaceId: activeWorkspace?.id,
         }),
-        sortKey,
+        sortKey
       ),
-    [terms, searchTerm, filterMode, statusFilter, sortKey, activeWorkspace?.id],
+    [terms, searchTerm, filterMode, statusFilter, sortKey, activeWorkspace?.id]
   );
 
   const hasActiveListControls = Boolean(searchTerm || filterMode !== "workspace" || statusFilter);
@@ -221,7 +220,8 @@ export default function GlossaryView(): JSX.Element {
     document.getElementById("inspector-heading")?.focus();
   };
 
-  if (!activeWorkspace) return <div className={styles.workspacePrompt}>{t("workspace.selectFirst")}</div>;
+  if (!activeWorkspace)
+    return <div className={styles.workspacePrompt}>{t("workspace.selectFirst")}</div>;
 
   const selectedTerm = selectedId ? terms.find((term) => term.id === selectedId) : null;
 
@@ -290,7 +290,11 @@ export default function GlossaryView(): JSX.Element {
         ]}
         onSortChange={(v) => setSortKey(v as SortKey)}
         sortLabel={t("editor.sortLabel", "Sort by")}
-        countLabel={hasActiveListControls ? t("editor.filteredCount", { shown: filteredTerms.length, total: terms.length }) : String(terms.length)}
+        countLabel={
+          hasActiveListControls
+            ? t("editor.filteredCount", { shown: filteredTerms.length, total: terms.length })
+            : String(terms.length)
+        }
       />
 
       {loadError && (
@@ -312,8 +316,18 @@ export default function GlossaryView(): JSX.Element {
           variant="empty"
           testId="glossary-empty"
           title={t("glossary.emptyTitle", "Noch keine Begriffe")}
-          description={t("glossary.emptyDescription", "Glossarbegriffe halten Definitionen, Synonyme und Abkürzungen konsistent.")}
-          actions={[{ label: t("glossary.addTerm"), prefixWithPlus: true, onClick: openCreateForm, testId: "glossary-empty-create" }]}
+          description={t(
+            "glossary.emptyDescription",
+            "Glossarbegriffe halten Definitionen, Synonyme und Abkürzungen konsistent."
+          )}
+          actions={[
+            {
+              label: t("glossary.addTerm"),
+              prefixWithPlus: true,
+              onClick: openCreateForm,
+              testId: "glossary-empty-create",
+            },
+          ]}
         />
       ) : filteredTerms.length === 0 ? (
         // ch. 13.3: "there is something, just not under this filter" — only a
@@ -367,92 +381,96 @@ export default function GlossaryView(): JSX.Element {
       </Dialog>
     ) : null;
 
-  const detailPanel = isFormOpen && editingId ? (
-    <GlossaryTermForm
-      formData={formData}
-      editingId={editingId}
-      heading={t("glossary.editTerm")}
-      errorMessage={formError}
-      termInputRef={termInputRef}
-      onSubmit={handleSubmit}
-      onFieldChange={updateFormField}
-      fieldErrors={formFieldErrors}
-      onClose={closeForm}
-    >
-      {/* REQ-173: WorkflowEngine-driven status editor. Only for existing
+  const detailPanel =
+    isFormOpen && editingId ? (
+      <GlossaryTermForm
+        formData={formData}
+        editingId={editingId}
+        heading={t("glossary.editTerm")}
+        errorMessage={formError}
+        termInputRef={termInputRef}
+        onSubmit={handleSubmit}
+        onFieldChange={updateFormField}
+        fieldErrors={formFieldErrors}
+        onClose={closeForm}
+      >
+        {/* REQ-173: WorkflowEngine-driven status editor. Only for existing
           entries — a term being created has no artifact ID yet. Since #831 the
           Glossary API exposes `status` like every other artifact, so the
           freshly loaded value is passed as the pre-transitions badge fallback;
           the editor still resolves the authoritative state from the workflow
           endpoint. */}
-      {editingId && (
-        <div className={styles.marginBottom4}>
-          <WorkflowStatusEditor
-            artifactType="glossary"
-            artifactId={editingId}
-            currentStatus={terms.find((term) => term.id === editingId)?.status}
-            onTransitionComplete={loadTerms}
-          />
-        </div>
-      )}
+        {editingId && (
+          <div className={styles.marginBottom4}>
+            <WorkflowStatusEditor
+              artifactType="glossary"
+              artifactId={editingId}
+              currentStatus={terms.find((term) => term.id === editingId)?.status}
+              onTransitionComplete={loadTerms}
+            />
+          </div>
+        )}
 
-      {/* C9 (REQ-006): trace-link creation for the entry being edited.
+        {/* C9 (REQ-006): trace-link creation for the entry being edited.
           Only available for existing entries (editingId set) — a term
           being created has no artifact ID yet to link from. */}
-      {editingId && activeWorkspace && (
-        <div className={styles.marginBottom4}>
-          <button
-            type="button"
-            data-testid="glossary-create-link-button"
-            onClick={() => setShowLinkDialog(true)}
-            className="btn-secondary"
-          >
-            <Link2 size={16} />
-            <span>{t("traceability.create", "Neue Verknüpfung")}</span>
-          </button>
-          <CreateTraceLinkDialog
-            workspaceId={activeWorkspace.id}
-            sourceId={editingId}
-            isOpen={showLinkDialog}
-            onClose={() => setShowLinkDialog(false)}
-            onCreated={() => {
-              setShowLinkDialog(false);
-              loadTerms();
-            }}
-            allowedTypes={["requirement", "architecture", "testcase"]}
-            defaultLinkType={(activeWorkspace.default_link_type as LinkType) || "derives-from"}
+        {editingId && activeWorkspace && (
+          <div className={styles.marginBottom4}>
+            <button
+              type="button"
+              data-testid="glossary-create-link-button"
+              onClick={() => setShowLinkDialog(true)}
+              className="btn-secondary"
+            >
+              <Link2 size={16} />
+              <span>{t("traceability.create", "Neue Verknüpfung")}</span>
+            </button>
+            <CreateTraceLinkDialog
+              workspaceId={activeWorkspace.id}
+              sourceId={editingId}
+              isOpen={showLinkDialog}
+              onClose={() => setShowLinkDialog(false)}
+              onCreated={() => {
+                setShowLinkDialog(false);
+                loadTerms();
+              }}
+              allowedTypes={["requirement", "architecture", "testcase"]}
+              defaultLinkType={(activeWorkspace.default_link_type as LinkType) || "derives-from"}
+            />
+          </div>
+        )}
+      </GlossaryTermForm>
+    ) : selectedTerm ? (
+      <GlossaryDetailPanel
+        term={selectedTerm}
+        onEdit={handleEdit}
+        onDelete={handleDelete}
+        synonyms={
+          <GlossarySynonyms
+            term={selectedTerm}
+            terms={terms}
+            synonymLinkIndex={termsByName}
+            linkingSynonym={linkingSynonym}
+            synonymLinkQuery={synonymLinkQuery}
+            onToggleLinking={toggleSynonymLinking}
+            onSynonymLinkQueryChange={setSynonymLinkQuery}
+            onCancelLinking={closeSynonymLinking}
+            onLinkSynonym={handleLinkSynonym}
+            onEditLinked={handleEdit}
           />
-        </div>
-      )}
-    </GlossaryTermForm>
-  ) : selectedTerm ? (
-    <GlossaryDetailPanel
-      term={selectedTerm}
-      onEdit={handleEdit}
-      onDelete={handleDelete}
-      synonyms={
-        <GlossarySynonyms
-          term={selectedTerm}
-          terms={terms}
-          synonymLinkIndex={termsByName}
-          linkingSynonym={linkingSynonym}
-          synonymLinkQuery={synonymLinkQuery}
-          onToggleLinking={toggleSynonymLinking}
-          onSynonymLinkQueryChange={setSynonymLinkQuery}
-          onCancelLinking={closeSynonymLinking}
-          onLinkSynonym={handleLinkSynonym}
-          onEditLinked={handleEdit}
-        />
-      }
-    />
-  ) : (
-    <EmptyState
-      variant="empty"
-      testId="glossary-select-prompt"
-      title={t("glossary.selectTitle", "Kein Begriff ausgewählt")}
-      description={t("glossary.selectTerm", "Begriff aus der Liste auswählen, um Details anzuzeigen.")}
-    />
-  );
+        }
+      />
+    ) : (
+      <EmptyState
+        variant="empty"
+        testId="glossary-select-prompt"
+        title={t("glossary.selectTitle", "Kein Begriff ausgewählt")}
+        description={t(
+          "glossary.selectTerm",
+          "Begriff aus der Liste auswählen, um Details anzuzeigen."
+        )}
+      />
+    );
 
   const detailPane = (
     <div className={styles.detailPane}>
@@ -528,11 +546,7 @@ export default function GlossaryView(): JSX.Element {
       />
 
       {deriveStatus && (
-        <p
-          role="status"
-          data-testid="glossary-derive-status"
-          className={styles.referenceHint}
-        >
+        <p role="status" data-testid="glossary-derive-status" className={styles.referenceHint}>
           {deriveStatus}
         </p>
       )}

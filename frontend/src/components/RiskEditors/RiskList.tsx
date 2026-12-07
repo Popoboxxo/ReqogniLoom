@@ -14,21 +14,21 @@
  * `virtualize` costs one prop — every node is a root (`parentId: null`),
  * mirroring `NeedList`/`AdrList`.
  */
-import { useCallback, useMemo, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { useArtifactList, artifactId } from '../../hooks/useArtifactList';
-import { ListToolbar } from '../shared/ListToolbar';
-import { ArtifactRow } from '../shared/ArtifactRow';
-import { EmptyState } from '../shared/EmptyState';
-import { WorkspaceTree } from '../shared/WorkspaceTree';
-import type { WorkspaceTreeNode } from '../shared/WorkspaceTree';
-import type { Risk } from '../../types';
+import { useCallback, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useArtifactList, artifactId } from "../../hooks/useArtifactList";
+import { ListToolbar } from "../shared/ListToolbar";
+import { ArtifactRow } from "../shared/ArtifactRow";
+import { EmptyState } from "../shared/EmptyState";
+import { WorkspaceTree } from "../shared/WorkspaceTree";
+import type { WorkspaceTreeNode } from "../shared/WorkspaceTree";
+import type { Risk } from "../../types";
 import {
   buildStatusFilterOptions,
   compareWorkflowStatus,
   getWorkflowStatusLabel,
-} from '../../utils/workflowStatus';
-import { isOutdatedState } from '../../utils/outdatedStates';
+} from "../../utils/workflowStatus";
+import { isOutdatedState } from "../../utils/outdatedStates";
 
 interface RiskListProps {
   items: Risk[];
@@ -43,26 +43,30 @@ interface RiskListProps {
   lifecycle?: React.ReactNode;
 }
 
-type SortKey = 'default' | 'title' | 'status' | 'updated';
+type SortKey = "default" | "title" | "status" | "updated";
 
 function sortItems(list: Risk[], sortKey: SortKey): Risk[] {
   const sorted = [...list];
   switch (sortKey) {
-    case 'title': sorted.sort((a, b) => a.title.localeCompare(b.title)); break;
-    case 'status': {
+    case "title":
+      sorted.sort((a, b) => a.title.localeCompare(b.title));
+      break;
+    case "status": {
       sorted.sort(
-        (a, b) => compareWorkflowStatus(a.status, b.status) || a.title.localeCompare(b.title),
+        (a, b) => compareWorkflowStatus(a.status, b.status) || a.title.localeCompare(b.title)
       );
       break;
     }
-    case 'updated': sorted.sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || '')); break;
+    case "updated":
+      sorted.sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""));
+      break;
   }
   return sorted;
 }
 
 /** Map a Risk to a WorkspaceTreeNode (flat — no hierarchy). */
 function riskToNode(risk: Risk): WorkspaceTreeNode {
-  return { id: risk.id, name: risk.title || 'Untitled', parentId: null };
+  return { id: risk.id, name: risk.title || "Untitled", parentId: null };
 }
 
 export function RiskList({
@@ -74,9 +78,9 @@ export function RiskList({
   lifecycle,
 }: RiskListProps): JSX.Element {
   const { t } = useTranslation();
-  const [listSearch, setListSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [sortKey, setSortKey] = useState<SortKey>('default');
+  const [listSearch, setListSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [sortKey, setSortKey] = useState<SortKey>("default");
 
   // Phase 3a (F-13): same derivation chain as every other editor list —
   // see useArtifactList. `useCallback` keeps the predicate's identity tied
@@ -88,12 +92,16 @@ export function RiskList({
       if (statusFilter && risk.status !== statusFilter) return false;
       return true;
     },
-    [statusFilter],
+    [statusFilter]
   );
 
   // Task 4.4: byId is the lookup used by renderRow to hydrate <ArtifactRow>
   // from the WorkspaceTreeNode id — mirrors RequirementList's reqById.
-  const { visible, treeNodes, byId: riskById } = useArtifactList({
+  const {
+    visible,
+    treeNodes,
+    byId: riskById,
+  } = useArtifactList({
     items,
     query: listSearch,
     filter,
@@ -108,14 +116,14 @@ export function RiskList({
   // hardcoded list never matched Risk's vocabulary.
   const statusOptions = useMemo(
     () => buildStatusFilterOptions(items, statusFilter, t),
-    [items, statusFilter, t],
+    [items, statusFilter, t]
   );
 
   const hasActiveListControls = Boolean(listSearch || statusFilter);
 
   const resetFilters = (): void => {
-    setListSearch('');
-    setStatusFilter('');
+    setListSearch("");
+    setStatusFilter("");
   };
 
   return (
@@ -124,22 +132,31 @@ export function RiskList({
         testIdPrefix="risk-list"
         searchValue={listSearch}
         onSearchChange={setListSearch}
-        searchPlaceholder={t('editor.searchPlaceholder', 'Search...')}
-        filters={[{
-          id: 'status', allLabel: t('editor.allStatuses', 'All Statuses'), value: statusFilter,
-          options: statusOptions, onChange: setStatusFilter,
-        }]}
+        searchPlaceholder={t("editor.searchPlaceholder", "Search...")}
+        filters={[
+          {
+            id: "status",
+            allLabel: t("editor.allStatuses", "All Statuses"),
+            value: statusFilter,
+            options: statusOptions,
+            onChange: setStatusFilter,
+          },
+        ]}
         sortValue={sortKey}
         sortOptions={[
-          { value: 'default', label: t('editor.sortDefault', 'Default') },
-          { value: 'title', label: t('editor.sortTitleAsc', 'Title (A-Z)') },
-          { value: 'status', label: t('editor.sortStatus', 'Status') },
-          { value: 'updated', label: t('editor.sortUpdatedDesc', 'Recently Updated') },
+          { value: "default", label: t("editor.sortDefault", "Default") },
+          { value: "title", label: t("editor.sortTitleAsc", "Title (A-Z)") },
+          { value: "status", label: t("editor.sortStatus", "Status") },
+          { value: "updated", label: t("editor.sortUpdatedDesc", "Recently Updated") },
         ]}
         onSortChange={(v) => setSortKey(v as SortKey)}
-        sortLabel={t('editor.sortLabel', 'Sort by')}
+        sortLabel={t("editor.sortLabel", "Sort by")}
         lifecycle={lifecycle}
-        countLabel={hasActiveListControls ? t('editor.filteredCount', { shown: visible.length, total: items.length }) : String(items.length)}
+        countLabel={
+          hasActiveListControls
+            ? t("editor.filteredCount", { shown: visible.length, total: items.length })
+            : String(items.length)
+        }
       />
 
       {items.length === 0 ? (
@@ -148,19 +165,19 @@ export function RiskList({
         <EmptyState
           variant="empty"
           testId="risk-list-empty"
-          title={t('risks.emptyTitle', 'No risks yet')}
+          title={t("risks.emptyTitle", "No risks yet")}
           description={t(
-            'risks.emptyDescription',
-            'Risks capture what could go wrong and how it is being mitigated.',
+            "risks.emptyDescription",
+            "Risks capture what could go wrong and how it is being mitigated."
           )}
           actions={[
             {
               // #594 / issue #719: same "+ " gesture marker as the PageHeader
               // primary action that triggers the identical create flow.
-              label: t('risks.newRisk', 'New Risk'),
+              label: t("risks.newRisk", "New Risk"),
               prefixWithPlus: true,
               onClick: onCreateNew,
-              testId: 'risk-list-empty-create',
+              testId: "risk-list-empty-create",
             },
           ]}
         />
@@ -184,8 +201,8 @@ export function RiskList({
           // <ArtifactRow>'s two-line id/title layout is taller than
           // WorkspaceTree's default single-line row estimate (34px).
           virtualRowHeight={64}
-          emptyLabel={t('editor.empty', 'No items.')}
-          noMatchesLabel={t('editor.noMatches', 'No matches found.')}
+          emptyLabel={t("editor.empty", "No items.")}
+          noMatchesLabel={t("editor.noMatches", "No matches found.")}
           renderRow={(node, { isSelected }) => {
             const risk = riskById?.get(node.id);
             if (!risk) return null;
@@ -193,7 +210,7 @@ export function RiskList({
               <ArtifactRow
                 id={risk.uid}
                 idFallback={risk.id.slice(0, 8)}
-                title={risk.title || t('risks.untitled', 'Untitled')}
+                title={risk.title || t("risks.untitled", "Untitled")}
                 status={risk.status}
                 statusLabel={getWorkflowStatusLabel(risk.status, t)}
                 version={risk.version}
@@ -209,4 +226,4 @@ export function RiskList({
   );
 }
 
-RiskList.displayName = 'RiskList';
+RiskList.displayName = "RiskList";

@@ -34,11 +34,7 @@ export interface UseGlossarySynonymLinkResult {
   setSynonymLinkQuery: (value: string) => void;
   toggleSynonymLinking: (termId: string, index: number) => void;
   closeSynonymLinking: () => void;
-  handleLinkSynonym: (
-    term: GlossaryTerm,
-    index: number,
-    target: GlossaryTerm
-  ) => Promise<void>;
+  handleLinkSynonym: (term: GlossaryTerm, index: number, target: GlossaryTerm) => Promise<void>;
 }
 
 export function useGlossarySynonymLink({
@@ -53,8 +49,7 @@ export function useGlossarySynonymLink({
   // picker query.
   const toggleSynonymLinking = useCallback(
     (termId: string, index: number): void => {
-      const isLinking =
-        linkingSynonym?.termId === termId && linkingSynonym?.index === index;
+      const isLinking = linkingSynonym?.termId === termId && linkingSynonym?.index === index;
       setLinkingSynonym(isLinking ? null : { termId, index });
       setSynonymLinkQuery("");
     },

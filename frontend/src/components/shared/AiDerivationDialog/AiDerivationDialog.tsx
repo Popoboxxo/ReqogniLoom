@@ -134,9 +134,7 @@ export function AiDerivationDialog({
   // pending). Everything below renders from this one value.
   const isReady = drafts !== null && !isLoading;
   const readyDrafts = isReady ? (drafts ?? []) : null;
-  const selectedDrafts = (readyDrafts ?? []).filter(
-    (_, index) => !deselected.has(index)
-  );
+  const selectedDrafts = (readyDrafts ?? []).filter((_, index) => !deselected.has(index));
   const nothingSelected = selectedDrafts.length === 0;
   const saveDisabled = isSubmitting || confirmDisabled || !isReady || nothingSelected;
 
@@ -170,7 +168,11 @@ export function AiDerivationDialog({
             disabled={saveDisabled}
             data-testid={`${testIdPrefix}-confirm`}
           >
-            {isSubmitting ? <Spinner label={t("aiDerivation.saving")} /> : t("aiDerivation.confirm")}
+            {isSubmitting ? (
+              <Spinner label={t("aiDerivation.saving")} />
+            ) : (
+              t("aiDerivation.confirm")
+            )}
           </button>
           <button
             type="button"
@@ -286,16 +288,14 @@ export function AiDerivationDialog({
                       {t("aiDerivation.rationale")}: {draft.rationale}
                     </p>
                   )}
-                  {(draft.verification_method ||
-                    (draft.acceptance_criteria?.length ?? 0) > 0) && (
+                  {(draft.verification_method || (draft.acceptance_criteria?.length ?? 0) > 0) && (
                     <p
                       className={styles.muted}
                       data-testid={`${testIdPrefix}-verification-${index}`}
                     >
                       {draft.verification_method && (
                         <>
-                          {t("aiDerivation.verificationMethod")}:{" "}
-                          {draft.verification_method}
+                          {t("aiDerivation.verificationMethod")}: {draft.verification_method}
                         </>
                       )}
                       {draft.verification_method &&

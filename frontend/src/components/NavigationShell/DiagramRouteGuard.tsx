@@ -31,10 +31,7 @@ export interface DiagramRouteGuardProps {
   children: ReactNode;
 }
 
-export function DiagramRouteGuard({
-  diagramId,
-  children,
-}: DiagramRouteGuardProps): JSX.Element {
+export function DiagramRouteGuard({ diagramId, children }: DiagramRouteGuardProps): JSX.Element {
   const detailQuery = useQuery({
     queryKey: diagramKeys.detail(diagramId),
     queryFn: () => diagramsApi.get(diagramId),

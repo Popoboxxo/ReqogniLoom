@@ -62,22 +62,21 @@ const VERSION_SUPPORTED_KINDS: ReadonlySet<ArtifactKind> = new Set([
 ]);
 
 /** Maps an ArtifactKind to its `versions(id)` fetcher. */
-const VERSIONS_FETCHERS: Partial<
-  Record<ArtifactKind, (id: string) => Promise<ArtifactVersion[]>>
-> = {
-  requirement: (id) => requirementsApi.versions(id),
-  architecture: (id) => architectureApi.versions(id),
-  stakeholderNeed: (id) => stakeholderNeedApi.versions(id),
-  adr: (id) => adrsApi.versions(id),
-  risk: (id) => risksApi.versions(id),
-  issue: (id) => issuesApi.versions(id),
-  testCase: (id) => testcasesApi.versions(id),
-  icd: (id) => icdsApi.versions(id),
-  diagram: (id) => diagramsApi.versions(id),
-  glossary: (id) => glossaryApi.versions(id),
-  goal: (id) => goalsApi.versions(id),
-  mainGoal: (id) => mainGoalApi.versions(id),
-};
+const VERSIONS_FETCHERS: Partial<Record<ArtifactKind, (id: string) => Promise<ArtifactVersion[]>>> =
+  {
+    requirement: (id) => requirementsApi.versions(id),
+    architecture: (id) => architectureApi.versions(id),
+    stakeholderNeed: (id) => stakeholderNeedApi.versions(id),
+    adr: (id) => adrsApi.versions(id),
+    risk: (id) => risksApi.versions(id),
+    issue: (id) => issuesApi.versions(id),
+    testCase: (id) => testcasesApi.versions(id),
+    icd: (id) => icdsApi.versions(id),
+    diagram: (id) => diagramsApi.versions(id),
+    glossary: (id) => glossaryApi.versions(id),
+    goal: (id) => goalsApi.versions(id),
+    mainGoal: (id) => mainGoalApi.versions(id),
+  };
 
 function fetchVersions(kind: ArtifactKind, entityId: string | number): Promise<VersionRef[]> {
   const map = (v: ArtifactVersion): VersionRef => ({
@@ -133,8 +132,6 @@ export interface VersionPanelProps {
    */
   variant?: "panel" | "tab";
 }
-
-
 
 // ---------------------------------------------------------------------------
 // Component
@@ -201,7 +198,7 @@ export function VersionPanel({
           : tRef.current("sidebar.inspector.live.retryFailed", {
               panel: panelLabel,
               defaultValue: "{{panel}} still unavailable.",
-            }),
+            })
       );
     };
     if (!VERSION_SUPPORTED_KINDS.has(kind)) {
@@ -228,7 +225,7 @@ export function VersionPanel({
               tRef.current("sidebar.inspector.live.versionLoaded", {
                 count: 0,
                 defaultValue: "{{count}} versions loaded.",
-              }),
+              })
             );
         }
         return;
@@ -242,7 +239,7 @@ export function VersionPanel({
             tRef.current("sidebar.inspector.live.versionLoaded", {
               count: list.length,
               defaultValue: "{{count}} versions loaded.",
-            }),
+            })
           );
       }
     } catch (err) {
@@ -261,7 +258,7 @@ export function VersionPanel({
             : tRef.current("sidebar.inspector.error.version", {
                 panel: panelLabel,
                 defaultValue: "{{panel}} could not be loaded. Try again.",
-              }),
+              })
         );
       }
     }
@@ -455,10 +452,7 @@ export function VersionPanel({
                   disabled={!canSwitch}
                   title={
                     !hasContent
-                      ? t(
-                          "sidebar.version.noSnapshot",
-                          "No stored snapshot for this version.",
-                        )
+                      ? t("sidebar.version.noSnapshot", "No stored snapshot for this version.")
                       : undefined
                   }
                   onClick={(): void => {

@@ -23,40 +23,35 @@
  * interfaces: Context provider for all artifact editors
  */
 
-import { createContext, useContext, ReactNode, useMemo } from 'react';
+import { createContext, useContext, ReactNode, useMemo } from "react";
 
 /**
  * Supported entity types for artifact editors.
  * Extensible enum for future artifact types.
  */
 export type EntityType =
-  | 'requirement'
-  | 'stakeholder_need'
-  | 'architecture_element'
-  | 'test_case'
-  | 'adr'
-  | 'risk'
-  | 'issue';
+  | "requirement"
+  | "stakeholder_need"
+  | "architecture_element"
+  | "test_case"
+  | "adr"
+  | "risk"
+  | "issue";
 
 /**
  * Requirement subtypes (requirement-specific routing).
  * Maps to requirement categories or classification.
  */
 export type RequirementSubType =
-  | 'SyReq' // System Requirement
-  | 'UseCase' // Use Case
-  | 'FeatureReq'; // Feature Requirement
+  | "SyReq" // System Requirement
+  | "UseCase" // Use Case
+  | "FeatureReq"; // Feature Requirement
 
 /**
  * Architecture element subtypes.
  */
 export type ArchitectureSubType =
-  | 'component'
-  | 'interface'
-  | 'subsystem'
-  | 'layer'
-  | 'module'
-  | 'function';
+  "component" | "interface" | "subsystem" | "layer" | "module" | "function";
 
 /**
  * Union of all supported subtypes.
@@ -105,7 +100,7 @@ export interface EntityTypeContextValue {
  * Default context value (fallback).
  */
 const defaultContextValue: EntityTypeContextValue = {
-  entityType: 'requirement',
+  entityType: "requirement",
   visibleFields: {},
   requiredFields: {},
   isFieldVisible: () => true, // Default: show all
@@ -116,9 +111,7 @@ const defaultContextValue: EntityTypeContextValue = {
 /**
  * EntityTypeContext — created once per component tree.
  */
-const EntityTypeContext = createContext<EntityTypeContextValue>(
-  defaultContextValue
-);
+const EntityTypeContext = createContext<EntityTypeContextValue>(defaultContextValue);
 
 /**
  * Provider props for EntityTypeProvider.
@@ -174,11 +167,7 @@ export const EntityTypeProvider: React.FC<EntityTypeProviderProps> = ({
     };
   }, [entityType, entitySubType, visibleFields, requiredFields]);
 
-  return (
-    <EntityTypeContext.Provider value={value}>
-      {children}
-    </EntityTypeContext.Provider>
-  );
+  return <EntityTypeContext.Provider value={value}>{children}</EntityTypeContext.Provider>;
 };
 
 /**
@@ -198,7 +187,7 @@ export const EntityTypeProvider: React.FC<EntityTypeProviderProps> = ({
 export const useEntityType = (): EntityTypeContextValue => {
   const context = useContext(EntityTypeContext);
   if (!context) {
-    throw new Error('useEntityType must be used within EntityTypeProvider');
+    throw new Error("useEntityType must be used within EntityTypeProvider");
   }
   return context;
 };
@@ -210,32 +199,26 @@ export const useEntityType = (): EntityTypeContextValue => {
  * @returns true if entityType === 'requirement'
  */
 export const isRequirement = (context: EntityTypeContextValue): boolean => {
-  return context.entityType === 'requirement';
+  return context.entityType === "requirement";
 };
 
 /**
  * Utility: Check if current entity is architecture element type.
  */
 export const isArchitectureElement = (context: EntityTypeContextValue): boolean => {
-  return context.entityType === 'architecture_element';
+  return context.entityType === "architecture_element";
 };
 
 /**
  * Utility: Check if requirement is system requirement subtype.
  */
 export const isSysReq = (context: EntityTypeContextValue): boolean => {
-  return (
-    isRequirement(context) &&
-    context.entitySubType === 'SyReq'
-  );
+  return isRequirement(context) && context.entitySubType === "SyReq";
 };
 
 /**
  * Utility: Check if requirement is stakeholder requirement subtype.
  */
 export const isStReq = (context: EntityTypeContextValue): boolean => {
-  return (
-    isRequirement(context) &&
-    context.entitySubType === 'StReq'
-  );
+  return isRequirement(context) && context.entitySubType === "StReq";
 };

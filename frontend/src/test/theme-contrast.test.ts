@@ -162,7 +162,7 @@ interface CssBlock {
  */
 function collectCssBlocks(tokensCss: string): CssBlock[] {
   const withoutComments = tokensCss.replace(/\/\*[\s\S]*?\*\//g, (comment) =>
-    comment.replace(/[{}]/g, " "),
+    comment.replace(/[{}]/g, " ")
   );
 
   const blocks: CssBlock[] = [];
@@ -334,7 +334,8 @@ function resolveSurface(map: Map<string, string>): Rgba {
  */
 function resolveBackdrop(map: Map<string, string>, token: string): Rgba {
   const color = parseColor(resolveRawValue(map, token));
-  if (color.a < 1) throw new Error(`${token} must be an opaque color to use as a compositing backdrop`);
+  if (color.a < 1)
+    throw new Error(`${token} must be an opaque color to use as a compositing backdrop`);
   return color;
 }
 
@@ -394,7 +395,7 @@ function measure(
   themeId: ThemeId,
   fgToken: string,
   bgToken: string,
-  backdropToken?: string,
+  backdropToken?: string
 ): number {
   const map = themeMaps[themeId];
   const backdrop = resolveBackdrop(map, backdropToken ?? "--color-surface");
@@ -424,7 +425,7 @@ describe("WCAG AA contrast per theme (theming phase 3, Task 3, #568)", () => {
     expect(resolveRawValue(themeMaps.bauhaus, "--color-badge-danger-bg")).toBe("#f4eceb");
     expect(resolveRawValue(themeMaps.nordic, "--color-on-primary")).toBe("#ffffff");
     expect(resolveRawValue(themeMaps.nordic, "--color-badge-success-bg")).toBe(
-      "rgba(163, 190, 140, 0.2)",
+      "rgba(163, 190, 140, 0.2)"
     );
     // 20% #A3BE8C (163, 190, 140) over the #1B2430 (27, 36, 48) surface:
     // 0.2*163 + 0.8*27 = 54.2 / 0.2*190 + 0.8*36 = 66.8 / 0.2*140 + 0.8*48 = 66.4
@@ -432,8 +433,8 @@ describe("WCAG AA contrast per theme (theming phase 3, Task 3, #568)", () => {
       resolveRenderedColor(
         themeMaps.nordic,
         "--color-badge-success-bg",
-        resolveSurface(themeMaps.nordic),
-      ),
+        resolveSurface(themeMaps.nordic)
+      )
     ).toEqual({ r: 54.2, g: 66.8, b: 66.4, a: 1 });
   });
 
@@ -449,23 +450,26 @@ describe("WCAG AA contrast per theme (theming phase 3, Task 3, #568)", () => {
   });
 
   describe.each(THEME_IDS)("theme '%s'", (themeId) => {
-    it.each(CONTRAST_PAIRS)("%s on %s meets its contrast floor", (fgToken, bgToken, backdropToken) => {
-      const ratio = measure(themeId, fgToken, bgToken, backdropToken);
-      const known = KNOWN_AA_SHORTFALLS[`${themeId}|${fgToken}|${bgToken}`];
+    it.each(CONTRAST_PAIRS)(
+      "%s on %s meets its contrast floor",
+      (fgToken, bgToken, backdropToken) => {
+        const ratio = measure(themeId, fgToken, bgToken, backdropToken);
+        const known = KNOWN_AA_SHORTFALLS[`${themeId}|${fgToken}|${bgToken}`];
 
-      if (known) {
+        if (known) {
+          expect(
+            ratio,
+            `theme '${themeId}': ${fgToken} on ${bgToken} is a recorded AA shortfall pinned at ${known.ratio}:1 (${known.note}) but now measures ${ratio}:1 — if this improved, delete the KNOWN_AA_SHORTFALLS entry; if it got worse, fix the palette`
+          ).toBe(known.ratio);
+          return;
+        }
+
         expect(
           ratio,
-          `theme '${themeId}': ${fgToken} on ${bgToken} is a recorded AA shortfall pinned at ${known.ratio}:1 (${known.note}) but now measures ${ratio}:1 — if this improved, delete the KNOWN_AA_SHORTFALLS entry; if it got worse, fix the palette`,
-        ).toBe(known.ratio);
-        return;
+          `theme '${themeId}': ${fgToken} on ${bgToken} measures ${ratio}:1, below the WCAG AA minimum of ${AA_MIN_RATIO}:1`
+        ).toBeGreaterThanOrEqual(AA_MIN_RATIO);
       }
-
-      expect(
-        ratio,
-        `theme '${themeId}': ${fgToken} on ${bgToken} measures ${ratio}:1, below the WCAG AA minimum of ${AA_MIN_RATIO}:1`,
-      ).toBeGreaterThanOrEqual(AA_MIN_RATIO);
-    });
+    );
   });
 
   it("every recorded shortfall is still an actual shortfall", () => {
@@ -473,7 +477,7 @@ describe("WCAG AA contrast per theme (theming phase 3, Task 3, #568)", () => {
       const [themeId, fgToken, bgToken] = key.split("|") as [ThemeId, string, string];
       expect(
         measure(themeId, fgToken, bgToken),
-        `${key} is recorded as a known AA shortfall but now clears ${AA_MIN_RATIO}:1 — delete its KNOWN_AA_SHORTFALLS entry so the pair is held to the full AA bar again`,
+        `${key} is recorded as a known AA shortfall but now clears ${AA_MIN_RATIO}:1 — delete its KNOWN_AA_SHORTFALLS entry so the pair is held to the full AA bar again`
       ).toBeLessThan(AA_MIN_RATIO);
       expect(known.note.length).toBeGreaterThan(0);
     }
@@ -494,7 +498,7 @@ describe("WCAG AA contrast per theme (theming phase 3, Task 3, #568)", () => {
         pair: `${fg} / ${bg}`,
         ratio: measure(themeId, fg, bg, backdrop),
         pass: measure(themeId, fg, bg, backdrop) >= AA_MIN_RATIO,
-      })),
+      }))
     );
     console.table(rows);
     expect(rows).toHaveLength(THEME_IDS.length * CONTRAST_PAIRS.length);
@@ -516,13 +520,13 @@ describe("focus-ring non-text contrast (WCAG 2.1 SC 1.4.11, A11Y-004)", () => {
     const onSurface = measure(themeId, "--color-focus", "--color-surface");
     expect(
       onSurface,
-      `theme '${themeId}': --color-focus on --color-surface measures ${onSurface}:1, below the SC 1.4.11 non-text minimum of ${NON_TEXT_MIN_RATIO}:1`,
+      `theme '${themeId}': --color-focus on --color-surface measures ${onSurface}:1, below the SC 1.4.11 non-text minimum of ${NON_TEXT_MIN_RATIO}:1`
     ).toBeGreaterThanOrEqual(NON_TEXT_MIN_RATIO);
 
     const onRaised = measure(themeId, "--color-focus", "--color-surface-raised");
     expect(
       onRaised,
-      `theme '${themeId}': --color-focus on --color-surface-raised measures ${onRaised}:1, below the SC 1.4.11 non-text minimum of ${NON_TEXT_MIN_RATIO}:1`,
+      `theme '${themeId}': --color-focus on --color-surface-raised measures ${onRaised}:1, below the SC 1.4.11 non-text minimum of ${NON_TEXT_MIN_RATIO}:1`
     ).toBeGreaterThanOrEqual(NON_TEXT_MIN_RATIO);
   });
 });
@@ -542,7 +546,7 @@ describe("primary-as-text readability ratchet (#1280)", () => {
       const ratio = measure(themeId, "--color-primary-text", "--color-surface");
       expect(
         ratio,
-        `theme '${themeId}': --color-primary-text on --color-surface measures ${ratio}:1`,
+        `theme '${themeId}': --color-primary-text on --color-surface measures ${ratio}:1`
       ).toBeGreaterThanOrEqual(AA_MIN_RATIO);
     }
   });
@@ -551,7 +555,7 @@ describe("primary-as-text readability ratchet (#1280)", () => {
     for (const themeId of THEME_IDS) {
       expect(
         () => parseColor(resolveRawValue(themeMaps[themeId], "--color-primary-text")),
-        `theme '${themeId}' declares no resolvable --color-primary-text`,
+        `theme '${themeId}' declares no resolvable --color-primary-text`
       ).not.toThrow();
     }
   });
@@ -559,7 +563,7 @@ describe("primary-as-text readability ratchet (#1280)", () => {
   it("paints the dashboard KPI numbers with the readable primary token", () => {
     const css = readFileSync(
       join(resolve(__dirname, ".."), "components", "DashboardViews", "WorkspaceCard.module.css"),
-      "utf-8",
+      "utf-8"
     );
     const rule = rulesFor(css, ".statValue");
     expect(rule).toMatch(/color:\s*var\(--color-primary-text\)/);
@@ -569,7 +573,7 @@ describe("primary-as-text readability ratchet (#1280)", () => {
   it("paints the /audit Modify action with the readable primary token", () => {
     const css = readFileSync(
       join(resolve(__dirname, ".."), "components", "Audit", "audit-dashboard.module.css"),
-      "utf-8",
+      "utf-8"
     );
     const rule = rulesFor(css, ".modifyButton");
     expect(rule).toMatch(/color:\s*var\(--color-primary-text\)/);
@@ -606,7 +610,7 @@ describe("danger-as-text readability ratchet (#1258)", () => {
         const ratio = measure(themeId, "--color-danger-text", backdrop, backdrop);
         expect(
           ratio,
-          `theme '${themeId}': --color-danger-text on ${backdrop} measures ${ratio}:1`,
+          `theme '${themeId}': --color-danger-text on ${backdrop} measures ${ratio}:1`
         ).toBeGreaterThanOrEqual(AA_MIN_RATIO);
       }
     }
@@ -616,7 +620,7 @@ describe("danger-as-text readability ratchet (#1258)", () => {
     for (const themeId of THEME_IDS) {
       expect(
         () => parseColor(resolveRawValue(themeMaps[themeId], "--color-danger-text")),
-        `theme '${themeId}' declares no resolvable --color-danger-text`,
+        `theme '${themeId}' declares no resolvable --color-danger-text`
       ).not.toThrow();
     }
   });
@@ -643,7 +647,7 @@ describe("danger-as-text readability ratchet (#1258)", () => {
 describe("review-row title readability ratchet (#1379)", () => {
   const css = readFileSync(
     join(resolve(__dirname, ".."), "components", "Reviews", "ReviewsView.module.css"),
-    "utf-8",
+    "utf-8"
   );
 
   /** The colour token a rule references, or a loud failure. */
@@ -653,7 +657,7 @@ describe("review-row title readability ratchet (#1379)", () => {
     if (match === null) {
       throw new Error(
         `${selector} declares no colour token — a missing declaration falls back to the UA ` +
-          `button colour (rgb(0,0,0)) and re-opens #1379`,
+          `button colour (rgb(0,0,0)) and re-opens #1379`
       );
     }
     return match[1];
@@ -677,7 +681,7 @@ describe("review-row title readability ratchet (#1379)", () => {
       expect(
         measure(themeId, "--palette-black", "--color-surface"),
         `theme '${themeId}': UA black on --color-surface is AA-safe, so the #1379 ` +
-          `guard logic (why the title must declare its own colour) is stale`,
+          `guard logic (why the title must declare its own colour) is stale`
       ).toBeLessThan(AA_MIN_RATIO);
     }
   });
@@ -702,7 +706,7 @@ describe("review-row title readability ratchet (#1379)", () => {
         expect(
           ratio,
           `theme '${themeId}': ${fgToken} on ${bgToken} measures ${ratio}:1, below the ` +
-            `WCAG AA minimum of ${AA_MIN_RATIO}:1 (review-row title, #1379)`,
+            `WCAG AA minimum of ${AA_MIN_RATIO}:1 (review-row title, #1379)`
         ).toBeGreaterThanOrEqual(AA_MIN_RATIO);
       }
     }
@@ -730,9 +734,10 @@ const LIGHT_PALETTES_FILE = join(
   "backend/admin_ops/fixtures/themePalettes.light.json"
 );
 
-const LIGHT_TOKENS = JSON.parse(
-  readFileSync(LIGHT_PALETTES_FILE, "utf-8")
-) as Record<string, Record<string, string>>;
+const LIGHT_TOKENS = JSON.parse(readFileSync(LIGHT_PALETTES_FILE, "utf-8")) as Record<
+  string,
+  Record<string, string>
+>;
 
 describe.each(["bauhaus", "nordic", "sepia"])("%s light mode contrast", (paletteKey) => {
   const tokens = LIGHT_TOKENS[paletteKey];
@@ -749,10 +754,7 @@ describe.each(["bauhaus", "nordic", "sepia"])("%s light mode contrast", (palette
 
   it("meets WCAG AA for primary-on-surface", () => {
     expect(
-      contrastRatio(
-        parseColor(tokens["--color-on-primary"]),
-        parseColor(tokens["--color-primary"])
-      )
+      contrastRatio(parseColor(tokens["--color-on-primary"]), parseColor(tokens["--color-primary"]))
     ).toBeGreaterThanOrEqual(AA_MIN_RATIO);
   });
 });
@@ -781,7 +783,7 @@ function cssBlock(source: string, selector: string): string {
 describe("A11Y-002 /settings active tab contrast (axe #settings-tab-general)", () => {
   const css = readFileSync(
     join(COMPONENTS_DIR, "WorkspaceSettings", "WorkspaceSettings.module.css"),
-    "utf-8",
+    "utf-8"
   );
   const activeTab = cssBlock(css, '.tab[aria-selected="true"]');
 
@@ -795,7 +797,7 @@ describe("A11Y-002 /settings active tab contrast (axe #settings-tab-general)", (
       const ratio = measure(themeId, "--color-on-primary", "--color-primary");
       expect(
         ratio,
-        `theme '${themeId}': --color-on-primary on --color-primary measures ${ratio}:1`,
+        `theme '${themeId}': --color-on-primary on --color-primary measures ${ratio}:1`
       ).toBeGreaterThanOrEqual(AA_MIN_RATIO);
     }
   });
@@ -804,7 +806,7 @@ describe("A11Y-002 /settings active tab contrast (axe #settings-tab-general)", (
 describe("A11Y-002 /settings token link contrast (axe ._tokenLink_*)", () => {
   const source = readFileSync(
     join(COMPONENTS_DIR, "WorkspaceSettings", "McpConnectionSection.tsx"),
-    "utf-8",
+    "utf-8"
   );
   const linkStyle = /const linkStyle[\s\S]*?\n};/.exec(source)?.[0] ?? "";
 
@@ -818,7 +820,7 @@ describe("A11Y-002 /settings token link contrast (axe ._tokenLink_*)", () => {
       const ratio = measure(themeId, "--color-primary-text", "--color-surface");
       expect(
         ratio,
-        `theme '${themeId}': --color-primary-text on --color-surface measures ${ratio}:1`,
+        `theme '${themeId}': --color-primary-text on --color-surface measures ${ratio}:1`
       ).toBeGreaterThanOrEqual(AA_MIN_RATIO);
     }
   });
@@ -827,7 +829,7 @@ describe("A11Y-002 /settings token link contrast (axe ._tokenLink_*)", () => {
 describe("A11Y-002 /workflows entity count contrast (axe .entityItemActive > .entityItemCount)", () => {
   const css = readFileSync(
     join(COMPONENTS_DIR, "WorkflowEditor", "WorkflowEditor.module.css"),
-    "utf-8",
+    "utf-8"
   );
   const count = cssBlock(css, ".entityItemCount");
 
@@ -842,12 +844,12 @@ describe("A11Y-002 /workflows entity count contrast (axe .entityItemActive > .en
         themeId,
         "--color-text",
         "--color-card-active-bg",
-        "--color-surface-raised",
+        "--color-surface-raised"
       );
       expect(
         ratio,
         `theme '${themeId}': --color-text on --color-card-active-bg over ` +
-          `--color-surface-raised measures ${ratio}:1`,
+          `--color-surface-raised measures ${ratio}:1`
       ).toBeGreaterThanOrEqual(AA_MIN_RATIO);
     }
   });
@@ -890,8 +892,10 @@ function buildLightModeMap(paletteKey: string): Map<string, string> {
     for (const [name, value] of collectDeclarations(body)) map.set(name, value);
   };
   for (const block of blocks) if (block.theme === null && block.mode === null) apply(block.body);
-  for (const block of blocks) if (block.theme === paletteKey && block.mode === null) apply(block.body);
-  for (const block of blocks) if (block.theme === paletteKey && block.mode === "light") apply(block.body);
+  for (const block of blocks)
+    if (block.theme === paletteKey && block.mode === null) apply(block.body);
+  for (const block of blocks)
+    if (block.theme === paletteKey && block.mode === "light") apply(block.body);
   for (const [name, value] of Object.entries(LIGHT_TOKENS[paletteKey])) map.set(name, value);
   return map;
 }
@@ -911,10 +915,10 @@ describe.each(["bauhaus", "nordic", "sepia"])(
           const ratio = Math.round(contrastRatio(fg, backdrop) * 100) / 100;
           expect(
             ratio,
-            `theme '${paletteKey}' in light mode: ${token} on ${backdropToken} measures ${ratio}:1 — a dark-authored value is leaking into the light mode (issue #2112)`,
+            `theme '${paletteKey}' in light mode: ${token} on ${backdropToken} measures ${ratio}:1 — a dark-authored value is leaking into the light mode (issue #2112)`
           ).toBeGreaterThanOrEqual(AA_MIN_RATIO);
         }
-      },
+      }
     );
 
     it("paints --color-text and --color-text-muted on the LIGHT glass surface", () => {
@@ -930,11 +934,11 @@ describe.each(["bauhaus", "nordic", "sepia"])(
         const ratio = Math.round(contrastRatio(fg, glass) * 100) / 100;
         expect(
           ratio,
-          `theme '${paletteKey}' in light mode: ${token} on --glass-bg over --color-surface measures ${ratio}:1 — --glass-bg still carries the dark-mode value (issue #2112)`,
+          `theme '${paletteKey}' in light mode: ${token} on --glass-bg over --color-surface measures ${ratio}:1 — --glass-bg still carries the dark-mode value (issue #2112)`
         ).toBeGreaterThanOrEqual(AA_MIN_RATIO);
       }
     });
-  },
+  }
 );
 
 /* --------------------------------------------------------------------------
@@ -950,7 +954,7 @@ describe.each(["bauhaus", "nordic", "sepia"])(
 describe("issue #2112 /workflows scope-notice link contrast", () => {
   const css = readFileSync(
     join(COMPONENTS_DIR, "WorkflowEditor", "WorkflowEditor.module.css"),
-    "utf-8",
+    "utf-8"
   );
 
   it("paints the label and the focus ring with --color-badge-info-text", () => {
@@ -971,11 +975,11 @@ describe("issue #2112 /workflows scope-notice link contrast", () => {
         themeId,
         "--color-badge-info-text",
         "--color-badge-info-bg",
-        "--color-surface",
+        "--color-surface"
       );
       expect(
         textRatio,
-        `theme '${themeId}': --color-badge-info-text on --color-badge-info-bg measures ${textRatio}:1`,
+        `theme '${themeId}': --color-badge-info-text on --color-badge-info-bg measures ${textRatio}:1`
       ).toBeGreaterThanOrEqual(AA_MIN_RATIO);
       // The ring is the same colour, so the text assertion is the stricter
       // one; kept explicit so a future split of the two declarations fails here.

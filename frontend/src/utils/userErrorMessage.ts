@@ -16,13 +16,7 @@
 import type { TFunction } from "i18next";
 
 export type UserErrorCode =
-  | "network"
-  | "timeout"
-  | "rate_limited"
-  | "unauthorized"
-  | "not_found"
-  | "server"
-  | "generic";
+  "network" | "timeout" | "rate_limited" | "unauthorized" | "not_found" | "server" | "generic";
 
 /** Raw browser transport strings that must never reach a user-facing alert. */
 const TRANSPORT_MESSAGES = new Set([
@@ -67,8 +61,7 @@ function readErrorMeta(err: unknown): ErrorMeta {
     | null
     | undefined;
   const body = candidate?.error;
-  const status =
-    typeof candidate?.status === "number" ? candidate.status : undefined;
+  const status = typeof candidate?.status === "number" ? candidate.status : undefined;
   const rawMessage =
     typeof body?.message === "string"
       ? body.message
@@ -84,8 +77,7 @@ function readErrorMeta(err: unknown): ErrorMeta {
     status,
     message: rawMessage,
     details: rawDetails.filter(
-      (detail): detail is ErrorDetail =>
-        detail !== null && typeof detail === "object"
+      (detail): detail is ErrorDetail => detail !== null && typeof detail === "object"
     ),
   };
 }
@@ -97,9 +89,7 @@ function firstDetailMessage(details: ErrorDetail[]): string | null {
   const errors = Array.isArray(detail.errors) ? detail.errors : [];
   const first = errors.find((value): value is string => typeof value === "string");
   if (!first) return null;
-  return typeof detail.field === "string" && detail.field
-    ? `${detail.field}: ${first}`
-    : first;
+  return typeof detail.field === "string" && detail.field ? `${detail.field}: ${first}` : first;
 }
 
 /** Classify a thrown value into the five cases the UI actually distinguishes. */
@@ -134,11 +124,7 @@ const KEY_BY_CODE: Record<UserErrorCode, string> = {
  * fehlgeschlagen.") kept for callers whose existing UX names the operation;
  * the classified cause follows it.
  */
-export function toUserErrorMessage(
-  err: unknown,
-  t: TFunction,
-  context?: string
-): string {
+export function toUserErrorMessage(err: unknown, t: TFunction, context?: string): string {
   const code = classifyUserError(err);
   const meta = readErrorMeta(err);
   const classified = t(KEY_BY_CODE[code]);
@@ -150,9 +136,7 @@ export function toUserErrorMessage(
     detail && !TRANSPORT_MESSAGES.has(detail.trim().toLowerCase()) ? detail : null;
 
   const message =
-    (code === "generic" || code === "unauthorized") && usableDetail
-      ? usableDetail
-      : classified;
+    (code === "generic" || code === "unauthorized") && usableDetail ? usableDetail : classified;
 
   return context ? `${context} ${message}` : message;
 }

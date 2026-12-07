@@ -25,7 +25,8 @@ import de from "../i18n/locales/de.json";
 import en from "../i18n/locales/en.json";
 
 /** A JSON value as loaded from the locale files: string leaves, nested objects, or arrays. */
-type LocaleValue = string | number | boolean | null | LocaleValue[] | { [key: string]: LocaleValue };
+type LocaleValue =
+  string | number | boolean | null | LocaleValue[] | { [key: string]: LocaleValue };
 
 /**
  * Recursively flatten a nested locale object into dot-separated key paths,
@@ -328,9 +329,7 @@ describe("i18n code-to-locale coverage (#619)", () => {
       const deKeys = new Set(flattenKeys(de as LocaleValue));
       const enKeys = new Set(flattenKeys(en as LocaleValue));
 
-      const missing = [...referenced]
-        .filter((key) => !deKeys.has(key) && !enKeys.has(key))
-        .sort();
+      const missing = [...referenced].filter((key) => !deKeys.has(key) && !enKeys.has(key)).sort();
 
       expect(
         missing.length,

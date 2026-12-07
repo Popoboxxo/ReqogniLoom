@@ -19,12 +19,8 @@ import { resolveLocaleKey } from "../../test/i18n-test-helpers";
 // resolve and would only prove that a `t()` call exists. Resolving the
 // resource proves the user-visible copy comes from i18n.
 vi.mock("react-i18next", () => {
-  const t = (
-    key: string,
-    fallbackOrOptions?: string | Record<string, unknown>,
-  ): string =>
-    resolveLocaleKey(key) ??
-    (typeof fallbackOrOptions === "string" ? fallbackOrOptions : key);
+  const t = (key: string, fallbackOrOptions?: string | Record<string, unknown>): string =>
+    resolveLocaleKey(key) ?? (typeof fallbackOrOptions === "string" ? fallbackOrOptions : key);
   return { useTranslation: () => ({ t }) };
 });
 
@@ -53,9 +49,7 @@ describe("DiagramCreateForm", () => {
   });
 
   it("offers node_graph as a format option", () => {
-    render(
-      <DiagramCreateForm onCreated={vi.fn()} onCancel={vi.fn()} />,
-    );
+    render(<DiagramCreateForm onCreated={vi.fn()} onCancel={vi.fn()} />);
 
     const formatSelect = screen.getByTestId("diagram-format-select") as HTMLSelectElement;
     const options = Array.from(formatSelect.options).map((opt) => opt.value);
@@ -64,9 +58,7 @@ describe("DiagramCreateForm", () => {
   });
 
   it("does not offer json as a format option (filtered out in UI)", () => {
-    render(
-      <DiagramCreateForm onCreated={vi.fn()} onCancel={vi.fn()} />,
-    );
+    render(<DiagramCreateForm onCreated={vi.fn()} onCancel={vi.fn()} />);
 
     const formatSelect = screen.getByTestId("diagram-format-select") as HTMLSelectElement;
     const options = Array.from(formatSelect.options).map((opt) => opt.value);
@@ -75,9 +67,7 @@ describe("DiagramCreateForm", () => {
   });
 
   it("still offers canvas_stroke, mermaid, and plantuml formats", () => {
-    render(
-      <DiagramCreateForm onCreated={vi.fn()} onCancel={vi.fn()} />,
-    );
+    render(<DiagramCreateForm onCreated={vi.fn()} onCancel={vi.fn()} />);
 
     const formatSelect = screen.getByTestId("diagram-format-select") as HTMLSelectElement;
     const options = Array.from(formatSelect.options).map((opt) => opt.value);
@@ -88,26 +78,22 @@ describe("DiagramCreateForm", () => {
   });
 
   it("labels canvas_stroke from the locale resource", () => {
-    render(
-      <DiagramCreateForm onCreated={vi.fn()} onCancel={vi.fn()} />,
-    );
+    render(<DiagramCreateForm onCreated={vi.fn()} onCancel={vi.fn()} />);
 
     const formatSelect = screen.getByTestId("diagram-format-select") as HTMLSelectElement;
     const canvasStrokeOption = Array.from(formatSelect.options).find(
-      (opt) => opt.value === "canvas_stroke",
+      (opt) => opt.value === "canvas_stroke"
     );
 
     expect(canvasStrokeOption?.textContent).toBe("Freihand-Skizze");
   });
 
   it("labels node_graph from the locale resource", () => {
-    render(
-      <DiagramCreateForm onCreated={vi.fn()} onCancel={vi.fn()} />,
-    );
+    render(<DiagramCreateForm onCreated={vi.fn()} onCancel={vi.fn()} />);
 
     const formatSelect = screen.getByTestId("diagram-format-select") as HTMLSelectElement;
     const nodeGraphOption = Array.from(formatSelect.options).find(
-      (opt) => opt.value === "node_graph",
+      (opt) => opt.value === "node_graph"
     );
 
     expect(nodeGraphOption?.textContent).toBe("Strukturierter Graph");
@@ -117,16 +103,10 @@ describe("DiagramCreateForm", () => {
     // #1393: both controls used to be labelled `diagrams.source` ("Quelle"),
     // so the format picker and the content textarea had the same accessible
     // name. They are two different fields and now resolve two different keys.
-    render(
-      <DiagramCreateForm onCreated={vi.fn()} onCancel={vi.fn()} />,
-    );
+    render(<DiagramCreateForm onCreated={vi.fn()} onCancel={vi.fn()} />);
 
-    expect(screen.getByLabelText("Quellformat")).toBe(
-      screen.getByTestId("diagram-format-select")
-    );
-    expect(screen.getByLabelText("Quelle")).toBe(
-      screen.getByTestId("diagram-source-textarea")
-    );
+    expect(screen.getByLabelText("Quellformat")).toBe(screen.getByTestId("diagram-format-select"));
+    expect(screen.getByLabelText("Quelle")).toBe(screen.getByTestId("diagram-source-textarea"));
   });
 
   it("produces correct default payload when node_graph is selected", async () => {
@@ -134,9 +114,7 @@ describe("DiagramCreateForm", () => {
     const onCreated = vi.fn();
     const user = userEvent.setup();
 
-    render(
-      <DiagramCreateForm onCreated={onCreated} onCancel={vi.fn()} />,
-    );
+    render(<DiagramCreateForm onCreated={onCreated} onCancel={vi.fn()} />);
 
     // Fill in the name
     const nameInput = screen.getByTestId("diagram-name-input") as HTMLInputElement;
@@ -164,19 +142,16 @@ describe("DiagramCreateForm", () => {
   });
 });
 
-  it("keeps submit enabled and explains an empty name (#2062)", async () => {
-    const user = userEvent.setup();
-    render(<DiagramCreateForm onCreated={vi.fn()} onCancel={vi.fn()} />);
+it("keeps submit enabled and explains an empty name (#2062)", async () => {
+  const user = userEvent.setup();
+  render(<DiagramCreateForm onCreated={vi.fn()} onCancel={vi.fn()} />);
 
-    const saveBtn = screen.getByTestId("diagram-save-btn");
-    expect(saveBtn).not.toBeDisabled();
+  const saveBtn = screen.getByTestId("diagram-save-btn");
+  expect(saveBtn).not.toBeDisabled();
 
-    await user.click(saveBtn);
+  await user.click(saveBtn);
 
-    expect(await screen.findByTestId("diagram-create-error")).toBeInTheDocument();
-    expect(screen.getByTestId("diagram-name-input")).toHaveAttribute(
-      "aria-invalid",
-      "true",
-    );
-    expect(createDiagramMock).not.toHaveBeenCalled();
-  });
+  expect(await screen.findByTestId("diagram-create-error")).toBeInTheDocument();
+  expect(screen.getByTestId("diagram-name-input")).toHaveAttribute("aria-invalid", "true");
+  expect(createDiagramMock).not.toHaveBeenCalled();
+});

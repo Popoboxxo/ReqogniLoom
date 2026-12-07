@@ -138,10 +138,7 @@ function resultForKind(query: AllocationViewQuery): AllocationViewResponse {
     ]);
   }
   if (query.kind === "element") {
-    return response([
-      elementRow("e1", "Bremse"),
-      elementRow("e2", "Lenkung", "b"),
-    ]);
+    return response([elementRow("e1", "Bremse"), elementRow("e2", "Lenkung", "b")]);
   }
   return response([
     row({ id: "r1", title: "Bremsen" }),
@@ -193,9 +190,7 @@ describe("useAllocationView — targeted element read (V2/B-3)", () => {
   });
 
   it("issues one targeted read per kind", async () => {
-    mockedView.mockImplementation(async (_workspace, query = {}) =>
-      resultForKind(query)
-    );
+    mockedView.mockImplementation(async (_workspace, query = {}) => resultForKind(query));
 
     const { result } = renderHook(() => useAllocationView(), {
       wrapper: wrapper(),
@@ -213,9 +208,7 @@ describe("useAllocationView — targeted element read (V2/B-3)", () => {
   });
 
   it("element_subtree_restricts_elements", async () => {
-    mockedView.mockImplementation(async (_workspace, query = {}) =>
-      resultForKind(query)
-    );
+    mockedView.mockImplementation(async (_workspace, query = {}) => resultForKind(query));
 
     const { result } = renderHook(() => useAllocationView(), {
       wrapper: wrapper("/connections?element_subtree=element-1"),
@@ -223,9 +216,7 @@ describe("useAllocationView — targeted element read (V2/B-3)", () => {
 
     await waitFor(() => expect(result.current.elements).toHaveLength(2));
 
-    const elementCall = mockedView.mock.calls.find(
-      ([, query]) => query?.kind === "element"
-    );
+    const elementCall = mockedView.mock.calls.find(([, query]) => query?.kind === "element");
     expect(elementCall?.[1].element_subtree).toBe("element-1");
     const requirementCall = mockedView.mock.calls.find(
       ([, query]) => query?.kind === "requirement"
@@ -249,9 +240,7 @@ describe("useAllocationView — targeted element read (V2/B-3)", () => {
   });
 
   it("element_query_omits_requirement_state_filters", async () => {
-    mockedView.mockImplementation(async (_workspace, query = {}) =>
-      resultForKind(query)
-    );
+    mockedView.mockImplementation(async (_workspace, query = {}) => resultForKind(query));
 
     renderHook(() => useAllocationView(), {
       wrapper: wrapper(
@@ -276,9 +265,7 @@ describe("useAllocationView — targeted element read (V2/B-3)", () => {
   });
 
   it("element_query_keeps_kind_element", async () => {
-    mockedView.mockImplementation(async (_workspace, query = {}) =>
-      resultForKind(query)
-    );
+    mockedView.mockImplementation(async (_workspace, query = {}) => resultForKind(query));
 
     const { result } = renderHook(() => useAllocationView(), {
       wrapper: wrapper("/connections?allocated=false"),
@@ -293,9 +280,7 @@ describe("useAllocationView — targeted element read (V2/B-3)", () => {
   });
 
   it("requirement_query_keeps_its_filters", async () => {
-    mockedView.mockImplementation(async (_workspace, query = {}) =>
-      resultForKind(query)
-    );
+    mockedView.mockImplementation(async (_workspace, query = {}) => resultForKind(query));
 
     renderHook(() => useAllocationView(), {
       wrapper: wrapper(
@@ -327,9 +312,7 @@ describe("useAllocationView — element read error/loading (V2 follow-up)", () =
       wrapper: wrapper(),
     });
 
-    await waitFor(() =>
-      expect(result.current.elementsError?.message).toBe("element read down")
-    );
+    await waitFor(() => expect(result.current.elementsError?.message).toBe("element read down"));
 
     // The requirement read succeeded, so no requirement rows are lost.
     expect(result.current.requirements).toHaveLength(2);
@@ -338,9 +321,7 @@ describe("useAllocationView — element read error/loading (V2 follow-up)", () =
   });
 
   it("elements_loading_is_exposed_separately", async () => {
-    let resolveElements:
-      | ((value: AllocationViewResponse) => void)
-      | undefined;
+    let resolveElements: ((value: AllocationViewResponse) => void) | undefined;
     mockedView.mockImplementation(async (_workspace, query = {}) => {
       if (query.kind === "element") {
         return new Promise<AllocationViewResponse>((resolve) => {
@@ -377,12 +358,9 @@ describe("useAllocationView — element read error/loading (V2 follow-up)", () =
       wrapper: wrapper(),
     });
 
-    await waitFor(() =>
-      expect(result.current.error?.message).toBe("rows read down")
-    );
+    await waitFor(() => expect(result.current.error?.message).toBe("rows read down"));
     expect(result.current.elementsError).toBeNull();
     // The element read still delivers its rows.
     expect(result.current.elements).toHaveLength(2);
   });
 });
-

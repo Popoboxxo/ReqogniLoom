@@ -90,9 +90,7 @@ export function DiagramCreateForm({
       setForm(EMPTY_FORM);
       await onCreated(created.id);
     } catch (err) {
-      const msg =
-        (err as { error?: { message?: string } })?.error?.message ??
-        String(err);
+      const msg = (err as { error?: { message?: string } })?.error?.message ?? String(err);
       setError(msg);
     }
   };
@@ -102,9 +100,7 @@ export function DiagramCreateForm({
 
   return (
     <div data-testid="diagram-create-form">
-      <h3 className={styles.heading}>
-        + {t("diagrams.create")}
-      </h3>
+      <h3 className={styles.heading}>+ {t("diagrams.create")}</h3>
       <div className={styles.grid}>
         {/* `FormField` renders a FRAGMENT (label + control + error), so in this
             2-column grid its label would land in r1c1 and its control in r1c2 —
@@ -139,9 +135,7 @@ export function DiagramCreateForm({
           <select
             data-testid="diagram-type-select"
             value={form.diagram_type}
-            onChange={(e) =>
-              setForm({ ...form, diagram_type: e.target.value as DiagramType })
-            }
+            onChange={(e) => setForm({ ...form, diagram_type: e.target.value as DiagramType })}
             className={styles.input}
           >
             {DIAGRAM_TYPES.map((tp) => (

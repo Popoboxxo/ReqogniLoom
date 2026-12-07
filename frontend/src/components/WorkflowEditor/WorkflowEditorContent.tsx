@@ -27,10 +27,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AlertCircle, Info } from "lucide-react";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { useAuth } from "../../context/AuthContext";
-import type {
-  WorkflowEntityType,
-  WorkflowPresetKey,
-} from "../../api/workflows";
+import type { WorkflowEntityType, WorkflowPresetKey } from "../../api/workflows";
 import type { WorkspacePreset } from "../../types";
 import {
   defaultWorkflowPreset,
@@ -81,16 +78,12 @@ export interface GlobalScopeProps {
  * workspace scope, so the illegal combination (workspace scope plus an inert
  * preset) is not representable.
  */
-export type WorkflowEditorContentProps =
-  | WorkspaceScopeProps
-  | GlobalScopeProps;
+export type WorkflowEditorContentProps = WorkspaceScopeProps | GlobalScopeProps;
 
 /** Stable empty list: a fresh ``[]`` per render would churn the props. */
 const NO_PRESETS: readonly WorkflowPresetKey[] = [];
 
-export function WorkflowEditorContent(
-  props: WorkflowEditorContentProps
-): JSX.Element {
+export function WorkflowEditorContent(props: WorkflowEditorContentProps): JSX.Element {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -132,12 +125,7 @@ export function WorkflowEditorContent(
     const workspaceId = activeWorkspace?.id;
     const preset = activeWorkspace?.preset;
     const previous = previousWorkspaceRef.current;
-    if (
-      !isGlobal &&
-      workspaceId &&
-      previous?.id === workspaceId &&
-      previous.preset !== preset
-    ) {
+    if (!isGlobal && workspaceId && previous?.id === workspaceId && previous.preset !== preset) {
       void queryClient.invalidateQueries({
         queryKey: workflowKeys.workspace(workspaceId),
       });
@@ -195,8 +183,7 @@ export function WorkflowEditorContent(
         const next = new URLSearchParams(searchParams);
         // ``globalPreset`` is always set in global scope; the guard keeps the
         // fallback identical for the (unreachable) workspace branch.
-        const tier =
-          (globalPreset && workflowPresetTier(globalPreset)) ?? "standard";
+        const tier = (globalPreset && workflowPresetTier(globalPreset)) ?? "standard";
         next.set("entityType", type);
         next.set("preset", defaultWorkflowPreset(type, tier));
         setSearchParams(next, { replace: true });
@@ -251,8 +238,7 @@ export function WorkflowEditorContent(
 
   // --- canvas interaction handlers ---------------------------------------
   const handleConnectStates = useCallback(
-    (from: string, to: string): void =>
-      openDialog({ kind: "addTransition", from, to }),
+    (from: string, to: string): void => openDialog({ kind: "addTransition", from, to }),
     [openDialog]
   );
 
@@ -285,8 +271,7 @@ export function WorkflowEditorContent(
             void setStateFreeze(name, freeze);
           }
         : undefined,
-      onDeleteState: (name: string) =>
-        openDialog({ kind: "confirmDeleteState", name }),
+      onDeleteState: (name: string) => openDialog({ kind: "confirmDeleteState", name }),
       onEditTransition: (from: string, to: string) =>
         openDialog({ kind: "editTransition", from, to }),
       onDeleteTransition: (from: string, to: string) =>
@@ -306,14 +291,11 @@ export function WorkflowEditorContent(
 
   // Global scope shows the preset being edited; a workspace definition derives
   // it from the graph (the workspace preset is a fallback for the empty state).
-  const headerPreset =
-    globalPreset ?? graph?.preset ?? activeWorkspace?.preset ?? "standard";
+  const headerPreset = globalPreset ?? graph?.preset ?? activeWorkspace?.preset ?? "standard";
 
   const selectedTransition =
     dialog.kind === "editTransition" && graph
-      ? graph.transitions.find(
-          (t) => t.from_state === dialog.from && t.to_state === dialog.to
-        )
+      ? graph.transitions.find((t) => t.from_state === dialog.from && t.to_state === dialog.to)
       : undefined;
 
   return (
@@ -325,11 +307,7 @@ export function WorkflowEditorContent(
         editMode={editMode}
         onToggleEditMode={toggleEditMode}
         canEdit={isAdmin}
-        title={
-          isGlobal
-            ? t("workflow.header.titleGlobal")
-            : t("workflow.header.titleDefault")
-        }
+        title={isGlobal ? t("workflow.header.titleGlobal") : t("workflow.header.titleDefault")}
         presetControl={
           globalProps && globalProps.presetOptions.length > 1 ? (
             <PresetSegmentedControl
@@ -341,11 +319,7 @@ export function WorkflowEditorContent(
         }
       />
 
-      <div
-        className={styles.scopeNotice}
-        role="note"
-        data-testid="workflow-scope-notice"
-      >
+      <div className={styles.scopeNotice} role="note" data-testid="workflow-scope-notice">
         <Info size={14} className={styles.scopeNoticeIcon} aria-hidden="true" />
         {/* Issue #2111: the notice claimed "Sie bearbeiten …" even while the
             editor was in read-only mode (the default, and the only mode a
@@ -364,16 +338,10 @@ export function WorkflowEditorContent(
           )}
         </span>
         <Link
-          to={
-            isGlobal
-              ? "/workflows"
-              : "/system-settings?tab=workflow-defaults"
-          }
+          to={isGlobal ? "/workflows" : "/system-settings?tab=workflow-defaults"}
           className={styles.scopeNoticeLink}
           data-testid={
-            isGlobal
-              ? "workflow-workspace-definitions-link"
-              : "workflow-global-defaults-link"
+            isGlobal ? "workflow-workspace-definitions-link" : "workflow-global-defaults-link"
           }
         >
           {t(
@@ -396,11 +364,7 @@ export function WorkflowEditorContent(
           <WorkflowCanvas
             graph={graph}
             entityType={entityType}
-            workspaceId={
-              globalProps
-                ? `global-${globalProps.preset}`
-                : activeWorkspace?.id
-            }
+            workspaceId={globalProps ? `global-${globalProps.preset}` : activeWorkspace?.id}
             isLoading={isLoading}
             error={error}
             selection={selection}
@@ -436,7 +400,11 @@ export function WorkflowEditorContent(
         </div>
       )}
       {editMode && mutations.error && dialog.kind === "none" && (
-        <div className={`${styles.toast} ${styles.toastError}`} role="alert" data-testid="workflow-error-toast">
+        <div
+          className={`${styles.toast} ${styles.toastError}`}
+          role="alert"
+          data-testid="workflow-error-toast"
+        >
           <AlertCircle size={16} className={styles.toastIcon} aria-hidden="true" />
           {mutations.error}
         </div>
@@ -459,9 +427,7 @@ export function WorkflowEditorContent(
           busy={mutations.busy}
           errorMessage={mutations.error}
           onClose={closeDialog}
-          onSubmit={async (name) =>
-            afterMutation(await mutations.renameState(dialog.name, name))
-          }
+          onSubmit={async (name) => afterMutation(await mutations.renameState(dialog.name, name))}
         />
       )}
       {dialog.kind === "addTransition" && graph && (
@@ -514,9 +480,7 @@ export function WorkflowEditorContent(
           confirmLabel={t("workflow.confirmDialog.defaultConfirmLabel")}
           isSubmitting={mutations.busy}
           onCancel={closeDialog}
-          onConfirm={async () =>
-            afterMutation(await mutations.deleteState(dialog.name))
-          }
+          onConfirm={async () => afterMutation(await mutations.deleteState(dialog.name))}
           testId="workflow-confirm-dialog"
           confirmTestId="workflow-confirm-submit"
           cancelTestId="workflow-confirm-cancel"

@@ -68,11 +68,7 @@ import {
   buildRequirementTree,
   type AllocationRequirementNode,
 } from "./allocation-trees";
-import {
-  EmphasisElementRow,
-  EmphasisRequirementRow,
-  type Emphasise,
-} from "./EmphasisTreeRow";
+import { EmphasisElementRow, EmphasisRequirementRow, type Emphasise } from "./EmphasisTreeRow";
 import { buildEdgePaths, type RowRect } from "./edge-geometry";
 import type { AllocationSelection } from "./useAllocationSelection";
 import styles from "./AllocationTreesRenderer.module.css";
@@ -101,9 +97,7 @@ const EDGE_ID_PREFIX = "allocation:";
 const ROW_SELECTOR = "[data-alloc-row]";
 
 function requirementIdOfPath(pathId: string): string {
-  return pathId.startsWith(EDGE_ID_PREFIX)
-    ? pathId.slice(EDGE_ID_PREFIX.length)
-    : pathId;
+  return pathId.startsWith(EDGE_ID_PREFIX) ? pathId.slice(EDGE_ID_PREFIX.length) : pathId;
 }
 
 export function AllocationTreesRenderer({
@@ -124,9 +118,7 @@ export function AllocationTreesRenderer({
   const frameRef = useRef<number | null>(null);
 
   /** Collapsed subtrees are listed, so the default (expanded) needs no state. */
-  const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(
-    () => new Set<string>()
-  );
+  const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(() => new Set<string>());
   /**
    * V.5 (spec §5.3/§5.8.4): the row the user clicked or focused. It emphasises
    * its edge **and** the row at the other end of that edge; an element row
@@ -136,25 +128,13 @@ export function AllocationTreesRenderer({
     kind: "requirement" | "element";
     id: string;
   } | null>(null);
-  const [draggingRequirementId, setDraggingRequirementId] = useState<
-    string | null
-  >(null);
+  const [draggingRequirementId, setDraggingRequirementId] = useState<string | null>(null);
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
-  const [error, setError] = useState<{ code: string; message: string } | null>(
-    null
-  );
-  const [edgePaths, setEdgePaths] = useState<
-    Array<{ requirementId: string; d: string }>
-  >([]);
+  const [error, setError] = useState<{ code: string; message: string } | null>(null);
+  const [edgePaths, setEdgePaths] = useState<Array<{ requirementId: string; d: string }>>([]);
 
-  const requirementRoots = useMemo(
-    () => buildRequirementTree(requirements),
-    [requirements]
-  );
-  const elementRoots = useMemo(
-    () => buildRequirementTree(elements),
-    [elements]
-  );
+  const requirementRoots = useMemo(() => buildRequirementTree(requirements), [requirements]);
+  const elementRoots = useMemo(() => buildRequirementTree(elements), [elements]);
   const edges = useMemo(
     () => buildAllocationEdges(requirements, elements),
     [requirements, elements]
@@ -225,9 +205,7 @@ export function AllocationTreesRenderer({
   // and React.memo can skip rows whose own `emphasized` boolean stayed equal.
   const emphasise = useCallback<Emphasise>((kind, id): void => {
     setEmphasis((previous) =>
-      previous && previous.kind === kind && previous.id === id
-        ? previous
-        : { kind, id }
+      previous && previous.kind === kind && previous.id === id ? previous : { kind, id }
     );
   }, []);
 
@@ -245,9 +223,7 @@ export function AllocationTreesRenderer({
     const from = new Map<string, RowRect>();
     const to = new Map<string, RowRect>();
 
-    for (const node of Array.from(
-      canvas.querySelectorAll<HTMLElement>(ROW_SELECTOR)
-    )) {
+    for (const node of Array.from(canvas.querySelectorAll<HTMLElement>(ROW_SELECTOR))) {
       const id = node.dataset.allocRow;
       if (!id) continue;
       // A collapsed subtree stays in the DOM for `aria-controls` but has no
@@ -271,9 +247,7 @@ export function AllocationTreesRenderer({
     const x1 = requirementColumn
       ? requirementColumn.getBoundingClientRect().right - canvasRect.left
       : 0;
-    const x2 = elementColumn
-      ? elementColumn.getBoundingClientRect().left - canvasRect.left
-      : x1;
+    const x2 = elementColumn ? elementColumn.getBoundingClientRect().left - canvasRect.left : x1;
 
     setEdgePaths(
       buildEdgePaths(edges, from, to, { x1, x2 }).map((path) => ({
@@ -292,10 +266,7 @@ export function AllocationTreesRenderer({
 
   /** Scroll/resize are throttled to one measurement per animation frame. */
   const scheduleMeasure = useCallback((): void => {
-    if (
-      typeof window === "undefined" ||
-      typeof window.requestAnimationFrame !== "function"
-    ) {
+    if (typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") {
       measure();
       return;
     }
@@ -371,8 +342,7 @@ export function AllocationTreesRenderer({
   const handleDropOnElement = useCallback(
     (elementId: string, event: DragEvent<HTMLElement>): void => {
       event.preventDefault();
-      const requirementId =
-        event.dataTransfer?.getData("text/plain") || draggingRequirementId;
+      const requirementId = event.dataTransfer?.getData("text/plain") || draggingRequirementId;
       setDraggingRequirementId(null);
       setDropTargetId(null);
       if (!canEdit || !requirementId) return;
@@ -409,16 +379,14 @@ export function AllocationTreesRenderer({
    * memoized, so an unrelated subtree performs no DOM work even though its
    * wrapper element object is recreated on a parent render.
    */
-  const renderRequirementNode = (
-    node: AllocationRequirementNode
-  ): JSX.Element => {
+  const renderRequirementNode = (node: AllocationRequirementNode): JSX.Element => {
     const row = node.row;
     const expanded = !collapsedIds.has(row.id);
     const hasChildren = node.children.length > 0;
     const labelId = `alloc-label-${row.id}`;
     const subtreeId = `alloc-subtree-${row.id}`;
     const targetTitle = row.allocated_to
-      ? targetTitleByArtifact.get(row.allocated_to) ?? null
+      ? (targetTitleByArtifact.get(row.allocated_to) ?? null)
       : null;
     // `allocated_to` set but no element in the rendered set: the row is assigned
     // to something the current element filter hides — "outside the filter", not
@@ -500,9 +468,7 @@ export function AllocationTreesRenderer({
     );
   };
 
-  const [mobileColumn, setMobileColumn] = useState<'requirements' | 'elements'>(
-    'requirements'
-  );
+  const [mobileColumn, setMobileColumn] = useState<"requirements" | "elements">("requirements");
 
   return (
     <div className={styles.trees} data-testid="allocation-trees-renderer">
@@ -526,34 +492,28 @@ export function AllocationTreesRenderer({
           type="button"
           className="btn-tab"
           data-testid="allocation-trees-tab-requirements"
-          aria-pressed={mobileColumn === 'requirements'}
-          onClick={() => setMobileColumn('requirements')}
+          aria-pressed={mobileColumn === "requirements"}
+          onClick={() => setMobileColumn("requirements")}
         >
-          {t('connectionView.requirements')}
+          {t("connectionView.requirements")}
         </button>
         <button
           type="button"
           className="btn-tab"
           data-testid="allocation-trees-tab-elements"
-          aria-pressed={mobileColumn === 'elements'}
-          onClick={() => setMobileColumn('elements')}
+          aria-pressed={mobileColumn === "elements"}
+          onClick={() => setMobileColumn("elements")}
         >
-          {t('connectionView.elements')}
+          {t("connectionView.elements")}
         </button>
       </div>
 
       <div className={styles.scroll} ref={scrollRef} data-testid="trees-scroll">
         <div className={styles.canvas} ref={canvasRef}>
           {showEdges && (
-            <svg
-              className={styles.edges}
-              aria-hidden="true"
-              data-testid="allocation-edges"
-            >
+            <svg className={styles.edges} aria-hidden="true" data-testid="allocation-edges">
               {edgePaths.map((path) => {
-                const emphasised = emphasisedRequirementIds.has(
-                  path.requirementId
-                );
+                const emphasised = emphasisedRequirementIds.has(path.requirementId);
                 return (
                   <path
                     key={path.requirementId}
@@ -569,7 +529,7 @@ export function AllocationTreesRenderer({
 
           <section
             className={styles.column}
-            data-mobile-hidden={mobileColumn !== 'requirements'}
+            data-mobile-hidden={mobileColumn !== "requirements"}
             aria-label={t("connectionView.requirements")}
             ref={requirementColumnRef}
           >
@@ -582,15 +542,13 @@ export function AllocationTreesRenderer({
                 {t("connectionView.empty")}
               </p>
             ) : (
-              <ul className={styles.treeList}>
-                {requirementRoots.map(renderRequirementNode)}
-              </ul>
+              <ul className={styles.treeList}>{requirementRoots.map(renderRequirementNode)}</ul>
             )}
           </section>
 
           <section
             className={styles.column}
-            data-mobile-hidden={mobileColumn !== 'elements'}
+            data-mobile-hidden={mobileColumn !== "elements"}
             aria-label={t("connectionView.elements")}
             ref={elementColumnRef}
           >
@@ -603,9 +561,7 @@ export function AllocationTreesRenderer({
                 {t("connectionView.elementsEmpty")}
               </p>
             ) : (
-              <ul className={styles.treeList}>
-                {elementRoots.map(renderElementNode)}
-              </ul>
+              <ul className={styles.treeList}>{elementRoots.map(renderElementNode)}</ul>
             )}
           </section>
         </div>

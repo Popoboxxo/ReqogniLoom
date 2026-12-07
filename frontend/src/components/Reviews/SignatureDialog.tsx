@@ -164,11 +164,7 @@ export function SignatureDialog({
         </div>
 
         {submitError && (
-          <p
-            role="alert"
-            data-testid="signature-dialog-error"
-            className={styles.errorText}
-          >
+          <p role="alert" data-testid="signature-dialog-error" className={styles.errorText}>
             {submitError}
           </p>
         )}

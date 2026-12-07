@@ -170,18 +170,12 @@ export function LlmSettingsSection({
         data-testid="llm-settings-section"
         data-scope="tenant-inherited"
       >
-        <h3 className={styles.heading}>
-          {t("settings.llm.inheritedTitle")}
-        </h3>
+        <h3 className={styles.heading}>{t("settings.llm.inheritedTitle")}</h3>
         <p className={styles.inheritedHint} data-testid="llm-settings-inherited-hint">
           {t("settings.llm.inheritedHint")}
         </p>
         {error && (
-          <p
-            role="alert"
-            data-testid="llm-settings-error"
-            className={styles.errorText}
-          >
+          <p role="alert" data-testid="llm-settings-error" className={styles.errorText}>
             {error}
           </p>
         )}
@@ -210,9 +204,7 @@ export function LlmSettingsSection({
             <div className={styles.summaryRow}>
               <dt className={styles.summaryTerm}>{t("settings.llm.apiKey")}</dt>
               <dd className={styles.summaryValue}>
-                {apiKeyIsSet
-                  ? t("settings.llm.apiKeySet")
-                  : t("settings.llm.apiKeyNotSet")}
+                {apiKeyIsSet ? t("settings.llm.apiKeySet") : t("settings.llm.apiKeyNotSet")}
               </dd>
             </div>
           </dl>
@@ -262,13 +254,10 @@ export function LlmSettingsSection({
         ))}
       </select>
       {!isKnownProvider(provider) && (
-        <p
-          data-testid="llm-provider-unsupported-hint"
-          className={styles.unsupportedHint}
-        >
+        <p data-testid="llm-provider-unsupported-hint" className={styles.unsupportedHint}>
           {t(
             "settings.llm.providerUnsupportedHint",
-            "Provider \"{{provider}}\" is not supported by this UI version. It stays unchanged on save unless you pick a different provider.",
+            'Provider "{{provider}}" is not supported by this UI version. It stays unchanged on save unless you pick a different provider.',
             { provider }
           )}
         </p>
@@ -303,11 +292,7 @@ export function LlmSettingsSection({
         type="password"
         value={apiKey}
         onChange={(e) => setApiKey(e.target.value)}
-        placeholder={
-          apiKeyIsSet
-            ? "••••••••"
-            : t("settings.llm.apiKeyNotSet", "Not set")
-        }
+        placeholder={apiKeyIsSet ? "••••••••" : t("settings.llm.apiKeyNotSet", "Not set")}
         className={styles.input}
       />
 
@@ -325,19 +310,12 @@ export function LlmSettingsSection({
       />
 
       {error && (
-        <p
-          role="alert"
-          data-testid="llm-settings-error"
-          className={styles.errorText}
-        >
+        <p role="alert" data-testid="llm-settings-error" className={styles.errorText}>
           {error}
         </p>
       )}
       {savedOk && (
-        <p
-          data-testid="llm-settings-saved"
-          className={styles.savedText}
-        >
+        <p data-testid="llm-settings-saved" className={styles.savedText}>
           {t("settings.saved", "Saved")}
         </p>
       )}

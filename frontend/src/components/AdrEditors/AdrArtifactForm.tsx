@@ -44,9 +44,7 @@ export function adrToFormValues(adr: Adr): ArtifactFormValues {
   };
 }
 
-export function formValuesToAdrPatch(
-  values: ArtifactFormValues
-): Record<string, unknown> {
+export function formValuesToAdrPatch(values: ArtifactFormValues): Record<string, unknown> {
   const patch: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(values)) {
     if (READ_ONLY_KEYS.has(key)) continue;
@@ -74,28 +72,42 @@ export function AdrArtifactForm({
   return (
     <>
       <ArtifactForm
-      itemType="Adr"
-      artifactId={adr.id}
-      initialValues={initialValues}
-      // DEVIATION from the plan brief (same class as RiskArtifactForm/
-      // IssueArtifactForm, Tasks 19/20): `AttributeItemType` uses "Adr";
-      // `WorkflowArtifactType` mirrors the frontend's own lowercase
-      // workflow-route family ("adr", see WorkflowStatusEditor/workflow-
-      // transitions.ts and the deleted AdrForm's own `artifactType="adr"`).
-      workflowArtifactType="adr"
-      headerActions={<QualityBadge latest={quality.latest} stale={quality.stale} open={quality.open} onToggle={quality.toggle} />}
-      onDirtyChange={onDirtyChange}
-      onSave={async (values) => {
-        const saved = await adrsApi.update(adr.id, formValuesToAdrPatch(values));
-        onSaved();
-        return adrToFormValues(saved);
-      }}
-      onDeprecate={async (targetState, changeReason) => {
-        await workflowTransitionsApi.transition("adr", adr.id, targetState, changeReason);
-        onDeleted();
-      }}
-    />
-      {quality.open ? <QualityPanel workspaceId={adr.workspace_id} entityType="Adr" entityId={adr.id} entityVersion={adr.version} /> : null}
+        itemType="Adr"
+        artifactId={adr.id}
+        initialValues={initialValues}
+        // DEVIATION from the plan brief (same class as RiskArtifactForm/
+        // IssueArtifactForm, Tasks 19/20): `AttributeItemType` uses "Adr";
+        // `WorkflowArtifactType` mirrors the frontend's own lowercase
+        // workflow-route family ("adr", see WorkflowStatusEditor/workflow-
+        // transitions.ts and the deleted AdrForm's own `artifactType="adr"`).
+        workflowArtifactType="adr"
+        headerActions={
+          <QualityBadge
+            latest={quality.latest}
+            stale={quality.stale}
+            open={quality.open}
+            onToggle={quality.toggle}
+          />
+        }
+        onDirtyChange={onDirtyChange}
+        onSave={async (values) => {
+          const saved = await adrsApi.update(adr.id, formValuesToAdrPatch(values));
+          onSaved();
+          return adrToFormValues(saved);
+        }}
+        onDeprecate={async (targetState, changeReason) => {
+          await workflowTransitionsApi.transition("adr", adr.id, targetState, changeReason);
+          onDeleted();
+        }}
+      />
+      {quality.open ? (
+        <QualityPanel
+          workspaceId={adr.workspace_id}
+          entityType="Adr"
+          entityId={adr.id}
+          entityVersion={adr.version}
+        />
+      ) : null}
     </>
   );
 }

@@ -36,9 +36,7 @@ export function ActiveFilterChips({
   const entries: { field: string; index: number; constraint: FilterConstraint }[] = [];
   for (const [field, raw] of Object.entries(filters)) {
     const list = Array.isArray(raw) ? raw : [raw];
-    list.forEach((constraint, index) =>
-      entries.push({ field, index, constraint })
-    );
+    list.forEach((constraint, index) => entries.push({ field, index, constraint }));
   }
 
   if (entries.length === 0) return null;

@@ -21,8 +21,7 @@ vi.mock("react-i18next", () => ({
     t: (key: string, options?: Record<string, unknown>) => {
       const { defaultValue, ...interpolation } = options ?? {};
       const resolved =
-        resolveLocaleKey(key) ??
-        (typeof defaultValue === "string" ? defaultValue : key);
+        resolveLocaleKey(key) ?? (typeof defaultValue === "string" ? defaultValue : key);
       return Object.entries(interpolation).reduce(
         (acc, [name, value]) => acc.replace(`{{${name}}}`, String(value)),
         resolved
@@ -88,19 +87,47 @@ const FULL_ADR_GET_PAYLOAD = {
 } as never;
 
 const TITLE_ATTRIBUTE = {
-  name: "title", kind: "core", type: "text", widget_key: null, fields: [],
-  options: [], required: true, visible: true, locked: false, editable: true,
-  section: "general", order: 1, label: { de: "Titel", en: "Title" },
-  help_text: { de: "", en: "" }, default: null, validation: {},
-  ai_elicit: true, export: true, audience: "basic",
+  name: "title",
+  kind: "core",
+  type: "text",
+  widget_key: null,
+  fields: [],
+  options: [],
+  required: true,
+  visible: true,
+  locked: false,
+  editable: true,
+  section: "general",
+  order: 1,
+  label: { de: "Titel", en: "Title" },
+  help_text: { de: "", en: "" },
+  default: null,
+  validation: {},
+  ai_elicit: true,
+  export: true,
+  audience: "basic",
 } as never;
 
 const DECISION_RECORD_WIDGET_ATTRIBUTE = {
-  name: "decision_record", kind: "core", type: "widget", widget_key: "markdown_tab_group",
-  fields: ["description", "context", "consequences"], options: [], required: false,
-  visible: true, locked: false, editable: true, section: "general", order: 10,
-  label: { de: "Entscheidung", en: "Decision" }, help_text: { de: "", en: "" },
-  default: null, validation: {}, ai_elicit: false, export: true, audience: "basic",
+  name: "decision_record",
+  kind: "core",
+  type: "widget",
+  widget_key: "markdown_tab_group",
+  fields: ["description", "context", "consequences"],
+  options: [],
+  required: false,
+  visible: true,
+  locked: false,
+  editable: true,
+  section: "general",
+  order: 10,
+  label: { de: "Entscheidung", en: "Decision" },
+  help_text: { de: "", en: "" },
+  default: null,
+  validation: {},
+  ai_elicit: false,
+  export: true,
+  audience: "basic",
 } as never;
 
 // Not `as never` itself (unlike its siblings) — spreading a `never`-typed
@@ -108,25 +135,43 @@ const DECISION_RECORD_WIDGET_ATTRIBUTE = {
 // from object types"). Only the three concrete variants derived from it are
 // cast, matching every other attribute fixture in this file.
 const TEXTAREA_ATTRIBUTE_BASE = {
-  kind: "core", type: "textarea", widget_key: null, fields: [],
-  options: [], required: false, visible: true, locked: false, editable: true,
-  section: "general", help_text: { de: "", en: "" }, default: null,
-  validation: {}, ai_elicit: false, export: true, audience: "basic",
+  kind: "core",
+  type: "textarea",
+  widget_key: null,
+  fields: [],
+  options: [],
+  required: false,
+  visible: true,
+  locked: false,
+  editable: true,
+  section: "general",
+  help_text: { de: "", en: "" },
+  default: null,
+  validation: {},
+  ai_elicit: false,
+  export: true,
+  audience: "basic",
 };
 
 const DESCRIPTION_ATTRIBUTE = {
   ...TEXTAREA_ATTRIBUTE_BASE,
-  name: "description", order: 3, label: { de: "Beschreibung", en: "Description" },
+  name: "description",
+  order: 3,
+  label: { de: "Beschreibung", en: "Description" },
 } as never;
 
 const CONTEXT_ATTRIBUTE = {
   ...TEXTAREA_ATTRIBUTE_BASE,
-  name: "context", order: 4, label: { de: "Kontext", en: "Context" },
+  name: "context",
+  order: 4,
+  label: { de: "Kontext", en: "Context" },
 } as never;
 
 const CONSEQUENCES_ATTRIBUTE = {
   ...TEXTAREA_ATTRIBUTE_BASE,
-  name: "consequences", order: 5, label: { de: "Konsequenzen", en: "Consequences" },
+  name: "consequences",
+  order: 5,
+  label: { de: "Konsequenzen", en: "Consequences" },
 } as never;
 
 // `Adr.decision` (backend #373) is a fourth markdown column the deleted
@@ -134,7 +179,9 @@ const CONSEQUENCES_ATTRIBUTE = {
 // stays an ordinary textarea attribute here too.
 const DECISION_ATTRIBUTE = {
   ...TEXTAREA_ATTRIBUTE_BASE,
-  name: "decision", order: 6, label: { de: "Entscheidung (Text)", en: "Decision (text)" },
+  name: "decision",
+  order: 6,
+  label: { de: "Entscheidung (Text)", en: "Decision (text)" },
 } as never;
 
 describe("AdrArtifactForm", () => {
@@ -191,9 +238,7 @@ describe("AdrArtifactForm", () => {
 
   it("renders the three bound markdown fields inside the tab group only", async () => {
     render(<AdrArtifactForm adr={ADR} onSaved={vi.fn()} onDeleted={vi.fn()} />);
-    expect(
-      await screen.findByTestId("artifact-widget-decision_record")
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("artifact-widget-decision_record")).toBeInTheDocument();
     expect(screen.queryByTestId("artifact-field-description")).not.toBeInTheDocument();
     expect(screen.queryByTestId("artifact-field-context")).not.toBeInTheDocument();
     expect(screen.queryByTestId("artifact-field-consequences")).not.toBeInTheDocument();
@@ -229,12 +274,7 @@ describe("AdrArtifactForm", () => {
     await userEvent.click(await screen.findByTestId("artifact-form-deprecate"));
     await userEvent.click(screen.getByTestId("artifact-form-deprecate-confirm"));
     await waitFor(() =>
-      expect(workflowTransitionsApi.transition).toHaveBeenCalledWith(
-        "adr",
-        "a-1",
-        "Superseded",
-        ""
-      )
+      expect(workflowTransitionsApi.transition).toHaveBeenCalledWith("adr", "a-1", "Superseded", "")
     );
     expect(onDeleted).toHaveBeenCalled();
   });

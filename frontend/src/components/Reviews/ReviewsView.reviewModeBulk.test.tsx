@@ -27,8 +27,7 @@ import React from "react";
 vi.mock("../../api/requirements");
 vi.mock("../../context/WorkspaceContext");
 vi.mock("../../api/workflow-transitions", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../api/workflow-transitions")>();
+  const actual = await importOriginal<typeof import("../../api/workflow-transitions")>();
   return {
     ...actual,
     workflowTransitionsApi: {
@@ -56,8 +55,7 @@ const LABELS: Record<string, string> = {
   "reviews.reject": "Ablehnen",
   "reviews.changeReasonLabel": "Begründung",
   "reviews.changeReasonPlaceholder": "Begründung eingeben",
-  "reviews.changeReasonRequired":
-    "Für diesen Übergang ist eine Begründung erforderlich.",
+  "reviews.changeReasonRequired": "Für diesen Übergang ist eine Begründung erforderlich.",
   "reviews.transitionUnavailable":
     "Dieser Übergang ist nicht verfügbar (Rolle oder Workflow-Konfiguration).",
   "reviews.bulkApproveDone": "{{count}} freigegeben",
@@ -68,10 +66,7 @@ const LABELS: Record<string, string> = {
   "workflow.proposal.bulkConfirmFailed": "{{count}} Vorschläge nicht bestätigt",
 };
 vi.mock("react-i18next", () => {
-  const t = (
-    key: string,
-    fallbackOrOptions?: string | Record<string, unknown>,
-  ): string => {
+  const t = (key: string, fallbackOrOptions?: string | Record<string, unknown>): string => {
     if (typeof fallbackOrOptions === "string") return fallbackOrOptions;
     let value = LABELS[key] ?? key;
     if (fallbackOrOptions && typeof fallbackOrOptions === "object") {
@@ -173,7 +168,7 @@ const renderView = () => {
   return render(
     <QueryClientProvider client={queryClient}>
       <ReviewsView />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
 };
 
@@ -181,7 +176,7 @@ const renderView = () => {
 const serveBothQueues = (): void => {
   vi.mocked(requirementsModule.requirementsApi.list).mockImplementation(
     async (_workspaceId: string, status: string) =>
-      (status === "proposed" ? page(PROPOSED_REQUIREMENTS) : page(IN_REVIEW_REQUIREMENTS)) as never,
+      (status === "proposed" ? page(PROPOSED_REQUIREMENTS) : page(IN_REVIEW_REQUIREMENTS)) as never
   );
 };
 
@@ -199,9 +194,7 @@ describe("bulk approve/reject in the review queue (#1196)", () => {
       activeWorkspace: WS,
     } as never);
     serveBothQueues();
-    vi.mocked(workflowTransitionsApi.getTransitions).mockResolvedValue(
-      REVIEW_TRANSITIONS as never,
-    );
+    vi.mocked(workflowTransitionsApi.getTransitions).mockResolvedValue(REVIEW_TRANSITIONS as never);
     vi.mocked(workflowTransitionsApi.transition).mockResolvedValue({} as never);
   });
 
@@ -213,7 +206,7 @@ describe("bulk approve/reject in the review queue (#1196)", () => {
     });
 
     expect(screen.getAllByTestId("review-item-checkbox")).toHaveLength(
-      IN_REVIEW_REQUIREMENTS.length,
+      IN_REVIEW_REQUIREMENTS.length
     );
     // No bulk control before anything is selected.
     expect(screen.queryByTestId("reviews-bulk-confirm-btn")).not.toBeInTheDocument();
@@ -227,11 +220,9 @@ describe("bulk approve/reject in the review queue (#1196)", () => {
     await tickRows(user, 1);
 
     expect(await screen.findByTestId("reviews-bulk-confirm-btn")).toHaveTextContent(
-      "Freigeben (1)",
+      "Freigeben (1)"
     );
-    expect(screen.getByTestId("reviews-bulk-reject-btn")).toHaveTextContent(
-      "Ablehnen (1)",
-    );
+    expect(screen.getByTestId("reviews-bulk-reject-btn")).toHaveTextContent("Ablehnen (1)");
     // One reason field for the whole batch, not one per item.
     expect(screen.getByTestId("reviews-bulk-reason-input")).toBeInTheDocument();
   });
@@ -249,28 +240,18 @@ describe("bulk approve/reject in the review queue (#1196)", () => {
     });
 
     // The target is resolved per item, not from the (empty) detail pane.
-    expect(workflowTransitionsApi.getTransitions).toHaveBeenCalledWith(
-      "requirement",
-      "req-r1",
-    );
-    expect(workflowTransitionsApi.getTransitions).toHaveBeenCalledWith(
-      "requirement",
-      "req-r2",
-    );
+    expect(workflowTransitionsApi.getTransitions).toHaveBeenCalledWith("requirement", "req-r1");
+    expect(workflowTransitionsApi.getTransitions).toHaveBeenCalledWith("requirement", "req-r2");
     for (const id of ["req-r1", "req-r2"]) {
       expect(workflowTransitionsApi.transition).toHaveBeenCalledWith(
         "requirement",
         id,
         "approved",
-        "gate passed",
+        "gate passed"
       );
     }
-    expect(screen.getByTestId("reviews-bulk-confirm-result")).toHaveTextContent(
-      "2 freigegeben",
-    );
-    expect(
-      screen.queryByTestId("reviews-bulk-confirm-error"),
-    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("reviews-bulk-confirm-result")).toHaveTextContent("2 freigegeben");
+    expect(screen.queryByTestId("reviews-bulk-confirm-error")).not.toBeInTheDocument();
   });
 
   it("rejects the selection to the configured reject target with the same reason", async () => {
@@ -289,12 +270,10 @@ describe("bulk approve/reject in the review queue (#1196)", () => {
         "requirement",
         id,
         "draft",
-        "incomplete",
+        "incomplete"
       );
     }
-    expect(screen.getByTestId("reviews-bulk-confirm-result")).toHaveTextContent(
-      "2 abgelehnt",
-    );
+    expect(screen.getByTestId("reviews-bulk-confirm-result")).toHaveTextContent("2 abgelehnt");
   });
 
   it("keeps the run going on a partial failure and reports both counts", async () => {
@@ -316,9 +295,7 @@ describe("bulk approve/reject in the review queue (#1196)", () => {
     const result = screen.getByTestId("reviews-bulk-confirm-result");
     expect(result).toHaveTextContent("1 freigegeben, 1 fehlgeschlagen");
     // The cause of the failed item is surfaced, not swallowed.
-    expect(screen.getByTestId("reviews-bulk-confirm-error")).toHaveTextContent(
-      "409 conflict",
-    );
+    expect(screen.getByTestId("reviews-bulk-confirm-error")).toHaveTextContent("409 conflict");
     // The selection is consumed either way; a second click cannot re-run it.
     expect(screen.queryByTestId("reviews-bulk-confirm-btn")).not.toBeInTheDocument();
   });
@@ -330,7 +307,7 @@ describe("bulk approve/reject in the review queue (#1196)", () => {
       async (_type: string, id: string) =>
         (id === "req-r2"
           ? { ...REVIEW_TRANSITIONS, allowed_transitions: [] }
-          : REVIEW_TRANSITIONS) as never,
+          : REVIEW_TRANSITIONS) as never
     );
 
     renderView();
@@ -346,19 +323,19 @@ describe("bulk approve/reject in the review queue (#1196)", () => {
       "requirement",
       "req-r1",
       "approved",
-      "gate passed",
+      "gate passed"
     );
     expect(workflowTransitionsApi.transition).not.toHaveBeenCalledWith(
       "requirement",
       "req-r2",
       "approved",
-      "gate passed",
+      "gate passed"
     );
     expect(screen.getByTestId("reviews-bulk-confirm-result")).toHaveTextContent(
-      "1 freigegeben, 1 fehlgeschlagen",
+      "1 freigegeben, 1 fehlgeschlagen"
     );
     expect(screen.getByTestId("reviews-bulk-confirm-error")).toHaveTextContent(
-      "Dieser Übergang ist nicht verfügbar",
+      "Dieser Übergang ist nicht verfügbar"
     );
   });
 
@@ -377,10 +354,10 @@ describe("bulk approve/reject in the review queue (#1196)", () => {
     // Nothing was POSTed — the gate is client-side, per item, before any call.
     expect(workflowTransitionsApi.transition).not.toHaveBeenCalled();
     expect(screen.getByTestId("reviews-bulk-confirm-result")).toHaveTextContent(
-      "0 abgelehnt, 2 fehlgeschlagen",
+      "0 abgelehnt, 2 fehlgeschlagen"
     );
     expect(screen.getByTestId("reviews-bulk-confirm-error")).toHaveTextContent(
-      "Für diesen Übergang ist eine Begründung erforderlich.",
+      "Für diesen Übergang ist eine Begründung erforderlich."
     );
   });
 
@@ -408,9 +385,7 @@ describe("bulk approve/reject in the review queue (#1196)", () => {
     await user.click(screen.getByTestId("review-list-item-req-r1"));
 
     expect(screen.getByTestId("review-detail")).toBeInTheDocument();
-    expect(screen.getByTestId("reviews-bulk-reason-input")).toHaveValue(
-      "gate passed",
-    );
+    expect(screen.getByTestId("reviews-bulk-reason-input")).toHaveValue("gate passed");
     expect(screen.getByTestId("reviews-bulk-confirm-btn")).toBeInTheDocument();
   });
 });
@@ -423,7 +398,7 @@ describe("proposals bulk confirm stays unchanged (#1196 regression guard)", () =
     } as never);
     serveBothQueues();
     vi.mocked(workflowTransitionsApi.getTransitions).mockResolvedValue(
-      PROPOSED_TRANSITIONS as never,
+      PROPOSED_TRANSITIONS as never
     );
     vi.mocked(workflowTransitionsApi.transition).mockResolvedValue({} as never);
   });
@@ -444,9 +419,7 @@ describe("proposals bulk confirm stays unchanged (#1196 regression guard)", () =
     // One button only, labelled as before, and no batch reason input.
     expect(bulkButton).toHaveTextContent("Auswahl bestätigen (1)");
     expect(screen.queryByTestId("reviews-bulk-reject-btn")).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId("reviews-bulk-reason-input"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("reviews-bulk-reason-input")).not.toBeInTheDocument();
 
     await user.click(bulkButton);
 
@@ -454,13 +427,13 @@ describe("proposals bulk confirm stays unchanged (#1196 regression guard)", () =
       expect(workflowTransitionsApi.transition).toHaveBeenCalledWith(
         "requirement",
         "req-p1",
-        "draft",
+        "draft"
       );
     });
     expect(workflowTransitionsApi.transition).toHaveBeenCalledTimes(1);
     // The historical report sentence is untouched.
     expect(screen.getByTestId("reviews-bulk-confirm-result")).toHaveTextContent(
-      "1 Vorschläge bestätigt",
+      "1 Vorschläge bestätigt"
     );
   });
 });

@@ -2,18 +2,18 @@
  * Tests for the status -> badge-variant classifier (REQ-L2-RF-030).
  */
 
-import { describe, it, expect } from 'vitest';
-import { BADGE_BASE_STYLE } from './badgeBase';
+import { describe, it, expect } from "vitest";
+import { BADGE_BASE_STYLE } from "./badgeBase";
 import {
   getBadgeVariantStyle,
   getStatusBadgeStyle,
   resolveBadgeVariant,
   type BadgeVariant,
-} from './statusBadge';
+} from "./statusBadge";
 
-describe('resolveBadgeVariant', () => {
+describe("resolveBadgeVariant", () => {
   it('classifies the German "archiviert" state as the warning family', () => {
-    expect(resolveBadgeVariant('archiviert')).toBe('warning');
+    expect(resolveBadgeVariant("archiviert")).toBe("warning");
   });
 
   it('classifies the English "archived" state as the warning family', () => {
@@ -24,19 +24,19 @@ describe('resolveBadgeVariant', () => {
     // `lifecycleTransitions` list instead of being recognised as the
     // dedicated, confirmation-required archive move (goal-workflow.ts
     // `isArchiveTransition`).
-    expect(resolveBadgeVariant('archived')).toBe('warning');
+    expect(resolveBadgeVariant("archived")).toBe("warning");
   });
 
-  it('is case- and whitespace-insensitive for the archived state', () => {
-    expect(resolveBadgeVariant(' Archived ')).toBe('warning');
+  it("is case- and whitespace-insensitive for the archived state", () => {
+    expect(resolveBadgeVariant(" Archived ")).toBe("warning");
   });
 
-  it('falls back to neutral for an unrecognised state', () => {
-    expect(resolveBadgeVariant('some-custom-state')).toBe('neutral');
+  it("falls back to neutral for an unrecognised state", () => {
+    expect(resolveBadgeVariant("some-custom-state")).toBe("neutral");
   });
 
-  it('prefers an explicit badgeVariant override over the name-based table', () => {
-    expect(resolveBadgeVariant('archived', 'success')).toBe('success');
+  it("prefers an explicit badgeVariant override over the name-based table", () => {
+    expect(resolveBadgeVariant("archived", "success")).toBe("success");
   });
 });
 
@@ -48,14 +48,14 @@ describe('resolveBadgeVariant', () => {
  * to exactly one token pair (`getBadgeVariantStyle`). Both tables are frozen
  * here, so re-colouring one call site's badge cannot happen silently.
  */
-describe('badge variant contract (issue #675)', () => {
+describe("badge variant contract (issue #675)", () => {
   /** variant -> the ONLY token pair it may render with. */
   const VARIANT_TOKENS: Record<BadgeVariant, { bg: string; text: string }> = {
-    success: { bg: 'var(--color-badge-success-bg)', text: 'var(--color-badge-success-text)' },
-    info: { bg: 'var(--color-badge-info-bg)', text: 'var(--color-badge-info-text)' },
-    warning: { bg: 'var(--color-badge-warning-bg)', text: 'var(--color-badge-warning-text)' },
-    danger: { bg: 'var(--color-badge-danger-bg)', text: 'var(--color-badge-danger-text)' },
-    neutral: { bg: 'var(--color-badge-neutral-bg)', text: 'var(--color-badge-neutral-text)' },
+    success: { bg: "var(--color-badge-success-bg)", text: "var(--color-badge-success-text)" },
+    info: { bg: "var(--color-badge-info-bg)", text: "var(--color-badge-info-text)" },
+    warning: { bg: "var(--color-badge-warning-bg)", text: "var(--color-badge-warning-text)" },
+    danger: { bg: "var(--color-badge-danger-bg)", text: "var(--color-badge-danger-text)" },
+    neutral: { bg: "var(--color-badge-neutral-bg)", text: "var(--color-badge-neutral-text)" },
   };
 
   const ALL_VARIANTS = Object.keys(VARIANT_TOKENS) as BadgeVariant[];
@@ -66,7 +66,7 @@ describe('badge variant contract (issue #675)', () => {
     expect(style.color).toBe(VARIANT_TOKENS[variant].text);
   });
 
-  it('gives every variant the identical box model (geometry is not variant-specific)', () => {
+  it("gives every variant the identical box model (geometry is not variant-specific)", () => {
     for (const variant of ALL_VARIANTS) {
       const style = getBadgeVariantStyle(variant);
       expect(style.minHeight).toBe(BADGE_BASE_STYLE.minHeight);
@@ -76,7 +76,7 @@ describe('badge variant contract (issue #675)', () => {
     }
   });
 
-  it('falls back to neutral for an unknown/absent variant', () => {
+  it("falls back to neutral for an unknown/absent variant", () => {
     expect(getBadgeVariantStyle(null).background).toBe(VARIANT_TOKENS.neutral.bg);
     expect(getBadgeVariantStyle(undefined).color).toBe(VARIANT_TOKENS.neutral.text);
   });
@@ -89,31 +89,31 @@ describe('badge variant contract (issue #675)', () => {
    */
   const STATE_VARIANTS: Array<[string, BadgeVariant]> = [
     // success — approved / verified / done
-    ['approved', 'success'],
-    ['verified', 'success'],
-    ['mitigated', 'success'],
-    ['freigegeben', 'success'],
+    ["approved", "success"],
+    ["verified", "success"],
+    ["mitigated", "success"],
+    ["freigegeben", "success"],
     // info — in progress / proposed
-    ['in_review', 'info'],
-    ['in progress', 'info'],
-    ['proposed', 'info'],
-    ['submitted', 'info'],
+    ["in_review", "info"],
+    ["in progress", "info"],
+    ["proposed", "info"],
+    ["submitted", "info"],
     // warning — recoverable / needs attention
-    ['blocked', 'warning'],
-    ['skipped', 'warning'],
-    ['archived', 'warning'],
-    ['suspect', 'warning'],
+    ["blocked", "warning"],
+    ["skipped", "warning"],
+    ["archived", "warning"],
+    ["suspect", "warning"],
     // danger — rejected / failed / withdrawn
-    ['rejected', 'danger'],
-    ['failed', 'danger'],
-    ['deprecated', 'danger'],
-    ['superseded', 'danger'],
+    ["rejected", "danger"],
+    ["failed", "danger"],
+    ["deprecated", "danger"],
+    ["superseded", "danger"],
     // neutral — not started / informational
-    ['draft', 'neutral'],
-    ['entwurf', 'neutral'],
-    ['open', 'neutral'],
-    ['accepted', 'neutral'],
-    ['not_run', 'neutral'],
+    ["draft", "neutral"],
+    ["entwurf", "neutral"],
+    ["open", "neutral"],
+    ["accepted", "neutral"],
+    ["not_run", "neutral"],
   ];
 
   it.each(STATE_VARIANTS)('classifies state "%s" as "%s"', (state, variant) => {
@@ -123,7 +123,7 @@ describe('badge variant contract (issue #675)', () => {
     expect(getStatusBadgeStyle(state)).toEqual(getBadgeVariantStyle(variant));
   });
 
-  it('is case- and whitespace-insensitive for every documented state', () => {
+  it("is case- and whitespace-insensitive for every documented state", () => {
     for (const [state, variant] of STATE_VARIANTS) {
       expect(resolveBadgeVariant(`  ${state.toUpperCase()}  `)).toBe(variant);
     }

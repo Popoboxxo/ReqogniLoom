@@ -65,7 +65,7 @@ describe("SE-metrics KPI grid columns (#809)", () => {
 
   it("is wired into the dashboard as a class, not an inline template", () => {
     const tsx = readSource(KPI_TSX);
-    expect(tsx).toContain('className={styles.tileGrid}');
+    expect(tsx).toContain("className={styles.tileGrid}");
     expect(tsx).not.toContain("gridTemplateColumns");
   });
 });
@@ -75,7 +75,7 @@ describe("dashboard workspace card grid (#806)", () => {
 
   it("uses auto-fit with 1fr tracks so a short row fills the content width", () => {
     expect(css).toContain(
-      "grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));",
+      "grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));"
     );
     // auto-fill would keep the empty tracks of a partially filled row and
     // re-create the empty-page gap #806 reports.

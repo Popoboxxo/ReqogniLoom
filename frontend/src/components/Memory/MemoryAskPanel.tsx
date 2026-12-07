@@ -131,9 +131,7 @@ export function MemoryAskPanel({
             data-testid={`${testIdPrefix}-reasoning`}
             className={styles.select}
             value={reasoningLevel}
-            onChange={(e) =>
-              setReasoningLevel(e.target.value as MemoryReasoningLevel | "")
-            }
+            onChange={(e) => setReasoningLevel(e.target.value as MemoryReasoningLevel | "")}
           >
             <option value="">{t("memory.ask.reasoningDefault")}</option>
             {MEMORY_REASONING_LEVELS.map((level) => (
@@ -156,11 +154,7 @@ export function MemoryAskPanel({
       <p className={styles.shortcutHint}>{t("memory.ask.keyboardHint")}</p>
 
       {validationError && (
-        <InlineAlert
-          tone="error"
-          testId={`${testIdPrefix}-validation`}
-          className={styles.error}
-        >
+        <InlineAlert tone="error" testId={`${testIdPrefix}-validation`} className={styles.error}>
           {validationError}
         </InlineAlert>
       )}
@@ -170,11 +164,7 @@ export function MemoryAskPanel({
         </InlineAlert>
       )}
       {isAsking && (
-        <InlineAlert
-          tone="loading"
-          testId={`${testIdPrefix}-loading`}
-          className={styles.loading}
-        >
+        <InlineAlert tone="loading" testId={`${testIdPrefix}-loading`} className={styles.loading}>
           {t("loading")}
         </InlineAlert>
       )}
@@ -194,11 +184,7 @@ export function MemoryAskPanel({
               {answer.answer}
             </p>
           ) : (
-            <InlineAlert
-              tone="empty"
-              testId={`${testIdPrefix}-empty`}
-              className={styles.empty}
-            >
+            <InlineAlert tone="empty" testId={`${testIdPrefix}-empty`} className={styles.empty}>
               {t("memory.ask.empty")}
             </InlineAlert>
           )}

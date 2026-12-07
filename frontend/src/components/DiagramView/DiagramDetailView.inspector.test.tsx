@@ -109,12 +109,8 @@ function renderDetail(detail: DiagramDetail): ReturnType<typeof render> {
   useDiagramDetailMock.mockReturnValue(hookResult(detail));
   return render(
     <MemoryRouter initialEntries={[`/diagrams/${DIAGRAM_ID}`]}>
-      <DiagramDetailView
-        diagramId={DIAGRAM_ID}
-        onBack={vi.fn()}
-        onChanged={vi.fn()}
-      />
-    </MemoryRouter>,
+      <DiagramDetailView diagramId={DIAGRAM_ID} onBack={vi.fn()} onChanged={vi.fn()} />
+    </MemoryRouter>
   );
 }
 
@@ -168,9 +164,7 @@ describe("DiagramDetailView — inspector mount (#1762 M7)", () => {
     fireEvent.click(screen.getByTestId("inspector-tab-comments"));
 
     await waitFor(() => {
-      expect(commentsModule.commentsApi.list).toHaveBeenCalledWith(
-        "artifact-diag-global",
-      );
+      expect(commentsModule.commentsApi.list).toHaveBeenCalledWith("artifact-diag-global");
     });
   });
 

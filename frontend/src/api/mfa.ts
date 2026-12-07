@@ -98,10 +98,7 @@ export function confirmTotp(code: string): Promise<MfaConfirmResult> {
 
 /** `POST /api/v1/auth/mfa/recovery-codes/regenerate/` — rotate the codes. */
 export function regenerateRecoveryCodes(code: string): Promise<MfaRecoveryCodesResult> {
-  return apiClient.post<MfaRecoveryCodesResult>(
-    "/auth/mfa/recovery-codes/regenerate/",
-    { code }
-  );
+  return apiClient.post<MfaRecoveryCodesResult>("/auth/mfa/recovery-codes/regenerate/", { code });
 }
 
 /** `POST /api/v1/auth/mfa/disable/` — password + current code remove the factor. */

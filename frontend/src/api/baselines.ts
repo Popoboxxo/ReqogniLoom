@@ -131,10 +131,7 @@ export const SE_AUDITOR_BLOCKED_CODE = "SE_AUDITOR_BLOCKED";
 
 /** True when `err` is the API's SE-Auditor block envelope (GH-513). */
 export function isSeAuditorBlocked(err: unknown): boolean {
-  return (
-    (err as { error?: { code?: string } })?.error?.code ===
-    SE_AUDITOR_BLOCKED_CODE
-  );
+  return (err as { error?: { code?: string } })?.error?.code === SE_AUDITOR_BLOCKED_CODE;
 }
 
 /**
@@ -148,11 +145,7 @@ export function isSeAuditorBlocked(err: unknown): boolean {
  * `BaselineRollbackResultSerializer`).
  */
 export type RollbackItemAction =
-  | "restore"
-  | "reactivate"
-  | "unchanged"
-  | "unsupported"
-  | "created_since";
+  "restore" | "reactivate" | "unchanged" | "unsupported" | "created_since";
 
 /**
  * One differing restorable field, as the plan reports it (ADR-025 R4):
@@ -255,10 +248,7 @@ export const baselinesApi = {
    * `tag` is omitted entirely when absent — an empty string would be read as
    * a (rejected) empty label by the backend.
    */
-  list(params: {
-    workspace_id: UUID;
-    tag?: string;
-  }): Promise<PaginatedResponse<Baseline>> {
+  list(params: { workspace_id: UUID; tag?: string }): Promise<PaginatedResponse<Baseline>> {
     return getList<Baseline>("/baselines/", {
       workspace_id: params.workspace_id,
       ...(params.tag ? { tag: params.tag } : {}),
@@ -316,9 +306,7 @@ export const baselinesApi = {
    * no change request (ADR-025 R8).
    */
   rollbackPreview(id: UUID): Promise<RollbackPreview> {
-    return apiClient.get<RollbackPreview>(
-      `/baselines/${id}/rollback-preview/`
-    );
+    return apiClient.get<RollbackPreview>(`/baselines/${id}/rollback-preview/`);
   },
 
   /**
@@ -327,14 +315,8 @@ export const baselinesApi = {
    * affected-item set, so approval happens against exactly the items the
    * rollback would write.
    */
-  rollbackRequest(
-    id: UUID,
-    payload: RollbackRequestPayload
-  ): Promise<RollbackRequestResult> {
-    return apiClient.post<RollbackRequestResult>(
-      `/baselines/${id}/rollback-request/`,
-      payload
-    );
+  rollbackRequest(id: UUID, payload: RollbackRequestPayload): Promise<RollbackRequestResult> {
+    return apiClient.post<RollbackRequestResult>(`/baselines/${id}/rollback-request/`, payload);
   },
 
   /**
@@ -342,14 +324,8 @@ export const baselinesApi = {
    * re-derived, checked against the CR's affected-item set and written as new
    * versions; any failure rolls the whole run back (ADR-025 R1/R3/R5).
    */
-  rollbackApply(
-    id: UUID,
-    payload: RollbackApplyPayload
-  ): Promise<RollbackResult> {
-    return apiClient.post<RollbackResult>(
-      `/baselines/${id}/rollback/`,
-      payload
-    );
+  rollbackApply(id: UUID, payload: RollbackApplyPayload): Promise<RollbackResult> {
+    return apiClient.post<RollbackResult>(`/baselines/${id}/rollback/`, payload);
   },
 
   /**
@@ -375,8 +351,6 @@ export const baselinesApi = {
       query.artifact_id = String(params.artifactId);
     }
     const qs = new URLSearchParams(query).toString();
-    return apiClient.get<ScopePreview>(
-      `/baselines/scope-preview/${qs ? `?${qs}` : ""}`
-    );
+    return apiClient.get<ScopePreview>(`/baselines/scope-preview/${qs ? `?${qs}` : ""}`);
   },
 };

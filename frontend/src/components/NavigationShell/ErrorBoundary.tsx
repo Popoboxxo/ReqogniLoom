@@ -44,15 +44,10 @@ interface ErrorBoundaryState {
  * would then throw inside the error boundary itself (review finding R2).
  */
 function createReferenceId(): string {
-  return (
-    Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8)
-  );
+  return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
 }
 
-export class ErrorBoundary extends Component<
-  ErrorBoundaryProps,
-  ErrorBoundaryState
-> {
+export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   constructor(props: ErrorBoundaryProps) {
     super(props);
     this.state = { hasError: false };
@@ -90,13 +85,7 @@ export class ErrorBoundary extends Component<
       return this.props.children;
     }
 
-    const {
-      reloadLabel,
-      backLabel,
-      errorTitle,
-      hintLabel,
-      referenceLabel,
-    } = this.props;
+    const { reloadLabel, backLabel, errorTitle, hintLabel, referenceLabel } = this.props;
 
     return (
       <div role="alert" className={styles.wrapper}>
@@ -106,8 +95,16 @@ export class ErrorBoundary extends Component<
           {referenceLabel}: <code>{referenceId}</code>
         </p>
         <div className={styles.actions}>
-          <button className="btn-primary" onClick={this.handleReload} data-testid="error-reload-btn">{reloadLabel}</button>
-          <button className="btn-secondary" onClick={this.handleBack} data-testid="error-back-btn">{backLabel}</button>
+          <button
+            className="btn-primary"
+            onClick={this.handleReload}
+            data-testid="error-reload-btn"
+          >
+            {reloadLabel}
+          </button>
+          <button className="btn-secondary" onClick={this.handleBack} data-testid="error-back-btn">
+            {backLabel}
+          </button>
         </div>
       </div>
     );

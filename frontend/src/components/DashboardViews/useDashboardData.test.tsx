@@ -115,9 +115,7 @@ describe("useDashboardData (Issue #2131)", () => {
   });
 
   it("issues exactly ONE overview request for five workspaces (no N+1)", async () => {
-    vi.mocked(workspacesModule.workspacesApi.overview).mockResolvedValue(
-      OVERVIEW
-    );
+    vi.mocked(workspacesModule.workspacesApi.overview).mockResolvedValue(OVERVIEW);
 
     const { result } = renderHook(() => useDashboardData(), {
       wrapper: createWrapper(newQueryClient()),
@@ -130,9 +128,7 @@ describe("useDashboardData (Issue #2131)", () => {
   });
 
   it("enriches each workspace with its own numbers from the single response", async () => {
-    vi.mocked(workspacesModule.workspacesApi.overview).mockResolvedValue(
-      OVERVIEW
-    );
+    vi.mocked(workspacesModule.workspacesApi.overview).mockResolvedValue(OVERVIEW);
 
     const { result } = renderHook(() => useDashboardData(), {
       wrapper: createWrapper(newQueryClient()),
@@ -150,9 +146,7 @@ describe("useDashboardData (Issue #2131)", () => {
   });
 
   it("is loading while the overview request is in flight", () => {
-    vi.mocked(workspacesModule.workspacesApi.overview).mockReturnValue(
-      new Promise(() => {})
-    );
+    vi.mocked(workspacesModule.workspacesApi.overview).mockReturnValue(new Promise(() => {}));
 
     const { result } = renderHook(() => useDashboardData(), {
       wrapper: createWrapper(newQueryClient()),

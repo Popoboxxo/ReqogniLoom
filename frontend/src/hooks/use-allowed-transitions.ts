@@ -8,7 +8,7 @@ import {
 
 export function useAllowedTransitions(
   artifactType: WorkflowArtifactType | undefined,
-  artifactId: string | null,
+  artifactId: string | null
 ): WorkflowAllowedTransition[] {
   const [transitions, setTransitions] = useState<WorkflowAllowedTransition[]>([]);
 
@@ -20,10 +20,7 @@ export function useAllowedTransitions(
     let cancelled = false;
     const load = async (): Promise<void> => {
       try {
-        const response = await workflowTransitionsApi.getTransitions(
-          artifactType,
-          artifactId,
-        );
+        const response = await workflowTransitionsApi.getTransitions(artifactType, artifactId);
         if (!cancelled) setTransitions(response?.allowed_transitions ?? []);
       } catch {
         if (!cancelled) setTransitions([]);

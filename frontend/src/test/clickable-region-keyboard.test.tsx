@@ -119,14 +119,16 @@ const ICD = {
   invariants: [],
 } as never;
 
-const TREE_NODES: WorkspaceTreeNode[] = [
-  { id: "n1", name: "Alpha Need", parentId: null },
-];
+const TREE_NODES: WorkspaceTreeNode[] = [{ id: "n1", name: "Alpha Need", parentId: null }];
 
 /** A tiny host for the hook itself. */
 function ActivationHost({ onActivate }: { onActivate: () => void }): JSX.Element {
   const activation = useActivationKeys(onActivate, { role: "button" });
-  return <div data-testid="host" {...activation}>host</div>;
+  return (
+    <div data-testid="host" {...activation}>
+      host
+    </div>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -165,7 +167,9 @@ describe("useActivationKeys (APG button pattern)", () => {
       const activation = useActivationKeys(onActivate, { role: "button" });
       return (
         <div data-testid="outer" {...activation}>
-          <button type="button" data-testid="inner">inner</button>
+          <button type="button" data-testid="inner">
+            inner
+          </button>
         </div>
       );
     }
@@ -182,13 +186,7 @@ describe("useActivationKeys (APG button pattern)", () => {
 describe("clickable regions activate with Enter and Space (UI-006)", () => {
   it.each(["Enter", " "])("WorkspaceCard body — %s", (key) => {
     const onSelect = vi.fn();
-    render(
-      <WorkspaceCard
-        workspace={WORKSPACE}
-        onSelect={onSelect}
-        onOpenSettings={vi.fn()}
-      />,
-    );
+    render(<WorkspaceCard workspace={WORKSPACE} onSelect={onSelect} onOpenSettings={vi.fn()} />);
     const region = screen.getByTestId("workspace-card-clickable-region");
     expect(region).toHaveAttribute("role", "button");
     fireEvent.keyDown(region, { key });
@@ -214,7 +212,7 @@ describe("clickable regions activate with Enter and Space (UI-006)", () => {
         onToggleSectionVisible={vi.fn()}
         onSetSectionLayout={vi.fn()}
         readOnly={false}
-      />,
+      />
     );
     // A11Y-08: the row is no longer role="button" (it contained checkboxes and
     // buttons → nested-interactive). Keyboard activation belongs to the label
@@ -227,9 +225,7 @@ describe("clickable regions activate with Enter and Space (UI-006)", () => {
 
   it.each(["Enter", " "])("AttributeTable row (previously broken) — %s", (key) => {
     const onSelect = vi.fn();
-    render(
-      <AttributeTable attributes={ATTRIBUTES} selected={null} onSelect={onSelect} />,
-    );
+    render(<AttributeTable attributes={ATTRIBUTES} selected={null} onSelect={onSelect} />);
     const row = screen.getByTestId("attribute-table-row-title");
     // Native table semantics stay: no fake button role on the <tr>.
     expect(row.tagName).toBe("TR");
@@ -247,7 +243,7 @@ describe("clickable regions activate with Enter and Space (UI-006)", () => {
         attributes={[attr({ name: "alpha" }), attr({ name: "beta" })]}
         selected={null}
         onSelect={onSelect}
-      />,
+      />
     );
     const sortButton = screen.getByTestId("attribute-table-sort-name");
     expect(sortButton.tagName).toBe("BUTTON");
@@ -259,12 +255,16 @@ describe("clickable regions activate with Enter and Space (UI-006)", () => {
     sortButton.focus();
     await user.keyboard("{Enter}");
     expect(
-      screen.getAllByTestId(/^attribute-table-row-[a-z]+$/).map((r) => r.getAttribute("data-testid")),
+      screen
+        .getAllByTestId(/^attribute-table-row-[a-z]+$/)
+        .map((r) => r.getAttribute("data-testid"))
     ).toEqual(["attribute-table-row-beta", "attribute-table-row-alpha"]);
 
     await user.keyboard(" ");
     expect(
-      screen.getAllByTestId(/^attribute-table-row-[a-z]+$/).map((r) => r.getAttribute("data-testid")),
+      screen
+        .getAllByTestId(/^attribute-table-row-[a-z]+$/)
+        .map((r) => r.getAttribute("data-testid"))
     ).toEqual(["attribute-table-row-alpha", "attribute-table-row-beta"]);
   });
 
@@ -277,7 +277,7 @@ describe("clickable regions activate with Enter and Space (UI-006)", () => {
         onSelect={onSelect}
         onEdit={vi.fn()}
         onDelete={vi.fn()}
-      />,
+      />
     );
     const row = screen.getByTestId("glossary-row-term-1");
     expect(row).toHaveAttribute("role", "button");
@@ -313,7 +313,7 @@ describe("clickable regions activate with Enter and Space (UI-006)", () => {
         setNvPost={vi.fn()}
         nvInv=""
         setNvInv={vi.fn()}
-      />,
+      />
     );
     const row = screen.getByTestId("similar-icd-icd-2");
     expect(row.tagName).toBe("LI");
@@ -383,7 +383,9 @@ describe("useActivationKeys follows the latest callback", () => {
       const activation = useActivationKeys(n === 0 ? first : second);
       return (
         <div data-testid="changing" {...activation}>
-          <button type="button" onClick={() => setN(1)}>next</button>
+          <button type="button" onClick={() => setN(1)}>
+            next
+          </button>
         </div>
       );
     }

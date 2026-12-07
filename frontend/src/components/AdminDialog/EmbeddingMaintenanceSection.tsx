@@ -15,8 +15,8 @@
  * (e.g. the ownership refusal of the align DDL).
  */
 
-import { useCallback, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useCallback, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   adminOpsApi,
   type AlignPreview,
@@ -26,10 +26,10 @@ import {
   type ReembedPreview,
   type ReembedResult,
   type SystemHealthComponent,
-} from '../../api/admin-ops';
-import { ConfirmDialog } from '../shared/ConfirmDialog';
-import { toUserErrorMessage } from '../../utils/userErrorMessage';
-import styles from './SystemHealthDialog.module.css';
+} from "../../api/admin-ops";
+import { ConfirmDialog } from "../shared/ConfirmDialog";
+import { toUserErrorMessage } from "../../utils/userErrorMessage";
+import styles from "./SystemHealthDialog.module.css";
 
 export interface EmbeddingMaintenanceSectionProps {
   /** The ``embedding_state`` component of the health snapshot, if present. */
@@ -38,7 +38,7 @@ export interface EmbeddingMaintenanceSectionProps {
   onChanged?: () => void;
 }
 
-type Busy = 'align-preview' | 'align-apply' | 'reembed-preview' | 'reembed-apply' | null;
+type Busy = "align-preview" | "align-apply" | "reembed-preview" | "reembed-apply" | null;
 
 const STATE_CLASS: Record<string, string> = {
   ok: styles.embeddingStateOk,
@@ -51,7 +51,7 @@ const STATE_CLASS: Record<string, string> = {
 };
 
 function count(value: number | null | undefined): string {
-  return value === null || value === undefined ? '—' : String(value);
+  return value === null || value === undefined ? "—" : String(value);
 }
 
 function columnsOf(component: SystemHealthComponent): EmbeddingColumnStatus[] {
@@ -71,10 +71,10 @@ export function EmbeddingMaintenanceSection({
   const [reembedForce, setReembedForce] = useState(false);
   const [reembedPreview, setReembedPreview] = useState<ReembedPreview | null>(null);
   const [reembedResult, setReembedResult] = useState<ReembedResult | null>(null);
-  const [confirming, setConfirming] = useState<'align' | 'reembed' | null>(null);
+  const [confirming, setConfirming] = useState<"align" | "reembed" | null>(null);
 
   const previewAlign = useCallback(async (): Promise<void> => {
-    setBusy('align-preview');
+    setBusy("align-preview");
     setError(null);
     setAlignResult(null);
     try {
@@ -91,13 +91,13 @@ export function EmbeddingMaintenanceSection({
 
   const applyAlign = useCallback(async (): Promise<void> => {
     setConfirming(null);
-    setBusy('align-apply');
+    setBusy("align-apply");
     setError(null);
     try {
       const result = (await adminOpsApi.alignEmbeddings({
         dry_run: false,
-        confirm: 'ALIGN',
-        change_reason: 'admin UI: align embedding column dimensions',
+        confirm: "ALIGN",
+        change_reason: "admin UI: align embedding column dimensions",
       })) as AlignResult;
       setAlignResult(result);
       setAlignPreview(null);
@@ -110,7 +110,7 @@ export function EmbeddingMaintenanceSection({
   }, [onChanged, t]);
 
   const previewReembed = useCallback(async (): Promise<void> => {
-    setBusy('reembed-preview');
+    setBusy("reembed-preview");
     setError(null);
     setReembedResult(null);
     try {
@@ -128,16 +128,16 @@ export function EmbeddingMaintenanceSection({
 
   const applyReembed = useCallback(async (): Promise<void> => {
     setConfirming(null);
-    setBusy('reembed-apply');
+    setBusy("reembed-apply");
     setError(null);
     try {
       const result = (await adminOpsApi.reembedEmbeddings({
         dry_run: false,
         force: reembedForce,
-        confirm: 'REEMBED',
+        confirm: "REEMBED",
         change_reason: reembedForce
-          ? 'admin UI: recompute all embeddings'
-          : 'admin UI: backfill missing embeddings',
+          ? "admin UI: recompute all embeddings"
+          : "admin UI: backfill missing embeddings",
       })) as ReembedResult;
       setReembedResult(result);
       setReembedPreview(null);
@@ -151,7 +151,7 @@ export function EmbeddingMaintenanceSection({
 
   if (!component) return null;
 
-  const state = (component.state ?? 'unknown') as EmbeddingState;
+  const state = (component.state ?? "unknown") as EmbeddingState;
   const columns = columnsOf(component);
   const provider = component.provider;
   const alignDisabled = busy !== null || !alignPreview || alignPreview.noop;
@@ -159,12 +159,12 @@ export function EmbeddingMaintenanceSection({
 
   return (
     <section data-testid="embedding-maintenance">
-      <h3 className={styles.sectionHeading}>{t('systemHealth.embeddings.title')}</h3>
+      <h3 className={styles.sectionHeading}>{t("systemHealth.embeddings.title")}</h3>
 
       <div data-testid="embedding-state-summary" className={styles.embeddingSummary}>
         <span
           data-testid="embedding-state-badge"
-          className={`${styles.embeddingStateBadge} ${STATE_CLASS[state] ?? ''}`}
+          className={`${styles.embeddingStateBadge} ${STATE_CLASS[state] ?? ""}`}
         >
           {t(`systemHealth.embeddings.state.${state}`)}
         </span>
@@ -175,9 +175,9 @@ export function EmbeddingMaintenanceSection({
 
       {provider && (
         <p data-testid="embedding-provider-line" className={styles.embeddingProvider}>
-          {t('systemHealth.embeddings.providerLine', {
-            provider: provider.name ?? '—',
-            model: provider.model ?? '—',
+          {t("systemHealth.embeddings.providerLine", {
+            provider: provider.name ?? "—",
+            model: provider.model ?? "—",
             providerDims: count(provider.dimensions),
             configuredDims: count(component.configured_dimensions),
           })}
@@ -187,11 +187,11 @@ export function EmbeddingMaintenanceSection({
       <table data-testid="embedding-column-table" className={styles.embeddingTable}>
         <thead>
           <tr>
-            <th scope="col">{t('systemHealth.embeddings.column')}</th>
-            <th scope="col">{t('systemHealth.embeddings.actual')}</th>
-            <th scope="col">{t('systemHealth.embeddings.expected')}</th>
-            <th scope="col">{t('systemHealth.embeddings.embedded')}</th>
-            <th scope="col">{t('systemHealth.embeddings.nullRows')}</th>
+            <th scope="col">{t("systemHealth.embeddings.column")}</th>
+            <th scope="col">{t("systemHealth.embeddings.actual")}</th>
+            <th scope="col">{t("systemHealth.embeddings.expected")}</th>
+            <th scope="col">{t("systemHealth.embeddings.embedded")}</th>
+            <th scope="col">{t("systemHealth.embeddings.nullRows")}</th>
           </tr>
         </thead>
         <tbody>
@@ -203,7 +203,7 @@ export function EmbeddingMaintenanceSection({
                   column.matches_configured ? styles.embeddingMatch : styles.embeddingMismatch
                 }
               >
-                {column.db_type ?? t('systemHealth.embeddings.absent')}
+                {column.db_type ?? t("systemHealth.embeddings.absent")}
               </td>
               <td>{`vector(${count(component.configured_dimensions)})`}</td>
               <td>{`${count(column.rows_embedded)}/${count(column.rows_total)}`}</td>
@@ -231,27 +231,27 @@ export function EmbeddingMaintenanceSection({
           onClick={() => void previewAlign()}
           disabled={busy !== null}
         >
-          {busy === 'align-preview' ? '…' : t('systemHealth.embeddings.previewAlign')}
+          {busy === "align-preview" ? "…" : t("systemHealth.embeddings.previewAlign")}
         </button>
         <button
           type="button"
           className="btn-primary"
           data-testid="embedding-align-apply"
-          onClick={() => setConfirming('align')}
+          onClick={() => setConfirming("align")}
           disabled={alignDisabled}
         >
-          {busy === 'align-apply' ? '…' : t('systemHealth.embeddings.applyAlign')}
+          {busy === "align-apply" ? "…" : t("systemHealth.embeddings.applyAlign")}
         </button>
       </div>
 
       {alignPreview && (
         <div data-testid="embedding-align-preview-box" className={styles.embeddingPreview}>
           {alignPreview.noop ? (
-            <p>{t('systemHealth.embeddings.alignNoop')}</p>
+            <p>{t("systemHealth.embeddings.alignNoop")}</p>
           ) : (
             <>
               <p>
-                {t('systemHealth.embeddings.alignPlan', {
+                {t("systemHealth.embeddings.alignPlan", {
                   columns: alignPreview.pending_columns.length,
                   target: alignPreview.target_type,
                 })}
@@ -263,10 +263,10 @@ export function EmbeddingMaintenanceSection({
                 }
               >
                 {alignPreview.rows_to_discard > 0
-                  ? t('systemHealth.embeddings.alignDiscards', {
+                  ? t("systemHealth.embeddings.alignDiscards", {
                       count: alignPreview.rows_to_discard,
                     })
-                  : t('systemHealth.embeddings.alignNoVectors')}
+                  : t("systemHealth.embeddings.alignNoVectors")}
               </p>
             </>
           )}
@@ -275,7 +275,7 @@ export function EmbeddingMaintenanceSection({
 
       {alignResult && (
         <p data-testid="embedding-align-result" className={styles.embeddingResult}>
-          {t('systemHealth.embeddings.alignResult', {
+          {t("systemHealth.embeddings.alignResult", {
             columns: alignResult.resized_columns.length,
             discarded: alignResult.rows_discarded,
           })}
@@ -296,7 +296,7 @@ export function EmbeddingMaintenanceSection({
             }}
             disabled={busy !== null}
           />
-          {t('systemHealth.embeddings.force')}
+          {t("systemHealth.embeddings.force")}
         </label>
         <button
           type="button"
@@ -305,23 +305,23 @@ export function EmbeddingMaintenanceSection({
           onClick={() => void previewReembed()}
           disabled={busy !== null}
         >
-          {busy === 'reembed-preview' ? '…' : t('systemHealth.embeddings.previewReembed')}
+          {busy === "reembed-preview" ? "…" : t("systemHealth.embeddings.previewReembed")}
         </button>
         <button
           type="button"
           className="btn-primary"
           data-testid="embedding-reembed-apply"
-          onClick={() => setConfirming('reembed')}
+          onClick={() => setConfirming("reembed")}
           disabled={reembedDisabled}
         >
-          {busy === 'reembed-apply' ? '…' : t('systemHealth.embeddings.applyReembed')}
+          {busy === "reembed-apply" ? "…" : t("systemHealth.embeddings.applyReembed")}
         </button>
       </div>
 
       {reembedPreview && (
         <div data-testid="embedding-reembed-preview-box" className={styles.embeddingPreview}>
           <p>
-            {t('systemHealth.embeddings.reembedPlan', {
+            {t("systemHealth.embeddings.reembedPlan", {
               selected: reembedPreview.rows_selected,
               pending: reembedPreview.rows_pending,
               remaining: reembedPreview.rows_remaining_after,
@@ -330,7 +330,7 @@ export function EmbeddingMaintenanceSection({
           <ul className={styles.embeddingModelList}>
             {reembedPreview.models.map((entry) => (
               <li key={entry.key} data-testid={`embedding-reembed-model-${entry.key}`}>
-                {t('systemHealth.embeddings.reembedModels', {
+                {t("systemHealth.embeddings.reembedModels", {
                   model: entry.model,
                   selected: entry.selected,
                   pending: entry.pending,
@@ -338,13 +338,13 @@ export function EmbeddingMaintenanceSection({
               </li>
             ))}
           </ul>
-          <p className={styles.embeddingMuted}>{t('systemHealth.embeddings.reembedMemoryNote')}</p>
+          <p className={styles.embeddingMuted}>{t("systemHealth.embeddings.reembedMemoryNote")}</p>
         </div>
       )}
 
       {reembedResult && (
         <p data-testid="embedding-reembed-result" className={styles.embeddingResult}>
-          {t('systemHealth.embeddings.reembedResult', {
+          {t("systemHealth.embeddings.reembedResult", {
             embedded: reembedResult.embedded,
             failed: reembedResult.failed,
             remaining: reembedResult.rows_pending_after,
@@ -352,33 +352,33 @@ export function EmbeddingMaintenanceSection({
         </p>
       )}
 
-      {confirming === 'align' && alignPreview && (
+      {confirming === "align" && alignPreview && (
         <ConfirmDialog
-          title={t('systemHealth.embeddings.confirmAlignTitle')}
-          message={t('systemHealth.embeddings.confirmAlignMessage', {
+          title={t("systemHealth.embeddings.confirmAlignTitle")}
+          message={t("systemHealth.embeddings.confirmAlignMessage", {
             count: alignPreview.rows_to_discard,
             target: alignPreview.target_type,
           })}
-          confirmLabel={t('systemHealth.embeddings.applyAlign')}
-          cancelLabel={t('actions.cancel')}
+          confirmLabel={t("systemHealth.embeddings.applyAlign")}
+          cancelLabel={t("actions.cancel")}
           testId="embedding-align-confirm"
-          isSubmitting={busy === 'align-apply'}
+          isSubmitting={busy === "align-apply"}
           onConfirm={() => void applyAlign()}
           onCancel={() => setConfirming(null)}
         />
       )}
 
-      {confirming === 'reembed' && reembedPreview && (
+      {confirming === "reembed" && reembedPreview && (
         <ConfirmDialog
-          title={t('systemHealth.embeddings.confirmReembedTitle')}
-          message={t('systemHealth.embeddings.confirmReembedMessage', {
+          title={t("systemHealth.embeddings.confirmReembedTitle")}
+          message={t("systemHealth.embeddings.confirmReembedMessage", {
             selected: reembedPreview.rows_selected,
-            force: reembedForce ? t('common.yes') : t('common.no'),
+            force: reembedForce ? t("common.yes") : t("common.no"),
           })}
-          confirmLabel={t('systemHealth.embeddings.applyReembed')}
-          cancelLabel={t('actions.cancel')}
+          confirmLabel={t("systemHealth.embeddings.applyReembed")}
+          cancelLabel={t("actions.cancel")}
           testId="embedding-reembed-confirm"
-          isSubmitting={busy === 'reembed-apply'}
+          isSubmitting={busy === "reembed-apply"}
           onConfirm={() => void applyReembed()}
           onCancel={() => setConfirming(null)}
         />

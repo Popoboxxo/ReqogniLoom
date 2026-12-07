@@ -57,14 +57,10 @@ describe("DashboardStatsBar (Issue #2131)", () => {
     renderBar(TOTALS, "en");
 
     expect(screen.getByTestId("dashboard-stats-bar")).toBeInTheDocument();
-    expect(screen.getByTestId("dashboard-stat-open-requirements")).toHaveTextContent(
-      "42"
-    );
+    expect(screen.getByTestId("dashboard-stat-open-requirements")).toHaveTextContent("42");
     expect(screen.getByTestId("dashboard-stat-open-issues")).toHaveTextContent("13");
     expect(screen.getByTestId("dashboard-stat-cr-awaiting")).toHaveTextContent("5");
-    expect(screen.getByTestId("dashboard-stat-active-workspaces")).toHaveTextContent(
-      "4"
-    );
+    expect(screen.getByTestId("dashboard-stat-active-workspaces")).toHaveTextContent("4");
   });
 
   it("renders localised labels in German", () => {
@@ -73,15 +69,9 @@ describe("DashboardStatsBar (Issue #2131)", () => {
     expect(screen.getByTestId("dashboard-stat-open-requirements")).toHaveTextContent(
       /Offene Anforderungen/i
     );
-    expect(screen.getByTestId("dashboard-stat-open-issues")).toHaveTextContent(
-      /Offene Issues/i
-    );
-    expect(screen.getByTestId("dashboard-stat-cr-awaiting")).toHaveTextContent(
-      /Freigabe/i
-    );
-    expect(screen.getByTestId("dashboard-stat-active-workspaces")).toHaveTextContent(
-      /Aktiv/i
-    );
+    expect(screen.getByTestId("dashboard-stat-open-issues")).toHaveTextContent(/Offene Issues/i);
+    expect(screen.getByTestId("dashboard-stat-cr-awaiting")).toHaveTextContent(/Freigabe/i);
+    expect(screen.getByTestId("dashboard-stat-active-workspaces")).toHaveTextContent(/Aktiv/i);
   });
 
   it("renders localised labels in English", () => {
@@ -90,12 +80,8 @@ describe("DashboardStatsBar (Issue #2131)", () => {
     expect(screen.getByTestId("dashboard-stat-open-requirements")).toHaveTextContent(
       /Open requirements/i
     );
-    expect(screen.getByTestId("dashboard-stat-cr-awaiting")).toHaveTextContent(
-      /approval/i
-    );
-    expect(screen.getByTestId("dashboard-stat-active-workspaces")).toHaveTextContent(
-      /Active/i
-    );
+    expect(screen.getByTestId("dashboard-stat-cr-awaiting")).toHaveTextContent(/approval/i);
+    expect(screen.getByTestId("dashboard-stat-active-workspaces")).toHaveTextContent(/Active/i);
   });
 
   it("renders 0 (never NaN) for an empty tenant", () => {
@@ -103,8 +89,6 @@ describe("DashboardStatsBar (Issue #2131)", () => {
 
     const bar = screen.getByTestId("dashboard-stats-bar");
     expect(bar).not.toHaveTextContent("NaN");
-    expect(screen.getByTestId("dashboard-stat-open-requirements")).toHaveTextContent(
-      "0"
-    );
+    expect(screen.getByTestId("dashboard-stat-open-requirements")).toHaveTextContent("0");
   });
 });

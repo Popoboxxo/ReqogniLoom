@@ -31,8 +31,7 @@ vi.mock("react-i18next", () => ({
     t: (key: string, options?: Record<string, unknown>) => {
       const { defaultValue, ...interpolation } = options ?? {};
       const resolved =
-        resolveLocaleKey(key) ??
-        (typeof defaultValue === "string" ? defaultValue : key);
+        resolveLocaleKey(key) ?? (typeof defaultValue === "string" ? defaultValue : key);
       return Object.entries(interpolation).reduce(
         (acc, [name, value]) => acc.replace(`{{${name}}}`, String(value)),
         resolved
@@ -61,10 +60,7 @@ vi.mock("../api/display-preferences", () => ({
   displayPreferencesApi: { get: vi.fn(), update: vi.fn() },
 }));
 
-import {
-  DISPLAY_PREFERENCES_QUERY_KEY,
-  PreferencesHydrator,
-} from "./PreferencesHydrator";
+import { DISPLAY_PREFERENCES_QUERY_KEY, PreferencesHydrator } from "./PreferencesHydrator";
 import { displayPreferencesApi } from "../api/display-preferences";
 import { preferenceValuesApi } from "../api/preference-values";
 import { preferenceKeys } from "../queries/preferences";
@@ -106,9 +102,7 @@ function IdChipProbe(): JSX.Element {
 function VisibilityProbe(): JSX.Element {
   const [footer] = useTraceFooterVisible();
   const [inspector] = useInspectorVisible();
-  return (
-    <div data-testid="visibility-probe">{`footer=${footer},inspector=${inspector}`}</div>
-  );
+  return <div data-testid="visibility-probe">{`footer=${footer},inspector=${inspector}`}</div>;
 }
 
 function renderHydrator(): QueryClient {
@@ -154,9 +148,7 @@ describe("PreferencesHydrator (T-C2-7)", () => {
 
     // … and the server value replaces it once the effective read settles.
     await waitFor(() => expect(getReadableIdsVisible()).toBe(false));
-    await waitFor(() =>
-      expect(screen.queryByTestId("probe-value")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("probe-value")).not.toBeInTheDocument());
     // Copying the system id stays available — hiding is a display choice.
     expect(screen.getByTestId("probe-copy")).toBeInTheDocument();
     expect(preferenceValuesApi.effective).toHaveBeenCalledWith(WORKSPACE_ID);
@@ -168,9 +160,9 @@ describe("PreferencesHydrator (T-C2-7)", () => {
     const queryClient = renderHydrator();
 
     await waitFor(() =>
-      expect(
-        queryClient.getQueryState(preferenceKeys.effective(WORKSPACE_ID))?.status
-      ).toBe("error")
+      expect(queryClient.getQueryState(preferenceKeys.effective(WORKSPACE_ID))?.status).toBe(
+        "error"
+      )
     );
 
     expect(getReadableIdsVisible()).toBe(true);
@@ -186,9 +178,9 @@ describe("PreferencesHydrator (T-C2-7)", () => {
     const queryClient = renderHydrator();
 
     await waitFor(() =>
-      expect(
-        queryClient.getQueryState(preferenceKeys.effective(WORKSPACE_ID))?.status
-      ).toBe("success")
+      expect(queryClient.getQueryState(preferenceKeys.effective(WORKSPACE_ID))?.status).toBe(
+        "success"
+      )
     );
 
     expect(getReadableIdsVisible()).toBe(true);
@@ -245,12 +237,8 @@ describe("PreferencesHydrator (T-C2-7)", () => {
       </QueryClientProvider>
     );
 
-    await waitFor(() =>
-      expect(preferenceValuesApi.effective).toHaveBeenCalledWith(WORKSPACE_ID)
-    );
-    expect(preferenceValuesApi.effective).not.toHaveBeenCalledWith(
-      PLACEHOLDER_ID
-    );
+    await waitFor(() => expect(preferenceValuesApi.effective).toHaveBeenCalledWith(WORKSPACE_ID));
+    expect(preferenceValuesApi.effective).not.toHaveBeenCalledWith(PLACEHOLDER_ID);
     expect(preferenceValuesApi.effective).not.toHaveBeenCalledWith(null);
   });
 });
@@ -273,9 +261,7 @@ describe("PreferencesHydrator — Task 2 display flags", () => {
       "footer=false,inspector=false"
     );
     await waitFor(() =>
-      expect(screen.getByTestId("visibility-probe")).toHaveTextContent(
-        "footer=true,inspector=true"
-      )
+      expect(screen.getByTestId("visibility-probe")).toHaveTextContent("footer=true,inspector=true")
     );
     expect(getTraceFooterVisible()).toBe(true);
     expect(getInspectorVisible()).toBe(true);
@@ -310,9 +296,7 @@ describe("PreferencesHydrator — Task 2 display flags", () => {
     const queryClient = renderHydrator();
 
     await waitFor(() =>
-      expect(
-        queryClient.getQueryState(DISPLAY_PREFERENCES_QUERY_KEY)?.status
-      ).toBe("error")
+      expect(queryClient.getQueryState(DISPLAY_PREFERENCES_QUERY_KEY)?.status).toBe("error")
     );
     expect(screen.getByTestId("visibility-probe")).toHaveTextContent(
       "footer=false,inspector=false"

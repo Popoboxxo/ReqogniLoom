@@ -129,10 +129,10 @@ export function RequirementBundleExportPanel({
   const displayError =
     error ??
     (taskId && pollStatus && POLL_FAILURE_STATUSES.has(pollStatus)
-      ? pollError ??
+      ? (pollError ??
         (pollStatus === "not_found"
           ? t("bundleExport.taskNotFound", "Compression task not found (it may have expired).")
-          : t("bundleExport.compressionFailed", "Compression failed."))
+          : t("bundleExport.compressionFailed", "Compression failed.")))
       : null);
 
   return (
@@ -169,7 +169,9 @@ export function RequirementBundleExportPanel({
 
         {filterMode === "custom" && (
           <label className={styles.field}>
-            <span className={styles.muted}>{t("bundleExport.fieldsLabel", "Fields (comma-separated)")}</span>
+            <span className={styles.muted}>
+              {t("bundleExport.fieldsLabel", "Fields (comma-separated)")}
+            </span>
             <input
               type="text"
               value={fieldsInput}
@@ -226,7 +228,9 @@ export function RequirementBundleExportPanel({
 
         {mode === "compressed" && (
           <label className={styles.field}>
-            <span className={styles.muted}>{t("bundleExport.asyncLabel", "Run in background (async)")}</span>
+            <span className={styles.muted}>
+              {t("bundleExport.asyncLabel", "Run in background (async)")}
+            </span>
             <input
               type="checkbox"
               checked={asyncMode}
@@ -244,7 +248,9 @@ export function RequirementBundleExportPanel({
           data-testid="arch-bundle-export-submit"
           className="btn-primary"
         >
-          {phase === "exporting" ? t("bundleExport.exporting", "Exporting...") : t("bundleExport.export", "Export")}
+          {phase === "exporting"
+            ? t("bundleExport.exporting", "Exporting...")
+            : t("bundleExport.export", "Export")}
         </button>
       </div>
 
@@ -264,7 +270,9 @@ export function RequirementBundleExportPanel({
         <div className={styles.result} data-testid="arch-bundle-export-result">
           {rawResult.format === "json" &&
             (rawResult.items.length === 0 ? (
-              <p className={styles.muted}>{t("bundleExport.empty", "No requirements found for this element.")}</p>
+              <p className={styles.muted}>
+                {t("bundleExport.empty", "No requirements found for this element.")}
+              </p>
             ) : (
               <pre>{JSON.stringify(rawResult.items, null, 2)}</pre>
             ))}
@@ -277,7 +285,10 @@ export function RequirementBundleExportPanel({
         <div className={styles.result} data-testid="arch-bundle-export-result">
           {compressedResult.is_mock_fallback && (
             <div className={styles.banner} data-testid="arch-bundle-export-mock-fallback">
-              {t("bundleExport.mockFallback", "Note: deterministic mock output (no real LLM provider configured).")}
+              {t(
+                "bundleExport.mockFallback",
+                "Note: deterministic mock output (no real LLM provider configured)."
+              )}
             </div>
           )}
           {compressedResult.cache_hit && (

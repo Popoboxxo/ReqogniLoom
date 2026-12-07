@@ -22,47 +22,35 @@ describe("usePersistedListState", () => {
   });
 
   it("returns the initial value when nothing is stored yet", () => {
-    const { result } = renderHook(() =>
-      usePersistedListState("test:key:a", "default")
-    );
+    const { result } = renderHook(() => usePersistedListState("test:key:a", "default"));
     expect(result.current[0]).toBe("default");
   });
 
   it("persists updates to sessionStorage under the given key", () => {
-    const { result } = renderHook(() =>
-      usePersistedListState("test:key:b", "")
-    );
+    const { result } = renderHook(() => usePersistedListState("test:key:b", ""));
 
     act(() => {
       result.current[1]("changed");
     });
 
     expect(result.current[0]).toBe("changed");
-    expect(window.sessionStorage.getItem("test:key:b")).toBe(
-      JSON.stringify("changed")
-    );
+    expect(window.sessionStorage.getItem("test:key:b")).toBe(JSON.stringify("changed"));
   });
 
   it("rehydrates from sessionStorage on a fresh mount with the same key", () => {
-    const { result: first } = renderHook(() =>
-      usePersistedListState("test:key:c", "")
-    );
+    const { result: first } = renderHook(() => usePersistedListState("test:key:c", ""));
     act(() => {
       first.current[1]("status");
     });
 
     // Fresh hook instance, same key — simulates a remount after navigation.
-    const { result: second } = renderHook(() =>
-      usePersistedListState("test:key:c", "")
-    );
+    const { result: second } = renderHook(() => usePersistedListState("test:key:c", ""));
     expect(second.current[0]).toBe("status");
   });
 
   it("falls back to the initial value for a corrupt stored payload", () => {
     window.sessionStorage.setItem("test:key:d", "{not valid json");
-    const { result } = renderHook(() =>
-      usePersistedListState("test:key:d", "fallback")
-    );
+    const { result } = renderHook(() => usePersistedListState("test:key:d", "fallback"));
     expect(result.current[0]).toBe("fallback");
   });
 
@@ -111,34 +99,25 @@ describe("usePersistedListState", () => {
     // The bug this guards against: an effect keyed only on the NEW key
     // writing the OLD (stale) in-memory value into it would corrupt
     // "test:key:f2" here.
-    expect(window.sessionStorage.getItem("test:key:f2")).toBe(
-      JSON.stringify("from-f2")
-    );
+    expect(window.sessionStorage.getItem("test:key:f2")).toBe(JSON.stringify("from-f2"));
   });
 
   it("falls back to the initial value for valid JSON of an incompatible shape", () => {
     // A number where the caller expects a string — JSON.parse succeeds, but
     // the payload is foreign to this hook instance and must be discarded.
     window.sessionStorage.setItem("test:key:g", JSON.stringify(42));
-    const { result } = renderHook(() =>
-      usePersistedListState("test:key:g", "fallback")
-    );
+    const { result } = renderHook(() => usePersistedListState("test:key:g", "fallback"));
     expect(result.current[0]).toBe("fallback");
   });
 
   it("still restores a stored value whose shape matches the initial value", () => {
     window.sessionStorage.setItem("test:key:h", JSON.stringify({ q: "needle" }));
-    const { result } = renderHook(() =>
-      usePersistedListState("test:key:h", { q: "" })
-    );
+    const { result } = renderHook(() => usePersistedListState("test:key:h", { q: "" }));
     expect(result.current[0]).toEqual({ q: "needle" });
   });
 
   it("rejects an array where the initial value is an object", () => {
-    window.sessionStorage.setItem(
-      "test:key:i",
-      JSON.stringify(["not", "an", "object"])
-    );
+    window.sessionStorage.setItem("test:key:i", JSON.stringify(["not", "an", "object"]));
     const { result } = renderHook(() =>
       usePersistedListState<{ q: string }>("test:key:i", { q: "" })
     );
@@ -147,9 +126,7 @@ describe("usePersistedListState", () => {
 
   it("rejects a non-array where the initial value is an array", () => {
     window.sessionStorage.setItem("test:key:j", JSON.stringify({ q: "" }));
-    const { result } = renderHook(() =>
-      usePersistedListState<string[]>("test:key:j", [])
-    );
+    const { result } = renderHook(() => usePersistedListState<string[]>("test:key:j", []));
     expect(result.current[0]).toEqual([]);
   });
 

@@ -50,9 +50,7 @@ export interface AllocationSelection {
 export function useAllocationSelection(
   requirements: readonly AllocationRow[]
 ): AllocationSelection {
-  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
-    () => new Set<string>()
-  );
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set<string>());
 
   const selectableIds = useMemo((): ReadonlySet<string> => {
     const ids = new Set<string>();
@@ -63,10 +61,7 @@ export function useAllocationSelection(
   }, [requirements]);
 
   const selectedRows = useMemo(
-    () =>
-      requirements.filter(
-        (row) => selectedIds.has(row.id) && selectableIds.has(row.id)
-      ),
+    () => requirements.filter((row) => selectedIds.has(row.id) && selectableIds.has(row.id)),
     [requirements, selectedIds, selectableIds]
   );
 

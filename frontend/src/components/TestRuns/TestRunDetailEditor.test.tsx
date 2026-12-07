@@ -64,12 +64,10 @@ describe("TestRunDetailEditor result entry (UI-04)", () => {
         onClose={vi.fn()}
         onRefresh={vi.fn()}
         onUpdated={vi.fn()}
-      />,
+      />
     );
 
-    expect(
-      await screen.findByTestId("testrun-result-status-select-res-1"),
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("testrun-result-status-select-res-1")).toBeInTheDocument();
     expect(screen.queryByTestId("testrun-results-readonly-hint")).not.toBeInTheDocument();
   });
 
@@ -82,15 +80,13 @@ describe("TestRunDetailEditor result entry (UI-04)", () => {
           onClose={vi.fn()}
           onRefresh={vi.fn()}
           onUpdated={vi.fn()}
-        />,
+        />
       );
 
       // The backend documents these as re-derivable from later results
       // (see acceptsResultEntry in the component), so the grid stays editable.
-      expect(
-        await screen.findByTestId("testrun-result-status-select-res-1"),
-      ).toBeInTheDocument();
-    },
+      expect(await screen.findByTestId("testrun-result-status-select-res-1")).toBeInTheDocument();
+    }
   );
 
   it("locks result entry once the run is closed", async () => {
@@ -100,13 +96,11 @@ describe("TestRunDetailEditor result entry (UI-04)", () => {
         onClose={vi.fn()}
         onRefresh={vi.fn()}
         onUpdated={vi.fn()}
-      />,
+      />
     );
 
     expect(await screen.findByTestId("testrun-results-readonly-hint")).toBeInTheDocument();
-    expect(
-      screen.queryByTestId("testrun-result-status-select-res-1"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("testrun-result-status-select-res-1")).not.toBeInTheDocument();
     expect(screen.queryByTestId("testrun-results-toolbar")).not.toBeInTheDocument();
   });
 
@@ -123,12 +117,12 @@ describe("TestRunDetailEditor result entry (UI-04)", () => {
         onClose={vi.fn()}
         onRefresh={onRefresh}
         onUpdated={onUpdated}
-      />,
+      />
     );
 
     await user.selectOptions(
       await screen.findByTestId("testrun-result-status-select-res-1"),
-      "passed",
+      "passed"
     );
     await user.click(screen.getByTestId("testrun-result-save-res-1"));
 
@@ -155,7 +149,7 @@ describe("TestRunDetailEditor result entry (UI-04)", () => {
     // coalescing every update into a single batch, reproducing the timing
     // a real network call has.
     vi.mocked(testRunsModule.testRunsApi.listResults).mockImplementation(
-      () => new Promise((resolve) => setTimeout(() => resolve([RESULT]), 10)),
+      () => new Promise((resolve) => setTimeout(() => resolve([RESULT]), 10))
     );
 
     render(
@@ -164,12 +158,12 @@ describe("TestRunDetailEditor result entry (UI-04)", () => {
         onClose={vi.fn()}
         onRefresh={vi.fn()}
         onUpdated={vi.fn()}
-      />,
+      />
     );
 
     await user.selectOptions(
       await screen.findByTestId("testrun-result-status-select-res-1"),
-      "passed",
+      "passed"
     );
     await user.click(screen.getByTestId("testrun-results-save-all"));
 
@@ -190,12 +184,12 @@ describe("TestRunDetailEditor result entry (UI-04)", () => {
         onClose={vi.fn()}
         onRefresh={vi.fn()}
         onUpdated={vi.fn()}
-      />,
+      />
     );
 
     await user.selectOptions(
       await screen.findByTestId("testrun-result-status-select-res-1"),
-      "passed",
+      "passed"
     );
     await user.click(screen.getByTestId("testrun-result-save-res-1"));
 
@@ -221,7 +215,7 @@ describe("TestRunDetailEditor close-terminality (UI-56)", () => {
         onClose={vi.fn()}
         onRefresh={vi.fn()}
         onUpdated={vi.fn()}
-      />,
+      />
     );
 
     expect(await screen.findByTestId("testrun-closed-terminal-hint")).toBeInTheDocument();
@@ -237,7 +231,7 @@ describe("TestRunDetailEditor close-terminality (UI-56)", () => {
         onClose={vi.fn()}
         onRefresh={vi.fn()}
         onUpdated={vi.fn()}
-      />,
+      />
     );
 
     await screen.findByTestId("testrun-close-btn");
@@ -252,7 +246,7 @@ describe("TestRunDetailEditor close-terminality (UI-56)", () => {
         onClose={vi.fn()}
         onRefresh={vi.fn()}
         onUpdated={vi.fn()}
-      />,
+      />
     );
 
     await user.click(await screen.findByTestId("testrun-close-btn"));

@@ -37,29 +37,17 @@
 
 import { useTranslation } from "react-i18next";
 
-import type {
-  ImpactLatestAnalysis,
-  ImpactPolicy,
-  ImpactStats,
-} from "../../api/change-requests";
+import type { ImpactLatestAnalysis, ImpactPolicy, ImpactStats } from "../../api/change-requests";
 import { resolveBadgeVariant } from "../../utils/statusBadge";
 import { Badge } from "../shared/Badge";
 import styles from "./ChangeRequests.module.css";
 
 /** Coarse run state derived purely from the response (see the table above). */
 export type ImpactRunState =
-  | "empty"
-  | "pending"
-  | "running"
-  | "failed"
-  | "stale"
-  | "completed"
-  | "unknown";
+  "empty" | "pending" | "running" | "failed" | "stale" | "completed" | "unknown";
 
 /** Map `latest_analysis` to a render state. Exported for the RTL contract. */
-export function resolveRunState(
-  analysis: ImpactLatestAnalysis | null,
-): ImpactRunState {
+export function resolveRunState(analysis: ImpactLatestAnalysis | null): ImpactRunState {
   if (analysis === null) return "empty";
   if (analysis.status === "failed") return "failed";
   if (analysis.status === "pending") return "pending";
@@ -224,9 +212,7 @@ export function ImpactRunPanel({
                 <div>
                   <dt>{t("changeRequests.run.llmUsed")}</dt>
                   <dd>
-                    {analysis.llm_used
-                      ? t("changeRequests.run.yes")
-                      : t("changeRequests.run.no")}
+                    {analysis.llm_used ? t("changeRequests.run.yes") : t("changeRequests.run.no")}
                   </dd>
                 </div>
               </>
@@ -301,9 +287,7 @@ export function ImpactRunPanel({
         ) : (
           <div className={styles.tableScroll}>
             <table className={styles.table}>
-              <caption className="visually-hidden">
-                {t("changeRequests.run.policy.title")}
-              </caption>
+              <caption className="visually-hidden">{t("changeRequests.run.policy.title")}</caption>
               <thead>
                 <tr>
                   <th scope="col">{t("changeRequests.run.policy.key")}</th>
@@ -318,22 +302,16 @@ export function ImpactRunPanel({
                   const source = policy.source[key];
                   return (
                     <tr key={key}>
-                      <td>
-                        {labelled
-                          ? t(`changeRequests.run.policy.keys.${short}`)
-                          : short}
-                      </td>
+                      <td>{labelled ? t(`changeRequests.run.policy.keys.${short}`) : short}</td>
                       <td className={styles.numeric}>
                         {formatPolicyValue(
                           value,
                           t("changeRequests.run.yes"),
-                          t("changeRequests.run.no"),
+                          t("changeRequests.run.no")
                         )}
                       </td>
                       <td>
-                        {source === "workspace" ||
-                        source === "global" ||
-                        source === "default"
+                        {source === "workspace" || source === "global" || source === "default"
                           ? t(`changeRequests.run.policy.sourceValues.${source}`)
                           : t("changeRequests.changeSet.noValue")}
                       </td>

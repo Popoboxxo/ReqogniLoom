@@ -30,7 +30,8 @@
  *   4. default → true.
  */
 
-import { createContext,
+import {
+  createContext,
   useContext,
   useState,
   useCallback,
@@ -38,17 +39,10 @@ import { createContext,
   useMemo,
   type ReactNode,
 } from "react";
-import type {
-  Workspace,
-  WorkspacePreset,
-  TerminologyProfile,
-} from "../types";
+import type { Workspace, WorkspacePreset, TerminologyProfile } from "../types";
 import { TERMINOLOGY_LABELS } from "../types";
 import { workspacesApi } from "../api/workspaces";
-import {
-  type FeatureOverrides,
-  type OptionalArtifactFeature,
-} from "../api/preferences";
+import { type FeatureOverrides, type OptionalArtifactFeature } from "../api/preferences";
 import { useAuth } from "./AuthContext";
 import { safeLocalStorage, safeSessionStorage } from "../utils/safeStorage";
 import { useWorkspaceLanguage } from "../hooks/useWorkspaceLanguage";
@@ -58,11 +52,7 @@ import { useWorkspacePreferences } from "../hooks/useWorkspacePreferences";
 // user preference > tenant default > fallback. Workspace.theme stays a
 // backend field but is functionally superseded (see design spec).
 
-const WORKSPACE_PRESETS: readonly WorkspacePreset[] = [
-  "minimal",
-  "standard",
-  "extended",
-];
+const WORKSPACE_PRESETS: readonly WorkspacePreset[] = ["minimal", "standard", "extended"];
 
 /**
  * R2F-005: runtime guard for the backend-supplied preset. The API may return
@@ -71,10 +61,7 @@ const WORKSPACE_PRESETS: readonly WorkspacePreset[] = [
  * and throw on `PRESET_VISIBILITY[preset][feature]`.
  */
 export function isWorkspacePreset(v: unknown): v is WorkspacePreset {
-  return (
-    typeof v === "string" &&
-    (WORKSPACE_PRESETS as readonly string[]).includes(v)
-  );
+  return typeof v === "string" && (WORKSPACE_PRESETS as readonly string[]).includes(v);
 }
 
 // Normalize preset field: backend may return {name: "extended"}, {tier: "minimal", language, terminology_profile}, or "extended"
@@ -96,7 +83,9 @@ function normalizePreset(ws: Workspace): Workspace {
         ...ws,
         preset: p.tier,
         language: ws.language ?? p.language,
-        terminology_profile: ws.terminology_profile ?? (p.terminology_profile as import("../types").TerminologyProfile | undefined),
+        terminology_profile:
+          ws.terminology_profile ??
+          (p.terminology_profile as import("../types").TerminologyProfile | undefined),
         decomposition_link_type: ws.decomposition_link_type ?? p.decomposition_link_type,
       };
     }
@@ -235,16 +224,10 @@ export const DEFAULT_WORKSPACE: Workspace = {
 
 const WorkspaceContext = createContext<WorkspaceState | null>(null);
 
-export function WorkspaceProvider({
-  children,
-}: {
-  children: ReactNode;
-}): JSX.Element {
+export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.Element {
   const { isAuthenticated, status: authStatus } = useAuth();
 
-  const [activeWorkspace, setActiveWorkspaceState] = useState<Workspace | null>(
-    DEFAULT_WORKSPACE
-  );
+  const [activeWorkspace, setActiveWorkspaceState] = useState<Workspace | null>(DEFAULT_WORKSPACE);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   // Starts true: until the bootstrap effect below resolves the real
   // auth/workspace state, activeWorkspace is only the DEFAULT_WORKSPACE
@@ -258,12 +241,11 @@ export function WorkspaceProvider({
   const [isWorkspaceReady, setIsWorkspaceReady] = useState<boolean>(false);
 
   // Language override + i18next restore (F-04-Residual, BUG-01/REQ-133).
-  const { markLanguageOverrideActive, clearLanguageOverride } =
-    useWorkspaceLanguage({
-      isWorkspaceReady,
-      activeWorkspace,
-      defaultWorkspace: DEFAULT_WORKSPACE,
-    });
+  const { markLanguageOverrideActive, clearLanguageOverride } = useWorkspaceLanguage({
+    isWorkspaceReady,
+    activeWorkspace,
+    defaultWorkspace: DEFAULT_WORKSPACE,
+  });
 
   const setActiveWorkspace = useCallback(
     (ws: Workspace | null) => {
@@ -283,33 +265,29 @@ export function WorkspaceProvider({
   // step from the state application lets the bootstrap effect drop a stale
   // response on logout (FE-002) while explicit `reloadWorkspaces()` callers
   // keep the exact previous behaviour.
-  const fetchWorkspaces = useCallback(
-    async (selectId?: string): Promise<LoadedWorkspaces> => {
-      try {
-        // Code-review GESAMTTEST_BERICHT §10.2 (Critical): `list()` only
-        // returns page 1 (default page size 25) — a tenant with more
-        // workspaces than that had entries #26+ unreachable via the UI
-        // switcher (no pagination, no search there). `listAll()` follows
-        // `next` across all pages via the shared `getAllPages` helper.
-        const all = await workspacesApi.listAll();
-        const list = all.map(normalizePreset);
-        if (list.length > 0) {
-          const storedId = readPersistedWorkspaceId();
-          const preferredId = selectId ?? storedId;
-          // An explicit `selectId` wins; otherwise the persisted id from either
-          // tier, and when it is stale (deleted workspace, revoked access) the
-          // `find` misses and the first workspace is used — unchanged fallback.
-          const selected =
-            (preferredId && list.find((w) => w.id === preferredId)) || list[0];
-          return { list, selected, persistSelection: true };
-        }
-        return { list, selected: DEFAULT_WORKSPACE, persistSelection: false };
-      } catch {
-        return { list: [], selected: DEFAULT_WORKSPACE, persistSelection: false };
+  const fetchWorkspaces = useCallback(async (selectId?: string): Promise<LoadedWorkspaces> => {
+    try {
+      // Code-review GESAMTTEST_BERICHT §10.2 (Critical): `list()` only
+      // returns page 1 (default page size 25) — a tenant with more
+      // workspaces than that had entries #26+ unreachable via the UI
+      // switcher (no pagination, no search there). `listAll()` follows
+      // `next` across all pages via the shared `getAllPages` helper.
+      const all = await workspacesApi.listAll();
+      const list = all.map(normalizePreset);
+      if (list.length > 0) {
+        const storedId = readPersistedWorkspaceId();
+        const preferredId = selectId ?? storedId;
+        // An explicit `selectId` wins; otherwise the persisted id from either
+        // tier, and when it is stale (deleted workspace, revoked access) the
+        // `find` misses and the first workspace is used — unchanged fallback.
+        const selected = (preferredId && list.find((w) => w.id === preferredId)) || list[0];
+        return { list, selected, persistSelection: true };
       }
-    },
-    []
-  );
+      return { list, selected: DEFAULT_WORKSPACE, persistSelection: false };
+    } catch {
+      return { list: [], selected: DEFAULT_WORKSPACE, persistSelection: false };
+    }
+  }, []);
 
   const applyLoadedWorkspaces = useCallback(
     ({ list, selected, persistSelection }: LoadedWorkspaces): void => {
@@ -395,8 +373,7 @@ export function WorkspaceProvider({
   // Terminology label lookup (REQ-L2-RF-008)
   const terminologyLabel = useCallback(
     (key: string): string => {
-      const profile: TerminologyProfile =
-        activeWorkspace?.terminology_profile ?? "se_mode";
+      const profile: TerminologyProfile = activeWorkspace?.terminology_profile ?? "se_mode";
       const labels = TERMINOLOGY_LABELS[profile];
       return (labels as Record<string, string>)[key] ?? key;
     },
@@ -440,17 +417,12 @@ export function WorkspaceProvider({
     ]
   );
 
-  return (
-    <WorkspaceContext.Provider value={value}>
-      {children}
-    </WorkspaceContext.Provider>
-  );
+  return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }
 
 export function useWorkspace(): WorkspaceState {
   const ctx = useContext(WorkspaceContext);
-  if (!ctx)
-    throw new Error("useWorkspace must be used within WorkspaceProvider");
+  if (!ctx) throw new Error("useWorkspace must be used within WorkspaceProvider");
   return ctx;
 }
 
@@ -467,4 +439,3 @@ export function useWorkspace(): WorkspaceState {
 export function useOptionalWorkspace(): WorkspaceState | null {
   return useContext(WorkspaceContext);
 }
-

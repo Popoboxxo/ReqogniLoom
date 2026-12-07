@@ -36,7 +36,9 @@ vi.mock("../../api/artifactRefs", () => ({
 
 vi.mock("../../context/WorkspaceContext", () => ({
   useWorkspace: () => ({ activeWorkspace: { id: "ws-1", default_link_type: "derives-from" } }),
-  useOptionalWorkspace: () => ({ activeWorkspace: { id: "ws-1", default_link_type: "derives-from" } }),
+  useOptionalWorkspace: () => ({
+    activeWorkspace: { id: "ws-1", default_link_type: "derives-from" },
+  }),
 }));
 
 // Task 23: CreateTraceLinkDialog (rendered by TraceLinkPanel itself) now
@@ -58,9 +60,7 @@ vi.mock("../../context/LinkTypeContext", () => ({
 
 const mockNavigate = vi.fn();
 vi.mock("react-router-dom", async () => {
-  const actual = await vi.importActual<typeof import("react-router-dom")>(
-    "react-router-dom"
-  );
+  const actual = await vi.importActual<typeof import("react-router-dom")>("react-router-dom");
   return { ...actual, useNavigate: () => mockNavigate };
 });
 
@@ -242,9 +242,7 @@ describe("TraceLinkPanel — delete confirmation (systemaudit Bug 1)", () => {
     const deleteBtn = await screen.findByTestId(`trace-link-delete-${LINK_ID}`);
     fireEvent.click(deleteBtn);
 
-    expect(
-      await screen.findByTestId("tracelink-panel-delete-confirm")
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("tracelink-panel-delete-confirm")).toBeInTheDocument();
     expect(vi.mocked(tracelinksApi.delete)).not.toHaveBeenCalled();
   });
 
@@ -264,9 +262,7 @@ describe("TraceLinkPanel — delete confirmation (systemaudit Bug 1)", () => {
     const deleteBtn = await screen.findByTestId(`trace-link-delete-${LINK_ID}`);
     fireEvent.click(deleteBtn);
 
-    const confirmBtn = await screen.findByTestId(
-      "tracelink-panel-delete-confirm-confirm"
-    );
+    const confirmBtn = await screen.findByTestId("tracelink-panel-delete-confirm-confirm");
     fireEvent.click(confirmBtn);
 
     await waitFor(() => {
@@ -290,15 +286,11 @@ describe("TraceLinkPanel — delete confirmation (systemaudit Bug 1)", () => {
     const deleteBtn = await screen.findByTestId(`trace-link-delete-${LINK_ID}`);
     fireEvent.click(deleteBtn);
 
-    const cancelBtn = await screen.findByTestId(
-      "tracelink-panel-delete-confirm-cancel"
-    );
+    const cancelBtn = await screen.findByTestId("tracelink-panel-delete-confirm-cancel");
     fireEvent.click(cancelBtn);
 
     await waitFor(() => {
-      expect(
-        screen.queryByTestId("tracelink-panel-delete-confirm")
-      ).not.toBeInTheDocument();
+      expect(screen.queryByTestId("tracelink-panel-delete-confirm")).not.toBeInTheDocument();
     });
     expect(vi.mocked(tracelinksApi.delete)).not.toHaveBeenCalled();
   });
@@ -364,19 +356,15 @@ describe("TraceLinkPanel — soft-deleted endpoints (UI-P3)", () => {
       </MemoryRouter>
     );
 
-    expect(
-      await screen.findByTestId(`trace-link-outdated-badge-${DEAD_LINK}`)
-    ).toHaveTextContent("Gelöscht");
+    expect(await screen.findByTestId(`trace-link-outdated-badge-${DEAD_LINK}`)).toHaveTextContent(
+      "Gelöscht"
+    );
     // The title is still shown — dropping it would only degrade the row to a
     // raw uuid stub and hide *why* the link looks odd.
-    expect(screen.getByTestId(`trace-link-label-${DEAD_LINK}`)).toHaveTextContent(
-      "Deleted ADR"
-    );
+    expect(screen.getByTestId(`trace-link-label-${DEAD_LINK}`)).toHaveTextContent("Deleted ADR");
     // …but it must not be navigable: every detail route filters outdated rows
     // out, so the link would 404.
-    expect(
-      screen.queryByTestId(`trace-link-open-${DEAD_LINK}`)
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId(`trace-link-open-${DEAD_LINK}`)).not.toBeInTheDocument();
   });
 
   it("excludes deleted endpoints from the live relation counter", async () => {
@@ -412,9 +400,7 @@ describe("TraceLinkPanel — soft-deleted endpoints (UI-P3)", () => {
     );
 
     expect(await screen.findByTestId(`trace-link-open-${LIVE_LINK}`)).toBeInTheDocument();
-    expect(
-      screen.queryByTestId(`trace-link-outdated-badge-${LIVE_LINK}`)
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId(`trace-link-outdated-badge-${LIVE_LINK}`)).not.toBeInTheDocument();
   });
 });
 

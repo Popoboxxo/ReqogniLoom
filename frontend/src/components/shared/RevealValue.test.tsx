@@ -16,8 +16,7 @@ vi.mock("react-i18next", () => ({
     t: (key: string, options?: Record<string, unknown>) => {
       const { defaultValue, ...interpolation } = options ?? {};
       const resolved =
-        resolveLocaleKey(key) ??
-        (typeof defaultValue === "string" ? defaultValue : key);
+        resolveLocaleKey(key) ?? (typeof defaultValue === "string" ? defaultValue : key);
       return Object.entries(interpolation).reduce(
         (acc, [name, value]) => acc.replace(`{{${name}}}`, String(value)),
         resolved
@@ -51,23 +50,13 @@ describe("RevealValue", () => {
   });
 
   it("masks the label while copying the full value (mask=short + copyable)", async () => {
-    render(
-      <RevealValue
-        value={UUID}
-        copyValue={UUID}
-        mask="short"
-        copyable
-        testId="rv"
-      />
-    );
+    render(<RevealValue value={UUID} copyValue={UUID} mask="short" copyable testId="rv" />);
     const shown = screen.getByTestId("rv-value");
     expect(shown).toHaveTextContent(`${UUID.slice(0, SHORT_MASK_LENGTH)}…`);
     expect(shown).not.toHaveTextContent(UUID);
 
     fireEvent.click(screen.getByTestId("rv-copy"));
-    await waitFor(() =>
-      expect(screen.getByTestId("rv-copied")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("rv-copied")).toBeInTheDocument());
     expect(writeText).toHaveBeenCalledWith(UUID);
   });
 
@@ -116,9 +105,7 @@ describe("RevealValue", () => {
   });
 
   it("keeps a user-revealed value when the parent changes reveal (uncontrolled)", () => {
-    const { rerender } = render(
-      <RevealValue value="geheim" reveal="click" testId="rv" />
-    );
+    const { rerender } = render(<RevealValue value="geheim" reveal="click" testId="rv" />);
     fireEvent.click(screen.getByTestId("rv-reveal"));
     expect(screen.getByTestId("rv-value")).toHaveTextContent("geheim");
 
@@ -135,9 +122,7 @@ describe("RevealValue", () => {
     fireEvent.click(screen.getByTestId("rv-reveal"));
     expect(screen.getByTestId("rv-value")).toHaveTextContent("geheim");
 
-    rerender(
-      <RevealValue key="shortcut" value="geheim" reveal="shortcut" testId="rv" />
-    );
+    rerender(<RevealValue key="shortcut" value="geheim" reveal="shortcut" testId="rv" />);
     expect(screen.queryByTestId("rv-value")).not.toBeInTheDocument();
   });
 
@@ -156,14 +141,7 @@ describe("RevealValue", () => {
   });
 
   it("renders display_format=chips as one chip per entry", () => {
-    render(
-      <RevealValue
-        value="a, b"
-        chips={["a", "b"]}
-        displayFormat="chips"
-        testId="rv"
-      />
-    );
+    render(<RevealValue value="a, b" chips={["a", "b"]} displayFormat="chips" testId="rv" />);
     expect(screen.getByTestId("rv-chips")).toBeInTheDocument();
     expect(screen.getAllByTestId("rv-chip")).toHaveLength(2);
   });

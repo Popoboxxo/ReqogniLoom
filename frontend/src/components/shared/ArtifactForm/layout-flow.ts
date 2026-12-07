@@ -101,9 +101,7 @@ function isAttributeToken(
   return token.kind === "attribute";
 }
 
-function isSectionToken(
-  token: LayoutToken
-): token is Extract<LayoutToken, { kind: "section" }> {
+function isSectionToken(token: LayoutToken): token is Extract<LayoutToken, { kind: "section" }> {
   return token.kind === "section";
 }
 
@@ -291,9 +289,7 @@ export function renameSectionToken(
   if (flow === undefined) return undefined;
   const clean = to.trim();
   if (!clean || clean === from) return flow;
-  const targetExists = flow.some(
-    (token) => isSectionToken(token) && token.name === clean
-  );
+  const targetExists = flow.some((token) => isSectionToken(token) && token.name === clean);
   if (targetExists) {
     return flow.filter((token) => !(isSectionToken(token) && token.name === from));
   }
@@ -316,11 +312,7 @@ export function deleteSectionToken(
 /* ------------------------------------------------------------------------- */
 
 /** Move the token at `from` to `to`, clamped, returning a new list. */
-export function moveToken(
-  flow: LayoutToken[],
-  from: number,
-  to: number
-): LayoutToken[] {
+export function moveToken(flow: LayoutToken[], from: number, to: number): LayoutToken[] {
   if (from < 0 || from >= flow.length) return flow;
   const next = [...flow];
   const [moved] = next.splice(from, 1);

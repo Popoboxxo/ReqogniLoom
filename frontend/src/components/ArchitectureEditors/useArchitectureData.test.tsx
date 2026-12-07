@@ -127,9 +127,9 @@ describe("useArchitectureData (REQ-049)", () => {
 
   it("[REQ-049] surfaces detail error via error property when detail query fails", async () => {
     vi.mocked(archModule.architectureApi.listAll).mockResolvedValue([MOCK_ELEMENT] as any);
-    vi.mocked(archModule.architectureApi.get).mockRejectedValue(
-      { error: { message: "architecture element not found" } }
-    );
+    vi.mocked(archModule.architectureApi.get).mockRejectedValue({
+      error: { message: "architecture element not found" },
+    });
     vi.mocked(tracelinksModule.tracelinksApi.listForArtifact).mockResolvedValue({
       results: [],
     } as any);
@@ -153,8 +153,8 @@ describe("useArchitectureData (REQ-049)", () => {
       expect(archModule.architectureApi.listAll).toHaveBeenCalledWith(
         MOCK_WORKSPACE.id,
         false,
-        "approved",
-      ),
+        "approved"
+      )
     );
   });
 });

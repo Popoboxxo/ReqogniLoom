@@ -42,10 +42,7 @@ export interface ArtifactFormActionsProps {
   onCancel?: () => void;
 }
 
-export function ArtifactFormActions({
-  actions,
-  onCancel,
-}: ArtifactFormActionsProps): JSX.Element {
+export function ArtifactFormActions({ actions, onCancel }: ArtifactFormActionsProps): JSX.Element {
   const { t } = useTranslation();
   const { common, create, changeReason, deprecate } = actions;
 
@@ -126,7 +123,13 @@ export function ArtifactFormActions({
             </button>
           ) : null}
           {onCancel ? (
-            <button type="button" className="btn-secondary" data-testid="artifact-form-cancel" disabled={common.saving} onClick={onCancel}>
+            <button
+              type="button"
+              className="btn-secondary"
+              data-testid="artifact-form-cancel"
+              disabled={common.saving}
+              onClick={onCancel}
+            >
               {t("actions.cancel")}
             </button>
           ) : null}
@@ -148,7 +151,9 @@ export function ArtifactFormActions({
             aria-keyshortcuts={SAVE_SHORTCUT_ARIA}
             title={t("artifactForm.saveShortcutHint", "Speichern (Strg/Cmd+S)")}
           >
-            {common.saving ? t("actions.saving") : t(create.artifactId === null ? "actions.create" : "actions.save")}
+            {common.saving
+              ? t("actions.saving")
+              : t(create.artifactId === null ? "actions.create" : "actions.save")}
           </button>
         </div>
       ) : null}

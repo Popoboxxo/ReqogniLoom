@@ -11,15 +11,15 @@
  * req_id: REQ-010
  */
 
-import { useState, KeyboardEvent } from 'react';
-import { useTranslation } from 'react-i18next';
-import styles from './tag-input.module.css';
+import { useState, KeyboardEvent } from "react";
+import { useTranslation } from "react-i18next";
+import styles from "./tag-input.module.css";
 
 interface TagInputProps {
   tags: string[];
   onChange: (tags: string[]) => void;
   placeholder?: string;
-  'data-testid'?: string;
+  "data-testid"?: string;
   /**
    * Id applied to the actual text `<input>` so an external `<label htmlFor>`
    * resolves to a real form control (WCAG 1.3.1 / 4.1.2) instead of the
@@ -33,27 +33,27 @@ interface TagInputProps {
 export function TagInput({
   tags,
   onChange,
-  placeholder = 'tag1, tag2 ...',
-  'data-testid': testId,
+  placeholder = "tag1, tag2 ...",
+  "data-testid": testId,
   inputId,
   disabled = false,
 }: TagInputProps): JSX.Element {
   const { t } = useTranslation();
-  const [inputValue, setInputValue] = useState('');
+  const [inputValue, setInputValue] = useState("");
 
   const commitTag = (raw: string) => {
     const trimmed = raw.trim();
     if (trimmed && !tags.includes(trimmed)) {
       onChange([...tags, trimmed]);
     }
-    setInputValue('');
+    setInputValue("");
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' || e.key === ',') {
+    if (e.key === "Enter" || e.key === ",") {
       e.preventDefault();
       commitTag(inputValue);
-    } else if (e.key === 'Backspace' && inputValue === '' && tags.length > 0) {
+    } else if (e.key === "Backspace" && inputValue === "" && tags.length > 0) {
       onChange(tags.slice(0, -1));
     }
   };
@@ -87,11 +87,7 @@ export function TagInput({
       }}
     >
       {tags.map((tag, i) => (
-        <span
-          key={`${tag}-${i}`}
-          data-testid="tag-pill"
-          className={styles.pill}
-        >
+        <span key={`${tag}-${i}`} data-testid="tag-pill" className={styles.pill}>
           {tag}
           <button
             type="button"
@@ -101,8 +97,8 @@ export function TagInput({
               e.stopPropagation();
               removeTag(i);
             }}
-            className={`btn-icon ${styles.removeBtn} ${disabled ? styles.removeBtnDisabled : ''}`}
-            aria-label={t('actions.removeTag', { tag })}
+            className={`btn-icon ${styles.removeBtn} ${disabled ? styles.removeBtnDisabled : ""}`}
+            aria-label={t("actions.removeTag", { tag })}
           >
             &times;
           </button>
@@ -111,13 +107,13 @@ export function TagInput({
       <input
         id={inputId}
         type="text"
-        data-testid={testId ? `${testId}-input` : 'tag-input-field'}
+        data-testid={testId ? `${testId}-input` : "tag-input-field"}
         value={inputValue}
         disabled={disabled}
         onChange={(e) => setInputValue(e.target.value)}
         onKeyDown={handleKeyDown}
         onBlur={handleBlur}
-        placeholder={tags.length === 0 ? placeholder : ''}
+        placeholder={tags.length === 0 ? placeholder : ""}
         className={styles.input}
       />
     </div>

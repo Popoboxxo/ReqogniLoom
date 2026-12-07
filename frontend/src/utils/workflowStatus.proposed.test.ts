@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { resolveBadgeVariant } from "./statusBadge";
-import {
-  compareWorkflowStatus,
-  getWorkflowStatusLabel,
-} from "./workflowStatus";
+import { compareWorkflowStatus, getWorkflowStatusLabel } from "./workflowStatus";
 
 describe("proposed status vocabulary", () => {
   it("sorts before every other lifecycle state", () => {

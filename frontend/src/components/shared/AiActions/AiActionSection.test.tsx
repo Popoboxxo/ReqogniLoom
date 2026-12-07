@@ -32,9 +32,7 @@ function action(overrides: Partial<AiActionDescriptor> = {}): AiActionDescriptor
 
 describe("AiActionSection", () => {
   it("renders nothing when the context has no AI capability", () => {
-    const { container } = render(
-      <AiActionSection actions={[]} title="KI-Aktionen" />
-    );
+    const { container } = render(<AiActionSection actions={[]} title="KI-Aktionen" />);
     expect(container).toBeEmptyDOMElement();
     expect(screen.queryByTestId("ai-actions-section")).not.toBeInTheDocument();
   });
@@ -64,10 +62,7 @@ describe("AiActionSection", () => {
     render(
       <AiActionSection
         title="KI-Aktionen"
-        actions={[
-          action({ testId: "ai-action-1" }),
-          action({ testId: "ai-action-2" }),
-        ]}
+        actions={[action({ testId: "ai-action-1" }), action({ testId: "ai-action-2" })]}
       />
     );
 
@@ -136,15 +131,10 @@ describe("AiActionSection", () => {
     render(
       <AiActionSection
         title="KI-Aktionen"
-        actions={[
-          action({ testId: "ai-action-1", hint: "Entwürfe zur Prüfung" }),
-        ]}
+        actions={[action({ testId: "ai-action-1", hint: "Entwürfe zur Prüfung" })]}
       />
     );
 
-    expect(screen.getByTestId("ai-action-1")).toHaveAttribute(
-      "title",
-      "Entwürfe zur Prüfung"
-    );
+    expect(screen.getByTestId("ai-action-1")).toHaveAttribute("title", "Entwürfe zur Prüfung");
   });
 });

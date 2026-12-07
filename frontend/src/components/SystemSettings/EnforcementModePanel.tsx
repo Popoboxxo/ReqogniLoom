@@ -12,10 +12,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  permissionDefaultsApi,
-  type EnforcementStatus,
-} from "../../api/permission-defaults";
+import { permissionDefaultsApi, type EnforcementStatus } from "../../api/permission-defaults";
 import { EnforcementFlipDialog } from "./EnforcementFlipDialog";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import styles from "./EnforcementModePanel.module.css";
@@ -105,7 +102,9 @@ export function EnforcementModePanel(): JSX.Element {
                   (isAuthoritative ? styles.pillAuthoritative : styles.pillShadow)
                 }
               >
-                {isAuthoritative ? t("systemSettings.enforcementMode.authoritative") : t("systemSettings.enforcementMode.shadow")}
+                {isAuthoritative
+                  ? t("systemSettings.enforcementMode.authoritative")
+                  : t("systemSettings.enforcementMode.shadow")}
               </span>
               {status.ready_for_authoritative ? (
                 <span className={styles.successHint}>
@@ -113,7 +112,9 @@ export function EnforcementModePanel(): JSX.Element {
                 </span>
               ) : (
                 <span className={styles.warningHint}>
-                  {t("systemSettings.enforcementMode.pendingMismatches", { count: status.pending_mismatch_count })}
+                  {t("systemSettings.enforcementMode.pendingMismatches", {
+                    count: status.pending_mismatch_count,
+                  })}
                 </span>
               )}
             </div>
@@ -122,7 +123,10 @@ export function EnforcementModePanel(): JSX.Element {
               {t("systemSettings.enforcementMode.meta", {
                 count: status.pending_mismatch_count,
                 days: status.mismatch_window_days,
-                lastAt: fmtRelative(status.last_mismatch_at, t("systemSettings.enforcementMode.never")),
+                lastAt: fmtRelative(
+                  status.last_mismatch_at,
+                  t("systemSettings.enforcementMode.never")
+                ),
               })}
             </p>
             {status.advisory_note && (
@@ -132,10 +136,7 @@ export function EnforcementModePanel(): JSX.Element {
             )}
 
             {error && (
-              <p
-                role="alert"
-                className={styles.errorText + " " + styles.textSm}
-              >
+              <p role="alert" className={styles.errorText + " " + styles.textSm}>
                 {error}
               </p>
             )}

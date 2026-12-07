@@ -9,22 +9,14 @@ import { useEffect, useState } from "react";
 
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { isPlaceholderWorkspaceId } from "../../utils/workspaceId";
-import {
-  cardFieldsApi,
-  defaultCardFieldConfigMap,
-  type CardFieldConfigMap,
-} from "./cardFields";
+import { cardFieldsApi, defaultCardFieldConfigMap, type CardFieldConfigMap } from "./cardFields";
 
-export function useCardFields(
-  workspaceId: string | null | undefined
-): CardFieldConfigMap {
+export function useCardFields(workspaceId: string | null | undefined): CardFieldConfigMap {
   const { activeWorkspace } = useWorkspace();
   // Derived boolean, not the object: context reads may return a fresh wrapper
   // per render (tests/memo-less providers), which would re-run the effect.
   const isPlaceholder = isPlaceholderWorkspaceId(activeWorkspace?.id);
-  const [config, setConfig] = useState<CardFieldConfigMap>(() =>
-    defaultCardFieldConfigMap()
-  );
+  const [config, setConfig] = useState<CardFieldConfigMap>(() => defaultCardFieldConfigMap());
 
   useEffect(() => {
     let active = true;

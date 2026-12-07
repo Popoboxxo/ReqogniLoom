@@ -193,9 +193,7 @@ describe("MermaidEditor", () => {
       error_message: "",
     });
 
-    render(
-      <MermaidEditor diagramId="test-diagram-id" initialSource="flowchart TD\n  A --> B" />
-    );
+    render(<MermaidEditor diagramId="test-diagram-id" initialSource="flowchart TD\n  A --> B" />);
 
     await waitFor(() => {
       expect(screen.getByTestId("mermaid-status-bar")).toHaveTextContent("flowchart");
@@ -203,12 +201,7 @@ describe("MermaidEditor", () => {
   });
 
   it("loads initial source from props", async () => {
-    render(
-      <MermaidEditor
-        diagramId="test-diagram-id"
-        initialSource="graph TD\n  X --> Y"
-      />
-    );
+    render(<MermaidEditor diagramId="test-diagram-id" initialSource="graph TD\n  X --> Y" />);
 
     expect(screen.getByTestId("mermaid-editor")).toBeInTheDocument();
   });
@@ -252,12 +245,7 @@ describe("MermaidEditor", () => {
       error_message: "Syntax error at line 1",
     });
 
-    render(
-      <MermaidEditor
-        diagramId="test-diagram-id"
-        initialSource="invalid source"
-      />
-    );
+    render(<MermaidEditor diagramId="test-diagram-id" initialSource="invalid source" />);
 
     await waitFor(() => {
       expect(cm.listener).not.toBeNull();
@@ -274,19 +262,14 @@ describe("MermaidEditor", () => {
       expect(mockFetchMermaidPreview).toHaveBeenCalled();
     });
     await waitFor(() => {
-      expect(screen.getByTestId("mermaid-error")).toHaveTextContent(
-        "Syntax error at line 1"
-      );
+      expect(screen.getByTestId("mermaid-error")).toHaveTextContent("Syntax error at line 1");
     });
   });
 
   it("clears the pending idle-reset timer on unmount (FE-04)", async () => {
     cm.listener = null;
     const view = render(
-      <MermaidEditor
-        diagramId="test-diagram-id"
-        initialSource="flowchart TD\n  A --> B"
-      />
+      <MermaidEditor diagramId="test-diagram-id" initialSource="flowchart TD\n  A --> B" />
     );
 
     // CodeMirror initialises via a dynamic import — wait for it under real
@@ -325,12 +308,7 @@ describe("MermaidEditor", () => {
 
   it("triggers auto-save after debounce period", async () => {
     vi.useFakeTimers();
-    render(
-      <MermaidEditor
-        diagramId="test-diagram-id"
-        initialSource="flowchart TD\n  A --> B"
-      />
-    );
+    render(<MermaidEditor diagramId="test-diagram-id" initialSource="flowchart TD\n  A --> B" />);
 
     // Advance past auto-save delay
     act(() => {
@@ -353,12 +331,7 @@ describe("MermaidEditor", () => {
    */
   it("auto-saves the edited source after the debounce delay", async () => {
     cm.listener = null;
-    render(
-      <MermaidEditor
-        diagramId="test-diagram-id"
-        initialSource="flowchart TD\n  A --> B"
-      />
-    );
+    render(<MermaidEditor diagramId="test-diagram-id" initialSource="flowchart TD\n  A --> B" />);
 
     // CodeMirror is initialised via dynamic import — wait for registration.
     await waitFor(() => {
@@ -400,10 +373,7 @@ describe("MermaidEditor", () => {
 
     rtlRender(
       <QueryClientProvider client={queryClient}>
-        <MermaidEditor
-          diagramId="test-diagram-id"
-          initialSource="flowchart TD\n  A --> B"
-        />
+        <MermaidEditor diagramId="test-diagram-id" initialSource="flowchart TD\n  A --> B" />
       </QueryClientProvider>
     );
 
@@ -432,12 +402,7 @@ describe("MermaidEditor", () => {
 
   it("enables the save button once the source is edited", async () => {
     cm.listener = null;
-    render(
-      <MermaidEditor
-        diagramId="test-diagram-id"
-        initialSource="flowchart TD\n  A --> B"
-      />
-    );
+    render(<MermaidEditor diagramId="test-diagram-id" initialSource="flowchart TD\n  A --> B" />);
 
     expect(screen.getByTestId("mermaid-save-btn")).toBeDisabled();
 
@@ -462,24 +427,17 @@ describe("MermaidEditor", () => {
    * zero headings). It must render the page-level not-found state instead.
    */
   it("test_2299_mermaid_404_renders_h1_not_found_without_console_error", async () => {
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => undefined);
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     mockFetchMermaidSource.mockRejectedValueOnce(
       new ApiRequestError({ status: 404, code: "NOT_FOUND" })
     );
 
     const { container } = render(<MermaidEditor diagramId="missing-id" />);
 
-    expect(
-      await screen.findByTestId("artifact-not-found-page")
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("artifact-not-found-page")).toBeInTheDocument();
     expect(container.querySelectorAll("h1")).toHaveLength(1);
     expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
-    expect(screen.getByTestId("artifact-not-found-back")).toHaveAttribute(
-      "href",
-      "/diagrams"
-    );
+    expect(screen.getByTestId("artifact-not-found-back")).toHaveAttribute("href", "/diagrams");
     // The defect: the 404 was reported as an unhandled application error.
     expect(consoleError).not.toHaveBeenCalled();
     consoleError.mockRestore();

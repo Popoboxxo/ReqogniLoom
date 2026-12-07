@@ -14,9 +14,9 @@
  * backdrop dismissal, which the inline variants never offered.
  */
 
-import { useId, type ReactNode } from 'react';
-import { useTranslation } from 'react-i18next';
-import { Dialog } from './Dialog';
+import { useId, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { Dialog } from "./Dialog";
 
 export interface ConfirmDialogProps {
   title: string;
@@ -68,7 +68,7 @@ export function ConfirmDialog({
   cancelLabel,
   onConfirm,
   onCancel,
-  testId = 'confirm-dialog',
+  testId = "confirm-dialog",
   isSubmitting = false,
   confirmDisabled = false,
   confirmTestId,
@@ -102,7 +102,7 @@ export function ConfirmDialog({
             onClick={onCancel}
             disabled={isSubmitting}
           >
-            {cancelLabel ?? t('actions.cancel', 'Abbrechen')}
+            {cancelLabel ?? t("actions.cancel", "Abbrechen")}
           </button>
           <button
             type="button"
@@ -116,10 +116,12 @@ export function ConfirmDialog({
         </>
       }
     >
-      <p id={messageId} data-testid={`${testId}-body`}>{message}</p>
+      <p id={messageId} data-testid={`${testId}-body`}>
+        {message}
+      </p>
       {children}
     </Dialog>
   );
 }
 
-ConfirmDialog.displayName = 'ConfirmDialog';
+ConfirmDialog.displayName = "ConfirmDialog";

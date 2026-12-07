@@ -21,8 +21,7 @@ import { DEFAULT_VIEW_MODE_ID } from "./registry";
 export const VIEW_MODE_STORAGE_PREFIX = "reqogniLoom.viewMode.v1.";
 
 /** Pre-#2214 Requirements key; read once, never written. */
-export const LEGACY_REQUIREMENT_VIEW_MODE_KEY =
-  "reqogniLoom.requirements.viewMode";
+export const LEGACY_REQUIREMENT_VIEW_MODE_KEY = "reqogniLoom.requirements.viewMode";
 
 /** Legacy boolean-switch values → named modes (REQ plan §6). */
 export const LEGACY_VIEW_MODE_ALIASES: Readonly<Record<string, string>> = {
@@ -66,10 +65,7 @@ export function writeCachedViewMode(itemType: string, modeId: string): void {
  * workspace keeps it per workspace (REQ-VM-07); `default` covers the window
  * before a workspace resolves.
  */
-export function viewModeAssignmentKey(
-  itemType: string,
-  workspaceId?: string | null
-): string {
+export function viewModeAssignmentKey(itemType: string, workspaceId?: string | null): string {
   return `${itemType}@${workspaceId || "default"}`;
 }
 
@@ -99,9 +95,7 @@ export function readAssignedViewMode(
   itemType: string,
   workspaceId?: string | null
 ): string | null {
-  return parseViewModeAssignments(raw).get(
-    viewModeAssignmentKey(itemType, workspaceId)
-  ) ?? null;
+  return parseViewModeAssignments(raw).get(viewModeAssignmentKey(itemType, workspaceId)) ?? null;
 }
 
 /**

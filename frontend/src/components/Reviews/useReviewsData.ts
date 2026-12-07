@@ -60,7 +60,7 @@ export type ReviewQueueMode = "review" | "proposals";
  */
 export function pendingStateFor(
   type: WorkflowArtifactType,
-  mode: ReviewQueueMode = "review",
+  mode: ReviewQueueMode = "review"
 ): string {
   if (mode === "proposals") return "proposed";
   return PENDING_STATE_OVERRIDES[type] ?? REVIEW_STATE;
@@ -72,15 +72,11 @@ const DEFAULT_ARTIFACT_TYPE: WorkflowArtifactType = "requirement";
 
 export const reviewKeys = {
   all: ["reviews"] as const,
-  list: (
-    type: WorkflowArtifactType,
-    workspaceId: string,
-    mode: ReviewQueueMode = "review",
-  ) => ["reviews", type, "list", workspaceId, mode] as const,
+  list: (type: WorkflowArtifactType, workspaceId: string, mode: ReviewQueueMode = "review") =>
+    ["reviews", type, "list", workspaceId, mode] as const,
   transitions: (type: WorkflowArtifactType, id: string) =>
     ["reviews", type, "transitions", id] as const,
-  history: (type: WorkflowArtifactType, id: string) =>
-    ["reviews", type, "history", id] as const,
+  history: (type: WorkflowArtifactType, id: string) => ["reviews", type, "history", id] as const,
   /**
    * Separate key for the *always-on* proposal count (#1089).
    *
@@ -101,8 +97,7 @@ export const reviewKeys = {
    * — the Reviews UI defaulted to one type and therefore rendered an empty
    * queue even when dozens of approvals were pending under other types.
    */
-  pendingTotal: (workspaceId: string) =>
-    ["reviews", "pending-total", workspaceId] as const,
+  pendingTotal: (workspaceId: string) => ["reviews", "pending-total", workspaceId] as const,
   /** Pending count for one artifact type (#1193), derived from the same route. */
   pendingTypeCount: (type: WorkflowArtifactType, workspaceId: string) =>
     ["reviews", type, "pending-count", workspaceId] as const,
@@ -180,9 +175,7 @@ export interface ReviewsData {
     fromVersion: number,
     toVersion: number
   ) => Promise<import("../../types").ArtifactDiffResult>;
-  versions: (
-    id: string
-  ) => Promise<import("../../types").ArtifactVersion[]>;
+  versions: (id: string) => Promise<import("../../types").ArtifactVersion[]>;
 }
 
 export function useReviewsData(params: UseReviewsDataParams): ReviewsData {
@@ -196,15 +189,11 @@ export function useReviewsData(params: UseReviewsDataParams): ReviewsData {
   const workspaceId = activeWorkspace?.id;
   const queryClient = useQueryClient();
 
-  const resolver = useMemo(
-    () => getReviewsResolver(artifactType),
-    [artifactType]
-  );
+  const resolver = useMemo(() => getReviewsResolver(artifactType), [artifactType]);
 
   const listQuery = useQuery({
     queryKey: reviewKeys.list(artifactType, workspaceId ?? "", queueMode),
-    queryFn: () =>
-      resolver.list(workspaceId as string, pendingStateFor(artifactType, queueMode)),
+    queryFn: () => resolver.list(workspaceId as string, pendingStateFor(artifactType, queueMode)),
     enabled: !!workspaceId,
   });
 
@@ -215,11 +204,7 @@ export function useReviewsData(params: UseReviewsDataParams): ReviewsData {
   const proposalsAreVisible = queueMode === "proposals";
   const proposalCountQuery = useQuery({
     queryKey: reviewKeys.proposalCount(artifactType, workspaceId ?? ""),
-    queryFn: () =>
-      resolver.list(
-        workspaceId as string,
-        pendingStateFor(artifactType, "proposals")
-      ),
+    queryFn: () => resolver.list(workspaceId as string, pendingStateFor(artifactType, "proposals")),
     enabled: !!workspaceId && !proposalsAreVisible,
   });
 
@@ -240,8 +225,7 @@ export function useReviewsData(params: UseReviewsDataParams): ReviewsData {
   });
   const pendingTypeCountQuery = useQuery({
     queryKey: reviewKeys.pendingTypeCount(artifactType, workspaceId ?? ""),
-    queryFn: () =>
-      reviewsApi.listPendingCount(workspaceId as string, artifactType),
+    queryFn: () => reviewsApi.listPendingCount(workspaceId as string, artifactType),
     enabled: !!workspaceId,
   });
 
@@ -300,12 +284,7 @@ export function useReviewsData(params: UseReviewsDataParams): ReviewsData {
       if (!selectedId) {
         return Promise.reject(new Error("no item selected"));
       }
-      return resolver.transition(
-        selectedId,
-        targetState,
-        changeReason,
-        credential
-      );
+      return resolver.transition(selectedId, targetState, changeReason, credential);
     },
     onSuccess: async () => {
       await Promise.all([refreshList(), refreshSelected()]);
@@ -323,9 +302,7 @@ export function useReviewsData(params: UseReviewsDataParams): ReviewsData {
     pendingProposalCount: proposalsAreVisible
       ? (listQuery.data ?? []).length
       : (proposalCountQuery.data ?? []).length,
-    proposalCountLoading: proposalsAreVisible
-      ? listQuery.isLoading
-      : proposalCountQuery.isLoading,
+    proposalCountLoading: proposalsAreVisible ? listQuery.isLoading : proposalCountQuery.isLoading,
     // #1193: `undefined` (loading or error) collapses to `null` so callers can
     // distinguish "not known yet" from a genuine zero total.
     totalPendingCount: pendingTotalQuery.data ?? null,
@@ -334,22 +311,18 @@ export function useReviewsData(params: UseReviewsDataParams): ReviewsData {
     // while the total succeeded, subtracting an implicit 0 would over-report
     // the "other types" number with items that are actually in this type.
     otherTypesPendingCount:
-      pendingTotalQuery.data !== undefined &&
-      pendingTypeCountQuery.data !== undefined
+      pendingTotalQuery.data !== undefined && pendingTypeCountQuery.data !== undefined
         ? Math.max(0, pendingTotalQuery.data - pendingTypeCountQuery.data)
         : 0,
-    transitions: transitionsEnabled ? transitionsQuery.data ?? null : null,
+    transitions: transitionsEnabled ? (transitionsQuery.data ?? null) : null,
     transitionsLoading: transitionsEnabled && transitionsQuery.isLoading,
-    history: historyEnabled ? historyQuery.data ?? [] : [],
+    history: historyEnabled ? (historyQuery.data ?? []) : [],
     historyLoading: historyEnabled && historyQuery.isLoading,
-    historyError: historyQuery.error
-      ? extractErrorMessage(historyQuery.error)
-      : null,
+    historyError: historyQuery.error ? extractErrorMessage(historyQuery.error) : null,
     refreshList,
     refreshSelected,
     transition: (args) => transitionMutation.mutateAsync(args),
-    diff: (id, fromVersion, toVersion) =>
-      resolver.diff(id, fromVersion, toVersion),
+    diff: (id, fromVersion, toVersion) => resolver.diff(id, fromVersion, toVersion),
     versions: (id) => resolver.versions(id),
   };
 }

@@ -102,10 +102,34 @@ function GraphNodeComponent({ data, selected }: NodeProps<GraphFlowNode>): JSX.E
           : undefined
       }
     >
-      <Handle type="target" position={Position.Top} id="top" className={handleClass} isConnectable={!!editMode} />
-      <Handle type="target" position={Position.Left} id="left" className={handleClass} isConnectable={!!editMode} />
-      <Handle type="source" position={Position.Bottom} id="bottom" className={handleClass} isConnectable={!!editMode} />
-      <Handle type="source" position={Position.Right} id="right" className={handleClass} isConnectable={!!editMode} />
+      <Handle
+        type="target"
+        position={Position.Top}
+        id="top"
+        className={handleClass}
+        isConnectable={!!editMode}
+      />
+      <Handle
+        type="target"
+        position={Position.Left}
+        id="left"
+        className={handleClass}
+        isConnectable={!!editMode}
+      />
+      <Handle
+        type="source"
+        position={Position.Bottom}
+        id="bottom"
+        className={handleClass}
+        isConnectable={!!editMode}
+      />
+      <Handle
+        type="source"
+        position={Position.Right}
+        id="right"
+        className={handleClass}
+        isConnectable={!!editMode}
+      />
 
       <div className={styles.graphNodeHeader}>
         {editing ? (

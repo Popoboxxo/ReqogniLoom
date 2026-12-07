@@ -55,9 +55,14 @@ export interface AcceptDerivedRequirementsResult {
 }
 
 export const stakeholderNeedApi = {
-  listByWorkspace: async (workspaceId: string, params?: Record<string, string>): Promise<PaginatedResponse<StakeholderNeed>> => {
-    const qs = params ? `?${new URLSearchParams(params).toString()}` : '';
-    return apiClient.get<PaginatedResponse<StakeholderNeed>>(`/workspaces/${workspaceId}/needs/${qs}`);
+  listByWorkspace: async (
+    workspaceId: string,
+    params?: Record<string, string>
+  ): Promise<PaginatedResponse<StakeholderNeed>> => {
+    const qs = params ? `?${new URLSearchParams(params).toString()}` : "";
+    return apiClient.get<PaginatedResponse<StakeholderNeed>>(
+      `/workspaces/${workspaceId}/needs/${qs}`
+    );
   },
 
   /**
@@ -106,10 +111,7 @@ export const stakeholderNeedApi = {
   },
 
   /** Draft/Accept (REQ-L2-AI-001/002): returns proposed requirements without persisting. */
-  deriveRequirements: async (
-    id: string,
-    n = 3
-  ): Promise<{ drafts: DerivedRequirementDraft[] }> => {
+  deriveRequirements: async (id: string, n = 3): Promise<{ drafts: DerivedRequirementDraft[] }> => {
     return apiClient.post<{ drafts: DerivedRequirementDraft[] }>(
       `/needs/${id}/derive-requirements/`,
       { n }

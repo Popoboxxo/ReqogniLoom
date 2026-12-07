@@ -21,8 +21,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 vi.mock("../../api/requirements");
 vi.mock("../../context/WorkspaceContext");
 vi.mock("../../api/workflow-transitions", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../api/workflow-transitions")>();
+  const actual = await importOriginal<typeof import("../../api/workflow-transitions")>();
   return {
     ...actual,
     workflowTransitionsApi: {
@@ -43,10 +42,7 @@ vi.mock("../../api/reviews", async (importOriginal) => {
   };
 });
 vi.mock("react-i18next", () => {
-  const t = (
-    key: string,
-    fallbackOrOptions?: string | Record<string, unknown>,
-  ): string =>
+  const t = (key: string, fallbackOrOptions?: string | Record<string, unknown>): string =>
     typeof fallbackOrOptions === "string" ? fallbackOrOptions : key;
   return { useTranslation: () => ({ t }) };
 });
@@ -118,7 +114,7 @@ const renderView = () => {
   return render(
     <QueryClientProvider client={queryClient}>
       <ReviewsView />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
 };
 
@@ -129,7 +125,7 @@ describe("ReviewsView — reason gate / error surfacing (#1193)", () => {
       activeWorkspace: WS,
     } as never);
     vi.mocked(requirementsModule.requirementsApi.getTransitions).mockResolvedValue(
-      TRANSITIONS_APPROVE_AND_REJECT as never,
+      TRANSITIONS_APPROVE_AND_REJECT as never
     );
   });
 
@@ -140,9 +136,7 @@ describe("ReviewsView — reason gate / error surfacing (#1193)", () => {
       previous: null,
       results: [IN_REVIEW_REQ],
     } as never);
-    vi.mocked(requirementsModule.requirementsApi.transition).mockRejectedValue(
-      CHANGE_REASON_400,
-    );
+    vi.mocked(requirementsModule.requirementsApi.transition).mockRejectedValue(CHANGE_REASON_400);
     const user = userEvent.setup();
 
     renderView();
@@ -157,7 +151,7 @@ describe("ReviewsView — reason gate / error surfacing (#1193)", () => {
 
     await waitFor(() => {
       expect(screen.getByTestId("review-action-error")).toHaveTextContent(
-        "A reason is required for this transition.",
+        "A reason is required for this transition."
       );
     });
     expect(requirementsModule.requirementsApi.transition).toHaveBeenCalled();
@@ -171,14 +165,12 @@ describe("ReviewsView — reason gate / error surfacing (#1193)", () => {
           next: null,
           previous: null,
           results: status === "proposed" ? [PROPOSED_REQ] : [],
-        }) as never,
+        }) as never
     );
     vi.mocked(workflowTransitionsApi.getTransitions).mockResolvedValue(
-      PROPOSED_TRANSITIONS as never,
+      PROPOSED_TRANSITIONS as never
     );
-    vi.mocked(workflowTransitionsApi.transition).mockRejectedValue(
-      CHANGE_REASON_400,
-    );
+    vi.mocked(workflowTransitionsApi.transition).mockRejectedValue(CHANGE_REASON_400);
     const user = userEvent.setup();
 
     renderView();
@@ -189,7 +181,7 @@ describe("ReviewsView — reason gate / error surfacing (#1193)", () => {
 
     await waitFor(() => {
       expect(screen.getByTestId("reviews-bulk-confirm-error")).toHaveTextContent(
-        "A reason is required for this transition.",
+        "A reason is required for this transition."
       );
     });
     // The summary count is still reported alongside the cause.
@@ -204,10 +196,10 @@ describe("ReviewsView — reason gate / error surfacing (#1193)", () => {
           next: null,
           previous: null,
           results: status === "proposed" ? [PROPOSED_REQ] : [],
-        }) as never,
+        }) as never
     );
     vi.mocked(workflowTransitionsApi.getTransitions).mockResolvedValue(
-      PROPOSED_TRANSITIONS as never,
+      PROPOSED_TRANSITIONS as never
     );
     vi.mocked(workflowTransitionsApi.transition).mockResolvedValue({} as never);
     const user = userEvent.setup();
@@ -218,10 +210,7 @@ describe("ReviewsView — reason gate / error surfacing (#1193)", () => {
     // Open the detail pane so the reason textarea is available, type a reason
     // (handleSelect resets the field, so this must come after the click)...
     await user.click(await screen.findByTestId("review-list-item-req-p1"));
-    await user.type(
-      await screen.findByTestId("review-change-reason-input"),
-      "reviewed and ok",
-    );
+    await user.type(await screen.findByTestId("review-change-reason-input"), "reviewed and ok");
     // ...then tick the row and confirm the selection.
     await user.click(screen.getByTestId("review-select-req-p1"));
     await user.click(screen.getByTestId("reviews-bulk-confirm-btn"));
@@ -231,7 +220,7 @@ describe("ReviewsView — reason gate / error surfacing (#1193)", () => {
         "requirement",
         "req-p1",
         "draft",
-        "reviewed and ok",
+        "reviewed and ok"
       );
     });
   });

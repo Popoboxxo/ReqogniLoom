@@ -14,10 +14,7 @@ import type { RefObject } from "react";
 
 import type { ChainArtifact } from "../shared/TraceSpine";
 import type { ArchitectureElement } from "../../types";
-import {
-  buildCurrentVersion,
-  buildElementIdByArtifactId,
-} from "./architecture-editors.logic";
+import { buildCurrentVersion, buildElementIdByArtifactId } from "./architecture-editors.logic";
 
 export interface UseArchitectureInspectorOptions {
   element: ArchitectureElement | null | undefined;
@@ -43,16 +40,12 @@ export function useArchitectureInspector({
   // domain-entity id. For architecture the mapping is available locally
   // (the exhaustive element list carries both), so the footer receives this
   // as its host-side `isOpenable` check.
-  const archElementByArtifactId = useMemo(
-    () => buildElementIdByArtifactId(elements),
-    [elements],
-  );
+  const archElementByArtifactId = useMemo(() => buildElementIdByArtifactId(elements), [elements]);
 
   const isChainArtifactOpenable = useCallback(
     (artifact: ChainArtifact): boolean =>
-      artifact.artifactType === 'ArchitectureElement' &&
-      archElementByArtifactId.has(artifact.id),
-    [archElementByArtifactId],
+      artifact.artifactType === "ArchitectureElement" && archElementByArtifactId.has(artifact.id),
+    [archElementByArtifactId]
   );
 
   // #1762 (M3, mirrors M2): the inspector's programmatic focus targets live in
@@ -61,16 +54,14 @@ export function useArchitectureInspector({
   const detailScrollRef = useRef<HTMLDivElement | null>(null);
 
   const focusInspectorHeading = useCallback((): void => {
-    document.getElementById('inspector-heading')?.focus();
+    document.getElementById("inspector-heading")?.focus();
   }, []);
 
   // Spec §2.3 rule 1: the Links tab's summary line jumps into the spine. The
   // spine is a separate flex zone now, so this is the one place that knows its
   // first station.
   const focusSpine = useCallback((): void => {
-    document
-      .querySelector<HTMLElement>('[data-testid="trace-footer-station"]')
-      ?.focus();
+    document.querySelector<HTMLElement>('[data-testid="trace-footer-station"]')?.focus();
   }, []);
 
   return {

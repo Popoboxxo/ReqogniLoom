@@ -104,9 +104,9 @@ describe("useIssueData (REQ-049)", () => {
   });
 
   it("[REQ-049] surfaces list error via error property", async () => {
-    vi.mocked(issuesModule.issuesApi.listAll).mockRejectedValue(
-      { error: { message: "server error: database unavailable" } }
-    );
+    vi.mocked(issuesModule.issuesApi.listAll).mockRejectedValue({
+      error: { message: "server error: database unavailable" },
+    });
 
     const { result } = renderHook(() => useIssueData(), { wrapper: createWrapper() });
 

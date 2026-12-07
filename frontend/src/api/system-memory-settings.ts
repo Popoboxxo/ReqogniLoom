@@ -39,11 +39,9 @@ export const HONCHO_DIALECTIC_LEVELS: readonly HonchoDialecticLevel[] = [
 /** Runtime guard for the dialectic level — rejects any unknown backend/env value. */
 export function isHonchoDialecticLevel(value: unknown): value is HonchoDialecticLevel {
   return (
-    typeof value === "string" &&
-    (HONCHO_DIALECTIC_LEVELS as readonly string[]).includes(value)
+    typeof value === "string" && (HONCHO_DIALECTIC_LEVELS as readonly string[]).includes(value)
   );
 }
-
 
 /** One backend setting rendered by the admin surface (Plan A T-A0b-5). */
 export interface BackendSettingField {

@@ -81,7 +81,7 @@ describe("InspectorLiveRegions (M1-6)", () => {
         entityId="req-1"
         artifactPk="artifact-1"
         currentVersion={CURRENT_VERSION}
-      />,
+      />
     );
 
     expect(politeRegion()).toHaveAttribute("aria-live", "polite");
@@ -91,7 +91,7 @@ describe("InspectorLiveRegions (M1-6)", () => {
     const panel = screen.getByTestId("inspector-panel-version");
     expect(surface.contains(politeRegion())).toBe(true);
     expect(
-      panel.compareDocumentPosition(politeRegion()) & Node.DOCUMENT_POSITION_FOLLOWING,
+      panel.compareDocumentPosition(politeRegion()) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
   });
 
@@ -102,7 +102,7 @@ describe("InspectorLiveRegions (M1-6)", () => {
         entityId="req-1"
         artifactPk="artifact-1"
         currentVersion={CURRENT_VERSION}
-      />,
+      />
     );
 
     fireEvent.click(screen.getByTestId("inspector-tab-comments"));
@@ -125,7 +125,7 @@ describe("InspectorLiveRegions (M1-6)", () => {
         entityId="req-1"
         artifactPk="artifact-1"
         currentVersion={CURRENT_VERSION}
-      />,
+      />
     );
 
     const retry = await screen.findByTestId("version-retry");
@@ -138,9 +138,7 @@ describe("InspectorLiveRegions (M1-6)", () => {
   });
 
   it("puts a load failure in the alert region, once per event", async () => {
-    vi.mocked(requirementsModule.requirementsApi.versions).mockRejectedValue(
-      new Error("boom"),
-    );
+    vi.mocked(requirementsModule.requirementsApi.versions).mockRejectedValue(new Error("boom"));
 
     render(
       <InspectorShell
@@ -148,7 +146,7 @@ describe("InspectorLiveRegions (M1-6)", () => {
         entityId="req-1"
         artifactPk="artifact-1"
         currentVersion={CURRENT_VERSION}
-      />,
+      />
     );
 
     await waitFor(() => {
@@ -159,9 +157,7 @@ describe("InspectorLiveRegions (M1-6)", () => {
   });
 
   it("does not stack a retry failure with the original error message", async () => {
-    vi.mocked(requirementsModule.requirementsApi.versions).mockRejectedValue(
-      new Error("boom"),
-    );
+    vi.mocked(requirementsModule.requirementsApi.versions).mockRejectedValue(new Error("boom"));
 
     render(
       <InspectorShell
@@ -169,7 +165,7 @@ describe("InspectorLiveRegions (M1-6)", () => {
         entityId="req-1"
         artifactPk="artifact-1"
         currentVersion={CURRENT_VERSION}
-      />,
+      />
     );
 
     fireEvent.click(await screen.findByTestId("version-retry"));

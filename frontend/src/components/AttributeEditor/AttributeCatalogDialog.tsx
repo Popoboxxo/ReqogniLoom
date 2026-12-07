@@ -20,10 +20,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-  attributeCatalogApi,
-  type AttributeCatalogEntry,
-} from "../../api/attributeCatalog";
+import { attributeCatalogApi, type AttributeCatalogEntry } from "../../api/attributeCatalog";
 import type { AttributeItemType, OnCollision } from "../../api/attribute-definitions";
 import { Dialog } from "../shared/Dialog";
 import editorStyles from "./AttributeEditor.module.css";
@@ -170,11 +167,7 @@ export function AttributeCatalogDialog({
         </label>
 
         {loadError ? (
-          <div
-            className={editorStyles.error}
-            role="alert"
-            data-testid="attribute-catalog-error"
-          >
+          <div className={editorStyles.error} role="alert" data-testid="attribute-catalog-error">
             {t("attributes.catalog.error")}
             {loadError ? ` — ${loadError}` : ""}
           </div>

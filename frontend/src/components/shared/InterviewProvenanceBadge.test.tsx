@@ -41,12 +41,8 @@ describe("InterviewProvenanceBadge", () => {
   it("renders nothing when no provenance exists", async () => {
     vi.mocked(interviewsApi.getProvenance).mockResolvedValue({ session_id: null });
     const { container } = renderBadge("a1");
-    await waitFor(() =>
-      expect(interviewsApi.getProvenance).toHaveBeenCalledWith("a1")
-    );
-    expect(
-      container.querySelector('[data-testid="interview-provenance-badge"]')
-    ).toBeNull();
+    await waitFor(() => expect(interviewsApi.getProvenance).toHaveBeenCalledWith("a1"));
+    expect(container.querySelector('[data-testid="interview-provenance-badge"]')).toBeNull();
   });
 
   it("renders a link to the interview area when provenance exists", async () => {
@@ -66,21 +62,16 @@ describe("InterviewProvenanceBadge", () => {
     render(
       <MemoryRouter>
         <InterviewProvenanceBadge artifactId="art-1" />
-      </MemoryRouter>,
+      </MemoryRouter>
     );
 
     const link = await screen.findByTestId("interview-provenance-badge");
-    expect(link).toHaveAttribute(
-      "href",
-      "/interviews/11111111-1111-1111-1111-111111111111",
-    );
+    expect(link).toHaveAttribute("href", "/interviews/11111111-1111-1111-1111-111111111111");
   });
 
   it("renders nothing while the lookup is still pending", () => {
     vi.mocked(interviewsApi.getProvenance).mockReturnValue(new Promise(() => {}));
     const { container } = renderBadge("a1");
-    expect(
-      container.querySelector('[data-testid="interview-provenance-badge"]')
-    ).toBeNull();
+    expect(container.querySelector('[data-testid="interview-provenance-badge"]')).toBeNull();
   });
 });

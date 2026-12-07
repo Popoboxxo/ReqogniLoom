@@ -30,10 +30,7 @@ vi.mock("../../api/suggestions", async (importOriginal) => {
 vi.mock("react-i18next", () => {
   // Interpolate the options object so provenance/state copy carries the value
   // under test, and honour a string fallback for the Dialog's own labels.
-  const t = (
-    key: string,
-    fallbackOrOptions?: string | Record<string, unknown>,
-  ): string => {
+  const t = (key: string, fallbackOrOptions?: string | Record<string, unknown>): string => {
     const map: Record<string, string> = {
       "suggestions.unavailable": "nicht verfügbar",
     };
@@ -51,11 +48,7 @@ vi.mock("react-i18next", () => {
 });
 
 import * as workspaceContext from "../../context/WorkspaceContext";
-import {
-  acceptSuggestion,
-  listSuggestions,
-  rejectSuggestion,
-} from "../../api/suggestions";
+import { acceptSuggestion, listSuggestions, rejectSuggestion } from "../../api/suggestions";
 import { SuggestionsInbox } from "./SuggestionsInbox";
 
 const WS = { id: "ws-sug-001", name: "Suggestion WS", preset: "standard" };
@@ -92,7 +85,7 @@ const renderInbox = () => {
   return render(
     <QueryClientProvider client={queryClient}>
       <SuggestionsInbox />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
 };
 
@@ -116,9 +109,7 @@ describe("SuggestionsInbox (ADR-019 / WP6)", () => {
     expect(screen.getByTestId("suggestion-row-sug-1")).toBeInTheDocument();
     // The kind and target are shown too — the reviewer sees what is proposed.
     expect(screen.getByTestId("suggestion-kind-sug-1")).toBeInTheDocument();
-    expect(screen.getByTestId("suggestion-target-sug-1")).toHaveTextContent(
-      "TraceLink",
-    );
+    expect(screen.getByTestId("suggestion-target-sug-1")).toHaveTextContent("TraceLink");
   });
 
   it("falls back to the proposer when no producer label exists (#1359)", async () => {
@@ -145,11 +136,9 @@ describe("SuggestionsInbox (ADR-019 / WP6)", () => {
 
     const row = await screen.findByTestId("suggestion-row-sug-1");
     expect(row).toBeInTheDocument();
-    expect(screen.getByTestId("suggestion-kind-sug-1")).toHaveTextContent(
-      "nicht verfügbar",
-    );
+    expect(screen.getByTestId("suggestion-kind-sug-1")).toHaveTextContent("nicht verfügbar");
     expect(screen.getByTestId("suggestion-unavailable-sug-1")).toHaveTextContent(
-      "suggestions.unavailableHint",
+      "suggestions.unavailableHint"
     );
     // Registered-but-dormant: the decisions raise
     // SUGGESTION_KIND_NOT_ENABLED server-side, so the UI must not offer them.
@@ -198,28 +187,19 @@ describe("SuggestionsInbox (ADR-019 / WP6)", () => {
     expect(screen.getByTestId("suggestion-reject-confirm")).toBeInTheDocument();
 
     // Confirming with an empty reason is refused client-side and never sent.
-    await user.click(
-      screen.getByTestId("suggestion-reject-confirm-confirm"),
-    );
-    expect(
-      await screen.findByTestId("suggestion-reject-error"),
-    ).toBeInTheDocument();
+    await user.click(screen.getByTestId("suggestion-reject-confirm-confirm"));
+    expect(await screen.findByTestId("suggestion-reject-error")).toBeInTheDocument();
     expect(rejectSuggestion).not.toHaveBeenCalled();
 
     // With a reason, the reject records it and closes the dialog.
-    await user.type(
-      screen.getByTestId("suggestion-reject-reason"),
-      "duplicate of #121",
-    );
+    await user.type(screen.getByTestId("suggestion-reject-reason"), "duplicate of #121");
     await user.click(screen.getByTestId("suggestion-reject-confirm-confirm"));
 
     await waitFor(() => {
       expect(rejectSuggestion).toHaveBeenCalledWith("sug-1", "duplicate of #121");
     });
     await waitFor(() => {
-      expect(
-        screen.queryByTestId("suggestion-reject-confirm"),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByTestId("suggestion-reject-confirm")).not.toBeInTheDocument();
     });
   });
 
@@ -239,7 +219,7 @@ describe("SuggestionsInbox (ADR-019 / WP6)", () => {
 
     await waitFor(() => {
       expect(screen.getByTestId("suggestions-action-error")).toHaveTextContent(
-        "Agent cannot accept its own suggestion.",
+        "Agent cannot accept its own suggestion."
       );
     });
   });
@@ -256,9 +236,7 @@ describe("SuggestionsInbox (ADR-019 / WP6)", () => {
     renderInbox();
 
     await waitFor(() => {
-      expect(screen.getByTestId("suggestions-error")).toHaveTextContent(
-        "No such workspace.",
-      );
+      expect(screen.getByTestId("suggestions-error")).toHaveTextContent("No such workspace.");
     });
   });
 
@@ -287,9 +265,7 @@ describe("SuggestionsInbox (ADR-019 / WP6)", () => {
 
     // A-F7: the inbox is a labelled region, not an unlabelled list.
     await screen.findByTestId("suggestion-row-sug-1");
-    expect(
-      screen.getByRole("region", { name: "suggestions.heading" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "suggestions.heading" })).toBeInTheDocument();
 
     await user.click(screen.getByTestId("suggestion-reject-sug-1"));
 
@@ -298,7 +274,7 @@ describe("SuggestionsInbox (ADR-019 / WP6)", () => {
     const describedBy = dialog.getAttribute("aria-describedby");
     expect(describedBy).toBeTruthy();
     expect(document.getElementById(describedBy as string)).toHaveTextContent(
-      "suggestions.rejectConfirmMessage",
+      "suggestions.rejectConfirmMessage"
     );
 
     // F6 + A-F6: functionally required and wired to the error element.
@@ -330,19 +306,15 @@ describe("SuggestionsInbox (ADR-019 / WP6)", () => {
     // A-F4: identical visible labels, contextual accessible names.
     const accept = await screen.findByTestId("suggestion-accept-sug-1");
     expect(accept.getAttribute("aria-label")).toContain("suggestions.acceptLabel");
-    expect(
-      screen
-        .getByTestId("suggestion-reject-sug-1")
-        .getAttribute("aria-label"),
-    ).toContain("suggestions.rejectLabel");
+    expect(screen.getByTestId("suggestion-reject-sug-1").getAttribute("aria-label")).toContain(
+      "suggestions.rejectLabel"
+    );
 
     await user.click(accept);
 
     // A-F2: a polite live region announces the outcome.
     await waitFor(() => {
-      expect(screen.getByTestId("suggestions-status")).toHaveTextContent(
-        "suggestions.accepted",
-      );
+      expect(screen.getByTestId("suggestions-status")).toHaveTextContent("suggestions.accepted");
     });
   });
 });

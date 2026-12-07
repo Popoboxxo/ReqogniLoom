@@ -27,10 +27,7 @@ interface Props {
   onDirtyChange?: (dirty: boolean) => void;
 }
 
-export function WorkspaceBannerSection({
-  workspaceId,
-  onDirtyChange,
-}: Props): JSX.Element {
+export function WorkspaceBannerSection({ workspaceId, onDirtyChange }: Props): JSX.Element {
   const { t } = useTranslation();
   const [banner, setBanner] = useState<Banner | null>(null);
   const [level, setLevel] = useState<BannerLevel>("neutral");
@@ -133,7 +130,11 @@ export function WorkspaceBannerSection({
           type="checkbox"
           data-testid="workspace-banner-enabled-toggle"
           checked={enabled}
-          onChange={(e) => { dirtyRef.current = true; setEnabled(e.target.checked); setSavedOk(false); }}
+          onChange={(e) => {
+            dirtyRef.current = true;
+            setEnabled(e.target.checked);
+            setSavedOk(false);
+          }}
         />
         {t("banners.enabled", "Enabled")}
       </label>
@@ -165,7 +166,11 @@ export function WorkspaceBannerSection({
           data-testid="workspace-banner-message-input"
           className={styles.textarea}
           value={message}
-          onChange={(e) => { dirtyRef.current = true; setMessage(e.target.value); setSavedOk(false); }}
+          onChange={(e) => {
+            dirtyRef.current = true;
+            setMessage(e.target.value);
+            setSavedOk(false);
+          }}
           placeholder={t("banners.messagePlaceholder", "Markdown text...")}
         />
       </div>
@@ -175,7 +180,11 @@ export function WorkspaceBannerSection({
           type="checkbox"
           data-testid="workspace-banner-dismissible-toggle"
           checked={dismissible}
-          onChange={(e) => { dirtyRef.current = true; setDismissible(e.target.checked); setSavedOk(false); }}
+          onChange={(e) => {
+            dirtyRef.current = true;
+            setDismissible(e.target.checked);
+            setSavedOk(false);
+          }}
         />
         {t("banners.dismissibleField", "Dismissible by end users")}
       </label>

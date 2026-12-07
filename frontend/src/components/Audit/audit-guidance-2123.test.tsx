@@ -286,9 +286,7 @@ describe("SE-Auditor guidance (#2123) — affected artifact is reachable", () =>
 
     render(<AuditDashboard />);
 
-    const handle = await screen.findByTestId(
-      `audit-finding-message-id-0-${REQ_ARTIFACT_ID}`
-    );
+    const handle = await screen.findByTestId(`audit-finding-message-id-0-${REQ_ARTIFACT_ID}`);
     expect(handle.textContent).toBe("…ab8f");
     expect(handle).toHaveAttribute("title", REQ_ARTIFACT_ID);
     // The rest of the sentence is untouched.
@@ -306,9 +304,7 @@ describe("SE-Auditor guidance (#2123) — affected artifact is reachable", () =>
     // branch, i.e. after the resolve answers have been applied.
     await screen.findByTestId("audit-modify-reason-0");
 
-    const handle = await screen.findByTestId(
-      `audit-finding-artifact-0-${DANGLING_ARTIFACT_ID}`
-    );
+    const handle = await screen.findByTestId(`audit-finding-artifact-0-${DANGLING_ARTIFACT_ID}`);
 
     // No dead button, no broken link: the row explains itself instead.
     expect(handle.tagName).not.toBe("BUTTON");
@@ -343,9 +339,7 @@ describe("SE-Auditor guidance (#2123) — finding-level next step", () => {
     expect(nextStep.textContent).toBe(resolveLocaleKey("audit.nextStepManual"));
 
     const reason = screen.getByTestId("audit-modify-reason-1");
-    expect(reason.textContent).toContain(
-      "A dangling parent cannot be invented automatically."
-    );
+    expect(reason.textContent).toContain("A dangling parent cannot be invented automatically.");
   });
 
   it("does not render an automatic-reason block for a manual finding", async () => {
@@ -462,9 +456,7 @@ describe("SE-Auditor guidance (#2123) — suppression is the destructive action"
     const waive = await screen.findByTestId("audit-waive-0");
     expect(waive.className).toContain("btn-danger");
     expect(waive.className).not.toContain("btn-secondary");
-    expect(waive.getAttribute("aria-label")).toBe(
-      resolveLocaleKey("audit.waiveAriaLabel")
-    );
+    expect(waive.getAttribute("aria-label")).toBe(resolveLocaleKey("audit.waiveAriaLabel"));
     expect(waive).toHaveAttribute("title", resolveLocaleKey("audit.waiveHint"));
   });
 });

@@ -21,14 +21,14 @@
  * folders, so turning the toggle on never hides an artifact.
  */
 
-import type { WorkspaceTreeNode } from './workspace-tree';
+import type { WorkspaceTreeNode } from "./workspace-tree";
 
 /** Prefix of a synthetic folder row id. Node ids come from the API, so a
  * reserved non-UUID prefix cannot collide with one. */
-export const GROUP_FOLDER_PREFIX = '__group__:';
+export const GROUP_FOLDER_PREFIX = "__group__:";
 
 /** Separates the folder id from the member's node id in a clone id. */
-const GROUP_MEMBER_SEPARATOR = '::';
+const GROUP_MEMBER_SEPARATOR = "::";
 
 /** One group, already resolved to tree node ids by the caller. */
 export interface WorkspaceTreeGroup {
@@ -79,7 +79,7 @@ export function isGroupMemberNode(node: WorkspaceTreeNode): boolean {
 export function isGroupMember(
   groups: readonly GroupMembershipRef[],
   groupId: string,
-  nodeId: string,
+  nodeId: string
 ): boolean {
   const group = groups.find((candidate) => candidate.id === groupId);
   return group ? group.memberIds.includes(nodeId) : false;
@@ -105,7 +105,7 @@ export function artifactNodeId(node: WorkspaceTreeNode): string {
  */
 export function buildGroupNodes(
   nodes: readonly WorkspaceTreeNode[],
-  groups: readonly WorkspaceTreeGroup[],
+  groups: readonly WorkspaceTreeGroup[]
 ): WorkspaceTreeNode[] {
   const byId = new Map<string, WorkspaceTreeNode>();
   for (const node of nodes) byId.set(node.id, node);
@@ -164,7 +164,7 @@ export function buildGroupNodes(
  */
 export function resolveGroupReorderAfterId(
   nodes: readonly WorkspaceTreeNode[],
-  afterId: string | null | undefined,
+  afterId: string | null | undefined
 ): string | null | undefined {
   if (afterId === null || afterId === undefined) return afterId;
   const anchor = nodes.find((node) => node.id === afterId);

@@ -22,8 +22,7 @@ import { useWorkspace } from "../../context/WorkspaceContext";
 export const architectureKeys = {
   all: ["architecture"] as const,
   list: (workspaceId: string) => ["architecture", "list", workspaceId] as const,
-  detail: (workspaceId: string, id: string) =>
-    ["architecture", "detail", workspaceId, id] as const,
+  detail: (workspaceId: string, id: string) => ["architecture", "detail", workspaceId, id] as const,
 };
 
 export interface ArchitectureData {
@@ -43,7 +42,7 @@ interface ArchitectureDetail {
 export function useArchitectureData(
   selectedId?: string,
   includeDeleted = false,
-  status?: string,
+  status?: string
 ): ArchitectureData {
   const { activeWorkspace } = useWorkspace();
   const workspaceId = activeWorkspace?.id;
@@ -64,10 +63,7 @@ export function useArchitectureData(
     queryKey: architectureKeys.detail(workspaceId ?? "", selectedId ?? ""),
     queryFn: async () => {
       const element = await architectureApi.get(selectedId as string);
-      const links = await tracelinksApi.listForArtifact(
-        workspaceId as string,
-        element.id
-      );
+      const links = await tracelinksApi.listForArtifact(workspaceId as string, element.id);
       return { element, linkedTraceLinks: links.results };
     },
     enabled: !!workspaceId && !!selectedId,
@@ -88,15 +84,12 @@ export function useArchitectureData(
 
   return {
     elements: listQuery.data ?? [],
-    element: selectedId ? detailQuery.data?.element ?? null : null,
+    element: selectedId ? (detailQuery.data?.element ?? null) : null,
     linkedTraceLinks: detailQuery.data?.linkedTraceLinks ?? [],
     // Loading until the workspace is known, the list has resolved, and — when
     // an element is selected — its detail fetch has resolved too (matches
     // useAdrData/useIssueData/useRiskData/useNeedData).
-    isLoading:
-      !workspaceId ||
-      listQuery.isLoading ||
-      (!!selectedId && detailQuery.isLoading),
+    isLoading: !workspaceId || listQuery.isLoading || (!!selectedId && detailQuery.isLoading),
     // List errors are non-fatal; only detail failures surface.
     error: detailQuery.error ? extractErrorMessage(detailQuery.error) : null,
     refresh,

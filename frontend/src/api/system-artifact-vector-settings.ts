@@ -47,15 +47,9 @@ export const artifactVectorSettingsApi = {
     return apiClient.get<ArtifactVectorSettings>("/system/artifact-vector-settings/");
   },
   async update(payload: ArtifactVectorSettingsUpdate): Promise<ArtifactVectorSettings> {
-    return apiClient.put<ArtifactVectorSettings>(
-      "/system/artifact-vector-settings/",
-      payload
-    );
+    return apiClient.put<ArtifactVectorSettings>("/system/artifact-vector-settings/", payload);
   },
   async reset(): Promise<ArtifactVectorSettings> {
-    return apiClient.post<ArtifactVectorSettings>(
-      "/system/artifact-vector-settings/reset/",
-      {}
-    );
+    return apiClient.post<ArtifactVectorSettings>("/system/artifact-vector-settings/reset/", {});
   },
 };

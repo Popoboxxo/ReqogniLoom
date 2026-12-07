@@ -8,10 +8,7 @@
 import type { FilterConstraint, TableFilters } from "../../../api/table-views";
 
 /** All constraints of one field, always as a list. */
-export function constraintsFor(
-  filters: TableFilters,
-  field: string
-): FilterConstraint[] {
+export function constraintsFor(filters: TableFilters, field: string): FilterConstraint[] {
   const value = filters[field];
   if (!value) return [];
   return Array.isArray(value) ? value : [value];

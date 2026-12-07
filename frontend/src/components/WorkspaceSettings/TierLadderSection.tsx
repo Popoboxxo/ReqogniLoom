@@ -168,23 +168,15 @@ export function TierLadderSection({
   }, [workspaceId]);
 
   const editable = !readOnly && !isSaving;
-  useReportDirty(
-    !readOnly && !isLoading && JSON.stringify(drafts) !== baseline,
-    onDirtyChange,
-  );
+  useReportDirty(!readOnly && !isLoading && JSON.stringify(drafts) !== baseline, onDirtyChange);
 
   /** Apply a change to one row and drop a stale "saved" confirmation. */
-  const updateDraft = useCallback(
-    (index: number, patch: Partial<DraftTier>): void => {
-      setSaved(false);
-      setDrafts((current) =>
-        current.map((draft, position) =>
-          position === index ? { ...draft, ...patch } : draft
-        )
-      );
-    },
-    []
-  );
+  const updateDraft = useCallback((index: number, patch: Partial<DraftTier>): void => {
+    setSaved(false);
+    setDrafts((current) =>
+      current.map((draft, position) => (position === index ? { ...draft, ...patch } : draft))
+    );
+  }, []);
 
   const changeRule = useCallback(
     (index: number, rule: TierRule): void => {
@@ -261,10 +253,7 @@ export function TierLadderSection({
     setError(null);
     setSaved(false);
     try {
-      const payload = await tiersApi.replace(
-        workspaceId,
-        drafts.map(toWrite)
-      );
+      const payload = await tiersApi.replace(workspaceId, drafts.map(toWrite));
       // Render the server's ladder, not the draft: `position` and `level` are
       // derived there, and a merge/validation on the server must not leave a
       // local list that disagrees with the stored one.
@@ -326,9 +315,7 @@ export function TierLadderSection({
                     value={draft.nameDe}
                     aria-label={`${t("tiers.nameDe")}: ${draft.tier_key}`}
                     disabled={!editable}
-                    onChange={(event) =>
-                      updateDraft(index, { nameDe: event.target.value })
-                    }
+                    onChange={(event) => updateDraft(index, { nameDe: event.target.value })}
                     data-testid={`tier-name-de-${draft.tier_key}`}
                   />
                 </label>
@@ -340,9 +327,7 @@ export function TierLadderSection({
                     value={draft.nameEn}
                     aria-label={`${t("tiers.nameEn")}: ${draft.tier_key}`}
                     disabled={!editable}
-                    onChange={(event) =>
-                      updateDraft(index, { nameEn: event.target.value })
-                    }
+                    onChange={(event) => updateDraft(index, { nameEn: event.target.value })}
                     data-testid={`tier-name-en-${draft.tier_key}`}
                   />
                 </label>
@@ -354,9 +339,7 @@ export function TierLadderSection({
                     value={draft.rule}
                     aria-label={`${t("tiers.ruleLabel")}: ${draft.tier_key}`}
                     disabled={!editable}
-                    onChange={(event) =>
-                      changeRule(index, event.target.value as TierRule)
-                    }
+                    onChange={(event) => changeRule(index, event.target.value as TierRule)}
                     data-testid={`tier-rule-${draft.tier_key}`}
                   >
                     {RULES.map((rule) => (
@@ -377,9 +360,7 @@ export function TierLadderSection({
                       value={draft.fromEnd}
                       aria-label={`${t("tiers.fromEnd")}: ${draft.tier_key}`}
                       disabled={!editable}
-                      onChange={(event) =>
-                        updateDraft(index, { fromEnd: event.target.value })
-                      }
+                      onChange={(event) => updateDraft(index, { fromEnd: event.target.value })}
                       data-testid={`tier-from-end-${draft.tier_key}`}
                     />
                   </label>
@@ -453,9 +434,7 @@ export function TierLadderSection({
             <div className={styles.threeNamesRow}>
               {(["erste", "dazwischen", "letzte"] as const).map((key) => (
                 <label key={key} className={styles.field}>
-                  <span className={styles.fieldLabel}>
-                    {t(`tiers.threeNames.${key}`)}
-                  </span>
+                  <span className={styles.fieldLabel}>{t(`tiers.threeNames.${key}`)}</span>
                   <input
                     className="field-input"
                     value={threeNames[key]}

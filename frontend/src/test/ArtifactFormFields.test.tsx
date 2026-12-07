@@ -104,10 +104,7 @@ describe("ArtifactForm field library", () => {
         testId="artifact-field-title"
       />
     );
-    expect(screen.getByTestId("artifact-field-title")).toHaveAttribute(
-      "aria-required",
-      "true"
-    );
+    expect(screen.getByTestId("artifact-field-title")).toHaveAttribute("aria-required", "true");
   });
 
   it("associates server errors with the input via aria-describedby", () => {
@@ -274,9 +271,7 @@ describe("ArtifactForm field library", () => {
           required: false,
           is_required: true,
           label: { de: "Stakeholder", en: "Stakeholder" },
-          options: [
-            { value: "customer", label_de: "Kunde", label_en: "Customer" },
-          ],
+          options: [{ value: "customer", label_de: "Kunde", label_en: "Customer" }],
         })}
         value={[]}
         onChange={vi.fn()}
@@ -363,9 +358,6 @@ describe("ArtifactForm field library", () => {
         testId="artifact-field-due_date"
       />
     );
-    expect(screen.getByTestId("artifact-field-due_date")).toHaveAttribute(
-      "type",
-      "date"
-    );
+    expect(screen.getByTestId("artifact-field-due_date")).toHaveAttribute("type", "date");
   });
 });

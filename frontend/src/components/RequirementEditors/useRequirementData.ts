@@ -79,7 +79,7 @@ export type RequirementAllocationFilter = "all" | "allocated" | "unallocated";
 
 /** Shape guard for {@link RequirementAllocationFilter} (persisted state). */
 export function isRequirementAllocationFilter(
-  value: unknown,
+  value: unknown
 ): value is RequirementAllocationFilter {
   return value === "all" || value === "allocated" || value === "unallocated";
 }
@@ -90,7 +90,7 @@ export function isRequirementAllocationFilter(
  * string — the backend parses it as a boolean).
  */
 export function allocationToQueryParam(
-  allocation: RequirementAllocationFilter | undefined,
+  allocation: RequirementAllocationFilter | undefined
 ): boolean | undefined {
   if (allocation === "allocated") return true;
   if (allocation === "unallocated") return false;
@@ -104,9 +104,7 @@ export function allocationToQueryParam(
  * a shared key would carry one workspace's selection onto the next, making a
  * freshly opened workspace look filtered/empty for no visible reason.
  */
-export function requirementAllocationStorageKey(
-  workspaceId: string | undefined,
-): string {
+export function requirementAllocationStorageKey(workspaceId: string | undefined): string {
   return `reqlo:list-state:requirements:${workspaceId ?? "no-workspace"}:allocation`;
 }
 
@@ -129,16 +127,8 @@ export const REQUIREMENT_LEVEL_FILTER_VALUES: readonly RequirementLevelFilter[] 
 ];
 
 /** Shape guard for {@link RequirementLevelFilter} (persisted state). */
-export function isRequirementLevelFilter(
-  value: unknown,
-): value is RequirementLevelFilter {
-  return (
-    value === "all" ||
-    value === "1" ||
-    value === "2" ||
-    value === "3" ||
-    value === "4"
-  );
+export function isRequirementLevelFilter(value: unknown): value is RequirementLevelFilter {
+  return value === "all" || value === "1" || value === "2" || value === "3" || value === "4";
 }
 
 /**
@@ -146,9 +136,7 @@ export function isRequirementLevelFilter(
  * `all` becomes `undefined` (the parameter is omitted — the backend parses an
  * integer, so an empty string would be a 400, not "no filter").
  */
-export function levelToQueryParam(
-  level: RequirementLevelFilter | undefined,
-): number | undefined {
+export function levelToQueryParam(level: RequirementLevelFilter | undefined): number | undefined {
   if (level === undefined || level === "all") return undefined;
   const parsed = Number.parseInt(level, 10);
   return Number.isNaN(parsed) ? undefined : parsed;
@@ -159,9 +147,7 @@ export function levelToQueryParam(
  * reason as {@link requirementAllocationStorageKey}: a shared key would carry
  * one workspace's selection onto the next.
  */
-export function requirementLevelStorageKey(
-  workspaceId: string | undefined,
-): string {
+export function requirementLevelStorageKey(workspaceId: string | undefined): string {
   return `reqlo:list-state:requirements:${workspaceId ?? "no-workspace"}:level`;
 }
 
@@ -182,7 +168,7 @@ function detailErrorStatus(err: unknown): number | null {
 
 export function useRequirementData(
   selectedId?: string,
-  options?: UseRequirementDataOptions,
+  options?: UseRequirementDataOptions
 ): RequirementData {
   const { activeWorkspace } = useWorkspace();
   const workspaceId = activeWorkspace?.id;
@@ -197,7 +183,7 @@ export function useRequirementData(
       lifecycleStatus: options?.lifecycleStatus,
       filter: options?.filter,
       dialect: options?.dialect,
-    },
+    }
   );
   const detailQuery = useRequirementDetail(workspaceId, selectedId);
 
@@ -216,7 +202,7 @@ export function useRequirementData(
 
   return {
     requirements: listQuery.data ?? [],
-    requirement: selectedId ? detailQuery.data?.requirement ?? null : null,
+    requirement: selectedId ? (detailQuery.data?.requirement ?? null) : null,
     upstreamLinks: detailQuery.data?.upstreamLinks ?? [],
     downstreamLinks: detailQuery.data?.downstreamLinks ?? [],
     linkedTitles: detailQuery.data?.linkedTitles ?? {},

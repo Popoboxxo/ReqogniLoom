@@ -28,12 +28,8 @@ const ORIGIN = "https://reqlo.example.com";
 function renderSection(): void {
   render(
     <MemoryRouter>
-      <McpConnectionSection
-        workspaceId={WS_ID}
-        workspaceName={WS_NAME}
-        origin={ORIGIN}
-      />
-    </MemoryRouter>,
+      <McpConnectionSection workspaceId={WS_ID} workspaceName={WS_NAME} origin={ORIGIN} />
+    </MemoryRouter>
   );
 }
 
@@ -50,29 +46,21 @@ describe("McpConnectionSection", () => {
 
   it("renders the workspace name and id", () => {
     renderSection();
-    expect(
-      screen.getByTestId("mcp-copy-workspace-name-value"),
-    ).toHaveTextContent(WS_NAME);
-    expect(screen.getByTestId("mcp-copy-workspace-id-value")).toHaveTextContent(
-      WS_ID,
-    );
+    expect(screen.getByTestId("mcp-copy-workspace-name-value")).toHaveTextContent(WS_NAME);
+    expect(screen.getByTestId("mcp-copy-workspace-id-value")).toHaveTextContent(WS_ID);
   });
 
   it("shows both MCP endpoint URLs built from the current origin", () => {
     renderSection();
-    expect(
-      screen.getByTestId("mcp-copy-http-endpoint-value"),
-    ).toHaveTextContent(`${ORIGIN}/mcp/`);
+    expect(screen.getByTestId("mcp-copy-http-endpoint-value")).toHaveTextContent(`${ORIGIN}/mcp/`);
     expect(screen.getByTestId("mcp-copy-sse-endpoint-value")).toHaveTextContent(
-      `${ORIGIN}/mcp/sse/`,
+      `${ORIGIN}/mcp/sse/`
     );
   });
 
   it("explains that workspace_id must be passed explicitly on tool calls", () => {
     renderSection();
-    expect(screen.getByTestId("mcp-workspace-id-hint")).toHaveTextContent(
-      /workspace_id/,
-    );
+    expect(screen.getByTestId("mcp-workspace-id-hint")).toHaveTextContent(/workspace_id/);
   });
 
   it("copies the workspace id to the clipboard and confirms", async () => {
@@ -101,16 +89,15 @@ describe("McpConnectionSection", () => {
       mcpServers: Record<string, { url: string; headers: Record<string, string> }>;
     };
     expect(parsed.mcpServers.reqogniloom.url).toBe(`${ORIGIN}/mcp/sse/`);
-    expect(parsed.mcpServers.reqogniloom.headers["X-API-Key"]).toContain(
-      "reqlo_",
-    );
+    expect(parsed.mcpServers.reqogniloom.headers["X-API-Key"]).toContain("reqlo_");
   });
 
   it("links to the Personal Access Tokens page in the profile", () => {
     renderSection();
-    expect(
-      screen.getByTestId("mcp-personal-access-tokens-link"),
-    ).toHaveAttribute("href", "/profile");
+    expect(screen.getByTestId("mcp-personal-access-tokens-link")).toHaveAttribute(
+      "href",
+      "/profile"
+    );
   });
 
   it("survives an unavailable clipboard", async () => {
@@ -121,8 +108,6 @@ describe("McpConnectionSection", () => {
     renderSection();
     await userEvent.click(screen.getByTestId("mcp-copy-workspace-id"));
     // No confirmation, but also no crash — the value stays selectable.
-    expect(screen.getByTestId("mcp-copy-workspace-id")).toHaveTextContent(
-      "Kopieren",
-    );
+    expect(screen.getByTestId("mcp-copy-workspace-id")).toHaveTextContent("Kopieren");
   });
 });

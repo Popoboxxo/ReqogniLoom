@@ -59,9 +59,7 @@ export interface GlobalWorkflowMutationResult {
  * resource has no ``is_custom`` (legacy Extended-only flag) — it is always
  * ``false`` for a global default.
  */
-function toDefinitionGraph(
-  raw: GlobalWorkflowDefinitionGraph
-): WorkflowDefinitionGraph {
+function toDefinitionGraph(raw: GlobalWorkflowDefinitionGraph): WorkflowDefinitionGraph {
   return {
     item_type: raw.item_type,
     preset: raw.preset,
@@ -88,9 +86,7 @@ function toResult(
 }
 
 function basePath(entityType: WorkflowEntityType, preset: WorkflowPresetKey): string {
-  return `/workflow-defaults/${encodeURIComponent(entityType)}/${encodeURIComponent(
-    preset
-  )}`;
+  return `/workflow-defaults/${encodeURIComponent(entityType)}/${encodeURIComponent(preset)}`;
 }
 
 export const workflowDefaultsApi = {

@@ -17,8 +17,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 vi.mock("../../api/requirements");
 vi.mock("../../context/WorkspaceContext");
 vi.mock("../../api/workflow-transitions", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../api/workflow-transitions")>();
+  const actual = await importOriginal<typeof import("../../api/workflow-transitions")>();
   return {
     ...actual,
     workflowTransitionsApi: {
@@ -40,10 +39,7 @@ vi.mock("../../api/reviews", async (importOriginal) => {
   };
 });
 vi.mock("react-i18next", () => {
-  const t = (
-    key: string,
-    fallbackOrOptions?: string | Record<string, unknown>
-  ): string =>
+  const t = (key: string, fallbackOrOptions?: string | Record<string, unknown>): string =>
     typeof fallbackOrOptions === "string" ? fallbackOrOptions : key;
   return { useTranslation: () => ({ t }) };
 });

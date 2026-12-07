@@ -52,10 +52,7 @@ import { stakeholderNeedApi } from "../../api/stakeholder-need";
 import { icdsApi } from "../../api/icds";
 
 import { useWorkspace } from "../../context/WorkspaceContext";
-import {
-  LINK_TYPE_LABELS,
-  getLinkTypeLabel,
-} from "../../constants/traceLinkLabels";
+import { LINK_TYPE_LABELS, getLinkTypeLabel } from "../../constants/traceLinkLabels";
 import { CreateTraceLinkDialog } from "../shared/CreateTraceLinkDialog";
 import { LevelBadge } from "../shared/LevelBadge";
 import { SplitView } from "../SplitView/SplitView";
@@ -162,7 +159,6 @@ interface RequirementLevelInfo {
 // of truth for anything beyond that.
 const LINK_TYPE_ORDER: string[] = Object.keys(LINK_TYPE_LABELS);
 
-
 const MAX_TITLE_LENGTH = 60;
 
 /**
@@ -206,9 +202,7 @@ export const MAX_RENDERED_INTERACTIVE_ELEMENTS = 1500;
 
 // Truncate long titles so the artifact selector stays scannable (issue #51).
 function truncateTitle(title: string): string {
-  return title.length > MAX_TITLE_LENGTH
-    ? `${title.slice(0, MAX_TITLE_LENGTH)}…`
-    : title;
+  return title.length > MAX_TITLE_LENGTH ? `${title.slice(0, MAX_TITLE_LENGTH)}…` : title;
 }
 
 function renderEndpoint(id: UUID, titles: Record<UUID, string>): string {
@@ -472,15 +466,12 @@ function useTraceabilityData(
         // first-paint request.
         enrichment = startEnrichment();
 
-        links = await tracelinksApi.listAllProgressively(
-          workspaceId,
-          (rows, progress) => {
-            if (cancelled) return;
-            // The link payload already carries `source_title`/`target_title`,
-            // so each page renders readably without the entity lists.
-            paintPage(rows, progress.total, progress);
-          }
-        );
+        links = await tracelinksApi.listAllProgressively(workspaceId, (rows, progress) => {
+          if (cancelled) return;
+          // The link payload already carries `source_title`/`target_title`,
+          // so each page renders readably without the entity lists.
+          paintPage(rows, progress.total, progress);
+        });
       } catch (err: unknown) {
         if (cancelled) return;
         // 404 → endpoint missing → render empty state gracefully
@@ -489,9 +480,7 @@ function useTraceabilityData(
           setState({ ...INITIAL_STATE, isLoading: false });
           return;
         }
-        const msg =
-          (err as { error?: { message?: string } })?.error?.message ??
-          String(err);
+        const msg = (err as { error?: { message?: string } })?.error?.message ?? String(err);
         setState({ ...INITIAL_STATE, isLoading: false, error: msg });
         return;
       }
@@ -676,21 +665,16 @@ function CycleWarningPanel({
   t: TFunction;
 }): JSX.Element {
   return (
-    <div
-      role="alert"
-      data-testid="cycle-warning"
-      className={styles.cycleWarning}
-    >
+    <div role="alert" data-testid="cycle-warning" className={styles.cycleWarning}>
       <strong className={styles.cycleWarningTitle}>
-        <TriangleAlert aria-hidden="true" size={14} /> {t("traceability.cycleWarning")} ({cycles.length})
+        <TriangleAlert aria-hidden="true" size={14} /> {t("traceability.cycleWarning")} (
+        {cycles.length})
       </strong>
       <ul className={styles.cycleList}>
         {cycles.map((cycle, i) => (
           <li key={i} data-testid="cycle-item">
-            {cycle
-              .map((id) => renderEndpoint(id, titles))
-              .join(" → ")}{" "}
-            → {renderEndpoint(cycle[0], titles)}
+            {cycle.map((id) => renderEndpoint(id, titles)).join(" → ")} →{" "}
+            {renderEndpoint(cycle[0], titles)}
           </li>
         ))}
       </ul>
@@ -743,10 +727,7 @@ function TraceLinkItem({
       <span aria-hidden="true" className={styles.arrow}>
         →
       </span>
-      <span
-        data-testid="tracelink-type"
-        className={styles.linkTypeBadge}
-      >
+      <span data-testid="tracelink-type" className={styles.linkTypeBadge}>
         {getLinkTypeLabel(link.link_type)}
       </span>
       <span aria-hidden="true" className={styles.arrow}>
@@ -807,9 +788,7 @@ function LinkTypeGroupSection({
       className={styles.groupSection}
     >
       <header className={styles.groupHeader}>
-        <h3 className={styles.groupTitle}>
-          {getLinkTypeLabel(linkType)}
-        </h3>
+        <h3 className={styles.groupTitle}>{getLinkTypeLabel(linkType)}</h3>
         <span className={styles.groupCount} data-testid="tracelink-group-count">
           {links.length < totalCount ? `${links.length} / ${totalCount}` : links.length}
         </span>
@@ -873,7 +852,11 @@ function UncoveredRequirementsPanel({
       ) : (
         <ul className={styles.uncoveredList} data-testid="traceability-uncovered-list">
           {uncoveredRequirements.map((r) => (
-            <li key={r.id} className={styles.uncoveredItem} data-testid="uncovered-requirement-item">
+            <li
+              key={r.id}
+              className={styles.uncoveredItem}
+              data-testid="uncovered-requirement-item"
+            >
               <span className={styles.endpointType}>{REQUIREMENT_ARTIFACT_TYPE}</span>
               <span className={styles.endpointTitle} title={r.title}>
                 {truncateTitle(r.title || t("editor.untitled"))}
@@ -883,7 +866,8 @@ function UncoveredRequirementsPanel({
                 className={`${styles.coverageBadge} ${styles.uncovered}`}
                 data-testid="uncovered-requirement-badge"
               >
-                <TriangleAlert aria-hidden="true" size={14} /> {t("traceability.notVerified", "kein Test")}
+                <TriangleAlert aria-hidden="true" size={14} />{" "}
+                {t("traceability.notVerified", "kein Test")}
               </span>
             </li>
           ))}
@@ -919,9 +903,7 @@ function ImpactDetailPanel({
   const hasArtifacts = artifacts.length > 0;
   return (
     <section data-testid="impact-panel" className={styles.impactPanel}>
-      <h3 className={styles.impactTitle}>
-        {t("traceability.impactTitle")}
-      </h3>
+      <h3 className={styles.impactTitle}>{t("traceability.impactTitle")}</h3>
       <p className={styles.impactHint}>
         {t(
           "traceability.impactHint",
@@ -938,9 +920,7 @@ function ImpactDetailPanel({
             disabled={!hasArtifacts}
             className={styles.impactSelect}
           >
-            <option value="">
-              {hasArtifacts ? "—" : t("traceability.noArtifacts")}
-            </option>
+            <option value="">{hasArtifacts ? "—" : t("traceability.noArtifacts")}</option>
             {artifacts.map((a) => (
               <option key={a.id} value={a.id}>
                 {artifactLabel(a, titles)}
@@ -1147,10 +1127,7 @@ export default function TraceabilityView(): JSX.Element {
   const [page, setPage] = useState(1);
   const [isPagePending, startPageTransition] = useTransition();
 
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filteredLinks.length / TRACEABILITY_PAGE_SIZE)
-  );
+  const totalPages = Math.max(1, Math.ceil(filteredLinks.length / TRACEABILITY_PAGE_SIZE));
   // A page number from a longer previous result set (or from before the
   // progressive walk delivered more pages) must never point past the end.
   const currentPage = Math.min(page, totalPages);
@@ -1184,13 +1161,9 @@ export default function TraceabilityView(): JSX.Element {
 
   // #413: verification coverage. `verifiedIds` holds Artifact ids (the link
   // endpoint id space); requirements are matched through their `artifact_id`.
-  const verifiedIds = useMemo(
-    () => collectVerifiedArtifactIds(state.links),
-    [state.links]
-  );
+  const verifiedIds = useMemo(() => collectVerifiedArtifactIds(state.links), [state.links]);
   const uncoveredRequirements = useMemo(
-    () =>
-      state.requirements.filter((r) => !verifiedIds.has(r.artifact_id ?? r.id)),
+    () => state.requirements.filter((r) => !verifiedIds.has(r.artifact_id ?? r.id)),
     [state.requirements, verifiedIds]
   );
 
@@ -1296,9 +1269,7 @@ export default function TraceabilityView(): JSX.Element {
       <div data-testid="traceability-view">
         <PageHeader title={t("nav.traceability")} />
         <div role="alert" className={styles.errorPanel}>
-          <p className={styles.errorText}>
-            {state.error}
-          </p>
+          <p className={styles.errorText}>{state.error}</p>
         </div>
       </div>
     );
@@ -1359,11 +1330,7 @@ export default function TraceabilityView(): JSX.Element {
           running — the rows already delivered are rendered underneath, so
           this is additive feedback, not a blocker. */}
       {state.progress && state.progress.total > state.progress.loaded && (
-        <LoadProgressPanel
-          loaded={state.progress.loaded}
-          total={state.progress.total}
-          t={t}
-        />
+        <LoadProgressPanel loaded={state.progress.loaded} total={state.progress.total} t={t} />
       )}
 
       {coveragePanel}
@@ -1382,7 +1349,7 @@ export default function TraceabilityView(): JSX.Element {
           actions={[
             {
               label: t("traceability.create"),
-          prefixWithPlus: true,
+              prefixWithPlus: true,
               onClick: openCreateDialog,
               testId: "traceability-empty-create",
             },
@@ -1391,7 +1358,11 @@ export default function TraceabilityView(): JSX.Element {
       ) : filteredLinks.length === 0 ? (
         // ch. 13.3: "there is something, just not under this filter" — only
         // a filter/search reset, never a create action.
-        <EmptyState variant="no-match" testId="traceability-no-match" onResetFilters={resetListFilters} />
+        <EmptyState
+          variant="no-match"
+          testId="traceability-no-match"
+          onResetFilters={resetListFilters}
+        />
       ) : (
         <>
           <div
@@ -1511,7 +1482,7 @@ export default function TraceabilityView(): JSX.Element {
           isOpen={showCreateDialog}
           onClose={closeCreateDialog}
           onCreated={handleCreated}
-          defaultLinkType={(activeWorkspace.default_link_type as LinkType) || 'derives-from'}
+          defaultLinkType={(activeWorkspace.default_link_type as LinkType) || "derives-from"}
         />
       )}
     </div>

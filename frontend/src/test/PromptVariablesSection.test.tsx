@@ -13,7 +13,10 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, fallback?: unknown, options?: Record<string, string>) => {
       const fallbackStr = typeof fallback === "string" ? fallback : undefined;
-      const params = typeof fallback === "object" && fallback !== null ? (fallback as Record<string, string>) : options;
+      const params =
+        typeof fallback === "object" && fallback !== null
+          ? (fallback as Record<string, string>)
+          : options;
       const resolved = resolveLocaleKey(key) ?? fallbackStr ?? key;
       if (!params) return resolved;
       return Object.entries(params).reduce(
@@ -40,10 +43,7 @@ vi.mock("../api/prompt-variables", () => ({
 
 const WORKSPACE_ID = "11111111-1111-1111-1111-111111111111";
 
-function variable(
-  name: string,
-  overrides: Partial<PromptVariableState> = {}
-): PromptVariableState {
+function variable(name: string, overrides: Partial<PromptVariableState> = {}): PromptVariableState {
   return {
     name,
     kind: "config",
@@ -96,9 +96,7 @@ describe("PromptVariablesSection (spec §5)", () => {
   it("lists every catalog variable", async () => {
     render(<PromptVariablesSection workspaceId={WORKSPACE_ID} />);
 
-    expect(
-      await screen.findByTestId("prompt-variable-row-max_breadth")
-    ).toBeTruthy();
+    expect(await screen.findByTestId("prompt-variable-row-max_breadth")).toBeTruthy();
     expect(screen.getByTestId("prompt-variable-row-req_title")).toBeTruthy();
   });
 
@@ -119,12 +117,10 @@ describe("PromptVariablesSection (spec §5)", () => {
     await user.type(input, "2");
     await user.click(screen.getByTestId("prompt-variable-max_breadth-save"));
 
-    await waitFor(() =>
-      expect(save).toHaveBeenCalledWith("max_breadth", 2, WORKSPACE_ID)
+    await waitFor(() => expect(save).toHaveBeenCalledWith("max_breadth", 2, WORKSPACE_ID));
+    expect(screen.getByTestId("prompt-variable-max_breadth-origin").textContent).toContain(
+      "Workspace-Override"
     );
-    expect(
-      screen.getByTestId("prompt-variable-max_breadth-origin").textContent
-    ).toContain("Workspace-Override");
   });
 
   it("writes the tenant default when mounted on the global surface (#1968)", async () => {
@@ -134,18 +130,14 @@ describe("PromptVariablesSection (spec §5)", () => {
 
     await user.click(screen.getByTestId("prompt-variable-max_breadth-save"));
 
-    await waitFor(() =>
-      expect(save).toHaveBeenCalledWith("max_breadth", 5, null)
-    );
+    await waitFor(() => expect(save).toHaveBeenCalledWith("max_breadth", 5, null));
   });
 
   it("does not expose a global scope switcher in workspace settings (#1968)", async () => {
     render(<PromptVariablesSection workspaceId={WORKSPACE_ID} />);
     await screen.findByTestId("prompt-variable-max_breadth-input");
 
-    expect(
-      screen.queryByTestId("prompt-variables-scope-select")
-    ).toBeNull();
+    expect(screen.queryByTestId("prompt-variables-scope-select")).toBeNull();
     expect(screen.getByTestId("prompt-variables-scope-note")).toBeTruthy();
   });
 
@@ -169,9 +161,7 @@ describe("PromptVariablesSection (spec §5)", () => {
 
     await user.click(screen.getByTestId("prompt-variable-max_breadth-reset"));
 
-    await waitFor(() =>
-      expect(clear).toHaveBeenCalledWith("max_breadth", WORKSPACE_ID)
-    );
+    await waitFor(() => expect(clear).toHaveBeenCalledWith("max_breadth", WORKSPACE_ID));
   });
 
   it("creates a brand-new config variable", async () => {
@@ -181,10 +171,7 @@ describe("PromptVariablesSection (spec §5)", () => {
 
     await user.type(screen.getByTestId("prompt-variable-new-name"), "tone_hint");
     await user.selectOptions(screen.getByTestId("prompt-variable-new-type"), "str");
-    await user.type(
-      screen.getByTestId("prompt-variable-new-description"),
-      "Style instruction."
-    );
+    await user.type(screen.getByTestId("prompt-variable-new-description"), "Style instruction.");
     await user.type(screen.getByTestId("prompt-variable-new-value"), "Be terse.");
     await user.click(screen.getByTestId("prompt-variable-new-save"));
 
@@ -204,9 +191,7 @@ describe("PromptVariablesSection (spec §5)", () => {
 
     await user.click(screen.getByTestId("prompt-variable-max_breadth-save"));
 
-    expect(
-      (await screen.findByTestId("prompt-variables-error")).textContent
-    ).toContain("boom");
+    expect((await screen.findByTestId("prompt-variables-error")).textContent).toContain("boom");
   });
 
   it("keeps the workspace override visible after a global-scope write (review fix #1)", async () => {
@@ -252,25 +237,19 @@ describe("PromptVariablesSection (spec §5)", () => {
     await user.type(input, "9");
     await user.click(screen.getByTestId("prompt-variable-max_breadth-save"));
 
-    await waitFor(() =>
-      expect(save).toHaveBeenCalledWith("max_breadth", 9, null)
-    );
+    await waitFor(() => expect(save).toHaveBeenCalledWith("max_breadth", 9, null));
     // The fix requires a refetch after a global-scope write.
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
 
     // Issue #1968: the two scopes are different surfaces now; re-mounting
     // the workspace one must still show the untouched override.
-    rerender(
-      <PromptVariablesSection scope="workspace" workspaceId={WORKSPACE_ID} />
-    );
+    rerender(<PromptVariablesSection scope="workspace" workspaceId={WORKSPACE_ID} />);
     await waitFor(() =>
-      expect(screen.getByTestId("prompt-variable-max_breadth-input")).toHaveValue(
-        "2"
-      )
+      expect(screen.getByTestId("prompt-variable-max_breadth-input")).toHaveValue("2")
     );
-    expect(
-      screen.getByTestId("prompt-variable-max_breadth-origin").textContent
-    ).toContain("Workspace-Override");
+    expect(screen.getByTestId("prompt-variable-max_breadth-origin").textContent).toContain(
+      "Workspace-Override"
+    );
   });
 
   it("rejects invalid JSON in the create form instead of saving the raw string (review fix #2)", async () => {
@@ -280,15 +259,10 @@ describe("PromptVariablesSection (spec §5)", () => {
 
     await user.type(screen.getByTestId("prompt-variable-new-name"), "weird_cfg");
     await user.selectOptions(screen.getByTestId("prompt-variable-new-type"), "json");
-    await user.type(
-      screen.getByTestId("prompt-variable-new-value"),
-      "{{not valid json"
-    );
+    await user.type(screen.getByTestId("prompt-variable-new-value"), "{{not valid json");
     await user.click(screen.getByTestId("prompt-variable-new-save"));
 
-    expect(
-      (await screen.findByTestId("prompt-variables-error")).textContent
-    ).toBeTruthy();
+    expect((await screen.findByTestId("prompt-variables-error")).textContent).toBeTruthy();
     expect(save).not.toHaveBeenCalled();
   });
 
@@ -323,13 +297,9 @@ describe("PromptVariablesSection (spec §5)", () => {
     save.mockRejectedValueOnce({ status: 403, message: "Forbidden" });
 
     render(<PromptVariablesSection scope="global" />);
-    await userEvent.click(
-      await screen.findByTestId("prompt-variable-max_breadth-save")
-    );
+    await userEvent.click(await screen.findByTestId("prompt-variable-max_breadth-save"));
 
-    expect(
-      await screen.findByTestId("prompt-variables-readonly")
-    ).toBeTruthy();
+    expect(await screen.findByTestId("prompt-variables-readonly")).toBeTruthy();
     expect(screen.getByTestId("prompt-variable-max_breadth-input")).toBeDisabled();
     expect(screen.getByTestId("prompt-variable-max_breadth-save")).toBeDisabled();
     expect(screen.getByTestId("prompt-variable-new-name")).toBeDisabled();
@@ -350,18 +320,16 @@ describe("PromptVariablesSection (spec §5)", () => {
   });
 
   it("names the reset action per scope: override vs tenant default (#1968 review)", async () => {
-    const { rerender } = render(
-      <PromptVariablesSection workspaceId={WORKSPACE_ID} />
+    const { rerender } = render(<PromptVariablesSection workspaceId={WORKSPACE_ID} />);
+    expect(await screen.findByTestId("prompt-variable-max_breadth-reset")).toHaveTextContent(
+      "Override entfernen"
     );
-    expect(
-      await screen.findByTestId("prompt-variable-max_breadth-reset")
-    ).toHaveTextContent("Override entfernen");
 
     rerender(<PromptVariablesSection scope="global" />);
     await waitFor(() =>
-      expect(
-        screen.getByTestId("prompt-variable-max_breadth-reset")
-      ).toHaveTextContent("Auf Standard zurücksetzen")
+      expect(screen.getByTestId("prompt-variable-max_breadth-reset")).toHaveTextContent(
+        "Auf Standard zurücksetzen"
+      )
     );
   });
 });

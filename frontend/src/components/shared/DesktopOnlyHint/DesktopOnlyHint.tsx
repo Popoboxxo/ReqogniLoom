@@ -34,7 +34,9 @@ export function DesktopOnlyHint({ feature }: { feature: string }): JSX.Element |
 
   return (
     <div className={styles.hint} role="status" data-testid="editor-desktop-hint">
-      {t("mobile.desktopOnly", "{{feature}}: editing is available on desktop only.", { feature: featureLabel })}
+      {t("mobile.desktopOnly", "{{feature}}: editing is available on desktop only.", {
+        feature: featureLabel,
+      })}
     </div>
   );
 }

@@ -109,13 +109,10 @@ export const preferencesApi = {
     overrides: FeatureOverrides;
     hideAllOptional: boolean;
   }> {
-    const resp = await apiClient.patch<PreferenceResponse>(
-      `/users/me/preferences/`,
-      {
-        workspace_id: workspaceId,
-        optional_artifact_visibility: visibility,
-      }
-    );
+    const resp = await apiClient.patch<PreferenceResponse>(`/users/me/preferences/`, {
+      workspace_id: workspaceId,
+      optional_artifact_visibility: visibility,
+    });
     const v = resp.optional_artifact_visibility;
     const overrides: FeatureOverrides = {};
     for (const f of OPTIONAL_FEATURES) {

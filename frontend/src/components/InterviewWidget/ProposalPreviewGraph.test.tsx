@@ -14,7 +14,12 @@ import type { ProposalItem } from "../../api/interviews";
 
 const proposal: ProposalItem[] = [
   { type: "StakeholderNeed", title: "Need A", fields: { title: "Need A" }, links: [] },
-  { type: "Requirement", title: "Req B", fields: { title: "Req B" }, links: [{ from: 1, to: 0, type: "derives-from" }] },
+  {
+    type: "Requirement",
+    title: "Req B",
+    fields: { title: "Req B" },
+    links: [{ from: 1, to: 0, type: "derives-from" }],
+  },
 ];
 
 describe("ProposalPreviewGraph", () => {

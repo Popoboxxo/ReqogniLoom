@@ -126,21 +126,15 @@ export function parseApiErrorBody(body: unknown): ParsedApiErrorBody {
   }
   const record = body as Record<string, unknown>;
   const envelope =
-    record.error !== null &&
-    typeof record.error === "object" &&
-    !Array.isArray(record.error)
+    record.error !== null && typeof record.error === "object" && !Array.isArray(record.error)
       ? (record.error as Record<string, unknown>)
       : undefined;
 
-  const message =
-    typeof envelope?.message === "string" ? envelope.message : undefined;
+  const message = typeof envelope?.message === "string" ? envelope.message : undefined;
   const detail = typeof record.detail === "string" ? record.detail : undefined;
   const code = typeof envelope?.code === "string" ? envelope.code : undefined;
-  const details = Array.isArray(envelope?.details)
-    ? (envelope.details as ApiErrorDetail[])
-    : [];
-  const requestId =
-    typeof record.request_id === "string" ? record.request_id : undefined;
+  const details = Array.isArray(envelope?.details) ? (envelope.details as ApiErrorDetail[]) : [];
+  const requestId = typeof record.request_id === "string" ? record.request_id : undefined;
   const findings = Array.isArray(record.findings)
     ? (record.findings as Array<Record<string, unknown>>)
     : undefined;

@@ -37,11 +37,7 @@ function fmtTime(iso: string): string {
  * name ("allowed" / "denied"), so the icon itself stays decorative.
  */
 function DecisionMark({ value }: { value: boolean }): JSX.Element {
-  return value ? (
-    <Check aria-hidden="true" size={14} />
-  ) : (
-    <X aria-hidden="true" size={14} />
-  );
+  return value ? <Check aria-hidden="true" size={14} /> : <X aria-hidden="true" size={14} />;
 }
 
 export function MismatchReviewTable(): JSX.Element {
@@ -94,7 +90,11 @@ export function MismatchReviewTable(): JSX.Element {
   const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE));
 
   return (
-    <section className={styles.card} id="mismatch-review-card" data-testid="mismatch-review-section">
+    <section
+      className={styles.card}
+      id="mismatch-review-card"
+      data-testid="mismatch-review-section"
+    >
       <h3 className={styles.heading}>{t("systemSettings.mismatchReview.heading")}</h3>
 
       {/* Filters */}
@@ -116,9 +116,7 @@ export function MismatchReviewTable(): JSX.Element {
         <select
           data-testid="mismatch-filter-subject-type"
           value={subjectType}
-          onChange={(e) =>
-            setSubjectType(e.target.value as MismatchSubjectType | "")
-          }
+          onChange={(e) => setSubjectType(e.target.value as MismatchSubjectType | "")}
           className={styles.select}
           aria-label={t("systemSettings.mismatchReview.filterSubjectType")}
         >
@@ -163,38 +161,45 @@ export function MismatchReviewTable(): JSX.Element {
         </p>
       ) : (
         <div className={styles.tableScroll}>
-          <table
-            data-testid="mismatch-table"
-            className={styles.table}
-          >
+          <table data-testid="mismatch-table" className={styles.table}>
             <caption className="visually-hidden">
               {t("systemSettings.mismatchReview.tableCaption")}
             </caption>
             <thead>
               <tr>
-                <th scope="col" className={styles.th}>{t("systemSettings.mismatchReview.columnTime")}</th>
-                <th scope="col" className={styles.th}>{t("systemSettings.mismatchReview.columnSubject")}</th>
-                <th scope="col" className={styles.th}>{t("systemSettings.mismatchReview.columnCapability")}</th>
-                <th scope="col" className={styles.th}>{t("systemSettings.mismatchReview.columnWorkspace")}</th>
-                <th scope="col" className={styles.th}>{t("systemSettings.mismatchReview.columnArtifact")}</th>
-                <th scope="col" className={styles.th}>{t("systemSettings.mismatchReview.columnLegacy")}</th>
-                <th scope="col" className={styles.th}>{t("systemSettings.mismatchReview.columnNew")}</th>
+                <th scope="col" className={styles.th}>
+                  {t("systemSettings.mismatchReview.columnTime")}
+                </th>
+                <th scope="col" className={styles.th}>
+                  {t("systemSettings.mismatchReview.columnSubject")}
+                </th>
+                <th scope="col" className={styles.th}>
+                  {t("systemSettings.mismatchReview.columnCapability")}
+                </th>
+                <th scope="col" className={styles.th}>
+                  {t("systemSettings.mismatchReview.columnWorkspace")}
+                </th>
+                <th scope="col" className={styles.th}>
+                  {t("systemSettings.mismatchReview.columnArtifact")}
+                </th>
+                <th scope="col" className={styles.th}>
+                  {t("systemSettings.mismatchReview.columnLegacy")}
+                </th>
+                <th scope="col" className={styles.th}>
+                  {t("systemSettings.mismatchReview.columnNew")}
+                </th>
               </tr>
             </thead>
             <tbody>
               {items.map((m) => (
-                <tr
-                  key={m.id}
-                  data-testid={`mismatch-row-${m.id}`}
-                  className={styles.rowWarn}
-                >
+                <tr key={m.id} data-testid={`mismatch-row-${m.id}`} className={styles.rowWarn}>
                   <td className={styles.td}>
                     <span aria-hidden="true" className={styles.warnGlyph}>
                       <TriangleAlert size={14} />
                     </span>
                     {fmtTime(m.created_at)}
                   </td>
-                  <td className={styles.td + ' ' + styles.tdMono} title={m.subject_identifier}>
+                  <td className={styles.td + " " + styles.tdMono} title={m.subject_identifier}>
                     {m.subject_type ? `${m.subject_type}: ` : ""}
                     {m.subject_identifier.length > 24
                       ? `${m.subject_identifier.slice(0, 24)}…`
@@ -206,7 +211,7 @@ export function MismatchReviewTable(): JSX.Element {
                       ? `${m.workspace_id.slice(0, 8)}…`
                       : t("systemSettings.mismatchReview.tenantWide")}
                   </td>
-                  <td className={styles.td + ' ' + styles.tdMono}>
+                  <td className={styles.td + " " + styles.tdMono}>
                     {m.artifact_id ? `${m.artifact_id.slice(0, 8)}…` : "—"}
                   </td>
                   <td className={styles.td}>

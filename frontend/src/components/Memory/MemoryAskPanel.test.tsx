@@ -27,8 +27,7 @@ vi.mock("react-i18next", () => ({
       if (typeof options === "string") return options;
       if (options && typeof options === "object") {
         const opts = options as Record<string, unknown>;
-        const template =
-          typeof opts.defaultValue === "string" ? opts.defaultValue : key;
+        const template = typeof opts.defaultValue === "string" ? opts.defaultValue : key;
         return template.replace(/\{\{(\w+)\}\}/g, (match, name: string) =>
           name in opts ? String(opts[name]) : match
         );
@@ -96,9 +95,7 @@ describe("MemoryAskPanel", () => {
   });
 
   it("renders an empty answer distinct from degraded", async () => {
-    vi.mocked(memoryApi.ask).mockResolvedValue(
-      answer({ answer: "", degraded: false, detail: "" })
-    );
+    vi.mocked(memoryApi.ask).mockResolvedValue(answer({ answer: "", degraded: false, detail: "" }));
     render(<MemoryAskPanel workspaceId={WS} />);
 
     await ask();
@@ -153,10 +150,7 @@ describe("MemoryAskPanel", () => {
     await ask();
 
     await waitFor(() => {
-      expect(memoryApi.ask).toHaveBeenCalledWith(
-        WS,
-        expect.objectContaining({ artifactId: ART })
-      );
+      expect(memoryApi.ask).toHaveBeenCalledWith(WS, expect.objectContaining({ artifactId: ART }));
     });
   });
 });

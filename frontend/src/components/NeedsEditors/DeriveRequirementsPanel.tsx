@@ -119,9 +119,7 @@ export function DeriveRequirementsPanel({
 }: DeriveRequirementsPanelProps): JSX.Element {
   const { t } = useTranslation();
 
-  const [rows, setRows] = useState<DraftRow[]>(() =>
-    drafts.map((d) => ({ ...d, selected: true }))
-  );
+  const [rows, setRows] = useState<DraftRow[]>(() => drafts.map((d) => ({ ...d, selected: true })));
   // One in-flight flag for the whole batch: the server persists the selected
   // drafts in a single transaction, so there is no per-row progress to report
   // and no partially-persisted state to roll back (#1095).
@@ -146,7 +144,7 @@ export function DeriveRequirementsPanel({
           title: row.title.trim(),
           description: row.description,
           rationale: row.rationale,
-        })),
+        }))
       );
       // The server always answers with a `proposal` block. When it reports that
       // no reviewable proposal was created, the artefacts are (at best) plain
@@ -156,7 +154,7 @@ export function DeriveRequirementsPanel({
         setError(
           t("deriveRequirements.reviewRequired", {
             reason: result.proposal?.reason || t("needs.deriveFailed"),
-          }),
+          })
         );
         return;
       }

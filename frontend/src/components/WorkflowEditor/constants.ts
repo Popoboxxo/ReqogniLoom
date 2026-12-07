@@ -4,10 +4,7 @@
  * leaf_id: COMP-RF-001 (NavigationShell scope)
  */
 
-import type {
-  WorkflowEntityType,
-  WorkflowPresetKey,
-} from "../../api/workflows";
+import type { WorkflowEntityType, WorkflowPresetKey } from "../../api/workflows";
 import type { WorkspacePreset } from "../../types";
 
 /**
@@ -72,9 +69,7 @@ export const WORK_ITEM_WORKFLOW_PRESETS: readonly WorkflowPresetKey[] =
   WORKFLOW_PRESETS.map<WorkflowPresetKey>((preset) => `work_item_${preset}`);
 
 /** Canonical global preset choices for one entity type. */
-export function workflowPresetsForEntity(
-  type: WorkflowEntityType
-): readonly WorkflowPresetKey[] {
+export function workflowPresetsForEntity(type: WorkflowEntityType): readonly WorkflowPresetKey[] {
   if (type === "Requirement") return WORKFLOW_PRESETS;
   if (type === "WorkItem") return WORK_ITEM_WORKFLOW_PRESETS;
   return [FIXED_ENTITY_PRESETS[type]];
@@ -95,33 +90,23 @@ export function isWorkflowPresetForEntity(
   type: WorkflowEntityType,
   preset: string | null | undefined
 ): preset is WorkflowPresetKey {
-  return (
-    preset != null && workflowPresetsForEntity(type).some((key) => key === preset)
-  );
+  return preset != null && workflowPresetsForEntity(type).some((key) => key === preset);
 }
 
 /** Recover the rigor tier from a Requirement or WorkItem preset key. */
-export function workflowPresetTier(
-  preset: WorkflowPresetKey
-): WorkspacePreset | null {
+export function workflowPresetTier(preset: WorkflowPresetKey): WorkspacePreset | null {
   const directTier = WORKFLOW_PRESETS.find((tier) => tier === preset);
   if (directTier) return directTier;
-  return (
-    WORKFLOW_PRESETS.find((tier) => `work_item_${tier}` === preset) ?? null
-  );
+  return WORKFLOW_PRESETS.find((tier) => `work_item_${tier}` === preset) ?? null;
 }
 
 /** Default entity type shown when the route carries none. */
 export const DEFAULT_ENTITY_TYPE: WorkflowEntityType = "Requirement";
 
 /** Map a URL slug (lower-case) to the canonical entity type, or null. */
-export function entityTypeFromSlug(
-  slug: string | undefined
-): WorkflowEntityType | null {
+export function entityTypeFromSlug(slug: string | undefined): WorkflowEntityType | null {
   if (!slug) return null;
-  const match = WORKFLOW_ENTITY_TYPES.find(
-    (e) => e.type.toLowerCase() === slug.toLowerCase()
-  );
+  const match = WORKFLOW_ENTITY_TYPES.find((e) => e.type.toLowerCase() === slug.toLowerCase());
   return match ? match.type : null;
 }
 
@@ -132,6 +117,4 @@ export function entityTypeLabel(type: WorkflowEntityType): string {
 
 /** What the user has currently selected on the canvas. */
 export type Selection =
-  | { kind: "none" }
-  | { kind: "state"; id: string }
-  | { kind: "transition"; id: string };
+  { kind: "none" } | { kind: "state"; id: string } | { kind: "transition"; id: string };

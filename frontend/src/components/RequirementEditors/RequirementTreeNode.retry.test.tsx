@@ -42,7 +42,7 @@ function renderNode(): void {
         }}
         depth={0}
       />
-    </MemoryRouter>,
+    </MemoryRouter>
   );
 }
 

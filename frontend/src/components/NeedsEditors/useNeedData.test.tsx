@@ -71,9 +71,7 @@ describe("useNeedData (REQ-049)", () => {
   });
 
   it("[REQ-049] returns isLoading=true initially while list query is in-flight", () => {
-    vi.mocked(needsModule.stakeholderNeedApi.listAll).mockReturnValue(
-      new Promise(() => {})
-    );
+    vi.mocked(needsModule.stakeholderNeedApi.listAll).mockReturnValue(new Promise(() => {}));
 
     const { result } = renderHook(() => useNeedData(), { wrapper: createWrapper() });
 
@@ -106,9 +104,9 @@ describe("useNeedData (REQ-049)", () => {
   });
 
   it("[REQ-049] surfaces list error via error property", async () => {
-    vi.mocked(needsModule.stakeholderNeedApi.listAll).mockRejectedValue(
-      { error: { message: "permission denied for this workspace" } }
-    );
+    vi.mocked(needsModule.stakeholderNeedApi.listAll).mockRejectedValue({
+      error: { message: "permission denied for this workspace" },
+    });
 
     const { result } = renderHook(() => useNeedData(), { wrapper: createWrapper() });
 

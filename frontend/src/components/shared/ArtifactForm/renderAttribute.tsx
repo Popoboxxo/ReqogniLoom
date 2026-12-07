@@ -160,10 +160,7 @@ export function renderAttribute({
         attribute={attribute}
         values={boundValues}
         onChange={(fieldName, next) =>
-          update(
-            specByName.get(fieldName) ?? { ...attribute, name: fieldName, kind: "core" },
-            next
-          )
+          update(specByName.get(fieldName) ?? { ...attribute, name: fieldName, kind: "core" }, next)
         }
         disabled={disabled}
         errors={boundErrors}
@@ -207,15 +204,50 @@ export function renderAttribute({
 
   switch (attribute.type) {
     case "textarea":
-      return <TextArea key={attribute.name} {...shared} value={value as string | null} onChange={onChange} />;
+      return (
+        <TextArea
+          key={attribute.name}
+          {...shared}
+          value={value as string | null}
+          onChange={onChange}
+        />
+      );
     case "number":
-      return <NumberField key={attribute.name} {...shared} value={value as number | null} onChange={onChange} />;
+      return (
+        <NumberField
+          key={attribute.name}
+          {...shared}
+          value={value as number | null}
+          onChange={onChange}
+        />
+      );
     case "boolean":
-      return <BooleanToggle key={attribute.name} {...shared} value={value as boolean | null} onChange={onChange} />;
+      return (
+        <BooleanToggle
+          key={attribute.name}
+          {...shared}
+          value={value as boolean | null}
+          onChange={onChange}
+        />
+      );
     case "enum":
-      return <EnumSelect key={attribute.name} {...shared} value={value as string | null} onChange={onChange} />;
+      return (
+        <EnumSelect
+          key={attribute.name}
+          {...shared}
+          value={value as string | null}
+          onChange={onChange}
+        />
+      );
     case "multi-enum":
-      return <MultiEnum key={attribute.name} {...shared} value={value as string[] | null} onChange={onChange} />;
+      return (
+        <MultiEnum
+          key={attribute.name}
+          {...shared}
+          value={value as string[] | null}
+          onChange={onChange}
+        />
+      );
     case "criteria-list":
       // #1288: ordered, individually check-off-able criteria.
       return (
@@ -227,11 +259,32 @@ export function renderAttribute({
         />
       );
     case "date":
-      return <DateField key={attribute.name} {...shared} value={value as string | null} onChange={onChange} />;
+      return (
+        <DateField
+          key={attribute.name}
+          {...shared}
+          value={value as string | null}
+          onChange={onChange}
+        />
+      );
     case "reference":
-      return <ReferencePicker key={attribute.name} {...shared} value={value as string | null} onChange={onChange} />;
+      return (
+        <ReferencePicker
+          key={attribute.name}
+          {...shared}
+          value={value as string | null}
+          onChange={onChange}
+        />
+      );
     case "user":
-      return <UserPicker key={attribute.name} {...shared} value={value as string | null} onChange={onChange} />;
+      return (
+        <UserPicker
+          key={attribute.name}
+          {...shared}
+          value={value as string | null}
+          onChange={onChange}
+        />
+      );
     case "actor":
       // Attribut v3 WS2 (#936): `multiple` selects between the single entry
       // form (`{kind, id|name}`) and the `{multiple: true, items: [...]}` form;
@@ -246,6 +299,13 @@ export function renderAttribute({
         />
       );
     default:
-      return <TextField key={attribute.name} {...shared} value={value as string | null} onChange={onChange} />;
+      return (
+        <TextField
+          key={attribute.name}
+          {...shared}
+          value={value as string | null}
+          onChange={onChange}
+        />
+      );
   }
 }

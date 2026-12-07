@@ -19,7 +19,16 @@ const getWorkspace = vi.fn();
 
 vi.mock("../context/AuthContext", () => ({
   useAuth: () => ({
-    user: { id: "me", username: "me", email: "", first_name: "", last_name: "", is_active: true, tenant_id: null, roles: ["editor"] },
+    user: {
+      id: "me",
+      username: "me",
+      email: "",
+      first_name: "",
+      last_name: "",
+      is_active: true,
+      tenant_id: null,
+      roles: ["editor"],
+    },
     isTenantAdmin: false,
   }),
 }));
@@ -81,17 +90,46 @@ const DEFINITION = {
   sections: [],
   attributes: [
     {
-      name: "title", kind: "core", type: "text", widget_key: null, fields: [], options: [],
-      required: false, visible: true, locked: false, editable: true, section: "basics",
-      order: 0, label: { de: "Titel", en: "Title" }, help_text: { de: "", en: "" },
-      default: null, validation: {}, ai_elicit: false, export: true, audience: "basic",
+      name: "title",
+      kind: "core",
+      type: "text",
+      widget_key: null,
+      fields: [],
+      options: [],
+      required: false,
+      visible: true,
+      locked: false,
+      editable: true,
+      section: "basics",
+      order: 0,
+      label: { de: "Titel", en: "Title" },
+      help_text: { de: "", en: "" },
+      default: null,
+      validation: {},
+      ai_elicit: false,
+      export: true,
+      audience: "basic",
     },
     {
-      name: "status", kind: "core", type: "enum", widget_key: null, fields: [],
+      name: "status",
+      kind: "core",
+      type: "enum",
+      widget_key: null,
+      fields: [],
       options: [{ value: "draft", label_de: "Entwurf", label_en: "Draft" }],
-      required: false, visible: true, locked: false, editable: "workflow", section: "basics",
-      order: 1, label: { de: "Status", en: "Status" }, help_text: { de: "", en: "" },
-      default: null, validation: {}, ai_elicit: false, export: true, audience: "basic",
+      required: false,
+      visible: true,
+      locked: false,
+      editable: "workflow",
+      section: "basics",
+      order: 1,
+      label: { de: "Status", en: "Status" },
+      help_text: { de: "", en: "" },
+      default: null,
+      validation: {},
+      ai_elicit: false,
+      export: true,
+      audience: "basic",
     },
   ],
 };
@@ -143,9 +181,7 @@ describe("ArtifactTableView", () => {
     renderView();
     await screen.findByTestId("table-row-row-1");
     await user.click(screen.getByTestId("table-page-next"));
-    await waitFor(() =>
-      expect(query.mock.calls.some(([params]) => params.page === 2)).toBe(true)
-    );
+    await waitFor(() => expect(query.mock.calls.some(([params]) => params.page === 2)).toBe(true));
 
     await user.click(screen.getByTestId("filter-trigger-title"));
     await user.type(screen.getByTestId("filter-title-contains"), "abc");
@@ -169,8 +205,7 @@ describe("ArtifactTableView", () => {
     await waitFor(() =>
       expect(
         query.mock.calls.some(
-          ([params]) =>
-            Array.isArray(params.sort) && params.sort[0]?.field === "title"
+          ([params]) => Array.isArray(params.sort) && params.sort[0]?.field === "title"
         )
       ).toBe(true)
     );
@@ -180,8 +215,13 @@ describe("ArtifactTableView", () => {
     const user = userEvent.setup();
     listViews.mockResolvedValue([
       {
-        id: "v1", workspace_id: "ws", item_type: "Requirement", owner_id: "me",
-        name: "Mine", visibility: "private", version: 1,
+        id: "v1",
+        workspace_id: "ws",
+        item_type: "Requirement",
+        owner_id: "me",
+        name: "Mine",
+        visibility: "private",
+        version: 1,
         columns: [{ field: "status", order: 0 }],
         filters: { status: { op: "in", value: ["draft"] } },
         sort: [{ field: "title", dir: "desc" }],
@@ -195,8 +235,7 @@ describe("ArtifactTableView", () => {
       expect(
         query.mock.calls.some(
           ([params]) =>
-            params.filters?.status?.value?.[0] === "draft" &&
-            params.sort?.[0]?.dir === "desc"
+            params.filters?.status?.value?.[0] === "draft" && params.sort?.[0]?.dir === "desc"
         )
       ).toBe(true)
     );
@@ -214,9 +253,7 @@ describe("ArtifactTableView", () => {
     await user.click(screen.getByTestId("bulk-submit"));
     expect(bulkUpdate).toHaveBeenCalledWith({
       workspace_id: "ws",
-      entries: [
-        { artifact_id: "artifact-1", expected_version: 2, fields: { title: "Beta" } },
-      ],
+      entries: [{ artifact_id: "artifact-1", expected_version: 2, fields: { title: "Beta" } }],
     });
     await waitFor(() => expect(query.mock.calls.length).toBeGreaterThan(callsBefore));
   });
@@ -232,9 +269,7 @@ describe("ArtifactTableView", () => {
 
     // The grid must drop the column, not just reorder it — that is what makes
     // the e2e "column choice survives reload" flow meaningful.
-    await waitFor(() =>
-      expect(screen.queryByTestId("sort-title")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("sort-title")).not.toBeInTheDocument());
     expect(screen.getByTestId("sort-status")).toBeInTheDocument();
 
     await waitFor(() => expect(putState).toHaveBeenCalled(), { timeout: 3000 });

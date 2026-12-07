@@ -129,8 +129,7 @@ export function useBaselineCreateForm({
     isSaving || overrideReason.trim().length < MIN_OVERRIDE_REASON_LENGTH;
 
   // REQ-L1-049: the same boolean drives the submit button and its class.
-  const createSubmitDisabled =
-    isSaving || (formScope === "document" && !formArtifactId);
+  const createSubmitDisabled = isSaving || (formScope === "document" && !formArtifactId);
 
   return {
     showForm,

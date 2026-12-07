@@ -28,27 +28,16 @@
  *     from the API, so a reserved non-UUID string cannot collide with one.
  */
 
-import {
-  type DragEvent as ReactDragEvent,
-  useCallback,
-  useMemo,
-  useState,
-} from 'react';
-import {
-  collectSelfAndDescendantIds,
-  type HierarchyRef,
-} from './tree-hierarchy';
-import {
-  type TreeDropPosition,
-  resolveDropTarget,
-} from './tree-reorder';
-import { isGroupMember, type GroupMembershipRef } from './tree-groups';
+import { type DragEvent as ReactDragEvent, useCallback, useMemo, useState } from "react";
+import { collectSelfAndDescendantIds, type HierarchyRef } from "./tree-hierarchy";
+import { type TreeDropPosition, resolveDropTarget } from "./tree-reorder";
+import { isGroupMember, type GroupMembershipRef } from "./tree-groups";
 
 /**
  * Sentinel drop-target id for the root dropzone. Not a node id — node ids come
  * from the API, so a reserved non-UUID string cannot collide with one.
  */
-export const ROOT_DROP_TARGET = '__root__';
+export const ROOT_DROP_TARGET = "__root__";
 
 /** Fraction of the row height on each edge that means "insert before/after". */
 const DROP_EDGE_RATIO = 0.25;
@@ -63,17 +52,17 @@ const DROP_EDGE_RATIO = 0.25;
  */
 export function dropPositionFromPointer(
   element: Element | null,
-  clientY: number,
+  clientY: number
 ): TreeDropPosition {
-  if (!element || typeof element.getBoundingClientRect !== 'function') {
-    return 'inside';
+  if (!element || typeof element.getBoundingClientRect !== "function") {
+    return "inside";
   }
   const rect = element.getBoundingClientRect();
-  if (rect.height <= 0) return 'inside';
+  if (rect.height <= 0) return "inside";
   const ratio = (clientY - rect.top) / rect.height;
-  if (ratio < DROP_EDGE_RATIO) return 'before';
-  if (ratio > 1 - DROP_EDGE_RATIO) return 'after';
-  return 'inside';
+  if (ratio < DROP_EDGE_RATIO) return "before";
+  if (ratio > 1 - DROP_EDGE_RATIO) return "after";
+  return "inside";
 }
 
 export interface TreeDragController {
@@ -125,9 +114,9 @@ export interface TreeDropNode extends HierarchyRef {
 /** What a drop on a row means (G3, spec §4.5.4/6). */
 export type TreeDropPlan =
   /** A non-member was dropped on a group folder — add the membership. */
-  | { kind: 'add-to-group'; groupId: string; nodeId: string }
+  | { kind: "add-to-group"; groupId: string; nodeId: string }
   /** Everything else: the move/reorder path keeps the drop. */
-  | { kind: 'move' };
+  | { kind: "move" };
 
 /**
  * Decides what dropping `draggedId` on `targetId` means.
@@ -157,26 +146,26 @@ export function classifyTreeDrop(
   nodes: readonly TreeDropNode[],
   groups: readonly GroupMembershipRef[],
   draggedId: string,
-  targetId: string,
+  targetId: string
 ): TreeDropPlan {
   const target = nodes.find((node) => node.id === targetId);
   // Only a synthetic group folder is a membership target; a regular row (and
   // the root sentinel, which is not in `nodes`) keeps the plain move path.
-  if (!target?.isGroupFolder || !target.groupId) return { kind: 'move' };
+  if (!target?.isGroupFolder || !target.groupId) return { kind: "move" };
 
   const dragged = nodes.find((node) => node.id === draggedId);
   // A folder is chrome, a grouped row is a member: neither is "a non-member
   // being filed into this group".
   if (!dragged || dragged.isGroupFolder || dragged.groupId) {
-    return { kind: 'move' };
+    return { kind: "move" };
   }
   const nodeId = dragged.sourceNodeId ?? dragged.id;
   // Already a member (e.g. the row is a duplicate of a grouped requirement):
   // adding again would be a no-op or a duplicate-membership error, so the
   // existing move path decides instead.
-  if (isGroupMember(groups, target.groupId, nodeId)) return { kind: 'move' };
+  if (isGroupMember(groups, target.groupId, nodeId)) return { kind: "move" };
 
-  return { kind: 'add-to-group', groupId: target.groupId, nodeId };
+  return { kind: "add-to-group", groupId: target.groupId, nodeId };
 }
 
 /**
@@ -203,11 +192,7 @@ export interface TreeGroupDropOptions {
 export function useTreeDrag(
   nodes: readonly TreeDropNode[],
   onReparent?: (id: string, newParentId: string | null) => void,
-  onReorder?: (
-    id: string,
-    newParentId: string | null,
-    afterId: string | null | undefined,
-  ) => void,
+  onReorder?: (id: string, newParentId: string | null, afterId: string | null | undefined) => void,
   /**
    * P4.4: ids whose workflow state locks position/parent editing. They never
    * become a drag source and never forward a move. Dropping *onto* a locked
@@ -220,19 +205,14 @@ export function useTreeDrag(
    * instead of a move. Omitted by every consumer that has no groups, which
    * keeps their tree byte-for-byte unchanged.
    */
-  groupDrop?: TreeGroupDropOptions,
+  groupDrop?: TreeGroupDropOptions
 ): TreeDragController {
   const dndEnabled = Boolean(onReparent || onReorder || groupDrop);
   const reorderEnabled = Boolean(onReorder);
-  const isLocked = useCallback(
-    (id: string): boolean => lockedIds?.has(id) ?? false,
-    [lockedIds],
-  );
+  const isLocked = useCallback((id: string): boolean => lockedIds?.has(id) ?? false, [lockedIds]);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
-  const [dropPosition, setDropPosition] = useState<TreeDropPosition | null>(
-    null,
-  );
+  const [dropPosition, setDropPosition] = useState<TreeDropPosition | null>(null);
 
   const parentById = useMemo((): Map<string, string | null> => {
     const map = new Map<string, string | null>();
@@ -263,11 +243,11 @@ export function useTreeDrag(
         e.preventDefault();
         return;
       }
-      e.dataTransfer?.setData('text/plain', id);
-      if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer?.setData("text/plain", id);
+      if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
       setDraggingId(id);
     },
-    [isLocked],
+    [isLocked]
   );
 
   const handleDragOverTarget = useCallback(
@@ -277,29 +257,24 @@ export function useTreeDrag(
       // browser "not a drop target" (no highlight, no-drop cursor).
       if (!draggingId || forbiddenDropTargetIds.has(targetId)) return;
       e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
       setDropTargetId((prev) => (prev === targetId ? prev : targetId));
       setDropPosition(
-        reorderEnabled
-          ? dropPositionFromPointer(e.currentTarget, e.clientY)
-          : 'inside',
+        reorderEnabled ? dropPositionFromPointer(e.currentTarget, e.clientY) : "inside"
       );
     },
-    [draggingId, forbiddenDropTargetIds, reorderEnabled],
+    [draggingId, forbiddenDropTargetIds, reorderEnabled]
   );
 
-  const handleDragLeaveTarget = useCallback(
-    (e: ReactDragEvent, targetId: string): void => {
-      // Native D&D fires dragleave when the pointer crosses onto a nested
-      // child of the same row (chevron, label, badge) even though it is still
-      // logically over that row — ignoring those keeps the drop-target
-      // highlight from flickering through the whole drag.
-      const related = e.relatedTarget as Node | null;
-      if (related && e.currentTarget.contains(related)) return;
-      setDropTargetId((prev) => (prev === targetId ? null : prev));
-    },
-    [],
-  );
+  const handleDragLeaveTarget = useCallback((e: ReactDragEvent, targetId: string): void => {
+    // Native D&D fires dragleave when the pointer crosses onto a nested
+    // child of the same row (chevron, label, badge) even though it is still
+    // logically over that row — ignoring those keeps the drop-target
+    // highlight from flickering through the whole drag.
+    const related = e.relatedTarget as Node | null;
+    if (related && e.currentTarget.contains(related)) return;
+    setDropTargetId((prev) => (prev === targetId ? null : prev));
+  }, []);
 
   /**
    * Applies the client-side no-op guards and forwards the move. Shared by the
@@ -321,16 +296,13 @@ export function useTreeDrag(
       if ((parentById.get(draggedId) ?? null) === newParentId) return false;
       // Moving a node onto itself or into its own subtree would close a cycle.
       // Detaching to root (newParentId === null) can never be a cycle.
-      if (
-        newParentId !== null &&
-        collectSelfAndDescendantIds(nodes, draggedId).has(newParentId)
-      ) {
+      if (newParentId !== null && collectSelfAndDescendantIds(nodes, draggedId).has(newParentId)) {
         return false;
       }
       onReparent(draggedId, newParentId);
       return true;
     },
-    [nodes, parentById, onReparent, onReorder, isLocked],
+    [nodes, parentById, onReparent, onReorder, isLocked]
   );
 
   /**
@@ -342,7 +314,7 @@ export function useTreeDrag(
     (e: ReactDragEvent, rowTargetId: string | null): void => {
       e.preventDefault();
       e.stopPropagation();
-      const draggedId = e.dataTransfer?.getData('text/plain') || draggingId;
+      const draggedId = e.dataTransfer?.getData("text/plain") || draggingId;
       const position = dropPositionFromPointer(e.currentTarget, e.clientY);
       resetDrag();
       if (!draggedId) return;
@@ -354,13 +326,8 @@ export function useTreeDrag(
       // membership. The branch lives in the pure classifier above, before the
       // reorder path, so a member drop can never be misread as an add (R7).
       if (groupDrop && rowTargetId !== null) {
-        const plan = classifyTreeDrop(
-          nodes,
-          groupDrop.groups,
-          draggedId,
-          rowTargetId,
-        );
-        if (plan.kind === 'add-to-group') {
+        const plan = classifyTreeDrop(nodes, groupDrop.groups, draggedId, rowTargetId);
+        if (plan.kind === "add-to-group") {
           groupDrop.onAddToGroup(plan.groupId, plan.nodeId);
           return;
         }
@@ -377,15 +344,13 @@ export function useTreeDrag(
 
       reparent(draggedId, rowTargetId);
     },
-    [draggingId, nodes, onReorder, groupDrop, reparent, resetDrag, isLocked],
+    [draggingId, nodes, onReorder, groupDrop, reparent, resetDrag, isLocked]
   );
 
   const handleRootDragOver = useCallback((e: ReactDragEvent): void => {
     e.preventDefault();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-    setDropTargetId((prev) =>
-      prev === ROOT_DROP_TARGET ? prev : ROOT_DROP_TARGET,
-    );
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+    setDropTargetId((prev) => (prev === ROOT_DROP_TARGET ? prev : ROOT_DROP_TARGET));
     setDropPosition(null);
   }, []);
 
@@ -401,7 +366,7 @@ export function useTreeDrag(
       // node is appended to the roots (an omitted `after_id`).
       handleDrop(e, null);
     },
-    [handleDrop],
+    [handleDrop]
   );
 
   const rowDragProps = dndEnabled

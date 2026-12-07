@@ -14,12 +14,7 @@ import type { ISODateTime, UUID } from "./common";
 
 export type DiagramType = "block" | "flow" | "context" | "canvas" | "mermaid";
 
-export type PayloadFormat =
-  | "mermaid"
-  | "plantuml"
-  | "json"
-  | "canvas_stroke"
-  | "node_graph";
+export type PayloadFormat = "mermaid" | "plantuml" | "json" | "canvas_stroke" | "node_graph";
 
 // ---------------------------------------------------------------------------
 // Node Graph payload (payload_format=node_graph, GH-353 Task 1/8) — mirrors
@@ -31,13 +26,7 @@ export type GraphNodeType = "box" | "rounded" | "ellipse" | "diamond" | "note" |
 
 export type GraphEdgeType = "flow" | "association" | "dependency" | "containment";
 
-export type GraphStyleAccent =
-  | "default"
-  | "primary"
-  | "success"
-  | "warning"
-  | "danger"
-  | "muted";
+export type GraphStyleAccent = "default" | "primary" | "success" | "warning" | "danger" | "muted";
 
 export type GraphEdgeLineStyle = "solid" | "dashed";
 
@@ -146,23 +135,9 @@ export interface DiagramDetail extends Diagram {
 // Canvas Stroke types (REQ-L1-056, IF-L1-058/060, COMP-DS-006)
 // ---------------------------------------------------------------------------
 
-export type CanvasElementType =
-  | "pen"
-  | "rect"
-  | "circle"
-  | "line"
-  | "text"
-  | "arrow"
-  | "connector";
+export type CanvasElementType = "pen" | "rect" | "circle" | "line" | "text" | "arrow" | "connector";
 
-export type CanvasTool =
-  | "pen"
-  | "select"
-  | "eraser"
-  | "rect"
-  | "ellipse"
-  | "text"
-  | "connector";
+export type CanvasTool = "pen" | "select" | "eraser" | "rect" | "ellipse" | "text" | "connector";
 
 export interface CanvasPoint {
   x: number;

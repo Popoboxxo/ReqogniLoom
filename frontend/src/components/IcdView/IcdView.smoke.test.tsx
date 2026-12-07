@@ -197,9 +197,7 @@ describe("IcdView (REQ-053 smoke tests)", () => {
     const createBtn = screen.getByTestId("create-icd-btn");
     await user.click(createBtn);
 
-    expect(
-      await screen.findByTestId("icd-needs-elements-hint"),
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("icd-needs-elements-hint")).toBeInTheDocument();
   });
 
   it("[Task 5.1] renders exactly one <h1> and a ListToolbar with search input", async () => {

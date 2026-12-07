@@ -31,11 +31,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  themePalettesApi,
-  type ThemeMode,
-  type ThemePalette,
-} from "../../api/themePalettes";
+import { themePalettesApi, type ThemeMode, type ThemePalette } from "../../api/themePalettes";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import styles from "./ThemeManagementSection.module.css";
 import { toUserErrorMessage } from "../../utils/userErrorMessage";
@@ -62,9 +58,7 @@ export function ThemeManagementSection(): JSX.Element {
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setError(
-            toUserErrorMessage(err, t)
-          );
+          setError(toUserErrorMessage(err, t));
         }
       });
     themePalettesApi
@@ -88,9 +82,7 @@ export function ThemeManagementSection(): JSX.Element {
         setError(null);
       })
       .catch((err: unknown) => {
-        setError(
-          toUserErrorMessage(err, t)
-        );
+        setError(toUserErrorMessage(err, t));
       });
   }
 
@@ -126,7 +118,10 @@ export function ThemeManagementSection(): JSX.Element {
   }
 
   function handleDelete(key: string): void {
-    themePalettesApi.deletePalette(key).then(reload).catch(() => undefined);
+    themePalettesApi
+      .deletePalette(key)
+      .then(reload)
+      .catch(() => undefined);
   }
 
   function confirmDelete(): void {
@@ -143,8 +138,7 @@ export function ThemeManagementSection(): JSX.Element {
    */
   const tenantDefaultTarget = useMemo(() => {
     const palette = palettes.find((p) => p.key === tenantDefaultKey);
-    const modeLabel =
-      tenantDefaultMode === "dark" ? t("nav.darkMode") : t("nav.lightMode");
+    const modeLabel = tenantDefaultMode === "dark" ? t("nav.darkMode") : t("nav.lightMode");
     return palette ? `${palette.label} · ${modeLabel}` : modeLabel;
   }, [palettes, tenantDefaultKey, tenantDefaultMode, t]);
 
@@ -173,9 +167,7 @@ export function ThemeManagementSection(): JSX.Element {
       setError(null);
       reload();
     } catch (err: unknown) {
-      setError(
-        toUserErrorMessage(err, t)
-      );
+      setError(toUserErrorMessage(err, t));
     } finally {
       if (fileInputRef.current) fileInputRef.current.value = "";
     }

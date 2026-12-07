@@ -138,14 +138,12 @@ function installFetchRouter(): void {
     vi.fn(async (input: unknown, init?: RequestInit) => {
       const url = String(input);
       const method = (init?.method ?? "GET").toUpperCase();
-      const body =
-        typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : null;
+      const body = typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : null;
       requests.push({ url, method, body });
 
       if (url.includes("/preference-values/")) {
         if (method === "PATCH") {
-          const values =
-            (body as { values?: Record<string, unknown> } | null)?.values ?? {};
+          const values = (body as { values?: Record<string, unknown> } | null)?.values ?? {};
           for (const [key, value] of Object.entries(values)) {
             if (value === null) delete effectiveValues[key];
             else effectiveValues[key] = value;
@@ -159,10 +157,7 @@ function installFetchRouter(): void {
         return jsonResponse(200, {
           workspace_id: null,
           values: Object.fromEntries(
-            Object.entries(effectiveValues).map(([key, value]) => [
-              key,
-              { value, source: "user" },
-            ])
+            Object.entries(effectiveValues).map(([key, value]) => [key, { value, source: "user" }])
           ),
         });
       }
@@ -224,9 +219,7 @@ function installLocalStorageStub(): void {
 
 function recentPatches(): RecordedRequest[] {
   return requests.filter(
-    (request) =>
-      request.method === "PATCH" &&
-      request.url.includes("/users/me/preference-values/")
+    (request) => request.method === "PATCH" && request.url.includes("/users/me/preference-values/")
   );
 }
 
@@ -261,12 +254,7 @@ describe("WorkspaceSwitcher — filter (issue #2102)", () => {
     renderSidebar();
     const filter = await openSwitcher();
 
-    expect(optionNames()).toEqual([
-      "Alpha Platform",
-      "Beta Service",
-      "Gamma Suite",
-      "Delta Ops",
-    ]);
+    expect(optionNames()).toEqual(["Alpha Platform", "Beta Service", "Gamma Suite", "Delta Ops"]);
 
     fireEvent.change(filter, { target: { value: "SUI" } });
 
@@ -363,17 +351,14 @@ describe("WorkspaceSwitcher — recents (issue #2102)", () => {
     effectiveValues = { "ui.workspace.recent_ids": ["ws-gamma"] };
     renderSidebar();
     await openSwitcher();
-    await waitFor(() => expect(screen.queryByTestId("workspace-switcher-recent-heading")).not.toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByTestId("workspace-switcher-recent-heading")).not.toBeNull()
+    );
 
     expect(screen.getByTestId("workspace-switcher-recent-heading")).toHaveTextContent(
       /Zuletzt verwendet|Recently used/
     );
     // Recent first, then the remaining workspaces — each exactly once.
-    expect(optionNames()).toEqual([
-      "Gamma Suite",
-      "Alpha Platform",
-      "Beta Service",
-      "Delta Ops",
-    ]);
+    expect(optionNames()).toEqual(["Gamma Suite", "Alpha Platform", "Beta Service", "Delta Ops"]);
   });
 });

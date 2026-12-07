@@ -34,11 +34,7 @@ interface WorkflowEditorPageProps {
 export function WorkflowEditorPage({
   scope = "workspace",
 }: WorkflowEditorPageProps = {}): JSX.Element {
-  return scope === "global" ? (
-    <GlobalWorkflowDefaultsPage />
-  ) : (
-    <WorkspaceWorkflowEditorPage />
-  );
+  return scope === "global" ? <GlobalWorkflowDefaultsPage /> : <WorkspaceWorkflowEditorPage />;
 }
 
 export default WorkflowEditorPage;

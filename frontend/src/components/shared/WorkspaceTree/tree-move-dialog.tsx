@@ -25,12 +25,12 @@
  * native `autoFocus` (one dialog, one focus owner — #1264).
  */
 
-import { useId, useMemo, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { Dialog } from '../Dialog';
-import { collectSelfAndDescendantIds } from './tree-hierarchy';
-import type { WorkspaceTreeNode } from './workspace-tree';
-import styles from './tree-move-dialog.module.css';
+import { useId, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Dialog } from "../Dialog";
+import { collectSelfAndDescendantIds } from "./tree-hierarchy";
+import type { WorkspaceTreeNode } from "./workspace-tree";
+import styles from "./tree-move-dialog.module.css";
 
 export interface TreeMoveDialogProps {
   /** The node being moved. */
@@ -58,16 +58,13 @@ export function TreeMoveDialog({
   const searchRef = useRef<HTMLInputElement>(null);
   // The picker starts on the current parent so "nothing selected" is never a
   // state the user can confirm by accident.
-  const [targetId, setTargetId] = useState<string>(node.parentId ?? '');
-  const [query, setQuery] = useState('');
+  const [targetId, setTargetId] = useState<string>(node.parentId ?? "");
+  const [query, setQuery] = useState("");
 
-  const forbidden = useMemo(
-    () => collectSelfAndDescendantIds(nodes, node.id),
-    [nodes, node.id],
-  );
+  const forbidden = useMemo(() => collectSelfAndDescendantIds(nodes, node.id), [nodes, node.id]);
   const candidates = useMemo(
     () => nodes.filter((candidate) => !forbidden.has(candidate.id)),
-    [nodes, forbidden],
+    [nodes, forbidden]
   );
 
   /**
@@ -81,7 +78,7 @@ export function TreeMoveDialog({
     const matches = candidates.filter(
       (candidate) =>
         candidate.name.toLowerCase().includes(needle) ||
-        (candidate.identifier ?? '').toLowerCase().includes(needle),
+        (candidate.identifier ?? "").toLowerCase().includes(needle)
     );
     if (targetId && !matches.some((candidate) => candidate.id === targetId)) {
       const selected = candidates.find((candidate) => candidate.id === targetId);
@@ -90,13 +87,13 @@ export function TreeMoveDialog({
     return matches;
   }, [candidates, query, targetId]);
 
-  const unchanged = targetId === (node.parentId ?? '');
+  const unchanged = targetId === (node.parentId ?? "");
   const noMatches = visibleCandidates.length === 0;
 
   return (
     <Dialog
-      title={t('editor.moveNodeTitle')}
-      description={t('editor.moveNodeDescription')}
+      title={t("editor.moveNodeTitle")}
+      description={t("editor.moveNodeDescription")}
       testId={`${testIdPrefix}-move-dialog`}
       initialFocusRef={searchRef}
       onClose={onClose}
@@ -108,72 +105,69 @@ export function TreeMoveDialog({
             data-testid={`${testIdPrefix}-move-cancel`}
             onClick={onClose}
           >
-            {t('editor.moveNodeCancel')}
+            {t("editor.moveNodeCancel")}
           </button>
           <button
             type="button"
             className="btn-primary"
             data-testid={`${testIdPrefix}-move-confirm`}
             disabled={unchanged}
-            onClick={() => onConfirm(targetId === '' ? null : targetId)}
+            onClick={() => onConfirm(targetId === "" ? null : targetId)}
           >
-            {t('editor.moveNodeConfirm')}
+            {t("editor.moveNodeConfirm")}
           </button>
         </>
       }
     >
       <div className={styles.stack}>
-      <div className={styles.field}>
-        <label htmlFor={searchId} className={styles.label}>
-          {t('editor.moveNodeSearch')}
-        </label>
-        <input
-          id={searchId}
-          ref={searchRef}
-          type="search"
-          className="field-input"
-          data-testid={`${testIdPrefix}-move-search`}
-          value={query}
-          placeholder={t('editor.moveNodeSearchPlaceholder')}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      </div>
+        <div className={styles.field}>
+          <label htmlFor={searchId} className={styles.label}>
+            {t("editor.moveNodeSearch")}
+          </label>
+          <input
+            id={searchId}
+            ref={searchRef}
+            type="search"
+            className="field-input"
+            data-testid={`${testIdPrefix}-move-search`}
+            value={query}
+            placeholder={t("editor.moveNodeSearchPlaceholder")}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
 
-      <div className={styles.field}>
-        <label htmlFor={selectId} className={styles.label}>
-          {t('editor.moveNodeTarget')}
-        </label>
-        <select
-          id={selectId}
-          className="field-select"
-          data-testid={`${testIdPrefix}-move-target`}
-          value={targetId}
-          onChange={(e) => setTargetId(e.target.value)}
-        >
-          <option value="" disabled={node.parentId === null}>
-            {t('editor.moveNodeRoot')}
-          </option>
-          {visibleCandidates.map((candidate) => (
-            <option
-              key={candidate.id}
-              value={candidate.id}
-              disabled={candidate.id === node.parentId}
-            >
-              {candidate.identifier
-                ? `${candidate.identifier} · ${candidate.name}`
-                : candidate.name}
-            </option>
-          ))}
-        </select>
-        {noMatches && (
-          <p
-            className={styles.hint}
-            data-testid={`${testIdPrefix}-move-no-matches`}
+        <div className={styles.field}>
+          <label htmlFor={selectId} className={styles.label}>
+            {t("editor.moveNodeTarget")}
+          </label>
+          <select
+            id={selectId}
+            className="field-select"
+            data-testid={`${testIdPrefix}-move-target`}
+            value={targetId}
+            onChange={(e) => setTargetId(e.target.value)}
           >
-            {t('editor.moveNodeNoMatches')}
-          </p>
-        )}
-      </div>
+            <option value="" disabled={node.parentId === null}>
+              {t("editor.moveNodeRoot")}
+            </option>
+            {visibleCandidates.map((candidate) => (
+              <option
+                key={candidate.id}
+                value={candidate.id}
+                disabled={candidate.id === node.parentId}
+              >
+                {candidate.identifier
+                  ? `${candidate.identifier} · ${candidate.name}`
+                  : candidate.name}
+              </option>
+            ))}
+          </select>
+          {noMatches && (
+            <p className={styles.hint} data-testid={`${testIdPrefix}-move-no-matches`}>
+              {t("editor.moveNodeNoMatches")}
+            </p>
+          )}
+        </div>
       </div>
     </Dialog>
   );

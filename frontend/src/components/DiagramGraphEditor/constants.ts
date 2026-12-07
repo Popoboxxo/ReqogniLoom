@@ -2,13 +2,16 @@
  * GH-353 Task 8 — DiagramGraphEditor shared constants + selection types.
  */
 
-import type { GraphArtifactEntityType, GraphEdgeType, GraphNodeType, GraphStyleAccent } from "../../types";
+import type {
+  GraphArtifactEntityType,
+  GraphEdgeType,
+  GraphNodeType,
+  GraphStyleAccent,
+} from "../../types";
 
 /** What the user has currently selected on the canvas. */
 export type Selection =
-  | { kind: "none" }
-  | { kind: "node"; id: string }
-  | { kind: "edge"; id: string };
+  { kind: "none" } | { kind: "node"; id: string } | { kind: "edge"; id: string };
 
 /** Mirrors diagram.node_graph.NODE_TYPES. */
 export const GRAPH_NODE_TYPES: readonly GraphNodeType[] = [

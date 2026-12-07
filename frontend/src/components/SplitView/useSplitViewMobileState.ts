@@ -21,14 +21,14 @@
  * `window.innerWidth`, and the E2E shards resize the real window.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type React from 'react';
+import { useCallback, useEffect, useRef, useState } from "react";
+import type React from "react";
 
 /** Responsive bands from UI_KONZEPT.md ch. 6.3 (token-backed breakpoints). */
-export type ResponsiveZone = 'desktop' | 'narrow' | 'mobile';
+export type ResponsiveZone = "desktop" | "narrow" | "mobile";
 
 /** Which pane is visible when the mobile layout replaces the list with the detail. */
-export type MobilePane = 'list' | 'detail';
+export type MobilePane = "list" | "detail";
 
 /** Fallback pixel values if the CSS custom properties are unavailable
  * (e.g. non-browser test environments without a stylesheet). Mirrors
@@ -54,7 +54,10 @@ const MOBILE_CONTROL_SELECTOR =
 const MOBILE_CONTROL_TAG = /^(?:BUTTON|INPUT|SELECT|TEXTAREA)$/;
 
 /** Return the genuine list/tree row under `target`, or `null` for a control. */
-function findClickedListRow(target: EventTarget | null, container: HTMLElement): HTMLElement | null {
+function findClickedListRow(
+  target: EventTarget | null,
+  container: HTMLElement
+): HTMLElement | null {
   if (!(target instanceof Element)) return null;
   if (target.closest(MOBILE_CONTROL_SELECTOR) !== null) return null;
   const row = target.closest<HTMLElement>(MOBILE_ROW_SELECTOR);
@@ -63,27 +66,25 @@ function findClickedListRow(target: EventTarget | null, container: HTMLElement):
 }
 
 function readBreakpointToken(varName: string, fallback: number): number {
-  if (typeof window === 'undefined' || typeof document === 'undefined') {
+  if (typeof window === "undefined" || typeof document === "undefined") {
     return fallback;
   }
-  const raw = window
-    .getComputedStyle(document.documentElement)
-    .getPropertyValue(varName);
+  const raw = window.getComputedStyle(document.documentElement).getPropertyValue(varName);
   const parsed = parseInt(raw, 10);
   return Number.isNaN(parsed) ? fallback : parsed;
 }
 
 function computeZone(bpMd: number, bpLg: number): ResponsiveZone {
-  if (typeof window === 'undefined') return 'desktop';
-  if (window.innerWidth < bpMd) return 'mobile';
-  if (window.innerWidth < bpLg) return 'narrow';
-  return 'desktop';
+  if (typeof window === "undefined") return "desktop";
+  if (window.innerWidth < bpMd) return "mobile";
+  if (window.innerWidth < bpLg) return "narrow";
+  return "desktop";
 }
 
 function currentZone(): ResponsiveZone {
   return computeZone(
-    readBreakpointToken('--bp-md', FALLBACK_BP_MD),
-    readBreakpointToken('--bp-lg', FALLBACK_BP_LG),
+    readBreakpointToken("--bp-md", FALLBACK_BP_MD),
+    readBreakpointToken("--bp-lg", FALLBACK_BP_LG)
   );
 }
 
@@ -132,18 +133,18 @@ export interface UseSplitViewMobileStateResult {
  */
 export function useSplitViewMobileState(
   detail: React.ReactNode | null,
-  options: UseSplitViewMobileStateOptions = {},
+  options: UseSplitViewMobileStateOptions = {}
 ): UseSplitViewMobileStateResult {
   const hasDetail = detail !== null && detail !== undefined;
   const detailKey = options.detailKey ?? null;
-  const isMobileViewport = (): boolean => currentZone() === 'mobile';
+  const isMobileViewport = (): boolean => currentZone() === "mobile";
 
   // PR #1888: a phone enters on the list — unless the route itself selected an
   // artifact (deep link, issue #2101). The `detailKey` identity is the only
   // thing that may open the pane without a user action; the rest of the
   // machine below is unchanged.
   const [mobilePane, setMobilePane] = useState<MobilePane>(() =>
-    detailKey !== null && hasDetail && isMobileViewport() ? 'detail' : 'list',
+    detailKey !== null && hasDetail && isMobileViewport() ? "detail" : "list"
   );
   const listContainerRef = useRef<HTMLDivElement>(null);
   const backButtonRef = useRef<HTMLButtonElement>(null);
@@ -154,8 +155,8 @@ export function useSplitViewMobileState(
 
   useEffect(() => {
     const handleResize = (): void => setZone(currentZone());
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
   }, []);
 
   // Issue #2101: the route's selected identity drives the pane on a phone.
@@ -175,18 +176,18 @@ export function useSplitViewMobileState(
     if (!isMobileViewport()) return;
     if (detailKey === null) {
       pendingOpenRef.current = false;
-      setMobilePane('list');
+      setMobilePane("list");
       return;
     }
     if (hasDetail) {
       pendingOpenRef.current = false;
-      setMobilePane('detail');
+      setMobilePane("detail");
       return;
     }
     // Route selected an artifact but there is no detail node yet: open the
     // pane as soon as it appears.
     pendingOpenRef.current = true;
-    setMobilePane('list');
+    setMobilePane("list");
   }, [detailKey, hasDetail]);
 
   // Position memory (ch. 7.3): the list container stays mounted while a
@@ -198,9 +199,9 @@ export function useSplitViewMobileState(
   useEffect(() => {
     if (wasDetailOpenRef.current && !hasDetail) {
       const selected = listContainerRef.current?.querySelector(
-        '[aria-selected="true"], [aria-pressed="true"]',
+        '[aria-selected="true"], [aria-pressed="true"]'
       );
-      selected?.scrollIntoView({ block: 'nearest' });
+      selected?.scrollIntoView({ block: "nearest" });
     }
     wasDetailOpenRef.current = hasDetail;
   }, [hasDetail]);
@@ -213,14 +214,14 @@ export function useSplitViewMobileState(
     // was still absent: consume it the moment the node appears.
     if (pendingOpenRef.current && hasDetail) {
       pendingOpenRef.current = false;
-      if (isMobileViewport()) setMobilePane('detail');
+      if (isMobileViewport()) setMobilePane("detail");
     }
     if (lastDetailRef.current === detail) return;
     lastDetailRef.current = detail;
-    if (!hasDetail) setMobilePane('list');
+    if (!hasDetail) setMobilePane("list");
   }, [detail, hasDetail]);
 
-  const isMobileReplace = zone === 'mobile' && hasDetail && mobilePane === 'detail';
+  const isMobileReplace = zone === "mobile" && hasDetail && mobilePane === "detail";
 
   // Delegated via a native listener rather than a JSX `onClick` on the list
   // pane: that pane is a clickable *region*, not a button, so a `btn-*` chrome
@@ -232,15 +233,15 @@ export function useSplitViewMobileState(
     const row = findClickedListRow(event.target, container);
     if (row === null) return;
     lastClickedRowRef.current = row;
-    setMobilePane('detail');
+    setMobilePane("detail");
   }, []);
 
   useEffect(() => {
-    if (zone !== 'mobile') return;
+    if (zone !== "mobile") return;
     const container = listContainerRef.current;
     if (!container) return;
-    container.addEventListener('click', handleMobileListClick);
-    return () => container.removeEventListener('click', handleMobileListClick);
+    container.addEventListener("click", handleMobileListClick);
+    return () => container.removeEventListener("click", handleMobileListClick);
   }, [zone, handleMobileListClick]);
 
   // Focus follows the visible pane (spec §7.2): opening a detail focuses the
@@ -251,14 +252,14 @@ export function useSplitViewMobileState(
   }, [isMobileReplace]);
 
   useEffect(() => {
-    if (zone !== 'mobile' || mobilePane !== 'list') return;
+    if (zone !== "mobile" || mobilePane !== "list") return;
     const row = lastClickedRowRef.current;
     if (row === null) return;
     lastClickedRowRef.current = null;
     row.focus();
   }, [zone, mobilePane]);
 
-  const goBack = useCallback((): void => setMobilePane('list'), []);
+  const goBack = useCallback((): void => setMobilePane("list"), []);
 
   return {
     zone,

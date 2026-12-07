@@ -59,8 +59,7 @@ describe("CriteriaList", () => {
     expect(screen.getByTestId("artifact-field-acceptance_criteria-row-0")).toBeTruthy();
     expect(screen.getByTestId("artifact-field-acceptance_criteria-row-1")).toBeTruthy();
     expect(
-      (screen.getByTestId("artifact-field-acceptance_criteria-text-1") as HTMLInputElement)
-        .value
+      (screen.getByTestId("artifact-field-acceptance_criteria-text-1") as HTMLInputElement).value
     ).toBe("b");
   });
 
@@ -76,9 +75,7 @@ describe("CriteriaList", () => {
       />
     );
     fireEvent.click(screen.getByTestId("f-fulfilled-0"));
-    expect(onChange).toHaveBeenCalledWith([
-      { text: "a", fulfilled: true, evidence_ref: null },
-    ]);
+    expect(onChange).toHaveBeenCalledWith([{ text: "a", fulfilled: true, evidence_ref: null }]);
   });
 
   it("adds and removes a criterion", () => {
@@ -117,13 +114,8 @@ describe("CriteriaList", () => {
     );
     const group = screen.getByTestId("criteria");
     expect(group).not.toHaveAttribute("aria-required");
-    expect(group).toHaveAttribute(
-      "aria-labelledby",
-      "criteria-label criteria-required"
-    );
-    expect(document.getElementById("criteria-label")).toHaveTextContent(
-      "Acceptance criteria"
-    );
+    expect(group).toHaveAttribute("aria-labelledby", "criteria-label criteria-required");
+    expect(document.getElementById("criteria-label")).toHaveTextContent("Acceptance criteria");
     const requiredWord = document.getElementById("criteria-required");
     expect(requiredWord).toHaveTextContent("Required field");
 

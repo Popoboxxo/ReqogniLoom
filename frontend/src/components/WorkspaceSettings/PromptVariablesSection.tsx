@@ -28,10 +28,7 @@ import {
   type PromptVariableState,
   type PromptVariableType,
 } from "../../api/prompt-variables";
-import {
-  classifyUserError,
-  toUserErrorMessage,
-} from "../../utils/userErrorMessage";
+import { classifyUserError, toUserErrorMessage } from "../../utils/userErrorMessage";
 import { useReportDirty } from "../../hooks/use-report-dirty";
 
 export interface PromptVariablesSectionProps {
@@ -48,12 +45,7 @@ export interface PromptVariablesSectionProps {
 /** Which scope this mounted surface edits. */
 type EditScope = "workspace" | "global";
 
-const VARIABLE_TYPES: readonly PromptVariableType[] = [
-  "str",
-  "int",
-  "bool",
-  "json",
-] as const;
+const VARIABLE_TYPES: readonly PromptVariableType[] = ["str", "int", "bool", "json"] as const;
 
 const sectionStyle: CSSProperties = {
   background: "var(--color-surface)",
@@ -153,19 +145,13 @@ const labelStyle: CSSProperties = {
 };
 
 /** The value shown for a variable at the scope currently being edited. */
-function valueForScope(
-  variable: PromptVariableState,
-  scope: EditScope
-): unknown {
+function valueForScope(variable: PromptVariableState, scope: EditScope): unknown {
   if (scope === "workspace") return variable.effective_value;
   return variable.global_value ?? variable.factory_default;
 }
 
 /** Where the shown value comes from, at the scope being edited. */
-function originForScope(
-  variable: PromptVariableState,
-  scope: EditScope
-): string {
+function originForScope(variable: PromptVariableState, scope: EditScope): string {
   if (scope === "workspace") return variable.effective_scope;
   return variable.global_value === null ? "factory" : "global";
 }
@@ -266,11 +252,8 @@ export function PromptVariablesSection({
   // Issue #2234: saved-on-click drafts (and a half-filled "new variable"
   // form) are lost on a tab switch/route change; report them to the guard.
   useReportDirty(
-    !readOnly &&
-      (Object.keys(drafts).length > 0 ||
-        newName.trim() !== "" ||
-        newValue !== ""),
-    onDirtyChange,
+    !readOnly && (Object.keys(drafts).length > 0 || newName.trim() !== "" || newValue !== ""),
+    onDirtyChange
   );
 
   const load = useCallback(async (): Promise<void> => {
@@ -415,9 +398,7 @@ export function PromptVariablesSection({
   if (isLoading) {
     return (
       <section style={sectionStyle} data-testid="prompt-variables-section">
-        <h3 style={headingStyle}>
-          {t("settings.promptVariables.title", "Prompt-Variablen")}
-        </h3>
+        <h3 style={headingStyle}>{t("settings.promptVariables.title", "Prompt-Variablen")}</h3>
         <p>{t("loading", "Loading...")}</p>
       </section>
     );
@@ -425,9 +406,7 @@ export function PromptVariablesSection({
 
   return (
     <section style={sectionStyle} data-testid="prompt-variables-section">
-      <h3 style={headingStyle}>
-        {t("settings.promptVariables.title", "Prompt-Variablen")}
-      </h3>
+      <h3 style={headingStyle}>{t("settings.promptVariables.title", "Prompt-Variablen")}</h3>
       <p style={hintStyle}>
         {t(
           "settings.promptVariables.description",
@@ -476,9 +455,7 @@ export function PromptVariablesSection({
                     testId={`prompt-variable-${variable.name}-input`}
                     value={value}
                     disabled={isBusy || readOnly}
-                    onChange={(raw) =>
-                      setDrafts((prev) => ({ ...prev, [variable.name]: raw }))
-                    }
+                    onChange={(raw) => setDrafts((prev) => ({ ...prev, [variable.name]: raw }))}
                     trueLabel={t("settings.promptVariables.boolTrue", "Wahr")}
                     falseLabel={t("settings.promptVariables.boolFalse", "Falsch")}
                   />
@@ -514,18 +491,12 @@ export function PromptVariablesSection({
                     ? t("settings.promptTemplates.resetToGlobal")
                     : t("settings.promptTemplates.reset")}
                 </button>
-                <span
-                  style={badgeStyle}
-                  data-testid={`prompt-variable-${variable.name}-origin`}
-                >
+                <span style={badgeStyle} data-testid={`prompt-variable-${variable.name}-origin`}>
                   {originLabel(origin)}
                 </span>
               </>
             ) : (
-              <span
-                style={badgeStyle}
-                data-testid={`prompt-variable-${variable.name}-origin`}
-              >
+              <span style={badgeStyle} data-testid={`prompt-variable-${variable.name}-origin`}>
                 {t("settings.promptVariables.kindData", "code-gebunden")}
               </span>
             )}

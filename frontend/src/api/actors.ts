@@ -32,10 +32,7 @@
  * member payload shape.
  */
 
-import {
-  workspaceMembersApi,
-  type WorkspaceMember,
-} from "./workspace-members";
+import { workspaceMembersApi, type WorkspaceMember } from "./workspace-members";
 import type { ActorValue } from "../types";
 
 // The wire vocabulary lives in the canonical shared types module; re-exported

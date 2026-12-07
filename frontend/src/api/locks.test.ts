@@ -36,9 +36,7 @@ describe("locksApi (P4.4)", () => {
 
     await fetchLocks(WORKSPACE, "requirement");
 
-    expect(mockGet).toHaveBeenCalledWith(
-      `/workspaces/${WORKSPACE}/locks/?type=requirement`,
-    );
+    expect(mockGet).toHaveBeenCalledWith(`/workspaces/${WORKSPACE}/locks/?type=requirement`);
   });
 
   it("reads the same route with the architecture type", async () => {
@@ -46,9 +44,7 @@ describe("locksApi (P4.4)", () => {
 
     await locksApi.list(WORKSPACE, "architecture");
 
-    expect(mockGet).toHaveBeenCalledWith(
-      `/workspaces/${WORKSPACE}/locks/?type=architecture`,
-    );
+    expect(mockGet).toHaveBeenCalledWith(`/workspaces/${WORKSPACE}/locks/?type=architecture`);
   });
 
   it("returns the id → state-name map verbatim", async () => {

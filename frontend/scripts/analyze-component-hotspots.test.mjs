@@ -39,11 +39,9 @@ describe("analyzeFile", () => {
     expect(result.clusters).toHaveLength(3);
     // Every concern owns its own state: that is the split criterion, not the
     // mere cluster count.
-    expect(
-      result.clusters.filter((cluster) => cluster.kinds.includes("state")),
-    ).toHaveLength(3);
+    expect(result.clusters.filter((cluster) => cluster.kinds.includes("state"))).toHaveLength(3);
     expect(result.clusters.flatMap((cluster) => cluster.names)).toEqual(
-      expect.arrayContaining(["users", "dialogOpen", "toast"]),
+      expect.arrayContaining(["users", "dialogOpen", "toast"])
     );
   });
 });

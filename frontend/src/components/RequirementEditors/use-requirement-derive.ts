@@ -29,14 +29,14 @@
  * time it is on screen).
  */
 
-import { useCallback, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
-import type { TFunction } from 'i18next';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useRef, useState } from "react";
+import type { FormEvent } from "react";
+import type { TFunction } from "i18next";
+import { useNavigate } from "react-router-dom";
 
-import { architectureApi } from '../../api/architecture';
-import { requirementsApi } from '../../api/requirements';
-import type { ArchitectureElement, UUID } from '../../types';
+import { architectureApi } from "../../api/architecture";
+import { requirementsApi } from "../../api/requirements";
+import type { ArchitectureElement, UUID } from "../../types";
 
 interface ApiErrorShape {
   error?: { message?: string };
@@ -73,8 +73,8 @@ export function useRequirementDerive({
 }: UseRequirementDeriveOptions): UseRequirementDeriveResult {
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
-  const [title, setTitle] = useState('');
-  const [architectureElementId, setArchitectureElementId] = useState('');
+  const [title, setTitle] = useState("");
+  const [architectureElementId, setArchitectureElementId] = useState("");
   const [architectureElements, setArchitectureElements] = useState<ArchitectureElement[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,8 +82,8 @@ export function useRequirementDerive({
   const optionsRequestedRef = useRef(false);
 
   const open = useCallback((): void => {
-    setTitle('');
-    setArchitectureElementId('');
+    setTitle("");
+    setArchitectureElementId("");
     setError(null);
     setIsOpen(true);
     if (!workspaceId || optionsRequestedRef.current) return;
@@ -98,7 +98,7 @@ export function useRequirementDerive({
         // (`utils/enumLabels.ts`): a production build must not log.
         if (!import.meta.env.DEV) return;
         console.warn(
-          'Failed to load ArchitectureElements for the derive form:',
+          "Failed to load ArchitectureElements for the derive form:",
           (err as ApiErrorShape)?.error?.message ?? String(err)
         );
       });
@@ -113,11 +113,11 @@ export function useRequirementDerive({
     (event: FormEvent<HTMLFormElement>): void => {
       event.preventDefault();
       if (!title.trim()) {
-        setError(t('traceability.deriveTitleRequired'));
+        setError(t("traceability.deriveTitleRequired"));
         return;
       }
       if (!architectureElementId) {
-        setError(t('traceability.deriveArchitectureElementRequired'));
+        setError(t("traceability.deriveArchitectureElementRequired"));
         return;
       }
       if (!requirementId) return;
@@ -130,8 +130,8 @@ export function useRequirementDerive({
         })
         .then(({ requirement: created }) => {
           setIsOpen(false);
-          setTitle('');
-          setArchitectureElementId('');
+          setTitle("");
+          setArchitectureElementId("");
           onDerived();
           navigate(`/requirements/${created.id}`);
         })

@@ -65,7 +65,7 @@ describe("useArtifactList", () => {
     };
 
     const { result } = renderHook(() =>
-      useArtifactList({ items: ITEMS, query: "  BETA ", filter }),
+      useArtifactList({ items: ITEMS, query: "  BETA ", filter })
     );
 
     expect(seen.every((q) => q === "beta")).toBe(true);
@@ -93,7 +93,7 @@ describe("useArtifactList", () => {
         filter,
         sortItems,
         sortKey: "title",
-      }),
+      })
     );
 
     // "Beta" and "Gamma" are open; sorted by title.
@@ -103,16 +103,14 @@ describe("useArtifactList", () => {
   it("keeps the filtered order when no sortItems is given", () => {
     const filter = (item: Item): boolean => item.status === "open";
 
-    const { result } = renderHook(() =>
-      useArtifactList({ items: ITEMS, filter }),
-    );
+    const { result } = renderHook(() => useArtifactList({ items: ITEMS, filter }));
 
     expect(result.current.visible.map((i) => i.id)).toEqual(["b", "c"]);
   });
 
   it("returns empty results for empty input — including an empty byId map", () => {
     const { result } = renderHook(() =>
-      useArtifactList({ items: [], filter: () => true, toNode, getKey: artifactId }),
+      useArtifactList({ items: [], filter: () => true, toNode, getKey: artifactId })
     );
 
     expect(result.current.visible).toEqual([]);
@@ -125,7 +123,7 @@ describe("useArtifactList", () => {
     const filter = () => false;
 
     const { result } = renderHook(() =>
-      useArtifactList({ items: ITEMS, query: "zzz", filter, toNode, getKey: artifactId }),
+      useArtifactList({ items: ITEMS, query: "zzz", filter, toNode, getKey: artifactId })
     );
 
     expect(result.current.visible).toEqual([]);
@@ -135,7 +133,7 @@ describe("useArtifactList", () => {
 
   it("maps treeNodes through toNode in visible order", () => {
     const { result } = renderHook(() =>
-      useArtifactList({ items: ITEMS, sortItems, sortKey: "title", toNode }),
+      useArtifactList({ items: ITEMS, sortItems, sortKey: "title", toNode })
     );
 
     expect(result.current.treeNodes).toEqual([
@@ -146,15 +144,11 @@ describe("useArtifactList", () => {
   });
 
   it("builds byId only when getKey is given, keyed over exactly the visible items", () => {
-    const withoutKey = renderHook(() =>
-      useArtifactList({ items: ITEMS, toNode }),
-    );
+    const withoutKey = renderHook(() => useArtifactList({ items: ITEMS, toNode }));
     expect(withoutKey.result.current.byId).toBeUndefined();
 
     const filter = (item: Item): boolean => item.status === "open";
-    const withKey = renderHook(() =>
-      useArtifactList({ items: ITEMS, filter, getKey: artifactId }),
-    );
+    const withKey = renderHook(() => useArtifactList({ items: ITEMS, filter, getKey: artifactId }));
 
     expect(withKey.result.current.byId).toBeInstanceOf(Map);
     expect([...(withKey.result.current.byId?.keys() ?? [])]).toEqual(["b", "c"]);
@@ -174,7 +168,7 @@ describe("useArtifactList", () => {
     };
 
     const noFilter = renderHook(() =>
-      useArtifactList({ items, sortItems: spySortItems, sortKey: "title" }),
+      useArtifactList({ items, sortItems: spySortItems, sortKey: "title" })
     );
 
     const withFilter = renderHook(() =>
@@ -184,7 +178,7 @@ describe("useArtifactList", () => {
         filter: (item: Item, q: string): boolean => !q || item.status === q,
         sortItems: spySortItems,
         sortKey: "title",
-      }),
+      })
     );
 
     expect(seenBySorter).toHaveLength(2);
@@ -219,7 +213,7 @@ describe("useArtifactList", () => {
 
     const { result, rerender } = renderHook(
       (props: UseArtifactListOptions<Item, ItemSortKey>) => useArtifactList(props),
-      { initialProps: initial },
+      { initialProps: initial }
     );
 
     const first = result.current;
@@ -235,7 +229,7 @@ describe("useArtifactList", () => {
   it("recomputes when the sort key changes", () => {
     const { result, rerender } = renderHook(
       (props: UseArtifactListOptions<Item, ItemSortKey>) => useArtifactList(props),
-      { initialProps: { items: ITEMS, sortItems, sortKey: "default" } },
+      { initialProps: { items: ITEMS, sortItems, sortKey: "default" } }
     );
 
     expect(result.current.visible.map((i) => i.id)).toEqual(["b", "a", "c"]);

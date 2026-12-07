@@ -23,10 +23,10 @@
  * binding verdict is `accessibility-specialist`'s.
  */
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { useTranslation } from 'react-i18next';
-import { MAX_TAG_LENGTH, MAX_TAGS, isValidTagLabel, sameTagSet } from './baselineTags';
-import styles from './BaselineTagsEditor.module.css';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useTranslation } from "react-i18next";
+import { MAX_TAG_LENGTH, MAX_TAGS, isValidTagLabel, sameTagSet } from "./baselineTags";
+import styles from "./BaselineTagsEditor.module.css";
 
 export interface BaselineTagsEditorProps {
   /** Persisted tags of the selected baseline. */
@@ -60,7 +60,7 @@ function tagErrorMessage(err: unknown): string {
   )?.error;
   const detail = envelope?.details?.[0];
   if (detail?.label) {
-    return `${detail.label}: ${detail.error ?? envelope?.message ?? ''}`.trim();
+    return `${detail.label}: ${detail.error ?? envelope?.message ?? ""}`.trim();
   }
   if (detail?.error) return detail.error;
   return envelope?.message ?? String(err);
@@ -77,7 +77,7 @@ export function BaselineTagsEditor({
   // `null` means "no local edits" — the component renders the prop value
   // directly and the save button stays disabled.
   const [draft, setDraft] = useState<string[] | null>(null);
-  const [label, setLabel] = useState('');
+  const [label, setLabel] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // F3 (ui-review): removing a chip unmounts the focused remove button, so
@@ -106,7 +106,7 @@ export function BaselineTagsEditor({
   useEffect(() => {
     if (focusAfterRemove === null) return;
     const buttons = removeButtonRefs.current.filter(
-      (button): button is HTMLButtonElement => button !== null,
+      (button): button is HTMLButtonElement => button !== null
     );
     // The same index now addresses the chip that followed the removed one;
     // the clamp covers "the last chip was removed" and hands focus to the
@@ -120,21 +120,21 @@ export function BaselineTagsEditor({
     const trimmed = label.trim();
     if (!trimmed) return;
     if (!isValidTagLabel(trimmed)) {
-      setError(t('baselines.tagInvalid', { label: trimmed }));
+      setError(t("baselines.tagInvalid", { label: trimmed }));
       return;
     }
     if (current.some((tag) => tag.toLowerCase() === trimmed.toLowerCase())) {
       // Duplicates are silently dropped (backend de-duplicates the same way).
-      setLabel('');
+      setLabel("");
       setError(null);
       return;
     }
     if (current.length >= maxTags) {
-      setError(t('baselines.tagLimit', { max: maxTags }));
+      setError(t("baselines.tagLimit", { max: maxTags }));
       return;
     }
     setDraft([...current, trimmed]);
-    setLabel('');
+    setLabel("");
     setError(null);
   };
 
@@ -145,7 +145,7 @@ export function BaselineTagsEditor({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
-    if (event.key === 'Enter') {
+    if (event.key === "Enter") {
       event.preventDefault();
       addLabel();
     }
@@ -174,10 +174,10 @@ export function BaselineTagsEditor({
   return (
     <section data-testid="baseline-tags" className={styles.editor} aria-labelledby={headingId}>
       <h3 id={headingId} className={styles.heading}>
-        {t('baselines.tags')}
+        {t("baselines.tags")}
       </h3>
 
-      <ul className={styles.chipList} aria-label={t('baselines.tags')}>
+      <ul className={styles.chipList} aria-label={t("baselines.tags")}>
         {current.map((tag, index) => (
           <li key={tag} data-testid="baseline-tag-chip" className={styles.tagChip}>
             <span className={styles.chipLabel}>{tag}</span>
@@ -188,7 +188,7 @@ export function BaselineTagsEditor({
               }}
               data-testid="baseline-tag-remove-btn"
               className={`btn-icon ${styles.chipRemove}`}
-              aria-label={t('baselines.tagRemove', { label: tag })}
+              aria-label={t("baselines.tagRemove", { label: tag })}
               disabled={disabled || saving}
               onClick={() => removeLabel(index)}
             >
@@ -206,8 +206,8 @@ export function BaselineTagsEditor({
           className={styles.tagInput}
           value={label}
           maxLength={MAX_TAG_LENGTH}
-          placeholder={t('baselines.tagPlaceholder')}
-          aria-label={t('baselines.tagInputLabel')}
+          placeholder={t("baselines.tagPlaceholder")}
+          aria-label={t("baselines.tagInputLabel")}
           disabled={disabled || saving}
           onChange={(event) => {
             setLabel(event.target.value);
@@ -222,7 +222,7 @@ export function BaselineTagsEditor({
           disabled={disabled || saving}
           onClick={addLabel}
         >
-          {t('baselines.tagAdd')}
+          {t("baselines.tagAdd")}
         </button>
       </div>
 
@@ -240,7 +240,7 @@ export function BaselineTagsEditor({
         aria-busy={saving || undefined}
         onClick={() => void handleSave()}
       >
-        {saving ? t('actions.saving') : t('baselines.tagSave')}
+        {saving ? t("actions.saving") : t("baselines.tagSave")}
       </button>
     </section>
   );

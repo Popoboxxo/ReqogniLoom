@@ -123,11 +123,7 @@
 }
 
 .nodeSelected > .rowLine {
-  background-color: color-mix(
-    in srgb,
-    var(--color-primary) 14%,
-    transparent
-  );
+  background-color: color-mix(in srgb, var(--color-primary) 14%, transparent);
 }
 
 .nodeLocked > .rowLine {
@@ -136,11 +132,7 @@
 
 /* V.5 (spec §5.8.4): row at the other end of the clicked/focused edge. */
 .nodeEmphasized > .rowLine {
-  background-color: color-mix(
-    in srgb,
-    var(--color-primary) 10%,
-    transparent
-  );
+  background-color: color-mix(in srgb, var(--color-primary) 10%, transparent);
   outline: 1px solid color-mix(in srgb, var(--color-primary) 45%, transparent);
   outline-offset: -1px;
 }
@@ -286,11 +278,7 @@
   border: 1px solid var(--color-danger);
   border-left-width: 4px;
   border-radius: var(--radius-sm);
-  background: color-mix(
-    in srgb,
-    var(--color-danger) 12%,
-    var(--color-surface-raised)
-  );
+  background: color-mix(in srgb, var(--color-danger) 12%, var(--color-surface-raised));
   color: var(--color-text);
   font-size: var(--font-size-sm);
 }

@@ -84,16 +84,9 @@ export function ArtifactReferenceChip({
 }: ArtifactReferenceChipProps): JSX.Element {
   const { t } = useTranslation();
 
-  const typeLabel = unknown
-    ? ""
-    : pending
-      ? ""
-      : t(typeKey(entityType));
+  const typeLabel = unknown ? "" : pending ? "" : t(typeKey(entityType));
 
-  const statusLabel =
-    !unknown && !pending && status
-      ? getWorkflowStatusLabel(status, t)
-      : "";
+  const statusLabel = !unknown && !pending && status ? getWorkflowStatusLabel(status, t) : "";
 
   const outdated = /^(outdated|archived|archiviert)$/i.test(status ?? "");
 
@@ -123,9 +116,7 @@ export function ArtifactReferenceChip({
     ? ""
     : [
         title,
-        statusLabel
-          ? t("markdown.artifactReference.statusLabel", { status: statusLabel })
-          : "",
+        statusLabel ? t("markdown.artifactReference.statusLabel", { status: statusLabel }) : "",
         foreignWorkspace
           ? t("markdown.artifactReference.foreignWorkspaceTooltip", {
               workspace: foreignWorkspace,
@@ -136,8 +127,8 @@ export function ArtifactReferenceChip({
         .join(" — ");
 
   const dataAttributes: Record<string, string | undefined> = {
-    "data-entity-type": unknown || pending ? undefined : entityType ?? undefined,
-    "data-status": unknown || pending ? undefined : status ?? undefined,
+    "data-entity-type": unknown || pending ? undefined : (entityType ?? undefined),
+    "data-status": unknown || pending ? undefined : (status ?? undefined),
     "data-unknown": unknown ? "true" : undefined,
     "data-foreign-workspace": foreignWorkspace ? "true" : undefined,
   };
@@ -145,21 +136,9 @@ export function ArtifactReferenceChip({
   return (
     <ReferenceChipShell
       ariaLabel={ariaLabel}
-      title={
-        unknown
-          ? t("markdown.artifactReference.unknownHint")
-          : description || ariaLabel
-      }
+      title={unknown ? t("markdown.artifactReference.unknownHint") : description || ariaLabel}
       description={description || undefined}
-      tone={
-        unknown
-          ? "unknown"
-          : pending
-            ? "pending"
-            : outdated
-              ? "attention"
-              : "neutral"
-      }
+      tone={unknown ? "unknown" : pending ? "pending" : outdated ? "attention" : "neutral"}
       onRemove={onRemove}
       removeLabel={
         unknown
@@ -172,11 +151,7 @@ export function ArtifactReferenceChip({
       dataAttributes={dataAttributes}
     >
       {typeLabel ? (
-        <Badge
-          variant="neutral"
-          className={styles.type}
-          testId={`${testId}-type`}
-        >
+        <Badge variant="neutral" className={styles.type} testId={`${testId}-type`}>
           {typeLabel}
         </Badge>
       ) : null}
@@ -188,9 +163,7 @@ export function ArtifactReferenceChip({
         ) : null}
         {visibleKey}
       </span>
-      {!unknown && !pending && title ? (
-        <span className={styles.title}>{title}</span>
-      ) : null}
+      {!unknown && !pending && title ? <span className={styles.title}>{title}</span> : null}
       {!unknown && !pending && status && statusLabel ? (
         <span className={styles.status}>
           <Badge

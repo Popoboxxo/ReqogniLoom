@@ -68,8 +68,8 @@
  * submit button's enabled state deterministic (#318).
  */
 
-import React, { useEffect, useId, useRef } from 'react';
-import { Check } from 'lucide-react';
+import React, { useEffect, useId, useRef } from "react";
+import { Check } from "lucide-react";
 
 export interface ListboxOption {
   /** Stable value submitted to the API. */
@@ -112,66 +112,66 @@ export interface LinkTypeListboxProps {
 // included, so writing the pattern out here would itself raise the count.
 
 const triggerStyle: React.CSSProperties = {
-  width: '100%',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 'var(--space-2)',
-  padding: 'var(--space-2) var(--space-3)',
-  borderRadius: 'var(--radius-md)',
-  border: '1px solid var(--color-border)',
-  fontSize: 'var(--font-size-sm)',
-  background: 'var(--color-surface)',
-  color: 'var(--color-text)',
-  boxSizing: 'border-box',
-  fontFamily: 'var(--font-sans)',
-  textAlign: 'left',
-  cursor: 'pointer',
+  width: "100%",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "var(--space-2)",
+  padding: "var(--space-2) var(--space-3)",
+  borderRadius: "var(--radius-md)",
+  border: "1px solid var(--color-border)",
+  fontSize: "var(--font-size-sm)",
+  background: "var(--color-surface)",
+  color: "var(--color-text)",
+  boxSizing: "border-box",
+  fontFamily: "var(--font-sans)",
+  textAlign: "left",
+  cursor: "pointer",
 };
 
 const triggerLabelStyle: React.CSSProperties = {
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap',
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
 };
 
 const chevronStyle: React.CSSProperties = {
   flexShrink: 0,
-  color: 'var(--color-text-muted)',
+  color: "var(--color-text-muted)",
 };
 
 const listboxStyle: React.CSSProperties = {
-  margin: 'var(--space-1) 0 0',
+  margin: "var(--space-1) 0 0",
   padding: 0,
-  maxHeight: '200px',
-  overflowY: 'auto',
-  listStyle: 'none',
-  border: '1px solid var(--color-border)',
-  borderRadius: 'var(--radius-md)',
-  background: 'var(--color-surface)',
+  maxHeight: "200px",
+  overflowY: "auto",
+  listStyle: "none",
+  border: "1px solid var(--color-border)",
+  borderRadius: "var(--radius-md)",
+  background: "var(--color-surface)",
 };
 
 const optionStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 'var(--space-2)',
-  padding: 'var(--space-2) var(--space-3)',
-  fontSize: 'var(--font-size-sm)',
-  color: 'var(--color-text)',
-  cursor: 'pointer',
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "var(--space-2)",
+  padding: "var(--space-2) var(--space-3)",
+  fontSize: "var(--font-size-sm)",
+  color: "var(--color-text)",
+  cursor: "pointer",
 };
 
 const optionActiveStyle: React.CSSProperties = {
   ...optionStyle,
-  background: 'var(--color-primary)',
-  color: 'var(--color-on-primary)',
+  background: "var(--color-primary)",
+  color: "var(--color-on-primary)",
 };
 
 const optionLabelStyle: React.CSSProperties = {
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap',
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
 };
 
 const optionCheckStyle: React.CSSProperties = {
@@ -182,10 +182,10 @@ const optionCheckStyle: React.CSSProperties = {
 // Empty-state row (#1253): the popup opens even with zero options and states
 // why, so activating the trigger is never a silent no-op.
 const emptyStyle: React.CSSProperties = {
-  padding: 'var(--space-2) var(--space-3)',
-  fontSize: 'var(--font-size-sm)',
-  color: 'var(--color-text-muted)',
-  cursor: 'default',
+  padding: "var(--space-2) var(--space-3)",
+  fontSize: "var(--font-size-sm)",
+  color: "var(--color-text-muted)",
+  cursor: "default",
 };
 
 /** How long a typeahead buffer survives without another keystroke. */
@@ -256,7 +256,7 @@ export function LinkTypeListbox({
   useEffect(() => {
     if (!isOpen) return;
     const active = document.getElementById(optionId(activeIndex));
-    active?.scrollIntoView?.({ block: 'nearest' });
+    active?.scrollIntoView?.({ block: "nearest" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeIndex, isOpen]);
 
@@ -269,14 +269,14 @@ export function LinkTypeListbox({
   useEffect(() => {
     if (!isOpen) return;
     const handleWindowKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== "Escape") return;
       event.preventDefault();
       event.stopPropagation();
       onOpenChange(false);
       triggerRef.current?.focus();
     };
-    window.addEventListener('keydown', handleWindowKeyDown, true);
-    return () => window.removeEventListener('keydown', handleWindowKeyDown, true);
+    window.addEventListener("keydown", handleWindowKeyDown, true);
+    return () => window.removeEventListener("keydown", handleWindowKeyDown, true);
   }, [isOpen, onOpenChange]);
 
   // Pointer outside the widget closes the popup without closing the dialog.
@@ -288,13 +288,13 @@ export function LinkTypeListbox({
       if (target && rootRef.current?.contains(target)) return;
       onOpenChange(false);
     };
-    document.addEventListener('mousedown', handleDocumentMouseDown);
-    return () => document.removeEventListener('mousedown', handleDocumentMouseDown);
+    document.addEventListener("mousedown", handleDocumentMouseDown);
+    return () => document.removeEventListener("mousedown", handleDocumentMouseDown);
   }, [isOpen, onOpenChange]);
 
   // Typeahead buffer (finding #3): a native <select> matched typed prefixes;
   // this restores that for the non-native control.
-  const typeaheadRef = useRef('');
+  const typeaheadRef = useRef("");
   const typeaheadTimerRef = useRef<number | null>(null);
   useEffect(() => {
     return () => {
@@ -316,7 +316,7 @@ export function LinkTypeListbox({
       window.clearTimeout(typeaheadTimerRef.current);
     }
     typeaheadTimerRef.current = window.setTimeout(() => {
-      typeaheadRef.current = '';
+      typeaheadRef.current = "";
     }, TYPEAHEAD_TIMEOUT_MS);
 
     const list = optionsRef.current;
@@ -363,57 +363,52 @@ export function LinkTypeListbox({
     const count = optionsRef.current.length;
 
     switch (event.key) {
-      case 'ArrowDown':
+      case "ArrowDown":
         event.preventDefault();
         if (!canOpen) return;
         if (!isOpen) openAt(selectedIndex());
         else if (count > 0) setActiveIndex((i) => Math.min(count - 1, i + 1));
         break;
-      case 'ArrowUp':
+      case "ArrowUp":
         event.preventDefault();
         if (!canOpen) return;
         if (!isOpen) openAt(selectedIndex());
         else if (count > 0) setActiveIndex((i) => Math.max(0, i - 1));
         break;
-      case 'Home':
+      case "Home":
         if (isOpen) {
           event.preventDefault();
           setActiveIndex(0);
         }
         break;
-      case 'End':
+      case "End":
         if (isOpen) {
           event.preventDefault();
           setActiveIndex(Math.max(0, count - 1));
         }
         break;
-      case 'Enter':
-      case ' ':
+      case "Enter":
+      case " ":
         event.preventDefault();
         if (!canOpen) return;
         if (!isOpen) openAt(selectedIndex());
         else commit(activeIndex);
         break;
-      case 'Tab':
+      case "Tab":
         // Let the browser move focus onward; only the popup is dismissed.
         if (isOpen) onOpenChange(false);
         break;
       default:
         // Printable character -> typeahead. Modifier chords (Ctrl/Cmd/Alt)
         // are shortcuts, not text input.
-        if (
-          event.key.length === 1 &&
-          !event.ctrlKey &&
-          !event.metaKey &&
-          !event.altKey
-        ) {
+        if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
           runTypeahead(event.key);
         }
         break;
     }
   };
 
-  const selectedLabel = options.find((o) => o.key === value)?.label ?? '';
+  const selectedLabel = options.find((o) => o.key === value)?.label ?? "";
 
   return (
     <div ref={rootRef}>
@@ -497,11 +492,7 @@ export function LinkTypeListbox({
           // `role="presentation"` keeps it out of the listbox option set, so
           // assistive tech still announces zero options while the reason is
           // visible to everyone.
-          <li
-            role="presentation"
-            data-testid={`${optionTestIdPrefix}-empty`}
-            style={emptyStyle}
-          >
+          <li role="presentation" data-testid={`${optionTestIdPrefix}-empty`} style={emptyStyle}>
             {emptyMessage}
           </li>
         )}
@@ -510,4 +501,4 @@ export function LinkTypeListbox({
   );
 }
 
-LinkTypeListbox.displayName = 'LinkTypeListbox';
+LinkTypeListbox.displayName = "LinkTypeListbox";

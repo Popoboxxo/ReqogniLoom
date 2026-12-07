@@ -14,23 +14,23 @@
  * `virtualize` costs one prop — every node is a root (`parentId: null`),
  * mirroring `NeedList`/`AdrList`/`RiskList`/`IssueList`.
  */
-import { useCallback, useMemo, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { useArtifactList, artifactId } from '../../hooks/useArtifactList';
-import { ListToolbar } from '../shared/ListToolbar';
-import { ArtifactRow } from '../shared/ArtifactRow';
-import { Badge } from '../shared/Badge';
-import { EmptyState } from '../shared/EmptyState';
-import { WorkspaceTree } from '../shared/WorkspaceTree';
-import type { WorkspaceTreeNode } from '../shared/WorkspaceTree';
-import type { TestCase } from '../../api/testcases';
+import { useCallback, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useArtifactList, artifactId } from "../../hooks/useArtifactList";
+import { ListToolbar } from "../shared/ListToolbar";
+import { ArtifactRow } from "../shared/ArtifactRow";
+import { Badge } from "../shared/Badge";
+import { EmptyState } from "../shared/EmptyState";
+import { WorkspaceTree } from "../shared/WorkspaceTree";
+import type { WorkspaceTreeNode } from "../shared/WorkspaceTree";
+import type { TestCase } from "../../api/testcases";
 import {
   buildStatusFilterOptions,
   compareWorkflowStatus,
   getWorkflowStatusLabel,
-} from '../../utils/workflowStatus';
-import { isOutdatedState } from '../../utils/outdatedStates';
-import styles from './TestCaseEditors.module.css';
+} from "../../utils/workflowStatus";
+import { isOutdatedState } from "../../utils/outdatedStates";
+import styles from "./TestCaseEditors.module.css";
 
 interface TestCaseListProps {
   items: TestCase[];
@@ -45,26 +45,30 @@ interface TestCaseListProps {
   lifecycle?: React.ReactNode;
 }
 
-type SortKey = 'default' | 'title' | 'status' | 'updated';
+type SortKey = "default" | "title" | "status" | "updated";
 
 function sortItems(list: TestCase[], sortKey: SortKey): TestCase[] {
   const sorted = [...list];
   switch (sortKey) {
-    case 'title': sorted.sort((a, b) => a.title.localeCompare(b.title)); break;
-    case 'status': {
+    case "title":
+      sorted.sort((a, b) => a.title.localeCompare(b.title));
+      break;
+    case "status": {
       sorted.sort(
-        (a, b) => compareWorkflowStatus(a.status, b.status) || a.title.localeCompare(b.title),
+        (a, b) => compareWorkflowStatus(a.status, b.status) || a.title.localeCompare(b.title)
       );
       break;
     }
-    case 'updated': sorted.sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || '')); break;
+    case "updated":
+      sorted.sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""));
+      break;
   }
   return sorted;
 }
 
 /** Map a TestCase to a WorkspaceTreeNode (flat — no hierarchy). */
 function testCaseToNode(tc: TestCase): WorkspaceTreeNode {
-  return { id: tc.id, name: tc.title || 'Untitled', parentId: null };
+  return { id: tc.id, name: tc.title || "Untitled", parentId: null };
 }
 
 export function TestCaseList({
@@ -76,9 +80,9 @@ export function TestCaseList({
   lifecycle,
 }: TestCaseListProps): JSX.Element {
   const { t } = useTranslation();
-  const [listSearch, setListSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [sortKey, setSortKey] = useState<SortKey>('default');
+  const [listSearch, setListSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [sortKey, setSortKey] = useState<SortKey>("default");
 
   // Phase 3a (F-13): same derivation chain as every other editor list —
   // see useArtifactList. `useCallback` keeps the predicate's identity tied
@@ -90,12 +94,16 @@ export function TestCaseList({
       if (statusFilter && testCase.status !== statusFilter) return false;
       return true;
     },
-    [statusFilter],
+    [statusFilter]
   );
 
   // Task 4.4: byId is the lookup used by renderRow to hydrate <ArtifactRow>
   // from the WorkspaceTreeNode id — mirrors RequirementList's reqById.
-  const { visible, treeNodes, byId: testCaseById } = useArtifactList({
+  const {
+    visible,
+    treeNodes,
+    byId: testCaseById,
+  } = useArtifactList({
     items,
     query: listSearch,
     filter,
@@ -110,14 +118,14 @@ export function TestCaseList({
   // vocabulary this workspace's TestCase workflow uses.
   const statusOptions = useMemo(
     () => buildStatusFilterOptions(items, statusFilter, t),
-    [items, statusFilter, t],
+    [items, statusFilter, t]
   );
 
   const hasActiveListControls = Boolean(listSearch || statusFilter);
 
   const resetFilters = (): void => {
-    setListSearch('');
-    setStatusFilter('');
+    setListSearch("");
+    setStatusFilter("");
   };
 
   return (
@@ -126,22 +134,31 @@ export function TestCaseList({
         testIdPrefix="tc-list"
         searchValue={listSearch}
         onSearchChange={setListSearch}
-        searchPlaceholder={t('editor.searchPlaceholder', 'Search...')}
-        filters={[{
-          id: 'status', allLabel: t('editor.allStatuses', 'All Statuses'), value: statusFilter,
-          options: statusOptions, onChange: setStatusFilter,
-        }]}
+        searchPlaceholder={t("editor.searchPlaceholder", "Search...")}
+        filters={[
+          {
+            id: "status",
+            allLabel: t("editor.allStatuses", "All Statuses"),
+            value: statusFilter,
+            options: statusOptions,
+            onChange: setStatusFilter,
+          },
+        ]}
         sortValue={sortKey}
         sortOptions={[
-          { value: 'default', label: t('editor.sortDefault', 'Default') },
-          { value: 'title', label: t('editor.sortTitleAsc', 'Title (A-Z)') },
-          { value: 'status', label: t('editor.sortStatus', 'Status') },
-          { value: 'updated', label: t('editor.sortUpdatedDesc', 'Recently Updated') },
+          { value: "default", label: t("editor.sortDefault", "Default") },
+          { value: "title", label: t("editor.sortTitleAsc", "Title (A-Z)") },
+          { value: "status", label: t("editor.sortStatus", "Status") },
+          { value: "updated", label: t("editor.sortUpdatedDesc", "Recently Updated") },
         ]}
         onSortChange={(v) => setSortKey(v as SortKey)}
-        sortLabel={t('editor.sortLabel', 'Sort by')}
+        sortLabel={t("editor.sortLabel", "Sort by")}
         lifecycle={lifecycle}
-        countLabel={hasActiveListControls ? t('editor.filteredCount', { shown: visible.length, total: items.length }) : String(items.length)}
+        countLabel={
+          hasActiveListControls
+            ? t("editor.filteredCount", { shown: visible.length, total: items.length })
+            : String(items.length)
+        }
       />
 
       {items.length === 0 ? (
@@ -150,12 +167,19 @@ export function TestCaseList({
         <EmptyState
           variant="empty"
           testId="tc-list-empty"
-          title={t('testcases.emptyTitle', 'No test cases yet')}
+          title={t("testcases.emptyTitle", "No test cases yet")}
           description={t(
-            'testcases.emptyDescription',
-            'Test cases verify requirements are met and record how the system was checked.',
+            "testcases.emptyDescription",
+            "Test cases verify requirements are met and record how the system was checked."
           )}
-          actions={[{ label: t('testcases.newTestCase', 'New Test Case'), prefixWithPlus: true, onClick: onCreateNew, testId: 'tc-list-empty-create' }]}
+          actions={[
+            {
+              label: t("testcases.newTestCase", "New Test Case"),
+              prefixWithPlus: true,
+              onClick: onCreateNew,
+              testId: "tc-list-empty-create",
+            },
+          ]}
         />
       ) : visible.length === 0 ? (
         // ch. 13.3: "there is something, just not under this filter" — offer
@@ -178,8 +202,8 @@ export function TestCaseList({
           // WorkspaceTree's default single-line row estimate (34px). #424/#402
           // add an optional provenance/off-nominal badge line below the row.
           virtualRowHeight={84}
-          emptyLabel={t('editor.empty', 'No items.')}
-          noMatchesLabel={t('editor.noMatches', 'No matches found.')}
+          emptyLabel={t("editor.empty", "No items.")}
+          noMatchesLabel={t("editor.noMatches", "No matches found.")}
           renderRow={(node, { isSelected }) => {
             const tc = testCaseById?.get(node.id);
             if (!tc) return null;
@@ -187,15 +211,15 @@ export function TestCaseList({
             // (legacy rows) is deliberately unbadged — it is neither manually
             // nor AI-asserted. An "unreviewed" badge is only meaningful for
             // AI-generated content (the false-green pair, spec section 3).
-            const isAi = tc.origin === 'ai_generated';
+            const isAi = tc.origin === "ai_generated";
             const isUnreviewed = isAi && tc.reviewed === false;
-            const isOffNominal = tc.scenario_kind === 'off_nominal';
+            const isOffNominal = tc.scenario_kind === "off_nominal";
             return (
               <div className={styles.rowWrapper}>
                 <ArtifactRow
                   id={tc.uid}
                   idFallback={tc.id.slice(0, 8)}
-                  title={tc.title || t('testcases.untitled', 'Untitled')}
+                  title={tc.title || t("testcases.untitled", "Untitled")}
                   status={tc.status}
                   statusLabel={getWorkflowStatusLabel(tc.status, t)}
                   version={tc.version}
@@ -208,20 +232,20 @@ export function TestCaseList({
                     {isAi && (
                       <Badge
                         variant="info"
-                        title={t('testcases.originAiTooltip')}
+                        title={t("testcases.originAiTooltip")}
                         testId={`tc-row-ai-badge-${tc.id}`}
                       >
-                        {t('testcases.originAi')}
+                        {t("testcases.originAi")}
                       </Badge>
                     )}
                     {isUnreviewed && (
                       <Badge variant="warning" testId={`tc-row-unreviewed-badge-${tc.id}`}>
-                        {t('testcases.unreviewed')}
+                        {t("testcases.unreviewed")}
                       </Badge>
                     )}
                     {isOffNominal && (
                       <Badge variant="neutral" testId={`tc-row-offnominal-badge-${tc.id}`}>
-                        {t('testcases.scenarioKind.offNominal')}
+                        {t("testcases.scenarioKind.offNominal")}
                       </Badge>
                     )}
                   </div>
@@ -235,4 +259,4 @@ export function TestCaseList({
   );
 }
 
-TestCaseList.displayName = 'TestCaseList';
+TestCaseList.displayName = "TestCaseList";

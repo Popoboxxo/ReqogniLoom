@@ -92,7 +92,9 @@ vi.mock("../api/risks", () => ({
 vi.mock("../api/tracelinks", () => ({
   tracelinksApi: {
     list: vi.fn(),
-    listForArtifact: vi.fn().mockResolvedValue({ count: 0, next: null, previous: null, results: [] }),
+    listForArtifact: vi
+      .fn()
+      .mockResolvedValue({ count: 0, next: null, previous: null, results: [] }),
     create: vi.fn(),
     delete: vi.fn(),
     // Task 3.3: the chain hook calls impact() on mount (now inside the footer).
@@ -140,11 +142,8 @@ vi.mock("../api/comments", () => ({
 }));
 
 vi.mock("../components/shared/ArtifactInspector", async (importActual) => {
-  const actual =
-    await importActual<typeof import("../components/shared/ArtifactInspector")>();
-  const { CommentPanel } = await import(
-    "../components/shared/ArtifactInspector/CommentPanel"
-  );
+  const actual = await importActual<typeof import("../components/shared/ArtifactInspector")>();
+  const { CommentPanel } = await import("../components/shared/ArtifactInspector/CommentPanel");
   return {
     ...actual,
     InspectorShell: (props: {
@@ -172,7 +171,7 @@ vi.mock("../components/shared/ArtifactInspector", async (importActual) => {
               "initialTab",
               "coveredRef",
               "onShowInSpine",
-            ].includes(key),
+            ].includes(key)
         ),
       };
       return inspectorProbe.renderRealComments ? (
@@ -186,8 +185,14 @@ vi.mock("../components/shared/ArtifactInspector", async (importActual) => {
 
 // Provide a fixed active workspace instead of the real fetch-driven provider.
 vi.mock("../context/WorkspaceContext", () => ({
-  useWorkspace: () => ({ activeWorkspace: { id: "ws-001", name: "WS" }, isLoadingWorkspace: false }),
-  useOptionalWorkspace: () => ({ activeWorkspace: { id: "ws-001", name: "WS" }, isLoadingWorkspace: false }),
+  useWorkspace: () => ({
+    activeWorkspace: { id: "ws-001", name: "WS" },
+    isLoadingWorkspace: false,
+  }),
+  useOptionalWorkspace: () => ({
+    activeWorkspace: { id: "ws-001", name: "WS" },
+    isLoadingWorkspace: false,
+  }),
   WorkspaceProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
@@ -242,7 +247,12 @@ describe("RiskEditors Task 2.2 concept remodel (PageHeader / ArtifactRow / Dialo
       previous: null,
       results: [],
     } as any);
-    vi.mocked(risksApi.list).mockResolvedValue({ results: [RISK], count: 1, next: null, previous: null });
+    vi.mocked(risksApi.list).mockResolvedValue({
+      results: [RISK],
+      count: 1,
+      next: null,
+      previous: null,
+    });
     vi.mocked(risksApi.listAll).mockResolvedValue([RISK]);
     vi.mocked(risksApi.get).mockResolvedValue(RISK);
   });
@@ -406,7 +416,12 @@ describe("RiskEditors Task 2.2 concept remodel (PageHeader / ArtifactRow / Dialo
 describe("RiskEditors — inspector shell mount (#1762 M2)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(risksApi.list).mockResolvedValue({ results: [RISK], count: 1, next: null, previous: null } as any);
+    vi.mocked(risksApi.list).mockResolvedValue({
+      results: [RISK],
+      count: 1,
+      next: null,
+      previous: null,
+    } as any);
     vi.mocked(risksApi.listAll).mockResolvedValue([RISK] as any);
     vi.mocked(risksApi.get).mockResolvedValue(RISK as any);
     vi.mocked(tracelinksApi.listForArtifact).mockResolvedValue({
@@ -472,7 +487,12 @@ describe("RiskEditors — inspector shell mount (#1762 M2)", () => {
 });
 
 describe("RiskEditors — include_deleted reveals outdated risks (D6)", () => {
-  const OUTDATED_RISK = { ...RISK, id: "risk-outdated-1", title: "Retired risk", status: "Closed" } as unknown as Risk;
+  const OUTDATED_RISK = {
+    ...RISK,
+    id: "risk-outdated-1",
+    title: "Retired risk",
+    status: "Closed",
+  } as unknown as Risk;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -483,8 +503,9 @@ describe("RiskEditors — include_deleted reveals outdated risks (D6)", () => {
       results: [],
     } as any);
     vi.mocked(risksApi.get).mockResolvedValue(RISK as unknown as Risk);
-    vi.mocked(risksApi.listAll).mockImplementation(async (_ws: string, includeDeleted?: boolean) =>
-      (includeDeleted ? [RISK, OUTDATED_RISK] : [RISK]) as never,
+    vi.mocked(risksApi.listAll).mockImplementation(
+      async (_ws: string, includeDeleted?: boolean) =>
+        (includeDeleted ? [RISK, OUTDATED_RISK] : [RISK]) as never
     );
   });
 
@@ -573,12 +594,10 @@ describe("RiskEditors — Task 5 trace footer host migration", () => {
     expect(screen.getAllByTestId("trace-footer")).toHaveLength(1);
     expect(
       ["splitview-list", "splitview-detail", "splitview-spine"].some(
-        (id) => footer.closest(`[data-testid="${id}"]`) !== null,
-      ),
+        (id) => footer.closest(`[data-testid="${id}"]`) !== null
+      )
     ).toBe(false);
-    expect(
-      footer.parentElement?.querySelector('[data-testid="splitview-list"]'),
-    ).not.toBeNull();
+    expect(footer.parentElement?.querySelector('[data-testid="splitview-list"]')).not.toBeNull();
     expect(screen.queryByTestId("splitview-spine")).not.toBeInTheDocument();
     expect(screen.queryByTestId("trace-spine")).not.toBeInTheDocument();
   });

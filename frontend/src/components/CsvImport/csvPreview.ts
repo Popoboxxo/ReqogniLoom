@@ -206,7 +206,7 @@ function splitCsvRecords(text: string): string[][] {
 export function buildCsvPreview(
   csvText: string,
   entityType: EntityType,
-  previewRowLimit: number = PREVIEW_ROW_LIMIT,
+  previewRowLimit: number = PREVIEW_ROW_LIMIT
 ): CsvPreview {
   const empty: CsvPreview = {
     headers: [],
@@ -231,7 +231,7 @@ export function buildCsvPreview(
   }
 
   const records = splitCsvRecords(cleanText).filter(
-    (record) => !(record.length === 1 && record[0].trim() === ""),
+    (record) => !(record.length === 1 && record[0].trim() === "")
   );
   if (records.length === 0) {
     return { ...empty, parseError: "empty" };
@@ -262,12 +262,10 @@ export function buildCsvPreview(
     });
   }
 
-  const rows: CsvPreviewRow[] = dataRecords
-    .slice(0, previewRowLimit)
-    .map((record, idx) => ({
-      rowNumber: idx + 2,
-      cells: headers.map((_, col) => record[col] ?? ""),
-    }));
+  const rows: CsvPreviewRow[] = dataRecords.slice(0, previewRowLimit).map((record, idx) => ({
+    rowNumber: idx + 2,
+    cells: headers.map((_, col) => record[col] ?? ""),
+  }));
 
   return {
     headers,

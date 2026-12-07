@@ -21,10 +21,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  isSeAuditorBlocked,
-  type BaselineScope,
-} from "../../api/baselines";
+import { isSeAuditorBlocked, type BaselineScope } from "../../api/baselines";
 import { useAuth } from "../../context/AuthContext";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { SplitView } from "../SplitView/SplitView";
@@ -34,10 +31,7 @@ import { ListToolbar } from "../shared/ListToolbar";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { Dialog } from "../shared/Dialog";
 import type { Artifact } from "../../types";
-import {
-  BaselineComparePanel,
-  BaselineEntriesSection,
-} from "./BaselinesPanels";
+import { BaselineComparePanel, BaselineEntriesSection } from "./BaselinesPanels";
 import { BaselineTagsEditor } from "./BaselineTagsEditor";
 import { BaselineRollbackPanel } from "./BaselineRollbackPanel";
 import { MilestoneList } from "./MilestoneList";
@@ -63,9 +57,7 @@ export { DiffItemRow } from "./BaselinesPanels";
 
 /** Extract a `{ error: { message } }`-shaped API error message. */
 function baselineErrorMessage(err: unknown): string {
-  return (
-    (err as { error?: { message?: string } })?.error?.message ?? String(err)
-  );
+  return (err as { error?: { message?: string } })?.error?.message ?? String(err);
 }
 
 // REQ-L1-049: only these three scopes are valid. The order is intentional
@@ -93,8 +85,7 @@ export default function BaselinesView(): JSX.Element {
   // write authority from a raw 403. `editor` is the role the backend requires
   // for `PUT /baselines/{id}/tags/`; `admin` is a superset (same rule as
   // `hooks/useHasRole`).
-  const canEdit =
-    roles.includes("admin") || roles.includes("editor");
+  const canEdit = roles.includes("admin") || roles.includes("editor");
   // UI-21 / GH-513: the backend only accepts an override justification from
   // 'admin'/'approver' (AuthorizationService.WORKFLOW_APPROVAL, see
   // baseline_facade._assert_override_permission) — everyone else used to see
@@ -264,13 +255,12 @@ export default function BaselinesView(): JSX.Element {
   );
 
   // UI-20: shared ConfirmDialog lifecycle (own module, #598 S2).
-  const { pendingDeleteId, requestDelete, cancelDelete, confirmDelete } =
-    useBaselineDelete({
-      deleteBaseline,
-      onDeleted: (id) => {
-        if (selectedId === id) setSelectedId(null);
-      },
-    });
+  const { pendingDeleteId, requestDelete, cancelDelete, confirmDelete } = useBaselineDelete({
+    deleteBaseline,
+    onDeleted: (id) => {
+      if (selectedId === id) setSelectedId(null);
+    },
+  });
 
   // Leaving the create form and clearing the selection is page navigation,
   // not compare state — it stays here and wraps the hook's opener.
@@ -324,12 +314,9 @@ export default function BaselinesView(): JSX.Element {
     );
   }
 
-  const selectedBaseline =
-    state.baselines.find((bl) => bl.id === selectedId) ?? null;
+  const selectedBaseline = state.baselines.find((bl) => bl.id === selectedId) ?? null;
 
-  const hasActiveListControls = Boolean(
-    listSearch || scopeFilter || activeTagFilter,
-  );
+  const hasActiveListControls = Boolean(listSearch || scopeFilter || activeTagFilter);
   const resetListFilters = (): void => {
     setListSearch("");
     setScopeFilter("");
@@ -350,9 +337,7 @@ export default function BaselinesView(): JSX.Element {
         summary={t("baselines.summary", { count: state.baselines.length })}
         secondaryActions={[
           {
-            label: showCompare
-              ? t("actions.cancel")
-              : t("baselines.compare", "Compare"),
+            label: showCompare ? t("actions.cancel") : t("baselines.compare", "Compare"),
             onClick: () => (showCompare ? closeCompare() : openCompareView()),
             disabled: state.baselines.length < 2,
             testId: "compare-baseline-btn",
@@ -366,203 +351,204 @@ export default function BaselinesView(): JSX.Element {
       />
 
       <div className={styles.content}>
-      <SplitView
-        minWidths={[280, 520]}
-        list={
-          <>
-        {/* F4.3: tag filter. Server-side (`?tag=…`) — the options come from
+        <SplitView
+          minWidths={[280, 520]}
+          list={
+            <>
+              {/* F4.3: tag filter. Server-side (`?tag=…`) — the options come from
             the unfiltered list so picking one does not collapse the menu. */}
-        <div className={styles.tagFilterRow}>
-          <label htmlFor="baseline-tag-filter" className={styles.tagFilterLabel}>
-            {t("baselines.tagFilter")}
-          </label>
-          <select
-            id="baseline-tag-filter"
-            data-testid="baseline-tag-filter"
-            value={activeTagFilter}
-            onChange={(e) => setTagFilter(e.target.value)}
-            className={styles.tagFilterSelect}
-          >
-            <option value="">{t("baselines.tagFilterAll")}</option>
-            {allTags.map((tag) => (
-              <option key={tag} value={tag}>
-                {tag}
-              </option>
-            ))}
-          </select>
-        </div>
-        <ListToolbar
-          testIdPrefix="baseline-list"
-          searchValue={listSearch}
-          onSearchChange={setListSearch}
-          searchPlaceholder={t("editor.searchPlaceholder", "Search...")}
-          filters={[
-            {
-              id: "scope",
-              allLabel: t("baselines.allScopes", "Alle Scopes"),
-              value: scopeFilter,
-              options: SCOPE_OPTIONS.map((opt) => ({ value: opt.value, label: t(opt.labelKey) })),
-              onChange: (v) => setScopeFilter(v as BaselineScope | ""),
-            },
-          ]}
-          countLabel={
-            hasActiveListControls
-              ? t("editor.filteredCount", { shown: filteredBaselines.length, total: state.baselines.length })
-              : String(state.baselines.length)
-          }
-        />
-
-        {state.baselines.length === 0 ? (
-          <EmptyState
-            variant="empty"
-            testId="baselines-empty"
-            title={t("baselines.emptyTitle", "No baselines yet")}
-            description={t(
-              "baselines.emptyDescription",
-              "Baselines capture a point-in-time snapshot of your artifacts.",
-            )}
-            actions={[
-              {
-                label: t("baselines.create"),
-                prefixWithPlus: true,
-                onClick: () => setShowForm(true),
-                testId: "baselines-empty-create",
-              },
-            ]}
-          />
-        ) : filteredBaselines.length === 0 ? (
-          <EmptyState variant="no-match" testId="baselines-no-match" onResetFilters={resetListFilters} />
-        ) : (
-          <ul data-testid="baseline-list" className={styles.list}>
-            {filteredBaselines.map((bl) => {
-              const isSelected = bl.id === selectedId && !showForm;
-              return (
-                <li
-                  key={bl.id}
-                  data-testid="baseline-item"
-                  role="button"
-                  tabIndex={0}
-                  aria-pressed={isSelected}
-                  onClick={() => {
-                    setShowForm(false);
-                    setSelectedId(bl.id);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      setShowForm(false);
-                      setSelectedId(bl.id);
-                    }
-                  }}
-                  className={`${styles.listItem} ${isSelected ? styles.listItemSelected : ""}`}
+              <div className={styles.tagFilterRow}>
+                <label htmlFor="baseline-tag-filter" className={styles.tagFilterLabel}>
+                  {t("baselines.tagFilter")}
+                </label>
+                <select
+                  id="baseline-tag-filter"
+                  data-testid="baseline-tag-filter"
+                  value={activeTagFilter}
+                  onChange={(e) => setTagFilter(e.target.value)}
+                  className={styles.tagFilterSelect}
                 >
-                  <strong className={styles.listItemName}>
-                    {bl.name || `${bl.id.slice(0, 8)}…`}
-                  </strong>
-                  <span className={styles.listItemMeta}>
-                    {bl.scope} | {formatDate(bl.created_at)}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-          </>
-        }
-        detail={
-          showCompare ? (
-            <BaselineComparePanel
-              baselines={state.baselines}
-              aId={compareAId}
-              bId={compareBId}
-              onChangeA={setCompareAId}
-              onChangeB={setCompareBId}
-              onCompare={() => void handleCompare()}
-              diff={diff}
-              loading={diffLoading}
-              error={diffError}
-            />
-          ) : selectedBaseline ? (
-          <div data-testid="baseline-detail" className={styles.detailPanel}>
-            <h2 className={styles.detailTitle} title={selectedBaseline.id}>
-              {selectedBaseline.name || `${selectedBaseline.id.slice(0, 8)}…`}
-            </h2>
+                  <option value="">{t("baselines.tagFilterAll")}</option>
+                  {allTags.map((tag) => (
+                    <option key={tag} value={tag}>
+                      {tag}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <ListToolbar
+                testIdPrefix="baseline-list"
+                searchValue={listSearch}
+                onSearchChange={setListSearch}
+                searchPlaceholder={t("editor.searchPlaceholder", "Search...")}
+                filters={[
+                  {
+                    id: "scope",
+                    allLabel: t("baselines.allScopes", "Alle Scopes"),
+                    value: scopeFilter,
+                    options: SCOPE_OPTIONS.map((opt) => ({
+                      value: opt.value,
+                      label: t(opt.labelKey),
+                    })),
+                    onChange: (v) => setScopeFilter(v as BaselineScope | ""),
+                  },
+                ]}
+                countLabel={
+                  hasActiveListControls
+                    ? t("editor.filteredCount", {
+                        shown: filteredBaselines.length,
+                        total: state.baselines.length,
+                      })
+                    : String(state.baselines.length)
+                }
+              />
 
-            <dl className={styles.detailGrid}>
-              <dt className={styles.detailTerm}>{t("baselines.id")}</dt>
-              <dd className={styles.detailValue}>
-                <code className={styles.mono}>{selectedBaseline.id}</code>
-              </dd>
+              {state.baselines.length === 0 ? (
+                <EmptyState
+                  variant="empty"
+                  testId="baselines-empty"
+                  title={t("baselines.emptyTitle", "No baselines yet")}
+                  description={t(
+                    "baselines.emptyDescription",
+                    "Baselines capture a point-in-time snapshot of your artifacts."
+                  )}
+                  actions={[
+                    {
+                      label: t("baselines.create"),
+                      prefixWithPlus: true,
+                      onClick: () => setShowForm(true),
+                      testId: "baselines-empty-create",
+                    },
+                  ]}
+                />
+              ) : filteredBaselines.length === 0 ? (
+                <EmptyState
+                  variant="no-match"
+                  testId="baselines-no-match"
+                  onResetFilters={resetListFilters}
+                />
+              ) : (
+                <ul data-testid="baseline-list" className={styles.list}>
+                  {filteredBaselines.map((bl) => {
+                    const isSelected = bl.id === selectedId && !showForm;
+                    return (
+                      <li
+                        key={bl.id}
+                        data-testid="baseline-item"
+                        role="button"
+                        tabIndex={0}
+                        aria-pressed={isSelected}
+                        onClick={() => {
+                          setShowForm(false);
+                          setSelectedId(bl.id);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setShowForm(false);
+                            setSelectedId(bl.id);
+                          }
+                        }}
+                        className={`${styles.listItem} ${isSelected ? styles.listItemSelected : ""}`}
+                      >
+                        <strong className={styles.listItemName}>
+                          {bl.name || `${bl.id.slice(0, 8)}…`}
+                        </strong>
+                        <span className={styles.listItemMeta}>
+                          {bl.scope} | {formatDate(bl.created_at)}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </>
+          }
+          detail={
+            showCompare ? (
+              <BaselineComparePanel
+                baselines={state.baselines}
+                aId={compareAId}
+                bId={compareBId}
+                onChangeA={setCompareAId}
+                onChangeB={setCompareBId}
+                onCompare={() => void handleCompare()}
+                diff={diff}
+                loading={diffLoading}
+                error={diffError}
+              />
+            ) : selectedBaseline ? (
+              <div data-testid="baseline-detail" className={styles.detailPanel}>
+                <h2 className={styles.detailTitle} title={selectedBaseline.id}>
+                  {selectedBaseline.name || `${selectedBaseline.id.slice(0, 8)}…`}
+                </h2>
 
-              <dt className={styles.detailTerm}>{t("baselines.scope")}</dt>
-              <dd className={styles.detailValue}>{selectedBaseline.scope}</dd>
+                <dl className={styles.detailGrid}>
+                  <dt className={styles.detailTerm}>{t("baselines.id")}</dt>
+                  <dd className={styles.detailValue}>
+                    <code className={styles.mono}>{selectedBaseline.id}</code>
+                  </dd>
 
-              <dt className={styles.detailTerm}>{t("baselines.artifact")}</dt>
-              <dd className={styles.detailValue}>
-                {selectedBaseline.artifact_id ? (
-                  <code className={styles.mono}>{selectedBaseline.artifact_id}</code>
-                ) : (
-                  "—"
-                )}
-              </dd>
+                  <dt className={styles.detailTerm}>{t("baselines.scope")}</dt>
+                  <dd className={styles.detailValue}>{selectedBaseline.scope}</dd>
 
-              <dt className={styles.detailTerm}>{t("baselines.created")}</dt>
-              <dd className={styles.detailValue}>
-                {formatDate(selectedBaseline.created_at)}
-              </dd>
-            </dl>
+                  <dt className={styles.detailTerm}>{t("baselines.artifact")}</dt>
+                  <dd className={styles.detailValue}>
+                    {selectedBaseline.artifact_id ? (
+                      <code className={styles.mono}>{selectedBaseline.artifact_id}</code>
+                    ) : (
+                      "—"
+                    )}
+                  </dd>
 
-            {/* F4.3: tag chips + add/remove + save (`PUT /baselines/{id}/tags/`). */}
-            <BaselineTagsEditor
-              key={selectedBaseline.id}
-              tags={selectedBaseline.tags ?? []}
-              onSave={(tags) => setTags(selectedBaseline.id, tags)}
-              disabled={!canEdit}
-            />
+                  <dt className={styles.detailTerm}>{t("baselines.created")}</dt>
+                  <dd className={styles.detailValue}>{formatDate(selectedBaseline.created_at)}</dd>
+                </dl>
 
-            {/* REQ-L2-BL-012: captured items with their full-state snapshot. */}
-            <BaselineEntriesSection
-              entries={detail?.entries ?? null}
-              loading={detailLoading}
-              error={detailError}
-            />
+                {/* F4.3: tag chips + add/remove + save (`PUT /baselines/{id}/tags/`). */}
+                <BaselineTagsEditor
+                  key={selectedBaseline.id}
+                  tags={selectedBaseline.tags ?? []}
+                  onSave={(tags) => setTags(selectedBaseline.id, tags)}
+                  disabled={!canEdit}
+                />
 
-            {/* F4.5: rollback flow — preview → CCB change request → apply
+                {/* REQ-L2-BL-012: captured items with their full-state snapshot. */}
+                <BaselineEntriesSection
+                  entries={detail?.entries ?? null}
+                  loading={detailLoading}
+                  error={detailError}
+                />
+
+                {/* F4.5: rollback flow — preview → CCB change request → apply
                 (ADR-025). Additive mount; the panel owns its own state, so a
                 baseline switch remounts it via `key`. */}
-            <BaselineRollbackPanel
-              key={selectedBaseline.id}
-              baselineId={selectedBaseline.id}
-              canEdit={canEdit}
-            />
+                <BaselineRollbackPanel
+                  key={selectedBaseline.id}
+                  baselineId={selectedBaseline.id}
+                  canEdit={canEdit}
+                />
 
-            <button
-              type="button"
-              data-testid="baseline-delete-btn"
-              onClick={() => requestDelete(selectedBaseline.id)}
-              className={styles.deleteBtn}
-            >
-              {t("actions.delete")}
-            </button>
-          </div>
-        ) : (
-          // #2218: no selection (and no compare mode) → no detail pane; the
-          // baseline list takes the full content width.
-          null
-          )
-        }
-      />
+                <button
+                  type="button"
+                  data-testid="baseline-delete-btn"
+                  onClick={() => requestDelete(selectedBaseline.id)}
+                  className={styles.deleteBtn}
+                >
+                  {t("actions.delete")}
+                </button>
+              </div>
+            ) : /* #2218: no selection (and no compare mode) → no detail pane; the
+               baseline list takes the full content width. */
+            null
+          }
+        />
       </div>
 
       {/* Plan B B6-T2 (#879): planned review milestones live under the
           Baselines route. Prop-driven (workspace + write authority), so the
           container stays the single owner of both values. */}
-      {activeWorkspaceId && (
-        <MilestoneList
-          workspaceId={activeWorkspaceId}
-          canEdit={canEdit}
-        />
-      )}
+      {activeWorkspaceId && <MilestoneList workspaceId={activeWorkspaceId} canEdit={canEdit} />}
 
       {/* #1282: baseline creation runs in the shared modal <Dialog> (role=dialog,
           focus trap, Escape, focus return) like every other entity route —
@@ -592,17 +578,14 @@ export default function BaselinesView(): JSX.Element {
                 setFormName(e.target.value);
                 setCreateError(null);
               }}
-              placeholder={t(
-                "baselines.namePlaceholder",
-                "z. B. Release 1.2 Freigabe",
-              )}
+              placeholder={t("baselines.namePlaceholder", "z. B. Release 1.2 Freigabe")}
               aria-describedby="baseline-name-hint"
               className={styles.formInput}
             />
             <p id="baseline-name-hint" className={styles.formHint}>
               {t(
                 "baselines.nameHint",
-                "Optional. Ohne Angabe wird ein Name aus dem Zeitstempel erzeugt. Der Name muss im Workspace eindeutig sein.",
+                "Optional. Ohne Angabe wird ein Name aus dem Zeitstempel erzeugt. Der Name muss im Workspace eindeutig sein."
               )}
             </p>
 
@@ -721,19 +704,11 @@ export default function BaselinesView(): JSX.Element {
               </p>
             )}
             {gateBlocked && canOverrideAuditGate && (
-              <div
-                data-testid="baseline-override-panel"
-                className={styles.overridePanel}
-              >
-                <label
-                  htmlFor="baseline-override-reason"
-                  className={styles.overrideLabel}
-                >
+              <div data-testid="baseline-override-panel" className={styles.overridePanel}>
+                <label htmlFor="baseline-override-reason" className={styles.overrideLabel}>
                   {t("baselines.overrideLabel")}
                 </label>
-                <p className={styles.overrideHint}>
-                  {t("baselines.overrideHint")}
-                </p>
+                <p className={styles.overrideHint}>{t("baselines.overrideHint")}</p>
                 <textarea
                   id="baseline-override-reason"
                   data-testid="baseline-override-reason"

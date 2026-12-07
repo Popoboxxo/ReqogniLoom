@@ -19,8 +19,7 @@ vi.mock("react-i18next", () => ({
     t: (key: string, options?: Record<string, unknown>) => {
       const { defaultValue, ...interpolation } = options ?? {};
       const resolved =
-        resolveLocaleKey(key) ??
-        (typeof defaultValue === "string" ? defaultValue : key);
+        resolveLocaleKey(key) ?? (typeof defaultValue === "string" ? defaultValue : key);
       return Object.entries(interpolation).reduce(
         (acc, [name, value]) => acc.replace(`{{${name}}}`, String(value)),
         resolved
@@ -114,39 +113,23 @@ describe("ArchitectureArtifactForm change_reason (IMPL-001)", () => {
   });
 
   it("does not render the change-reason input outside the extended preset", async () => {
-    vi.mocked(attributeDefinitionsApi.getWorkspace).mockResolvedValue(
-      definition("standard")
-    );
+    vi.mocked(attributeDefinitionsApi.getWorkspace).mockResolvedValue(definition("standard"));
     render(
-      <ArchitectureArtifactForm
-        element={ARCH_ELEMENT}
-        onSaved={vi.fn()}
-        onDeleted={vi.fn()}
-      />
+      <ArchitectureArtifactForm element={ARCH_ELEMENT} onSaved={vi.fn()} onDeleted={vi.fn()} />
     );
     await screen.findByTestId("artifact-field-title");
-    expect(
-      screen.queryByTestId("artifact-form-change-reason")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("artifact-form-change-reason")).not.toBeInTheDocument();
   });
 
   it("requires a change reason under the extended preset and sends it in the PATCH", async () => {
     workspace.current = { id: "ws-1", preset: "extended" };
-    vi.mocked(attributeDefinitionsApi.getWorkspace).mockResolvedValue(
-      definition("extended")
-    );
+    vi.mocked(attributeDefinitionsApi.getWorkspace).mockResolvedValue(definition("extended"));
     vi.mocked(architectureApi.update).mockResolvedValue(ARCH_ELEMENT);
     render(
-      <ArchitectureArtifactForm
-        element={ARCH_ELEMENT}
-        onSaved={vi.fn()}
-        onDeleted={vi.fn()}
-      />
+      <ArchitectureArtifactForm element={ARCH_ELEMENT} onSaved={vi.fn()} onDeleted={vi.fn()} />
     );
 
-    const changeReason = await screen.findByTestId(
-      "artifact-form-change-reason"
-    );
+    const changeReason = await screen.findByTestId("artifact-form-change-reason");
     expect(changeReason).toBeInTheDocument();
 
     const save = screen.getByTestId("artifact-form-save");

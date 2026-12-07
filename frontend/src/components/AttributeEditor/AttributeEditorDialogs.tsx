@@ -68,10 +68,7 @@ export interface AttributeEditorDialogsProps {
   onCloseImport: () => void;
 
   showCatalog: boolean;
-  onAddFromCatalog: (
-    entry: AttributeCatalogEntry,
-    onCollision: OnCollision,
-  ) => Promise<void>;
+  onAddFromCatalog: (entry: AttributeCatalogEntry, onCollision: OnCollision) => Promise<void>;
   onCloseCatalog: () => void;
 }
 

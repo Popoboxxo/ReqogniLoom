@@ -78,9 +78,7 @@ export const bannersApi = {
 
   /** GET /api/v1/workspaces/{workspaceId}/banner/ — any authenticated member. */
   async getWorkspace(workspaceId: UUID): Promise<Banner | null> {
-    const data = await apiClient.get<Banner | null>(
-      `/workspaces/${workspaceId}/banner/`
-    );
+    const data = await apiClient.get<Banner | null>(`/workspaces/${workspaceId}/banner/`);
     return data ?? null;
   },
 

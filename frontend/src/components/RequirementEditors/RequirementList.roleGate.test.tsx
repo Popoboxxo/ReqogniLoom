@@ -78,25 +78,19 @@ describe("RequirementList — role-gated Delete trigger (R2/T1)", () => {
   it("does not render the per-row Delete trigger for a viewer", () => {
     mockRoles(["viewer"]);
     renderList();
-    expect(
-      screen.queryByTestId(`req-row-delete-${REQUIREMENTS[0].id}`)
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId(`req-row-delete-${REQUIREMENTS[0].id}`)).not.toBeInTheDocument();
   });
 
   it("renders the per-row Delete trigger for an editor", () => {
     mockRoles(["editor"]);
     renderList();
-    expect(
-      screen.getByTestId(`req-row-delete-${REQUIREMENTS[0].id}`)
-    ).toBeInTheDocument();
+    expect(screen.getByTestId(`req-row-delete-${REQUIREMENTS[0].id}`)).toBeInTheDocument();
   });
 
   it("renders the per-row Delete trigger for an admin (superset of editor)", () => {
     mockRoles(["admin"]);
     renderList();
-    expect(
-      screen.getByTestId(`req-row-delete-${REQUIREMENTS[0].id}`)
-    ).toBeInTheDocument();
+    expect(screen.getByTestId(`req-row-delete-${REQUIREMENTS[0].id}`)).toBeInTheDocument();
   });
 });
 
@@ -152,9 +146,7 @@ describe("RequirementList — row action 'add to group' (G2)", () => {
   it("does not render the row action for a viewer", () => {
     mockRoles(["viewer"]);
     renderWithGroupAction();
-    expect(
-      screen.queryByTestId(`req-row-group-${REQUIREMENTS[0].id}`)
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId(`req-row-group-${REQUIREMENTS[0].id}`)).not.toBeInTheDocument();
   });
 
   it("opens the group dialog for an editor", async () => {
@@ -176,8 +168,6 @@ describe("RequirementList — row action 'add to group' (G2)", () => {
   it("renders no row action when the container provides none", () => {
     mockRoles(["editor"]);
     renderList();
-    expect(
-      screen.queryByTestId(`req-row-group-${REQUIREMENTS[0].id}`)
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId(`req-row-group-${REQUIREMENTS[0].id}`)).not.toBeInTheDocument();
   });
 });

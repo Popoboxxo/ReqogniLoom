@@ -1,3 +1,14 @@
+# vite production build output
 dist/
+# installed dependencies
 node_modules/
+# vitest coverage reports
 coverage/
+# playwright/test output
+test-results/
+# npm-managed lockfile (regenerated on install)
+package-lock.json
+# graphify knowledge-graph export
+graphify-out/
+# local temp/scratch workspace
+.tmp/

@@ -156,7 +156,7 @@ export function Dialog({
       event.preventDefault();
       if (closeOnBackdropClick) onClose();
     },
-    [closeOnBackdropClick, onClose],
+    [closeOnBackdropClick, onClose]
   );
 
   // Guard for non-browser rendering (SSR, tooling) — there is no body to
@@ -242,6 +242,6 @@ export function Dialog({
         {footer && <div className={styles.footer}>{footer}</div>}
       </div>
     </div>,
-    document.body,
+    document.body
   );
 }

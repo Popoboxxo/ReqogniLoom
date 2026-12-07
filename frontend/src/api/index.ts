@@ -3,19 +3,10 @@
  *
  * req_id: REQ-L2-RF-010
  */
-export {
-  apiClient,
-  getList,
-  setUnauthorizedHandler,
-  resetUnauthorizedGuard,
-} from "./client";
+export { apiClient, getList, setUnauthorizedHandler, resetUnauthorizedGuard } from "./client";
 export { requirementsApi } from "./requirements";
 export { groupsApi, loadGroupsWithMembers } from "./groups";
-export type {
-  RequirementGroup,
-  GroupMember,
-  GroupWithMembers,
-} from "./groups";
+export type { RequirementGroup, GroupMember, GroupWithMembers } from "./groups";
 export { stakeholderNeedApi } from "./stakeholder-need";
 export { architectureApi } from "./architecture";
 export { tracelinksApi } from "./tracelinks";
@@ -23,10 +14,7 @@ export { artifactsApi } from "./artifacts";
 export { baselinesApi } from "./baselines";
 export type { Baseline } from "./baselines";
 export { changeRequestsApi } from "./change-requests";
-export type {
-  ChangeRequest,
-  CreateChangeRequestPayload,
-} from "./change-requests";
+export type { ChangeRequest, CreateChangeRequestPayload } from "./change-requests";
 export { workspacesApi } from "./workspaces";
 export { searchApi } from "./search";
 export type { SearchHit, SearchResponse } from "./search";
@@ -37,10 +25,7 @@ export { testRunsApi } from "./test-runs";
 export { importApi } from "./import";
 export type { ImportResult, ImportRowError, EntityType } from "./import";
 export { diagramsApi } from "./diagrams";
-export type {
-  CreateDiagramPayload,
-  UpdateDiagramPayload,
-} from "./diagrams";
+export type { CreateDiagramPayload, UpdateDiagramPayload } from "./diagrams";
 export { icdsApi } from "./icds";
 export type {
   Icd,
@@ -77,9 +62,7 @@ export type {
 // The workspace-*definition* PATCH re-exported above stays a separate name
 // (`WorkflowDefinitionTransitionResult`, `{id, target_state}`) — never the same
 // symbol twice in this barrel.
-export type {
-  WorkflowTransitionResult,
-} from "./workflow-transitions";
+export type { WorkflowTransitionResult } from "./workflow-transitions";
 export type { WorkflowTransitionStateChange } from "../types/workflow";
 // P1.8 (M-12): the tenant-wide, per-(item_type, preset) global workflow
 // defaults live next to the workspace-scoped workflowsApi so callers never

@@ -21,8 +21,7 @@ vi.mock("react-i18next", () => ({
     t: (key: string, options?: Record<string, unknown>) => {
       const { defaultValue, ...interpolation } = options ?? {};
       const resolved =
-        resolveLocaleKey(key) ??
-        (typeof defaultValue === "string" ? defaultValue : key);
+        resolveLocaleKey(key) ?? (typeof defaultValue === "string" ? defaultValue : key);
       return Object.entries(interpolation).reduce(
         (acc, [name, value]) => acc.replace(`{{${name}}}`, String(value)),
         resolved
@@ -108,11 +107,25 @@ describe("RiskArtifactForm", () => {
       version: 1,
       attributes: [
         {
-          name: "title", kind: "core", type: "text", widget_key: null, fields: [],
-          options: [], required: true, visible: true, locked: false, editable: true,
-          section: "general", order: 1, label: { de: "Titel", en: "Title" },
-          help_text: { de: "", en: "" }, default: null, validation: {},
-          ai_elicit: true, export: true, audience: "basic",
+          name: "title",
+          kind: "core",
+          type: "text",
+          widget_key: null,
+          fields: [],
+          options: [],
+          required: true,
+          visible: true,
+          locked: false,
+          editable: true,
+          section: "general",
+          order: 1,
+          label: { de: "Titel", en: "Title" },
+          help_text: { de: "", en: "" },
+          default: null,
+          validation: {},
+          ai_elicit: true,
+          export: true,
+          audience: "basic",
         },
       ],
     });
@@ -161,9 +174,7 @@ describe("RiskArtifactForm", () => {
   it("saves through risksApi.update and reports success upward", async () => {
     vi.mocked(risksApi.update).mockResolvedValue(RISK);
     const onSaved = vi.fn();
-    render(
-      <RiskArtifactForm risk={RISK} onSaved={onSaved} onDeleted={vi.fn()} />
-    );
+    render(<RiskArtifactForm risk={RISK} onSaved={onSaved} onDeleted={vi.fn()} />);
     await userEvent.type(await screen.findByTestId("artifact-field-title"), "!");
     await userEvent.click(screen.getByTestId("artifact-form-save"));
     await waitFor(() => expect(risksApi.update).toHaveBeenCalled());
@@ -173,18 +184,11 @@ describe("RiskArtifactForm", () => {
   it("marks the risk outdated through the shared confirm dialog", async () => {
     vi.mocked(workflowTransitionsApi.transition).mockResolvedValue({} as never);
     const onDeleted = vi.fn();
-    render(
-      <RiskArtifactForm risk={RISK} onSaved={vi.fn()} onDeleted={onDeleted} />
-    );
+    render(<RiskArtifactForm risk={RISK} onSaved={vi.fn()} onDeleted={onDeleted} />);
     await userEvent.click(await screen.findByTestId("artifact-form-deprecate"));
     await userEvent.click(screen.getByTestId("artifact-form-deprecate-confirm"));
     await waitFor(() =>
-      expect(workflowTransitionsApi.transition).toHaveBeenCalledWith(
-        "risk",
-        "r-1",
-        "Closed",
-        ""
-      )
+      expect(workflowTransitionsApi.transition).toHaveBeenCalledWith("risk", "r-1", "Closed", "")
     );
     expect(onDeleted).toHaveBeenCalled();
   });

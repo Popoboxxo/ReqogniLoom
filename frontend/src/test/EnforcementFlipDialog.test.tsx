@@ -24,9 +24,9 @@ import { permissionDefaultsApi } from "../api/permission-defaults";
 import type { EnforcementStatus } from "../api/permission-defaults";
 
 vi.mock("../api/permission-defaults", async () => {
-  const actual = await vi.importActual<
-    typeof import("../api/permission-defaults")
-  >("../api/permission-defaults");
+  const actual = await vi.importActual<typeof import("../api/permission-defaults")>(
+    "../api/permission-defaults"
+  );
   return {
     ...actual,
     permissionDefaultsApi: {
@@ -47,13 +47,7 @@ function statusWith(count: number): EnforcementStatus {
 }
 
 function renderDialog(): void {
-  render(
-    <EnforcementFlipDialog
-      windowDays={30}
-      onClose={vi.fn()}
-      onFlipped={vi.fn()}
-    />
-  );
+  render(<EnforcementFlipDialog windowDays={30} onClose={vi.fn()} onFlipped={vi.fn()} />);
 }
 
 describe("EnforcementFlipDialog i18n (Task 13)", () => {
@@ -69,9 +63,7 @@ describe("EnforcementFlipDialog i18n (Task 13)", () => {
 
   it("renders German copy (plural) when the active language is German", async () => {
     void i18n.changeLanguage("de");
-    vi.mocked(permissionDefaultsApi.getEnforcement).mockResolvedValue(
-      statusWith(3)
-    );
+    vi.mocked(permissionDefaultsApi.getEnforcement).mockResolvedValue(statusWith(3));
 
     renderDialog();
 
@@ -99,9 +91,7 @@ describe("EnforcementFlipDialog i18n (Task 13)", () => {
 
   it("renders German copy (singular) for exactly one pending mismatch", async () => {
     void i18n.changeLanguage("de");
-    vi.mocked(permissionDefaultsApi.getEnforcement).mockResolvedValue(
-      statusWith(1)
-    );
+    vi.mocked(permissionDefaultsApi.getEnforcement).mockResolvedValue(statusWith(1));
 
     renderDialog();
 
@@ -117,9 +107,7 @@ describe("EnforcementFlipDialog i18n (Task 13)", () => {
 
   it("renders English copy when the active language is English", async () => {
     void i18n.changeLanguage("en");
-    vi.mocked(permissionDefaultsApi.getEnforcement).mockResolvedValue(
-      statusWith(3)
-    );
+    vi.mocked(permissionDefaultsApi.getEnforcement).mockResolvedValue(statusWith(3));
 
     renderDialog();
 
@@ -141,9 +129,7 @@ describe("EnforcementFlipDialog i18n (Task 13)", () => {
 
   it("shows the translated stale-count message per active language on a 409 MISMATCH_COUNT_STALE", async () => {
     void i18n.changeLanguage("de");
-    vi.mocked(permissionDefaultsApi.getEnforcement).mockResolvedValue(
-      statusWith(3)
-    );
+    vi.mocked(permissionDefaultsApi.getEnforcement).mockResolvedValue(statusWith(3));
     vi.mocked(permissionDefaultsApi.flipEnforcement).mockRejectedValue({
       error: { details: [{ current_count: 5 }] },
     });

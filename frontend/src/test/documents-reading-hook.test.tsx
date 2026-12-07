@@ -28,9 +28,7 @@ const { READING } = vi.hoisted(() => ({
     frozen_at: null,
     frozen_fields: [] as string[],
     editable_fields: ["title", "description", "body", "doc_date"],
-    fields: [
-      { name: "title", value: "Architecture guide", editable: true, locked: null },
-    ],
+    fields: [{ name: "title", value: "Architecture guide", editable: true, locked: null }],
     capabilities: { can_write: true, read_only_reason: null },
     chapters: [
       {
@@ -66,9 +64,7 @@ function makeClient(): QueryClient {
 
 function makeWrapper(client: QueryClient) {
   return function Wrapper({ children }: { children: ReactNode }): JSX.Element {
-    return (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    );
+    return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   };
 }
 
@@ -80,10 +76,9 @@ describe("useDocumentReading (R4.1)", () => {
 
   it("test_hook_fetches_reading_object", async () => {
     const client = makeClient();
-    const { result } = renderHook(
-      () => useDocumentReading("doc-1", "ws-001"),
-      { wrapper: makeWrapper(client) }
-    );
+    const { result } = renderHook(() => useDocumentReading("doc-1", "ws-001"), {
+      wrapper: makeWrapper(client),
+    });
 
     await waitFor(() => expect(result.current.data).toEqual(READING));
 
@@ -98,10 +93,9 @@ describe("useDocumentReading (R4.1)", () => {
 
   it("test_hook_is_disabled_without_document_id", () => {
     const client = makeClient();
-    const { result } = renderHook(
-      () => useDocumentReading(undefined, "ws-001"),
-      { wrapper: makeWrapper(client) }
-    );
+    const { result } = renderHook(() => useDocumentReading(undefined, "ws-001"), {
+      wrapper: makeWrapper(client),
+    });
 
     expect(result.current.fetchStatus).toBe("idle");
     expect(result.current.isLoading).toBe(false);
@@ -112,10 +106,9 @@ describe("useDocumentReading (R4.1)", () => {
   it("test_hook_surfaces_404_as_error", async () => {
     readingView.mockRejectedValue(new Error("Not found."));
     const client = makeClient();
-    const { result } = renderHook(
-      () => useDocumentReading("missing", "ws-001"),
-      { wrapper: makeWrapper(client) }
-    );
+    const { result } = renderHook(() => useDocumentReading("missing", "ws-001"), {
+      wrapper: makeWrapper(client),
+    });
 
     await waitFor(() => expect(result.current.error).toBeInstanceOf(Error));
     expect(result.current.error?.message).toBe("Not found.");

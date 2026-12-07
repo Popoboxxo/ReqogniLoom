@@ -164,9 +164,7 @@ export function useAttributeDefinitionDraft({
   /** WS4 #938: `undefined` = the definition stores NO `section_flow` (the
    * additive default; a save must omit the key), `[]` = a stored empty flow. */
   const [sectionFlow, setSectionFlow] = useState<LayoutToken[] | undefined>(undefined);
-  const [loadedSectionFlow, setLoadedSectionFlow] = useState<LayoutToken[] | undefined>(
-    undefined
-  );
+  const [loadedSectionFlow, setLoadedSectionFlow] = useState<LayoutToken[] | undefined>(undefined);
   const [isCustomized, setIsCustomized] = useState(false);
   /** Feature #1260: the definition `version` this editor last read — the
    * optimistic-lock precondition every reorder call sends. */
@@ -231,26 +229,15 @@ export function useAttributeDefinitionDraft({
           // so the next Save blindly PUTs one workspace's definition over
           // another's. Drop every late response before it touches state.
           if (isCancelled()) return;
-          applyDefinition(
-            definition.attributes,
-            definition.sections,
-            definition.section_flow
-          );
+          applyDefinition(definition.attributes, definition.sections, definition.section_flow);
           setIsCustomized(false);
           setOrigins({});
           setVersion(definition.version);
         } else {
           if (!workspaceId) return;
-          const definition = await attributeDefinitionsApi.getWorkspace(
-            workspaceId,
-            itemType
-          );
+          const definition = await attributeDefinitionsApi.getWorkspace(workspaceId, itemType);
           if (isCancelled()) return;
-          applyDefinition(
-            definition.attributes,
-            definition.sections,
-            definition.section_flow
-          );
+          applyDefinition(definition.attributes, definition.sections, definition.section_flow);
           setIsCustomized(definition.is_customized);
           setOrigins(definition.origins);
           setVersion(definition.version);
@@ -315,18 +302,11 @@ export function useAttributeDefinitionDraft({
                 sections,
                 sectionFlow
               )
-            : await attributeDefinitionsApi.putGlobal(
-                itemType,
-                preset,
-                attributes,
-                sections
-              );
+            : await attributeDefinitionsApi.putGlobal(itemType, preset, attributes, sections);
         applyDefinition(result.attributes, result.sections, result.section_flow);
         setVersion(result.version);
         if (typeof result.propagated_workspace_count === "number") {
-          toast.show(
-            t("attributes.propagated", { count: result.propagated_workspace_count })
-          );
+          toast.show(t("attributes.propagated", { count: result.propagated_workspace_count }));
         }
         return result.version;
       }
@@ -340,12 +320,7 @@ export function useAttributeDefinitionDraft({
               sections,
               sectionFlow
             )
-          : await attributeDefinitionsApi.putWorkspace(
-              workspaceId,
-              itemType,
-              attributes,
-              sections
-            );
+          : await attributeDefinitionsApi.putWorkspace(workspaceId, itemType, attributes, sections);
       applyDefinition(result.attributes, result.sections, result.section_flow);
       setIsCustomized(result.is_customized);
       setOrigins(result.origins);
@@ -454,11 +429,7 @@ export function useAttributeDefinitionDraft({
    * edits.
    */
   const persistReorder = useCallback(
-    async (
-      move: ReorderTarget,
-      undoMove: ReorderTarget | null,
-      toIndex: number
-    ): Promise<void> => {
+    async (move: ReorderTarget, undoMove: ReorderTarget | null, toIndex: number): Promise<void> => {
       const snapshot = attributes;
       const optimistic = !isDirty;
       let currentVersion = version;
@@ -483,11 +454,10 @@ export function useAttributeDefinitionDraft({
           applyDefinition(result.attributes, result.sections, result.section_flow);
           setVersion(result.version);
         } else if (workspaceId) {
-          const result = await attributeDefinitionsApi.reorderWorkspace(
-            workspaceId,
-            itemType,
-            { ...move, version: currentVersion }
-          );
+          const result = await attributeDefinitionsApi.reorderWorkspace(workspaceId, itemType, {
+            ...move,
+            version: currentVersion,
+          });
           applyDefinition(result.attributes, result.sections, result.section_flow);
           setVersion(result.version);
           setIsCustomized(result.is_customized);
@@ -570,12 +540,9 @@ export function useAttributeDefinitionDraft({
     setSectionFlow(next);
   }, []);
 
-  const handleAttributeFlowChange = useCallback(
-    (name: string, flow: LayoutToken[]): void => {
-      setSections((current) => setSectionAttributeFlow(current, name, flow));
-    },
-    []
-  );
+  const handleAttributeFlowChange = useCallback((name: string, flow: LayoutToken[]): void => {
+    setSections((current) => setSectionAttributeFlow(current, name, flow));
+  }, []);
 
   // The inspector's free-text section field moves a single attribute into a
   // (possibly new) section, same as a drag in `AttributeList` — so it must
@@ -609,11 +576,7 @@ export function useAttributeDefinitionDraft({
         await attributeDefinitionsApi.createGlobalAttribute(itemType, preset, input);
       } else {
         if (!workspaceId) return;
-        await attributeDefinitionsApi.createWorkspaceAttribute(
-          workspaceId,
-          itemType,
-          input
-        );
+        await attributeDefinitionsApi.createWorkspaceAttribute(workspaceId, itemType, input);
       }
       await load();
     },

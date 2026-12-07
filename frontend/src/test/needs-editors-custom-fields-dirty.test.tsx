@@ -24,7 +24,7 @@ vi.mock("react-i18next", () => ({
         "customFields.addField": "Feld hinzufügen",
         "needs.selectNeed": "Bedarf wählen",
         "nav.needs": "Bedarfe",
-        "loading": "Lädt...",
+        loading: "Lädt...",
       };
       return map[key] ?? (typeof opts?.defaultValue === "string" ? opts.defaultValue : key);
     },
@@ -93,10 +93,7 @@ vi.mock("../components/NeedsEditors/NeedArtifactForm", () => ({
 
 vi.mock("../components/NeedsEditors/NeedList", () => ({
   NeedList: (props: { onSelect?: (id: string) => void }) => (
-    <button
-      data-testid="need-list-select-other"
-      onClick={() => props.onSelect?.("need-002")}
-    >
+    <button data-testid="need-list-select-other" onClick={() => props.onSelect?.("need-002")}>
       select need-002
     </button>
   ),
@@ -105,13 +102,7 @@ vi.mock("../components/NeedsEditors/NeedList", () => ({
 // #1762/M2: the route moved to SplitView's concept contract — render both
 // panes so the form-state assertions below still see the detail.
 vi.mock("../components/SplitView/SplitView", () => ({
-  SplitView: ({
-    list,
-    detail,
-  }: {
-    list: React.ReactNode;
-    detail: React.ReactNode;
-  }) => (
+  SplitView: ({ list, detail }: { list: React.ReactNode; detail: React.ReactNode }) => (
     <div>
       {list}
       {detail}

@@ -194,10 +194,24 @@ installLocalStorageStub();
 
 function attr(over: Record<string, unknown>) {
   return {
-    kind: "core", widget_key: null, fields: [], options: [], required: false,
-    visible: true, locked: false, editable: true, section: "general", order: 1,
-    label: { de: "", en: "" }, help_text: { de: "", en: "" }, default: null,
-    validation: {}, ai_elicit: false, export: true, audience: "basic", ...over,
+    kind: "core",
+    widget_key: null,
+    fields: [],
+    options: [],
+    required: false,
+    visible: true,
+    locked: false,
+    editable: true,
+    section: "general",
+    order: 1,
+    label: { de: "", en: "" },
+    help_text: { de: "", en: "" },
+    default: null,
+    validation: {},
+    ai_elicit: false,
+    export: true,
+    audience: "basic",
+    ...over,
   };
 }
 
@@ -267,13 +281,14 @@ beforeEach(() => {
   window.localStorage.setItem("reqflow_inspector_collapsed_architecture", "false");
 
   vi.mocked(attributeDefinitionsApi.getWorkspace).mockImplementation(
-    async (itemType: string) => ({
-      item_type: itemType,
-      preset: "standard",
-      is_customized: false,
-      version: 1,
-      attributes: [attr({ name: "title", type: "text", required: true, order: 1 })],
-    }) as never
+    async (itemType: string) =>
+      ({
+        item_type: itemType,
+        preset: "standard",
+        is_customized: false,
+        version: 1,
+        attributes: [attr({ name: "title", type: "text", required: true, order: 1 })],
+      }) as never
   );
   vi.mocked(attributeDefinitionsApi.getSchema).mockResolvedValue([]);
   vi.mocked(tracelinksApi.listForArtifact).mockResolvedValue({
@@ -334,23 +349,15 @@ describe("VersionPanel refresh after save (#1256)", () => {
 
     renderAt("/requirements/req-001", <RequirementEditors />);
 
-    await waitFor(() =>
-      expect(screen.getByTestId("artifact-field-title")).toBeInTheDocument()
-    );
-    await waitFor(() =>
-      expect(screen.getByTestId("version-row-1")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("artifact-field-title")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId("version-row-1")).toBeInTheDocument());
 
     versionList = [V1, V2];
 
     await userEvent.click(screen.getByTestId("artifact-form-save"));
 
-    await waitFor(() =>
-      expect(requirementsApi.update).toHaveBeenCalledTimes(1)
-    );
-    await waitFor(() =>
-      expect(screen.getByTestId("version-row-2")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(requirementsApi.update).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByTestId("version-row-2")).toBeInTheDocument());
   });
 
   it("Architecture: shows the new version row after a successful save", async () => {
@@ -374,22 +381,14 @@ describe("VersionPanel refresh after save (#1256)", () => {
 
     renderAt("/architecture/arch-001", <ArchitectureEditors />);
 
-    await waitFor(() =>
-      expect(screen.getByTestId("artifact-field-title")).toBeInTheDocument()
-    );
-    await waitFor(() =>
-      expect(screen.getByTestId("version-row-1")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("artifact-field-title")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId("version-row-1")).toBeInTheDocument());
 
     versionList = [V1, V2];
 
     await userEvent.click(screen.getByTestId("artifact-form-save"));
 
-    await waitFor(() =>
-      expect(architectureApi.update).toHaveBeenCalledTimes(1)
-    );
-    await waitFor(() =>
-      expect(screen.getByTestId("version-row-2")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(architectureApi.update).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByTestId("version-row-2")).toBeInTheDocument());
   });
 });

@@ -51,9 +51,9 @@ describe("MemoryManagementSection", () => {
     render(<MemoryManagementSection />);
 
     const row = await screen.findByTestId(`memory-row-${ROW.workspace_id}`);
-    expect(
-      within(row).getByTestId(`memory-artifact-count-${ROW.workspace_id}`)
-    ).toHaveTextContent("3");
+    expect(within(row).getByTestId(`memory-artifact-count-${ROW.workspace_id}`)).toHaveTextContent(
+      "3"
+    );
     expect(
       within(row).getByTestId(`memory-contributor-count-${ROW.workspace_id}`)
     ).toHaveTextContent("4");
@@ -67,9 +67,9 @@ describe("MemoryManagementSection", () => {
     render(<MemoryManagementSection />);
 
     expect(await screen.findByTestId("memory-management-degraded")).toBeInTheDocument();
-    expect(
-      screen.getByTestId(`memory-status-${ROW.workspace_id}`)
-    ).toHaveTextContent(/Beeinträchtigt|Degraded/);
+    expect(screen.getByTestId(`memory-status-${ROW.workspace_id}`)).toHaveTextContent(
+      /Beeinträchtigt|Degraded/
+    );
   });
 
   it("shows an empty state when there are no workspaces", async () => {

@@ -101,10 +101,7 @@ export function MemoryPage(): JSX.Element {
   });
 
   // --- digest (#1296) ---------------------------------------------------
-  const { digest, isDigestLoading, digestError, loadDigest } = useMemoryDigest(
-    workspaceId,
-    t
-  );
+  const { digest, isDigestLoading, digestError, loadDigest } = useMemoryDigest(workspaceId, t);
 
   // --- actions ----------------------------------------------------------
 
@@ -137,24 +134,14 @@ export function MemoryPage(): JSX.Element {
     const canPromote = entry.scope === "user" && hasRole("editor");
     const canForget = entry.scope === "user" || hasRole("admin");
     return (
-      <li
-        key={entry.entry_id}
-        className={styles.row}
-        data-testid={`memory-row-${entry.entry_id}`}
-      >
+      <li key={entry.entry_id} className={styles.row} data-testid={`memory-row-${entry.entry_id}`}>
         <div className={styles.rowMain}>
           <p className={styles.content}>{entry.content}</p>
           <div className={styles.metaRow}>
-            <span
-              className={styles.scopeBadge}
-              data-testid={`memory-scope-${entry.entry_id}`}
-            >
+            <span className={styles.scopeBadge} data-testid={`memory-scope-${entry.entry_id}`}>
               {t(SCOPE_LABEL_KEYS[entry.scope], entry.scope)}
             </span>
-            <span
-              className={styles.badge}
-              data-testid={`memory-contributor-${entry.entry_id}`}
-            >
+            <span className={styles.badge} data-testid={`memory-contributor-${entry.entry_id}`}>
               {contributorLabel(entry, t)}
             </span>
             <span className={styles.meta} data-testid={`memory-date-${entry.entry_id}`}>
@@ -239,11 +226,7 @@ export function MemoryPage(): JSX.Element {
         {/* A11Y-08: only the tabs may live inside role="tablist"; the spacer
             and the add button are sibling actions, and a non-tab child made
             axe report aria-required-children. */}
-        <div
-          className={styles.tabList}
-          role="tablist"
-          aria-label={t("memory.title", "Gedächtnis")}
-        >
+        <div className={styles.tabList} role="tablist" aria-label={t("memory.title", "Gedächtnis")}>
           {TABS.map((tab) => (
             <button
               key={tab}
@@ -272,11 +255,7 @@ export function MemoryPage(): JSX.Element {
       </div>
 
       {isDegraded && (
-        <InlineAlert
-          tone="degraded"
-          testId="memory-degraded-banner"
-          className={styles.degraded}
-        >
+        <InlineAlert tone="degraded" testId="memory-degraded-banner" className={styles.degraded}>
           {t("memory.degraded", "Gedächtnis aktuell nicht erreichbar.")}
         </InlineAlert>
       )}
@@ -287,9 +266,7 @@ export function MemoryPage(): JSX.Element {
         aria-label={t("memory.digest.heading", "Digest")}
       >
         <div className={styles.digestHeader}>
-          <h2 className={styles.digestHeading}>
-            {t("memory.digest.heading", "Digest")}
-          </h2>
+          <h2 className={styles.digestHeading}>{t("memory.digest.heading", "Digest")}</h2>
           <button
             type="button"
             className="btn-secondary"
@@ -297,9 +274,7 @@ export function MemoryPage(): JSX.Element {
             disabled={isDigestLoading}
             onClick={loadDigest}
           >
-            {isDigestLoading
-              ? "…"
-              : t("memory.digest.refresh", "Digest aktualisieren")}
+            {isDigestLoading ? "…" : t("memory.digest.refresh", "Digest aktualisieren")}
           </button>
         </div>
 
@@ -318,11 +293,7 @@ export function MemoryPage(): JSX.Element {
         )}
 
         {isDigestLoading && (
-          <InlineAlert
-            tone="loading"
-            testId="memory-digest-loading"
-            className={styles.loading}
-          >
+          <InlineAlert tone="loading" testId="memory-digest-loading" className={styles.loading}>
             {t("loading", "Loading...")}
           </InlineAlert>
         )}
@@ -342,11 +313,7 @@ export function MemoryPage(): JSX.Element {
               </InlineAlert>
             )}
             {digest.digest === "" ? (
-              <InlineAlert
-                tone="empty"
-                testId="memory-digest-empty"
-                className={styles.empty}
-              >
+              <InlineAlert tone="empty" testId="memory-digest-empty" className={styles.empty}>
                 {t("memory.digest.empty", "Noch kein Digest vorhanden.")}
               </InlineAlert>
             ) : (
@@ -525,11 +492,7 @@ export function MemoryPage(): JSX.Element {
       {isShowingSearch && (
         <div data-testid="memory-search-results">
           {isSearching && (
-            <InlineAlert
-              tone="loading"
-              testId="memory-search-loading"
-              className={styles.loading}
-            >
+            <InlineAlert tone="loading" testId="memory-search-loading" className={styles.loading}>
               {t("loading", "Loading...")}
             </InlineAlert>
           )}

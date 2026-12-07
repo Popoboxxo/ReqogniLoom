@@ -69,9 +69,7 @@ describe("SecuritySection", () => {
   it("renders the not-enrolled state with an enroll action", async () => {
     render(<SecuritySection />);
 
-    expect(await screen.findByTestId("mfa-status")).toHaveTextContent(
-      "mfa.statusOff"
-    );
+    expect(await screen.findByTestId("mfa-status")).toHaveTextContent("mfa.statusOff");
     expect(screen.getByTestId("mfa-enroll-btn")).toBeInTheDocument();
   });
 
@@ -79,9 +77,7 @@ describe("SecuritySection", () => {
     vi.mocked(getMfaStatus).mockResolvedValue(ENROLLED);
     render(<SecuritySection />);
 
-    expect(await screen.findByTestId("mfa-status")).toHaveTextContent(
-      "mfa.statusOn"
-    );
+    expect(await screen.findByTestId("mfa-status")).toHaveTextContent("mfa.statusOn");
     expect(screen.getByText(/mfa.remaining/)).toBeInTheDocument();
     expect(screen.getByTestId("mfa-regenerate-btn")).toBeInTheDocument();
     expect(screen.getByTestId("mfa-disable-btn")).toBeInTheDocument();
@@ -98,9 +94,7 @@ describe("SecuritySection", () => {
   });
 
   it("shows the secret and confirms the first code", async () => {
-    vi.mocked(getMfaStatus)
-      .mockResolvedValueOnce(NOT_ENROLLED)
-      .mockResolvedValueOnce(ENROLLED);
+    vi.mocked(getMfaStatus).mockResolvedValueOnce(NOT_ENROLLED).mockResolvedValueOnce(ENROLLED);
     vi.mocked(enrollTotp).mockResolvedValue(ENROLLMENT);
     vi.mocked(confirmTotp).mockResolvedValue({
       confirmed_at: "2026-10-01T10:00:00Z",
@@ -111,13 +105,8 @@ describe("SecuritySection", () => {
 
     fireEvent.click(await screen.findByTestId("mfa-enroll-btn"));
 
-    expect(await screen.findByTestId("mfa-secret")).toHaveTextContent(
-      ENROLLMENT.secret
-    );
-    expect(screen.getByTestId("mfa-otpauth-link")).toHaveAttribute(
-      "href",
-      ENROLLMENT.otpauth_uri
-    );
+    expect(await screen.findByTestId("mfa-secret")).toHaveTextContent(ENROLLMENT.secret);
+    expect(screen.getByTestId("mfa-otpauth-link")).toHaveAttribute("href", ENROLLMENT.otpauth_uri);
 
     fireEvent.change(screen.getByTestId("mfa-confirm-code-input"), {
       target: { value: "123456" },
@@ -144,9 +133,7 @@ describe("SecuritySection", () => {
     });
     fireEvent.click(screen.getByTestId("mfa-regenerate-submit"));
 
-    await waitFor(() =>
-      expect(regenerateRecoveryCodes).toHaveBeenCalledWith("654321")
-    );
+    await waitFor(() => expect(regenerateRecoveryCodes).toHaveBeenCalledWith("654321"));
     expect(await screen.findByTestId("mfa-recovery-codes")).toHaveTextContent(
       "1111-2222-3333-4444"
     );
@@ -157,9 +144,7 @@ describe("SecuritySection", () => {
   });
 
   it("disables the factor with password and code", async () => {
-    vi.mocked(getMfaStatus)
-      .mockResolvedValueOnce(ENROLLED)
-      .mockResolvedValueOnce(NOT_ENROLLED);
+    vi.mocked(getMfaStatus).mockResolvedValueOnce(ENROLLED).mockResolvedValueOnce(NOT_ENROLLED);
     vi.mocked(disableMfa).mockResolvedValue(undefined);
 
     render(<SecuritySection />);
@@ -173,12 +158,8 @@ describe("SecuritySection", () => {
     });
     fireEvent.click(screen.getByTestId("mfa-disable-submit"));
 
-    await waitFor(() =>
-      expect(disableMfa).toHaveBeenCalledWith("secret-password", "123456")
-    );
-    expect(await screen.findByTestId("mfa-status")).toHaveTextContent(
-      "mfa.statusOff"
-    );
+    await waitFor(() => expect(disableMfa).toHaveBeenCalledWith("secret-password", "123456"));
+    expect(await screen.findByTestId("mfa-status")).toHaveTextContent("mfa.statusOff");
   });
 
   it("renders the error state when the status cannot be loaded", async () => {
@@ -232,9 +213,7 @@ describe("SecuritySection — one-time code handling", () => {
     render(<SecuritySection />);
     fireEvent.click(await screen.findByTestId("mfa-enroll-btn"));
 
-    expect(await screen.findByTestId("mfa-secret")).toHaveTextContent(
-      ENROLLMENT.secret
-    );
+    expect(await screen.findByTestId("mfa-secret")).toHaveTextContent(ENROLLMENT.secret);
     expect(screen.queryByTestId("mfa-otpauth-link")).toBeNull();
   });
 
@@ -287,14 +266,11 @@ describe("SecuritySection — one-time code handling", () => {
     await submitPasswordChange();
 
     await waitFor(() =>
-      expect(changePasswordMock).toHaveBeenCalledWith(
-        "Old-Passphrase-42",
-        "New-Passphrase-77"
-      )
+      expect(changePasswordMock).toHaveBeenCalledWith("Old-Passphrase-42", "New-Passphrase-77")
     );
-    expect(
-      await screen.findByTestId("password-change-success")
-    ).toHaveTextContent("security.password.success");
+    expect(await screen.findByTestId("password-change-success")).toHaveTextContent(
+      "security.password.success"
+    );
     // The fields are cleared so the secret does not linger on screen.
     expect(screen.getByTestId("password-current-input")).toHaveValue("");
   });
@@ -316,9 +292,7 @@ describe("SecuritySection — one-time code handling", () => {
       error: {
         code: "PASSWORD_POLICY_VIOLATION",
         message: "This password is too common.",
-        details: [
-          { field: "new_password", errors: ["This password is too common."] },
-        ],
+        details: [{ field: "new_password", errors: ["This password is too common."] }],
       },
     });
 

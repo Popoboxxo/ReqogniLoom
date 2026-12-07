@@ -108,7 +108,7 @@ export function IdentifiersSection(): JSX.Element {
         setIsSaving(false);
       }
     },
-    [isSaving, readableIdsVisible, setReadableIdsVisible],
+    [isSaving, readableIdsVisible, setReadableIdsVisible]
   );
 
   return (
@@ -131,11 +131,7 @@ export function IdentifiersSection(): JSX.Element {
           </label>
 
           {isLoading ? (
-            <p
-              role="status"
-              data-testid="identifiers-loading"
-              className={styles.rowHint}
-            >
+            <p role="status" data-testid="identifiers-loading" className={styles.rowHint}>
               {t("identifiers.loading")}
             </p>
           ) : (
@@ -147,11 +143,7 @@ export function IdentifiersSection(): JSX.Element {
           )}
 
           {error !== null && (
-            <p
-              role="alert"
-              data-testid="identifiers-error"
-              className={styles.error}
-            >
+            <p role="alert" data-testid="identifiers-error" className={styles.error}>
               {error || t("identifiers.syncFailed")}
             </p>
           )}
@@ -172,11 +164,7 @@ export function IdentifiersSection(): JSX.Element {
               />
             </>
           ) : (
-            <p
-              className={styles.rowHint}
-              role="status"
-              data-testid="identifiers-account-loading"
-            >
+            <p className={styles.rowHint} role="status" data-testid="identifiers-account-loading">
               {t("identifiers.accountUnavailable")}
             </p>
           )}

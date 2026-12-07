@@ -61,9 +61,7 @@ export function issueToFormValues(issue: Issue): ArtifactFormValues {
   };
 }
 
-export function formValuesToIssuePatch(
-  values: ArtifactFormValues
-): Record<string, unknown> {
+export function formValuesToIssuePatch(values: ArtifactFormValues): Record<string, unknown> {
   const patch: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(values)) {
     if (READ_ONLY_KEYS.has(key)) continue;

@@ -21,37 +21,37 @@
  * `NeedForm` was its only consumer, and field visibility now comes from the
  * resolved attribute definition like every other migrated type.
  */
-import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
-import { SplitView } from '../SplitView/SplitView';
-import { PageHeader } from '../shared/PageHeader';
-import { ArtifactId } from '../shared/ArtifactId';
-import { StatusBadge } from '../shared/StatusBadge';
-import { useInterviewStartCta } from '../shared/useInterviewStartCta';
-import { IncludeDeletedToggle } from '../shared/IncludeDeletedToggle/IncludeDeletedToggle';
-import { ConfirmDialog } from '../shared/ConfirmDialog';
-import { NeedList } from './NeedList';
-import { NeedArtifactForm } from './NeedArtifactForm';
-import { CustomFieldsEditor } from '../shared/CustomFieldsEditor';
-import { InspectorShell } from '../shared/ArtifactInspector';
-import type { VersionRef } from '../shared/ArtifactInspector';
-import { TraceLinkPanel } from '../shared/TraceLinkPanel';
-import { AiActionSection, type AiActionDescriptor } from '../shared/AiActions';
-import { DeriveRequirementsPanel } from './DeriveRequirementsPanel';
-import { DeriveRequirementForm } from '../shared/DeriveRequirementForm';
-import { TraceSpineFooter } from '../shared/TraceSpine';
-import { getArtifactRoute } from '../../utils/artifactRoutes';
-import { useTraceFooterVisible } from '../../hooks/useTraceFooterVisible';
-import { useTreeWidth } from '../../hooks/useTreeWidth';
-import { useEntityReset } from '../../hooks/use-entity-reset';
-import { useFormDirty } from '../../hooks/use-form-dirty';
-import { useNeedData } from './useNeedData';
-import { useManualDerive } from './use-manual-derive';
-import { useNeedCreate } from './use-need-create';
-import { useNeedDerive } from './use-need-derive';
-import { useWorkspace } from '../../context/WorkspaceContext';
-import styles from './NeedsEditors.module.css';
+import React, { useCallback, useMemo, useRef, useState } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import { SplitView } from "../SplitView/SplitView";
+import { PageHeader } from "../shared/PageHeader";
+import { ArtifactId } from "../shared/ArtifactId";
+import { StatusBadge } from "../shared/StatusBadge";
+import { useInterviewStartCta } from "../shared/useInterviewStartCta";
+import { IncludeDeletedToggle } from "../shared/IncludeDeletedToggle/IncludeDeletedToggle";
+import { ConfirmDialog } from "../shared/ConfirmDialog";
+import { NeedList } from "./NeedList";
+import { NeedArtifactForm } from "./NeedArtifactForm";
+import { CustomFieldsEditor } from "../shared/CustomFieldsEditor";
+import { InspectorShell } from "../shared/ArtifactInspector";
+import type { VersionRef } from "../shared/ArtifactInspector";
+import { TraceLinkPanel } from "../shared/TraceLinkPanel";
+import { AiActionSection, type AiActionDescriptor } from "../shared/AiActions";
+import { DeriveRequirementsPanel } from "./DeriveRequirementsPanel";
+import { DeriveRequirementForm } from "../shared/DeriveRequirementForm";
+import { TraceSpineFooter } from "../shared/TraceSpine";
+import { getArtifactRoute } from "../../utils/artifactRoutes";
+import { useTraceFooterVisible } from "../../hooks/useTraceFooterVisible";
+import { useTreeWidth } from "../../hooks/useTreeWidth";
+import { useEntityReset } from "../../hooks/use-entity-reset";
+import { useFormDirty } from "../../hooks/use-form-dirty";
+import { useNeedData } from "./useNeedData";
+import { useManualDerive } from "./use-manual-derive";
+import { useNeedCreate } from "./use-need-create";
+import { useNeedDerive } from "./use-need-derive";
+import { useWorkspace } from "../../context/WorkspaceContext";
+import styles from "./NeedsEditors.module.css";
 
 export default function NeedsEditors(): JSX.Element {
   const { t } = useTranslation();
@@ -59,7 +59,7 @@ export default function NeedsEditors(): JSX.Element {
   const navigate = useNavigate();
   const { activeWorkspace, workspaces } = useWorkspace();
   // Shared with the other artifact routes so the CTA cannot drift.
-  const interviewCta = useInterviewStartCta('StakeholderNeed');
+  const interviewCta = useInterviewStartCta("StakeholderNeed");
   const [includeDeleted, setIncludeDeleted] = useState(false);
   const { needs, need, isLoading, error, refresh } = useNeedData(selectedId, includeDeleted);
   // BUG-11: description/category are ordinary create() fields (#598 S2 — own
@@ -113,10 +113,10 @@ export default function NeedsEditors(): JSX.Element {
   // uses inside NeedArtifactForm for changeReason.
   const { isDirty: customFieldsDirty, markClean: markCustomFieldsClean } = useFormDirty(
     customFieldsDraft,
-    need?.custom_fields ?? {},
+    need?.custom_fields ?? {}
   );
   const isFormDirty = formDirty || customFieldsDirty;
-  useEntityReset(need?.id ?? '__none__', () => {
+  useEntityReset(need?.id ?? "__none__", () => {
     const baseline = need?.custom_fields ?? {};
     setCustomFieldsDraft(baseline);
     markCustomFieldsClean(baseline);
@@ -164,15 +164,15 @@ export default function NeedsEditors(): JSX.Element {
     if (!need) return [];
     return [
       {
-        label: t('actions.deriveAi', 'KI-Ableitung'),
-        busyLabel: t('actions.derivingAi', 'KI-Ableitung läuft…'),
+        label: t("actions.deriveAi", "KI-Ableitung"),
+        busyLabel: t("actions.derivingAi", "KI-Ableitung läuft…"),
         hint: t(
-          'actions.deriveAiHint',
-          'Die KI erzeugt Entwürfe zur Prüfung – gespeichert wird erst nach deiner Bestätigung'
+          "actions.deriveAiHint",
+          "Die KI erzeugt Entwürfe zur Prüfung – gespeichert wird erst nach deiner Bestätigung"
         ),
         onClick: () => void handleDerive(),
         disabled: isDeriving,
-        testId: 'need-ai-derive-btn',
+        testId: "need-ai-derive-btn",
       },
     ];
   }, [need, t, handleDerive, isDeriving]);
@@ -187,16 +187,14 @@ export default function NeedsEditors(): JSX.Element {
   // ch. 12.1 — always-visible summary: total plus the number already
   // approved, which is the figure a reviewer actually asks for.
   const needsSummary = React.useMemo(() => {
-    const approved = needs.filter(
-      (n) => (n.status ?? '').toLowerCase() === 'approved',
-    ).length;
+    const approved = needs.filter((n) => (n.status ?? "").toLowerCase() === "approved").length;
     return [
-      t('needs.summary', { count: needs.length, defaultValue: `${needs.length}` }),
-      t('needs.approvedSuffix', {
+      t("needs.summary", { count: needs.length, defaultValue: `${needs.length}` }),
+      t("needs.approvedSuffix", {
         count: approved,
         defaultValue: `${approved} approved`,
       }),
-    ].join(' · ');
+    ].join(" · ");
   }, [needs, t]);
 
   const handleSaved = () => {
@@ -212,7 +210,7 @@ export default function NeedsEditors(): JSX.Element {
   };
 
   const handleDeleted = () => {
-    navigate('/needs');
+    navigate("/needs");
     refresh();
   };
 
@@ -252,7 +250,7 @@ export default function NeedsEditors(): JSX.Element {
   // chain RPCs on its own).
   const [traceFooterVisible] = useTraceFooterVisible();
   // Task 9 / ADR-030: per-module persisted tree width (min matches minWidths[0]).
-  const { treeWidth, defaultTreeWidth, setTreeWidth } = useTreeWidth('needs', { min: 320 });
+  const { treeWidth, defaultTreeWidth, setTreeWidth } = useTreeWidth("needs", { min: 320 });
 
   // #1762 (M2, mirrors M1): the inspector's programmatic focus targets live in
   // the route, not in the shell — the shell must not know the detail area's DOM
@@ -260,16 +258,14 @@ export default function NeedsEditors(): JSX.Element {
   const detailScrollRef = useRef<HTMLDivElement | null>(null);
 
   const focusInspectorHeading = useCallback((): void => {
-    document.getElementById('inspector-heading')?.focus();
+    document.getElementById("inspector-heading")?.focus();
   }, []);
 
   // Spec §2.3 rule 1: the Links tab's summary line jumps into the spine. The
   // spine is a separate flex zone now, so this is the one place that knows its
   // first station.
   const focusSpine = useCallback((): void => {
-    document
-      .querySelector<HTMLElement>('[data-testid="trace-footer-station"]')
-      ?.focus();
+    document.querySelector<HTMLElement>('[data-testid="trace-footer-station"]')?.focus();
   }, []);
 
   // Page-level loading / error states — only gate the full view on the
@@ -278,7 +274,7 @@ export default function NeedsEditors(): JSX.Element {
   if (isLoading && needs.length === 0) {
     return (
       <p role="status" className={styles.loadingStatus}>
-        {t('loading', 'Laden...')}
+        {t("loading", "Laden...")}
       </p>
     );
   }
@@ -286,11 +282,9 @@ export default function NeedsEditors(): JSX.Element {
   if (error && needs.length === 0) {
     return (
       <div role="alert" className={styles.errorContainer}>
-        <p className={styles.errorText}>
-          {error.message}
-        </p>
+        <p className={styles.errorText}>{error.message}</p>
         <button className="btn-secondary" onClick={refresh} data-testid="need-reload-btn">
-          {t('actions.retry')}
+          {t("actions.retry")}
         </button>
       </div>
     );
@@ -300,9 +294,9 @@ export default function NeedsEditors(): JSX.Element {
     <>
       {pendingSelectId && (
         <ConfirmDialog
-          title={t('editor.unsavedChangesTitle')}
-          message={t('editor.unsavedChangesMessage')}
-          confirmLabel={t('editor.discardChanges')}
+          title={t("editor.unsavedChangesTitle")}
+          message={t("editor.unsavedChangesMessage")}
+          confirmLabel={t("editor.discardChanges")}
           onConfirm={confirmPendingSelect}
           onCancel={() => setPendingSelectId(null)}
           testId="need-unsaved-changes-dialog"
@@ -317,23 +311,23 @@ export default function NeedsEditors(): JSX.Element {
             Adr/Risk/Issue/TestCase pattern (title + summary + primary action
             in the PageHeader per UI_KONZEPT.md §12.2). */}
         <PageHeader
-          title={t('nav.needs')}
+          title={t("nav.needs")}
           // ch. 12.1: the summary is always visible — it answers "how many do
           // we have?" and makes a silently truncated list noticeable. It
           // replaces the counter that only appeared under an active filter.
           summary={needsSummary}
           primaryAction={{
-            label: t('needs.newNeed'),
+            label: t("needs.newNeed"),
             prefixWithPlus: true,
             // #678: distinct accessible name from the empty-state's own
             // "create" action and the create form's submit button — all three
             // can be present in the DOM at once (empty list + open form), and
             // sharing the visible "Neuer Bedarf"/"New Need" wording made them
             // ambiguous to a11y trees and getByRole queries.
-            ariaLabel: t('needs.openCreateFormLabel', 'Bedarf-Formular öffnen'),
+            ariaLabel: t("needs.openCreateFormLabel", "Bedarf-Formular öffnen"),
             onClick: openCreate,
             disabled: showCreate,
-            testId: 'create-need-btn',
+            testId: "create-need-btn",
             triggerRef: createTriggerRef,
           }}
           // #797: the guided-interview start is a second *create path*, not a
@@ -352,188 +346,192 @@ export default function NeedsEditors(): JSX.Element {
             treeWidth={treeWidth}
             onTreeWidthChange={setTreeWidth}
             defaultTreeWidth={defaultTreeWidth}
-          list={
-            <div>
-              <NeedList
-                needs={needs}
-                lifecycle={
-                  <IncludeDeletedToggle
-                    checked={includeDeleted}
-                    onChange={setIncludeDeleted}
-                    testIdPrefix="need-list"
-                  />
-                }
-                selectedId={selectedId}
-                showCreateForm={showCreate}
-                setShowCreateForm={setShowCreate}
-                newTitle={newTitle}
-                setNewTitle={setNewTitle}
-                workspaceId={activeWorkspace?.id ?? null}
-                newDescription={newDescription}
-                setNewDescription={setNewDescription}
-                newCategory={newCategory}
-                setNewCategory={setNewCategory}
-                onSubmitCreate={handleCreateNew}
-                createError={createError}
-                createFieldErrors={createFieldErrors}
-                isCreating={isCreating}
-                onCreateClick={openCreate}
-                createFormRef={createFormRef}
-                createTriggerRef={createTriggerRef}
-                onSelect={selectNeed}
-              />
-            </div>
-          }
-          detail={
-            need ? (
-            <div className={styles.rightPane}>
-              <div className={styles.detailScroll} ref={detailScrollRef}>
-                {/* Spec §5.1 #1: the skip link is the first focusable element of
+            list={
+              <div>
+                <NeedList
+                  needs={needs}
+                  lifecycle={
+                    <IncludeDeletedToggle
+                      checked={includeDeleted}
+                      onChange={setIncludeDeleted}
+                      testIdPrefix="need-list"
+                    />
+                  }
+                  selectedId={selectedId}
+                  showCreateForm={showCreate}
+                  setShowCreateForm={setShowCreate}
+                  newTitle={newTitle}
+                  setNewTitle={setNewTitle}
+                  workspaceId={activeWorkspace?.id ?? null}
+                  newDescription={newDescription}
+                  setNewDescription={setNewDescription}
+                  newCategory={newCategory}
+                  setNewCategory={setNewCategory}
+                  onSubmitCreate={handleCreateNew}
+                  createError={createError}
+                  createFieldErrors={createFieldErrors}
+                  isCreating={isCreating}
+                  onCreateClick={openCreate}
+                  createFormRef={createFormRef}
+                  createTriggerRef={createTriggerRef}
+                  onSelect={selectNeed}
+                />
+              </div>
+            }
+            detail={
+              need ? (
+                <div className={styles.rightPane}>
+                  <div className={styles.detailScroll} ref={detailScrollRef}>
+                    {/* Spec §5.1 #1: the skip link is the first focusable element of
                     the detail area and the only way into the inspector that does
                     not require walking the form first (#1762 M2). */}
-                {need && (
-                  <a
-                    href="#inspector-heading"
-                    className={`btn-ghost ${styles.inspectorSkipLink}`}
-                    data-testid="inspector-skip-link"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      focusInspectorHeading();
-                    }}
-                  >
-                    {t('sidebar.inspector.skipLink', 'Jump to the inspector')}
-                  </a>
-                )}
-                {/* DoD 2 (#1762/M2): identity and workflow status have exactly one
+                    {need && (
+                      <a
+                        href="#inspector-heading"
+                        className={`btn-ghost ${styles.inspectorSkipLink}`}
+                        data-testid="inspector-skip-link"
+                        onClick={(event) => {
+                          event.preventDefault();
+                          focusInspectorHeading();
+                        }}
+                      >
+                        {t("sidebar.inspector.skipLink", "Jump to the inspector")}
+                      </a>
+                    )}
+                    {/* DoD 2 (#1762/M2): identity and workflow status have exactly one
                     place — the artifact head of the route, never the inspector
                     (spec §2.2). */}
-                {need && (
-                  <div className={styles.artifactHead} data-testid="need-artifact-head">
-                    <ArtifactId
-                      value={need.uid}
-                      fallback={need.id.slice(0, 8)}
-                      testId="need-detail-id"
-                    />
-                    <StatusBadge status={need.status} testId="need-detail-status" />
-                  </div>
-                )}
-                {need && (
-                  <>
-                    <NeedArtifactForm
-                      need={need}
-                      onSaved={handleSaved}
-                      onDeleted={handleDeleted}
-                      onDirtyChange={setFormDirty}
-                      customFields={customFieldsDraft}
-                    />
-                    {/* R-1: sibling of the definition-driven form, not inside it
+                    {need && (
+                      <div className={styles.artifactHead} data-testid="need-artifact-head">
+                        <ArtifactId
+                          value={need.uid}
+                          fallback={need.id.slice(0, 8)}
+                          testId="need-detail-id"
+                        />
+                        <StatusBadge status={need.status} testId="need-detail-status" />
+                      </div>
+                    )}
+                    {need && (
+                      <>
+                        <NeedArtifactForm
+                          need={need}
+                          onSaved={handleSaved}
+                          onDeleted={handleDeleted}
+                          onDirtyChange={setFormDirty}
+                          customFields={customFieldsDraft}
+                        />
+                        {/* R-1: sibling of the definition-driven form, not inside it
                         — see NeedArtifactForm's docstring for why. */}
-                    <div className={styles.customFieldsSection}>
-                      <h3 className={styles.customFieldsSectionHeading}>
-                        {t('customFields.section')}
-                      </h3>
-                      <CustomFieldsEditor
-                        key={need.id}
-                        value={need.custom_fields}
-                        onChange={setCustomFieldsDraft}
-                      />
-                    </div>
-                  </>
-                )}
+                        <div className={styles.customFieldsSection}>
+                          <h3 className={styles.customFieldsSectionHeading}>
+                            {t("customFields.section")}
+                          </h3>
+                          <CustomFieldsEditor
+                            key={need.id}
+                            value={need.custom_fields}
+                            onChange={setCustomFieldsDraft}
+                          />
+                        </div>
+                      </>
+                    )}
 
-                {need && (
-                  <TraceLinkPanel
-                    workspaceId={need.workspace_id}
-                    artifactId={need.artifact_id}
-                  />
-                )}
-                {/* Issue #1092: the AI derive action's new, single home on this
+                    {need && (
+                      <TraceLinkPanel
+                        workspaceId={need.workspace_id}
+                        artifactId={need.artifact_id}
+                      />
+                    )}
+                    {/* Issue #1092: the AI derive action's new, single home on this
                     route. `need-ai-derive-btn` is the only AI trigger here, but it
                     shares the icon, the button variant and the "no section without
                     capability" rule with the Requirements and Architecture routes. */}
-                <AiActionSection
-                  title={t('aiActions.heading')}
-                  hint={t('aiActions.hint')}
-                  actions={aiActions}
-                />
-                {derivationStatus && (
-                  <div
-                    role={derivationIsError ? 'alert' : 'status'}
-                    data-testid="need-derive-status"
-                    className={
-                      styles.deriveStatus +
-                      (derivationIsError ? ' ' + styles.deriveStatusError : '')
-                    }
-                  >
-                    {derivationStatus}
-                  </div>
-                )}
-                {need && derivedDrafts && (
-                  <div className={styles.deriveDraftsSection}>
-                    <DeriveRequirementsPanel
-                      needId={need.id}
-                      drafts={derivedDrafts}
-                      onAccepted={handleDraftsAccepted}
-                      onDiscard={discardDrafts}
+                    <AiActionSection
+                      title={t("aiActions.heading")}
+                      hint={t("aiActions.hint")}
+                      actions={aiActions}
                     />
-                  </div>
-                )}
+                    {derivationStatus && (
+                      <div
+                        role={derivationIsError ? "alert" : "status"}
+                        data-testid="need-derive-status"
+                        className={
+                          styles.deriveStatus +
+                          (derivationIsError ? " " + styles.deriveStatusError : "")
+                        }
+                      >
+                        {derivationStatus}
+                      </div>
+                    )}
+                    {need && derivedDrafts && (
+                      <div className={styles.deriveDraftsSection}>
+                        <DeriveRequirementsPanel
+                          needId={need.id}
+                          drafts={derivedDrafts}
+                          onAccepted={handleDraftsAccepted}
+                          onDiscard={discardDrafts}
+                        />
+                      </div>
+                    )}
 
-                {/* Manual derive: Requirement from this need + optional
+                    {/* Manual derive: Requirement from this need + optional
                     architecture allocation — same flow as in the requirements
                     mask. */}
-                {need && (
-                  <div className="detail-action-zone">
-                    <DeriveRequirementForm
-                      isOpen={showDeriveForm}
-                      onOpen={openDeriveForm}
-                      onCancel={closeDeriveForm}
-                      onSubmit={(e) => { e.preventDefault(); void handleManualDerive(); }}
-                      title={deriveTitle}
-                      onTitleChange={setDeriveTitle}
-                      architectureElements={archElements}
-                      architectureElementId={deriveArchId}
-                      onArchitectureElementChange={setDeriveArchId}
-                      isSubmitting={isManualDeriving}
-                      error={deriveError}
-                      testIdPrefix="need"
-                    />
+                    {need && (
+                      <div className="detail-action-zone">
+                        <DeriveRequirementForm
+                          isOpen={showDeriveForm}
+                          onOpen={openDeriveForm}
+                          onCancel={closeDeriveForm}
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            void handleManualDerive();
+                          }}
+                          title={deriveTitle}
+                          onTitleChange={setDeriveTitle}
+                          architectureElements={archElements}
+                          architectureElementId={deriveArchId}
+                          onArchitectureElementChange={setDeriveArchId}
+                          isSubmitting={isManualDeriving}
+                          error={deriveError}
+                          testIdPrefix="need"
+                        />
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-              {/* Inspector — REQ-L1-095, REQ-L2-RF-034 (detail only). The tabbed
+                  {/* Inspector — REQ-L1-095, REQ-L2-RF-034 (detail only). The tabbed
                   shell owns the trace-link read surface; `TraceLinkPanel` above
                   stays the create/delete CRUD surface (#1762/M2). */}
-              {need && (() => {
-                const needCurrentVersion: VersionRef = {
-                  version: need.version,
-                  label: `v${need.version}`,
-                  createdAt: null,
-                  baselineIds: [],
-                };
-                return (
-                  <InspectorShell
-                    kind="stakeholderNeed"
-                    entityId={need.id}
-                    artifactPk={need.artifact_id ?? null}
-                    currentVersion={needCurrentVersion}
-                    coveredRef={detailScrollRef}
-                    onShowInSpine={traceFooterVisible ? focusSpine : undefined}
-                  />
-                );
-              })()}
-            </div>
-            ) : null
-          }
-          ratio={[40, 60]}
-          minWidths={[320, 448]}
+                  {need &&
+                    (() => {
+                      const needCurrentVersion: VersionRef = {
+                        version: need.version,
+                        label: `v${need.version}`,
+                        createdAt: null,
+                        baselineIds: [],
+                      };
+                      return (
+                        <InspectorShell
+                          kind="stakeholderNeed"
+                          entityId={need.id}
+                          artifactPk={need.artifact_id ?? null}
+                          currentVersion={needCurrentVersion}
+                          coveredRef={detailScrollRef}
+                          onShowInSpine={traceFooterVisible ? focusSpine : undefined}
+                        />
+                      );
+                    })()}
+                </div>
+              ) : null
+            }
+            ratio={[40, 60]}
+            minWidths={[320, 448]}
           />
           {traceFooterVisible && need && (
             <TraceSpineFooter
               artifact={{
                 artifactId: need.artifact_id,
                 id: need.id,
-                artifactType: 'StakeholderNeed',
+                artifactType: "StakeholderNeed",
                 level: null,
               }}
               onOpenArtifact={(_artifact, entry) => {

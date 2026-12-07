@@ -71,9 +71,6 @@ export const memorySettingsApi = {
    * (`enabled`) or admin (policy fields). Only the supplied fields change.
    */
   async update(workspaceId: UUID, update: MemorySettingsUpdate): Promise<MemorySettings> {
-    return apiClient.put<MemorySettings>(
-      `/workspaces/${workspaceId}/memory-settings/`,
-      update
-    );
+    return apiClient.put<MemorySettings>(`/workspaces/${workspaceId}/memory-settings/`, update);
   },
 };

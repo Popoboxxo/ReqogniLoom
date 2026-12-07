@@ -74,9 +74,7 @@ const RISK_MATRIX_FIELDS = ["probability", "impact", "detection"] as const;
  * not rendered at all and its bound fields fall back to their individual
  * controls, so the data stays editable while an admin fixes the definition.
  */
-export const WIDGET_FIELD_CONTRACTS: Partial<
-  Record<WidgetKey, (fields: string[]) => boolean>
-> = {
+export const WIDGET_FIELD_CONTRACTS: Partial<Record<WidgetKey, (fields: string[]) => boolean>> = {
   // Hardcodes its three field names; anything else is unrenderable.
   risk_matrix_rpz: (fields) => RISK_MATRIX_FIELDS.every((name) => fields.includes(name)),
   // Fields-driven: one tab per bound field, so any non-empty list renders.

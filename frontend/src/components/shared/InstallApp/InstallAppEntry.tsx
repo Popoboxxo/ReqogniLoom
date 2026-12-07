@@ -67,8 +67,15 @@ export function InstallAppEntry(): JSX.Element | null {
           onClose={() => setHintOpen(false)}
           title={t("pwa.installTitle", "Install ReqogniLoom")}
         >
-          <p data-testid="install-hint">{t("pwa.installHint", "Use “Add to Home Screen” from the share menu")}</p>
-          <button type="button" className="btn-primary" data-testid="install-hint-dismiss" onClick={dismiss}>
+          <p data-testid="install-hint">
+            {t("pwa.installHint", "Use “Add to Home Screen” from the share menu")}
+          </p>
+          <button
+            type="button"
+            className="btn-primary"
+            data-testid="install-hint-dismiss"
+            onClick={dismiss}
+          >
             {t("pwa.installDismiss", "Don't ask again")}
           </button>
         </Dialog>

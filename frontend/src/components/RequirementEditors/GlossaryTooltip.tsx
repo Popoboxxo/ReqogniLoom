@@ -28,9 +28,7 @@ export function GlossaryTooltip({
   const definition = reference?.definition ?? termData?.definition ?? "";
   const title = reference && version ? `${definition} (v${version})` : definition;
 
-  const className = reference?.drift
-    ? `${styles.term} ${styles.drift}`
-    : styles.term;
+  const className = reference?.drift ? `${styles.term} ${styles.drift}` : styles.term;
 
   return (
     <span

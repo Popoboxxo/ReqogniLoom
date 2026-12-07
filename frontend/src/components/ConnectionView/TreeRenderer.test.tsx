@@ -18,9 +18,7 @@ vi.mock("react-i18next", () => {
       .split(".")
       .reduce<unknown>(
         (node, segment) =>
-          node && typeof node === "object"
-            ? (node as Record<string, unknown>)[segment]
-            : undefined,
+          node && typeof node === "object" ? (node as Record<string, unknown>)[segment] : undefined,
         de
       );
     return typeof value === "string" ? value : undefined;
@@ -120,19 +118,20 @@ function fakeDataTransfer(): {
   };
 }
 
-function renderTree(overrides: {
-  requirements?: AllocationRow[];
-  elements?: AllocationRow[];
-  allocate?: (requirementId: string, elementId: string) => Promise<void>;
-  deallocate?: (traceLinkId: string) => Promise<void>;
-} = {}): {
+function renderTree(
+  overrides: {
+    requirements?: AllocationRow[];
+    elements?: AllocationRow[];
+    allocate?: (requirementId: string, elementId: string) => Promise<void>;
+    deallocate?: (traceLinkId: string) => Promise<void>;
+  } = {}
+): {
   allocate: ReturnType<typeof vi.fn>;
   deallocate: ReturnType<typeof vi.fn>;
 } {
   const allocate =
     overrides.allocate ?? vi.fn<(requirementId: string, elementId: string) => Promise<void>>();
-  const deallocate =
-    overrides.deallocate ?? vi.fn<(traceLinkId: string) => Promise<void>>();
+  const deallocate = overrides.deallocate ?? vi.fn<(traceLinkId: string) => Promise<void>>();
   render(
     <TreeRenderer
       requirements={overrides.requirements ?? [R1, R2, R3]}
@@ -175,9 +174,7 @@ describe("TreeRenderer — drag and drop", () => {
     fireEvent.dragStart(screen.getByTestId("req-row-r3"), { dataTransfer });
     fireEvent.drop(screen.getByTestId("element-node-e2"), { dataTransfer });
 
-    await waitFor(() =>
-      expect(allocate).toHaveBeenCalledWith("r3", "e2")
-    );
+    await waitFor(() => expect(allocate).toHaveBeenCalledWith("r3", "e2"));
   });
 
   it("drops an allocated requirement onto 'Nicht allokiert' and deallocates by link id", async () => {
@@ -187,9 +184,7 @@ describe("TreeRenderer — drag and drop", () => {
     fireEvent.dragStart(screen.getByTestId("req-row-r1"), { dataTransfer });
     fireEvent.drop(screen.getByTestId("tree-unallocated"), { dataTransfer });
 
-    await waitFor(() =>
-      expect(deallocate).toHaveBeenCalledWith("link-1")
-    );
+    await waitFor(() => expect(deallocate).toHaveBeenCalledWith("link-1"));
   });
 
   it("does not make a frozen requirement draggable", () => {
@@ -234,14 +229,9 @@ describe("TreeRenderer — drag and drop", () => {
     fireEvent.drop(screen.getByTestId("element-node-e2"), { dataTransfer });
 
     await waitFor(() =>
-      expect(screen.getByTestId("allocation-error")).toHaveTextContent(
-        "Requirement ist gesperrt"
-      )
+      expect(screen.getByTestId("allocation-error")).toHaveTextContent("Requirement ist gesperrt")
     );
-    expect(screen.getByTestId("allocation-error")).toHaveAttribute(
-      "data-error-code",
-      "CONFLICT"
-    );
+    expect(screen.getByTestId("allocation-error")).toHaveAttribute("data-error-code", "CONFLICT");
   });
 
   it("shows the 409 code and reason when the backend rejects a frozen write", async () => {
@@ -275,8 +265,6 @@ describe("TreeRenderer — keyboard picker", () => {
     fireEvent.change(search, { target: { value: "lenk" } });
     fireEvent.click(screen.getByTestId("element-picker-option-e2"));
 
-    await waitFor(() =>
-      expect(allocate).toHaveBeenCalledWith("r3", "e2")
-    );
+    await waitFor(() => expect(allocate).toHaveBeenCalledWith("r3", "e2"));
   });
 });

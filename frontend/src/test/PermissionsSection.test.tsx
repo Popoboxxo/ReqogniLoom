@@ -82,9 +82,7 @@ describe("PermissionsSection user picker (REQ-014)", () => {
     (artifactsApi.list as ReturnType<typeof vi.fn>).mockResolvedValue({
       results: [],
     });
-    (workspaceMembersApi.list as ReturnType<typeof vi.fn>).mockResolvedValue(
-      MEMBERS
-    );
+    (workspaceMembersApi.list as ReturnType<typeof vi.fn>).mockResolvedValue(MEMBERS);
     (itemPermissionsApi.list as ReturnType<typeof vi.fn>).mockResolvedValue([]);
     (itemPermissionsApi.grant as ReturnType<typeof vi.fn>).mockResolvedValue({});
     (workspaceMembersApi.suspendRole as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
@@ -131,9 +129,7 @@ describe("PermissionsSection user picker (REQ-014)", () => {
     const user = userEvent.setup();
 
     const filter = await screen.findByTestId("permission-filter-input");
-    await waitFor(() =>
-      expect(filter).toHaveTextContent("Carol")
-    );
+    await waitFor(() => expect(filter).toHaveTextContent("Carol"));
 
     await user.selectOptions(filter, CAROL_ID);
 
@@ -194,9 +190,7 @@ describe("PermissionsSection workspace members suspend/reactivate (Task 13)", ()
     const confirmBtn = await screen.findByTestId("workspace-member-suspend-confirm-confirm");
     await user.click(confirmBtn);
 
-    const reactivateBtn = await screen.findByTestId(
-      `workspace-member-reactivate-${BOB_ID}-editor`
-    );
+    const reactivateBtn = await screen.findByTestId(`workspace-member-reactivate-${BOB_ID}-editor`);
     await user.click(reactivateBtn);
 
     await waitFor(() => {
@@ -228,9 +222,7 @@ describe("PermissionsSection workspace members suspend/reactivate (Task 13)", ()
     await user.click(confirmBtn);
 
     await waitFor(() => {
-      expect(screen.getByTestId("workspace-members-error")).toHaveTextContent(
-        /no active admin/i
-      );
+      expect(screen.getByTestId("workspace-members-error")).toHaveTextContent(/no active admin/i);
     });
     expect(screen.getByTestId("workspace-members-error")).toHaveTextContent(/Workspace/);
     expect(screen.getByTestId("workspace-members-error")).toHaveTextContent(/ws-1/);

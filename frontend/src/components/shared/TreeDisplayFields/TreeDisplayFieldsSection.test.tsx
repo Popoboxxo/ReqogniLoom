@@ -12,10 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { treeDisplayConfigApi } from "../../../api/tree-display-config";
-import {
-  getTreeDisplayFields,
-  resetTreeDisplayFields,
-} from "../../../hooks/useTreeDisplayFields";
+import { getTreeDisplayFields, resetTreeDisplayFields } from "../../../hooks/useTreeDisplayFields";
 import { TreeDisplayFieldsSection } from "./TreeDisplayFieldsSection";
 
 vi.mock("react-i18next", () => ({
@@ -23,8 +20,7 @@ vi.mock("react-i18next", () => ({
 }));
 
 vi.mock("../../../api/tree-display-config", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../../api/tree-display-config")>();
+  const actual = await importOriginal<typeof import("../../../api/tree-display-config")>();
   return {
     ...actual,
     treeDisplayConfigApi: {
@@ -86,8 +82,9 @@ beforeEach(() => {
     catalog: CATALOG,
   });
   vi.mocked(treeDisplayConfigApi.set).mockImplementation(async (_scope, write) => {
-    serverFields = (write.fields ?? [])
-      .map((entry) => (typeof entry === "string" ? { key: entry, width: "half" as const } : entry));
+    serverFields = (write.fields ?? []).map((entry) =>
+      typeof entry === "string" ? { key: entry, width: "half" as const } : entry
+    );
     return {
       scope: "user",
       item_type: write.itemType,
@@ -111,9 +108,7 @@ describe("TreeDisplayFieldsSection", () => {
   it("loads the level's own map and the catalogue", async () => {
     renderSection();
 
-    await waitFor(() =>
-      expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument());
     expect(treeDisplayConfigApi.getScope).toHaveBeenCalledWith("user", {
       workspaceId: null,
     });
@@ -125,9 +120,7 @@ describe("TreeDisplayFieldsSection", () => {
   it("marks an item type without a stored entry as inherited", async () => {
     renderSection();
 
-    await waitFor(() =>
-      expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument());
     expect(screen.getByTestId("cfg-inherited-Adr")).toBeInTheDocument();
     expect(screen.queryByTestId("cfg-fields-Adr")).not.toBeInTheDocument();
     // Nothing to reset on an inherited level.
@@ -136,9 +129,7 @@ describe("TreeDisplayFieldsSection", () => {
 
   it("adds a field at the end of the ordered list and saves immediately", async () => {
     renderSection();
-    await waitFor(() =>
-      expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument());
 
     fireEvent.change(screen.getByTestId("cfg-add-Requirement"), {
       target: { value: "status" },
@@ -161,9 +152,7 @@ describe("TreeDisplayFieldsSection", () => {
 
   it("reorders with the arrow buttons", async () => {
     renderSection();
-    await waitFor(() =>
-      expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument());
     fireEvent.change(screen.getByTestId("cfg-add-Requirement"), {
       target: { value: "status" },
     });
@@ -191,9 +180,7 @@ describe("TreeDisplayFieldsSection", () => {
 
   it("removes a field", async () => {
     renderSection();
-    await waitFor(() =>
-      expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument());
 
     fireEvent.click(screen.getByTestId("cfg-remove-Requirement-uid"));
 
@@ -208,9 +195,7 @@ describe("TreeDisplayFieldsSection", () => {
 
   it("resets the level with an explicit null", async () => {
     renderSection();
-    await waitFor(() =>
-      expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument());
 
     fireEvent.click(screen.getByTestId("cfg-reset-Requirement"));
 
@@ -230,9 +215,7 @@ describe("TreeDisplayFieldsSection", () => {
     // The workspace section knows the workspace the tree reads from, so the
     // refresh targets exactly that cache entry.
     renderSection("ws-7");
-    await waitFor(() =>
-      expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument());
 
     fireEvent.change(screen.getByTestId("cfg-add-Requirement"), {
       target: { value: "level" },
@@ -244,19 +227,13 @@ describe("TreeDisplayFieldsSection", () => {
         workspaceId: "ws-7",
       })
     );
-    await waitFor(() =>
-      expect(getTreeDisplayFields("Requirement")).toEqual(["uid", "level"])
-    );
+    await waitFor(() => expect(getTreeDisplayFields("Requirement")).toEqual(["uid", "level"]));
   });
 
   it("rolls back and reports a rejected save", async () => {
-    vi.mocked(treeDisplayConfigApi.set).mockRejectedValue(
-      new Error("Permission denied")
-    );
+    vi.mocked(treeDisplayConfigApi.set).mockRejectedValue(new Error("Permission denied"));
     renderSection();
-    await waitFor(() =>
-      expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument());
 
     fireEvent.change(screen.getByTestId("cfg-add-Requirement"), {
       target: { value: "status" },
@@ -280,13 +257,9 @@ describe("TreeDisplayFieldsSection", () => {
   });
 
   it("reports a failed load instead of pretending the level is empty", async () => {
-    vi.mocked(treeDisplayConfigApi.getScope).mockRejectedValue(
-      new Error("boom")
-    );
+    vi.mocked(treeDisplayConfigApi.getScope).mockRejectedValue(new Error("boom"));
     renderSection();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("cfg-error")).toHaveTextContent("boom")
-    );
+    await waitFor(() => expect(screen.getByTestId("cfg-error")).toHaveTextContent("boom"));
   });
 });

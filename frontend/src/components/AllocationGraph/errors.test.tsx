@@ -21,9 +21,7 @@ vi.mock("react-i18next", () => {
       .split(".")
       .reduce<unknown>(
         (node, segment) =>
-          node && typeof node === "object"
-            ? (node as Record<string, unknown>)[segment]
-            : undefined,
+          node && typeof node === "object" ? (node as Record<string, unknown>)[segment] : undefined,
         de
       );
     return typeof value === "string" ? value : undefined;
@@ -42,9 +40,7 @@ vi.mock("react-i18next", () => {
   };
 });
 
-vi.mock("@xyflow/react", async () =>
-  (await import("../../test/xyflow-stub")).createXyflowStub()
-);
+vi.mock("@xyflow/react", async () => (await import("../../test/xyflow-stub")).createXyflowStub());
 
 interface RestFixture {
   status: number;
@@ -161,9 +157,9 @@ describe("AllocationGraph — error parity with the REST envelope", () => {
     expect(screen.getByTestId("allocation-graph-error-code")).toHaveTextContent(
       fixture.body.error.code
     );
-    expect(
-      screen.getByTestId("allocation-graph-error-message")
-    ).toHaveTextContent(fixture.body.error.message);
+    expect(screen.getByTestId("allocation-graph-error-message")).toHaveTextContent(
+      fixture.body.error.message
+    );
   });
 
   it("keeps the write untouched while the request is rejected", async () => {

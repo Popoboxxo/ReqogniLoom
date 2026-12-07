@@ -49,28 +49,12 @@ vi.mock("../shared/PageHeader", () => ({
 }));
 vi.mock("../shared/ConfirmDialog", () => ({ ConfirmDialog: () => null }));
 vi.mock("../WorkspaceSettings/AiPromptsSection", () => ({
-  AiPromptsSection: ({
-    scope,
-    canEdit,
-  }: {
-    scope?: string;
-    canEdit?: boolean;
-  }) => (
-    <div
-      data-testid="stub-global-ai-prompts"
-      data-scope={scope}
-      data-can-edit={String(canEdit)}
-    />
+  AiPromptsSection: ({ scope, canEdit }: { scope?: string; canEdit?: boolean }) => (
+    <div data-testid="stub-global-ai-prompts" data-scope={scope} data-can-edit={String(canEdit)} />
   ),
 }));
 vi.mock("../WorkspaceSettings/PromptVariablesSection", () => ({
-  PromptVariablesSection: ({
-    scope,
-    canEdit,
-  }: {
-    scope?: string;
-    canEdit?: boolean;
-  }) => (
+  PromptVariablesSection: ({ scope, canEdit }: { scope?: string; canEdit?: boolean }) => (
     <div
       data-testid="stub-global-prompt-variables"
       data-scope={scope}
@@ -80,10 +64,7 @@ vi.mock("../WorkspaceSettings/PromptVariablesSection", () => ({
 }));
 vi.mock("../WorkspaceSettings/LlmSettingsSection", () => ({
   LlmSettingsSection: ({ readOnly }: { readOnly?: boolean }) => (
-    <div
-      data-testid="stub-system-llm"
-      data-readonly={String(Boolean(readOnly))}
-    />
+    <div data-testid="stub-system-llm" data-readonly={String(Boolean(readOnly))} />
   ),
 }));
 
@@ -103,9 +84,7 @@ describe("SystemSettings — global prompts tab (#1968)", () => {
   it("owns the global scope for both prompt editors", () => {
     renderSystemSettings("prompts");
 
-    expect(
-      screen.getByTestId("system-settings-tab-prompts")
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("system-settings-tab-prompts")).toBeInTheDocument();
     expect(screen.getByTestId("system-prompts")).toBeInTheDocument();
 
     const prompts = screen.getByTestId("stub-global-ai-prompts");
@@ -122,9 +101,7 @@ describe("SystemSettings — global prompts tab (#1968)", () => {
     renderSystemSettings("prompts");
 
     expect(screen.getByText("systemSettings.adminOnly")).toBeInTheDocument();
-    expect(
-      screen.queryByTestId("system-settings-tab-prompts")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("system-settings-tab-prompts")).not.toBeInTheDocument();
     expect(screen.queryByTestId("system-prompts")).not.toBeInTheDocument();
   });
 
@@ -135,9 +112,6 @@ describe("SystemSettings — global prompts tab (#1968)", () => {
 
     expect(screen.getByTestId("system-settings-tab-llm")).toBeInTheDocument();
     expect(screen.getByTestId("system-llm")).toBeInTheDocument();
-    expect(screen.getByTestId("stub-system-llm")).toHaveAttribute(
-      "data-readonly",
-      "false",
-    );
+    expect(screen.getByTestId("stub-system-llm")).toHaveAttribute("data-readonly", "false");
   });
 });

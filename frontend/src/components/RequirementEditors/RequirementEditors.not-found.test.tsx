@@ -26,8 +26,7 @@ vi.mock("react-i18next", async (importActual) => {
   return {
     ...actual,
     useTranslation: () => ({
-      t: (key: string, fallback?: string) =>
-        resolveLocaleKey(key) ?? fallback ?? key,
+      t: (key: string, fallback?: string) => resolveLocaleKey(key) ?? fallback ?? key,
       i18n: { language: "de", t: (key: string) => resolveLocaleKey(key) ?? key },
       ready: true,
     }),
@@ -60,8 +59,8 @@ vi.mock("../../api/client", async (importActual) => {
                 tenant_id: "t-1",
                 roles: ["editor"],
               }
-            : {},
-        ),
+            : {}
+        )
       ),
       post: vi.fn().mockResolvedValue({}),
       put: vi.fn().mockResolvedValue({}),
@@ -87,9 +86,7 @@ vi.mock("../../api/requirements", () => ({
       allowed_transitions: [],
     }),
     transition: vi.fn().mockResolvedValue({}),
-    aiDecomposeNextLevel: vi
-      .fn()
-      .mockResolvedValue({ drafts: [], parent_requirement_id: "req-1" }),
+    aiDecomposeNextLevel: vi.fn().mockResolvedValue({ drafts: [], parent_requirement_id: "req-1" }),
   },
 }));
 
@@ -185,7 +182,7 @@ function renderDeepLink(): ReturnType<typeof render> {
           </ThemeProvider>
         </AuthProvider>
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
 }
 
@@ -198,7 +195,7 @@ describe("RequirementEditors — unknown requirement id (G5.2)", () => {
 
   it("renders artifact-not-found for a 404 instead of the error banner", async () => {
     vi.mocked(requirementsApi.get).mockRejectedValue(
-      new ApiRequestError({ status: 404, code: "NOT_FOUND" }),
+      new ApiRequestError({ status: 404, code: "NOT_FOUND" })
     );
 
     renderDeepLink();
@@ -209,23 +206,18 @@ describe("RequirementEditors — unknown requirement id (G5.2)", () => {
       screen.getByRole("heading", {
         level: 2,
         name: "Element nicht gefunden",
-      }),
+      })
     ).toBeInTheDocument();
-    expect(screen.getByTestId("artifact-not-found-back")).toHaveAttribute(
-      "href",
-      "/requirements",
-    );
+    expect(screen.getByTestId("artifact-not-found-back")).toHaveAttribute("href", "/requirements");
     // The generic banner offered "Reload" — a 404 must not.
-    expect(
-      screen.queryByTestId("requirements-reload-btn"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("requirements-reload-btn")).not.toBeInTheDocument();
     // The list stays usable; only the detail pane names the missing artifact.
     expect(screen.getByTestId("list-toolbar")).toBeInTheDocument();
   });
 
   it("keeps the error banner for a 500 and renders no artifact-not-found", async () => {
     vi.mocked(requirementsApi.get).mockRejectedValue(
-      new ApiRequestError({ status: 500, message: "boom" }),
+      new ApiRequestError({ status: 500, message: "boom" })
     );
 
     renderDeepLink();

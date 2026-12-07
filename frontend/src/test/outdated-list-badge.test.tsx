@@ -74,7 +74,7 @@ describe("artifact lists — outdated badge (D6)", () => {
     render(
       <MemoryRouter>
         <NeedList needs={[need]} onSelect={vi.fn()} />
-      </MemoryRouter>,
+      </MemoryRouter>
     );
     expect(screen.getByTestId("need-list-tree-outdated-need-1")).toBeInTheDocument();
   });
@@ -91,7 +91,7 @@ describe("artifact lists — outdated badge (D6)", () => {
         onAllocationChange={vi.fn()}
         level="all"
         onLevelChange={vi.fn()}
-      />,
+      />
     );
     expect(screen.getByTestId("req-row-req-1-outdated")).toBeInTheDocument();
   });

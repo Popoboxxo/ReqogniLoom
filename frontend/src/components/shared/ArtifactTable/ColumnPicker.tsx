@@ -29,17 +29,12 @@ export interface ColumnPickerProps {
  * showed them as checked while the grid still rendered them — and let the grid
  * re-add every column the user had hidden.
  */
-export function effectiveColumnOrder(
-  attributes: AttributeSpec[],
-  state: TableViewState
-): string[] {
+export function effectiveColumnOrder(attributes: AttributeSpec[], state: TableViewState): string[] {
   const visible = attributes.filter((attr) => attr.visible !== false);
   const byName = new Set(visible.map((attr) => attr.name));
   const ordered: string[] = [];
   const seen = new Set<string>();
-  for (const entry of [...(state.columns ?? [])].sort(
-    (a, b) => (a.order ?? 0) - (b.order ?? 0)
-  )) {
+  for (const entry of [...(state.columns ?? [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) {
     if (byName.has(entry.field) && !seen.has(entry.field)) {
       seen.add(entry.field);
       ordered.push(entry.field);
@@ -49,11 +44,7 @@ export function effectiveColumnOrder(
   return visible.map((attr) => attr.name);
 }
 
-export function ColumnPicker({
-  attributes,
-  state,
-  onChange,
-}: ColumnPickerProps): JSX.Element {
+export function ColumnPicker({ attributes, state, onChange }: ColumnPickerProps): JSX.Element {
   const { t, i18n } = useTranslation();
   const order = effectiveColumnOrder(attributes, state);
   const byName = new Map(attributes.map((attr) => [attr.name, attr]));
@@ -65,9 +56,7 @@ export function ColumnPicker({
     });
 
   const toggle = (name: string): void => {
-    commit(
-      order.includes(name) ? order.filter((field) => field !== name) : [...order, name]
-    );
+    commit(order.includes(name) ? order.filter((field) => field !== name) : [...order, name]);
   };
 
   const move = (name: string, delta: number): void => {

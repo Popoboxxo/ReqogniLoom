@@ -78,13 +78,17 @@ describe("BulkActionBar", () => {
     getTransitions.mockResolvedValue({
       current_state: "draft",
       states: ["draft", "approved"],
-      allowed_transitions: [{ target_state: "approved", requires_change_reason: true, signature_gate: false }],
+      allowed_transitions: [
+        { target_state: "approved", requires_change_reason: true, signature_gate: false },
+      ],
     });
   });
 
   it("offers only inline-editable columns in the edit dialog", async () => {
     const user = userEvent.setup();
-    render(<BulkActionBar workspaceId={WS} selectedRows={[row(1)]} columns={COLUMNS} onDone={vi.fn()} />);
+    render(
+      <BulkActionBar workspaceId={WS} selectedRows={[row(1)]} columns={COLUMNS} onDone={vi.fn()} />
+    );
     await user.click(screen.getByTestId("bulk-edit-fields"));
     expect(screen.getByTestId("bulk-field-title")).toBeInTheDocument();
     expect(screen.queryByTestId("bulk-field-status")).not.toBeInTheDocument();
@@ -134,7 +138,12 @@ describe("BulkActionBar", () => {
       ],
     });
     render(
-      <BulkActionBar workspaceId={WS} selectedRows={[row(1), row(2)]} columns={COLUMNS} onDone={onDone} />
+      <BulkActionBar
+        workspaceId={WS}
+        selectedRows={[row(1), row(2)]}
+        columns={COLUMNS}
+        onDone={onDone}
+      />
     );
     await user.click(screen.getByTestId("bulk-edit-fields"));
     await user.type(screen.getByTestId("bulk-field-title"), "New");
@@ -160,7 +169,12 @@ describe("BulkActionBar", () => {
       failed: [],
     });
     render(
-      <BulkActionBar workspaceId={WS} selectedRows={[row(1), row(2)]} columns={COLUMNS} onDone={onDone} />
+      <BulkActionBar
+        workspaceId={WS}
+        selectedRows={[row(1), row(2)]}
+        columns={COLUMNS}
+        onDone={onDone}
+      />
     );
     await user.click(screen.getByTestId("bulk-edit-fields"));
     await user.type(screen.getByTestId("bulk-field-title"), "New");
@@ -215,7 +229,14 @@ describe("BulkActionBar", () => {
           { target_state: "review", requires_change_reason: false, signature_gate: false },
         ],
       });
-    render(<BulkActionBar workspaceId={WS} selectedRows={[row(1), row(2)]} columns={COLUMNS} onDone={vi.fn()} />);
+    render(
+      <BulkActionBar
+        workspaceId={WS}
+        selectedRows={[row(1), row(2)]}
+        columns={COLUMNS}
+        onDone={vi.fn()}
+      />
+    );
     await user.click(screen.getByTestId("bulk-change-status"));
     await waitFor(() =>
       expect(screen.getByTestId("bulk-target-state")).toHaveTextContent("review")
@@ -225,7 +246,9 @@ describe("BulkActionBar", () => {
 
   it("requires a change reason for a status change", async () => {
     const user = userEvent.setup();
-    render(<BulkActionBar workspaceId={WS} selectedRows={[row(1)]} columns={COLUMNS} onDone={vi.fn()} />);
+    render(
+      <BulkActionBar workspaceId={WS} selectedRows={[row(1)]} columns={COLUMNS} onDone={vi.fn()} />
+    );
     await user.click(screen.getByTestId("bulk-change-status"));
     await waitFor(() => expect(screen.getByTestId("bulk-target-state")).not.toBeDisabled());
     await user.selectOptions(screen.getByTestId("bulk-target-state"), "approved");
@@ -245,7 +268,12 @@ describe("BulkActionBar", () => {
       failed: [],
     });
     render(
-      <BulkActionBar workspaceId={WS} selectedRows={[row(1), row(2)]} columns={COLUMNS} onDone={onDone} />
+      <BulkActionBar
+        workspaceId={WS}
+        selectedRows={[row(1), row(2)]}
+        columns={COLUMNS}
+        onDone={onDone}
+      />
     );
     await user.click(screen.getByTestId("bulk-change-status"));
     await waitFor(() => expect(screen.getByTestId("bulk-target-state")).not.toBeDisabled());
@@ -269,12 +297,15 @@ describe("BulkActionBar", () => {
     const user = userEvent.setup();
     bulkTransition.mockResolvedValue({
       transitioned: [{ artifact_id: "artifact-1", state: "approved" }],
-      failed: [
-        { index: 1, artifact_id: "artifact-2", code: "FORBIDDEN", message: "no edge" },
-      ],
+      failed: [{ index: 1, artifact_id: "artifact-2", code: "FORBIDDEN", message: "no edge" }],
     });
     render(
-      <BulkActionBar workspaceId={WS} selectedRows={[row(1), row(2)]} columns={COLUMNS} onDone={vi.fn()} />
+      <BulkActionBar
+        workspaceId={WS}
+        selectedRows={[row(1), row(2)]}
+        columns={COLUMNS}
+        onDone={vi.fn()}
+      />
     );
     await user.click(screen.getByTestId("bulk-change-status"));
     await waitFor(() => expect(screen.getByTestId("bulk-target-state")).not.toBeDisabled());
@@ -321,9 +352,7 @@ describe("BulkActionBar", () => {
 
     render(<Harness />);
     await user.click(screen.getByTestId("bulk-change-status"));
-    await waitFor(() =>
-      expect(screen.getByTestId("bulk-target-state")).not.toBeDisabled()
-    );
+    await waitFor(() => expect(screen.getByTestId("bulk-target-state")).not.toBeDisabled());
     await user.selectOptions(screen.getByTestId("bulk-target-state"), "approved");
     await user.type(screen.getByTestId("bulk-status-change-reason"), "because");
 

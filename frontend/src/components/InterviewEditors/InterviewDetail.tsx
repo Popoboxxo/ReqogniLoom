@@ -28,7 +28,11 @@ interface InterviewDetailProps {
   onChanged: () => void;
 }
 
-export function InterviewDetail({ interview, artifactType, onChanged }: InterviewDetailProps): JSX.Element {
+export function InterviewDetail({
+  interview,
+  artifactType,
+  onChanged,
+}: InterviewDetailProps): JSX.Element {
   const { t } = useTranslation();
   const [session, setSession] = useState<InterviewState | null>(interview);
   const [isAbandoning, setIsAbandoning] = useState(false);
@@ -44,7 +48,11 @@ export function InterviewDetail({ interview, artifactType, onChanged }: Intervie
   }, [interview]);
 
   if (!interview) {
-    return <p className={styles.placeholder}>{t("interviews.selectInterview", "Select an interview session")}</p>;
+    return (
+      <p className={styles.placeholder}>
+        {t("interviews.selectInterview", "Select an interview session")}
+      </p>
+    );
   }
 
   const current = session ?? interview;
@@ -91,7 +99,11 @@ export function InterviewDetail({ interview, artifactType, onChanged }: Intervie
                   disabled={isAbandoning}
                   onClick={() => void handleAbandon()}
                 >
-                  {isAbandoning ? <Spinner label={t("actions.confirm", "Confirm")} /> : t("actions.confirm", "Confirm")}
+                  {isAbandoning ? (
+                    <Spinner label={t("actions.confirm", "Confirm")} />
+                  ) : (
+                    t("actions.confirm", "Confirm")
+                  )}
                 </button>
                 <button
                   type="button"
@@ -133,7 +145,9 @@ export function InterviewDetail({ interview, artifactType, onChanged }: Intervie
       {current.session_kind !== "multi" &&
         (current.missing_fields ?? []).some((f) => "name" in f) && (
           <div className={styles.section}>
-            <h3 className={styles.sectionTitle}>{t("interviews.missingFields", "Still missing")}</h3>
+            <h3 className={styles.sectionTitle}>
+              {t("interviews.missingFields", "Still missing")}
+            </h3>
             <ul className={styles.missingFieldList} data-testid="interview-missing-fields">
               {(current.missing_fields ?? [])
                 .filter((f): f is InterviewField => "name" in f)

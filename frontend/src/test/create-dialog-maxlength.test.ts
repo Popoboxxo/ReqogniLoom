@@ -145,9 +145,7 @@ describe("every create dialog wires the field contract (#1392/#1393)", () => {
 
   it("reports no violation beyond the documented baseline across all 12", () => {
     const expected = Object.values(KNOWN_CONTRACT_GAPS).flat();
-    expect(checkCreateDialogContracts(CREATE_DIALOG_CONTRACTS, readComponent)).toEqual(
-      expected
-    );
+    expect(checkCreateDialogContracts(CREATE_DIALOG_CONTRACTS, readComponent)).toEqual(expected);
   });
 });
 
@@ -260,7 +258,7 @@ describe("the contract checker itself is falsifiable", () => {
   it("fails a dialog with no contract seam at all", () => {
     const violations = checkCreateDialogContract(
       contract,
-      readerWith({ [HOST]: "<input id=\"synthetic-title\" required />" })
+      readerWith({ [HOST]: '<input id="synthetic-title" required />' })
     );
 
     // Two independent facts are missing: the seam and the spread.
@@ -355,7 +353,7 @@ describe("the contract checker itself is falsifiable", () => {
     );
 
     expect(violations).toEqual([
-      'Synthetic static dialog (SyntheticEditors/SyntheticDialog.tsx): `staticContracts` ' +
+      "Synthetic static dialog (SyntheticEditors/SyntheticDialog.tsx): `staticContracts` " +
         'declares no "name" entry — the control has no contract to read',
     ]);
   });

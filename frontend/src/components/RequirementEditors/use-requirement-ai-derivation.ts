@@ -38,10 +38,7 @@ export interface UseRequirementAiDerivationResult {
   aiDeriveStatus: string | null;
   aiDeriveIsError: boolean;
   handleAiDerive: () => Promise<void>;
-  handleAiDraftDecision: (
-    drafts: AiDerivationDraft[],
-    parked: boolean
-  ) => Promise<void>;
+  handleAiDraftDecision: (drafts: AiDerivationDraft[], parked: boolean) => Promise<void>;
   closeAiDeriveDialog: () => void;
 }
 

@@ -33,21 +33,32 @@ describe("useBundleCompressionStatus", () => {
     vi.mocked(requirementBundleApi.getCompressionStatus)
       .mockResolvedValueOnce({ task_id: "t1", status: "pending", result: null, error: null })
       .mockResolvedValueOnce({ task_id: "t1", status: "running", result: null, error: null })
-      .mockResolvedValueOnce({ task_id: "t1", status: "done", result: { result: "text" }, error: null });
+      .mockResolvedValueOnce({
+        task_id: "t1",
+        status: "done",
+        result: { result: "text" },
+        error: null,
+      });
 
     const { result } = renderHook(() => useBundleCompressionStatus("t1", 1000));
 
     await act(async () => {});
     expect(result.current.status).toBe("pending");
-    await act(async () => { vi.advanceTimersByTime(1000); });
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
     expect(result.current.status).toBe("running");
-    await act(async () => { vi.advanceTimersByTime(1000); });
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
     expect(result.current.status).toBe("done");
 
     expect(requirementBundleApi.getCompressionStatus).toHaveBeenCalledTimes(3);
 
     // No further calls once "done" — advancing time must not poll again.
-    await act(async () => { vi.advanceTimersByTime(5000); });
+    await act(async () => {
+      vi.advanceTimersByTime(5000);
+    });
     expect(requirementBundleApi.getCompressionStatus).toHaveBeenCalledTimes(3);
   });
 
@@ -85,19 +96,27 @@ describe("useBundleCompressionStatus", () => {
 
   it("stops polling and clears the interval on unmount", async () => {
     vi.mocked(requirementBundleApi.getCompressionStatus).mockResolvedValue({
-      task_id: "t1", status: "pending", result: null, error: null,
+      task_id: "t1",
+      status: "pending",
+      result: null,
+      error: null,
     });
     const { unmount } = renderHook(() => useBundleCompressionStatus("t1", 1000));
     await act(async () => {});
     expect(requirementBundleApi.getCompressionStatus).toHaveBeenCalledTimes(1);
     unmount();
-    await act(async () => { vi.advanceTimersByTime(5000); });
+    await act(async () => {
+      vi.advanceTimersByTime(5000);
+    });
     expect(requirementBundleApi.getCompressionStatus).toHaveBeenCalledTimes(1);
   });
 
   it("surfaces a failed status without throwing", async () => {
     vi.mocked(requirementBundleApi.getCompressionStatus).mockResolvedValue({
-      task_id: "t1", status: "failed", result: null, error: "LLM_TOKEN_LIMIT_EXCEEDED",
+      task_id: "t1",
+      status: "failed",
+      result: null,
+      error: "LLM_TOKEN_LIMIT_EXCEEDED",
     });
     const { result } = renderHook(() => useBundleCompressionStatus("t1", 1000));
     await act(async () => {});
@@ -107,7 +126,10 @@ describe("useBundleCompressionStatus", () => {
 
   it("surfaces a not_found status (cross-tenant/expired task_id, ADR-03) as terminal and stops polling", async () => {
     vi.mocked(requirementBundleApi.getCompressionStatus).mockResolvedValue({
-      task_id: "t1", status: "not_found", result: null, error: null,
+      task_id: "t1",
+      status: "not_found",
+      result: null,
+      error: null,
     });
     const { result } = renderHook(() => useBundleCompressionStatus("t1", 1000));
     await act(async () => {});
@@ -115,19 +137,25 @@ describe("useBundleCompressionStatus", () => {
     expect(result.current.error).toBeNull();
     expect(result.current.isPolling).toBe(false);
 
-    await act(async () => { vi.advanceTimersByTime(5000); });
+    await act(async () => {
+      vi.advanceTimersByTime(5000);
+    });
     expect(requirementBundleApi.getCompressionStatus).toHaveBeenCalledTimes(1);
   });
 
   it("surfaces a network/getCompressionStatus rejection as a synthetic failed status and stops polling", async () => {
-    vi.mocked(requirementBundleApi.getCompressionStatus).mockRejectedValue(new Error("Network error"));
+    vi.mocked(requirementBundleApi.getCompressionStatus).mockRejectedValue(
+      new Error("Network error")
+    );
     const { result } = renderHook(() => useBundleCompressionStatus("t1", 1000));
     await act(async () => {});
     expect(result.current.status).toBe("failed");
     expect(result.current.error).toBe("Network error");
     expect(result.current.isPolling).toBe(false);
 
-    await act(async () => { vi.advanceTimersByTime(5000); });
+    await act(async () => {
+      vi.advanceTimersByTime(5000);
+    });
     expect(requirementBundleApi.getCompressionStatus).toHaveBeenCalledTimes(1);
   });
 
@@ -156,7 +184,11 @@ describe("useBundleCompressionStatus", () => {
 
     // The old t1 interval must be gone — advancing time must not re-poll t1.
     const callsAfterSwitch = vi.mocked(requirementBundleApi.getCompressionStatus).mock.calls.length;
-    await act(async () => { vi.advanceTimersByTime(5000); });
-    expect(vi.mocked(requirementBundleApi.getCompressionStatus).mock.calls.length).toBe(callsAfterSwitch);
+    await act(async () => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(vi.mocked(requirementBundleApi.getCompressionStatus).mock.calls.length).toBe(
+      callsAfterSwitch
+    );
   });
 });

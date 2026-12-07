@@ -39,9 +39,7 @@ vi.mock("../../context/LinkTypeContext", () => ({
       { key: "derives-from", definition: { label: {}, allowed_pairs: [] } },
       { key: "references", definition: { label: {}, allowed_pairs: [] } },
     ],
-    creatableLinkTypes: [
-      { key: "derives-from", definition: { label: {}, allowed_pairs: [] } },
-    ],
+    creatableLinkTypes: [{ key: "derives-from", definition: { label: {}, allowed_pairs: [] } }],
     isLoading: false,
     error: null,
     reload: vi.fn(),
@@ -116,20 +114,14 @@ function setViewport(width: number): void {
 function renderShell(): ReturnType<typeof render> {
   return render(
     <MemoryRouter>
-      <InspectorShell
-        kind="glossary"
-        entityId={TERM.id}
-        artifactPk={TERM.global_uuid ?? null}
-      />
-    </MemoryRouter>,
+      <InspectorShell kind="glossary" entityId={TERM.id} artifactPk={TERM.global_uuid ?? null} />
+    </MemoryRouter>
   );
 }
 
 describe("GlossaryDetailPanel — usages block is gone (#1762 M5)", () => {
   it("renders definition and actions, but no 'Verwendungen' block under the definition", () => {
-    render(
-      <GlossaryDetailPanel term={TERM} onEdit={vi.fn()} onDelete={vi.fn()} />,
-    );
+    render(<GlossaryDetailPanel term={TERM} onEdit={vi.fn()} onDelete={vi.fn()} />);
 
     expect(screen.getByTestId("glossary-detail")).toBeInTheDocument();
     expect(screen.getByText("A documented need.")).toBeInTheDocument();
@@ -146,7 +138,7 @@ describe("glossary inspector — Links tab (#1762 M5)", () => {
     window.history.replaceState({}, "", "/glossary");
     setViewport(1440);
     vi.mocked(tracelinksModule.tracelinksApi.listForArtifact).mockResolvedValue(
-      TRACE_RESPONSE as never,
+      TRACE_RESPONSE as never
     );
     vi.mocked(commentsModule.commentsApi.list).mockResolvedValue([]);
     vi.mocked(glossaryModule.glossaryApi.versions).mockResolvedValue([]);
@@ -171,9 +163,7 @@ describe("glossary inspector — Links tab (#1762 M5)", () => {
     });
     expect(await screen.findByText(/System requirement/)).toBeInTheDocument();
     // …and the "jump into the spine" line does not exist for a glossary term.
-    expect(
-      screen.queryByRole("button", { name: /In der Spine anzeigen/ }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /In der Spine anzeigen/ })).not.toBeInTheDocument();
   });
 
   it("keys the comments tab on global_uuid, not on the entity id", async () => {

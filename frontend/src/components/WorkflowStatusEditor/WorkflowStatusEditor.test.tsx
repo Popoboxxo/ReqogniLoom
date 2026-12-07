@@ -34,9 +34,7 @@ vi.mock("react-i18next", () => ({
 import { WorkflowStatusEditor } from "./WorkflowStatusEditor";
 import { workflowTransitionsApi } from "../../api/workflow-transitions";
 
-const getTransitions = workflowTransitionsApi.getTransitions as ReturnType<
-  typeof vi.fn
->;
+const getTransitions = workflowTransitionsApi.getTransitions as ReturnType<typeof vi.fn>;
 const transition = workflowTransitionsApi.transition as ReturnType<typeof vi.fn>;
 
 const renderEditor = (props?: Partial<Parameters<typeof WorkflowStatusEditor>[0]>) =>
@@ -70,14 +68,9 @@ describe("WorkflowStatusEditor (REQ-161)", () => {
     );
     // The raw state travels alongside the (translated) label, so locale-aware
     // consumers (E2E specs) never have to assert on presentation text.
-    expect(screen.getByTestId("workflow-current-status")).toHaveAttribute(
-      "data-status",
-      "draft"
-    );
+    expect(screen.getByTestId("workflow-current-status")).toHaveAttribute("data-status", "draft");
     fireEvent.click(screen.getByTestId("workflow-transition-trigger"));
-    expect(
-      screen.getByTestId("workflow-transition-option-approved")
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("workflow-transition-option-approved")).toBeInTheDocument();
   });
 
   it("performs a transition without a reason and reports the new status", async () => {
@@ -156,12 +149,8 @@ describe("WorkflowStatusEditor (REQ-161)", () => {
 
     renderEditor();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("workflow-not-initialized")).toBeInTheDocument()
-    );
-    expect(
-      screen.queryByTestId("workflow-transition-trigger")
-    ).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("workflow-not-initialized")).toBeInTheDocument());
+    expect(screen.queryByTestId("workflow-transition-trigger")).not.toBeInTheDocument();
   });
 
   it("surfaces an error when the transition fails", async () => {
@@ -200,8 +189,6 @@ describe("WorkflowStatusEditor (REQ-161)", () => {
     await waitFor(() =>
       expect(screen.getByTestId("workflow-current-status")).toHaveTextContent("draft")
     );
-    expect(
-      screen.queryByTestId("workflow-transition-trigger")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("workflow-transition-trigger")).not.toBeInTheDocument();
   });
 });

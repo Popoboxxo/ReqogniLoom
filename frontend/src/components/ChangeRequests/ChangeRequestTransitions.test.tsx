@@ -66,10 +66,7 @@ vi.mock("../../context/AuthContext", () => ({
 }));
 
 import { changeRequestsApi } from "../../api/change-requests";
-import type {
-  ChangeRequest,
-  ChangeRequestImpactContext,
-} from "../../api/change-requests";
+import type { ChangeRequest, ChangeRequestImpactContext } from "../../api/change-requests";
 import { ApiRequestError } from "../../api/errors";
 import { ChangeRequestDetailView } from "./ChangeRequestDetailView";
 
@@ -140,13 +137,13 @@ function renderView(): ReturnType<typeof render> {
       <Routes>
         <Route path="/change-requests/:id" element={<ChangeRequestDetailView />} />
       </Routes>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
 }
 
 async function prime(
   transitions: unknown = TRANSITIONS,
-  detail: ChangeRequest = makeDetail(),
+  detail: ChangeRequest = makeDetail()
 ): Promise<void> {
   api.get.mockResolvedValue(detail);
   api.getImpactContext.mockResolvedValue(makeContext());
@@ -168,9 +165,7 @@ describe("ChangeRequestDetailView — CCB transitions (S6.11)", () => {
     await prime();
     renderView();
 
-    expect(
-      await screen.findByTestId("change-request-transition-submitted"),
-    ).toBeEnabled();
+    expect(await screen.findByTestId("change-request-transition-submitted")).toBeEnabled();
     expect(screen.getByTestId("change-request-transitions")).toBeInTheDocument();
   });
 
@@ -187,7 +182,7 @@ describe("ChangeRequestDetailView — CCB transitions (S6.11)", () => {
     await user.click(screen.getByTestId("change-request-transition-confirm"));
 
     expect(screen.getByTestId("change-request-transition-reason-error")).toHaveTextContent(
-      "changeRequests.transitions.reasonRequired",
+      "changeRequests.transitions.reasonRequired"
     );
     expect(api.postTransition).not.toHaveBeenCalled();
   });
@@ -203,25 +198,17 @@ describe("ChangeRequestDetailView — CCB transitions (S6.11)", () => {
     renderView();
 
     await user.click(await screen.findByTestId("change-request-transition-submitted"));
-    await user.type(
-      screen.getByTestId("change-request-transition-reason-input"),
-      "Ready for CCB",
-    );
+    await user.type(screen.getByTestId("change-request-transition-reason-input"), "Ready for CCB");
     await user.click(screen.getByTestId("change-request-transition-confirm"));
 
     await waitFor(() =>
-      expect(api.postTransition).toHaveBeenCalledWith(
-        CR_ID,
-        "submitted",
-        "Ready for CCB",
-        7,
-      ),
+      expect(api.postTransition).toHaveBeenCalledWith(CR_ID, "submitted", "Ready for CCB", 7)
     );
     // Both halves are refetched: the state changed and so did the allowed set.
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(api.getTransitions).toHaveBeenCalledTimes(2));
     expect(await screen.findByTestId("change-request-transition-status")).toHaveTextContent(
-      "changeRequests.transitions.done",
+      "changeRequests.transitions.done"
     );
   });
 
@@ -243,16 +230,14 @@ describe("ChangeRequestDetailView — CCB transitions (S6.11)", () => {
 
     await user.click(await screen.findByTestId("change-request-transition-approved"));
 
-    await waitFor(() =>
-      expect(api.postTransition).toHaveBeenCalledWith(CR_ID, "approved", "", 7),
-    );
+    await waitFor(() => expect(api.postTransition).toHaveBeenCalledWith(CR_ID, "approved", "", 7));
   });
 
   it("maps a 409 CHANGE_IMPACT_MISSING to its copy and focuses the run anchor", async () => {
     const user = userEvent.setup();
     await prime();
     api.postTransition.mockRejectedValue(
-      new ApiRequestError({ status: 409, code: "CHANGE_IMPACT_MISSING" }),
+      new ApiRequestError({ status: 409, code: "CHANGE_IMPACT_MISSING" })
     );
     renderView();
 
@@ -263,9 +248,7 @@ describe("ChangeRequestDetailView — CCB transitions (S6.11)", () => {
     const alert = await screen.findByTestId("change-request-transition-error");
     expect(alert).toHaveAttribute("role", "alert");
     expect(alert).toHaveTextContent("changeRequests.errors.CHANGE_IMPACT_MISSING");
-    await waitFor(() =>
-      expect(document.getElementById("cr-impact-run-heading")).toHaveFocus(),
-    );
+    await waitFor(() => expect(document.getElementById("cr-impact-run-heading")).toHaveFocus());
   });
 
   it("keeps the SoD hint when the requestor is the current user", async () => {
@@ -273,9 +256,7 @@ describe("ChangeRequestDetailView — CCB transitions (S6.11)", () => {
     await prime();
     renderView();
 
-    expect(
-      await screen.findByTestId("change-request-self-approval-hint"),
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("change-request-self-approval-hint")).toBeInTheDocument();
   });
 
   it("shows the missing-role reason instead of action buttons for a viewer", async () => {
@@ -283,9 +264,9 @@ describe("ChangeRequestDetailView — CCB transitions (S6.11)", () => {
     await prime({ ...TRANSITIONS, current_state: "draft", allowed_transitions: [] });
     renderView();
 
-    expect(
-      await screen.findByTestId("change-request-transitions-none"),
-    ).toHaveTextContent("changeRequests.gate.transition");
+    expect(await screen.findByTestId("change-request-transitions-none")).toHaveTextContent(
+      "changeRequests.gate.transition"
+    );
     expect(screen.queryByTestId("change-request-transition-submitted")).toBeNull();
   });
 
@@ -295,8 +276,8 @@ describe("ChangeRequestDetailView — CCB transitions (S6.11)", () => {
     api.getTransitions.mockRejectedValue(new ApiRequestError({ status: 500 }));
     renderView();
 
-    expect(
-      await screen.findByTestId("change-request-transitions-unavailable"),
-    ).toHaveTextContent("changeRequests.transitions.unavailable");
+    expect(await screen.findByTestId("change-request-transitions-unavailable")).toHaveTextContent(
+      "changeRequests.transitions.unavailable"
+    );
   });
 });

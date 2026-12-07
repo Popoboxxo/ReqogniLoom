@@ -50,10 +50,9 @@ describe("useCardFields — workspace identity gate", () => {
       activeWorkspace: { id: PLACEHOLDER_WORKSPACE_ID },
     }));
 
-    const { rerender } = renderHook(
-      ({ id }: { id: string }) => useCardFields(id),
-      { initialProps: { id: PLACEHOLDER_ID } }
-    );
+    const { rerender } = renderHook(({ id }: { id: string }) => useCardFields(id), {
+      initialProps: { id: PLACEHOLDER_ID },
+    });
 
     await act(async () => {});
     expect(cardFieldsApi.load).not.toHaveBeenCalled();
@@ -63,9 +62,7 @@ describe("useCardFields — workspace identity gate", () => {
     }));
     rerender({ id: REAL_ID });
 
-    await waitFor(() =>
-      expect(cardFieldsApi.load).toHaveBeenCalledWith(REAL_ID)
-    );
+    await waitFor(() => expect(cardFieldsApi.load).toHaveBeenCalledWith(REAL_ID));
     expect(cardFieldsApi.load).not.toHaveBeenCalledWith(PLACEHOLDER_ID);
   });
 });

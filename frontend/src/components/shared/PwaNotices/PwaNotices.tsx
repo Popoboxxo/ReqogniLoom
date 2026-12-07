@@ -7,11 +7,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  onPwaUpdateAvailable,
-  pwaApplyUpdate,
-  pwaNeedsRefresh,
-} from "../../../pwa/register";
+import { onPwaUpdateAvailable, pwaApplyUpdate, pwaNeedsRefresh } from "../../../pwa/register";
 import styles from "./PwaNotices.module.css";
 
 export function PwaNotices(): JSX.Element | null {
@@ -50,7 +46,12 @@ export function PwaNotices(): JSX.Element | null {
       {updateAvailable && (
         <div className={`${styles.pwaNotice} ${styles.update}`} data-testid="pwa-update-banner">
           <span>{t("pwa.updateAvailable", "A new version is available.")}</span>
-          <button type="button" className="btn-primary" onClick={applyUpdate} data-testid="pwa-update-apply">
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={applyUpdate}
+            data-testid="pwa-update-apply"
+          >
             {t("pwa.updateApply", "Reload now")}
           </button>
         </div>

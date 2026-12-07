@@ -106,9 +106,7 @@ export function ColumnFilterPopover({
             </label>
           );
         })}
-        {options.length === 0 && (
-          <p className={styles.hint}>{t("table.filterNoOptions")}</p>
-        )}
+        {options.length === 0 && <p className={styles.hint}>{t("table.filterNoOptions")}</p>}
       </fieldset>
     );
   }

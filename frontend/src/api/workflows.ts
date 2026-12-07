@@ -270,19 +270,14 @@ export const workflowsApi = {
       workspace_id: workspaceId,
       item_type: entityType,
     }).toString();
-    return apiClient.get<WorkflowDefinitionGraph>(
-      `/workflows/definition/?${qs}`
-    );
+    return apiClient.get<WorkflowDefinitionGraph>(`/workflows/definition/?${qs}`);
   },
 
   /**
    * Convenience wrapper: fetch a definition and derive the editor's
    * ``WorkflowGraph`` (state classification, edge counts, transition labels).
    */
-  async getGraph(
-    entityType: WorkflowEntityType,
-    workspaceId: UUID
-  ): Promise<WorkflowGraph> {
+  async getGraph(entityType: WorkflowEntityType, workspaceId: UUID): Promise<WorkflowGraph> {
     const raw = await workflowsApi.getDefinition(entityType, workspaceId);
     return toWorkflowGraph(entityType, raw);
   },
@@ -313,10 +308,11 @@ export const workflowsApi = {
     workspaceId: UUID,
     name: string
   ): Promise<WorkflowGraph> {
-    const raw = await apiClient.post<WorkflowDefinitionGraph>(
-      "/workflows/definition/states/",
-      { workspace_id: workspaceId, item_type: entityType, name }
-    );
+    const raw = await apiClient.post<WorkflowDefinitionGraph>("/workflows/definition/states/", {
+      workspace_id: workspaceId,
+      item_type: entityType,
+      name,
+    });
     return toWorkflowGraph(entityType, raw);
   },
 
@@ -406,10 +402,10 @@ export const workflowsApi = {
     entityType: WorkflowEntityType,
     workspaceId: UUID
   ): Promise<WorkflowGraph> {
-    const raw = await apiClient.post<WorkflowDefinitionGraph>(
-      "/workflows/definition/initialize/",
-      { workspace_id: workspaceId, item_type: entityType }
-    );
+    const raw = await apiClient.post<WorkflowDefinitionGraph>("/workflows/definition/initialize/", {
+      workspace_id: workspaceId,
+      item_type: entityType,
+    });
     return toWorkflowGraph(entityType, raw);
   },
 
@@ -424,10 +420,10 @@ export const workflowsApi = {
     entityType: WorkflowEntityType,
     workspaceId: UUID
   ): Promise<WorkflowDefinitionGraph> {
-    return apiClient.post<WorkflowDefinitionGraph>(
-      "/workflows/definition/reset/",
-      { workspace_id: workspaceId, item_type: entityType }
-    );
+    return apiClient.post<WorkflowDefinitionGraph>("/workflows/definition/reset/", {
+      workspace_id: workspaceId,
+      item_type: entityType,
+    });
   },
 
   /** PATCH /api/v1/workflows/<entityId>/ — transition an entity's state. */
@@ -436,12 +432,9 @@ export const workflowsApi = {
     targetState: string,
     changeReason?: string
   ): Promise<WorkflowDefinitionTransitionResult> {
-    return apiClient.patch<WorkflowDefinitionTransitionResult>(
-      `/workflows/${entityId}/`,
-      {
-        target_state: targetState,
-        change_reason: changeReason ?? "",
-      }
-    );
+    return apiClient.patch<WorkflowDefinitionTransitionResult>(`/workflows/${entityId}/`, {
+      target_state: targetState,
+      change_reason: changeReason ?? "",
+    });
   },
 };

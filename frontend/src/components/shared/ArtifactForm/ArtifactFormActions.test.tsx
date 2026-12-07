@@ -48,7 +48,12 @@ function makeActions(): ArtifactFormActionState {
   const noop = (): void => undefined;
   return {
     common: { isReadOnly: false, saving: false, missingCreateValue: false },
-    create: { artifactId: null, saveTestId: SAVE_TEST_ID, missingCreateLabels: [], hintVisible: false },
+    create: {
+      artifactId: null,
+      saveTestId: SAVE_TEST_ID,
+      missingCreateLabels: [],
+      hintVisible: false,
+    },
     changeReason: {
       needed: false,
       value: "",
@@ -79,7 +84,7 @@ describe("<ArtifactFormActions> inside <Dialog> — mobile footer (#2114)", () =
           <input aria-label="Titel" />
           <ArtifactFormActions actions={makeActions()} onCancel={() => undefined} />
         </form>
-      </Dialog>,
+      </Dialog>
     );
 
     const save = screen.getByTestId(SAVE_TEST_ID);
@@ -103,7 +108,7 @@ describe("<ArtifactFormActions> inside <Dialog> — mobile footer (#2114)", () =
         <form>
           <ArtifactFormActions actions={makeActions()} onCancel={() => undefined} />
         </form>
-      </Dialog>,
+      </Dialog>
     );
 
     const actions = screen.getByTestId(SAVE_TEST_ID).parentElement!;
@@ -138,17 +143,17 @@ describe("ArtifactForm.module.css — pinned action row contract (#2114)", () =>
   it("pins the row to the bottom of the dialog body inside the sheet query", () => {
     expect(SHEET_CSS).toContain(":global([data-dialog-body]) .actions");
     expect(SHEET_CSS).toMatch(
-      /:global\(\[data-dialog-body\]\)\s*\.actions\s*\{[^}]*position:\s*sticky;/,
+      /:global\(\[data-dialog-body\]\)\s*\.actions\s*\{[^}]*position:\s*sticky;/
     );
     // The clamp is offset by the row's own negative bottom margin (the body's
     // `padding-bottom` it cancels); with `bottom: 0` the "stuck" position
     // pulls the row up over the summary line above it (measured: 4px).
     expect(SHEET_CSS).toMatch(
-      /:global\(\[data-dialog-body\]\)\s*\.actions\s*\{[^}]*bottom:\s*calc\(-1 \* var\(--space-5\)\);/,
+      /:global\(\[data-dialog-body\]\)\s*\.actions\s*\{[^}]*bottom:\s*calc\(-1 \* var\(--space-5\)\);/
     );
     // Opaque, themed surface — fields scroll underneath the pinned row.
     expect(SHEET_CSS).toMatch(
-      /:global\(\[data-dialog-body\]\)\s*\.actions\s*\{[^}]*background:\s*var\(--color-surface-raised\);/,
+      /:global\(\[data-dialog-body\]\)\s*\.actions\s*\{[^}]*background:\s*var\(--color-surface-raised\);/
     );
   });
 
@@ -160,7 +165,7 @@ describe("ArtifactForm.module.css — pinned action row contract (#2114)", () =>
 
   it("gives the pinned actions the 44px touch-target rung", () => {
     expect(SHEET_CSS).toMatch(
-      /:global\(\[data-dialog-body\]\)\s*\.actions button\s*\{[^}]*min-height:\s*var\(--btn-h-lg\);/,
+      /:global\(\[data-dialog-body\]\)\s*\.actions button\s*\{[^}]*min-height:\s*var\(--btn-h-lg\);/
     );
   });
 });

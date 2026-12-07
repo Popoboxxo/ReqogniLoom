@@ -21,9 +21,7 @@ export interface UseActorCandidatesResult {
   loadError: string | null;
 }
 
-export function useActorCandidates(
-  workspaceId: string | undefined
-): UseActorCandidatesResult {
+export function useActorCandidates(workspaceId: string | undefined): UseActorCandidatesResult {
   const [candidates, setCandidates] = useState<ActorCandidate[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);

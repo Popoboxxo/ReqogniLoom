@@ -95,7 +95,7 @@ function renderGoals(entry = "/goals"): ReturnType<typeof render> {
   return render(
     <MemoryRouter initialEntries={[entry]}>
       <GoalsPage />
-    </MemoryRouter>,
+    </MemoryRouter>
   );
 }
 
@@ -138,13 +138,12 @@ describe("GoalsPage — inspector shell (#1762 M4)", () => {
     vi.mocked(goalsModule.goalsApi.versions).mockResolvedValue([]);
     vi.mocked(mainGoalModule.mainGoalApi.current).mockResolvedValue(MAIN_GOAL);
     vi.mocked(mainGoalModule.mainGoalApi.versions).mockResolvedValue([]);
-    vi.mocked(workflowTransitionsModule.workflowTransitionsApi.getTransitions)
-      .mockResolvedValue({
-        current_state: "Freigegeben",
-        states: ["Entwurf", "Freigegeben", "Archiviert"],
-        allowed_transitions: [],
-        proposed_by: null,
-      });
+    vi.mocked(workflowTransitionsModule.workflowTransitionsApi.getTransitions).mockResolvedValue({
+      current_state: "Freigegeben",
+      states: ["Entwurf", "Freigegeben", "Archiviert"],
+      allowed_transitions: [],
+      proposed_by: null,
+    });
     vi.mocked(workflowsModule.workflowsApi.getGraph).mockResolvedValue({
       item_type: "Goal",
       states: [{ name: "Entwurf" }, { name: "Freigegeben" }, { name: "Archiviert" }],
@@ -165,16 +164,11 @@ describe("GoalsPage — inspector shell (#1762 M4)", () => {
     await selectNode("g1");
 
     await waitFor(() => expect(screen.getByTestId("inspector-shell")).toBeInTheDocument());
-    expect(screen.getByTestId("inspector-shell")).toHaveAttribute(
-      "data-artifact-kind",
-      "goal",
-    );
+    expect(screen.getByTestId("inspector-shell")).toHaveAttribute("data-artifact-kind", "goal");
     expectTabs(["version", "diff", "links", "comments", "summary"]);
 
     fireEvent.click(screen.getByTestId("inspector-tab-comments"));
-    await waitFor(() =>
-      expect(commentsModule.commentsApi.list).toHaveBeenCalledWith("art-g1"),
-    );
+    await waitFor(() => expect(commentsModule.commentsApi.list).toHaveBeenCalledWith("art-g1"));
     expect(commentsModule.commentsApi.list).not.toHaveBeenCalledWith("g1");
   });
 
@@ -182,17 +176,12 @@ describe("GoalsPage — inspector shell (#1762 M4)", () => {
     renderGoals();
 
     await waitFor(() => expect(screen.getByTestId("inspector-shell")).toBeInTheDocument());
-    expect(screen.getByTestId("inspector-shell")).toHaveAttribute(
-      "data-artifact-kind",
-      "mainGoal",
-    );
+    expect(screen.getByTestId("inspector-shell")).toHaveAttribute("data-artifact-kind", "mainGoal");
     expectTabs(["version", "diff", "comments", "summary"]);
     expect(screen.queryByTestId("inspector-tab-links")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("inspector-tab-comments"));
-    await waitFor(() =>
-      expect(commentsModule.commentsApi.list).toHaveBeenCalledWith("art-mg1"),
-    );
+    await waitFor(() => expect(commentsModule.commentsApi.list).toHaveBeenCalledWith("art-mg1"));
   });
 
   it("omits the comments and summary tabs for a MainGoal that publishes no Artifact UUID (M4-4)", async () => {
@@ -215,39 +204,28 @@ describe("GoalsPage — inspector shell (#1762 M4)", () => {
     renderGoals();
     await selectNode("g1");
 
-    await waitFor(() =>
-      expect(screen.getByTestId("inspector-tab-links")).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByTestId("inspector-tab-links")).toBeInTheDocument());
     fireEvent.click(screen.getByTestId("inspector-tab-links"));
-    expect(screen.getByTestId("inspector-tab-links")).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    expect(screen.getByTestId("inspector-tab-links")).toHaveAttribute("aria-selected", "true");
 
     // Switch to the main goal: no Links tab exists there.
     await selectNode("__main-goal__");
     await waitFor(() =>
-      expect(screen.queryByTestId("inspector-tab-links")).not.toBeInTheDocument(),
+      expect(screen.queryByTestId("inspector-tab-links")).not.toBeInTheDocument()
     );
 
     // …and back: the shared slot remembers the Goal tab (I-14).
     await selectNode("g1");
     await waitFor(() =>
-      expect(screen.getByTestId("inspector-shell")).toHaveAttribute(
-        "data-artifact-kind",
-        "goal",
-      ),
+      expect(screen.getByTestId("inspector-shell")).toHaveAttribute("data-artifact-kind", "goal")
     );
     await waitFor(() =>
-      expect(screen.getByTestId("inspector-tab-links")).toHaveAttribute(
-        "aria-selected",
-        "true",
-      ),
+      expect(screen.getByTestId("inspector-tab-links")).toHaveAttribute("aria-selected", "true")
     );
 
     // Exactly one slot for both kinds — no per-kind duplicate (I-14).
     const tabKeys = Object.keys(sessionStorage).filter((key) =>
-      key.startsWith("reqflow_inspector_tab_"),
+      key.startsWith("reqflow_inspector_tab_")
     );
     expect(tabKeys).toEqual(["reqflow_inspector_tab_goals"]);
   });
@@ -257,14 +235,9 @@ describe("GoalsPage — inspector shell (#1762 M4)", () => {
     renderGoals();
 
     await waitFor(() =>
-      expect(screen.getByTestId("inspector-tab-comments")).toHaveAttribute(
-        "aria-selected",
-        "true",
-      ),
+      expect(screen.getByTestId("inspector-tab-comments")).toHaveAttribute("aria-selected", "true")
     );
-    await waitFor(() =>
-      expect(commentsModule.commentsApi.list).toHaveBeenCalledWith("art-mg1"),
-    );
+    await waitFor(() => expect(commentsModule.commentsApi.list).toHaveBeenCalledWith("art-mg1"));
   });
 
   it("puts the Goal chain in the trace footer sibling and keeps it out of the detail (DoD 5/6)", async () => {
@@ -280,18 +253,14 @@ describe("GoalsPage — inspector shell (#1762 M4)", () => {
 
     // MainGoal has no trace graph at all (spec §3).
     await selectNode("__main-goal__");
-    await waitFor(() =>
-      expect(screen.queryByTestId("trace-footer")).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.queryByTestId("trace-footer")).not.toBeInTheDocument());
   });
 
   it("shows identity and workflow status in each kind's artifact head (DoD 2)", async () => {
     renderGoals();
 
     const mainHead = await screen.findByTestId("main-goal-artifact-head");
-    expect(within(mainHead).getByTestId("main-goal-status")).toHaveTextContent(
-      "Freigegeben",
-    );
+    expect(within(mainHead).getByTestId("main-goal-status")).toHaveTextContent("Freigegeben");
     expect(within(mainHead).getByTestId("main-goal-detail-id")).toBeInTheDocument();
 
     await selectNode("g1");

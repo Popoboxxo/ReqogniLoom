@@ -80,11 +80,7 @@ export interface FocusModeControls {
  * safely put them in effect dependency lists.
  */
 export function useFocusMode(): FocusModeControls {
-  const focusModeActive = useSyncExternalStore(
-    subscribe,
-    getSnapshot,
-    getServerSnapshot,
-  );
+  const focusModeActive = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
   const enter = useCallback(() => setFocusMode(true), []);
   const exit = useCallback(() => setFocusMode(false), []);

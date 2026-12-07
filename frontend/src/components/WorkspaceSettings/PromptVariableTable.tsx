@@ -18,10 +18,7 @@
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 
-import type {
-  PromptVariableScope,
-  PromptVariableState,
-} from "../../api/prompt-variables";
+import type { PromptVariableScope, PromptVariableState } from "../../api/prompt-variables";
 
 export interface PromptVariableTableProps {
   /** Slot the table belongs to — only used to build stable data-testids. */
@@ -114,9 +111,7 @@ export function PromptVariableTable({
   return (
     <div style={wrapperStyle} data-testid={`prompt-vars-${slotName}`}>
       <table style={tableStyle}>
-        <caption className="visually-hidden">
-          {t("common.tableCaption")}
-        </caption>
+        <caption className="visually-hidden">{t("common.tableCaption")}</caption>
         <thead>
           <tr>
             <th scope="col" style={headCellStyle}>
@@ -153,16 +148,10 @@ export function PromptVariableTable({
               <td style={monoCellStyle}>
                 {row.kind === "config"
                   ? formatValue(row.effective_value)
-                  : t(
-                      "settings.promptVariables.computedValue",
-                      "wird vom System berechnet"
-                    )}
+                  : t("settings.promptVariables.computedValue", "wird vom System berechnet")}
               </td>
               <td style={cellStyle}>
-                <span
-                  style={badgeStyle}
-                  data-testid={`prompt-var-${slotName}-${row.name}-origin`}
-                >
+                <span style={badgeStyle} data-testid={`prompt-var-${slotName}-${row.name}-origin`}>
                   {row.kind === "config"
                     ? originLabel(row.effective_scope)
                     : t("settings.promptVariables.originCode", "Code")}

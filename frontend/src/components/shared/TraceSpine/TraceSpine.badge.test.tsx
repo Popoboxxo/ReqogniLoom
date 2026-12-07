@@ -15,14 +15,12 @@ import { TraceSpine } from "./TraceSpine";
 import type { ChainStation } from "./useDerivationChain";
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string, second?: unknown) => (typeof second === "string" ? second : key) }),
+  useTranslation: () => ({
+    t: (key: string, second?: unknown) => (typeof second === "string" ? second : key),
+  }),
 }));
 
-function station(
-  key: string,
-  artifactType: string,
-  verifications: number,
-): ChainStation {
+function station(key: string, artifactType: string, verifications: number): ChainStation {
   return {
     key,
     artifactType,
@@ -58,7 +56,7 @@ describe("TraceSpine — verification badge (M1-9)", () => {
           station("adr", "Adr", 0),
         ]}
         testId="spine"
-      />,
+      />
     );
 
     const [need, risk, adr] = screen.getAllByTestId("spine-station");
@@ -69,12 +67,7 @@ describe("TraceSpine — verification badge (M1-9)", () => {
   });
 
   it("keeps the disabled badge on requirement stations without verifications", () => {
-    render(
-      <TraceSpine
-        stations={[station("requirement", "Requirement", 0)]}
-        testId="spine"
-      />,
-    );
+    render(<TraceSpine stations={[station("requirement", "Requirement", 0)]} testId="spine" />);
 
     const badge = screen.getByTestId("spine-verification");
     expect(badge).toBeDisabled();

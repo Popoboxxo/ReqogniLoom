@@ -10,13 +10,7 @@
 
 import { describe, it, expect, vi } from "vitest";
 import type { ReactNode } from "react";
-import {
-  render,
-  screen,
-  within,
-  fireEvent,
-  type RenderResult,
-} from "@testing-library/react";
+import { render, screen, within, fireEvent, type RenderResult } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "../i18n/index";
 
@@ -70,9 +64,7 @@ const CHAPTERS: ReadingChapter[] = [
   },
 ];
 
-function makeReading(
-  overrides: Partial<DocumentReading> = {}
-): DocumentReading {
+function makeReading(overrides: Partial<DocumentReading> = {}): DocumentReading {
   return {
     id: "doc-1",
     artifact_id: "art-1",
@@ -116,9 +108,7 @@ function renderView(
     defaultOptions: { queries: { retry: false } },
   });
   function Wrapper({ children }: { children: ReactNode }): JSX.Element {
-    return (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    );
+    return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   }
   return render(
     <Wrapper>
@@ -135,9 +125,7 @@ function renderView(
 }
 
 function chapterSections(container: HTMLElement): Element[] {
-  return Array.from(
-    container.querySelectorAll('[data-testid^="document-reading-chapter-"]')
-  );
+  return Array.from(container.querySelectorAll('[data-testid^="document-reading-chapter-"]'));
 }
 
 describe("DocumentReadingView (R4.2)", () => {
@@ -145,21 +133,15 @@ describe("DocumentReadingView (R4.2)", () => {
     const { container } = renderView(makeReading());
 
     const sections = chapterSections(container);
-    expect(
-      sections.map((section) => section.getAttribute("data-testid"))
-    ).toEqual([
+    expect(sections.map((section) => section.getAttribute("data-testid"))).toEqual([
       "document-reading-chapter-overview",
       "document-reading-chapter-details",
     ]);
 
     const first = screen.getByTestId("document-reading-chapter-overview");
-    expect(within(first).getByRole("heading", { level: 2 })).toHaveTextContent(
-      /1\s*Overview/
-    );
+    expect(within(first).getByRole("heading", { level: 2 })).toHaveTextContent(/1\s*Overview/);
     const second = screen.getByTestId("document-reading-chapter-details");
-    expect(within(second).getByRole("heading", { level: 3 })).toHaveTextContent(
-      /1\.1\s*Details/
-    );
+    expect(within(second).getByRole("heading", { level: 3 })).toHaveTextContent(/1\.1\s*Details/);
   });
 
   it("renders_toc_entries_matching_chapters", () => {
@@ -191,12 +173,8 @@ describe("DocumentReadingView (R4.2)", () => {
     expect(screen.queryByTestId("document-edit")).not.toBeInTheDocument();
     expect(screen.queryByTestId("document-delete")).not.toBeInTheDocument();
     expect(screen.queryByTestId("document-reactivate")).not.toBeInTheDocument();
-    expect(screen.getAllByTestId("markdown-read-only").length).toBeGreaterThan(
-      0
-    );
-    expect(
-      screen.getByTestId("document-reading-capability-notice")
-    ).toBeInTheDocument();
+    expect(screen.getAllByTestId("markdown-read-only").length).toBeGreaterThan(0);
+    expect(screen.getByTestId("document-reading-capability-notice")).toBeInTheDocument();
     // No editable control anywhere on the read surface.
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
@@ -215,9 +193,7 @@ describe("DocumentReadingView (R4.2)", () => {
 
     // Inline field editors still render — `canInlineEdit` is unchanged; only
     // the affordance that would need the missing handler is gone.
-    expect(
-      screen.getByTestId("document-field-input-title")
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("document-field-input-title")).toBeInTheDocument();
     expect(screen.queryByTestId("document-edit")).not.toBeInTheDocument();
   });
 
@@ -235,18 +211,10 @@ describe("DocumentReadingView (R4.2)", () => {
     renderView(makeReading(), "read");
 
     expect(screen.getByTestId("document-reading-toc")).toBeInTheDocument();
-    expect(screen.getAllByTestId("markdown-read-only").length).toBeGreaterThan(
-      0
-    );
-    expect(
-      screen.queryByTestId("document-field-input-title")
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId("document-field-input-body")
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId("document-mode-immediate")
-    ).not.toBeInTheDocument();
+    expect(screen.getAllByTestId("markdown-read-only").length).toBeGreaterThan(0);
+    expect(screen.queryByTestId("document-field-input-title")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("document-field-input-body")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("document-mode-immediate")).not.toBeInTheDocument();
     expect(screen.queryByTestId("document-mode-batch")).not.toBeInTheDocument();
     expect(screen.queryByTestId("document-save-bar")).not.toBeInTheDocument();
     expect(screen.queryByTestId("document-edit")).not.toBeInTheDocument();
@@ -277,12 +245,12 @@ describe("DocumentReadingView (R4.2)", () => {
     );
 
     const fields = screen.getByTestId("document-editable-fields");
-    expect(
-      within(fields).getByTestId("document-reading-field-title")
-    ).toHaveTextContent("Architecture guide");
-    expect(
-      within(fields).getByTestId("document-reading-field-custom_fields")
-    ).toHaveTextContent("owner: Platform team");
+    expect(within(fields).getByTestId("document-reading-field-title")).toHaveTextContent(
+      "Architecture guide"
+    );
+    expect(within(fields).getByTestId("document-reading-field-custom_fields")).toHaveTextContent(
+      "owner: Platform team"
+    );
     expect(screen.getByTestId("document-reading-empty")).toBeInTheDocument();
     expect(screen.queryByTestId("document-reading-toc")).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
@@ -298,12 +266,10 @@ describe("DocumentReadingView (R4.2)", () => {
     );
 
     const notice = screen.getByTestId("document-reading-capability-notice");
-    expect(
-      within(notice).getByTestId("document-frozen-banner")
-    ).toBeInTheDocument();
-    expect(
-      within(notice).getByTestId("document-frozen-fields")
-    ).toHaveTextContent("title, description, body");
+    expect(within(notice).getByTestId("document-frozen-banner")).toBeInTheDocument();
+    expect(within(notice).getByTestId("document-frozen-fields")).toHaveTextContent(
+      "title, description, body"
+    );
   });
 
   it("repo_external_document_shows_read_only_notice", () => {
@@ -313,9 +279,7 @@ describe("DocumentReadingView (R4.2)", () => {
       })
     );
 
-    expect(
-      screen.getByTestId("document-reading-capability-notice")
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("document-reading-capability-notice")).toBeInTheDocument();
     expect(screen.getByTestId("document-read-only-reason")).toBeInTheDocument();
     expect(screen.queryByTestId("document-edit")).not.toBeInTheDocument();
   });
@@ -323,21 +287,15 @@ describe("DocumentReadingView (R4.2)", () => {
   it("empty_body_renders_single_section", () => {
     const { container } = renderView(
       makeReading({
-        chapters: [
-          { number: "", level: 0, title: "", anchor: "section", body: "" },
-        ],
+        chapters: [{ number: "", level: 0, title: "", anchor: "section", body: "" }],
       })
     );
 
     expect(chapterSections(container)).toHaveLength(1);
-    expect(
-      screen.getByTestId("document-reading-chapter-section")
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("document-reading-chapter-section")).toBeInTheDocument();
     const toc = screen.getByTestId("document-reading-toc");
     expect(within(toc).getAllByRole("link")).toHaveLength(1);
-    expect(within(toc).getByRole("link")).toHaveTextContent(
-      "Architecture guide"
-    );
+    expect(within(toc).getByRole("link")).toHaveTextContent("Architecture guide");
   });
 
   it("markdown_links_render_as_text_not_html", () => {

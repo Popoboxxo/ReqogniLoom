@@ -87,6 +87,8 @@ describe("BannerSection", () => {
     render(<BannerSection />);
     await waitFor(() => expect(bannersApi.getGlobal).toHaveBeenCalled());
     fireEvent.click(screen.getByTestId("banner-save-button"));
-    expect(await screen.findByText("tenant-admin (System-Admin) role required.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("tenant-admin (System-Admin) role required.")
+    ).toBeInTheDocument();
   });
 });

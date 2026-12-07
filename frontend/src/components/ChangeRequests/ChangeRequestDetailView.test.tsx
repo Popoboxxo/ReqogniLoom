@@ -87,9 +87,7 @@ import { ChangeRequestDetailView } from "./ChangeRequestDetailView";
 const CR_ID = "cr-1";
 const api = vi.mocked(changeRequestsApi);
 
-function makeAnalysis(
-  over: Partial<ImpactLatestAnalysis> = {},
-): ImpactLatestAnalysis {
+function makeAnalysis(over: Partial<ImpactLatestAnalysis> = {}): ImpactLatestAnalysis {
   return {
     id: "run-1",
     status: "completed",
@@ -122,9 +120,7 @@ function makeDetail(over: Partial<ChangeRequest> = {}): ChangeRequest {
   };
 }
 
-function makeContext(
-  over: Partial<ChangeRequestImpactContext> = {},
-): ChangeRequestImpactContext {
+function makeContext(over: Partial<ChangeRequestImpactContext> = {}): ChangeRequestImpactContext {
   const finding: ImpactFinding = {
     id: "finding-row-1",
     artifact_id: "finding-1",
@@ -210,13 +206,13 @@ function renderView(): ReturnType<typeof render> {
       <Routes>
         <Route path="/change-requests/:id" element={<ChangeRequestDetailView />} />
       </Routes>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
 }
 
 async function prime(
   context: ChangeRequestImpactContext,
-  detail: ChangeRequest = makeDetail(),
+  detail: ChangeRequest = makeDetail()
 ): Promise<void> {
   api.get.mockResolvedValue(detail);
   api.getImpactContext.mockResolvedValue(context);
@@ -254,9 +250,7 @@ describe("ChangeRequestDetailView — run states", () => {
     renderView();
 
     expect(await screen.findByTestId("cr-impact-state-stale")).toBeInTheDocument();
-    expect(screen.getByTestId("cr-impact-analyze")).toHaveTextContent(
-      "changeRequests.run.restart",
-    );
+    expect(screen.getByTestId("cr-impact-analyze")).toHaveTextContent("changeRequests.run.restart");
   });
 
   it("renders the failed state with the run's own reason", async () => {
@@ -268,9 +262,7 @@ describe("ChangeRequestDetailView — run states", () => {
     renderView();
 
     const failed = await screen.findByTestId("cr-impact-run-failed");
-    await waitFor(() =>
-      expect(failed).toHaveTextContent("graph traversal exceeded the node cap"),
-    );
+    await waitFor(() => expect(failed).toHaveTextContent("graph traversal exceeded the node cap"));
   });
 });
 
@@ -302,12 +294,9 @@ describe("ChangeRequestDetailView — read fences", () => {
       screen.getByRole("heading", {
         level: 1,
         name: "changeRequests.notFoundTitle",
-      }),
+      })
     ).toBeInTheDocument();
-    expect(screen.getByTestId("artifact-not-found-back")).toHaveAttribute(
-      "href",
-      "/reviews",
-    );
+    expect(screen.getByTestId("artifact-not-found-back")).toHaveAttribute("href", "/reviews");
   });
 
   it("maps a 403 to forbidden", async () => {
@@ -331,13 +320,13 @@ describe("ChangeRequestDetailView — role matrix", () => {
     expect(screen.queryByTestId("cr-impact-adopt-finding")).toBeNull();
     // ...and the reason names the role instead of hiding the capability.
     expect(screen.getByTestId("cr-impact-dispose-reason")).toHaveTextContent(
-      "changeRequests.gate.dispose",
+      "changeRequests.gate.dispose"
     );
     expect(screen.getByTestId("cr-impact-adopt-reason")).toHaveTextContent(
-      "changeRequests.gate.adopt",
+      "changeRequests.gate.adopt"
     );
     expect(screen.getByTestId("cr-impact-analyze-reason")).toHaveTextContent(
-      "changeRequests.gate.analyze",
+      "changeRequests.gate.analyze"
     );
   });
 
@@ -350,10 +339,10 @@ describe("ChangeRequestDetailView — role matrix", () => {
     expect(screen.getByTestId("cr-impact-adopt-finding")).toBeEnabled();
     expect(screen.queryByTestId("cr-impact-finding-dispose-toggle")).toBeNull();
     expect(screen.getByTestId("cr-impact-dispose-reason")).toHaveTextContent(
-      "changeRequests.gate.dispose",
+      "changeRequests.gate.dispose"
     );
     expect(screen.getByTestId("cr-impact-analyze-reason")).toHaveTextContent(
-      "changeRequests.gate.analyzeUnwired",
+      "changeRequests.gate.analyzeUnwired"
     );
   });
 
@@ -366,10 +355,10 @@ describe("ChangeRequestDetailView — role matrix", () => {
     expect(screen.getByTestId("cr-impact-finding-dispose-toggle")).toBeEnabled();
     expect(screen.queryByTestId("cr-impact-adopt-finding")).toBeNull();
     expect(screen.getByTestId("cr-impact-adopt-reason")).toHaveTextContent(
-      "changeRequests.gate.adopt",
+      "changeRequests.gate.adopt"
     );
     expect(screen.getByTestId("cr-impact-force-reason")).toHaveTextContent(
-      "changeRequests.gate.analyzeUnwired",
+      "changeRequests.gate.analyzeUnwired"
     );
   });
 
@@ -380,7 +369,7 @@ describe("ChangeRequestDetailView — role matrix", () => {
 
     await screen.findByTestId("change-request-detail");
     expect(screen.getByTestId("cr-impact-force-reason")).toHaveTextContent(
-      "changeRequests.gate.force",
+      "changeRequests.gate.force"
     );
   });
 
@@ -389,9 +378,7 @@ describe("ChangeRequestDetailView — role matrix", () => {
     await prime(makeContext());
     renderView();
 
-    expect(
-      await screen.findByTestId("change-request-self-approval-hint"),
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("change-request-self-approval-hint")).toBeInTheDocument();
   });
 });
 
@@ -406,20 +393,20 @@ describe("ChangeRequestDetailView — dispositions and adoption (S5.6)", () => {
     await user.click(await screen.findByTestId("cr-impact-finding-dispose-toggle"));
     await user.selectOptions(
       screen.getByTestId("cr-impact-finding-disposition-select"),
-      "accepted",
+      "accepted"
     );
     await user.click(screen.getByTestId("cr-impact-finding-disposition-save"));
 
     await waitFor(() =>
-      expect(api.setFindingDisposition).toHaveBeenCalledWith(
-        CR_ID,
-        "finding-row-1",
-        { disposition: "accepted", note: "", expected_version: 1 },
-      ),
+      expect(api.setFindingDisposition).toHaveBeenCalledWith(CR_ID, "finding-row-1", {
+        disposition: "accepted",
+        note: "",
+        expected_version: 1,
+      })
     );
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
     expect(await screen.findByTestId("cr-impact-status-region")).toHaveTextContent(
-      "changeRequests.findings.dispositionSaved",
+      "changeRequests.findings.dispositionSaved"
     );
   });
 
@@ -432,12 +419,12 @@ describe("ChangeRequestDetailView — dispositions and adoption (S5.6)", () => {
     await user.click(await screen.findByTestId("cr-impact-finding-dispose-toggle"));
     await user.selectOptions(
       screen.getByTestId("cr-impact-finding-disposition-select"),
-      "mitigated",
+      "mitigated"
     );
     await user.click(screen.getByTestId("cr-impact-finding-disposition-save"));
 
     expect(await screen.findByTestId("cr-impact-write-validation")).toHaveTextContent(
-      "changeRequests.findings.noteRequired",
+      "changeRequests.findings.noteRequired"
     );
     expect(api.setFindingDisposition).not.toHaveBeenCalled();
   });
@@ -447,14 +434,14 @@ describe("ChangeRequestDetailView — dispositions and adoption (S5.6)", () => {
     auth.roles = ["approver"];
     await prime(makeContext());
     api.setFindingDisposition.mockRejectedValue(
-      new ApiRequestError({ status: 412, code: "PRECONDITION_FAILED" }),
+      new ApiRequestError({ status: 412, code: "PRECONDITION_FAILED" })
     );
     renderView();
 
     await user.click(await screen.findByTestId("cr-impact-finding-dispose-toggle"));
     await user.selectOptions(
       screen.getByTestId("cr-impact-finding-disposition-select"),
-      "accepted",
+      "accepted"
     );
     await user.click(screen.getByTestId("cr-impact-finding-disposition-save"));
 
@@ -468,19 +455,19 @@ describe("ChangeRequestDetailView — dispositions and adoption (S5.6)", () => {
     auth.roles = ["approver"];
     await prime(makeContext());
     api.setFindingDisposition.mockRejectedValue(
-      new ApiRequestError({ status: 409, code: "CONFLICT" }),
+      new ApiRequestError({ status: 409, code: "CONFLICT" })
     );
     renderView();
 
     await user.click(await screen.findByTestId("cr-impact-finding-dispose-toggle"));
     await user.selectOptions(
       screen.getByTestId("cr-impact-finding-disposition-select"),
-      "accepted",
+      "accepted"
     );
     await user.click(screen.getByTestId("cr-impact-finding-disposition-save"));
 
     expect(await screen.findByTestId("cr-impact-write-error")).toHaveTextContent(
-      "changeRequests.errors.CONFLICT",
+      "changeRequests.errors.CONFLICT"
     );
   });
 
@@ -495,11 +482,9 @@ describe("ChangeRequestDetailView — dispositions and adoption (S5.6)", () => {
     expect(await screen.findByTestId("cr-impact-adopt-confirm")).toBeInTheDocument();
     await user.click(screen.getByTestId("cr-impact-adopt-confirm-confirm"));
 
-    await waitFor(() =>
-      expect(api.adoptFinding).toHaveBeenCalledWith(CR_ID, "finding-row-1", 3),
-    );
+    await waitFor(() => expect(api.adoptFinding).toHaveBeenCalledWith(CR_ID, "finding-row-1", 3));
     expect(await screen.findByTestId("cr-impact-status-region")).toHaveTextContent(
-      "changeRequests.findings.adoptAlready",
+      "changeRequests.findings.adoptAlready"
     );
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
   });
@@ -551,7 +536,7 @@ describe("ChangeRequestDetailView — dispositions and adoption (S5.6)", () => {
             rationale: "",
           },
         ],
-      }),
+      })
     );
     api.setChainDisposition.mockResolvedValue({} as never);
     renderView();
@@ -559,18 +544,15 @@ describe("ChangeRequestDetailView — dispositions and adoption (S5.6)", () => {
     await user.click(await screen.findByTestId("cr-impact-chain-toggle"));
     await user.click(screen.getByTestId("cr-impact-chain-dispose-toggle"));
     // "inherit" is the default option for an override that is being cleared.
-    await user.selectOptions(
-      screen.getByTestId("cr-impact-chain-disposition-select"),
-      "inherit",
-    );
+    await user.selectOptions(screen.getByTestId("cr-impact-chain-disposition-select"), "inherit");
     await user.click(screen.getByTestId("cr-impact-chain-disposition-save"));
 
     await waitFor(() =>
-      expect(api.setChainDisposition).toHaveBeenCalledWith(
-        CR_ID,
-        "chain-row-1",
-        { disposition: null, note: "", expected_version: 4 },
-      ),
+      expect(api.setChainDisposition).toHaveBeenCalledWith(CR_ID, "chain-row-1", {
+        disposition: null,
+        note: "",
+        expected_version: 4,
+      })
     );
   });
 });
@@ -585,7 +567,7 @@ describe("ChangeRequestDetailView — addendum", () => {
     await user.click(screen.getByTestId("change-request-addendum-save"));
 
     expect(screen.getByTestId("change-request-addendum-error")).toHaveTextContent(
-      "changeRequests.summary.reasonRequired",
+      "changeRequests.summary.reasonRequired"
     );
     expect(api.updateAddendum).not.toHaveBeenCalled();
   });
@@ -598,23 +580,20 @@ describe("ChangeRequestDetailView — addendum", () => {
         impact_assessment: "Manual note",
         impact_override_reason: "Reviewed with the CCB",
         impact_source: "hybrid",
-      }),
+      })
     );
     renderView();
 
     await user.click(await screen.findByTestId("change-request-addendum-toggle"));
     await user.type(screen.getByTestId("change-request-addendum-input"), "Manual note");
-    await user.type(
-      screen.getByTestId("change-request-addendum-reason"),
-      "Reviewed with the CCB",
-    );
+    await user.type(screen.getByTestId("change-request-addendum-reason"), "Reviewed with the CCB");
     await user.click(screen.getByTestId("change-request-addendum-save"));
 
     await waitFor(() =>
       expect(api.updateAddendum).toHaveBeenCalledWith(CR_ID, {
         impact_assessment: "Manual note",
         impact_override_reason: "Reviewed with the CCB",
-      }),
+      })
     );
     const status = await screen.findByTestId("cr-impact-status-region");
     expect(status).toHaveAttribute("role", "status");
@@ -628,9 +607,9 @@ describe("ChangeRequestDetailView — addendum", () => {
     await prime(makeContext());
     renderView();
 
-    expect(
-      await screen.findByTestId("change-request-addendum-readonly"),
-    ).toHaveTextContent("changeRequests.summary.readOnly");
+    expect(await screen.findByTestId("change-request-addendum-readonly")).toHaveTextContent(
+      "changeRequests.summary.readOnly"
+    );
     expect(screen.queryByTestId("change-request-addendum-toggle")).toBeNull();
   });
 });

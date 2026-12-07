@@ -29,7 +29,7 @@ function resolveLocaleKey(key: string): string | undefined {
     .reduce<unknown>(
       (node, segment) =>
         node && typeof node === "object" ? (node as Record<string, unknown>)[segment] : undefined,
-      deLocale,
+      deLocale
     );
   return typeof value === "string" ? value : undefined;
 }
@@ -51,7 +51,7 @@ vi.mock("react-i18next", () => ({
       if (!params) return resolved;
       return Object.entries(params).reduce(
         (acc, [name, value]) => acc.replace(`{{${name}}}`, value),
-        resolved,
+        resolved
       );
     },
     i18n: { language: "de", changeLanguage: vi.fn() },
@@ -72,7 +72,7 @@ describe("<EmptyState> — UI concept ch. 12.7 and 13.1", () => {
       expect(buttons[0]).toHaveTextContent("Filter zurücksetzen");
 
       expect(
-        screen.queryByRole("button", { name: /neu|anlegen|erstellen|import/i }),
+        screen.queryByRole("button", { name: /neu|anlegen|erstellen|import/i })
       ).not.toBeInTheDocument();
 
       await user.click(buttons[0]);
@@ -113,13 +113,13 @@ describe("<EmptyState> — UI concept ch. 12.7 and 13.1", () => {
         vi.advanceTimersByTime(300);
       });
       expect(
-        screen.getByRole("status", { name: "Requirements werden geladen" }),
+        screen.getByRole("status", { name: "Requirements werden geladen" })
       ).toBeInTheDocument();
     });
   });
 
   describe("error", () => {
-    it("renders role=\"alert\" and a retry action", async () => {
+    it('renders role="alert" and a retry action', async () => {
       const user = userEvent.setup();
       const onRetry = vi.fn();
       render(
@@ -128,7 +128,7 @@ describe("<EmptyState> — UI concept ch. 12.7 and 13.1", () => {
           title="Requirement konnte nicht gespeichert werden"
           description="Der Titel ist bereits vergeben."
           onRetry={onRetry}
-        />,
+        />
       );
 
       const alert = screen.getByRole("alert");
@@ -149,12 +149,7 @@ describe("<EmptyState> — UI concept ch. 12.7 and 13.1", () => {
       expect(resolveLocaleKey("actions.reload")).toBe("Neu laden");
 
       render(
-        <EmptyState
-          variant="error"
-          title="Titel"
-          description="Beschreibung"
-          onRetry={vi.fn()}
-        />,
+        <EmptyState variant="error" title="Titel" description="Beschreibung" onRetry={vi.fn()} />
       );
 
       expect(screen.getByRole("button", { name: "Erneut versuchen" })).toBeInTheDocument();
@@ -176,7 +171,7 @@ describe("<EmptyState> — UI concept ch. 12.7 and 13.1", () => {
             { label: "Neues Requirement", onClick: onCreate },
             { label: "CSV importieren", onClick: onImport },
           ]}
-        />,
+        />
       );
 
       expect(screen.getByText("Noch keine Requirements")).toBeInTheDocument();
@@ -195,13 +190,11 @@ describe("<EmptyState> — UI concept ch. 12.7 and 13.1", () => {
           variant="forbidden"
           requiredRole="Editor"
           grantedBy="Wende dich an den Workspace-Administrator."
-        />,
+        />
       );
 
       expect(screen.getByText(/Editor/)).toBeInTheDocument();
-      expect(
-        screen.getByText("Wende dich an den Workspace-Administrator."),
-      ).toBeInTheDocument();
+      expect(screen.getByText("Wende dich an den Workspace-Administrator.")).toBeInTheDocument();
     });
   });
 

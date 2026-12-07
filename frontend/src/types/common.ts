@@ -44,8 +44,7 @@ export type CustomFields = Record<string, CustomFieldValue>;
 
 /** One actor entry in the wire form the backend's `actor` validator accepts. */
 export type ActorValue =
-  | { kind: "user"; id: string; name?: string }
-  | { kind: "external"; name: string };
+  { kind: "user"; id: string; name?: string } | { kind: "external"; name: string };
 
 /**
  * Artifact-level system fields every artifact type carries since WS2 (#936).

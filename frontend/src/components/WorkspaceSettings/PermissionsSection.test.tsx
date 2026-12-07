@@ -25,11 +25,7 @@ import { artifactsApi } from "../../api/artifacts";
 vi.mock("react-i18next", () => {
   // Interpolate `{{scope}}`/`{{identifier}}` so the assertion can prove the
   // backend's English sentence was PARSED rather than echoed back.
-  const t = (
-    key: string,
-    fallback?: unknown,
-    vars?: Record<string, string>,
-  ): string => {
+  const t = (key: string, fallback?: unknown, vars?: Record<string, string>): string => {
     let out = typeof fallback === "string" ? fallback : key;
     for (const [name, value] of Object.entries(vars ?? {})) {
       out = out.split(`{{${name}}}`).join(value);
@@ -103,13 +99,9 @@ describe("PermissionsSection — LAST_ADMIN handling", () => {
     render(<PermissionsSection workspaceId={WS_ID} />);
 
     // The members roster must have rendered before the suspend button exists.
-    const suspendButton = await screen.findByTestId(
-      `workspace-member-suspend-${USER_ID}-admin`,
-    );
+    const suspendButton = await screen.findByTestId(`workspace-member-suspend-${USER_ID}-admin`);
     await userEvent.click(suspendButton);
-    await userEvent.click(
-      await screen.findByTestId("workspace-member-suspend-confirm-confirm"),
-    );
+    await userEvent.click(await screen.findByTestId("workspace-member-suspend-confirm-confirm"));
 
     const alert = await screen.findByTestId("workspace-members-error");
     await waitFor(() => expect(alert).not.toBeEmptyDOMElement());
@@ -122,7 +114,7 @@ describe("PermissionsSection — LAST_ADMIN handling", () => {
     // The localized copy with the scope/identifier PARSED OUT of the backend's
     // English sentence — this is what was silently unreachable before.
     expect(text).toBe(
-      "Cannot complete this action: Workspace Team Alpha would have no active admin left.",
+      "Cannot complete this action: Workspace Team Alpha would have no active admin left."
     );
     expect(text).not.toContain("Cannot complete this action: it would leave");
   });
@@ -131,7 +123,7 @@ describe("PermissionsSection — LAST_ADMIN handling", () => {
     const text = await suspendAndReadError(FLAT_LAST_ADMIN);
 
     expect(text).toBe(
-      "Cannot complete this action: Workspace Team Alpha would have no active admin left.",
+      "Cannot complete this action: Workspace Team Alpha would have no active admin left."
     );
   });
 

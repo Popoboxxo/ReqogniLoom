@@ -30,8 +30,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 vi.mock("../../api/requirements");
 vi.mock("../../context/WorkspaceContext");
 vi.mock("../../api/workflow-transitions", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../api/workflow-transitions")>();
+  const actual = await importOriginal<typeof import("../../api/workflow-transitions")>();
   return {
     ...actual,
     workflowTransitionsApi: {
@@ -53,10 +52,7 @@ vi.mock("../../api/reviews", async (importOriginal) => {
 });
 // A `t` that interpolates, so "Vorschlag von {{agent}}" is observable.
 vi.mock("react-i18next", () => {
-  const t = (
-    key: string,
-    fallbackOrOptions?: string | Record<string, unknown>
-  ): string => {
+  const t = (key: string, fallbackOrOptions?: string | Record<string, unknown>): string => {
     if (typeof fallbackOrOptions === "string") return fallbackOrOptions;
     const opts = (fallbackOrOptions ?? {}) as Record<string, unknown>;
     return `${key}:${Object.values(opts).join(",")}`;
@@ -163,10 +159,7 @@ const renderReviewsView = () => {
  * Both are stubbed so a future default-type change cannot silently make these
  * assertions vacuous.
  */
-function routeListByStatus(
-  inReview: unknown[],
-  proposals: unknown[]
-): void {
+function routeListByStatus(inReview: unknown[], proposals: unknown[]): void {
   vi.mocked(requirementsModule.requirementsApi.list).mockImplementation(
     async (_workspaceId: unknown, status?: string) =>
       ({
@@ -179,8 +172,7 @@ function routeListByStatus(
       }) as never
   );
   vi.mocked(workflowTransitionsApi.listByStatus).mockImplementation(
-    async (_type, _workspaceId, status) =>
-      (status === "proposed" ? proposals : inReview) as never
+    async (_type, _workspaceId, status) => (status === "proposed" ? proposals : inReview) as never
   );
 }
 
@@ -203,9 +195,7 @@ describe("ReviewsView — AI proposals queue (#1089)", () => {
 
   /** Point both transitions readers at the same contract. */
   const routeTransitions = (contract: TransitionsContract): void => {
-    vi.mocked(workflowTransitionsApi.getTransitions).mockResolvedValue(
-      contract as never
-    );
+    vi.mocked(workflowTransitionsApi.getTransitions).mockResolvedValue(contract as never);
     vi.mocked(requirementsModule.requirementsApi.getTransitions).mockResolvedValue(
       contract as never
     );
@@ -219,14 +209,12 @@ describe("ReviewsView — AI proposals queue (#1089)", () => {
     renderReviewsView();
 
     await waitFor(() => {
-      expect(
-        screen.getByTestId("reviews-proposal-count-hint")
-      ).toHaveTextContent("workflow.proposal.pendingCount:2");
+      expect(screen.getByTestId("reviews-proposal-count-hint")).toHaveTextContent(
+        "workflow.proposal.pendingCount:2"
+      );
     });
     // The review queue itself is unaffected.
-    expect(
-      screen.getByTestId("review-list-item-req-rev-1")
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("review-list-item-req-rev-1")).toBeInTheDocument();
   });
 
   it("hides the count when nothing is waiting", async () => {
@@ -235,9 +223,7 @@ describe("ReviewsView — AI proposals queue (#1089)", () => {
     renderReviewsView();
 
     await waitFor(() => {
-      expect(
-        screen.getByTestId("review-list-item-req-rev-1")
-      ).toBeInTheDocument();
+      expect(screen.getByTestId("review-list-item-req-rev-1")).toBeInTheDocument();
     });
     expect(screen.queryByTestId("reviews-proposal-count-hint")).toBeNull();
   });
@@ -251,17 +237,12 @@ describe("ReviewsView — AI proposals queue (#1089)", () => {
     // data", so the loading and zero-count branches are mutually exclusive by
     // construction. The assertion below is the observable contract; the guard
     // is its belt-and-braces.)
-    routeListByStatus(
-      IN_REVIEW_ITEMS,
-      new Promise(() => {}) as unknown as unknown[]
-    );
+    routeListByStatus(IN_REVIEW_ITEMS, new Promise(() => {}) as unknown as unknown[]);
 
     renderReviewsView();
 
     await waitFor(() => {
-      expect(
-        screen.getByTestId("review-list-item-req-rev-1")
-      ).toBeInTheDocument();
+      expect(screen.getByTestId("review-list-item-req-rev-1")).toBeInTheDocument();
     });
     expect(screen.queryByTestId("reviews-proposal-count-hint")).toBeNull();
   });
@@ -271,15 +252,11 @@ describe("ReviewsView — AI proposals queue (#1089)", () => {
 
     renderReviewsView();
 
-    await userEvent.click(
-      screen.getByTestId("reviews-queue-mode-checkbox")
-    );
+    await userEvent.click(screen.getByTestId("reviews-queue-mode-checkbox"));
 
     for (const item of PROPOSAL_ITEMS) {
       await waitFor(() => {
-        expect(
-          screen.getByTestId(`review-proposal-badge-${item.id}`)
-        ).toBeInTheDocument();
+        expect(screen.getByTestId(`review-proposal-badge-${item.id}`)).toBeInTheDocument();
       });
     }
   });
@@ -290,13 +267,9 @@ describe("ReviewsView — AI proposals queue (#1089)", () => {
     renderReviewsView();
 
     await waitFor(() => {
-      expect(
-        screen.getByTestId("review-list-item-req-rev-1")
-      ).toBeInTheDocument();
+      expect(screen.getByTestId("review-list-item-req-rev-1")).toBeInTheDocument();
     });
-    expect(
-      screen.queryByTestId("review-proposal-badge-req-rev-1")
-    ).toBeNull();
+    expect(screen.queryByTestId("review-proposal-badge-req-rev-1")).toBeNull();
   });
 
   it("names the proposer in the detail pane", async () => {
@@ -305,12 +278,8 @@ describe("ReviewsView — AI proposals queue (#1089)", () => {
 
     renderReviewsView();
 
-    await userEvent.click(
-      screen.getByTestId("reviews-queue-mode-checkbox")
-    );
-    await userEvent.click(
-      await screen.findByTestId("review-list-item-req-prop-1")
-    );
+    await userEvent.click(screen.getByTestId("reviews-queue-mode-checkbox"));
+    await userEvent.click(await screen.findByTestId("review-list-item-req-prop-1"));
 
     await waitFor(() => {
       const origin = screen.getByTestId("review-proposal-origin");
@@ -325,17 +294,13 @@ describe("ReviewsView — AI proposals queue (#1089)", () => {
 
     renderReviewsView();
 
-    await userEvent.click(
-      screen.getByTestId("reviews-queue-mode-checkbox")
-    );
-    await userEvent.click(
-      await screen.findByTestId("review-list-item-req-prop-1")
-    );
+    await userEvent.click(screen.getByTestId("reviews-queue-mode-checkbox"));
+    await userEvent.click(await screen.findByTestId("review-list-item-req-prop-1"));
 
     await waitFor(() => {
-      expect(
-        screen.getByTestId("review-proposal-origin")
-      ).toHaveTextContent("workflow.proposal.hintUnknown");
+      expect(screen.getByTestId("review-proposal-origin")).toHaveTextContent(
+        "workflow.proposal.hintUnknown"
+      );
     });
   });
 
@@ -344,9 +309,7 @@ describe("ReviewsView — AI proposals queue (#1089)", () => {
 
     renderReviewsView();
 
-    await userEvent.click(
-      await screen.findByTestId("review-list-item-req-rev-1")
-    );
+    await userEvent.click(await screen.findByTestId("review-list-item-req-rev-1"));
 
     await waitFor(() => {
       expect(screen.getByTestId("review-detail")).toBeInTheDocument();

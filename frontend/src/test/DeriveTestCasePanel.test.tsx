@@ -39,9 +39,7 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, opts?: Record<string, unknown>) => {
       const template = INDEXED_TRANSLATIONS[key];
-      return template
-        ? template.replace("{{index}}", String(opts?.index ?? ""))
-        : key;
+      return template ? template.replace("{{index}}", String(opts?.index ?? "")) : key;
     },
   }),
 }));
@@ -116,13 +114,9 @@ describe("DeriveTestCasePanel", () => {
 
     await user.click(screen.getByTestId("derive-testcase-generate"));
 
-    await waitFor(() =>
-      expect(screen.getByTestId("derive-testcase-draft")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("derive-testcase-draft")).toBeInTheDocument());
     expect(aiDeriveTestcase).toHaveBeenCalledWith("req-1");
-    expect(screen.getByTestId("derive-testcase-title-input")).toHaveValue(
-      DRAFT_RESULT.draft.title
-    );
+    expect(screen.getByTestId("derive-testcase-title-input")).toHaveValue(DRAFT_RESULT.draft.title);
     expect(screen.getByTestId("derive-testcase-step-0")).toBeInTheDocument();
     expect(screen.getByTestId("derive-testcase-step-1")).toBeInTheDocument();
     expect(create).not.toHaveBeenCalled();
@@ -145,9 +139,7 @@ describe("DeriveTestCasePanel", () => {
 
     await user.click(screen.getByTestId("derive-testcase-create"));
 
-    await waitFor(() =>
-      expect(screen.getByTestId("derive-testcase-result")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("derive-testcase-result")).toBeInTheDocument());
     expect(create).toHaveBeenCalledWith({
       workspace_id: "ws-1",
       title: "Edited title",
@@ -213,9 +205,7 @@ describe("DeriveTestCasePanel", () => {
     await user.click(screen.getByTestId("derive-testcase-create"));
 
     await waitFor(() =>
-      expect(screen.getByTestId("derive-testcase-error")).toHaveTextContent(
-        "validation failed"
-      )
+      expect(screen.getByTestId("derive-testcase-error")).toHaveTextContent("validation failed")
     );
     // Draft stays so the user can retry / discard.
     expect(screen.getByTestId("derive-testcase-draft")).toBeInTheDocument();
@@ -289,8 +279,8 @@ describe("DeriveTestCasePanel — design system (#1091)", () => {
     await user.click(screen.getByTestId("derive-testcase-generate"));
     await screen.findByTestId("derive-testcase-draft");
 
-    const names = fourSteps.draft.steps.map(
-      (_, i) => screen.getByTestId(`derive-testcase-step-remove-${i}`).getAttribute("aria-label")
+    const names = fourSteps.draft.steps.map((_, i) =>
+      screen.getByTestId(`derive-testcase-step-remove-${i}`).getAttribute("aria-label")
     );
     expect(names).toEqual([
       "Schritt 1 entfernen",
@@ -369,4 +359,3 @@ describe("DeriveTestCasePanel — design system (#1091)", () => {
     expect(screen.getByTestId("derive-testcase-add-step")).toHaveClass("btn-secondary");
   });
 });
-

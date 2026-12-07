@@ -88,7 +88,7 @@ describe("CsvImport outcomes (UI-30)", () => {
       result({
         imported_count: 3,
         warnings: ["Unrecognized column(s) ignored, their data was NOT imported: Beschreibung."],
-      }),
+      })
     );
 
     render(<CsvImport />);
@@ -111,7 +111,7 @@ describe("CsvImport outcomes (UI-30)", () => {
           { row_number: 2, field: "title", message: "Required field is empty" },
           { row_number: 3, field: "level", message: "not an integer" },
         ],
-      }),
+      })
     );
 
     render(<CsvImport />);
@@ -136,7 +136,7 @@ describe("CsvImport outcomes (UI-30)", () => {
       message: `problem ${i}`,
     }));
     importCsvMock.mockResolvedValue(
-      result({ success: false, status: "validation_error", skipped_count: 14, errors }),
+      result({ success: false, status: "validation_error", skipped_count: 14, errors })
     );
 
     render(<CsvImport />);
@@ -184,8 +184,7 @@ describe("CsvImport skipped-row causes (ADR-014 §5 / #1178)", () => {
         status: "skipped",
         cause: {
           code: "DUPLICATE",
-          message:
-            "A row with this uid/id/title already exists in the workspace; skipped.",
+          message: "A row with this uid/id/title already exists in the workspace; skipped.",
         },
       },
       {
@@ -281,7 +280,7 @@ describe("CsvImport skipped-row causes (ADR-014 §5 / #1178)", () => {
             status: "skipped",
           },
         ],
-      }),
+      })
     );
 
     render(<CsvImport />);
@@ -319,9 +318,7 @@ describe("CsvImport skipped-row causes (ADR-014 §5 / #1178)", () => {
     await user.click(toggle);
 
     expect(within(list).getAllByRole("listitem")).toHaveLength(12);
-    expect(screen.getByTestId("csv-import-toggle-skipped")).toHaveTextContent(
-      "Show fewer",
-    );
+    expect(screen.getByTestId("csv-import-toggle-skipped")).toHaveTextContent("Show fewer");
   });
 
   it("renders skip causes and dropped-column warnings independently", async () => {
@@ -381,7 +378,7 @@ describe("CsvImport pre-flight preview (UI-30)", () => {
 
     // ...and known once the matching entity type is selected.
     await waitFor(() =>
-      expect(screen.queryByTestId("csv-preview-unknown-columns")).not.toBeInTheDocument(),
+      expect(screen.queryByTestId("csv-preview-unknown-columns")).not.toBeInTheDocument()
     );
   });
 
@@ -451,9 +448,7 @@ describe("CsvImport ReqIF v2 outcome (ADR-014)", () => {
     vi.unstubAllGlobals();
   });
 
-  async function pickReqif(
-    user: ReturnType<typeof userEvent.setup>,
-  ): Promise<void> {
+  async function pickReqif(user: ReturnType<typeof userEvent.setup>): Promise<void> {
     const file = new File(["<req-if/>"], "a.reqif", { type: "application/xml" });
     await user.upload(screen.getByTestId("reqif-file-input"), file);
   }
@@ -541,9 +536,7 @@ describe("CsvImport ReqIF v2 outcome (ADR-014)", () => {
 
     await waitFor(() => expect(importReqifMock).toHaveBeenCalled());
     // All-zero bytes with version/variant bits set → deterministic UUID.
-    expect(importReqifMock.mock.calls[0][3]).toBe(
-      "reqif-00000000-0000-4000-8000-000000000000"
-    );
+    expect(importReqifMock.mock.calls[0][3]).toBe("reqif-00000000-0000-4000-8000-000000000000");
   });
 
   it("falls back to a time-random id when crypto is entirely absent (#1128)", async () => {

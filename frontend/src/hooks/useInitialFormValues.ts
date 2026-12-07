@@ -32,7 +32,7 @@ import { useMemo } from "react";
  */
 export function useInitialFormValues<TIn, TOut>(
   artifact: TIn,
-  toValues: (artifact: TIn) => TOut,
+  toValues: (artifact: TIn) => TOut
 ): TOut {
   return useMemo(() => toValues(artifact), [artifact, toValues]);
 }

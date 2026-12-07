@@ -16,11 +16,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { extractApiErrorMessage } from "../../api/client";
-import {
-  memoryApi,
-  type MemoryScope,
-  type MemoryWritePayload,
-} from "../../api/memory";
+import { memoryApi, type MemoryScope, type MemoryWritePayload } from "../../api/memory";
 import type { Artifact, UUID } from "../../types";
 import { Dialog } from "../shared/Dialog";
 import styles from "./MemoryPage.module.css";
@@ -59,9 +55,7 @@ export function AddMemoryFactDialog({
   const [scope, setScope] = useState<"workspace" | "artifact">(
     fixedArtifactId ? "artifact" : defaultScope
   );
-  const [artifactId, setArtifactId] = useState<string>(
-    fixedArtifactId ?? artifacts[0]?.id ?? ""
-  );
+  const [artifactId, setArtifactId] = useState<string>(fixedArtifactId ?? artifacts[0]?.id ?? "");
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -82,17 +76,13 @@ export function AddMemoryFactDialog({
     try {
       if (scope === "artifact") {
         if (!targetArtifactId) {
-          setError(
-            t("memory.add.artifactRequired", "Bitte ein Artefakt auswählen.")
-          );
+          setError(t("memory.add.artifactRequired", "Bitte ein Artefakt auswählen."));
           return;
         }
         await memoryApi.createArtifactMemory(targetArtifactId, payload);
       } else {
         if (!workspaceId) {
-          setError(
-            t("memory.add.workspaceRequired", "Kein Workspace ausgewählt.")
-          );
+          setError(t("memory.add.workspaceRequired", "Kein Workspace ausgewählt."));
           return;
         }
         await memoryApi.createWorkspaceEntry(workspaceId, payload);
@@ -146,10 +136,7 @@ export function AddMemoryFactDialog({
           aria-invalid={Boolean(error) && !content.trim()}
           aria-describedby={error ? "memory-add-error" : undefined}
           onChange={(e) => setContent(e.target.value)}
-          placeholder={t(
-            "memory.add.contentPlaceholder",
-            "Fakt, Präferenz oder Entscheidung …"
-          )}
+          placeholder={t("memory.add.contentPlaceholder", "Fakt, Präferenz oder Entscheidung …")}
         />
       </label>
 

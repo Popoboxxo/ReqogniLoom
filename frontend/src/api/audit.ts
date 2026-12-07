@@ -316,9 +316,7 @@ export const auditApi = {
     if (options.severity) params.set("severity", options.severity);
     if (options.artifactType) params.set("artifact_type", options.artifactType);
     const qs = params.toString();
-    return apiClient.get<AuditReport>(
-      `/workspaces/${workspaceId}/audit/${qs ? `?${qs}` : ""}`
-    );
+    return apiClient.get<AuditReport>(`/workspaces/${workspaceId}/audit/${qs ? `?${qs}` : ""}`);
   },
 
   /**
@@ -332,10 +330,7 @@ export const auditApi = {
 
   /** Apply the automatic remediation for one finding (Adopt-Workflow). */
   remediate(workspaceId: UUID, data: RemediateRequest): Promise<RemediateResult> {
-    return apiClient.post<RemediateResult>(
-      `/workspaces/${workspaceId}/audit/remediate/`,
-      data
-    );
+    return apiClient.post<RemediateResult>(`/workspaces/${workspaceId}/audit/remediate/`, data);
   },
 
   /**
@@ -348,20 +343,14 @@ export const auditApi = {
    * reserved for `remediate`.
    */
   waive(workspaceId: UUID, data: WaiveRequest): Promise<SuppressionView> {
-    return apiClient.post<SuppressionView>(
-      `/workspaces/${workspaceId}/audit/waivers/`,
-      data
-    );
+    return apiClient.post<SuppressionView>(`/workspaces/${workspaceId}/audit/waivers/`, data);
   },
 
   /**
    * #569: list the workspace's suppressions by lifecycle state
    * (`active` default, `expired`, or `all`). An invalid state is a 400.
    */
-  waivers(
-    workspaceId: UUID,
-    state: WaiverState = "active"
-  ): Promise<WaiverListResponse> {
+  waivers(workspaceId: UUID, state: WaiverState = "active"): Promise<WaiverListResponse> {
     const params = new URLSearchParams();
     if (state) params.set("state", state);
     const qs = params.toString();

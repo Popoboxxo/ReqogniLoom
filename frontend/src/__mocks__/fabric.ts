@@ -17,15 +17,31 @@ export class Canvas {
 
   constructor(_element: HTMLCanvasElement | string, _options?: object) {}
 
-  on(_event: string, _handler: () => void): this { return this; }
-  off(_event: string, _handler?: () => void): this { return this; }
-  getObjects(): object[] { return []; }
-  toJSON(): object { return { objects: [] }; }
-  async loadFromJSON(_json: object): Promise<this> { return this; }
-  renderAll(): this { return this; }
-  setDimensions(_dims: { width: number; height: number }): this { return this; }
+  on(_event: string, _handler: () => void): this {
+    return this;
+  }
+  off(_event: string, _handler?: () => void): this {
+    return this;
+  }
+  getObjects(): object[] {
+    return [];
+  }
+  toJSON(): object {
+    return { objects: [] };
+  }
+  async loadFromJSON(_json: object): Promise<this> {
+    return this;
+  }
+  renderAll(): this {
+    return this;
+  }
+  setDimensions(_dims: { width: number; height: number }): this {
+    return this;
+  }
   dispose(): void {}
-  add(..._objects: object[]): this { return this; }
+  add(..._objects: object[]): this {
+    return this;
+  }
 }
 
 export class PencilBrush {

@@ -28,12 +28,7 @@ import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { diagramsApi } from "../../api/diagrams";
 import { diagramKeys } from "../DiagramView/useDiagramData";
-import type {
-  CanvasStroke,
-  CanvasStrokeData,
-  CanvasTool,
-  FabricCanvasJson,
-} from "../../types";
+import type { CanvasStroke, CanvasStrokeData, CanvasTool, FabricCanvasJson } from "../../types";
 import styles from "../../styles/components/CanvasEditor.module.css";
 import { ICONS } from "./canvas-icons";
 import { useCanvasToolSettings, type LineStyle } from "./use-canvas-tool-settings";
@@ -154,8 +149,6 @@ export interface CanvasEditorProps {
 type FabricCanvas = any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyObj = Record<string, any>;
-
-
 
 // ---------------------------------------------------------------------------
 // CanvasEditor component
@@ -419,8 +412,13 @@ export function CanvasEditor({
           .filter((id): id is string => Boolean(id))
       );
       for (const obj of canvas.getObjects() as AnyObj[]) {
-        const data = obj.data as { type?: string; connectorId?: string; labelFor?: string } | undefined;
-        if (data?.type === "arrowHead" && data.connectorId && removedConnectorIds.has(data.connectorId)) {
+        const data = obj.data as
+          { type?: string; connectorId?: string; labelFor?: string } | undefined;
+        if (
+          data?.type === "arrowHead" &&
+          data.connectorId &&
+          removedConnectorIds.has(data.connectorId)
+        ) {
           toRemove.add(obj);
         }
         if (data?.type === "label" && data.labelFor && removedShapeIds.has(data.labelFor)) {
@@ -560,7 +558,10 @@ export function CanvasEditor({
         if (!obj) return false;
         const data = obj.data as { id?: string; type?: string } | undefined;
         return Boolean(
-          data?.id && data.type !== "connector" && data.type !== "label" && data.type !== "connectorPreview"
+          data?.id &&
+          data.type !== "connector" &&
+          data.type !== "label" &&
+          data.type !== "connectorPreview"
         );
       }
 
@@ -585,10 +586,20 @@ export function CanvasEditor({
         const tgtCenter = { x: tgtBR.left + tgtBR.width / 2, y: tgtBR.top + tgtBR.height / 2 };
         // Clip endpoints to the bounding-box edges (REQ-L2-CV-004).
         const s = getEdgePoint(
-          srcCenter.x, srcCenter.y, srcBR.width / 2, srcBR.height / 2, tgtCenter.x, tgtCenter.y
+          srcCenter.x,
+          srcCenter.y,
+          srcBR.width / 2,
+          srcBR.height / 2,
+          tgtCenter.x,
+          tgtCenter.y
         );
         const tp = getEdgePoint(
-          tgtCenter.x, tgtCenter.y, tgtBR.width / 2, tgtBR.height / 2, srcCenter.x, srcCenter.y
+          tgtCenter.x,
+          tgtCenter.y,
+          tgtBR.width / 2,
+          tgtBR.height / 2,
+          srcCenter.x,
+          srcCenter.y
         );
         const lineId = makeObjectId();
         const srcData = src.data as { id?: string } | undefined;
@@ -739,7 +750,14 @@ export function CanvasEditor({
           const srcBR = boundingRect(drag.src);
           const cx = srcBR.left + srcBR.width / 2;
           const cy = srcBR.top + srcBR.height / 2;
-          const start = getEdgePoint(cx, cy, srcBR.width / 2, srcBR.height / 2, pointer.x, pointer.y);
+          const start = getEdgePoint(
+            cx,
+            cy,
+            srcBR.width / 2,
+            srcBR.height / 2,
+            pointer.x,
+            pointer.y
+          );
           drag.line.set({ x1: start.x, y1: start.y, x2: pointer.x, y2: pointer.y });
           drag.line.setCoords?.();
 
@@ -794,7 +812,7 @@ export function CanvasEditor({
           connectorDragRef.current = null;
           clearHighlight();
           canvas.remove(drag.line);
-          const target = opt.e ? canvas.findTarget?.(opt.e) ?? null : null;
+          const target = opt.e ? (canvas.findTarget?.(opt.e) ?? null) : null;
           if (isConnectable(target) && target !== drag.src) {
             createConnector(canvas, drag.src, target);
           } else {
@@ -920,10 +938,20 @@ export function CanvasEditor({
           const tgtCenter = { x: tgtBR.left + tgtBR.width / 2, y: tgtBR.top + tgtBR.height / 2 };
           // Clip both endpoints to the bounding-box edges (REQ-L2-CV-004).
           const lineStart = getEdgePoint(
-            srcCenter.x, srcCenter.y, srcBR.width / 2, srcBR.height / 2, tgtCenter.x, tgtCenter.y
+            srcCenter.x,
+            srcCenter.y,
+            srcBR.width / 2,
+            srcBR.height / 2,
+            tgtCenter.x,
+            tgtCenter.y
           );
           const lineEnd = getEdgePoint(
-            tgtCenter.x, tgtCenter.y, tgtBR.width / 2, tgtBR.height / 2, srcCenter.x, srcCenter.y
+            tgtCenter.x,
+            tgtCenter.y,
+            tgtBR.width / 2,
+            tgtBR.height / 2,
+            srcCenter.x,
+            srcCenter.y
           );
 
           obj.set({ x1: lineStart.x, y1: lineStart.y, x2: lineEnd.x, y2: lineEnd.y });
@@ -948,7 +976,11 @@ export function CanvasEditor({
         // Snap node position to the grid while dragging.
         if (snapRef.current && typeof moved.left === "number" && typeof moved.top === "number") {
           const movedData = moved.data as { type?: string } | undefined;
-          if (movedData?.type === "rect" || movedData?.type === "ellipse" || movedData?.type === "text") {
+          if (
+            movedData?.type === "rect" ||
+            movedData?.type === "ellipse" ||
+            movedData?.type === "text"
+          ) {
             moved.set({
               left: Math.round(moved.left / SNAP_GRID) * SNAP_GRID,
               top: Math.round(moved.top / SNAP_GRID) * SNAP_GRID,
@@ -977,7 +1009,12 @@ export function CanvasEditor({
         if (evt.ctrlKey || evt.metaKey) {
           const factor = Math.pow(0.999, evt.deltaY);
           const z = clampZoom((vt[0] || 1) * factor);
-          zoomViewportAt(canvas, z, evt.offsetX ?? (canvas.width as number) / 2, evt.offsetY ?? (canvas.height as number) / 2);
+          zoomViewportAt(
+            canvas,
+            z,
+            evt.offsetX ?? (canvas.width as number) / 2,
+            evt.offsetY ?? (canvas.height as number) / 2
+          );
           setZoom(z);
         } else {
           vt[4] -= evt.deltaX;
@@ -1235,7 +1272,7 @@ export function CanvasEditor({
 
   return (
     <div className={styles.container} data-testid="canvas-editor">
-      <DesktopOnlyHint feature="Canvas" />      {/* Toolbar */}
+      <DesktopOnlyHint feature="Canvas" /> {/* Toolbar */}
       <div className={styles.toolbar} data-testid="canvas-toolbar">
         <div className={styles.toolGroup}>
           {toolButton("select", ICONS.select, t("canvas.toolbar.select", "Select / Move"))}
@@ -1416,39 +1453,31 @@ export function CanvasEditor({
           title={t("canvas.toolbar.save", "Save")}
           aria-label={t("canvas.toolbar.save", "Save")}
         >
-          {saveStatus === "saving"
-            ? t("actions.saving", "Saving...")
-            : t("actions.save", "Save")}
+          {saveStatus === "saving" ? t("actions.saving", "Saving...") : t("actions.save", "Save")}
         </button>
       </div>
-
       {/* Canvas area */}
       <div className={styles.canvasWrapper} ref={wrapperRef} data-testid="canvas-wrapper">
         <canvas ref={canvasRef} data-testid="canvas-element" />
         {!isInitialized && (
-          <div className={styles.emptyState}>
-            {t("canvas.loading", "Loading canvas...")}
-          </div>
+          <div className={styles.emptyState}>{t("canvas.loading", "Loading canvas...")}</div>
         )}
       </div>
-
       {/* Status bar */}
       <div className={styles.statusBar} data-testid="canvas-status-bar">
         <span>
           {t("canvas.status.tool", "Tool")}: {activeTool}
         </span>
-        <span className={styles.statusHint}>
-          {t("canvas.status.hint")}
-        </span>
+        <span className={styles.statusHint}>{t("canvas.status.hint")}</span>
         <span
           className={
             saveStatus === "saved"
               ? styles.statusSaved
               : saveStatus === "error"
-              ? styles.statusError
-              : isDirty
-              ? styles.statusUnsaved
-              : ""
+                ? styles.statusError
+                : isDirty
+                  ? styles.statusUnsaved
+                  : ""
           }
           data-testid="canvas-save-status"
           role={saveStatus === "error" ? "alert" : "status"}
@@ -1456,12 +1485,12 @@ export function CanvasEditor({
           {saveStatus === "saving"
             ? t("canvas.status.saving", "Saving...")
             : saveStatus === "saved"
-            ? t("canvas.status.saved", "Saved")
-            : saveStatus === "error"
-            ? t("canvas.status.error", "Save failed")
-            : isDirty
-            ? t("canvas.status.unsaved", "Unsaved changes")
-            : t("canvas.status.idle", "Ready")}
+              ? t("canvas.status.saved", "Saved")
+              : saveStatus === "error"
+                ? t("canvas.status.error", "Save failed")
+                : isDirty
+                  ? t("canvas.status.unsaved", "Unsaved changes")
+                  : t("canvas.status.idle", "Ready")}
         </span>
       </div>
     </div>
@@ -1471,7 +1500,6 @@ export function CanvasEditor({
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
 
 function clampZoom(z: number): number {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));

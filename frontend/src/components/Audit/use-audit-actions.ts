@@ -20,20 +20,13 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 
 import { auditApi } from "../../api/audit";
-import type {
-  AuditFinding,
-  AuditScopeKind,
-  WaiveRequest,
-} from "../../api/audit";
+import type { AuditFinding, AuditScopeKind, WaiveRequest } from "../../api/audit";
 import { UnprocessableEntityError } from "../../api/errors";
 import { useRequiredValidation } from "../shared/useRequiredValidation";
 import type { RequiredValidation } from "../shared/useRequiredValidation";
 import { useFindingTargets } from "./use-finding-targets";
 import type { FindingTarget, FindingTargetMap } from "./use-finding-targets";
-import {
-  findingIdentity,
-  resolveErrorMessage,
-} from "./use-audit-run";
+import { findingIdentity, resolveErrorMessage } from "./use-audit-run";
 import type { ActionStateMap } from "./use-audit-run";
 import { waiverErrorCode } from "./audit-dashboard.logic";
 
@@ -249,17 +242,11 @@ export function useAuditActions({
       // `remediate` alone — the waive paths never emit 422, spec E18).
       switch (waiverErrorCode(err)) {
         case "WAIVER_REASON_REJECTED":
-          return t(
-            "audit.waiveReasonRejected",
-            "The justification does not satisfy the policy."
-          );
+          return t("audit.waiveReasonRejected", "The justification does not satisfy the policy.");
         case "WAIVER_FINDING_NOT_BLOCKING":
           return t("audit.waiveNotBlocking", "This finding is not a blocker right now.");
         case "SUPPRESSION_EXPIRED":
-          return t(
-            "audit.waiveExpired",
-            "An expired suppression already exists for this finding."
-          );
+          return t("audit.waiveExpired", "An expired suppression already exists for this finding.");
         case "PERMISSION_DENIED":
           return t("audit.waiveForbidden", "You are not allowed to suppress findings.");
         default:

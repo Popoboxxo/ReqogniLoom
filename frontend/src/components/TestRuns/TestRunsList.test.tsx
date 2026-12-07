@@ -26,7 +26,7 @@ const renderList = (): ReturnType<typeof render> => {
   return render(
     <QueryClientProvider client={queryClient}>
       <TestRunsList />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
 };
 import * as testRunsModule from "../../api/test-runs";
@@ -146,9 +146,7 @@ describe("TestRunsList (REQ-L1-040 Phase 3, REQ-L2-AS-030)", () => {
 
     const header = await screen.findByTestId("testrun-create-btn");
     expect(header).toHaveTextContent("+ testRuns.create");
-    expect(screen.getByTestId("testrun-list-empty-create")).toHaveTextContent(
-      "+ testRuns.create",
-    );
+    expect(screen.getByTestId("testrun-list-empty-create")).toHaveTextContent("+ testRuns.create");
 
     // The trigger stays put (disabled) instead of becoming a second, wrongly
     // labelled "cancel" affordance; the form owns cancelling itself.
@@ -184,10 +182,7 @@ describe("TestRunsList (REQ-L1-040 Phase 3, REQ-L2-AS-030)", () => {
     await user.click(submit);
 
     expect(screen.getByTestId("testrun-name-error")).toHaveAttribute("role", "alert");
-    expect(screen.getByTestId("testrun-name-input")).toHaveAttribute(
-      "aria-invalid",
-      "true",
-    );
+    expect(screen.getByTestId("testrun-name-input")).toHaveAttribute("aria-invalid", "true");
     expect(testRunsModule.testRunsApi.create).not.toHaveBeenCalled();
   });
 
@@ -203,10 +198,7 @@ describe("TestRunsList (REQ-L1-040 Phase 3, REQ-L2-AS-030)", () => {
     });
     await user.click(screen.getByTestId("testrun-create-btn"));
 
-    await user.type(
-      screen.getByTestId("testrun-name-input"),
-      "New test run"
-    );
+    await user.type(screen.getByTestId("testrun-name-input"), "New test run");
     await user.click(screen.getByTestId("testrun-create-submit-btn"));
 
     await waitFor(() => {
@@ -272,16 +264,12 @@ describe("TestRunsList (REQ-L1-040 Phase 3, REQ-L2-AS-030)", () => {
     };
 
     beforeEach(() => {
-      vi.mocked(testRunsModule.testRunsApi.get).mockResolvedValue(
-        detailRun as any
-      );
+      vi.mocked(testRunsModule.testRunsApi.get).mockResolvedValue(detailRun as any);
     });
 
     it("shows a success message and keeps the panel open after closing", async () => {
       const closedRun = { ...detailRun, status: "closed", finished_at: "2026-01-02T00:00:00Z" };
-      vi.mocked(testRunsModule.testRunsApi.close).mockResolvedValue(
-        closedRun as any
-      );
+      vi.mocked(testRunsModule.testRunsApi.close).mockResolvedValue(closedRun as any);
       const user = userEvent.setup();
       renderList();
 
@@ -325,9 +313,7 @@ describe("TestRunsList (REQ-L1-040 Phase 3, REQ-L2-AS-030)", () => {
       await user.click(screen.getByTestId("testrun-confirm-close-btn"));
 
       await waitFor(() => {
-        expect(screen.getByTestId("testrun-close-error")).toHaveTextContent(
-          "server exploded"
-        );
+        expect(screen.getByTestId("testrun-close-error")).toHaveTextContent("server exploded");
       });
       // Status unchanged → Close Run action is offered again.
       expect(screen.getByTestId("testrun-close-btn")).toBeInTheDocument();
@@ -350,9 +336,7 @@ describe("TestRunsList (REQ-L1-040 Phase 3, REQ-L2-AS-030)", () => {
     };
 
     beforeEach(() => {
-      vi.mocked(testRunsModule.testRunsApi.get).mockResolvedValue(
-        detailRun as any
-      );
+      vi.mocked(testRunsModule.testRunsApi.get).mockResolvedValue(detailRun as any);
     });
 
     it("shows the test cases (results) assigned to the run", async () => {
@@ -389,9 +373,7 @@ describe("TestRunsList (REQ-L1-040 Phase 3, REQ-L2-AS-030)", () => {
       await user.click(screen.getByTestId("testrun-item-tr-1"));
 
       await waitFor(() => {
-        expect(testRunsModule.testRunsApi.listResults).toHaveBeenCalledWith(
-          "tr-1"
-        );
+        expect(testRunsModule.testRunsApi.listResults).toHaveBeenCalledWith("tr-1");
         expect(screen.getByTestId("testrun-results-list")).toBeInTheDocument();
       });
       expect(screen.getByText("Login works")).toBeInTheDocument();
@@ -416,8 +398,26 @@ describe("TestRunsList (REQ-L1-040 Phase 3, REQ-L2-AS-030)", () => {
 
   describe("assigning test cases when creating a run (C4)", () => {
     const testCases = [
-      { id: "tc-1", workspace_id: "ws-123", title: "Login works", description: "", status: "active", version: 1, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" },
-      { id: "tc-2", workspace_id: "ws-123", title: "Logout works", description: "", status: "active", version: 1, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" },
+      {
+        id: "tc-1",
+        workspace_id: "ws-123",
+        title: "Login works",
+        description: "",
+        status: "active",
+        version: 1,
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+      },
+      {
+        id: "tc-2",
+        workspace_id: "ws-123",
+        title: "Logout works",
+        description: "",
+        status: "active",
+        version: 1,
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+      },
     ];
 
     it("loads and lists assignable test cases when the create form opens", async () => {
@@ -431,12 +431,8 @@ describe("TestRunsList (REQ-L1-040 Phase 3, REQ-L2-AS-030)", () => {
       await user.click(screen.getByTestId("testrun-create-btn"));
 
       await waitFor(() => {
-        expect(testcasesModule.testcasesApi.listAll).toHaveBeenCalledWith(
-          "ws-123"
-        );
-        expect(
-          screen.getByTestId("testrun-create-testcases-list")
-        ).toBeInTheDocument();
+        expect(testcasesModule.testcasesApi.listAll).toHaveBeenCalledWith("ws-123");
+        expect(screen.getByTestId("testrun-create-testcases-list")).toBeInTheDocument();
       });
       expect(screen.getByText("Login works")).toBeInTheDocument();
       expect(screen.getByText("Logout works")).toBeInTheDocument();
@@ -456,15 +452,10 @@ describe("TestRunsList (REQ-L1-040 Phase 3, REQ-L2-AS-030)", () => {
       await user.click(screen.getByTestId("testrun-create-btn"));
 
       await waitFor(() => {
-        expect(
-          screen.getByTestId("testrun-create-testcase-tc-1")
-        ).toBeInTheDocument();
+        expect(screen.getByTestId("testrun-create-testcase-tc-1")).toBeInTheDocument();
       });
       await user.click(screen.getByTestId("testrun-create-testcase-tc-1"));
-      await user.type(
-        screen.getByTestId("testrun-name-input"),
-        "New test run"
-      );
+      await user.type(screen.getByTestId("testrun-name-input"), "New test run");
       await user.click(screen.getByTestId("testrun-create-submit-btn"));
 
       await waitFor(() => {
@@ -482,9 +473,36 @@ describe("TestRunsList (REQ-L1-040 Phase 3, REQ-L2-AS-030)", () => {
   // -------------------------------------------------------------------
   describe("test-case picker search and select-all (UI-56)", () => {
     const testCases = [
-      { id: "tc-1", workspace_id: "ws-123", title: "Login works", description: "", status: "active", version: 1, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" },
-      { id: "tc-2", workspace_id: "ws-123", title: "Logout works", description: "", status: "active", version: 1, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" },
-      { id: "tc-3", workspace_id: "ws-123", title: "Password reset", description: "", status: "active", version: 1, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" },
+      {
+        id: "tc-1",
+        workspace_id: "ws-123",
+        title: "Login works",
+        description: "",
+        status: "active",
+        version: 1,
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+      },
+      {
+        id: "tc-2",
+        workspace_id: "ws-123",
+        title: "Logout works",
+        description: "",
+        status: "active",
+        version: 1,
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+      },
+      {
+        id: "tc-3",
+        workspace_id: "ws-123",
+        title: "Password reset",
+        description: "",
+        status: "active",
+        version: 1,
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+      },
     ];
 
     it("filters the picker list by the search input", async () => {
@@ -510,10 +528,7 @@ describe("TestRunsList (REQ-L1-040 Phase 3, REQ-L2-AS-030)", () => {
       await user.click(await screen.findByTestId("testrun-create-btn"));
       await screen.findByTestId("testrun-create-testcases-list");
 
-      await user.type(
-        screen.getByTestId("testrun-create-testcases-search"),
-        "no such test case",
-      );
+      await user.type(screen.getByTestId("testrun-create-testcases-search"), "no such test case");
 
       expect(screen.getByTestId("testrun-create-testcases-no-match")).toBeInTheDocument();
       expect(screen.queryByTestId("testrun-create-testcases-list")).not.toBeInTheDocument();

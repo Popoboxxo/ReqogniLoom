@@ -14,12 +14,7 @@ export function BooleanToggle({
 }: FieldProps<boolean | null>): JSX.Element {
   const { i18n } = useTranslation();
   return (
-    <FieldShell
-      attribute={attribute}
-      language={i18n.language}
-      errors={errors}
-      testId={testId}
-    >
+    <FieldShell attribute={attribute} language={i18n.language} errors={errors} testId={testId}>
       {/* GitHub #1394: the input must sit inside a real `<label>` so the 24x24
           floor in `.checkboxRow` enlarges an actually clickable box. This is a
           SIBLING of `FieldShell`'s own `<label htmlFor>` (nesting labels is

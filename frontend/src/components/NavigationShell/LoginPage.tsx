@@ -14,11 +14,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Eye, EyeOff } from "lucide-react";
-import {
-  LoginRequestError,
-  useAuth,
-  type LoginOutcome,
-} from "../../context/AuthContext";
+import { LoginRequestError, useAuth, type LoginOutcome } from "../../context/AuthContext";
 import { MfaLoginError } from "../../api/mfa";
 import { versionApi, type VersionInfo } from "../../api/version";
 import { bannersApi, type LoginBanner } from "../../api/banners";
@@ -128,16 +124,17 @@ export function LoginPage(): JSX.Element {
     ? versionInfo.app_version && versionInfo.app_version !== "unknown"
       ? `v${versionInfo.app_version}`
       : versionInfo.commit_short !== "unknown"
-        ? t("nav.buildVersion", { sha: versionInfo.commit_short, defaultValue: `Build ${versionInfo.commit_short}` })
+        ? t("nav.buildVersion", {
+            sha: versionInfo.commit_short,
+            defaultValue: `Build ${versionInfo.commit_short}`,
+          })
         : null
     : null;
 
-  const locationState = location.state as
-    | {
-        from?: { pathname: string; search?: string; hash?: string };
-        sessionExpired?: boolean;
-      }
-    | null;
+  const locationState = location.state as {
+    from?: { pathname: string; search?: string; hash?: string };
+    sessionExpired?: boolean;
+  } | null;
   // #2142: resume on the full intended location, not just its pathname — a
   // deep link can carry a query string or hash (`/requirements/<id>?tab=…`)
   // that must survive a mid-session expiry. `AuthGate` passes the whole
@@ -219,10 +216,8 @@ export function LoginPage(): JSX.Element {
     } catch (err) {
       const code = err instanceof MfaLoginError ? err.code : "";
       if (code === "MFA_LOCKED") {
-        const seconds = err instanceof MfaLoginError ? err.retryAfterSeconds ?? 60 : 60;
-        setMfaError(
-          t("login.mfa.locked", { minutes: Math.max(1, Math.ceil(seconds / 60)) })
-        );
+        const seconds = err instanceof MfaLoginError ? (err.retryAfterSeconds ?? 60) : 60;
+        setMfaError(t("login.mfa.locked", { minutes: Math.max(1, Math.ceil(seconds / 60)) }));
       } else if (code === "MFA_CHALLENGE_INVALID") {
         // The challenge expired or was already used: start over at step 1.
         setMfaOutcome(null);
@@ -251,9 +246,7 @@ export function LoginPage(): JSX.Element {
               BannerStack's in-app Markdown rendering. */}
           {/* Level must not be conveyed by the border colour alone (WCAG
               1.4.1): name it for assistive technology. */}
-          <span className="visually-hidden">
-            {t(`login.banner.level.${loginBanner.level}`)}:{" "}
-          </span>
+          <span className="visually-hidden">{t(`login.banner.level.${loginBanner.level}`)}: </span>
           <span className={styles.bannerMessage}>{loginBanner.message}</span>
           {loginBanner.dismissible && (
             <button
@@ -272,20 +265,14 @@ export function LoginPage(): JSX.Element {
         </div>
       )}
       {mfaOutcome ? (
-        <form
-          onSubmit={handleMfaSubmit}
-          className={styles.form}
-          data-testid="login-mfa-step"
-        >
+        <form onSubmit={handleMfaSubmit} className={styles.form} data-testid="login-mfa-step">
           <h2 className={styles.formTitle}>{t("login.mfa.title")}</h2>
           {mfaOutcome.kind === "enroll" ? (
             <>
               <p role="alert" className={styles.mutedNotice}>
                 {t("login.mfa.enrollRequired")}
               </p>
-              <p className={styles.mutedNotice}>
-                {t("login.mfa.enrollGuidance")}
-              </p>
+              <p className={styles.mutedNotice}>{t("login.mfa.enrollGuidance")}</p>
               <button
                 type="button"
                 onClick={handleBackToCredentials}
@@ -298,9 +285,7 @@ export function LoginPage(): JSX.Element {
           ) : (
             <>
               <label htmlFor="login-mfa-code" className={styles.fieldLabel}>
-                {useRecoveryCode
-                  ? t("login.mfa.recoveryLabel")
-                  : t("login.mfa.codeLabel")}
+                {useRecoveryCode ? t("login.mfa.recoveryLabel") : t("login.mfa.codeLabel")}
               </label>
               {useRecoveryCode ? (
                 <input
@@ -337,16 +322,10 @@ export function LoginPage(): JSX.Element {
                 }}
                 disabled={isMfaSubmitting}
               >
-                {useRecoveryCode
-                  ? t("login.mfa.codeLabel")
-                  : t("login.mfa.useRecovery")}
+                {useRecoveryCode ? t("login.mfa.codeLabel") : t("login.mfa.useRecovery")}
               </button>
               {mfaError && (
-                <p
-                  role="alert"
-                  data-testid="login-mfa-error"
-                  className={styles.errorText}
-                >
+                <p role="alert" data-testid="login-mfa-error" className={styles.errorText}>
                   {mfaError}
                 </p>
               )}
@@ -447,12 +426,8 @@ export function LoginPage(): JSX.Element {
               // "Passwort anzeigen" / "Passwort verbergen" — same pairing as
               // shared/RevealValue's reveal control.
               aria-pressed={showPassword}
-              aria-label={
-                showPassword ? t("login.passwordHide") : t("login.passwordShow")
-              }
-              title={
-                showPassword ? t("login.passwordHide") : t("login.passwordShow")
-              }
+              aria-label={showPassword ? t("login.passwordHide") : t("login.passwordShow")}
+              title={showPassword ? t("login.passwordHide") : t("login.passwordShow")}
               onClick={() => setShowPassword((current) => !current)}
               disabled={isLoading}
             >

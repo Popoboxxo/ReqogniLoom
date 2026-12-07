@@ -42,8 +42,8 @@ vi.mock("../../api/client", () => ({
               tenant_id: "t-1",
               roles: ["admin"],
             }
-          : {},
-      ),
+          : {}
+      )
     ),
     post: vi.fn().mockResolvedValue({}),
     put: vi.fn().mockResolvedValue({}),
@@ -161,7 +161,7 @@ function renderEditor(): ReturnType<typeof render> {
           </ThemeProvider>
         </AuthProvider>
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
 }
 
@@ -172,11 +172,11 @@ describe("RequirementEditors — lifecycle axis (GH-443 → #2223)", () => {
     vi.mocked(requirementsApi.listAll).mockImplementation(
       async (
         _workspaceId: string,
-        options?: { lifecycleStatus?: string; includeDeleted?: boolean },
+        options?: { lifecycleStatus?: string; includeDeleted?: boolean }
       ) =>
         options?.lifecycleStatus === "outdated" || options?.includeDeleted
           ? [LIVE, OUTDATED]
-          : [LIVE],
+          : [LIVE]
     );
   });
 
@@ -189,7 +189,7 @@ describe("RequirementEditors — lifecycle axis (GH-443 → #2223)", () => {
 
     expect(requirementsApi.listAll).toHaveBeenCalledWith(
       expect.any(String),
-      expect.objectContaining({ lifecycleStatus: "active" }),
+      expect.objectContaining({ lifecycleStatus: "active" })
     );
     await waitFor(() => {
       expect(screen.getByText("Live requirement")).toBeInTheDocument();
@@ -205,15 +205,12 @@ describe("RequirementEditors — lifecycle axis (GH-443 → #2223)", () => {
       expect(screen.getByTestId("req-list-lifecycle")).toBeInTheDocument();
     });
 
-    await user.selectOptions(
-      screen.getByTestId("req-list-lifecycle"),
-      "outdated",
-    );
+    await user.selectOptions(screen.getByTestId("req-list-lifecycle"), "outdated");
 
     await waitFor(() => {
       expect(requirementsApi.listAll).toHaveBeenCalledWith(
         expect.any(String),
-        expect.objectContaining({ lifecycleStatus: "outdated" }),
+        expect.objectContaining({ lifecycleStatus: "outdated" })
       );
     });
     await waitFor(() => {

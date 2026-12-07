@@ -89,7 +89,9 @@ vi.mock("../api/issues", () => ({
 vi.mock("../api/tracelinks", () => ({
   tracelinksApi: {
     list: vi.fn(),
-    listForArtifact: vi.fn().mockResolvedValue({ count: 0, next: null, previous: null, results: [] }),
+    listForArtifact: vi
+      .fn()
+      .mockResolvedValue({ count: 0, next: null, previous: null, results: [] }),
     create: vi.fn(),
     delete: vi.fn(),
     // Task 3.3: the chain hook calls impact() on mount (now inside the footer).
@@ -137,11 +139,8 @@ vi.mock("../api/comments", () => ({
 }));
 
 vi.mock("../components/shared/ArtifactInspector", async (importActual) => {
-  const actual =
-    await importActual<typeof import("../components/shared/ArtifactInspector")>();
-  const { CommentPanel } = await import(
-    "../components/shared/ArtifactInspector/CommentPanel"
-  );
+  const actual = await importActual<typeof import("../components/shared/ArtifactInspector")>();
+  const { CommentPanel } = await import("../components/shared/ArtifactInspector/CommentPanel");
   return {
     ...actual,
     InspectorShell: (props: {
@@ -169,7 +168,7 @@ vi.mock("../components/shared/ArtifactInspector", async (importActual) => {
               "initialTab",
               "coveredRef",
               "onShowInSpine",
-            ].includes(key),
+            ].includes(key)
         ),
       };
       return inspectorProbe.renderRealComments ? (
@@ -183,8 +182,14 @@ vi.mock("../components/shared/ArtifactInspector", async (importActual) => {
 
 // Provide a fixed active workspace instead of the real fetch-driven provider.
 vi.mock("../context/WorkspaceContext", () => ({
-  useWorkspace: () => ({ activeWorkspace: { id: "ws-001", name: "WS" }, isLoadingWorkspace: false }),
-  useOptionalWorkspace: () => ({ activeWorkspace: { id: "ws-001", name: "WS" }, isLoadingWorkspace: false }),
+  useWorkspace: () => ({
+    activeWorkspace: { id: "ws-001", name: "WS" },
+    isLoadingWorkspace: false,
+  }),
+  useOptionalWorkspace: () => ({
+    activeWorkspace: { id: "ws-001", name: "WS" },
+    isLoadingWorkspace: false,
+  }),
   WorkspaceProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
@@ -238,7 +243,12 @@ describe("IssueEditors Task 2.3 concept remodel (PageHeader / ArtifactRow / Dial
       previous: null,
       results: [],
     } as any);
-    vi.mocked(issuesApi.list).mockResolvedValue({ results: [ISSUE], count: 1, next: null, previous: null });
+    vi.mocked(issuesApi.list).mockResolvedValue({
+      results: [ISSUE],
+      count: 1,
+      next: null,
+      previous: null,
+    });
     vi.mocked(issuesApi.listAll).mockResolvedValue([ISSUE]);
     vi.mocked(issuesApi.get).mockResolvedValue(ISSUE);
   });
@@ -322,7 +332,10 @@ describe("IssueEditors Task 2.3 concept remodel (PageHeader / ArtifactRow / Dial
     // Dialog title repeats the button's label (ch. 12.8).
     expect(screen.getByRole("heading", { name: "New Issue" })).toBeInTheDocument();
 
-    await user.type(screen.getByTestId("issue-new-title-input"), "Session cookie not cleared on logout");
+    await user.type(
+      screen.getByTestId("issue-new-title-input"),
+      "Session cookie not cleared on logout"
+    );
     await user.click(screen.getByTestId("issue-new-save-btn"));
 
     await waitFor(() => {
@@ -351,7 +364,10 @@ describe("IssueEditors Task 2.3 concept remodel (PageHeader / ArtifactRow / Dial
     await screen.findByTestId("issue-create-dialog");
 
     await user.type(screen.getByTestId("issue-new-title-input"), "Session cookie not cleared");
-    await user.type(screen.getByTestId("issue-new-description-input"), "Repro: logout, inspect cookies");
+    await user.type(
+      screen.getByTestId("issue-new-description-input"),
+      "Repro: logout, inspect cookies"
+    );
     await user.selectOptions(screen.getByTestId("issue-new-category-select"), "defect");
     await user.click(screen.getByTestId("issue-new-save-btn"));
 
@@ -456,7 +472,12 @@ describe("IssueEditors — inspector shell mount (#1762 M2)", () => {
 });
 
 describe("IssueEditors — include_deleted reveals outdated issues (D6)", () => {
-  const OUTDATED_ISSUE = { ...ISSUE, id: "issue-outdated-1", title: "Retired issue", status: "wontfix" };
+  const OUTDATED_ISSUE = {
+    ...ISSUE,
+    id: "issue-outdated-1",
+    title: "Retired issue",
+    status: "wontfix",
+  };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -467,8 +488,9 @@ describe("IssueEditors — include_deleted reveals outdated issues (D6)", () => 
       results: [],
     } as any);
     vi.mocked(issuesApi.get).mockResolvedValue(ISSUE);
-    vi.mocked(issuesApi.listAll).mockImplementation(async (_ws: string, includeDeleted?: boolean) =>
-      (includeDeleted ? [ISSUE, OUTDATED_ISSUE] : [ISSUE]) as never,
+    vi.mocked(issuesApi.listAll).mockImplementation(
+      async (_ws: string, includeDeleted?: boolean) =>
+        (includeDeleted ? [ISSUE, OUTDATED_ISSUE] : [ISSUE]) as never
     );
   });
 
@@ -557,12 +579,10 @@ describe("IssueEditors — Task 5 trace footer host migration", () => {
     expect(screen.getAllByTestId("trace-footer")).toHaveLength(1);
     expect(
       ["splitview-list", "splitview-detail", "splitview-spine"].some(
-        (id) => footer.closest(`[data-testid="${id}"]`) !== null,
-      ),
+        (id) => footer.closest(`[data-testid="${id}"]`) !== null
+      )
     ).toBe(false);
-    expect(
-      footer.parentElement?.querySelector('[data-testid="splitview-list"]'),
-    ).not.toBeNull();
+    expect(footer.parentElement?.querySelector('[data-testid="splitview-list"]')).not.toBeNull();
     expect(screen.queryByTestId("splitview-spine")).not.toBeInTheDocument();
     expect(screen.queryByTestId("trace-spine")).not.toBeInTheDocument();
   });

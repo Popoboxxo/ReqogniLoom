@@ -35,8 +35,7 @@ export const preferenceKeys = {
   /** Prefix for every preference cache entry; a write invalidates this. */
   all: ["preferences"] as const,
   registry: () => ["preferences", "registry"] as const,
-  effective: (workspaceId: string | null) =>
-    ["preferences", "effective", workspaceId] as const,
+  effective: (workspaceId: string | null) => ["preferences", "effective", workspaceId] as const,
   level: (scope: PreferenceScope, workspaceId?: string) =>
     ["preferences", "level", scope, workspaceId ?? null] as const,
 };
@@ -50,18 +49,13 @@ export const preferenceKeys = {
  * not enough — a falsy `enabled` keeps the request from firing against either
  * the fake workspace id or the account-wide route.
  */
-export function useEffectivePreferences(
-  workspaceId: string | null,
-  enabled = true
-) {
+export function useEffectivePreferences(workspaceId: string | null, enabled = true) {
   // Second layer for consumers that only hold an id (e.g. PreferenceLevelSection):
   // a truthy id paired with the DEFAULT_WORKSPACE placeholder would 404. Gate on
   // reference identity, not isLoadingWorkspace — that flag is false throughout
   // the auth-restore window and the offline fallback, both of which still hold
   // the placeholder. Account-wide reads (null) never use that id and stay enabled.
-  const isPlaceholder = isPlaceholderWorkspaceId(
-    useOptionalWorkspace()?.activeWorkspace?.id
-  );
+  const isPlaceholder = isPlaceholderWorkspaceId(useOptionalWorkspace()?.activeWorkspace?.id);
   return useQuery<PreferenceEffective>({
     queryKey: preferenceKeys.effective(workspaceId),
     queryFn: () => preferenceValuesApi.effective(workspaceId),
@@ -80,13 +74,8 @@ export function usePreferenceRegistry() {
 }
 
 /** One level's *stored* values (absent key = inherit, not empty). */
-export function usePreferenceLevel(
-  scope: PreferenceScope,
-  workspaceId?: string
-) {
-  const isPlaceholder = isPlaceholderWorkspaceId(
-    useOptionalWorkspace()?.activeWorkspace?.id
-  );
+export function usePreferenceLevel(scope: PreferenceScope, workspaceId?: string) {
+  const isPlaceholder = isPlaceholderWorkspaceId(useOptionalWorkspace()?.activeWorkspace?.id);
   return useQuery<PreferenceLevel>({
     queryKey: preferenceKeys.level(scope, workspaceId),
     queryFn: () => preferenceValuesApi.getLevel(scope, workspaceId),
@@ -130,10 +119,7 @@ export function usePreferenceValue<T>(key: string, fallback: T): T {
  * takes over again. Invalidates the whole `preferences` namespace because a
  * write moves both the level payload and the effective value.
  */
-export function usePatchPreferenceLevel(
-  scope: PreferenceScope,
-  workspaceId?: string
-) {
+export function usePatchPreferenceLevel(scope: PreferenceScope, workspaceId?: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (values: Record<string, unknown | null>) =>

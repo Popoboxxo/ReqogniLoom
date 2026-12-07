@@ -17,10 +17,10 @@
  * a DOM.
  */
 
-import { collectSelfAndDescendantIds, type HierarchyRef } from './tree-hierarchy';
+import { collectSelfAndDescendantIds, type HierarchyRef } from "./tree-hierarchy";
 
 /** Where the pointer sits on a row while dragging: above, below or on it. */
-export type TreeDropPosition = 'before' | 'after' | 'inside';
+export type TreeDropPosition = "before" | "after" | "inside";
 
 /** One resolved move, in the API's terms. */
 export interface TreeReorderTarget {
@@ -31,7 +31,7 @@ export interface TreeReorderTarget {
 }
 
 /** Direction of one keyboard step inside the current sibling block. */
-export type TreeStepDirection = 'up' | 'down';
+export type TreeStepDirection = "up" | "down";
 
 /**
  * Ids of the children of *parentId*, in the order the tree renders them.
@@ -41,11 +41,9 @@ export type TreeStepDirection = 'up' | 'down';
  */
 export function orderedSiblingIds(
   nodes: readonly HierarchyRef[],
-  parentId: string | null,
+  parentId: string | null
 ): string[] {
-  return nodes
-    .filter((node) => (node.parentId ?? null) === parentId)
-    .map((node) => node.id);
+  return nodes.filter((node) => (node.parentId ?? null) === parentId).map((node) => node.id);
 }
 
 /**
@@ -63,10 +61,10 @@ export function resolveDropTarget(
   nodes: readonly HierarchyRef[],
   draggedId: string,
   targetId: string,
-  position: TreeDropPosition,
+  position: TreeDropPosition
 ): TreeReorderTarget | null {
   if (draggedId === targetId) return null;
-  if (position === 'inside') {
+  if (position === "inside") {
     return { newParentId: targetId, afterId: undefined };
   }
 
@@ -74,7 +72,7 @@ export function resolveDropTarget(
   if (!target) return null;
 
   const newParentId = target.parentId ?? null;
-  if (position === 'after') {
+  if (position === "after") {
     return { newParentId, afterId: targetId };
   }
 
@@ -94,7 +92,7 @@ export function resolveDropTarget(
 export function resolveStepTarget(
   nodes: readonly HierarchyRef[],
   nodeId: string,
-  direction: TreeStepDirection,
+  direction: TreeStepDirection
 ): TreeReorderTarget | null {
   const node = nodes.find((candidate) => candidate.id === nodeId);
   if (!node) return null;
@@ -104,7 +102,7 @@ export function resolveStepTarget(
   const index = siblings.indexOf(nodeId);
   if (index === -1) return null;
 
-  if (direction === 'up') {
+  if (direction === "up") {
     if (index === 0) return null;
     return {
       newParentId: parentId,
@@ -129,23 +127,18 @@ export function predictReorder<T extends HierarchyRef>(
   nodes: readonly T[],
   nodeId: string,
   newParentId: string | null,
-  afterId: string | null | undefined,
+  afterId: string | null | undefined
 ): T[] | null {
   const moved = nodes.find((node) => node.id === nodeId);
   if (!moved) return null;
 
-  if (
-    newParentId !== null &&
-    collectSelfAndDescendantIds(nodes, nodeId).has(newParentId)
-  ) {
+  if (newParentId !== null && collectSelfAndDescendantIds(nodes, nodeId).has(newParentId)) {
     return null;
   }
 
   const currentParentId = moved.parentId ?? null;
   const currentSiblings = orderedSiblingIds(nodes, currentParentId);
-  const targetSiblings = orderedSiblingIds(nodes, newParentId).filter(
-    (id) => id !== nodeId,
-  );
+  const targetSiblings = orderedSiblingIds(nodes, newParentId).filter((id) => id !== nodeId);
 
   if (afterId !== null && afterId !== undefined && !targetSiblings.includes(afterId)) {
     return null;
@@ -159,14 +152,9 @@ export function predictReorder<T extends HierarchyRef>(
   }
 
   const afterSiblingId: string | null =
-    afterId === undefined
-      ? (targetSiblings[targetSiblings.length - 1] ?? null)
-      : afterId;
+    afterId === undefined ? (targetSiblings[targetSiblings.length - 1] ?? null) : afterId;
 
-  if (
-    currentParentId === newParentId &&
-    isSamePosition(currentSiblings, nodeId, afterSiblingId)
-  ) {
+  if (currentParentId === newParentId && isSamePosition(currentSiblings, nodeId, afterSiblingId)) {
     return null;
   }
 
@@ -177,7 +165,7 @@ export function predictReorder<T extends HierarchyRef>(
 function isSamePosition(
   siblings: readonly string[],
   nodeId: string,
-  afterSiblingId: string | null,
+  afterSiblingId: string | null
 ): boolean {
   const index = siblings.indexOf(nodeId);
   if (index === -1) return false;
@@ -193,15 +181,13 @@ function rebuild<T extends HierarchyRef>(
   nodes: readonly T[],
   moved: T,
   newParentId: string | null,
-  afterSiblingId: string | null,
+  afterSiblingId: string | null
 ): T[] {
   const others = nodes.filter((node) => node.id !== moved.id);
 
   let insertIndex = others.length;
   if (afterSiblingId === null) {
-    const firstSibling = others.find(
-      (node) => (node.parentId ?? null) === newParentId,
-    );
+    const firstSibling = others.find((node) => (node.parentId ?? null) === newParentId);
     if (firstSibling) insertIndex = others.indexOf(firstSibling);
   } else {
     const anchor = others.find((node) => node.id === afterSiblingId);

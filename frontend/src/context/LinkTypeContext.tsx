@@ -16,11 +16,7 @@ import {
   type ReactNode,
 } from "react";
 
-import {
-  linkTypesApi,
-  type LinkTypeDefinition,
-  type WorkspaceLinkType,
-} from "../api/link-types";
+import { linkTypesApi, type LinkTypeDefinition, type WorkspaceLinkType } from "../api/link-types";
 import { normalizeArtifactType as sharedNormalizeArtifactType } from "../utils/traceEndpoints";
 import { useWorkspace } from "./WorkspaceContext";
 
@@ -87,7 +83,7 @@ export function LinkTypeProvider({ children }: { children: ReactNode }) {
       error,
       reload,
       creatableLinkTypes: linkTypes.filter(
-        (row) => row.definition.active && row.definition.manual_creatable,
+        (row) => row.definition.active && row.definition.manual_creatable
       ),
       definitionFor: (key) => byKey.get(key),
       isAllowedPair: (key, sourceType, targetType) => {
@@ -106,11 +102,10 @@ export function LinkTypeProvider({ children }: { children: ReactNode }) {
         return definition.allowed_pairs.some(
           (pair) =>
             (sourceType === "*" || pair.source_type === "*" || pair.source_type === source) &&
-            (targetType === "*" || pair.target_type === "*" || pair.target_type === target),
+            (targetType === "*" || pair.target_type === "*" || pair.target_type === target)
         );
       },
-      labelFor: (key, lang, perspective) =>
-        byKey.get(key)?.label?.[lang]?.[perspective] ?? key,
+      labelFor: (key, lang, perspective) => byKey.get(key)?.label?.[lang]?.[perspective] ?? key,
     };
   }, [linkTypes, isLoading, error, reload]);
 

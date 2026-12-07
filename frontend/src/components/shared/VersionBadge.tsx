@@ -67,7 +67,11 @@ export function VersionBadge({
     <Badge
       variant="neutral"
       testId="version-badge"
-      title={isCurrent ? t("icds.current", "Current Version") : t("icds.superseded", "Superseded Version")}
+      title={
+        isCurrent
+          ? t("icds.current", "Current Version")
+          : t("icds.superseded", "Superseded Version")
+      }
       style={versionBadgeStyle(isCurrent)}
     >
       v{version}
@@ -86,7 +90,10 @@ interface VersionTimelineProps {
   formatDate?: (iso: string | null | undefined) => string;
 }
 
-export function VersionTimeline({ timeline, formatDate = (iso) => iso ? new Date(iso).toLocaleString() : "—" }: VersionTimelineProps): JSX.Element {
+export function VersionTimeline({
+  timeline,
+  formatDate = (iso) => (iso ? new Date(iso).toLocaleString() : "—"),
+}: VersionTimelineProps): JSX.Element {
   const { t } = useTranslation();
   if (!timeline || timeline.length === 0) {
     return <p className={styles.empty}>—</p>;
@@ -106,9 +113,7 @@ export function VersionTimeline({ timeline, formatDate = (iso) => iso ? new Date
               {t("icds.versionBadge", { n: entry.version_number })}
               <VersionBadge version={entry.version_number} isCurrent={entry.is_current} />
             </div>
-            <div className={styles.entryDate}>
-              {formatDate(entry.created_at)}
-            </div>
+            <div className={styles.entryDate}>{formatDate(entry.created_at)}</div>
           </li>
         ))}
     </ol>

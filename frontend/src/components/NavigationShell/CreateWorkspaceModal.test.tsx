@@ -28,9 +28,7 @@ describe("CreateWorkspaceModal — i18n (#420)", () => {
   it("renders translated German text, not raw workspace.create.* keys", async () => {
     await i18n.changeLanguage("de");
 
-    render(
-      <CreateWorkspaceModal isOpen={true} onClose={vi.fn()} onCreated={vi.fn()} />
-    );
+    render(<CreateWorkspaceModal isOpen={true} onClose={vi.fn()} onCreated={vi.fn()} />);
 
     // Dialog title (aria-labelledby) must be the translated string.
     expect(screen.getByText("Neuen Workspace erstellen")).toBeInTheDocument();
@@ -56,9 +54,7 @@ describe("CreateWorkspaceModal — i18n (#420)", () => {
   it("renders translated English text when the active language is English", async () => {
     await i18n.changeLanguage("en");
 
-    render(
-      <CreateWorkspaceModal isOpen={true} onClose={vi.fn()} onCreated={vi.fn()} />
-    );
+    render(<CreateWorkspaceModal isOpen={true} onClose={vi.fn()} onCreated={vi.fn()} />);
 
     expect(screen.getByText("Create new workspace")).toBeInTheDocument();
     expect(screen.getByTestId("create-workspace-cancel")).toHaveTextContent("Cancel");
@@ -195,7 +191,7 @@ describe("CreateWorkspaceModal — design-system buttons (issue #954)", () => {
     for (const testId of ["create-workspace-cancel", "new-workspace-submit"]) {
       expect(
         screen.getByTestId(testId).getAttribute("style"),
-        `${testId} still carries an inline style`,
+        `${testId} still carries an inline style`
       ).toBeNull();
     }
   });

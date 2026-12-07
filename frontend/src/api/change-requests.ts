@@ -140,12 +140,7 @@ export type ImpactFindingOrigin = "deterministic" | "semantic";
  * `ChangeImpactFinding.disposition` choices. Declared for the read-side display
  * and for the S5.6 write API; no function here writes one.
  */
-export type ImpactDisposition =
-  | "open"
-  | "accepted"
-  | "mitigated"
-  | "rejected"
-  | "waived";
+export type ImpactDisposition = "open" | "accepted" | "mitigated" | "rejected" | "waived";
 
 /**
  * The closed warning enum of spec §4.7. Additive only: the server never renames
@@ -526,9 +521,7 @@ function ifMatchHeader(version: number | undefined): Record<string, string> | un
 // Client
 // ---------------------------------------------------------------------------
 
-function impactQuery(
-  params: Record<string, string | number | undefined>,
-): string {
+function impactQuery(params: Record<string, string | number | undefined>): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value === undefined || value === "") continue;
@@ -563,10 +556,7 @@ export const changeRequestsApi = {
    * `impact_source="hybrid"` and rejects an addendum without a reason, so both
    * are always sent together.
    */
-  updateAddendum(
-    id: UUID,
-    payload: UpdateImpactAddendumPayload,
-  ): Promise<ChangeRequest> {
+  updateAddendum(id: UUID, payload: UpdateImpactAddendumPayload): Promise<ChangeRequest> {
     return apiClient.patch<ChangeRequest>(`/change-requests/${id}/`, payload);
   },
 
@@ -578,29 +568,23 @@ export const changeRequestsApi = {
    * a foreign workspace answers 404 (no existence oracle) — the view maps that
    * to its `notFound` state, never to `forbidden`.
    */
-  getImpactContext(
-    id: UUID,
-    query: ImpactContextQuery = {},
-  ): Promise<ChangeRequestImpactContext> {
+  getImpactContext(id: UUID, query: ImpactContextQuery = {}): Promise<ChangeRequestImpactContext> {
     return apiClient.get<ChangeRequestImpactContext>(
       `/change-requests/${id}/impact-context/${impactQuery({
         findings_page: query.findings_page,
         findings_page_size: query.findings_page_size,
-      })}`,
+      })}`
     );
   },
 
   /** S6.1: one page of the visible findings of the latest run. */
-  getImpactFindings(
-    id: UUID,
-    query: ImpactFindingsQuery = {},
-  ): Promise<ImpactFindingsPage> {
+  getImpactFindings(id: UUID, query: ImpactFindingsQuery = {}): Promise<ImpactFindingsPage> {
     return apiClient.get<ImpactFindingsPage>(
       `/change-requests/${id}/impact-findings/${impactQuery({
         page: query.page,
         page_size: query.page_size,
         disposition: query.disposition,
-      })}`,
+      })}`
     );
   },
 
@@ -609,9 +593,7 @@ export const changeRequestsApi = {
    * failure reason of a `failed` run (`error`) — `latest_analysis` omits it.
    */
   getImpactRun(id: UUID, runId: UUID): Promise<ImpactRun> {
-    return apiClient.get<ImpactRun>(
-      `/change-requests/${id}/impact-runs/${runId}/`,
-    );
+    return apiClient.get<ImpactRun>(`/change-requests/${id}/impact-runs/${runId}/`);
   },
 
   /**
@@ -625,13 +607,13 @@ export const changeRequestsApi = {
   setFindingDisposition(
     id: UUID,
     findingId: UUID,
-    payload: SetImpactDispositionPayload,
+    payload: SetImpactDispositionPayload
   ): Promise<SetFindingDispositionResult> {
     return apiClient.patch<SetFindingDispositionResult>(
       `/change-requests/${id}/impact-findings/${findingId}/`,
       payload,
       undefined,
-      ifMatchHeader(payload.expected_version),
+      ifMatchHeader(payload.expected_version)
     );
   },
 
@@ -644,13 +626,13 @@ export const changeRequestsApi = {
   setChainDisposition(
     id: UUID,
     chainId: UUID,
-    payload: SetImpactDispositionPayload,
+    payload: SetImpactDispositionPayload
   ): Promise<SetChainDispositionResult> {
     return apiClient.patch<SetChainDispositionResult>(
       `/change-requests/${id}/impact-chains/${chainId}/`,
       payload,
       undefined,
-      ifMatchHeader(payload.expected_version),
+      ifMatchHeader(payload.expected_version)
     );
   },
 
@@ -662,14 +644,10 @@ export const changeRequestsApi = {
    * `CHANGE_SET_FROZEN`. `expectedVersion` guards `ChangeRequest.version`
    * (sent as `expected_version`, since `apiClient.post` carries no headers).
    */
-  adoptFinding(
-    id: UUID,
-    findingId: UUID,
-    expectedVersion?: number,
-  ): Promise<AdoptFindingResult> {
+  adoptFinding(id: UUID, findingId: UUID, expectedVersion?: number): Promise<AdoptFindingResult> {
     return apiClient.post<AdoptFindingResult>(
       `/change-requests/${id}/impact-findings/${findingId}/adopt/`,
-      expectedVersion === undefined ? {} : { expected_version: expectedVersion },
+      expectedVersion === undefined ? {} : { expected_version: expectedVersion }
     );
   },
 
@@ -678,14 +656,8 @@ export const changeRequestsApi = {
    * OTP**). Not wired into the SPA yet — the waiver UI is a separate slice.
    * Declared so that slice adds no new transport vocabulary.
    */
-  waiveTruncatedImpact(
-    id: UUID,
-    payload: WaiveTruncatedImpactPayload,
-  ): Promise<unknown> {
-    return apiClient.post(
-      `/change-requests/${id}/waive-truncated-impact/`,
-      payload,
-    );
+  waiveTruncatedImpact(id: UUID, payload: WaiveTruncatedImpactPayload): Promise<unknown> {
+    return apiClient.post(`/change-requests/${id}/waive-truncated-impact/`, payload);
   },
 
   /**
@@ -712,7 +684,7 @@ export const changeRequestsApi = {
     id: UUID,
     targetState: string,
     changeReason?: string,
-    expectedVersion?: number,
+    expectedVersion?: number
   ): Promise<WorkflowTransitionResult> {
     return workflowTransitionsApi.transition(
       "change-request",
@@ -720,7 +692,7 @@ export const changeRequestsApi = {
       targetState,
       changeReason,
       undefined,
-      expectedVersion,
+      expectedVersion
     );
   },
 };

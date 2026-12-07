@@ -67,8 +67,7 @@ function provenanceSource(suggestion: Suggestion, fallback: string): string {
 
 export function SuggestionsInbox(): JSX.Element {
   const { t, i18n } = useTranslation();
-  const { suggestions, isLoading, error, accept, reject, isActing } =
-    useSuggestionsData();
+  const { suggestions, isLoading, error, accept, reject, isActing } = useSuggestionsData();
 
   const inboxRef = useRef<HTMLDivElement | null>(null);
   const rejectReasonRef = useRef<HTMLTextAreaElement | null>(null);
@@ -114,7 +113,7 @@ export function SuggestionsInbox(): JSX.Element {
         actingRef.current = false;
       }
     },
-    [accept, t],
+    [accept, t]
   );
 
   const openReject = useCallback((suggestion: Suggestion): void => {
@@ -198,10 +197,7 @@ export function SuggestionsInbox(): JSX.Element {
               fail-closed, 409 PRODUCER_CONTEXT_REQUIRED), so the empty state
               has to name that path — otherwise a reviewer reads "nothing here"
               as the feature being unavailable. */}
-          <p
-            data-testid="suggestions-empty-hint"
-            className={styles.emptyHint}
-          >
+          <p data-testid="suggestions-empty-hint" className={styles.emptyHint}>
             {t("suggestions.emptyHint")}
           </p>
         </div>
@@ -209,10 +205,7 @@ export function SuggestionsInbox(): JSX.Element {
         <ul className={styles.list} data-testid="suggestions-list">
           {suggestions.map((suggestion) => {
             const kindLabel = t(`suggestions.kind.${suggestion.kind}`);
-            const source = provenanceSource(
-              suggestion,
-              t("suggestions.unknownSource"),
-            );
+            const source = provenanceSource(suggestion, t("suggestions.unknownSource"));
             // #1359: a dormant kind's accept/reject can only answer
             // SUGGESTION_KIND_NOT_ENABLED (400), so the row says so and offers
             // no usable-looking buttons instead of a guaranteed failure.
@@ -246,7 +239,7 @@ export function SuggestionsInbox(): JSX.Element {
                       source,
                       time: formatTimestamp(
                         suggestion.proposed_at ?? suggestion.created_at,
-                        i18n?.language,
+                        i18n?.language
                       ),
                     })}
                   </span>
@@ -262,14 +255,9 @@ export function SuggestionsInbox(): JSX.Element {
                 )}
 
                 {suggestion.target_item_type && (
-                  <div
-                    data-testid={`suggestion-target-${suggestion.id}`}
-                    className={styles.target}
-                  >
+                  <div data-testid={`suggestion-target-${suggestion.id}`} className={styles.target}>
                     {t("suggestions.target")}: {suggestion.target_item_type}
-                    {suggestion.target_item_id
-                      ? ` (${suggestion.target_item_id})`
-                      : ""}
+                    {suggestion.target_item_id ? ` (${suggestion.target_item_id})` : ""}
                   </div>
                 )}
 
@@ -283,11 +271,7 @@ export function SuggestionsInbox(): JSX.Element {
                       source,
                     })}
                     disabled={isActing || !kindEnabled}
-                    title={
-                      kindEnabled
-                        ? undefined
-                        : t("suggestions.unavailableHint")
-                    }
+                    title={kindEnabled ? undefined : t("suggestions.unavailableHint")}
                     onClick={() => void handleAccept(suggestion.id)}
                   >
                     {t("suggestions.accept")}
@@ -301,11 +285,7 @@ export function SuggestionsInbox(): JSX.Element {
                       source,
                     })}
                     disabled={isActing || !kindEnabled}
-                    title={
-                      kindEnabled
-                        ? undefined
-                        : t("suggestions.unavailableHint")
-                    }
+                    title={kindEnabled ? undefined : t("suggestions.unavailableHint")}
                     onClick={() => openReject(suggestion)}
                   >
                     {t("suggestions.reject")}
@@ -340,10 +320,7 @@ export function SuggestionsInbox(): JSX.Element {
           onConfirm={() => void confirmReject()}
           onCancel={closeReject}
         >
-          <label
-            htmlFor="suggestion-reject-reason"
-            className={styles.label}
-          >
+          <label htmlFor="suggestion-reject-reason" className={styles.label}>
             {t("suggestions.rejectReasonLabel")}
           </label>
           <textarea

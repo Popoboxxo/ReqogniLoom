@@ -135,9 +135,7 @@ export const promptTemplatesApi = {
    * workspace's overrides; omit it for the tenant-global view only.
    */
   async listSlots(workspaceId?: string | null): Promise<PromptSlotList> {
-    return apiClient.get<PromptSlotList>(
-      `/prompt-templates/slots/${scopeQuery(workspaceId)}`
-    );
+    return apiClient.get<PromptSlotList>(`/prompt-templates/slots/${scopeQuery(workspaceId)}`);
   },
 
   /**
@@ -160,10 +158,7 @@ export const promptTemplatesApi = {
    * restores the tenant-global default; clearing the tenant-global scope
    * restores the factory text. Returns the now-effective state.
    */
-  async clearSlot(
-    name: string,
-    workspaceId?: string | null
-  ): Promise<PromptSlotState> {
+  async clearSlot(name: string, workspaceId?: string | null): Promise<PromptSlotState> {
     return apiClient.delete<PromptSlotState>(
       `/prompt-templates/slots/${encodeURIComponent(name)}/${scopeQuery(workspaceId)}`
     );
@@ -188,9 +183,7 @@ export const promptTemplatesApi = {
     signal?: AbortSignal
   ): Promise<PromptValidationResult> {
     return apiClient.post<PromptValidationResult>(
-      `/prompt-templates/slots/${encodeURIComponent(name)}/validate/${scopeQuery(
-        workspaceId
-      )}`,
+      `/prompt-templates/slots/${encodeURIComponent(name)}/validate/${scopeQuery(workspaceId)}`,
       { content },
       undefined,
       signal ? { signal } : undefined

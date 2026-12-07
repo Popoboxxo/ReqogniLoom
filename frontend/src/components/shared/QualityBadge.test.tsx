@@ -17,9 +17,20 @@ const NONE = resolveLocaleKey("quality.badge.none") ?? "";
 const STALE = resolveLocaleKey("quality.stale") ?? "";
 
 const ASSESSMENT = {
-  assessment_id: "a1", entity_type: "Requirement", entity_id: "e1", score: 0.5, reasoning: "ok",
-  suggestions: [], criteria: {}, prompt_slot: "quality_requirement", prompt_scope: "factory",
-  provider: "mock", model: "", trigger: "manual", status: "ok", cached: false,
+  assessment_id: "a1",
+  entity_type: "Requirement",
+  entity_id: "e1",
+  score: 0.5,
+  reasoning: "ok",
+  suggestions: [],
+  criteria: {},
+  prompt_slot: "quality_requirement",
+  prompt_scope: "factory",
+  provider: "mock",
+  model: "",
+  trigger: "manual",
+  status: "ok",
+  cached: false,
   assessed_at: "2026-10-21T10:00:00Z",
 } as QualityAssessment;
 

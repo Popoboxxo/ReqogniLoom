@@ -112,15 +112,9 @@ export function AttributeEditorToolbar({
           ))}
         </select>
       </label>
-      {isGlobal ? (
-        <PresetSegmentedControl value={preset} onChange={onPresetChange} />
-      ) : null}
+      {isGlobal ? <PresetSegmentedControl value={preset} onChange={onPresetChange} /> : null}
       <span className={styles.spacer} />
-      <span
-        className={styles.toolbarField}
-        role="group"
-        aria-label={t("attributes.viewMode.list")}
-      >
+      <span className={styles.toolbarField} role="group" aria-label={t("attributes.viewMode.list")}>
         <button
           type="button"
           className="btn-tab"

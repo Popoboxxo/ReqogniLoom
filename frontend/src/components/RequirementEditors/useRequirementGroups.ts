@@ -21,11 +21,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { extractApiErrorMessage } from "../../api/client";
-import {
-  groupsApi,
-  loadGroupsWithMembers,
-  type GroupWithMembers,
-} from "../../api/groups";
+import { groupsApi, loadGroupsWithMembers, type GroupWithMembers } from "../../api/groups";
 import type { Requirement } from "../../types";
 import type { WorkspaceTreeGroup } from "../shared/WorkspaceTree";
 
@@ -64,7 +60,7 @@ export interface UseRequirementGroupsResult {
   reorderMember: (
     groupId: string,
     requirementId: string,
-    afterRequirementId?: string | null,
+    afterRequirementId?: string | null
   ) => Promise<void>;
 }
 
@@ -72,7 +68,7 @@ const NO_GROUPS: GroupWithMembers[] = [];
 
 export function useRequirementGroups(
   workspaceId: string | null,
-  requirements: readonly Requirement[],
+  requirements: readonly Requirement[]
 ): UseRequirementGroupsResult {
   const [groups, setGroups] = useState<GroupWithMembers[]>(NO_GROUPS);
   const [isLoading, setIsLoading] = useState(false);
@@ -117,7 +113,7 @@ export function useRequirementGroups(
       new Map<string, string>(
         requirements
           .filter((req) => Boolean(req.artifact_id))
-          .map((req) => [req.id, req.artifact_id as string]),
+          .map((req) => [req.id, req.artifact_id as string])
       ),
     [requirements]
   );
@@ -141,9 +137,7 @@ export function useRequirementGroups(
         id: group.id,
         title: group.title,
         memberIds: group.members
-          .map((member) =>
-            requirementIdByArtifactId.get(member.requirement_artifact_id)
-          )
+          .map((member) => requirementIdByArtifactId.get(member.requirement_artifact_id))
           .filter((id): id is string => Boolean(id)),
       })),
     [groups, requirementIdByArtifactId]
@@ -153,9 +147,7 @@ export function useRequirementGroups(
     return groups.map((group) => {
       const members: GroupManagerMember[] = [];
       for (const member of group.members) {
-        const requirementId = requirementIdByArtifactId.get(
-          member.requirement_artifact_id
-        );
+        const requirementId = requirementIdByArtifactId.get(member.requirement_artifact_id);
         if (!requirementId) continue;
         const requirement = requirementById.get(requirementId);
         members.push({
@@ -214,9 +206,8 @@ export function useRequirementGroups(
       const movedArtifactId = artifactIdByRequirementId.get(requirementId);
       const linkIdOf = (targetRequirementId: string): string | undefined => {
         const artifactId = artifactIdByRequirementId.get(targetRequirementId);
-        return group.members.find(
-          (member) => member.requirement_artifact_id === artifactId
-        )?.trace_link_id;
+        return group.members.find((member) => member.requirement_artifact_id === artifactId)
+          ?.trace_link_id;
       };
 
       let afterTraceLinkId: string | undefined;

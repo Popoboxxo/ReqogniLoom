@@ -50,12 +50,7 @@ import styles from "./TestRunResultEntryGrid.module.css";
  * `backend/application/test_run_service.py` (mirrored by the
  * `TestRunResult.status` model choices and `TestRunResultSerializer`).
  */
-export const TEST_RUN_RESULT_STATUSES = [
-  "passed",
-  "failed",
-  "blocked",
-  "not_run",
-] as const;
+export const TEST_RUN_RESULT_STATUSES = ["passed", "failed", "blocked", "not_run"] as const;
 
 export type TestRunResultStatus = (typeof TEST_RUN_RESULT_STATUSES)[number];
 
@@ -85,9 +80,7 @@ function apiErrorMessage(err: unknown): string | null {
   return msg ?? null;
 }
 
-function draftsFromResults(
-  results: TestRunResult[],
-): Record<string, ResultDraft> {
+function draftsFromResults(results: TestRunResult[]): Record<string, ResultDraft> {
   const next: Record<string, ResultDraft> = {};
   for (const result of results) {
     next[result.id] = {
@@ -116,7 +109,7 @@ export function TestRunResultEntryGrid({
 }: TestRunResultEntryGridProps): JSX.Element {
   const { t } = useTranslation();
   const [drafts, setDrafts] = useState<Record<string, ResultDraft>>(() =>
-    draftsFromResults(results),
+    draftsFromResults(results)
   );
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [bulkStatus, setBulkStatus] = useState<TestRunResultStatus>("passed");
@@ -135,24 +128,21 @@ export function TestRunResultEntryGrid({
     setRowErrors({});
   }, [results]);
 
-  const writableResults = useMemo(
-    () => results.filter(isWritable),
-    [results],
-  );
+  const writableResults = useMemo(() => results.filter(isWritable), [results]);
 
   const dirtyResults = useMemo(
     () => writableResults.filter((r) => isDirty(r, drafts[r.id])),
-    [writableResults, drafts],
+    [writableResults, drafts]
   );
 
   const selectedIds = useMemo(
     () => writableResults.filter((r) => selected[r.id]).map((r) => r.id),
-    [writableResults, selected],
+    [writableResults, selected]
   );
 
   const remainingCount = useMemo(
     () => writableResults.filter((r) => r.status === "not_run").length,
-    [writableResults],
+    [writableResults]
   );
 
   const isBusy = isSavingAll || savingRowId !== null;
@@ -240,7 +230,7 @@ export function TestRunResultEntryGrid({
           status: drafts[result.id].status,
           message: drafts[result.id].message,
           duration_ms: result.duration_ms,
-        })),
+        }))
       );
       setSaveSuccess(true);
       await onSaved();
@@ -251,8 +241,7 @@ export function TestRunResultEntryGrid({
     }
   };
 
-  const allSelected =
-    writableResults.length > 0 && selectedIds.length === writableResults.length;
+  const allSelected = writableResults.length > 0 && selectedIds.length === writableResults.length;
 
   return (
     <div className={styles.wrapper} data-testid="testrun-result-entry-grid">
@@ -260,7 +249,7 @@ export function TestRunResultEntryGrid({
         <p className={styles.hint} data-testid="testrun-results-readonly-hint">
           {t(
             "testRuns.resultEntry.readOnlyHint",
-            "Dieser Testlauf ist abgeschlossen — Ergebnisse können nicht mehr erfasst werden.",
+            "Dieser Testlauf ist abgeschlossen — Ergebnisse können nicht mehr erfasst werden."
           )}
         </p>
       )}
@@ -280,10 +269,7 @@ export function TestRunResultEntryGrid({
           >
             {TEST_RUN_RESULT_STATUSES.map((status) => (
               <option key={status} value={status}>
-                {t(
-                  `testRuns.resultEntry.status.${status}`,
-                  getTestRunStatusLabel(status),
-                )}
+                {t(`testRuns.resultEntry.status.${status}`, getTestRunStatusLabel(status))}
               </option>
             ))}
           </select>
@@ -305,14 +291,11 @@ export function TestRunResultEntryGrid({
             onClick={() =>
               applyStatusTo(
                 writableResults.filter((r) => r.status === "not_run").map((r) => r.id),
-                "passed",
+                "passed"
               )
             }
           >
-            {t(
-              "testRuns.resultEntry.markRemainingPassed",
-              "Verbleibende als bestanden markieren",
-            )}
+            {t("testRuns.resultEntry.markRemainingPassed", "Verbleibende als bestanden markieren")}
             {` (${remainingCount})`}
           </button>
           <span className={styles.toolbarSpacer} />
@@ -427,7 +410,7 @@ export function TestRunResultEntryGrid({
                     <span className={styles.rowError}>
                       {t(
                         "testRuns.resultEntry.missingTestCase",
-                        "Zugehöriger Testfall wurde gelöscht — nicht mehr erfassbar.",
+                        "Zugehöriger Testfall wurde gelöscht — nicht mehr erfassbar."
                       )}
                     </span>
                   )}
@@ -467,7 +450,7 @@ export function TestRunResultEntryGrid({
                           <option key={status} value={status}>
                             {t(
                               `testRuns.resultEntry.status.${status}`,
-                              getTestRunStatusLabel(status),
+                              getTestRunStatusLabel(status)
                             )}
                           </option>
                         ))}
@@ -481,15 +464,13 @@ export function TestRunResultEntryGrid({
                         aria-label={t("testRuns.resultEntry.columnNotes", "Notiz")}
                         placeholder={t(
                           "testRuns.resultEntry.notesPlaceholder",
-                          "Optionale Notiz...",
+                          "Optionale Notiz..."
                         )}
                         // TestRunResultSerializer caps `message` at 10000 chars.
                         maxLength={10000}
                         value={draft?.message ?? ""}
                         disabled={isBusy || !writable}
-                        onChange={(e) =>
-                          setDraft(result.id, { message: e.target.value })
-                        }
+                        onChange={(e) => setDraft(result.id, { message: e.target.value })}
                       />
                     </td>
                     <td className={`${styles.td} ${styles.cellActions}`}>

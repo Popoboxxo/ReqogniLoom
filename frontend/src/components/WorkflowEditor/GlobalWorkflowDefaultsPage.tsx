@@ -30,15 +30,11 @@ export function GlobalWorkflowDefaultsPage(): JSX.Element {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawSlug = searchParams.get("entityType");
   const hasEntitySlug = rawSlug != null && rawSlug.length > 0;
-  const entityType = hasEntitySlug
-    ? entityTypeFromSlug(rawSlug)
-    : DEFAULT_ENTITY_TYPE;
+  const entityType = hasEntitySlug ? entityTypeFromSlug(rawSlug) : DEFAULT_ENTITY_TYPE;
 
   const requestedPreset = searchParams.get("preset");
   const presetOptions = entityType ? workflowPresetsForEntity(entityType) : [];
-  const fallbackPreset = entityType
-    ? defaultWorkflowPreset(entityType)
-    : "standard";
+  const fallbackPreset = entityType ? defaultWorkflowPreset(entityType) : "standard";
   const globalPreset: WorkflowPresetKey =
     entityType && isWorkflowPresetForEntity(entityType, requestedPreset)
       ? requestedPreset
@@ -48,10 +44,7 @@ export function GlobalWorkflowDefaultsPage(): JSX.Element {
   // unprefixed WorkItem tier just because the URL carries one.
   useEffect(() => {
     if (!entityType) return;
-    if (
-      requestedPreset === globalPreset &&
-      searchParams.get("entityType") === entityType
-    ) {
+    if (requestedPreset === globalPreset && searchParams.get("entityType") === entityType) {
       return;
     }
     const next = new URLSearchParams(searchParams);

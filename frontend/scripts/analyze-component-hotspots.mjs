@@ -119,7 +119,7 @@ function bindingNames(name) {
   if (ts.isIdentifier(name)) return [name.text];
   if (ts.isArrayBindingPattern(name) || ts.isObjectBindingPattern(name)) {
     return name.elements.flatMap((element) =>
-      ts.isBindingElement(element) ? bindingNames(element.name) : [],
+      ts.isBindingElement(element) ? bindingNames(element.name) : []
     );
   }
   return [];
@@ -222,11 +222,7 @@ function collectUnits(component) {
 function findComponents(sourceFile) {
   const components = [];
   for (const statement of sourceFile.statements) {
-    if (
-      ts.isFunctionDeclaration(statement) &&
-      statement.body &&
-      containsJsx(statement.body)
-    ) {
+    if (ts.isFunctionDeclaration(statement) && statement.body && containsJsx(statement.body)) {
       components.push(statement);
       continue;
     }
@@ -272,9 +268,7 @@ function clustersOf(units) {
     if (rootA !== rootB) parent[rootB] = rootA;
   };
 
-  const identifiers = units.map((unit) =>
-    usedIdentifiers(unit.node, unit.names),
-  );
+  const identifiers = units.map((unit) => usedIdentifiers(unit.node, unit.names));
 
   for (let i = 0; i < units.length; i += 1) {
     for (let j = i + 1; j < units.length; j += 1) {
@@ -360,7 +354,7 @@ export function analyzeFile(path) {
     source,
     ts.ScriptTarget.Latest,
     true,
-    path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+    path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
   );
 
   const components = findComponents(sourceFile);
@@ -376,9 +370,7 @@ export function analyzeFile(path) {
     lines: source.endsWith("\n") ? lines - 1 : lines,
     cyclomatic: cyclomaticComplexity(sourceFile),
     hooks: units.length,
-    clusters: unitsByComponent.flatMap((componentUnits) =>
-      clustersOf(componentUnits),
-    ),
+    clusters: unitsByComponent.flatMap((componentUnits) => clustersOf(componentUnits)),
   };
 }
 
@@ -392,11 +384,11 @@ export function analyzeFile(path) {
  */
 export function churn(path, since = CHURN_SINCE) {
   try {
-    const output = execFileSync(
-      "git",
-      ["log", `--since=${since}`, "--format=%H", "--", path],
-      { cwd: process.cwd(), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
-    );
+    const output = execFileSync("git", ["log", `--since=${since}`, "--format=%H", "--", path], {
+      cwd: process.cwd(),
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
     return output.split("\n").filter(Boolean).length;
   } catch {
     return 0;
@@ -430,8 +422,9 @@ function markdownTable(rows) {
   const header =
     "| Rank | File | Lines | Churn (commits, 6 mo) | Cyclomatic | Hotspot | Clusters | with own state |\n" +
     "|---:|---|---:|---:|---:|---:|---:|---:|";
-  const body = rows.map((row, index) =>
-    `| ${index + 1} | \`${row.path}\` | ${row.lines} | ${row.churn} | ${row.cyclomatic} | ${row.hotspot} | ${row.clusters.length} | ${row.stateClusters} |`,
+  const body = rows.map(
+    (row, index) =>
+      `| ${index + 1} | \`${row.path}\` | ${row.lines} | ${row.churn} | ${row.cyclomatic} | ${row.hotspot} | ${row.clusters.length} | ${row.stateClusters} |`
   );
   return [header, ...body].join("\n");
 }
@@ -444,22 +437,16 @@ function buildReport(root, analyses) {
         ...analysis,
         churn: churnCount,
         hotspot: churnCount * analysis.cyclomatic,
-        stateClusters: analysis.clusters.filter((cluster) =>
-          cluster.kinds.includes("state"),
-        ).length,
+        stateClusters: analysis.clusters.filter((cluster) => cluster.kinds.includes("state"))
+          .length,
       };
     })
     .sort(
-      (a, b) =>
-        b.hotspot - a.hotspot ||
-        b.cyclomatic - a.cyclomatic ||
-        a.path.localeCompare(b.path),
+      (a, b) => b.hotspot - a.hotspot || b.cyclomatic - a.cyclomatic || a.path.localeCompare(b.path)
     );
 
   const topQuartile = Math.max(1, Math.ceil(rows.length / 4));
-  const toSplit = rows.filter(
-    (row, index) => index < topQuartile && row.stateClusters >= 3,
-  );
+  const toSplit = rows.filter((row, index) => index < topQuartile && row.stateClusters >= 3);
 
   const lines = [
     "# Frontend component hotspots — 2026-11",
@@ -470,7 +457,7 @@ function buildReport(root, analyses) {
     "## Method",
     "",
     "Hotspot = change frequency × complexity (Adam Tornhill, *Your Code as a",
-    'Crime Scene*). The responsibility cut follows the Single Responsibility',
+    "Crime Scene*). The responsibility cut follows the Single Responsibility",
     'Principle and the "Large Class" smell (Martin Fowler, *Refactoring*).',
     "Cohesion is the connection graph of a component's hook declarations: two",
     "declarations are connected when one uses an identifier the other declares",
@@ -480,7 +467,7 @@ function buildReport(root, analyses) {
     "| Signal | Definition |",
     "|---|---|",
     `| Lines | Physical lines. Only a pre-filter: files ≤ ${LINE_PREFILTER} lines are not analysed. |`,
-    "| Churn | `git log --since=\"6 months ago\"` commits touching the file. |",
+    '| Churn | `git log --since="6 months ago"` commits touching the file. |',
     "| Cyclomatic | 1 + `if`, `?:`, `&&`, `\\|\\|`, `??`, loops, `case`, `catch`. |",
     "| Cluster | Connected component of hook declarations inside one component function. |",
     "| own state | Cluster that contains at least one `useState` pair. |",
@@ -526,7 +513,7 @@ function buildReport(root, analyses) {
           ? cluster.apiCalls.map((call) => `\`${call}\``).join(", ")
           : "—";
       lines.push(
-        `${index + 1}. names: ${names} · kinds: ${cluster.kinds.join(", ")} · API: ${api}`,
+        `${index + 1}. names: ${names} · kinds: ${cluster.kinds.join(", ")} · API: ${api}`
       );
     }
     lines.push("");
@@ -536,12 +523,12 @@ function buildReport(root, analyses) {
   if (toSplit.length === 0) {
     lines.push(
       "_No file satisfies the decision rule: no top-quartile file carries three independent state-owning clusters._",
-      "",
+      ""
     );
   } else {
     for (const row of toSplit) {
       lines.push(
-        `- \`${row.path}\` — ${row.stateClusters} independent clusters with own state, hotspot ${row.hotspot} (rank ${rows.indexOf(row) + 1}).`,
+        `- \`${row.path}\` — ${row.stateClusters} independent clusters with own state, hotspot ${row.hotspot} (rank ${rows.indexOf(row) + 1}).`
       );
     }
     lines.push("");
@@ -557,9 +544,7 @@ function main() {
     .map((file) => analyzeFile(file))
     .filter((analysis) => analysis.lines > LINE_PREFILTER);
 
-  process.stdout.write(
-    buildReport(relative(process.cwd(), resolve(root)) || root, analyses),
-  );
+  process.stdout.write(buildReport(relative(process.cwd(), resolve(root)) || root, analyses));
 }
 
 const entry = process.argv[1] ? resolve(process.argv[1]) : "";

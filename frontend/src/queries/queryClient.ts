@@ -18,9 +18,7 @@ function isAuthError(err: unknown): boolean {
   // Prefer the typed envelope of R2A-006's ApiRequestError; keep the legacy
   // shape as a fallback for hand-built objects/mocks that bypass apiClient.
   const code =
-    err instanceof ApiRequestError
-      ? err.code
-      : (err as Partial<ApiError> | null)?.error?.code;
+    err instanceof ApiRequestError ? err.code : (err as Partial<ApiError> | null)?.error?.code;
   return code === "AUTHENTICATION_REQUIRED";
 }
 

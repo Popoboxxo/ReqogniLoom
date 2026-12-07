@@ -31,8 +31,7 @@ import { memoryApi } from "../../api/memory";
 import { displayPreferencesApi } from "../../api/display-preferences";
 
 vi.mock("../../api/notification-preferences", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../api/notification-preferences")>();
+  const actual = await importOriginal<typeof import("../../api/notification-preferences")>();
   return {
     ...actual,
     notificationPreferencesApi: { get: vi.fn(), update: vi.fn() },

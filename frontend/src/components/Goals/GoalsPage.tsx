@@ -144,7 +144,7 @@ export default function GoalsPage(): JSX.Element {
 
   const selectedGoal = useMemo(
     () => goals.find((g) => g.id === selectedId) ?? null,
-    [goals, selectedId],
+    [goals, selectedId]
   );
 
   // Defensive fix (issue #238 review finding 3): fall back to the main-goal
@@ -182,9 +182,7 @@ export default function GoalsPage(): JSX.Element {
   // spine is a separate flex zone now, so this is the one place that knows its
   // first station.
   const focusSpine = useCallback((): void => {
-    document
-      .querySelector<HTMLElement>('[data-testid="trace-footer-station"]')
-      ?.focus();
+    document.querySelector<HTMLElement>('[data-testid="trace-footer-station"]')?.focus();
   }, []);
 
   const summary = useMemo(() => {
@@ -193,9 +191,7 @@ export default function GoalsPage(): JSX.Element {
     // "success" is the family of done/approved/released states across every
     // artifact type and both locales, so a workspace that renamed its
     // approved state still gets a truthful count instead of a constant 0.
-    const approved = goals.filter(
-      (g) => resolveBadgeVariant(g.status) === "success",
-    ).length;
+    const approved = goals.filter((g) => resolveBadgeVariant(g.status) === "success").length;
     return [
       t("goals.summary", { count: goals.length, defaultValue: `${goals.length} Ziele` }),
       t("goals.approvedSuffix", {
@@ -269,14 +265,14 @@ export default function GoalsPage(): JSX.Element {
         setIsSubmitting(false);
       }
     },
-    [form, loadGoals, workspaceId],
+    [form, loadGoals, workspaceId]
   );
 
   const runTransition = useCallback(
     async (
       goal: Goal,
       transition: WorkflowAllowedTransition,
-      userReason?: string,
+      userReason?: string
     ): Promise<void> => {
       setError(null);
       setIsSubmitting(true);
@@ -308,7 +304,7 @@ export default function GoalsPage(): JSX.Element {
         setIsSubmitting(false);
       }
     },
-    [loadGoals, t],
+    [loadGoals, t]
   );
 
   const handleTransition = useCallback(
@@ -322,7 +318,7 @@ export default function GoalsPage(): JSX.Element {
       }
       void runTransition(goal, transition);
     },
-    [runTransition],
+    [runTransition]
   );
 
   const confirmArchive = useCallback(
@@ -332,7 +328,7 @@ export default function GoalsPage(): JSX.Element {
       setPendingArchive(null);
       void runTransition(goal, transition, changeReason);
     },
-    [pendingArchive, runTransition],
+    [pendingArchive, runTransition]
   );
 
   const handleEdit = useCallback((goal: Goal): void => {
@@ -428,11 +424,7 @@ export default function GoalsPage(): JSX.Element {
             onActiveChange={setActiveMainGoal}
           />
         ) : selectedGoal ? (
-          <GoalDetail
-            goal={selectedGoal}
-            onEdit={handleEdit}
-            onTransition={handleTransition}
-          />
+          <GoalDetail goal={selectedGoal} onEdit={handleEdit} onTransition={handleTransition} />
         ) : null}
       </div>
 
@@ -545,10 +537,9 @@ export default function GoalsPage(): JSX.Element {
         <ArchiveConfirmDialog
           testId="goal-archive-dialog"
           itemLabel={pendingArchive.goal.title || t("goals.untitled", "Ohne Titel")}
-          confirmLabel={t(
-            `goals.transition.${pendingArchive.transition.target_state}`,
-            { defaultValue: pendingArchive.transition.target_state },
-          )}
+          confirmLabel={t(`goals.transition.${pendingArchive.transition.target_state}`, {
+            defaultValue: pendingArchive.transition.target_state,
+          })}
           requiresChangeReason={pendingArchive.transition.requires_change_reason}
           isSubmitting={isSubmitting}
           onConfirm={confirmArchive}

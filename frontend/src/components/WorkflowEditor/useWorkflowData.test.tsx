@@ -41,9 +41,7 @@ function graph(preset: string): WorkflowGraph {
 
 function createWrapper(client: QueryClient) {
   return function Wrapper({ children }: { children: ReactNode }): JSX.Element {
-    return (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    );
+    return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   };
 }
 
@@ -131,17 +129,12 @@ describe("useWorkflowData scope caching", () => {
     );
 
     await waitFor(() => expect(result.current.graph?.preset).toBe("document_default"));
-    expect(workflowDefaultsApi.getGraph).toHaveBeenCalledWith(
-      "Document",
-      "document_default"
-    );
+    expect(workflowDefaultsApi.getGraph).toHaveBeenCalledWith("Document", "document_default");
     expect(workflowsApi.getGraph).not.toHaveBeenCalled();
   });
 
   it("reads WorkItem globals from the prefixed tier key", async () => {
-    vi.mocked(workflowDefaultsApi.getGraph).mockResolvedValue(
-      graph("work_item_extended")
-    );
+    vi.mocked(workflowDefaultsApi.getGraph).mockResolvedValue(graph("work_item_extended"));
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
@@ -154,12 +147,7 @@ describe("useWorkflowData scope caching", () => {
       { wrapper: createWrapper(client) }
     );
 
-    await waitFor(() =>
-      expect(result.current.graph?.preset).toBe("work_item_extended")
-    );
-    expect(workflowDefaultsApi.getGraph).toHaveBeenCalledWith(
-      "WorkItem",
-      "work_item_extended"
-    );
+    await waitFor(() => expect(result.current.graph?.preset).toBe("work_item_extended"));
+    expect(workflowDefaultsApi.getGraph).toHaveBeenCalledWith("WorkItem", "work_item_extended");
   });
 });

@@ -21,8 +21,7 @@ vi.mock("react-i18next", () => ({
     t: (key: string, options?: Record<string, unknown>) => {
       const { defaultValue, ...interpolation } = options ?? {};
       const resolved =
-        resolveLocaleKey(key) ??
-        (typeof defaultValue === "string" ? defaultValue : key);
+        resolveLocaleKey(key) ?? (typeof defaultValue === "string" ? defaultValue : key);
       return Object.entries(interpolation).reduce(
         (acc, [name, value]) => acc.replace(`{{${name}}}`, String(value)),
         resolved
@@ -141,11 +140,7 @@ describe("Detail save guard (#1239)", () => {
     } as never);
 
     render(
-      <RequirementArtifactForm
-        requirement={REQUIREMENT}
-        onSaved={vi.fn()}
-        onDeleted={vi.fn()}
-      />
+      <RequirementArtifactForm requirement={REQUIREMENT} onSaved={vi.fn()} onDeleted={vi.fn()} />
     );
 
     const title = await screen.findByTestId("artifact-field-title");
@@ -171,11 +166,7 @@ describe("Detail save guard (#1239)", () => {
     } as never);
 
     render(
-      <RequirementArtifactForm
-        requirement={REQUIREMENT}
-        onSaved={vi.fn()}
-        onDeleted={vi.fn()}
-      />
+      <RequirementArtifactForm requirement={REQUIREMENT} onSaved={vi.fn()} onDeleted={vi.fn()} />
     );
 
     await userEvent.type(
@@ -197,9 +188,7 @@ describe("Detail save guard (#1239)", () => {
 
   it("Architecture: sends exactly one PATCH and adopts the server-returned version", async () => {
     vi.mocked(attributeDefinitionsApi.getWorkspace).mockResolvedValue(
-      definition("ArchitectureElement", "standard", [
-        attr({ name: "title", required: true }),
-      ])
+      definition("ArchitectureElement", "standard", [attr({ name: "title", required: true })])
     );
     vi.mocked(architectureApi.update).mockResolvedValue({
       ...ARCH_ELEMENT,
@@ -208,11 +197,7 @@ describe("Detail save guard (#1239)", () => {
     } as never);
 
     render(
-      <ArchitectureArtifactForm
-        element={ARCH_ELEMENT}
-        onSaved={vi.fn()}
-        onDeleted={vi.fn()}
-      />
+      <ArchitectureArtifactForm element={ARCH_ELEMENT} onSaved={vi.fn()} onDeleted={vi.fn()} />
     );
 
     const title = await screen.findByTestId("artifact-field-title");
@@ -224,9 +209,7 @@ describe("Detail save guard (#1239)", () => {
     await waitFor(() =>
       expect(screen.getByTestId("artifact-form-detail")).toHaveAttribute("data-version", "4")
     );
-    expect(screen.getByTestId("artifact-field-title")).toHaveValue(
-      "AuthService (server)"
-    );
+    expect(screen.getByTestId("artifact-field-title")).toHaveValue("AuthService (server)");
   });
 
   it("does not refetch transitions/ from the save path", async () => {
@@ -248,17 +231,11 @@ describe("Detail save guard (#1239)", () => {
     } as never);
 
     render(
-      <RequirementArtifactForm
-        requirement={REQUIREMENT}
-        onSaved={vi.fn()}
-        onDeleted={vi.fn()}
-      />
+      <RequirementArtifactForm requirement={REQUIREMENT} onSaved={vi.fn()} onDeleted={vi.fn()} />
     );
 
     await screen.findByTestId("artifact-field-title");
-    await waitFor(() =>
-      expect(workflowTransitionsApi.getTransitions).toHaveBeenCalled()
-    );
+    await waitFor(() => expect(workflowTransitionsApi.getTransitions).toHaveBeenCalled());
     const mountCalls = vi.mocked(workflowTransitionsApi.getTransitions).mock.calls.length;
 
     await userEvent.click(screen.getByTestId("artifact-form-save"));

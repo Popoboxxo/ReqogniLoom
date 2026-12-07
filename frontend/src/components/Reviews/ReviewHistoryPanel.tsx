@@ -77,9 +77,7 @@ export function ReviewHistoryPanel({
             <div className={styles.entryMeta}>
               {entry.actor} · {formatTimestamp(entry.transitioned_at)}
             </div>
-            {entry.change_reason && (
-              <div className={styles.entryReason}>{entry.change_reason}</div>
-            )}
+            {entry.change_reason && <div className={styles.entryReason}>{entry.change_reason}</div>}
           </div>
           <span
             data-testid={`review-history-sealed-${entry.id}`}

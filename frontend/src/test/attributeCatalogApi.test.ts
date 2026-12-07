@@ -130,16 +130,12 @@ describe("attributeCatalogApi", () => {
     vi.mocked(apiClient.post).mockResolvedValue(ENTRY);
     await attributeCatalogApi.deprecateEntry("e1");
     await attributeCatalogApi.deprecateEntry("e1", false);
-    expect(apiClient.post).toHaveBeenNthCalledWith(
-      1,
-      "/attribute-catalog/e1/deprecate/",
-      { deprecated: true }
-    );
-    expect(apiClient.post).toHaveBeenNthCalledWith(
-      2,
-      "/attribute-catalog/e1/deprecate/",
-      { deprecated: false }
-    );
+    expect(apiClient.post).toHaveBeenNthCalledWith(1, "/attribute-catalog/e1/deprecate/", {
+      deprecated: true,
+    });
+    expect(apiClient.post).toHaveBeenNthCalledWith(2, "/attribute-catalog/e1/deprecate/", {
+      deprecated: false,
+    });
   });
 
   it("adds to a global definition via preset", async () => {
@@ -153,10 +149,11 @@ describe("attributeCatalogApi", () => {
       preset: "standard",
       on_collision: "rename",
     });
-    expect(apiClient.post).toHaveBeenCalledWith(
-      "/attribute-catalog/e1/add-to-definition/",
-      { item_type: "Requirement", on_collision: "rename", preset: "standard" }
-    );
+    expect(apiClient.post).toHaveBeenCalledWith("/attribute-catalog/e1/add-to-definition/", {
+      item_type: "Requirement",
+      on_collision: "rename",
+      preset: "standard",
+    });
   });
 
   it("adds to a workspace definition via workspace_id and defaults to skip", async () => {
@@ -169,10 +166,11 @@ describe("attributeCatalogApi", () => {
       item_type: "Requirement",
       workspace_id: "ws-1",
     });
-    expect(apiClient.post).toHaveBeenCalledWith(
-      "/attribute-catalog/e1/add-to-definition/",
-      { item_type: "Requirement", on_collision: "skip", workspace_id: "ws-1" }
-    );
+    expect(apiClient.post).toHaveBeenCalledWith("/attribute-catalog/e1/add-to-definition/", {
+      item_type: "Requirement",
+      on_collision: "skip",
+      workspace_id: "ws-1",
+    });
   });
 
   it("exports the catalog document", async () => {

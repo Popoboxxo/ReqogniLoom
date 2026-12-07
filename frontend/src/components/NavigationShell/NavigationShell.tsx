@@ -41,32 +41,18 @@ import { APP_NAME } from "../../config/app-name";
 import styles from "./AppShell.module.css";
 
 // Lazy-loaded route components for performance (REQ-L2-RF-009)
-const DashboardViews = lazy(
-  () => import("../DashboardViews/DashboardViews")
-);
-const RequirementEditors = lazy(
-  () => import("../RequirementEditors/RequirementEditors")
-);
-const NeedsEditors = lazy(
-  () => import("../NeedsEditors/NeedsEditors")
-);
-const ArchitectureEditors = lazy(
-  () => import("../ArchitectureEditors/ArchitectureEditors")
-);
-const WorkspaceSettings = lazy(
-  () => import("../WorkspaceSettings/WorkspaceSettings")
-);
-const SystemSettings = lazy(
-  () => import("../SystemSettings/SystemSettings")
-);
+const DashboardViews = lazy(() => import("../DashboardViews/DashboardViews"));
+const RequirementEditors = lazy(() => import("../RequirementEditors/RequirementEditors"));
+const NeedsEditors = lazy(() => import("../NeedsEditors/NeedsEditors"));
+const ArchitectureEditors = lazy(() => import("../ArchitectureEditors/ArchitectureEditors"));
+const WorkspaceSettings = lazy(() => import("../WorkspaceSettings/WorkspaceSettings"));
+const SystemSettings = lazy(() => import("../SystemSettings/SystemSettings"));
 const UserManagement = lazy(() =>
   import("../Settings/UserManagement/UserManagement").then((m) => ({
     default: m.UserManagement,
   }))
 );
-const TraceabilityView = lazy(
-  () => import("../TraceabilityView/TraceabilityView")
-);
+const TraceabilityView = lazy(() => import("../TraceabilityView/TraceabilityView"));
 const ConnectionView = lazy(() =>
   import("../ConnectionView/ConnectionView").then((m) => ({
     default: m.ConnectionView,
@@ -75,13 +61,9 @@ const ConnectionView = lazy(() =>
 const ImpactView = lazy(() =>
   import("../ImpactView/ImpactView").then((m) => ({ default: m.ImpactView }))
 );
-const BaselinesView = lazy(
-  () => import("../BaselinesView/BaselinesView")
-);
+const BaselinesView = lazy(() => import("../BaselinesView/BaselinesView"));
 const DocumentsView = lazy(() => import("../Documents/Documents"));
-const ReviewsView = lazy(
-  () => import("../Reviews/ReviewsView")
-);
+const ReviewsView = lazy(() => import("../Reviews/ReviewsView"));
 const AdrEditors = lazy(() => import("../AdrEditors/AdrEditors"));
 const RiskEditors = lazy(() => import("../RiskEditors/RiskEditors"));
 const IssueEditors = lazy(() => import("../IssueEditors/IssueEditors"));
@@ -90,9 +72,7 @@ const TestRunsList = lazy(() =>
   import("../TestRuns/TestRunsList").then((m) => ({ default: m.TestRunsList }))
 );
 const CsvImport = lazy(() => import("../CsvImport/CsvImport"));
-const DataTransferPage = lazy(
-  () => import("../DataTransfer/DataTransferPage")
-);
+const DataTransferPage = lazy(() => import("../DataTransfer/DataTransferPage"));
 const IcdView = lazy(() => import("../IcdView/IcdView"));
 const DiagramView = lazy(() => import("../DiagramView/DiagramView"));
 const CanvasEditor = lazy(() =>
@@ -104,19 +84,13 @@ const DiagramGraphEditorPage = lazy(() =>
     default: m.DiagramGraphEditorPage,
   }))
 );
-const MetricsDashboard = lazy(
-  () => import("../MetricsDashboard/MetricsDashboard")
-);
+const MetricsDashboard = lazy(() => import("../MetricsDashboard/MetricsDashboard"));
 const AuditDashboard = lazy(() =>
   import("../Audit/audit-dashboard").then((m) => ({ default: m.AuditDashboard }))
 );
-const UserProfileSettings = lazy(
-  () => import("../UserProfileSettings/UserProfileSettings")
-);
+const UserProfileSettings = lazy(() => import("../UserProfileSettings/UserProfileSettings"));
 const GlossaryView = lazy(() => import("../GlossaryView"));
-const WorkflowEditorPage = lazy(
-  () => import("../WorkflowEditor/WorkflowEditorPage")
-);
+const WorkflowEditorPage = lazy(() => import("../WorkflowEditor/WorkflowEditorPage"));
 const AttributeEditorPage = lazy(() =>
   import("../AttributeEditor").then((m) => ({ default: m.AttributeEditorPage }))
 );
@@ -258,137 +232,119 @@ function AppShell(): JSX.Element {
           inside <main> so a single route failure still leaves navigation
           usable — this outer one is the last line of defence. */}
       <ErrorBoundary {...boundaryLabels}>
-      <div className={styles.contentRow}>
-      <SidebarNavigation />
-      <main
-        ref={mainRef}
-        id="main-content"
-        tabIndex={-1}
-        className={styles.main}
-        role="main"
-      >
-        {/* A11Y-07: a bare polite live region, not role="status". The E2E
+        <div className={styles.contentRow}>
+          <SidebarNavigation />
+          <main ref={mainRef} id="main-content" tabIndex={-1} className={styles.main} role="main">
+            {/* A11Y-07: a bare polite live region, not role="status". The E2E
             suite treats any visible `[role="status"]` as a lingering toast
             (`expect(page.locator('[role="status"]:visible')).toHaveCount(0)`);
             a permanently mounted announcer with that role broke every page
             assertion. aria-live alone is still announced. */}
-        <p
-          aria-live="polite"
-          aria-atomic="true"
-          className="visually-hidden"
-          data-testid="route-announcer"
-        >
-          {routeAnnouncement}
-        </p>
-        <ErrorBoundary {...boundaryLabels}>
-          <Suspense fallback={<div role="status" data-testid="route-suspense-fallback">{t("loading")}</div>}>
-            <Routes>
-              <Route path="/" element={<DashboardViews />} />
-              <Route path="/needs" element={<NeedsEditors />} />
-              <Route path="/needs/:id" element={<NeedsEditors />} />
-              <Route path="/requirements" element={<RequirementEditors />} />
-              <Route path="/requirements/:id" element={<RequirementEditors />} />
-              <Route path="/architecture" element={<ArchitectureEditors />} />
-              <Route path="/architecture/:id" element={<ArchitectureEditors />} />
-              <Route path="/traceability" element={<TraceabilityView />} />
-              <Route path="/connections" element={<ConnectionView />} />
-              <Route path="/impact" element={<ImpactView />} />
-              <Route path="/baselines" element={<BaselinesView />} />
-              <Route path="/documents" element={<DocumentsView />} />
-              <Route path="/documents/:id" element={<DocumentsView />} />
-              <Route path="/reviews" element={<ReviewsView />} />
-              <Route path="/change-requests/:id" element={<ChangeRequestDetailView />} />
-              <Route path="/adrs" element={<AdrEditors />} />
-              <Route path="/adrs/:id" element={<AdrEditors />} />
-              <Route path="/risks" element={<RiskEditors />} />
-              <Route path="/risks/:id" element={<RiskEditors />} />
-              <Route path="/issues" element={<IssueEditors />} />
-              <Route path="/issues/:id" element={<IssueEditors />} />
-              <Route path="/testcases" element={<TestCaseEditors />} />
-              <Route path="/testcases/:id" element={<TestCaseEditors />} />
-              <Route path="/test-runs" element={<TestRunsList />} />
-              <Route path="/import" element={<CsvImport />} />
-              <Route path="/data-transfer" element={<DataTransferPage />} />
-              <Route path="/icds" element={<IcdView />} />
-              <Route path="/icds/:id" element={<IcdView />} />
-              <Route path="/diagrams" element={<DiagramView />} />
-              <Route path="/diagrams/:id" element={<DiagramView />} />
-              <Route path="/diagrams/:id/canvas" element={<CanvasEditorWrapper />} />
-              <Route path="/diagrams/:id/mermaid" element={<MermaidEditorWrapper />} />
-              <Route path="/diagrams/:id/graph" element={<DiagramGraphEditorWrapper />} />
-              <Route path="/metrics" element={<MetricsDashboard />} />
-              <Route path="/audit" element={<AuditDashboard />} />
-              {/* RFC #1002 PR D: workspace memory hub ("Gedächtnis"). */}
-              <Route path="/memory" element={<MemoryPage />} />
-              <Route path="/settings" element={<WorkspaceSettings />} />
-              <Route path="/settings/link-types" element={<LinkTypeEditorPage scope="workspace" />} />
-              <Route path="/system-settings" element={<SystemSettings />} />
-              <Route path="/system-settings/link-types" element={<LinkTypeEditorPage scope="global" />} />
-              <Route path="/user-management" element={<UserManagement />} />
-              {/* Legacy aliases keep their query string/hash: `/workspace-settings?tab=llm`
+            <p
+              aria-live="polite"
+              aria-atomic="true"
+              className="visually-hidden"
+              data-testid="route-announcer"
+            >
+              {routeAnnouncement}
+            </p>
+            <ErrorBoundary {...boundaryLabels}>
+              <Suspense
+                fallback={
+                  <div role="status" data-testid="route-suspense-fallback">
+                    {t("loading")}
+                  </div>
+                }
+              >
+                <Routes>
+                  <Route path="/" element={<DashboardViews />} />
+                  <Route path="/needs" element={<NeedsEditors />} />
+                  <Route path="/needs/:id" element={<NeedsEditors />} />
+                  <Route path="/requirements" element={<RequirementEditors />} />
+                  <Route path="/requirements/:id" element={<RequirementEditors />} />
+                  <Route path="/architecture" element={<ArchitectureEditors />} />
+                  <Route path="/architecture/:id" element={<ArchitectureEditors />} />
+                  <Route path="/traceability" element={<TraceabilityView />} />
+                  <Route path="/connections" element={<ConnectionView />} />
+                  <Route path="/impact" element={<ImpactView />} />
+                  <Route path="/baselines" element={<BaselinesView />} />
+                  <Route path="/documents" element={<DocumentsView />} />
+                  <Route path="/documents/:id" element={<DocumentsView />} />
+                  <Route path="/reviews" element={<ReviewsView />} />
+                  <Route path="/change-requests/:id" element={<ChangeRequestDetailView />} />
+                  <Route path="/adrs" element={<AdrEditors />} />
+                  <Route path="/adrs/:id" element={<AdrEditors />} />
+                  <Route path="/risks" element={<RiskEditors />} />
+                  <Route path="/risks/:id" element={<RiskEditors />} />
+                  <Route path="/issues" element={<IssueEditors />} />
+                  <Route path="/issues/:id" element={<IssueEditors />} />
+                  <Route path="/testcases" element={<TestCaseEditors />} />
+                  <Route path="/testcases/:id" element={<TestCaseEditors />} />
+                  <Route path="/test-runs" element={<TestRunsList />} />
+                  <Route path="/import" element={<CsvImport />} />
+                  <Route path="/data-transfer" element={<DataTransferPage />} />
+                  <Route path="/icds" element={<IcdView />} />
+                  <Route path="/icds/:id" element={<IcdView />} />
+                  <Route path="/diagrams" element={<DiagramView />} />
+                  <Route path="/diagrams/:id" element={<DiagramView />} />
+                  <Route path="/diagrams/:id/canvas" element={<CanvasEditorWrapper />} />
+                  <Route path="/diagrams/:id/mermaid" element={<MermaidEditorWrapper />} />
+                  <Route path="/diagrams/:id/graph" element={<DiagramGraphEditorWrapper />} />
+                  <Route path="/metrics" element={<MetricsDashboard />} />
+                  <Route path="/audit" element={<AuditDashboard />} />
+                  {/* RFC #1002 PR D: workspace memory hub ("Gedächtnis"). */}
+                  <Route path="/memory" element={<MemoryPage />} />
+                  <Route path="/settings" element={<WorkspaceSettings />} />
+                  <Route
+                    path="/settings/link-types"
+                    element={<LinkTypeEditorPage scope="workspace" />}
+                  />
+                  <Route path="/system-settings" element={<SystemSettings />} />
+                  <Route
+                    path="/system-settings/link-types"
+                    element={<LinkTypeEditorPage scope="global" />}
+                  />
+                  <Route path="/user-management" element={<UserManagement />} />
+                  {/* Legacy aliases keep their query string/hash: `/workspace-settings?tab=llm`
                   has to open the LLM prompts tab, not the default one (#2263). */}
-              <Route
-                path="/workspace-settings"
-                element={<LegacyRedirect to="/settings" />}
-              />
-              {/* #575: legacy paths from before the routes below were
+                  <Route path="/workspace-settings" element={<LegacyRedirect to="/settings" />} />
+                  {/* #575: legacy paths from before the routes below were
                   renamed -- alias them to their current route instead of
                   silently falling through to the "*" -> "/" catch-all,
                   which stranded old bookmarks/deep-links on the Dashboard
                   with no indication anything had moved. */}
-              <Route
-                path="/trace-links"
-                element={<LegacyRedirect to="/traceability" />}
-              />
-              <Route
-                path="/test-cases"
-                element={<LegacyRedirect to="/testcases" />}
-              />
-              <Route
-                path="/impact-analysis"
-                element={<LegacyRedirect to="/impact" />}
-              />
-              <Route
-                path="/se-auditor"
-                element={<LegacyRedirect to="/audit" />}
-              />
-              {/* #2220: /dashboard used to fall through to the 404 view even
+                  <Route path="/trace-links" element={<LegacyRedirect to="/traceability" />} />
+                  <Route path="/test-cases" element={<LegacyRedirect to="/testcases" />} />
+                  <Route path="/impact-analysis" element={<LegacyRedirect to="/impact" />} />
+                  <Route path="/se-auditor" element={<LegacyRedirect to="/audit" />} />
+                  {/* #2220: /dashboard used to fall through to the 404 view even
                   though it is the app's home (`/`). Redirect it like the other
                   legacy paths above so an old bookmark lands on the real
                   dashboard instead of a "Seite nicht gefunden" page. */}
-              <Route
-                path="/dashboard"
-                element={<LegacyRedirect to="/" />}
-              />
-              <Route path="/goals" element={<GoalsPage />} />
-              <Route path="/interviews" element={<InterviewEditors />} />
-              <Route path="/interviews/:id" element={<InterviewEditors />} />
-              <Route path="/glossary" element={<GlossaryView />} />
-              <Route path="/workflows" element={<WorkflowEditorPage />} />
-              <Route
-                path="/workflows/:entityType"
-                element={<WorkflowEditorPage />}
-              />
-              <Route path="/attributes" element={<AttributeEditorRoute />} />
-              <Route
-                path="/attributes/:entityType"
-                element={<AttributeEditorRoute />}
-              />
-              <Route path="/profile" element={<UserProfileSettings />} />
-              {/* #609: /prompts has no dedicated page yet — route to the
+                  <Route path="/dashboard" element={<LegacyRedirect to="/" />} />
+                  <Route path="/goals" element={<GoalsPage />} />
+                  <Route path="/interviews" element={<InterviewEditors />} />
+                  <Route path="/interviews/:id" element={<InterviewEditors />} />
+                  <Route path="/glossary" element={<GlossaryView />} />
+                  <Route path="/workflows" element={<WorkflowEditorPage />} />
+                  <Route path="/workflows/:entityType" element={<WorkflowEditorPage />} />
+                  <Route path="/attributes" element={<AttributeEditorRoute />} />
+                  <Route path="/attributes/:entityType" element={<AttributeEditorRoute />} />
+                  <Route path="/profile" element={<UserProfileSettings />} />
+                  {/* #609: /prompts has no dedicated page yet — route to the
                   Settings tab where prompt variables actually live instead of
                   silently falling through to the "*" dashboard redirect. */}
-              <Route path="/prompts" element={<Navigate to="/settings?tab=llm" replace />} />
-              <Route path="*" element={<NotFoundPage />} />
-            </Routes>
-          </Suspense>
-        </ErrorBoundary>
-      </main>
-      {/* Route-independent, always-mounted overlay (interview-management web
+                  <Route path="/prompts" element={<Navigate to="/settings?tab=llm" replace />} />
+                  <Route path="*" element={<NotFoundPage />} />
+                </Routes>
+              </Suspense>
+            </ErrorBoundary>
+          </main>
+          {/* Route-independent, always-mounted overlay (interview-management web
           widget plan Task 5) -- must render on every authenticated route,
           not just one page, so it lives here rather than inside a <Route>. */}
-      <InterviewWidget />
-      </div>
+          <InterviewWidget />
+        </div>
       </ErrorBoundary>
       {/* Issue #2216: keyboard contract, screen-reader announcement and the
           floating exit chip. Inside the shell root so it sits under the same
@@ -412,11 +368,7 @@ function AppShell(): JSX.Element {
 function AttributeEditorRoute(): JSX.Element {
   const { entityType } = useParams<{ entityType?: string }>();
   const { activeWorkspace } = useWorkspace();
-  return (
-    <AttributeEditorPage
-      key={`${activeWorkspace?.id ?? "none"}:${entityType ?? "none"}`}
-    />
-  );
+  return <AttributeEditorPage key={`${activeWorkspace?.id ?? "none"}:${entityType ?? "none"}`} />;
 }
 
 function CanvasEditorWrapper(): JSX.Element {

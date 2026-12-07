@@ -188,14 +188,14 @@
   --palette-yellow-800: #744210;
 
   /* Bauhaus Enterprise palette primitives (#568 Phase 3) */
-  --palette-bauhaus-navy: #1A2B4C;
+  --palette-bauhaus-navy: #1a2b4c;
   --palette-bauhaus-navy-rgb: 26, 43, 76;
   --palette-bauhaus-mustard-50: #fbf9f4;
   --palette-bauhaus-mustard-100: #f7f2e8;
   --palette-bauhaus-mustard-200: #eee3ce;
   --palette-bauhaus-mustard-300: #f3d495;
   --palette-bauhaus-mustard-400: #edbd5e;
-  --palette-bauhaus-mustard-500: #EBB54A; /* user-specified anchor, kept exact */
+  --palette-bauhaus-mustard-500: #ebb54a; /* anchor value exact; case normalized by prettier */
   --palette-bauhaus-mustard-600: #cf9117;
   --palette-bauhaus-mustard-700: #aa7713;
   --palette-bauhaus-mustard-800: #855d0f;
@@ -205,7 +205,7 @@
   --palette-bauhaus-terracotta-200: #e8d6d4;
   --palette-bauhaus-terracotta-300: #e2ada7;
   --palette-bauhaus-terracotta-400: #d38279;
-  --palette-bauhaus-terracotta-500: #C55A4E; /* user-specified anchor, kept exact */
+  --palette-bauhaus-terracotta-500: #c55a4e; /* anchor value exact; case normalized by prettier */
   --palette-bauhaus-terracotta-600: #ad4439;
   /* Contrast-audit follow-up (#140/#161 blast-radius analysis,
      2026-08-28): terracotta-500 (the anchor, used unmodified as
@@ -228,7 +228,7 @@
   --palette-bauhaus-amber-200: #ebe0d1;
   --palette-bauhaus-amber-300: #eacc9e;
   --palette-bauhaus-amber-400: #e0b16c;
-  --palette-bauhaus-amber-500: #C98A2B; /* controller-derived warning, distinct hue-step from mustard-500 */
+  --palette-bauhaus-amber-500: #c98a2b; /* controller-derived warning, distinct hue-step from mustard-500 */
   --palette-bauhaus-amber-500-rgb: 201, 138, 43;
   --palette-bauhaus-amber-600: #bd8228;
   --palette-bauhaus-amber-700: #9b6b21;
@@ -239,7 +239,7 @@
   --palette-bauhaus-teal-200: #d9e3e1;
   --palette-bauhaus-teal-300: #b6d3cd;
   --palette-bauhaus-teal-400: #8fbcb3;
-  --palette-bauhaus-teal-500: #4A7C72; /* user-specified anchor, kept exact */
+  --palette-bauhaus-teal-500: #4a7c72; /* anchor value exact; case normalized by prettier */
   --palette-bauhaus-teal-500-rgb: 74, 124, 114;
   --palette-bauhaus-teal-600: #569084;
   --palette-bauhaus-teal-700: #47766d;
@@ -250,12 +250,12 @@
   --palette-bauhaus-slate-200: #dcdfe0;
   --palette-bauhaus-slate-300: #bec6ca;
   --palette-bauhaus-slate-400: #9da9af;
-  --palette-bauhaus-slate-500: #8E9CA3; /* user-specified anchor, kept exact */
+  --palette-bauhaus-slate-500: #8e9ca3; /* anchor value exact; case normalized by prettier */
   --palette-bauhaus-slate-600: #67777f;
   --palette-bauhaus-slate-700: #556268;
   --palette-bauhaus-slate-800: #424c52;
   --palette-bauhaus-slate-900: #31373a;
-  --palette-bauhaus-alabaster: #F4F4F0; /* user-specified surface anchor */
+  --palette-bauhaus-alabaster: #f4f4f0; /* user-specified surface anchor */
 
   /* Nordic Frost palette primitives (#568 Phase 3) */
   --palette-nordic-frost-50: #f6f7f9;
@@ -273,7 +273,7 @@
   --palette-nordic-aurora-red-200: #e6d5d7;
   --palette-nordic-aurora-red-300: #ddacb0;
   --palette-nordic-aurora-red-400: #cc8087;
-  --palette-nordic-aurora-red-500: #BF616A; /* Nord nord11, anchor */
+  --palette-nordic-aurora-red-500: #bf616a; /* Nord nord11, anchor */
   --palette-nordic-aurora-red-600: #a3424b;
   --palette-nordic-aurora-red-700: #86363e;
   --palette-nordic-aurora-red-800: #692b31;
@@ -283,7 +283,7 @@
   --palette-nordic-aurora-orange-200: #e8d9d4;
   --palette-nordic-aurora-orange-300: #e2b5a7;
   --palette-nordic-aurora-orange-400: #d38e79;
-  --palette-nordic-aurora-orange-500: #D08770; /* Nord nord12, anchor */
+  --palette-nordic-aurora-orange-500: #d08770; /* Nord nord12, anchor */
   --palette-nordic-aurora-orange-600: #ad5539;
   --palette-nordic-aurora-orange-700: #8e462f;
   --palette-nordic-aurora-orange-800: #6f3625;
@@ -293,7 +293,7 @@
   --palette-nordic-aurora-green-200: #dde3d8;
   --palette-nordic-aurora-green-300: #c3d5b4;
   --palette-nordic-aurora-green-400: #a4bf8d;
-  --palette-nordic-aurora-green-500: #A3BE8C; /* Nord nord14, anchor */
+  --palette-nordic-aurora-green-500: #a3be8c; /* Nord nord14, anchor */
   --palette-nordic-aurora-green-600: #709353;
   --palette-nordic-aurora-green-700: #5c7944;
   --palette-nordic-aurora-green-800: #485e35;
@@ -308,9 +308,9 @@
   --palette-nordic-polar-700: #4f596e;
   --palette-nordic-polar-800: #3e4656;
   --palette-nordic-polar-900: #2e333d;
-  --palette-nordic-night: #1B2430; /* surface anchor */
+  --palette-nordic-night: #1b2430; /* surface anchor */
   --palette-nordic-night-raised: #263344; /* surface-raised */
-  --palette-nordic-snow: #E5E9F0; /* text anchor */
+  --palette-nordic-snow: #e5e9f0; /* text anchor */
   --palette-nordic-frost-600-rgb: 78, 111, 151;
   --palette-nordic-aurora-red-500-rgb: 191, 97, 106;
   --palette-nordic-aurora-green-500-rgb: 163, 190, 140;
@@ -338,7 +338,7 @@
   --palette-sepia-brick-200: #e9d3d3;
   --palette-sepia-brick-300: #e4a5a5;
   --palette-sepia-brick-400: #d67575;
-  --palette-sepia-brick-500: #A83232; /* user-adjacent proposal anchor */
+  --palette-sepia-brick-500: #a83232; /* user-adjacent proposal anchor */
   --palette-sepia-brick-600: #b13535;
   --palette-sepia-brick-700: #912b2b;
   --palette-sepia-brick-800: #722222;
@@ -348,7 +348,7 @@
   --palette-sepia-gold-200: #e8e0d4;
   --palette-sepia-gold-300: #e2caa7;
   --palette-sepia-gold-400: #d3af78;
-  --palette-sepia-gold-500: #B8863C;
+  --palette-sepia-gold-500: #b8863c;
   --palette-sepia-gold-600: #ad7e38;
   --palette-sepia-gold-700: #8e682e;
   --palette-sepia-gold-800: #705124;
@@ -358,7 +358,7 @@
   --palette-sepia-forest-200: #d9e2db;
   --palette-sepia-forest-300: #b7d2bd;
   --palette-sepia-forest-400: #91ba9b;
-  --palette-sepia-forest-500: #4E7C59; /* controller proposal anchor */
+  --palette-sepia-forest-500: #4e7c59; /* controller proposal anchor */
   --palette-sepia-forest-600: #598d65;
   --palette-sepia-forest-700: #497453;
   --palette-sepia-forest-800: #395b41;
@@ -368,13 +368,13 @@
   --palette-sepia-taupe-200: #e3ded9;
   --palette-sepia-taupe-300: #d3c6b6;
   --palette-sepia-taupe-400: #bca990;
-  --palette-sepia-taupe-500: #B8A48A; /* controller proposal anchor */
+  --palette-sepia-taupe-500: #b8a48a; /* controller proposal anchor */
   --palette-sepia-taupe-600: #8f7657;
   --palette-sepia-taupe-700: #756147;
   --palette-sepia-taupe-800: #5c4c38;
   --palette-sepia-taupe-900: #41372a;
-  --palette-sepia-cream: #F7F1E3; /* surface anchor */
-  --palette-sepia-espresso: #3B2F2F; /* text anchor */
+  --palette-sepia-cream: #f7f1e3; /* surface anchor */
+  --palette-sepia-espresso: #3b2f2f; /* text anchor */
   --palette-sepia-orange-700-rgb: 148, 88, 41;
   --palette-sepia-brick-500-rgb: 168, 50, 50;
   --palette-sepia-forest-500-rgb: 78, 124, 89;
@@ -777,12 +777,21 @@
   --shadow-glow: 0 0 15px var(--palette-indigo-500-a30);
 
   /* Gradients */
-  --gradient-primary: linear-gradient(135deg, var(--palette-indigo-500) 0%, var(--palette-purple-500) 100%);
-  --gradient-surface: linear-gradient(180deg, var(--palette-slate-800-a80) 0%, var(--palette-slate-900-a80) 100%);
+  --gradient-primary: linear-gradient(
+    135deg,
+    var(--palette-indigo-500) 0%,
+    var(--palette-purple-500) 100%
+  );
+  --gradient-surface: linear-gradient(
+    180deg,
+    var(--palette-slate-800-a80) 0%,
+    var(--palette-slate-900-a80) 100%
+  );
 
   /* Body background accent gradient (issue #170) — theme-aware, was hardcoded
      in global.css and did not adapt when switching to the light theme. */
-  --gradient-body: radial-gradient(circle at 15% 50%, var(--palette-indigo-500-a08), transparent 25%),
+  --gradient-body:
+    radial-gradient(circle at 15% 50%, var(--palette-indigo-500-a08), transparent 25%),
     radial-gradient(circle at 85% 30%, var(--palette-purple-500-a08), transparent 25%);
 
   /* Glassmorphism */
@@ -805,14 +814,13 @@
   --space-8: 2rem;
 
   /* Typography (UI concept ch. 9: one family, three cuts, self-hosted). */
-  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
   /* Mono family for artifact identifiers (UI concept ch. 12.4: <ArtifactId>).
      IBM Plex Mono shares the same hand as --font-sans and disambiguates
      0/O and 1/l/I, which matters for identifiers like SYS-REQ-001. */
-  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas,
-    monospace;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   /* Condensed cut for badges, table headers and counters (UI concept 9.3). */
-  --font-cond: 'IBM Plex Sans Condensed', 'IBM Plex Sans', system-ui, sans-serif;
+  --font-cond: "IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif;
   --font-size-xs: 0.75rem;
   --font-size-sm: 0.875rem;
   --font-size-base: 1rem;
@@ -954,7 +962,6 @@
   --bp-sheetOpen: 1280px;
   --bp-default: 1440px;
   --bp-xl: 1600px;
-
 }
 
 /* ==========================================================================
@@ -1133,16 +1140,27 @@
   --color-print-text: var(--palette-black);
 
   --shadow-sm: 0 1px 2px var(--palette-slate-900-a08);
-  --shadow-md: 0 4px 6px -1px var(--palette-slate-900-a10), 0 2px 4px -1px var(--palette-slate-900-a06);
-  --shadow-card: 0 10px 15px -3px var(--palette-slate-900-a10), 0 4px 6px -2px var(--palette-slate-900-a05);
+  --shadow-md:
+    0 4px 6px -1px var(--palette-slate-900-a10), 0 2px 4px -1px var(--palette-slate-900-a06);
+  --shadow-card:
+    0 10px 15px -3px var(--palette-slate-900-a10), 0 4px 6px -2px var(--palette-slate-900-a05);
   --shadow-glow: 0 0 15px var(--palette-indigo-600-a25);
 
-  --gradient-primary: linear-gradient(135deg, var(--palette-indigo-600) 0%, var(--palette-purple-600) 100%);
-  --gradient-surface: linear-gradient(180deg, var(--palette-white-a90) 0%, var(--palette-slate-50-a90) 100%);
+  --gradient-primary: linear-gradient(
+    135deg,
+    var(--palette-indigo-600) 0%,
+    var(--palette-purple-600) 100%
+  );
+  --gradient-surface: linear-gradient(
+    180deg,
+    var(--palette-white-a90) 0%,
+    var(--palette-slate-50-a90) 100%
+  );
 
   /* Body background accent gradient (issue #170) — softer opacity on light
      backgrounds so the accent stays subtle instead of muddying the page. */
-  --gradient-body: radial-gradient(circle at 15% 50%, var(--palette-indigo-600-a06), transparent 25%),
+  --gradient-body:
+    radial-gradient(circle at 15% 50%, var(--palette-indigo-600-a06), transparent 25%),
     radial-gradient(circle at 85% 30%, var(--palette-purple-600-a06), transparent 25%);
 
   --glass-bg: var(--palette-white-a70);
@@ -1328,12 +1346,23 @@
      accents mapped onto bauhaus's own mustard/terracotta hue pair
      instead of indigo/purple. */
   --shadow-sm: 0 1px 2px var(--palette-slate-900-a08);
-  --shadow-md: 0 4px 6px -1px var(--palette-slate-900-a10), 0 2px 4px -1px var(--palette-slate-900-a06);
-  --shadow-card: 0 10px 15px -3px var(--palette-slate-900-a10), 0 4px 6px -2px var(--palette-slate-900-a05);
+  --shadow-md:
+    0 4px 6px -1px var(--palette-slate-900-a10), 0 2px 4px -1px var(--palette-slate-900-a06);
+  --shadow-card:
+    0 10px 15px -3px var(--palette-slate-900-a10), 0 4px 6px -2px var(--palette-slate-900-a05);
   --shadow-glow: 0 0 15px var(--palette-bauhaus-mustard-500-a30);
-  --gradient-primary: linear-gradient(135deg, var(--palette-bauhaus-mustard-500) 0%, var(--palette-bauhaus-terracotta-500) 100%);
-  --gradient-surface: linear-gradient(180deg, var(--palette-white-a90) 0%, var(--palette-slate-50-a90) 100%);
-  --gradient-body: radial-gradient(circle at 15% 50%, var(--palette-bauhaus-mustard-500-a08), transparent 25%),
+  --gradient-primary: linear-gradient(
+    135deg,
+    var(--palette-bauhaus-mustard-500) 0%,
+    var(--palette-bauhaus-terracotta-500) 100%
+  );
+  --gradient-surface: linear-gradient(
+    180deg,
+    var(--palette-white-a90) 0%,
+    var(--palette-slate-50-a90) 100%
+  );
+  --gradient-body:
+    radial-gradient(circle at 15% 50%, var(--palette-bauhaus-mustard-500-a08), transparent 25%),
     radial-gradient(circle at 85% 30%, var(--palette-bauhaus-terracotta-500-a08), transparent 25%);
   --glass-bg: var(--palette-white-a70);
   --glass-border: var(--palette-slate-900-a08);
@@ -1504,9 +1533,18 @@
   --shadow-md: 0 4px 6px -1px var(--palette-black-a40), 0 2px 4px -1px var(--palette-black-a20);
   --shadow-card: 0 10px 15px -3px var(--palette-black-a50), 0 4px 6px -2px var(--palette-black-a30);
   --shadow-glow: 0 0 15px var(--palette-nordic-frost-600-a25);
-  --gradient-primary: linear-gradient(135deg, var(--palette-nordic-frost-600) 0%, var(--palette-nordic-aurora-green-500) 100%);
-  --gradient-surface: linear-gradient(180deg, var(--palette-slate-800-a80) 0%, var(--palette-slate-900-a80) 100%);
-  --gradient-body: radial-gradient(circle at 15% 50%, var(--palette-nordic-frost-600-a08), transparent 25%),
+  --gradient-primary: linear-gradient(
+    135deg,
+    var(--palette-nordic-frost-600) 0%,
+    var(--palette-nordic-aurora-green-500) 100%
+  );
+  --gradient-surface: linear-gradient(
+    180deg,
+    var(--palette-slate-800-a80) 0%,
+    var(--palette-slate-900-a80) 100%
+  );
+  --gradient-body:
+    radial-gradient(circle at 15% 50%, var(--palette-nordic-frost-600-a08), transparent 25%),
     radial-gradient(circle at 85% 30%, var(--palette-nordic-aurora-green-500-a08), transparent 25%);
   --glass-bg: var(--palette-slate-800-a65);
   --glass-border: var(--palette-white-a08);
@@ -1722,12 +1760,23 @@
      shadow/glass values copied verbatim from the `light` block; gradient
      accents mapped onto sepia's own orange/gold hue pair instead of indigo. */
   --shadow-sm: 0 1px 2px var(--palette-slate-900-a08);
-  --shadow-md: 0 4px 6px -1px var(--palette-slate-900-a10), 0 2px 4px -1px var(--palette-slate-900-a06);
-  --shadow-card: 0 10px 15px -3px var(--palette-slate-900-a10), 0 4px 6px -2px var(--palette-slate-900-a05);
+  --shadow-md:
+    0 4px 6px -1px var(--palette-slate-900-a10), 0 2px 4px -1px var(--palette-slate-900-a06);
+  --shadow-card:
+    0 10px 15px -3px var(--palette-slate-900-a10), 0 4px 6px -2px var(--palette-slate-900-a05);
   --shadow-glow: 0 0 15px var(--palette-sepia-orange-700-a25);
-  --gradient-primary: linear-gradient(135deg, var(--palette-sepia-orange-700) 0%, var(--palette-sepia-gold-500) 100%);
-  --gradient-surface: linear-gradient(180deg, var(--palette-white-a90) 0%, var(--palette-slate-50-a90) 100%);
-  --gradient-body: radial-gradient(circle at 15% 50%, var(--palette-sepia-orange-700-a08), transparent 25%),
+  --gradient-primary: linear-gradient(
+    135deg,
+    var(--palette-sepia-orange-700) 0%,
+    var(--palette-sepia-gold-500) 100%
+  );
+  --gradient-surface: linear-gradient(
+    180deg,
+    var(--palette-white-a90) 0%,
+    var(--palette-slate-50-a90) 100%
+  );
+  --gradient-body:
+    radial-gradient(circle at 15% 50%, var(--palette-sepia-orange-700-a08), transparent 25%),
     radial-gradient(circle at 85% 30%, var(--palette-sepia-gold-500-a08), transparent 25%);
   --glass-bg: var(--palette-white-a70);
   --glass-border: var(--palette-slate-900-a08);

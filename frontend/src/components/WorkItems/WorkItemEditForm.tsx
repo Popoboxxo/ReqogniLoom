@@ -41,9 +41,7 @@ export function WorkItemEditForm({
   const [title, setTitle] = useState(item.title);
   const [kind, setKind] = useState<WorkItemKind>(item.kind);
   const [ordinal, setOrdinal] = useState(String(item.ordinal));
-  const [progress, setProgress] = useState(
-    item.progress === null ? "" : String(item.progress)
-  );
+  const [progress, setProgress] = useState(item.progress === null ? "" : String(item.progress));
   const [nextAction, setNextAction] = useState(item.next_action);
   const [blockedReason, setBlockedReason] = useState(item.blocked_reason);
   const [body, setBody] = useState(item.body);
@@ -75,9 +73,7 @@ export function WorkItemEditForm({
   const progressNumber = progressValue === "" ? null : Number(progressValue);
   const progressValid =
     progressNumber === null ||
-    (Number.isInteger(progressNumber) &&
-      progressNumber >= 0 &&
-      progressNumber <= 100);
+    (Number.isInteger(progressNumber) && progressNumber >= 0 && progressNumber <= 100);
   const ordinalNumber = Number(ordinal);
   const ordinalValid = Number.isInteger(ordinalNumber) && ordinalNumber >= 0;
   // #1732: the submit stays active and explains itself on click; the old
@@ -136,12 +132,7 @@ export function WorkItemEditForm({
 
   return (
     // `noValidate`: the app's click-time validation is the contract (#1732).
-    <form
-      className={styles.form}
-      data-testid="work-item-edit"
-      noValidate
-      onSubmit={submit}
-    >
+    <form className={styles.form} data-testid="work-item-edit" noValidate onSubmit={submit}>
       <div className={styles.field}>
         <label className={styles.label} htmlFor="work-item-edit-title">
           {t("work_items.fieldTitle")}
@@ -315,11 +306,7 @@ export function WorkItemEditForm({
             artifactId={item.artifact_id}
           />
         </div>
-        <TermSidebar
-          workspaceId={workspaceId}
-          disabled={isSaving}
-          onInsert={insertToken}
-        />
+        <TermSidebar workspaceId={workspaceId} disabled={isSaving} onInsert={insertToken} />
       </div>
 
       <div className={styles.field}>

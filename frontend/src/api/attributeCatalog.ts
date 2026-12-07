@@ -171,10 +171,7 @@ export const attributeCatalogApi = {
    * into the target definition, resolving name collisions via the definition
    * service's `skip`/`overwrite`/`rename` merge.
    */
-  addToDefinition(
-    entryId: UUID,
-    input: AddToDefinitionInput
-  ): Promise<AddToDefinitionResult> {
+  addToDefinition(entryId: UUID, input: AddToDefinitionInput): Promise<AddToDefinitionResult> {
     const body: Record<string, unknown> = {
       item_type: input.item_type,
       on_collision: input.on_collision ?? "skip",
@@ -190,9 +187,7 @@ export const attributeCatalogApi = {
   exportCatalog(includeDeprecated = true): Promise<AttributeCatalogDocument> {
     const params = new URLSearchParams();
     if (includeDeprecated) params.set("include_deprecated", "true");
-    return apiClient.get<AttributeCatalogDocument>(
-      withQuery("/attribute-catalog/export/", params)
-    );
+    return apiClient.get<AttributeCatalogDocument>(withQuery("/attribute-catalog/export/", params));
   },
 
   importCatalog(

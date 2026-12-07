@@ -38,11 +38,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type {
-  ImpactChain,
-  ImpactDisposition,
-  ImpactFinding,
-} from "../../api/change-requests";
+import type { ImpactChain, ImpactDisposition, ImpactFinding } from "../../api/change-requests";
 import { getTriLabel, type SupportedLang } from "../../constants/traceLinkLabels";
 import { Badge } from "../shared/Badge";
 import type { BadgeVariant } from "../../utils/statusBadge";
@@ -67,14 +63,14 @@ export interface ImpactFindingsTableProps {
   onSetFindingDisposition?: (
     finding: ImpactFinding,
     disposition: ImpactDisposition,
-    note: string,
+    note: string
   ) => void;
   /** Set or clear (null) a chain override (approver/admin). */
   onSetChainDisposition?: (
     finding: ImpactFinding,
     chain: ImpactChain,
     disposition: ImpactDisposition | null,
-    note: string,
+    note: string
   ) => void;
   /** Adopt a finding into the change set (editor/admin; confirm in parent). */
   onAdoptFinding?: (finding: ImpactFinding) => void;
@@ -96,11 +92,7 @@ const DISPOSITIONS: readonly ImpactDisposition[] = [
 ];
 
 /** Server rule (`NOTE_REQUIRED_DISPOSITIONS` in the disposition service). */
-const NOTE_REQUIRED: ReadonlySet<ImpactDisposition> = new Set([
-  "mitigated",
-  "waived",
-  "rejected",
-]);
+const NOTE_REQUIRED: ReadonlySet<ImpactDisposition> = new Set(["mitigated", "waived", "rejected"]);
 
 export function ImpactFindingsTable({
   findings,
@@ -124,9 +116,9 @@ export function ImpactFindingsTable({
   const [disposeChainId, setDisposeChainId] = useState<string | null>(null);
   const [draftDisposition, setDraftDisposition] = useState<ImpactDisposition>("open");
   const [draftNote, setDraftNote] = useState("");
-  const [draftChainDisposition, setDraftChainDisposition] = useState<
-    ImpactDisposition | "inherit"
-  >("inherit");
+  const [draftChainDisposition, setDraftChainDisposition] = useState<ImpactDisposition | "inherit">(
+    "inherit"
+  );
   const [draftChainNote, setDraftChainNote] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -194,7 +186,7 @@ export function ImpactFindingsTable({
       finding,
       chain,
       clears ? null : draftChainDisposition,
-      clears ? "" : draftChainNote.trim(),
+      clears ? "" : draftChainNote.trim()
     );
   };
 
@@ -209,9 +201,7 @@ export function ImpactFindingsTable({
         data-testid="cr-impact-finding-disposition-select"
         value={draftDisposition}
         disabled={isWriteBusy}
-        onChange={(event) =>
-          setDraftDisposition(event.target.value as ImpactDisposition)
-        }
+        onChange={(event) => setDraftDisposition(event.target.value as ImpactDisposition)}
       >
         {DISPOSITIONS.map((value) => (
           <option key={value} value={value}>
@@ -323,11 +313,7 @@ export function ImpactFindingsTable({
       ) : null}
 
       {validationError ? (
-        <p
-          className={styles.stateError}
-          role="alert"
-          data-testid="cr-impact-write-validation"
-        >
+        <p className={styles.stateError} role="alert" data-testid="cr-impact-write-validation">
           {validationError}
         </p>
       ) : null}
@@ -355,9 +341,7 @@ export function ImpactFindingsTable({
               return [
                 <tr key={rowKey} data-testid="cr-impact-finding-row">
                   <td>
-                    {finding.uid ? (
-                      <span className={styles.mono}>{finding.uid}</span>
-                    ) : null}
+                    {finding.uid ? <span className={styles.mono}>{finding.uid}</span> : null}
                     <span className={styles.secondaryText}>
                       {finding.title ?? t("changeRequests.changeSet.untitled")}
                     </span>
@@ -402,9 +386,7 @@ export function ImpactFindingsTable({
                           aria-controls={`cr-impact-disposition-${finding.id}`}
                           disabled={isWriteBusy}
                           onClick={() =>
-                            disposeOpen
-                              ? setDisposeFindingId(null)
-                              : openFindingEditor(finding)
+                            disposeOpen ? setDisposeFindingId(null) : openFindingEditor(finding)
                           }
                         >
                           {t("changeRequests.findings.changeDisposition")}
@@ -454,9 +436,7 @@ export function ImpactFindingsTable({
                         className={styles.chainRegion}
                       >
                         {finding.chains.length === 0 ? (
-                          <p className={styles.muted}>
-                            {t("changeRequests.findings.chains.none")}
-                          </p>
+                          <p className={styles.muted}>{t("changeRequests.findings.chains.none")}</p>
                         ) : (
                           finding.chains.map((chain, chainIndex) => {
                             const chainOpen = disposeChainId === chain.id;
@@ -494,9 +474,7 @@ export function ImpactFindingsTable({
                                       aria-expanded={chainOpen}
                                       disabled={isWriteBusy}
                                       onClick={() =>
-                                        chainOpen
-                                          ? setDisposeChainId(null)
-                                          : openChainEditor(chain)
+                                        chainOpen ? setDisposeChainId(null) : openChainEditor(chain)
                                       }
                                     >
                                       {t("changeRequests.findings.changeDisposition")}
@@ -552,7 +530,7 @@ export function ImpactFindingsTable({
                                       disabled={isWriteBusy}
                                       onChange={(event) =>
                                         setDraftChainDisposition(
-                                          event.target.value as ImpactDisposition | "inherit",
+                                          event.target.value as ImpactDisposition | "inherit"
                                         )
                                       }
                                     >

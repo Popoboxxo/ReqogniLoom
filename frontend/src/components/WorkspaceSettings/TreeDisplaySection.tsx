@@ -13,9 +13,7 @@ export interface TreeDisplaySectionProps {
   workspaceId: string;
 }
 
-export function TreeDisplaySection({
-  workspaceId,
-}: TreeDisplaySectionProps): JSX.Element {
+export function TreeDisplaySection({ workspaceId }: TreeDisplaySectionProps): JSX.Element {
   return (
     <TreeDisplayFieldsSection
       scope="workspace"

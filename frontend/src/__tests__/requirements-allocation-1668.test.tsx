@@ -39,10 +39,7 @@ vi.mock("../api/client", () => ({
   getList: (...a: unknown[]) => mockGetList(...a),
   // R2A-005: requirements.ts delegates the walk to this helper; back it with
   // mockGetList (plus the helper's page_size default) to keep these assertions.
-  getAllPagesWithCount: async (
-    path: string,
-    params: Record<string, string>
-  ) => {
+  getAllPagesWithCount: async (path: string, params: Record<string, string>) => {
     const page = await mockGetList(path, {
       ...params,
       page_size: params.page_size ?? "100",
@@ -162,12 +159,10 @@ describe("RequirementList allocation filter (#1668)", () => {
         onAllocationChange={onAllocationChange}
         level="all"
         onLevelChange={vi.fn()}
-      />,
+      />
     );
 
-    const select = screen.getByTestId(
-      "req-list-filter-allocation",
-    ) as HTMLSelectElement;
+    const select = screen.getByTestId("req-list-filter-allocation") as HTMLSelectElement;
     expect(select.value).toBe("allocated");
 
     fireEvent.change(select, { target: { value: "unallocated" } });
@@ -188,11 +183,11 @@ describe("RequirementList allocation filter (#1668)", () => {
         onAllocationChange={vi.fn()}
         level="all"
         onLevelChange={vi.fn()}
-      />,
+      />
     );
 
     expect(screen.getByTestId("req-list-unallocated-count")).toHaveTextContent(
-      "editor.unallocatedCount:1",
+      "editor.unallocatedCount:1"
     );
 
     rerender(
@@ -205,7 +200,7 @@ describe("RequirementList allocation filter (#1668)", () => {
         onAllocationChange={vi.fn()}
         level="all"
         onLevelChange={vi.fn()}
-      />,
+      />
     );
     expect(screen.queryByTestId("req-list-unallocated-count")).toBeNull();
   });
@@ -228,7 +223,7 @@ function AllocationHarness({ workspaceId }: { workspaceId: string }) {
   const [value, setValue] = usePersistedListState<RequirementAllocationFilter>(
     requirementAllocationStorageKey(workspaceId),
     "all",
-    { validate: isRequirementAllocationFilter },
+    { validate: isRequirementAllocationFilter }
   );
   return (
     <button type="button" data-testid="harness" onClick={() => setValue("unallocated")}>

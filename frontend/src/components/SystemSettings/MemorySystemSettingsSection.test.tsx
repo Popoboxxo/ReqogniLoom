@@ -9,8 +9,7 @@ import { systemMemorySettingsApi } from "../../api/system-memory-settings";
 import "../../i18n/index";
 
 vi.mock("../../api/system-memory-settings", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../api/system-memory-settings")>();
+  const actual = await importOriginal<typeof import("../../api/system-memory-settings")>();
   return {
     // Keep the real vocabulary/guard (`HONCHO_DIALECTIC_LEVELS`,
     // `isHonchoDialecticLevel`) — the component validates against them.
@@ -128,9 +127,7 @@ describe("MemorySystemSettingsSection", () => {
       "http://ollama:11434"
     );
     expect(screen.getByTestId("memory-settings-embedding-timeout")).toHaveValue(30);
-    expect(screen.getByTestId("memory-settings-honcho-base-url")).toHaveValue(
-      "http://honcho:8000"
-    );
+    expect(screen.getByTestId("memory-settings-honcho-base-url")).toHaveValue("http://honcho:8000");
   });
 
   it("shows override badges for the 4 connection-detail fields when overridden", async () => {
@@ -155,10 +152,7 @@ describe("MemorySystemSettingsSection", () => {
     render(<MemorySystemSettingsSection />);
 
     await screen.findByTestId("memory-system-settings-section");
-    await user.type(
-      screen.getByTestId("memory-settings-embedding-model-name"),
-      "all-MiniLM-L6-v2"
-    );
+    await user.type(screen.getByTestId("memory-settings-embedding-model-name"), "all-MiniLM-L6-v2");
     await user.type(screen.getByTestId("memory-settings-ollama-base-url"), "http://ollama:11434");
     // A single direct value change (e.g. paste, or the browser's numeric
     // stepper) rather than clear()+type() char-by-char: clearing a
@@ -217,10 +211,7 @@ describe("MemorySystemSettingsSection", () => {
     await user.clear(input);
     // aria-disabled (not disabled) keeps the button focusable for the
     // confirm-dialog focus restore; the click handler guards the no-op.
-    expect(screen.getByTestId("memory-settings-save-btn")).toHaveAttribute(
-      "aria-disabled",
-      "true"
-    );
+    expect(screen.getByTestId("memory-settings-save-btn")).toHaveAttribute("aria-disabled", "true");
   });
 
   it("switching the memory backend to honcho stages the change and confirms before saving", async () => {
@@ -379,9 +370,7 @@ describe("MemorySystemSettingsSection", () => {
     render(<MemorySystemSettingsSection />);
 
     await screen.findByTestId("memory-system-settings-section");
-    expect(screen.getByTestId("memory-settings-honcho-base-url")).toHaveValue(
-      "http://honcho:8000"
-    );
+    expect(screen.getByTestId("memory-settings-honcho-base-url")).toHaveValue("http://honcho:8000");
     const prefix = screen.getByTestId("memory-settings-qdrant-collection-prefix");
     expect(prefix).toHaveValue("reqlo");
     await user.clear(prefix);
@@ -459,7 +448,10 @@ describe("MemorySystemSettingsSection", () => {
     render(<MemorySystemSettingsSection />);
 
     await screen.findByTestId("memory-system-settings-section");
-    await user.selectOptions(screen.getByTestId("memory-settings-honcho-dialectic-level"), "medium");
+    await user.selectOptions(
+      screen.getByTestId("memory-settings-honcho-dialectic-level"),
+      "medium"
+    );
     fireEvent.change(screen.getByTestId("memory-settings-honcho-session-ttl"), {
       target: { value: "1800" },
     });

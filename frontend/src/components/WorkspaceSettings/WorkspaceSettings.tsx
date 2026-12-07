@@ -64,10 +64,17 @@ import { SettingsCard } from "./SettingsCard";
 import { useWorkspaceSettingWrite } from "./use-workspace-setting-write";
 import styles from "./WorkspaceSettings.module.css";
 
-const PRESET_FEATURES: Record<WorkspacePreset, { baselines: boolean; changeReason: string; workflow: string }> = {
-  minimal:  { baselines: false, changeReason: "optional", workflow: "Basic (Draft/Approved)" },
-  standard: { baselines: true,  changeReason: "optional", workflow: "Full (Draft/Approved/Deprecated)" },
-  extended: { baselines: true,  changeReason: "required", workflow: "Full + Approval workflow" },
+const PRESET_FEATURES: Record<
+  WorkspacePreset,
+  { baselines: boolean; changeReason: string; workflow: string }
+> = {
+  minimal: { baselines: false, changeReason: "optional", workflow: "Basic (Draft/Approved)" },
+  standard: {
+    baselines: true,
+    changeReason: "optional",
+    workflow: "Full (Draft/Approved/Deprecated)",
+  },
+  extended: { baselines: true, changeReason: "required", workflow: "Full + Approval workflow" },
 };
 
 /** Ordinal rank for rigor comparison — a switch to a lower rank is a
@@ -93,12 +100,7 @@ const PRESET_RANK: Record<WorkspacePreset, number> = {
  * ``general`` keeps everything that configures the workspace itself.
  */
 type SettingsTabId =
-  | "general"
-  | "appearance"
-  | "traceability"
-  | "llm"
-  | "workflows-permissions"
-  | "attributes";
+  "general" | "appearance" | "traceability" | "llm" | "workflows-permissions" | "attributes";
 
 /** Keyboard (arrow-key) traversal order — must mirror the rendered order. */
 const SETTINGS_TAB_IDS: SettingsTabId[] = [
@@ -118,14 +120,11 @@ export default function WorkspaceSettings(): JSX.Element {
   const { t, i18n: i18nInstance } = useTranslation();
   // Same DE/EN resolution convention as CreateTraceLinkDialog (triLabelLang).
   const triLabelLang = i18nInstance?.language?.startsWith("de") ? "de" : "en";
-  const {
-    activeWorkspace,
-    reloadWorkspaces,
-  } = useWorkspace();
+  const { activeWorkspace, reloadWorkspaces } = useWorkspace();
   const { roles } = useAuth();
   const { creatableLinkTypes, labelFor } = useLinkTypes();
   const defaultTypeIsKnown = creatableLinkTypes.some(
-    (row) => row.key === activeWorkspace?.default_link_type,
+    (row) => row.key === activeWorkspace?.default_link_type
   );
 
   const [name, setName] = useState(activeWorkspace?.name ?? "");
@@ -173,9 +172,7 @@ export default function WorkspaceSettings(): JSX.Element {
       return dirty ? [...previous, key] : previous.filter((entry) => entry !== key);
     });
   }, []);
-  const nameDirty = activeWorkspace
-    ? name.trim() !== activeWorkspace.name
-    : false;
+  const nameDirty = activeWorkspace ? name.trim() !== activeWorkspace.name : false;
   const isDirty = nameDirty || dirtySections.length > 0;
   const unsavedGuard = useUnsavedChangesGuard(isDirty);
   const hasSectionDrafts = dirtySections.length > 0;
@@ -194,7 +191,7 @@ export default function WorkspaceSettings(): JSX.Element {
       setDirtySections([]);
       setActiveTab(tab);
     },
-    [activeTab, hasSectionDrafts],
+    [activeTab, hasSectionDrafts]
   );
 
   const applyTab = useCallback((tab: SettingsTabId): void => {
@@ -205,22 +202,31 @@ export default function WorkspaceSettings(): JSX.Element {
 
   // UI-22: a pending downgrade waits here for confirmation instead of
   // switching the preset straight from the radio's onChange.
-  const [pendingPresetDowngrade, setPendingPresetDowngrade] = useState<WorkspacePreset | null>(null);
+  const [pendingPresetDowngrade, setPendingPresetDowngrade] = useState<WorkspacePreset | null>(
+    null
+  );
 
-  const handlePresetChange = useCallback(async (preset: WorkspacePreset): Promise<void> => {
-    if (!activeWorkspace || preset === activeWorkspace.preset) return;
-    await write.run(() => workspacesApi.setPreset(activeWorkspace.id, preset));
-  }, [activeWorkspace, write]);
+  const handlePresetChange = useCallback(
+    async (preset: WorkspacePreset): Promise<void> => {
+      if (!activeWorkspace || preset === activeWorkspace.preset) return;
+      await write.run(() => workspacesApi.setPreset(activeWorkspace.id, preset));
+    },
+    [activeWorkspace, write]
+  );
 
-  const requestPresetChange = useCallback((preset: WorkspacePreset): void => {
-    if (!activeWorkspace) return;
-    const isDowngrade = PRESET_RANK[preset] < PRESET_RANK[activeWorkspace.preset as WorkspacePreset];
-    if (isDowngrade) {
-      setPendingPresetDowngrade(preset);
-      return;
-    }
-    void handlePresetChange(preset);
-  }, [activeWorkspace, handlePresetChange]);
+  const requestPresetChange = useCallback(
+    (preset: WorkspacePreset): void => {
+      if (!activeWorkspace) return;
+      const isDowngrade =
+        PRESET_RANK[preset] < PRESET_RANK[activeWorkspace.preset as WorkspacePreset];
+      if (isDowngrade) {
+        setPendingPresetDowngrade(preset);
+        return;
+      }
+      void handlePresetChange(preset);
+    },
+    [activeWorkspace, handlePresetChange]
+  );
 
   const confirmPresetDowngrade = useCallback((): void => {
     if (!pendingPresetDowngrade) return;
@@ -229,21 +235,27 @@ export default function WorkspaceSettings(): JSX.Element {
     void handlePresetChange(preset);
   }, [pendingPresetDowngrade, handlePresetChange]);
 
-  const handleProfileChange = useCallback(async (profile: TerminologyProfile): Promise<void> => {
-    if (!activeWorkspace || profile === activeWorkspace.terminology_profile) return;
-    await write.run(() =>
-      workspacesApi.update(activeWorkspace.id, { terminology_profile: profile })
-    );
-  }, [activeWorkspace, write]);
+  const handleProfileChange = useCallback(
+    async (profile: TerminologyProfile): Promise<void> => {
+      if (!activeWorkspace || profile === activeWorkspace.terminology_profile) return;
+      await write.run(() =>
+        workspacesApi.update(activeWorkspace.id, { terminology_profile: profile })
+      );
+    },
+    [activeWorkspace, write]
+  );
 
-  const handleLanguageChange = useCallback(async (lang: string): Promise<void> => {
-    // Both run before the no-op guard: picking the language the workspace
-    // already has must still switch the UI immediately.
-    void i18n.changeLanguage(lang);
-    document.documentElement.lang = lang;
-    if (!activeWorkspace || lang === activeWorkspace.language) return;
-    await write.run(() => workspacesApi.update(activeWorkspace.id, { language: lang }));
-  }, [activeWorkspace, write]);
+  const handleLanguageChange = useCallback(
+    async (lang: string): Promise<void> => {
+      // Both run before the no-op guard: picking the language the workspace
+      // already has must still switch the UI immediately.
+      void i18n.changeLanguage(lang);
+      document.documentElement.lang = lang;
+      if (!activeWorkspace || lang === activeWorkspace.language) return;
+      await write.run(() => workspacesApi.update(activeWorkspace.id, { language: lang }));
+    },
+    [activeWorkspace, write]
+  );
 
   // Theme Presets: two independent axes (palette x mode), resolved and
   // persisted by ThemeContext — no longer a workspace-owned `theme` field.
@@ -262,9 +274,7 @@ export default function WorkspaceSettings(): JSX.Element {
 
   const handleSaveName = useCallback(async (): Promise<void> => {
     if (!activeWorkspace) return;
-    const fields = [
-      { name: "name", value: name, inputId: "workspace-name-input" },
-    ];
+    const fields = [{ name: "name", value: name, inputId: "workspace-name-input" }];
     const invalid = validate(fields);
     if (invalid.length > 0) {
       focusFirstInvalid(fields, invalid);
@@ -273,10 +283,9 @@ export default function WorkspaceSettings(): JSX.Element {
     // A no-op rename (identical value) is accepted: a silent disabled button
     // was the #1732 defect, and the PATCH is idempotent.
     if (name.trim() === activeWorkspace.name) return;
-    await write.run(
-      () => workspacesApi.update(activeWorkspace.id, { name: name.trim() }),
-      { trackSaving: true },
-    );
+    await write.run(() => workspacesApi.update(activeWorkspace.id, { name: name.trim() }), {
+      trackSaving: true,
+    });
   }, [activeWorkspace, name, write, validate, focusFirstInvalid]);
 
   // Early returns AFTER hooks to keep hook order stable across renders.
@@ -289,7 +298,10 @@ export default function WorkspaceSettings(): JSX.Element {
       <div className={styles.notice}>
         <PageHeader title={t("nav.settings")} />
         <p className={styles.noticeText}>
-          {t("settings.adminOnly", "You must be an admin to view or edit Workspace Settings. Please visit the Profile dialog for personal preferences.")}
+          {t(
+            "settings.adminOnly",
+            "You must be an admin to view or edit Workspace Settings. Please visit the Profile dialog for personal preferences."
+          )}
         </p>
       </div>
     );
@@ -302,7 +314,10 @@ export default function WorkspaceSettings(): JSX.Element {
     { id: "appearance", label: t("settings.tabs.appearance", "Darstellung") },
     { id: "traceability", label: t("settings.tabs.traceability", "Traceability") },
     { id: "llm", label: t("settings.tabs.llm", "LLM & Prompts") },
-    { id: "workflows-permissions", label: t("settings.tabs.governanceReplacement", "Workflows & Permissions") },
+    {
+      id: "workflows-permissions",
+      label: t("settings.tabs.governanceReplacement", "Workflows & Permissions"),
+    },
     { id: "attributes", label: t("settings.tabs.attributes", "Attributes") },
   ];
 
@@ -312,7 +327,7 @@ export default function WorkspaceSettings(): JSX.Element {
         title={t("nav.settings")}
         summary={t(
           "settings.pageSummary",
-          "Workspace-Konfiguration: Preset, Traceability, Sichtbarkeit, LLM-Einstellungen und Workflows.",
+          "Workspace-Konfiguration: Preset, Traceability, Sichtbarkeit, LLM-Einstellungen und Workflows."
         )}
       />
 
@@ -424,9 +439,7 @@ export default function WorkspaceSettings(): JSX.Element {
                             <span
                               role="img"
                               aria-label={
-                                features.baselines
-                                  ? t("common.yes", "Yes")
-                                  : t("common.no", "No")
+                                features.baselines ? t("common.yes", "Yes") : t("common.no", "No")
                               }
                             >
                               {features.baselines ? (
@@ -443,8 +456,11 @@ export default function WorkspaceSettings(): JSX.Element {
                             ) : (
                               <X aria-hidden="true" size={14} />
                             )}{" "}
-                            {t("settings.presets.changeReason", "Change Reason")}{" "}
-                            ({features.changeReason === "required" ? t("settings.presets.required", "required") : t("settings.presets.optional", "optional")})
+                            {t("settings.presets.changeReason", "Change Reason")} (
+                            {features.changeReason === "required"
+                              ? t("settings.presets.required", "required")
+                              : t("settings.presets.optional", "optional")}
+                            )
                           </div>
                           <div>
                             <Check aria-hidden="true" size={14} />{" "}
@@ -478,7 +494,9 @@ export default function WorkspaceSettings(): JSX.Element {
                       {profile === "dev_mode" ? t("settings.devMode") : t("settings.seMode")}
                     </div>
                     <div className={styles.optionMeta}>
-                      {profile === "dev_mode" ? t("settings.devModeHint", "Feature / Story / Task") : t("settings.seModeHint", "System / Subsystem / Component")}
+                      {profile === "dev_mode"
+                        ? t("settings.devModeHint", "Feature / Story / Task")
+                        : t("settings.seModeHint", "System / Subsystem / Component")}
                     </div>
                   </div>
                 </label>
@@ -637,10 +655,7 @@ export default function WorkspaceSettings(): JSX.Element {
             {/* Plan C / T-C2-5: the workspace default for the generic Q1
                 preference values. Personal (/profile) and tenant-wide
                 (/system-settings) are the other two levels. */}
-            <PreferenceLevelSection
-              scope="workspace"
-              workspaceId={activeWorkspace.id}
-            />
+            <PreferenceLevelSection scope="workspace" workspaceId={activeWorkspace.id} />
           </>
         )}
 
@@ -648,7 +663,10 @@ export default function WorkspaceSettings(): JSX.Element {
         {activeTab === "traceability" && (
           <SettingsCard title={t("settings.traceability", "Traceability")}>
             <p className={styles.hint}>
-              {t("settings.traceabilityHint", "Konfiguriere, welcher Trace Link Typ standardmäßig bei der Ableitung von Requirements verwendet wird.")}
+              {t(
+                "settings.traceabilityHint",
+                "Konfiguriere, welcher Trace Link Typ standardmäßig bei der Ableitung von Requirements verwendet wird."
+              )}
             </p>
 
             {/* Standard Trace Link Type — REQ-006 */}
@@ -668,7 +686,9 @@ export default function WorkspaceSettings(): JSX.Element {
                 data-testid="default-link-type-select"
               >
                 {creatableLinkTypes.map((row) => (
-                  <option key={row.key} value={row.key}>{labelFor(row.key, triLabelLang, "neutral")}</option>
+                  <option key={row.key} value={row.key}>
+                    {labelFor(row.key, triLabelLang, "neutral")}
+                  </option>
                 ))}
                 {!defaultTypeIsKnown && activeWorkspace.default_link_type && (
                   <option value={activeWorkspace.default_link_type} disabled>
@@ -751,8 +771,8 @@ export default function WorkspaceSettings(): JSX.Element {
           title={t("settings.presetDowngradeConfirmTitle", "Downgrade preset?")}
           message={t(
             "settings.presetDowngradeConfirmMessage",
-            "Switching to \"{{preset}}\" disables rigor features the current preset provides (e.g. baselines, mandatory change reason, or the approval workflow). This can be reverted later, but any data that depended on the disabled features stays as-is.",
-            { preset: pendingPresetDowngrade },
+            'Switching to "{{preset}}" disables rigor features the current preset provides (e.g. baselines, mandatory change reason, or the approval workflow). This can be reverted later, but any data that depended on the disabled features stays as-is.',
+            { preset: pendingPresetDowngrade }
           )}
           confirmLabel={t("settings.presetDowngradeConfirm", "Downgrade")}
           onConfirm={confirmPresetDowngrade}

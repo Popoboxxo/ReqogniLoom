@@ -47,9 +47,7 @@ vi.mock("react-i18next", () => {
       .split(".")
       .reduce<unknown>(
         (node, segment) =>
-          node && typeof node === "object"
-            ? (node as Record<string, unknown>)[segment]
-            : undefined,
+          node && typeof node === "object" ? (node as Record<string, unknown>)[segment] : undefined,
         de
       );
     return typeof value === "string" ? value : undefined;
@@ -233,9 +231,7 @@ describe("AllocationTreesRenderer — structure", () => {
     // Both columns are real labelled sections inside the one scroll container.
     expect(requirementColumn).toBeInTheDocument();
     expect(elementColumn).toBeInTheDocument();
-    expect(screen.getByTestId("trees-scroll")).toContainElement(
-      requirementColumn
-    );
+    expect(screen.getByTestId("trees-scroll")).toContainElement(requirementColumn);
     expect(screen.getByTestId("trees-scroll")).toContainElement(elementColumn);
 
     // The child row lives inside the parent's labelled group, not next to it.
@@ -284,22 +280,13 @@ describe("AllocationTreesRenderer — selection", () => {
 
     fireEvent.click(checkbox);
     expect(checkbox).not.toBeChecked();
-    expect(screen.getByTestId("alloc-req-r3")).toHaveAttribute(
-      "data-selected",
-      "false"
-    );
+    expect(screen.getByTestId("alloc-req-r3")).toHaveAttribute("data-selected", "false");
   });
 
   it("a frozen row is neither draggable nor a write source", () => {
     renderTrees();
-    expect(screen.getByTestId("alloc-req-r1")).toHaveAttribute(
-      "draggable",
-      "true"
-    );
-    expect(screen.getByTestId("alloc-req-r3")).toHaveAttribute(
-      "draggable",
-      "false"
-    );
+    expect(screen.getByTestId("alloc-req-r1")).toHaveAttribute("draggable", "true");
+    expect(screen.getByTestId("alloc-req-r3")).toHaveAttribute("draggable", "false");
   });
 });
 
@@ -307,10 +294,7 @@ describe("AllocationTreesRenderer — edge overlay", () => {
   it("edge_count_equals_allocation_count", () => {
     renderTrees();
 
-    expect(screen.getByTestId("allocation-edges")).toHaveAttribute(
-      "aria-hidden",
-      "true"
-    );
+    expect(screen.getByTestId("allocation-edges")).toHaveAttribute("aria-hidden", "true");
     const edges = screen.getAllByTestId(/^allocation-edge-/);
     // One path per requirement whose target is part of the rendered set:
     // r1 -> e1 and r2 -> e2. r1a and r3 are unallocated.
@@ -335,9 +319,7 @@ describe("AllocationTreesRenderer — edge overlay", () => {
     expect(screen.queryByTestId("allocation-edge-r1")).not.toBeInTheDocument();
     // The target text is the fallback that survives the overlay being off.
     expect(screen.getByTestId("alloc-target-r1")).toHaveTextContent("Bremse");
-    expect(screen.getByTestId("alloc-target-r1a")).toHaveTextContent(
-      de.connectionView.unallocated
-    );
+    expect(screen.getByTestId("alloc-target-r1a")).toHaveTextContent(de.connectionView.unallocated);
   });
 });
 
@@ -382,9 +364,9 @@ describe("AllocationTreesRenderer — disclosure", () => {
 
 describe("AllocationTreesRenderer — write path", () => {
   it("drag_calls_allocate_with_entity_ids", async () => {
-    const onAllocate = vi.fn<
-      (requirementId: string, elementId: string) => Promise<void>
-    >(async () => undefined);
+    const onAllocate = vi.fn<(requirementId: string, elementId: string) => Promise<void>>(
+      async () => undefined
+    );
     renderTrees({ onAllocate });
 
     const dataTransfer = fakeDataTransfer();
@@ -397,9 +379,9 @@ describe("AllocationTreesRenderer — write path", () => {
   });
 
   it("deallocate_passes_the_trace_link_id", async () => {
-    const onDeallocate = vi.fn<
-      (allocationTraceLinkId: string) => Promise<void>
-    >(async () => undefined);
+    const onDeallocate = vi.fn<(allocationTraceLinkId: string) => Promise<void>>(
+      async () => undefined
+    );
     renderTrees({ onDeallocate });
 
     fireEvent.click(screen.getByTestId("alloc-deallocate-r1"));
@@ -426,10 +408,7 @@ describe("AllocationTreesRenderer — write path", () => {
     renderTrees({ canEdit: false });
 
     expect(screen.getByTestId("alloc-select-r1")).toBeDisabled();
-    expect(screen.getByTestId("alloc-req-r1")).toHaveAttribute(
-      "draggable",
-      "false"
-    );
+    expect(screen.getByTestId("alloc-req-r1")).toHaveAttribute("draggable", "false");
     expect(screen.queryByTestId("alloc-deallocate-r1")).not.toBeInTheDocument();
   });
 });
@@ -438,36 +417,18 @@ describe("AllocationTreesRenderer — emphasis (V.5, spec §5.8.4)", () => {
   it("clicking_a_requirement_emphasises_its_edge_and_the_target_element", () => {
     renderTrees();
 
-    expect(screen.getByTestId("alloc-el-e1")).toHaveAttribute(
-      "data-emphasized",
-      "false"
-    );
+    expect(screen.getByTestId("alloc-el-e1")).toHaveAttribute("data-emphasized", "false");
 
     // Click the row's target cell: it bubbles to the row line like any other
     // click inside the row (the checkbox is not needed for the emphasis).
     fireEvent.mouseEnter(screen.getByTestId("alloc-target-r1").parentElement as HTMLElement);
 
-    expect(screen.getByTestId("alloc-req-r1")).toHaveAttribute(
-      "data-emphasized",
-      "true"
-    );
-    expect(screen.getByTestId("alloc-el-e1")).toHaveAttribute(
-      "data-emphasized",
-      "true"
-    );
-    expect(screen.getByTestId("allocation-edge-r1")).toHaveAttribute(
-      "data-emphasized",
-      "true"
-    );
+    expect(screen.getByTestId("alloc-req-r1")).toHaveAttribute("data-emphasized", "true");
+    expect(screen.getByTestId("alloc-el-e1")).toHaveAttribute("data-emphasized", "true");
+    expect(screen.getByTestId("allocation-edge-r1")).toHaveAttribute("data-emphasized", "true");
     // The other allocation stays untouched.
-    expect(screen.getByTestId("alloc-el-e2")).toHaveAttribute(
-      "data-emphasized",
-      "false"
-    );
-    expect(screen.getByTestId("allocation-edge-r2")).toHaveAttribute(
-      "data-emphasized",
-      "false"
-    );
+    expect(screen.getByTestId("alloc-el-e2")).toHaveAttribute("data-emphasized", "false");
+    expect(screen.getByTestId("allocation-edge-r2")).toHaveAttribute("data-emphasized", "false");
   });
 
   it("clicking_an_element_emphasises_all_its_requirements", () => {
@@ -477,22 +438,10 @@ describe("AllocationTreesRenderer — emphasis (V.5, spec §5.8.4)", () => {
       within(screen.getByTestId("alloc-el-e2")).getByText("Lenkung").parentElement as HTMLElement
     );
 
-    expect(screen.getByTestId("alloc-el-e2")).toHaveAttribute(
-      "data-emphasized",
-      "true"
-    );
-    expect(screen.getByTestId("alloc-req-r2")).toHaveAttribute(
-      "data-emphasized",
-      "true"
-    );
-    expect(screen.getByTestId("allocation-edge-r2")).toHaveAttribute(
-      "data-emphasized",
-      "true"
-    );
-    expect(screen.getByTestId("alloc-req-r1")).toHaveAttribute(
-      "data-emphasized",
-      "false"
-    );
+    expect(screen.getByTestId("alloc-el-e2")).toHaveAttribute("data-emphasized", "true");
+    expect(screen.getByTestId("alloc-req-r2")).toHaveAttribute("data-emphasized", "true");
+    expect(screen.getByTestId("allocation-edge-r2")).toHaveAttribute("data-emphasized", "true");
+    expect(screen.getByTestId("alloc-req-r1")).toHaveAttribute("data-emphasized", "false");
   });
 
   it("unallocated_requirement_emphasises_no_element", () => {
@@ -501,18 +450,9 @@ describe("AllocationTreesRenderer — emphasis (V.5, spec §5.8.4)", () => {
     // R2 is allocated to E2, R_LOCKED is not allocated at all.
     fireEvent.mouseEnter(screen.getByTestId("alloc-target-r3").parentElement as HTMLElement);
 
-    expect(screen.getByTestId("alloc-req-r3")).toHaveAttribute(
-      "data-emphasized",
-      "true"
-    );
-    expect(screen.getByTestId("alloc-el-e1")).toHaveAttribute(
-      "data-emphasized",
-      "false"
-    );
-    expect(screen.getByTestId("alloc-el-e2")).toHaveAttribute(
-      "data-emphasized",
-      "false"
-    );
+    expect(screen.getByTestId("alloc-req-r3")).toHaveAttribute("data-emphasized", "true");
+    expect(screen.getByTestId("alloc-el-e1")).toHaveAttribute("data-emphasized", "false");
+    expect(screen.getByTestId("alloc-el-e2")).toHaveAttribute("data-emphasized", "false");
   });
 
   it("hovering_one_row_does_not_rerender_an_unrelated_row", () => {
@@ -531,9 +471,7 @@ describe("AllocationTreesRenderer — emphasis (V.5, spec §5.8.4)", () => {
     expect(e1Before).toBeGreaterThan(0);
 
     // Hover r1's measured row line (the target cell bubbles up to it).
-    fireEvent.mouseEnter(
-      screen.getByTestId("alloc-target-r1").parentElement as HTMLElement
-    );
+    fireEvent.mouseEnter(screen.getByTestId("alloc-target-r1").parentElement as HTMLElement);
 
     // The hovered row and its target DO re-render: their primitive boolean
     // prop flips, so React.memo lets them through.
@@ -544,17 +482,8 @@ describe("AllocationTreesRenderer — emphasis (V.5, spec §5.8.4)", () => {
     expect(rendersOf(requirementRowSpy, "r2")).toBe(r2Before);
 
     // ...and the visible emphasis is still correct.
-    expect(screen.getByTestId("alloc-req-r1")).toHaveAttribute(
-      "data-emphasized",
-      "true"
-    );
-    expect(screen.getByTestId("alloc-el-e1")).toHaveAttribute(
-      "data-emphasized",
-      "true"
-    );
-    expect(screen.getByTestId("alloc-req-r2")).toHaveAttribute(
-      "data-emphasized",
-      "false"
-    );
+    expect(screen.getByTestId("alloc-req-r1")).toHaveAttribute("data-emphasized", "true");
+    expect(screen.getByTestId("alloc-el-e1")).toHaveAttribute("data-emphasized", "true");
+    expect(screen.getByTestId("alloc-req-r2")).toHaveAttribute("data-emphasized", "false");
   });
 });

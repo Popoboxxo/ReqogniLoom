@@ -51,10 +51,13 @@ export function useRequirementDelete({
     setConfirmDeleteId(id);
   }, []);
 
-  const onReasonChange = useCallback((value: string): void => {
-    setDeleteChangeReason(value);
-    if (deleteAttempted) setDeleteAttempted(false);
-  }, [deleteAttempted]);
+  const onReasonChange = useCallback(
+    (value: string): void => {
+      setDeleteChangeReason(value);
+      if (deleteAttempted) setDeleteAttempted(false);
+    },
+    [deleteAttempted]
+  );
 
   /**
    * #811: awaits the result and closes only on confirmed success. On failure
@@ -69,10 +72,7 @@ export function useRequirementDelete({
     }
     setIsDeleting(true);
     try {
-      const succeeded = await onDelete(
-        confirmDeleteId,
-        deleteChangeReason.trim() || undefined
-      );
+      const succeeded = await onDelete(confirmDeleteId, deleteChangeReason.trim() || undefined);
       if (succeeded) {
         closeDeleteDialog();
       }

@@ -9,9 +9,9 @@
  * req_id: REQ-L2-RF-030 (generic reusable frontend components)
  */
 
-import type { CSSProperties } from 'react';
+import type { CSSProperties } from "react";
 
-import { BADGE_BASE_STYLE } from './badgeBase';
+import { BADGE_BASE_STYLE } from "./badgeBase";
 
 /**
  * The five semantic variants of UI concept ch. 8.2. Exported because
@@ -19,7 +19,7 @@ import { BADGE_BASE_STYLE } from './badgeBase';
  * server-provided `badge_variant` on the workflow definition would plug
  * into (see resolveBadgeVariant).
  */
-export type BadgeVariant = 'info' | 'danger' | 'success' | 'warning' | 'neutral';
+export type BadgeVariant = "info" | "danger" | "success" | "warning" | "neutral";
 
 /**
  * Geometry now comes from the app-wide badge base (issue #675). This used to
@@ -32,11 +32,11 @@ export type BadgeVariant = 'info' | 'danger' | 'success' | 'warning' | 'neutral'
 const BADGE_BASE: CSSProperties = BADGE_BASE_STYLE;
 
 const VARIANT_COLORS: Record<BadgeVariant, { bg: string; color: string }> = {
-  info: { bg: 'var(--color-badge-info-bg)', color: 'var(--color-badge-info-text)' },
-  danger: { bg: 'var(--color-badge-danger-bg)', color: 'var(--color-badge-danger-text)' },
-  success: { bg: 'var(--color-badge-success-bg)', color: 'var(--color-badge-success-text)' },
-  warning: { bg: 'var(--color-badge-warning-bg)', color: 'var(--color-badge-warning-text)' },
-  neutral: { bg: 'var(--color-badge-neutral-bg)', color: 'var(--color-badge-neutral-text)' },
+  info: { bg: "var(--color-badge-info-bg)", color: "var(--color-badge-info-text)" },
+  danger: { bg: "var(--color-badge-danger-bg)", color: "var(--color-badge-danger-text)" },
+  success: { bg: "var(--color-badge-success-bg)", color: "var(--color-badge-success-text)" },
+  warning: { bg: "var(--color-badge-warning-bg)", color: "var(--color-badge-warning-text)" },
+  neutral: { bg: "var(--color-badge-neutral-bg)", color: "var(--color-badge-neutral-text)" },
 };
 
 /**
@@ -58,49 +58,49 @@ const VARIANT_COLORS: Record<BadgeVariant, { bg: string; color: string }> = {
  */
 const STATUS_VARIANT_MAP: Record<string, BadgeVariant> = {
   // Positive / done
-  approved: 'success',
-  active: 'success',
-  done: 'success',
-  passed: 'success',
-  resolved: 'success',
-  implemented: 'success',
-  verified: 'success',
-  mitigated: 'success',
+  approved: "success",
+  active: "success",
+  done: "success",
+  passed: "success",
+  resolved: "success",
+  implemented: "success",
+  verified: "success",
+  mitigated: "success",
   // Goal / MainGoal workflow (backend/workflow/definition_store.py) uses
   // German state names; without these keys every Goal badge fell back to
   // neutral grey, i.e. "approved" and "draft" looked identical (ch. 8.2).
-  freigegeben: 'success',
+  freigegeben: "success",
 
   // Spec §4.4: a proposal is informational, not a warning — it needs a human
   // look, it is not a problem. `rejected` already maps to `danger`.
-  proposed: 'info',
+  proposed: "info",
 
   // In-progress / under review
-  review: 'info',
-  in_review: 'info',
-  'in review': 'info',
-  in_progress: 'info',
-  'in progress': 'info',
-  monitored: 'info',
-  submitted: 'info',
-  under_review: 'info',
-  'under review': 'info',
-  ready: 'info',
+  review: "info",
+  in_review: "info",
+  "in review": "info",
+  in_progress: "info",
+  "in progress": "info",
+  monitored: "info",
+  submitted: "info",
+  under_review: "info",
+  "under review": "info",
+  ready: "info",
 
   // Negative
-  rejected: 'danger',
-  deprecated: 'danger',
-  failed: 'danger',
-  wontfix: 'danger',
-  superseded: 'danger',
+  rejected: "danger",
+  deprecated: "danger",
+  failed: "danger",
+  wontfix: "danger",
+  superseded: "danger",
 
   // Warning / attention — "outdated"/"archived" mean superseded but
   // recoverable, which ch. 8.2 maps to warning rather than danger.
-  suspect: 'warning',
-  partial: 'warning',
-  outdated: 'warning',
-  archiviert: 'warning',
-  archived: 'warning',
+  suspect: "warning",
+  partial: "warning",
+  outdated: "warning",
+  archiviert: "warning",
+  archived: "warning",
   // Test-result vocabulary (`mcp_server/tools/tests.py::
   // _VALID_RUN_RESULT_STATUSES` = passed|failed|blocked|not_run, plus the
   // ReqIF/baseline "skipped"). Both were missing entirely, so a blocked
@@ -108,17 +108,17 @@ const STATUS_VARIANT_MAP: Record<string, BadgeVariant> = {
   // i.e. "we tried and could not" was indistinguishable from "nobody looked
   // at it yet" (UI-55). `blocked` is a reported outcome that needs attention,
   // `skipped` is a deliberate omission.
-  blocked: 'warning',
-  skipped: 'warning',
+  blocked: "warning",
+  skipped: "warning",
 
   // Neutral / draft / terminal
-  draft: 'neutral',
-  entwurf: 'neutral',
-  open: 'neutral',
-  identified: 'neutral',
-  accepted: 'neutral',
-  closed: 'neutral',
-  not_run: 'neutral',
+  draft: "neutral",
+  entwurf: "neutral",
+  open: "neutral",
+  identified: "neutral",
+  accepted: "neutral",
+  closed: "neutral",
+  not_run: "neutral",
 };
 
 /**
@@ -134,10 +134,10 @@ const STATUS_VARIANT_MAP: Record<string, BadgeVariant> = {
  */
 export const resolveBadgeVariant = (
   status: string,
-  badgeVariant?: BadgeVariant | null,
+  badgeVariant?: BadgeVariant | null
 ): BadgeVariant => {
   if (badgeVariant && badgeVariant in VARIANT_COLORS) return badgeVariant;
-  return STATUS_VARIANT_MAP[status.toLowerCase().trim()] ?? 'neutral';
+  return STATUS_VARIANT_MAP[status.toLowerCase().trim()] ?? "neutral";
 };
 
 const colorsFor = (variant?: BadgeVariant | null): { bg: string; color: string } =>
@@ -178,13 +178,13 @@ export const getBadgeVariantStyle = (variant?: BadgeVariant | null): CSSProperti
  */
 export const getStatusBadgeStyle = (
   status: string,
-  badgeVariant?: BadgeVariant | null,
+  badgeVariant?: BadgeVariant | null
 ): CSSProperties => getBadgeVariantStyle(resolveBadgeVariant(status, badgeVariant));
 
 /** Background style for the currently selected/active card in a list. */
 export const ACTIVE_CARD_STYLE: CSSProperties = {
-  backgroundColor: 'var(--color-card-active-bg)',
+  backgroundColor: "var(--color-card-active-bg)",
 };
 
 /** Raw token reference for use inside inline ternary background expressions. */
-export const ACTIVE_CARD_BG = 'var(--color-card-active-bg)';
+export const ACTIVE_CARD_BG = "var(--color-card-active-bg)";

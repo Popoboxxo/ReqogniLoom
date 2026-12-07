@@ -134,8 +134,7 @@ function installFetchStub(): void {
     "fetch",
     vi.fn(async (input: string, init?: RequestInit) => {
       const method = (init?.method ?? "GET").toUpperCase();
-      const body =
-        typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+      const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
       calls.push({ url: input, method, body });
       const path = new URL(input, "http://localhost").pathname;
 
@@ -229,19 +228,13 @@ describe("PreferenceLevelSection", () => {
     renderSection("workspace", "ws-1");
 
     await waitFor(() =>
-      expect(
-        screen.getByTestId("preference-input-ui.ids.show_readable")
-      ).toBeInTheDocument()
+      expect(screen.getByTestId("preference-input-ui.ids.show_readable")).toBeInTheDocument()
     );
-    expect(
-      screen.getByTestId("preference-input-ui.markdown.toolbar")
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("preference-input-ui.markdown.toolbar")).toBeInTheDocument();
     expect(
       screen.queryByTestId("preference-input-ui.sidebar.collapsed_groups")
     ).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId("preference-input-ui.user.only")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("preference-input-ui.user.only")).not.toBeInTheDocument();
     expect(screen.getByTestId("preference-section-workspace")).toBeInTheDocument();
   });
 
@@ -249,40 +242,26 @@ describe("PreferenceLevelSection", () => {
     renderSection("user", undefined, ["ui.ids.show_readable"]);
 
     await waitFor(() =>
-      expect(
-        screen.getByTestId("preference-input-ui.markdown.toolbar")
-      ).toBeInTheDocument()
+      expect(screen.getByTestId("preference-input-ui.markdown.toolbar")).toBeInTheDocument()
     );
-    expect(
-      screen.queryByTestId("preference-input-ui.ids.show_readable")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("preference-input-ui.ids.show_readable")).not.toBeInTheDocument();
   });
 
   it("shows an enum key as a select over the registry's choices", async () => {
     renderSection("user");
 
     await waitFor(() =>
-      expect(
-        screen.getByTestId("preference-input-ui.markdown.toolbar")
-      ).toBeInTheDocument()
+      expect(screen.getByTestId("preference-input-ui.markdown.toolbar")).toBeInTheDocument()
     );
-    const select = screen.getByTestId(
-      "preference-input-ui.markdown.toolbar"
-    ) as HTMLSelectElement;
-    expect(Array.from(select.options).map((option) => option.value)).toEqual([
-      "auto",
-      "on",
-      "off",
-    ]);
+    const select = screen.getByTestId("preference-input-ui.markdown.toolbar") as HTMLSelectElement;
+    expect(Array.from(select.options).map((option) => option.value)).toEqual(["auto", "on", "off"]);
   });
 
   it("PATCHes this level's route with the changed value", async () => {
     renderSection("user");
 
     await waitFor(() =>
-      expect(
-        screen.getByTestId("preference-input-ui.ids.show_readable")
-      ).toBeInTheDocument()
+      expect(screen.getByTestId("preference-input-ui.ids.show_readable")).toBeInTheDocument()
     );
     fireEvent.click(screen.getByTestId("preference-input-ui.ids.show_readable"));
 
@@ -298,16 +277,14 @@ describe("PreferenceLevelSection", () => {
     renderSection("workspace", "ws-1");
 
     await waitFor(() =>
-      expect(
-        screen.getByTestId("preference-source-ui.markdown.toolbar")
-      ).toHaveTextContent("preferences.setHere")
+      expect(screen.getByTestId("preference-source-ui.markdown.toolbar")).toHaveTextContent(
+        "preferences.setHere"
+      )
     );
     fireEvent.click(screen.getByTestId("preference-reset-ui.markdown.toolbar"));
 
     await waitFor(() => expect(writeCalls()).toHaveLength(1));
-    expect(writeCalls()[0].url).toBe(
-      "/api/v1/workspaces/ws-1/preference-values/"
-    );
+    expect(writeCalls()[0].url).toBe("/api/v1/workspaces/ws-1/preference-values/");
     expect(writeCalls()[0].body).toEqual({
       values: { "ui.markdown.toolbar": null },
     });
@@ -320,17 +297,13 @@ describe("PreferenceLevelSection", () => {
     // The double echoes keys, so a `preferences.source.*` key falls back to the
     // raw level name — what matters is that `source` reached the interpolation.
     await waitFor(() =>
-      expect(
-        screen.getByTestId("preference-source-ui.ids.show_readable")
-      ).toHaveTextContent("preferences.inherited:global")
+      expect(screen.getByTestId("preference-source-ui.ids.show_readable")).toHaveTextContent(
+        "preferences.inherited:global"
+      )
     );
-    expect(
-      screen.getByTestId("preference-reset-ui.ids.show_readable")
-    ).toBeDisabled();
+    expect(screen.getByTestId("preference-reset-ui.ids.show_readable")).toBeDisabled();
     // The input still shows the value the caller currently gets.
-    expect(
-      screen.getByTestId("preference-input-ui.ids.show_readable")
-    ).not.toBeChecked();
+    expect(screen.getByTestId("preference-input-ui.ids.show_readable")).not.toBeChecked();
   });
 
   it("announces a 403 from a write through preference-error", async () => {
@@ -338,19 +311,14 @@ describe("PreferenceLevelSection", () => {
     renderSection("user");
 
     await waitFor(() =>
-      expect(
-        screen.getByTestId("preference-input-ui.markdown.toolbar")
-      ).toBeInTheDocument()
+      expect(screen.getByTestId("preference-input-ui.markdown.toolbar")).toBeInTheDocument()
     );
-    fireEvent.change(
-      screen.getByTestId("preference-input-ui.markdown.toolbar"),
-      { target: { value: "off" } }
-    );
+    fireEvent.change(screen.getByTestId("preference-input-ui.markdown.toolbar"), {
+      target: { value: "off" },
+    });
 
     await waitFor(() =>
-      expect(screen.getByTestId("preference-error")).toHaveTextContent(
-        "You may not change this."
-      )
+      expect(screen.getByTestId("preference-error")).toHaveTextContent("You may not change this.")
     );
   });
 
@@ -358,8 +326,6 @@ describe("PreferenceLevelSection", () => {
     registryStatus = 500;
     renderSection("user");
 
-    await waitFor(() =>
-      expect(screen.getByTestId("preference-error")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("preference-error")).toBeInTheDocument());
   });
 });

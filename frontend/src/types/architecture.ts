@@ -12,13 +12,7 @@ import type { CustomFields, ISODateTime, SystemFieldValues, UUID } from "./commo
 // ArchitectureElement (mirrors ArchitectureElementSerializer)
 // ---------------------------------------------------------------------------
 
-export type ElementType =
-  | "component"
-  | "interface"
-  | "subsystem"
-  | "layer"
-  | "module"
-  | "function";
+export type ElementType = "component" | "interface" | "subsystem" | "layer" | "module" | "function";
 
 /**
  * Structural role derived from the element's position in the decomposition tree

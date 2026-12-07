@@ -122,10 +122,7 @@ export function useAuditWaivers(
       setWaivers(resp?.waivers ?? []);
     } catch (err) {
       setWaiversError(
-        resolveErrorMessage(
-          err,
-          t("audit.waivers.loadError", "Could not load suppressions.")
-        )
+        resolveErrorMessage(err, t("audit.waivers.loadError", "Could not load suppressions."))
       );
     } finally {
       setWaiversLoading(false);

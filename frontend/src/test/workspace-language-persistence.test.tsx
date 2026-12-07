@@ -105,15 +105,27 @@ updateMock.mockImplementation(async (_id: string, data: Record<string, unknown>)
 function stubAuthFetch(roles: string[]): void {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        user: { id: "u-1", username: "tester", email: "t@x", first_name: "", last_name: "", is_active: true, tenant_id: null, roles },
-        tenant_id: null,
-        roles,
-      }),
-    }) as unknown as Response)
+    vi.fn(
+      async () =>
+        ({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            user: {
+              id: "u-1",
+              username: "tester",
+              email: "t@x",
+              first_name: "",
+              last_name: "",
+              is_active: true,
+              tenant_id: null,
+              roles,
+            },
+            tenant_id: null,
+            roles,
+          }),
+        }) as unknown as Response
+    )
   );
 }
 
@@ -214,11 +226,7 @@ function IndependentReloadTrigger(): JSX.Element {
  * `IndependentReloadTrigger` above, this is the one action that is allowed
  * to clear a local/unpersisted language override, per the fix's contract.
  */
-function ExplicitWorkspaceSwitchTrigger({
-  workspace,
-}: {
-  workspace: Workspace;
-}): JSX.Element {
+function ExplicitWorkspaceSwitchTrigger({ workspace }: { workspace: Workspace }): JSX.Element {
   const { setActiveWorkspace } = useWorkspace();
   return (
     <button
@@ -671,7 +679,8 @@ describe("Sidebar language toggle — no flash-back while the post-save reload i
       if (listCallCount === 1) {
         await pendingList;
       }
-      return (nextListResult as { results: Awaited<ReturnType<typeof workspacesApi.listAll>> }).results;
+      return (nextListResult as { results: Awaited<ReturnType<typeof workspacesApi.listAll>> })
+        .results;
     });
 
     fireEvent.click(await screen.findByTestId("lang-switch"));

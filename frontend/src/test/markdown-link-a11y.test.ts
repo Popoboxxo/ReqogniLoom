@@ -43,7 +43,7 @@ function expectUnderline(cssText: string, selector: string, label: string): void
   expect(blocks.length, `${label}: no CSS rule found for "${selector}"`).toBeGreaterThan(0);
   expect(
     blocks.some((block) => /text-decoration\s*:\s*underline\b/.test(block)),
-    `${label}: "${selector}" has no text-decoration: underline declaration`,
+    `${label}: "${selector}" has no text-decoration: underline declaration`
   ).toBe(true);
 }
 
@@ -54,7 +54,7 @@ describe("SC 1.4.1 — links are not identified by colour alone", () => {
     "%s underlines rendered markdown links",
     (selector) => {
       expectUnderline(preview, selector, "MarkdownPreview.module.css");
-    },
+    }
   );
 
   it("underlines anchors on hover and keyboard focus globally", () => {

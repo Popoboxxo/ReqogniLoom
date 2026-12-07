@@ -55,7 +55,7 @@ export interface ActivationKeyOptions {
  */
 export function useActivationKeys(
   onActivate: () => void,
-  { role }: ActivationKeyOptions = {},
+  { role }: ActivationKeyOptions = {}
 ): ActivationKeyProps {
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLElement>): void => {
@@ -70,7 +70,7 @@ export function useActivationKeys(
         onActivate();
       }
     },
-    [onActivate],
+    [onActivate]
   );
 
   // Omit the key entirely when no explicit role was requested: spreading

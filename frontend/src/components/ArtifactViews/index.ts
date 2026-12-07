@@ -5,10 +5,7 @@
 export { ArtifactViewHost } from "./ArtifactViewHost";
 export { ViewModeSwitch } from "./ViewModeSwitch";
 export { useViewMode } from "./use-view-mode";
-export type {
-  UseViewModeOptions,
-  ViewModeSelection,
-} from "./use-view-mode";
+export type { UseViewModeOptions, ViewModeSelection } from "./use-view-mode";
 export {
   BOARD_VIEW_MODE,
   DEFAULT_VIEW_MODE_ID,

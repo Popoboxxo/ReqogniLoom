@@ -86,10 +86,7 @@ const FOREIGN_DELIMITERS: readonly RegExp[] = [
  * names that can ever be filled for this slot, and therefore the only names the
  * editor offers or accepts.
  */
-export function localPromptIssues(
-  content: string,
-  allowed: ReadonlySet<string>
-): PromptIssue[] {
+export function localPromptIssues(content: string, allowed: ReadonlySet<string>): PromptIssue[] {
   const issues: PromptIssue[] = [];
   const length = content.length;
 
@@ -222,9 +219,7 @@ export function remotePromptFindings(
  * `apply` inserts the full `{name}` and replaces the typed fragment, so a
  * half-typed name can never survive a selection.
  */
-export function promptCompletionSource(
-  variables: readonly PromptVariableMeta[]
-): CompletionSource {
+export function promptCompletionSource(variables: readonly PromptVariableMeta[]): CompletionSource {
   const options = variables.map((variable) => ({
     label: `{${variable.name}}`,
     type: "variable",

@@ -139,11 +139,8 @@ const inspectorProbe = vi.hoisted(() => ({
 }));
 
 vi.mock("../components/shared/ArtifactInspector", async (importActual) => {
-  const actual =
-    await importActual<typeof import("../components/shared/ArtifactInspector")>();
-  const { CommentPanel } = await import(
-    "../components/shared/ArtifactInspector/CommentPanel"
-  );
+  const actual = await importActual<typeof import("../components/shared/ArtifactInspector")>();
+  const { CommentPanel } = await import("../components/shared/ArtifactInspector/CommentPanel");
   return {
     ...actual,
     InspectorShell: (props: {
@@ -171,7 +168,7 @@ vi.mock("../components/shared/ArtifactInspector", async (importActual) => {
               "initialTab",
               "coveredRef",
               "onShowInSpine",
-            ].includes(key),
+            ].includes(key)
         ),
       };
       return inspectorProbe.renderRealComments ? (
@@ -304,10 +301,24 @@ const MOCK_ELEMENT = {
 // fields these tests assert on.
 function archAttr(over: Record<string, unknown>) {
   return {
-    kind: "core", widget_key: null, fields: [], options: [], required: false,
-    visible: true, locked: false, editable: true, section: "general", order: 1,
-    label: { de: "", en: "" }, help_text: { de: "", en: "" }, default: null,
-    validation: {}, ai_elicit: false, export: true, audience: "basic", ...over,
+    kind: "core",
+    widget_key: null,
+    fields: [],
+    options: [],
+    required: false,
+    visible: true,
+    locked: false,
+    editable: true,
+    section: "general",
+    order: 1,
+    label: { de: "", en: "" },
+    help_text: { de: "", en: "" },
+    default: null,
+    validation: {},
+    ai_elicit: false,
+    export: true,
+    audience: "basic",
+    ...over,
   };
 }
 const ARCH_DEFINITION = {
@@ -556,9 +567,7 @@ describe("ArchitectureEditors (COMP-RF-004 / REQ-L2-RF-004)", () => {
 
     const head = await screen.findByTestId("arch-artifact-head");
     expect(head).toHaveTextContent(MOCK_ELEMENT.uid);
-    expect(screen.getByTestId("arch-detail-status")).toHaveTextContent(
-      MOCK_ELEMENT.status,
-    );
+    expect(screen.getByTestId("arch-detail-status")).toHaveTextContent(MOCK_ELEMENT.status);
   });
 
   // -------------------------------------------------------------------------
@@ -607,18 +616,10 @@ describe("ArchitectureEditors (COMP-RF-004 / REQ-L2-RF-004)", () => {
     let clientWidthSpy: ReturnType<typeof vi.spyOn>;
 
     beforeEach(() => {
-      offsetHeightSpy = vi
-        .spyOn(HTMLElement.prototype, "offsetHeight", "get")
-        .mockReturnValue(340);
-      offsetWidthSpy = vi
-        .spyOn(HTMLElement.prototype, "offsetWidth", "get")
-        .mockReturnValue(800);
-      clientHeightSpy = vi
-        .spyOn(HTMLElement.prototype, "clientHeight", "get")
-        .mockReturnValue(340);
-      clientWidthSpy = vi
-        .spyOn(HTMLElement.prototype, "clientWidth", "get")
-        .mockReturnValue(800);
+      offsetHeightSpy = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(340);
+      offsetWidthSpy = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(800);
+      clientHeightSpy = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(340);
+      clientWidthSpy = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
     });
 
     afterEach(() => {
@@ -702,21 +703,14 @@ describe("ArchitectureEditors — server validation errors are visible (#340)", 
     const user = userEvent.setup();
     renderEditor();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("create-arch-btn")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("create-arch-btn")).toBeInTheDocument());
     await user.click(screen.getByTestId("create-arch-btn"));
-    await user.type(
-      screen.getByTestId("arch-new-title-input"),
-      "<script>alert(1)</script>"
-    );
+    await user.type(screen.getByTestId("arch-new-title-input"), "<script>alert(1)</script>");
     await user.click(screen.getByTestId("arch-new-save-btn"));
 
     const alert = await screen.findByTestId("arch-action-error");
     expect(alert).toHaveAttribute("role", "alert");
-    expect(alert).toHaveTextContent(
-      "HTML markup is not permitted in free-text fields."
-    );
+    expect(alert).toHaveTextContent("HTML markup is not permitted in free-text fields.");
   });
 });
 
@@ -757,15 +751,10 @@ describe("ArchitectureEditors — create form has a description field (BUG-11)",
     const user = userEvent.setup();
     renderEditor();
 
-    await waitFor(() =>
-      expect(screen.getByTestId("create-arch-btn")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("create-arch-btn")).toBeInTheDocument());
     await user.click(screen.getByTestId("create-arch-btn"));
     await user.type(screen.getByTestId("arch-new-title-input"), "New Element");
-    await user.type(
-      screen.getByTestId("arch-new-description-input"),
-      "Some description"
-    );
+    await user.type(screen.getByTestId("arch-new-description-input"), "Some description");
     await user.click(screen.getByTestId("arch-new-save-btn"));
 
     await waitFor(() =>
@@ -832,10 +821,7 @@ describe("ArchitectureEditors — drag & drop reparenting", () => {
       results: [ROOT_ELEMENT, SECOND_ELEMENT],
       count: 2,
     } as any);
-    vi.mocked(architectureApi.listAll).mockResolvedValue([
-      ROOT_ELEMENT,
-      SECOND_ELEMENT,
-    ] as any);
+    vi.mocked(architectureApi.listAll).mockResolvedValue([ROOT_ELEMENT, SECOND_ELEMENT] as any);
     vi.mocked(architectureApi.get).mockResolvedValue(ROOT_ELEMENT as any);
     vi.mocked(artifactsApi.move).mockResolvedValue(SECOND_ELEMENT as any);
     vi.mocked(requirementsApi.list).mockResolvedValue({
@@ -870,10 +856,7 @@ describe("ArchitectureEditors — drag & drop reparenting", () => {
       results: [ROOT_ELEMENT, CHILD],
       count: 2,
     } as any);
-    vi.mocked(architectureApi.listAll).mockResolvedValue([
-      ROOT_ELEMENT,
-      CHILD,
-    ] as any);
+    vi.mocked(architectureApi.listAll).mockResolvedValue([ROOT_ELEMENT, CHILD] as any);
 
     renderEditor();
 
@@ -914,9 +897,7 @@ describe("ArchitectureEditors — drag & drop reparenting", () => {
 
     const alert = await screen.findByTestId("arch-action-error");
     expect(alert).toHaveAttribute("role", "alert");
-    expect(alert).toHaveTextContent(
-      "would create a cycle in the architecture hierarchy."
-    );
+    expect(alert).toHaveTextContent("would create a cycle in the architecture hierarchy.");
   });
 
   it("does not call the API when an element is dropped on itself", async () => {
@@ -948,11 +929,7 @@ describe("ArchitectureEditors — drag & drop reparenting", () => {
       results: [ROOT_ELEMENT, CHILD, GRANDCHILD],
       count: 3,
     } as any);
-    vi.mocked(architectureApi.listAll).mockResolvedValue([
-      ROOT_ELEMENT,
-      CHILD,
-      GRANDCHILD,
-    ] as any);
+    vi.mocked(architectureApi.listAll).mockResolvedValue([ROOT_ELEMENT, CHILD, GRANDCHILD] as any);
 
     renderEditor();
 
@@ -1023,9 +1000,7 @@ describe("ArchitectureEditors — create dialog a11y (issue #955)", () => {
 
   async function openCreateDialog(): Promise<void> {
     renderEditor();
-    await waitFor(() =>
-      expect(screen.getByTestId("create-arch-btn")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("create-arch-btn")).toBeInTheDocument());
     fireEvent.click(screen.getByTestId("create-arch-btn"));
   }
 
@@ -1085,7 +1060,7 @@ describe("ArchitectureEditors — include_deleted reveals outdated elements (D6)
     vi.clearAllMocks();
     vi.mocked(architectureApi.listAll).mockImplementation(
       async (_ws: string, includeDeleted?: boolean) =>
-        (includeDeleted ? [MOCK_ELEMENT, OUTDATED_ELEMENT] : [MOCK_ELEMENT]) as any,
+        (includeDeleted ? [MOCK_ELEMENT, OUTDATED_ELEMENT] : [MOCK_ELEMENT]) as any
     );
     vi.mocked(architectureApi.get).mockResolvedValue(MOCK_ELEMENT as any);
     vi.mocked(requirementsApi.list).mockResolvedValue({ results: [], count: 0 } as any);
@@ -1207,12 +1182,10 @@ describe("ArchitectureEditors — Task 5 trace footer host migration", () => {
     expect(screen.getAllByTestId("trace-footer")).toHaveLength(1);
     expect(
       ["splitview-list", "splitview-detail", "splitview-spine"].some(
-        (id) => footer.closest(`[data-testid="${id}"]`) !== null,
-      ),
+        (id) => footer.closest(`[data-testid="${id}"]`) !== null
+      )
     ).toBe(false);
-    expect(
-      footer.parentElement?.querySelector('[data-testid="splitview-list"]'),
-    ).not.toBeNull();
+    expect(footer.parentElement?.querySelector('[data-testid="splitview-list"]')).not.toBeNull();
     expect(screen.queryByTestId("splitview-spine")).not.toBeInTheDocument();
     expect(screen.queryByTestId("trace-spine")).not.toBeInTheDocument();
   });

@@ -32,13 +32,7 @@
  * — that is exactly how #1393's "no visible marker" finding survived review.
  */
 
-import {
-  Children,
-  cloneElement,
-  isValidElement,
-  type ReactElement,
-  type ReactNode,
-} from "react";
+import { Children, cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 
 import styles from "./FieldHints.module.css";
 
@@ -102,9 +96,7 @@ export function FormField({
 }: FormFieldProps): JSX.Element {
   const errorId = error ? `${htmlFor}-error` : null;
   const resolvedHintId = hint ? (hintId ?? `${htmlFor}-hint`) : null;
-  const describedIds = [resolvedHintId, errorId].filter(
-    (id): id is string => id !== null
-  );
+  const describedIds = [resolvedHintId, errorId].filter((id): id is string => id !== null);
   return (
     <>
       <label htmlFor={htmlFor} className={labelClassName}>
@@ -162,13 +154,8 @@ function associateMessages(children: ReactNode, describedIds: readonly string[])
   if (Children.count(children) !== 1 || !isValidElement(children)) return children;
   const element = children as ReactElement<MessageBoundProps>;
   const existing = element.props["aria-describedby"];
-  const current = typeof existing === "string" && existing.length > 0
-    ? existing.split(/\s+/)
-    : [];
-  const merged = [
-    ...current,
-    ...describedIds.filter((id) => !current.includes(id)),
-  ].join(" ");
+  const current = typeof existing === "string" && existing.length > 0 ? existing.split(/\s+/) : [];
+  const merged = [...current, ...describedIds.filter((id) => !current.includes(id))].join(" ");
   return cloneElement(element, {
     "aria-describedby": merged,
     "aria-invalid": true,

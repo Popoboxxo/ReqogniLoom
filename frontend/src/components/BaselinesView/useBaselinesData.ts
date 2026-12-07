@@ -34,19 +34,15 @@ export const baselineKeys = {
    * differs), which is why this exists separately (F4.3).
    */
   lists: (workspaceId: string) => ["baselines", "list", workspaceId] as const,
-  list: (workspaceId: string, tag = "") =>
-    ["baselines", "list", workspaceId, tag] as const,
-  artifacts: (workspaceId: string) =>
-    ["baselines", "artifacts", workspaceId] as const,
+  list: (workspaceId: string, tag = "") => ["baselines", "list", workspaceId, tag] as const,
+  artifacts: (workspaceId: string) => ["baselines", "artifacts", workspaceId] as const,
   detail: (id: string) => ["baselines", "detail", id] as const,
   scopePreview: (workspaceId: string, scope: string, artifactId: string) =>
     ["baselines", "scopePreview", workspaceId, scope, artifactId] as const,
 };
 
 function apiErrorMessage(err: unknown): string {
-  return (
-    (err as { error?: { message?: string } })?.error?.message ?? String(err)
-  );
+  return (err as { error?: { message?: string } })?.error?.message ?? String(err);
 }
 
 /** Case-insensitive de-duplication, first spelling wins (backend uniqueness rule). */
@@ -122,9 +118,7 @@ export interface BaselinesData {
   compareBaselines: (aId: string, bId: string) => Promise<BaselineDiff>;
 }
 
-export function useBaselinesData(
-  params: UseBaselinesDataParams,
-): BaselinesData {
+export function useBaselinesData(params: UseBaselinesDataParams): BaselinesData {
   const { showForm, formScope, formArtifactId, selectedId } = params;
   const requestedTag = params.tagFilter?.trim() ?? "";
   const { activeWorkspace } = useWorkspace();
@@ -137,15 +131,13 @@ export function useBaselinesData(
   // on — there is no loading window in which the label looks "unavailable".
   const tagOptionsQuery = useQuery({
     queryKey: baselineKeys.list(workspaceId ?? "", ""),
-    queryFn: async () =>
-      (await baselinesApi.list({ workspace_id: workspaceId as string }))
-        .results,
+    queryFn: async () => (await baselinesApi.list({ workspace_id: workspaceId as string })).results,
     enabled: !!workspaceId && !!requestedTag,
   });
 
   const tagUniverse = useMemo(
     () => collectTags(tagOptionsQuery.data ?? []),
-    [tagOptionsQuery.data],
+    [tagOptionsQuery.data]
   );
 
   // R2F-006: a requested label that is no longer offered has no <option> in
@@ -156,9 +148,7 @@ export function useBaselinesData(
   const activeTagFilter =
     requestedTag &&
     !tagOptionsQuery.isLoading &&
-    !tagUniverse.some(
-      (tag) => tag.toLowerCase() === requestedTag.toLowerCase(),
-    )
+    !tagUniverse.some((tag) => tag.toLowerCase() === requestedTag.toLowerCase())
       ? ""
       : requestedTag;
 
@@ -176,31 +166,28 @@ export function useBaselinesData(
 
   const allTags = useMemo(
     () =>
-      collectTags(
-        (activeTagFilter ? tagOptionsQuery.data : baselinesQuery.data) ?? [],
-      ).sort((a, b) => a.localeCompare(b)),
-    [activeTagFilter, tagOptionsQuery.data, baselinesQuery.data],
+      collectTags((activeTagFilter ? tagOptionsQuery.data : baselinesQuery.data) ?? []).sort(
+        (a, b) => a.localeCompare(b)
+      ),
+    [activeTagFilter, tagOptionsQuery.data, baselinesQuery.data]
   );
 
   const artifactsQuery = useQuery({
     queryKey: baselineKeys.artifacts(workspaceId ?? ""),
-    queryFn: async () =>
-      (await artifactsApi.list(workspaceId as string)).results,
+    queryFn: async () => (await artifactsApi.list(workspaceId as string)).results,
     enabled: !!workspaceId,
   });
 
   // REQ-L1-049: the scope preview only runs while the create form is open, and
   // ``document`` scope additionally requires a chosen artifact.
   const scopePreviewEnabled =
-    showForm &&
-    !!workspaceId &&
-    !(formScope === "document" && !formArtifactId);
+    showForm && !!workspaceId && !(formScope === "document" && !formArtifactId);
 
   const scopePreviewQuery = useQuery({
     queryKey: baselineKeys.scopePreview(
       workspaceId ?? "",
       formScope,
-      formScope === "document" ? formArtifactId : "",
+      formScope === "document" ? formArtifactId : ""
     ),
     queryFn: () =>
       baselinesApi.previewScope({
@@ -265,8 +252,7 @@ export function useBaselinesData(
   // F4.3: tag replacement is metadata-only on the server, but the list rows and
   // the open detail both carry `tags`, so both are invalidated.
   const setTagsMutation = useMutation({
-    mutationFn: ({ id, tags }: { id: string; tags: string[] }) =>
-      baselinesApi.setTags(id, tags),
+    mutationFn: ({ id, tags }: { id: string; tags: string[] }) => baselinesApi.setTags(id, tags),
     onSuccess: async (_result, variables) => {
       await refreshList();
       await queryClient.invalidateQueries({
@@ -276,8 +262,7 @@ export function useBaselinesData(
   });
 
   const compareMutation = useMutation({
-    mutationFn: ({ aId, bId }: { aId: string; bId: string }) =>
-      baselinesApi.compare(aId, bId),
+    mutationFn: ({ aId, bId }: { aId: string; bId: string }) => baselinesApi.compare(aId, bId),
   });
 
   return {
@@ -285,9 +270,7 @@ export function useBaselinesData(
     allTags,
     activeTagFilter,
     artifacts: artifactsQuery.data ?? [],
-    isLoading:
-      !!workspaceId &&
-      (baselinesQuery.isLoading || artifactsQuery.isLoading),
+    isLoading: !!workspaceId && (baselinesQuery.isLoading || artifactsQuery.isLoading),
     error: baselinesQuery.error
       ? apiErrorMessage(baselinesQuery.error)
       : artifactsQuery.error
@@ -295,22 +278,16 @@ export function useBaselinesData(
         : deleteMutation.error
           ? apiErrorMessage(deleteMutation.error)
           : null,
-    scopePreview: scopePreviewEnabled ? scopePreviewQuery.data ?? null : null,
+    scopePreview: scopePreviewEnabled ? (scopePreviewQuery.data ?? null) : null,
     scopePreviewLoading: scopePreviewEnabled && scopePreviewQuery.isFetching,
-    scopePreviewError: scopePreviewQuery.error
-      ? apiErrorMessage(scopePreviewQuery.error)
-      : null,
-    detail: detailEnabled ? detailQuery.data ?? null : null,
+    scopePreviewError: scopePreviewQuery.error ? apiErrorMessage(scopePreviewQuery.error) : null,
+    detail: detailEnabled ? (detailQuery.data ?? null) : null,
     detailLoading: detailEnabled && detailQuery.isLoading,
-    detailError: detailQuery.error
-      ? apiErrorMessage(detailQuery.error)
-      : null,
+    detailError: detailQuery.error ? apiErrorMessage(detailQuery.error) : null,
     refreshList,
     createBaseline: (payload) => createMutation.mutateAsync(payload),
     deleteBaseline: (id) => deleteMutation.mutateAsync(id),
-    setTags: (id, tags) =>
-      setTagsMutation.mutateAsync({ id, tags }).then(() => undefined),
-    compareBaselines: (aId, bId) =>
-      compareMutation.mutateAsync({ aId, bId }),
+    setTags: (id, tags) => setTagsMutation.mutateAsync({ id, tags }).then(() => undefined),
+    compareBaselines: (aId, bId) => compareMutation.mutateAsync({ aId, bId }),
   };
 }

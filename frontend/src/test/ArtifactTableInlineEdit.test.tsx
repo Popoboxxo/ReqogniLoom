@@ -77,7 +77,12 @@ describe("InlineCellEditor", () => {
     const user = userEvent.setup();
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(
-      <InlineCellEditor column={column({ name: "title" })} row={ROW} onSave={onSave} onCancel={vi.fn()} />
+      <InlineCellEditor
+        column={column({ name: "title" })}
+        row={ROW}
+        onSave={onSave}
+        onCancel={vi.fn()}
+      />
     );
     const input = screen.getByTestId("inline-input-title");
     await user.clear(input);
@@ -95,7 +100,12 @@ describe("InlineCellEditor", () => {
     const onSave = vi.fn();
     const onCancel = vi.fn();
     render(
-      <InlineCellEditor column={column({ name: "title" })} row={ROW} onSave={onSave} onCancel={onCancel} />
+      <InlineCellEditor
+        column={column({ name: "title" })}
+        row={ROW}
+        onSave={onSave}
+        onCancel={onCancel}
+      />
     );
     await user.type(screen.getByTestId("inline-input-title"), "{Escape}");
     expect(onCancel).toHaveBeenCalled();
@@ -105,10 +115,19 @@ describe("InlineCellEditor", () => {
   it("keeps the editor open with a server validation message", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn().mockRejectedValue({
-      error: { code: "VALIDATION_ERROR", message: "Validation failed", details: [{ field: "title", errors: ["too long"] }] },
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "Validation failed",
+        details: [{ field: "title", errors: ["too long"] }],
+      },
     });
     render(
-      <InlineCellEditor column={column({ name: "title" })} row={ROW} onSave={onSave} onCancel={vi.fn()} />
+      <InlineCellEditor
+        column={column({ name: "title" })}
+        row={ROW}
+        onSave={onSave}
+        onCancel={vi.fn()}
+      />
     );
     await user.type(screen.getByTestId("inline-input-title"), "X{Enter}");
     expect(await screen.findByTestId("inline-error")).toHaveTextContent("too long");
@@ -119,7 +138,12 @@ describe("InlineCellEditor", () => {
     const user = userEvent.setup();
     const onSave = vi.fn().mockRejectedValue({ error: { code: "CONFLICT", message: "stale" } });
     render(
-      <InlineCellEditor column={column({ name: "title" })} row={ROW} onSave={onSave} onCancel={vi.fn()} />
+      <InlineCellEditor
+        column={column({ name: "title" })}
+        row={ROW}
+        onSave={onSave}
+        onCancel={vi.fn()}
+      />
     );
     await user.type(screen.getByTestId("inline-input-title"), "X{Enter}");
     await waitFor(() => expect(screen.getByTestId("inline-reload")).toBeInTheDocument());

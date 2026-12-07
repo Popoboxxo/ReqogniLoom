@@ -42,10 +42,7 @@ function effective(values: Record<string, unknown> = {}): void {
   vi.mocked(apiClient.get).mockResolvedValue({
     workspace_id: "ws-1",
     values: Object.fromEntries(
-      Object.entries(values).map(([key, value]) => [
-        key,
-        { value, source: "user" },
-      ])
+      Object.entries(values).map(([key, value]) => [key, { value, source: "user" }])
     ),
   });
 }
@@ -123,10 +120,9 @@ describe("MarkdownField (#1287)", () => {
     // The level write goes through the keepalive path (a preference changed
     // right before leaving a page must outlive the unload), not the plain PATCH.
     await waitFor(() =>
-      expect(apiClient.patchKeepalive).toHaveBeenCalledWith(
-        "/users/me/preference-values/",
-        { values: { "ui.markdown.toolbar": "off" } }
-      )
+      expect(apiClient.patchKeepalive).toHaveBeenCalledWith("/users/me/preference-values/", {
+        values: { "ui.markdown.toolbar": "off" },
+      })
     );
   });
 
@@ -135,12 +131,8 @@ describe("MarkdownField (#1287)", () => {
 
     renderField("one\ntwo\nthree");
 
-    await waitFor(() =>
-      expect(screen.queryByTestId("md-toolbar")).not.toBeInTheDocument()
-    );
-    expect(apiClient.get).toHaveBeenCalledWith(
-      "/workspaces/ws-1/preference-values/effective/"
-    );
+    await waitFor(() => expect(screen.queryByTestId("md-toolbar")).not.toBeInTheDocument());
+    expect(apiClient.get).toHaveBeenCalledWith("/workspaces/ws-1/preference-values/effective/");
     expect(screen.getByTestId("md-toolbar-toggle")).toBeInTheDocument();
   });
 });

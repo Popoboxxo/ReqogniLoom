@@ -71,7 +71,7 @@ function dumpCandidate(
   target: string,
   measured: readonly string[],
   previous: readonly string[],
-  justifications?: Record<string, Justification>,
+  justifications?: Record<string, Justification>
 ): BaselineDiff {
   const known = new Set(previous);
   const diff = splitBaseline(measured, known);
@@ -82,14 +82,12 @@ function dumpCandidate(
       {
         violations: [...measured]
           .sort()
-          .map((key) =>
-            known.has(key) ? key : { gap: key, ...justifications?.[key] },
-          ),
+          .map((key) => (known.has(key) ? key : { gap: key, ...justifications?.[key] })),
       },
       null,
-      2,
+      2
     )}\n`,
-    "utf-8",
+    "utf-8"
   );
   return diff;
 }
@@ -98,17 +96,15 @@ describe("a genuine regression cannot be re-baselined away (#1103)", () => {
   it("refuses an unjustified widening and writes nothing", () => {
     const target = join(tempdir(), "candidate.json");
 
-    expect(() =>
-      dumpCandidate(target, [REGRESSION], [], {}),
-    ).toThrow(UnjustifiedDumpError);
+    expect(() => dumpCandidate(target, [REGRESSION], [], {})).toThrow(UnjustifiedDumpError);
     expect(() => dumpCandidate(target, [REGRESSION], [], {})).toThrow(
-      new RegExp(String(GAP_MIN_REASON_LENGTH)),
+      new RegExp(String(GAP_MIN_REASON_LENGTH))
     );
     // Nothing written means the regression is still a gap the next run fails on.
     expect(existsSync(target)).toBe(false);
-    expect(() => assertNoUndocumentedGaps(splitBaseline([REGRESSION], []), "design-system")).toThrow(
-      /not accepted by the design-system baseline/,
-    );
+    expect(() =>
+      assertNoUndocumentedGaps(splitBaseline([REGRESSION], []), "design-system")
+    ).toThrow(/not accepted by the design-system baseline/);
     expect(rebaselineCommand("design-system")).toMatch(/DESIGN_SYSTEM_REBASELINE=/);
   });
 
@@ -128,11 +124,11 @@ describe("a genuine regression cannot be re-baselined away (#1103)", () => {
 
   it("reads the justifications from $RATCHET_JUSTIFY as inline JSON", () => {
     expect(loadJustifications({ RATCHET_JUSTIFY: JSON.stringify(justified()) })).toEqual(
-      justified(),
+      justified()
     );
     // A short reason is a reason nobody can audit.
     expect(() => dumpCandidate(target(), [REGRESSION], [], { [REGRESSION]: LAZY_REASON })).toThrow(
-      /reason is 8 characters/,
+      /reason is 8 characters/
     );
   });
 });
@@ -149,7 +145,7 @@ describe("the stale half of the contract", () => {
     expect(failing).toThrow("DESIGN_SYSTEM_REBASELINE=1");
     // An empty rotation is fine — that is the normal, strict-shrinking state.
     expect(() =>
-      assertNoStaleEntries(splitBaseline(["live"], ["live"]), "design-system"),
+      assertNoStaleEntries(splitBaseline(["live"], ["live"]), "design-system")
     ).not.toThrow();
   });
 
@@ -162,10 +158,18 @@ describe("the stale half of the contract", () => {
 
 describe("the gap schema", () => {
   it("takes the gap identity from the map key", () => {
-    const gap = validateGapEntry({ reason: ACCEPTED_REASON, issue: "#1099" }, {
+    const gap = validateGapEntry(
+      { reason: ACCEPTED_REASON, issue: "#1099" },
+      {
+        key: REGRESSION,
+      }
+    );
+    expect(gap).toEqual({
       key: REGRESSION,
+      reason: ACCEPTED_REASON,
+      issue: "#1099",
+      legacy: false,
     });
-    expect(gap).toEqual({ key: REGRESSION, reason: ACCEPTED_REASON, issue: "#1099", legacy: false });
   });
 
   it("rejects a short reason, a missing reason and a missing issue link", () => {
@@ -181,12 +185,12 @@ describe("the gap schema", () => {
       17,
     ] as unknown[]) {
       expect(() => validateGapEntry(bad as never, { key }), JSON.stringify(bad)).toThrow(
-        GapSchemaError,
+        GapSchemaError
       );
     }
     // A structured entry with no key anywhere is a key nobody can match on.
     expect(() => validateGapEntry({ reason: ACCEPTED_REASON, issue: "#1099" })).toThrow(
-      GapSchemaError,
+      GapSchemaError
     );
   });
 
@@ -217,8 +221,8 @@ describe("the gap schema", () => {
           { reason: LAZY_REASON, issue: "#1099" },
           { reason: ACCEPTED_REASON, issue: "see the wiki" },
         ],
-        { source: "design-system-ratchet.baseline.json" },
-      ),
+        { source: "design-system-ratchet.baseline.json" }
+      )
     ).toThrow(/2 invalid accepted gap\(s\) in design-system-ratchet\.baseline\.json/);
   });
 });
@@ -232,20 +236,20 @@ describe("the named re-baseline entry points", () => {
     expect(
       resolveRebaselineTarget("design-system", undefined, {
         DESIGN_SYSTEM_RATCHET_DUMP: "/tmp/candidate.json",
-      }),
+      })
     ).toBe("/tmp/candidate.json");
     // The canonical var wins when both are set.
     expect(
       resolveRebaselineTarget("design-system", undefined, {
         DESIGN_SYSTEM_REBASELINE: "/tmp/canonical.json",
         DESIGN_SYSTEM_RATCHET_DUMP: "/tmp/legacy.json",
-      }),
+      })
     ).toBe("/tmp/canonical.json");
     // `1` means "the committed file this ratchet guards".
     expect(
       resolveRebaselineTarget("design-system", "/repo/baseline.json", {
         DESIGN_SYSTEM_REBASELINE: "1",
-      }),
+      })
     ).toBe("/repo/baseline.json");
     // A normal run resolves nothing.
     expect(resolveRebaselineTarget("design-system", "/repo/baseline.json", {})).toBeNull();
@@ -253,11 +257,9 @@ describe("the named re-baseline entry points", () => {
     expect(() =>
       resolveRebaselineTarget("design-system", undefined, {
         DESIGN_SYSTEM_REBASELINE: "1",
-      }),
+      })
     ).toThrow(/declares no default path/);
-    expect(() => resolveRebaselineTarget("no-such-ratchet" as never)).toThrow(
-      /unknown ratchet/,
-    );
+    expect(() => resolveRebaselineTarget("no-such-ratchet" as never)).toThrow(/unknown ratchet/);
   });
 });
 
@@ -268,7 +270,7 @@ describe("the ceiling-shaped variant", () => {
     // The bootstrap run that creates a missing baseline may raise it.
     expect(() => assertCeilingNotRaised("emoji-as-ui-glyph", 0, 6, false)).not.toThrow();
     expect(() => assertCeilingNotRaised("emoji-as-ui-glyph", 5, 6, true)).toThrow(
-      /monotonically non-increasing/,
+      /monotonically non-increasing/
     );
   });
 });

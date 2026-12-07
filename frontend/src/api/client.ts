@@ -36,9 +36,7 @@ const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 /** Read a cookie value by name (returns null when absent). */
 export function readCookie(name: string): string | null {
-  const match = document.cookie.match(
-    new RegExp("(?:^|;\\s*)" + name + "=([^;]*)")
-  );
+  const match = document.cookie.match(new RegExp("(?:^|;\\s*)" + name + "=([^;]*)"));
   return match ? decodeURIComponent(match[1]) : null;
 }
 
@@ -401,8 +399,7 @@ async function apiFetch<T>(
     const remainingMs = RATE_LIMIT_MAX_TOTAL_WAIT_MS - rateLimitState.waitMs;
     if (remainingMs <= 0) break;
     const retryAfterMs = parseRetryAfterMs(response.headers?.get?.("retry-after"));
-    const requestedMs =
-      retryAfterMs ?? RATE_LIMIT_BASE_DELAY_MS * 2 ** rateLimitState.retries;
+    const requestedMs = retryAfterMs ?? RATE_LIMIT_BASE_DELAY_MS * 2 ** rateLimitState.retries;
     const delayMs = Math.min(requestedMs, remainingMs);
     rateLimitState.retries += 1;
     rateLimitState.waitMs += delayMs;
@@ -423,8 +420,7 @@ async function apiFetch<T>(
     if (authSessionGeneration !== _authSessionGeneration) {
       throw authenticationRequiredError(parsed.requestId);
     }
-    const canTryRefresh =
-      !_isRetryAfterRefresh && !_NO_REFRESH_PATHS.includes(path);
+    const canTryRefresh = !_isRetryAfterRefresh && !_NO_REFRESH_PATHS.includes(path);
     if (canTryRefresh) {
       const refreshed = await attemptRefresh(authSessionGeneration);
       if (refreshed && authSessionGeneration === _authSessionGeneration) {
@@ -580,11 +576,7 @@ export const apiClient = {
    * request at 64 KiB and throws a `TypeError` above it (a preference payload
    * is a handful of keys, far below that).
    */
-  patchKeepalive<T>(
-    path: string,
-    body: unknown,
-    timeoutMs?: number
-  ): Promise<T> {
+  patchKeepalive<T>(path: string, body: unknown, timeoutMs?: number): Promise<T> {
     return apiFetch<T>(path, {
       method: "PATCH",
       body: JSON.stringify(body),
@@ -805,9 +797,7 @@ async function walkAllPages<T extends { id: string }>(
 
   while (nextUrl && pageCount < 100) {
     pageCount += 1;
-    const nextResp = await apiClient.get<PaginatedResponse<T>>(
-      normalizeApiUrl(nextUrl)
-    );
+    const nextResp = await apiClient.get<PaginatedResponse<T>>(normalizeApiUrl(nextUrl));
     collect(nextResp);
     onPage?.([...all], {
       loaded: all.length,

@@ -61,10 +61,7 @@ export function LayoutFlowEditor({
   const { t } = useTranslation();
 
   const populated = sectionNames(attributes);
-  const allSections = [
-    ...populated,
-    ...emptySections.filter((name) => !populated.includes(name)),
-  ];
+  const allSections = [...populated, ...emptySections.filter((name) => !populated.includes(name))];
   const normalizedSectionFlow = orderedSectionTokens(sectionFlow, allSections);
 
   const sectionSpecByName = new Map<string, SectionSpec>();
@@ -143,9 +140,7 @@ export function LayoutFlowEditor({
                     disabled={readOnly}
                     data-testid={`section-flow-token-${index}-remove`}
                     aria-label={t("attributes.layout.remove")}
-                    onClick={() =>
-                      onSectionFlowChange(removeToken(normalizedSectionFlow, index))
-                    }
+                    onClick={() => onSectionFlowChange(removeToken(normalizedSectionFlow, index))}
                   >
                     <Trash2 aria-hidden="true" size={14} />
                   </button>
@@ -171,10 +166,7 @@ export function LayoutFlowEditor({
         const sectionAttributes = attributes
           .filter((attribute) => attribute.section === name)
           .sort((a, b) => a.order - b.order);
-        const tokens = effectiveAttributeFlowTokens(
-          sectionSpecByName.get(name),
-          sectionAttributes
-        );
+        const tokens = effectiveAttributeFlowTokens(sectionSpecByName.get(name), sectionAttributes);
         const changeToken = (index: number, token: LayoutToken): void =>
           onAttributeFlowChange(name, replaceToken(tokens, index, token));
         const moveTokenTo = (index: number, toIndex: number): void => {
@@ -182,14 +174,8 @@ export function LayoutFlowEditor({
           onAttributeFlowChange(name, moveToken(tokens, index, toIndex));
         };
         return (
-          <div
-            key={name}
-            className={styles.flowBlock}
-            data-testid={`attribute-flow-${name}`}
-          >
-            <h4 className={styles.flowHeading}>
-              {t(`sections.${name}`, { defaultValue: name })}
-            </h4>
+          <div key={name} className={styles.flowBlock} data-testid={`attribute-flow-${name}`}>
+            <h4 className={styles.flowHeading}>{t(`sections.${name}`, { defaultValue: name })}</h4>
             <ol className={styles.flowList}>
               {tokens.map((token, index) => (
                 <li
@@ -277,9 +263,7 @@ export function LayoutFlowEditor({
                         disabled={readOnly}
                         data-testid={`attribute-flow-${name}-token-${index}-remove`}
                         aria-label={t("attributes.layout.remove")}
-                        onClick={() =>
-                          onAttributeFlowChange(name, removeToken(tokens, index))
-                        }
+                        onClick={() => onAttributeFlowChange(name, removeToken(tokens, index))}
                       >
                         <Trash2 aria-hidden="true" size={14} />
                       </button>

@@ -21,8 +21,7 @@ import type { UUID } from "../types";
 export const milestoneKeys = {
   all: ["milestones"] as const,
   lists: () => [...milestoneKeys.all, "list"] as const,
-  list: (workspaceId: UUID | undefined) =>
-    [...milestoneKeys.lists(), workspaceId ?? ""] as const,
+  list: (workspaceId: UUID | undefined) => [...milestoneKeys.lists(), workspaceId ?? ""] as const,
 };
 
 export function useMilestonesList(workspaceId: UUID | undefined) {
@@ -65,11 +64,7 @@ export function useUpdateMilestone() {
 
 export function useBindMilestoneBaseline() {
   const queryClient = useQueryClient();
-  return useMutation<
-    Milestone,
-    unknown,
-    { id: UUID; baselineId: UUID; expectedVersion?: number }
-  >({
+  return useMutation<Milestone, unknown, { id: UUID; baselineId: UUID; expectedVersion?: number }>({
     mutationFn: ({ id, baselineId, expectedVersion }) =>
       milestonesApi.bindBaseline(id, baselineId, expectedVersion),
     onSuccess: () => {
@@ -81,8 +76,7 @@ export function useBindMilestoneBaseline() {
 export function useRecordMilestoneAudit() {
   const queryClient = useQueryClient();
   return useMutation<Milestone, unknown, { id: UUID; expectedVersion?: number }>({
-    mutationFn: ({ id, expectedVersion }) =>
-      milestonesApi.recordAudit(id, expectedVersion),
+    mutationFn: ({ id, expectedVersion }) => milestonesApi.recordAudit(id, expectedVersion),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: milestoneKeys.all });
     },

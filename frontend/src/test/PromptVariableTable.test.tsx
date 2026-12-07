@@ -12,10 +12,7 @@ vi.mock("react-i18next", () => {
   return { useTranslation: () => ({ t }) };
 });
 
-function variable(
-  name: string,
-  overrides: Partial<PromptVariableState> = {}
-): PromptVariableState {
+function variable(name: string, overrides: Partial<PromptVariableState> = {}): PromptVariableState {
   return {
     name,
     kind: "data",
@@ -59,12 +56,8 @@ describe("PromptVariableTable (spec §5)", () => {
       />
     );
 
-    expect(
-      screen.getByTestId("prompt-var-testcase_derive-req_title")
-    ).toBeTruthy();
-    expect(
-      screen.getByTestId("prompt-var-testcase_derive-max_breadth")
-    ).toBeTruthy();
+    expect(screen.getByTestId("prompt-var-testcase_derive-req_title")).toBeTruthy();
+    expect(screen.getByTestId("prompt-var-testcase_derive-max_breadth")).toBeTruthy();
   });
 
   it("shows the effective value and its origin badge", () => {
@@ -79,8 +72,7 @@ describe("PromptVariableTable (spec §5)", () => {
     const row = screen.getByTestId("prompt-var-testcase_derive-max_breadth");
     expect(row.textContent).toContain("2");
     expect(
-      screen.getByTestId("prompt-var-testcase_derive-max_breadth-origin")
-        .textContent
+      screen.getByTestId("prompt-var-testcase_derive-max_breadth-origin").textContent
     ).toContain("Workspace-Override");
   });
 
@@ -93,18 +85,14 @@ describe("PromptVariableTable (spec §5)", () => {
       />
     );
 
-    expect(
-      screen.getByTestId("prompt-var-testcase_derive-req_title").textContent
-    ).toContain("code-gebunden");
+    expect(screen.getByTestId("prompt-var-testcase_derive-req_title").textContent).toContain(
+      "code-gebunden"
+    );
   });
 
   it("renders nothing when the slot references no known variable", () => {
     const { container } = render(
-      <PromptVariableTable
-        slotName="testcase_derive"
-        variableNames={[]}
-        variables={VARIABLES}
-      />
+      <PromptVariableTable slotName="testcase_derive" variableNames={[]} variables={VARIABLES} />
     );
 
     expect(container.firstChild).toBeNull();

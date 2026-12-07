@@ -100,9 +100,7 @@ describe("ArtifactTable", () => {
     const renderCellEditor = vi.fn(() => <input data-testid="should-not-render" />);
     renderTable([row(1)], { renderCellEditor });
     expect(screen.getByTestId("status-badge-row-1")).toBeInTheDocument();
-    expect(
-      renderCellEditor.mock.calls.some(([col]) => col.name === "status")
-    ).toBe(false);
+    expect(renderCellEditor.mock.calls.some(([col]) => col.name === "status")).toBe(false);
   });
 
   it("renders the status change icon with its own testid", async () => {
@@ -145,15 +143,13 @@ describe("ArtifactTable", () => {
   it("gives each row checkbox a distinct name derived from its title", async () => {
     await i18n.changeLanguage("de");
     renderTable([row(1), row(2)]);
-    expect(
-      screen.getByRole("checkbox", { name: "Zeile auswählen: Title 1" })
-    ).toBe(screen.getByTestId("row-select-row-1"));
-    expect(
-      screen.getByRole("checkbox", { name: "Zeile auswählen: Title 2" })
-    ).toBe(screen.getByTestId("row-select-row-2"));
-    expect(
-      screen.queryByRole("checkbox", { name: "Zeile auswählen" })
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Zeile auswählen: Title 1" })).toBe(
+      screen.getByTestId("row-select-row-1")
+    );
+    expect(screen.getByRole("checkbox", { name: "Zeile auswählen: Title 2" })).toBe(
+      screen.getByTestId("row-select-row-2")
+    );
+    expect(screen.queryByRole("checkbox", { name: "Zeile auswählen" })).not.toBeInTheDocument();
   });
 
   it("is keyboard-sortable via Enter on the header button", async () => {
@@ -188,16 +184,12 @@ describe("ArtifactTable", () => {
       renderTable([row(1)], { columns: COLUMNS_WITH_LEADING_METADATA });
 
       // Exactly one header and one cell per row carry the pin marker.
-      const markedHeaders = document.querySelectorAll(
-        "thead th[data-sticky-column]"
-      );
+      const markedHeaders = document.querySelectorAll("thead th[data-sticky-column]");
       expect(markedHeaders).toHaveLength(1);
       expect(markedHeaders[0]).toHaveAttribute("data-sticky-column", "title");
       // A11Y-09: the identity cell is a row header, so the pin marker sits on
       // a <th scope="row">, not a <td>.
-      const markedCells = document.querySelectorAll(
-        "tbody th[data-sticky-column]"
-      );
+      const markedCells = document.querySelectorAll("tbody th[data-sticky-column]");
       expect(markedCells).toHaveLength(1);
       expect(markedCells[0]).toHaveAttribute("data-sticky-column", "title");
       expect(markedCells[0]).toHaveAttribute("scope", "row");
@@ -211,9 +203,7 @@ describe("ArtifactTable", () => {
 
     it("falls back to the first column when no section is declared", () => {
       renderTable([row(1)]);
-      const markedHeaders = document.querySelectorAll(
-        "thead th[data-sticky-column]"
-      );
+      const markedHeaders = document.querySelectorAll("thead th[data-sticky-column]");
       expect(markedHeaders).toHaveLength(1);
       expect(markedHeaders[0]).toHaveAttribute("data-sticky-column", "title");
     });

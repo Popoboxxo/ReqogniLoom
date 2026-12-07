@@ -8,8 +8,8 @@
  * Behaviour is unchanged.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { WorkspaceTreeNode } from './workspace-tree';
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { WorkspaceTreeNode } from "./workspace-tree";
 
 export interface TreeSearchState {
   /** Current value of the search input (updates on every keystroke). */
@@ -27,11 +27,9 @@ export interface TreeSearchState {
  *
  * @param renderedNodes the node list actually displayed (group view included)
  */
-export function useTreeSearch(
-  renderedNodes: WorkspaceTreeNode[],
-): TreeSearchState {
-  const [searchInput, setSearchInput] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
+export function useTreeSearch(renderedNodes: WorkspaceTreeNode[]): TreeSearchState {
+  const [searchInput, setSearchInput] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // 300ms debounce on search input (design doc §4 — type_in_search_field).
@@ -50,10 +48,7 @@ export function useTreeSearch(
     const idSet = new Set(renderedNodes.map((n) => n.id));
     const parentById = new Map<string, string | null>();
     for (const n of renderedNodes) {
-      parentById.set(
-        n.id,
-        n.parentId && idSet.has(n.parentId) ? n.parentId : null,
-      );
+      parentById.set(n.id, n.parentId && idSet.has(n.parentId) ? n.parentId : null);
     }
     const visible = new Set<string>();
     for (const n of renderedNodes) {

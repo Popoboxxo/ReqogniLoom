@@ -24,10 +24,7 @@ function key(workspaceId: string, entityType: string): string {
   return `reqflow_workflow_positions_${workspaceId}_${entityType}`;
 }
 
-export function loadPositions(
-  workspaceId: string,
-  entityType: string
-): PositionMap {
+export function loadPositions(workspaceId: string, entityType: string): PositionMap {
   try {
     const raw = safeLocalStorage.getItem(key(workspaceId, entityType));
     if (!raw) return {};

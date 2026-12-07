@@ -78,10 +78,7 @@ export const ZOOM_FLOOR_EPSILON = 1e-3;
  * the overview fit deliberately goes below the readable floor, so warning about
  * it would be wrong.
  */
-export function shouldShowZoomFloorNotice(
-  zoom: number,
-  programmatic: boolean
-): boolean {
+export function shouldShowZoomFloorNotice(zoom: number, programmatic: boolean): boolean {
   return !programmatic && zoom < MIN_CANVAS_ZOOM - ZOOM_FLOOR_EPSILON;
 }
 
@@ -94,10 +91,7 @@ export interface CanvasFitViewOptions {
 }
 
 /** The `fitView` options for a framing intent (fallback path, see the canvas). */
-export function fitViewOptionsFor(
-  mode: ViewMode,
-  duration = 300
-): CanvasFitViewOptions {
+export function fitViewOptionsFor(mode: ViewMode, duration = 300): CanvasFitViewOptions {
   return {
     padding: FIT_PADDING,
     duration,
@@ -137,8 +131,7 @@ export function requiredZoom(
   // padding maths (`parsePaddings`); asking it with an unclamped range yields
   // exactly the "fit everything" zoom, so no second implementation of the
   // padding formula can drift from the library's.
-  return getViewportForBounds(bounds, width, height, 0, Number.MAX_SAFE_INTEGER, padding)
-    .zoom;
+  return getViewportForBounds(bounds, width, height, 0, Number.MAX_SAFE_INTEGER, padding).zoom;
 }
 
 /**
@@ -191,23 +184,12 @@ export function planFitViewport(
   height: number,
   options: FitPlanOptions = {}
 ): FitPlan {
-  const {
-    padding = FIT_PADDING,
-    minZoom = 0,
-    maxZoom = FIT_MAX_ZOOM,
-  } = options;
+  const { padding = FIT_PADDING, minZoom = 0, maxZoom = FIT_MAX_ZOOM } = options;
   const needed = requiredZoom(bounds, width, height, padding);
   if (needed === 0) {
     return { x: 0, y: 0, zoom: 1, requiredZoom: 0, fits: true };
   }
-  const viewport = getViewportForBounds(
-    bounds,
-    width,
-    height,
-    minZoom,
-    maxZoom,
-    padding
-  );
+  const viewport = getViewportForBounds(bounds, width, height, minZoom, maxZoom, padding);
   // Tolerance covers float rounding in `getViewportForBounds` (it floors the
   // padding to whole pixels). A zoom *above* the required one clips the graph,
   // so the comparison is `<=`: clamping by `minZoom`/`maxZoom` in either

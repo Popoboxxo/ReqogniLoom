@@ -107,24 +107,27 @@ function setListWorkspace(language: "de" | "en"): void {
 function stubAuthFetch(): void {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        user: {
-          id: "u-1",
-          username: "tester",
-          email: "t@x",
-          first_name: "",
-          last_name: "",
-          is_active: true,
-          tenant_id: null,
-          roles: ["admin"],
-        },
-        tenant_id: null,
-        roles: ["admin"],
-      }),
-    }) as unknown as Response)
+    vi.fn(
+      async () =>
+        ({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            user: {
+              id: "u-1",
+              username: "tester",
+              email: "t@x",
+              first_name: "",
+              last_name: "",
+              is_active: true,
+              tenant_id: null,
+              roles: ["admin"],
+            },
+            tenant_id: null,
+            roles: ["admin"],
+          }),
+        }) as unknown as Response
+    )
   );
 }
 

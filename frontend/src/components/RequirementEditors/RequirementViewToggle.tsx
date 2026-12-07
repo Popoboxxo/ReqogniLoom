@@ -25,9 +25,7 @@ export type RequirementViewMode = "list" | "table";
 export const REQUIREMENT_VIEW_MODE_KEY = "reqogniLoom.requirements.viewMode";
 
 export function readRequirementViewMode(): RequirementViewMode {
-  return safeLocalStorage.getItem(REQUIREMENT_VIEW_MODE_KEY) === "table"
-    ? "table"
-    : "list";
+  return safeLocalStorage.getItem(REQUIREMENT_VIEW_MODE_KEY) === "table" ? "table" : "list";
 }
 
 export function writeRequirementViewMode(mode: RequirementViewMode): void {
@@ -40,10 +38,7 @@ export interface RequirementViewToggleProps {
 }
 
 /** @deprecated Use `<ViewModeSwitch>` with the registry's available modes. */
-export function RequirementViewToggle({
-  mode,
-  onChange,
-}: RequirementViewToggleProps): JSX.Element {
+export function RequirementViewToggle({ mode, onChange }: RequirementViewToggleProps): JSX.Element {
   const { t } = useTranslation();
   return (
     <div

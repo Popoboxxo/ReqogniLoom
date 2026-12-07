@@ -79,12 +79,7 @@
 import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkspace } from "../../context/WorkspaceContext";
-import type {
-  AuditCounts,
-  AuditFinding,
-  AuditRuleInfo,
-  AuditScopeKind,
-} from "../../api/audit";
+import type { AuditCounts, AuditFinding, AuditRuleInfo, AuditScopeKind } from "../../api/audit";
 import { Badge } from "../shared/Badge";
 import { PageHeader } from "../shared/PageHeader";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
@@ -94,11 +89,7 @@ import { primaryTarget } from "./use-finding-targets";
 import { findingIdentity, useAuditRun } from "./use-audit-run";
 import type { ActionState, ActionStateMap } from "./use-audit-run";
 import { useAuditFilters } from "./use-audit-filters";
-import {
-  useAuditRules,
-  useAuditWaivers,
-  useScopeArtifacts,
-} from "./use-audit-context";
+import { useAuditRules, useAuditWaivers, useScopeArtifacts } from "./use-audit-context";
 import type { FindingTarget, FindingTargetMap } from "./use-finding-targets";
 import {
   ARTIFACT_TYPE_OPTIONS,
@@ -222,12 +213,7 @@ export function AuditDashboard(): JSX.Element {
   });
   // Keep the dialog markup (and its testids/ARIA) byte-identical to before the
   // extraction: only the source of these helpers moved, not the JSX.
-  const {
-    errors: requiredErrors,
-    clearError,
-    fieldProps,
-    errorId,
-  } = validation;
+  const { errors: requiredErrors, clearError, fieldProps, errorId } = validation;
 
   // ---- Derived state ----
   // GitHub #952: whether the last run FAILED is a flag, not "is the message
@@ -271,10 +257,7 @@ export function AuditDashboard(): JSX.Element {
     [reportCounts, adoptedSinceRun, waivedSinceRun]
   );
 
-  const grouped = useMemo(
-    () => groupFindingsByRule(filteredFindings),
-    [filteredFindings]
-  );
+  const grouped = useMemo(() => groupFindingsByRule(filteredFindings), [filteredFindings]);
 
   if (!activeWorkspace) {
     return (
@@ -292,7 +275,7 @@ export function AuditDashboard(): JSX.Element {
         title={t("audit.title", "SE-Auditor")}
         summary={t(
           "audit.pageSummary",
-          "Automatisierte Regelprüfung für Requirements und Architektur, gruppiert nach Regel mit Blocker-/Warnungs-Einstufung.",
+          "Automatisierte Regelprüfung für Requirements und Architektur, gruppiert nach Regel mit Blocker-/Warnungs-Einstufung."
         )}
       />
 
@@ -327,7 +310,9 @@ export function AuditDashboard(): JSX.Element {
               className={styles.select}
             >
               {artifacts.length === 0 ? (
-                <option value="">{t("audit.scopeArtifact.empty", "No artifacts available.")}</option>
+                <option value="">
+                  {t("audit.scopeArtifact.empty", "No artifacts available.")}
+                </option>
               ) : (
                 artifacts.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -425,10 +410,7 @@ export function AuditDashboard(): JSX.Element {
           It therefore leads the row and is restated as a sentence when it is
           non-zero; the paging note is now a neutral surface. */}
       <div className={styles.countsRow}>
-        <Badge
-          variant={counts.blockers > 0 ? "danger" : "neutral"}
-          testId="audit-count-blockers"
-        >
+        <Badge variant={counts.blockers > 0 ? "danger" : "neutral"} testId="audit-count-blockers">
           {t("audit.counts.blockers", "Blockers")}: {counts.blockers}
         </Badge>
         <Badge variant="warning" testId="audit-count-warnings">
@@ -463,11 +445,7 @@ export function AuditDashboard(): JSX.Element {
           element (not a `{{count}}` placeholder) so the sentence stays a plain
           translated string, not an interpolated one. */}
       {!loadFailed && counts.blockers > 0 && (
-        <p
-          role="status"
-          data-testid="audit-blocker-summary"
-          className={styles.blockerSummary}
-        >
+        <p role="status" data-testid="audit-blocker-summary" className={styles.blockerSummary}>
           <strong>{counts.blockers}</strong> {t("audit.blockerSummary")}
         </p>
       )}
@@ -481,9 +459,7 @@ export function AuditDashboard(): JSX.Element {
           loading, error and empty are distinct, testable states, so a failed
           or forbidden read no longer masquerades as "no suppressions". */}
       <section data-testid="audit-waivers" className={styles.waiversPanel}>
-        <h2 className={styles.waiversHeading}>
-          {t("audit.waivers.title", "Suppressions")}
-        </h2>
+        <h2 className={styles.waiversHeading}>{t("audit.waivers.title", "Suppressions")}</h2>
         {waiversLoading ? (
           <p data-testid="audit-waivers-loading" className={styles.waiversState}>
             {t("audit.waivers.loading", "Loading suppressions...")}
@@ -548,11 +524,7 @@ export function AuditDashboard(): JSX.Element {
           an earlier window, so subtracting it here would misstate the last
           window just as often as it corrects it. Refresh re-snapshots both. */}
       {hasMore && (
-        <div
-          role="status"
-          data-testid="audit-truncated-banner"
-          className={styles.pagingNote}
-        >
+        <div role="status" data-testid="audit-truncated-banner" className={styles.pagingNote}>
           {loadedWindows > 1
             ? t("audit.truncatedWithMounted", {
                 shown: pageCounts?.total ?? 0,
@@ -562,7 +534,7 @@ export function AuditDashboard(): JSX.Element {
             : t(
                 "audit.truncated",
                 "Showing {{shown}} of {{total}} findings — use “Load more” to mount the rest.",
-                { shown: pageCounts?.total ?? 0, total: counts.total },
+                { shown: pageCounts?.total ?? 0, total: counts.total }
               )}
         </div>
       )}
@@ -587,7 +559,7 @@ export function AuditDashboard(): JSX.Element {
           <p data-testid="audit-action-legend" className={styles.guidanceLegend}>
             {t(
               "audit.actionLegend",
-              "Adopt applies the correction the auditor derived automatically. Modify opens the affected artifact so you can correct it yourself — findings are recomputed from the trace graph, so they disappear once the artifact is fixed.",
+              "Adopt applies the correction the auditor derived automatically. Modify opens the affected artifact so you can correct it yourself — findings are recomputed from the trace graph, so they disappear once the artifact is fixed."
             )}
           </p>
         </section>
@@ -704,7 +676,7 @@ export function AuditDashboard(): JSX.Element {
           message={t(
             "audit.adoptConfirmMessage",
             "This applies the automatic correction for {{ruleId}} right away. There is no undo.",
-            { ruleId: pendingAdopt.rule_id },
+            { ruleId: pendingAdopt.rule_id }
           )}
           confirmLabel={t("audit.adopt", "Adopt")}
           onConfirm={confirmAdopt}
@@ -740,9 +712,7 @@ export function AuditDashboard(): JSX.Element {
                 onClick={() => void confirmWaive()}
                 disabled={isWaiving}
               >
-                {isWaiving
-                  ? t("audit.waiving", "Waiving...")
-                  : t("audit.waiveConfirm", "Waive")}
+                {isWaiving ? t("audit.waiving", "Waiving...") : t("audit.waiveConfirm", "Waive")}
               </button>
             </>
           }
@@ -761,7 +731,7 @@ export function AuditDashboard(): JSX.Element {
               }}
               placeholder={t(
                 "audit.waiveReasonPlaceholder",
-                "Why is this blocker finding an accepted deviation?",
+                "Why is this blocker finding an accepted deviation?"
               )}
               rows={4}
               className={styles.waiveTextarea}
@@ -795,7 +765,7 @@ export function AuditDashboard(): JSX.Element {
             <span className={styles.waiveHint}>
               {t(
                 "audit.waiveExpiresHint",
-                "Leave empty for unbounded. An already-past timestamp is rejected.",
+                "Leave empty for unbounded. An already-past timestamp is rejected."
               )}
             </span>
           </div>
@@ -870,14 +840,12 @@ function RuleInfoPopover({ ruleId, info }: RuleInfoPopoverProps): JSX.Element {
               </p>
               {info.standard_ref && (
                 <p>
-                  {t("audit.rulePopover.standard")}:{" "}
-                  {info.standard_ref}
+                  {t("audit.rulePopover.standard")}: {info.standard_ref}
                 </p>
               )}
               {info.remediation_hint && (
                 <p>
-                  {t("audit.rulePopover.remediation")}:{" "}
-                  {info.remediation_hint}
+                  {t("audit.rulePopover.remediation")}: {info.remediation_hint}
                 </p>
               )}
             </>
@@ -921,10 +889,7 @@ function FindingGroup({
   const warnings = findings.filter((f) => f.severity === "warning").length;
 
   return (
-    <section
-      data-testid={`audit-group-${ruleId}`}
-      className={styles.groupSection}
-    >
+    <section data-testid={`audit-group-${ruleId}`} className={styles.groupSection}>
       <header className={styles.groupHeader}>
         <RuleInfoPopover ruleId={ruleId} info={ruleInfo} />
         <div className={styles.groupBadges} title={t("audit.loadedOnlyCountsHint")}>
@@ -1105,9 +1070,7 @@ function FindingRow({
         data-testid={`audit-finding-next-step-${finding.index}`}
         className={styles.findingNextStep}
       >
-        {isAutomatic
-          ? t("audit.nextStepAutomatic")
-          : t("audit.nextStepManual")}
+        {isAutomatic ? t("audit.nextStepAutomatic") : t("audit.nextStepManual")}
       </p>
 
       <div className={styles.findingHeader}>
@@ -1135,10 +1098,7 @@ function FindingRow({
                 data-testid={`audit-modify-${finding.index}`}
                 onClick={() => onModify(target)}
                 disabled={isSuppressed}
-                title={t(
-                  "audit.modifyHint",
-                  "Open the affected artifact to correct it manually.",
-                )}
+                title={t("audit.modifyHint", "Open the affected artifact to correct it manually.")}
                 className={`btn-secondary ${styles.modifyButton}`}
               >
                 {t("audit.modify", "Modify")}
@@ -1157,7 +1117,7 @@ function FindingRow({
               {!target &&
                 ` ${t(
                   "audit.modifyNoTarget",
-                  "This finding references no artifact that can be opened — correct it via the affected artifacts listed above.",
+                  "This finding references no artifact that can be opened — correct it via the affected artifacts listed above."
                 )}`}
             </span>
           </>
@@ -1194,7 +1154,11 @@ function FindingRow({
           </button>
         )}
         {action.status === "error" && (
-          <span data-testid={`audit-finding-error-${finding.index}`} role="alert" className={styles.findingActionError}>
+          <span
+            data-testid={`audit-finding-error-${finding.index}`}
+            role="alert"
+            className={styles.findingActionError}
+          >
             {action.message}
           </span>
         )}

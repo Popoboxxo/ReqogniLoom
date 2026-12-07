@@ -132,37 +132,21 @@ describe("TraceLinkDisplay (REQ-002)", () => {
       const link = makeLink();
       render(<TraceLinkDisplay link={link} currentArtifactId={SOURCE_ID} />);
 
-      expect(
-        screen.queryByTestId("trace-link-display-delete")
-      ).not.toBeInTheDocument();
+      expect(screen.queryByTestId("trace-link-display-delete")).not.toBeInTheDocument();
     });
 
     it("renders delete button when onDelete is provided", () => {
       const link = makeLink();
       const onDelete = vi.fn();
-      render(
-        <TraceLinkDisplay
-          link={link}
-          currentArtifactId={SOURCE_ID}
-          onDelete={onDelete}
-        />
-      );
+      render(<TraceLinkDisplay link={link} currentArtifactId={SOURCE_ID} onDelete={onDelete} />);
 
-      expect(
-        screen.getByTestId("trace-link-display-delete")
-      ).toBeInTheDocument();
+      expect(screen.getByTestId("trace-link-display-delete")).toBeInTheDocument();
     });
 
     it("calls onDelete with link.id when delete button is clicked", () => {
       const link = makeLink();
       const onDelete = vi.fn();
-      render(
-        <TraceLinkDisplay
-          link={link}
-          currentArtifactId={SOURCE_ID}
-          onDelete={onDelete}
-        />
-      );
+      render(<TraceLinkDisplay link={link} currentArtifactId={SOURCE_ID} onDelete={onDelete} />);
 
       fireEvent.click(screen.getByTestId("trace-link-display-delete"));
       expect(onDelete).toHaveBeenCalledOnce();
@@ -174,11 +158,7 @@ describe("TraceLinkDisplay (REQ-002)", () => {
     it("uses testIdPrefix to build data-testid attributes", () => {
       const link = makeLink();
       render(
-        <TraceLinkDisplay
-          link={link}
-          currentArtifactId={SOURCE_ID}
-          testIdPrefix="custom-prefix"
-        />
+        <TraceLinkDisplay link={link} currentArtifactId={SOURCE_ID} testIdPrefix="custom-prefix" />
       );
 
       expect(screen.getByTestId("custom-prefix-item")).toBeInTheDocument();
@@ -190,9 +170,7 @@ describe("TraceLinkDisplay (REQ-002)", () => {
   describe("container element", () => {
     it("renders as li element with -item testid", () => {
       const link = makeLink();
-      const { container } = render(
-        <TraceLinkDisplay link={link} currentArtifactId={SOURCE_ID} />
-      );
+      const { container } = render(<TraceLinkDisplay link={link} currentArtifactId={SOURCE_ID} />);
 
       const li = container.querySelector("li");
       expect(li).toBeInTheDocument();

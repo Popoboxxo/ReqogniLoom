@@ -39,6 +39,8 @@ describe("mobile shell viewport sizing", () => {
   });
 
   it("no longer forces a 320px login form on narrow phones", () => {
-    expect(css("components/NavigationShell/LoginPage.module.css")).not.toContain("min-width: 320px");
+    expect(css("components/NavigationShell/LoginPage.module.css")).not.toContain(
+      "min-width: 320px"
+    );
   });
 });

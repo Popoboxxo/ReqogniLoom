@@ -81,9 +81,7 @@ interface OpResult {
  * assignment from the wider type is exactly the cast this hook avoids: it would
  * also launder an absent value past the type system.
  */
-function isWorkspacePreset(
-  value: WorkflowPresetKey | undefined
-): value is WorkspacePreset {
+function isWorkspacePreset(value: WorkflowPresetKey | undefined): value is WorkspacePreset {
   return value === "minimal" || value === "standard" || value === "extended";
 }
 
@@ -179,10 +177,8 @@ export function useWorkflowMutations(
    * its original arguments and return type.
    */
   const dispatch = useCallback(
-    (
-      globalOp: () => Promise<OpResult>,
-      workspaceOp: () => Promise<OpResult>
-    ): Promise<boolean> => run(isGlobal ? globalOp : workspaceOp),
+    (globalOp: () => Promise<OpResult>, workspaceOp: () => Promise<OpResult>): Promise<boolean> =>
+      run(isGlobal ? globalOp : workspaceOp),
     [isGlobal, run]
   );
 
@@ -193,8 +189,7 @@ export function useWorkflowMutations(
     // Adapt the workspace api (returns a bare WorkflowGraph) to the OpResult
     // shape. Pure, so it lives with the object it feeds instead of becoming a
     // (render-fresh) dependency of the memo.
-    const wrapWs = (p: Promise<WorkflowGraph>): Promise<OpResult> =>
-      p.then((graph) => ({ graph }));
+    const wrapWs = (p: Promise<WorkflowGraph>): Promise<OpResult> => p.then((graph) => ({ graph }));
 
     return {
       busy,
@@ -207,22 +202,8 @@ export function useWorkflowMutations(
         ),
       renameState: (oldName, newName) =>
         dispatch(
-          () =>
-            workflowDefaultsApi.updateState(
-              entityType,
-              preset!,
-              oldName,
-              newName
-            ),
-          () =>
-            wrapWs(
-              workflowsApi.updateState(
-                entityType,
-                workspaceId!,
-                oldName,
-                newName
-              )
-            )
+          () => workflowDefaultsApi.updateState(entityType, preset!, oldName, newName),
+          () => wrapWs(workflowsApi.updateState(entityType, workspaceId!, oldName, newName))
         ),
       deleteState: (name) =>
         dispatch(
@@ -238,53 +219,23 @@ export function useWorkflowMutations(
           signature_gate: draft.signature_gate,
         };
         return dispatch(
-          () =>
-            workflowDefaultsApi.createTransition(entityType, preset!, payload),
-          () =>
-            wrapWs(
-              workflowsApi.createTransition(entityType, workspaceId!, payload)
-            )
+          () => workflowDefaultsApi.createTransition(entityType, preset!, payload),
+          () => wrapWs(workflowsApi.createTransition(entityType, workspaceId!, payload))
         );
       },
       updateTransition: (fromState, toState, patch) =>
         dispatch(
           () =>
-            workflowDefaultsApi.updateTransition(
-              entityType,
-              preset!,
-              fromState,
-              toState,
-              patch
-            ),
+            workflowDefaultsApi.updateTransition(entityType, preset!, fromState, toState, patch),
           () =>
             wrapWs(
-              workflowsApi.updateTransition(
-                entityType,
-                workspaceId!,
-                fromState,
-                toState,
-                patch
-              )
+              workflowsApi.updateTransition(entityType, workspaceId!, fromState, toState, patch)
             )
         ),
       deleteTransition: (fromState, toState) =>
         dispatch(
-          () =>
-            workflowDefaultsApi.deleteTransition(
-              entityType,
-              preset!,
-              fromState,
-              toState
-            ),
-          () =>
-            wrapWs(
-              workflowsApi.deleteTransition(
-                entityType,
-                workspaceId!,
-                fromState,
-                toState
-              )
-            )
+          () => workflowDefaultsApi.deleteTransition(entityType, preset!, fromState, toState),
+          () => wrapWs(workflowsApi.deleteTransition(entityType, workspaceId!, fromState, toState))
         ),
       initialize: () =>
         dispatch(
@@ -304,14 +255,7 @@ export function useWorkflowMutations(
         ? {
             ...mutations,
             setStateFreeze: (name, freeze) =>
-              run(() =>
-                workflowDefaultsApi.setStateFreeze(
-                  entityType,
-                  preset!,
-                  name,
-                  freeze
-                )
-              ),
+              run(() => workflowDefaultsApi.setStateFreeze(entityType, preset!, name, freeze)),
           }
         : mutations,
     [isGlobal, mutations, run, entityType, preset]

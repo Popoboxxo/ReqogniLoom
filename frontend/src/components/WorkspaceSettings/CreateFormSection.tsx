@@ -13,9 +13,7 @@ export interface CreateFormSectionProps {
   workspaceId: string;
 }
 
-export function CreateFormSection({
-  workspaceId,
-}: CreateFormSectionProps): JSX.Element {
+export function CreateFormSection({ workspaceId }: CreateFormSectionProps): JSX.Element {
   return (
     <CreateFormFieldsSection
       scope="workspace"

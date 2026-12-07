@@ -58,7 +58,7 @@ function renderPanel(): ReturnType<typeof render> {
         onSwitch={vi.fn()}
         onCompare={vi.fn()}
       />
-    </I18nextProvider>,
+    </I18nextProvider>
   );
 }
 
@@ -70,9 +70,7 @@ describe("VersionPanel creation baseline i18n (#272)", () => {
   });
 
   it("localises the creation-baseline label from is_creation_baseline", async () => {
-    expect(de.sidebar.version.creationBaseline).not.toBe(
-      en.sidebar.version.creationBaseline,
-    );
+    expect(de.sidebar.version.creationBaseline).not.toBe(en.sidebar.version.creationBaseline);
 
     renderPanel();
 
@@ -94,7 +92,7 @@ describe("VersionPanel creation baseline i18n (#272)", () => {
     });
 
     expect(screen.getByTestId("version-row-0")).toHaveTextContent(
-      en.sidebar.version.creationBaseline,
+      en.sidebar.version.creationBaseline
     );
   });
 });

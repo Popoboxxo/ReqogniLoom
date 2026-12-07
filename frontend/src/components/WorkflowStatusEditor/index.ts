@@ -4,7 +4,4 @@
  * req_id: REQ-161 (Unified Workflow Status Editor)
  */
 
-export {
-  WorkflowStatusEditor,
-  type WorkflowStatusEditorProps,
-} from "./WorkflowStatusEditor";
+export { WorkflowStatusEditor, type WorkflowStatusEditorProps } from "./WorkflowStatusEditor";

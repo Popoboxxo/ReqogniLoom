@@ -80,11 +80,7 @@ export type AttributeReveal = "always" | "click" | "shortcut";
 export type AttributeMask = "none" | "short";
 export type AttributeDisplayFormat = "text" | "mono" | "chips";
 
-export type WidgetKey =
-  | "risk_matrix_rpz"
-  | "markdown_tab_group"
-  | "steps_editor"
-  | "tag_input";
+export type WidgetKey = "risk_matrix_rpz" | "markdown_tab_group" | "steps_editor" | "tag_input";
 
 export interface AttributeOption {
   value: string;
@@ -348,15 +344,11 @@ export interface GlobalAttributeDefinition {
 }
 
 function globalPath(itemType: AttributeItemType, preset: WorkspacePreset): string {
-  return `/attribute-defaults/${encodeURIComponent(itemType)}/${encodeURIComponent(
-    preset
-  )}/`;
+  return `/attribute-defaults/${encodeURIComponent(itemType)}/${encodeURIComponent(preset)}/`;
 }
 
 function workspacePath(workspaceId: UUID, itemType: AttributeItemType): string {
-  return `/workspaces/${workspaceId}/attribute-definitions/${encodeURIComponent(
-    itemType
-  )}/`;
+  return `/workspaces/${workspaceId}/attribute-definitions/${encodeURIComponent(itemType)}/`;
 }
 
 function createPayload(input: NewAttributeInput): Record<string, unknown> {
@@ -427,9 +419,7 @@ export const attributeDefinitionsApi = {
     workspaceId: UUID,
     itemType: AttributeItemType
   ): Promise<ResolvedAttributeDefinition> {
-    return apiClient.get<ResolvedAttributeDefinition>(
-      workspacePath(workspaceId, itemType)
-    );
+    return apiClient.get<ResolvedAttributeDefinition>(workspacePath(workspaceId, itemType));
   },
 
   /**
@@ -438,17 +428,12 @@ export const attributeDefinitionsApi = {
    * effective approval-gate flag (`is_required`) and `tier`. Used by the form
    * to mark the fields a "Freigeben" will demand.
    */
-  getSchema(
-    workspaceId: UUID,
-    itemType: AttributeItemType
-  ): Promise<AttributeSchemaRow[]> {
+  getSchema(workspaceId: UUID, itemType: AttributeItemType): Promise<AttributeSchemaRow[]> {
     const query = new URLSearchParams({
       workspace_id: workspaceId,
       entity_type: itemType,
     });
-    return apiClient.get<AttributeSchemaRow[]>(
-      `/attribute-schema/?${query.toString()}`
-    );
+    return apiClient.get<AttributeSchemaRow[]>(`/attribute-schema/?${query.toString()}`);
   },
 
   /** `sections`/`sectionFlow` are optional — see {@link putGlobal}. */
@@ -459,14 +444,11 @@ export const attributeDefinitionsApi = {
     sections?: SectionSpec[],
     sectionFlow?: LayoutToken[]
   ): Promise<ResolvedAttributeDefinition> {
-    return apiClient.put<ResolvedAttributeDefinition>(
-      workspacePath(workspaceId, itemType),
-      {
-        attributes,
-        ...(sections ? { sections } : {}),
-        ...(sectionFlow !== undefined ? { section_flow: sectionFlow } : {}),
-      }
-    );
+    return apiClient.put<ResolvedAttributeDefinition>(workspacePath(workspaceId, itemType), {
+      attributes,
+      ...(sections ? { sections } : {}),
+      ...(sectionFlow !== undefined ? { section_flow: sectionFlow } : {}),
+    });
   },
 
   resetWorkspace(
@@ -573,9 +555,7 @@ export const attributeDefinitionsApi = {
     itemType: AttributeItemType,
     preset: WorkspacePreset
   ): Promise<AttributeDefinitionDocument> {
-    return apiClient.get<AttributeDefinitionDocument>(
-      `${globalPath(itemType, preset)}export/`
-    );
+    return apiClient.get<AttributeDefinitionDocument>(`${globalPath(itemType, preset)}export/`);
   },
 
   importGlobal(

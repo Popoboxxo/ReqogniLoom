@@ -5,7 +5,10 @@ import { useInstallPrompt } from "../hooks/useInstallPrompt";
 
 describe("useInstallPrompt", () => {
   beforeEach(() => {
-    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })));
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+    );
   });
 
   it("stays installed-only when the platform is iOS", () => {

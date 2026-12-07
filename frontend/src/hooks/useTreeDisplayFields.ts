@@ -94,10 +94,7 @@ export function getTreeDisplayFields(itemType?: string | null): readonly string[
  * save, so the tree in the same tab follows immediately (issue #1257: the
  * settings editor is the writer, the tree is the reader).
  */
-export function setTreeDisplayFields(
-  itemType: string,
-  keys: readonly string[] | null
-): void {
+export function setTreeDisplayFields(itemType: string, keys: readonly string[] | null): void {
   const next = { ...selections };
   if (keys === null) {
     delete next[itemType];
@@ -170,14 +167,8 @@ export async function loadTreeDisplayFields(
  * behaves exactly as before #1257.
  */
 export function useTreeDisplayFields(itemType?: string | null): readonly string[] {
-  const getSnapshot = useCallback(
-    () => getTreeDisplayFields(itemType),
-    [itemType]
-  );
-  const getServerSnapshot = useCallback(
-    () => DEFAULT_TREE_DISPLAY_FIELDS,
-    []
-  );
+  const getSnapshot = useCallback(() => getTreeDisplayFields(itemType), [itemType]);
+  const getServerSnapshot = useCallback(() => DEFAULT_TREE_DISPLAY_FIELDS, []);
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }
 

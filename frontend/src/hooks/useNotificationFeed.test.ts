@@ -89,9 +89,13 @@ describe("useNotificationFeed", () => {
     vi.mocked(notificationsApi.list)
       .mockReset()
       .mockResolvedValue({ notifications: [feedItem], unreadCount: 1 });
-    vi.mocked(notificationsApi.markRead).mockReset().mockResolvedValue({ ...feedItem, read: true });
+    vi.mocked(notificationsApi.markRead)
+      .mockReset()
+      .mockResolvedValue({ ...feedItem, read: true });
     vi.mocked(notificationsApi.markAllRead).mockReset().mockResolvedValue(1);
-    vi.mocked(notificationPreferencesApi.get).mockReset().mockResolvedValue({ ...ALL_ON });
+    vi.mocked(notificationPreferencesApi.get)
+      .mockReset()
+      .mockResolvedValue({ ...ALL_ON });
   });
 
   it("fetches the feed and the preferences exactly once per mount", async () => {

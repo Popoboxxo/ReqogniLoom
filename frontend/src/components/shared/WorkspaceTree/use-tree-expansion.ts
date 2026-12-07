@@ -22,12 +22,12 @@ import {
   type Dispatch,
   type MutableRefObject,
   type SetStateAction,
-} from 'react';
-import { useWorkspaceTreeState } from '../../../context/WorkspaceTreeStateContext';
-import { collectAncestorIds } from './tree-hierarchy';
-import { groupFolderNodeId, type WorkspaceTreeGroup } from './tree-groups';
-import type { InternalNode } from './workspace-tree.logic';
-import type { WorkspaceTreeNode } from './workspace-tree';
+} from "react";
+import { useWorkspaceTreeState } from "../../../context/WorkspaceTreeStateContext";
+import { collectAncestorIds } from "./tree-hierarchy";
+import { groupFolderNodeId, type WorkspaceTreeGroup } from "./tree-groups";
+import type { InternalNode } from "./workspace-tree.logic";
+import type { WorkspaceTreeNode } from "./workspace-tree";
 
 export interface TreeExpansionOptions {
   /** Internal hierarchy built from the rendered nodes. */
@@ -63,10 +63,7 @@ export interface TreeExpansionState {
  * P6: a grouped requirement only exists as a clone of its own node, so the
  * folder of a grouped selection counts as an ancestor too.
  */
-function collectSelectionAncestors(
-  nodes: WorkspaceTreeNode[],
-  selectedId: string,
-): Set<string> {
+function collectSelectionAncestors(nodes: WorkspaceTreeNode[], selectedId: string): Set<string> {
   const ancestors = new Set(collectAncestorIds(nodes, selectedId));
   for (const node of nodes) {
     if (node.sourceNodeId === selectedId && node.parentId) {
@@ -91,13 +88,11 @@ export function useTreeExpansion({
   // the restore below finds nothing and behaviour is unchanged.
   const { getExpanded, setExpanded: persistExpanded } = useWorkspaceTreeState();
   const [expanded, setExpanded] = useState<Set<string>>(
-    () => new Set((stateKey ? getExpanded(stateKey) : null) ?? []),
+    () => new Set((stateKey ? getExpanded(stateKey) : null) ?? [])
   );
   // Whether a snapshot (even an empty one — the user collapsed every root)
   // existed at mount. Distinguishes "restore this" from "auto-expand roots".
-  const restoredStateRef = useRef(
-    stateKey !== undefined && getExpanded(stateKey) !== null,
-  );
+  const restoredStateRef = useRef(stateKey !== undefined && getExpanded(stateKey) !== null);
   const didInitRef = useRef(false);
   const revealedSelectionRef = useRef<string | null>(null);
   const pendingRevealScrollRef = useRef<string | null>(null);
@@ -131,9 +126,7 @@ export function useTreeExpansion({
     if (!selectedId || revealedSelectionRef.current === selectedId) return;
     // P6: a grouped requirement only exists as a clone of its own node, so
     // presence is checked in the artifact id space (`sourceNodeId`).
-    const present = renderedNodes.some(
-      (n) => n.id === selectedId || n.sourceNodeId === selectedId,
-    );
+    const present = renderedNodes.some((n) => n.id === selectedId || n.sourceNodeId === selectedId);
     if (!present) return;
     revealedSelectionRef.current = selectedId;
     pendingRevealScrollRef.current = selectedId;
@@ -175,15 +168,18 @@ export function useTreeExpansion({
     return collectSelectionAncestors(renderedNodes, selectedId);
   }, [renderedNodes, selectedId, visibleIds]);
 
-  const toggleExpand = useCallback((id: string): void => {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-    onToggle?.(id);
-  }, [onToggle]);
+  const toggleExpand = useCallback(
+    (id: string): void => {
+      setExpanded((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      });
+      onToggle?.(id);
+    },
+    [onToggle]
+  );
 
   const resetGroupFoldersExpansion = useCallback((): void => {
     groupFoldersExpandedRef.current = false;

@@ -38,10 +38,7 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { type AllowedTransition } from "../../api/requirements";
-import {
-  type ReviewListItem,
-  type WorkflowArtifactType,
-} from "../../api/workflow-transitions";
+import { type ReviewListItem, type WorkflowArtifactType } from "../../api/workflow-transitions";
 import { ArtifactDiff, type DiffEntityType } from "../ArtifactDiff/ArtifactDiff";
 import { getWorkflowStatusLabel } from "../../utils/workflowStatus";
 import { ReviewHistoryPanel } from "./ReviewHistoryPanel";
@@ -87,7 +84,7 @@ function getDisabledReason(
   hasSelection: boolean,
   transitionsLoading: boolean,
   transitions: ReviewsData["transitions"],
-  t: TFunction,
+  t: TFunction
 ): string | undefined {
   if (!hasSelection) return undefined;
   if (transitionsLoading) {
@@ -102,7 +99,7 @@ function getDisabledReason(
   }
   return t(
     "reviews.transitionUnavailable",
-    "This transition is not available (role or workflow configuration).",
+    "This transition is not available (role or workflow configuration)."
   );
 }
 
@@ -110,7 +107,7 @@ function getDisabledReason(
 function getActionLabels(
   approveTarget: string,
   rejectTarget: string,
-  t: TFunction,
+  t: TFunction
 ): { approveLabel: string; rejectLabel: string } {
   return {
     approveLabel:
@@ -192,11 +189,7 @@ export function ReviewDetailPane({
 }: ReviewDetailPaneProps): JSX.Element {
   const { t } = useTranslation();
 
-  const { approveLabel, rejectLabel } = getActionLabels(
-    approveTarget,
-    rejectTarget,
-    t,
-  );
+  const { approveLabel, rejectLabel } = getActionLabels(approveTarget, rejectTarget, t);
   // UI-34: a disabled button used to give no reason. `getDisabledReason`
   // surfaces the one distinguishable case (already in the target state) and
   // otherwise names the two remaining possibilities together.
@@ -206,7 +199,7 @@ export function ReviewDetailPane({
     true,
     transitionsLoading,
     transitions,
-    t,
+    t
   );
   const rejectDisabledReason = getDisabledReason(
     rejectTarget,
@@ -214,7 +207,7 @@ export function ReviewDetailPane({
     true,
     transitionsLoading,
     transitions,
-    t,
+    t
   );
 
   return (
@@ -244,16 +237,11 @@ export function ReviewDetailPane({
         <>
           <h2 className={styles.detailTitle}>{item.title}</h2>
           {proposalOrigin && (
-            <p
-              className={styles.proposalOrigin}
-              data-testid="review-proposal-origin"
-            >
+            <p className={styles.proposalOrigin} data-testid="review-proposal-origin">
               {proposalOrigin}
             </p>
           )}
-          <p className={styles.detailDescription}>
-            {item.description}
-          </p>
+          <p className={styles.detailDescription}>{item.description}</p>
 
           {DIFF_KIND[artifactType] ? (
             <button
@@ -283,10 +271,7 @@ export function ReviewDetailPane({
           ) : null}
 
           <div className={styles.changeReasonSlot}>
-            <label
-              htmlFor="review-change-reason"
-              className={styles.changeReasonLabel}
-            >
+            <label htmlFor="review-change-reason" className={styles.changeReasonLabel}>
               {t("reviews.changeReasonLabel", "Reason")}
             </label>
             <textarea
@@ -317,11 +302,7 @@ export function ReviewDetailPane({
               The hint's `id` lets the Approve button reference it below, so the
               explanation reaches assistive tech too, not only sighted users. */}
           {approveAllowed ? (
-            <p
-              id="review-gate-hint"
-              data-testid="review-gate-hint"
-              className={styles.mutedText}
-            >
+            <p id="review-gate-hint" data-testid="review-gate-hint" className={styles.mutedText}>
               {t("reviews.gateHint")}
             </p>
           ) : null}

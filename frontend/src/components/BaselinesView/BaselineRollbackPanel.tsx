@@ -53,13 +53,13 @@
  * a plain `<span>` without a role.
  */
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
-import { ClipboardCopy } from 'lucide-react';
-import { ConfirmDialog } from '../shared/ConfirmDialog';
-import { useRequiredValidation } from '../shared/useRequiredValidation';
-import { StatusBadge } from '../shared/StatusBadge';
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
+import { ClipboardCopy } from "lucide-react";
+import { ConfirmDialog } from "../shared/ConfirmDialog";
+import { useRequiredValidation } from "../shared/useRequiredValidation";
+import { StatusBadge } from "../shared/StatusBadge";
 import {
   ROLLBACK_CODES,
   baselinesApi,
@@ -67,11 +67,11 @@ import {
   type RollbackPlanItem,
   type RollbackPreview,
   type RollbackResult,
-} from '../../api/baselines';
-import { changeRequestsApi } from '../../api/change-requests';
-import { extractApiErrorMessage } from '../../api/client';
-import type { UUID } from '../../types';
-import styles from './BaselineRollbackPanel.module.css';
+} from "../../api/baselines";
+import { changeRequestsApi } from "../../api/change-requests";
+import { extractApiErrorMessage } from "../../api/client";
+import type { UUID } from "../../types";
+import styles from "./BaselineRollbackPanel.module.css";
 
 export interface BaselineRollbackPanelProps {
   /** Baseline whose captured state a rollback would restore. */
@@ -96,22 +96,22 @@ interface RollbackErrorShape {
 
 function rollbackErrorCode(err: unknown): string | null {
   const code = (err as RollbackErrorShape | null)?.error?.code;
-  return typeof code === 'string' && code !== '' ? code : null;
+  return typeof code === "string" && code !== "" ? code : null;
 }
 
 /** `details` of a rollback refusal — an object for `ROLLBACK_TOO_LARGE`. */
 function rollbackErrorDetails(err: unknown): Record<string, unknown> | null {
   const details = (err as RollbackErrorShape | null)?.error?.details;
-  return details !== null && typeof details === 'object' && !Array.isArray(details)
+  return details !== null && typeof details === "object" && !Array.isArray(details)
     ? (details as Record<string, unknown>)
     : null;
 }
 
 /** Render an arbitrary JSON field value for the diff cell. */
 function formatValue(value: unknown): string {
-  if (value === null || value === undefined) return '—';
-  if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (value === null || value === undefined) return "—";
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
   try {
     return JSON.stringify(value);
   } catch {
@@ -128,41 +128,41 @@ function formatValue(value: unknown): string {
  */
 function statusHintKey(status: string): string {
   switch (status) {
-    case 'draft':
-    case 'submitted':
-    case 'under_review':
-      return 'baselines.rollback.awaitApproval';
-    case 'approved':
-      return 'baselines.rollback.approvedHint';
-    case 'implemented':
-      return 'baselines.rollback.implementedHint';
-    case 'rejected':
-      return 'baselines.rollback.rejectedHint';
+    case "draft":
+    case "submitted":
+    case "under_review":
+      return "baselines.rollback.awaitApproval";
+    case "approved":
+      return "baselines.rollback.approvedHint";
+    case "implemented":
+      return "baselines.rollback.implementedHint";
+    case "rejected":
+      return "baselines.rollback.rejectedHint";
     default:
       // Unknown/workspace-defined state: keep the neutral "needs approval"
       // wording rather than inventing a label for it.
-      return 'baselines.rollback.awaitApproval';
+      return "baselines.rollback.awaitApproval";
   }
 }
 
 /** The copy affordance's transient announcement (F4.5 review F-06). */
-type CopyState = 'idle' | 'copied' | 'failed';
+type CopyState = "idle" | "copied" | "failed";
 
 const ACTION_LABEL_KEYS: Record<RollbackItemAction, string> = {
-  restore: 'baselines.rollback.actionRestore',
-  reactivate: 'baselines.rollback.actionReactivate',
-  unchanged: 'baselines.rollback.actionUnchanged',
-  unsupported: 'baselines.rollback.actionUnsupported',
-  created_since: 'baselines.rollback.actionCreatedSince',
+  restore: "baselines.rollback.actionRestore",
+  reactivate: "baselines.rollback.actionReactivate",
+  unchanged: "baselines.rollback.actionUnchanged",
+  unsupported: "baselines.rollback.actionUnsupported",
+  created_since: "baselines.rollback.actionCreatedSince",
 };
 
 /** The five actions in the order the summary lists them. */
 const ACTION_ORDER: readonly RollbackItemAction[] = [
-  'restore',
-  'reactivate',
-  'unchanged',
-  'unsupported',
-  'created_since',
+  "restore",
+  "reactivate",
+  "unchanged",
+  "unsupported",
+  "created_since",
 ];
 
 export function BaselineRollbackPanel({
@@ -175,7 +175,7 @@ export function BaselineRollbackPanel({
 
   const [preview, setPreview] = useState<RollbackPreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
-  const [reason, setReason] = useState('');
+  const [reason, setReason] = useState("");
   const [requesting, setRequesting] = useState(false);
   const [changeRequest, setChangeRequest] = useState<OpenedChangeRequest | null>(null);
   // F-04: a new request is only reachable after the opened CR stopped being
@@ -184,7 +184,7 @@ export function BaselineRollbackPanel({
   const [statusRefreshing, setStatusRefreshing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [applying, setApplying] = useState(false);
-  const [copyState, setCopyState] = useState<CopyState>('idle');
+  const [copyState, setCopyState] = useState<CopyState>("idle");
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<RollbackResult | null>(null);
   // Synchronous in-flight guards: a second click can land before the matching
@@ -214,15 +214,15 @@ export function BaselineRollbackPanel({
       const details = rollbackErrorDetails(err);
       switch (code) {
         case ROLLBACK_CODES.planStale:
-          return t('baselines.rollback.stale');
+          return t("baselines.rollback.stale");
         case ROLLBACK_CODES.alreadyApplied:
-          return t('baselines.rollback.alreadyApplied');
+          return t("baselines.rollback.alreadyApplied");
         case ROLLBACK_CODES.notApproved:
-          return t('baselines.rollback.notApproved');
+          return t("baselines.rollback.notApproved");
         case ROLLBACK_CODES.tooLarge:
-          return t('baselines.rollback.tooLarge', {
-            count: details?.count ?? '—',
-            max: details?.max ?? '—',
+          return t("baselines.rollback.tooLarge", {
+            count: details?.count ?? "—",
+            max: details?.max ?? "—",
           });
         default:
           return extractApiErrorMessage(err) ?? String(err);
@@ -280,9 +280,7 @@ export function BaselineRollbackPanel({
   } = useRequiredValidation();
 
   const createRequest = useCallback(async (): Promise<void> => {
-    const fields = [
-      { name: "reason", value: reason, inputId: reasonId },
-    ];
+    const fields = [{ name: "reason", value: reason, inputId: reasonId }];
     const invalid = validate(fields);
     if (invalid.length > 0) {
       focusFirstInvalid(fields, invalid);
@@ -331,16 +329,16 @@ export function BaselineRollbackPanel({
     if (!id) return;
     try {
       await navigator.clipboard.writeText(id);
-      setCopyState('copied');
+      setCopyState("copied");
     } catch {
-      setCopyState('failed');
+      setCopyState("failed");
     }
     if (copyResetTimer.current !== null) clearTimeout(copyResetTimer.current);
-    copyResetTimer.current = setTimeout(() => setCopyState('idle'), 2000);
+    copyResetTimer.current = setTimeout(() => setCopyState("idle"), 2000);
   }, [changeRequest]);
 
   const requestApply = useCallback((): void => {
-    if (!changeRequest || changeRequest.status !== 'approved' || applying) return;
+    if (!changeRequest || changeRequest.status !== "approved" || applying) return;
     setConfirming(true);
   }, [applying, changeRequest]);
 
@@ -375,9 +373,7 @@ export function BaselineRollbackPanel({
     }
   }, [baselineId, changeRequest, describeError, refreshStatus]);
 
-  const restoreCount = preview
-    ? preview.summary.restore + preview.summary.reactivate
-    : 0;
+  const restoreCount = preview ? preview.summary.restore + preview.summary.reactivate : 0;
 
   /**
    * The copy announcement, or `null` while there is nothing to announce.
@@ -385,10 +381,10 @@ export function BaselineRollbackPanel({
    * DOM* between announcements — see the file header's invariant.
    */
   const copyAnnouncement =
-    copyState === 'copied'
-      ? t('baselines.rollback.copied')
-      : copyState === 'failed'
-        ? t('baselines.rollback.copyFailed')
+    copyState === "copied"
+      ? t("baselines.rollback.copied")
+      : copyState === "failed"
+        ? t("baselines.rollback.copyFailed")
         : null;
 
   const renderItemRow = (item: RollbackPlanItem): JSX.Element => (
@@ -396,7 +392,7 @@ export function BaselineRollbackPanel({
       <td className={styles.cellItem}>
         <code title={item.item_id}>{item.item_id.slice(0, 8)}…</code>
       </td>
-      <td className={styles.cellType}>{item.artifact_type || '—'}</td>
+      <td className={styles.cellType}>{item.artifact_type || "—"}</td>
       <td className={styles.cellAction}>
         {t(ACTION_LABEL_KEYS[item.action] ?? ACTION_LABEL_KEYS.unsupported)}
       </td>
@@ -413,8 +409,8 @@ export function BaselineRollbackPanel({
         )}
         {item.unrestorable_fields.length > 0 && (
           <p className={styles.unrestorable}>
-            {t('baselines.rollback.unrestorable', {
-              fields: item.unrestorable_fields.join(', '),
+            {t("baselines.rollback.unrestorable", {
+              fields: item.unrestorable_fields.join(", "),
             })}
           </p>
         )}
@@ -429,7 +425,7 @@ export function BaselineRollbackPanel({
       aria-labelledby={headingId}
     >
       <h3 id={headingId} className={styles.heading}>
-        {t('baselines.rollback.title')}
+        {t("baselines.rollback.title")}
       </h3>
 
       <button
@@ -440,9 +436,7 @@ export function BaselineRollbackPanel({
         aria-busy={previewLoading || undefined}
         onClick={() => void loadPreview()}
       >
-        {previewLoading
-          ? t('baselines.rollback.previewLoading')
-          : t('baselines.rollback.preview')}
+        {previewLoading ? t("baselines.rollback.previewLoading") : t("baselines.rollback.preview")}
       </button>
 
       {error && (
@@ -468,21 +462,21 @@ export function BaselineRollbackPanel({
             <table
               data-testid="baseline-rollback-preview-table"
               className={styles.table}
-              aria-label={t('baselines.rollback.preview')}
+              aria-label={t("baselines.rollback.preview")}
             >
               <thead>
                 <tr>
                   <th scope="col" className={styles.th}>
-                    {t('baselines.rollback.columnItem')}
+                    {t("baselines.rollback.columnItem")}
                   </th>
                   <th scope="col" className={styles.th}>
-                    {t('baselines.rollback.columnType')}
+                    {t("baselines.rollback.columnType")}
                   </th>
                   <th scope="col" className={styles.th}>
-                    {t('baselines.rollback.columnAction')}
+                    {t("baselines.rollback.columnAction")}
                   </th>
                   <th scope="col" className={styles.th}>
-                    {t('baselines.rollback.columnChanges')}
+                    {t("baselines.rollback.columnChanges")}
                   </th>
                 </tr>
               </thead>
@@ -493,7 +487,7 @@ export function BaselineRollbackPanel({
           {canEdit && (!changeRequest || allowNewRequest) && (
             <div className={styles.requestForm}>
               <label htmlFor={reasonId} className={styles.reasonLabel}>
-                {t('baselines.rollback.reason')}
+                {t("baselines.rollback.reason")}
               </label>
               <input
                 id={reasonId}
@@ -519,7 +513,7 @@ export function BaselineRollbackPanel({
                 aria-busy={requesting || undefined}
                 onClick={() => void createRequest()}
               >
-                {requesting ? t('actions.saving') : t('baselines.rollback.request')}
+                {requesting ? t("actions.saving") : t("baselines.rollback.request")}
               </button>
               {requiredErrors.reason ? (
                 <p
@@ -538,11 +532,8 @@ export function BaselineRollbackPanel({
             /* F-04: one open CR at a time — a second submit would replace it
                and leave the first (possibly already approved) request without
                a handle on this page (only the open CR is linked). */
-            <p
-              data-testid="baseline-rollback-request-locked"
-              className={styles.requestLocked}
-            >
-              {t('baselines.rollback.requestOpen', { status: changeRequest.status })}
+            <p data-testid="baseline-rollback-request-locked" className={styles.requestLocked}>
+              {t("baselines.rollback.requestOpen", { status: changeRequest.status })}
             </p>
           )}
         </>
@@ -558,7 +549,7 @@ export function BaselineRollbackPanel({
               <Link
                 to={`/change-requests/${changeRequest.id}`}
                 className={styles.crRefLink}
-                title={t('baselines.rollback.openRequest')}
+                title={t("baselines.rollback.openRequest")}
                 data-testid="baseline-rollback-cr-open"
               >
                 <code>{changeRequest.id}</code>
@@ -568,8 +559,8 @@ export function BaselineRollbackPanel({
               type="button"
               data-testid="baseline-rollback-cr-copy"
               className="btn-icon"
-              aria-label={t('baselines.rollback.copyId')}
-              title={t('baselines.rollback.copyId')}
+              aria-label={t("baselines.rollback.copyId")}
+              title={t("baselines.rollback.copyId")}
               onClick={() => void copyChangeRequestId()}
             >
               <ClipboardCopy size={14} aria-hidden="true" />
@@ -585,10 +576,7 @@ export function BaselineRollbackPanel({
             </p>
           )}
           <p className={styles.statusRow}>
-            <StatusBadge
-              status={changeRequest.status}
-              testId="baseline-rollback-cr-status"
-            />
+            <StatusBadge status={changeRequest.status} testId="baseline-rollback-cr-status" />
             <span className={styles.statusHint}>
               {t(statusHintKey(changeRequest.status), { status: changeRequest.status })}
             </span>
@@ -602,9 +590,9 @@ export function BaselineRollbackPanel({
               aria-busy={statusRefreshing || undefined}
               onClick={() => void refreshStatus(changeRequest.id)}
             >
-              {t('baselines.rollback.refreshStatus')}
+              {t("baselines.rollback.refreshStatus")}
             </button>
-            {canEdit && changeRequest.status === 'approved' && (
+            {canEdit && changeRequest.status === "approved" && (
               <button
                 type="button"
                 data-testid="baseline-rollback-apply-btn"
@@ -613,7 +601,7 @@ export function BaselineRollbackPanel({
                 aria-busy={applying || undefined}
                 onClick={requestApply}
               >
-                {t('baselines.rollback.apply')}
+                {t("baselines.rollback.apply")}
               </button>
             )}
           </div>
@@ -624,12 +612,8 @@ export function BaselineRollbackPanel({
           invariant): an always-present live region would count as a visible
           `[role="status"]` on every idle `/baselines` render. */}
       {result && (
-        <p
-          role="status"
-          data-testid="baseline-rollback-result"
-          className={styles.result}
-        >
-          {t('baselines.rollback.done', {
+        <p role="status" data-testid="baseline-rollback-result" className={styles.result}>
+          {t("baselines.rollback.done", {
             restored: result.restored,
             reactivated: result.reactivated,
             links: result.links_recreated,
@@ -639,9 +623,9 @@ export function BaselineRollbackPanel({
 
       {confirming && (
         <ConfirmDialog
-          title={t('baselines.rollback.apply')}
-          message={t('baselines.rollback.confirm', { count: restoreCount })}
-          confirmLabel={t('baselines.rollback.apply')}
+          title={t("baselines.rollback.apply")}
+          message={t("baselines.rollback.confirm", { count: restoreCount })}
+          confirmLabel={t("baselines.rollback.apply")}
           onConfirm={() => void confirmApply()}
           onCancel={() => {
             if (!applying) setConfirming(false);

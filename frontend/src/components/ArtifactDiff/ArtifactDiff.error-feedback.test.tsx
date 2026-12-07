@@ -49,9 +49,7 @@ afterEach(() => {
 
 describe("ArtifactDiff — GH-1200 visible diff feedback", () => {
   it("shows a localized message and leaves loading when the diff fetch rejects", async () => {
-    const diffFetcher = vi
-      .fn()
-      .mockRejectedValue({ error: { message: "Diff route missing" } });
+    const diffFetcher = vi.fn().mockRejectedValue({ error: { message: "Diff route missing" } });
     const versionsFetcher = vi.fn().mockResolvedValue(TWO_VERSIONS);
 
     render(
@@ -62,7 +60,7 @@ describe("ArtifactDiff — GH-1200 visible diff feedback", () => {
         diffFetcher={diffFetcher as never}
         versionsFetcher={versionsFetcher as never}
         onClose={vi.fn()}
-      />,
+      />
     );
 
     const error = await screen.findByTestId("diff-error");
@@ -84,7 +82,7 @@ describe("ArtifactDiff — GH-1200 visible diff feedback", () => {
         diffFetcher={diffFetcher as never}
         versionsFetcher={versionsFetcher as never}
         onClose={vi.fn()}
-      />,
+      />
     );
 
     // Let the version list resolve and the diff effect run.
@@ -118,7 +116,7 @@ describe("ArtifactDiff — GH-1200 visible diff feedback", () => {
         diffFetcher={diffFetcher as never}
         versionsFetcher={versionsFetcher as never}
         onClose={vi.fn()}
-      />,
+      />
     );
 
     expect(await screen.findByTestId("diff-unavailable")).toBeInTheDocument();

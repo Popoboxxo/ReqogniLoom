@@ -112,11 +112,10 @@ describe("GlobalSearch (#2103)", () => {
     await typeQuery("ZZZUNSINN-GLOBAL-1795819999");
 
     await waitFor(() =>
-      expect(searchApi.search).toHaveBeenCalledWith(
-        "ZZZUNSINN-GLOBAL-1795819999",
-        "ws-1",
-        { limit: 10, minScore: DEFAULT_SEARCH_MIN_SCORE }
-      )
+      expect(searchApi.search).toHaveBeenCalledWith("ZZZUNSINN-GLOBAL-1795819999", "ws-1", {
+        limit: 10,
+        minScore: DEFAULT_SEARCH_MIN_SCORE,
+      })
     );
   });
 
@@ -201,10 +200,7 @@ describe("GlobalSearch (#2103)", () => {
     const controls = input.getAttribute("aria-controls");
     expect(controls).toBeTruthy();
     expect(document.getElementById(controls as string)).not.toBeNull();
-    expect(document.getElementById(controls as string)).toHaveAttribute(
-      "role",
-      "listbox"
-    );
+    expect(document.getElementById(controls as string)).toHaveAttribute("role", "listbox");
   });
 
   it("moves the active row with ArrowDown/ArrowUp and opens it with Enter", async () => {

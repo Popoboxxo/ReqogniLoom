@@ -9,7 +9,14 @@
  */
 
 import { useMemo } from "react";
-import { ReactFlow, Background, type Edge, type Node, type NodeTypes, type EdgeTypes } from "@xyflow/react";
+import {
+  ReactFlow,
+  Background,
+  type Edge,
+  type Node,
+  type NodeTypes,
+  type EdgeTypes,
+} from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import type { ProposalItem } from "../../api/interviews";
 import styles from "./ProposalPreviewGraph.module.css";

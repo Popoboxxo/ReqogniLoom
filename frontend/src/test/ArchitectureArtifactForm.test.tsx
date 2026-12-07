@@ -15,8 +15,7 @@ vi.mock("react-i18next", () => ({
     t: (key: string, options?: Record<string, unknown>) => {
       const { defaultValue, ...interpolation } = options ?? {};
       const resolved =
-        resolveLocaleKey(key) ??
-        (typeof defaultValue === "string" ? defaultValue : key);
+        resolveLocaleKey(key) ?? (typeof defaultValue === "string" ? defaultValue : key);
       return Object.entries(interpolation).reduce(
         (acc, [name, value]) => acc.replace(`{{${name}}}`, String(value)),
         resolved
@@ -101,11 +100,26 @@ const FULL_ARCHITECTURE_GET_PAYLOAD = {
 
 function attr(over: Record<string, unknown>) {
   return {
-    name: "title", kind: "core", type: "text", widget_key: null, fields: [],
-    options: [], required: false, visible: true, locked: false, editable: true,
-    section: "general", order: 1, label: { de: "", en: "" },
-    help_text: { de: "", en: "" }, default: null, validation: {},
-    ai_elicit: false, export: true, audience: "basic", ...over,
+    name: "title",
+    kind: "core",
+    type: "text",
+    widget_key: null,
+    fields: [],
+    options: [],
+    required: false,
+    visible: true,
+    locked: false,
+    editable: true,
+    section: "general",
+    order: 1,
+    label: { de: "", en: "" },
+    help_text: { de: "", en: "" },
+    default: null,
+    validation: {},
+    ai_elicit: false,
+    export: true,
+    audience: "basic",
+    ...over,
   };
 }
 
@@ -161,13 +175,7 @@ describe("ArchitectureArtifactForm", () => {
   });
 
   it("renders the containment parent as a reference picker", async () => {
-    render(
-      <ArchitectureArtifactForm
-        element={ELEMENT}
-        onSaved={vi.fn()}
-        onDeleted={vi.fn()}
-      />
-    );
+    render(<ArchitectureArtifactForm element={ELEMENT} onSaved={vi.fn()} onDeleted={vi.fn()} />);
     expect(await screen.findByTestId("artifact-field-parent_id")).toBeInTheDocument();
   });
 
@@ -188,13 +196,7 @@ describe("ArchitectureArtifactForm", () => {
   it("saves through architectureApi.update", async () => {
     vi.mocked(architectureApi.update).mockResolvedValue(ELEMENT);
     const onSaved = vi.fn();
-    render(
-      <ArchitectureArtifactForm
-        element={ELEMENT}
-        onSaved={onSaved}
-        onDeleted={vi.fn()}
-      />
-    );
+    render(<ArchitectureArtifactForm element={ELEMENT} onSaved={onSaved} onDeleted={vi.fn()} />);
     await userEvent.click(await screen.findByTestId("artifact-form-save"));
     await waitFor(() => expect(architectureApi.update).toHaveBeenCalled());
     expect(onSaved).toHaveBeenCalled();
@@ -203,9 +205,7 @@ describe("ArchitectureArtifactForm", () => {
   it("marks the element outdated through the shared confirm dialog", async () => {
     vi.mocked(workflowTransitionsApi.transition).mockResolvedValue({} as never);
     const onDeleted = vi.fn();
-    render(
-      <ArchitectureArtifactForm element={ELEMENT} onSaved={vi.fn()} onDeleted={onDeleted} />
-    );
+    render(<ArchitectureArtifactForm element={ELEMENT} onSaved={vi.fn()} onDeleted={onDeleted} />);
     await userEvent.click(await screen.findByTestId("artifact-form-deprecate"));
     await userEvent.click(screen.getByTestId("artifact-form-deprecate-confirm"));
     await waitFor(() =>

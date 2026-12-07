@@ -61,9 +61,7 @@ const GOOD_DIFF_0_2: ArtifactDiffResult = {
   from_version: 0,
   to_version: 2,
   entity_type: "requirement",
-  fields: [
-    { name: "title", status: "added" as const, to: "Baseline Diff Test" },
-  ],
+  fields: [{ name: "title", status: "added" as const, to: "Baseline Diff Test" }],
 };
 
 describe("ArtifactDiff — stale diff response race (spurious error banner, not BUG-04 itself)", () => {

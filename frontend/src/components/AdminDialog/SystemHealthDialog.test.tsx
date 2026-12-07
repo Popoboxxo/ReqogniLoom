@@ -48,9 +48,7 @@ describe("SystemHealthDialog — version indicator", () => {
   });
 
   it("renders nothing when isOpen is false", () => {
-    const { container } = render(
-      <SystemHealthDialog isOpen={false} onClose={vi.fn()} />
-    );
+    const { container } = render(<SystemHealthDialog isOpen={false} onClose={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
   });
 
@@ -77,24 +75,18 @@ describe("SystemHealthDialog — version indicator", () => {
     render(<SystemHealthDialog isOpen onClose={vi.fn()} />);
 
     await waitFor(() => {
-      expect(screen.getByTestId("system-health-version")).toHaveTextContent(
-        "Version: abcdef1"
-      );
+      expect(screen.getByTestId("system-health-version")).toHaveTextContent("Version: abcdef1");
     });
     expect(screen.getByTestId("system-health-version")).not.toHaveTextContent("v0.2.0");
   });
 
   it("shows an unavailable marker without crashing when the version fetch fails", async () => {
-    vi.mocked(versionModule.versionApi.getVersion).mockRejectedValue(
-      new Error("network error")
-    );
+    vi.mocked(versionModule.versionApi.getVersion).mockRejectedValue(new Error("network error"));
 
     render(<SystemHealthDialog isOpen onClose={vi.fn()} />);
 
     await waitFor(() => {
-      expect(screen.getByTestId("system-health-version")).toHaveTextContent(
-        "Version: unavailable"
-      );
+      expect(screen.getByTestId("system-health-version")).toHaveTextContent("Version: unavailable");
     });
     // Health snapshot (independent fetch) still renders normally.
     await waitFor(() => {

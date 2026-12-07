@@ -82,11 +82,7 @@ describe("TraceabilityPanel", () => {
     ];
 
     renderWithRouter(
-      <TraceabilityPanel
-        upstreamLinks={upstreamLinks}
-        downstreamLinks={[]}
-        linkedTitles={{}}
-      />
+      <TraceabilityPanel upstreamLinks={upstreamLinks} downstreamLinks={[]} linkedTitles={{}} />
     );
 
     // Fallback should show first 8 characters of UUID + ellipsis
@@ -135,11 +131,7 @@ describe("TraceabilityPanel", () => {
 
   it("shows empty state when no upstream links exist", () => {
     renderWithRouter(
-      <TraceabilityPanel
-        upstreamLinks={[]}
-        downstreamLinks={[]}
-        linkedTitles={{}}
-      />
+      <TraceabilityPanel upstreamLinks={[]} downstreamLinks={[]} linkedTitles={{}} />
     );
 
     const upstreamSections = screen.getAllByText(/upstream|downstream/i);

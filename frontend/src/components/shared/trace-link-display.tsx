@@ -69,10 +69,7 @@ function resolveOtherEndpoint(
   const backendTitle = isSource ? link.target_title : link.source_title;
   const artifactType = isSource ? link.target_type : link.source_type;
 
-  const title =
-    backendTitle && backendTitle.length > 0
-      ? backendTitle
-      : `${otherId.slice(0, 8)}…`;
+  const title = backendTitle && backendTitle.length > 0 ? backendTitle : `${otherId.slice(0, 8)}…`;
 
   const route = resolveRoute(otherId, artifactType);
 
@@ -110,10 +107,7 @@ export function TraceLinkDisplay({
       // precedence is preserved (see the module header).
       style={style}
     >
-      <span
-        data-testid={`${testIdPrefix}-badge`}
-        className={styles.badge}
-      >
+      <span data-testid={`${testIdPrefix}-badge`} className={styles.badge}>
         {getLinkTypeLabel(link.link_type)}
       </span>
 
@@ -128,11 +122,7 @@ export function TraceLinkDisplay({
           {title}
         </button>
       ) : (
-        <span
-          data-testid={`${testIdPrefix}-title`}
-          className={styles.titleSpan}
-          title={title}
-        >
+        <span data-testid={`${testIdPrefix}-title`} className={styles.titleSpan} title={title}>
           {title}
         </span>
       )}

@@ -42,11 +42,7 @@ import { TreeRenderer } from "./TreeRenderer";
 import { TwoColumnRenderer } from "./TwoColumnRenderer";
 import { useAllocationMutations } from "./useAllocationMutations";
 import { useAllocationSelection } from "./useAllocationSelection";
-import {
-  DEFAULT_PAGE_SIZE,
-  useAllocationView,
-  type ConnectionViewMode,
-} from "./useAllocationView";
+import { DEFAULT_PAGE_SIZE, useAllocationView, type ConnectionViewMode } from "./useAllocationView";
 import styles from "./ConnectionView.module.css";
 
 const STALE_TIME_MS = 60 * 1000;
@@ -72,9 +68,7 @@ function newViewId(): string {
  * the knowledge that a write is in flight, or a re-render would reopen the
  * out-of-order race the queue exists to close.
  */
-function usePreferenceWriteQueue(
-  write: (value: boolean) => Promise<void>
-): PreferenceWriteQueue {
+function usePreferenceWriteQueue(write: (value: boolean) => Promise<void>): PreferenceWriteQueue {
   const queue = useRef<PreferenceWriteQueue | null>(null);
   if (queue.current === null) {
     queue.current = createPreferenceWriteQueue(write);
@@ -131,9 +125,7 @@ export function ConnectionView(): JSX.Element {
   // state (design §5.5). The local value is authoritative; a failed write only
   // adds a message, it never closes the popover.
   const [filtersExpanded, setFiltersExpanded] = useState(false);
-  const [filtersExpandedError, setFiltersExpandedError] = useState<
-    string | null
-  >(null);
+  const [filtersExpandedError, setFiltersExpandedError] = useState<string | null>(null);
   /** A click before the preference read resolves wins over the stored value. */
   const filtersToggledRef = useRef(false);
   /**
@@ -248,9 +240,7 @@ export function ConnectionView(): JSX.Element {
   };
 
   const showTreesNotice =
-    treesNoticeSeen === false &&
-    view === "trees" &&
-    searchParams.get("view") === null;
+    treesNoticeSeen === false && view === "trees" && searchParams.get("view") === null;
 
   useEffect(() => {
     let active = true;
@@ -269,9 +259,7 @@ export function ConnectionView(): JSX.Element {
     () =>
       Array.from(
         new Set(
-          allRequirements
-            .map((row) => row.state)
-            .filter((state): state is string => Boolean(state))
+          allRequirements.map((row) => row.state).filter((state): state is string => Boolean(state))
         )
       ).sort((a, b) => a.localeCompare(b)),
     [allRequirements]
@@ -314,10 +302,7 @@ export function ConnectionView(): JSX.Element {
     searchParams.forEach((value, key) => {
       params[key] = value;
     });
-    persistSavedViews([
-      ...savedViews,
-      { id: newViewId(), name, params },
-    ]);
+    persistSavedViews([...savedViews, { id: newViewId(), name, params }]);
   };
 
   const handleApplyView = (saved: SavedConnectionView): void => {
@@ -375,24 +360,14 @@ export function ConnectionView(): JSX.Element {
       </header>
 
       {showEdgesError && (
-        <p
-          role="alert"
-          className={styles.error}
-          data-testid="connection-view-show-edges-error"
-        >
+        <p role="alert" className={styles.error} data-testid="connection-view-show-edges-error">
           {showEdgesError}
         </p>
       )}
 
       {showTreesNotice && (
-        <div
-          role="status"
-          className={styles.treesNotice}
-          data-testid="trees-default-notice"
-        >
-          <p className={styles.treesNoticeText}>
-            {t("connectionView.treesDefaultNotice")}
-          </p>
+        <div role="status" className={styles.treesNotice} data-testid="trees-default-notice">
+          <p className={styles.treesNoticeText}>{t("connectionView.treesDefaultNotice")}</p>
           <button
             type="button"
             className={`btn-ghost ${styles.treesNoticeDismiss}`}
@@ -442,11 +417,7 @@ export function ConnectionView(): JSX.Element {
       />
 
       {error && (
-        <div
-          role="alert"
-          className={styles.error}
-          data-testid="connection-view-error"
-        >
+        <div role="alert" className={styles.error} data-testid="connection-view-error">
           {error.message}
         </div>
       )}
@@ -465,10 +436,7 @@ export function ConnectionView(): JSX.Element {
           {t("connectionView.loading")}
         </p>
       ) : (
-        <div
-          className={styles.renderer}
-          aria-busy={isFetching ? "true" : "false"}
-        >
+        <div className={styles.renderer} aria-busy={isFetching ? "true" : "false"}>
           {view === "architecture" && (
             <TreeRenderer
               requirements={requirements}

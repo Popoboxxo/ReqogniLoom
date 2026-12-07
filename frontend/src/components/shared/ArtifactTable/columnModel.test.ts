@@ -45,15 +45,15 @@ function column(over: Partial<TableColumn> = {}): TableColumn {
 describe("formatCell (#2116)", () => {
   it("renders the shared registry label for every leaked column", () => {
     expect(formatCell(column({ name: "level" }), 1, deT, "de")).toBe("L1 System");
-    expect(
-      formatCell(column({ name: "level_source" }), "derived_type", deT, "de")
-    ).toBe("abgeleitet (Typ)");
+    expect(formatCell(column({ name: "level_source" }), "derived_type", deT, "de")).toBe(
+      "abgeleitet (Typ)"
+    );
     expect(formatCell(column({ name: "type" }), "SyReq", deT, "de")).toBe(
       "System-Anforderung (SyReq)"
     );
-    expect(
-      formatCell(column({ name: "verification_method" }), "Analysis", deT, "de")
-    ).toBe("Analyse");
+    expect(formatCell(column({ name: "verification_method" }), "Analysis", deT, "de")).toBe(
+      "Analyse"
+    );
   });
 
   it("resolves a registry-known attribute even when the definition types it as text", () => {
@@ -72,9 +72,7 @@ describe("formatCell (#2116)", () => {
     const issueCategory = column({
       name: "category",
       type: "enum",
-      options: [
-        { value: "defect", label_de: "Defekt", label_en: "Defect" },
-      ],
+      options: [{ value: "defect", label_de: "Defekt", label_en: "Defect" }],
     });
     expect(formatCell(issueCategory, "defect", deT, "de")).toBe("Defekt");
     expect(formatCell(issueCategory, "defect", enT, "en")).toBe("Defect");

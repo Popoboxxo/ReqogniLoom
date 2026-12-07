@@ -64,9 +64,7 @@ function GlobalPermissionMatrixCard(): JSX.Element {
         setSavedOk(true);
         if (typeof updated.propagated_workspace_count === "number") {
           const n = updated.propagated_workspace_count;
-          toast.show(
-            t("systemSettings.permissionDefaults.propagatedToast", { count: n })
-          );
+          toast.show(t("systemSettings.permissionDefaults.propagatedToast", { count: n }));
         }
       } catch (err) {
         setError(toUserErrorMessage(err, t));
@@ -80,9 +78,7 @@ function GlobalPermissionMatrixCard(): JSX.Element {
   return (
     <section className={styles.card} data-testid="global-permission-matrix-section">
       <h3 className={styles.heading}>{t("systemSettings.permissionDefaults.globalMatrixTitle")}</h3>
-      <p className={styles.hint}>
-        {t("systemSettings.permissionDefaults.globalMatrixHint")}
-      </p>
+      <p className={styles.hint}>{t("systemSettings.permissionDefaults.globalMatrixHint")}</p>
       {loading ? (
         <p className={styles.loadingText}>…</p>
       ) : error && !def ? (

@@ -184,14 +184,25 @@ describe("normalizeArtifactType", () => {
 describe("collectVerifiedArtifactIds", () => {
   it("marks the verified artifact of a `verifies` link", () => {
     const verified = collectVerifiedArtifactIds([
-      link({ link_type: "verifies", source_id: ART_TC, source_type: "TestCase", target_id: ART_L1 }),
+      link({
+        link_type: "verifies",
+        source_id: ART_TC,
+        source_type: "TestCase",
+        target_id: ART_L1,
+      }),
     ]);
     expect([...verified]).toEqual([ART_L1]);
   });
 
   it("tolerates links authored in the opposite direction", () => {
     const verified = collectVerifiedArtifactIds([
-      link({ link_type: "verifies", source_id: ART_L1, source_type: "Requirement", target_id: ART_TC, target_type: "TestCase" }),
+      link({
+        link_type: "verifies",
+        source_id: ART_L1,
+        source_type: "Requirement",
+        target_id: ART_TC,
+        target_type: "TestCase",
+      }),
     ]);
     expect([...verified]).toEqual([ART_L1]);
   });

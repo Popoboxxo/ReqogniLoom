@@ -41,9 +41,7 @@ import {
   unregisterViewMode,
   useViewMode,
 } from "../components/ArtifactViews";
-import {
-  VIEW_MODE_CATALOG,
-} from "../components/ArtifactViews/registry";
+import { VIEW_MODE_CATALOG } from "../components/ArtifactViews/registry";
 import {
   LEGACY_VIEW_MODE_ALIASES,
   MAX_VIEW_MODE_ASSIGNMENTS,
@@ -106,22 +104,70 @@ const SPLITVIEW_MIGRATION_BACKLOG: ReadonlyArray<{
   componentFile: string;
   reason: string;
 }> = [
-  { componentFile: "AdrEditors/AdrEditors.tsx", reason: "REQ-219 slice 2 backlog: ADR page migrates after the Requirements pilot." },
-  { componentFile: "ArchitectureEditors/ArchitectureEditors.tsx", reason: "REQ-219 slice 2 backlog: architecture tree migrates after the Requirements pilot." },
-  { componentFile: "BaselinesView/BaselinesView.tsx", reason: "REQ-219 slice 2 backlog: baselines are a comparison surface, not an artifact list." },
-  { componentFile: "DiagramView/DiagramView.tsx", reason: "REQ-219 slice 2 backlog: diagrams keep their own gallery/canvas presentation." },
-  { componentFile: "Documents/Documents.tsx", reason: "REQ-219 slice 2 backlog: documents migrate with the reading-view work." },
-  { componentFile: "GlossaryView/GlossaryView.tsx", reason: "REQ-219 slice 2 backlog: glossary terms migrate after the Requirements pilot." },
-  { componentFile: "Goals/GoalsPage.tsx", reason: "REQ-219 slice 2 backlog: goals keep the lineage tree until then." },
-  { componentFile: "IcdView/IcdView.tsx", reason: "REQ-219 slice 2 backlog: ICD pages migrate after the Requirements pilot." },
-  { componentFile: "InterviewEditors/InterviewEditors.tsx", reason: "REQ-219 slice 2 backlog: interviews are a conversation surface with their own modes." },
-  { componentFile: "IssueEditors/IssueEditors.tsx", reason: "REQ-219 slice 2 backlog: issues migrate after the Requirements pilot." },
-  { componentFile: "NeedsEditors/NeedsEditors.tsx", reason: "REQ-219 slice 2 backlog: stakeholder needs migrate after the Requirements pilot." },
-  { componentFile: "Reviews/ReviewsView.tsx", reason: "REQ-219 slice 2 backlog: review queue is a work queue, not an artifact list." },
-  { componentFile: "RiskEditors/RiskEditors.tsx", reason: "REQ-219 slice 2 backlog: risks migrate after the Requirements pilot." },
-  { componentFile: "TestCaseEditors/TestCaseEditors.tsx", reason: "REQ-219 slice 2 backlog: test cases migrate after the Requirements pilot." },
-  { componentFile: "TestRuns/TestRunsList.tsx", reason: "REQ-219 slice 2 backlog: test runs are a result list, not an artifact list." },
-  { componentFile: "TraceabilityView/TraceabilityView.tsx", reason: "REQ-219 slice 2 backlog: traceability is its own analysis surface." },
+  {
+    componentFile: "AdrEditors/AdrEditors.tsx",
+    reason: "REQ-219 slice 2 backlog: ADR page migrates after the Requirements pilot.",
+  },
+  {
+    componentFile: "ArchitectureEditors/ArchitectureEditors.tsx",
+    reason: "REQ-219 slice 2 backlog: architecture tree migrates after the Requirements pilot.",
+  },
+  {
+    componentFile: "BaselinesView/BaselinesView.tsx",
+    reason: "REQ-219 slice 2 backlog: baselines are a comparison surface, not an artifact list.",
+  },
+  {
+    componentFile: "DiagramView/DiagramView.tsx",
+    reason: "REQ-219 slice 2 backlog: diagrams keep their own gallery/canvas presentation.",
+  },
+  {
+    componentFile: "Documents/Documents.tsx",
+    reason: "REQ-219 slice 2 backlog: documents migrate with the reading-view work.",
+  },
+  {
+    componentFile: "GlossaryView/GlossaryView.tsx",
+    reason: "REQ-219 slice 2 backlog: glossary terms migrate after the Requirements pilot.",
+  },
+  {
+    componentFile: "Goals/GoalsPage.tsx",
+    reason: "REQ-219 slice 2 backlog: goals keep the lineage tree until then.",
+  },
+  {
+    componentFile: "IcdView/IcdView.tsx",
+    reason: "REQ-219 slice 2 backlog: ICD pages migrate after the Requirements pilot.",
+  },
+  {
+    componentFile: "InterviewEditors/InterviewEditors.tsx",
+    reason: "REQ-219 slice 2 backlog: interviews are a conversation surface with their own modes.",
+  },
+  {
+    componentFile: "IssueEditors/IssueEditors.tsx",
+    reason: "REQ-219 slice 2 backlog: issues migrate after the Requirements pilot.",
+  },
+  {
+    componentFile: "NeedsEditors/NeedsEditors.tsx",
+    reason: "REQ-219 slice 2 backlog: stakeholder needs migrate after the Requirements pilot.",
+  },
+  {
+    componentFile: "Reviews/ReviewsView.tsx",
+    reason: "REQ-219 slice 2 backlog: review queue is a work queue, not an artifact list.",
+  },
+  {
+    componentFile: "RiskEditors/RiskEditors.tsx",
+    reason: "REQ-219 slice 2 backlog: risks migrate after the Requirements pilot.",
+  },
+  {
+    componentFile: "TestCaseEditors/TestCaseEditors.tsx",
+    reason: "REQ-219 slice 2 backlog: test cases migrate after the Requirements pilot.",
+  },
+  {
+    componentFile: "TestRuns/TestRunsList.tsx",
+    reason: "REQ-219 slice 2 backlog: test runs are a result list, not an artifact list.",
+  },
+  {
+    componentFile: "TraceabilityView/TraceabilityView.tsx",
+    reason: "REQ-219 slice 2 backlog: traceability is its own analysis surface.",
+  },
 ];
 
 function collectSourceFiles(dir: string, out: string[] = []): string[] {
@@ -199,10 +245,9 @@ describe("view-mode registry contract (#2214)", () => {
   });
 
   it("unknown or unavailable IDs fall back to the default mode", () => {
-    const available = getAvailableViewModes(
-      getViewModesForItemType("Requirement"),
-      { itemType: "Requirement" }
-    );
+    const available = getAvailableViewModes(getViewModesForItemType("Requirement"), {
+      itemType: "Requirement",
+    });
     expect(resolveViewMode("does-not-exist", available).id).toBe("explorer");
     expect(resolveViewMode(null, available).id).toBe("explorer");
     // Reserved IDs are not offered, so they resolve to the default too.
@@ -226,9 +271,7 @@ describe("view-mode pages matrix (#2214)", () => {
   it("every host page mounts the registry seam", () => {
     for (const page of VIEW_MODE_PAGES) {
       const source = readFileSync(join(COMPONENTS_DIR, page.componentFile), "utf8");
-      expect(source, `${page.route} must mount <ArtifactViewHost>`).toContain(
-        "<ArtifactViewHost"
-      );
+      expect(source, `${page.route} must mount <ArtifactViewHost>`).toContain("<ArtifactViewHost");
       expect(source, `${page.route} must resolve its modes from the registry`).toContain(
         "getViewModesForItemType"
       );
@@ -247,8 +290,13 @@ describe("view-mode pages matrix (#2214)", () => {
 
     // The backlog is a documented deviation register, never a bare allow-list.
     for (const [componentFile, reason] of backlog) {
-      expect(registeredHosts.has(componentFile), `${componentFile} is both registered and backlogged`).toBe(false);
-      expect(reason.trim().length, `${componentFile} needs a substantive reason`).toBeGreaterThan(20);
+      expect(
+        registeredHosts.has(componentFile),
+        `${componentFile} is both registered and backlogged`
+      ).toBe(false);
+      expect(reason.trim().length, `${componentFile} needs a substantive reason`).toBeGreaterThan(
+        20
+      );
     }
 
     const splitViewHosts = collectSourceFiles(COMPONENTS_DIR)
@@ -345,12 +393,7 @@ describe("view-mode storage (#2214)", () => {
 
     let assignments: string[] = [];
     for (let index = 0; index < MAX_VIEW_MODE_ASSIGNMENTS + 5; index += 1) {
-      assignments = withViewModeAssignment(
-        assignments,
-        "Requirement",
-        `ws-${index}`,
-        "grid"
-      );
+      assignments = withViewModeAssignment(assignments, "Requirement", `ws-${index}`, "grid");
     }
     expect(assignments).toHaveLength(MAX_VIEW_MODE_ASSIGNMENTS);
     expect(readAssignedViewMode(assignments, "Requirement", "ws-0")).toBeNull();
@@ -425,14 +468,18 @@ describe("view-mode host renders every registered mode (#2214)", () => {
     if (modeId === "explorer") {
       expect(screen.getByTestId("list-slot")).toBeInTheDocument();
       expect(screen.getByTestId("splitview-detail")).toBeInTheDocument();
-      expect(within(screen.getByTestId("splitview-detail")).getByTestId("detail-slot")).toBeInTheDocument();
+      expect(
+        within(screen.getByTestId("splitview-detail")).getByTestId("detail-slot")
+      ).toBeInTheDocument();
     } else {
       const panel = screen.getByTestId("view-mode-panel-grid");
       expect(within(panel).getByTestId("artifact-table-view-stub")).toBeInTheDocument();
       expect(screen.queryByTestId("splitview-detail")).not.toBeInTheDocument();
       // The overlay is the mode's selection surface.
       expect(screen.getByTestId("view-mode-overlay")).toBeInTheDocument();
-      expect(within(screen.getByTestId("view-mode-overlay")).getByTestId("detail-slot")).toBeInTheDocument();
+      expect(
+        within(screen.getByTestId("view-mode-overlay")).getByTestId("detail-slot")
+      ).toBeInTheDocument();
     }
   });
 
@@ -462,11 +509,7 @@ describe("view-mode host renders every registered mode (#2214)", () => {
     expect(screen.getByTestId("view-mode-panel-timeline-dummy")).toBeInTheDocument();
     expect(screen.getByTestId("dummy-mode-content")).toBeInTheDocument();
     // URL (?view=<id>) and the device cache both carry the named ID.
-    expect(screen.getByTestId("location-search").textContent).toContain(
-      "view=timeline-dummy"
-    );
-    expect(window.localStorage.getItem(viewModeStorageKey("Requirement"))).toBe(
-      "timeline-dummy"
-    );
+    expect(screen.getByTestId("location-search").textContent).toContain("view=timeline-dummy");
+    expect(window.localStorage.getItem(viewModeStorageKey("Requirement"))).toBe("timeline-dummy");
   });
 });

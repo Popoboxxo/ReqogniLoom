@@ -39,7 +39,5 @@ export function renderWithQueryClient(
   ui: ReactElement,
   client: QueryClient = createTestQueryClient()
 ): RenderResult {
-  return render(
-    <QueryClientProvider client={client}>{ui}</QueryClientProvider>
-  );
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
 }

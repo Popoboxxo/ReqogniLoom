@@ -25,9 +25,7 @@ const EMPTY: ReadonlySet<string> = new Set();
  * a failed request degrade to an empty set — the form must never fail to render
  * because a discovery request did.
  */
-export function useGateRequiredFields(
-  itemType: AttributeItemType
-): ReadonlySet<string> {
+export function useGateRequiredFields(itemType: AttributeItemType): ReadonlySet<string> {
   const { activeWorkspace } = useWorkspace();
   const workspaceId = activeWorkspace?.id;
   const [names, setNames] = useState<ReadonlySet<string>>(EMPTY);
@@ -46,13 +44,9 @@ export function useGateRequiredFields(
       setNames(EMPTY);
       return undefined;
     }
-    let request: Promise<
-      import("../../../api/attribute-definitions").AttributeSchemaRow[]
-    >;
+    let request: Promise<import("../../../api/attribute-definitions").AttributeSchemaRow[]>;
     try {
-      request = Promise.resolve(
-        attributeDefinitionsApi.getSchema(workspaceId, itemType)
-      );
+      request = Promise.resolve(attributeDefinitionsApi.getSchema(workspaceId, itemType));
     } catch {
       setNames(EMPTY);
       return undefined;
@@ -61,11 +55,7 @@ export function useGateRequiredFields(
       .then((rows) => {
         if (cancelled) return;
         setNames(
-          new Set(
-            (rows ?? [])
-              .filter((row) => row.is_required)
-              .map((row) => row.attribute_name)
-          )
+          new Set((rows ?? []).filter((row) => row.is_required).map((row) => row.attribute_name))
         );
       })
       .catch(() => {

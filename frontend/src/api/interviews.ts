@@ -245,9 +245,7 @@ export const interviewsApi = {
    * reviews/edits the proposal and passes the confirmed batch to
    * {@link formalize}.
    */
-  propose(
-    id: UUID
-  ): Promise<{
+  propose(id: UUID): Promise<{
     proposal: ProposalItem[] | null;
     missing_fields: ProposalMissingFieldGroup[];
   }> {
@@ -273,9 +271,7 @@ export const interviewsApi = {
    * artifact, or `null` when no provenance row exists.
    */
   getProvenance(artifactId: UUID): Promise<{ session_id: string | null }> {
-    return apiClient.get<{ session_id: string | null }>(
-      `/interviews/by-artifact/${artifactId}/`
-    );
+    return apiClient.get<{ session_id: string | null }>(`/interviews/by-artifact/${artifactId}/`);
   },
 
   /** Send a free-form chat message and get back the assistant's reply + updated state. */

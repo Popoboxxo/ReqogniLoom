@@ -77,9 +77,7 @@ export function ChangeSetTable({ items }: ChangeSetTableProps): JSX.Element {
       </h2>
       <div className={styles.tableScroll}>
         <table className={styles.table}>
-          <caption className="visually-hidden">
-            {t("changeRequests.changeSet.title")}
-          </caption>
+          <caption className="visually-hidden">{t("changeRequests.changeSet.title")}</caption>
           <thead>
             <tr>
               <th scope="col">{t("changeRequests.changeSet.columns.artifact")}</th>
@@ -98,9 +96,7 @@ export function ChangeSetTable({ items }: ChangeSetTableProps): JSX.Element {
                   {item.uid ? (
                     <span className={styles.mono}>{item.uid}</span>
                   ) : (
-                    <span className={styles.muted}>
-                      {t("changeRequests.changeSet.noValue")}
-                    </span>
+                    <span className={styles.muted}>{t("changeRequests.changeSet.noValue")}</span>
                   )}
                   <span className={styles.secondaryText}>
                     {item.title || t("changeRequests.changeSet.untitled")}

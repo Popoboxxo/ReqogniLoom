@@ -35,8 +35,7 @@ export function sortTerms(list: GlossaryTerm[], sortKey: SortKey): GlossaryTerm[
     case "status":
       sorted.sort(
         (a, b) =>
-          (a.status ?? "active").localeCompare(b.status ?? "active") ||
-          a.term.localeCompare(b.term),
+          (a.status ?? "active").localeCompare(b.status ?? "active") || a.term.localeCompare(b.term)
       );
       break;
     case "updated":
@@ -61,8 +60,7 @@ export function filterTerms(terms: GlossaryTerm[], filter: GlossaryListFilter): 
   const query = filter.searchTerm.toLowerCase();
   return terms.filter((term) => {
     const matchesSearch =
-      term.term.toLowerCase().includes(query) ||
-      term.definition.toLowerCase().includes(query);
+      term.term.toLowerCase().includes(query) || term.definition.toLowerCase().includes(query);
 
     let matchesMode = true;
     if (filter.filterMode === "workspace") {
@@ -93,7 +91,7 @@ export function buildSynonymLinkIndex(terms: GlossaryTerm[]): Map<string, Glossa
 export function resolveSynonymLink(
   index: Map<string, GlossaryTerm>,
   synonym: string,
-  selfId: string,
+  selfId: string
 ): GlossaryTerm | null {
   const match = index.get(synonym.trim().toLowerCase());
   return match && match.id !== selfId ? match : null;

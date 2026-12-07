@@ -12,13 +12,7 @@
 
 import type { DiagramType, PayloadFormat } from "../../types";
 
-export const DIAGRAM_TYPES: DiagramType[] = [
-  "block",
-  "flow",
-  "context",
-  "canvas",
-  "mermaid",
-];
+export const DIAGRAM_TYPES: DiagramType[] = ["block", "flow", "context", "canvas", "mermaid"];
 export const PAYLOAD_FORMATS: PayloadFormat[] = [
   "mermaid",
   "plantuml",
@@ -28,10 +22,8 @@ export const PAYLOAD_FORMATS: PayloadFormat[] = [
 ];
 
 export const DEFAULT_CONTENT: Record<PayloadFormat, string> = {
-  mermaid:
-    "graph TD\n  A[Start] --> B{Decision}\n  B -- yes --> C[Process]\n  B -- no --> D[End]",
-  plantuml:
-    "@startuml\n  actor User\n  User -> App : request\n  App --> User : response\n@enduml",
+  mermaid: "graph TD\n  A[Start] --> B{Decision}\n  B -- yes --> C[Process]\n  B -- no --> D[End]",
+  plantuml: "@startuml\n  actor User\n  User -> App : request\n  App --> User : response\n@enduml",
   json: JSON.stringify(
     {
       nodes: [
@@ -41,7 +33,7 @@ export const DEFAULT_CONTENT: Record<PayloadFormat, string> = {
       edges: [{ from: "n1", to: "n2" }],
     },
     null,
-    2,
+    2
   ),
   // canvas_stroke diagrams use the CanvasEditor UI — initial empty canvas
   canvas_stroke: '{"strokes": []}',

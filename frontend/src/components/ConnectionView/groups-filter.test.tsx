@@ -23,10 +23,7 @@ import {
   saveShowEdges,
   saveTreesNoticeSeen,
 } from "../../api/connection-views";
-import {
-  loadGroupsWithMembers,
-  type GroupWithMembers,
-} from "../../api/groups";
+import { loadGroupsWithMembers, type GroupWithMembers } from "../../api/groups";
 import { preferenceValuesApi } from "../../api/preference-values";
 import { ConnectionView } from "./ConnectionView";
 
@@ -47,9 +44,7 @@ vi.mock("../../context/WorkspaceContext", () => ({
   }),
 }));
 
-vi.mock("@xyflow/react", async () =>
-  (await import("../../test/xyflow-stub")).createXyflowStub()
-);
+vi.mock("@xyflow/react", async () => (await import("../../test/xyflow-stub")).createXyflowStub());
 
 vi.mock("../../api/groups", () => ({
   loadGroupsWithMembers: vi.fn(),
@@ -219,15 +214,11 @@ describe("ConnectionView — group filter (P6 Task 6.3)", () => {
     const select = await screen.findByTestId("filter-group");
     expect(select).toHaveTextContent("Bremssystem");
 
-    await waitFor(() =>
-      expect(screen.getByTestId("req-row-r2")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("req-row-r2")).toBeInTheDocument());
 
     fireEvent.change(select, { target: { value: "g1" } });
 
-    await waitFor(() =>
-      expect(screen.queryByTestId("req-row-r2")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("req-row-r2")).not.toBeInTheDocument());
     expect(screen.getByTestId("req-row-r1")).toBeInTheDocument();
   });
 
@@ -252,9 +243,7 @@ describe("ConnectionView — group filter (P6 Task 6.3)", () => {
 
     await waitFor(() => {
       const fields = screen.getAllByTestId("card-field-group");
-      expect(
-        fields.some((field) => field.textContent?.includes("Bremssystem"))
-      ).toBe(true);
+      expect(fields.some((field) => field.textContent?.includes("Bremssystem"))).toBe(true);
     });
   });
 });

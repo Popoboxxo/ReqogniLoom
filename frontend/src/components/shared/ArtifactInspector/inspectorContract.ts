@@ -155,10 +155,7 @@ export function isSpineLinkType(raw: string): boolean {
  * comments **and** summary tabs entirely (spec §4.3, #1792) instead of
  * rendering tabs that cannot load.
  */
-export function inspectorTabKeys(
-  kind: ArtifactKind,
-  artifactPk: string | null,
-): InspectorTabKey[] {
+export function inspectorTabKeys(kind: ArtifactKind, artifactPk: string | null): InspectorTabKey[] {
   return INSPECTOR_TAB_ORDER.filter((key) => {
     if (key === "links") return HAS_LINKS_TAB.has(kind);
     if (key === "comments") return artifactPk !== null && artifactPk !== "";
@@ -214,10 +211,7 @@ export const INSPECTOR_TEST_IDS = {
 export const GOALS_TAB_STORAGE_KEY = "reqflow_inspector_tab_goals";
 
 /** Storage key of the remembered tab for one artifact. */
-export function inspectorTabStorageKey(
-  kind: ArtifactKind,
-  artifactId: string | number,
-): string {
+export function inspectorTabStorageKey(kind: ArtifactKind, artifactId: string | number): string {
   if (kind === "goal" || kind === "mainGoal") return GOALS_TAB_STORAGE_KEY;
   return `reqflow_inspector_tab_${kind}_${artifactId}`;
 }
@@ -284,7 +278,7 @@ export function inspectorRegionFor(viewportWidth: number): InspectorRegion {
  */
 export function inspectorDefaultsOpen(
   region: InspectorRegion,
-  viewportWidth: number = Number.POSITIVE_INFINITY,
+  viewportWidth: number = Number.POSITIVE_INFINITY
 ): boolean {
   if (region === "R1" || region === "R2") return true;
   if (region === "R3") return viewportWidth >= INSPECTOR_BREAKPOINTS.sheetOpen;
@@ -302,10 +296,7 @@ export function inspectorDefaultWidth(region: InspectorRegion): number {
  * Rail and sheet are one component in two states (spec §2.1): "closed" always
  * means rail; only R5 turns an open inspector into a full-screen surface.
  */
-export function inspectorFormFor(
-  region: InspectorRegion,
-  open: boolean,
-): InspectorForm {
+export function inspectorFormFor(region: InspectorRegion, open: boolean): InspectorForm {
   if (!open) return "rail";
   if (region === "R1" || region === "R2") return "panel";
   if (region === "R5") return "fullscreen";

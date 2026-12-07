@@ -20,10 +20,7 @@ import type { WorkspaceTreeNode } from "../shared/WorkspaceTree";
 import { IncludeDeletedToggle } from "../shared/IncludeDeletedToggle/IncludeDeletedToggle";
 import type { Document } from "../../types";
 import { DOCUMENT_KINDS } from "../../types";
-import {
-  buildStatusFilterOptions,
-  getWorkflowStatusLabel,
-} from "../../utils/workflowStatus";
+import { buildStatusFilterOptions, getWorkflowStatusLabel } from "../../utils/workflowStatus";
 import { isOutdatedState } from "../../utils/outdatedStates";
 import { KIND_LABEL_KEY } from "./document-kinds";
 import styles from "./Documents.module.css";
@@ -51,15 +48,10 @@ function sortItems(list: Document[], sortKey: SortKey): Document[] {
       sorted.sort((a, b) => a.title.localeCompare(b.title));
       break;
     case "kind":
-      sorted.sort(
-        (a, b) =>
-          a.kind.localeCompare(b.kind) || a.title.localeCompare(b.title)
-      );
+      sorted.sort((a, b) => a.kind.localeCompare(b.kind) || a.title.localeCompare(b.title));
       break;
     case "updated":
-      sorted.sort((a, b) =>
-        (b.updated_at || "").localeCompare(a.updated_at || "")
-      );
+      sorted.sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""));
       break;
   }
   return sorted;
@@ -135,9 +127,7 @@ export function DocumentList({
     [t]
   );
 
-  const hasActiveListControls = Boolean(
-    listSearch || kindFilter || statusFilter
-  );
+  const hasActiveListControls = Boolean(listSearch || kindFilter || statusFilter);
 
   const resetFilters = (): void => {
     setListSearch("");

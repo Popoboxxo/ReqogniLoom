@@ -14,11 +14,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  apiKeysApi,
-  type ApiKeyCreateResult,
-  type ApiKeyMetadata,
-} from "../../api/api-keys";
+import { apiKeysApi, type ApiKeyCreateResult, type ApiKeyMetadata } from "../../api/api-keys";
 import { getMfaStatus } from "../../api/mfa";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { useRequiredValidation } from "../shared/useRequiredValidation";
@@ -156,9 +152,7 @@ export function ApiKeysSection(): JSX.Element {
 
   return (
     <section className={styles.section} data-testid="api-keys-section">
-      <h2 className={styles.title}>
-        {t("apiKeys.title", "Persönliche API-Tokens")}
-      </h2>
+      <h2 className={styles.title}>{t("apiKeys.title", "Persönliche API-Tokens")}</h2>
       <p className={styles.hint}>
         {t(
           "apiKeys.hint",
@@ -168,9 +162,7 @@ export function ApiKeysSection(): JSX.Element {
 
       {/* Create form card */}
       <div className={styles.card}>
-        <h3 className={styles.subheading}>
-          {t("apiKeys.createNew")}
-        </h3>
+        <h3 className={styles.subheading}>{t("apiKeys.createNew")}</h3>
         <div className={styles.createRow}>
           <input
             id="api-key-name-input"
@@ -237,22 +229,12 @@ export function ApiKeysSection(): JSX.Element {
 
       {/* One-time plaintext display */}
       {createdKey && (
-        <div
-          data-testid="api-key-plaintext-box"
-          role="alert"
-          className={styles.plaintextBox}
-        >
+        <div data-testid="api-key-plaintext-box" role="alert" className={styles.plaintextBox}>
           <p className={styles.plaintextWarning}>
-            {t(
-              "apiKeys.plaintextWarning",
-              "Save this key now — it will not be shown again."
-            )}
+            {t("apiKeys.plaintextWarning", "Save this key now — it will not be shown again.")}
           </p>
           <div className={styles.plaintextRow}>
-            <code
-              data-testid="api-key-plaintext"
-              className={styles.plaintextCode}
-            >
+            <code data-testid="api-key-plaintext" className={styles.plaintextCode}>
               {createdKey.plaintext}
             </code>
             <button
@@ -278,11 +260,7 @@ export function ApiKeysSection(): JSX.Element {
       )}
 
       {error && (
-        <p
-          role="alert"
-          data-testid="api-keys-error"
-          className={styles.errorText}
-        >
+        <p role="alert" data-testid="api-keys-error" className={styles.errorText}>
           {error}
         </p>
       )}
@@ -296,29 +274,20 @@ export function ApiKeysSection(): JSX.Element {
         </div>
       ) : keys.length === 0 ? (
         <div className={styles.card}>
-          <p
-            data-testid="api-keys-empty"
-            className={styles.emptyText}
-          >
-            {t("apiKeys.empty", "Noch keine API-Tokens vorhanden. Erstelle einen neuen Token oben, um Clients zu authentifizieren.")}
+          <p data-testid="api-keys-empty" className={styles.emptyText}>
+            {t(
+              "apiKeys.empty",
+              "Noch keine API-Tokens vorhanden. Erstelle einen neuen Token oben, um Clients zu authentifizieren."
+            )}
           </p>
         </div>
       ) : (
-        <div
-          data-testid="api-keys-list"
-          className={styles.keyList}
-        >
+        <div data-testid="api-keys-list" className={styles.keyList}>
           {keys.map((key) => (
-            <div
-              key={key.id}
-              data-testid={`api-key-row-${key.id}`}
-              className={styles.keyRow}
-            >
+            <div key={key.id} data-testid={`api-key-row-${key.id}`} className={styles.keyRow}>
               <div className={styles.keyHeader}>
                 <div>
-                  <p className={styles.keyName}>
-                    {key.name}
-                  </p>
+                  <p className={styles.keyName}>{key.name}</p>
                   <div className={styles.keyMeta}>
                     <span>
                       {t("apiKeys.created", "Created")}: {formatDate(key.created_at)}
@@ -333,9 +302,7 @@ export function ApiKeysSection(): JSX.Element {
                     key.revoked ? styles.statusBadgeRevoked : styles.statusBadgeActive
                   }`}
                 >
-                  {key.revoked
-                    ? t("apiKeys.revoked", "revoked")
-                    : t("apiKeys.active", "active")}
+                  {key.revoked ? t("apiKeys.revoked", "revoked") : t("apiKeys.active", "active")}
                 </span>
               </div>
               {!key.revoked && (

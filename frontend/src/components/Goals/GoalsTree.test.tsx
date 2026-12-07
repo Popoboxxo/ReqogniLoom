@@ -44,19 +44,11 @@ describe("GoalsTree — virtualization (Task 4.4)", () => {
   let clientWidthSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
-    offsetHeightSpy = vi
-      .spyOn(HTMLElement.prototype, "offsetHeight", "get")
-      .mockReturnValue(340);
-    offsetWidthSpy = vi
-      .spyOn(HTMLElement.prototype, "offsetWidth", "get")
-      .mockReturnValue(800);
+    offsetHeightSpy = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(340);
+    offsetWidthSpy = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(800);
     // virtual-core >= 3.19 measures clientWidth/clientHeight, not offset*.
-    clientHeightSpy = vi
-      .spyOn(HTMLElement.prototype, "clientHeight", "get")
-      .mockReturnValue(340);
-    clientWidthSpy = vi
-      .spyOn(HTMLElement.prototype, "clientWidth", "get")
-      .mockReturnValue(800);
+    clientHeightSpy = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(340);
+    clientWidthSpy = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
   });
 
   afterEach(() => {
@@ -69,9 +61,7 @@ describe("GoalsTree — virtualization (Task 4.4)", () => {
   it("mounts far fewer DOM rows than goals when the list is large", () => {
     const goals = Array.from({ length: 500 }, (_, i) => makeGoal(i));
 
-    render(
-      <GoalsTree goals={goals} selectedId={MAIN_GOAL_NODE_ID} onSelect={vi.fn()} />,
-    );
+    render(<GoalsTree goals={goals} selectedId={MAIN_GOAL_NODE_ID} onSelect={vi.fn()} />);
 
     // 500 goals + 2 static roots = 502 possible rows. The virtualizer must
     // window this down to a small on-screen subset, not mount all of them.
@@ -83,9 +73,7 @@ describe("GoalsTree — virtualization (Task 4.4)", () => {
   it("does not mount the last goal in the initial window", () => {
     const goals = Array.from({ length: 500 }, (_, i) => makeGoal(i));
 
-    render(
-      <GoalsTree goals={goals} selectedId={MAIN_GOAL_NODE_ID} onSelect={vi.fn()} />,
-    );
+    render(<GoalsTree goals={goals} selectedId={MAIN_GOAL_NODE_ID} onSelect={vi.fn()} />);
 
     expect(screen.queryByTestId("goals-tree-node-g499")).not.toBeInTheDocument();
   });
@@ -93,26 +81,18 @@ describe("GoalsTree — virtualization (Task 4.4)", () => {
   it("still renders the main-goal root alongside a large goal list", () => {
     const goals = Array.from({ length: 500 }, (_, i) => makeGoal(i));
 
-    render(
-      <GoalsTree goals={goals} selectedId={MAIN_GOAL_NODE_ID} onSelect={vi.fn()} />,
-    );
+    render(<GoalsTree goals={goals} selectedId={MAIN_GOAL_NODE_ID} onSelect={vi.fn()} />);
 
     // The static roots sit first in the flattened row list, so they stay
     // inside the virtualizer's initial window.
-    expect(
-      screen.getByTestId(`goals-tree-node-${MAIN_GOAL_NODE_ID}`),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByTestId(`goals-tree-node-${GOALS_ROOT_NODE_ID}`),
-    ).toBeInTheDocument();
+    expect(screen.getByTestId(`goals-tree-node-${MAIN_GOAL_NODE_ID}`)).toBeInTheDocument();
+    expect(screen.getByTestId(`goals-tree-node-${GOALS_ROOT_NODE_ID}`)).toBeInTheDocument();
   });
 
   it("does not virtualize when the goal list is small", () => {
     const goals = [makeGoal(0), makeGoal(1)];
 
-    render(
-      <GoalsTree goals={goals} selectedId={MAIN_GOAL_NODE_ID} onSelect={vi.fn()} />,
-    );
+    render(<GoalsTree goals={goals} selectedId={MAIN_GOAL_NODE_ID} onSelect={vi.fn()} />);
 
     expect(screen.queryByTestId("goals-tree-scroll")).not.toBeInTheDocument();
     // All rows (2 roots + 2 goals) mount directly, no windowing needed.

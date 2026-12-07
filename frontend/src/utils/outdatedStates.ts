@@ -17,7 +17,7 @@ export function isOutdatedState(state?: string | null): boolean {
 }
 
 export function findOutdatedTransition<T extends { target_state: string }>(
-  transitions: readonly T[],
+  transitions: readonly T[]
 ): T | undefined {
   return transitions.find((transition) => isOutdatedState(transition.target_state));
 }

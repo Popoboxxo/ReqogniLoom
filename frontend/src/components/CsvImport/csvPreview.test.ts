@@ -37,10 +37,7 @@ describe("buildCsvPreview", () => {
   });
 
   it("flags header columns the backend does not know", () => {
-    const preview = buildCsvPreview(
-      "title,Beschreibung,category\nA,x,functional\n",
-      "Requirement",
-    );
+    const preview = buildCsvPreview("title,Beschreibung,category\nA,x,functional\n", "Requirement");
 
     expect(preview.unknownColumns).toEqual(["Beschreibung"]);
     // A dropped column is data loss, but the import itself still succeeds —
@@ -78,7 +75,7 @@ describe("buildCsvPreview", () => {
   it("strips comment lines the way ImportService._parse_csv does", () => {
     const preview = buildCsvPreview(
       "# terminology: se_mode\ntitle,description\nA,one\n",
-      "Requirement",
+      "Requirement"
     );
 
     expect(preview.headers).toEqual(["title", "description"]);
@@ -88,7 +85,7 @@ describe("buildCsvPreview", () => {
   it("keeps commas, newlines and escaped quotes inside quoted fields", () => {
     const preview = buildCsvPreview(
       'title,description\n"A, with comma","line1\nline2"\n"say ""hi""",x\n',
-      "Requirement",
+      "Requirement"
     );
 
     expect(preview.totalRows).toBe(2);

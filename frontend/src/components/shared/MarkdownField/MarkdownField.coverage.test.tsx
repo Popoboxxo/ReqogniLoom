@@ -20,9 +20,7 @@ const SRC_DIR = resolve(__dirname, "../../..");
 const COMPONENTS_DIR = join(SRC_DIR, "components");
 
 /** The editor implementation owns the toolbar; everyone else uses `<MarkdownField>`. */
-const ALLOWED_TOOLBAR_RENDERERS = new Set([
-  "components/RequirementEditors/MarkdownPreview.tsx",
-]);
+const ALLOWED_TOOLBAR_RENDERERS = new Set(["components/RequirementEditors/MarkdownPreview.tsx"]);
 
 function collectTsx(dir: string): string[] {
   const out: string[] = [];
@@ -48,8 +46,6 @@ describe("MarkdownField coverage (#1287)", () => {
       .filter((file) => readFileSync(file, "utf8").includes("<MarkdownToolbar"))
       .map(toRepoPath);
 
-    expect(renderers.sort()).toEqual(
-      [...ALLOWED_TOOLBAR_RENDERERS].sort()
-    );
+    expect(renderers.sort()).toEqual([...ALLOWED_TOOLBAR_RENDERERS].sort());
   });
 });

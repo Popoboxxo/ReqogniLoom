@@ -15,10 +15,8 @@ import { render, screen, within } from "@testing-library/react";
 import type { Diagram } from "../../types";
 
 vi.mock("react-i18next", () => {
-  const t = (
-    key: string,
-    fallbackOrOptions?: string | Record<string, unknown>,
-  ): string => (typeof fallbackOrOptions === "string" ? fallbackOrOptions : key);
+  const t = (key: string, fallbackOrOptions?: string | Record<string, unknown>): string =>
+    typeof fallbackOrOptions === "string" ? fallbackOrOptions : key;
   return { useTranslation: () => ({ t }) };
 });
 
@@ -44,14 +42,7 @@ const ITEMS: Diagram[] = [
 ];
 
 const renderList = (items: Diagram[] = ITEMS) =>
-  render(
-    <DiagramList
-      items={items}
-      onSelect={vi.fn()}
-      onCreateNew={vi.fn()}
-      onDelete={vi.fn()}
-    />,
-  );
+  render(<DiagramList items={items} onSelect={vi.fn()} onCreateNew={vi.fn()} onDelete={vi.fn()} />);
 
 describe("DiagramList type grouping (E2-D1)", () => {
   it("renders one section per present diagram_type, none for absent types", () => {
@@ -114,8 +105,6 @@ describe("DiagramList type grouping (E2-D1)", () => {
 
     // Rows are direct siblings inside their section, never nested in each other.
     const flowRow = screen.getByTestId("diagram-item-d-flow-1");
-    expect(
-      flowRow.closest("[data-testid='diagram-item-d-flow-2']"),
-    ).toBeNull();
+    expect(flowRow.closest("[data-testid='diagram-item-d-flow-2']")).toBeNull();
   });
 });

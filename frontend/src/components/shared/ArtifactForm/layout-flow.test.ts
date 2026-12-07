@@ -99,10 +99,23 @@ describe("default derivation (no flow = old behaviour)", () => {
   });
 
   it("resolveAttributeFlow stacks every attribute at full width without a flow", () => {
-    const entries = resolveAttributeFlow(undefined, [attr("a", "general", 0), attr("b", "general", 1)]);
+    const entries = resolveAttributeFlow(undefined, [
+      attr("a", "general", 0),
+      attr("b", "general", 1),
+    ]);
     expect(entries).toEqual([
-      { kind: "attribute", attribute: expect.objectContaining({ name: "a" }), span: "full", columns: 12 },
-      { kind: "attribute", attribute: expect.objectContaining({ name: "b" }), span: "full", columns: 12 },
+      {
+        kind: "attribute",
+        attribute: expect.objectContaining({ name: "a" }),
+        span: "full",
+        columns: 12,
+      },
+      {
+        kind: "attribute",
+        attribute: expect.objectContaining({ name: "b" }),
+        span: "full",
+        columns: 12,
+      },
     ]);
   });
 });
@@ -182,26 +195,29 @@ describe("stored flow is respected, stale tokens are additive-safe", () => {
 
   it("drops a stored attribute token whose attribute no longer exists", () => {
     const tokens = effectiveAttributeFlowTokens(
-      section({ attribute_flow: [
-        { kind: "attribute", name: "ghost", span: "half" },
-        { kind: "attribute", name: "a", span: "quarter" },
-      ] }),
+      section({
+        attribute_flow: [
+          { kind: "attribute", name: "ghost", span: "half" },
+          { kind: "attribute", name: "a", span: "quarter" },
+        ],
+      }),
       [attr("a")]
     );
-    expect(tokens).toEqual([
-      { kind: "attribute", name: "a", span: "quarter" },
-    ]);
+    expect(tokens).toEqual([{ kind: "attribute", name: "a", span: "quarter" }]);
   });
 });
 
 describe("consistency maintenance", () => {
   it("renames a section token and merges onto an existing one", () => {
-    expect(
-      renameSectionToken([{ kind: "section", name: "a" }], "a", "b")
-    ).toEqual([{ kind: "section", name: "b" }]);
+    expect(renameSectionToken([{ kind: "section", name: "a" }], "a", "b")).toEqual([
+      { kind: "section", name: "b" },
+    ]);
     expect(
       renameSectionToken(
-        [{ kind: "section", name: "a" }, { kind: "section", name: "b" }],
+        [
+          { kind: "section", name: "a" },
+          { kind: "section", name: "b" },
+        ],
         "a",
         "b"
       )
@@ -223,7 +239,10 @@ describe("consistency maintenance", () => {
         ],
         "a"
       )
-    ).toEqual([{ kind: "spacer", size: "lg" }, { kind: "section", name: "b" }]);
+    ).toEqual([
+      { kind: "spacer", size: "lg" },
+      { kind: "section", name: "b" },
+    ]);
   });
 
   it("pruneSectionFlow removes dangling section tokens, keeps spacers and an empty-name no-op", () => {
@@ -236,7 +255,10 @@ describe("consistency maintenance", () => {
         ],
         ["a"]
       )
-    ).toEqual([{ kind: "section", name: "a" }, { kind: "spacer", size: "sm" }]);
+    ).toEqual([
+      { kind: "section", name: "a" },
+      { kind: "spacer", size: "sm" },
+    ]);
     expect(pruneSectionFlow([{ kind: "section", name: "a" }], [])).toEqual([
       { kind: "section", name: "a" },
     ]);
@@ -245,10 +267,12 @@ describe("consistency maintenance", () => {
   it("pruneAttributeFlows drops dangling attribute tokens only", () => {
     const out = pruneAttributeFlows(
       [
-        section({ attribute_flow: [
-          { kind: "attribute", name: "ghost", span: "half" },
-          { kind: "spacer", size: "md" },
-        ] }),
+        section({
+          attribute_flow: [
+            { kind: "attribute", name: "ghost", span: "half" },
+            { kind: "spacer", size: "md" },
+          ],
+        }),
         section({ name: "untouched" }),
       ],
       ["a"]

@@ -17,8 +17,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 vi.mock("../../api/requirements");
 vi.mock("../../context/WorkspaceContext");
 vi.mock("../../api/workflow-transitions", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../api/workflow-transitions")>();
+  const actual = await importOriginal<typeof import("../../api/workflow-transitions")>();
   return {
     ...actual,
     workflowTransitionsApi: {
@@ -42,10 +41,7 @@ vi.mock("../../api/reviews", async (importOriginal) => {
 });
 vi.mock("react-i18next", () => {
   // Interpolate `count` so the badge/hint text carries the number under test.
-  const t = (
-    key: string,
-    fallbackOrOptions?: string | Record<string, unknown>,
-  ): string => {
+  const t = (key: string, fallbackOrOptions?: string | Record<string, unknown>): string => {
     if (typeof fallbackOrOptions === "string") return fallbackOrOptions;
     const count = (fallbackOrOptions ?? {}).count;
     return count === undefined ? key : `${key}:${String(count)}`;
@@ -68,7 +64,7 @@ const renderView = () => {
   return render(
     <QueryClientProvider client={queryClient}>
       <ReviewsView />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
 };
 
@@ -80,15 +76,14 @@ const renderView = () => {
 function routeCounts(total: number, perType: number): void {
   vi.mocked(reviewsApi.listPendingCount).mockImplementation(
     async (_workspaceId: string, artifactType?: string) =>
-      artifactType === undefined ? total : perType,
+      artifactType === undefined ? total : perType
   );
 }
 
 /** Calls to the workspace-wide aggregate (no artifact type). */
 function workspaceWideCalls(): number {
-  return vi
-    .mocked(reviewsApi.listPendingCount)
-    .mock.calls.filter((call) => call.length === 1).length;
+  return vi.mocked(reviewsApi.listPendingCount).mock.calls.filter((call) => call.length === 1)
+    .length;
 }
 
 describe("ReviewsView — aggregate pending count (#1193)", () => {
@@ -103,9 +98,11 @@ describe("ReviewsView — aggregate pending count (#1193)", () => {
       previous: null,
       results: [],
     } as never);
-    vi.mocked(requirementsModule.requirementsApi.getTransitions).mockResolvedValue(
-      { current_state: null, states: [], allowed_transitions: [] } as never,
-    );
+    vi.mocked(requirementsModule.requirementsApi.getTransitions).mockResolvedValue({
+      current_state: null,
+      states: [],
+      allowed_transitions: [],
+    } as never);
   });
 
   it("shows the workspace-wide total and the other-types hint when the default type is empty", async () => {
@@ -115,16 +112,12 @@ describe("ReviewsView — aggregate pending count (#1193)", () => {
     renderView();
 
     await waitFor(() => {
-      expect(screen.getByTestId("reviews-total-pending")).toHaveTextContent(
-        "68",
-      );
+      expect(screen.getByTestId("reviews-total-pending")).toHaveTextContent("68");
     });
     // The queue is genuinely empty for the selected type...
     expect(screen.getByTestId("reviews-empty")).toBeInTheDocument();
     // ...but no longer looks like the workspace has nothing to approve.
-    expect(screen.getByTestId("reviews-other-types-hint")).toHaveTextContent(
-      "otherTypesHint",
-    );
+    expect(screen.getByTestId("reviews-other-types-hint")).toHaveTextContent("otherTypesHint");
   });
 
   it("still shows the total when the selected type has hits (hint reports the remainder)", async () => {
@@ -149,9 +142,7 @@ describe("ReviewsView — aggregate pending count (#1193)", () => {
     renderView();
 
     await waitFor(() => {
-      expect(screen.getByTestId("reviews-total-pending")).toHaveTextContent(
-        "68",
-      );
+      expect(screen.getByTestId("reviews-total-pending")).toHaveTextContent("68");
     });
     expect(screen.getByTestId("reviews-other-types-hint")).toBeInTheDocument();
     expect(screen.queryByTestId("reviews-empty")).toBeNull();
@@ -170,9 +161,7 @@ describe("ReviewsView — aggregate pending count (#1193)", () => {
   });
 
   it("degrades quietly when the aggregate count fails (no error banner for a badge)", async () => {
-    vi.mocked(reviewsApi.listPendingCount).mockRejectedValue(
-      new Error("aggregate unavailable"),
-    );
+    vi.mocked(reviewsApi.listPendingCount).mockRejectedValue(new Error("aggregate unavailable"));
 
     renderView();
 
@@ -242,9 +231,7 @@ describe("ReviewsView — aggregate pending count (#1193)", () => {
     await waitFor(() => expect(approve).not.toBeDisabled());
     await user.click(approve);
 
-    await waitFor(() =>
-      expect(requirementsModule.requirementsApi.transition).toHaveBeenCalled(),
-    );
+    await waitFor(() => expect(requirementsModule.requirementsApi.transition).toHaveBeenCalled());
     await waitFor(() => expect(workspaceWideCalls()).toBeGreaterThanOrEqual(2));
   });
 });

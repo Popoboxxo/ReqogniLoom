@@ -112,120 +112,100 @@ export function IcdDetailPane({
   return (
     <div className={styles.detailPane}>
       <div className={styles.detailColumn} ref={detailScrollRef}>
-      {/* Spec §5.1 #1: the skip link is the first focusable element of the
+        {/* Spec §5.1 #1: the skip link is the first focusable element of the
           detail area and the only way into the inspector that does not
           require walking the detail first (#1762 M6). */}
-      <a
-        href="#inspector-heading"
-        className={`btn-ghost ${styles.inspectorSkipLink}`}
-        data-testid="inspector-skip-link"
-        onClick={(event) => {
-          event.preventDefault();
-          focusInspectorHeading();
-        }}
-      >
-        {t("sidebar.inspector.skipLink", "Direkt zum Inspektor")}
-      </a>
-      <div className={styles.header}>
-        <div>
-          <h2
-            data-testid="icd-detail-title"
-            className={styles.title}
-          >
-            {detail.name}{" "}
-            <VersionBadge version={detail.version} />
-          </h2>
-          <p className={styles.subtitle}>
-            {t("icds.source")}: {artifactLabel(detail.source_element_id)} →{" "}
-            {t("icds.target")}: {artifactLabel(detail.target_element_id)}
-          </p>
-          {/* REQ-173: WorkflowEngine-driven status editor for the ICD. */}
-          <div className={styles.statusEditorWrap}>
-            <WorkflowStatusEditor
-              artifactType="icd"
-              artifactId={detail.id}
-              currentStatus={detail.status ?? undefined}
-              onTransitionComplete={onWorkflowTransition}
-            />
-          </div>
-        </div>
-        <button
-          type="button"
-          data-testid="icd-new-version-btn"
-          onClick={() => setShowNewVersion((v) => !v)}
-          className={`btn-secondary ${styles.newVersionBtn}`}
+        <a
+          href="#inspector-heading"
+          className={`btn-ghost ${styles.inspectorSkipLink}`}
+          data-testid="inspector-skip-link"
+          onClick={(event) => {
+            event.preventDefault();
+            focusInspectorHeading();
+          }}
         >
-          {showNewVersion ? t("actions.cancel") : `+ ${t("icds.newVersion")}`}
-        </button>
-      </div>
-
-      {showNewVersion && (
-        <div
-          data-testid="icd-new-version-form"
-          className={styles.newVersionForm}
-        >
-          <p className={styles.newVersionHint}>
-            {t("icds.immutableHint")}
-          </p>
-          <IcdContractFields
-            variant="inline"
-            idPrefix="icd-nv"
-            testIdPrefix="icd-nv"
-            value={{
-              direction: nvDirection,
-              interfaceType: nvInterfaceType,
-              contract: nvContract,
-              preconditions: nvPre,
-              postconditions: nvPost,
-              invariants: nvInv,
-            }}
-            onChange={handleContractChange}
-          />
-          {formError && (
-            <p
-              role="alert"
-              className={styles.formError}
-            >
-              {formError}
+          {t("sidebar.inspector.skipLink", "Direkt zum Inspektor")}
+        </a>
+        <div className={styles.header}>
+          <div>
+            <h2 data-testid="icd-detail-title" className={styles.title}>
+              {detail.name} <VersionBadge version={detail.version} />
+            </h2>
+            <p className={styles.subtitle}>
+              {t("icds.source")}: {artifactLabel(detail.source_element_id)} → {t("icds.target")}:{" "}
+              {artifactLabel(detail.target_element_id)}
             </p>
-          )}
-          <div className={styles.formActions}>
-            <button
-              type="button"
-              data-testid="icd-new-version-submit"
-              onClick={onNewVersion}
-              disabled={isSaving}
-              className={`btn-primary ${styles.submitBtn} ${isSaving ? styles.submitBtnDisabled : styles.submitBtnEnabled}`}
-            >
-              {isSaving ? t("actions.saving") : t("actions.save")}
-            </button>
-            <button
-              type="button"
-              data-testid="icd-new-version-cancel"
-              onClick={() => {
-                setShowNewVersion(false);
-                setFormError(null);
-              }}
-              className={`btn-secondary ${styles.cancelBtn}`}
-            >
-              {t("actions.cancel")}
-            </button>
+            {/* REQ-173: WorkflowEngine-driven status editor for the ICD. */}
+            <div className={styles.statusEditorWrap}>
+              <WorkflowStatusEditor
+                artifactType="icd"
+                artifactId={detail.id}
+                currentStatus={detail.status ?? undefined}
+                onTransitionComplete={onWorkflowTransition}
+              />
+            </div>
           </div>
-        </div>
-      )}
-
-      <div>
-          <div
-            data-testid="icd-contract-section"
-            className={styles.contractSection}
+          <button
+            type="button"
+            data-testid="icd-new-version-btn"
+            onClick={() => setShowNewVersion((v) => !v)}
+            className={`btn-secondary ${styles.newVersionBtn}`}
           >
-            <h3 className={styles.contractHeading}>
-              {t("icds.contract")}
-            </h3>
-            <ReadOnlyField
-              label={t("icds.interfaceType")}
-              value={detail.interface_type ?? "—"}
+            {showNewVersion ? t("actions.cancel") : `+ ${t("icds.newVersion")}`}
+          </button>
+        </div>
+
+        {showNewVersion && (
+          <div data-testid="icd-new-version-form" className={styles.newVersionForm}>
+            <p className={styles.newVersionHint}>{t("icds.immutableHint")}</p>
+            <IcdContractFields
+              variant="inline"
+              idPrefix="icd-nv"
+              testIdPrefix="icd-nv"
+              value={{
+                direction: nvDirection,
+                interfaceType: nvInterfaceType,
+                contract: nvContract,
+                preconditions: nvPre,
+                postconditions: nvPost,
+                invariants: nvInv,
+              }}
+              onChange={handleContractChange}
             />
+            {formError && (
+              <p role="alert" className={styles.formError}>
+                {formError}
+              </p>
+            )}
+            <div className={styles.formActions}>
+              <button
+                type="button"
+                data-testid="icd-new-version-submit"
+                onClick={onNewVersion}
+                disabled={isSaving}
+                className={`btn-primary ${styles.submitBtn} ${isSaving ? styles.submitBtnDisabled : styles.submitBtnEnabled}`}
+              >
+                {isSaving ? t("actions.saving") : t("actions.save")}
+              </button>
+              <button
+                type="button"
+                data-testid="icd-new-version-cancel"
+                onClick={() => {
+                  setShowNewVersion(false);
+                  setFormError(null);
+                }}
+                className={`btn-secondary ${styles.cancelBtn}`}
+              >
+                {t("actions.cancel")}
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div>
+          <div data-testid="icd-contract-section" className={styles.contractSection}>
+            <h3 className={styles.contractHeading}>{t("icds.contract")}</h3>
+            <ReadOnlyField label={t("icds.interfaceType")} value={detail.interface_type ?? "—"} />
             <ReadOnlyField
               label={t("icds.direction")}
               value={
@@ -239,28 +219,14 @@ export function IcdDetailPane({
               }
             />
             <div className={styles.fieldGroup}>
-              <label className={styles.fieldLabel}>
-                {t("icds.contract")}
-              </label>
-              <div
-                data-testid="icd-contract-textarea"
-                className={styles.contractTextarea}
-              >
+              <label className={styles.fieldLabel}>{t("icds.contract")}</label>
+              <div data-testid="icd-contract-textarea" className={styles.contractTextarea}>
                 {detail.semantic_description || "—"}
               </div>
             </div>
-            <ReadOnlyList
-              label={t("icds.preconditions")}
-              values={detail.preconditions}
-            />
-            <ReadOnlyList
-              label={t("icds.postconditions")}
-              values={detail.postconditions}
-            />
-            <ReadOnlyList
-              label={t("icds.invariants")}
-              values={detail.invariants}
-            />
+            <ReadOnlyList label={t("icds.preconditions")} values={detail.preconditions} />
+            <ReadOnlyList label={t("icds.postconditions")} values={detail.postconditions} />
+            <ReadOnlyList label={t("icds.invariants")} values={detail.invariants} />
           </div>
 
           {/* REQ-006: Show similar interfaces based on name token similarity. */}
@@ -269,7 +235,7 @@ export function IcdDetailPane({
             allICDs={allICDs}
             onSelect={onSelectIcd}
           />
-      </div>
+        </div>
       </div>
 
       {/* #1762/M6: the grid track (`2fr 1fr`) and the separate
@@ -309,12 +275,8 @@ const ReadOnlyField = memo(function ReadOnlyField({
 }: ReadOnlyFieldProps): JSX.Element {
   return (
     <div className={styles.readOnlyFieldWrap}>
-      <label className={styles.fieldLabel}>
-        {label}
-      </label>
-      <div className={styles.readOnlyValue}>
-        {value}
-      </div>
+      <label className={styles.fieldLabel}>{label}</label>
+      <div className={styles.readOnlyValue}>{value}</div>
     </div>
   );
 });
@@ -335,10 +297,7 @@ interface ReadOnlyListProps {
 // REQ-092: memoized for performance — pure list. ``values`` is a stable array
 // reference off the ``detail`` object (preconditions/postconditions/invariants),
 // so memo skips re-rendering when the parent re-renders for form-input changes.
-const ReadOnlyList = memo(function ReadOnlyList({
-  label,
-  values,
-}: ReadOnlyListProps): JSX.Element {
+const ReadOnlyList = memo(function ReadOnlyList({ label, values }: ReadOnlyListProps): JSX.Element {
   const textValues = values.filter((v): v is string => typeof v === "string");
   if (import.meta.env.DEV && textValues.length !== values.length) {
     // Developer-facing signal only: the payload violates the documented
@@ -354,13 +313,9 @@ const ReadOnlyList = memo(function ReadOnlyList({
   }
   return (
     <div className={styles.readOnlyFieldWrap}>
-      <label className={styles.fieldLabel}>
-        {label}
-      </label>
+      <label className={styles.fieldLabel}>{label}</label>
       {textValues.length === 0 ? (
-        <div className={styles.readOnlyListEmpty}>
-          —
-        </div>
+        <div className={styles.readOnlyListEmpty}>—</div>
       ) : (
         <ul className={styles.readOnlyList}>
           {textValues.map((v, i) => (
@@ -397,19 +352,10 @@ function SimilarIcdRow({ icd, score, onSelect }: SimilarIcdRowProps): JSX.Elemen
   const activation = useActivationKeys(() => onSelect(icd.id));
 
   return (
-    <li
-      data-testid={`similar-icd-${icd.id}`}
-      {...activation}
-      className={styles.similarItem}
-    >
+    <li data-testid={`similar-icd-${icd.id}`} {...activation} className={styles.similarItem}>
       <div className={styles.similarItemRow}>
-        <span className={styles.similarItemName}>
-          {icd.name}
-        </span>
-        <span
-          data-testid={`similarity-score-${icd.id}`}
-          className={styles.similarItemScore}
-        >
+        <span className={styles.similarItemName}>{icd.name}</span>
+        <span data-testid={`similarity-score-${icd.id}`} className={styles.similarItemScore}>
           {Math.round(score * 100)}%
         </span>
       </div>
@@ -417,11 +363,7 @@ function SimilarIcdRow({ icd, score, onSelect }: SimilarIcdRowProps): JSX.Elemen
   );
 }
 
-function SimilarIcdsPanel({
-  currentICD,
-  allICDs,
-  onSelect,
-}: SimilarIcdsPanelProps): JSX.Element {
+function SimilarIcdsPanel({ currentICD, allICDs, onSelect }: SimilarIcdsPanelProps): JSX.Element {
   const { t } = useTranslation();
 
   // REQ-092: memoized for performance — findSimilarICDs runs an O(n·m) Jaccard
@@ -438,13 +380,8 @@ function SimilarIcdsPanel({
   }
 
   return (
-    <div
-      data-testid="similar-icds-panel"
-      className={styles.similarPanel}
-    >
-      <h4 className={styles.similarHeading}>
-        {t("icds.similarInterfaces")}
-      </h4>
+    <div data-testid="similar-icds-panel" className={styles.similarPanel}>
+      <h4 className={styles.similarHeading}>{t("icds.similarInterfaces")}</h4>
       <ul className={styles.similarList}>
         {similarICDs.map(({ icd, score }) => (
           <SimilarIcdRow key={icd.id} icd={icd} score={score} onSelect={onSelect} />

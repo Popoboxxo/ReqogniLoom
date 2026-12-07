@@ -36,12 +36,14 @@ describe("ThemeContext two-axis", () => {
         },
       ],
     });
-    (
-      themePalettesApi.getPreference as ReturnType<typeof vi.fn>
-    ).mockResolvedValue({ palette_key: "bauhaus", mode: "light" });
-    (
-      themePalettesApi.getTenantDefault as ReturnType<typeof vi.fn>
-    ).mockResolvedValue({ palette_key: "default", mode: "dark" });
+    (themePalettesApi.getPreference as ReturnType<typeof vi.fn>).mockResolvedValue({
+      palette_key: "bauhaus",
+      mode: "light",
+    });
+    (themePalettesApi.getTenantDefault as ReturnType<typeof vi.fn>).mockResolvedValue({
+      palette_key: "default",
+      mode: "dark",
+    });
   });
 
   it("resolves to the user's own preference when set", async () => {
@@ -50,9 +52,7 @@ describe("ThemeContext two-axis", () => {
         <Consumer />
       </ThemeProvider>
     );
-    await waitFor(() =>
-      expect(screen.getByTestId("palette-key")).toHaveTextContent("bauhaus")
-    );
+    await waitFor(() => expect(screen.getByTestId("palette-key")).toHaveTextContent("bauhaus"));
     expect(screen.getByTestId("mode")).toHaveTextContent("light");
   });
 
@@ -63,24 +63,21 @@ describe("ThemeContext two-axis", () => {
       </ThemeProvider>
     );
     await waitFor(() =>
-      expect(
-        document.documentElement.style.getPropertyValue("--color-primary")
-      ).toBe("#dddddd")
+      expect(document.documentElement.style.getPropertyValue("--color-primary")).toBe("#dddddd")
     );
   });
 
   it("falls back to tenant default when no user preference is set", async () => {
-    (
-      themePalettesApi.getPreference as ReturnType<typeof vi.fn>
-    ).mockResolvedValue({ palette_key: null, mode: null });
+    (themePalettesApi.getPreference as ReturnType<typeof vi.fn>).mockResolvedValue({
+      palette_key: null,
+      mode: null,
+    });
     render(
       <ThemeProvider>
         <Consumer />
       </ThemeProvider>
     );
-    await waitFor(() =>
-      expect(screen.getByTestId("palette-key")).toHaveTextContent("default")
-    );
+    await waitFor(() => expect(screen.getByTestId("palette-key")).toHaveTextContent("default"));
     expect(screen.getByTestId("mode")).toHaveTextContent("dark");
   });
 
@@ -90,9 +87,7 @@ describe("ThemeContext two-axis", () => {
         <Consumer />
       </ThemeProvider>
     );
-    await waitFor(() =>
-      expect(screen.getByTestId("palette-key")).toHaveTextContent("bauhaus")
-    );
+    await waitFor(() => expect(screen.getByTestId("palette-key")).toHaveTextContent("bauhaus"));
     fireEvent.click(screen.getByTestId("set-default-dark"));
     expect(screen.getByTestId("palette-key")).toHaveTextContent("default");
     expect(screen.getByTestId("mode")).toHaveTextContent("dark");
@@ -111,9 +106,7 @@ describe("ThemeContext two-axis", () => {
       </ThemeProvider>
     );
     // Initial fallback state survives the failed bootstrap.
-    await waitFor(() =>
-      expect(themePalettesApi.list).toHaveBeenCalled()
-    );
+    await waitFor(() => expect(themePalettesApi.list).toHaveBeenCalled());
     expect(screen.getByTestId("palette-key")).toHaveTextContent("default");
     expect(screen.getByTestId("mode")).toHaveTextContent("dark");
   });
@@ -125,10 +118,7 @@ function Consumer() {
     <div>
       <span data-testid="palette-key">{paletteKey}</span>
       <span data-testid="mode">{mode}</span>
-      <button
-        data-testid="set-default-dark"
-        onClick={() => setPreference("default", "dark")}
-      />
+      <button data-testid="set-default-dark" onClick={() => setPreference("default", "dark")} />
     </div>
   );
 }

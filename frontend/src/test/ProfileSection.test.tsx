@@ -127,7 +127,10 @@ describe("ProfileSection", () => {
     const [url, options] = patchCall as [string, RequestInit];
     expect(url).toBe("/api/v1/auth/me/");
     expect(options.method).toBe("PATCH");
-    expect(JSON.parse(options.body as string)).toEqual({ first_name: "Grace", last_name: "Hopper" });
+    expect(JSON.parse(options.body as string)).toEqual({
+      first_name: "Grace",
+      last_name: "Hopper",
+    });
   });
 });
 
@@ -225,7 +228,18 @@ describe("ProfileSection Ctrl/Cmd+S (#1087)", () => {
     });
     const fetchMock = seedUser("Ada", "Lovelace", async () => {
       await gate;
-      return { user: { id: "u-1", username: "tester", email: "t@x.test", first_name: "Ada", last_name: "Lovelace", is_active: true, tenant_id: null, roles: [] } };
+      return {
+        user: {
+          id: "u-1",
+          username: "tester",
+          email: "t@x.test",
+          first_name: "Ada",
+          last_name: "Lovelace",
+          is_active: true,
+          tenant_id: null,
+          roles: [],
+        },
+      };
     });
     await enterEditMode();
 

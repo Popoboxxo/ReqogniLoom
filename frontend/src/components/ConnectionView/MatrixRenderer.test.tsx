@@ -18,9 +18,7 @@ vi.mock("react-i18next", () => {
       .split(".")
       .reduce<unknown>(
         (node, segment) =>
-          node && typeof node === "object"
-            ? (node as Record<string, unknown>)[segment]
-            : undefined,
+          node && typeof node === "object" ? (node as Record<string, unknown>)[segment] : undefined,
         de
       );
     return typeof value === "string" ? value : undefined;
@@ -170,9 +168,7 @@ describe("MatrixRenderer", () => {
       />
     );
 
-    expect(screen.getByTestId("matrix-page-indicator")).toHaveTextContent(
-      "Seite 1 von 2"
-    );
+    expect(screen.getByTestId("matrix-page-indicator")).toHaveTextContent("Seite 1 von 2");
     // Window of two rows: r1 and r2; r3 is on the next page.
     expect(screen.getByTestId("matrix-row-r1")).toBeInTheDocument();
     expect(screen.queryByTestId("matrix-row-r3")).not.toBeInTheDocument();
@@ -200,14 +196,8 @@ describe("MatrixRenderer", () => {
 
     const icon = screen.getByTestId("matrix-lock-r4");
     expect(icon).toHaveAttribute("title", "Freigegeben");
-    expect(screen.getByTestId("matrix-row-r4")).toHaveAttribute(
-      "data-locked",
-      "true"
-    );
-    expect(screen.getByTestId("matrix-row-r1")).toHaveAttribute(
-      "data-locked",
-      "false"
-    );
+    expect(screen.getByTestId("matrix-row-r4")).toHaveAttribute("data-locked", "true");
+    expect(screen.getByTestId("matrix-row-r1")).toHaveAttribute("data-locked", "false");
   });
 
   it("shows the second page and disables 'next' on the last page", () => {
@@ -221,9 +211,7 @@ describe("MatrixRenderer", () => {
       />
     );
 
-    expect(screen.getByTestId("matrix-page-indicator")).toHaveTextContent(
-      "Seite 2 von 2"
-    );
+    expect(screen.getByTestId("matrix-page-indicator")).toHaveTextContent("Seite 2 von 2");
     expect(screen.getByTestId("matrix-row-r3")).toBeInTheDocument();
     expect(screen.getByTestId("matrix-next")).toBeDisabled();
   });
@@ -234,7 +222,9 @@ describe("MatrixRenderer", () => {
   it("[V6] renders the level badge in the row header", () => {
     render(
       <MatrixRenderer
-        requirements={[requirement({ id: "r5", title: "Level row", level: 3, tier_name: "Subsystem" })]}
+        requirements={[
+          requirement({ id: "r5", title: "Level row", level: 3, tier_name: "Subsystem" }),
+        ]}
         elements={ELEMENTS}
         page={1}
         pageSize={10}

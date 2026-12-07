@@ -95,9 +95,9 @@ export const workspacesApi = {
     layout: "requirement_document" | "traceability_matrix" = "requirement_document"
   ): Promise<Blob> {
     // Auth flows via the httpOnly cookie (REQ-052) — send credentials, no header.
-    const resp = await fetch(
-      `/api/v1/workspaces/${id}/reports/pdf/?layout=${layout}`
-    , { credentials: "same-origin" });
+    const resp = await fetch(`/api/v1/workspaces/${id}/reports/pdf/?layout=${layout}`, {
+      credentials: "same-origin",
+    });
     if (!resp.ok) {
       throw new Error(`PDF export failed: ${resp.status}`);
     }

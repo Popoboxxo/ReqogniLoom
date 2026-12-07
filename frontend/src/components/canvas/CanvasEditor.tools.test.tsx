@@ -21,9 +21,7 @@ function render(ui: ReactElement) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return rtlRender(
-    <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>
-  );
+  return rtlRender(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
 }
 
 // Shared registry of created canvas instances, hoisted so the vi.mock factory
@@ -272,7 +270,13 @@ describe("CanvasEditor — connector follow (REQ-L2-CV-004)", () => {
     const canvas = await latestCanvas();
 
     const source = new fabric.Rect({ left: 0, top: 0, width: 20, height: 20, data: { id: "A" } });
-    const target = new fabric.Rect({ left: 100, top: 100, width: 20, height: 20, data: { id: "B" } });
+    const target = new fabric.Rect({
+      left: 100,
+      top: 100,
+      width: 20,
+      height: 20,
+      data: { id: "B" },
+    });
     const line = new fabric.Line([10, 10, 110, 110], {
       data: { type: "connector", id: "L1", fromId: "A", toId: "B" },
     });
@@ -304,11 +308,19 @@ describe("CanvasEditor — drag-to-connect traces (REQ-L2-CV-004)", () => {
     const canvas = await latestCanvas();
 
     const source = new fabric.Rect({
-      left: 0, top: 0, width: 20, height: 20, selectable: true,
+      left: 0,
+      top: 0,
+      width: 20,
+      height: 20,
+      selectable: true,
       data: { id: "A", type: "rect" },
     }) as unknown as AnyProps;
     const target = new fabric.Rect({
-      left: 100, top: 100, width: 20, height: 20, selectable: true,
+      left: 100,
+      top: 100,
+      width: 20,
+      height: 20,
+      selectable: true,
       data: { id: "B", type: "rect" },
     }) as unknown as AnyProps;
     canvas._objects.push(source, target);
@@ -350,7 +362,11 @@ describe("CanvasEditor — drag-to-connect traces (REQ-L2-CV-004)", () => {
     const canvas = await latestCanvas();
 
     const source = new fabric.Rect({
-      left: 0, top: 0, width: 20, height: 20, selectable: true,
+      left: 0,
+      top: 0,
+      width: 20,
+      height: 20,
+      selectable: true,
       data: { id: "A", type: "rect" },
     }) as unknown as AnyProps;
     canvas._objects.push(source);
@@ -383,7 +399,10 @@ describe("CanvasEditor — node labels", () => {
     const canvas = await latestCanvas();
 
     const shape = new fabric.Rect({
-      left: 0, top: 0, width: 100, height: 60,
+      left: 0,
+      top: 0,
+      width: 100,
+      height: 60,
       data: { id: "S1", type: "rect" },
     }) as unknown as AnyProps;
     canvas._objects.push(shape);
@@ -403,7 +422,10 @@ describe("CanvasEditor — node labels", () => {
     const canvas = await latestCanvas();
 
     const shape = new fabric.Rect({
-      left: 0, top: 0, width: 100, height: 60,
+      left: 0,
+      top: 0,
+      width: 100,
+      height: 60,
       data: { id: "S1", type: "rect" },
     }) as unknown as AnyProps;
     canvas._objects.push(shape);

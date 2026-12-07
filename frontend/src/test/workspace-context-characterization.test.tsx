@@ -28,10 +28,7 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent, act } from "@testing-library/react";
 import { AuthProvider } from "../context/AuthContext";
-import {
-  WorkspaceProvider,
-  useWorkspace,
-} from "../context/WorkspaceContext";
+import { WorkspaceProvider, useWorkspace } from "../context/WorkspaceContext";
 import { ThemeProvider } from "../context/ThemeContext";
 import { preferencesApi } from "../api/preferences";
 import { workspacesApi } from "../api/workspaces";
@@ -46,14 +43,7 @@ import type { Workspace } from "../types";
 
 vi.mock("../api/preferences", () => ({
   preferencesApi: { get: vi.fn(), update: vi.fn() },
-  OPTIONAL_FEATURES: [
-    "adr",
-    "risk",
-    "issue",
-    "diagrams",
-    "icds",
-    "metrics",
-  ] as const,
+  OPTIONAL_FEATURES: ["adr", "risk", "issue", "diagrams", "icds", "metrics"] as const,
 }));
 
 vi.mock("../api/workspaces", () => ({
@@ -152,37 +142,22 @@ function Harness(): JSX.Element {
       <span data-testid="fn-setActiveWorkspace">{typeof w.setActiveWorkspace}</span>
       <span data-testid="fn-reloadWorkspaces">{typeof w.reloadWorkspaces}</span>
       <span data-testid="fn-terminologyLabel">{typeof w.terminologyLabel}</span>
-      <span data-testid="fn-markLanguageOverrideActive">
-        {typeof w.markLanguageOverrideActive}
-      </span>
-      <span data-testid="fn-clearLanguageOverride">
-        {typeof w.clearLanguageOverride}
-      </span>
+      <span data-testid="fn-markLanguageOverrideActive">{typeof w.markLanguageOverrideActive}</span>
+      <span data-testid="fn-clearLanguageOverride">{typeof w.clearLanguageOverride}</span>
 
       <button
         data-testid="show-risk"
-        onClick={() =>
-          void w.setFeatureVisible("risk", true).catch(() => setError("risk-error"))
-        }
+        onClick={() => void w.setFeatureVisible("risk", true).catch(() => setError("risk-error"))}
       >
         show risk
       </button>
-      <button
-        data-testid="hide-all-optional"
-        onClick={() => void w.setHideAllOptional(true)}
-      >
+      <button data-testid="hide-all-optional" onClick={() => void w.setHideAllOptional(true)}>
         hide all optional
       </button>
-      <button
-        data-testid="mark-language-override"
-        onClick={() => w.markLanguageOverrideActive()}
-      >
+      <button data-testid="mark-language-override" onClick={() => w.markLanguageOverrideActive()}>
         mark language override
       </button>
-      <button
-        data-testid="clear-language-override"
-        onClick={() => w.clearLanguageOverride()}
-      >
+      <button data-testid="clear-language-override" onClick={() => w.clearLanguageOverride()}>
         clear language override
       </button>
       <span data-testid="error">{error}</span>
@@ -255,7 +230,9 @@ describe("WorkspaceContext value characterization (Phase 5a)", () => {
       "terminologyLabel",
       "userOverrides",
       "workspaces",
-    ].sort().join(",");
+    ]
+      .sort()
+      .join(",");
 
     expect(screen.getByTestId("keys").textContent).toBe(expected);
   });
@@ -361,20 +338,14 @@ describe("WorkspaceContext value characterization (Phase 5a)", () => {
     });
     expect(screen.getByTestId("visible-risk").textContent).toBe("false");
     expect(screen.getByTestId("overridden-risk").textContent).toBe("false");
-    expect(screen.getByTestId("user-overrides").textContent).toBe(
-      JSON.stringify({ adr: false })
-    );
+    expect(screen.getByTestId("user-overrides").textContent).toBe(JSON.stringify({ adr: false }));
   });
 
   it("exposes markLanguageOverrideActive / clearLanguageOverride as callable no-ops on the value", async () => {
     await renderLoaded();
 
-    expect(screen.getByTestId("fn-markLanguageOverrideActive").textContent).toBe(
-      "function"
-    );
-    expect(screen.getByTestId("fn-clearLanguageOverride").textContent).toBe(
-      "function"
-    );
+    expect(screen.getByTestId("fn-markLanguageOverrideActive").textContent).toBe("function");
+    expect(screen.getByTestId("fn-clearLanguageOverride").textContent).toBe("function");
 
     // Calling them must not throw and must not disturb the visible value.
     fireEvent.click(screen.getByTestId("mark-language-override"));

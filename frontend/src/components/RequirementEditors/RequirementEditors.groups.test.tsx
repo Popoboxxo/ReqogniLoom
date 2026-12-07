@@ -40,8 +40,7 @@ vi.mock("react-i18next", async (importActual) => {
   return {
     ...actual,
     useTranslation: () => ({
-      t: (key: string, fallback?: string) =>
-        resolveLocaleKey(key) ?? fallback ?? key,
+      t: (key: string, fallback?: string) => resolveLocaleKey(key) ?? fallback ?? key,
       i18n: { language: "de", t: (key: string) => resolveLocaleKey(key) ?? key },
       ready: true,
     }),
@@ -79,8 +78,8 @@ vi.mock("../../api/client", async (importActual) => {
                 tenant_id: "t-1",
                 roles: mockAuthRoles,
               }
-            : {},
-        ),
+            : {}
+        )
       ),
       post: vi.fn().mockResolvedValue({}),
       put: vi.fn().mockResolvedValue({}),
@@ -106,9 +105,7 @@ vi.mock("../../api/requirements", () => ({
       allowed_transitions: [],
     }),
     transition: vi.fn().mockResolvedValue({}),
-    aiDecomposeNextLevel: vi
-      .fn()
-      .mockResolvedValue({ drafts: [], parent_requirement_id: "req-1" }),
+    aiDecomposeNextLevel: vi.fn().mockResolvedValue({ drafts: [], parent_requirement_id: "req-1" }),
   },
 }));
 
@@ -221,7 +218,7 @@ function renderEditor(): ReturnType<typeof render> {
           </ThemeProvider>
         </AuthProvider>
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
 }
 
@@ -267,9 +264,7 @@ describe("RequirementEditors — group management as a dialog (G1)", () => {
     const leftColumn = screen.getByTestId("splitview-list");
 
     expect(within(leftColumn).getByTestId("req-list-tree")).toBeInTheDocument();
-    expect(
-      within(leftColumn).queryByTestId("group-manager"),
-    ).not.toBeInTheDocument();
+    expect(within(leftColumn).queryByTestId("group-manager")).not.toBeInTheDocument();
   });
 
   it("opens the group dialog from the toolbar button", async () => {
@@ -298,9 +293,7 @@ describe("RequirementEditors — group management as a dialog (G1)", () => {
     await user.keyboard("{Escape}");
 
     await waitFor(() => {
-      expect(
-        screen.queryByTestId("group-manager-dialog"),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByTestId("group-manager-dialog")).not.toBeInTheDocument();
     });
     expect(screen.queryByTestId("group-manager")).not.toBeInTheDocument();
     expect(document.activeElement).toBe(trigger);
@@ -324,11 +317,7 @@ describe("RequirementEditors — group management as a dialog (G1)", () => {
     await user.click(within(dialog).getByTestId("group-create-btn"));
 
     await waitFor(() => {
-      expect(groupsApi.create).toHaveBeenCalledWith(
-        expect.any(String),
-        "Chassis",
-        "",
-      );
+      expect(groupsApi.create).toHaveBeenCalledWith(expect.any(String), "Chassis", "");
     });
   });
 
@@ -375,9 +364,7 @@ describe("RequirementEditors — group management as a dialog (G1)", () => {
     // This suite's i18n stub does not interpolate, so the title is asserted on
     // its stable part; the interpolated name is covered in
     // src/test/AddToGroupDialog.test.tsx.
-    expect(
-      within(dialog).getByText(/Zu Gruppe hinzufügen/),
-    ).toBeInTheDocument();
+    expect(within(dialog).getByText(/Zu Gruppe hinzufügen/)).toBeInTheDocument();
     // Existing membership is read from the same hook the manager uses.
     expect(within(dialog).getByTestId("group-add-member-grp-1")).toBeChecked();
     expect(within(dialog).getByTestId("group-add-member-grp-1")).toBeDisabled();
@@ -390,9 +377,7 @@ describe("RequirementEditors — group management as a dialog (G1)", () => {
     });
     // The hook's reload: one more group read, no route navigation.
     await waitFor(() => {
-      expect(vi.mocked(loadGroupsWithMembers).mock.calls.length).toBeGreaterThan(
-        readsBefore,
-      );
+      expect(vi.mocked(loadGroupsWithMembers).mock.calls.length).toBeGreaterThan(readsBefore);
     });
     expect(screen.getByTestId("add-to-group-dialog")).toBeInTheDocument();
   });

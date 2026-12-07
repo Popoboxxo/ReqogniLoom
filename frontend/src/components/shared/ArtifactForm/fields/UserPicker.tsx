@@ -60,12 +60,7 @@ export function UserPicker({
   const isUnknown = current !== "" && !users.some((u) => u.id === current);
 
   return (
-    <FieldShell
-      attribute={attribute}
-      language={i18n.language}
-      errors={errors}
-      testId={testId}
-    >
+    <FieldShell attribute={attribute} language={i18n.language} errors={errors} testId={testId}>
       <select
         id={testId}
         data-testid={testId}
@@ -78,9 +73,7 @@ export function UserPicker({
       >
         <option value="">{t("artifactForm.unassignedOption")}</option>
         {isUnknown ? (
-          <option value={current}>
-            {t("artifactForm.unknownValue", { value: current })}
-          </option>
+          <option value={current}>{t("artifactForm.unknownValue", { value: current })}</option>
         ) : null}
         {users.map((user) => (
           <option key={user.id} value={user.id}>
@@ -89,11 +82,7 @@ export function UserPicker({
         ))}
       </select>
       {lookupFailed ? (
-        <span
-          className={styles.help}
-          role="status"
-          data-testid={`${testId}-directory-unavailable`}
-        >
+        <span className={styles.help} role="status" data-testid={`${testId}-directory-unavailable`}>
           {t("artifactForm.userDirectoryUnavailable")}
         </span>
       ) : null}

@@ -82,8 +82,8 @@ describe("DisplayField accessibility (WS3 #937)", () => {
         testId="artifact-field-uid"
       />
     );
-    expect(
-      screen.getByTestId("artifact-field-uid").getAttribute("aria-describedby")
-    ).toBe("artifact-field-uid-help artifact-field-uid-error");
+    expect(screen.getByTestId("artifact-field-uid").getAttribute("aria-describedby")).toBe(
+      "artifact-field-uid-help artifact-field-uid-error"
+    );
   });
 });

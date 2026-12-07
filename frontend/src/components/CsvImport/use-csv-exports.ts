@@ -32,12 +32,8 @@ export interface UseCsvExportsResult {
   handleExportReqif: () => Promise<void>;
 }
 
-export function useCsvExports({
-  workspaceId,
-  t,
-}: UseCsvExportsOptions): UseCsvExportsResult {
-  const [exportEntityType, setExportEntityType] =
-    useState<ExportEntityType>("Requirement");
+export function useCsvExports({ workspaceId, t }: UseCsvExportsOptions): UseCsvExportsResult {
+  const [exportEntityType, setExportEntityType] = useState<ExportEntityType>("Requirement");
   const [isExporting, setIsExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [isExportingReqif, setIsExportingReqif] = useState(false);

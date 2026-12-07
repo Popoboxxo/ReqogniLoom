@@ -70,11 +70,7 @@ export const mainGoalApi = {
    * GET /main-goals/{id}/diff/?from_version=&to_version= — field-level diff
    * between two versions of the workspace's MainGoal chain (GH-1200).
    */
-  diff(
-    mainGoalId: UUID,
-    fromVersion: number,
-    toVersion: number
-  ): Promise<ArtifactDiffResult> {
+  diff(mainGoalId: UUID, fromVersion: number, toVersion: number): Promise<ArtifactDiffResult> {
     return apiClient.get<ArtifactDiffResult>(
       `/main-goals/${mainGoalId}/diff/?from_version=${fromVersion}&to_version=${toVersion}`
     );

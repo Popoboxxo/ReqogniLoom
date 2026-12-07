@@ -86,9 +86,7 @@ vi.mock("../api/architecture", () => ({
     create: vi.fn(),
     update: vi.fn(),
     delete: vi.fn().mockResolvedValue({}),
-    get: vi.fn((id: string) =>
-      Promise.resolve(id === ELEMENT_B.id ? ELEMENT_B : ELEMENT_A)
-    ),
+    get: vi.fn((id: string) => Promise.resolve(id === ELEMENT_B.id ? ELEMENT_B : ELEMENT_A)),
     reparent: vi.fn(),
     versions: vi.fn().mockResolvedValue([]),
     diff: vi.fn().mockResolvedValue({ fields: [], unchanged: [] }),
@@ -159,11 +157,25 @@ vi.mock("../api/attribute-definitions", () => ({
       version: 1,
       attributes: [
         {
-          name: "title", kind: "core", type: "text", widget_key: null, fields: [],
-          options: [], required: true, visible: true, locked: false, editable: true,
-          section: "general", order: 1, label: { de: "", en: "" },
-          help_text: { de: "", en: "" }, default: null, validation: {},
-          ai_elicit: false, export: true, audience: "basic",
+          name: "title",
+          kind: "core",
+          type: "text",
+          widget_key: null,
+          fields: [],
+          options: [],
+          required: true,
+          visible: true,
+          locked: false,
+          editable: true,
+          section: "general",
+          order: 1,
+          label: { de: "", en: "" },
+          help_text: { de: "", en: "" },
+          default: null,
+          validation: {},
+          ai_elicit: false,
+          export: true,
+          audience: "basic",
         },
       ],
     }),
@@ -269,7 +281,9 @@ describe("ArchitectureEditors — unsaved-changes confirmation before tree navig
 
     await user.click(screen.getByTestId("arch-unsaved-changes-dialog-confirm"));
 
-    await waitFor(() => expect(screen.getByTestId("artifact-field-title")).toHaveValue("Element B"));
+    await waitFor(() =>
+      expect(screen.getByTestId("artifact-field-title")).toHaveValue("Element B")
+    );
     expect(screen.queryByTestId("arch-unsaved-changes-dialog")).not.toBeInTheDocument();
   });
 
@@ -284,7 +298,9 @@ describe("ArchitectureEditors — unsaved-changes confirmation before tree navig
 
     await user.click(screen.getByTestId(`arch-tree-node-${ELEMENT_B.id}`));
 
-    await waitFor(() => expect(screen.getByTestId("artifact-field-title")).toHaveValue("Element B"));
+    await waitFor(() =>
+      expect(screen.getByTestId("artifact-field-title")).toHaveValue("Element B")
+    );
     expect(screen.queryByTestId("arch-unsaved-changes-dialog")).not.toBeInTheDocument();
   });
 
@@ -314,13 +330,17 @@ describe("ArchitectureEditors — unsaved-changes confirmation before tree navig
     // ArchitectureForm without ever going through the confirm dialog's cancel.
     await user.click(screen.getByTestId("artifact-form-deprecate"));
     await user.click(screen.getByTestId("artifact-form-deprecate-confirm"));
-    await waitFor(() => expect(screen.queryByTestId("artifact-field-title")).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByTestId("artifact-field-title")).not.toBeInTheDocument()
+    );
 
     // A stale `isFormDirty=true` would now wrongly gate this click behind
     // the unsaved-changes dialog, even though no form is open anymore.
     await user.click(screen.getByTestId(`arch-tree-node-${ELEMENT_B.id}`));
 
-    await waitFor(() => expect(screen.getByTestId("artifact-field-title")).toHaveValue("Element B"));
+    await waitFor(() =>
+      expect(screen.getByTestId("artifact-field-title")).toHaveValue("Element B")
+    );
     expect(screen.queryByTestId("arch-unsaved-changes-dialog")).not.toBeInTheDocument();
   });
 });

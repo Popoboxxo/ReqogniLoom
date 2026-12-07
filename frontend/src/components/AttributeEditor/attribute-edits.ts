@@ -114,9 +114,7 @@ export function moveAnchor(
   toSection: string,
   toIndex: number
 ): string | null {
-  const target = sortSection(
-    attributes.filter((a) => a.name !== name && a.section === toSection)
-  );
+  const target = sortSection(attributes.filter((a) => a.name !== name && a.section === toSection));
   const clamped = Math.max(0, Math.min(toIndex, target.length));
   return clamped === 0 ? null : target[clamped - 1]!.name;
 }
@@ -152,9 +150,7 @@ export function indexAfterAnchor(
   after: string | null
 ): number {
   if (after === null) return 0;
-  const target = sortSection(
-    attributes.filter((a) => a.name !== name && a.section === section)
-  );
+  const target = sortSection(attributes.filter((a) => a.name !== name && a.section === section));
   const position = target.findIndex((a) => a.name === after);
   return position === -1 ? target.length : position + 1;
 }
@@ -190,9 +186,7 @@ export function moveAttribute(
   if (order !== null) {
     return canonicalize(
       attributes.map((attribute) =>
-        attribute.name === name
-          ? { ...attribute, section: toSection, order }
-          : attribute
+        attribute.name === name ? { ...attribute, section: toSection, order } : attribute
       )
     );
   }
@@ -264,18 +258,12 @@ export function renameSectionSpec(
 
 /** Drop the `SectionSpec` of a deleted section — see {@link renameSectionSpec}
  * for why a leftover entry is not harmless. */
-export function deleteSectionSpec(
-  sections: SectionSpec[],
-  name: string
-): SectionSpec[] {
+export function deleteSectionSpec(sections: SectionSpec[], name: string): SectionSpec[] {
   return sections.filter((s) => s.name !== name);
 }
 
 /** Delete an EMPTY section. Throws when it still holds attributes. */
-export function deleteSection(
-  attributes: AttributeSpec[],
-  name: string
-): AttributeSpec[] {
+export function deleteSection(attributes: AttributeSpec[], name: string): AttributeSpec[] {
   if (attributes.some((a) => a.section === name)) {
     throw new Error(`Section '${name}' is not empty.`);
   }
@@ -353,9 +341,7 @@ export function setSectionAttributeFlow(
   attributeFlow: LayoutToken[]
 ): SectionSpec[] {
   if (sections.some((s) => s.name === name)) {
-    return sections.map((s) =>
-      s.name === name ? { ...s, attribute_flow: attributeFlow } : s
-    );
+    return sections.map((s) => (s.name === name ? { ...s, attribute_flow: attributeFlow } : s));
   }
   return [
     ...sections,

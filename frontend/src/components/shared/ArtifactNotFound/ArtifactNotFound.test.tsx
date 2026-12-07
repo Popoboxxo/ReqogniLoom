@@ -26,7 +26,7 @@ function renderComponent(): ReturnType<typeof render> {
   return render(
     <MemoryRouter>
       <ArtifactNotFound backTo="/requirements" />
-    </MemoryRouter>,
+    </MemoryRouter>
   );
 }
 
@@ -39,11 +39,9 @@ describe("<ArtifactNotFound> (G5.2)", () => {
       screen.getByRole("heading", {
         level: 2,
         name: "Element nicht gefunden",
-      }),
+      })
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Dieses Element existiert nicht \(mehr\)\./),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Dieses Element existiert nicht \(mehr\)\./)).toBeInTheDocument();
   });
 
   it("links back to the list route", () => {
@@ -58,12 +56,10 @@ describe("<ArtifactNotFound> (G5.2)", () => {
     render(
       <MemoryRouter>
         <ArtifactNotFound backTo="/adrs" backLabel="Back to ADRs" />
-      </MemoryRouter>,
+      </MemoryRouter>
     );
 
-    expect(screen.getByTestId("artifact-not-found-back")).toHaveTextContent(
-      "Back to ADRs",
-    );
+    expect(screen.getByTestId("artifact-not-found-back")).toHaveTextContent("Back to ADRs");
   });
 
   /*
@@ -76,18 +72,18 @@ describe("<ArtifactNotFound> (G5.2)", () => {
     const { container } = render(
       <MemoryRouter>
         <ArtifactNotFound backTo="/change-requests" level="h1" />
-      </MemoryRouter>,
+      </MemoryRouter>
     );
 
     expect(screen.getByTestId("artifact-not-found-page")).toBeInTheDocument();
     expect(screen.queryByTestId("artifact-not-found")).toBeNull();
     expect(container.querySelectorAll("h1")).toHaveLength(1);
     expect(
-      screen.getByRole("heading", { level: 1, name: "Element nicht gefunden" }),
+      screen.getByRole("heading", { level: 1, name: "Element nicht gefunden" })
     ).toBeInTheDocument();
     expect(screen.getByTestId("artifact-not-found-back")).toHaveAttribute(
       "href",
-      "/change-requests",
+      "/change-requests"
     );
   });
 
@@ -101,7 +97,7 @@ describe("<ArtifactNotFound> (G5.2)", () => {
     expect(container.querySelectorAll("h1")).toHaveLength(0);
     expect(container.querySelectorAll("h2")).toHaveLength(1);
     expect(
-      screen.getByRole("heading", { level: 2, name: "Element nicht gefunden" }),
+      screen.getByRole("heading", { level: 2, name: "Element nicht gefunden" })
     ).toBeInTheDocument();
   });
 
@@ -114,14 +110,14 @@ describe("<ArtifactNotFound> (G5.2)", () => {
           title="Change Request nicht gefunden"
           body="Route-specific copy."
         />
-      </MemoryRouter>,
+      </MemoryRouter>
     );
 
     expect(
       screen.getByRole("heading", {
         level: 1,
         name: "Change Request nicht gefunden",
-      }),
+      })
     ).toBeInTheDocument();
     expect(screen.getByText("Route-specific copy.")).toBeInTheDocument();
   });

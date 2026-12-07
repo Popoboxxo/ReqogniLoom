@@ -58,11 +58,7 @@ export function DashboardStatsBar({ totals }: DashboardStatsBarProps): JSX.Eleme
       className={styles.statsBar}
     >
       {tiles.map((tile) => (
-        <div
-          key={tile.key}
-          data-testid={`dashboard-stat-${tile.key}`}
-          className={styles.statTile}
-        >
+        <div key={tile.key} data-testid={`dashboard-stat-${tile.key}`} className={styles.statTile}>
           <strong className={styles.statTileValue}>{tile.value}</strong>
           <span className={styles.statTileLabel}>{tile.label}</span>
         </div>

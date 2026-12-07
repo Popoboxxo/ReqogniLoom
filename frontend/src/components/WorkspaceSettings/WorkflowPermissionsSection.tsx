@@ -27,10 +27,7 @@ import {
   type PermissionMatrix,
   type WorkspacePermissionDefinition,
 } from "../../api/permission-defaults";
-import {
-  WORKFLOW_ENTITY_TYPES,
-  entityTypeLabel,
-} from "../WorkflowEditor/constants";
+import { WORKFLOW_ENTITY_TYPES, entityTypeLabel } from "../WorkflowEditor/constants";
 import { PermissionMatrixEditor } from "../PermissionMatrix/PermissionMatrixEditor";
 import { DefaultStatusBadge, ResetToDefaultButton } from "./DefaultStatusBadge";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
@@ -66,9 +63,7 @@ export function WorkflowPermissionsSection({
 
   // ---- Card 1: per-entity-type workflow rows ----
   const [rows, setRows] = useState<Record<string, WorkflowRowState>>(() =>
-    Object.fromEntries(
-      WORKFLOW_ENTITY_TYPES.map((e) => [e.type, { ...INITIAL_ROW }])
-    )
+    Object.fromEntries(WORKFLOW_ENTITY_TYPES.map((e) => [e.type, { ...INITIAL_ROW }]))
   );
 
   const loadRow = useCallback(
@@ -155,9 +150,7 @@ export function WorkflowPermissionsSection({
   }, [pendingWorkflowReset, handleWorkflowReset]);
 
   // ---- Card 2: workspace permission matrix ----
-  const [permDef, setPermDef] = useState<WorkspacePermissionDefinition | null>(
-    null
-  );
+  const [permDef, setPermDef] = useState<WorkspacePermissionDefinition | null>(null);
   const [permLoading, setPermLoading] = useState(true);
   const [permError, setPermError] = useState<string | null>(null);
   const [permResetting, setPermResetting] = useState(false);
@@ -205,10 +198,7 @@ export function WorkflowPermissionsSection({
       setPermError(null);
       setMatrixSavedOk(false);
       try {
-        const def = await permissionDefaultsApi.replaceWorkspace(
-          workspaceId,
-          matrix
-        );
+        const def = await permissionDefaultsApi.replaceWorkspace(workspaceId, matrix);
         setPermDef(def);
         setMatrixSavedOk(true);
         setEditingMatrix(false);
@@ -227,9 +217,7 @@ export function WorkflowPermissionsSection({
     <>
       {/* ---------------- Card 1: Workflow Configuration ---------------- */}
       <section className={styles.card} data-testid="workflow-config-section">
-        <h3 className={styles.heading}>
-          {t("settings.workflowConfig", "Workflow Configuration")}
-        </h3>
+        <h3 className={styles.heading}>{t("settings.workflowConfig", "Workflow Configuration")}</h3>
         <p className={styles.hint}>
           {t(
             "settings.workflowConfigHint",
@@ -242,9 +230,7 @@ export function WorkflowPermissionsSection({
               const row = rows[e.type];
               return (
                 <tr key={e.type} data-testid={`workflow-config-row-${e.type}`}>
-                  <td className={styles.tdStrong}>
-                    {entityTypeLabel(e.type)}
-                  </td>
+                  <td className={styles.tdStrong}>{entityTypeLabel(e.type)}</td>
                   <td className={styles.tdPlain}>
                     {row.loading ? (
                       <span className={styles.mutedText}>…</span>
@@ -312,11 +298,7 @@ export function WorkflowPermissionsSection({
         {permLoading ? (
           <p className={styles.mutedText}>…</p>
         ) : permError && !permDef ? (
-          <p
-            role="alert"
-            data-testid="permission-config-error"
-            className={styles.errorText}
-          >
+          <p role="alert" data-testid="permission-config-error" className={styles.errorText}>
             {permError}
           </p>
         ) : (
@@ -329,9 +311,7 @@ export function WorkflowPermissionsSection({
                 />
                 <ResetToDefaultButton
                   onReset={() => setShowPermResetConfirm(true)}
-                  disabled={
-                    !permDef?.is_customized || permDef?.source_global_id == null
-                  }
+                  disabled={!permDef?.is_customized || permDef?.source_global_id == null}
                   busy={permResetting}
                   ariaLabel={t("settings.resetPermissionMatrixAria")}
                   testId="permission-config-reset"
@@ -432,10 +412,7 @@ function ReadOnlyMatrix({ matrix }: { matrix: PermissionMatrix }): JSX.Element {
         <tbody>
           {ROLE_KEYS.map((role) => (
             <tr key={role}>
-              <th
-                scope="row"
-                className={`${styles.td} ${styles.tdRoleHeader}`}
-              >
+              <th scope="row" className={`${styles.td} ${styles.tdRoleHeader}`}>
                 {role}
               </th>
               {CAPABILITY_KEYS.map((cap) => (

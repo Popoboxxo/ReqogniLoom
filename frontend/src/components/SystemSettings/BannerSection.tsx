@@ -121,7 +121,11 @@ export function BannerSection(): JSX.Element {
           type="checkbox"
           data-testid="banner-enabled-toggle"
           checked={enabled}
-          onChange={(e) => { dirtyRef.current = true; setEnabled(e.target.checked); setSavedOk(false); }}
+          onChange={(e) => {
+            dirtyRef.current = true;
+            setEnabled(e.target.checked);
+            setSavedOk(false);
+          }}
         />
         {t("banners.enabled", "Enabled")}
       </label>
@@ -153,7 +157,11 @@ export function BannerSection(): JSX.Element {
           data-testid="banner-message-input"
           className={styles.textarea}
           value={message}
-          onChange={(e) => { dirtyRef.current = true; setMessage(e.target.value); setSavedOk(false); }}
+          onChange={(e) => {
+            dirtyRef.current = true;
+            setMessage(e.target.value);
+            setSavedOk(false);
+          }}
           placeholder={t("banners.messagePlaceholder", "Markdown text...")}
         />
       </div>
@@ -163,7 +171,11 @@ export function BannerSection(): JSX.Element {
           type="checkbox"
           data-testid="banner-dismissible-toggle"
           checked={dismissible}
-          onChange={(e) => { dirtyRef.current = true; setDismissible(e.target.checked); setSavedOk(false); }}
+          onChange={(e) => {
+            dirtyRef.current = true;
+            setDismissible(e.target.checked);
+            setSavedOk(false);
+          }}
         />
         {t("banners.dismissibleField", "Dismissible by end users")}
       </label>
@@ -173,7 +185,11 @@ export function BannerSection(): JSX.Element {
           type="checkbox"
           data-testid="banner-show-on-login-toggle"
           checked={showOnLoginPage}
-          onChange={(e) => { dirtyRef.current = true; setShowOnLoginPage(e.target.checked); setSavedOk(false); }}
+          onChange={(e) => {
+            dirtyRef.current = true;
+            setShowOnLoginPage(e.target.checked);
+            setSavedOk(false);
+          }}
         />
         {t("banners.showOnLoginPage", "Also show on the login page")}
       </label>

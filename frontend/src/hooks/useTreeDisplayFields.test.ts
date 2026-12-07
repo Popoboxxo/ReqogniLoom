@@ -81,9 +81,7 @@ describe("useTreeDisplayFields", () => {
   });
 
   it("loads the resolved keys into the store", async () => {
-    vi.mocked(treeDisplayConfigApi.getEffective).mockResolvedValue(
-      payload(["owner", "uid"])
-    );
+    vi.mocked(treeDisplayConfigApi.getEffective).mockResolvedValue(payload(["owner", "uid"]));
 
     await loadTreeDisplayFields("Requirement", "ws-1");
 
@@ -117,13 +115,9 @@ describe("useTreeDisplayFields", () => {
   });
 
   it("keeps the default when the load fails instead of clearing the tree", async () => {
-    vi.mocked(treeDisplayConfigApi.getEffective).mockRejectedValue(
-      new Error("network down")
-    );
+    vi.mocked(treeDisplayConfigApi.getEffective).mockRejectedValue(new Error("network down"));
 
-    await expect(
-      loadTreeDisplayFields("Requirement", "ws-1")
-    ).resolves.toBeUndefined();
+    await expect(loadTreeDisplayFields("Requirement", "ws-1")).resolves.toBeUndefined();
     expect(getTreeDisplayFields("Requirement")).toEqual(DEFAULT_TREE_DISPLAY_FIELDS);
 
     // A failed attempt is remembered: the effect does not retry in a loop.
@@ -132,9 +126,7 @@ describe("useTreeDisplayFields", () => {
   });
 
   it("loads on mount through the loader hook and re-renders subscribers", async () => {
-    vi.mocked(treeDisplayConfigApi.getEffective).mockResolvedValue(
-      payload(["status"])
-    );
+    vi.mocked(treeDisplayConfigApi.getEffective).mockResolvedValue(payload(["status"]));
 
     const { result } = renderHook(() => {
       useTreeDisplayFieldsLoader("Requirement", "ws-1");

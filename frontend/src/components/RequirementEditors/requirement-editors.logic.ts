@@ -18,25 +18,18 @@ import type { VersionRef } from "../shared/ArtifactInspector";
 import type { AiActionDescriptor } from "../shared/AiActions";
 
 /** Requirement id → backing Artifact id (with an identity fallback). */
-export function buildArtifactIdMap(
-  requirements: Requirement[],
-): Map<string, string> {
-  return new Map<string, string>(
-    requirements.map((req) => [req.id, req.artifact_id ?? req.id]),
-  );
+export function buildArtifactIdMap(requirements: Requirement[]): Map<string, string> {
+  return new Map<string, string>(requirements.map((req) => [req.id, req.artifact_id ?? req.id]));
 }
 
 /** Resolve a tree node id to the Artifact id the move endpoint expects. */
-export function resolveArtifactId(
-  map: Map<string, string>,
-  nodeId: string | null,
-): string | null {
+export function resolveArtifactId(map: Map<string, string>, nodeId: string | null): string | null {
   return nodeId === null ? null : (map.get(nodeId) ?? nodeId);
 }
 
 /** Feed the ArtifactInspector with the current version row. */
 export function buildCurrentVersion(
-  requirement: Requirement | null | undefined,
+  requirement: Requirement | null | undefined
 ): VersionRef | undefined {
   if (!requirement) return undefined;
   return {
@@ -57,31 +50,31 @@ export function buildAiActions(
   t: TFunction,
   handleAiDerive: () => void,
   isAiDeriving: boolean,
-  openDeriveTestcasePanel: () => void,
+  openDeriveTestcasePanel: () => void
 ): AiActionDescriptor[] {
   if (!canUseAi) return [];
   return [
     {
-      label: t('actions.deriveAi', 'KI-Ableitung'),
-      busyLabel: t('actions.derivingAi', 'KI-Ableitung läuft…'),
+      label: t("actions.deriveAi", "KI-Ableitung"),
+      busyLabel: t("actions.derivingAi", "KI-Ableitung läuft…"),
       hint: t(
-        'actions.deriveAiHint',
-        'Die KI erzeugt Entwürfe zur Prüfung – gespeichert wird erst nach deiner Bestätigung'
+        "actions.deriveAiHint",
+        "Die KI erzeugt Entwürfe zur Prüfung – gespeichert wird erst nach deiner Bestätigung"
       ),
       onClick: () => void handleAiDerive(),
       disabled: isAiDeriving,
-      testId: 'req-ai-derive-btn',
+      testId: "req-ai-derive-btn",
     },
     {
       // SysEng 2.0 N5: AI-generate a TestCase draft for this requirement.
-      label: t('actions.deriveAiTestcase', 'KI-Testfall'),
-      busyLabel: t('actions.derivingAiTestcase', 'KI-Testfall wird erzeugt…'),
+      label: t("actions.deriveAiTestcase", "KI-Testfall"),
+      busyLabel: t("actions.derivingAiTestcase", "KI-Testfall wird erzeugt…"),
       hint: t(
-        'actions.deriveAiTestcaseHint',
-        'Die KI erzeugt einen Testfall-Entwurf zur Prüfung – gespeichert wird erst nach deiner Bestätigung'
+        "actions.deriveAiTestcaseHint",
+        "Die KI erzeugt einen Testfall-Entwurf zur Prüfung – gespeichert wird erst nach deiner Bestätigung"
       ),
       onClick: openDeriveTestcasePanel,
-      testId: 'req-derive-testcase-btn',
+      testId: "req-derive-testcase-btn",
     },
   ];
 }

@@ -91,7 +91,7 @@ describe("interactive hit targets meet WCAG 2.2 SC 2.5.8 (issue #1395)", () => {
   it("floors the Requirement list delete control at 24x24 (was 22x22)", () => {
     const rule = rulesFor(
       readSource("components/RequirementEditors/RequirementList.module.css"),
-      ".deleteButton",
+      ".deleteButton"
     );
 
     expect(declaredFloor(rule, "min-height")).toBeGreaterThanOrEqual(HIT_TARGET_MIN_PX);
@@ -129,11 +129,11 @@ describe("interactive hit targets meet WCAG 2.2 SC 2.5.8 (issue #1395)", () => {
 
     const e2eSpec = readFileSync(
       join(SRC_DIR, "..", "..", "e2e", "tests", "mobile-sheets.spec.ts"),
-      "utf-8",
+      "utf-8"
     );
     const mobileHelper = readFileSync(
       join(SRC_DIR, "..", "..", "e2e", "helpers", "mobile.ts"),
-      "utf-8",
+      "utf-8"
     );
     expect(mobileHelper).toMatch(/TOUCH_TARGET_MIN_PX\s*=\s*44/);
     expect(mobileHelper).toMatch(/boundingBox\(\)/);
@@ -243,7 +243,10 @@ function expectTouchRung(
     const match = new RegExp(`${property}\\s*:\\s*var\\((--[a-z0-9-]+)\\)`).exec(ruleBody);
     expect(match, `${selector} has no token-based ${property} in its coarse block`).not.toBeNull();
     const px = tokenPx(TOKENS_CSS, match![1]);
-    expect(px, `${selector} ${property} = ${px}px is below the 44px touch rung`).toBeGreaterThanOrEqual(44);
+    expect(
+      px,
+      `${selector} ${property} = ${px}px is below the 44px touch rung`
+    ).toBeGreaterThanOrEqual(44);
   }
 }
 
@@ -260,23 +263,125 @@ const TOUCH_RUNG_CONTROLS: ReadonlyArray<{
   properties: ReadonlyArray<"min-height" | "min-width" | "height" | "width">;
   measuredBefore: string;
 }> = [
-  { control: "sidebar burger", file: "components/NavigationShell/SidebarNavigation.module.css", selector: ".burgerButton", properties: ["width", "height"], measuredBefore: "36x36" },
-  { control: "list toolbar filters", file: "components/shared/ListToolbar.module.css", selector: ".control", properties: ["height", "min-height", "min-width"], measuredBefore: "h32 / 37w at 768" },
-  { control: "requirement row actions", file: "components/RequirementEditors/RequirementList.module.css", selector: ".deleteButton", properties: ["min-width", "min-height"], measuredBefore: "24x24" },
-  { control: "ID chip copy", file: "components/shared/IdChip/IdChip.module.css", selector: ".copyButton", properties: ["min-width", "min-height"], measuredBefore: "24x24" },
-  { control: "interview dock toggle", file: "components/InterviewWidget/InterviewWidget.module.css", selector: ".toggle", properties: ["width", "height"], measuredBefore: "40x40" },
-  { control: "audit filter selects", file: "components/Audit/audit-dashboard.module.css", selector: ".select", properties: ["min-height"], measuredBefore: "h30" },
-  { control: "audit rule-id disclosure", file: "components/Audit/audit-dashboard.module.css", selector: ".groupRuleId", properties: ["min-height"], measuredBefore: "h24" },
-  { control: "backup fields", file: "components/WorkspaceSettings/BackupRestoreSection.module.css", selector: ".input", properties: ["min-height"], measuredBefore: "h38" },
-  { control: "backup restore trigger", file: "components/WorkspaceSettings/BackupRestoreSection.module.css", selector: ".restoreLinkButton", properties: ["min-height"], measuredBefore: "h32" },
-  { control: "backup create", file: "components/WorkspaceSettings/BackupRestoreSection.module.css", selector: ".createButton", properties: ["min-height"], measuredBefore: "h36" },
-  { control: "MCP token link", file: "components/WorkspaceSettings/McpConnectionSection.module.css", selector: ".tokenLink", properties: ["min-height"], measuredBefore: "h24" },
-  { control: "clone-name field", file: "components/SystemSettings/WorkspaceAdminSection.module.css", selector: ".cloneInput", properties: ["min-height"], measuredBefore: "h38" },
-  { control: "empty-state CTA", file: "components/shared/EmptyState/EmptyState.module.css", selector: ".primaryButton", properties: ["min-height"], measuredBefore: "h36" },
-  { control: "settings tabs", file: "components/WorkspaceSettings/WorkspaceSettings.module.css", selector: ".tablist .tab", properties: ["min-height"], measuredBefore: "h36" },
-  { control: "workspace banner save", file: "components/WorkspaceSettings/WorkspaceBannerSection.module.css", selector: ".saveButton", properties: ["min-height"], measuredBefore: "h36" },
-  { control: "workspace card preset badge", file: "components/DashboardViews/WorkspaceCard.module.css", selector: ".presetBadge", properties: ["min-height"], measuredBefore: "h36" },
-  { control: "tree disclosure chevron", file: "components/shared/WorkspaceTree/workspace-tree.module.css", selector: ".toggle", properties: ["width", "height", "min-width", "min-height"], measuredBefore: "24x24" },
+  {
+    control: "sidebar burger",
+    file: "components/NavigationShell/SidebarNavigation.module.css",
+    selector: ".burgerButton",
+    properties: ["width", "height"],
+    measuredBefore: "36x36",
+  },
+  {
+    control: "list toolbar filters",
+    file: "components/shared/ListToolbar.module.css",
+    selector: ".control",
+    properties: ["height", "min-height", "min-width"],
+    measuredBefore: "h32 / 37w at 768",
+  },
+  {
+    control: "requirement row actions",
+    file: "components/RequirementEditors/RequirementList.module.css",
+    selector: ".deleteButton",
+    properties: ["min-width", "min-height"],
+    measuredBefore: "24x24",
+  },
+  {
+    control: "ID chip copy",
+    file: "components/shared/IdChip/IdChip.module.css",
+    selector: ".copyButton",
+    properties: ["min-width", "min-height"],
+    measuredBefore: "24x24",
+  },
+  {
+    control: "interview dock toggle",
+    file: "components/InterviewWidget/InterviewWidget.module.css",
+    selector: ".toggle",
+    properties: ["width", "height"],
+    measuredBefore: "40x40",
+  },
+  {
+    control: "audit filter selects",
+    file: "components/Audit/audit-dashboard.module.css",
+    selector: ".select",
+    properties: ["min-height"],
+    measuredBefore: "h30",
+  },
+  {
+    control: "audit rule-id disclosure",
+    file: "components/Audit/audit-dashboard.module.css",
+    selector: ".groupRuleId",
+    properties: ["min-height"],
+    measuredBefore: "h24",
+  },
+  {
+    control: "backup fields",
+    file: "components/WorkspaceSettings/BackupRestoreSection.module.css",
+    selector: ".input",
+    properties: ["min-height"],
+    measuredBefore: "h38",
+  },
+  {
+    control: "backup restore trigger",
+    file: "components/WorkspaceSettings/BackupRestoreSection.module.css",
+    selector: ".restoreLinkButton",
+    properties: ["min-height"],
+    measuredBefore: "h32",
+  },
+  {
+    control: "backup create",
+    file: "components/WorkspaceSettings/BackupRestoreSection.module.css",
+    selector: ".createButton",
+    properties: ["min-height"],
+    measuredBefore: "h36",
+  },
+  {
+    control: "MCP token link",
+    file: "components/WorkspaceSettings/McpConnectionSection.module.css",
+    selector: ".tokenLink",
+    properties: ["min-height"],
+    measuredBefore: "h24",
+  },
+  {
+    control: "clone-name field",
+    file: "components/SystemSettings/WorkspaceAdminSection.module.css",
+    selector: ".cloneInput",
+    properties: ["min-height"],
+    measuredBefore: "h38",
+  },
+  {
+    control: "empty-state CTA",
+    file: "components/shared/EmptyState/EmptyState.module.css",
+    selector: ".primaryButton",
+    properties: ["min-height"],
+    measuredBefore: "h36",
+  },
+  {
+    control: "settings tabs",
+    file: "components/WorkspaceSettings/WorkspaceSettings.module.css",
+    selector: ".tablist .tab",
+    properties: ["min-height"],
+    measuredBefore: "h36",
+  },
+  {
+    control: "workspace banner save",
+    file: "components/WorkspaceSettings/WorkspaceBannerSection.module.css",
+    selector: ".saveButton",
+    properties: ["min-height"],
+    measuredBefore: "h36",
+  },
+  {
+    control: "workspace card preset badge",
+    file: "components/DashboardViews/WorkspaceCard.module.css",
+    selector: ".presetBadge",
+    properties: ["min-height"],
+    measuredBefore: "h36",
+  },
+  {
+    control: "tree disclosure chevron",
+    file: "components/shared/WorkspaceTree/workspace-tree.module.css",
+    selector: ".toggle",
+    properties: ["width", "height", "min-width", "min-height"],
+    measuredBefore: "24x24",
+  },
 ];
 
 describe("touch targets reach the 44px rung on coarse pointers (issue #2108)", () => {
@@ -286,11 +391,23 @@ describe("touch targets reach the 44px rung on coarse pointers (issue #2108)", (
     const block = touchBlock!;
 
     // The text-button scale and the segmented tabs.
-    for (const selector of [".btn-primary", ".btn-secondary", ".btn-danger", ".btn-ghost", ".btn-sm", ".btn-lg", ".btn-tab"]) {
+    for (const selector of [
+      ".btn-primary",
+      ".btn-secondary",
+      ".btn-danger",
+      ".btn-ghost",
+      ".btn-sm",
+      ".btn-lg",
+      ".btn-tab",
+    ]) {
       expect(block, `${selector} must be floored in the coarse block`).toContain(selector);
     }
     expectTouchRung(coarseRule(GLOBAL_CSS, ".btn-tab"), ["min-height"], ".btn-tab");
-    expectTouchRung(coarseRule(GLOBAL_CSS, ".btn-icon"), ["width", "min-width", "min-height"], ".btn-icon");
+    expectTouchRung(
+      coarseRule(GLOBAL_CSS, ".btn-icon"),
+      ["width", "min-width", "min-height"],
+      ".btn-icon"
+    );
     expectTouchRung(coarseRule(GLOBAL_CSS, ".field-input"), ["min-height"], ".field-input");
 
     // The checkbox/radio hit area is the wrapping LABEL, never the glyph

@@ -75,9 +75,7 @@ export function GoalDetail({ goal, onEdit, onTransition }: GoalDetailProps): JSX
       try {
         const resp = await goalsApi.getTransitions(goal.id);
         if (cancelled) return;
-        setTransitions(
-          Array.isArray(resp?.allowed_transitions) ? resp.allowed_transitions : []
-        );
+        setTransitions(Array.isArray(resp?.allowed_transitions) ? resp.allowed_transitions : []);
       } catch {
         // A 404 means "no workflow configured for this workspace/type"; a
         // 403 means the caller may not move it. Both degrade to a read-only
@@ -95,12 +93,8 @@ export function GoalDetail({ goal, onEdit, onTransition }: GoalDetailProps): JSX
   // leaves the list), so it is pulled out of the lifecycle row and rendered
   // last, danger-styled — see goal-workflow.ts for why this is classified
   // rather than name-matched.
-  const lifecycleTransitions = transitions.filter(
-    (tr) => !isArchiveTransition(tr.target_state),
-  );
-  const archiveTransitions = transitions.filter((tr) =>
-    isArchiveTransition(tr.target_state),
-  );
+  const lifecycleTransitions = transitions.filter((tr) => !isArchiveTransition(tr.target_state));
+  const archiveTransitions = transitions.filter((tr) => isArchiveTransition(tr.target_state));
 
   return (
     <article data-testid="goal-detail">

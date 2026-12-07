@@ -50,17 +50,13 @@ const MOCK_DIFF_RESULT: ArtifactDiffResult = {
   from_version: 0,
   to_version: 2,
   entity_type: "requirement",
-  fields: [
-    { name: "title", status: "added" as const, to: "Baseline Diff Test" },
-  ],
+  fields: [{ name: "title", status: "added" as const, to: "Baseline Diff Test" }],
 };
 
 describe("ArtifactDiff — version-0 comparison against a sparse [0, N] list (characterization)", () => {
   it("seeds from=0 automatically and fetches the diff without requiring a non-existent version 1", async () => {
     const diffFetcher = vi.fn<DiffFetcher>().mockResolvedValue(MOCK_DIFF_RESULT);
-    const versionsFetcher = vi
-      .fn<VersionsFetcher>()
-      .mockResolvedValue(REAL_SHAPE_VERSIONS);
+    const versionsFetcher = vi.fn<VersionsFetcher>().mockResolvedValue(REAL_SHAPE_VERSIONS);
 
     render(
       <ArtifactDiff
@@ -100,9 +96,7 @@ describe("ArtifactDiff — version-0 comparison against a sparse [0, N] list (ch
     // component must fall back to the *actual* latest entry from the
     // versions list instead of seeding a "to" version that was never real.
     const diffFetcher = vi.fn<DiffFetcher>().mockResolvedValue(MOCK_DIFF_RESULT);
-    const versionsFetcher = vi
-      .fn<VersionsFetcher>()
-      .mockResolvedValue(REAL_SHAPE_VERSIONS);
+    const versionsFetcher = vi.fn<VersionsFetcher>().mockResolvedValue(REAL_SHAPE_VERSIONS);
 
     render(
       <ArtifactDiff

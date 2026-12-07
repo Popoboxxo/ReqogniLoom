@@ -59,9 +59,7 @@ const MOCK_GLOSSARY_DIFF: ArtifactDiffResult = {
   from_version: 1,
   to_version: 2,
   entity_type: "GlossaryTerm",
-  fields: [
-    { name: "definition", status: "modified", from: "Old def", to: "New def" },
-  ],
+  fields: [{ name: "definition", status: "modified", from: "Old def", to: "New def" }],
 };
 
 describe("DiffPanel — diagram/glossary (REQ-142)", () => {
@@ -73,9 +71,7 @@ describe("DiffPanel — diagram/glossary (REQ-142)", () => {
     vi.mocked(diagramsModule.diagramsApi.versions).mockResolvedValue(MOCK_VERSIONS);
     vi.mocked(diagramsModule.diagramsApi.diff).mockResolvedValue(MOCK_DIAGRAM_DIFF);
 
-    render(
-      <DiffPanel kind="diagram" entityId={ARTIFACT_ID} leftVersion={1} rightVersion={2} />
-    );
+    render(<DiffPanel kind="diagram" entityId={ARTIFACT_ID} leftVersion={1} rightVersion={2} />);
 
     await waitFor(() => {
       expect(screen.getByTestId("diff-field-payload")).toBeInTheDocument();
@@ -87,9 +83,7 @@ describe("DiffPanel — diagram/glossary (REQ-142)", () => {
     vi.mocked(glossaryModule.glossaryApi.versions).mockResolvedValue(MOCK_VERSIONS);
     vi.mocked(glossaryModule.glossaryApi.diff).mockResolvedValue(MOCK_GLOSSARY_DIFF);
 
-    render(
-      <DiffPanel kind="glossary" entityId={ARTIFACT_ID} leftVersion={1} rightVersion={2} />
-    );
+    render(<DiffPanel kind="glossary" entityId={ARTIFACT_ID} leftVersion={1} rightVersion={2} />);
 
     await waitFor(() => {
       expect(screen.getByTestId("diff-field-definition")).toBeInTheDocument();
@@ -102,9 +96,7 @@ describe("DiffPanel — diagram/glossary (REQ-142)", () => {
       new Error("Diagram not found")
     );
 
-    render(
-      <DiffPanel kind="diagram" entityId={ARTIFACT_ID} leftVersion={1} rightVersion={2} />
-    );
+    render(<DiffPanel kind="diagram" entityId={ARTIFACT_ID} leftVersion={1} rightVersion={2} />);
 
     await waitFor(() => {
       expect(screen.getByTestId("diff-error")).toBeInTheDocument();
@@ -118,9 +110,7 @@ describe("DiffPanel — diagram/glossary (REQ-142)", () => {
       new Error("GlossaryTerm not found")
     );
 
-    render(
-      <DiffPanel kind="glossary" entityId={ARTIFACT_ID} leftVersion={1} rightVersion={2} />
-    );
+    render(<DiffPanel kind="glossary" entityId={ARTIFACT_ID} leftVersion={1} rightVersion={2} />);
 
     await waitFor(() => {
       expect(screen.getByTestId("diff-error")).toBeInTheDocument();

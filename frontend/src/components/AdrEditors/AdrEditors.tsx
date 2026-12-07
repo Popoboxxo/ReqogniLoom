@@ -1,42 +1,42 @@
-import { useCallback, useRef, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
-import { SplitView } from '../SplitView/SplitView';
-import { PageHeader } from '../shared/PageHeader';
-import { ArtifactId } from '../shared/ArtifactId';
-import { StatusBadge } from '../shared/StatusBadge';
-import { useInterviewStartCta } from '../shared/useInterviewStartCta';
-import { IncludeDeletedToggle } from '../shared/IncludeDeletedToggle/IncludeDeletedToggle';
-import { AiDerivationDialog } from '../shared/AiDerivationDialog';
-import { EditorPageShell } from '../shared/EditorPageShell';
-import { ArtifactNotFound } from '../shared/ArtifactNotFound/ArtifactNotFound';
-import { FormField } from '../shared/FormField';
-import { fieldErrorsFromException } from '../shared/ArtifactForm/field-errors';
-import { useHasRole } from '../../hooks/useHasRole';
-import { useFieldContract } from '../../hooks/useFieldContract';
-import { extractApiErrorMessage } from '../../api/client';
-import { AdrList } from './AdrList';
-import { AdrArtifactForm } from './AdrArtifactForm';
-import { AdrSupersedePanel } from './AdrSupersedePanel';
-import { InspectorShell } from '../shared/ArtifactInspector';
-import type { VersionRef } from '../shared/ArtifactInspector';
-import { TraceLinkPanel } from '../shared/TraceLinkPanel';
-import { TraceSpineFooter } from '../shared/TraceSpine';
-import { getArtifactRoute } from '../../utils/artifactRoutes';
-import { useTraceFooterVisible } from '../../hooks/useTraceFooterVisible';
-import { useTreeWidth } from '../../hooks/useTreeWidth';
-import { useAdrData } from './useAdrData';
-import { useAdrDerive } from './use-adr-derive';
-import { useWorkspace } from '../../context/WorkspaceContext';
-import { useToast } from '../shared/Toast/useToast';
-import { Toast } from '../shared/Toast/Toast';
-import { adrsApi } from '../../api/adrs';
-import type { Adr } from '../../types';
+import { useCallback, useRef, useState } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import { SplitView } from "../SplitView/SplitView";
+import { PageHeader } from "../shared/PageHeader";
+import { ArtifactId } from "../shared/ArtifactId";
+import { StatusBadge } from "../shared/StatusBadge";
+import { useInterviewStartCta } from "../shared/useInterviewStartCta";
+import { IncludeDeletedToggle } from "../shared/IncludeDeletedToggle/IncludeDeletedToggle";
+import { AiDerivationDialog } from "../shared/AiDerivationDialog";
+import { EditorPageShell } from "../shared/EditorPageShell";
+import { ArtifactNotFound } from "../shared/ArtifactNotFound/ArtifactNotFound";
+import { FormField } from "../shared/FormField";
+import { fieldErrorsFromException } from "../shared/ArtifactForm/field-errors";
+import { useHasRole } from "../../hooks/useHasRole";
+import { useFieldContract } from "../../hooks/useFieldContract";
+import { extractApiErrorMessage } from "../../api/client";
+import { AdrList } from "./AdrList";
+import { AdrArtifactForm } from "./AdrArtifactForm";
+import { AdrSupersedePanel } from "./AdrSupersedePanel";
+import { InspectorShell } from "../shared/ArtifactInspector";
+import type { VersionRef } from "../shared/ArtifactInspector";
+import { TraceLinkPanel } from "../shared/TraceLinkPanel";
+import { TraceSpineFooter } from "../shared/TraceSpine";
+import { getArtifactRoute } from "../../utils/artifactRoutes";
+import { useTraceFooterVisible } from "../../hooks/useTraceFooterVisible";
+import { useTreeWidth } from "../../hooks/useTreeWidth";
+import { useAdrData } from "./useAdrData";
+import { useAdrDerive } from "./use-adr-derive";
+import { useWorkspace } from "../../context/WorkspaceContext";
+import { useToast } from "../shared/Toast/useToast";
+import { Toast } from "../shared/Toast/Toast";
+import { adrsApi } from "../../api/adrs";
+import type { Adr } from "../../types";
 // F-04 (code review, 2026-08-19): shared create-form field styles (see
 // frontend/src/components/shared/FieldHints.module.css header comment) —
 // keeping them in one shared place instead of duplicating them per component.
-import fieldHints from '../shared/FieldHints.module.css';
-import styles from './AdrEditors.module.css';
+import fieldHints from "../shared/FieldHints.module.css";
+import styles from "./AdrEditors.module.css";
 
 export default function AdrEditors(): JSX.Element {
   const { t } = useTranslation();
@@ -46,15 +46,18 @@ export default function AdrEditors(): JSX.Element {
   // R2/T1-convention: the derivation is a write action (editor+).
   const hasRole = useHasRole();
   // Shared with the other artifact routes so the CTA cannot drift.
-  const interviewCta = useInterviewStartCta('Adr');
+  const interviewCta = useInterviewStartCta("Adr");
   const [includeDeleted, setIncludeDeleted] = useState(false);
-  const { items, item, isLoading, error, notFound, refresh } = useAdrData(selectedId, includeDeleted);
+  const { items, item, isLoading, error, notFound, refresh } = useAdrData(
+    selectedId,
+    includeDeleted
+  );
   const [showCreateDialog, setShowCreateDialog] = useState(false);
-  const [newTitle, setNewTitle] = useState('');
+  const [newTitle, setNewTitle] = useState("");
   // BUG-11 (Systemaudit 2026-08-18, §4): `description` is an ordinary
   // adrsApi.create() field the backend already accepts — it had no editor
   // in this create dialog.
-  const [newDescription, setNewDescription] = useState('');
+  const [newDescription, setNewDescription] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
   // GitHub #1392 (second half): a 400 names the offending field
   // (`details[].field`) — the message belongs next to that input, not only in
@@ -69,13 +72,13 @@ export default function AdrEditors(): JSX.Element {
   // GitHub #1393/#1392: `required` and `maxLength` come from the workspace's
   // own configuration (create-form definition first, attribute definition as
   // the documented fallback) — never from a constant in this file.
-  const { field } = useFieldContract('Adr', { enabled: showCreateDialog });
-  const titleField = field('title');
+  const { field } = useFieldContract("Adr", { enabled: showCreateDialog });
+  const titleField = field("title");
 
   // 12.1/14.2: named after the result ("New ADR"), not the gesture ("+ New");
   // also the dialog title, matching ch. 12.8 ("dialog title repeats the
   // label of the button that opened it").
-  const newAdrLabel = t('adrs.newAdr', 'New ADR');
+  const newAdrLabel = t("adrs.newAdr", "New ADR");
 
   // #1358/#1360 (W12c): AI ADR derivation state. The decision text is part of
   // the dialog's setup step (`drafts === null`), because the preview prompt
@@ -99,8 +102,8 @@ export default function AdrEditors(): JSX.Element {
   const openCreateDialog = useCallback((): void => {
     setCreateError(null);
     setCreateFieldErrors({});
-    setNewTitle('');
-    setNewDescription('');
+    setNewTitle("");
+    setNewDescription("");
     setShowCreateDialog(true);
   }, []);
 
@@ -131,17 +134,17 @@ export default function AdrEditors(): JSX.Element {
         // BUG-11: only send what was actually typed.
         ...(newDescription.trim() ? { description: newDescription.trim() } : {}),
       });
-      setNewTitle('');
-      setNewDescription('');
+      setNewTitle("");
+      setNewDescription("");
       setShowCreateDialog(false);
       refresh();
       // G5.2 (#1405 R1-03): confirm the write; the toast is rendered just
       // under the page header below and survives the navigation to the new id.
-      toast.show(t('adr.created'));
+      toast.show(t("adr.created"));
       navigate(`/adrs/${resp.id}`);
     } catch (e) {
       console.error(e);
-      const msg = extractApiErrorMessage(e) ?? t('adrs.createFailed');
+      const msg = extractApiErrorMessage(e) ?? t("adrs.createFailed");
       // The banner keeps the overall reason (so a failure with no field detail
       // is still visible); the per-field half renders under the control.
       setCreateError(msg);
@@ -155,15 +158,20 @@ export default function AdrEditors(): JSX.Element {
   // ADR-Supersede flow (AdrSupersedePanel.handleSupersede) — see
   // useAdrData.refresh's doc comment for why that path needs a synchronous
   // cache write instead of only an invalidate-triggered refetch.
-  const handleSaved = (updated?: Adr) => { refresh(updated); };
-  const handleDeleted = () => { navigate('/adrs'); refresh(); };
+  const handleSaved = (updated?: Adr) => {
+    refresh(updated);
+  };
+  const handleDeleted = () => {
+    navigate("/adrs");
+    refresh();
+  };
 
   // Task 5 (Schnitt 2b): the derivation chain now lives inside the footer,
   // so this host only decides *whether* it is mounted (and no longer fires
   // chain RPCs on its own).
   const [traceFooterVisible] = useTraceFooterVisible();
   // Task 9 / ADR-030: per-module persisted tree width (min matches minWidths[0]).
-  const { treeWidth, defaultTreeWidth, setTreeWidth } = useTreeWidth('adr', { min: 320 });
+  const { treeWidth, defaultTreeWidth, setTreeWidth } = useTreeWidth("adr", { min: 320 });
 
   // #1762 (M2, mirrors M1): the inspector's programmatic focus targets live in
   // the route, not in the shell — the shell must not know the detail area's DOM
@@ -171,16 +179,14 @@ export default function AdrEditors(): JSX.Element {
   const detailScrollRef = useRef<HTMLDivElement | null>(null);
 
   const focusInspectorHeading = useCallback((): void => {
-    document.getElementById('inspector-heading')?.focus();
+    document.getElementById("inspector-heading")?.focus();
   }, []);
 
   // Spec §2.3 rule 1: the Links tab's summary line jumps into the spine. The
   // spine is a separate flex zone now, so this is the one place that knows its
   // first station.
   const focusSpine = useCallback((): void => {
-    document
-      .querySelector<HTMLElement>('[data-testid="trace-footer-station"]')
-      ?.focus();
+    document.querySelector<HTMLElement>('[data-testid="trace-footer-station"]')?.focus();
   }, []);
 
   // Page-level loading / error states — only gate the full view on the
@@ -188,7 +194,7 @@ export default function AdrEditors(): JSX.Element {
   if (isLoading && items.length === 0) {
     return (
       <p role="status" className={styles.loadingStatus}>
-        {t('loading', 'Laden...')}
+        {t("loading", "Laden...")}
       </p>
     );
   }
@@ -196,20 +202,14 @@ export default function AdrEditors(): JSX.Element {
   if (error && items.length === 0 && !notFound) {
     return (
       <div role="alert" className={styles.errorContainer}>
-        <p className={styles.errorText}>
-          {error.message}
-        </p>
+        <p className={styles.errorText}>{error.message}</p>
         {/* UI-LOW-3 follow-up (code review): `refresh` now takes an optional
             `updated` entity, so it must NOT be passed as a bare event handler
             — React would hand it the click's SyntheticEvent, which
             `useAdrData.refresh` would then write into the detail cache via
             setQueryData. Explicit zero-arg call instead. */}
-        <button
-          className="btn-secondary"
-          onClick={() => refresh()}
-          data-testid="adr-reload-btn"
-        >
-          {t('actions.retry')}
+        <button className="btn-secondary" onClick={() => refresh()} data-testid="adr-reload-btn">
+          {t("actions.retry")}
         </button>
       </div>
     );
@@ -221,13 +221,13 @@ export default function AdrEditors(): JSX.Element {
           replaces the bare <h3> that used to live inside AdrList (issue: the
           "+ New" button sat in the list toolbar, in violation of 12.2). */}
       <PageHeader
-        title={t('nav.adrs')}
-        summary={t('adrs.summary', { count: items.length })}
+        title={t("nav.adrs")}
+        summary={t("adrs.summary", { count: items.length })}
         primaryAction={{
           label: newAdrLabel,
           prefixWithPlus: true,
           onClick: openCreateDialog,
-          testId: 'create-adr-btn',
+          testId: "create-adr-btn",
         }}
         // #797: the guided-interview start is a second *create path*, not a
         // variant of the primary one — as a visible secondary button it made
@@ -242,13 +242,13 @@ export default function AdrEditors(): JSX.Element {
         // see `action-labels.test.ts`'s overflow-menu check).
         overflowActions={[
           interviewCta,
-          ...(hasRole('editor')
+          ...(hasRole("editor")
             ? [
                 {
-                  label: t('aiDerivation.adrAction'),
+                  label: t("aiDerivation.adrAction"),
                   onClick: openDeriveDialog,
                   disabled: !activeWorkspace,
-                  testId: 'adr-derive-btn',
+                  testId: "adr-derive-btn",
                 },
               ]
             : []),
@@ -265,12 +265,7 @@ export default function AdrEditors(): JSX.Element {
           toast so the assertion/assistive tech reads the message, not a box.
           A11Y-10: the shared <Toast> keeps the message readable while hovered
           or focused and offers an explicit dismiss. */}
-      <Toast
-        controller={toast}
-        testId="adr-create-toast"
-        className={styles.toast}
-        role="status"
-      />
+      <Toast controller={toast} testId="adr-create-toast" className={styles.toast} role="status" />
 
       {/* #2215: shared editor grid — pane row + auto footer row (styles/global.css). */}
       <div className="editor-split-host">
@@ -300,37 +295,37 @@ export default function AdrEditors(): JSX.Element {
           }
           detail={
             item ? (
-            <div className={styles.rightPane}>
-              <div className={styles.detailScroll} ref={detailScrollRef}>
-                {/* Spec §5.1 #1: the skip link is the first focusable element
+              <div className={styles.rightPane}>
+                <div className={styles.detailScroll} ref={detailScrollRef}>
+                  {/* Spec §5.1 #1: the skip link is the first focusable element
                     of the detail area (#1762 M2). */}
-                {item && (
-                  <a
-                    href="#inspector-heading"
-                    className={`btn-ghost ${styles.inspectorSkipLink}`}
-                    data-testid="inspector-skip-link"
-                    onClick={(event) => {
-                      event.preventDefault();
-                      focusInspectorHeading();
-                    }}
-                  >
-                    {t('sidebar.inspector.skipLink', 'Jump to the inspector')}
-                  </a>
-                )}
-                {/* DoD 2 (#1762/M2): identity + workflow status live in the
+                  {item && (
+                    <a
+                      href="#inspector-heading"
+                      className={`btn-ghost ${styles.inspectorSkipLink}`}
+                      data-testid="inspector-skip-link"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        focusInspectorHeading();
+                      }}
+                    >
+                      {t("sidebar.inspector.skipLink", "Jump to the inspector")}
+                    </a>
+                  )}
+                  {/* DoD 2 (#1762/M2): identity + workflow status live in the
                     artifact head of the route, never in the inspector
                     (spec §2.2). */}
-                {item && (
-                  <div className={styles.artifactHead} data-testid="adr-artifact-head">
-                    <ArtifactId
-                      value={item.uid}
-                      fallback={item.id.slice(0, 8)}
-                      testId="adr-detail-id"
-                    />
-                    <StatusBadge status={item.status} testId="adr-detail-status" />
-                  </div>
-                )}
-                {/* DEVIATION from the plan brief: the brief's AdrArtifactForm
+                  {item && (
+                    <div className={styles.artifactHead} data-testid="adr-artifact-head">
+                      <ArtifactId
+                        value={item.uid}
+                        fallback={item.id.slice(0, 8)}
+                        testId="adr-detail-id"
+                      />
+                      <StatusBadge status={item.status} testId="adr-detail-status" />
+                    </div>
+                  )}
+                  {/* DEVIATION from the plan brief: the brief's AdrArtifactForm
                     takes a non-nullable `adr: Adr` (unlike the deleted
                     AdrForm, which accepted `adr: Adr | null` and rendered the
                     "select an ADR" placeholder itself). `item` here is
@@ -340,43 +335,54 @@ export default function AdrEditors(): JSX.Element {
                     ADR-Supersede-Flow has no equivalent inside ArtifactForm,
                     so it stays a standalone sibling (see AdrSupersedePanel's
                     doc comment) rendered right below the form. */}
-                {item && (
-                  // F-2 (code review, Task 21 fix round): `key` forces
-                  // ArtifactForm's internal `useEntityReset` to remount on
-                  // status change too, not just `entityId` change — without
-                  // it, a Supersede leaves the form showing the pre-Supersede
-                  // status (e.g. stale "Approved") because `initialValues`'s
-                  // object identity change alone isn't enough to trigger a
-                  // reset (regression of UI-LOW-3).
-                  <>
-                    <AdrArtifactForm key={`${item.id}:${item.status}`} adr={item} onSaved={() => handleSaved()} onDeleted={handleDeleted} />
-                    <AdrSupersedePanel adr={item} otherAdrs={items} onSaved={handleSaved} />
-                  </>
-                )}
-                {/* TraceLinkPanel stays: it is the create/delete CRUD surface
+                  {item && (
+                    // F-2 (code review, Task 21 fix round): `key` forces
+                    // ArtifactForm's internal `useEntityReset` to remount on
+                    // status change too, not just `entityId` change — without
+                    // it, a Supersede leaves the form showing the pre-Supersede
+                    // status (e.g. stale "Approved") because `initialValues`'s
+                    // object identity change alone isn't enough to trigger a
+                    // reset (regression of UI-LOW-3).
+                    <>
+                      <AdrArtifactForm
+                        key={`${item.id}:${item.status}`}
+                        adr={item}
+                        onSaved={() => handleSaved()}
+                        onDeleted={handleDeleted}
+                      />
+                      <AdrSupersedePanel adr={item} otherAdrs={items} onSaved={handleSaved} />
+                    </>
+                  )}
+                  {/* TraceLinkPanel stays: it is the create/delete CRUD surface
                     for trace links (Task 3.3 decision — the Spine above is a
                     read-only derivation-chain view, not a link editor). */}
-                {item && activeWorkspace && (
-                  <TraceLinkPanel workspaceId={activeWorkspace.id} artifactId={item.id} />
-                )}
+                  {item && activeWorkspace && (
+                    <TraceLinkPanel workspaceId={activeWorkspace.id} artifactId={item.id} />
+                  )}
+                </div>
+                {item &&
+                  (() => {
+                    const ver: VersionRef = {
+                      version: item.version,
+                      label: `v${item.version}`,
+                      createdAt: null,
+                      baselineIds: [],
+                    };
+                    // #1762 (M2): `item.id` feeds the versions/diff routes; the
+                    // comments route needs the backing Artifact UUID (#1763
+                    // publishes it as `artifact_id`).
+                    return (
+                      <InspectorShell
+                        kind="adr"
+                        entityId={item.id}
+                        artifactPk={item.artifact_id ?? null}
+                        currentVersion={ver}
+                        coveredRef={detailScrollRef}
+                        onShowInSpine={traceFooterVisible ? focusSpine : undefined}
+                      />
+                    );
+                  })()}
               </div>
-              {item && (() => {
-                const ver: VersionRef = { version: item.version, label: `v${item.version}`, createdAt: null, baselineIds: [] };
-                // #1762 (M2): `item.id` feeds the versions/diff routes; the
-                // comments route needs the backing Artifact UUID (#1763
-                // publishes it as `artifact_id`).
-                return (
-                  <InspectorShell
-                    kind="adr"
-                    entityId={item.id}
-                    artifactPk={item.artifact_id ?? null}
-                    currentVersion={ver}
-                    coveredRef={detailScrollRef}
-                    onShowInSpine={traceFooterVisible ? focusSpine : undefined}
-                  />
-                );
-              })()}
-            </div>
             ) : notFound ? (
               // FE-04 (G5.2): a deleted/unknown/stale deep link is a 404, not
               // an empty selection. The list stays usable on the left.
@@ -393,7 +399,7 @@ export default function AdrEditors(): JSX.Element {
             artifact={{
               artifactId: item.artifact_id,
               id: item.id,
-              artifactType: 'Adr',
+              artifactType: "Adr",
               level: null,
             }}
             onOpenArtifact={(_artifact, entry) => {
@@ -418,7 +424,7 @@ export default function AdrEditors(): JSX.Element {
         canSave={newTitle.trim().length > 0}
         // #1595: the blocked Create button points at the field hint
         // rendered below, so the disabled state is explainable.
-        saveHintId={newTitle.trim().length === 0 ? 'adr-new-title-hint' : undefined}
+        saveHintId={newTitle.trim().length === 0 ? "adr-new-title-hint" : undefined}
         cancelTestId="adr-create-cancel-btn"
         saveTestId="adr-new-save-btn"
         error={createError}
@@ -429,14 +435,14 @@ export default function AdrEditors(): JSX.Element {
             the serializer). */}
         <FormField
           htmlFor="adr-new-title"
-          label={t('editor.title', 'Title')}
+          label={t("editor.title", "Title")}
           required={titleField.required}
           hint={
             newTitle.trim().length === 0
-              ? t('editor.titleRequired', 'Titel ist erforderlich.')
+              ? t("editor.titleRequired", "Titel ist erforderlich.")
               : null
           }
-          error={createFieldErrors.title?.join(', ')}
+          error={createFieldErrors.title?.join(", ")}
           labelClassName={styles.createLabel}
         >
           <input
@@ -446,7 +452,10 @@ export default function AdrEditors(): JSX.Element {
             type="text"
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
-            placeholder={t('adr.newTitlePlaceholder', 'e.g. Use PostgreSQL as the primary datastore')}
+            placeholder={t(
+              "adr.newTitlePlaceholder",
+              "e.g. Use PostgreSQL as the primary datastore"
+            )}
             className={styles.createInput}
             {...titleField.controlProps}
           />
@@ -458,9 +467,9 @@ export default function AdrEditors(): JSX.Element {
             field-bound message. */}
         <FormField
           htmlFor="adr-new-description"
-          label={t('editor.description', 'Description')}
-          required={field('description').required}
-          error={createFieldErrors.description?.join(', ')}
+          label={t("editor.description", "Description")}
+          required={field("description").required}
+          error={createFieldErrors.description?.join(", ")}
           labelClassName={fieldHints.createLabel}
         >
           <textarea
@@ -470,7 +479,7 @@ export default function AdrEditors(): JSX.Element {
             onChange={(e) => setNewDescription(e.target.value)}
             rows={3}
             className={fieldHints.createInput}
-            {...field('description').controlProps}
+            {...field("description").controlProps}
           />
         </FormField>
       </EditorPageShell>
@@ -481,8 +490,8 @@ export default function AdrEditors(): JSX.Element {
       {deriveOpen && (
         <AiDerivationDialog
           open
-          title={t('aiDerivation.adrDialogTitle')}
-          sourceLabel={t('aiDerivation.adrSource')}
+          title={t("aiDerivation.adrDialogTitle")}
+          sourceLabel={t("aiDerivation.adrSource")}
           drafts={deriveDrafts}
           isLoading={deriveLoading}
           loadError={deriveLoadError}
@@ -491,11 +500,11 @@ export default function AdrEditors(): JSX.Element {
           confirmDisabled={!deriveDecision.trim()}
           intro={
             <label className={styles.createLabel}>
-              {t('aiDerivation.adrDecisionLabel')}
+              {t("aiDerivation.adrDecisionLabel")}
               <textarea
                 value={deriveDecision}
                 onChange={(e) => setDeriveDecision(e.target.value)}
-                placeholder={t('aiDerivation.adrDecisionPlaceholder')}
+                placeholder={t("aiDerivation.adrDecisionPlaceholder")}
                 rows={3}
                 className={fieldHints.createInput}
                 // Once a preview exists the text is the prompt the shown draft

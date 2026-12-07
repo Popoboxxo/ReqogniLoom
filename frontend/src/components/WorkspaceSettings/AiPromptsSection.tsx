@@ -37,10 +37,7 @@ import { promptVariablesApi, type PromptVariableState } from "../../api/prompt-v
 import { PromptVariableTable } from "./PromptVariableTable";
 import { PromptEditor } from "./PromptEditor";
 import styles from "./AiPromptsSection.module.css";
-import {
-  classifyUserError,
-  toUserErrorMessage,
-} from "../../utils/userErrorMessage";
+import { classifyUserError, toUserErrorMessage } from "../../utils/userErrorMessage";
 import { useReportDirty } from "../../hooks/use-report-dirty";
 
 interface Props {
@@ -105,9 +102,7 @@ function orderSlots(slots: PromptSlotState[]): PromptSlotState[] {
     const i = KNOWN_PROMPT_SLOTS.indexOf(name);
     return i === -1 ? KNOWN_PROMPT_SLOTS.length : i;
   };
-  return [...slots].sort(
-    (a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name)
-  );
+  return [...slots].sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name));
 }
 
 /** The content to show for a slot at the scope currently being edited. */
@@ -174,9 +169,7 @@ export function AiPromptsSection({
 
     // Best-effort: on failure the variable table simply has nothing to show
     // for any slot instead of surfacing a global error.
-    setVariables(
-      variablesResult.status === "fulfilled" ? variablesResult.value.variables : []
-    );
+    setVariables(variablesResult.status === "fulfilled" ? variablesResult.value.variables : []);
 
     setIsLoading(false);
   }, [workspaceId]);
@@ -203,9 +196,7 @@ export function AiPromptsSection({
 
   /** Replace one slot in local state with the server's post-write truth. */
   const applyUpdated = (updated: PromptSlotState): void => {
-    setSlots((prev) =>
-      prev.map((s) => (s.name === updated.name ? updated : s))
-    );
+    setSlots((prev) => prev.map((s) => (s.name === updated.name ? updated : s)));
     setDrafts((prev) => {
       const next = { ...prev };
       delete next[updated.name];
@@ -253,10 +244,7 @@ export function AiPromptsSection({
     setError(null);
     setSavedSlot(null);
     try {
-      const updated = await promptTemplatesApi.clearSlot(
-        slot.name,
-        targetScopeId()
-      );
+      const updated = await promptTemplatesApi.clearSlot(slot.name, targetScopeId());
       await applyWriteResult(updated);
     } catch (err) {
       if (classifyUserError(err) === "unauthorized") setAccessDenied(true);
@@ -327,21 +315,13 @@ export function AiPromptsSection({
       </p>
 
       {readOnly && (
-        <p
-          role="alert"
-          data-testid="prompt-template-readonly"
-          className={styles.warning}
-        >
+        <p role="alert" data-testid="prompt-template-readonly" className={styles.warning}>
           {t("settings.promptTemplates.readOnly")}
         </p>
       )}
 
       {error && (
-        <p
-          role="alert"
-          data-testid="prompt-template-error"
-          className={styles.errorText}
-        >
+        <p role="alert" data-testid="prompt-template-error" className={styles.errorText}>
           {error}
         </p>
       )}
@@ -379,10 +359,7 @@ export function AiPromptsSection({
               value={value}
               onChange={(next) => handleChange(slot.name, next)}
               workspaceId={workspaceId ?? null}
-              allowedVariables={[
-                ...slot.data_variables,
-                ...slot.config_variables,
-              ]}
+              allowedVariables={[...slot.data_variables, ...slot.config_variables]}
               variables={variables}
               ariaLabelledBy={`prompt-${slot.name}-label`}
               disabled={readOnly}
@@ -406,17 +383,11 @@ export function AiPromptsSection({
                 className="btn-secondary"
               >
                 {scope === "workspace"
-                  ? t(
-                      "settings.promptTemplates.resetToGlobal",
-                      "Override entfernen"
-                    )
+                  ? t("settings.promptTemplates.resetToGlobal", "Override entfernen")
                   : t("settings.promptTemplates.reset", "Reset to default")}
               </button>
               {savedSlot === slot.name && (
-                <span
-                  data-testid={`prompt-${slot.name}-saved`}
-                  className={styles.savedText}
-                >
+                <span data-testid={`prompt-${slot.name}-saved`} className={styles.savedText}>
                   {t("settings.saved", "Saved")}
                 </span>
               )}

@@ -44,9 +44,7 @@ import type { PageHeaderAction } from "./PageHeader";
  * @param artifactType - Artifact type the interview should produce.
  * @returns A ready-to-spread {@link PageHeaderAction} for <PageHeader>.
  */
-export function useInterviewStartCta(
-  artifactType: InterviewArtifactType,
-): PageHeaderAction {
+export function useInterviewStartCta(artifactType: InterviewArtifactType): PageHeaderAction {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { activeWorkspace } = useWorkspace();
@@ -60,6 +58,6 @@ export function useInterviewStartCta(
       disabled: !activeWorkspace,
       testId: "interview-start-cta",
     }),
-    [t, navigate, artifactType, activeWorkspace],
+    [t, navigate, artifactType, activeWorkspace]
   );
 }

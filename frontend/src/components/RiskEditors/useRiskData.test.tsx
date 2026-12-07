@@ -103,9 +103,9 @@ describe("useRiskData (REQ-049)", () => {
   });
 
   it("[REQ-049] surfaces list error via error property", async () => {
-    vi.mocked(risksModule.risksApi.listAll).mockRejectedValue(
-      { error: { message: "workspace not found" } }
-    );
+    vi.mocked(risksModule.risksApi.listAll).mockRejectedValue({
+      error: { message: "workspace not found" },
+    });
 
     const { result } = renderHook(() => useRiskData(), { wrapper: createWrapper() });
 

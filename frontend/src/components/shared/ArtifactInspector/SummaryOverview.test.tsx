@@ -65,14 +65,10 @@ const STORED: StoredSummary = {
 };
 
 function renderOverview(
-  overrides: Partial<React.ComponentProps<typeof SummaryOverview>> = {},
+  overrides: Partial<React.ComponentProps<typeof SummaryOverview>> = {}
 ): ReturnType<typeof render> {
   return render(
-    <SummaryOverview
-      workspaceId={WORKSPACE_ID}
-      artifactType="Requirement"
-      {...overrides}
-    />,
+    <SummaryOverview workspaceId={WORKSPACE_ID} artifactType="Requirement" {...overrides} />
   );
 }
 
@@ -86,7 +82,7 @@ describe("SummaryOverview", () => {
     renderOverview();
 
     expect(await screen.findByTestId("summary-overview-text")).toHaveTextContent(
-      "Twelve requirements cover export",
+      "Twelve requirements cover export"
     );
     const meta = screen.getByTestId("summary-overview-meta");
     expect(meta).toHaveTextContent("12 artifacts");
@@ -98,9 +94,7 @@ describe("SummaryOverview", () => {
   it("requests exactly the workspace/type scope", async () => {
     renderOverview();
 
-    await waitFor(() =>
-      expect(fetchTypeSummary).toHaveBeenCalledWith(WORKSPACE_ID, "Requirement"),
-    );
+    await waitFor(() => expect(fetchTypeSummary).toHaveBeenCalledWith(WORKSPACE_ID, "Requirement"));
     expect(fetchTypeSummary).toHaveBeenCalledTimes(1);
   });
 
@@ -111,7 +105,7 @@ describe("SummaryOverview", () => {
 
       expect(container).toBeEmptyDOMElement();
       expect(fetchTypeSummary).not.toHaveBeenCalled();
-    },
+    }
   );
 
   it("requests nothing for a kind without a type roster", () => {
@@ -130,11 +124,9 @@ describe("SummaryOverview", () => {
 
     renderOverview();
 
-    expect(await screen.findByTestId("summary-overview-stale")).toHaveTextContent(
-      "Out of date",
-    );
+    expect(await screen.findByTestId("summary-overview-stale")).toHaveTextContent("Out of date");
     expect(screen.getByTestId("summary-overview-reason")).toHaveTextContent(
-      "The stored summary is out of date.",
+      "The stored summary is out of date."
     );
   });
 
@@ -148,7 +140,7 @@ describe("SummaryOverview", () => {
     renderOverview();
 
     expect(await screen.findByTestId("summary-overview-reason")).toHaveTextContent(
-      "The AI provider is currently unavailable.",
+      "The AI provider is currently unavailable."
     );
   });
 
@@ -193,8 +185,8 @@ describe("SummaryOverview", () => {
     expect(refreshTypeSummary).toHaveBeenCalledWith(WORKSPACE_ID, "Requirement");
     await waitFor(() =>
       expect(screen.getByTestId("summary-overview-text")).toHaveTextContent(
-        "Freshly regenerated roster.",
-      ),
+        "Freshly regenerated roster."
+      )
     );
   });
 
@@ -204,7 +196,7 @@ describe("SummaryOverview", () => {
     renderOverview();
 
     expect(await screen.findByTestId("summary-overview-error")).toHaveTextContent(
-      "The type summary could not be loaded.",
+      "The type summary could not be loaded."
     );
   });
 });

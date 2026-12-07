@@ -15,8 +15,7 @@ import { resolveLocaleKey } from "../../test/i18n-test-helpers";
 import { ErrorBoundary } from "./ErrorBoundary";
 
 /** Contains a credential and an internal host — both must never reach the DOM. */
-const LEAKY_MESSAGE =
-  "FATAL: password authentication failed for user reqogniloom at 10.0.0.5";
+const LEAKY_MESSAGE = "FATAL: password authentication failed for user reqogniloom at 10.0.0.5";
 
 const REFERENCE_TEXT = /^Referenz: [a-z0-9]+-[a-z0-9]{6}$/;
 const REFERENCE_ID = /^[a-z0-9]+-[a-z0-9]{6}$/;

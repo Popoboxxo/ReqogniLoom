@@ -43,18 +43,9 @@ import { useWorkspace } from "../context/WorkspaceContext";
 import { isPlaceholderWorkspaceId } from "../utils/workspaceId";
 import { useEffectivePreferences } from "../queries/preferences";
 import { displayPreferencesApi } from "../api/display-preferences";
-import {
-  getReadableIdsVisible,
-  setReadableIdsVisible,
-} from "../hooks/useReadableIdsVisible";
-import {
-  getInspectorVisible,
-  setInspectorVisible,
-} from "../hooks/useInspectorVisible";
-import {
-  getTraceFooterVisible,
-  setTraceFooterVisible,
-} from "../hooks/useTraceFooterVisible";
+import { getReadableIdsVisible, setReadableIdsVisible } from "../hooks/useReadableIdsVisible";
+import { getInspectorVisible, setInspectorVisible } from "../hooks/useInspectorVisible";
+import { getTraceFooterVisible, setTraceFooterVisible } from "../hooks/useTraceFooterVisible";
 
 /**
  * Q1 key backing `UserDisplayPreference.show_readable_ids` (T-C2-6 / #1096).
@@ -107,12 +98,13 @@ function AuthenticatedDisplayPreferencesHydrator(): null {
   });
 
   useEffect(() => {
-    if (data?.trace_footer_enabled !== undefined &&
-        data.trace_footer_enabled !== getTraceFooterVisible()) {
+    if (
+      data?.trace_footer_enabled !== undefined &&
+      data.trace_footer_enabled !== getTraceFooterVisible()
+    ) {
       setTraceFooterVisible(data.trace_footer_enabled);
     }
-    if (data?.inspector_enabled !== undefined &&
-        data.inspector_enabled !== getInspectorVisible()) {
+    if (data?.inspector_enabled !== undefined && data.inspector_enabled !== getInspectorVisible()) {
       setInspectorVisible(data.inspector_enabled);
     }
   }, [data]);

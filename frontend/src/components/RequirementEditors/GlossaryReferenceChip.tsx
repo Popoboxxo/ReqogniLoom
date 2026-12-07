@@ -51,11 +51,7 @@ export function GlossaryReferenceChip({
   const { t } = useTranslation();
 
   const drift =
-    !unknown &&
-    !pending &&
-    version !== null &&
-    headRevision !== null &&
-    headRevision > version;
+    !unknown && !pending && version !== null && headRevision !== null && headRevision > version;
 
   const visibleTerm = unknown
     ? t("markdown.reference.unknownLabel")
@@ -104,8 +100,7 @@ export function GlossaryReferenceChip({
   // Machine-readable state for tests and for CSS-free assertions; absent when
   // the chip is a placeholder, exactly as before #2269.
   const dataAttributes: Record<string, string | undefined> = {
-    "data-version":
-      !unknown && !pending && version !== null ? String(version) : undefined,
+    "data-version": !unknown && !pending && version !== null ? String(version) : undefined,
     "data-drift": drift ? "true" : "false",
     "data-unknown": unknown ? "true" : undefined,
   };
@@ -119,18 +114,14 @@ export function GlossaryReferenceChip({
       ariaLabel={ariaLabel}
       title={title}
       description={definition || undefined}
-      tone={
-        unknown ? "unknown" : pending ? "pending" : drift ? "attention" : "neutral"
-      }
+      tone={unknown ? "unknown" : pending ? "pending" : drift ? "attention" : "neutral"}
       onRemove={onRemove}
       removeLabel={removeLabel}
       testId={testId}
       dataAttributes={dataAttributes}
     >
       <span className={styles.term}>{visibleTerm}</span>
-      {hasAbbreviation ? (
-        <span className={styles.abbreviation}>{abbreviation}</span>
-      ) : null}
+      {hasAbbreviation ? <span className={styles.abbreviation}>{abbreviation}</span> : null}
       {hasVersion ? (
         <span className={versionClassName}>
           {t("markdown.reference.versionBadge", { version: version ?? undefined })}

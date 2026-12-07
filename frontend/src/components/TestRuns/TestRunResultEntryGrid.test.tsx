@@ -61,12 +61,7 @@ describe("TestRunResultEntryGrid (UI-04)", () => {
 
   it("renders one editable row per result with its current status", () => {
     render(
-      <TestRunResultEntryGrid
-        testRunId="run-1"
-        results={RESULTS}
-        editable
-        onSaved={vi.fn()}
-      />,
+      <TestRunResultEntryGrid testRunId="run-1" results={RESULTS} editable onSaved={vi.fn()} />
     );
 
     expect(screen.getByTestId("testrun-results-list")).toBeInTheDocument();
@@ -87,14 +82,12 @@ describe("TestRunResultEntryGrid (UI-04)", () => {
         results={RESULTS}
         editable={false}
         onSaved={vi.fn()}
-      />,
+      />
     );
 
     expect(screen.getByTestId("testrun-results-readonly-hint")).toBeInTheDocument();
     expect(screen.queryByTestId("testrun-results-toolbar")).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId("testrun-result-status-select-res-1"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("testrun-result-status-select-res-1")).not.toBeInTheDocument();
     expect(screen.queryByTestId("testrun-result-save-res-1")).not.toBeInTheDocument();
     // The read-only rendering still shows the recorded status.
     expect(screen.getByTestId("testrun-result-status-res-2")).toHaveTextContent("Failed");
@@ -104,18 +97,10 @@ describe("TestRunResultEntryGrid (UI-04)", () => {
     const user = userEvent.setup();
     const onSaved = vi.fn();
     render(
-      <TestRunResultEntryGrid
-        testRunId="run-1"
-        results={RESULTS}
-        editable
-        onSaved={onSaved}
-      />,
+      <TestRunResultEntryGrid testRunId="run-1" results={RESULTS} editable onSaved={onSaved} />
     );
 
-    await user.selectOptions(
-      screen.getByTestId("testrun-result-status-select-res-2"),
-      "passed",
-    );
+    await user.selectOptions(screen.getByTestId("testrun-result-status-select-res-2"), "passed");
     await user.clear(screen.getByTestId("testrun-result-notes-res-2"));
     await user.type(screen.getByTestId("testrun-result-notes-res-2"), "retested ok");
     await user.click(screen.getByTestId("testrun-result-save-res-2"));
@@ -137,12 +122,7 @@ describe("TestRunResultEntryGrid (UI-04)", () => {
     const user = userEvent.setup();
     const onSaved = vi.fn();
     render(
-      <TestRunResultEntryGrid
-        testRunId="run-1"
-        results={RESULTS}
-        editable
-        onSaved={onSaved}
-      />,
+      <TestRunResultEntryGrid testRunId="run-1" results={RESULTS} editable onSaved={onSaved} />
     );
 
     await user.click(screen.getByTestId("testrun-result-select-res-1"));
@@ -167,12 +147,7 @@ describe("TestRunResultEntryGrid (UI-04)", () => {
   it("marks only the still-unreported rows as passed", async () => {
     const user = userEvent.setup();
     render(
-      <TestRunResultEntryGrid
-        testRunId="run-1"
-        results={RESULTS}
-        editable
-        onSaved={vi.fn()}
-      />,
+      <TestRunResultEntryGrid testRunId="run-1" results={RESULTS} editable onSaved={vi.fn()} />
     );
 
     await user.click(screen.getByTestId("testrun-results-mark-remaining-passed"));
@@ -189,23 +164,15 @@ describe("TestRunResultEntryGrid (UI-04)", () => {
       error: { message: "Invalid status 'nope'." },
     });
     render(
-      <TestRunResultEntryGrid
-        testRunId="run-1"
-        results={RESULTS}
-        editable
-        onSaved={onSaved}
-      />,
+      <TestRunResultEntryGrid testRunId="run-1" results={RESULTS} editable onSaved={onSaved} />
     );
 
-    await user.selectOptions(
-      screen.getByTestId("testrun-result-status-select-res-1"),
-      "blocked",
-    );
+    await user.selectOptions(screen.getByTestId("testrun-result-status-select-res-1"), "blocked");
     await user.click(screen.getByTestId("testrun-result-save-res-1"));
 
     await waitFor(() => {
       expect(screen.getByTestId("testrun-results-save-error")).toHaveTextContent(
-        "Invalid status 'nope'.",
+        "Invalid status 'nope'."
       );
     });
     expect(screen.getByTestId("testrun-result-error-res-1")).toBeInTheDocument();
@@ -220,7 +187,7 @@ describe("TestRunResultEntryGrid (UI-04)", () => {
         results={[makeResult({ id: "res-3", test_case_id: null, status: "passed" })]}
         editable
         onSaved={vi.fn()}
-      />,
+      />
     );
 
     expect(screen.getByTestId("testrun-result-status-select-res-3")).toBeDisabled();

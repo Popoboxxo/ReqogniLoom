@@ -9,11 +9,10 @@ vi.mock("react-i18next", () => ({
     t: (key: string, options?: Record<string, unknown>) => {
       const { defaultValue, ...interpolation } = options ?? {};
       const resolved =
-        resolveLocaleKey(key) ??
-        (typeof defaultValue === "string" ? defaultValue : key);
+        resolveLocaleKey(key) ?? (typeof defaultValue === "string" ? defaultValue : key);
       return Object.entries(interpolation).reduce(
         (acc, [name, value]) => acc.replace(`{{${name}}}`, String(value)),
-        resolved,
+        resolved
       );
     },
     i18n: { language: "de" },
@@ -71,7 +70,11 @@ function spec(over: Partial<AttributeSpec> = {}): AttributeSpec {
   };
 }
 
-function mockAllowed(transitions: Array<Partial<{ target_state: string; requires_change_reason: boolean; signature_gate: boolean }>>): void {
+function mockAllowed(
+  transitions: Array<
+    Partial<{ target_state: string; requires_change_reason: boolean; signature_gate: boolean }>
+  >
+): void {
   vi.mocked(workflowTransitionsApi.getTransitions).mockResolvedValue({
     current_state: "draft",
     states: ["draft", "deprecated"],
@@ -111,12 +114,10 @@ describe("ArtifactForm deprecate action (D6)", () => {
         initialValues={{ title: "T" }}
         onSave={vi.fn()}
         workflowArtifactType="risk"
-      />,
+      />
     );
     await screen.findByTestId("artifact-field-title");
-    await waitFor(() =>
-      expect(workflowTransitionsApi.getTransitions).toHaveBeenCalled(),
-    );
+    await waitFor(() => expect(workflowTransitionsApi.getTransitions).toHaveBeenCalled());
     expect(screen.queryByTestId("artifact-form-deprecate")).not.toBeInTheDocument();
     first.unmount();
 
@@ -129,7 +130,7 @@ describe("ArtifactForm deprecate action (D6)", () => {
         onSave={vi.fn()}
         onDeprecate={vi.fn()}
         workflowArtifactType="risk"
-      />,
+      />
     );
     expect(await screen.findByTestId("artifact-form-deprecate")).toBeInTheDocument();
   });
@@ -145,13 +146,11 @@ describe("ArtifactForm deprecate action (D6)", () => {
         onSave={vi.fn()}
         onDeprecate={onDeprecate}
         workflowArtifactType="risk"
-      />,
+      />
     );
     await userEvent.click(await screen.findByTestId("artifact-form-deprecate"));
     await userEvent.click(screen.getByTestId("artifact-form-deprecate-confirm"));
-    await waitFor(() =>
-      expect(onDeprecate).toHaveBeenCalledWith("deprecated", ""),
-    );
+    await waitFor(() => expect(onDeprecate).toHaveBeenCalledWith("deprecated", ""));
   });
 
   it("requires a change reason before deprecating when the transition demands one", async () => {
@@ -165,17 +164,17 @@ describe("ArtifactForm deprecate action (D6)", () => {
         onSave={vi.fn()}
         onDeprecate={onDeprecate}
         workflowArtifactType="risk"
-      />,
+      />
     );
     await userEvent.click(await screen.findByTestId("artifact-form-deprecate"));
     expect(screen.getByTestId("artifact-form-deprecate-confirm")).toBeDisabled();
     await userEvent.type(
       screen.getByTestId("artifact-form-deprecate-reason"),
-      "superseded by new spec",
+      "superseded by new spec"
     );
     await userEvent.click(screen.getByTestId("artifact-form-deprecate-confirm"));
     await waitFor(() =>
-      expect(onDeprecate).toHaveBeenCalledWith("deprecated", "superseded by new spec"),
+      expect(onDeprecate).toHaveBeenCalledWith("deprecated", "superseded by new spec")
     );
   });
 
@@ -189,7 +188,7 @@ describe("ArtifactForm deprecate action (D6)", () => {
         onSave={vi.fn()}
         onDeprecate={vi.fn()}
         workflowArtifactType="risk"
-      />,
+      />
     );
     await screen.findByTestId("artifact-field-title");
     expect(screen.queryByTestId("artifact-form-delete")).not.toBeInTheDocument();

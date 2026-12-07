@@ -8,12 +8,7 @@ import {
   type EnumDomain,
 } from "../../../../utils/enumLabels";
 import styles from "../ArtifactForm.module.css";
-import {
-  FieldShell,
-  ariaProps,
-  isEffectiveRequired,
-  type FieldProps,
-} from "./FieldShell";
+import { FieldShell, ariaProps, isEffectiveRequired, type FieldProps } from "./FieldShell";
 
 export function EnumSelect({
   attribute,
@@ -42,9 +37,7 @@ export function EnumSelect({
    * canonicalised if the user actually changes something.
    */
   const canonical = domain
-    ? attribute.options.find(
-        (option) => option.value.toLowerCase() === raw.toLowerCase()
-      )?.value
+    ? attribute.options.find((option) => option.value.toLowerCase() === raw.toLowerCase())?.value
     : attribute.options.find((option) => option.value === raw)?.value;
   const current = canonical ?? raw;
   // Issue #274: a <select> silently displays option[0] when its value matches
@@ -52,12 +45,7 @@ export function EnumSelect({
   // touched. Keep the unknown value as a real option instead.
   const isUnknown = current !== "" && canonical === undefined;
   return (
-    <FieldShell
-      attribute={attribute}
-      language={i18n.language}
-      errors={errors}
-      testId={testId}
-    >
+    <FieldShell attribute={attribute} language={i18n.language} errors={errors} testId={testId}>
       <select
         id={testId}
         data-testid={testId}

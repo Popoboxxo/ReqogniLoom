@@ -56,12 +56,9 @@ export interface ParsedArtifactReference extends ReferenceTokenBase {
 }
 
 /** Discriminated union over every inline token kind, in document order. */
-export type ParsedInlineReference =
-  | ParsedGlossaryReference
-  | ParsedArtifactReference;
+export type ParsedInlineReference = ParsedGlossaryReference | ParsedArtifactReference;
 
-const UUID_PATTERN =
-  "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+const UUID_PATTERN = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 
 /** `[[glossary:<uuid>]]` / `[[glossary:<uuid>@<revision>]]` (global). */
 const GLOSSARY_REFERENCE_SOURCE = `\\[\\[\\s*glossary:(${UUID_PATTERN})(?:@(\\d+))?\\s*\\]\\]`;
@@ -69,29 +66,19 @@ const GLOSSARY_REFERENCE_SOURCE = `\\[\\[\\s*glossary:(${UUID_PATTERN})(?:@(\\d+
 /** `[[art:<uuid>]]` (global). */
 const ARTIFACT_REFERENCE_SOURCE = `\\[\\[\\s*art:(${UUID_PATTERN})\\s*\\]\\]`;
 
-export const GLOSSARY_REFERENCE_PATTERN = new RegExp(
-  GLOSSARY_REFERENCE_SOURCE,
-  "g"
-);
+export const GLOSSARY_REFERENCE_PATTERN = new RegExp(GLOSSARY_REFERENCE_SOURCE, "g");
 
 /**
  * Non-global twin used only for presence checks. `RegExp.prototype.test` on a
  * `g`-flagged regex advances `lastIndex` between calls, which would make the
  * check alternate between true/false across renders.
  */
-export const GLOSSARY_REFERENCE_PRESENCE = new RegExp(
-  GLOSSARY_REFERENCE_SOURCE
-);
+export const GLOSSARY_REFERENCE_PRESENCE = new RegExp(GLOSSARY_REFERENCE_SOURCE);
 
-export const ARTIFACT_REFERENCE_PATTERN = new RegExp(
-  ARTIFACT_REFERENCE_SOURCE,
-  "g"
-);
+export const ARTIFACT_REFERENCE_PATTERN = new RegExp(ARTIFACT_REFERENCE_SOURCE, "g");
 
 /** Non-global twin of {@link ARTIFACT_REFERENCE_PATTERN} for presence checks. */
-export const ARTIFACT_REFERENCE_PRESENCE = new RegExp(
-  ARTIFACT_REFERENCE_SOURCE
-);
+export const ARTIFACT_REFERENCE_PRESENCE = new RegExp(ARTIFACT_REFERENCE_SOURCE);
 
 /**
  * The single scanner every token kind goes through.
@@ -148,13 +135,10 @@ export function parseArtifactReferences(
  * strip across both kinds. Each kind keeps its own projection in the union, so
  * callers `switch` on `kind` instead of guessing which id column is populated.
  */
-export function parseInlineReferences(
-  text: string | null | undefined
-): ParsedInlineReference[] {
-  return [
-    ...parseGlossaryReferences(text),
-    ...parseArtifactReferences(text),
-  ].sort((a, b) => a.start - b.start);
+export function parseInlineReferences(text: string | null | undefined): ParsedInlineReference[] {
+  return [...parseGlossaryReferences(text), ...parseArtifactReferences(text)].sort(
+    (a, b) => a.start - b.start
+  );
 }
 
 /**
@@ -164,10 +148,7 @@ export function parseInlineReferences(
  * lower-case, while a hand-typed token may carry upper-case hex digits — both
  * must resolve to the same chip.
  */
-export function referenceKey(
-  globalUuid: string,
-  revision: number | null
-): string {
+export function referenceKey(globalUuid: string, revision: number | null): string {
   return `${globalUuid.trim().toLowerCase()}@${revision ?? ""}`;
 }
 

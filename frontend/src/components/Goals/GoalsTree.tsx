@@ -138,10 +138,7 @@ export function GoalsTree({
     const filtered = goals.filter((g) => {
       if (statusFilter && g.status !== statusFilter) return false;
       if (!q) return true;
-      return (
-        g.title.toLowerCase().includes(q) ||
-        (g.description ?? "").toLowerCase().includes(q)
-      );
+      return g.title.toLowerCase().includes(q) || (g.description ?? "").toLowerCase().includes(q);
     });
     return sortGoals(filtered, sortKey, goalStates);
   }, [goals, search, statusFilter, sortKey, goalStates]);
@@ -159,13 +156,11 @@ export function GoalsTree({
         parentId: null,
       },
     ];
-    const children = visibleGoals.map(
-      (g): WorkspaceTreeNode => ({
-        id: g.id,
-        name: g.title || t("goals.untitled", "Ohne Titel"),
-        parentId: GOALS_ROOT_NODE_ID,
-      }),
-    );
+    const children = visibleGoals.map((g): WorkspaceTreeNode => ({
+      id: g.id,
+      name: g.title || t("goals.untitled", "Ohne Titel"),
+      parentId: GOALS_ROOT_NODE_ID,
+    }));
     return [...roots, ...children];
   }, [visibleGoals, t]);
 
@@ -268,10 +263,7 @@ export function GoalsTree({
           variant="empty"
           testId="goals-empty"
           title={t("goals.empty", "Noch keine Ziele.")}
-          description={t(
-            "goals.emptyHint",
-            "Ziele halten fest, was der Workspace erreichen soll.",
-          )}
+          description={t("goals.emptyHint", "Ziele halten fest, was der Workspace erreichen soll.")}
           actions={
             onCreateNew
               ? [
@@ -288,11 +280,7 @@ export function GoalsTree({
       )}
 
       {goals.length > 0 && visibleGoals.length === 0 && (
-        <EmptyState
-          variant="no-match"
-          testId="goals-no-matches"
-          onResetFilters={resetFilters}
-        />
+        <EmptyState variant="no-match" testId="goals-no-matches" onResetFilters={resetFilters} />
       )}
     </div>
   );

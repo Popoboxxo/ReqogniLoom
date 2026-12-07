@@ -60,12 +60,7 @@ export function ReferencePicker({
   }, [value]);
 
   return (
-    <FieldShell
-      attribute={attribute}
-      language={i18n.language}
-      errors={errors}
-      testId={testId}
-    >
+    <FieldShell attribute={attribute} language={i18n.language} errors={errors} testId={testId}>
       <input
         id={testId}
         data-testid={testId}

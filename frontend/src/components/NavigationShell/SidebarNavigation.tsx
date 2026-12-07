@@ -31,10 +31,7 @@ import { workspacesApi } from "../../api/workspaces";
 import { CreateWorkspaceModal } from "./CreateWorkspaceModal";
 import { WorkspaceSwitcherListbox } from "./WorkspaceSwitcherListbox";
 import type { Workspace } from "../../types";
-import {
-  usePatchPreferenceLevel,
-  usePreferenceValue,
-} from "../../queries/preferences";
+import { usePatchPreferenceLevel, usePreferenceValue } from "../../queries/preferences";
 import styles from "./SidebarNavigation.module.css";
 
 // ---------------------------------------------------------------------------
@@ -46,13 +43,7 @@ import styles from "./SidebarNavigation.module.css";
 // heights without any orientation. Order here defines render order.
 type NavGroupId = "overview" | "requirements" | "architecture" | "test" | "admin";
 
-const NAV_GROUP_ORDER: NavGroupId[] = [
-  "overview",
-  "requirements",
-  "architecture",
-  "test",
-  "admin",
-];
+const NAV_GROUP_ORDER: NavGroupId[] = ["overview", "requirements", "architecture", "test", "admin"];
 
 // Issues #654/#651: the group headers were styled as all-caps eyebrows so they
 // read as sections rather than as items. The real defect the audit saw was
@@ -133,7 +124,12 @@ const NAV_ITEMS: NavItem[] = [
   { path: "/interviews", labelKey: "nav.interviews", feature: "dashboard", group: "overview" },
 
   { path: "/needs", labelKey: "nav.needs", feature: "requirements", group: "requirements" },
-  { path: "/requirements", labelKey: "nav.requirements", feature: "requirements", group: "requirements" },
+  {
+    path: "/requirements",
+    labelKey: "nav.requirements",
+    feature: "requirements",
+    group: "requirements",
+  },
   { path: "/adrs", labelKey: "nav.adrs", feature: "adr", group: "requirements" },
   { path: "/risks", labelKey: "nav.risks", feature: "risk", group: "requirements" },
   { path: "/issues", labelKey: "nav.issues", feature: "issue", group: "requirements" },
@@ -146,9 +142,24 @@ const NAV_ITEMS: NavItem[] = [
   { path: "/documents", labelKey: "nav.documents", feature: "dashboard", group: "requirements" },
   { path: "/glossary", labelKey: "nav.glossary", feature: "dashboard", group: "requirements" },
 
-  { path: "/architecture", labelKey: "nav.architecture", feature: "architecture", group: "architecture" },
-  { path: "/traceability", labelKey: "nav.traceability", feature: "traceability", group: "architecture" },
-  { path: "/connections", labelKey: "nav.connectionView", feature: "traceability", group: "architecture" },
+  {
+    path: "/architecture",
+    labelKey: "nav.architecture",
+    feature: "architecture",
+    group: "architecture",
+  },
+  {
+    path: "/traceability",
+    labelKey: "nav.traceability",
+    feature: "traceability",
+    group: "architecture",
+  },
+  {
+    path: "/connections",
+    labelKey: "nav.connectionView",
+    feature: "traceability",
+    group: "architecture",
+  },
   { path: "/impact", labelKey: "nav.impact", feature: "impact", group: "architecture" },
   { path: "/icds", labelKey: "nav.icds", feature: "icds", group: "architecture" },
   { path: "/diagrams", labelKey: "nav.diagrams", feature: "diagrams", group: "architecture" },
@@ -172,16 +183,40 @@ const NAV_ITEMS: NavItem[] = [
   // R2/T1 (systemaudit 2026-09-02): WorkspaceSettings itself fully blocks
   // non-admins (`isAdmin` early-return), so the nav link must not dangle
   // in front of viewers/editors either.
-  { path: "/settings", labelKey: "nav.settings", feature: "dashboard", group: "admin", requires: "admin" },
+  {
+    path: "/settings",
+    labelKey: "nav.settings",
+    feature: "dashboard",
+    group: "admin",
+    requires: "admin",
+  },
   // REQ-184 / R2/T1: System Settings — tenant-wide config. The page fully
   // blocks non-admins; gate the nav link the same way (was previously
   // "always visible" per its own comment, which predates the T1 audit fix).
-  { path: "/system-settings", labelKey: "nav.systemSettings", feature: "dashboard", group: "admin", requires: "admin" },
+  {
+    path: "/system-settings",
+    labelKey: "nav.systemSettings",
+    feature: "dashboard",
+    group: "admin",
+    requires: "admin",
+  },
   // #1259 / #1253: the attribute catalog and the link-type catalogs existed
   // only as reachable routes with no in-app entry point — a user could not
   // find them. Both are workspace-scoped config, admin-gated like /settings.
-  { path: "/attributes", labelKey: "nav.attributeCatalog", feature: "dashboard", group: "admin", requires: "admin" },
-  { path: "/settings/link-types", labelKey: "nav.linkTypes", feature: "dashboard", group: "admin", requires: "admin" },
+  {
+    path: "/attributes",
+    labelKey: "nav.attributeCatalog",
+    feature: "dashboard",
+    group: "admin",
+    requires: "admin",
+  },
+  {
+    path: "/settings/link-types",
+    labelKey: "nav.linkTypes",
+    feature: "dashboard",
+    group: "admin",
+    requires: "admin",
+  },
   // Multi-user management design spec (Task 12): tenant-admin is a NEW,
   // tenant-wide concept distinct from the workspace `admin` role that gates
   // /settings and /system-settings — a tenant-admin need not be a workspace
@@ -192,7 +227,12 @@ const NAV_ITEMS: NavItem[] = [
   // `isTenantAdmin`-aware filter in `visibleItems` below instead. The page
   // itself still gates on `useAuth().isTenantAdmin` (UX-only — real
   // enforcement is server-side, see UserManagement.tsx's module docstring).
-  { path: "/user-management", labelKey: "nav.userManagement", feature: "dashboard", group: "admin" },
+  {
+    path: "/user-management",
+    labelKey: "nav.userManagement",
+    feature: "dashboard",
+    group: "admin",
+  },
 ];
 
 // The drawer's breakpoint is `--bp-lg` from styles/tokens.css. Building the
@@ -323,10 +363,7 @@ export function SidebarNavigation(): JSX.Element {
   React.useEffect(() => {
     if (!isSwitcherOpen) return;
     const handler = (event: MouseEvent): void => {
-      if (
-        switcherRef.current &&
-        !switcherRef.current.contains(event.target as Node)
-      ) {
+      if (switcherRef.current && !switcherRef.current.contains(event.target as Node)) {
         setIsSwitcherOpen(false);
       }
     };
@@ -346,9 +383,10 @@ export function SidebarNavigation(): JSX.Element {
   // BUG-01 the moment any later `reloadWorkspaces()` call (workspace switch,
   // preset change, ...) re-applies the still-unsaved old value from the
   // WorkspaceContext restore effect.
-  const [langNotice, setLangNotice] = React.useState<
-    { kind: "info" | "error"; text: string } | null
-  >(null);
+  const [langNotice, setLangNotice] = React.useState<{
+    kind: "info" | "error";
+    text: string;
+  } | null>(null);
 
   const handleLanguageToggle = (): void => {
     const next = i18n.language.startsWith("de") ? "en" : "de";
@@ -400,26 +438,22 @@ export function SidebarNavigation(): JSX.Element {
       });
   };
 
-  const visibleItems = NAV_ITEMS.filter((item) =>
-    isFeatureVisible(item.feature)
-  )
+  const visibleItems = NAV_ITEMS.filter((item) => isFeatureVisible(item.feature))
     .filter((item) => item.path !== "/goals" || !!activeWorkspace?.goals_enabled)
     .filter((item) => hasRole(item.requires))
     // /user-management gates on tenant-admin (not the workspace `admin`
     // role — see the NAV_ITEMS comment above), so it needs its own OR
     // rather than the generic `requires` check.
-    .filter(
-      (item) =>
-        item.path !== "/user-management" || isAdmin || isTenantAdmin
-    );
+    .filter((item) => item.path !== "/user-management" || isAdmin || isTenantAdmin);
 
   // Group the flat visible-item list into logical sections (issue #317) so
   // ~20 entries no longer read as one undifferentiated scrolling list.
-  const groupedVisibleItems: Array<{ id: NavGroupId; items: NavItem[] }> =
-    NAV_GROUP_ORDER.map((id) => ({
+  const groupedVisibleItems: Array<{ id: NavGroupId; items: NavItem[] }> = NAV_GROUP_ORDER.map(
+    (id) => ({
       id,
       items: visibleItems.filter((item) => item.group === id),
-    })).filter((group) => group.items.length > 0);
+    })
+  ).filter((group) => group.items.length > 0);
 
   // ---- Collapsible groups (Plan C / T-C4-4) ------------------------------
   // Read: user-level preference, `[]` (all open) while loading and on error.
@@ -473,18 +507,13 @@ export function SidebarNavigation(): JSX.Element {
    * only the selection path pays for the deferred re-query — a blanket
    * deferred focus would also steal focus back after a click-outside dismiss.
    */
-  const closeSwitcher = (options?: {
-    restoreFocus?: boolean;
-    afterRemount?: boolean;
-  }): void => {
+  const closeSwitcher = (options?: { restoreFocus?: boolean; afterRemount?: boolean }): void => {
     setIsSwitcherOpen(false);
     if (!options?.restoreFocus) return;
     switcherTriggerRef.current?.focus();
     if (options.afterRemount) {
       window.setTimeout(() => {
-        document
-          .querySelector<HTMLButtonElement>('[data-testid="workspace-switcher"]')
-          ?.focus();
+        document.querySelector<HTMLButtonElement>('[data-testid="workspace-switcher"]')?.focus();
       }, 0);
     }
   };
@@ -538,39 +567,39 @@ export function SidebarNavigation(): JSX.Element {
 
   return (
     <>
-    {/* Burger toggle — only rendered visibly below --bp-lg
+      {/* Burger toggle — only rendered visibly below --bp-lg
         (1024px, see SidebarNavigation.module.css). Opens the off-canvas
         drawer (issue #160). */}
-    <button
-      type="button"
-      ref={burgerRef}
-      className={`btn-icon ${styles.burgerButton}`}
-      data-testid="sidebar-burger"
-      aria-label={isMobileNavOpen ? t("nav.closeMenu") : t("nav.openMenu")}
-      aria-expanded={isMobileNavOpen}
-      onClick={() => setIsMobileNavOpen((open) => !open)}
-    >
-      {isMobileNavOpen ? (
-        <X aria-hidden="true" size={20} />
-      ) : (
-        <Menu aria-hidden="true" size={20} />
+      <button
+        type="button"
+        ref={burgerRef}
+        className={`btn-icon ${styles.burgerButton}`}
+        data-testid="sidebar-burger"
+        aria-label={isMobileNavOpen ? t("nav.closeMenu") : t("nav.openMenu")}
+        aria-expanded={isMobileNavOpen}
+        onClick={() => setIsMobileNavOpen((open) => !open)}
+      >
+        {isMobileNavOpen ? (
+          <X aria-hidden="true" size={20} />
+        ) : (
+          <Menu aria-hidden="true" size={20} />
+        )}
+      </button>
+      {isMobileNavOpen && (
+        // Backdrop only — deliberately not focusable and without a role: it sits
+        // *outside* the modal drawer's focus trap (M-1), so giving it a tab stop
+        // would be futile — the trap's focusin safety net reclaims focus — and a
+        // full-viewport element in the tab order is a keyboard trap of its own.
+        // Keyboard dismissal is provided by the drawer's own close control inside
+        // the trap plus Escape (WCAG 2.1.1), not a handler on this element.
+        // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+        <div
+          className={styles.overlay}
+          data-testid="sidebar-overlay"
+          onClick={() => setIsMobileNavOpen(false)}
+        />
       )}
-    </button>
-    {isMobileNavOpen && (
-      // Backdrop only — deliberately not focusable and without a role: it sits
-      // *outside* the modal drawer's focus trap (M-1), so giving it a tab stop
-      // would be futile — the trap's focusin safety net reclaims focus — and a
-      // full-viewport element in the tab order is a keyboard trap of its own.
-      // Keyboard dismissal is provided by the drawer's own close control inside
-      // the trap plus Escape (WCAG 2.1.1), not a handler on this element.
-      // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
-      <div
-        className={styles.overlay}
-        data-testid="sidebar-overlay"
-        onClick={() => setIsMobileNavOpen(false)}
-      />
-    )}
-    {/* The nav is the drawer. Its ARIA modality is set only while the drawer
+      {/* The nav is the drawer. Its ARIA modality is set only while the drawer
         is actually modal (mobile + open) — `role` and `aria-modal` therefore
         have to be expressions, which the project's `no-restricted-syntax`
         guard cannot statically prove to be a valid dialog pairing (it reports
@@ -579,241 +608,238 @@ export function SidebarNavigation(): JSX.Element {
         shared <Dialog> is not an option because the drawer must stay the nav
         chrome (no portal). See docs/plans/Archive/2026-10-15-frontend-audit-fixes.md
         Phase 6 step 4. */}
-    {/* eslint-disable-next-line no-restricted-syntax */}
-    <nav
-      ref={drawerRef}
-      role={isDrawerModal ? "dialog" : undefined}
-      aria-modal={isDrawerModal ? true : undefined}
-      tabIndex={isDrawerModal ? -1 : undefined}
-      // N10 (SC 2.4.3/2.4.7): below the breakpoint the drawer is only
-      // *translated* off-screen (`translateX(-100%)`), which leaves every nav
-      // link and control in the tab order — a keyboard user tabbing through the
-      // page walked through ~20 invisible stops before reaching the content.
-      // `inert` removes the whole closed drawer from the tab order and from the
-      // accessibility tree in one go. Applied only while the drawer is closed
-      // on a mobile viewport: the open drawer (a modal dialog, M-1) and the
-      // desktop rail must stay fully interactive.
-      inert={isMobileViewport && !isMobileNavOpen ? true : undefined}
-      aria-label={t("nav.mainNavigation")}
-      // R7.2 print stylesheet: the nav is chrome, not content. Documents'
-      // `@media print` block hides it through this stable hook (module class
-      // names are hashed and not addressable from another module).
-      data-testid="app-sidebar"
-      className={`${styles.sidebarNav} ${styles.navRoot} ${isMobileNavOpen ? styles.open : ""}`}
-    >
-      {/* Drawer close control (M-1): the pointer-free, tab-reachable way out
+      {/* eslint-disable-next-line no-restricted-syntax */}
+      <nav
+        ref={drawerRef}
+        role={isDrawerModal ? "dialog" : undefined}
+        aria-modal={isDrawerModal ? true : undefined}
+        tabIndex={isDrawerModal ? -1 : undefined}
+        // N10 (SC 2.4.3/2.4.7): below the breakpoint the drawer is only
+        // *translated* off-screen (`translateX(-100%)`), which leaves every nav
+        // link and control in the tab order — a keyboard user tabbing through the
+        // page walked through ~20 invisible stops before reaching the content.
+        // `inert` removes the whole closed drawer from the tab order and from the
+        // accessibility tree in one go. Applied only while the drawer is closed
+        // on a mobile viewport: the open drawer (a modal dialog, M-1) and the
+        // desktop rail must stay fully interactive.
+        inert={isMobileViewport && !isMobileNavOpen ? true : undefined}
+        aria-label={t("nav.mainNavigation")}
+        // R7.2 print stylesheet: the nav is chrome, not content. Documents'
+        // `@media print` block hides it through this stable hook (module class
+        // names are hashed and not addressable from another module).
+        data-testid="app-sidebar"
+        className={`${styles.sidebarNav} ${styles.navRoot} ${isMobileNavOpen ? styles.open : ""}`}
+      >
+        {/* Drawer close control (M-1): the pointer-free, tab-reachable way out
           of the modal drawer, and its initial focus target. A direct child of
           the nav (not of the scrollable content below) so it stays pinned
           while the nav list scrolls; rendered only while the drawer is modal,
           so the desktop rail is unchanged. It carries `btn-icon` for the
           design-system chrome contract plus the module class that re-points
           its colours at the nav's own tokens. */}
-      {isDrawerModal && (
-        <button
-          type="button"
-          ref={drawerCloseRef}
-          className={`btn-icon ${styles.drawerClose}`}
-          data-testid="sidebar-drawer-close"
-          aria-label={t("nav.closeMenu")}
-          onClick={() => setIsMobileNavOpen(false)}
-        >
-          <X size={18} aria-hidden="true" />
-        </button>
-      )}
-      {/* Wraps the scrollable nav content so the fade-out scroll affordance
+        {isDrawerModal && (
+          <button
+            type="button"
+            ref={drawerCloseRef}
+            className={`btn-icon ${styles.drawerClose}`}
+            data-testid="sidebar-drawer-close"
+            aria-label={t("nav.closeMenu")}
+            onClick={() => setIsMobileNavOpen(false)}
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        )}
+        {/* Wraps the scrollable nav content so the fade-out scroll affordance
           (issue #168) can be positioned against its bottom edge, not the
           nav's own bottom (which is the pinned footer below). */}
-      <div className={styles.scrollWrapper}>
-      {/* Scrollable nav content — keeps the footer (below) pinned to the
+        <div className={styles.scrollWrapper}>
+          {/* Scrollable nav content — keeps the footer (below) pinned to the
           viewport bottom regardless of how many nav items are rendered
           (issue #47: footer must not scroll away with a long sidebar). */}
-      <div ref={navScrollRef} className={styles.scrollContent} data-testid="sidebar-nav-scroll-content">
-      {/* Logo */}
-      <div className={styles.logoRow}>
-        <span aria-hidden="true" className={styles.logoDot} />
-        <span className={styles.logoText}>{APP_NAME}</span>
-      </div>
+          <div
+            ref={navScrollRef}
+            className={styles.scrollContent}
+            data-testid="sidebar-nav-scroll-content"
+          >
+            {/* Logo */}
+            <div className={styles.logoRow}>
+              <span aria-hidden="true" className={styles.logoDot} />
+              <span className={styles.logoText}>{APP_NAME}</span>
+            </div>
 
-      {/* Global search (REQ-L1-020). Issue #2103: extracted into its own
+            {/* Global search (REQ-L1-020). Issue #2103: extracted into its own
           component — relevance floor, fallback note, empty state and the ARIA
           combobox contract live there. */}
-      <GlobalSearch />
+            <GlobalSearch />
 
-      {/* Nav links — grouped into logical sections (issue #317) so ~20
+            {/* Nav links — grouped into logical sections (issue #317) so ~20
           entries no longer read as one flat, unoriented scrolling list.
           Plan C / T-C4-4: each header is a disclosure toggle (APG disclosure
           pattern — real <button>, aria-expanded + aria-controls), because at
           1366×768 the list overflowed with only 11 of 27 links above the
           fold. The group holding the active route is never collapsed. */}
-      <div className={styles.navGroupsWrapper}>
-        {groupedVisibleItems.map((group) => {
-          const containsActiveRoute = group.items.some((item) =>
-            isItemActive(item.path)
-          );
-          const isCollapsed =
-            !containsActiveRoute && collapsedGroupIds.includes(group.id);
-          const panelId = `sidebar-nav-group-panel-${group.id}`;
-          const groupLabel = t(NAV_GROUP_LABEL_KEYS[group.id]);
+            <div className={styles.navGroupsWrapper}>
+              {groupedVisibleItems.map((group) => {
+                const containsActiveRoute = group.items.some((item) => isItemActive(item.path));
+                const isCollapsed = !containsActiveRoute && collapsedGroupIds.includes(group.id);
+                const panelId = `sidebar-nav-group-panel-${group.id}`;
+                const groupLabel = t(NAV_GROUP_LABEL_KEYS[group.id]);
 
-          return (
-            <div
-              key={group.id}
-              className={styles.navGroup}
-              data-testid={`nav-group-${group.id}`}
-            >
-              <button
-                type="button"
-                data-testid={`sidebar-group-toggle-${group.id}`}
-                className={styles.navGroupLabel}
-                aria-expanded={!isCollapsed}
-                aria-controls={panelId}
-                /* Issue #2113: the rail is 220px wide, so a section name is the
+                return (
+                  <div
+                    key={group.id}
+                    className={styles.navGroup}
+                    data-testid={`nav-group-${group.id}`}
+                  >
+                    <button
+                      type="button"
+                      data-testid={`sidebar-group-toggle-${group.id}`}
+                      className={styles.navGroupLabel}
+                      aria-expanded={!isCollapsed}
+                      aria-controls={panelId}
+                      /* Issue #2113: the rail is 220px wide, so a section name is the
                    first thing to lose a fight for space. At the measured
                    viewport the two long names now fit (see .navGroupLabel), and
                    this tooltip keeps the full name reachable for any locale
                    whose translation is longer still. */
-                title={groupLabel}
-                aria-label={t(
-                  isCollapsed ? "nav.groupExpand" : "nav.groupCollapse",
-                  { group: groupLabel }
-                )}
-                onClick={() => handleGroupToggle(group.id)}
-              >
-                <span>{groupLabel}</span>
-                <ChevronDown
-                  aria-hidden="true"
-                  size={14}
-                  className={`${styles.navGroupChevron} ${
-                    isCollapsed ? styles.navGroupChevronCollapsed : ""
-                  }`}
-                />
-              </button>
-              <ul id={panelId} className={styles.navList} hidden={isCollapsed}>
-                {group.items.map((item) => {
-                  const active = isItemActive(item.path);
+                      title={groupLabel}
+                      aria-label={t(isCollapsed ? "nav.groupExpand" : "nav.groupCollapse", {
+                        group: groupLabel,
+                      })}
+                      onClick={() => handleGroupToggle(group.id)}
+                    >
+                      <span>{groupLabel}</span>
+                      <ChevronDown
+                        aria-hidden="true"
+                        size={14}
+                        className={`${styles.navGroupChevron} ${
+                          isCollapsed ? styles.navGroupChevronCollapsed : ""
+                        }`}
+                      />
+                    </button>
+                    <ul id={panelId} className={styles.navList} hidden={isCollapsed}>
+                      {group.items.map((item) => {
+                        const active = isItemActive(item.path);
 
-                  return (
-                    <li key={item.path} className={styles.navListItem}>
-                      <NavLink
-                        to={item.path}
-                        end={item.path === "/"}
-                        /* Issue #2113: full label as a tooltip so a wrapped or
+                        return (
+                          <li key={item.path} className={styles.navListItem}>
+                            <NavLink
+                              to={item.path}
+                              end={item.path === "/"}
+                              /* Issue #2113: full label as a tooltip so a wrapped or
                            differently-translated label is never information
                            the user cannot reach. The visible text stays the
                            whole label (no ellipsis on nav links). */
-                        title={t(item.labelKey)}
-                        className={active ? styles.navLinkActive : styles.navLink}
-                      >
-                        {t(item.labelKey)}
-                      </NavLink>
-                    </li>
-                  );
-                })}
-              </ul>
+                              title={t(item.labelKey)}
+                              className={active ? styles.navLinkActive : styles.navLink}
+                            >
+                              {t(item.labelKey)}
+                            </NavLink>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                );
+              })}
             </div>
-          );
-        })}
-      </div>
 
-      {/* Optional-artifacts master toggle (REQ-L1-027) — sits above the
+            {/* Optional-artifacts master toggle (REQ-L1-027) — sits above the
           workspace switcher so it acts as a navigation filter. */}
-      <button
-        type="button"
-        role="switch"
-        aria-checked={!hideAllOptional}
-        onClick={handleHideAllToggle}
-        data-testid="optional-toggle"
-        title={
-          hideAllOptional
-            ? t("nav.showOptionalArtifacts")
-            : t("nav.hideOptionalArtifacts")
-        }
-        className={`btn-ghost ${styles.optionalToggleBtn}`}
-      >
-        <span>{t("nav.optionalArtifacts", "Optional-Artefakte")}</span>
-        <span
-          aria-hidden="true"
-          className={`${styles.switchTrack} ${!hideAllOptional ? styles.switchTrackOn : ""}`}
-        >
-          <span
-            className={`${styles.switchKnob} ${!hideAllOptional ? styles.switchKnobOn : ""}`}
-          />
-        </span>
-      </button>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={!hideAllOptional}
+              onClick={handleHideAllToggle}
+              data-testid="optional-toggle"
+              title={
+                hideAllOptional ? t("nav.showOptionalArtifacts") : t("nav.hideOptionalArtifacts")
+              }
+              className={`btn-ghost ${styles.optionalToggleBtn}`}
+            >
+              <span>{t("nav.optionalArtifacts", "Optional-Artefakte")}</span>
+              <span
+                aria-hidden="true"
+                className={`${styles.switchTrack} ${!hideAllOptional ? styles.switchTrackOn : ""}`}
+              >
+                <span
+                  className={`${styles.switchKnob} ${!hideAllOptional ? styles.switchKnobOn : ""}`}
+                />
+              </span>
+            </button>
 
-      {/* Workspace switcher (REQ-L2-RF-012). Hidden while workspaces are
+            {/* Workspace switcher (REQ-L2-RF-012). Hidden while workspaces are
           still loading so the DEFAULT_WORKSPACE placeholder name never
           flashes as if it were the real active workspace (issue #24). */}
-      {activeWorkspace && !isLoadingWorkspace && (
-        <div ref={switcherRef} className={styles.workspaceSwitcherWrapper}>
-          <button
-            ref={switcherTriggerRef}
-            type="button"
-            data-testid="workspace-switcher"
-            aria-haspopup="listbox"
-            aria-expanded={isSwitcherOpen}
-            onClick={() => {
-              // Clicking the trigger while open is a plain dismiss; focus is
-              // already on the button.
-              if (isSwitcherOpen) closeSwitcher();
-              else setIsSwitcherOpen(true);
-            }}
-            className={`btn-secondary ${styles.switcherToggleBtn}`}
-          >
-            <span className={styles.switcherLabel} title={activeWorkspace.name}>
-              {activeWorkspace.name}
-            </span>
-            <span
-              aria-hidden="true"
-              className={`${styles.chevron} ${isSwitcherOpen ? styles.chevronOpen : ""}`}
-            >
-              ▾
-            </span>
-          </button>
+            {activeWorkspace && !isLoadingWorkspace && (
+              <div ref={switcherRef} className={styles.workspaceSwitcherWrapper}>
+                <button
+                  ref={switcherTriggerRef}
+                  type="button"
+                  data-testid="workspace-switcher"
+                  aria-haspopup="listbox"
+                  aria-expanded={isSwitcherOpen}
+                  onClick={() => {
+                    // Clicking the trigger while open is a plain dismiss; focus is
+                    // already on the button.
+                    if (isSwitcherOpen) closeSwitcher();
+                    else setIsSwitcherOpen(true);
+                  }}
+                  className={`btn-secondary ${styles.switcherToggleBtn}`}
+                >
+                  <span className={styles.switcherLabel} title={activeWorkspace.name}>
+                    {activeWorkspace.name}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className={`${styles.chevron} ${isSwitcherOpen ? styles.chevronOpen : ""}`}
+                  >
+                    ▾
+                  </span>
+                </button>
 
-          {/* Preset + terminology meta line */}
-          <div className={styles.switcherMetaRow}>
-            <span className={styles.presetBadge}>{activeWorkspace.preset}</span>
-            <span className={styles.terminologyLabel}>{terminologyLabel("requirement")}</span>
-          </div>
+                {/* Preset + terminology meta line */}
+                <div className={styles.switcherMetaRow}>
+                  <span className={styles.presetBadge}>{activeWorkspace.preset}</span>
+                  <span className={styles.terminologyLabel}>{terminologyLabel("requirement")}</span>
+                </div>
 
-          {/* Create workspace button — opens CreateWorkspaceModal (REQ-D25) */}
-          <button
-            type="button"
-            data-testid="create-workspace-btn"
-            onClick={() => setShowCreateWorkspace(true)}
-            className={`btn-primary ${styles.createWorkspaceBtn}`}
-          >
-            {t("workspaceCreate.button")}
-          </button>
+                {/* Create workspace button — opens CreateWorkspaceModal (REQ-D25) */}
+                <button
+                  type="button"
+                  data-testid="create-workspace-btn"
+                  onClick={() => setShowCreateWorkspace(true)}
+                  className={`btn-primary ${styles.createWorkspaceBtn}`}
+                >
+                  {t("workspaceCreate.button")}
+                </button>
 
-          {/* Dropdown — show empty state if no other workspaces available */}
-          {isSwitcherOpen && (
-            workspaces.length > 0 ? (
-              <WorkspaceSwitcherListbox
-                workspaces={workspaces}
-                activeWorkspaceId={activeWorkspace.id}
-                recentIds={recentWorkspaceIds}
-                onSelect={handleWorkspaceSelect}
-                onClose={closeSwitcher}
-              />
-            ) : (
-              <div data-testid="workspace-empty-state" className={styles.workspaceEmptyState}>
-                {/* Issues #654/#651: the old key was `workspace.noOthers`, a
+                {/* Dropdown — show empty state if no other workspaces available */}
+                {isSwitcherOpen &&
+                  (workspaces.length > 0 ? (
+                    <WorkspaceSwitcherListbox
+                      workspaces={workspaces}
+                      activeWorkspaceId={activeWorkspace.id}
+                      recentIds={recentWorkspaceIds}
+                      onSelect={handleWorkspaceSelect}
+                      onClose={closeSwitcher}
+                    />
+                  ) : (
+                    <div data-testid="workspace-empty-state" className={styles.workspaceEmptyState}>
+                      {/* Issues #654/#651: the old key was `workspace.noOthers`, a
                     namespace that does not exist in either locale file, so
                     i18next always fell through to the English literal
                     fallback — visible English text in an otherwise German
                     sidebar. Moved under the `nav` namespace this file
                     already uses for every other label. */}
-                {t("nav.noOtherWorkspaces")}
+                      {t("nav.noOtherWorkspaces")}
+                    </div>
+                  ))}
               </div>
-            )
-          )}
-        </div>
-      )}
-      </div>
+            )}
+          </div>
 
-      {/* Fade-out scroll affordance (issue #168). GESAMTTEST_BERICHT_2026-08-21.md
+          {/* Fade-out scroll affordance (issue #168). GESAMTTEST_BERICHT_2026-08-21.md
           §6 "Sidebar navigation: no scroll indicator": at common laptop
           resolutions (1366×900) the plain fade-to-background gradient was
           nearly indistinguishable from the boundary between the scroll
@@ -824,84 +850,95 @@ export function SidebarNavigation(): JSX.Element {
           top of the same gradient makes the affordance legible without
           changing the underlying scroll-detection logic. Still purely
           decorative/non-interactive. */}
-      {showScrollHint && (
-        <div aria-hidden="true" data-testid="sidebar-nav-scroll-hint" className={styles.scrollHint}>
-          <ChevronDown size={14} className={styles.scrollHintChevron} />
+          {showScrollHint && (
+            <div
+              aria-hidden="true"
+              data-testid="sidebar-nav-scroll-hint"
+              className={styles.scrollHint}
+            >
+              <ChevronDown size={14} className={styles.scrollHintChevron} />
+            </div>
+          )}
         </div>
-      )}
-      </div>
 
-      {/* Footer actions — sibling of the scrollable content above, so it
+        {/* Footer actions — sibling of the scrollable content above, so it
           always stays pinned to the bottom of the (viewport-height) nav
           (issue #47). */}
-      <div className={styles.footer}>
-        <button
-          data-testid="lang-switch"
-          onClick={handleLanguageToggle}
-          title={
-            isAdmin
-              ? t("nav.languageToggleTitleAdmin")
-              : t("nav.languageToggleTitleMember")
-          }
-          className={`btn-ghost ${styles.footerBtn}`}
-        >
-          {i18n.language.startsWith("de") ? "EN" : "DE"}
-        </button>
-        {langNotice && (
-          <p
-            data-testid="lang-switch-notice"
-            role={langNotice.kind === "error" ? "alert" : "status"}
-            className={
-              langNotice.kind === "error"
-                ? `${styles.langNotice} ${styles.langNoticeError}`
-                : styles.langNotice
-            }
+        <div className={styles.footer}>
+          <button
+            data-testid="lang-switch"
+            onClick={handleLanguageToggle}
+            title={isAdmin ? t("nav.languageToggleTitleAdmin") : t("nav.languageToggleTitleMember")}
+            className={`btn-ghost ${styles.footerBtn}`}
           >
-            {langNotice.text}
-          </p>
-        )}
-        <button
-          data-testid="sidebar-theme-mode-toggle"
-          onClick={() => setPreference(paletteKey, mode === "dark" ? "light" : "dark")}
-          title={t("nav.toggleTheme")}
-          className={`btn-ghost ${styles.footerBtn}`}
-        >
-          {mode === "dark" ? t("nav.lightMode") : t("nav.darkMode")}
-        </button>
-        {/* ADR-009: the notification bell used to sit here, between the theme
+            {i18n.language.startsWith("de") ? "EN" : "DE"}
+          </button>
+          {langNotice && (
+            <p
+              data-testid="lang-switch-notice"
+              role={langNotice.kind === "error" ? "alert" : "status"}
+              className={
+                langNotice.kind === "error"
+                  ? `${styles.langNotice} ${styles.langNoticeError}`
+                  : styles.langNotice
+              }
+            >
+              {langNotice.text}
+            </p>
+          )}
+          <button
+            data-testid="sidebar-theme-mode-toggle"
+            onClick={() => setPreference(paletteKey, mode === "dark" ? "light" : "dark")}
+            title={t("nav.toggleTheme")}
+            className={`btn-ghost ${styles.footerBtn}`}
+          >
+            {mode === "dark" ? t("nav.lightMode") : t("nav.darkMode")}
+          </button>
+          {/* ADR-009: the notification bell used to sit here, between the theme
             toggle and the profile row. The feed moved into the assistant entry
             point (InterviewWidget) as a tab, so this row is gone rather than
             duplicated — two entry points to one subject is the state the ADR
             rejects, and two places the unread count could drift apart. The
             unread signal is the badge on the widget, `aria-live` so it stays
             accessible now that this row no longer is. */}
-        {/* Personal Access Tokens — workspace-independent, always reachable (REQ-L2-RF-027) */}
-        <button
-          data-testid="nav-profile"
-          onClick={() => navigate("/profile")}
-          className={location.pathname === "/profile" ? `btn-ghost ${styles.footerBtn} ${styles.footerBtnActive}` : `btn-ghost ${styles.footerBtn}`}
-        >
-          {t("nav.profile")}
-        </button>
-        <InstallAppEntry />
-        <button data-testid="nav-logout" onClick={logout} className={`btn-ghost ${styles.footerBtn}`}>
-          {t("nav.logout")}
-        </button>
-        {versionInfo && (
-          <span data-testid="build-version-indicator" className={styles.buildVersion}>
-            {versionInfo.app_version && versionInfo.app_version !== "unknown"
-              ? `${t("nav.appVersion", { version: versionInfo.app_version, defaultValue: `v${versionInfo.app_version}` })} · `
-              : ""}
-            {t("nav.buildVersion", { sha: versionInfo.commit_short, defaultValue: `Build ${versionInfo.commit_short}` })}
-          </span>
-        )}
-      </div>
-    </nav>
-    <CreateWorkspaceModal
-      isOpen={showCreateWorkspace}
-      onClose={() => setShowCreateWorkspace(false)}
-      onCreated={handleWorkspaceCreated}
-    />
+          {/* Personal Access Tokens — workspace-independent, always reachable (REQ-L2-RF-027) */}
+          <button
+            data-testid="nav-profile"
+            onClick={() => navigate("/profile")}
+            className={
+              location.pathname === "/profile"
+                ? `btn-ghost ${styles.footerBtn} ${styles.footerBtnActive}`
+                : `btn-ghost ${styles.footerBtn}`
+            }
+          >
+            {t("nav.profile")}
+          </button>
+          <InstallAppEntry />
+          <button
+            data-testid="nav-logout"
+            onClick={logout}
+            className={`btn-ghost ${styles.footerBtn}`}
+          >
+            {t("nav.logout")}
+          </button>
+          {versionInfo && (
+            <span data-testid="build-version-indicator" className={styles.buildVersion}>
+              {versionInfo.app_version && versionInfo.app_version !== "unknown"
+                ? `${t("nav.appVersion", { version: versionInfo.app_version, defaultValue: `v${versionInfo.app_version}` })} · `
+                : ""}
+              {t("nav.buildVersion", {
+                sha: versionInfo.commit_short,
+                defaultValue: `Build ${versionInfo.commit_short}`,
+              })}
+            </span>
+          )}
+        </div>
+      </nav>
+      <CreateWorkspaceModal
+        isOpen={showCreateWorkspace}
+        onClose={() => setShowCreateWorkspace(false)}
+        onCreated={handleWorkspaceCreated}
+      />
     </>
   );
 }

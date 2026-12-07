@@ -15,8 +15,15 @@ import { ARTIFACT_TYPE_COLOR_VAR, getArtifactTypeColorVar } from "./artifactType
 describe("artifactTypeColors", () => {
   it("has an entry for all 9 in-scope types plus GlossaryTerm", () => {
     const expected = [
-      "StakeholderNeed", "Requirement", "ArchitectureElement", "Risk",
-      "TestCase", "Adr", "Issue", "Goal", "GlossaryTerm",
+      "StakeholderNeed",
+      "Requirement",
+      "ArchitectureElement",
+      "Risk",
+      "TestCase",
+      "Adr",
+      "Issue",
+      "Goal",
+      "GlossaryTerm",
     ];
     expected.forEach((type) => expect(ARTIFACT_TYPE_COLOR_VAR[type]).toBeDefined());
   });

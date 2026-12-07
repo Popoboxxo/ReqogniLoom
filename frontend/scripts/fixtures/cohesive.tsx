@@ -11,10 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 export default function Counter(): JSX.Element {
   const [count, setCount] = useState(0);
   const [step, setStep] = useState(1);
-  const increment = useCallback(
-    () => setCount((current) => current + step),
-    [step],
-  );
+  const increment = useCallback(() => setCount((current) => current + step), [step]);
   const doubled = useMemo(() => count * 2, [count]);
 
   useEffect(() => {

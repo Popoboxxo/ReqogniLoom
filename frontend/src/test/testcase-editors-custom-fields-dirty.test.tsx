@@ -26,7 +26,7 @@ vi.mock("react-i18next", () => ({
         "customFields.addField": "Feld hinzufügen",
         "testcases.selectTestCase": "Testfall wählen",
         "nav.testCases": "Testfälle",
-        "loading": "Lädt...",
+        loading: "Lädt...",
       };
       return map[key] ?? (typeof opts?.defaultValue === "string" ? opts.defaultValue : key);
     },
@@ -94,10 +94,7 @@ vi.mock("../components/TestCaseEditors/TestCaseArtifactForm", () => ({
 
 vi.mock("../components/TestCaseEditors/TestCaseList", () => ({
   TestCaseList: (props: { onSelect?: (id: string) => void }) => (
-    <button
-      data-testid="tc-list-select-other"
-      onClick={() => props.onSelect?.("tc-002")}
-    >
+    <button data-testid="tc-list-select-other" onClick={() => props.onSelect?.("tc-002")}>
       select tc-002
     </button>
   ),
@@ -106,13 +103,7 @@ vi.mock("../components/TestCaseEditors/TestCaseList", () => ({
 // #1762/M2: the route moved to SplitView's concept contract — render both
 // panes so the form-state assertions below still see the detail.
 vi.mock("../components/SplitView/SplitView", () => ({
-  SplitView: ({
-    list,
-    detail,
-  }: {
-    list: React.ReactNode;
-    detail: React.ReactNode;
-  }) => (
+  SplitView: ({ list, detail }: { list: React.ReactNode; detail: React.ReactNode }) => (
     <div>
       {list}
       {detail}
@@ -160,7 +151,9 @@ vi.mock("../context/LinkTypeContext", () => ({
 vi.mock("../api/tracelinks", () => ({
   tracelinksApi: {
     list: vi.fn(),
-    listForArtifact: vi.fn().mockResolvedValue({ count: 0, next: null, previous: null, results: [] }),
+    listForArtifact: vi
+      .fn()
+      .mockResolvedValue({ count: 0, next: null, previous: null, results: [] }),
     create: vi.fn(),
     delete: vi.fn(),
     impact: vi.fn().mockResolvedValue([]),

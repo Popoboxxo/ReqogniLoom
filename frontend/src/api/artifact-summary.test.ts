@@ -59,23 +59,17 @@ describe("fetchArtifactSummary", () => {
 
     await fetchArtifactSummary(ARTIFACT_ID, { refresh: true });
 
-    expect(apiClient.get).toHaveBeenCalledWith(
-      `/artifacts/${ARTIFACT_ID}/summary/?refresh=true`,
-    );
+    expect(apiClient.get).toHaveBeenCalledWith(`/artifacts/${ARTIFACT_ID}/summary/?refresh=true`);
   });
 
   it("sends the trace depth, including a clamped-looking 0", async () => {
     vi.mocked(apiClient.get).mockResolvedValue(WIRE);
 
     await fetchArtifactSummary(ARTIFACT_ID, { depth: 2 });
-    expect(apiClient.get).toHaveBeenLastCalledWith(
-      `/artifacts/${ARTIFACT_ID}/summary/?depth=2`,
-    );
+    expect(apiClient.get).toHaveBeenLastCalledWith(`/artifacts/${ARTIFACT_ID}/summary/?depth=2`);
 
     await fetchArtifactSummary(ARTIFACT_ID, { depth: 0 });
-    expect(apiClient.get).toHaveBeenLastCalledWith(
-      `/artifacts/${ARTIFACT_ID}/summary/?depth=0`,
-    );
+    expect(apiClient.get).toHaveBeenLastCalledWith(`/artifacts/${ARTIFACT_ID}/summary/?depth=0`);
   });
 
   it("combines refresh and depth in one query string", async () => {
@@ -84,7 +78,7 @@ describe("fetchArtifactSummary", () => {
     await fetchArtifactSummary(ARTIFACT_ID, { refresh: true, depth: 1 });
 
     expect(apiClient.get).toHaveBeenCalledWith(
-      `/artifacts/${ARTIFACT_ID}/summary/?refresh=true&depth=1`,
+      `/artifacts/${ARTIFACT_ID}/summary/?refresh=true&depth=1`
     );
   });
 
@@ -105,25 +99,23 @@ describe("fetchArtifactSummary", () => {
     });
   });
 
-  it.each([
-    "budget_exhausted",
-    "provider_unavailable",
-    "stale",
-    "disabled",
-  ] as const)("keeps the closed degraded reason %s", async (reason) => {
-    vi.mocked(apiClient.get).mockResolvedValue({
-      ...WIRE,
-      summary: null,
-      degraded: true,
-      degraded_reason: reason,
-    });
+  it.each(["budget_exhausted", "provider_unavailable", "stale", "disabled"] as const)(
+    "keeps the closed degraded reason %s",
+    async (reason) => {
+      vi.mocked(apiClient.get).mockResolvedValue({
+        ...WIRE,
+        summary: null,
+        degraded: true,
+        degraded_reason: reason,
+      });
 
-    const result = await fetchArtifactSummary(ARTIFACT_ID);
+      const result = await fetchArtifactSummary(ARTIFACT_ID);
 
-    expect(result.degraded).toBe(true);
-    expect(result.degradedReason).toBe(reason);
-    expect(result.summary).toBeNull();
-  });
+      expect(result.degraded).toBe(true);
+      expect(result.degradedReason).toBe(reason);
+      expect(result.summary).toBeNull();
+    }
+  );
 
   it("maps an unknown degraded reason to null instead of leaking a raw string", async () => {
     vi.mocked(apiClient.get).mockResolvedValue({
@@ -210,7 +202,7 @@ describe("stored workspace/type summaries (S6 read paths, surfaced in S8)", () =
     await fetchTypeSummary(WORKSPACE_ID, "Architecture Element");
 
     expect(apiClient.get).toHaveBeenCalledWith(
-      `/workspaces/${WORKSPACE_ID}/summaries/Architecture%20Element/`,
+      `/workspaces/${WORKSPACE_ID}/summaries/Architecture%20Element/`
     );
   });
 
@@ -249,7 +241,7 @@ describe("stored workspace/type summaries (S6 read paths, surfaced in S8)", () =
 
     expect(apiClient.post).toHaveBeenCalledWith(
       `/workspaces/${WORKSPACE_ID}/summaries/Requirement/refresh/`,
-      {},
+      {}
     );
     expect(result.outcome).toBe("summarized");
     expect(result.summaryKind).toBe("type_roster");

@@ -15,11 +15,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import {
-  interviewsApi,
-  type InterviewState,
-  type ProposalItem,
-} from "../../api/interviews";
+import { interviewsApi, type InterviewState, type ProposalItem } from "../../api/interviews";
 import { getArtifactRoute } from "../../utils/artifactRoutes";
 import { Spinner } from "../shared/Spinner/Spinner";
 import { ProposalPreviewGraph } from "./ProposalPreviewGraph";
@@ -147,10 +143,7 @@ export function InterviewChatPane({
     setCreating(true);
     setError(null);
     try {
-      const result = await interviewsApi.formalize(
-        interview.id,
-        pendingProposal
-      );
+      const result = await interviewsApi.formalize(interview.id, pendingProposal);
       if ("created" in result) {
         setCreatedArtifacts(result.created);
         setPendingProposal(null);
@@ -216,7 +209,11 @@ export function InterviewChatPane({
             disabled={creating}
             aria-busy={creating}
           >
-            {creating ? <Spinner label={t("interview.multi.confirm")} /> : t("interview.multi.confirm")}
+            {creating ? (
+              <Spinner label={t("interview.multi.confirm")} />
+            ) : (
+              t("interview.multi.confirm")
+            )}
           </button>
         </div>
       )}

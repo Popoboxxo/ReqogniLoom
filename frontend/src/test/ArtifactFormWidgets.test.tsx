@@ -32,10 +32,7 @@ vi.mock("../context/WorkspaceContext", () => ({
   useOptionalWorkspace: () => ({ activeWorkspace: { id: "ws-001", name: "WS" } }),
 }));
 
-import {
-  WIDGET_REGISTRY,
-  computeRpn,
-} from "../components/shared/ArtifactForm/widget-registry";
+import { WIDGET_REGISTRY, computeRpn } from "../components/shared/ArtifactForm/widget-registry";
 import type { AttributeSpec } from "../api/attribute-definitions";
 
 function widgetSpec(over: Partial<AttributeSpec>): AttributeSpec {
@@ -152,13 +149,12 @@ describe("ArtifactForm widget registry", () => {
     // MarkdownPreview's own edit/preview toggle tabs (verified live: 5, not
     // 3, since only the active field's MarkdownPreview is mounted at a
     // time) — scoped to this widget's own tab test-ids instead.
-    expect(
-      screen.getAllByTestId(/^artifact-widget-decision_record-tab-/)
-    ).toHaveLength(3);
+    expect(screen.getAllByTestId(/^artifact-widget-decision_record-tab-/)).toHaveLength(3);
     fireEvent.click(screen.getByTestId("artifact-widget-decision_record-tab-context"));
-    expect(
-      screen.getByTestId("artifact-widget-decision_record-tab-context")
-    ).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("artifact-widget-decision_record-tab-context")).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
   });
 
   it("adds, edits and removes a test step", () => {
@@ -189,9 +185,7 @@ describe("ArtifactForm widget registry", () => {
     fireEvent.click(screen.getByTestId("artifact-widget-steps-remove-0"));
     // The controlled test supplies a legacy pair; removing row 0 leaves the
     // `then` row of that pair.
-    expect(onChange).toHaveBeenCalledWith("steps_data", [
-      { step_type: "then", text: "ok" },
-    ]);
+    expect(onChange).toHaveBeenCalledWith("steps_data", [{ step_type: "then", text: "ok" }]);
   });
 
   it("round-trips the typed step text and type independently (C-1 regression)", () => {
@@ -312,7 +306,9 @@ describe("ArtifactForm widget registry", () => {
           widget_key: "steps_editor",
           fields: ["steps_data"],
         })}
-        values={{ steps_data: ["legacy plain string", 42, { step: "ok", expected_result: "fine" }] }}
+        values={{
+          steps_data: ["legacy plain string", 42, { step: "ok", expected_result: "fine" }],
+        }}
         onChange={vi.fn()}
         disabled={false}
         testId="artifact-widget-steps"

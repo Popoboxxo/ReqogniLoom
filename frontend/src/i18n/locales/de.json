@@ -1,4 +1,5 @@
-{  "mobile": {
+{
+  "mobile": {
     "desktopOnly": "{{feature}}: Bearbeiten nur am Desktop.",
     "featureDiagram": "Diagramm",
     "featureCanvas": "Canvas"
@@ -4301,10 +4302,10 @@
       "linkedTests": "Verknüpfte Testfälle",
       "lastRun": "Letzter Testlauf",
       "lastRunNone": "Kein abgeschlossener Lauf",
-    "auditHeading": "Geprüfte Audit-Findings",
-    "auditRule": "Regel",
-    "auditSeverity": "Severity",
-    "auditMessage": "Befund"
+      "auditHeading": "Geprüfte Audit-Findings",
+      "auditRule": "Regel",
+      "auditSeverity": "Severity",
+      "auditMessage": "Befund"
     },
     "tagline": "Wirkkettenanalyse (CR)",
     "transitions": {
@@ -4382,7 +4383,7 @@
       "analyze": "Wirkkettenanalyse starten",
       "refresh": "Aktualisieren",
       "refreshing": "Wird aktualisiert …",
-    "refreshed": "Status aktualisiert.",
+      "refreshed": "Status aktualisiert.",
       "force": "Analyse erzwingen",
       "forceHint": "Erzwingen überspringt die Veraltet-Prüfung (Approver/Admin).",
       "policy": {

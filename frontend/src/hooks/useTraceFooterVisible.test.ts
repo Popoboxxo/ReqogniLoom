@@ -122,9 +122,7 @@ describe("useTraceFooterVisible", () => {
 
     act(() => {
       window.localStorage.setItem(TRACE_FOOTER_STORAGE_KEY, "false");
-      window.dispatchEvent(
-        new StorageEvent("storage", { key: TRACE_FOOTER_STORAGE_KEY })
-      );
+      window.dispatchEvent(new StorageEvent("storage", { key: TRACE_FOOTER_STORAGE_KEY }));
     });
 
     expect(footer.result.current[0]).toBe(false);

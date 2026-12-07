@@ -11,10 +11,7 @@ vi.mock("./client", () => ({
   },
 }));
 
-function rawGraph(
-  itemType: string,
-  preset: WorkflowPresetKey
-): GlobalWorkflowDefinitionGraph {
+function rawGraph(itemType: string, preset: WorkflowPresetKey): GlobalWorkflowDefinitionGraph {
   return {
     scope: "global",
     tenant_id: "11111111-1111-1111-1111-111111111111",
@@ -39,9 +36,7 @@ describe("workflowDefaultsApi canonical preset routes", () => {
 
     const graph = await workflowDefaultsApi.getGraph(entityType, preset);
 
-    expect(mockGet).toHaveBeenCalledWith(
-      `/workflow-defaults/${entityType}/${preset}/`
-    );
+    expect(mockGet).toHaveBeenCalledWith(`/workflow-defaults/${entityType}/${preset}/`);
     expect(graph.entityType).toBe(entityType);
     expect(graph.preset).toBe(preset);
   });

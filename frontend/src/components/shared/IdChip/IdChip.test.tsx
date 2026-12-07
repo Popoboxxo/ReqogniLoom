@@ -21,8 +21,7 @@ vi.mock("react-i18next", () => ({
     t: (key: string, options?: Record<string, unknown>) => {
       const { defaultValue, ...interpolation } = options ?? {};
       const resolved =
-        resolveLocaleKey(key) ??
-        (typeof defaultValue === "string" ? defaultValue : key);
+        resolveLocaleKey(key) ?? (typeof defaultValue === "string" ? defaultValue : key);
       return Object.entries(interpolation).reduce(
         (acc, [name, value]) => acc.replace(`{{${name}}}`, String(value)),
         resolved
@@ -116,7 +115,9 @@ describe("IdChip copy", () => {
 
     fireEvent.click(screen.getByTestId("chip-copy"));
 
-    await waitFor(() => expect(screen.getByTestId("chip-status")).toHaveTextContent("UUID kopiert"));
+    await waitFor(() =>
+      expect(screen.getByTestId("chip-status")).toHaveTextContent("UUID kopiert")
+    );
   });
 
   it("copies the uid and says so when there is no system id", async () => {
@@ -164,9 +165,7 @@ describe("IdChip copy", () => {
 
     fireEvent.click(screen.getByTestId("chip-copy"));
 
-    await waitFor(() =>
-      expect(onCopyResult).toHaveBeenCalledWith({ status: "uid", value: UID })
-    );
+    await waitFor(() => expect(onCopyResult).toHaveBeenCalledWith({ status: "uid", value: UID }));
   });
 
   it("gives the copy control an accessible name that says which identity it copies", () => {
@@ -182,9 +181,7 @@ describe("IdChip copy", () => {
   it("names the uid in the accessible name when that is what would be copied", () => {
     render(<IdChip uid={UID} testId="chip" />);
 
-    expect(
-      screen.getByRole("button", { name: "Lesbare ID kopieren" })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Lesbare ID kopieren" })).toBeInTheDocument();
   });
 
   it("does not clear a previous announcement before the next copy", async () => {

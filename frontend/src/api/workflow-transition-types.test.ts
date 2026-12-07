@@ -35,10 +35,7 @@ import type { WorkflowDefinitionTransitionResult } from "./workflows";
 import { workflowTransitionsApi } from "./workflow-transitions";
 import type { WorkflowTransitionResult } from "./workflow-transitions";
 import type { DocumentTransitionResult } from "./documents";
-import type {
-  WorkItemTransitionResult,
-  WorkflowTransitionStateChange,
-} from "../types";
+import type { WorkItemTransitionResult, WorkflowTransitionStateChange } from "../types";
 
 describe("canonical transition result types (P2.3)", () => {
   it("pins the shared base contract", () => {
@@ -56,9 +53,7 @@ describe("canonical transition result types (P2.3)", () => {
 
     // The entity revision is optional on the generic result and required on the
     // document/work-item routes, as before.
-    expectTypeOf<WorkflowTransitionResult["version"]>().toEqualTypeOf<
-      number | undefined
-    >();
+    expectTypeOf<WorkflowTransitionResult["version"]>().toEqualTypeOf<number | undefined>();
     expectTypeOf<DocumentTransitionResult["version"]>().toEqualTypeOf<number>();
     expectTypeOf<WorkItemTransitionResult["version"]>().toEqualTypeOf<number>();
   });
@@ -71,11 +66,7 @@ describe("canonical transition result types (P2.3)", () => {
 
   it("keeps the two endpoints' wire shapes apart at runtime", async () => {
     mockPatch.mockResolvedValue({ id: "wf-1", target_state: "Freigegeben" });
-    const definition = await workflowsApi.transition(
-      "wf-1",
-      "Freigegeben",
-      "released"
-    );
+    const definition = await workflowsApi.transition("wf-1", "Freigegeben", "released");
     expect(mockPatch).toHaveBeenCalledWith("/workflows/wf-1/", {
       target_state: "Freigegeben",
       change_reason: "released",
@@ -93,14 +84,11 @@ describe("canonical transition result types (P2.3)", () => {
       "in_review",
       "review me"
     );
-    expect(mockPost).toHaveBeenCalledWith(
-      "/requirements/req-1/transitions/",
-      {
-        target_state: "in_review",
-        change_reason: "review me",
-        credential: "",
-      }
-    );
+    expect(mockPost).toHaveBeenCalledWith("/requirements/req-1/transitions/", {
+      target_state: "in_review",
+      change_reason: "review me",
+      credential: "",
+    });
     expect(item.previous_state).toBe("draft");
     expect(item.new_state).toBe("in_review");
   });

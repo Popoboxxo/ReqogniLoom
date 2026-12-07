@@ -18,10 +18,7 @@ import type {
   AttributeReveal,
   AttributeSpec,
 } from "../../../../api/attribute-definitions";
-import {
-  normalizeEnumValue,
-  optionText,
-} from "../../../../utils/enumLabels";
+import { normalizeEnumValue, optionText } from "../../../../utils/enumLabels";
 import { optionLabel } from "./FieldShell";
 
 export interface ResolvedDisplayProps {

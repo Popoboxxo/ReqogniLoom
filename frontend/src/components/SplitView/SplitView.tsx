@@ -42,11 +42,11 @@
  * interfaces: treeWidth seam (Task 9)
  */
 
-import React from 'react';
-import { useTranslation } from 'react-i18next';
+import React from "react";
+import { useTranslation } from "react-i18next";
 
-import { useSplitViewMobileState } from './useSplitViewMobileState';
-import { computeTreeWidthEffMax } from '../../hooks/useTreeWidth';
+import { useSplitViewMobileState } from "./useSplitViewMobileState";
+import { computeTreeWidthEffMax } from "../../hooks/useTreeWidth";
 
 /** Props for the generic SplitView component. */
 export interface SplitViewProps {
@@ -144,25 +144,25 @@ const DEFAULT_TREE_WIDTH_BY_MODULE: Readonly<Record<string, number>> = {
  * Applied inline so it is observable via `getComputedStyle` regardless of
  * whether CSS Modules are processed by the current build/test pipeline. */
 const SCROLL_SURFACE_STYLE: React.CSSProperties = {
-  overflow: 'auto',
-  overscrollBehavior: 'contain',
-  scrollbarGutter: 'stable',
+  overflow: "auto",
+  overscrollBehavior: "contain",
+  scrollbarGutter: "stable",
 };
 
 const LIST_SCROLL_SURFACE_STYLE: React.CSSProperties = {
   ...SCROLL_SURFACE_STYLE,
-  overflowX: 'hidden',
-  overflowY: 'auto',
+  overflowX: "hidden",
+  overflowY: "auto",
 };
 
 /** Mobile detail header: owns the single back step (spec §7.2). */
 const MOBILE_HEADER_STYLE: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  minHeight: 'var(--btn-h-lg)',
-  padding: 'var(--space-1) var(--space-3)',
-  borderBottom: '1px solid var(--color-border)',
-  background: 'var(--color-surface)',
+  display: "flex",
+  alignItems: "center",
+  minHeight: "var(--btn-h-lg)",
+  padding: "var(--space-1) var(--space-3)",
+  borderBottom: "1px solid var(--color-border)",
+  background: "var(--color-surface)",
 };
 
 /**
@@ -176,13 +176,13 @@ const DIVIDER_STYLE: React.CSSProperties = {
   flex: `0 0 ${DIVIDER_TARGET_PX}px`,
   width: `${DIVIDER_TARGET_PX}px`,
   minHeight: `${DIVIDER_TARGET_PX}px`,
-  alignSelf: 'stretch',
-  borderRight: '1px solid var(--color-border)',
-  background: 'var(--color-surface)',
-  cursor: 'col-resize',
-  userSelect: 'none',
-  transition: 'background var(--transition-fast)',
-  outlineOffset: '-2px',
+  alignSelf: "stretch",
+  borderRight: "1px solid var(--color-border)",
+  background: "var(--color-surface)",
+  cursor: "col-resize",
+  userSelect: "none",
+  transition: "background var(--transition-fast)",
+  outlineOffset: "-2px",
 };
 
 // ---------------------------------------------------------------------------
@@ -225,13 +225,8 @@ export const SplitView = React.forwardRef<HTMLDivElement, SplitViewProps>(
   ) => {
     const { t } = useTranslation();
     const hasDetail = detail !== null && detail !== undefined;
-    const {
-      zone,
-      isMobileReplace,
-      listContainerRef,
-      backButtonRef,
-      goBack,
-    } = useSplitViewMobileState(detail, { detailKey });
+    const { zone, isMobileReplace, listContainerRef, backButtonRef, goBack } =
+      useSplitViewMobileState(detail, { detailKey });
     // APG window-splitter: aria-controls must point to a REAL element id
     // (axe aria-valid-attr-value) — data-testid alone is not a valid idref.
     const listPaneId = React.useId();
@@ -240,7 +235,7 @@ export const SplitView = React.forwardRef<HTMLDivElement, SplitViewProps>(
     // window resize + initial measurement as the jsdom/test fallback. The
     // initializer avoids a one-frame 380px clamp before the first measurement.
     const [contentWidth, setContentWidth] = React.useState(() =>
-      typeof window === 'undefined' ? 0 : window.innerWidth,
+      typeof window === "undefined" ? 0 : window.innerWidth
     );
     // A LAYOUT effect, not a passive one: `window.innerWidth` overestimates the
     // row whenever the page shell pads it (24px at 768×1024 → 768 vs 720), which
@@ -256,9 +251,9 @@ export const SplitView = React.forwardRef<HTMLDivElement, SplitViewProps>(
         setContentWidth((prev) => (prev === next ? prev : next));
       };
       measure();
-      window.addEventListener('resize', measure);
+      window.addEventListener("resize", measure);
       let observer: ResizeObserver | undefined;
-      if (typeof ResizeObserver !== 'undefined') {
+      if (typeof ResizeObserver !== "undefined") {
         observer = new ResizeObserver((entries) => {
           const width = entries[0]?.contentRect.width ?? 0;
           if (width > 0) setContentWidth((prev) => (prev === width ? prev : width));
@@ -266,7 +261,7 @@ export const SplitView = React.forwardRef<HTMLDivElement, SplitViewProps>(
         observer.observe(root);
       }
       return () => {
-        window.removeEventListener('resize', measure);
+        window.removeEventListener("resize", measure);
         observer?.disconnect();
       };
     }, [listContainerRef]);
@@ -282,17 +277,12 @@ export const SplitView = React.forwardRef<HTMLDivElement, SplitViewProps>(
     // collapsing to 0 — the ResizeObserver corrects it once it is visible.
     const lower =
       contentWidth > 0
-        ? Math.min(
-            minWidths[0],
-            Math.max(0, contentWidth - detailMin - DIVIDER_TARGET_PX),
-          )
+        ? Math.min(minWidths[0], Math.max(0, contentWidth - detailMin - DIVIDER_TARGET_PX))
         : minWidths[0];
     const effMax = computeTreeWidthEffMax(contentWidth, lower, detailMin);
     const ratioInitial = clampWidth((ratio[0] / 100) * contentWidth, lower, effMax);
 
-    const moduleDefault = moduleType
-      ? DEFAULT_TREE_WIDTH_BY_MODULE[moduleType]
-      : undefined;
+    const moduleDefault = moduleType ? DEFAULT_TREE_WIDTH_BY_MODULE[moduleType] : undefined;
     const defaultRaw = defaultTreeWidth ?? moduleDefault ?? (ratio[0] / 100) * contentWidth;
     const defaultWidth = clampWidth(defaultRaw, lower, effMax);
 
@@ -301,7 +291,7 @@ export const SplitView = React.forwardRef<HTMLDivElement, SplitViewProps>(
     const currentWidth = clampWidth(
       isControlled ? (treeWidth as number) : (localWidth ?? ratioInitial),
       lower,
-      effMax,
+      effMax
     );
 
     const commitWidth = React.useCallback(
@@ -310,7 +300,7 @@ export const SplitView = React.forwardRef<HTMLDivElement, SplitViewProps>(
         if (!isControlled) setLocalWidth(next);
         onTreeWidthChange?.(next);
       },
-      [lower, effMax, isControlled, onTreeWidthChange],
+      [lower, effMax, isControlled, onTreeWidthChange]
     );
 
     const handleDividerKeyDown = React.useCallback(
@@ -318,19 +308,19 @@ export const SplitView = React.forwardRef<HTMLDivElement, SplitViewProps>(
         const step = event.shiftKey ? TREE_WIDTH_SHIFT_STEP_PX : TREE_WIDTH_STEP_PX;
         let next: number;
         switch (event.key) {
-          case 'ArrowLeft':
+          case "ArrowLeft":
             next = currentWidth - step;
             break;
-          case 'ArrowRight':
+          case "ArrowRight":
             next = currentWidth + step;
             break;
-          case 'Home':
+          case "Home":
             next = lower;
             break;
-          case 'End':
+          case "End":
             next = effMax;
             break;
-          case 'Enter':
+          case "Enter":
             next = defaultWidth;
             break;
           default:
@@ -339,11 +329,11 @@ export const SplitView = React.forwardRef<HTMLDivElement, SplitViewProps>(
         event.preventDefault();
         commitWidth(next);
       },
-      [currentWidth, lower, effMax, defaultWidth, commitWidth],
+      [currentWidth, lower, effMax, defaultWidth, commitWidth]
     );
 
     const dividerRef = React.useRef<HTMLDivElement>(null);
-    const dividerVisible = hasDetail && zone !== 'mobile';
+    const dividerVisible = hasDetail && zone !== "mobile";
 
     // Double-click resets to the module default. Native listener keeps the
     // JSX free of click-handler attributes (separator semantics, not a button).
@@ -351,8 +341,8 @@ export const SplitView = React.forwardRef<HTMLDivElement, SplitViewProps>(
       const element = dividerRef.current;
       if (!element || !dividerVisible) return;
       const onDoubleClick = (): void => commitWidth(defaultWidth);
-      element.addEventListener('dblclick', onDoubleClick);
-      return () => element.removeEventListener('dblclick', onDoubleClick);
+      element.addEventListener("dblclick", onDoubleClick);
+      return () => element.removeEventListener("dblclick", onDoubleClick);
     }, [dividerVisible, commitWidth, defaultWidth]);
 
     // Pointer drag (REQ-L3-RF009-001): the pointer starts on the divider, the
@@ -375,37 +365,37 @@ export const SplitView = React.forwardRef<HTMLDivElement, SplitViewProps>(
       const onPointerUp = (): void => {
         dragging = false;
       };
-      element.addEventListener('pointerdown', onPointerDown);
-      window.addEventListener('pointermove', onPointerMove);
-      window.addEventListener('pointerup', onPointerUp);
-      window.addEventListener('pointercancel', onPointerUp);
+      element.addEventListener("pointerdown", onPointerDown);
+      window.addEventListener("pointermove", onPointerMove);
+      window.addEventListener("pointerup", onPointerUp);
+      window.addEventListener("pointercancel", onPointerUp);
       return () => {
-        element.removeEventListener('pointerdown', onPointerDown);
-        window.removeEventListener('pointermove', onPointerMove);
-        window.removeEventListener('pointerup', onPointerUp);
-        window.removeEventListener('pointercancel', onPointerUp);
+        element.removeEventListener("pointerdown", onPointerDown);
+        window.removeEventListener("pointermove", onPointerMove);
+        window.removeEventListener("pointerup", onPointerUp);
+        window.removeEventListener("pointercancel", onPointerUp);
       };
     }, [dividerVisible, commitWidth, listContainerRef]);
 
     const listStyle: React.CSSProperties = hasDetail
       ? {
           ...LIST_SCROLL_SURFACE_STYLE,
-          display: isMobileReplace ? 'none' : 'block',
+          display: isMobileReplace ? "none" : "block",
           // Mobile stacks the panes — the tree width is not applied there.
-          flex: zone === 'mobile' ? '1 1 100%' : `0 0 ${currentWidth}px`,
-          minWidth: zone === 'mobile' ? undefined : `${lower}px`,
-          borderRight: 'none',
-          background: 'var(--color-surface)',
-          padding: 'var(--space-4)',
+          flex: zone === "mobile" ? "1 1 100%" : `0 0 ${currentWidth}px`,
+          minWidth: zone === "mobile" ? undefined : `${lower}px`,
+          borderRight: "none",
+          background: "var(--color-surface)",
+          padding: "var(--space-4)",
         }
       : {
           // Ch. 6.2: without a selected detail, the list runs full width —
           // no leftover panel, no width constraint.
           ...LIST_SCROLL_SURFACE_STYLE,
-          flex: '1 1 100%',
-          maxWidth: '100%',
-          background: 'var(--color-surface)',
-          padding: 'var(--space-4)',
+          flex: "1 1 100%",
+          maxWidth: "100%",
+          background: "var(--color-surface)",
+          padding: "var(--space-4)",
         };
 
     const detailStyle: React.CSSProperties = {
@@ -413,27 +403,27 @@ export const SplitView = React.forwardRef<HTMLDivElement, SplitViewProps>(
       // #2217: with an inner scroll surface the pane must not be a second one
       // — and must not reserve a stable gutter between its content and the
       // viewport edge.
-      ...(detailOwnScroll ? { overflow: 'hidden', scrollbarGutter: 'auto' } : null),
+      ...(detailOwnScroll ? { overflow: "hidden", scrollbarGutter: "auto" } : null),
       // The detail stays mounted after "back" (the controlled `detail` prop
       // still holds the selection), so hide it explicitly on a phone.
-      display: zone === 'mobile' && !isMobileReplace ? 'none' : 'block',
-      flex: zone === 'mobile' ? '1 1 100%' : '1 1 auto',
-      minWidth: zone === 'mobile' ? undefined : `${detailMin}px`,
-      background: 'var(--color-surface)',
-      padding: 'var(--space-4)',
+      display: zone === "mobile" && !isMobileReplace ? "none" : "block",
+      flex: zone === "mobile" ? "1 1 100%" : "1 1 auto",
+      minWidth: zone === "mobile" ? undefined : `${detailMin}px`,
+      background: "var(--color-surface)",
+      padding: "var(--space-4)",
     };
 
     const rootStyle: React.CSSProperties = {
-      display: 'flex',
+      display: "flex",
       // The mobile back header is a full-width sibling above the panes, so
       // the root stacks into a column whenever the phone shows the detail.
       // Every other zone keeps the list/detail row on the horizontal axis.
-      flexDirection: isMobileReplace ? 'column' : 'row',
-      height: '100%',
-      overflow: 'hidden',
-      background: 'var(--color-surface)',
-      fontFamily: 'var(--font-sans)',
-      color: 'var(--color-text)',
+      flexDirection: isMobileReplace ? "column" : "row",
+      height: "100%",
+      overflow: "hidden",
+      background: "var(--color-surface)",
+      fontFamily: "var(--font-sans)",
+      color: "var(--color-text)",
     };
 
     return (
@@ -447,7 +437,7 @@ export const SplitView = React.forwardRef<HTMLDivElement, SplitViewProps>(
               data-testid="splitview-back"
               onClick={goBack}
             >
-              ← {t('splitView.back')}
+              ← {t("splitView.back")}
             </button>
           </div>
         )}
@@ -460,7 +450,7 @@ export const SplitView = React.forwardRef<HTMLDivElement, SplitViewProps>(
             role="separator"
             tabIndex={0}
             aria-orientation="vertical"
-            aria-label={t('splitView.resizeDivider')}
+            aria-label={t("splitView.resizeDivider")}
             aria-valuemin={lower}
             aria-valuemax={effMax}
             aria-valuenow={currentWidth}
@@ -481,4 +471,4 @@ export const SplitView = React.forwardRef<HTMLDivElement, SplitViewProps>(
   }
 );
 
-SplitView.displayName = 'SplitView';
+SplitView.displayName = "SplitView";

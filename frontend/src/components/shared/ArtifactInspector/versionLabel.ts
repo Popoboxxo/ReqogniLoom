@@ -20,9 +20,7 @@
 export function versionLabel(
   label: string,
   isCreationBaseline: boolean | undefined,
-  t: (key: string) => string,
+  t: (key: string) => string
 ): string {
-  return isCreationBaseline === true
-    ? t("sidebar.version.creationBaseline")
-    : label;
+  return isCreationBaseline === true ? t("sidebar.version.creationBaseline") : label;
 }

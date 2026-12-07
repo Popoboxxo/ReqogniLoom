@@ -49,10 +49,7 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 
-const CSS = readFileSync(
-  resolve(__dirname, "InspectorShell.module.css"),
-  "utf-8",
-);
+const CSS = readFileSync(resolve(__dirname, "InspectorShell.module.css"), "utf-8");
 
 /**
  * Component alias declared locally in `InspectorShell.module.css` (§6.1).
@@ -80,35 +77,32 @@ describe("InspectorRail responsive contract (#2105)", () => {
     const declaration = /--inspector-rail-w:\s*clamp\(([\s\S]*?)\);/.exec(shell);
     expect(
       declaration,
-      "the rail width must stay a clamp() — a bare fixed width cannot shrink",
+      "the rail width must stay a clamp() — a bare fixed width cannot shrink"
     ).not.toBeNull();
 
     const value = declaration![1];
     expect(value, "the preferred rail width must come from the button token").toContain(
-      "var(--btn-h-sm)",
+      "var(--btn-h-sm)"
     );
-    expect(value, "the rail paddings must come from the spacing token").toContain(
-      "var(--space-1)",
-    );
+    expect(value, "the rail paddings must come from the spacing token").toContain("var(--space-1)");
     expect(
       value,
-      "the clamp's upper bound must be the row (100%), not a pixel value — otherwise the rail can outgrow its container",
+      "the clamp's upper bound must be the row (100%), not a pixel value — otherwise the rail can outgrow its container"
     ).toContain("100%");
     expect(
       /\d+px/.test(value),
-      "the rail width must not be pinned to a pixel value — a fixed width cannot shrink with its row",
+      "the rail width must not be pinned to a pixel value — a fixed width cannot shrink with its row"
     ).toBe(false);
   });
 
   it("bounds the rail form and the rail column to the row they live in", () => {
     const railForm = ruleBody('.shell[data-inspector-form="rail"]');
     expect(railForm, "the rail form must take its width from the clamped token").toContain(
-      `width: var(${RAIL_WIDTH_TOKEN});`,
+      `width: var(${RAIL_WIDTH_TOKEN});`
     );
-    expect(
-      railForm,
-      "the rail form must cap its own inline size at the row's width",
-    ).toContain("max-width: 100%;");
+    expect(railForm, "the rail form must cap its own inline size at the row's width").toContain(
+      "max-width: 100%;"
+    );
     // `.shell` is the flex chain's shrink anchor; without it a flex item's
     // automatic minimum size can exceed the row.
     expect(ruleBody(".shell")).toContain("min-width: 0;");
@@ -124,7 +118,7 @@ describe("InspectorRail responsive contract (#2105)", () => {
     // symptom #2105 reported, even if its trigger sat one level up.
     expect(
       /overflow(-[xy])?:\s*hidden/.test(CSS),
-      "InspectorShell.module.css must not clip with overflow: hidden — the rail's buttons are interactive",
+      "InspectorShell.module.css must not clip with overflow: hidden — the rail's buttons are interactive"
     ).toBe(false);
   });
 
@@ -136,7 +130,7 @@ describe("InspectorRail responsive contract (#2105)", () => {
         counts={{ version: 3 }}
         activeTab="version"
         onOpen={vi.fn()}
-      />,
+      />
     );
 
     const rail = screen.getByTestId("inspector-rail");
@@ -146,7 +140,7 @@ describe("InspectorRail responsive contract (#2105)", () => {
     for (const button of buttons) {
       expect(
         button.getAttribute("style"),
-        `rail button ${button.getAttribute("data-testid")} must not pin a width inline — the token owns it`,
+        `rail button ${button.getAttribute("data-testid")} must not pin a width inline — the token owns it`
       ).toBeNull();
     }
   });

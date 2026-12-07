@@ -10,11 +10,7 @@ import { Lock } from "lucide-react";
 
 import { lockStateName } from "../../utils/allocation";
 import type { AllocationRow } from "./buildGraph";
-import {
-  layoutCardFields,
-  type CardFieldConfig,
-  type CardFieldKey,
-} from "./cardFields";
+import { layoutCardFields, type CardFieldConfig, type CardFieldKey } from "./cardFields";
 import type { AllocationCardData } from "./types";
 import styles from "./AllocationGraph.module.css";
 
@@ -90,11 +86,7 @@ export function CardFieldRows({
   return (
     <div className={styles.fieldRows}>
       {rows.map((keys, rowIndex) => (
-        <div
-          key={rowIndex}
-          className={styles.fieldRow}
-          data-testid={`card-field-row-${rowIndex}`}
-        >
+        <div key={rowIndex} className={styles.fieldRow} data-testid={`card-field-row-${rowIndex}`}>
           {keys.map((key) => {
             const value = formatCardFieldValue(row, key, allocationCount);
             return (
@@ -105,9 +97,7 @@ export function CardFieldRows({
                 data-testid={`card-field-${key}`}
                 title={`${t(`allocationGraph.fields.${key}`)}: ${value}`}
               >
-                <span className={styles.fieldLabel}>
-                  {t(`allocationGraph.fields.${key}`)}
-                </span>
+                <span className={styles.fieldLabel}>{t(`allocationGraph.fields.${key}`)}</span>
                 <span className={styles.fieldValue}>{value}</span>
               </span>
             );
@@ -169,8 +159,7 @@ export interface CardActionsProps {
 export function CardActions({ nodeId, data }: CardActionsProps): JSX.Element | null {
   const { t } = useTranslation();
   const canCollapse = data.descendantCount > 0;
-  const canAllocate =
-    data.editMode && data.kind === "requirement" && !data.frozen;
+  const canAllocate = data.editMode && data.kind === "requirement" && !data.frozen;
   if (!canCollapse && !canAllocate) return null;
 
   return (

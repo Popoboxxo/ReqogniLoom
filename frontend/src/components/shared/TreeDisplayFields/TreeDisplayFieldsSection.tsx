@@ -97,8 +97,7 @@ export function TreeDisplayFieldsSection({
       .getScope(scope, { workspaceId: workspaceId ?? null })
       .then((payload) => {
         if (cancelled) return;
-        const map =
-          "config" in payload ? (payload.config as SelectionMap) : {};
+        const map = "config" in payload ? (payload.config as SelectionMap) : {};
         setSelection(map);
         setCatalog(payload.catalog);
       })
@@ -137,11 +136,7 @@ export function TreeDisplayFieldsSection({
         return updated;
       });
       try {
-        await treeDisplayConfigApi.set(
-          scope,
-          { itemType, fields: next },
-          workspaceId ?? null
-        );
+        await treeDisplayConfigApi.set(scope, { itemType, fields: next }, workspaceId ?? null);
         // The tree reads the *effective* value, which this save changes
         // indirectly — refresh the cache entry the tree uses. The workspace
         // section knows its workspace, so its entry matches exactly there; the
@@ -217,17 +212,11 @@ export function TreeDisplayFieldsSection({
                 </div>
 
                 {stored === undefined ? (
-                  <p
-                    className={styles.inherited}
-                    data-testid={`${testId}-inherited-${itemType}`}
-                  >
+                  <p className={styles.inherited} data-testid={`${testId}-inherited-${itemType}`}>
                     {t("treeDisplay.inherited")}
                   </p>
                 ) : (
-                  <ol
-                    className={styles.fieldList}
-                    data-testid={`${testId}-fields-${itemType}`}
-                  >
+                  <ol className={styles.fieldList} data-testid={`${testId}-fields-${itemType}`}>
                     {rows.map((field, index) => (
                       <li
                         key={field.key}
@@ -294,10 +283,7 @@ export function TreeDisplayFieldsSection({
                   onChange={(event) => {
                     const key = event.target.value;
                     if (!key) return;
-                    void persist(itemType, [
-                      ...rows,
-                      { key, width: "half" as const },
-                    ]);
+                    void persist(itemType, [...rows, { key, width: "half" as const }]);
                   }}
                   data-testid={`${testId}-add-${itemType}`}
                 >

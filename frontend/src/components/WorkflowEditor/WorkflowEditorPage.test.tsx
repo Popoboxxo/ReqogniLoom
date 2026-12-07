@@ -23,9 +23,7 @@ vi.mock("react-i18next", () => ({
       if (key === "workflow.invalidEntity.message") {
         return `Unknown workflow type: ${String(values?.slug ?? "")}`;
       }
-      return key.replace(/\{\{(\w+)\}\}/g, (_match, name: string) =>
-        String(values?.[name] ?? "")
-      );
+      return key.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(values?.[name] ?? ""));
     },
   }),
 }));
@@ -111,13 +109,8 @@ describe("WorkflowEditorPage routing and scope", () => {
   it("shows a validation error for an unknown workspace slug without querying Requirement", () => {
     renderPage("/workflows/not-a-real-type");
 
-    expect(screen.getByTestId("workflow-invalid-entity")).toHaveAttribute(
-      "role",
-      "alert"
-    );
-    expect(screen.getByTestId("workflow-invalid-entity")).toHaveTextContent(
-      "not-a-real-type"
-    );
+    expect(screen.getByTestId("workflow-invalid-entity")).toHaveAttribute("role", "alert");
+    expect(screen.getByTestId("workflow-invalid-entity")).toHaveTextContent("not-a-real-type");
     expect(screen.getByTestId("workflow-invalid-entity-back")).toHaveAttribute(
       "href",
       "/workflows"
@@ -127,10 +120,7 @@ describe("WorkflowEditorPage routing and scope", () => {
   });
 
   it("shows a validation error for an unknown global entityType parameter", () => {
-    renderPage(
-      "/system-settings?tab=workflow-defaults&entityType=not-a-real-type",
-      "global"
-    );
+    renderPage("/system-settings?tab=workflow-defaults&entityType=not-a-real-type", "global");
 
     expect(screen.getByTestId("workflow-invalid-entity")).toBeInTheDocument();
     expect(screen.getByTestId("workflow-invalid-entity-back")).toHaveAttribute(
@@ -205,9 +195,7 @@ describe("WorkflowEditorPage routing and scope", () => {
       preset: "document_default",
     });
     expect(screen.queryByTestId("workflow-preset-selector")).not.toBeInTheDocument();
-    expect(screen.getByTestId("workflow-preset-badge")).toHaveTextContent(
-      "document_default"
-    );
+    expect(screen.getByTestId("workflow-preset-badge")).toHaveTextContent("document_default");
   });
 
   it("offers only work_item_* tabs for WorkItem globals", () => {
@@ -254,18 +242,14 @@ describe("WorkflowEditorPage routing and scope", () => {
   });
 
   it("shows a visible link from global defaults back to workspace management", () => {
-    renderPage(
-      "/system-settings?tab=workflow-defaults&entityType=Requirement",
-      "global"
-    );
+    renderPage("/system-settings?tab=workflow-defaults&entityType=Requirement", "global");
 
     expect(screen.getByTestId("workflow-scope-notice")).toBeInTheDocument();
-    expect(
-      screen.getByTestId("workflow-workspace-definitions-link")
-    ).toHaveAttribute("href", "/workflows");
-    expect(
-      screen.queryByTestId("workflow-global-defaults-link")
-    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("workflow-workspace-definitions-link")).toHaveAttribute(
+      "href",
+      "/workflows"
+    );
+    expect(screen.queryByTestId("workflow-global-defaults-link")).not.toBeInTheDocument();
   });
 
   it("invalidates the workspace workflow cache when the active preset changes", async () => {

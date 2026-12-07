@@ -14,12 +14,7 @@ export function DateField({
 }: FieldProps<string | null>): JSX.Element {
   const { i18n } = useTranslation();
   return (
-    <FieldShell
-      attribute={attribute}
-      language={i18n.language}
-      errors={errors}
-      testId={testId}
-    >
+    <FieldShell attribute={attribute} language={i18n.language} errors={errors} testId={testId}>
       {/* Native date input on purpose: no picker dependency, and the browser
           already handles locale, keyboard and screen-reader semantics. */}
       <input

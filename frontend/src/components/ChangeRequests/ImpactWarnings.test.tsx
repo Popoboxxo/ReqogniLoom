@@ -39,7 +39,7 @@ describe("ImpactWarnings", () => {
           { code: "audit_section_hidden" },
           { code: "item_hidden", detail: "2 item(s) hidden" },
         ]}
-      />,
+      />
     );
 
     const audit = screen.getByTestId("cr-impact-warning-audit_section_hidden");
@@ -55,7 +55,7 @@ describe("ImpactWarnings", () => {
   it("keeps an unknown code visible instead of dropping it", () => {
     render(<ImpactWarnings warnings={[{ code: "future_code" as never }]} />);
     expect(screen.getByTestId("cr-impact-warning-future_code")).toHaveTextContent(
-      "changeRequests.warnings.unknown:future_code",
+      "changeRequests.warnings.unknown:future_code"
     );
   });
 
@@ -64,14 +64,10 @@ describe("ImpactWarnings", () => {
     // the same names against both JSON files. A code added to one and not the
     // other goes red in exactly one of the two places.
     expect(KNOWN_WARNING_CODES).toHaveLength(11);
-    render(
-      <ImpactWarnings
-        warnings={KNOWN_WARNING_CODES.map((code) => ({ code }))}
-      />,
-    );
+    render(<ImpactWarnings warnings={KNOWN_WARNING_CODES.map((code) => ({ code }))} />);
     for (const code of KNOWN_WARNING_CODES) {
       expect(screen.getByTestId(`cr-impact-warning-${code}`)).toHaveTextContent(
-        `changeRequests.warnings.${code}`,
+        `changeRequests.warnings.${code}`
       );
     }
   });

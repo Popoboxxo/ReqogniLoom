@@ -109,10 +109,7 @@ vi.mock("../components/RequirementEditors/RequirementArtifactForm", () => ({
 
 vi.mock("../components/RequirementEditors/RequirementList", () => ({
   RequirementList: (props: { onSelect?: (id: string) => void }) => (
-    <button
-      data-testid="req-list-select-other"
-      onClick={() => props.onSelect?.("req-002")}
-    >
+    <button data-testid="req-list-select-other" onClick={() => props.onSelect?.("req-002")}>
       select req-002
     </button>
   ),
@@ -203,7 +200,7 @@ function renderEditors(): ReturnType<typeof render> {
   return render(
     <QueryClientProvider client={client}>
       <RequirementEditors />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
 }
 

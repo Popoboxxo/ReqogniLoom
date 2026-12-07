@@ -24,11 +24,7 @@ export function StatusBar({ graph, editMode }: StatusBarProps): JSX.Element {
         entityType: t(`workflow.entityTypes.${graph.entityType}`),
         stateCount: graph.states.length,
         transitionCount: graph.transitions.length,
-        mode: t(
-          editMode
-            ? "workflow.statusBar.modeEditing"
-            : "workflow.statusBar.modeReadOnly"
-        ),
+        mode: t(editMode ? "workflow.statusBar.modeEditing" : "workflow.statusBar.modeReadOnly"),
       })
     : t("workflow.statusBar.emptyPrompt");
 

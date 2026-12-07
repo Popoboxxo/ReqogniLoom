@@ -32,11 +32,8 @@ export const suggestionKeys = {
   // `kind` is part of the key: the server filters on it, so two consumers with
   // different kinds must not share one cache entry (FE review round 2, F1).
   // `kind ?? null` keeps "no kind filter" a distinct, stable key part.
-  list: (
-    workspaceId: string,
-    status: SuggestionStatus,
-    kind?: SuggestionKind,
-  ) => ["suggestions", "list", workspaceId, status, kind ?? null] as const,
+  list: (workspaceId: string, status: SuggestionStatus, kind?: SuggestionKind) =>
+    ["suggestions", "list", workspaceId, status, kind ?? null] as const,
 };
 
 export interface UseSuggestionsDataParams {
@@ -58,9 +55,7 @@ export interface SuggestionsData {
   isActing: boolean;
 }
 
-export function useSuggestionsData(
-  params: UseSuggestionsDataParams = {},
-): SuggestionsData {
+export function useSuggestionsData(params: UseSuggestionsDataParams = {}): SuggestionsData {
   const { status = "open", kind } = params;
   const { activeWorkspace } = useWorkspace();
   const workspaceId = activeWorkspace?.id;
@@ -68,8 +63,7 @@ export function useSuggestionsData(
 
   const listQuery = useQuery({
     queryKey: suggestionKeys.list(workspaceId ?? "", status, kind),
-    queryFn: () =>
-      listSuggestions({ workspaceId: workspaceId as string, status, kind }),
+    queryFn: () => listSuggestions({ workspaceId: workspaceId as string, status, kind }),
     enabled: !!workspaceId,
   });
 
@@ -85,8 +79,7 @@ export function useSuggestionsData(
     onSuccess: invalidate,
   });
   const rejectMutation = useMutation({
-    mutationFn: ({ id, reason }: { id: string; reason?: string }) =>
-      rejectSuggestion(id, reason),
+    mutationFn: ({ id, reason }: { id: string; reason?: string }) => rejectSuggestion(id, reason),
     onSuccess: invalidate,
   });
 

@@ -48,10 +48,7 @@ export interface MarkdownToolbarProps {
   disabled?: boolean;
 }
 
-export function MarkdownToolbar({
-  onAction,
-  disabled = false,
-}: MarkdownToolbarProps): JSX.Element {
+export function MarkdownToolbar({ onAction, disabled = false }: MarkdownToolbarProps): JSX.Element {
   const { t } = useTranslation();
 
   return (

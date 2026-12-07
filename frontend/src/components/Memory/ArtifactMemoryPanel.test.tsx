@@ -38,8 +38,7 @@ vi.mock("react-i18next", () => ({
       if (typeof options === "string") return options;
       if (options && typeof options === "object") {
         const opts = options as Record<string, unknown>;
-        const template =
-          typeof opts.defaultValue === "string" ? opts.defaultValue : key;
+        const template = typeof opts.defaultValue === "string" ? opts.defaultValue : key;
         return template.replace(/\{\{(\w+)\}\}/g, (match, name: string) =>
           name in opts ? String(opts[name]) : match
         );
@@ -89,9 +88,7 @@ describe("ArtifactMemoryPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockActiveWorkspace = { id: "ws-1" };
-    vi.mocked(memoryApi.listArtifactMemory).mockResolvedValue(
-      page({ items: [entry()], total: 1 })
-    );
+    vi.mocked(memoryApi.listArtifactMemory).mockResolvedValue(page({ items: [entry()], total: 1 }));
     vi.mocked(memoryApi.ask).mockResolvedValue({
       answer: "The API is idempotent.",
       generated_at: "2026-09-01T12:00:00Z",
@@ -191,9 +188,7 @@ describe("ArtifactMemoryPanel", () => {
       "Artifact summary line."
     );
     expect(memoryApi.getArtifactDigest).toHaveBeenCalledWith(ARTIFACT_ID);
-    expect(screen.getByTestId("artifact-memory-digest-backend")).toHaveTextContent(
-      "honcho"
-    );
+    expect(screen.getByTestId("artifact-memory-digest-backend")).toHaveTextContent("honcho");
   });
 
   it("flags a degraded artifact digest", async () => {
@@ -209,9 +204,7 @@ describe("ArtifactMemoryPanel", () => {
 
     await user.click(screen.getByTestId("artifact-memory-digest-btn"));
 
-    expect(
-      await screen.findByTestId("artifact-memory-digest-degraded")
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("artifact-memory-digest-degraded")).toBeInTheDocument();
   });
 
   it("shows a friendly empty state for a blank artifact digest", async () => {
@@ -227,12 +220,8 @@ describe("ArtifactMemoryPanel", () => {
 
     await user.click(screen.getByTestId("artifact-memory-digest-btn"));
 
-    expect(
-      await screen.findByTestId("artifact-memory-digest-empty")
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByTestId("artifact-memory-digest-error")
-    ).not.toBeInTheDocument();
+    expect(await screen.findByTestId("artifact-memory-digest-empty")).toBeInTheDocument();
+    expect(screen.queryByTestId("artifact-memory-digest-error")).not.toBeInTheDocument();
   });
 
   it("shows an error state when the artifact digest request rejects", async () => {
@@ -287,8 +276,6 @@ describe("ArtifactMemoryPanel", () => {
     render(<ArtifactMemoryPanel artifactId={ARTIFACT_ID} />);
     await screen.findByTestId("artifact-memory-row-e1");
 
-    expect(
-      screen.queryByTestId("artifact-memory-ask-panel")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("artifact-memory-ask-panel")).not.toBeInTheDocument();
   });
 });

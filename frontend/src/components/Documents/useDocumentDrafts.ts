@@ -74,10 +74,7 @@ export interface DocumentDraftsResult {
    * actually there. A failed/slow refetch keeps the local value and the
    * conflict marker instead of silently reverting to the stale reading.
    */
-  reloadField: (
-    field: string,
-    reload: () => Promise<boolean> | boolean
-  ) => Promise<void>;
+  reloadField: (field: string, reload: () => Promise<boolean> | boolean) => Promise<void>;
   isDirty: boolean;
   saveField: (field: string) => Promise<void>;
   /** Fields currently in conflict, in reading order. */
@@ -111,10 +108,7 @@ function sameValue(a: unknown, b: unknown): boolean {
  * (e.g. after a reload with a changed field list) keep their relative order at
  * the end instead of disappearing — a draft is not silently droppable.
  */
-function toOrderedDrafts(
-  map: DraftMap,
-  reading: DocumentReading
-): DocumentDraft[] {
+function toOrderedDrafts(map: DraftMap, reading: DocumentReading): DocumentDraft[] {
   const order = reading.fields.map((field) => field.name);
   const rank = (name: string): number => {
     const index = order.indexOf(name);
@@ -164,8 +158,7 @@ function classifyFieldError(
   const details = body?.error?.details;
   if (Array.isArray(details)) {
     const match =
-      details.find((detail) => detail.field === field) ??
-      details.find((detail) => detail.field);
+      details.find((detail) => detail.field === field) ?? details.find((detail) => detail.field);
     const detailMessage = match?.errors?.[0];
     if (detailMessage) return { status: "error", message: detailMessage };
   }
@@ -350,9 +343,7 @@ export function useDocumentDrafts(
   const saveAll = useCallback(async () => {
     const pending = Object.values(draftsRef.current).filter(
       (draft) =>
-        draft.status !== "clean" &&
-        draft.status !== "saving" &&
-        draft.status !== "reloading"
+        draft.status !== "clean" && draft.status !== "saving" && draft.status !== "reloading"
     );
     if (pending.length === 0) return;
 
@@ -391,9 +382,7 @@ export function useDocumentDrafts(
       }
       commit(next);
 
-      const updated = result.updated?.find(
-        (entry) => entry.artifact_id === artifactId
-      );
+      const updated = result.updated?.find((entry) => entry.artifact_id === artifactId);
       if (updated) {
         commitVersion(updated.version);
         onSaved?.({
@@ -468,9 +457,7 @@ export function useDocumentDrafts(
     isDirty: dirty.length > 0,
     saveField,
     conflicts: dirty
-      .filter(
-        (draft) => draft.status === "conflict" || draft.status === "reloading"
-      )
+      .filter((draft) => draft.status === "conflict" || draft.status === "reloading")
       .map((draft) => draft.field),
     dirtyCount: dirty.length,
     draftFor,

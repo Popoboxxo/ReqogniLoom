@@ -59,10 +59,7 @@ interface ErrorDetail {
  * a single bare message like `"is required"` with the attribute name already
  * stripped — `parseFieldErrors` could never recover the mapping from it.
  */
-export function fieldErrorsFromException(
-  exc: unknown,
-  message: string
-): Record<string, string[]> {
+export function fieldErrorsFromException(exc: unknown, message: string): Record<string, string[]> {
   const details = (exc as { error?: { details?: unknown } } | null)?.error?.details;
   if (Array.isArray(details)) {
     const out: Record<string, string[]> = {};

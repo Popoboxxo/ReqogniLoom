@@ -66,10 +66,7 @@ export interface UseWorkspacePreferencesResult {
   /** Master switch: hide all 6 optional artifact features. */
   hideAllOptional: boolean;
   isFeatureVisible: (feature: string) => boolean;
-  setFeatureVisible: (
-    feature: OptionalArtifactFeature,
-    value: boolean
-  ) => Promise<void>;
+  setFeatureVisible: (feature: OptionalArtifactFeature, value: boolean) => Promise<void>;
   setHideAllOptional: (value: boolean) => Promise<void>;
   resetFeatureOverride: (feature: OptionalArtifactFeature) => Promise<void>;
   isFeatureOverridden: (feature: OptionalArtifactFeature) => boolean;
@@ -83,9 +80,7 @@ export function useWorkspacePreferences({
   // Per-user visibility overrides (REQ-L1-027).
   // null = no preference row exists (or fetch failed) → use preset defaults.
   // Sparse: only the keys the user has actually set are present.
-  const [userOverrides, setUserOverrides] = useState<FeatureOverrides | null>(
-    null
-  );
+  const [userOverrides, setUserOverrides] = useState<FeatureOverrides | null>(null);
   const [hideAllOptional, setHideAllOptionalState] = useState<boolean>(false);
 
   /**
@@ -170,9 +165,7 @@ export function useWorkspacePreferences({
   // 4) Final fallback: visible.
   const isFeatureVisible = useCallback(
     (feature: string): boolean => {
-      const isOptional = (OPTIONAL_FEATURES as readonly string[]).includes(
-        feature
-      );
+      const isOptional = (OPTIONAL_FEATURES as readonly string[]).includes(feature);
       if (isOptional && hideAllOptional) return false;
       if (isOptional && userOverrides) {
         const override = userOverrides[feature as OptionalArtifactFeature];
@@ -189,10 +182,7 @@ export function useWorkspacePreferences({
   // ---- Per-user visibility mutators (REQ-L1-027) ------------------------
 
   const setFeatureVisible = useCallback(
-    async (
-      feature: OptionalArtifactFeature,
-      value: boolean
-    ): Promise<void> => {
+    async (feature: OptionalArtifactFeature, value: boolean): Promise<void> => {
       const workspaceId = activeWorkspace?.id;
       if (!workspaceId) return;
       // Invalidate every read that is in flight right now: from here on the

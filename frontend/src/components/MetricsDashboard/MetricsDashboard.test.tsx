@@ -67,9 +67,7 @@ vi.mock("../../api/display-preferences", () => ({
 const CATALOG = buildMetricCatalog();
 
 // Mock i18n provider wrapper (minimal)
-const MockWrapper = ({ children }: { children: ReactNode }) => (
-  <>{children}</>
-);
+const MockWrapper = ({ children }: { children: ReactNode }) => <>{children}</>;
 
 describe("MetricsDashboard", () => {
   beforeEach(() => {
@@ -134,9 +132,7 @@ describe("MetricsDashboard", () => {
       // After click: primary background color. Assert the inline declaration
       // directly: jsdom 30.1.3 no longer round-trips a var() through the
       // background shorthand in getComputedStyle.
-      expect(helpBtn.getAttribute("style")).toContain(
-        "background: var(--color-primary)"
-      );
+      expect(helpBtn.getAttribute("style")).toContain("background: var(--color-primary)");
     });
   });
 
@@ -240,13 +236,7 @@ describe("MetricsDashboard", () => {
   // accessible name (the previous aria-label content, unchanged).
   // ---------------------------------------------------------------------
   describe("Status-dot accessibility (§5 finding 7)", () => {
-    const TILE_NAMES = [
-      "coverage",
-      "volatility",
-      "workflowGap",
-      "openRisks",
-      "openRisksCritical",
-    ];
+    const TILE_NAMES = ["coverage", "volatility", "workflowGap", "openRisks", "openRisksCritical"];
 
     it("gives all 5 metric-status-* spans role=img and a non-empty accessible name", async () => {
       render(<MetricsDashboard />, { wrapper: MockWrapper });
@@ -278,9 +268,7 @@ describe("MetricsDashboard", () => {
       // Still not disabled while the refresh request is in flight.
       expect(filterSelect).not.toBeDisabled();
 
-      await waitFor(() =>
-        expect(screen.getByTestId("metrics-refresh-btn")).not.toBeDisabled()
-      );
+      await waitFor(() => expect(screen.getByTestId("metrics-refresh-btn")).not.toBeDisabled());
       expect(filterSelect).not.toBeDisabled();
     });
 
@@ -334,9 +322,7 @@ describe("MetricsDashboard", () => {
       await screen.findByTestId("metrics-widget-config");
 
       for (const entry of CATALOG.metrics) {
-        expect(
-          screen.getByTestId(`metrics-widget-toggle-${entry.key}`),
-        ).toBeInTheDocument();
+        expect(screen.getByTestId(`metrics-widget-toggle-${entry.key}`)).toBeInTheDocument();
       }
     });
 
@@ -346,9 +332,7 @@ describe("MetricsDashboard", () => {
       await screen.findByTestId("metric-tile-coverage");
 
       // verification_coverage is registered but opted out of the default set.
-      expect(
-        screen.queryByTestId("metric-tile-verificationCoverage"),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByTestId("metric-tile-verificationCoverage")).not.toBeInTheDocument();
       expect(screen.getAllByTestId(/^metric-tile-/)).toHaveLength(5);
     });
 
@@ -379,17 +363,15 @@ describe("MetricsDashboard", () => {
             "open_risks",
             "open_risks_critical",
           ],
-        }),
+        })
       );
       await waitFor(() =>
-        expect(screen.queryByTestId("metric-tile-volatility")).not.toBeInTheDocument(),
+        expect(screen.queryByTestId("metric-tile-volatility")).not.toBeInTheDocument()
       );
     });
 
     it("rolls back and surfaces an error when the save is rejected", async () => {
-      vi.mocked(displayPreferencesApi.update).mockRejectedValue(
-        new Error("save failed"),
-      );
+      vi.mocked(displayPreferencesApi.update).mockRejectedValue(new Error("save failed"));
 
       render(<MetricsDashboard />, { wrapper: MockWrapper });
 
@@ -397,9 +379,7 @@ describe("MetricsDashboard", () => {
       fireEvent.click(screen.getByTestId("metrics-widget-toggle-volatility"));
 
       // The tile comes back — the UI never keeps a change the server rejected.
-      await waitFor(() =>
-        expect(screen.getByTestId("metric-tile-volatility")).toBeInTheDocument(),
-      );
+      await waitFor(() => expect(screen.getByTestId("metric-tile-volatility")).toBeInTheDocument());
     });
   });
 });

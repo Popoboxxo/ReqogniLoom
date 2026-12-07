@@ -60,7 +60,10 @@ function toRecord(module: TestModule, testCase: TestCase): FlakyTestInput {
     file: module.moduleId,
     fullName: typeof testCase.fullName === "string" ? testCase.fullName : null,
     name: typeof testCase.name === "string" ? testCase.name : null,
-    error: errors && errors.length > 0 ? { message: errors[0].message, stack: errors[0].stack, name: undefined } : null,
+    error:
+      errors && errors.length > 0
+        ? { message: errors[0].message, stack: errors[0].stack, name: undefined }
+        : null,
     durationMs: typeof diagnostic?.duration === "number" ? diagnostic.duration : null,
   };
 }
@@ -90,7 +93,11 @@ function collect(testModules: readonly TestModule[] | undefined): FlakyTestInput
   return records;
 }
 
-function summarise(artifact: { failed: number; files: number; byCategory: Record<string, number> }): string {
+function summarise(artifact: {
+  failed: number;
+  files: number;
+  byCategory: Record<string, number>;
+}): string {
   const cats = Object.entries(artifact.byCategory)
     .filter(([, count]) => count > 0)
     .map(([category, count]) => `${count} ${category}`)
@@ -117,7 +124,7 @@ export default class FlakyArtifactReporter implements Reporter {
 
   async onTestRunEnd(
     testModules?: readonly TestModule[],
-    unhandledErrors?: readonly unknown[],
+    unhandledErrors?: readonly unknown[]
   ): Promise<void> {
     try {
       const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
@@ -139,7 +146,7 @@ export default class FlakyArtifactReporter implements Reporter {
       process.stderr.write(
         `[flaky-artifact] could not write the failure artifact: ${
           error instanceof Error ? error.message : String(error)
-        }\n`,
+        }\n`
       );
     }
   }

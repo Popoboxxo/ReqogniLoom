@@ -61,8 +61,7 @@ vi.mock("react-i18next", () => {
   const t = (key: string, second?: unknown, third?: unknown): string => {
     const fallback = typeof second === "string" ? second : undefined;
     const opts = (typeof second === "object" && second !== null ? second : third) as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     return interpolate(fallback ?? key, opts);
   };
   return { useTranslation: () => ({ t }) };
@@ -72,9 +71,7 @@ vi.mock("react-i18next", () => {
 // that a closed dialog renders no body at all.
 vi.mock("../shared/CreateTraceLinkDialog", () => ({
   CreateTraceLinkDialog: ({ isOpen }: { isOpen: boolean }) =>
-    isOpen
-      ? React.createElement("div", { "data-testid": "create-link-dialog-stub" })
-      : null,
+    isOpen ? React.createElement("div", { "data-testid": "create-link-dialog-stub" }) : null,
 }));
 
 import * as tracelinksModule from "../../api/tracelinks";
@@ -227,9 +224,7 @@ describe("TraceabilityView (REQ-053 smoke tests)", () => {
       { id: "req-001", title: "Navigation accuracy <= 1m CEP", workspace_id: "ws-trace-001" },
     ] as any);
     vi.mocked(archModule.architectureApi.list).mockResolvedValue({
-      results: [
-        { id: "arch-001", title: "GPS Receiver Module", workspace_id: "ws-trace-001" },
-      ],
+      results: [{ id: "arch-001", title: "GPS Receiver Module", workspace_id: "ws-trace-001" }],
     } as any);
 
     render(<TraceabilityView />);
@@ -246,12 +241,12 @@ describe("TraceabilityView (REQ-053 smoke tests)", () => {
   });
 
   it("[REQ-053] renders error alert when API fetch fails with a non-404 error", async () => {
-    vi.mocked(tracelinksModule.tracelinksApi.listFirstPage).mockRejectedValue(
-      { error: { message: "internal server error" } }
-    );
-    vi.mocked(tracelinksModule.tracelinksApi.listAllProgressively).mockRejectedValue(
-      { error: { message: "internal server error" } }
-    );
+    vi.mocked(tracelinksModule.tracelinksApi.listFirstPage).mockRejectedValue({
+      error: { message: "internal server error" },
+    });
+    vi.mocked(tracelinksModule.tracelinksApi.listAllProgressively).mockRejectedValue({
+      error: { message: "internal server error" },
+    });
 
     render(<TraceabilityView />);
 
@@ -409,12 +404,18 @@ describe("TraceabilityView — readable endpoints and coverage (#413)", () => {
     // fixed array index, so this stays correct regardless of that order.
     const sources = screen.getAllByTestId("tracelink-source");
     const targets = screen.getAllByTestId("tracelink-target");
-    const verifiesIndex = sources.findIndex((el) => el.textContent?.includes("TC-1 Login smoke test"));
+    const verifiesIndex = sources.findIndex((el) =>
+      el.textContent?.includes("TC-1 Login smoke test")
+    );
     expect(verifiesIndex).toBeGreaterThanOrEqual(0);
     expect(targets[verifiesIndex]).toHaveTextContent("Login must be possible");
     // Artifact type badge accompanies each endpoint
-    expect(screen.getAllByTestId("tracelink-source-type")[verifiesIndex]).toHaveTextContent("TestCase");
-    expect(screen.getAllByTestId("tracelink-target-type")[verifiesIndex]).toHaveTextContent("Requirement");
+    expect(screen.getAllByTestId("tracelink-source-type")[verifiesIndex]).toHaveTextContent(
+      "TestCase"
+    );
+    expect(screen.getAllByTestId("tracelink-target-type")[verifiesIndex]).toHaveTextContent(
+      "Requirement"
+    );
   });
 
   it("[#425] endpoint entries are keyboard-operable buttons that open the right entity route", async () => {
@@ -604,9 +605,7 @@ describe("TraceabilityView — impact drawer (Task 10)", () => {
 
     // The picker lives inside the drawer now; opening auto-selects the first
     // workspace artifact so the drawer always shows concrete impact data.
-    expect(screen.getByTestId("impact-artifact-select")).toHaveValue(
-      IMPACT_ARTIFACTS[0].id
-    );
+    expect(screen.getByTestId("impact-artifact-select")).toHaveValue(IMPACT_ARTIFACTS[0].id);
     const data = screen.getByTestId("impact-drawer-data");
     expect(data).toHaveTextContent("Requirement");
     expect(data).toHaveTextContent("art-req-001");
@@ -690,9 +689,7 @@ describe("TraceabilityView — bounded rendering (#2104)", () => {
     });
 
     // Only one page is mounted, even though 307 links were delivered.
-    expect(screen.getAllByTestId("tracelink-item")).toHaveLength(
-      TRACEABILITY_PAGE_SIZE
-    );
+    expect(screen.getAllByTestId("tracelink-item")).toHaveLength(TRACEABILITY_PAGE_SIZE);
     expect(screen.getByTestId("traceability-list")).toHaveAttribute(
       "data-rendered-rows",
       String(TRACEABILITY_PAGE_SIZE)
@@ -713,9 +710,7 @@ describe("TraceabilityView — bounded rendering (#2104)", () => {
       "button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])"
     );
     // 4× the page size was delivered; the render must still be bounded.
-    expect(screen.getAllByTestId("tracelink-item")).toHaveLength(
-      TRACEABILITY_PAGE_SIZE
-    );
+    expect(screen.getAllByTestId("tracelink-item")).toHaveLength(TRACEABILITY_PAGE_SIZE);
     expect(buttons.length).toBeLessThanOrEqual(MAX_RENDERED_INTERACTIVE_ELEMENTS);
   }, 30000);
 
@@ -748,15 +743,11 @@ describe("TraceabilityView — bounded rendering (#2104)", () => {
     });
 
     // Still exactly one page — replacement, not accumulation.
-    expect(screen.getAllByTestId("tracelink-item")).toHaveLength(
-      TRACEABILITY_PAGE_SIZE
-    );
+    expect(screen.getAllByTestId("tracelink-item")).toHaveLength(TRACEABILITY_PAGE_SIZE);
     const secondPageText = renderedText();
     expect(secondPageText).toContain(`Source ${TRACEABILITY_PAGE_SIZE}(`);
     expect(secondPageText).not.toContain("Source 0(");
-    expect(screen.getByTestId("tracelink-pagination-status")).toHaveTextContent(
-      "Seite 2"
-    );
+    expect(screen.getByTestId("tracelink-pagination-status")).toHaveTextContent("Seite 2");
 
     // Back to page 1 restores the original rows.
     await user.click(screen.getByTestId("tracelink-pagination-prev"));
@@ -795,9 +786,9 @@ describe("TraceabilityView — bounded rendering (#2104)", () => {
     expect(progressbar).toHaveAttribute("aria-valuenow", "3");
     // A nameless progressbar is announced as "progress bar" only; the visible
     // label is what names it.
-    expect(
-      screen.getByRole("progressbar", { name: "Traceability wird geladen" })
-    ).toBe(progressbar);
+    expect(screen.getByRole("progressbar", { name: "Traceability wird geladen" })).toBe(
+      progressbar
+    );
   });
 
   it("[#2104] hides the progress bar once the walk completed", async () => {

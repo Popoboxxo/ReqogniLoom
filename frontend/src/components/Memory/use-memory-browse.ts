@@ -60,10 +60,7 @@ export interface UseMemoryBrowseResult {
   totalPages: number;
 }
 
-export function useMemoryBrowse({
-  workspaceId,
-  t,
-}: UseMemoryBrowseOptions): UseMemoryBrowseResult {
+export function useMemoryBrowse({ workspaceId, t }: UseMemoryBrowseOptions): UseMemoryBrowseResult {
   const [activeTab, setActiveTab] = useState<MemoryTab>("workspace");
 
   // --- entry list state -------------------------------------------------
@@ -198,10 +195,7 @@ export function useMemoryBrowse({
   const handleFilterChange = useCallback((value: string): void => {
     setFilterInput(value);
     if (filterDebounceRef.current) clearTimeout(filterDebounceRef.current);
-    filterDebounceRef.current = setTimeout(
-      () => setFilterQuery(value),
-      FILTER_DEBOUNCE_MS
-    );
+    filterDebounceRef.current = setTimeout(() => setFilterQuery(value), FILTER_DEBOUNCE_MS);
   }, []);
 
   const handleContributorApply = useCallback((): void => {

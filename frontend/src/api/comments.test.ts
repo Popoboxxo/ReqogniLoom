@@ -55,9 +55,7 @@ describe("commentsApi", () => {
 
     await commentsApi.list("a1", { includeResolved: false });
 
-    expect(apiClient.get).toHaveBeenCalledWith(
-      "/artifacts/a1/comments/?include_resolved=false"
-    );
+    expect(apiClient.get).toHaveBeenCalledWith("/artifacts/a1/comments/?include_resolved=false");
   });
 
   it("creates a comment", async () => {

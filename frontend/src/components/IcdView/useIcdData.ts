@@ -29,8 +29,7 @@ import { extractErrorMessage } from "./icd-view-shared";
 export const icdKeys = {
   all: ["icds"] as const,
   list: (workspaceId: string) => ["icds", "list", workspaceId] as const,
-  architecture: (workspaceId: string) =>
-    ["icds", "architecture", workspaceId] as const,
+  architecture: (workspaceId: string) => ["icds", "architecture", workspaceId] as const,
   detail: (id: string) => ["icds", "detail", id] as const,
 };
 
@@ -44,13 +43,8 @@ export interface IcdData {
   selectedDetail: IcdDetail | null;
   refreshList: () => Promise<void>;
   refreshDetail: () => Promise<void>;
-  createIcd: (
-    payload: Omit<CreateIcdPayload, "workspace_id">,
-  ) => Promise<IcdDetail>;
-  createVersion: (
-    id: string,
-    payload: NewVersionPayload,
-  ) => Promise<IcdDetail>;
+  createIcd: (payload: Omit<CreateIcdPayload, "workspace_id">) => Promise<IcdDetail>;
+  createVersion: (id: string, payload: NewVersionPayload) => Promise<IcdDetail>;
 }
 
 export function useIcdData(routeId?: string): IcdData {
@@ -134,11 +128,10 @@ export function useIcdData(routeId?: string): IcdData {
     isLoadingArch: archQuery.isFetching,
     isLoadingDetail: !!routeId && detailQuery.isLoading,
     error: failedQuery ? extractErrorMessage(failedQuery, "Load failed") : null,
-    selectedDetail: routeId ? detailQuery.data ?? null : null,
+    selectedDetail: routeId ? (detailQuery.data ?? null) : null,
     refreshList,
     refreshDetail,
     createIcd: (payload) => createMutation.mutateAsync(payload),
-    createVersion: (id, payload) =>
-      versionMutation.mutateAsync({ id, payload }),
+    createVersion: (id, payload) => versionMutation.mutateAsync({ id, payload }),
   };
 }

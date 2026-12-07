@@ -88,10 +88,7 @@ function renderDashboard(): void {
 /** The sparkline's path: one `M` for a single sample, `M … L …` for two or more. */
 function sparklinePath(): string {
   return (
-    screen
-      .getByTestId("metric-sparkline-coverage")
-      .querySelector("path")
-      ?.getAttribute("d") ?? ""
+    screen.getByTestId("metric-sparkline-coverage").querySelector("path")?.getAttribute("d") ?? ""
   );
 }
 

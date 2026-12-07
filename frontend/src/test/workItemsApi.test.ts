@@ -54,12 +54,9 @@ describe("workItemsApi (F3-T9)", () => {
 
   it("sends the item version as a strong If-Match tag", async () => {
     await workItemsApi.update("wi-1", { title: "Next" }, 7);
-    expect(patchMock).toHaveBeenCalledWith(
-      "/work-items/wi-1/",
-      { title: "Next" },
-      undefined,
-      { "If-Match": '"7"' }
-    );
+    expect(patchMock).toHaveBeenCalledWith("/work-items/wi-1/", { title: "Next" }, undefined, {
+      "If-Match": '"7"',
+    });
   });
 
   it("builds the resume URL from workspace, document and actor", async () => {

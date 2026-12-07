@@ -29,39 +29,31 @@ import {
   useEffect,
   useMemo,
   useState,
-} from 'react';
-import { useTranslation } from 'react-i18next';
-import { Lock } from 'lucide-react';
-import { useActivationKeys } from '../../../hooks/useActivationKeys';
-import { Badge } from '../Badge';
-import { LevelBadge } from '../LevelBadge';
-import { useToast } from '../Toast/useToast';
-import { Toast } from '../Toast/Toast';
-import { TreeDisplayFieldsProvider } from './tree-display-fields-context';
-import { useTreeDisplayFieldsSelection } from './tree-display-fields';
+} from "react";
+import { useTranslation } from "react-i18next";
+import { Lock } from "lucide-react";
+import { useActivationKeys } from "../../../hooks/useActivationKeys";
+import { Badge } from "../Badge";
+import { LevelBadge } from "../LevelBadge";
+import { useToast } from "../Toast/useToast";
+import { Toast } from "../Toast/Toast";
+import { TreeDisplayFieldsProvider } from "./tree-display-fields-context";
+import { useTreeDisplayFieldsSelection } from "./tree-display-fields";
 import {
   artifactNodeId,
   buildGroupNodes,
   isGroupFolderNode,
   type WorkspaceTreeGroup,
-} from './tree-groups';
-import { TreeMoveDialog } from './tree-move-dialog';
-import {
-  ROOT_DROP_TARGET,
-  useTreeDrag,
-  type TreeRowDragProps,
-} from './tree-drag';
-import { useTreeVirtualization } from './tree-virtualization';
-import { useTreeExpansion } from './use-tree-expansion';
-import { useTreeKeyboard } from './use-tree-keyboard';
-import { useTreeReorder } from './use-tree-reorder';
-import { useTreeSearch } from './use-tree-search';
-import {
-  buildInternalTree,
-  describeMoveTarget,
-  flattenVisible,
-} from './workspace-tree.logic';
-import styles from './workspace-tree.module.css';
+} from "./tree-groups";
+import { TreeMoveDialog } from "./tree-move-dialog";
+import { ROOT_DROP_TARGET, useTreeDrag, type TreeRowDragProps } from "./tree-drag";
+import { useTreeVirtualization } from "./tree-virtualization";
+import { useTreeExpansion } from "./use-tree-expansion";
+import { useTreeKeyboard } from "./use-tree-keyboard";
+import { useTreeReorder } from "./use-tree-reorder";
+import { useTreeSearch } from "./use-tree-search";
+import { buildInternalTree, describeMoveTarget, flattenVisible } from "./workspace-tree.logic";
+import styles from "./workspace-tree.module.css";
 
 // ---------------------------------------------------------------------------
 // Level badge — see <LevelBadge> (issue #674)
@@ -104,64 +96,64 @@ import styles from './workspace-tree.module.css';
  */
 export type WorkspaceTreeNodeType =
   // Requirement types (backend values)
-  | 'SyReq'
-  | 'UseCase'
-  | 'FeatureReq'
+  | "SyReq"
+  | "UseCase"
+  | "FeatureReq"
   // Legacy requirement types, kept so historical rows still render a badge.
-  | 'SWReq'
-  | 'HWReq'
+  | "SWReq"
+  | "HWReq"
   // Requirement types (long-form display names)
-  | 'SysRec'
-  | 'Stakeholder'
-  | 'Hardware'
-  | 'Software'
-  | 'Interface'
-  | 'Performance'
-  | 'Safety'
-  | 'Security'
+  | "SysRec"
+  | "Stakeholder"
+  | "Hardware"
+  | "Software"
+  | "Interface"
+  | "Performance"
+  | "Safety"
+  | "Security"
   // Architecture element types (backend values)
-  | 'component'
-  | 'interface'
-  | 'subsystem'
-  | 'layer'
-  | 'module'
-  | 'function'
+  | "component"
+  | "interface"
+  | "subsystem"
+  | "layer"
+  | "module"
+  | "function"
   // Architecture element types (display names)
-  | 'System'
-  | 'Subsystem'
-  | 'Component'
-  | 'Function';
+  | "System"
+  | "Subsystem"
+  | "Component"
+  | "Function";
 
 /** Maps verbose type/element strings to short badge labels (REQ-007). */
 const TYPE_BADGE_ABBREVIATION: Readonly<Record<WorkspaceTreeNodeType, string>> = {
   // Requirement types (backend values)
-  SyReq: 'SR',
-  UseCase: 'UC',
-  FeatureReq: 'FR',
+  SyReq: "SR",
+  UseCase: "UC",
+  FeatureReq: "FR",
   // Legacy requirement types, kept so historical rows still render a badge.
-  SWReq: 'SW',
-  HWReq: 'HW',
+  SWReq: "SW",
+  HWReq: "HW",
   // Requirement types (long-form display names)
-  SysRec: 'SR',
-  Stakeholder: 'SH',
-  Hardware: 'HW',
-  Software: 'SW',
-  Interface: 'IF',
-  Performance: 'PF',
-  Safety: 'SA',
-  Security: 'SEC',
+  SysRec: "SR",
+  Stakeholder: "SH",
+  Hardware: "HW",
+  Software: "SW",
+  Interface: "IF",
+  Performance: "PF",
+  Safety: "SA",
+  Security: "SEC",
   // Architecture element types (backend values)
-  component: 'C',
-  interface: 'IF',
-  subsystem: 'SS',
-  layer: 'LY',
-  module: 'MOD',
-  function: 'FN',
+  component: "C",
+  interface: "IF",
+  subsystem: "SS",
+  layer: "LY",
+  module: "MOD",
+  function: "FN",
   // Architecture element types (display names)
-  System: 'SYS',
-  Subsystem: 'SS',
-  Component: 'C',
-  Function: 'FN',
+  System: "SYS",
+  Subsystem: "SS",
+  Component: "C",
+  Function: "FN",
 } as const;
 
 /**
@@ -397,7 +389,7 @@ export interface WorkspaceTreeProps {
   onReorder?: (
     id: string,
     newParentId: string | null,
-    afterId: string | null | undefined,
+    afterId: string | null | undefined
   ) => Promise<void>;
   /**
    * Label inside the root dropzone. Only used when `onReparent` is set.
@@ -435,7 +427,7 @@ export interface WorkspaceTreeProps {
   onReorderGroupMember?: (
     groupId: string,
     id: string,
-    afterId: string | null | undefined,
+    afterId: string | null | undefined
   ) => Promise<void>;
   /**
    * G3 (spec §4.5.4/6): dropping a **non-member** row onto a group folder adds
@@ -454,7 +446,7 @@ export interface WorkspaceTreeProps {
    * as before — no membership drop target, no extra attribute.
    */
   onAddToGroup?: (groupId: string, nodeId: string) => Promise<void>;
-  'data-testid'?: string;
+  "data-testid"?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -484,7 +476,7 @@ export function WorkspaceTree({
   groups,
   onReorderGroupMember,
   onAddToGroup,
-  'data-testid': testId = 'workspace-tree',
+  "data-testid": testId = "workspace-tree",
   onToggle,
 }: WorkspaceTreeProps): JSX.Element {
   // Issue #676: the defaults live here (not in the destructuring above) so
@@ -498,39 +490,33 @@ export function WorkspaceTree({
   // `workspaceId` are required for a load: the workspace is what enters the
   // resolution at all, so a tree that does not know its workspace keeps the
   // store default rather than showing another workspace's configuration.
-  const { displayFields, showsField } = useTreeDisplayFieldsSelection(
-    itemType,
-    workspaceId,
-  );
-  const searchPlaceholderLabel =
-    searchPlaceholder ?? t('editor.searchPlaceholder');
-  const emptyStateLabel = emptyLabel ?? t('editor.empty');
-  const noMatchesStateLabel = noMatchesLabel ?? t('editor.noMatches');
-  const dropzoneLabel = rootDropzoneLabel ?? t('editor.treeDropRoot');
+  const { displayFields, showsField } = useTreeDisplayFieldsSelection(itemType, workspaceId);
+  const searchPlaceholderLabel = searchPlaceholder ?? t("editor.searchPlaceholder");
+  const emptyStateLabel = emptyLabel ?? t("editor.empty");
+  const noMatchesStateLabel = noMatchesLabel ?? t("editor.noMatches");
+  const dropzoneLabel = rootDropzoneLabel ?? t("editor.treeDropRoot");
   // A11Y-01: a name is mandatory for `role="tree"`. Prefer the caller's
   // override, then the artifact type this tree shows, then a generic label.
   const treeAriaLabel =
     ariaLabel ??
     (itemType
-      ? t('editor.treeLabelNamed', {
+      ? t("editor.treeLabelNamed", {
           type: t(`attributes.entityTypes.${itemType}`, { defaultValue: itemType }),
         })
-      : t('editor.treeLabel'));
+      : t("editor.treeLabel"));
   const rowLabels = useMemo(
     () => ({
-      expand: t('editor.expandNode'),
-      collapse: t('editor.collapseNode'),
-      addChild: t('editor.addChild'),
-      containsSelection: t('editor.treeContainsSelection'),
-      outdated: t('editor.outdatedBadge'),
-      moveNode: t('editor.moveNode'),
-      locked: (state: string) => t('editor.lockedHint', { state }),
-      groupMemberCount: (count: number) =>
-        t('editor.groupMemberCount', { count }),
-      groupMembership: (count: number) =>
-        t('editor.groupMembership', { count }),
+      expand: t("editor.expandNode"),
+      collapse: t("editor.collapseNode"),
+      addChild: t("editor.addChild"),
+      containsSelection: t("editor.treeContainsSelection"),
+      outdated: t("editor.outdatedBadge"),
+      moveNode: t("editor.moveNode"),
+      locked: (state: string) => t("editor.lockedHint", { state }),
+      groupMemberCount: (count: number) => t("editor.groupMemberCount", { count }),
+      groupMembership: (count: number) => t("editor.groupMembership", { count }),
     }),
-    [t],
+    [t]
   );
 
   // P6 Task 6.3: "Gruppen anzeigen" — off by default, and a tree without a
@@ -540,11 +526,8 @@ export function WorkspaceTree({
   const groupsValue = groups ?? null;
   // The plain node list, or the group view's synthetic list.
   const displayNodes = useMemo(
-    () =>
-      groupViewActive && groups
-        ? buildGroupNodes(nodes, groups)
-        : nodes,
-    [groupViewActive, groups, nodes],
+    () => (groupViewActive && groups ? buildGroupNodes(nodes, groups) : nodes),
+    [groupViewActive, groups, nodes]
   );
   // Shared transient-notification primitive (UI-51): the tree's only error
   // surface for a rejected move *or* a rejected membership add, so a failed
@@ -586,8 +569,7 @@ export function WorkspaceTree({
   const tree = useMemo(() => buildInternalTree(renderedNodes), [renderedNodes]);
 
   // 300 ms debounced search and the visible-id filter.
-  const { searchInput, setSearchInput, visibleIds } =
-    useTreeSearch(renderedNodes);
+  const { searchInput, setSearchInput, visibleIds } = useTreeSearch(renderedNodes);
 
   // Expand/collapse state (persisted per `stateKey`), the reveal of an
   // externally made selection and the hidden-selection ancestor marker.
@@ -611,7 +593,7 @@ export function WorkspaceTree({
 
   const visibleRows = useMemo(
     () => flattenVisible(tree, expanded, visibleIds),
-    [tree, expanded, visibleIds],
+    [tree, expanded, visibleIds]
   );
 
   /** P6: switch the group view on/off; switching on reveals the folders. */
@@ -638,22 +620,17 @@ export function WorkspaceTree({
   // effect below still lives here because it mixes selection, search and the
   // virtualizer.
   // -------------------------------------------------------------------
-  const {
-    setFocusedId,
-    rowElementsRef,
-    effectiveFocusedId,
-    registerRowRef,
-    handleTreeKeyDown,
-  } = useTreeKeyboard({
-    visibleRows,
-    selectedId,
-    onSelect,
-    toggleExpand,
-    setExpanded,
-    stepReorder,
-    useVirtual,
-    rowVirtualizer,
-  });
+  const { setFocusedId, rowElementsRef, effectiveFocusedId, registerRowRef, handleTreeKeyDown } =
+    useTreeKeyboard({
+      visibleRows,
+      selectedId,
+      onSelect,
+      toggleExpand,
+      setExpanded,
+      stepReorder,
+      useVirtual,
+      rowVirtualizer,
+    });
 
   /**
    * Issue #665, second half: once the reveal effect above has opened the
@@ -672,23 +649,21 @@ export function WorkspaceTree({
     // P6: a grouped requirement's visible row is its clone, so the row is
     // matched in the artifact id space as well.
     const index = visibleRows.findIndex(
-      (r) =>
-        r.internal.node.id === pendingId ||
-        r.internal.node.sourceNodeId === pendingId,
+      (r) => r.internal.node.id === pendingId || r.internal.node.sourceNodeId === pendingId
     );
     // Still hidden (e.g. an active search filters it out) — leave the request
     // pending so it lands once the row becomes visible again.
     if (index === -1) return;
     pendingRevealScrollRef.current = null;
     if (useVirtual) {
-      rowVirtualizer.scrollToIndex(index, { align: 'auto' });
+      rowVirtualizer.scrollToIndex(index, { align: "auto" });
       return;
     }
     const el = rowElementsRef.current.get(pendingId);
     // jsdom implements no scroll methods, so this stays a no-op under test
     // instead of needing a polyfill in `src/test/setup.ts`.
-    if (el && typeof el.scrollIntoView === 'function') {
-      el.scrollIntoView({ block: 'nearest' });
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ block: "nearest" });
     }
   }, [visibleRows, useVirtual, rowVirtualizer, pendingRevealScrollRef, rowElementsRef]);
 
@@ -707,15 +682,9 @@ export function WorkspaceTree({
     // artifact, and the frozen artifact's own parent/position is untouched.
     lockedNodeIds,
     // G3: a drop of a non-member on a group folder adds the membership.
-    groupDrop,
+    groupDrop
   );
-  const {
-    dndEnabled,
-    draggingId,
-    dropTargetId,
-    rowDragProps,
-    reparent,
-  } = drag;
+  const { dndEnabled, draggingId, dropTargetId, rowDragProps, reparent } = drag;
 
   // H-1: the keyboard path shares the move entry point with the drop handler,
   // so the cycle/no-op guards are identical. A forwarded move is announced
@@ -741,234 +710,202 @@ export function WorkspaceTree({
       } else if (reparent(moveNodeId, newParentId)) {
         const moved = renderedNodes.find((n) => n.id === moveNodeId);
         const parent =
-          newParentId === null
-            ? null
-            : renderedNodes.find((n) => n.id === newParentId);
+          newParentId === null ? null : renderedNodes.find((n) => n.id === newParentId);
         setMoveAnnouncement(
-          `${t('editor.moveNodeDone')} ${describeMoveTarget(
+          `${t("editor.moveNodeDone")} ${describeMoveTarget(
             moved,
-            t('editor.moveNodeRoot'),
-          )} → ${describeMoveTarget(parent, t('editor.moveNodeRoot'))}`,
+            t("editor.moveNodeRoot")
+          )} → ${describeMoveTarget(parent, t("editor.moveNodeRoot"))}`
         );
       }
       setMoveNodeId(null);
     },
-    [moveNodeId, renderedNodes, onReorder, forwardReorder, reparent, t, setMoveAnnouncement],
+    [moveNodeId, renderedNodes, onReorder, forwardReorder, reparent, t, setMoveAnnouncement]
   );
   const moveNode = useMemo(
     () => renderedNodes.find((n) => n.id === moveNodeId) ?? null,
-    [renderedNodes, moveNodeId],
+    [renderedNodes, moveNodeId]
   );
 
   return (
     <TreeDisplayFieldsProvider fields={displayFields}>
-      <div
-        data-testid={testId}
-        className={styles.treeRoot}
-      >
-      {/* P6 Task 6.3: the group view is opt-in and off by default. The tree
+      <div data-testid={testId} className={styles.treeRoot}>
+        {/* P6 Task 6.3: the group view is opt-in and off by default. The tree
           renders the toggle only when the caller supplies `groups`, so every
           pre-P6 consumer is untouched. */}
-      {groups !== undefined && (
-        <label
-          className={styles.groupToggle}
-          data-testid={`${testId}-groups-toggle-label`}
-        >
+        {groups !== undefined && (
+          <label className={styles.groupToggle} data-testid={`${testId}-groups-toggle-label`}>
+            <input
+              type="checkbox"
+              data-testid={`${testId}-groups-toggle`}
+              checked={showGroups}
+              onChange={handleToggleGroups}
+            />
+            <span>{t("editor.showGroups")}</span>
+          </label>
+        )}
+
+        {showSearch && (
           <input
-            type="checkbox"
-            data-testid={`${testId}-groups-toggle`}
-            checked={showGroups}
-            onChange={handleToggleGroups}
+            type="search"
+            data-testid={`${testId}-search`}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder={searchPlaceholderLabel}
+            aria-label={searchPlaceholderLabel}
+            className={styles.searchInput}
           />
-          <span>{t('editor.showGroups')}</span>
-        </label>
-      )}
+        )}
 
-      {showSearch && (
-        <input
-          type="search"
-          data-testid={`${testId}-search`}
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-          placeholder={searchPlaceholderLabel}
-          aria-label={searchPlaceholderLabel}
-          className={styles.searchInput}
-        />
-      )}
-
-      {/* Root dropzone — only mounted while a drag is in flight. Dropping
+        {/* Root dropzone — only mounted while a drag is in flight. Dropping
           here detaches the dragged node to root level (parent = null). */}
-      {dndEnabled && draggingId && !groupViewActive && (
-        // HTML5 drop target: it is only mounted while a pointer drag is in
-        // flight, and HTML5 drag-and-drop has no keyboard trigger, so there is
-        // no keyboard interaction to make reachable on this element.
-        // eslint-disable-next-line jsx-a11y/no-static-element-interactions
-        <div
-          data-testid={`${testId}-root-dropzone`}
-          className={`${styles.rootDropzone}${
-            dropTargetId === ROOT_DROP_TARGET ? ` ${styles.rootDropzoneActive}` : ''
-          }`}
-          onDragOver={drag.onRootDragOver}
-          onDragLeave={drag.onRootDragLeave}
-          onDrop={drag.onRootDrop}
-        >
-          {dropzoneLabel}
-        </div>
-      )}
+        {dndEnabled && draggingId && !groupViewActive && (
+          // HTML5 drop target: it is only mounted while a pointer drag is in
+          // flight, and HTML5 drag-and-drop has no keyboard trigger, so there is
+          // no keyboard interaction to make reachable on this element.
+          // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+          <div
+            data-testid={`${testId}-root-dropzone`}
+            className={`${styles.rootDropzone}${
+              dropTargetId === ROOT_DROP_TARGET ? ` ${styles.rootDropzoneActive}` : ""
+            }`}
+            onDragOver={drag.onRootDragOver}
+            onDragLeave={drag.onRootDragLeave}
+            onDrop={drag.onRootDrop}
+          >
+            {dropzoneLabel}
+          </div>
+        )}
 
-      {renderedNodes.length === 0 ? (
-        <p
-          data-testid={`${testId}-empty`}
-          className={styles.emptyText}
-        >
-          {emptyStateLabel}
-        </p>
-      ) : visibleRows.length === 0 ? (
-        <p
-          data-testid={`${testId}-no-matches`}
-          className={styles.emptyText}
-        >
-          {noMatchesStateLabel}
-        </p>
-      ) : useVirtual ? (
-        // REQ-091: virtualized rendering — only on-screen rows hit the DOM.
-        <div
-          ref={parentRef}
-          data-testid={`${testId}-scroll`}
-          className={styles.scrollHost}
-        >
+        {renderedNodes.length === 0 ? (
+          <p data-testid={`${testId}-empty`} className={styles.emptyText}>
+            {emptyStateLabel}
+          </p>
+        ) : visibleRows.length === 0 ? (
+          <p data-testid={`${testId}-no-matches`} className={styles.emptyText}>
+            {noMatchesStateLabel}
+          </p>
+        ) : useVirtual ? (
+          // REQ-091: virtualized rendering — only on-screen rows hit the DOM.
+          <div ref={parentRef} data-testid={`${testId}-scroll`} className={styles.scrollHost}>
+            <ul
+              role="tree"
+              data-testid={`${testId}-list`}
+              aria-label={treeAriaLabel}
+              onKeyDown={handleTreeKeyDown}
+              className={styles.treeListVirtual}
+              style={virtualListStyle}
+            >
+              {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+                const { internal, hasChildren, isExpanded, level, setSize, posInSet } =
+                  visibleRows[virtualRow.index];
+                return (
+                  <TreeRow
+                    key={internal.node.id}
+                    node={internal.node}
+                    depth={internal.depth}
+                    level={level}
+                    setSize={setSize}
+                    posInSet={posInSet}
+                    isSelected={artifactNodeId(internal.node) === selectedId}
+                    isFocused={internal.node.id === effectiveFocusedId}
+                    hasChildren={hasChildren}
+                    isExpanded={isExpanded}
+                    containsSelection={!isExpanded && selectedAncestorIds.has(internal.node.id)}
+                    showLevelBadge={showLevelBadge}
+                    showsField={showsField}
+                    onAddChild={onAddChild}
+                    renderRow={renderRow}
+                    testIdPrefix={testId}
+                    onSelect={onSelect}
+                    onToggle={toggleExpand}
+                    onRowRef={registerRowRef}
+                    onFocusRow={setFocusedId}
+                    dragProps={rowDragProps}
+                    labels={rowLabels}
+                    onRequestMove={dndEnabled && !groupViewActive ? setMoveNodeId : undefined}
+                    canReorder={Boolean(onReorder) && !internal.node.isGroupFolder}
+                    rowStyle={rowPositionStyle(virtualRow.start)}
+                  />
+                );
+              })}
+            </ul>
+          </div>
+        ) : (
           <ul
             role="tree"
             data-testid={`${testId}-list`}
             aria-label={treeAriaLabel}
             onKeyDown={handleTreeKeyDown}
-            className={styles.treeListVirtual}
-            style={virtualListStyle}
+            className={styles.treeList}
           >
-            {rowVirtualizer.getVirtualItems().map((virtualRow) => {
-              const { internal, hasChildren, isExpanded, level, setSize, posInSet } =
-                visibleRows[virtualRow.index];
-              return (
-                <TreeRow
-                  key={internal.node.id}
-                  node={internal.node}
-                  depth={internal.depth}
-                  level={level}
-                  setSize={setSize}
-                  posInSet={posInSet}
-                  isSelected={artifactNodeId(internal.node) === selectedId}
-                  isFocused={internal.node.id === effectiveFocusedId}
-                  hasChildren={hasChildren}
-                  isExpanded={isExpanded}
-                  containsSelection={
-                    !isExpanded && selectedAncestorIds.has(internal.node.id)
-                  }
-                  showLevelBadge={showLevelBadge}
-                  showsField={showsField}
-                  onAddChild={onAddChild}
-                  renderRow={renderRow}
-                  testIdPrefix={testId}
-                  onSelect={onSelect}
-                  onToggle={toggleExpand}
-                  onRowRef={registerRowRef}
-                  onFocusRow={setFocusedId}
-                  dragProps={rowDragProps}
-                  labels={rowLabels}
-                  onRequestMove={
-                    dndEnabled && !groupViewActive ? setMoveNodeId : undefined
-                  }
-                  canReorder={
-                    Boolean(onReorder) && !internal.node.isGroupFolder
-                  }
-                  rowStyle={rowPositionStyle(virtualRow.start)}
-                />
-              );
-            })}
+            {visibleRows.map(({ internal, hasChildren, isExpanded, level, setSize, posInSet }) => (
+              <TreeRow
+                key={internal.node.id}
+                node={internal.node}
+                depth={internal.depth}
+                level={level}
+                setSize={setSize}
+                posInSet={posInSet}
+                isSelected={artifactNodeId(internal.node) === selectedId}
+                isFocused={internal.node.id === effectiveFocusedId}
+                hasChildren={hasChildren}
+                isExpanded={isExpanded}
+                containsSelection={!isExpanded && selectedAncestorIds.has(internal.node.id)}
+                showLevelBadge={showLevelBadge}
+                showsField={showsField}
+                onAddChild={onAddChild}
+                renderRow={renderRow}
+                testIdPrefix={testId}
+                onSelect={onSelect}
+                onToggle={toggleExpand}
+                onRowRef={registerRowRef}
+                onFocusRow={setFocusedId}
+                dragProps={rowDragProps}
+                labels={rowLabels}
+                onRequestMove={dndEnabled && !groupViewActive ? setMoveNodeId : undefined}
+                canReorder={Boolean(onReorder) && !internal.node.isGroupFolder}
+              />
+            ))}
           </ul>
-        </div>
-      ) : (
-        <ul
-          role="tree"
-          data-testid={`${testId}-list`}
-          aria-label={treeAriaLabel}
-          onKeyDown={handleTreeKeyDown}
-          className={styles.treeList}
-        >
-          {visibleRows.map(({ internal, hasChildren, isExpanded, level, setSize, posInSet }) => (
-            <TreeRow
-              key={internal.node.id}
-              node={internal.node}
-              depth={internal.depth}
-              level={level}
-              setSize={setSize}
-              posInSet={posInSet}
-              isSelected={artifactNodeId(internal.node) === selectedId}
-              isFocused={internal.node.id === effectiveFocusedId}
-              hasChildren={hasChildren}
-              isExpanded={isExpanded}
-              containsSelection={
-                !isExpanded && selectedAncestorIds.has(internal.node.id)
-              }
-              showLevelBadge={showLevelBadge}
-              showsField={showsField}
-              onAddChild={onAddChild}
-              renderRow={renderRow}
-              testIdPrefix={testId}
-              onSelect={onSelect}
-              onToggle={toggleExpand}
-              onRowRef={registerRowRef}
-              onFocusRow={setFocusedId}
-              dragProps={rowDragProps}
-              labels={rowLabels}
-              onRequestMove={
-                dndEnabled && !groupViewActive ? setMoveNodeId : undefined
-              }
-              canReorder={Boolean(onReorder) && !internal.node.isGroupFolder}
-            />
-          ))}
-        </ul>
-      )}
+        )}
 
-      {/* H-1/F-01: the tree's single polite live region, announcing every
+        {/* H-1/F-01: the tree's single polite live region, announcing every
           keyboard reparent. This region is introduced by H-1 itself (there was
           no earlier region to reuse — F-08 corrected that comment); `role=
           "status"` already carries the implicit `aria-live="polite"` (ARIA 1.2),
           so the explicit attribute was redundant and was dropped (F-08). The
           announced text names the moved element and its new parent so a second
           move actually mutates the region (see handleMoveConfirm). */}
-      <p
-        role="status"
-        className={styles.visuallyHidden}
-        data-testid={`${testId}-move-status`}
-      >
-        {moveAnnouncement}
-      </p>
+        <p role="status" className={styles.visuallyHidden} data-testid={`${testId}-move-status`}>
+          {moveAnnouncement}
+        </p>
 
-      {/* P1 Task 1.7: a rejected move rolls the optimistic order back above;
+        {/* P1 Task 1.7: a rejected move rolls the optimistic order back above;
           this is the visible half of that rollback, otherwise the row would
           silently jump back with no explanation. Rendered through the shared
           `useToast` primitive rather than a page-local timer (UI-51).
           G3: the same alert carries a rejected membership add — same surface,
           same `role`, so every drag gesture in this tree reports failure the
           same way (the test id keeps its historic name). */}
-      {reorderToast.message && (
-        <Toast
-          controller={reorderToast}
-          testId={`${testId}-reorder-error`}
-          className={styles.reorderError}
-          role="alert"
-        />
-      )}
+        {reorderToast.message && (
+          <Toast
+            controller={reorderToast}
+            testId={`${testId}-reorder-error`}
+            className={styles.reorderError}
+            role="alert"
+          />
+        )}
 
-      {moveNode && (
-        <TreeMoveDialog
-          node={moveNode}
-          nodes={renderedNodes}
-          testIdPrefix={testId}
-          onClose={() => setMoveNodeId(null)}
-          onConfirm={handleMoveConfirm}
-        />
-      )}
+        {moveNode && (
+          <TreeMoveDialog
+            node={moveNode}
+            nodes={renderedNodes}
+            testIdPrefix={testId}
+            onClose={() => setMoveNodeId(null)}
+            onConfirm={handleMoveConfirm}
+          />
+        )}
       </div>
     </TreeDisplayFieldsProvider>
   );
@@ -978,7 +915,6 @@ export function WorkspaceTree({
 // TreeRow — single row in the tree
 // ---------------------------------------------------------------------------
 
-
 /** Chrome-state inputs for {@link treeRowClassName}. */
 interface TreeRowChromeFlags {
   hasCustomRow: boolean;
@@ -986,7 +922,7 @@ interface TreeRowChromeFlags {
   hasDepth: boolean;
   isSelected: boolean;
   containsSelection: boolean;
-  dropPosition: 'before' | 'after' | 'inside' | null | undefined;
+  dropPosition: "before" | "after" | "inside" | null | undefined;
   isDragging: boolean;
 }
 
@@ -994,10 +930,7 @@ interface TreeRowChromeFlags {
  * Build the row's class list from its chrome flags (extracted from the
  * component to keep `TreeRow`'s branch count down; no behaviour change).
  */
-function treeRowClassName(
-  styles: Record<string, string>,
-  flags: TreeRowChromeFlags,
-): string {
+function treeRowClassName(styles: Record<string, string>, flags: TreeRowChromeFlags): string {
   const {
     hasCustomRow,
     isGroupFolder,
@@ -1009,21 +942,19 @@ function treeRowClassName(
   } = flags;
   return [
     styles.treeRow,
-    hasCustomRow ? styles.treeRowCustom : '',
-    isGroupFolder ? styles.treeRowGroupFolder : '',
-    hasDepth ? styles.treeLine : '',
-    !hasCustomRow && !isSelected && !containsSelection
-      ? styles.treeRowHoverable
-      : '',
-    !hasCustomRow && isSelected ? styles.treeRowSelected : '',
-    containsSelection ? styles.treeRowHasActiveDescendant : '',
-    dropPosition === 'inside' ? styles.dropTarget : '',
-    dropPosition === 'before' ? styles.dropBefore : '',
-    dropPosition === 'after' ? styles.dropAfter : '',
-    isDragging ? styles.dragging : '',
+    hasCustomRow ? styles.treeRowCustom : "",
+    isGroupFolder ? styles.treeRowGroupFolder : "",
+    hasDepth ? styles.treeLine : "",
+    !hasCustomRow && !isSelected && !containsSelection ? styles.treeRowHoverable : "",
+    !hasCustomRow && isSelected ? styles.treeRowSelected : "",
+    containsSelection ? styles.treeRowHasActiveDescendant : "",
+    dropPosition === "inside" ? styles.dropTarget : "",
+    dropPosition === "before" ? styles.dropBefore : "",
+    dropPosition === "after" ? styles.dropAfter : "",
+    isDragging ? styles.dragging : "",
   ]
     .filter(Boolean)
-    .join(' ');
+    .join(" ");
 }
 
 /**
@@ -1053,7 +984,7 @@ function TreeRowDefaultLabel({
       {/* Readable identifier (issue #932). Muted mono prefix so rows align
           and the uid — not the opaque UUID — is the scannable handle.
           Issue #1257: only when the configured selection includes `uid`. */}
-      {node.identifier && showsField('uid') && (
+      {node.identifier && showsField("uid") && (
         <span
           data-testid={`${testIdPrefix}-identifier-${node.id}`}
           className={styles.nodeIdentifier}
@@ -1066,9 +997,7 @@ function TreeRowDefaultLabel({
       {/* Node name */}
       <span
         className={
-          styles.nodeName +
-          ' ' +
-          (isSelected ? styles.nodeNameSelected : styles.nodeNameUnselected)
+          styles.nodeName + " " + (isSelected ? styles.nodeNameSelected : styles.nodeNameUnselected)
         }
         title={node.name}
       >
@@ -1080,7 +1009,7 @@ function TreeRowDefaultLabel({
           <ArtifactRow> renders for the same artifact. Only the colour — the
           caller's type ramp — stays local, via `typeBadgeStyle`.
           Issue #1257: gated on the configured `status` field. */}
-      {node.badge && showsField('status') && (
+      {node.badge && showsField("status") && (
         <Badge
           variant="neutral"
           testId={`${testIdPrefix}-badge-${node.id}`}
@@ -1107,7 +1036,7 @@ function TreeRowDefaultLabel({
           before #1257 because no tree rendered one; a caller that supplies
           it gets it under the same `updated_at` key the artifact lists use,
           and it can be switched off like any other field. */}
-      {node.updatedAt && showsField('updated_at') && (
+      {node.updatedAt && showsField("updated_at") && (
         <span
           data-testid={`${testIdPrefix}-updated-${node.id}`}
           className={styles.nodeUpdatedAt}
@@ -1123,11 +1052,8 @@ function TreeRowDefaultLabel({
           to "LL0".
           Issue #1257: gated on the configured `level` field, on top of the
           caller's `showLevelBadge` opt-in. */}
-      {showLevelBadge && node.level && showsField('level') && (
-        <LevelBadge
-          label={node.level}
-          testId={`${testIdPrefix}-level-${node.id}`}
-        />
+      {showLevelBadge && node.level && showsField("level") && (
+        <LevelBadge label={node.level} testId={`${testIdPrefix}-level-${node.id}`} />
       )}
     </>
   );
@@ -1306,7 +1232,7 @@ function TreeRow({
   // which arrives via `rowStyle`. They are composed into one computed style
   // object (an identifier, never an inline object literal).
   const dynamicRowStyle = {
-    ['--tree-depth' as string]: depth,
+    ["--tree-depth" as string]: depth,
     ...rowStyle,
   } as CSSProperties;
 
@@ -1324,51 +1250,43 @@ function TreeRow({
       data-testid={`${testIdPrefix}-node-${node.id}`}
       // P6 Task 6.3: machine-readable counterparts of the group chrome, so
       // tests and E2E can assert the pseudo-folder without reading classes.
-      data-group-folder={isGroupFolder ? 'true' : undefined}
+      data-group-folder={isGroupFolder ? "true" : undefined}
       data-group-id={node.groupId}
-      data-group-membership={node.groupCount && node.groupCount > 1 ? String(node.groupCount) : undefined}
+      data-group-membership={
+        node.groupCount && node.groupCount > 1 ? String(node.groupCount) : undefined
+      }
       // Issue #668: machine-readable counterpart of the dashed accent below,
       // so E2E/unit tests can assert the marker without reading colours.
-      data-contains-selection={containsSelection ? 'true' : undefined}
+      data-contains-selection={containsSelection ? "true" : undefined}
       title={containsSelection ? labels.containsSelection : undefined}
       className={rowClassName}
       draggable={dragProps ? !isLocked : undefined}
-      data-dragging={isDragging ? 'true' : undefined}
-      data-drop-target={isDropTarget ? 'true' : undefined}
+      data-dragging={isDragging ? "true" : undefined}
+      data-drop-target={isDropTarget ? "true" : undefined}
       data-drop-position={dropPosition ?? undefined}
       // G3 (spec §4.5.4/6): while a drag is in flight, a group folder is
       // marked as a *membership* drop target — a distinct kind from the
       // move/reorder rows, machine-readable instead of class-based.
       data-drop-kind={
-        isGroupFolder && dragProps && dragProps.draggingId !== null
-          ? 'group'
-          : undefined
+        isGroupFolder && dragProps && dragProps.draggingId !== null ? "group" : undefined
       }
-      data-locked={isLocked ? 'true' : undefined}
-      aria-keyshortcuts={canReorderNode ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
-      onDragStart={
-        dragProps && !isLocked
-          ? (e) => dragProps.onDragStartRow(e, node.id)
-          : undefined
-      }
+      data-locked={isLocked ? "true" : undefined}
+      aria-keyshortcuts={canReorderNode ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
+      onDragStart={dragProps && !isLocked ? (e) => dragProps.onDragStartRow(e, node.id) : undefined}
       onDragEnd={dragProps ? () => dragProps.onDragEndRow() : undefined}
-      onDragOver={
-        dragProps ? (e) => dragProps.onDragOverRow(e, node.id) : undefined
-      }
-      onDragLeave={
-        dragProps ? (e) => dragProps.onDragLeaveRow(e, node.id) : undefined
-      }
+      onDragOver={dragProps ? (e) => dragProps.onDragOverRow(e, node.id) : undefined}
+      onDragLeave={dragProps ? (e) => dragProps.onDragLeaveRow(e, node.id) : undefined}
       onDrop={dragProps ? (e) => dragProps.onDropRow(e, node.id) : undefined}
       onKeyDown={(e) => {
         // APG button activation (Enter/Space) from the shared contract; the
         // tree-specific arrow navigation below stays intact.
         activation.onKeyDown(e);
-        if (e.key === 'ArrowRight' && hasChildren && !isExpanded) {
+        if (e.key === "ArrowRight" && hasChildren && !isExpanded) {
           e.preventDefault();
           e.stopPropagation();
           onToggle(node.id);
         }
-        if (e.key === 'ArrowLeft' && hasChildren && isExpanded) {
+        if (e.key === "ArrowLeft" && hasChildren && isExpanded) {
           e.preventDefault();
           e.stopPropagation();
           onToggle(node.id);
@@ -1389,11 +1307,11 @@ function TreeRow({
             onToggle(node.id);
           }}
           className={
-            'btn-icon ' +
+            "btn-icon " +
             styles.toggle +
-            ' ' +
+            " " +
             (containsSelection ? styles.toggleActive : styles.toggleInactive) +
-            ' ' +
+            " " +
             (isExpanded ? styles.toggleExpanded : styles.toggleCollapsed)
           }
         >

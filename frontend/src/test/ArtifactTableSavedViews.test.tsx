@@ -29,7 +29,16 @@ vi.mock("../api/table-views", async (importOriginal) => {
 
 vi.mock("../context/AuthContext", () => ({
   useAuth: () => ({
-    user: { id: "me", username: "me", email: "", first_name: "", last_name: "", is_active: true, tenant_id: null, roles: ["editor"] },
+    user: {
+      id: "me",
+      username: "me",
+      email: "",
+      first_name: "",
+      last_name: "",
+      is_active: true,
+      tenant_id: null,
+      roles: ["editor"],
+    },
     isTenantAdmin: false,
   }),
 }));
@@ -157,8 +166,6 @@ describe("SavedViewBar", () => {
     await user.click(screen.getByTestId("saved-view-save"));
     expect(screen.getByTestId("saved-view-dialog")).toBeInTheDocument();
     await user.keyboard("{Escape}");
-    await waitFor(() =>
-      expect(screen.queryByTestId("saved-view-dialog")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("saved-view-dialog")).not.toBeInTheDocument());
   });
 });

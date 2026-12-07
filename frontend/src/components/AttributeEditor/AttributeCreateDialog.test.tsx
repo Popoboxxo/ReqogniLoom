@@ -23,12 +23,19 @@ describe("AttributeCreateDialog", () => {
       />
     );
     const select = screen.getByTestId("attribute-create-dialog-type");
-    const options = Array.from(select.querySelectorAll("option")).map(
-      (option) => option.value
-    );
+    const options = Array.from(select.querySelectorAll("option")).map((option) => option.value);
     expect(options).toEqual([
-      "text", "textarea", "number", "boolean", "enum", "multi-enum",
-      "date", "reference", "user", "actor", "widget",
+      "text",
+      "textarea",
+      "number",
+      "boolean",
+      "enum",
+      "multi-enum",
+      "date",
+      "reference",
+      "user",
+      "actor",
+      "widget",
     ]);
   });
 

@@ -52,7 +52,9 @@ describe("PendingAiReviewNote (#424)", () => {
 
     render(<PendingAiReviewNote workspaceId="ws-1" />);
 
-    await waitFor(() => expect(coverageReport).toHaveBeenCalledWith("ws-1", { includeUnreviewedAi: false }));
+    await waitFor(() =>
+      expect(coverageReport).toHaveBeenCalledWith("ws-1", { includeUnreviewedAi: false })
+    );
     expect(screen.queryByTestId("coverage-pending-ai-review")).toBeNull();
   });
 

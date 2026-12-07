@@ -48,9 +48,7 @@ describe("LlmSettingsSection (REQ-L2-LLM-001)", () => {
 
   it("renders the form once settings are loaded", async () => {
     render(<LlmSettingsSection />);
-    await waitFor(() =>
-      expect(screen.getByTestId("llm-settings-save")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("llm-settings-save")).toBeInTheDocument());
     expect(screen.getByTestId("llm-provider-select")).toBeInTheDocument();
     expect(screen.getByTestId("llm-model-name-input")).toBeInTheDocument();
   });
@@ -89,10 +87,7 @@ describe("LlmSettingsSection (REQ-L2-LLM-001)", () => {
     await screen.findByTestId("llm-provider-select");
     expect(screen.queryByTestId("llm-base-url-input")).not.toBeInTheDocument();
 
-    await userEvent.selectOptions(
-      screen.getByTestId("llm-provider-select"),
-      "ollama"
-    );
+    await userEvent.selectOptions(screen.getByTestId("llm-provider-select"), "ollama");
     expect(screen.getByTestId("llm-base-url-input")).toBeInTheDocument();
   });
 
@@ -111,10 +106,7 @@ describe("LlmSettingsSection (REQ-L2-LLM-001)", () => {
     await screen.findByTestId("llm-provider-select");
     expect(screen.queryByTestId("llm-base-url-input")).not.toBeInTheDocument();
 
-    await userEvent.selectOptions(
-      screen.getByTestId("llm-provider-select"),
-      "opencode_go"
-    );
+    await userEvent.selectOptions(screen.getByTestId("llm-provider-select"), "opencode_go");
     expect(screen.getByTestId("llm-base-url-input")).toBeInTheDocument();
   });
 
@@ -126,10 +118,7 @@ describe("LlmSettingsSection (REQ-L2-LLM-001)", () => {
     await screen.findByTestId("llm-provider-select");
     expect(screen.queryByTestId("llm-base-url-input")).not.toBeInTheDocument();
 
-    await userEvent.selectOptions(
-      screen.getByTestId("llm-provider-select"),
-      "anthropic"
-    );
+    await userEvent.selectOptions(screen.getByTestId("llm-provider-select"), "anthropic");
     expect(screen.getByTestId("llm-base-url-input")).toBeInTheDocument();
   });
 
@@ -138,10 +127,7 @@ describe("LlmSettingsSection (REQ-L2-LLM-001)", () => {
     await screen.findByTestId("llm-provider-select");
     expect(screen.queryByTestId("llm-base-url-input")).not.toBeInTheDocument();
 
-    await userEvent.selectOptions(
-      screen.getByTestId("llm-provider-select"),
-      "openai"
-    );
+    await userEvent.selectOptions(screen.getByTestId("llm-provider-select"), "openai");
     expect(screen.getByTestId("llm-base-url-input")).toBeInTheDocument();
   });
 
@@ -150,11 +136,8 @@ describe("LlmSettingsSection (REQ-L2-LLM-001)", () => {
     const saveBtn = await screen.findByTestId("llm-settings-save");
     await userEvent.click(saveBtn);
 
-    await waitFor(() =>
-      expect(llmSettingsModule.llmSettingsApi.update).toHaveBeenCalled()
-    );
-    const payload = vi.mocked(llmSettingsModule.llmSettingsApi.update).mock
-      .calls[0][0];
+    await waitFor(() => expect(llmSettingsModule.llmSettingsApi.update).toHaveBeenCalled());
+    const payload = vi.mocked(llmSettingsModule.llmSettingsApi.update).mock.calls[0][0];
     expect(payload).not.toHaveProperty("api_key");
   });
 
@@ -164,11 +147,8 @@ describe("LlmSettingsSection (REQ-L2-LLM-001)", () => {
     await userEvent.type(apiKeyInput, "sk-new-secret");
     await userEvent.click(screen.getByTestId("llm-settings-save"));
 
-    await waitFor(() =>
-      expect(llmSettingsModule.llmSettingsApi.update).toHaveBeenCalled()
-    );
-    const payload = vi.mocked(llmSettingsModule.llmSettingsApi.update).mock
-      .calls[0][0];
+    await waitFor(() => expect(llmSettingsModule.llmSettingsApi.update).toHaveBeenCalled());
+    const payload = vi.mocked(llmSettingsModule.llmSettingsApi.update).mock.calls[0][0];
     expect(payload).toMatchObject({ api_key: "sk-new-secret" });
   });
 
@@ -190,14 +170,10 @@ describe("LlmSettingsSection (REQ-L2-LLM-001)", () => {
 
     it("renders the server value instead of falling back to the first option", async () => {
       render(<LlmSettingsSection />);
-      const select = (await screen.findByTestId(
-        "llm-provider-select"
-      )) as HTMLSelectElement;
+      const select = (await screen.findByTestId("llm-provider-select")) as HTMLSelectElement;
       expect(select.value).toBe("opencode_go");
       expect(select.value).not.toBe("anthropic");
-      expect(
-        screen.getByTestId("llm-provider-unsupported-hint")
-      ).toBeInTheDocument();
+      expect(screen.getByTestId("llm-provider-unsupported-hint")).toBeInTheDocument();
     });
 
     it("omits provider from the payload when the user did not change it", async () => {
@@ -205,11 +181,8 @@ describe("LlmSettingsSection (REQ-L2-LLM-001)", () => {
       const saveBtn = await screen.findByTestId("llm-settings-save");
       await userEvent.click(saveBtn);
 
-      await waitFor(() =>
-        expect(llmSettingsModule.llmSettingsApi.update).toHaveBeenCalled()
-      );
-      const payload = vi.mocked(llmSettingsModule.llmSettingsApi.update).mock
-        .calls[0][0];
+      await waitFor(() => expect(llmSettingsModule.llmSettingsApi.update).toHaveBeenCalled());
+      const payload = vi.mocked(llmSettingsModule.llmSettingsApi.update).mock.calls[0][0];
       // Neither the wrong value nor the unknown one is echoed back: leaving
       // `provider` out keeps the working server-side configuration intact.
       expect(payload).not.toHaveProperty("provider");
@@ -220,33 +193,24 @@ describe("LlmSettingsSection (REQ-L2-LLM-001)", () => {
       render(<LlmSettingsSection />);
       const select = await screen.findByTestId("llm-provider-select");
       await userEvent.selectOptions(select, "ollama");
-      expect(
-        screen.queryByTestId("llm-provider-unsupported-hint")
-      ).not.toBeInTheDocument();
+      expect(screen.queryByTestId("llm-provider-unsupported-hint")).not.toBeInTheDocument();
 
       await userEvent.click(screen.getByTestId("llm-settings-save"));
-      await waitFor(() =>
-        expect(llmSettingsModule.llmSettingsApi.update).toHaveBeenCalled()
-      );
-      const payload = vi.mocked(llmSettingsModule.llmSettingsApi.update).mock
-        .calls[0][0];
+      await waitFor(() => expect(llmSettingsModule.llmSettingsApi.update).toHaveBeenCalled());
+      const payload = vi.mocked(llmSettingsModule.llmSettingsApi.update).mock.calls[0][0];
       expect(payload).toMatchObject({ provider: "ollama" });
     });
   });
 
   it("exposes opencode_go as a selectable provider", async () => {
-    const actual = await vi.importActual<typeof llmSettingsModule>(
-      "../../api/llm-settings"
-    );
+    const actual = await vi.importActual<typeof llmSettingsModule>("../../api/llm-settings");
     expect(actual.LLM_PROVIDERS).toContain("opencode_go");
   });
 
   it("exposes azure as a selectable provider", async () => {
     // INT-02 / AUD-2026-09-058, -324: azure is implemented and documented but
     // was missing from the TS union and the UI list.
-    const actual = await vi.importActual<typeof llmSettingsModule>(
-      "../../api/llm-settings"
-    );
+    const actual = await vi.importActual<typeof llmSettingsModule>("../../api/llm-settings");
     expect(actual.LLM_PROVIDERS).toContain("azure");
   });
 });

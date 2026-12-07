@@ -44,31 +44,23 @@ const ATTRIBUTES: AttributeSpec[] = [
 
 describe("AttributeTable", () => {
   it("renders one row per attribute with the seven required columns", () => {
-    render(
-      <AttributeTable attributes={ATTRIBUTES} selected={null} onSelect={vi.fn()} />
-    );
+    render(<AttributeTable attributes={ATTRIBUTES} selected={null} onSelect={vi.fn()} />);
     expect(screen.getByTestId("attribute-table-row-alpha")).toBeInTheDocument();
     expect(screen.getByTestId("attribute-table-row-beta")).toBeInTheDocument();
-    for (const column of [
-      "name", "type", "section", "required", "visible", "audience", "origin",
-    ]) {
+    for (const column of ["name", "type", "section", "required", "visible", "audience", "origin"]) {
       expect(screen.getByTestId(`attribute-table-sort-${column}`)).toBeInTheDocument();
     }
   });
 
   it("calls onSelect when a row is clicked", () => {
     const onSelect = vi.fn();
-    render(
-      <AttributeTable attributes={ATTRIBUTES} selected={null} onSelect={onSelect} />
-    );
+    render(<AttributeTable attributes={ATTRIBUTES} selected={null} onSelect={onSelect} />);
     fireEvent.click(screen.getByTestId("attribute-table-row-alpha"));
     expect(onSelect).toHaveBeenCalledWith("alpha");
   });
 
   it("sorts by name ascending by default (client-side, unpersisted)", () => {
-    render(
-      <AttributeTable attributes={ATTRIBUTES} selected={null} onSelect={vi.fn()} />
-    );
+    render(<AttributeTable attributes={ATTRIBUTES} selected={null} onSelect={vi.fn()} />);
     const rows = screen.getAllByTestId(/^attribute-table-row-[a-z]+$/);
     expect(rows.map((row) => row.getAttribute("data-testid"))).toEqual([
       "attribute-table-row-alpha",
@@ -77,9 +69,7 @@ describe("AttributeTable", () => {
   });
 
   it("sorts by a clicked column header, toggling direction on a second click", () => {
-    render(
-      <AttributeTable attributes={ATTRIBUTES} selected={null} onSelect={vi.fn()} />
-    );
+    render(<AttributeTable attributes={ATTRIBUTES} selected={null} onSelect={vi.fn()} />);
     fireEvent.click(screen.getByTestId("attribute-table-sort-name"));
     let rows = screen.getAllByTestId(/^attribute-table-row-[a-z]+$/);
     expect(rows.map((row) => row.getAttribute("data-testid"))).toEqual([
@@ -104,27 +94,19 @@ describe("AttributeTable", () => {
         onSelect={vi.fn()}
       />
     );
-    expect(screen.getByTestId("attribute-table-row-alpha").textContent).toContain(
-      "workspace_only"
-    );
+    expect(screen.getByTestId("attribute-table-row-alpha").textContent).toContain("workspace_only");
     expect(screen.getByTestId("attribute-table-row-beta").textContent).toContain(
       "global_customized"
     );
   });
 
   it("defaults to a global origin when no origins map is given (global scope)", () => {
-    render(
-      <AttributeTable attributes={ATTRIBUTES} selected={null} onSelect={vi.fn()} />
-    );
-    expect(screen.getByTestId("attribute-table-row-alpha").textContent).toContain(
-      "global"
-    );
+    render(<AttributeTable attributes={ATTRIBUTES} selected={null} onSelect={vi.fn()} />);
+    expect(screen.getByTestId("attribute-table-row-alpha").textContent).toContain("global");
   });
 
   it("renders a type icon for every row (Task 12)", () => {
-    render(
-      <AttributeTable attributes={ATTRIBUTES} selected={null} onSelect={vi.fn()} />
-    );
+    render(<AttributeTable attributes={ATTRIBUTES} selected={null} onSelect={vi.fn()} />);
     expect(screen.getByTestId("attribute-table-row-alpha-type-icon")).toBeInTheDocument();
     expect(screen.getByTestId("attribute-table-row-beta-type-icon")).toBeInTheDocument();
   });

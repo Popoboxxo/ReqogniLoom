@@ -18,7 +18,7 @@
  * forms carry — no need for a deep-equality dependency at this scope.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useState } from "react";
 
 export interface UseFormDirtyResult<T> {
   isDirty: boolean;

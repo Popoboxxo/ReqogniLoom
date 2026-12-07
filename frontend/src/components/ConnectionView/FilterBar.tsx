@@ -26,10 +26,7 @@ import { useTranslation } from "react-i18next";
 
 import type { AllocationRow, WorkspaceTier } from "../../api/allocation-view";
 import type { SavedConnectionView } from "../../api/connection-views";
-import type {
-  ConnectionFilters,
-  ConnectionGroupOption,
-} from "./useAllocationView";
+import type { ConnectionFilters, ConnectionGroupOption } from "./useAllocationView";
 import styles from "./ConnectionView.module.css";
 
 const REQUIREMENT_TYPES = ["SyReq", "UseCase", "FeatureReq"] as const;
@@ -117,9 +114,7 @@ export function FilterBar({
             className={`btn-ghost ${chipClass(filters.open === true)}`}
             aria-pressed={filters.open === true}
             data-testid="quick-open"
-            onClick={() =>
-              onChange({ open: filters.open === true ? undefined : true })
-            }
+            onClick={() => onChange({ open: filters.open === true ? undefined : true })}
           >
             {t("connectionView.quick.open")}
           </button>
@@ -141,9 +136,7 @@ export function FilterBar({
             className={`btn-ghost ${chipClass(filters.locked === true)}`}
             aria-pressed={filters.locked === true}
             data-testid="quick-locked"
-            onClick={() =>
-              onChange({ locked: filters.locked === true ? undefined : true })
-            }
+            onClick={() => onChange({ locked: filters.locked === true ? undefined : true })}
           >
             {t("connectionView.quick.locked")}
           </button>
@@ -170,9 +163,7 @@ export function FilterBar({
             data-testid="filter-q"
             value={filters.q ?? ""}
             placeholder={t("connectionView.filters.searchPlaceholder")}
-            onChange={(event) =>
-              onChange({ q: event.target.value || undefined })
-            }
+            onChange={(event) => onChange({ q: event.target.value || undefined })}
           />
         </label>
 
@@ -228,11 +219,7 @@ export function FilterBar({
           aria-label={t("connectionView.filters.more")}
         >
           {expandedError && (
-            <p
-              role="alert"
-              className={styles.error}
-              data-testid="filter-more-error"
-            >
+            <p role="alert" className={styles.error} data-testid="filter-more-error">
               {expandedError}
             </p>
           )}
@@ -244,9 +231,7 @@ export function FilterBar({
                 className={styles.select}
                 data-testid="filter-tier"
                 value={filters.tier ?? ""}
-                onChange={(event) =>
-                  onChange({ tier: event.target.value || undefined })
-                }
+                onChange={(event) => onChange({ tier: event.target.value || undefined })}
               >
                 <option value="">{t("connectionView.all")}</option>
                 {tiers.map((tier) => (
@@ -263,9 +248,7 @@ export function FilterBar({
                 className={styles.select}
                 data-testid="filter-type"
                 value={filters.type ?? ""}
-                onChange={(event) =>
-                  onChange({ type: event.target.value || undefined })
-                }
+                onChange={(event) => onChange({ type: event.target.value || undefined })}
               >
                 <option value="">{t("connectionView.all")}</option>
                 {REQUIREMENT_TYPES.map((type) => (
@@ -282,9 +265,7 @@ export function FilterBar({
                 className={styles.select}
                 data-testid="filter-category"
                 value={filters.category ?? ""}
-                onChange={(event) =>
-                  onChange({ category: event.target.value || undefined })
-                }
+                onChange={(event) => onChange({ category: event.target.value || undefined })}
               >
                 <option value="">{t("connectionView.all")}</option>
                 {categories.map((category) => (
@@ -301,9 +282,7 @@ export function FilterBar({
                 className={styles.select}
                 data-testid="filter-state"
                 value={filters.state ?? ""}
-                onChange={(event) =>
-                  onChange({ state: event.target.value || undefined })
-                }
+                onChange={(event) => onChange({ state: event.target.value || undefined })}
               >
                 <option value="">{t("connectionView.all")}</option>
                 {states.map((state) => (
@@ -320,9 +299,7 @@ export function FilterBar({
                 className={styles.select}
                 data-testid="filter-element-subtree"
                 value={filters.elementSubtree ?? ""}
-                onChange={(event) =>
-                  onChange({ elementSubtree: event.target.value || undefined })
-                }
+                onChange={(event) => onChange({ elementSubtree: event.target.value || undefined })}
               >
                 <option value="">{t("connectionView.all")}</option>
                 {elements.map((element) => (
@@ -340,9 +317,7 @@ export function FilterBar({
                   className={styles.select}
                   data-testid="filter-group"
                   value={filters.group ?? ""}
-                  onChange={(event) =>
-                    onChange({ group: event.target.value || undefined })
-                  }
+                  onChange={(event) => onChange({ group: event.target.value || undefined })}
                 >
                   <option value="">{t("connectionView.all")}</option>
                   {groups.map((group) => (

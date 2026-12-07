@@ -37,9 +37,7 @@ interface PermissionMatrixEditorProps {
 }
 
 function matricesEqual(a: PermissionMatrix, b: PermissionMatrix): boolean {
-  return ROLE_KEYS.every((role) =>
-    CAPABILITY_KEYS.every((cap) => a[role][cap] === b[role][cap])
-  );
+  return ROLE_KEYS.every((role) => CAPABILITY_KEYS.every((cap) => a[role][cap] === b[role][cap]));
 }
 
 export function PermissionMatrixEditor({

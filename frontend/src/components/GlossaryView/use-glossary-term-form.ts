@@ -141,12 +141,9 @@ export function useGlossaryTermForm({
     setFormError(null);
   }, []);
 
-  const updateFormField = useCallback(
-    (field: keyof GlossaryFormData, value: string): void => {
-      setFormData((prev) => ({ ...prev, [field]: value }));
-    },
-    []
-  );
+  const updateFormField = useCallback((field: keyof GlossaryFormData, value: string): void => {
+    setFormData((prev) => ({ ...prev, [field]: value }));
+  }, []);
 
   return {
     isFormOpen,

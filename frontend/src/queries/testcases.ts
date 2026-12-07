@@ -29,8 +29,7 @@ export function useTestCasesList(workspaceId: UUID | undefined) {
 export function useCreateTestCase() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: Parameters<typeof testcasesApi.create>[0]) =>
-      testcasesApi.create(data),
+    mutationFn: (data: Parameters<typeof testcasesApi.create>[0]) => testcasesApi.create(data),
     onSuccess: (created) => {
       void queryClient.invalidateQueries({
         queryKey: testcaseKeys.list(created.workspace_id),

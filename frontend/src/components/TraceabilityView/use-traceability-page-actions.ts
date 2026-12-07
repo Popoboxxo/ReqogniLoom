@@ -53,10 +53,7 @@ export function useTraceabilityPageActions({
     if (!workspaceId) return;
     setIsExportingPdf(true);
     try {
-      const blob = await workspacesApi.downloadPdfReport(
-        workspaceId,
-        "traceability_matrix"
-      );
+      const blob = await workspacesApi.downloadPdfReport(workspaceId, "traceability_matrix");
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;

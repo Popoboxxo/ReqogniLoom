@@ -20,12 +20,7 @@ export interface LegacyRedirectProps {
 
 export function LegacyRedirect({ to }: LegacyRedirectProps): JSX.Element {
   const location = useLocation();
-  return (
-    <Navigate
-      to={{ pathname: to, search: location.search, hash: location.hash }}
-      replace
-    />
-  );
+  return <Navigate to={{ pathname: to, search: location.search, hash: location.hash }} replace />;
 }
 
 LegacyRedirect.displayName = "LegacyRedirect";

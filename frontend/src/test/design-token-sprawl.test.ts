@@ -95,7 +95,7 @@ interface CssBlock {
  */
 function collectCssBlocks(tokensCss: string): CssBlock[] {
   const withoutComments = tokensCss.replace(/\/\*[\s\S]*?\*\//g, (comment) =>
-    comment.replace(/[{}]/g, " "),
+    comment.replace(/[{}]/g, " ")
   );
 
   const blocks: CssBlock[] = [];
@@ -170,7 +170,8 @@ function buildScopeMaps(tokensCss: string): Map<string, Map<string, string>> {
     const lightScope = new Map(themed);
     const lightOverlay = blocks.find((b) => b.theme === themeId && b.mode === "light");
     if (lightOverlay) {
-      for (const [name, value] of collectDeclarations(lightOverlay.body)) lightScope.set(name, value);
+      for (const [name, value] of collectDeclarations(lightOverlay.body))
+        lightScope.set(name, value);
     }
     scopes.set(`${themeId}:light`, lightScope);
   }
@@ -432,13 +433,13 @@ describe("no unregistered same-value --color-* duplicates (#2122)", () => {
         ([, group]) =>
           `  ${group.value}: ${group.members.join(", ")}\n` +
           "      -> two tokens with one colour is either a duplicate (collapse it) or a " +
-          "role split (register it in SAME_VALUE_DISTINCT_ROLE with the reason)",
+          "role split (register it in SAME_VALUE_DISTINCT_ROLE with the reason)"
       )
       .join("\n");
 
     expect(
       unregistered.length,
-      `\n${unregistered.length} unregistered same-value group(s) in tokens.css:\n${details}\n`,
+      `\n${unregistered.length} unregistered same-value group(s) in tokens.css:\n${details}\n`
     ).toBe(0);
   });
 
@@ -450,7 +451,7 @@ describe("no unregistered same-value --color-* duplicates (#2122)", () => {
       if (!found) {
         stale.push(
           `  ${entry.members.join(", ")} no longer form one group — a member diverged, ` +
-            "or was removed; update or delete this SAME_VALUE_DISTINCT_ROLE entry",
+            "or was removed; update or delete this SAME_VALUE_DISTINCT_ROLE entry"
         );
         continue;
       }
@@ -464,7 +465,7 @@ describe("no unregistered same-value --color-* duplicates (#2122)", () => {
         expect(
           [...valuesAcrossScopes(member).entries()],
           `${member} and ${entry.members[0]} are registered as one same-value group but ` +
-            "their per-scope values differ",
+            "their per-scope values differ"
         ).toEqual([...reference.entries()]);
       }
       // A group must be equal *within each scope*: two tokens that are equal in
@@ -516,8 +517,7 @@ const FORBIDDEN_TOKENS: ReadonlyArray<{ name: string; reason: string }> = [
   },
   {
     name: "--color-gradient-ai-end",
-    reason:
-      "same as --color-gradient-ai-start: the .aiGradientButton it fed was deleted in #1092",
+    reason: "same as --color-gradient-ai-start: the .aiGradientButton it fed was deleted in #1092",
   },
 ];
 
@@ -571,12 +571,12 @@ function blankComments(source: string): string {
  * the token (with or without a fallback), or a quoted string literal naming it
  * (the JS side, e.g. the theme runtime).
  */
-function findTokenReferences(token: string, sources: ReadonlyArray<{ file: string; text: string }>) {
+function findTokenReferences(
+  token: string,
+  sources: ReadonlyArray<{ file: string; text: string }>
+) {
   const escaped = token.replace(/-/g, "\\-");
-  const pattern = new RegExp(
-    `var\\(\\s*${escaped}(?=[\\s,)])|["'\`]${escaped}["'\`]`,
-    "g",
-  );
+  const pattern = new RegExp(`var\\(\\s*${escaped}(?=[\\s,)])|["'\`]${escaped}["'\`]`, "g");
   const hits: string[] = [];
   for (const { file, text } of sources) {
     pattern.lastIndex = 0;
@@ -602,13 +602,15 @@ const PRODUCTION_SOURCES = (() => {
 
 describe("removed duplicate tokens stay removed (#2122)", () => {
   it("no forbidden token is declared in tokens.css again", () => {
-    const defined = new Set(collectCssBlocks(TOKENS_CSS).flatMap((b) => collectDeclarations(b.body).map(([n]) => n)));
+    const defined = new Set(
+      collectCssBlocks(TOKENS_CSS).flatMap((b) => collectDeclarations(b.body).map(([n]) => n))
+    );
     const resurrected = FORBIDDEN_TOKENS.filter((entry) => defined.has(entry.name));
     expect(
       resurrected.map((entry) => `  ${entry.name}: ${entry.reason}`).join("\n"),
       `#2122 removed these tokens; they must not be re-declared:\n${resurrected
         .map((entry) => `  ${entry.name}`)
-        .join("\n")}`,
+        .join("\n")}`
     ).toBe("");
   });
 
@@ -619,9 +621,9 @@ describe("removed duplicate tokens stay removed (#2122)", () => {
       expect(
         hits,
         `${token} was removed in #2122 because ${reason}.\n` +
-          `Reference(s) found:\n${hits.map((hit) => `  ${hit}`).join("\n")}`,
+          `Reference(s) found:\n${hits.map((hit) => `  ${hit}`).join("\n")}`
       ).toEqual([]);
-    },
+    }
   );
 });
 
@@ -672,17 +674,19 @@ describe("every --color-* token has a consumer (#2122)", () => {
         unreferenced.map((token) => `  ${token}`).join("\n") +
         "\n\nA declared-but-unused colour token is a one-off that every theme then has to " +
         "keep filling in (#2122). Either use it, delete it, or — if it is a deliberate " +
-        "contract/scale entry — add it to KEEP_UNREFERENCED_COLOR_TOKENS with the reason.\n",
+        "contract/scale entry — add it to KEEP_UNREFERENCED_COLOR_TOKENS with the reason.\n"
     ).toEqual([]);
   });
 
   it("every documented exception is still needed and still declared", () => {
-    const defined = new Set(collectCssBlocks(TOKENS_CSS).flatMap((b) => collectDeclarations(b.body).map(([n]) => n)));
+    const defined = new Set(
+      collectCssBlocks(TOKENS_CSS).flatMap((b) => collectDeclarations(b.body).map(([n]) => n))
+    );
     for (const [token, reason] of KEEP_UNREFERENCED_COLOR_TOKENS) {
       expect(
         defined.has(token),
         `${token} is on KEEP_UNREFERENCED_COLOR_TOKENS but is no longer declared — ` +
-          "delete the exception entry",
+          "delete the exception entry"
       ).toBe(true);
       expect(reason.length).toBeGreaterThan(40);
     }
@@ -824,50 +828,53 @@ const PROPERTY_RATCHETS: readonly PropertyRatchetCase[] = [
   },
 ];
 
-describe.each(PROPERTY_RATCHETS)("literal $property scale ceiling (#2122)", ({ property, baseline, guidance }) => {
-  const measured = countLiteralDeclarations(property);
+describe.each(PROPERTY_RATCHETS)(
+  "literal $property scale ceiling (#2122)",
+  ({ property, baseline, guidance }) => {
+    const measured = countLiteralDeclarations(property);
 
-  it("introduces no value that is not in the baseline", () => {
-    const introduced = [...measured.keys()].filter((value) => !(value in baseline)).sort();
-    const details = introduced
-      .map((value) => `  ${property}: ${value}  (x${measured.get(value)})`)
-      .join("\n");
-    expect(
-      introduced,
-      `\n${introduced.length} new literal ${property} value(s):\n${details}\n\n${guidance}\n`,
-    ).toEqual([]);
-  });
+    it("introduces no value that is not in the baseline", () => {
+      const introduced = [...measured.keys()].filter((value) => !(value in baseline)).sort();
+      const details = introduced
+        .map((value) => `  ${property}: ${value}  (x${measured.get(value)})`)
+        .join("\n");
+      expect(
+        introduced,
+        `\n${introduced.length} new literal ${property} value(s):\n${details}\n\n${guidance}\n`
+      ).toEqual([]);
+    });
 
-  it("grows no existing value beyond its frozen occurrence count", () => {
-    const grown = [...measured.entries()]
-      .filter(([value, count]) => value in baseline && count > baseline[value])
-      .map(([value, count]) => `  ${property}: ${value}  ${baseline[value]} -> ${count}`);
-    expect(
-      grown,
-      `\n${grown.length} literal ${property} value(s) spread to new call sites:\n${grown.join("\n")}\n\n` +
-        `${guidance}\n`,
-    ).toEqual([]);
-  });
+    it("grows no existing value beyond its frozen occurrence count", () => {
+      const grown = [...measured.entries()]
+        .filter(([value, count]) => value in baseline && count > baseline[value])
+        .map(([value, count]) => `  ${property}: ${value}  ${baseline[value]} -> ${count}`);
+      expect(
+        grown,
+        `\n${grown.length} literal ${property} value(s) spread to new call sites:\n${grown.join("\n")}\n\n` +
+          `${guidance}\n`
+      ).toEqual([]);
+    });
 
-  it("carries no stale baseline entry", () => {
-    const stale = Object.keys(baseline)
-      .filter((value) => !measured.has(value))
-      .sort();
-    expect(
-      stale,
-      `\n${stale.length} baselined ${property} value(s) no longer occur:\n` +
-        stale.map((value) => `  ${property}: ${value}`).join("\n") +
-        "\n\nLower the baseline in the same commit — a pin that is no longer measured " +
-        "is worse than no pin.\n",
-    ).toEqual([]);
-  });
+    it("carries no stale baseline entry", () => {
+      const stale = Object.keys(baseline)
+        .filter((value) => !measured.has(value))
+        .sort();
+      expect(
+        stale,
+        `\n${stale.length} baselined ${property} value(s) no longer occur:\n` +
+          stale.map((value) => `  ${property}: ${value}`).join("\n") +
+          "\n\nLower the baseline in the same commit — a pin that is no longer measured " +
+          "is worse than no pin.\n"
+      ).toEqual([]);
+    });
 
-  it("does not exceed the frozen total occurrence count", () => {
-    const total = [...measured.values()].reduce((sum, count) => sum + count, 0);
-    const frozen = Object.values(baseline).reduce((sum, count) => sum + count, 0);
-    expect(
-      total,
-      `literal ${property} declarations grew from ${frozen} to ${total}. ${guidance}`,
-    ).toBeLessThanOrEqual(frozen);
-  });
-});
+    it("does not exceed the frozen total occurrence count", () => {
+      const total = [...measured.values()].reduce((sum, count) => sum + count, 0);
+      const frozen = Object.values(baseline).reduce((sum, count) => sum + count, 0);
+      expect(
+        total,
+        `literal ${property} declarations grew from ${frozen} to ${total}. ${guidance}`
+      ).toBeLessThanOrEqual(frozen);
+    });
+  }
+);

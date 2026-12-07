@@ -145,10 +145,7 @@ export function createXyflowStub(): Record<string, unknown> {
     stubFlowProps.onMoveEnd = props.onMoveEnd;
 
     return (
-      <div
-        data-testid="xyflow-stub"
-        data-connectable={connectable ? "true" : "false"}
-      >
+      <div data-testid="xyflow-stub" data-connectable={connectable ? "true" : "false"}>
         {nodes.map((node) => {
           const Component = node.type ? nodeTypes[node.type] : undefined;
           if (!Component) return null;
@@ -233,10 +230,7 @@ export function createXyflowStub(): Record<string, unknown> {
       zoomOut: () => undefined,
       // The canvas applies its fit through `setViewport` (issue #2111); record
       // the plan so a test asserts the numbers that were actually applied.
-      setViewport: (
-        viewport: StubViewport,
-        options?: { duration?: number }
-      ): void => {
+      setViewport: (viewport: StubViewport, options?: { duration?: number }): void => {
         stubViewports.push({
           x: viewport.x,
           y: viewport.y,

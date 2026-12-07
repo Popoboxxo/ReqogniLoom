@@ -13,16 +13,12 @@ import { LengthFeedback } from "./LengthFeedback";
 
 describe("LengthFeedback (#1282)", () => {
   it("renders nothing below 80% of the limit", () => {
-    render(
-      <LengthFeedback value={"a".repeat(79)} maxLength={100} testId="field" />,
-    );
+    render(<LengthFeedback value={"a".repeat(79)} maxLength={100} testId="field" />);
     expect(screen.queryByTestId("field-length")).not.toBeInTheDocument();
   });
 
   it("renders 'used / max' at exactly 80% of the limit", () => {
-    render(
-      <LengthFeedback value={"a".repeat(80)} maxLength={100} testId="field" />,
-    );
+    render(<LengthFeedback value={"a".repeat(80)} maxLength={100} testId="field" />);
     expect(screen.getByTestId("field-length")).toHaveTextContent("80 / 100");
   });
 

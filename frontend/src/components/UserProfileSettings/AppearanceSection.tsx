@@ -38,10 +38,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { extractApiErrorMessage } from "../../api/client";
-import {
-  displayPreferencesApi,
-  type DisplayPreferences,
-} from "../../api/display-preferences";
+import { displayPreferencesApi, type DisplayPreferences } from "../../api/display-preferences";
 import { useInspectorVisible } from "../../hooks/useInspectorVisible";
 import { useTraceFooterVisible } from "../../hooks/useTraceFooterVisible";
 import styles from "./AppearanceSection.module.css";
@@ -89,10 +86,8 @@ export function AppearanceSection(): JSX.Element {
   const handleToggle = useCallback(
     async (key: ToggleKey, next: boolean): Promise<void> => {
       if (saving !== null) return;
-      const previous =
-        key === "trace_footer_enabled" ? traceFooterVisible : inspectorVisible;
-      const setter =
-        key === "trace_footer_enabled" ? setTraceFooterVisible : setInspectorVisible;
+      const previous = key === "trace_footer_enabled" ? traceFooterVisible : inspectorVisible;
+      const setter = key === "trace_footer_enabled" ? setTraceFooterVisible : setInspectorVisible;
       const changes: Partial<DisplayPreferences> =
         key === "trace_footer_enabled"
           ? { trace_footer_enabled: next }
@@ -116,13 +111,7 @@ export function AppearanceSection(): JSX.Element {
         setSaving(null);
       }
     },
-    [
-      saving,
-      traceFooterVisible,
-      inspectorVisible,
-      setTraceFooterVisible,
-      setInspectorVisible,
-    ],
+    [saving, traceFooterVisible, inspectorVisible, setTraceFooterVisible, setInspectorVisible]
   );
 
   const isBusy = isLoading || saving !== null;
@@ -162,11 +151,7 @@ export function AppearanceSection(): JSX.Element {
           onClick={() => void handleToggle("inspector_enabled", !inspectorVisible)}
           data-testid="appearance-inspector-switch"
         >
-          <span
-            className={styles.switchTrack}
-            data-checked={inspectorVisible}
-            aria-hidden="true"
-          />
+          <span className={styles.switchTrack} data-checked={inspectorVisible} aria-hidden="true" />
           <span className={styles.label}>{t("appearance.inspector")}</span>
         </button>
         <p className={styles.rowHint}>{t("appearance.inspectorHint")}</p>

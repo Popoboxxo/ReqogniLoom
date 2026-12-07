@@ -27,7 +27,9 @@ function makeInterview(overrides: Partial<InterviewState> = {}): InterviewState 
 describe("InterviewArtifactPane", () => {
   it("shows grounding candidates as hints", () => {
     const interview = makeInterview({
-      grounding_snapshot: { candidates: [{ artifact_id: "a-1", title: "Similar req", score: null }] },
+      grounding_snapshot: {
+        candidates: [{ artifact_id: "a-1", title: "Similar req", score: null }],
+      },
     });
     render(<InterviewArtifactPane interview={interview} onFormalized={vi.fn()} />);
 
@@ -64,7 +66,9 @@ describe("InterviewArtifactPane", () => {
 
     fireEvent.click(screen.getByTestId("interview-artifact-formalize"));
 
-    await waitFor(() => expect(onFormalized).toHaveBeenCalledWith({ resulting_artifact_ids: ["art-1"] }));
+    await waitFor(() =>
+      expect(onFormalized).toHaveBeenCalledWith({ resulting_artifact_ids: ["art-1"] })
+    );
     expect(screen.getByText(/art-1/i)).toBeInTheDocument();
   });
 });

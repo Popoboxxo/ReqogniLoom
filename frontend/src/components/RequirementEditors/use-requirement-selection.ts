@@ -56,9 +56,9 @@ export function useRequirementSelection({
   // useFormDirty/onDirtyChange at all.
   const { isDirty: customFieldsDirty, markClean: markCustomFieldsClean } = useFormDirty(
     customFieldsDraft,
-    requirement?.custom_fields ?? {},
+    requirement?.custom_fields ?? {}
   );
-  useEntityReset(requirement?.id ?? '__none__', () => {
+  useEntityReset(requirement?.id ?? "__none__", () => {
     const baseline = requirement?.custom_fields ?? {};
     setCustomFieldsDraft(baseline);
     markCustomFieldsClean(baseline);

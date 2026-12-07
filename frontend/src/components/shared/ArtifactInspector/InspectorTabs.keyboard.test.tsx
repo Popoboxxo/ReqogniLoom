@@ -72,7 +72,7 @@ describe("InspectorTabs — manual activation (M1-2)", () => {
         entityId="req-1"
         artifactPk="artifact-1"
         currentVersion={CURRENT_VERSION}
-      />,
+      />
     );
 
     // Mount = the active (version) tab's one fetch.
@@ -126,7 +126,7 @@ describe("InspectorTabs — manual activation (M1-2)", () => {
         entityId="req-1"
         artifactPk="artifact-1"
         currentVersion={CURRENT_VERSION}
-      />,
+      />
     );
     await waitFor(() => {
       expect(requirementsModule.requirementsApi.versions).toHaveBeenCalledTimes(1);
@@ -151,7 +151,7 @@ describe("InspectorTabs — manual activation (M1-2)", () => {
         entityId="req-1"
         artifactPk="artifact-1"
         currentVersion={CURRENT_VERSION}
-      />,
+      />
     );
 
     const tabs = screen.getAllByRole("tab");

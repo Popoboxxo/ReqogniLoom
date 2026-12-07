@@ -52,7 +52,7 @@ describe("buildCurrentVersion", () => {
   it("anchors the inspector on the latest timestamp and handles no selection", () => {
     expect(buildCurrentVersion(null)).toBeUndefined();
     expect(
-      buildCurrentVersion(requirement({ version: 5, updated_at: "2026-03-01T00:00:00Z" })),
+      buildCurrentVersion(requirement({ version: 5, updated_at: "2026-03-01T00:00:00Z" }))
     ).toEqual({
       version: 5,
       label: "v5",
@@ -60,7 +60,7 @@ describe("buildCurrentVersion", () => {
       baselineIds: [],
     });
     expect(buildCurrentVersion(requirement({ updated_at: undefined }))?.createdAt).toBe(
-      "2026-01-01T00:00:00Z",
+      "2026-01-01T00:00:00Z"
     );
   });
 });
@@ -74,10 +74,7 @@ describe("buildAiActions", () => {
     const derive = vi.fn();
     const testcase = vi.fn();
     const actions = buildAiActions(true, t, derive, true, testcase);
-    expect(actions.map((a) => a.testId)).toEqual([
-      "req-ai-derive-btn",
-      "req-derive-testcase-btn",
-    ]);
+    expect(actions.map((a) => a.testId)).toEqual(["req-ai-derive-btn", "req-derive-testcase-btn"]);
     expect(actions[0].disabled).toBe(true);
     expect(actions[0].busyLabel).toBeDefined();
     actions[0].onClick();

@@ -12,8 +12,11 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
-  assessQuality, getQualityHistory,
-  type QualityAssessment, type QualityEntityType, type QualityHistory,
+  assessQuality,
+  getQualityHistory,
+  type QualityAssessment,
+  type QualityEntityType,
+  type QualityHistory,
 } from "../api/quality";
 import type { UUID } from "../types";
 
@@ -23,7 +26,9 @@ export const qualityKeys = {
 };
 
 export function useQualityHistory(
-  workspaceId: UUID | undefined, entityType: QualityEntityType, entityId: UUID | undefined
+  workspaceId: UUID | undefined,
+  entityType: QualityEntityType,
+  entityId: UUID | undefined
 ) {
   return useQuery<QualityHistory>({
     queryKey: qualityKeys.history(workspaceId, entityType, entityId),
@@ -33,9 +38,7 @@ export function useQualityHistory(
 }
 
 /** Runs an assessment and invalidates the entity's history on success. */
-export function useAssessQuality(
-  workspaceId: UUID, entityType: QualityEntityType, entityId: UUID
-) {
+export function useAssessQuality(workspaceId: UUID, entityType: QualityEntityType, entityId: UUID) {
   const queryClient = useQueryClient();
   return useMutation<QualityAssessment, unknown, { force?: boolean }>({
     mutationFn: ({ force = false }) => assessQuality(workspaceId, entityType, entityId, force),
@@ -49,7 +52,8 @@ export function useAssessQuality(
 
 /** Stale only when both versions are known and the verdict is older. */
 export function isAssessmentStale(
-  latest: QualityAssessment | null | undefined, entityVersion: number | undefined
+  latest: QualityAssessment | null | undefined,
+  entityVersion: number | undefined
 ): boolean {
   if (!latest || typeof entityVersion !== "number") return false;
   const assessedVersion = latest.entity_version;

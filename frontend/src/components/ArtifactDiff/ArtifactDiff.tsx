@@ -122,7 +122,7 @@ function withDiffTimeout<T>(promise: Promise<T>): Promise<T> {
       (err) => {
         clearTimeout(timer);
         reject(err);
-      },
+      }
     );
   });
 }
@@ -131,11 +131,7 @@ interface ArtifactDiffProps {
   entityId: UUID;
   entityType: DiffEntityType;
   currentVersion: number;
-  diffFetcher: (
-    id: UUID,
-    fromVersion: number,
-    toVersion: number
-  ) => Promise<ArtifactDiffResult>;
+  diffFetcher: (id: UUID, fromVersion: number, toVersion: number) => Promise<ArtifactDiffResult>;
   versionsFetcher: (id: UUID) => Promise<ArtifactVersion[]>;
   onClose: () => void;
   /**
@@ -210,9 +206,7 @@ function FieldDiffRow({ field }: { field: DiffField }): JSX.Element {
           wrapped, so inside the narrow ArtifactInspector column the status
           badge was pushed past the right edge and rendered clipped ("Add…").
           The name now shrinks and the badge wraps below it instead. */}
-      <div
-        className={`${styles.fieldHeader} ${showLines ? styles.fieldHeaderWithLines : ""}`}
-      >
+      <div className={`${styles.fieldHeader} ${showLines ? styles.fieldHeaderWithLines : ""}`}>
         <strong className={styles.fieldName}>{field.name}</strong>
         {/* The badge text is translated (C-L9), so its status also carries a
             locale-independent test hook for E2E — never assert the prose. */}
@@ -224,13 +218,9 @@ function FieldDiffRow({ field }: { field: DiffField }): JSX.Element {
         </span>
       </div>
 
-      {field.status === "added" && (
-        <div className={styles.addedValue}>{field.to}</div>
-      )}
+      {field.status === "added" && <div className={styles.addedValue}>{field.to}</div>}
 
-      {field.status === "removed" && (
-        <div className={styles.removedValue}>{field.from}</div>
-      )}
+      {field.status === "removed" && <div className={styles.removedValue}>{field.from}</div>}
 
       {field.status === "modified" && !showLines && (
         <div className={styles.modifiedWrapper}>
@@ -241,9 +231,7 @@ function FieldDiffRow({ field }: { field: DiffField }): JSX.Element {
 
       {showLines && <DiffLines lines={field.lines!} />}
 
-      {field.status === "unchanged" && (
-        <div className={styles.unchangedValue}>{field.from}</div>
-      )}
+      {field.status === "unchanged" && <div className={styles.unchangedValue}>{field.from}</div>}
     </div>
   );
 }
@@ -295,15 +283,12 @@ export function ArtifactDiff({
         const sorted = [...v].sort((a, b) => a.version - b.version);
         const last = sorted[sorted.length - 1].version;
         // Default "to" is the current version when present, else the latest.
-        const to = sorted.some((x) => x.version === currentVersion)
-          ? currentVersion
-          : last;
+        const to = sorted.some((x) => x.version === currentVersion) ? currentVersion : last;
         // Default "from" is the highest version strictly below "to" so the
         // initial diff is a valid forward comparison; falls back to the
         // lowest version (only meaningful when a single version exists).
         const below = sorted.filter((x) => x.version < to);
-        const auto =
-          below.length > 0 ? below[below.length - 1].version : sorted[0].version;
+        const auto = below.length > 0 ? below[below.length - 1].version : sorted[0].version;
         // M-04: a host-requested left version wins, but only when it is a
         // real entry below "to". Hosts seed it from their own notion of the
         // current version, which is frequently equal to "to" (a comparison of
@@ -321,7 +306,9 @@ export function ArtifactDiff({
       .catch((err) => {
         if (!cancelled) setError(toUserErrorMessage(err, t));
       });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [entityId, versionsFetcher, currentVersion, initialFromVersion]);
 
   // Fetch diff only once both endpoints are chosen (guards the premature
@@ -363,9 +350,7 @@ export function ArtifactDiff({
     setLoading(true);
     setError(null);
     try {
-      const result = await withDiffTimeout(
-        diffFetcher(entityId, fromVersion, toVersion),
-      );
+      const result = await withDiffTimeout(diffFetcher(entityId, fromVersion, toVersion));
       if (requestId !== diffRequestIdRef.current) return; // superseded — ignore
       setDiffResult(result);
       // A late success arriving after the component's own timeout (but before
@@ -397,13 +382,9 @@ export function ArtifactDiff({
   // and the added-everything reading is the correct answer to what was asked.
   const hasStoredPredecessor =
     toVersion !== null &&
-    sortedVersions.some(
-      (v) => v.version > CREATION_BASELINE_VERSION && v.version < toVersion,
-    );
+    sortedVersions.some((v) => v.version > CREATION_BASELINE_VERSION && v.version < toVersion);
   const isInitialState =
-    fromVersion === CREATION_BASELINE_VERSION &&
-    toVersion !== null &&
-    !hasStoredPredecessor;
+    fromVersion === CREATION_BASELINE_VERSION && toVersion !== null && !hasStoredPredecessor;
 
   // Report the *resolved* range upward so a host labels the panel with what is
   // on screen. Before M-04 the ArtifactInspector announced its own requested
@@ -447,8 +428,7 @@ export function ArtifactDiff({
   // panel simply rendered the two selects and then nothing — a silent dead end
   // that read as "the Diff button does not work". There is genuinely no diff
   // to show, so say so instead of hanging on an empty body.
-  const noComparison =
-    fromVersion !== null && toVersion !== null && fromVersion >= toVersion;
+  const noComparison = fromVersion !== null && toVersion !== null && fromVersion >= toVersion;
 
   return (
     <div data-testid="artifact-diff-view" className={styles.panel}>
@@ -468,10 +448,7 @@ export function ArtifactDiff({
       </div>
 
       {/* Version selectors */}
-      <div
-        data-testid="diff-version-selectors"
-        className={styles.versionSelectors}
-      >
+      <div data-testid="diff-version-selectors" className={styles.versionSelectors}>
         <label className={styles.versionLabel}>
           {t("diff.from")}
           <select
@@ -519,7 +496,7 @@ export function ArtifactDiff({
           <strong>{t("diff.initialState.title", "Ausgangszustand")}</strong>{" "}
           {t(
             "diff.initialState.body",
-            "Diese Version hat keinen gespeicherten Vorgänger. Angezeigt werden die Werte bei der Erstellung — deshalb ist jedes Feld als hinzugefügt markiert.",
+            "Diese Version hat keinen gespeicherten Vorgänger. Angezeigt werden die Werte bei der Erstellung — deshalb ist jedes Feld als hinzugefügt markiert."
           )}
         </div>
       )}
@@ -570,17 +547,13 @@ export function ArtifactDiff({
       {diffResult && !loading && !RICH_DIFF_KINDS.has(entityType) && (
         <div data-testid="diff-generic-fallback" data-kind={entityType}>
           <p className={styles.fallbackHint}>
-            No field-level renderer for this artifact kind. Showing raw
-            payload.
+            No field-level renderer for this artifact kind. Showing raw payload.
           </p>
           <div className={styles.fallbackVersion}>
             from: v{diffResult.from_version}, to: v{diffResult.to_version}
           </div>
           <details>
-            <summary
-              className={styles.rawToggle}
-              data-testid="diff-generic-raw-toggle"
-            >
+            <summary className={styles.rawToggle} data-testid="diff-generic-raw-toggle">
               Raw JSON
             </summary>
             <pre data-testid="diff-generic-raw" className={styles.diffLines}>

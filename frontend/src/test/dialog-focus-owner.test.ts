@@ -36,9 +36,7 @@ const COMPONENTS_DIR = join(SRC_DIR, "components");
 
 /** Remove block and line comments so a prose mention never trips the gate. */
 function stripComments(source: string): string {
-  return source
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/(^|[^:])\/\/.*$/gm, "$1");
+  return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 }
 
 function collectTsx(dir: string, out: string[] = []): string[] {

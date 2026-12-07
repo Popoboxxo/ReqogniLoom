@@ -2,12 +2,7 @@ import { useTranslation } from "react-i18next";
 
 import { optionText } from "../../../../utils/enumLabels";
 import styles from "../ArtifactForm.module.css";
-import {
-  FieldShell,
-  ariaProps,
-  isEffectiveRequired,
-  type FieldProps,
-} from "./FieldShell";
+import { FieldShell, ariaProps, isEffectiveRequired, type FieldProps } from "./FieldShell";
 
 export function MultiEnum({
   attribute,
@@ -56,9 +51,7 @@ export function MultiEnum({
         id={testId}
         data-testid={testId}
         role="group"
-        aria-labelledby={
-          required ? `${testId}-label ${testId}-required` : `${testId}-label`
-        }
+        aria-labelledby={required ? `${testId}-label ${testId}-required` : `${testId}-label`}
         // GitHub #1192: `ariaProps` still carries the help/error
         // `aria-describedby` wiring every other control in the shell gets; the
         // required flag is suppressed here (`groupContainer`) because it is
@@ -77,9 +70,7 @@ export function MultiEnum({
               aria-pressed={isOn}
               onClick={() =>
                 onChange(
-                  isOn
-                    ? selected.filter((v) => v !== option.value)
-                    : [...selected, option.value]
+                  isOn ? selected.filter((v) => v !== option.value) : [...selected, option.value]
                 )
               }
             >

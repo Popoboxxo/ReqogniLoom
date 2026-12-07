@@ -53,9 +53,7 @@ vi.mock("../../../../context/WorkspaceContext", () => ({
 
 import { ActorPicker } from "./ActorPicker";
 import { MultiEnum } from "./MultiEnum";
-import type {
-  ActorFieldValue,
-} from "./ActorPicker";
+import type { ActorFieldValue } from "./ActorPicker";
 import type { AttributeSpec } from "../../../../api/attribute-definitions";
 
 function spec(over: Partial<AttributeSpec> = {}): AttributeSpec {
@@ -116,9 +114,7 @@ describe("multi-enum renders the catalogue options as a toggle group (ADR-006)",
     );
 
     for (const option of STAKEHOLDER.options) {
-      expect(
-        screen.getByTestId(`artifact-field-stakeholder-option-${option.value}`)
-      ).toBeTruthy();
+      expect(screen.getByTestId(`artifact-field-stakeholder-option-${option.value}`)).toBeTruthy();
     }
     // The German option label is what a German workspace shows — the option
     // labels come from the catalogue, not from a client-side i18n table.
@@ -139,9 +135,7 @@ describe("multi-enum renders the catalogue options as a toggle group (ADR-006)",
       />
     );
 
-    await userEvent.click(
-      screen.getByTestId("artifact-field-stakeholder-option-operations")
-    );
+    await userEvent.click(screen.getByTestId("artifact-field-stakeholder-option-operations"));
     expect(seen).toEqual([["operations"]]);
 
     rerender(
@@ -154,9 +148,7 @@ describe("multi-enum renders the catalogue options as a toggle group (ADR-006)",
         testId="artifact-field-stakeholder"
       />
     );
-    await userEvent.click(
-      screen.getByTestId("artifact-field-stakeholder-option-operations")
-    );
+    await userEvent.click(screen.getByTestId("artifact-field-stakeholder-option-operations"));
     expect(seen[1]).toEqual([]);
     expect(screen.getByRole("group")).toBeTruthy();
   });

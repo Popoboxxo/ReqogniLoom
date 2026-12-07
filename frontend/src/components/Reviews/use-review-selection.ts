@@ -30,10 +30,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import type {
-  ReviewListItem,
-  WorkflowArtifactType,
-} from "../../api/workflow-transitions";
+import type { ReviewListItem, WorkflowArtifactType } from "../../api/workflow-transitions";
 import type { ReviewBulkResult } from "./review-bulk";
 
 export interface UseReviewSelectionOptions {
@@ -109,7 +106,7 @@ export function useReviewSelection({
   // queues so a selection behaves identically in either mode.
   const toggleSelectedId = useCallback((id: string, checked: boolean): void => {
     setSelectedIds((prev) =>
-      checked ? [...prev, id] : prev.filter((existing) => existing !== id),
+      checked ? [...prev, id] : prev.filter((existing) => existing !== id)
     );
   }, []);
 

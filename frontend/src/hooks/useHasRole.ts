@@ -22,12 +22,12 @@
  * in this codebase (see SidebarNavigation.tsx's NAV_ITEMS comment).
  */
 
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from "../context/AuthContext";
 
-export type RequiredRole = 'admin' | 'editor' | 'approver';
+export type RequiredRole = "admin" | "editor" | "approver";
 
 export function useHasRole(): (required?: RequiredRole) => boolean {
   const { roles } = useAuth();
   return (required?: RequiredRole): boolean =>
-    !required || roles.includes(required) || roles.includes('admin');
+    !required || roles.includes(required) || roles.includes("admin");
 }

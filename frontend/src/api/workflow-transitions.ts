@@ -23,11 +23,7 @@
  */
 
 import { apiClient, getList } from "./client";
-import type {
-  UUID,
-  ArtifactDiffResult,
-  ArtifactVersion,
-} from "../types";
+import type { UUID, ArtifactDiffResult, ArtifactVersion } from "../types";
 import type { WorkflowTransitionStateChange } from "../types/workflow";
 
 /**
@@ -87,9 +83,7 @@ export type DocumentWorkflowArtifactType = "document" | "work-item";
  * silently return unfiltered rows — hence the narrow
  * `StatusFilterableArtifactType` parameter on that one helper.
  */
-export type TransitionArtifactType =
-  | WorkflowArtifactType
-  | DocumentWorkflowArtifactType;
+export type TransitionArtifactType = WorkflowArtifactType | DocumentWorkflowArtifactType;
 
 /**
  * Types whose list endpoint filters by `?status=` server-side (status-mirror
@@ -144,8 +138,7 @@ export interface WorkflowTransitionsResponse {
  * target_state}`) is a different payload with its own type —
  * `WorkflowDefinitionTransitionResult` in `./workflows`.
  */
-export interface WorkflowTransitionResult
-  extends WorkflowTransitionStateChange {
+export interface WorkflowTransitionResult extends WorkflowTransitionStateChange {
   /**
    * Entity revision after the transition — returned by the document/work-item
    * routes only. On those routes `expected_version` guards the entity, not the
@@ -251,10 +244,7 @@ export function postWorkflowTransition<TResult>(
 
 export const workflowTransitionsApi = {
   /** GET the current workflow state and the moves allowed from it. */
-  getTransitions(
-    type: TransitionArtifactType,
-    id: UUID
-  ): Promise<WorkflowTransitionsResponse> {
+  getTransitions(type: TransitionArtifactType, id: UUID): Promise<WorkflowTransitionsResponse> {
     return apiClient.get<WorkflowTransitionsResponse>(transitionsPath(type, id));
   },
 
@@ -279,20 +269,13 @@ export const workflowTransitionsApi = {
       target_state: targetState,
       change_reason: changeReason ?? "",
       credential: credential ?? "",
-      ...(expectedVersion !== undefined
-        ? { expected_version: expectedVersion }
-        : {}),
+      ...(expectedVersion !== undefined ? { expected_version: expectedVersion } : {}),
     });
   },
 
   /** GET the append-only workflow transition history for an artifact. */
-  getWorkflowHistory(
-    type: WorkflowArtifactType,
-    id: UUID
-  ): Promise<WorkflowHistoryEntry[]> {
-    return apiClient.get<WorkflowHistoryEntry[]>(
-      `/${RESOURCE_PATH[type]}/${id}/workflow-history/`
-    );
+  getWorkflowHistory(type: WorkflowArtifactType, id: UUID): Promise<WorkflowHistoryEntry[]> {
+    return apiClient.get<WorkflowHistoryEntry[]>(`/${RESOURCE_PATH[type]}/${id}/workflow-history/`);
   },
 
   /**
@@ -330,12 +313,7 @@ export const workflowTransitionsApi = {
   },
 
   /** Version list for an artifact. */
-  versions(
-    type: WorkflowArtifactType,
-    id: UUID
-  ): Promise<ArtifactVersion[]> {
-    return apiClient.get<ArtifactVersion[]>(
-      `/${RESOURCE_PATH[type]}/${id}/versions/`
-    );
+  versions(type: WorkflowArtifactType, id: UUID): Promise<ArtifactVersion[]> {
+    return apiClient.get<ArtifactVersion[]>(`/${RESOURCE_PATH[type]}/${id}/versions/`);
   },
 };

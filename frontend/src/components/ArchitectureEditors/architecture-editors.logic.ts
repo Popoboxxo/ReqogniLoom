@@ -30,14 +30,13 @@ import type { AiActionDescriptor } from "../shared/AiActions";
  */
 export function filterElements(
   elements: ArchitectureElement[],
-  listSearch: string,
+  listSearch: string
 ): ArchitectureElement[] {
   const q = listSearch.trim().toLowerCase();
   return elements.filter((el) => {
     if (!q) return true;
     return (
-      el.title.toLowerCase().includes(q) ||
-      Boolean(el.uid && el.uid.toLowerCase().includes(q))
+      el.title.toLowerCase().includes(q) || Boolean(el.uid && el.uid.toLowerCase().includes(q))
     );
   });
 }
@@ -46,45 +45,35 @@ export function filterElements(
 export function buildTreeNodes(
   filteredElements: ArchitectureElement[],
   locks: LockMap,
-  t: TFunction,
+  t: TFunction
 ): WorkspaceTreeNode[] {
   return filteredElements.map((el) => ({
     id: el.id,
-    name: el.title || t('editor.untitled'),
+    name: el.title || t("editor.untitled"),
     // Issue #932: show the readable local uid in the tree, not just in search.
     identifier: el.uid,
     parentId: el.parent_id ?? null,
-    level: el.level != null ? `L${el.level}` : 'L0',
-    outdated:
-      el.lifecycle_status === 'outdated' || el.lifecycle_status === 'deprecated',
+    level: el.level != null ? `L${el.level}` : "L0",
+    outdated: el.lifecycle_status === "outdated" || el.lifecycle_status === "deprecated",
     // P4.4: workflow lock — disables drag, Alt+↑/↓ and "Move…" for this row.
     locked: locks[el.id] ? { state: locks[el.id] } : null,
   }));
 }
 
 /** UI concept ch. 12.1: always-visible summary line. */
-export function buildArchSummary(
-  elements: ArchitectureElement[],
-  t: TFunction,
-): string {
+export function buildArchSummary(elements: ArchitectureElement[], t: TFunction): string {
   // `lifecycle_status` defaults to 'active' server-side, so an absent value
   // counts as active here too.
-  const active = elements.filter(
-    (el) => (el.lifecycle_status ?? 'active') === 'active',
-  ).length;
+  const active = elements.filter((el) => (el.lifecycle_status ?? "active") === "active").length;
   return [
-    t('arch.summary', { count: elements.length, defaultValue: `${elements.length}` }),
-    t('arch.activeSuffix', { count: active, defaultValue: `${active} active` }),
-  ].join(' · ');
+    t("arch.summary", { count: elements.length, defaultValue: `${elements.length}` }),
+    t("arch.activeSuffix", { count: active, defaultValue: `${active} active` }),
+  ].join(" · ");
 }
 
 /** Element id → backing Artifact id (with an identity fallback). */
-export function buildArtifactIdMap(
-  elements: ArchitectureElement[],
-): Map<string, string> {
-  return new Map<string, string>(
-    elements.map((el) => [el.id, el.artifact_id ?? el.id]),
-  );
+export function buildArtifactIdMap(elements: ArchitectureElement[]): Map<string, string> {
+  return new Map<string, string>(elements.map((el) => [el.id, el.artifact_id ?? el.id]));
 }
 
 /**
@@ -93,9 +82,7 @@ export function buildArtifactIdMap(
  * entity id; architecture has the mapping locally (the exhaustive element
  * list carries both).
  */
-export function buildElementIdByArtifactId(
-  elements: ArchitectureElement[],
-): Map<string, string> {
+export function buildElementIdByArtifactId(elements: ArchitectureElement[]): Map<string, string> {
   const map = new Map<string, string>();
   for (const el of elements) {
     if (el.artifact_id) map.set(el.artifact_id, el.id);
@@ -105,16 +92,13 @@ export function buildElementIdByArtifactId(
 }
 
 /** Resolve a tree node id to the Artifact id the move endpoint expects. */
-export function resolveArtifactId(
-  map: Map<string, string>,
-  nodeId: string | null,
-): string | null {
+export function resolveArtifactId(map: Map<string, string>, nodeId: string | null): string | null {
   return nodeId === null ? null : (map.get(nodeId) ?? nodeId);
 }
 
 /** Feed the ArtifactInspector with the current version row. */
 export function buildCurrentVersion(
-  element: ArchitectureElement | null | undefined,
+  element: ArchitectureElement | null | undefined
 ): VersionRef | undefined {
   if (!element) return undefined;
   return {
@@ -131,7 +115,7 @@ export function buildAiActions(
   t: TFunction,
   openDecomposePanel: () => void,
   openRiskDialog: () => void | Promise<void>,
-  riskLoading: boolean,
+  riskLoading: boolean
 ): AiActionDescriptor[] {
   if (!element) return [];
   return [

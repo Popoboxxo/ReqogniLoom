@@ -18,8 +18,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, fallback?: unknown) =>
-      typeof fallback === "string" ? fallback : key,
+    t: (key: string, fallback?: unknown) => (typeof fallback === "string" ? fallback : key),
     i18n: { language: "de" },
   }),
 }));
@@ -50,8 +49,7 @@ function renderShell(overrides: Partial<EditorPageShellProps> = {}): {
   const view = render(<EditorPageShell {...props} />);
   return {
     props,
-    rerender: (next) =>
-      view.rerender(<EditorPageShell {...props} {...next} />),
+    rerender: (next) => view.rerender(<EditorPageShell {...props} {...next} />),
   };
 }
 
@@ -71,10 +69,7 @@ describe("EditorPageShell", () => {
     expect(screen.getByRole("heading", { name: "New Thing" })).toBeInTheDocument();
     expect(screen.getByTestId("thing-new-title-input")).toBeInTheDocument();
     // The submit control targets the form by id.
-    expect(screen.getByTestId("thing-new-save-btn")).toHaveAttribute(
-      "form",
-      "thing-create-form",
-    );
+    expect(screen.getByTestId("thing-new-save-btn")).toHaveAttribute("form", "thing-create-form");
   });
 
   it("cancels through the Cancel button", async () => {
@@ -110,13 +105,11 @@ describe("EditorPageShell", () => {
 
     expect(screen.getByTestId("thing-new-save-btn")).toHaveAttribute(
       "aria-describedby",
-      "thing-new-title-hint",
+      "thing-new-title-hint"
     );
 
     rerender({ canSave: true });
-    expect(screen.getByTestId("thing-new-save-btn")).not.toHaveAttribute(
-      "aria-describedby",
-    );
+    expect(screen.getByTestId("thing-new-save-btn")).not.toHaveAttribute("aria-describedby");
   });
 
   it("submits once through the Create button", async () => {
@@ -136,7 +129,7 @@ describe("EditorPageShell", () => {
       () =>
         new Promise<void>((r) => {
           resolve = r;
-        }),
+        })
     );
     renderShell({ onSubmit });
 
@@ -163,7 +156,7 @@ describe("EditorPageShell", () => {
           ctrlKey: true,
           bubbles: true,
           cancelable: true,
-        }),
+        })
       );
     });
 

@@ -99,7 +99,12 @@ describe("ReviewsView — queue refresh after a transition (BUG-05)", () => {
     // transition): the backend's `?status=in_review` filter no longer
     // returns it, since it moved to "approved".
     vi.mocked(requirementsModule.requirementsApi.list)
-      .mockResolvedValueOnce({ count: 1, next: null, previous: null, results: [REQ_IN_REVIEW] } as any)
+      .mockResolvedValueOnce({
+        count: 1,
+        next: null,
+        previous: null,
+        results: [REQ_IN_REVIEW],
+      } as any)
       .mockResolvedValue({ count: 0, next: null, previous: null, results: [] } as any);
     vi.mocked(requirementsModule.requirementsApi.getTransitions).mockResolvedValue(
       TRANSITIONS_APPROVE_AND_REJECT as any

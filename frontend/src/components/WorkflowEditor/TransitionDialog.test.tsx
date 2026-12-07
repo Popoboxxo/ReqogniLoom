@@ -22,8 +22,22 @@ vi.mock("react-i18next", () => {
 });
 
 const STATES: WorkflowState[] = [
-  { id: "draft", name: "Draft", type: "initial", outgoingCount: 1, incomingCount: 0, isInitial: true },
-  { id: "review", name: "Review", type: "active", outgoingCount: 0, incomingCount: 1, isInitial: false },
+  {
+    id: "draft",
+    name: "Draft",
+    type: "initial",
+    outgoingCount: 1,
+    incomingCount: 0,
+    isInitial: true,
+  },
+  {
+    id: "review",
+    name: "Review",
+    type: "active",
+    outgoingCount: 0,
+    incomingCount: 1,
+    isInitial: false,
+  },
 ];
 
 describe("TransitionDialog — a11y (WCAG 4.1.2/3.3.2)", () => {

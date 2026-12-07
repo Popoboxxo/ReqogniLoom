@@ -66,14 +66,8 @@ function renderLoginPage(
         <AuthProvider>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
-            <Route
-              path="/"
-              element={<div data-testid="home-page">Home</div>}
-            />
-            <Route
-              path="/dashboard"
-              element={<div data-testid="dashboard-page">Dashboard</div>}
-            />
+            <Route path="/" element={<div data-testid="home-page">Home</div>} />
+            <Route path="/dashboard" element={<div data-testid="dashboard-page">Dashboard</div>} />
           </Routes>
         </AuthProvider>
       </MemoryRouter>
@@ -92,7 +86,9 @@ function renderLoginPage(
  * restore, REQ-052) before any login attempt. Default it to 401 (anonymous)
  * and let ``loginResponse`` drive POST /auth/login/.
  */
-function installFetch(loginResponse?: Partial<Response> & { json?: () => Promise<unknown> }): ReturnType<typeof vi.fn> {
+function installFetch(
+  loginResponse?: Partial<Response> & { json?: () => Promise<unknown> }
+): ReturnType<typeof vi.fn> {
   const fetchMock = vi.fn(async (url: string) => {
     if (url.endsWith("/auth/me/")) {
       return { ok: false, status: 401, json: async () => ({}) } as Response;
@@ -117,9 +113,7 @@ describe("LoginPage (COMP-RF-001 / REQ-L2-RF-010)", () => {
     renderLoginPage();
     expect(screen.getByLabelText("Username")).toBeInTheDocument();
     expect(screen.getByLabelText("Password")).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Sign In" })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign In" })).toBeInTheDocument();
   });
 
   it("shows validation error when username is empty", async () => {
@@ -128,9 +122,7 @@ describe("LoginPage (COMP-RF-001 / REQ-L2-RF-010)", () => {
 
     await user.click(screen.getByRole("button", { name: "Sign In" }));
 
-    expect(
-      screen.getByRole("alert")
-    ).toHaveTextContent("Please enter a username.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Please enter a username.");
   });
 
   it("shows validation error when password is empty", async () => {
@@ -140,9 +132,7 @@ describe("LoginPage (COMP-RF-001 / REQ-L2-RF-010)", () => {
     await user.type(screen.getByLabelText("Username"), "testuser");
     await user.click(screen.getByRole("button", { name: "Sign In" }));
 
-    expect(
-      screen.getByRole("alert")
-    ).toHaveTextContent("Please enter a password.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Please enter a password.");
   });
 
   it("authenticates and navigates on successful login", async () => {
@@ -209,9 +199,7 @@ describe("LoginPage (COMP-RF-001 / REQ-L2-RF-010)", () => {
     await user.click(screen.getByRole("button", { name: "Sign In" }));
 
     await waitFor(() => {
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        "Invalid credentials. Please try again."
-      );
+      expect(screen.getByRole("alert")).toHaveTextContent("Invalid credentials. Please try again.");
     });
 
     // Token must NOT be stored
@@ -266,9 +254,10 @@ describe("LoginPage (COMP-RF-001 / REQ-L2-RF-010)", () => {
     await user.click(screen.getByRole("button", { name: "Show password" }));
 
     expect(screen.getByLabelText("Password")).toHaveAttribute("type", "text");
-    expect(
-      screen.getByRole("button", { name: "Hide password" })
-    ).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Hide password" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
   });
 
   it("points to the administrator instead of a password-reset link (#2119)", async () => {

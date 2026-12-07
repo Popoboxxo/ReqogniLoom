@@ -49,7 +49,12 @@ function node(id: string, overrides: Partial<GraphNode> = {}): GraphNode {
   };
 }
 
-function edge(id: string, source: string, target: string, overrides: Partial<GraphEdge> = {}): GraphEdge {
+function edge(
+  id: string,
+  source: string,
+  target: string,
+  overrides: Partial<GraphEdge> = {}
+): GraphEdge {
   return { id, source, target, type: "flow", ...overrides };
 }
 
@@ -100,10 +105,7 @@ describe("layoutGraph", () => {
     const { nodes: flowNodes } = layoutGraph(nodes, edges);
     const a = flowNodes.find((n) => n.id === "a")!;
 
-    const raw = rawDagreCenter(
-      { a: size, b: { width: 180, height: 64 } },
-      [["a", "b"]]
-    );
+    const raw = rawDagreCenter({ a: size, b: { width: 180, height: 64 } }, [["a", "b"]]);
     // The correction must subtract half of the node's OWN custom size, not
     // DEFAULT_NODE_WIDTH/HEIGHT — verified against an independent dagre run.
     expect(a.position.x).toBe(raw.a.x - size.width / 2);

@@ -363,7 +363,10 @@ describe("DiagramGraphEditorPage — autosave + unsaved-changes guards", () => {
     // The handler must actually cancel the unload, otherwise no browser
     // prompt appears.
     const handler = registered[0][1] as (event: BeforeUnloadEvent) => void;
-    const event = { preventDefault: vi.fn(), returnValue: undefined } as unknown as BeforeUnloadEvent;
+    const event = {
+      preventDefault: vi.fn(),
+      returnValue: undefined,
+    } as unknown as BeforeUnloadEvent;
     handler(event);
     expect(event.preventDefault).toHaveBeenCalled();
 

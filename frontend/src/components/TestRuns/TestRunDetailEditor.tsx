@@ -133,8 +133,8 @@ export function TestRunDetailEditor({
       setSyncError(
         t(
           "testRuns.resultEntry.refreshFailed",
-          "Ergebnisse gespeichert, der Testlauf konnte aber nicht neu geladen werden.",
-        ),
+          "Ergebnisse gespeichert, der Testlauf konnte aber nicht neu geladen werden."
+        )
       );
     }
     await onRefresh();
@@ -168,33 +168,23 @@ export function TestRunDetailEditor({
   return (
     <div className={styles.panel}>
       <div className={styles.header}>
-        <h2 className={styles.title}>
-          {testRun.name}
-        </h2>
+        <h2 className={styles.title}>{testRun.name}</h2>
         <div className={styles.badgeRow}>
           <StatusBadge status={testRun.status} label={getTestRunStatusLabel(testRun.status)} />
           {/* UI-56: "closed" is the one genuinely terminal status (see
               acceptsResultEntry() above) — make that explicit instead of
               leaving the user to infer it from the missing Close button. */}
           {testRun.status === "closed" && (
-            <span
-              data-testid="testrun-closed-terminal-hint"
-              className={styles.closedTerminalHint}
-            >
+            <span data-testid="testrun-closed-terminal-hint" className={styles.closedTerminalHint}>
               {t(
                 "testRuns.closedTerminalHint",
-                "This test run is closed and cannot be reopened or edited.",
+                "This test run is closed and cannot be reopened or edited."
               )}
             </span>
           )}
-          {typeof testRun.version === "number" && (
-            <VersionBadge version={testRun.version} />
-          )}
+          {typeof testRun.version === "number" && <VersionBadge version={testRun.version} />}
           {testRun.uid ? (
-            <span
-              className={styles.uid}
-              title="Unique Identifier"
-            >
+            <span className={styles.uid} title="Unique Identifier">
               {testRun.uid}
             </span>
           ) : (
@@ -205,13 +195,7 @@ export function TestRunDetailEditor({
               {testRun.id.slice(0, 8)}
             </span>
           )}
-          {testRun.ci_job_id && (
-            <span
-              className={styles.ciBadge}
-            >
-              CI: {testRun.ci_job_id}
-            </span>
-          )}
+          {testRun.ci_job_id && <span className={styles.ciBadge}>CI: {testRun.ci_job_id}</span>}
         </div>
       </div>
 
@@ -247,9 +231,7 @@ export function TestRunDetailEditor({
             },
           ].map((s) => (
             <div key={s.label} className={styles.summaryItem}>
-              <div className={`${styles.summaryValue} ${s.colorClass}`}>
-                {s.value}
-              </div>
+              <div className={`${styles.summaryValue} ${s.colorClass}`}>{s.value}</div>
               <div className={styles.summaryLabel}>{s.label}</div>
             </div>
           ))}
@@ -260,44 +242,29 @@ export function TestRunDetailEditor({
       <div className={styles.metaGrid}>
         {testRun.started_at && (
           <div>
-            <label className={styles.fieldLabel}>
-              {t("testRuns.startedAt", "Started")}
-            </label>
-            <p className={styles.fieldValue}>
-              {new Date(testRun.started_at).toLocaleString()}
-            </p>
+            <label className={styles.fieldLabel}>{t("testRuns.startedAt", "Started")}</label>
+            <p className={styles.fieldValue}>{new Date(testRun.started_at).toLocaleString()}</p>
           </div>
         )}
         {testRun.finished_at && (
           <div>
-            <label className={styles.fieldLabel}>
-              {t("testRuns.finishedAt", "Finished")}
-            </label>
-            <p className={styles.fieldValue}>
-              {new Date(testRun.finished_at).toLocaleString()}
-            </p>
+            <label className={styles.fieldLabel}>{t("testRuns.finishedAt", "Finished")}</label>
+            <p className={styles.fieldValue}>{new Date(testRun.finished_at).toLocaleString()}</p>
           </div>
         )}
       </div>
 
       {/* Test cases (C5, REQ-012) */}
       <div className={styles.section}>
-        <h3 className={styles.sectionTitle}>
-          {t("testRuns.testCases", "Testfälle")}
-        </h3>
+        <h3 className={styles.sectionTitle}>{t("testRuns.testCases", "Testfälle")}</h3>
         {resultsLoading && !hasLoadedResultsOnce ? (
-          <p className={styles.mutedSmall}>
-            {t("testRuns.resultsLoading", "Lade Testfälle...")}
-          </p>
+          <p className={styles.mutedSmall}>{t("testRuns.resultsLoading", "Lade Testfälle...")}</p>
         ) : resultsError ? (
           <p role="alert" className={styles.errorSmall}>
             {resultsError}
           </p>
         ) : results.length === 0 ? (
-          <p
-            data-testid="testrun-results-empty"
-            className={styles.mutedSmall}
-          >
+          <p data-testid="testrun-results-empty" className={styles.mutedSmall}>
             {t("testRuns.resultsEmpty", "Diesem Testlauf sind keine Testfälle zugewiesen.")}
           </p>
         ) : (
@@ -309,11 +276,7 @@ export function TestRunDetailEditor({
           />
         )}
         {syncError && (
-          <p
-            role="alert"
-            data-testid="testrun-results-sync-error"
-            className={styles.syncError}
-          >
+          <p role="alert" data-testid="testrun-results-sync-error" className={styles.syncError}>
             {syncError}
           </p>
         )}
@@ -321,22 +284,14 @@ export function TestRunDetailEditor({
 
       {/* Close success */}
       {closeSuccess && (
-        <p
-          role="status"
-          data-testid="testrun-close-success"
-          className={styles.successNote}
-        >
+        <p role="status" data-testid="testrun-close-success" className={styles.successNote}>
           {t("testRuns.closeSuccess", "Test-Run wurde abgeschlossen.")}
         </p>
       )}
 
       {/* Close error */}
       {closeError && (
-        <p
-          role="alert"
-          data-testid="testrun-close-error"
-          className={styles.errorNote}
-        >
+        <p role="alert" data-testid="testrun-close-error" className={styles.errorNote}>
           {closeError}
         </p>
       )}
@@ -355,16 +310,14 @@ export function TestRunDetailEditor({
             </button>
           ) : (
             <>
-              <span
-                className={styles.confirmHint}
-              >
+              <span className={styles.confirmHint}>
                 {/* UI-56: previously "Close this test run?" alone gave no
                     indication that closing is a one-way, terminal action
                     (acceptsResultEntry() above / TestRunService: "closed" is
                     never re-derived, unlike passed/failed/partial). */}
                 {t(
                   "testRuns.closeConfirmIrreversible",
-                  "Close this test run? This cannot be undone — a closed test run can no longer be edited or reopened.",
+                  "Close this test run? This cannot be undone — a closed test run can no longer be edited or reopened."
                 )}
               </span>
               <button
@@ -374,9 +327,7 @@ export function TestRunDetailEditor({
                 disabled={isClosing}
                 className={`btn-primary ${styles.btnPrimary} ${isClosing ? styles.btnPrimaryDisabled : styles.btnPrimaryEnabled}`}
               >
-                {isClosing
-                  ? t("actions.closing", "Closing...")
-                  : t("actions.confirm", "Confirm")}
+                {isClosing ? t("actions.closing", "Closing...") : t("actions.confirm", "Confirm")}
               </button>
               <button
                 type="button"

@@ -103,8 +103,11 @@ export default function ArchitectureEditors(): JSX.Element {
     resetFilters: resetListFilters,
   } = useArchitectureListFilters();
 
-  const { elements, element, isLoading, error, refresh } =
-    useArchitectureData(selectedId, includeDeleted, statusFilter);
+  const { elements, element, isLoading, error, refresh } = useArchitectureData(
+    selectedId,
+    includeDeleted,
+    statusFilter
+  );
   // P4.4: one batch read for the whole tree. Keys are ArchitectureElement.id —
   // the id this tree already uses as node id. A failed read degrades to "no
   // markers"; the backend still rejects a move of a frozen element with 409.
@@ -184,7 +187,7 @@ export default function ArchitectureEditors(): JSX.Element {
 
   // GitHub #1393/#1392: required + `maxLength` from the workspace's own
   // configuration (`ArchitectureElement.title` is required, 500 characters).
-  const { field } = useFieldContract('ArchitectureElement', {
+  const { field } = useFieldContract("ArchitectureElement", {
     enabled: showCreateForm,
   });
 
@@ -244,7 +247,7 @@ export default function ArchitectureEditors(): JSX.Element {
    */
   const aiActions = useMemo<AiActionDescriptor[]>(
     () => buildAiActions(element, t, openDecomposePanel, openRiskDialog, riskLoading),
-    [element, t, openDecomposePanel, openRiskDialog, riskLoading],
+    [element, t, openDecomposePanel, openRiskDialog, riskLoading]
   );
 
   // Requirement Bundle Export panel state
@@ -268,26 +271,20 @@ export default function ArchitectureEditors(): JSX.Element {
   // Must be declared before any early return for stable hook order.
   const filteredElements = useMemo(
     () => filterElements(elements, listSearch),
-    [elements, listSearch],
+    [elements, listSearch]
   );
 
   const archTreeNodes = useMemo(
     () => buildTreeNodes(filteredElements, locks, t),
-    [filteredElements, locks, t],
+    [filteredElements, locks, t]
   );
 
   // UI concept ch. 12.1: always-visible summary.
-  const archSummary = useMemo(
-    () => buildArchSummary(elements, t),
-    [elements, t],
-  );
+  const archSummary = useMemo(() => buildArchSummary(elements, t), [elements, t]);
 
   if (isLoading) {
     return (
-      <p
-        role="status"
-        className={styles.loadingText}
-      >
+      <p role="status" className={styles.loadingText}>
         {t("loading")}
       </p>
     );
@@ -295,15 +292,9 @@ export default function ArchitectureEditors(): JSX.Element {
 
   if (error) {
     return (
-      <div
-        role="alert"
-        className={styles.errorPanel}
-      >
+      <div role="alert" className={styles.errorPanel}>
         <p className={styles.errorText}>{error}</p>
-        <button
-          onClick={refresh}
-          className={`btn-primary ${styles.reloadButton}`}
-        >
+        <button onClick={refresh} className={`btn-primary ${styles.reloadButton}`}>
           {t("actions.reload")}
         </button>
       </div>
@@ -324,7 +315,7 @@ export default function ArchitectureEditors(): JSX.Element {
           testIdPrefix="arch"
           searchValue={listSearch}
           onSearchChange={setListSearch}
-          searchPlaceholder={t('editor.searchPlaceholder', 'Search...')}
+          searchPlaceholder={t("editor.searchPlaceholder", "Search...")}
           filters={[
             {
               // #2225: "Status" is the workflow state (server-side `?status=`),
@@ -332,8 +323,8 @@ export default function ArchitectureEditors(): JSX.Element {
               // soft-delete visibility switch is the separate IncludeDeletedToggle
               // in the toolbar's lifecycle slot — it used to masquerade as this
               // filter.
-              id: 'status',
-              allLabel: t('editor.allStatuses', 'All Statuses'),
+              id: "status",
+              allLabel: t("editor.allStatuses", "All Statuses"),
               value: statusFilter,
               options: statusOptions,
               onChange: setStatusFilter,
@@ -354,7 +345,10 @@ export default function ArchitectureEditors(): JSX.Element {
             // "shown of total" pair would just repeat itself. Only the
             // client-side search narrows a complete set.
             listSearch
-              ? t('editor.filteredCount', { shown: filteredElements.length, total: elements.length })
+              ? t("editor.filteredCount", {
+                  shown: filteredElements.length,
+                  total: elements.length,
+                })
               : String(elements.length)
           }
         />
@@ -371,96 +365,101 @@ export default function ArchitectureEditors(): JSX.Element {
           (GESAMTTEST_BERICHT 2026-08-21 §5 finding 8); form markup unchanged. */}
       {showCreateForm && (
         <Dialog
-          title={t('arch.newElementTitle')}
+          title={t("arch.newElementTitle")}
           onClose={handleCancelCreate}
           initialFocusRef={newTitleInputRef}
           triggerRef={createTriggerRef}
           testId="arch-new-dialog"
         >
-        <form
-          ref={createFormRef}
-          // Native `required` on the controls (via `field(...).controlProps`)
-          // carries the `:required` semantics; `noValidate` keeps the browser
-          // bubble from pre-empting the app's own `details[].field` error flow.
-          noValidate
-          onSubmit={(e) => { e.preventDefault(); void handleInlineCreate(); }}
-          className={styles.createForm}
-        >
-          {/* #955: the input carried no id/name/aria-label and this label had
+          <form
+            ref={createFormRef}
+            // Native `required` on the controls (via `field(...).controlProps`)
+            // carries the `:required` semantics; `noValidate` keeps the browser
+            // bubble from pre-empting the app's own `details[].field` error flow.
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleInlineCreate();
+            }}
+            className={styles.createForm}
+          >
+            {/* #955: the input carried no id/name/aria-label and this label had
               no `htmlFor`, so the field had no accessible name — only a
               placeholder. Mirrors the description field's `htmlFor`/`id` pair
               right below. */}
-          {/* #1393: required marker + #1392: `maxLength` from the server
+            {/* #1393: required marker + #1392: `maxLength` from the server
               contract (`ArchitectureElement.title` is 500 characters). */}
-          <FormField
-            htmlFor="arch-new-title"
-            label={t('editor.title', 'Title')}
-            required={field('title').required}
-            // #1732: the empty-title refusal is a click-time message at the
-            // field (role="alert" via FormField), not a disabled button with
-            // a standing hint.
-            error={requiredErrors.title ?? createFieldErrors.title?.join(', ')}
-            labelClassName={styles.createTitleLabel}
-          >
-            <input
-              id="arch-new-title"
-              data-testid="arch-new-title-input"
-              ref={newTitleInputRef}
-              type="text" value={newTitle} onChange={(e) => {
-                setNewTitle(e.target.value);
-                clearError('title');
-              }}
-              placeholder={t('arch.newElementTitle')}
-              className={styles.createTitleInput}
-              {...field('title').controlProps}
-            />
-          </FormField>
-          {/* BUG-11: description — an ordinary architectureApi.create() field
+            <FormField
+              htmlFor="arch-new-title"
+              label={t("editor.title", "Title")}
+              required={field("title").required}
+              // #1732: the empty-title refusal is a click-time message at the
+              // field (role="alert" via FormField), not a disabled button with
+              // a standing hint.
+              error={requiredErrors.title ?? createFieldErrors.title?.join(", ")}
+              labelClassName={styles.createTitleLabel}
+            >
+              <input
+                id="arch-new-title"
+                data-testid="arch-new-title-input"
+                ref={newTitleInputRef}
+                type="text"
+                value={newTitle}
+                onChange={(e) => {
+                  setNewTitle(e.target.value);
+                  clearError("title");
+                }}
+                placeholder={t("arch.newElementTitle")}
+                className={styles.createTitleInput}
+                {...field("title").controlProps}
+              />
+            </FormField>
+            {/* BUG-11: description — an ordinary architectureApi.create() field
               the backend already accepts, previously missing here. */}
-          <FormField
-            htmlFor="arch-new-description"
-            label={t('editor.description')}
-            required={field('description').required}
-            error={createFieldErrors.description?.join(', ')}
-            labelClassName={fieldHints.createLabelInline}
-          >
-            <textarea
-              id="arch-new-description"
-              data-testid="arch-new-description-input"
-              value={newDescription}
-              onChange={(e) => setNewDescription(e.target.value)}
-              rows={3}
-              className={fieldHints.createInput}
-              {...field('description').controlProps}
-            />
-          </FormField>
+            <FormField
+              htmlFor="arch-new-description"
+              label={t("editor.description")}
+              required={field("description").required}
+              error={createFieldErrors.description?.join(", ")}
+              labelClassName={fieldHints.createLabelInline}
+            >
+              <textarea
+                id="arch-new-description"
+                data-testid="arch-new-description-input"
+                value={newDescription}
+                onChange={(e) => setNewDescription(e.target.value)}
+                rows={3}
+                className={fieldHints.createInput}
+                {...field("description").controlProps}
+              />
+            </FormField>
 
-          <div className={styles.createActions}>
-            {/* issue #719: shared btn-secondary/btn-primary pair, same as the
+            <div className={styles.createActions}>
+              {/* issue #719: shared btn-secondary/btn-primary pair, same as the
                 Adr/Risk/Issue/TestCase/Requirement create dialogs. The inline
                 styles this replaces had no disabled treatment at all, so the
                 submit button looked enabled while `!newTitle.trim()` blocked
                 it. */}
-            <button
-              data-testid="arch-new-cancel-btn"
-              type="button"
-              className="btn-secondary"
-              onClick={handleCancelCreate}
-            >
-              {t('actions.cancel', 'Cancel')}
-            </button>
-            <button
-              data-testid="arch-new-save-btn"
-              type="submit"
-              className="btn-primary"
-              disabled={isCreating}
-              aria-keyshortcuts={SAVE_SHORTCUT_ARIA}
-              title={t('artifactForm.saveShortcutHint', 'Speichern (Strg/Cmd+S)')}
-            >
-              {isCreating ? t('actions.saving', 'Saving...') : t('actions.create', 'Erstellen')}
-            </button>
-          </div>
-        </form>
+              <button
+                data-testid="arch-new-cancel-btn"
+                type="button"
+                className="btn-secondary"
+                onClick={handleCancelCreate}
+              >
+                {t("actions.cancel", "Cancel")}
+              </button>
+              <button
+                data-testid="arch-new-save-btn"
+                type="submit"
+                className="btn-primary"
+                disabled={isCreating}
+                aria-keyshortcuts={SAVE_SHORTCUT_ARIA}
+                title={t("artifactForm.saveShortcutHint", "Speichern (Strg/Cmd+S)")}
+              >
+                {isCreating ? t("actions.saving", "Saving...") : t("actions.create", "Erstellen")}
+              </button>
+            </div>
+          </form>
         </Dialog>
       )}
 
@@ -487,13 +486,18 @@ export default function ArchitectureEditors(): JSX.Element {
           <EmptyState
             variant="empty"
             testId="arch-tree-empty"
-            title={t('arch.emptyTitle', 'No architecture elements yet')}
+            title={t("arch.emptyTitle", "No architecture elements yet")}
             description={t(
-              'arch.emptyDescription',
-              'Architecture elements map system, subsystems and components onto the V-model hierarchy.',
+              "arch.emptyDescription",
+              "Architecture elements map system, subsystems and components onto the V-model hierarchy."
             )}
             actions={[
-              { label: t('arch.newElement', 'New Architecture Element'), prefixWithPlus: true, onClick: openCreateForm, testId: 'arch-tree-empty-create' },
+              {
+                label: t("arch.newElement", "New Architecture Element"),
+                prefixWithPlus: true,
+                onClick: openCreateForm,
+                testId: "arch-tree-empty-create",
+              },
             ]}
           />
         ) : archTreeNodes.length === 0 ? (
@@ -510,7 +514,7 @@ export default function ArchitectureEditors(): JSX.Element {
             onSelect={selectElement}
             onAddChild={(parentId) => void handleCreate(parentId)}
             onReorder={handleReorder}
-            rootDropzoneLabel={t('arch.tree.dropRoot', 'Drop here to make root (L0)')}
+            rootDropzoneLabel={t("arch.tree.dropRoot", "Drop here to make root (L0)")}
             showLevelBadge={true}
             showSearch={false}
             // Issue #1257: resolve the configured field selection for this
@@ -638,7 +642,10 @@ export default function ArchitectureEditors(): JSX.Element {
                   isOpen={showDeriveForm}
                   onOpen={openDeriveForm}
                   onCancel={closeDeriveForm}
-                  onSubmit={(e) => { e.preventDefault(); void handleDeriveRequirement(); }}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void handleDeriveRequirement();
+                  }}
                   title={deriveTitle}
                   onTitleChange={setDeriveTitle}
                   architectureElements={[]}
@@ -746,10 +753,7 @@ export default function ArchitectureEditors(): JSX.Element {
           size="lg"
           testId="arch-bundle-export-dialog"
         >
-          <RequirementBundleExportPanel
-            elementId={element.id}
-            elementTitle={element.title}
-          />
+          <RequirementBundleExportPanel elementId={element.id} elementTitle={element.title} />
         </Dialog>
       )}
 
@@ -834,7 +838,7 @@ export default function ArchitectureEditors(): JSX.Element {
             title={t("archLegend.trigger", "Legende")}
             description={t(
               "archLegend.dialogDescription",
-              "Was die Farben, Kennzeichen und Symbole dieser Ansicht bedeuten.",
+              "Was die Farben, Kennzeichen und Symbole dieser Ansicht bedeuten."
             )}
             size="lg"
             onClose={() => setShowLegend(false)}
@@ -865,7 +869,7 @@ export default function ArchitectureEditors(): JSX.Element {
               artifact={{
                 artifactId: element.artifact_id,
                 id: element.id,
-                artifactType: 'ArchitectureElement',
+                artifactType: "ArchitectureElement",
                 level: element.level ?? 0,
               }}
               architectureElements={elements}

@@ -36,11 +36,7 @@ import type {
   BulkAllocationResult,
   SuggestArchitectureResponse,
 } from "../../api/allocation-view";
-import {
-  isRowLocked,
-  lockStateName,
-  toArchitectureSuggestions,
-} from "../../utils/allocation";
+import { isRowLocked, lockStateName, toArchitectureSuggestions } from "../../utils/allocation";
 import { Dialog } from "../shared/Dialog";
 import { toAllocationError } from "../AllocationGraph/errors";
 import type { AllocationSelection } from "./useAllocationSelection";
@@ -64,9 +60,7 @@ export interface AllocationAssistantProps {
   /** Atomic all-or-nothing write path. */
   allocateBulk: (items: BulkAllocationItem[]) => Promise<BulkAllocationResult>;
   /** Ephemeral LLM suggestion (persists nothing). */
-  suggestArchitecture: (
-    requirementId: string
-  ) => Promise<SuggestArchitectureResponse>;
+  suggestArchitecture: (requirementId: string) => Promise<SuggestArchitectureResponse>;
   /** Write authority; false keeps the picker closed and the rows untouchable. */
   canEdit: boolean;
   /**
@@ -87,9 +81,7 @@ interface PendingWrite {
 }
 
 function sortByTitle(rows: AllocationRow[]): AllocationRow[] {
-  return rows
-    .slice()
-    .sort((a, b) => a.title.localeCompare(b.title));
+  return rows.slice().sort((a, b) => a.title.localeCompare(b.title));
 }
 
 export function AllocationAssistant({
@@ -107,8 +99,7 @@ export function AllocationAssistant({
   const [suggestions, setSuggestions] = useState<SuggestionGroup[]>([]);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [pendingWrite, setPendingWrite] = useState<PendingWrite | null>(null);
-  const [writeError, setWriteError] =
-    useState<AllocationAssistantError | null>(null);
+  const [writeError, setWriteError] = useState<AllocationAssistantError | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const selectedRows = selection.selectedRows;
@@ -120,12 +111,7 @@ export function AllocationAssistant({
   );
 
   const unallocatedRows = useMemo(
-    () =>
-      sortByTitle(
-        requirements.filter(
-          (row) => !row.allocated_to && !isRowLocked(row.locked)
-        )
-      ),
+    () => sortByTitle(requirements.filter((row) => !row.allocated_to && !isRowLocked(row.locked))),
     [requirements]
   );
 
@@ -147,10 +133,7 @@ export function AllocationAssistant({
     );
   }, [elements, pickerQuery]);
 
-  const runBulk = async (
-    items: BulkAllocationItem[],
-    successMessage: string
-  ): Promise<boolean> => {
+  const runBulk = async (items: BulkAllocationItem[], successMessage: string): Promise<boolean> => {
     clearError();
     try {
       await allocateBulk(items);
@@ -185,9 +168,7 @@ export function AllocationAssistant({
   const requestSuggestions = async (): Promise<void> => {
     clearError();
     const targets =
-      selectedCount > 0
-        ? selectedRows.filter((row) => !row.allocated_to)
-        : unallocatedRows;
+      selectedCount > 0 ? selectedRows.filter((row) => !row.allocated_to) : unallocatedRows;
     if (targets.length === 0) {
       setNotice(t("connectionView.assistant.suggestEmpty"));
       return;
@@ -232,16 +213,11 @@ export function AllocationAssistant({
     if (firstFailure) showFailure(firstFailure);
   };
 
-  const requestSingleSuggestion = (
-    group: SuggestionGroup,
-    index: number
-  ): void => {
+  const requestSingleSuggestion = (group: SuggestionGroup, index: number): void => {
     const candidate = group.candidates[index];
     if (!candidate) return;
     setPendingWrite({
-      items: [
-        { requirement_id: group.requirement.id, element_id: candidate.element.id },
-      ],
+      items: [{ requirement_id: group.requirement.id, element_id: candidate.element.id }],
       successMessage: t("connectionView.assistant.suggestionApplied", {
         count: 1,
       }),
@@ -277,8 +253,7 @@ export function AllocationAssistant({
   };
 
   const allSelected =
-    selection.selectableIds.size > 0 &&
-    selectedCount === selection.selectableIds.size;
+    selection.selectableIds.size > 0 && selectedCount === selection.selectableIds.size;
 
   const shownError = writeError ?? pageError ?? null;
 
@@ -290,20 +265,13 @@ export function AllocationAssistant({
     >
       <header className={styles.assistantHeader}>
         <div>
-          <h2 className={styles.assistantTitle}>
-            {t("connectionView.assistant.title")}
-          </h2>
+          <h2 className={styles.assistantTitle}>{t("connectionView.assistant.title")}</h2>
           <p className={styles.assistantHint}>
-            {canEdit
-              ? t("connectionView.assistant.hint")
-              : t("allocationGraph.readOnly")}
+            {canEdit ? t("connectionView.assistant.hint") : t("allocationGraph.readOnly")}
           </p>
         </div>
         <div className={styles.assistantActions}>
-          <span
-            className={styles.assistantCount}
-            data-testid="assistant-selection-count"
-          >
+          <span className={styles.assistantCount} data-testid="assistant-selection-count">
             {t("connectionView.assistant.selected", { count: selectedCount })}
           </span>
           <button
@@ -364,11 +332,7 @@ export function AllocationAssistant({
       )}
 
       {notice && (
-        <p
-          role="status"
-          className={styles.status}
-          data-testid="assistant-notice"
-        >
+        <p role="status" className={styles.status} data-testid="assistant-notice">
           {notice}
         </p>
       )}
@@ -380,10 +344,7 @@ export function AllocationAssistant({
       )}
 
       {suggestions.length > 0 && (
-        <div
-          className={styles.suggestionPanel}
-          data-testid="assistant-suggestions"
-        >
+        <div className={styles.suggestionPanel} data-testid="assistant-suggestions">
           <div className={styles.suggestionHeader}>
             <h3 className={styles.assistantTitle}>
               {t("connectionView.assistant.suggestionsTitle")}
@@ -404,9 +365,7 @@ export function AllocationAssistant({
                 className={styles.suggestionRow}
                 data-testid={`assistant-suggestion-${group.requirement.id}`}
               >
-                <span className={styles.assistantRowTitle}>
-                  {group.requirement.title}
-                </span>
+                <span className={styles.assistantRowTitle}>{group.requirement.title}</span>
                 <ul className={styles.suggestionCandidates}>
                   {group.candidates.map((candidate, index) => (
                     <li
@@ -414,9 +373,7 @@ export function AllocationAssistant({
                       className={styles.suggestionCandidate}
                       data-testid={`assistant-candidate-${group.requirement.id}-${candidate.element.id}`}
                     >
-                      <span className={styles.suggestionTarget}>
-                        {candidate.element.title}
-                      </span>
+                      <span className={styles.suggestionTarget}>{candidate.element.title}</span>
                       <span
                         className={styles.suggestionReason}
                         data-testid={`assistant-reason-${group.requirement.id}-${candidate.element.id}`}
@@ -478,18 +435,10 @@ export function AllocationAssistant({
                     {isRowLocked(element.locked) && (
                       <span
                         className={styles.lockIcon}
-                        title={
-                          lockStateName(element.locked) ??
-                          t("connectionView.locked")
-                        }
-                        aria-label={t(
-                          "connectionView.assistant.lockedTooltip",
-                          {
-                            state:
-                              lockStateName(element.locked) ??
-                              t("connectionView.locked"),
-                          }
-                        )}
+                        title={lockStateName(element.locked) ?? t("connectionView.locked")}
+                        aria-label={t("connectionView.assistant.lockedTooltip", {
+                          state: lockStateName(element.locked) ?? t("connectionView.locked"),
+                        })}
                       >
                         <Lock aria-hidden="true" size={12} />
                       </span>
@@ -511,17 +460,14 @@ export function AllocationAssistant({
           <p>{t("connectionView.assistant.confirmHint")}</p>
           <ul className={styles.pendingList}>
             {pendingWrite.items.map((item) => {
-              const requirement = requirements.find(
-                (row) => row.id === item.requirement_id
-              );
+              const requirement = requirements.find((row) => row.id === item.requirement_id);
               const element = elementById.get(item.element_id);
               return (
                 <li
                   key={`${item.requirement_id}-${item.element_id}`}
                   data-testid={`assistant-pending-${item.requirement_id}-${item.element_id}`}
                 >
-                  {requirement?.title ?? item.requirement_id} →{" "}
-                  {element?.title ?? item.element_id}
+                  {requirement?.title ?? item.requirement_id} → {element?.title ?? item.element_id}
                 </li>
               );
             })}

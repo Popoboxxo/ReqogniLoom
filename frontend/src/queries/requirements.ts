@@ -50,7 +50,7 @@ export function useRequirementsList(
   includeDeleted = false,
   allocated?: boolean,
   level?: number,
-  extra?: RequirementsListQueryOptions,
+  extra?: RequirementsListQueryOptions
 ) {
   return useQuery({
     queryKey: [
@@ -76,10 +76,7 @@ export interface RequirementDetail {
   linkedRoutes: Record<string, string>;
 }
 
-async function fetchRequirementDetail(
-  workspaceId: UUID,
-  id: UUID
-): Promise<RequirementDetail> {
+async function fetchRequirementDetail(workspaceId: UUID, id: UUID): Promise<RequirementDetail> {
   const requirement = await requirementsApi.get(id);
   const links = await tracelinksApi.listForArtifact(workspaceId, requirement.id);
   const upstreamLinks = links.results.filter((l) => l.target_id === requirement.id);
@@ -107,10 +104,7 @@ async function fetchRequirementDetail(
   return { requirement, upstreamLinks, downstreamLinks, linkedTitles, linkedRoutes };
 }
 
-export function useRequirementDetail(
-  workspaceId: UUID | undefined,
-  id: UUID | undefined
-) {
+export function useRequirementDetail(workspaceId: UUID | undefined, id: UUID | undefined) {
   return useQuery({
     queryKey: requirementKeys.detail(id ?? ""),
     queryFn: () => fetchRequirementDetail(workspaceId as UUID, id as UUID),
@@ -134,13 +128,8 @@ export function useCreateRequirement() {
 export function useUpdateRequirement() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      id,
-      data,
-    }: {
-      id: UUID;
-      data: Parameters<typeof requirementsApi.update>[1];
-    }) => requirementsApi.update(id, data),
+    mutationFn: ({ id, data }: { id: UUID; data: Parameters<typeof requirementsApi.update>[1] }) =>
+      requirementsApi.update(id, data),
     onSuccess: (updated) => {
       void queryClient.invalidateQueries({
         queryKey: requirementKeys.detail(updated.id),
@@ -173,8 +162,7 @@ export function useDeleteRequirement() {
 export function useReactivateRequirement() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id }: { id: UUID; workspaceId: UUID }) =>
-      requirementsApi.reactivate(id),
+    mutationFn: ({ id }: { id: UUID; workspaceId: UUID }) => requirementsApi.reactivate(id),
     onSuccess: (_result, variables) => {
       void queryClient.invalidateQueries({
         queryKey: requirementKeys.list(variables.workspaceId),

@@ -3,7 +3,4 @@
  */
 
 export { AiActionSection, AiActionIcon } from "./AiActionSection";
-export type {
-  AiActionSectionProps,
-  AiActionDescriptor,
-} from "./AiActionSection";
+export type { AiActionSectionProps, AiActionDescriptor } from "./AiActionSection";

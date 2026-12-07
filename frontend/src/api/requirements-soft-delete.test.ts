@@ -26,10 +26,7 @@ vi.mock("./client", () => ({
   // R2A-005: requirements.ts now delegates the whole walk to this helper.
   // Keep it backed by mockGetList so the wire-format assertions below remain
   // valid (the helper itself adds page_size=100, matching the old wrapper).
-  getAllPagesWithCount: async (
-    path: string,
-    params: Record<string, string>
-  ) => {
+  getAllPagesWithCount: async (path: string, params: Record<string, string>) => {
     const page = await mockGetList(path, {
       ...params,
       page_size: params.page_size ?? "100",
@@ -115,10 +112,7 @@ describe("requirementsApi soft-delete visibility (GH-443)", () => {
 
     const result = await requirementsApi.reactivate(REQUIREMENT);
 
-    expect(mockPost).toHaveBeenCalledWith(
-      `/requirements/${REQUIREMENT}/reactivate/`,
-      {},
-    );
+    expect(mockPost).toHaveBeenCalledWith(`/requirements/${REQUIREMENT}/reactivate/`, {});
     expect(result.new_state).toBe("draft");
   });
 });

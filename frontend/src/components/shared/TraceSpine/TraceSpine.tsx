@@ -78,9 +78,10 @@ export function TraceSpine({
   testId = "trace-spine",
 }: TraceSpineProps): JSX.Element {
   const { t } = useTranslation();
-  const [openPanel, setOpenPanel] = useState<
-    { stationKey: string; kind: "links" | "verification" } | null
-  >(null);
+  const [openPanel, setOpenPanel] = useState<{
+    stationKey: string;
+    kind: "links" | "verification";
+  } | null>(null);
 
   const stationLabel = useMemo(
     () =>
@@ -106,11 +107,11 @@ export function TraceSpine({
             return station.artifactType;
         }
       },
-    [t],
+    [t]
   );
 
   const activeStation = openPanel
-    ? stations.find((s) => s.key === openPanel.stationKey) ?? null
+    ? (stations.find((s) => s.key === openPanel.stationKey) ?? null)
     : null;
   const panelItems: ChainArtifact[] = activeStation
     ? openPanel?.kind === "verification"
@@ -166,7 +167,7 @@ export function TraceSpine({
                     setOpenPanel((prev) =>
                       prev?.stationKey === station.key && prev.kind === "links"
                         ? null
-                        : { stationKey: station.key, kind: "links" },
+                        : { stationKey: station.key, kind: "links" }
                     )
                   }
                 >
@@ -237,8 +238,7 @@ export function TraceSpine({
                       data-testid={`${testId}-verification`}
                       disabled={verificationCount === 0}
                       aria-expanded={
-                        openPanel?.stationKey === station.key &&
-                        openPanel.kind === "verification"
+                        openPanel?.stationKey === station.key && openPanel.kind === "verification"
                       }
                       title={
                         verificationCount > 0
@@ -247,10 +247,9 @@ export function TraceSpine({
                       }
                       onClick={() =>
                         setOpenPanel((prev) =>
-                          prev?.stationKey === station.key &&
-                          prev.kind === "verification"
+                          prev?.stationKey === station.key && prev.kind === "verification"
                             ? null
-                            : { stationKey: station.key, kind: "verification" },
+                            : { stationKey: station.key, kind: "verification" }
                         )
                       }
                     >

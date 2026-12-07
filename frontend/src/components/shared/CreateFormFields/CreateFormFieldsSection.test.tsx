@@ -20,8 +20,7 @@ vi.mock("react-i18next", () => ({
 }));
 
 vi.mock("../../../api/create-form-config", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../../api/create-form-config")>();
+  const actual = await importOriginal<typeof import("../../../api/create-form-config")>();
   return {
     ...actual,
     createFormConfigApi: {
@@ -100,9 +99,7 @@ afterEach(() => vi.clearAllMocks());
 describe("CreateFormFieldsSection", () => {
   it("renders the base fields and the live preview in order", async () => {
     renderSection();
-    await waitFor(() =>
-      expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument());
 
     expect(createFormConfigApi.getScope).toHaveBeenCalledWith("global", {
       itemType: "Requirement",
@@ -112,18 +109,14 @@ describe("CreateFormFieldsSection", () => {
     expect(screen.getByTestId("cfg-field-title")).toBeInTheDocument();
     expect(screen.getByTestId("cfg-field-priority")).toBeInTheDocument();
     // `description` is hidden at this level, so it is absent from the preview.
-    expect(
-      screen.queryByTestId("cfg-preview-field-description")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("cfg-preview-field-description")).not.toBeInTheDocument();
     expect(screen.getByTestId("cfg-preview-field-title")).toBeInTheDocument();
   });
 
   it("marks the level as inherited when nothing is stored", async () => {
     serverStored = null;
     renderSection();
-    await waitFor(() =>
-      expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument());
     expect(screen.getByTestId("cfg-inherited-Requirement")).toBeInTheDocument();
     // Reset is a no-op on an inherited level.
     expect(screen.getByTestId("cfg-reset-Requirement")).toBeDisabled();
@@ -133,15 +126,11 @@ describe("CreateFormFieldsSection", () => {
 
   it("hides a field and updates the preview immediately", async () => {
     renderSection();
-    await waitFor(() =>
-      expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument());
 
     fireEvent.click(screen.getByTestId("cfg-visible-title"));
 
-    await waitFor(() =>
-      expect(createFormConfigApi.set).toHaveBeenCalled()
-    );
+    await waitFor(() => expect(createFormConfigApi.set).toHaveBeenCalled());
     const [, write] = vi.mocked(createFormConfigApi.set).mock.calls[0];
     const title = write.fields?.find((entry) => entry.field_key === "title");
     expect(title?.visible).toBe(false);
@@ -152,25 +141,19 @@ describe("CreateFormFieldsSection", () => {
 
   it("marks a field required", async () => {
     renderSection();
-    await waitFor(() =>
-      expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument());
 
     fireEvent.click(screen.getByTestId("cfg-required-description"));
 
     await waitFor(() => expect(createFormConfigApi.set).toHaveBeenCalled());
     const [, write] = vi.mocked(createFormConfigApi.set).mock.calls[0];
-    const description = write.fields?.find(
-      (entry) => entry.field_key === "description"
-    );
+    const description = write.fields?.find((entry) => entry.field_key === "description");
     expect(description?.required).toBe(true);
   });
 
   it("reorders with the arrow buttons and writes dense order values", async () => {
     renderSection();
-    await waitFor(() =>
-      expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument());
 
     fireEvent.click(screen.getByTestId("cfg-down-title"));
 
@@ -188,9 +171,7 @@ describe("CreateFormFieldsSection", () => {
 
   it("resets the level with an explicit null", async () => {
     renderSection();
-    await waitFor(() =>
-      expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument());
 
     fireEvent.click(screen.getByTestId("cfg-reset-Requirement"));
 
@@ -217,13 +198,9 @@ describe("CreateFormFieldsSection", () => {
   });
 
   it("rolls back and reports a rejected save", async () => {
-    vi.mocked(createFormConfigApi.set).mockRejectedValue(
-      new Error("Permission denied")
-    );
+    vi.mocked(createFormConfigApi.set).mockRejectedValue(new Error("Permission denied"));
     renderSection();
-    await waitFor(() =>
-      expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByTestId("cfg-loading")).not.toBeInTheDocument());
 
     fireEvent.click(screen.getByTestId("cfg-visible-title"));
 
@@ -237,8 +214,6 @@ describe("CreateFormFieldsSection", () => {
   it("reports a failed load instead of pretending the level is empty", async () => {
     vi.mocked(createFormConfigApi.getScope).mockRejectedValue(new Error("boom"));
     renderSection();
-    await waitFor(() =>
-      expect(screen.getByTestId("cfg-error")).toHaveTextContent("boom")
-    );
+    await waitFor(() => expect(screen.getByTestId("cfg-error")).toHaveTextContent("boom"));
   });
 });

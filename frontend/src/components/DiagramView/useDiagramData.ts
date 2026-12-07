@@ -13,10 +13,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  diagramsApi,
-  type CreateDiagramPayload,
-} from "../../api/diagrams";
+import { diagramsApi, type CreateDiagramPayload } from "../../api/diagrams";
 import type { Diagram, DiagramDetail } from "../../types";
 import { useWorkspace } from "../../context/WorkspaceContext";
 
@@ -28,9 +25,7 @@ export const diagramKeys = {
 };
 
 function apiErrorMessage(err: unknown): string {
-  return (
-    (err as { error?: { message?: string } })?.error?.message ?? String(err)
-  );
+  return (err as { error?: { message?: string } })?.error?.message ?? String(err);
 }
 
 export interface DiagramListData {

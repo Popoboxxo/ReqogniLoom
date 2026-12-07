@@ -14,21 +14,21 @@
  * `virtualize` costs one prop — every node is a root (`parentId: null`),
  * mirroring `NeedList`/`AdrList`/`RiskList`.
  */
-import { useCallback, useMemo, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { useArtifactList, artifactId } from '../../hooks/useArtifactList';
-import { ListToolbar } from '../shared/ListToolbar';
-import { ArtifactRow } from '../shared/ArtifactRow';
-import { EmptyState } from '../shared/EmptyState';
-import { WorkspaceTree } from '../shared/WorkspaceTree';
-import type { WorkspaceTreeNode } from '../shared/WorkspaceTree';
-import type { Issue } from '../../types';
+import { useCallback, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useArtifactList, artifactId } from "../../hooks/useArtifactList";
+import { ListToolbar } from "../shared/ListToolbar";
+import { ArtifactRow } from "../shared/ArtifactRow";
+import { EmptyState } from "../shared/EmptyState";
+import { WorkspaceTree } from "../shared/WorkspaceTree";
+import type { WorkspaceTreeNode } from "../shared/WorkspaceTree";
+import type { Issue } from "../../types";
 import {
   buildStatusFilterOptions,
   compareWorkflowStatus,
   getWorkflowStatusLabel,
-} from '../../utils/workflowStatus';
-import { isOutdatedState } from '../../utils/outdatedStates';
+} from "../../utils/workflowStatus";
+import { isOutdatedState } from "../../utils/outdatedStates";
 
 interface IssueListProps {
   items: Issue[];
@@ -43,26 +43,30 @@ interface IssueListProps {
   lifecycle?: React.ReactNode;
 }
 
-type SortKey = 'default' | 'title' | 'status' | 'updated';
+type SortKey = "default" | "title" | "status" | "updated";
 
 function sortItems(list: Issue[], sortKey: SortKey): Issue[] {
   const sorted = [...list];
   switch (sortKey) {
-    case 'title': sorted.sort((a, b) => a.title.localeCompare(b.title)); break;
-    case 'status': {
+    case "title":
+      sorted.sort((a, b) => a.title.localeCompare(b.title));
+      break;
+    case "status": {
       sorted.sort(
-        (a, b) => compareWorkflowStatus(a.status, b.status) || a.title.localeCompare(b.title),
+        (a, b) => compareWorkflowStatus(a.status, b.status) || a.title.localeCompare(b.title)
       );
       break;
     }
-    case 'updated': sorted.sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || '')); break;
+    case "updated":
+      sorted.sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""));
+      break;
   }
   return sorted;
 }
 
 /** Map an Issue to a WorkspaceTreeNode (flat — no hierarchy). */
 function issueToNode(issue: Issue): WorkspaceTreeNode {
-  return { id: issue.id, name: issue.title || 'Untitled', parentId: null };
+  return { id: issue.id, name: issue.title || "Untitled", parentId: null };
 }
 
 export function IssueList({
@@ -74,9 +78,9 @@ export function IssueList({
   lifecycle,
 }: IssueListProps): JSX.Element {
   const { t } = useTranslation();
-  const [listSearch, setListSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [sortKey, setSortKey] = useState<SortKey>('default');
+  const [listSearch, setListSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [sortKey, setSortKey] = useState<SortKey>("default");
 
   // Phase 3a (F-13): same derivation chain as every other editor list —
   // see useArtifactList. `useCallback` keeps the predicate's identity tied
@@ -88,12 +92,16 @@ export function IssueList({
       if (statusFilter && issue.status !== statusFilter) return false;
       return true;
     },
-    [statusFilter],
+    [statusFilter]
   );
 
   // Task 4.4: byId is the lookup used by renderRow to hydrate <ArtifactRow>
   // from the WorkspaceTreeNode id — mirrors RequirementList's reqById.
-  const { visible, treeNodes, byId: issueById } = useArtifactList({
+  const {
+    visible,
+    treeNodes,
+    byId: issueById,
+  } = useArtifactList({
     items,
     query: listSearch,
     filter,
@@ -108,14 +116,14 @@ export function IssueList({
   // hardcoded list never matched Issue's vocabulary.
   const statusOptions = useMemo(
     () => buildStatusFilterOptions(items, statusFilter, t),
-    [items, statusFilter, t],
+    [items, statusFilter, t]
   );
 
   const hasActiveListControls = Boolean(listSearch || statusFilter);
 
   const resetFilters = (): void => {
-    setListSearch('');
-    setStatusFilter('');
+    setListSearch("");
+    setStatusFilter("");
   };
 
   return (
@@ -124,22 +132,31 @@ export function IssueList({
         testIdPrefix="issue-list"
         searchValue={listSearch}
         onSearchChange={setListSearch}
-        searchPlaceholder={t('editor.searchPlaceholder', 'Search...')}
-        filters={[{
-          id: 'status', allLabel: t('editor.allStatuses', 'All Statuses'), value: statusFilter,
-          options: statusOptions, onChange: setStatusFilter,
-        }]}
+        searchPlaceholder={t("editor.searchPlaceholder", "Search...")}
+        filters={[
+          {
+            id: "status",
+            allLabel: t("editor.allStatuses", "All Statuses"),
+            value: statusFilter,
+            options: statusOptions,
+            onChange: setStatusFilter,
+          },
+        ]}
         sortValue={sortKey}
         sortOptions={[
-          { value: 'default', label: t('editor.sortDefault', 'Default') },
-          { value: 'title', label: t('editor.sortTitleAsc', 'Title (A-Z)') },
-          { value: 'status', label: t('editor.sortStatus', 'Status') },
-          { value: 'updated', label: t('editor.sortUpdatedDesc', 'Recently Updated') },
+          { value: "default", label: t("editor.sortDefault", "Default") },
+          { value: "title", label: t("editor.sortTitleAsc", "Title (A-Z)") },
+          { value: "status", label: t("editor.sortStatus", "Status") },
+          { value: "updated", label: t("editor.sortUpdatedDesc", "Recently Updated") },
         ]}
         onSortChange={(v) => setSortKey(v as SortKey)}
-        sortLabel={t('editor.sortLabel', 'Sort by')}
+        sortLabel={t("editor.sortLabel", "Sort by")}
         lifecycle={lifecycle}
-        countLabel={hasActiveListControls ? t('editor.filteredCount', { shown: visible.length, total: items.length }) : String(items.length)}
+        countLabel={
+          hasActiveListControls
+            ? t("editor.filteredCount", { shown: visible.length, total: items.length })
+            : String(items.length)
+        }
       />
 
       {items.length === 0 ? (
@@ -148,19 +165,19 @@ export function IssueList({
         <EmptyState
           variant="empty"
           testId="issue-list-empty"
-          title={t('issues.emptyTitle', 'No issues yet')}
+          title={t("issues.emptyTitle", "No issues yet")}
           description={t(
-            'issues.emptyDescription',
-            'Issues track defects, improvements and open questions for this workspace.',
+            "issues.emptyDescription",
+            "Issues track defects, improvements and open questions for this workspace."
           )}
           actions={[
             {
               // #594 / issue #719: same "+ " gesture marker as the PageHeader
               // primary action that triggers the identical create flow.
-              label: t('issues.newIssue', 'New Issue'),
+              label: t("issues.newIssue", "New Issue"),
               prefixWithPlus: true,
               onClick: onCreateNew,
-              testId: 'issue-list-empty-create',
+              testId: "issue-list-empty-create",
             },
           ]}
         />
@@ -184,8 +201,8 @@ export function IssueList({
           // <ArtifactRow>'s two-line id/title layout is taller than
           // WorkspaceTree's default single-line row estimate (34px).
           virtualRowHeight={64}
-          emptyLabel={t('editor.empty', 'No items.')}
-          noMatchesLabel={t('editor.noMatches', 'No matches found.')}
+          emptyLabel={t("editor.empty", "No items.")}
+          noMatchesLabel={t("editor.noMatches", "No matches found.")}
           renderRow={(node, { isSelected }) => {
             const issue = issueById?.get(node.id);
             if (!issue) return null;
@@ -193,7 +210,7 @@ export function IssueList({
               <ArtifactRow
                 id={issue.uid}
                 idFallback={issue.id.slice(0, 8)}
-                title={issue.title || t('issues.untitled', 'Untitled')}
+                title={issue.title || t("issues.untitled", "Untitled")}
                 status={issue.status}
                 statusLabel={getWorkflowStatusLabel(issue.status, t)}
                 version={issue.version}
@@ -209,4 +226,4 @@ export function IssueList({
   );
 }
 
-IssueList.displayName = 'IssueList';
+IssueList.displayName = "IssueList";

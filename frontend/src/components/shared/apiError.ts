@@ -120,7 +120,7 @@ const LAST_ADMIN_MESSAGE_RE = /leave (workspace|tenant) (.+?) with no active adm
  * raw message rather than a half-parsed one.
  */
 export function parseLastAdminMessage(
-  message: string,
+  message: string
 ): { scope: string; identifier: string } | null {
   const match = message.match(LAST_ADMIN_MESSAGE_RE);
   if (!match) return null;

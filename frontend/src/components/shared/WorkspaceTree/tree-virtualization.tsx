@@ -13,11 +13,8 @@
  * absolutely-positioned rows overlap past the threshold.
  */
 
-import { type CSSProperties, type RefObject, useCallback, useRef } from 'react';
-import {
-  useVirtualizer,
-  type ReactVirtualizer,
-} from '@tanstack/react-virtual';
+import { type CSSProperties, type RefObject, useCallback, useRef } from "react";
+import { useVirtualizer, type ReactVirtualizer } from "@tanstack/react-virtual";
 
 // REQ-091: virtualization threshold 100 items.
 export const VIRTUALIZE_THRESHOLD = 100;
@@ -74,13 +71,13 @@ export function useTreeVirtualization({
 
   const rowPositionStyle = useCallback(
     (start: number): CSSProperties => ({
-      position: 'absolute',
+      position: "absolute",
       top: 0,
       left: 0,
-      width: '100%',
+      width: "100%",
       transform: `translateY(${start}px)`,
     }),
-    [],
+    []
   );
 
   return {

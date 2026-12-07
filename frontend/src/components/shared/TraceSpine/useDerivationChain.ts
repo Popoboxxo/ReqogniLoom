@@ -172,7 +172,7 @@ export function useDerivationChain(
   artifactId: UUID | null | undefined,
   currentArtifactType: string,
   currentLevel: number | null,
-  options: UseDerivationChainOptions = {},
+  options: UseDerivationChainOptions = {}
 ): DerivationChain {
   const { architectureElements = [], maxDepth = 6, enabled = true } = options;
 
@@ -268,7 +268,7 @@ export function useDerivationChain(
 
   const isOpenable = useCallback(
     (artifact: ChainArtifact): boolean => resolvedById.get(artifact.id)?.resolved === true,
-    [resolvedById],
+    [resolvedById]
   );
 
   const resolveEntry = useCallback(
@@ -277,7 +277,7 @@ export function useDerivationChain(
       if (!entry || !entry.resolved || !entry.entity_type || !entry.entity_id) return null;
       return { entityType: entry.entity_type, entityId: entry.entity_id };
     },
-    [resolvedById],
+    [resolvedById]
   );
 
   /** artifact id -> architecture tree depth, for station bucketing. */
@@ -298,7 +298,7 @@ export function useDerivationChain(
     const currentType = normalizeType(currentArtifactType);
     const currentKey = stationKey(
       currentType,
-      currentType === ARTIFACT_TYPE_ARCHITECTURE ? currentLevel : null,
+      currentType === ARTIFACT_TYPE_ARCHITECTURE ? currentLevel : null
     );
 
     const byKey = new Map<string, ChainStation>();
@@ -306,7 +306,7 @@ export function useDerivationChain(
       key: string,
       artifactType: string,
       level: number | null,
-      direction: StationDirection,
+      direction: StationDirection
     ): ChainStation => {
       let station = byKey.get(key);
       if (!station) {
@@ -325,7 +325,12 @@ export function useDerivationChain(
     };
 
     // The opened artifact always has a station, even with no links at all.
-    ensure(currentKey, currentType, currentType === ARTIFACT_TYPE_ARCHITECTURE ? currentLevel : null, "current");
+    ensure(
+      currentKey,
+      currentType,
+      currentType === ARTIFACT_TYPE_ARCHITECTURE ? currentLevel : null,
+      "current"
+    );
 
     const seen = new Set<string>();
     const pendingVerifications: Array<{ node: ImpactNode; viaId: string }> = [];
@@ -353,7 +358,7 @@ export function useDerivationChain(
 
         const level =
           type === ARTIFACT_TYPE_ARCHITECTURE
-            ? levelByArtifactId.get(node.artifact_id) ?? 0
+            ? (levelByArtifactId.get(node.artifact_id) ?? 0)
             : null;
         const key = stationKey(type, level);
         const station = ensure(key, type, level, direction);
@@ -400,14 +405,7 @@ export function useDerivationChain(
       if (rank !== 0) return rank;
       return (a.level ?? 0) - (b.level ?? 0);
     });
-  }, [
-    artifactId,
-    currentArtifactType,
-    currentLevel,
-    incoming,
-    outgoing,
-    levelByArtifactId,
-  ]);
+  }, [artifactId, currentArtifactType, currentLevel, incoming, outgoing, levelByArtifactId]);
 
   return { stations, isLoading, error, isResolving, isOpenable, resolveEntry };
 }

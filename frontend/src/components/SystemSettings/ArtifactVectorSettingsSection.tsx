@@ -57,11 +57,7 @@ export function ArtifactVectorSettingsSection({
     } catch (err) {
       console.error("ArtifactVectorSettingsSection: failed to load settings", err);
       setLoadError(
-        toUserErrorMessage(
-          err,
-          t,
-          t("systemSettings.artifactVectorSettings.loadError")
-        )
+        toUserErrorMessage(err, t, t("systemSettings.artifactVectorSettings.loadError"))
       );
     }
   }, [t]);
@@ -77,8 +73,7 @@ export function ArtifactVectorSettingsSection({
     const hasStagedSecrets = Object.values(stagedSecrets).some(
       (value) => Object.keys(value).length > 0
     );
-    const selectorChanged =
-      settings != null && backend !== (settings.vector_backend ?? "");
+    const selectorChanged = settings != null && backend !== (settings.vector_backend ?? "");
     onDirtyChange?.(hasStagedOptions || hasStagedSecrets || selectorChanged);
   }, [stagedOptions, stagedSecrets, backend, settings, onDirtyChange]);
 
@@ -124,11 +119,7 @@ export function ArtifactVectorSettingsSection({
     } catch (err) {
       console.error("ArtifactVectorSettingsSection: failed to save settings", err);
       setSaveError(
-        toUserErrorMessage(
-          err,
-          t,
-          t("systemSettings.artifactVectorSettings.saveError")
-        )
+        toUserErrorMessage(err, t, t("systemSettings.artifactVectorSettings.saveError"))
       );
     } finally {
       setIsSaving(false);
@@ -150,11 +141,7 @@ export function ArtifactVectorSettingsSection({
     } catch (err) {
       console.error("ArtifactVectorSettingsSection: failed to reset settings", err);
       setSaveError(
-        toUserErrorMessage(
-          err,
-          t,
-          t("systemSettings.artifactVectorSettings.saveError")
-        )
+        toUserErrorMessage(err, t, t("systemSettings.artifactVectorSettings.saveError"))
       );
     } finally {
       setIsSaving(false);
@@ -208,10 +195,9 @@ export function ArtifactVectorSettingsSection({
           active: diagnostic.active,
         })}
         {fallbackActive
-          ? ` ${t(
-              `systemSettings.artifactVectorSettings.reason.${diagnostic.reason}`,
-              { defaultValue: diagnostic.reason }
-            )}`
+          ? ` ${t(`systemSettings.artifactVectorSettings.reason.${diagnostic.reason}`, {
+              defaultValue: diagnostic.reason,
+            })}`
           : ""}
       </p>
 
@@ -226,9 +212,7 @@ export function ArtifactVectorSettingsSection({
             setSavedNotice(null);
           }}
         >
-          <option value="">
-            {t("systemSettings.artifactVectorSettings.backendEnvDefault")}
-          </option>
+          <option value="">{t("systemSettings.artifactVectorSettings.backendEnvDefault")}</option>
           {settings.available_backends.map((name) => (
             <option key={name} value={name}>
               {name}

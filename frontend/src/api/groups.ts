@@ -72,11 +72,7 @@ export const groupsApi = {
   },
 
   /** Create a group. The title lives in the artifact's `custom_fields`. */
-  create(
-    workspaceId: UUID,
-    title: string,
-    description = ""
-  ): Promise<RequirementGroup> {
+  create(workspaceId: UUID, title: string, description = ""): Promise<RequirementGroup> {
     return apiClient.post<RequirementGroup>("/groups/", {
       workspace_id: workspaceId,
       title,
@@ -86,9 +82,7 @@ export const groupsApi = {
 
   /** The group's members, already ordered by their membership `sort_key`. */
   async members(groupId: UUID): Promise<GroupMember[]> {
-    const response = await apiClient.get<MembersResponse>(
-      `/groups/${groupId}/members/`
-    );
+    const response = await apiClient.get<MembersResponse>(`/groups/${groupId}/members/`);
     return response.members ?? [];
   },
 
@@ -101,13 +95,10 @@ export const groupsApi = {
     requirementId: UUID,
     afterTraceLinkId?: UUID
   ): Promise<GroupMember[]> {
-    const response = await apiClient.post<MembersResponse>(
-      `/groups/${groupId}/members/`,
-      {
-        requirement_id: requirementId,
-        ...(afterTraceLinkId ? { after_id: afterTraceLinkId } : {}),
-      }
-    );
+    const response = await apiClient.post<MembersResponse>(`/groups/${groupId}/members/`, {
+      requirement_id: requirementId,
+      ...(afterTraceLinkId ? { after_id: afterTraceLinkId } : {}),
+    });
     return response.members ?? [];
   },
 
@@ -128,13 +119,10 @@ export const groupsApi = {
     requirementId: UUID,
     afterTraceLinkId?: UUID
   ): Promise<MoveMemberResult> {
-    return apiClient.post<MoveMemberResult>(
-      `/groups/${groupId}/members/move/`,
-      {
-        requirement_id: requirementId,
-        ...(afterTraceLinkId ? { after_id: afterTraceLinkId } : {}),
-      }
-    );
+    return apiClient.post<MoveMemberResult>(`/groups/${groupId}/members/move/`, {
+      requirement_id: requirementId,
+      ...(afterTraceLinkId ? { after_id: afterTraceLinkId } : {}),
+    });
   },
 };
 
@@ -144,9 +132,7 @@ export const groupsApi = {
  * One request per group: the committed REST surface has no bulk endpoint, and
  * the group count is expected to stay in the tens. Requests run in parallel.
  */
-export async function loadGroupsWithMembers(
-  workspaceId: UUID
-): Promise<GroupWithMembers[]> {
+export async function loadGroupsWithMembers(workspaceId: UUID): Promise<GroupWithMembers[]> {
   const groups = await groupsApi.list(workspaceId);
   return Promise.all(
     groups.map(async (group) => ({

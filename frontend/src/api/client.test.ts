@@ -54,7 +54,7 @@ describe("apiClient — 401 vs 403 handling (REQ-051)", () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(mockResponse(401));
 
     await expect(
-      apiClient.get("/auth/me/", { suppressUnauthorizedNotification: true }),
+      apiClient.get("/auth/me/", { suppressUnauthorizedNotification: true })
     ).rejects.toBeDefined();
     expect(unauthorizedHandler).not.toHaveBeenCalled();
   });
@@ -62,9 +62,7 @@ describe("apiClient — 401 vs 403 handling (REQ-051)", () => {
   it("on 403 throws ForbiddenError and does NOT log the user out", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(mockResponse(403));
 
-    await expect(apiClient.get("/requirements")).rejects.toBeInstanceOf(
-      ForbiddenError
-    );
+    await expect(apiClient.get("/requirements")).rejects.toBeInstanceOf(ForbiddenError);
     expect(unauthorizedHandler).not.toHaveBeenCalled();
   });
 
@@ -89,9 +87,7 @@ describe("apiClient — 401 vs 403 handling (REQ-051)", () => {
       },
     } as unknown as Response);
 
-    await expect(apiClient.get("/requirements")).rejects.toThrow(
-      /permission/i
-    );
+    await expect(apiClient.get("/requirements")).rejects.toThrow(/permission/i);
   });
 
   it("ForbiddenError carries status 403 and a permission message", () => {
@@ -218,10 +214,7 @@ describe("apiClient — silent token refresh on 401 (GitHub #135)", () => {
       return originalCalls <= 2 ? mockResponse(401) : mockResponse(200, { ok: true });
     });
 
-    await Promise.all([
-      apiClient.get("/requirements"),
-      apiClient.get("/architecture"),
-    ]);
+    await Promise.all([apiClient.get("/requirements"), apiClient.get("/architecture")]);
 
     expect(refreshCalls).toBe(1);
     expect(unauthorizedHandler).not.toHaveBeenCalled();
@@ -430,9 +423,7 @@ describe("extractApiErrorMessage (#339/#340)", () => {
           ],
         },
       })
-    ).toBe(
-      "title: contains disallowed content: HTML markup is not permitted in free-text fields."
-    );
+    ).toBe("title: contains disallowed content: HTML markup is not permitted in free-text fields.");
   });
 
   it("names the offending field, because the caller renders this detached from it", () => {
@@ -491,9 +482,9 @@ describe("extractApiErrorMessage (#339/#340)", () => {
 
   it("extractErrorMessage still always yields a string", () => {
     expect(extractErrorMessage({ nope: true })).toBe("[object Object]");
-    expect(
-      extractErrorMessage({ error: { code: "X", message: "boom", details: [] } })
-    ).toBe("boom");
+    expect(extractErrorMessage({ error: { code: "X", message: "boom", details: [] } })).toBe(
+      "boom"
+    );
   });
 });
 
@@ -520,10 +511,9 @@ describe("apiClient.patchKeepalive — writes that outlive the document", () => 
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(mockResponse(200, { values: { a: false } }));
 
-    const result = await apiClient.patchKeepalive(
-      "/users/me/preference-values/",
-      { values: { a: false } }
-    );
+    const result = await apiClient.patchKeepalive("/users/me/preference-values/", {
+      values: { a: false },
+    });
 
     expect(result).toEqual({ values: { a: false } });
     const [url, init] = fetchSpy.mock.calls[0];
@@ -700,11 +690,12 @@ describe("asList — pagination envelope tolerance (INT-05)", () => {
 // ---------------------------------------------------------------------------
 
 describe("getAllPagesWithProgress (issue #2104)", () => {
-  const page = (
-    results: Array<{ id: string }>,
-    next: string | null,
-    count = 3,
-  ) => ({ count, next, previous: null, results });
+  const page = (results: Array<{ id: string }>, next: string | null, count = 3) => ({
+    count,
+    next,
+    previous: null,
+    results,
+  });
 
   const envelopeResponse = (body: unknown): Response =>
     ({ ok: true, status: 200, json: async () => body }) as Response;
@@ -720,7 +711,7 @@ describe("getAllPagesWithProgress (issue #2104)", () => {
   it("reports every page as it arrives and resolves the merged set", async () => {
     vi.spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(
-        envelopeResponse(page([{ id: "a" }, { id: "b" }], "/api/v1/x/?page=2", 3)),
+        envelopeResponse(page([{ id: "a" }, { id: "b" }], "/api/v1/x/?page=2", 3))
       )
       .mockResolvedValueOnce(envelopeResponse(page([{ id: "c" }], null, 3)));
 
@@ -735,7 +726,7 @@ describe("getAllPagesWithProgress (issue #2104)", () => {
           page: progress.page,
           ids: rows.map((r) => r.id),
         });
-      },
+      }
     );
 
     expect(result.count).toBe(3);
@@ -749,16 +740,14 @@ describe("getAllPagesWithProgress (issue #2104)", () => {
 
   it("de-duplicates rows across pages before reporting progress", async () => {
     vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        envelopeResponse(page([{ id: "a" }], "/api/v1/x/?page=2", 2)),
-      )
+      .mockResolvedValueOnce(envelopeResponse(page([{ id: "a" }], "/api/v1/x/?page=2", 2)))
       .mockResolvedValueOnce(envelopeResponse(page([{ id: "a" }], null, 2)));
 
     const loaded: number[] = [];
     const result = await getAllPagesWithProgress<{ id: string }>(
       "/tracelinks/",
       {},
-      (_rows, progress) => loaded.push(progress.loaded),
+      (_rows, progress) => loaded.push(progress.loaded)
     );
 
     expect(result.results).toHaveLength(1);
@@ -767,7 +756,7 @@ describe("getAllPagesWithProgress (issue #2104)", () => {
 
   it("works without a progress callback (same contract as getAllPagesWithCount)", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      envelopeResponse(page([{ id: "a" }], null, 1)),
+      envelopeResponse(page([{ id: "a" }], null, 1))
     );
 
     const result = await getAllPagesWithProgress<{ id: string }>("/tracelinks/");
@@ -792,8 +781,7 @@ describe("apiClient — bounded 429 backoff (GitHub #2169)", () => {
       ok: false,
       status: 429,
       headers: {
-        get: (name: string) =>
-          name.toLowerCase() === "retry-after" ? (retryAfter ?? null) : null,
+        get: (name: string) => (name.toLowerCase() === "retry-after" ? (retryAfter ?? null) : null),
       },
       json: async () => body,
       text: async () => JSON.stringify(body),
@@ -824,9 +812,7 @@ describe("apiClient — bounded 429 backoff (GitHub #2169)", () => {
   });
 
   it("stops after two retries and surfaces the 429 instead of looping", async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockImplementation(async () => throttled("0"));
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => throttled("0"));
 
     let caught: unknown;
     try {
@@ -843,9 +829,7 @@ describe("apiClient — bounded 429 backoff (GitHub #2169)", () => {
 
   it("does not retry a non-retryable 4xx or 5xx", async () => {
     for (const status of [400, 500]) {
-      const fetchSpy = vi
-        .spyOn(globalThis, "fetch")
-        .mockResolvedValue(mockResponse(status));
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(mockResponse(status));
 
       await expect(apiClient.get("/requirements/1")).rejects.toBeInstanceOf(ApiRequestError);
       expect(fetchSpy, `status ${status}`).toHaveBeenCalledTimes(1);

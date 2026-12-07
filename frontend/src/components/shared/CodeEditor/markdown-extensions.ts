@@ -22,7 +22,4 @@ import type { Extension } from "@codemirror/state";
 import { proseHighlighting } from "./code-editor-theme";
 
 /** Extensions that turn the shared frame into a markdown document editor. */
-export const markdownEditingExtensions: Extension[] = [
-  markdown(),
-  proseHighlighting,
-];
+export const markdownEditingExtensions: Extension[] = [markdown(), proseHighlighting];

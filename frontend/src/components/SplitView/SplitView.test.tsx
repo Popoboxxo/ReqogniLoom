@@ -47,7 +47,7 @@ function renderSplit(props: Partial<SplitViewProps> = {}) {
       list={<div data-testid="the-list">List content</div>}
       detail={<div data-testid="the-detail">Detail content</div>}
       {...props}
-    />,
+    />
   );
 }
 
@@ -295,7 +295,7 @@ describe("SplitView — concept contract", () => {
     expect(screen.queryByTestId("splitview-back")).toBeNull();
     expect(screen.queryByTestId("splitview-spine")).toBeNull();
     expect(readFileSync(join(__dirname, "SplitView.tsx"), "utf-8")).not.toContain(
-      "splitview-spine",
+      "splitview-spine"
     );
   });
 
@@ -310,8 +310,12 @@ describe("SplitView — concept contract", () => {
     try {
       const list = (
         <div>
-          <div role="button" aria-pressed="false" data-testid="row-a">A</div>
-          <div role="button" aria-pressed="true" data-testid="row-b">B</div>
+          <div role="button" aria-pressed="false" data-testid="row-a">
+            A
+          </div>
+          <div role="button" aria-pressed="true" data-testid="row-b">
+            B
+          </div>
         </div>
       );
       const { rerender } = render(<SplitView list={list} detail={<div>Detail</div>} />);
@@ -332,7 +336,11 @@ describe("SplitView — concept contract", () => {
     });
 
     try {
-      const row = <div role="treeitem" aria-selected={false} data-testid="row">Zeile</div>;
+      const row = (
+        <div role="treeitem" aria-selected={false} data-testid="row">
+          Zeile
+        </div>
+      );
       const { rerender } = render(<SplitView list={row} detail={<div>Detail</div>} />);
       fireEvent.click(screen.getByTestId("row"));
       expect(screen.getByTestId("splitview-detail").style.display).not.toBe("none");

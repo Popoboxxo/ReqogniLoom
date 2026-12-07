@@ -100,8 +100,6 @@ describe("useRiskDerivation", () => {
     expect(result.current.riskSaving).toBe(false);
     // The drafts stay reviewable — a failed commit must not discard them.
     expect(result.current.riskOpen).toBe(true);
-    expect(result.current.riskDrafts).toEqual([
-      { title: "Risk A", description: "desc A" },
-    ]);
+    expect(result.current.riskDrafts).toEqual([{ title: "Risk A", description: "desc A" }]);
   });
 });

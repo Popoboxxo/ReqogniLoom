@@ -63,7 +63,10 @@ export const diagramsApi = {
     return apiClient.post<Diagram>("/diagrams/", data);
   },
 
-  update(id: UUID, data: UpdateDiagramPayload): Promise<{
+  update(
+    id: UUID,
+    data: UpdateDiagramPayload
+  ): Promise<{
     version_number: number;
     payload_format: PayloadFormat;
     content: string;
@@ -81,31 +84,17 @@ export const diagramsApi = {
 
   /** GET /api/v1/diagrams/{id}/canvas-strokes/ — retrieve stroke data + SVG */
   fetchCanvasStrokes(id: UUID): Promise<CanvasStrokeResponse> {
-    return apiClient.get<CanvasStrokeResponse>(
-      `/diagrams/${id}/canvas-strokes/`
-    );
+    return apiClient.get<CanvasStrokeResponse>(`/diagrams/${id}/canvas-strokes/`);
   },
 
   /** POST /api/v1/diagrams/{id}/canvas-strokes/ — append strokes (auto-save) */
-  appendCanvasStrokes(
-    id: UUID,
-    data: CanvasStrokeData
-  ): Promise<CanvasStrokeResponse> {
-    return apiClient.post<CanvasStrokeResponse>(
-      `/diagrams/${id}/canvas-strokes/`,
-      data
-    );
+  appendCanvasStrokes(id: UUID, data: CanvasStrokeData): Promise<CanvasStrokeResponse> {
+    return apiClient.post<CanvasStrokeResponse>(`/diagrams/${id}/canvas-strokes/`, data);
   },
 
   /** PUT /api/v1/diagrams/{id}/canvas-strokes/ — replace all strokes */
-  saveCanvasStrokes(
-    id: UUID,
-    data: CanvasStrokeData
-  ): Promise<CanvasStrokeResponse> {
-    return apiClient.put<CanvasStrokeResponse>(
-      `/diagrams/${id}/canvas-strokes/`,
-      data
-    );
+  saveCanvasStrokes(id: UUID, data: CanvasStrokeData): Promise<CanvasStrokeResponse> {
+    return apiClient.put<CanvasStrokeResponse>(`/diagrams/${id}/canvas-strokes/`, data);
   },
 
   // -----------------------------------------------------------------------
@@ -114,27 +103,17 @@ export const diagramsApi = {
 
   /** GET /api/v1/diagrams/{id}/mermaid-source/ — get Mermaid source code */
   fetchMermaidSource(id: UUID): Promise<MermaidSourceResponse> {
-    return apiClient.get<MermaidSourceResponse>(
-      `/diagrams/${id}/mermaid-source/`
-    );
+    return apiClient.get<MermaidSourceResponse>(`/diagrams/${id}/mermaid-source/`);
   },
 
   /** PUT /api/v1/diagrams/{id}/mermaid-source/ — update Mermaid source */
-  saveMermaidSource(
-    id: UUID,
-    source: string
-  ): Promise<MermaidSourceResponse> {
-    return apiClient.put<MermaidSourceResponse>(
-      `/diagrams/${id}/mermaid-source/`,
-      { source }
-    );
+  saveMermaidSource(id: UUID, source: string): Promise<MermaidSourceResponse> {
+    return apiClient.put<MermaidSourceResponse>(`/diagrams/${id}/mermaid-source/`, { source });
   },
 
   /** GET /api/v1/diagrams/{id}/mermaid-preview/ — rendered preview data */
   fetchMermaidPreview(id: UUID): Promise<MermaidPreviewResponse> {
-    return apiClient.get<MermaidPreviewResponse>(
-      `/diagrams/${id}/mermaid-preview/`
-    );
+    return apiClient.get<MermaidPreviewResponse>(`/diagrams/${id}/mermaid-preview/`);
   },
 
   // `getTraceability` lived here until the link-type catalog migration: it

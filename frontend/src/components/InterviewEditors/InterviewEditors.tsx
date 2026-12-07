@@ -24,7 +24,10 @@ import { InterviewDetail } from "./InterviewDetail";
 import { useInterviewData } from "./useInterviewData";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { interviewsApi } from "../../api/interviews";
-import { INTERVIEW_ARTIFACT_TYPES, MULTI_START_PARAM } from "../../constants/interviewArtifactTypes";
+import {
+  INTERVIEW_ARTIFACT_TYPES,
+  MULTI_START_PARAM,
+} from "../../constants/interviewArtifactTypes";
 import styles from "./InterviewEditors.module.css";
 import { toUserErrorMessage } from "../../utils/userErrorMessage";
 
@@ -167,7 +170,7 @@ export default function InterviewEditors(): JSX.Element {
           title={t("interviews.newInterview", "New Interview")}
           description={t(
             "interviews.newInterviewDescription",
-            "Pick what you want to brainstorm -- the assistant will interview you for it.",
+            "Pick what you want to brainstorm -- the assistant will interview you for it."
           )}
           onClose={closeStartDialog}
           testId="interview-start-dialog"
@@ -196,7 +199,11 @@ export default function InterviewEditors(): JSX.Element {
                 disabled={startingType !== null}
                 onClick={() => void handleStart(type)}
               >
-                {startingType === type ? <Spinner label={t("actions.creating", "Starting...")} /> : type}
+                {startingType === type ? (
+                  <Spinner label={t("actions.creating", "Starting...")} />
+                ) : (
+                  type
+                )}
               </button>
             ))}
             {/* Discovery entry point for users who don't know yet which type

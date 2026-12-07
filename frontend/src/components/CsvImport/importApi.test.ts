@@ -48,11 +48,7 @@ describe("importApi.importCsv error handling", () => {
     };
     vi.mocked(globalThis.fetch).mockResolvedValue(jsonResponse(400, body));
 
-    const result = await importApi.importCsv(
-      "ws-1",
-      new File(["title\n"], "a.csv"),
-      "Requirement",
-    );
+    const result = await importApi.importCsv("ws-1", new File(["title\n"], "a.csv"), "Requirement");
 
     expect(result.success).toBe(false);
     expect(result.errors).toHaveLength(1);
@@ -68,13 +64,13 @@ describe("importApi.importCsv error handling", () => {
         skipped_count: 0,
         status: "ok",
         errors: [],
-      }),
+      })
     );
 
     const result = await importApi.importCsv(
       "ws-1",
       new File(["title\nA\n"], "a.csv"),
-      "Requirement",
+      "Requirement"
     );
 
     expect(result.warnings).toEqual([]);
@@ -82,11 +78,11 @@ describe("importApi.importCsv error handling", () => {
 
   it("still throws for a genuine transport/permission failure", async () => {
     vi.mocked(globalThis.fetch).mockResolvedValue(
-      jsonResponse(403, { error: { message: "Write permission required" } }),
+      jsonResponse(403, { error: { message: "Write permission required" } })
     );
 
     await expect(
-      importApi.importCsv("ws-1", new File(["title\n"], "a.csv"), "Requirement"),
+      importApi.importCsv("ws-1", new File(["title\n"], "a.csv"), "Requirement")
     ).rejects.toThrow("Write permission required");
   });
 });
@@ -197,28 +193,21 @@ describe("importApi.importReqif contract v2 (ADR-014)", () => {
     };
     vi.mocked(globalThis.fetch).mockResolvedValue(jsonResponse(200, body));
 
-    await importApi.importReqif(
-      "ws-1",
-      new File(["x"], "a.reqif"),
-      false,
-      "idem-key-1",
-    );
+    await importApi.importReqif("ws-1", new File(["x"], "a.reqif"), false, "idem-key-1");
 
     const call = vi.mocked(globalThis.fetch).mock.calls[0];
     const init = call[1] as RequestInit;
-    expect((init.headers as Record<string, string>)["Idempotency-Key"]).toBe(
-      "idem-key-1",
-    );
+    expect((init.headers as Record<string, string>)["Idempotency-Key"]).toBe("idem-key-1");
   });
 
   it("still throws for a genuine transport/permission failure (403)", async () => {
     vi.mocked(globalThis.fetch).mockResolvedValue(
-      jsonResponse(403, { error: { message: "Write permission required" } }),
+      jsonResponse(403, { error: { message: "Write permission required" } })
     );
 
-    await expect(
-      importApi.importReqif("ws-1", new File(["x"], "a.reqif")),
-    ).rejects.toThrow("Write permission required");
+    await expect(importApi.importReqif("ws-1", new File(["x"], "a.reqif"))).rejects.toThrow(
+      "Write permission required"
+    );
   });
 
   it("keeps skip-only legacy `errors` empty on a reimport payload", async () => {

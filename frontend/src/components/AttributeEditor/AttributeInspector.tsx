@@ -97,9 +97,7 @@ export function AttributeInspector({
           data-testid="attribute-inspector-audience"
           checked={attribute.audience === "expert"}
           disabled={readOnly}
-          onChange={(event) =>
-            onPatch({ audience: event.target.checked ? "expert" : "basic" })
-          }
+          onChange={(event) => onPatch({ audience: event.target.checked ? "expert" : "basic" })}
         />
       </label>
 
@@ -129,9 +127,7 @@ export function AttributeInspector({
           data-testid="attribute-inspector-label-de"
           value={attribute.label.de}
           disabled={readOnly}
-          onChange={(event) =>
-            onPatch({ label: { ...attribute.label, de: event.target.value } })
-          }
+          onChange={(event) => onPatch({ label: { ...attribute.label, de: event.target.value } })}
         />
       </label>
 
@@ -143,9 +139,7 @@ export function AttributeInspector({
           data-testid="attribute-inspector-label-en"
           value={attribute.label.en}
           disabled={readOnly}
-          onChange={(event) =>
-            onPatch({ label: { ...attribute.label, en: event.target.value } })
-          }
+          onChange={(event) => onPatch({ label: { ...attribute.label, en: event.target.value } })}
         />
       </label>
 

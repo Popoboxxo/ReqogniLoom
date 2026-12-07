@@ -35,11 +35,7 @@ import { join } from "node:path";
 import { createElement, type ComponentProps } from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type {
-  WorkflowGraph,
-  WorkflowState,
-  WorkflowTransition,
-} from "../api/workflows";
+import type { WorkflowGraph, WorkflowState, WorkflowTransition } from "../api/workflows";
 import {
   computeEdgeLabelCenter,
   layoutWorkflow,
@@ -59,11 +55,7 @@ import {
   shouldShowZoomFloorNotice,
 } from "../components/WorkflowEditor/fit-view";
 import { WorkflowCanvas } from "../components/WorkflowEditor/WorkflowCanvas";
-import {
-  resetXyflowStub,
-  stubFlowProps,
-  stubViewports,
-} from "./xyflow-stub";
+import { resetXyflowStub, stubFlowProps, stubViewports } from "./xyflow-stub";
 
 // The canvas under test drives React Flow only through the props it hands
 // over, so a stub that captures `minZoom`/`fitViewOptions`/`onMove` and records
@@ -111,8 +103,15 @@ const css = readFileSync(join(SRC, CSS_PATH), "utf-8");
  *  sweep renders on /workflows — including the reciprocal draft <-> in_review
  *  pair whose label centres coincide. */
 const EXTENDED_STATES = [
-  "draft", "proposed", "in_review", "approved", "implemented",
-  "verified", "released", "deprecated", "rejected",
+  "draft",
+  "proposed",
+  "in_review",
+  "approved",
+  "implemented",
+  "verified",
+  "released",
+  "deprecated",
+  "rejected",
 ];
 const EXTENDED_PAIRS: ReadonlyArray<readonly [string, string]> = [
   ["draft", "in_review"],
@@ -193,12 +192,7 @@ function distanceToBox(
   point: { x: number; y: number },
   box: { left: number; right: number; top: number; bottom: number }
 ): number {
-  if (
-    point.x >= box.left &&
-    point.x <= box.right &&
-    point.y >= box.top &&
-    point.y <= box.bottom
-  ) {
+  if (point.x >= box.left && point.x <= box.right && point.y >= box.top && point.y <= box.bottom) {
     return 0;
   }
   const dx = Math.max(box.left - point.x, 0, point.x - box.right);
@@ -236,10 +230,7 @@ describe("WorkflowEditor touch targets — minimum size (SC 2.5.8)", () => {
   });
 
   it("TransitionEdge applies the injected collision-avoidance offset to its label", () => {
-    const src = readFileSync(
-      join(SRC, "components/WorkflowEditor/TransitionEdge.tsx"),
-      "utf-8"
-    );
+    const src = readFileSync(join(SRC, "components/WorkflowEditor/TransitionEdge.tsx"), "utf-8");
     expect(src).toContain("data?.labelOffset");
     expect(src).toContain("labelX + labelOffset.x");
     expect(src).toContain("labelY + labelOffset.y");
@@ -252,7 +243,13 @@ describe("WorkflowEditor touch targets — minimum size (SC 2.5.8)", () => {
 
 describe("WorkflowEditor touch targets — clearance (SC 2.5.8 spacing exception)", () => {
   it("separates two labels whose bezier midpoints coincide (reciprocal edges)", () => {
-    const { nodes, edges } = graphFrom(["a", "b"], [["a", "b"], ["b", "a"]]);
+    const { nodes, edges } = graphFrom(
+      ["a", "b"],
+      [
+        ["a", "b"],
+        ["b", "a"],
+      ]
+    );
     expect(edges).toHaveLength(2);
 
     const before = new Map(nodes.map((n) => [n.id, n]));
@@ -308,7 +305,10 @@ describe("WorkflowEditor touch targets — clearance (SC 2.5.8 spacing exception
   it("does not move labels that were already clear of every target", () => {
     const { nodes, edges } = graphFrom(
       ["a", "b", "c"],
-      [["a", "b"], ["b", "c"]]
+      [
+        ["a", "b"],
+        ["b", "c"],
+      ]
     );
     const offsets = resolveEdgeLabelOffsets(edges, nodes);
     for (const offset of offsets.values()) {
@@ -382,10 +382,7 @@ describe("WorkflowEditor touch targets — rendered size at the zoom floor (SC 2
     // (`fitView` computed ~0.46, the floor clamped it back to 1). The floor is
     // now attached to the *intent*: the landing framing keeps the readable
     // zoom, the explicit overview fit may go below it.
-    const src = readFileSync(
-      join(SRC, "components/WorkflowEditor/WorkflowCanvas.tsx"),
-      "utf-8"
-    );
+    const src = readFileSync(join(SRC, "components/WorkflowEditor/WorkflowCanvas.tsx"), "utf-8");
     expect(src).toContain('fitViewOptions={fitViewOptionsFor("readable", 0)}');
     expect(src).toContain('applyFit("readable"');
     expect(fitMinZoomFor("readable")).toBe(MIN_CANVAS_ZOOM);
@@ -576,13 +573,8 @@ describe("WorkflowCanvas readable floor — rendered behaviour (#2111)", () => {
     // the programmatic-move window (fit duration + tail) is still open here.
     await waitFor(
       () => {
-        act(() =>
-          stubFlowProps.onMove?.(null, { x: 0, y: 0, zoom: overview.zoom - 0.05 })
-        );
-        expect(screen.getByTestId("workflow-fit-clamped")).toHaveAttribute(
-          "data-reason",
-          "zoom"
-        );
+        act(() => stubFlowProps.onMove?.(null, { x: 0, y: 0, zoom: overview.zoom - 0.05 }));
+        expect(screen.getByTestId("workflow-fit-clamped")).toHaveAttribute("data-reason", "zoom");
       },
       { timeout: 2000 }
     );

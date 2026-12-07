@@ -140,7 +140,8 @@ function isAssertion(candidate: { message: string; name: string }): boolean {
   if (/^AssertionError$/.test(candidate.name)) return true;
   // Vitest's expect failures carry the expected/received diff block.
   if (/expected .* to (be|equal|match|have|contain)/i.test(candidate.message)) return true;
-  if (/^\s*Expected:/.test(candidate.message) && /^\s*Received:/m.test(candidate.message)) return true;
+  if (/^\s*Expected:/.test(candidate.message) && /^\s*Received:/m.test(candidate.message))
+    return true;
   return false;
 }
 
@@ -193,7 +194,7 @@ const emptyCategories = (): Record<FlakyFailureCategory, number> => ({
  */
 export function buildArtifact(
   tests: readonly FlakyTestInput[] | null | undefined,
-  finishedAt: string = new Date().toISOString(),
+  finishedAt: string = new Date().toISOString()
 ): FlakyFailureArtifact {
   const byCategory = emptyCategories();
   const byFile = new Map<string, FlakyFailureRecord[]>();
@@ -214,7 +215,10 @@ export function buildArtifact(
     else byFile.set(record.file, [record]);
   }
 
-  const files: FlakyFailureFile[] = [...byFile.entries()].map(([file, failures]) => ({ file, failures }));
+  const files: FlakyFailureFile[] = [...byFile.entries()].map(([file, failures]) => ({
+    file,
+    failures,
+  }));
   let failed = 0;
   for (const file of files) failed += file.failures.length;
 

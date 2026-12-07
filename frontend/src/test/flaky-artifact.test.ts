@@ -26,7 +26,9 @@ describe("classifyFailure (#1117)", () => {
     expect(classifyFailure({ message: "test timed out in 5000ms." })).toBe("timeout");
     expect(classifyFailure({ message: "Test timed out in 5000ms" })).toBe("timeout");
     expect(classifyFailure({ message: "hook timed out in 1000ms" })).toBe("timeout");
-    expect(classifyFailure({ name: "TimeoutError", message: "operation timed out" })).toBe("timeout");
+    expect(classifyFailure({ name: "TimeoutError", message: "operation timed out" })).toBe(
+      "timeout"
+    );
   });
 
   it("puts assertion mismatches in the assertion bucket", () => {
@@ -76,8 +78,13 @@ describe("errorLocation", () => {
   });
 
   it("falls back to the first frame when every frame is vendor code", () => {
-    const stack = ["Error: boom", "    at Object.<anonymous> (node_modules/vitest/dist/index.js:1:1)"].join("\n");
-    expect(errorLocation(stack)).toBe("at Object.<anonymous> (node_modules/vitest/dist/index.js:1:1)");
+    const stack = [
+      "Error: boom",
+      "    at Object.<anonymous> (node_modules/vitest/dist/index.js:1:1)",
+    ].join("\n");
+    expect(errorLocation(stack)).toBe(
+      "at Object.<anonymous> (node_modules/vitest/dist/index.js:1:1)"
+    );
   });
 
   it("returns null without a stack", () => {
@@ -127,12 +134,27 @@ describe("buildArtifact", () => {
   it("counts categories across files so the timeout class is visible at a glance", () => {
     const artifact = buildArtifact(
       [
-        failed({ file: "a.test.ts", fullName: "t1", name: "t1", error: { message: "test timed out in 5000ms." } }),
-        failed({ file: "a.test.ts", fullName: "t2", name: "t2", error: { message: "expected 1 to equal 2" } }),
-        failed({ file: "b.test.ts", fullName: "t3", name: "t3", error: { message: "hook timed out in 1000ms" } }),
+        failed({
+          file: "a.test.ts",
+          fullName: "t1",
+          name: "t1",
+          error: { message: "test timed out in 5000ms." },
+        }),
+        failed({
+          file: "a.test.ts",
+          fullName: "t2",
+          name: "t2",
+          error: { message: "expected 1 to equal 2" },
+        }),
+        failed({
+          file: "b.test.ts",
+          fullName: "t3",
+          name: "t3",
+          error: { message: "hook timed out in 1000ms" },
+        }),
         failed({ file: "b.test.ts", fullName: "t4", name: "t4", error: { message: "weird" } }),
       ],
-      "2026-10-13T00:00:00.000Z",
+      "2026-10-13T00:00:00.000Z"
     );
 
     expect(artifact.failed).toBe(4);
@@ -147,7 +169,7 @@ describe("buildArtifact", () => {
         failed({ file: "a.test.ts", fullName: "t2", name: "t2" }),
         failed({ file: "b.test.ts", fullName: "t3", name: "t3" }),
       ],
-      "2026-10-13T00:00:00.000Z",
+      "2026-10-13T00:00:00.000Z"
     );
 
     expect(artifact.files).toBe(2);
@@ -163,7 +185,7 @@ describe("buildArtifact", () => {
   it("keeps a record for a failure with no error object, bucketed as other", () => {
     const artifact = buildArtifact(
       [failed({ error: null, fullName: "mystery", name: "mystery" })],
-      "2026-10-13T00:00:00.000Z",
+      "2026-10-13T00:00:00.000Z"
     );
     expect(artifact.failed).toBe(1);
     expect(artifact.files_failures[0].failures[0].category).toBe("other");

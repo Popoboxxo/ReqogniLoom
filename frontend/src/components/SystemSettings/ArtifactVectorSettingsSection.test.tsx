@@ -6,8 +6,7 @@ import { artifactVectorSettingsApi } from "../../api/system-artifact-vector-sett
 import "../../i18n/index";
 
 vi.mock("../../api/system-artifact-vector-settings", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../api/system-artifact-vector-settings")>();
+  const actual = await importOriginal<typeof import("../../api/system-artifact-vector-settings")>();
   return {
     ...actual,
     artifactVectorSettingsApi: {
@@ -69,27 +68,19 @@ describe("ArtifactVectorSettingsSection", () => {
   it("renders the selector, the schema-driven fields and the diagnostic", async () => {
     render(<ArtifactVectorSettingsSection />);
 
-    expect(
-      await screen.findByTestId("artifact-vector-settings-section")
-    ).toBeInTheDocument();
-    expect(screen.getByTestId("artifact-vector-settings-backend")).toHaveValue(
-      "qdrant"
+    expect(await screen.findByTestId("artifact-vector-settings-section")).toBeInTheDocument();
+    expect(screen.getByTestId("artifact-vector-settings-backend")).toHaveValue("qdrant");
+    expect(screen.getByTestId("artifact-vector-settings-qdrant-base-url")).toHaveValue(
+      "http://qdrant:6333"
     );
-    expect(
-      screen.getByTestId("artifact-vector-settings-qdrant-base-url")
-    ).toHaveValue("http://qdrant:6333");
-    expect(screen.getByTestId("artifact-vector-settings-diagnostic")).toHaveTextContent(
-      "qdrant"
-    );
+    expect(screen.getByTestId("artifact-vector-settings-diagnostic")).toHaveTextContent("qdrant");
   });
 
   it("saves the selected backend and the staged options", async () => {
     const user = userEvent.setup();
     render(<ArtifactVectorSettingsSection />);
 
-    const input = await screen.findByTestId(
-      "artifact-vector-settings-qdrant-base-url"
-    );
+    const input = await screen.findByTestId("artifact-vector-settings-qdrant-base-url");
     await user.clear(input);
     await user.type(input, "http://other:6333");
     await user.click(screen.getByTestId("artifact-vector-settings-save"));
@@ -108,10 +99,7 @@ describe("ArtifactVectorSettingsSection", () => {
     render(<ArtifactVectorSettingsSection />);
 
     await screen.findByTestId("artifact-vector-settings-section");
-    await user.selectOptions(
-      screen.getByTestId("artifact-vector-settings-backend"),
-      ""
-    );
+    await user.selectOptions(screen.getByTestId("artifact-vector-settings-backend"), "");
     await user.click(screen.getByTestId("artifact-vector-settings-save"));
 
     await waitFor(() => {
@@ -129,25 +117,17 @@ describe("ArtifactVectorSettingsSection", () => {
     await user.click(screen.getByTestId("artifact-vector-settings-reset"));
     expect(artifactVectorSettingsApi.reset).not.toHaveBeenCalled();
 
-    await user.click(
-      await screen.findByTestId("artifact-vector-settings-reset-confirm-confirm")
-    );
+    await user.click(await screen.findByTestId("artifact-vector-settings-reset-confirm-confirm"));
     await waitFor(() => {
       expect(artifactVectorSettingsApi.reset).toHaveBeenCalled();
     });
   });
 
   it("offers a retry when loading fails", async () => {
-    vi.mocked(artifactVectorSettingsApi.get).mockRejectedValueOnce(
-      new Error("boom")
-    );
+    vi.mocked(artifactVectorSettingsApi.get).mockRejectedValueOnce(new Error("boom"));
     render(<ArtifactVectorSettingsSection />);
 
-    expect(
-      await screen.findByTestId("artifact-vector-settings-error")
-    ).toBeInTheDocument();
-    expect(
-      screen.getByTestId("artifact-vector-settings-retry")
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("artifact-vector-settings-error")).toBeInTheDocument();
+    expect(screen.getByTestId("artifact-vector-settings-retry")).toBeInTheDocument();
   });
 });

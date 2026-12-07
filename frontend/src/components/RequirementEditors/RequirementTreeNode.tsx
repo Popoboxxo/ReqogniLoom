@@ -26,18 +26,18 @@
  * never traversed again.
  */
 
-import React, { useMemo, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
-import { tracelinksApi } from '../../api/tracelinks';
-import { getArtifactRoute } from '../../utils/artifactRoutes';
+import React, { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
+import { tracelinksApi } from "../../api/tracelinks";
+import { getArtifactRoute } from "../../utils/artifactRoutes";
 import {
   formatShortId,
   hierarchyRelation,
   type HierarchyRelation,
-} from '../../utils/traceEndpoints';
-import type { UUID } from '../../types';
-import styles from './RequirementTreeNode.module.css';
+} from "../../utils/traceEndpoints";
+import type { UUID } from "../../types";
+import styles from "./RequirementTreeNode.module.css";
 
 /** Max depth — bounds recursion for deep decomposition chains */
 const MAX_DEPTH = 3;
@@ -176,7 +176,7 @@ export const RequirementTreeNode: React.FC<RequirementTreeNodeProps> = ({
   // Group neighbours by direction (parents above, children below).
   const groups = new Map<HierarchyRelation, HierarchyNode[]>();
   for (const child of childNodes ?? []) {
-    const relation = child.relation ?? 'child';
+    const relation = child.relation ?? "child";
     const bucket = groups.get(relation) ?? [];
     bucket.push(child);
     groups.set(relation, bucket);
@@ -189,7 +189,7 @@ export const RequirementTreeNode: React.FC<RequirementTreeNodeProps> = ({
     if (onSelectRequirement) {
       onSelectRequirement(routeId);
     } else {
-      navigate(getArtifactRoute(node.artifactType || 'Requirement', routeId));
+      navigate(getArtifactRoute(node.artifactType || "Requirement", routeId));
     }
   };
 
@@ -199,7 +199,7 @@ export const RequirementTreeNode: React.FC<RequirementTreeNodeProps> = ({
       data-req-id={routeId}
       data-artifact-id={node.artifactId}
       data-relation={node.relation}
-      data-cycle={isCycle ? 'true' : undefined}
+      data-cycle={isCycle ? "true" : undefined}
       data-depth={depth}
       className={depth === 0 ? styles.node : styles.nodeIndented}
     >
@@ -210,20 +210,22 @@ export const RequirementTreeNode: React.FC<RequirementTreeNodeProps> = ({
           onClick={() => void toggle()}
           disabled={toggleDisabled}
           aria-expanded={expanded}
-          aria-label={expanded ? t('editor.collapseNode', 'Collapse') : t('editor.expandNode', 'Expand')}
-          title={isCycle ? t('traceability.cycleNode') : undefined}
+          aria-label={
+            expanded ? t("editor.collapseNode", "Collapse") : t("editor.expandNode", "Expand")
+          }
+          title={isCycle ? t("traceability.cycleNode") : undefined}
           className={
-            'btn-icon ' +
+            "btn-icon " +
             styles.toggle +
-            ' ' +
+            " " +
             (toggleDisabled ? styles.toggleDisabled : styles.toggleEnabled)
           }
         >
-          {toggleDisabled ? '·' : expanded ? '▼' : '▶'}
+          {toggleDisabled ? "·" : expanded ? "▼" : "▶"}
         </button>
 
         <span data-testid="req-tree-type" className={styles.typeBadge}>
-          {node.artifactType || 'Req'}
+          {node.artifactType || "Req"}
         </span>
 
         {node.isOutdated ? (
@@ -242,11 +244,11 @@ export const RequirementTreeNode: React.FC<RequirementTreeNodeProps> = ({
               data-testid="req-tree-outdated-badge"
               className={styles.outdatedBadge}
               title={t(
-                'tracelinks.outdatedHint',
-                'Das verknüpfte Artefakt wurde gelöscht. Der Link bleibt für den Audit-Trail erhalten.'
+                "tracelinks.outdatedHint",
+                "Das verknüpfte Artefakt wurde gelöscht. Der Link bleibt für den Audit-Trail erhalten."
               )}
             >
-              {t('tracelinks.outdated', 'Gelöscht')}
+              {t("tracelinks.outdated", "Gelöscht")}
             </span>
           </>
         ) : (
@@ -266,13 +268,13 @@ export const RequirementTreeNode: React.FC<RequirementTreeNodeProps> = ({
         <div>
           {loading && (
             <p role="status" className={styles.statusText}>
-              {t('loading')}
+              {t("loading")}
             </p>
           )}
 
           {error && (
             <div role="alert" data-testid="req-tree-error" className={styles.error}>
-              <span>{error}</span>{' '}
+              <span>{error}</span>{" "}
               <button
                 type="button"
                 data-testid="req-tree-retry"
@@ -280,14 +282,14 @@ export const RequirementTreeNode: React.FC<RequirementTreeNodeProps> = ({
                 disabled={loading}
                 className={`btn-secondary ${styles.retryButton}`}
               >
-                {t('editor.retryLoadChildren')}
+                {t("editor.retryLoadChildren")}
               </button>
             </div>
           )}
 
           {!loading && !error && childNodes && childNodes.length === 0 && (
             <p data-testid="req-tree-empty" className={styles.statusText}>
-              {t('traceability.none')}
+              {t("traceability.none")}
             </p>
           )}
 
@@ -301,9 +303,9 @@ export const RequirementTreeNode: React.FC<RequirementTreeNodeProps> = ({
                 className={styles.group}
               >
                 <div className={styles.groupLabel}>
-                  {relation === 'parent'
-                    ? `↑ ${t('traceability.upstream')}`
-                    : `↓ ${t('traceability.downstream')}`}
+                  {relation === "parent"
+                    ? `↑ ${t("traceability.upstream")}`
+                    : `↓ ${t("traceability.downstream")}`}
                 </div>
 
                 {nodes.map((child) => (
@@ -326,4 +328,4 @@ export const RequirementTreeNode: React.FC<RequirementTreeNodeProps> = ({
   );
 };
 
-RequirementTreeNode.displayName = 'RequirementTreeNode';
+RequirementTreeNode.displayName = "RequirementTreeNode";

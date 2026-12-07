@@ -79,16 +79,10 @@ export const artifactsApi = {
    * N+1 without a batch endpoint).
    */
   baselineMembership(id: UUID): Promise<BaselineMembershipResponse> {
-    return apiClient.get<BaselineMembershipResponse>(
-      `/artifacts/${id}/baseline-membership/`
-    );
+    return apiClient.get<BaselineMembershipResponse>(`/artifacts/${id}/baseline-membership/`);
   },
 
-  create(data: {
-    workspace_id: UUID;
-    artifact_type: string;
-    parent_id?: UUID;
-  }): Promise<Artifact> {
+  create(data: { workspace_id: UUID; artifact_type: string; parent_id?: UUID }): Promise<Artifact> {
     return apiClient.post<Artifact>("/artifacts/", data);
   },
 
@@ -124,10 +118,7 @@ export const artifactsApi = {
    * `extractBulkErrors`). A 400 is a *request* problem (empty list, more than
    * `BULK_UPDATE_MAX_ENTRIES` entries) and carries no per-entry detail.
    */
-  bulkUpdate(
-    workspaceId: UUID,
-    entries: BulkUpdateEntry[]
-  ): Promise<BulkUpdateResult> {
+  bulkUpdate(workspaceId: UUID, entries: BulkUpdateEntry[]): Promise<BulkUpdateResult> {
     return apiClient.patch<BulkUpdateResult>("/artifacts/bulk-update/", {
       workspace_id: workspaceId,
       entries,

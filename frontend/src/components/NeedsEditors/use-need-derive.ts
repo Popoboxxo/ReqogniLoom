@@ -38,16 +38,11 @@ export interface UseNeedDeriveResult {
   markAccepted: (count: number) => void;
 }
 
-export function useNeedDerive({
-  need,
-  t,
-}: UseNeedDeriveOptions): UseNeedDeriveResult {
+export function useNeedDerive({ need, t }: UseNeedDeriveOptions): UseNeedDeriveResult {
   const [isDeriving, setIsDeriving] = useState(false);
   const [derivationStatus, setDerivationStatus] = useState<string | null>(null);
   const [derivationIsError, setDerivationIsError] = useState(false);
-  const [derivedDrafts, setDerivedDrafts] = useState<DerivedRequirementDraft[] | null>(
-    null
-  );
+  const [derivedDrafts, setDerivedDrafts] = useState<DerivedRequirementDraft[] | null>(null);
 
   // Issue #1092: stable identity — the route's <AiActionSection> action list
   // depends on it, and an unstable callback would invalidate the memo on every

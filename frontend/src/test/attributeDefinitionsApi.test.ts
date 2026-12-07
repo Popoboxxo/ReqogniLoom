@@ -31,9 +31,7 @@ describe("attributeDefinitionsApi", () => {
   it("reads a global default per item type and preset", async () => {
     vi.mocked(apiClient.get).mockResolvedValue({ ...DEFINITION, initialized: true });
     await attributeDefinitionsApi.getGlobal("Risk", "standard");
-    expect(apiClient.get).toHaveBeenCalledWith(
-      "/attribute-defaults/Risk/standard/"
-    );
+    expect(apiClient.get).toHaveBeenCalledWith("/attribute-defaults/Risk/standard/");
   });
 
   it("url-encodes the item type", async () => {
@@ -47,40 +45,35 @@ describe("attributeDefinitionsApi", () => {
   it("lists global defaults with optional filters", async () => {
     vi.mocked(apiClient.get).mockResolvedValue({ definitions: [] });
     await attributeDefinitionsApi.listGlobal({ itemType: "Risk" });
-    expect(apiClient.get).toHaveBeenCalledWith(
-      "/attribute-defaults/?item_type=Risk"
-    );
+    expect(apiClient.get).toHaveBeenCalledWith("/attribute-defaults/?item_type=Risk");
   });
 
   it("sends the attribute list as the PUT body", async () => {
     vi.mocked(apiClient.put).mockResolvedValue({ ...DEFINITION, initialized: true });
     await attributeDefinitionsApi.putGlobal("Risk", "standard", []);
-    expect(apiClient.put).toHaveBeenCalledWith(
-      "/attribute-defaults/Risk/standard/",
-      { attributes: [] }
-    );
+    expect(apiClient.put).toHaveBeenCalledWith("/attribute-defaults/Risk/standard/", {
+      attributes: [],
+    });
   });
 
   it("includes sections in the PUT body when given", async () => {
     vi.mocked(apiClient.put).mockResolvedValue({ ...DEFINITION, initialized: true });
-    await attributeDefinitionsApi.putGlobal("Risk", "standard", [], [
-      { name: "general", order: 0, visible: true, layout: "full" },
-    ]);
-    expect(apiClient.put).toHaveBeenCalledWith(
-      "/attribute-defaults/Risk/standard/",
-      {
-        attributes: [],
-        sections: [{ name: "general", order: 0, visible: true, layout: "full" }],
-      }
+    await attributeDefinitionsApi.putGlobal(
+      "Risk",
+      "standard",
+      [],
+      [{ name: "general", order: 0, visible: true, layout: "full" }]
     );
+    expect(apiClient.put).toHaveBeenCalledWith("/attribute-defaults/Risk/standard/", {
+      attributes: [],
+      sections: [{ name: "general", order: 0, visible: true, layout: "full" }],
+    });
   });
 
   it("reads a workspace definition", async () => {
     vi.mocked(apiClient.get).mockResolvedValue(DEFINITION);
     await attributeDefinitionsApi.getWorkspace("ws-1", "Risk");
-    expect(apiClient.get).toHaveBeenCalledWith(
-      "/workspaces/ws-1/attribute-definitions/Risk/"
-    );
+    expect(apiClient.get).toHaveBeenCalledWith("/workspaces/ws-1/attribute-definitions/Risk/");
   });
 
   it("resets a workspace definition", async () => {
@@ -131,9 +124,7 @@ describe("attributeDefinitionsApi", () => {
   it("deletes a global attribute by name via a query parameter", async () => {
     vi.mocked(apiClient.delete).mockResolvedValue(DEFINITION);
     await attributeDefinitionsApi.deleteGlobalAttribute("Risk", "standard", "note");
-    expect(apiClient.delete).toHaveBeenCalledWith(
-      "/attribute-defaults/Risk/standard/?name=note"
-    );
+    expect(apiClient.delete).toHaveBeenCalledWith("/attribute-defaults/Risk/standard/?name=note");
   });
 
   it("posts a new workspace-only attribute", async () => {
@@ -144,10 +135,13 @@ describe("attributeDefinitionsApi", () => {
       required: false,
       section: "general",
     });
-    expect(apiClient.post).toHaveBeenCalledWith(
-      "/workspaces/ws-1/attribute-definitions/Risk/",
-      { name: "risk_comment", kind: "extended", type: "text", required: false, section: "general" }
-    );
+    expect(apiClient.post).toHaveBeenCalledWith("/workspaces/ws-1/attribute-definitions/Risk/", {
+      name: "risk_comment",
+      kind: "extended",
+      type: "text",
+      required: false,
+      section: "general",
+    });
   });
 
   it("deletes a workspace attribute by name via a query parameter", async () => {

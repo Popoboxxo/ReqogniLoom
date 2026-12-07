@@ -43,7 +43,7 @@ vi.mock("react-i18next", () => ({
         "tracelinks.empty": "Keine Links.",
         "needs.selectNeed": "Bedarf wählen",
         "nav.needs": "Bedarfe",
-        "loading": "Lädt...",
+        loading: "Lädt...",
       };
       return map[key] ?? key;
     },
@@ -107,13 +107,7 @@ vi.mock("../components/NeedsEditors/NeedList", () => ({
 // #1762/M2: the route moved to SplitView's concept contract — render both
 // panes so the form-state assertions below still see the detail.
 vi.mock("../components/SplitView/SplitView", () => ({
-  SplitView: ({
-    list,
-    detail,
-  }: {
-    list: React.ReactNode;
-    detail: React.ReactNode;
-  }) => (
+  SplitView: ({ list, detail }: { list: React.ReactNode; detail: React.ReactNode }) => (
     <div>
       {list}
       {detail}
@@ -158,7 +152,9 @@ vi.mock("../api/architecture", () => ({
 
 vi.mock("../api/tracelinks", () => ({
   tracelinksApi: {
-    listForArtifact: vi.fn().mockResolvedValue({ results: [], count: 0, next: null, previous: null }),
+    listForArtifact: vi
+      .fn()
+      .mockResolvedValue({ results: [], count: 0, next: null, previous: null }),
     create: vi.fn().mockResolvedValue({}),
     delete: vi.fn().mockResolvedValue(undefined),
   },
@@ -237,7 +233,12 @@ const clickDerive = async () => {
 describe("NeedsEditors — AI derive feedback (REQ-008)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(tracelinksApi.listForArtifact).mockResolvedValue({ results: [], count: 0, next: null, previous: null });
+    vi.mocked(tracelinksApi.listForArtifact).mockResolvedValue({
+      results: [],
+      count: 0,
+      next: null,
+      previous: null,
+    });
   });
 
   it("shows error message with role=alert when AI derive fails (REQ-008 B1)", async () => {
@@ -270,7 +271,12 @@ describe("NeedsEditors — AI derive feedback (REQ-008)", () => {
 describe("NeedsEditors — AI derive Draft/Accept (REQ-L2-AI-002)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(tracelinksApi.listForArtifact).mockResolvedValue({ results: [], count: 0, next: null, previous: null });
+    vi.mocked(tracelinksApi.listForArtifact).mockResolvedValue({
+      results: [],
+      count: 0,
+      next: null,
+      previous: null,
+    });
   });
 
   it("renders the returned drafts for review instead of a fake success message", async () => {
@@ -373,7 +379,9 @@ describe("NeedsEditors — AI derive Draft/Accept (REQ-L2-AI-002)", () => {
   it("surfaces the server's validation message verbatim (e.g. a minimal-preset workspace)", async () => {
     vi.mocked(stakeholderNeedApi.deriveRequirements).mockResolvedValue({ drafts: DRAFTS });
     vi.mocked(stakeholderNeedApi.acceptDerivedRequirements).mockRejectedValue({
-      error: { message: "This workspace cannot create reviewable AI proposals: no 'proposed' state." },
+      error: {
+        message: "This workspace cannot create reviewable AI proposals: no 'proposed' state.",
+      },
     });
 
     render(<NeedsEditors />);

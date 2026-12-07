@@ -21,8 +21,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 
 vi.mock("../../api/baselines", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../api/baselines")>();
+  const actual = await importOriginal<typeof import("../../api/baselines")>();
   return {
     ...actual,
     baselinesApi: {
@@ -47,10 +46,7 @@ vi.mock("../../context/AuthContext", () => ({
   useAuth: () => ({ roles: ["admin"] }),
 }));
 vi.mock("react-i18next", () => {
-  const t = (
-    key: string,
-    fallbackOrOptions?: string | Record<string, unknown>,
-  ): string =>
+  const t = (key: string, fallbackOrOptions?: string | Record<string, unknown>): string =>
     typeof fallbackOrOptions === "string" ? fallbackOrOptions : key;
   return { useTranslation: () => ({ t }) };
 });
@@ -71,8 +67,7 @@ const MOCK_WORKSPACE = {
 const BLOCKED_ENVELOPE = {
   error: {
     code: "SE_AUDITOR_BLOCKED",
-    message:
-      "Baseline cannot be created: the SE-Auditor reported 77 blocking finding(s) …",
+    message: "Baseline cannot be created: the SE-Auditor reported 77 blocking finding(s) …",
     details: [],
   },
 };
@@ -84,7 +79,7 @@ const renderView = () => {
   return render(
     <QueryClientProvider client={queryClient}>
       <BaselinesView />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
 };
 
@@ -123,9 +118,7 @@ describe("BaselinesView — SE-Auditor override (GH-513)", () => {
   });
 
   it("offers the override panel after a blocked create", async () => {
-    vi.mocked(baselinesModule.baselinesApi.create).mockRejectedValue(
-      BLOCKED_ENVELOPE,
-    );
+    vi.mocked(baselinesModule.baselinesApi.create).mockRejectedValue(BLOCKED_ENVELOPE);
     const user = userEvent.setup();
 
     renderView();
@@ -153,9 +146,7 @@ describe("BaselinesView — SE-Auditor override (GH-513)", () => {
     createMock.mockRejectedValueOnce(BLOCKED_ENVELOPE);
     createMock.mockResolvedValueOnce(created as any);
     // Selecting the new baseline triggers the detail query.
-    vi.mocked(baselinesModule.baselinesApi.get).mockResolvedValue(
-      created as any,
-    );
+    vi.mocked(baselinesModule.baselinesApi.get).mockResolvedValue(created as any);
     const user = userEvent.setup();
 
     renderView();
@@ -166,7 +157,7 @@ describe("BaselinesView — SE-Auditor override (GH-513)", () => {
     });
     await user.type(
       screen.getByTestId("baseline-override-reason"),
-      "Accepted deviation for the beta cut.",
+      "Accepted deviation for the beta cut."
     );
     await user.click(screen.getByTestId("baseline-override-submit-btn"));
 
@@ -193,8 +184,6 @@ describe("BaselinesView — SE-Auditor override (GH-513)", () => {
     await waitFor(() => {
       expect(screen.getByText("gate not evaluable")).toBeInTheDocument();
     });
-    expect(
-      screen.queryByTestId("baseline-override-panel"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("baseline-override-panel")).not.toBeInTheDocument();
   });
 });

@@ -40,7 +40,7 @@ function renderGuard(): ReturnType<typeof render> {
           <div data-testid="editor-mounted" />
         </DiagramRouteGuard>
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
 }
 
@@ -54,17 +54,12 @@ describe("<DiagramRouteGuard> (issue #2299)", () => {
 
     const { container } = renderGuard();
 
-    expect(
-      await screen.findByTestId("artifact-not-found-page"),
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("artifact-not-found-page")).toBeInTheDocument();
     expect(container.querySelectorAll("h1")).toHaveLength(1);
     expect(
-      screen.getByRole("heading", { level: 1, name: "artifactNotFound.title" }),
+      screen.getByRole("heading", { level: 1, name: "artifactNotFound.title" })
     ).toBeInTheDocument();
-    expect(screen.getByTestId("artifact-not-found-back")).toHaveAttribute(
-      "href",
-      "/diagrams",
-    );
+    expect(screen.getByTestId("artifact-not-found-back")).toHaveAttribute("href", "/diagrams");
     // The editor must not mount behind the not-found state.
     expect(screen.queryByTestId("editor-mounted")).toBeNull();
   });

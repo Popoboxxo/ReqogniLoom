@@ -24,12 +24,7 @@ export interface DisplayFieldProps {
   testId: string;
 }
 
-export function DisplayField({
-  attribute,
-  value,
-  errors,
-  testId,
-}: DisplayFieldProps): JSX.Element {
+export function DisplayField({ attribute, value, errors, testId }: DisplayFieldProps): JSX.Element {
   const { i18n, t } = useTranslation();
   const display = resolveDisplayProps(attribute);
   const formatted = formatAttributeValue(attribute, value, i18n.language, t);

@@ -10,11 +10,7 @@
 import { useCallback } from "react";
 import type { TFunction } from "i18next";
 import { toUserErrorMessage } from "../../utils/userErrorMessage";
-import {
-  bulkConfirm,
-  type ReviewBulkAction,
-  type ReviewBulkResult,
-} from "./review-bulk";
+import { bulkConfirm, type ReviewBulkAction, type ReviewBulkResult } from "./review-bulk";
 import type { ReviewQueueMode } from "./useReviewsData";
 
 export interface UseReviewBulkActionsOptions {
@@ -64,7 +60,7 @@ export function useReviewBulkActions({
         const { confirmed, failed } = await bulkConfirm(
           selectedIds,
           (id) => confirmReviewItem(id, action),
-          (_id, error) => failures.push(toUserErrorMessage(error, t)),
+          (_id, error) => failures.push(toUserErrorMessage(error, t))
         );
         clearSelection();
         setBulkReason("");
@@ -91,7 +87,7 @@ export function useReviewBulkActions({
       setBulkError,
       setBulkReason,
       t,
-    ],
+    ]
   );
 
   /** #1193: confirm the selected proposals as one sequential run. */
@@ -103,7 +99,7 @@ export function useReviewBulkActions({
       const { confirmed, failed } = await bulkConfirm(
         selectedIds,
         (id) => confirmProposal(id, changeReason),
-        (_id, error) => failures.push(toUserErrorMessage(error, t)),
+        (_id, error) => failures.push(toUserErrorMessage(error, t))
       );
       clearSelection();
       setBulkResult({

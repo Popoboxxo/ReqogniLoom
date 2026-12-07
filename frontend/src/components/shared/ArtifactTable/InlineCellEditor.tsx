@@ -29,8 +29,7 @@ export const UPDATE_BY_ITEM_TYPE: Record<
   string,
   (row: TableRow, data: Record<string, unknown>, version: number) => Promise<unknown>
 > = {
-  Requirement: (row, data, version) =>
-    requirementsApi.update(row.id, data, version),
+  Requirement: (row, data, version) => requirementsApi.update(row.id, data, version),
   StakeholderNeed: (row, data, version) =>
     stakeholderNeedApi.update(row.id, { ...data, expected_version: version }),
   ArchitectureElement: (row, data, version) =>
@@ -39,20 +38,14 @@ export const UPDATE_BY_ITEM_TYPE: Record<
     testcasesApi.update(row.id, { ...data, expected_version: version }),
   Adr: (row, data, version) =>
     adrsApi.update(row.id, { ...data, expected_version: version } as never),
-  Risk: (row, data, version) =>
-    risksApi.update(row.id, { ...data, expected_version: version }),
-  Issue: (row, data, version) =>
-    issuesApi.update(row.id, { ...data, expected_version: version }),
+  Risk: (row, data, version) => risksApi.update(row.id, { ...data, expected_version: version }),
+  Issue: (row, data, version) => issuesApi.update(row.id, { ...data, expected_version: version }),
   GlossaryTerm: (row, data, version) =>
     glossaryApi.update(row.id, { ...data, expected_version: version } as never),
 };
 
 /** The single-item write for one cell; throws when the type is unsupported. */
-export async function updateCellValue(
-  row: TableRow,
-  field: string,
-  value: unknown
-): Promise<void> {
+export async function updateCellValue(row: TableRow, field: string, value: unknown): Promise<void> {
   const update = UPDATE_BY_ITEM_TYPE[row.item_type];
   if (!update) throw new Error(`Unsupported item type: ${row.item_type}`);
   await update(row, { [field]: value }, row.version);

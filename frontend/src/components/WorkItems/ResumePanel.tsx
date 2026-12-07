@@ -12,11 +12,7 @@ import { useTranslation } from "react-i18next";
 import { Badge } from "../shared/Badge";
 import { StatusBadge } from "../shared/StatusBadge";
 import type { WorkItemResume, WorkItemResumeEntry } from "../../types";
-import {
-  workItemKindLabel,
-  workItemKindVariant,
-  workItemStatusLabel,
-} from "./workItemLabels";
+import { workItemKindLabel, workItemKindVariant, workItemStatusLabel } from "./workItemLabels";
 import styles from "./WorkItems.module.css";
 
 export interface ResumePanelProps {
@@ -46,9 +42,7 @@ function ResumeRow({
         data-testid={`${testIdPrefix}-item-${entry.id}`}
         onClick={() => onSelect(entry.id)}
       >
-        <Badge variant={workItemKindVariant(entry.kind)}>
-          {workItemKindLabel(t, entry.kind)}
-        </Badge>
+        <Badge variant={workItemKindVariant(entry.kind)}>{workItemKindLabel(t, entry.kind)}</Badge>
         <StatusBadge
           status={entry.status}
           label={workItemStatusLabel(t, entry.status)}
@@ -56,9 +50,7 @@ function ResumeRow({
         />
         <span>{entry.uid ?? entry.id.slice(0, 8)}</span>
         {entry.next_action && <span>{entry.next_action}</span>}
-        {entry.blocked_reason && (
-          <span className={styles.error}>{entry.blocked_reason}</span>
-        )}
+        {entry.blocked_reason && <span className={styles.error}>{entry.blocked_reason}</span>}
       </button>
     </li>
   );
@@ -140,12 +132,7 @@ export function ResumePanel({
         ) : (
           <ul className={styles.resumeList}>
             {openItems.map((entry) => (
-              <ResumeRow
-                key={entry.id}
-                entry={entry}
-                onSelect={onSelect}
-                testIdPrefix={testId}
-              />
+              <ResumeRow key={entry.id} entry={entry} onSelect={onSelect} testIdPrefix={testId} />
             ))}
           </ul>
         )}

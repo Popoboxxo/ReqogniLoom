@@ -42,7 +42,7 @@ export const usersApi = {
    */
   list: async (): Promise<ManagedUser[]> => {
     const body = await apiClient.get<PaginatedResponse<ManagedUser> | ManagedUser[]>(
-      "/users/?page_size=100",
+      "/users/?page_size=100"
     );
     return asList<ManagedUser>(body);
   },

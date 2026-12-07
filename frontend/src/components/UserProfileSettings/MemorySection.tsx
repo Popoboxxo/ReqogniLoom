@@ -176,9 +176,7 @@ export function MemorySection(): JSX.Element {
     // A HARD_OFF slot is never writable — the backend rejects it.
     if (slot.hard_off) return;
     const previous = selfDisabledSlots;
-    const next = nextOn
-      ? previous.filter((name) => name !== slot.name)
-      : [...previous, slot.name];
+    const next = nextOn ? previous.filter((name) => name !== slot.name) : [...previous, slot.name];
     setSelfDisabledSlots(next);
     void saveSettings({ disabled_slots: next }, () => setSelfDisabledSlots(previous));
   };
@@ -226,7 +224,6 @@ export function MemorySection(): JSX.Element {
   // group below; only the genuinely toggleable slots stay a fieldset.
   const toggleableSlots = availableSlots.filter((slot) => !slot.hard_off);
   const hardOffSlots = availableSlots.filter((slot) => slot.hard_off);
-
 
   return (
     <section className={styles.section} data-testid="memory-self-service-section">
@@ -277,19 +274,13 @@ export function MemorySection(): JSX.Element {
           )}
 
           {availableSlots.length > 0 && (
-            <fieldset
-              className={styles.slotGroup}
-              data-testid="memory-self-service-disabled-slots"
-            >
+            <fieldset className={styles.slotGroup} data-testid="memory-self-service-disabled-slots">
               <legend className={styles.slotLegend}>
                 {t("memorySelfService.enabledLabel", "Memory for my AI activities")}
               </legend>
               {toggleableSlots.map((slot) => (
                 <div key={slot.name} className={styles.slotRow}>
-                  <label
-                    className={styles.toggleLabel}
-                    data-disabled={isSavingSettings}
-                  >
+                  <label className={styles.toggleLabel} data-disabled={isSavingSettings}>
                     <input
                       type="checkbox"
                       data-testid={`memory-self-service-slot-toggle-${slotTestIdSegment(
@@ -312,36 +303,22 @@ export function MemorySection(): JSX.Element {
               data-testid="memory-self-service-hard-off"
               aria-labelledby="memory-self-service-hard-off-title"
             >
-              <h3
-                id="memory-self-service-hard-off-title"
-                className={styles.hardOffTitle}
-              >
+              <h3 id="memory-self-service-hard-off-title" className={styles.hardOffTitle}>
                 {t("memorySelfService.hardOffGroupTitle")}
               </h3>
-              <p className={styles.hardOffHint}>
-                {t("memorySelfService.hardOffGroupHint")}
-              </p>
+              <p className={styles.hardOffHint}>{t("memorySelfService.hardOffGroupHint")}</p>
               <dl className={styles.hardOffList}>
                 {hardOffSlots.map((slot) => (
                   <div
                     key={slot.name}
                     className={styles.hardOffItem}
-                    data-testid={`memory-self-service-hard-off-${slotTestIdSegment(
-                      slot.name
-                    )}`}
+                    data-testid={`memory-self-service-hard-off-${slotTestIdSegment(slot.name)}`}
                   >
-                    <dt className={styles.hardOffName}>
-                      {t(`memorySlots.${slot.name}`)}
-                    </dt>
+                    <dt className={styles.hardOffName}>{t(`memorySlots.${slot.name}`)}</dt>
                     <dd className={styles.hardOffReason}>
                       {t(
-                        `memoryHardOffReasons.${
-                          HARD_OFF_REASON_KEY[slot.name] ?? "generic"
-                        }`,
-                        t(
-                          "memorySelfService.hardOffReasonFallback",
-                          "Feedback protection."
-                        )
+                        `memoryHardOffReasons.${HARD_OFF_REASON_KEY[slot.name] ?? "generic"}`,
+                        t("memorySelfService.hardOffReasonFallback", "Feedback protection.")
                       )}
                     </dd>
                   </div>
@@ -407,9 +384,7 @@ export function MemorySection(): JSX.Element {
                 >
                   <div className={styles.listRowMain}>
                     <p className={styles.listContent}>{entry.content}</p>
-                    <span className={styles.metaLine}>
-                      {formatMemoryDate(entry.created_at)}
-                    </span>
+                    <span className={styles.metaLine}>{formatMemoryDate(entry.created_at)}</span>
                   </div>
                   <button
                     type="button"

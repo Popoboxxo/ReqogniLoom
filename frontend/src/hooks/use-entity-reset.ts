@@ -22,7 +22,7 @@
  * silently drift apart again (issue #673).
  */
 
-import { useEffect } from 'react';
+import { useEffect } from "react";
 
 export function useEntityReset(entityId: string, reset: () => void): void {
   useEffect(() => {

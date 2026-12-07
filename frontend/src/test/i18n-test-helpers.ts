@@ -30,5 +30,7 @@ export function resolveLocaleKey(key: string): string | undefined {
  */
 export function resolveLocaleKeyCount(key: string, count: number): string | undefined {
   const plural = `${key}_${count === 1 ? "one" : "other"}`;
-  return resolveLocaleKey(plural) ?? resolveLocaleKey(key)?.replace(/\{\{count\}\}/g, String(count));
+  return (
+    resolveLocaleKey(plural) ?? resolveLocaleKey(key)?.replace(/\{\{count\}\}/g, String(count))
+  );
 }

@@ -12,12 +12,7 @@ import type { CustomFields, ISODateTime, UUID } from "./common";
 import type { WorkflowTransitionStateChange } from "./workflow";
 
 /** `persistence.models.WorkItem.Kind` — the five item kinds. */
-export type WorkItemKind =
-  | "Phase"
-  | "Step"
-  | "Milestone"
-  | "OpenPoint"
-  | "Checkpoint";
+export type WorkItemKind = "Phase" | "Step" | "Milestone" | "OpenPoint" | "Checkpoint";
 
 /** Every kind, in the backend's declaration order. */
 export const WORK_ITEM_KINDS: readonly WorkItemKind[] = [
@@ -116,8 +111,7 @@ export interface WorkItemTransitionsResponse {
  * transition route returns) with the WorkItem-specific extras: the entity
  * revision to echo as `expected_version` and the serialized item.
  */
-export interface WorkItemTransitionResult
-  extends WorkflowTransitionStateChange {
+export interface WorkItemTransitionResult extends WorkflowTransitionStateChange {
   version: number;
   work_item: WorkItem;
 }

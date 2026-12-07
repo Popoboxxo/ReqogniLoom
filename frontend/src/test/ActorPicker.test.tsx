@@ -18,8 +18,7 @@ vi.mock("react-i18next", () => ({
     t: (key: string, options?: Record<string, unknown>) => {
       const { defaultValue, ...interpolation } = options ?? {};
       const resolved =
-        resolveLocaleKey(key) ??
-        (typeof defaultValue === "string" ? defaultValue : key);
+        resolveLocaleKey(key) ?? (typeof defaultValue === "string" ? defaultValue : key);
       return Object.entries(interpolation).reduce(
         (acc, [name, value]) => acc.replace(`{{${name}}}`, String(value)),
         resolved
@@ -177,9 +176,7 @@ describe("ActorPicker", () => {
     renderPicker({ attribute: { allow_external: false } });
     const input = await screen.findByTestId("artifact-field-owner-input");
     await userEvent.type(input, "Frau Müller (TÜV)");
-    expect(
-      screen.queryByTestId("artifact-field-owner-create-external")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("artifact-field-owner-create-external")).not.toBeInTheDocument();
   });
 
   it("renders static read-only text instead of a combobox when disabled", async () => {
@@ -193,9 +190,7 @@ describe("ActorPicker", () => {
 
   it("shows the unassigned label when disabled with no value", async () => {
     renderPicker({ disabled: true, value: null });
-    expect(await screen.findByTestId("artifact-field-owner")).toHaveValue(
-      "Nicht zugewiesen"
-    );
+    expect(await screen.findByTestId("artifact-field-owner")).toHaveValue("Nicht zugewiesen");
   });
 
   it("surfaces an unreadable member directory while keeping the stored value", async () => {
@@ -205,13 +200,9 @@ describe("ActorPicker", () => {
     renderPicker({ value: { kind: "user", id: "u-1" } });
     const input = await screen.findByTestId("artifact-field-owner-input");
     await userEvent.click(input);
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Mitgliederliste nicht verfügbar"
-    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("Mitgliederliste nicht verfügbar");
     // The assigned actor is still displayed, so a save cannot silently drop it.
-    await waitFor(() =>
-      expect(input).toHaveAttribute("placeholder", "Unbekannter Wert: u-1")
-    );
+    await waitFor(() => expect(input).toHaveAttribute("placeholder", "Unbekannter Wert: u-1"));
   });
 
   it("shows an empty state when the directory has no people", async () => {
@@ -228,9 +219,7 @@ describe("ActorPicker", () => {
     const { onChange } = renderPicker({ value: { kind: "user", id: "u-1" } });
     const input = await screen.findByTestId("artifact-field-owner-input");
     await userEvent.click(input);
-    await waitFor(() =>
-      expect(input).toHaveAttribute("placeholder", "Alice Admin")
-    );
+    await waitFor(() => expect(input).toHaveAttribute("placeholder", "Alice Admin"));
     await userEvent.click(await screen.findByTestId("artifact-field-owner-clear"));
     expect(onChange).toHaveBeenCalledWith(null);
   });
@@ -239,9 +228,7 @@ describe("ActorPicker", () => {
     renderPicker({ attribute: { required: true }, value: { kind: "user", id: "u-1" } });
     const input = await screen.findByTestId("artifact-field-owner-input");
     await userEvent.click(input);
-    await waitFor(() =>
-      expect(input).toHaveAttribute("placeholder", "Alice Admin")
-    );
+    await waitFor(() => expect(input).toHaveAttribute("placeholder", "Alice Admin"));
     expect(screen.queryByTestId("artifact-field-owner-clear")).not.toBeInTheDocument();
   });
 });
