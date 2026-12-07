@@ -22,7 +22,6 @@ import { SplitView } from "../SplitView/SplitView";
 import { EmptyState } from "../shared/EmptyState";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { EditorPageShell } from "../shared/EditorPageShell";
-import { MarkdownField } from "../shared/MarkdownField/MarkdownField";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { useHasRole } from "../../hooks/useHasRole";
 import { extractApiErrorMessage } from "../../api/client";
@@ -36,7 +35,6 @@ import {
   useReactivateDocument,
   useUpdateDocument,
 } from "../../queries/documents";
-import { DOCUMENT_KINDS } from "../../types";
 import type { DocumentKind } from "../../types";
 import type { DocumentUpdatePayload } from "../../api/documents";
 import { DocumentList } from "./DocumentList";
@@ -45,17 +43,8 @@ import {
   type DocumentPresentationMode,
 } from "./DocumentReadingView";
 import { DocumentForm } from "./DocumentForm";
+import { DocumentFields } from "./DocumentFields";
 import styles from "./Documents.module.css";
-
-const KIND_LABEL_KEY: Record<DocumentKind, string> = {
-  Spec: "documents.kinds.spec",
-  Plan: "documents.kinds.plan",
-  AuditReport: "documents.kinds.auditReport",
-  Review: "documents.kinds.review",
-  Conclusion: "documents.kinds.conclusion",
-  Concept: "documents.kinds.concept",
-  Guide: "documents.kinds.guide",
-};
 
 interface CreateFormState {
   title: string;
@@ -431,106 +420,14 @@ export default function Documents(): JSX.Element {
           error={createError}
           errorClassName={styles.error}
         >
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="document-create-title">
-              {t("documents.fieldTitle")}
-            </label>
-            <input
-              ref={titleInputRef}
-              id="document-create-title"
-              data-testid="document-create-title"
-              className={styles.input}
-              type="text"
-              value={createForm.title}
-              maxLength={255}
-              required
-              onChange={(event) =>
-                setCreateForm((prev) => ({
-                  ...prev,
-                  title: event.target.value,
-                }))
-              }
-            />
-          </div>
-
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="document-create-kind">
-              {t("documents.fieldKind")}
-            </label>
-            <select
-              id="document-create-kind"
-              data-testid="document-create-kind"
-              className={styles.select}
-              value={createForm.kind}
-              onChange={(event) =>
-                setCreateForm((prev) => ({
-                  ...prev,
-                  kind: event.target.value as DocumentKind,
-                }))
-              }
-            >
-              {DOCUMENT_KINDS.map((kind) => (
-                <option key={kind} value={kind}>
-                  {t(KIND_LABEL_KEY[kind])}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="document-create-date">
-              {t("documents.fieldDate")}
-            </label>
-            <input
-              id="document-create-date"
-              data-testid="document-create-date"
-              className={styles.input}
-              type="date"
-              value={createForm.docDate}
-              onChange={(event) =>
-                setCreateForm((prev) => ({
-                  ...prev,
-                  docDate: event.target.value,
-                }))
-              }
-            />
-          </div>
-
-          <div className={styles.field}>
-            <label
-              className={styles.label}
-              htmlFor="document-create-description"
-            >
-              {t("documents.fieldDescription")}
-            </label>
-            <textarea
-              id="document-create-description"
-              data-testid="document-create-description"
-              className={styles.textarea}
-              value={createForm.description}
-              rows={3}
-              maxLength={20000}
-              onChange={(event) =>
-                setCreateForm((prev) => ({
-                  ...prev,
-                  description: event.target.value,
-                }))
-              }
-            />
-          </div>
-
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="document-create-body">
-              {t("documents.fieldBody")}
-            </label>
-            <MarkdownField
-              id="document-create-body"
-              value={createForm.body}
-              onChange={(next) =>
-                setCreateForm((prev) => ({ ...prev, body: next }))
-              }
-            />
-          </div>
+          <DocumentFields
+            idPrefix="document-create"
+            titleInputRef={titleInputRef}
+            value={createForm}
+            onChange={(patch) =>
+              setCreateForm((prev) => ({ ...prev, ...patch }))
+            }
+          />
         </EditorPageShell>
       )}
 
