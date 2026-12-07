@@ -94,7 +94,12 @@ export class GapSchemaError extends RatchetError {}
 export class UnjustifiedDumpError extends RatchetError {}
 
 /** The ratchets this contract governs — the ONE table (`REBASELINE_ENTRY_POINTS`). */
-export type RatchetId = "entity-surface-parity" | "design-system" | "tool-manifest-drift";
+export type RatchetId =
+  | "entity-surface-parity"
+  | "mcp-tool-route"
+  | "rest-write-surface"
+  | "design-system"
+  | "tool-manifest-drift";
 
 /** Which direction of the diff is a widening for a given ratchet. */
 export type JustifyDirection = typeof JUSTIFY_NEW | typeof JUSTIFY_ROTATED;
@@ -135,6 +140,34 @@ export const REBASELINE_ENTRY_POINTS: readonly RebaselineEntryPoint[] = [
       "pytest mcp_server/tests/test_entity_surface_parity.py -q",
     writes:
       "/tmp/entity-surface.json -- a CANDIDATE entity_surface_baseline.json; " +
+      "the committed file is only ever replaced by a deliberate copy",
+    justifyDirection: JUSTIFY_NEW,
+  },
+  {
+    ratchet: "mcp-tool-route",
+    suite: "backend/mcp_server/tests/test_entity_surface_parity.py",
+    canonicalEnv: "MCP_TOOL_ROUTE_REBASELINE",
+    placeholder: "<path>",
+    legacyEnv: "",
+    command:
+      "MCP_TOOL_ROUTE_REBASELINE=/tmp/mcp-tool-route.json " +
+      "pytest mcp_server/tests/test_entity_surface_parity.py -q",
+    writes:
+      "/tmp/mcp-tool-route.json -- a CANDIDATE mcp_tool_route_baseline.json; " +
+      "the committed file is only ever replaced by a deliberate copy",
+    justifyDirection: JUSTIFY_NEW,
+  },
+  {
+    ratchet: "rest-write-surface",
+    suite: "backend/mcp_server/tests/test_rest_write_surface_parity.py",
+    canonicalEnv: "REST_WRITE_SURFACE_REBASELINE",
+    placeholder: "<path>",
+    legacyEnv: "",
+    command:
+      "REST_WRITE_SURFACE_REBASELINE=/tmp/rest-write.json " +
+      "pytest mcp_server/tests/test_rest_write_surface_parity.py -q",
+    writes:
+      "/tmp/rest-write.json -- a CANDIDATE rest_write_surface_baseline.json; " +
       "the committed file is only ever replaced by a deliberate copy",
     justifyDirection: JUSTIFY_NEW,
   },

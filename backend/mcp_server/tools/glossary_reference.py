@@ -49,9 +49,11 @@ from typing import Any
 
 from application.glossary_reference_service import GlossaryReferenceService
 from auth_tenancy.context import AuthContext
+from link_types.builtin import GLOSSARY_TERM_LEGACY_LINK_TYPE
 from mcp_server.protocol_handler import ToolResult
 from mcp_server.tools.base import BaseToolGroup, reject_unknown_params, require_uuid
 from mcp_server.tools.generic import GenericCrudToolGroup
+from traceability.types import LinkType
 
 
 class GlossaryReferenceToolGroup(BaseToolGroup):
@@ -98,8 +100,9 @@ class GlossaryReferenceToolGroup(BaseToolGroup):
             "description": (
                 "Insert a term reference into a text (write). Mirrors "
                 "POST /api/v1/glossary/references/insert/: creates the usage "
-                "trace link ('uses-term' when the workspace catalog still "
-                "carries it, else 'references') and returns the token to "
+                f"trace link ({GLOSSARY_TERM_LEGACY_LINK_TYPE!r} when the "
+                "workspace catalog still carries it, else "
+                f"{LinkType.REFERENCES.value!r}) and returns the token to "
                 "insert, pinned to the term's current revision unless the "
                 "workspace is in always_head mode. An unknown term answers "
                 "NOT_FOUND; a duplicate edge is tolerated (the usage already "

@@ -116,6 +116,19 @@ MUTATE_EXACT = frozenset(
         # is not a known mutation verb, so it must be named here or the call
         # would run past the write gate without a confirmation dialog.
         "change_request.analyze_impact",
+        # #2233 follow-up: applying a finding's automatic fix rewrites content.
+        # `remediate` is not a mutation verb, so the manifest's `is_write: true`
+        # would otherwise be classified read and the dialog would never open.
+        "audit.remediate",
+        # #2214 glossary references: `reference_insert` splits into
+        # {reference_insert, reference, insert} and none of those is a mutation
+        # verb, yet the call creates the usage TraceLink. Named here so the
+        # write keeps its confirmation dialog and its write gate.
+        "glossary.reference_insert",
+        # `workspace.clone` copies a whole workspace into a sandbox (SN-33).
+        # `clone` is not a mutation verb, so without this entry the manifest's
+        # `is_write: true` would be classified read and nothing would confirm.
+        "workspace.clone",
     }
 )
 
@@ -137,6 +150,12 @@ READ_EXACT = frozenset(
         # server keeps it in `_READ_ONLY_TOOL_NAMES`; the verb is inherited from
         # the saved-view vocabulary, not from a write.
         "saved_view.apply",
+        # The SE-Auditor now runs read-only and returns its findings directly
+        # (backend `audit.se_audit`, no persistence). It used to be COMPUTE, but
+        # the manifest marks it `is_write: false` and the server declares it in
+        # `_READ_ONLY_TOOL_NAMES`, so it must classify exactly like every other
+        # read (the invariant forbids a read demanding a confirmation spinner).
+        "audit.se_audit",
     }
 )
 
@@ -159,7 +178,6 @@ COMPUTE_EXACT = frozenset(
         "traceability.vcrm",  # computes the VCRM export
         "context.related",  # machine-derived edges, never TraceLinks
         "attribute_definition.count_usages",  # admin counter
-        "audit.se_audit",  # returns findings directly, no persistence
         "interview.grounding_context",  # structural duplicate check
         "attribute_migration.dry_run",  # preview of a migration
         "attribute_definition.export",
@@ -187,7 +205,6 @@ COMPUTE_JUSTIFICATIONS: Dict[str, str] = {
     "traceability.vcrm": "computes the VCRM export",
     "context.related": "machine-derived edges, never TraceLinks",
     "attribute_definition.count_usages": "admin counter, call-before-delete",
-    "audit.se_audit": "returns findings directly, persists no audit run",
     "interview.grounding_context": "structural duplicate check of a session title",
     "attribute_migration.dry_run": "preview of a migration, commits nothing",
     "attribute_definition.export": "produces an export bundle",
