@@ -39,7 +39,6 @@ import { useTranslation } from "react-i18next";
 import { SplitView } from "../SplitView/SplitView";
 import { PageHeader } from "../shared/PageHeader";
 import { ListToolbar } from "../shared/ListToolbar";
-import { ArtifactDiff, type DiffEntityType } from "../ArtifactDiff/ArtifactDiff";
 import { type AllowedTransition } from "../../api/requirements";
 import {
   workflowTransitionsApi,
@@ -57,10 +56,8 @@ import {
 import { useReviewBulkActions } from "./use-review-bulk";
 export { bulkConfirm } from "./review-bulk";
 export type { ReviewBulkAction } from "./review-bulk";
-import { SignatureDialog } from "./SignatureDialog";
-import { ReviewHistoryPanel } from "./ReviewHistoryPanel";
+import { ReviewDetailPane, type ReviewTab } from "./ReviewDetailPane";
 import { SuggestionsInbox } from "./SuggestionsInbox";
-import { getWorkflowStatusLabel } from "../../utils/workflowStatus";
 import styles from "./ReviewsView.module.css";
 import { toUserErrorMessage } from "../../utils/userErrorMessage";
 
@@ -79,8 +76,6 @@ const REVIEWS_PAGE_SIZE = 20;
 // useReviewsData already pins the same literal for the queue query; a
 // divergence between the two would show an origin badge for a non-proposal.
 const PROPOSED_STATE = "proposed";
-
-type ReviewTab = "details" | "history";
 
 /**
  * ADR-019 / WP6: which surface the left panel shows. `review` and `proposals`
@@ -155,35 +150,6 @@ function toTitleCase(value: string): string {
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ");
 }
-
-// REQ-167: map the workflow artifact type to the ArtifactDiff entity kind so
-// the shared diff renderer labels/routes correctly for every entity type.
-//
-// Plan S6.14: `change-request` is deliberately absent. `ChangeRequestViewSet`
-// exposes `transitions/` and `workflow-history/` but no `diff/` or `versions/`
-// endpoint (it is not an `ArtifactVersion`-backed entity), so offering the
-// diff toggle for a CR would only produce a broken request. The map is
-// partial and the button is not rendered for a kind without a diff contract.
-const DIFF_KIND: Partial<Record<WorkflowArtifactType, DiffEntityType>> = {
-  requirement: "requirement",
-  need: "stakeholderNeed",
-  adr: "adr",
-  "test-case": "testCase",
-  risk: "risk",
-  issue: "issue",
-  architecture: "architecture",
-  icd: "icd",
-  glossary: "glossary",
-  diagram: "diagram",
-  // Issue #372: ArtifactKind (shared/ArtifactInspector/types.ts) already
-  // defines "goal"/"mainGoal" diff kinds; wire them here so ArtifactDiff
-  // labels/routes correctly. GH-1200 closed the backend gap this comment used
-  // to flag: GoalViewSet/MainGoalViewSet now expose a `diff` action alongside
-  // `versions` (ArtifactDiffService.diff_for_goal/.diff_for_main_goal), so
-  // "View Diff" fetches a real field-level diff for these two types too.
-  goal: "goal",
-  "main-goal": "mainGoal",
-};
 
 /**
  * Confirm a list of proposals one at a time (spec §4.4, minimal bulk edit).
@@ -345,50 +311,6 @@ function bulkReportText(
       ? t("workflow.proposal.bulkConfirmFailed", { count: result.failed })
       : t("reviews.bulkFailed", { count: result.failed });
   return `${done}${mode === "proposals" ? " — " : ", "}${failed}`;
-}
-
-/** Why an Approve/Reject button is disabled, or undefined when it is not. */
-function getDisabledReason(
-  targetState: string,
-  allowed: AllowedTransition | undefined,
-  hasSelection: boolean,
-  transitionsLoading: boolean,
-  transitions: TransitionDetail,
-  t: TFunction,
-): string | undefined {
-  if (!hasSelection) return undefined;
-  if (transitionsLoading) {
-    return t("reviews.disabledLoading", "Loading available actions...");
-  }
-  if (allowed) return undefined;
-  if (transitions && transitions.current_state === targetState) {
-    return t("reviews.disabledAlreadyInState", {
-      state: getWorkflowStatusLabel(targetState, t),
-      defaultValue: `Already ${getWorkflowStatusLabel(targetState, t)}.`,
-    });
-  }
-  return t(
-    "reviews.transitionUnavailable",
-    "This transition is not available (role or workflow configuration).",
-  );
-}
-
-/** Detail-pane button labels: generic copy for the default pair, concrete state name otherwise. */
-function getActionLabels(
-  approveTarget: string,
-  rejectTarget: string,
-  t: TFunction,
-): { approveLabel: string; rejectLabel: string } {
-  return {
-    approveLabel:
-      approveTarget === "approved"
-        ? t("reviews.approve", "Approve")
-        : getWorkflowStatusLabel(approveTarget, t),
-    rejectLabel:
-      rejectTarget === "draft"
-        ? t("reviews.reject", "Reject")
-        : getWorkflowStatusLabel(rejectTarget, t),
-  };
 }
 
 export interface ReviewsViewProps {
@@ -763,40 +685,8 @@ export default function ReviewsView({
   const approveAllowed = findTransition(transitions?.allowed_transitions, APPROVE_TARGET);
   const rejectAllowed = findTransition(transitions?.allowed_transitions, REJECT_TARGET);
 
-  // REQ-168: keep the generic "Approve"/"Reject" wording for the default
-  // requirement-style targets, but surface the concrete state name for types
-  // whose approve/reject lands somewhere else (e.g. "Mitigated", "Accepted").
-  // UI-34 (Systemaudit 2026-08-27 AP-5): this used to run the raw target
-  // state through `toTitleCase` (a mechanical word-capitalizer), not through
-  // the shared `getWorkflowStatusLabel` i18n-aware mapping every other
-  // workflow view (AdrForm, WorkflowStatusEditor's badge, ...) already uses
-  // — so e.g. a Goal's "Freigegeben" target rendered as the raw German word
-  // instead of going through the same label pipeline as everywhere else.
-  const { approveLabel, rejectLabel } = getActionLabels(
-    APPROVE_TARGET,
-    REJECT_TARGET,
-    t,
-  );
-
-  // UI-34: a disabled button used to give no reason. `getDisabledReason`
-  // surfaces the one distinguishable case (already in the target state) and
-  // otherwise names the two remaining possibilities together.
-  const approveDisabledReason = getDisabledReason(
-    APPROVE_TARGET,
-    approveAllowed,
-    !!selected,
-    transitionsLoading,
-    transitions,
-    t,
-  );
-  const rejectDisabledReason = getDisabledReason(
-    REJECT_TARGET,
-    rejectAllowed,
-    !!selected,
-    transitionsLoading,
-    transitions,
-    t,
-  );
+  // REQ-168 / UI-34: the Approve/Reject labels and their disabled-reason copy
+  // are computed inside ReviewDetailPane, which is their only consumer.
 
   // ADR-019 / WP6: the mode switch is shared by both surfaces so the review
   // queue and the suggestion inbox are always reachable the same way. O6 keeps
@@ -1125,161 +1015,35 @@ export default function ReviewsView({
   // #2218: without a selected item the detail pane does not exist at all —
   // SplitView then runs the queue at full content width (ch. 6.2).
   const detailPanel = !selected ? null : (
-    <div data-testid="review-detail">
-      <div className={styles.detailTabRow}>
-        <button
-          type="button"
-          data-testid="review-detail-tab-details"
-          className={tab === "details" ? "btn-primary" : "btn-secondary"}
-          onClick={() => setTab("details")}
-        >
-          {t("reviews.tabDetails", "Details")}
-        </button>
-        <button
-          type="button"
-          data-testid="review-detail-tab-history"
-          className={tab === "history" ? "btn-primary" : "btn-secondary"}
-          onClick={() => setTab("history")}
-        >
-          {t("reviews.tabHistory", "History")}
-        </button>
-      </div>
-
-      {tab === "history" ? (
-        <ReviewHistoryPanel entries={history} isLoading={historyLoading} error={historyError} />
-      ) : (
-        <>
-          <h2 className={styles.detailTitle}>{selected.title}</h2>
-          {proposalOrigin && (
-            <p
-              className={styles.proposalOrigin}
-              data-testid="review-proposal-origin"
-            >
-              {proposalOrigin}
-            </p>
-          )}
-          <p className={styles.detailDescription}>
-            {selected.description}
-          </p>
-
-          {DIFF_KIND[selectedArtifactType] ? (
-            <button
-              type="button"
-              data-testid="review-view-diff-btn"
-              className={showDiff ? "btn-primary" : "btn-secondary"}
-              onClick={() => setShowDiff((v) => !v)}
-            >
-              {showDiff ? t("editor.hideDiff") : t("editor.viewDiff")}
-            </button>
-          ) : null}
-
-          {showDiff && DIFF_KIND[selectedArtifactType] ? (
-            <ArtifactDiff
-              entityId={selected.id}
-              entityType={DIFF_KIND[selectedArtifactType] as DiffEntityType}
-              // GH-1200: Goal/MainGoal expose their revisions in the
-              // `sequence_number` namespace (1..N); `version` is the
-              // never-incremented optimistic-lock counter, so passing it made
-              // ArtifactDiff seed to === from and fetch nothing. Prefer the
-              // sequence number when the backend supplies it.
-              currentVersion={selected.sequence_number ?? selected.version ?? 1}
-              diffFetcher={diff}
-              versionsFetcher={versions}
-              onClose={() => setShowDiff(false)}
-            />
-          ) : null}
-
-          <div className={styles.changeReasonSlot}>
-            <label
-              htmlFor="review-change-reason"
-              className={styles.changeReasonLabel}
-            >
-              {t("reviews.changeReasonLabel", "Reason")}
-            </label>
-            <textarea
-              id="review-change-reason"
-              data-testid="review-change-reason-input"
-              value={changeReason}
-              onChange={(e) => setChangeReason(e.target.value)}
-              placeholder={t(
-                "reviews.changeReasonPlaceholder",
-                "Why are you approving/rejecting this requirement?"
-              )}
-              rows={3}
-              className={styles.changeReasonInput}
-              disabled={isActing}
-            />
-          </div>
-
-          {actionError && (
-            <p role="alert" data-testid="review-action-error" className={styles.errorText}>
-              {actionError}
-            </p>
-          )}
-
-          {/* GitHub #1192: Rule 5 can refuse an approval while the preset's
-              mandatory fields are empty — the transition is still listed as
-              allowed, so the button gives no hint until the POST 400s. Explain
-              the gate up front; the artifact form marks the concrete fields.
-              The hint's `id` lets the Approve button reference it below, so the
-              explanation reaches assistive tech too, not only sighted users. */}
-          {approveAllowed ? (
-            <p
-              id="review-gate-hint"
-              data-testid="review-gate-hint"
-              className={styles.mutedText}
-            >
-              {t("reviews.gateHint")}
-            </p>
-          ) : null}
-
-          <div className={styles.detailActions}>
-            <button
-              type="button"
-              data-testid="review-approve-btn"
-              className="btn-primary"
-              disabled={isActing || transitionsLoading || !approveAllowed}
-              aria-describedby={approveAllowed ? "review-gate-hint" : undefined}
-              onClick={() => handleAction(APPROVE_TARGET)}
-              title={!isActing ? approveDisabledReason : undefined}
-              aria-label={
-                !isActing && approveDisabledReason
-                  ? `${approveLabel}: ${approveDisabledReason}`
-                  : undefined
-              }
-            >
-              {isActing ? t("reviews.approving", "Approving...") : approveLabel}
-            </button>
-            <button
-              type="button"
-              data-testid="review-reject-btn"
-              className="btn-danger"
-              disabled={isActing || transitionsLoading || !rejectAllowed}
-              onClick={() => handleAction(REJECT_TARGET)}
-              title={!isActing ? rejectDisabledReason : undefined}
-              aria-label={
-                !isActing && rejectDisabledReason
-                  ? `${rejectLabel}: ${rejectDisabledReason}`
-                  : undefined
-              }
-            >
-              {isActing ? t("reviews.rejecting", "Rejecting...") : rejectLabel}
-            </button>
-          </div>
-        </>
-      )}
-
-      {pendingTransition && (
-        <SignatureDialog
-          isOpen
-          targetState={pendingTransition.target_state}
-          requiresChangeReason={pendingTransition.requires_change_reason}
-          initialChangeReason={changeReason}
-          onClose={() => setPendingTransition(null)}
-          onSubmit={submitSignatureDialog}
-        />
-      )}
-    </div>
+    <ReviewDetailPane
+      item={selected}
+      artifactType={selectedArtifactType}
+      tab={tab}
+      onTabChange={setTab}
+      proposalOrigin={proposalOrigin}
+      transitions={transitions}
+      transitionsLoading={transitionsLoading}
+      approveTarget={APPROVE_TARGET}
+      rejectTarget={REJECT_TARGET}
+      approveAllowed={approveAllowed}
+      rejectAllowed={rejectAllowed}
+      changeReason={changeReason}
+      onChangeReason={setChangeReason}
+      actionError={actionError}
+      isActing={isActing}
+      showDiff={showDiff}
+      onToggleDiff={() => setShowDiff((v) => !v)}
+      onCloseDiff={() => setShowDiff(false)}
+      diffFetcher={diff}
+      versionsFetcher={versions}
+      history={history}
+      historyLoading={historyLoading}
+      historyError={historyError}
+      onAction={handleAction}
+      pendingTransition={pendingTransition}
+      onCloseSignature={() => setPendingTransition(null)}
+      onSubmitSignature={submitSignatureDialog}
+    />
   );
 
   return (
