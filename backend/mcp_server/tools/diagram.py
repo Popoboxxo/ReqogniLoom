@@ -30,8 +30,10 @@ from diagram.renderer import DiagramRenderer
 from diagram.services import (
     DiagramResult,
     DiagramValidationError,
+    canvas_auto_save,
     create_diagram,
     delete_diagram,
+    get_canvas_diagram,
     get_diagram,
     get_diagram_header,
     list_diagrams,
@@ -115,6 +117,7 @@ class DiagramToolGroup(BaseToolGroup):
         "diagram.create": "_handle_create",
         "diagram.get": "_handle_get",
         "diagram.update": "_handle_update",
+        "diagram.canvas_strokes": "_handle_canvas_strokes",
         "diagram.query": "_handle_query",
         "diagram.outdate": "_handle_outdate",
         "diagram.reactivate": "_handle_reactivate",
@@ -232,6 +235,38 @@ class DiagramToolGroup(BaseToolGroup):
                     "id": {"type": "string", "description": "UUID of the diagram."},
                 },
                 "required": ["id"],
+            },
+        },
+        {
+            "name": "diagram.canvas_strokes",
+            "description": (
+                "Persist a canvas diagram's stroke data (write, audited) — the "
+                "auto-save the CanvasEditor pushes. Accepts the complete stroke "
+                "list (POST and PUT of /diagrams/{id}/canvas-strokes/ share one "
+                "handler upstream, so the MCP tool does too). Returns the "
+                "updated strokes plus the exported SVG and the new version "
+                "number."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "description": "UUID of the diagram."},
+                    "strokes": {
+                        "type": "array",
+                        "items": {"type": "object"},
+                        "description": (
+                            "Canvas elements (pen/rect/circle/line/text/arrow/"
+                            "connector). Validated server-side."
+                        ),
+                    },
+                    "width": {"type": "integer"},
+                    "height": {"type": "integer"},
+                    "canvas_json": {
+                        "type": ["object", "null"],
+                        "description": "Optional full canvas JSON (e.g. fabric.js).",
+                    },
+                },
+                "required": ["id", "strokes"],
             },
         },
     ]
@@ -431,6 +466,73 @@ class DiagramToolGroup(BaseToolGroup):
                     "payload_format": new_version.payload_format,
                     "content": new_version.payload,
                 }
+            }
+        )
+
+    # ------------------------------------------------------------------
+    # diagram.canvas_strokes (#2233)
+    # ------------------------------------------------------------------
+
+    def _handle_canvas_strokes(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """diagram.canvas_strokes — persist a canvas stroke list (auto-save)."""
+        try:
+            _assert_write_permission(auth_context)
+        except PermissionError as exc:
+            return ToolResult.error("PERMISSION_DENIED", str(exc))
+
+        diagram_id = require_uuid(params, "id")
+        strokes = params.get("strokes")
+        if not isinstance(strokes, list):
+            return ToolResult.error(
+                "VALIDATION_ERROR", "'strokes' must be an array."
+            )
+        stroke_data: dict[str, Any] = {"strokes": strokes}
+        for key in ("width", "height"):
+            if key in params and params[key] is not None:
+                stroke_data[key] = params[key]
+        if "canvas_json" in params:
+            stroke_data["canvas_json"] = params["canvas_json"]
+
+        try:
+            get_diagram_header(diagram_id, auth_context.tenant_id)
+        except Diagram.DoesNotExist:
+            return ToolResult.error("NOT_FOUND", f"Diagram {diagram_id} not found.")
+
+        try:
+            diagram = canvas_auto_save(
+                stroke_data=stroke_data,
+                tenant=self._resolve_tenant(auth_context),
+                diagram_id=diagram_id,
+                user=self._resolve_user(auth_context),
+            )
+            export = get_canvas_diagram(diagram_id=diagram.id)
+        except DiagramValidationError as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
+        except Diagram.DoesNotExist:
+            return ToolResult.error("NOT_FOUND", f"Diagram {diagram_id} not found.")
+
+        export_stroke_data = export.stroke_data or {}
+        write_mcp_audit(
+            ctx=auth_context,
+            operation="update",
+            entity_type="Diagram",
+            entity_id=diagram.id,
+            tool_name="diagram.canvas_strokes",
+            api_key=api_key,
+        )
+        return ToolResult.ok(
+            {
+                "diagram_id": str(export.diagram_id),
+                "strokes": export_stroke_data.get("strokes", []),
+                "width": export_stroke_data.get("width", 800),
+                "height": export_stroke_data.get("height", 600),
+                "svg": export.svg,
+                "version_number": (
+                    export.version.version_number if export.version else None
+                ),
+                "canvas_json": export.canvas_json,
             }
         )
 

@@ -43,7 +43,7 @@ pytestmark = pytest.mark.django_db
 # issue #2264: +3 prompt_template validation stages; #2233: +5 artifact
 # lifecycle tools; the #2233 follow-ups: +2 workspace create/clone tools
 # and +1 audit.remediate.
-EXPECTED_TOOL_COUNT = 336
+EXPECTED_TOOL_COUNT = 358
 
 READ_TOOLS = (
     "artifact.transitions",
@@ -191,7 +191,7 @@ def test_tool_count_and_prefix_count(manifest: dict[str, Any]) -> None:
     # The new tools join the existing ``artifact`` prefix: no new group.
     assert len({tool["prefix"] for tool in manifest["tools"]}) == 50
     # 6 pre-existing artifact.* tools + the 5 lifecycle tools.
-    assert len([t for t in manifest["tools"] if t["prefix"] == "artifact"]) == 11
+    assert len([t for t in manifest["tools"] if t["prefix"] == "artifact"]) == 14
 
 
 def test_registry_classifies_the_lifecycle_tools() -> None:

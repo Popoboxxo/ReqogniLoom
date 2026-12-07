@@ -42,6 +42,8 @@ from application.services import (
     ValidationError,
 )
 from auth_tenancy.context import AuthContext
+from application.base import ReleaseStateError, ReleaseTooLargeError
+from application.release_service import ReleaseService
 from mcp_server.protocol_handler import ToolResult
 from mcp_server.tools.base import (
     BaseToolGroup,
@@ -129,6 +131,7 @@ class ArchitectureToolGroup(BaseToolGroup):
         "architecture.link": "_handle_link",
         "architecture.outdate": "_handle_outdate",
         "architecture.reactivate": "_handle_reactivate",
+        "architecture.release": "_handle_release",
         # SysEng 2.0 N1 — Draft-Staging copilot (§3.1). generate = no DB write;
         # commit = single-transaction persist + SE-Auditor verification.
         "architecture.decompose": "_handle_decompose",
@@ -302,6 +305,31 @@ class ArchitectureToolGroup(BaseToolGroup):
                     "id": {"type": "string", "description": "UUID of the architecture element."},
                 },
                 "required": ["id"],
+            },
+        },
+        {
+            "name": "architecture.release",
+            "description": (
+                "Release an architecture element, all its descendants and every "
+                "requirement allocated to them (write, audited) — the ADR-028 "
+                "cascade. Every affected item is validated before the first "
+                "transition, so a rejected request changes nothing. A "
+                "non-releasable state answers RELEASE_NOT_ALLOWED; a cascade "
+                "too large for a request thread answers RELEASE_TOO_LARGE."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "element_id": {
+                        "type": "string",
+                        "description": "UUID of the ArchitectureElement to release.",
+                    },
+                    "change_reason": {
+                        "type": "string",
+                        "description": "Required rationale recorded on the transitions.",
+                    },
+                },
+                "required": ["element_id", "change_reason"],
             },
         },
         {
@@ -787,6 +815,46 @@ class ArchitectureToolGroup(BaseToolGroup):
             api_key=api_key,
         )
         return ToolResult.ok({"id": str(arch_id), "status": result.new_state})
+
+    # ------------------------------------------------------------------
+    # architecture.release (ADR-028, #2233)
+    # ------------------------------------------------------------------
+
+    def _handle_release(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """architecture.release — release an element subtree and allocations."""
+        element_id = require_uuid(params, "element_id")
+        try:
+            change_reason = str(require_param(params, "change_reason"))
+        except ValueError as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
+        try:
+            result = ReleaseService().release_element(
+                element_id=element_id,
+                ctx=auth_context,
+                change_reason=change_reason,
+            )
+        except ReleaseStateError as exc:
+            return ToolResult.error("RELEASE_NOT_ALLOWED", str(exc))
+        except ReleaseTooLargeError as exc:
+            return ToolResult.error("RELEASE_TOO_LARGE", str(exc))
+        except ValidationError as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
+        except NotFoundError as exc:
+            return ToolResult.error("NOT_FOUND", str(exc))
+        except PermissionDeniedError as exc:
+            return ToolResult.error("PERMISSION_DENIED", str(exc))
+        write_mcp_audit(
+            ctx=auth_context,
+            operation="transition",
+            entity_type="ArchitectureElement",
+            entity_id=element_id,
+            tool_name="architecture.release",
+            api_key=api_key,
+            details={"change_reason": change_reason},
+        )
+        return ToolResult.ok({"release": dict(result) if result else {}})
 
     # ------------------------------------------------------------------
     # architecture.decompose (SysEng 2.0 N1 — generate draft, no DB write)

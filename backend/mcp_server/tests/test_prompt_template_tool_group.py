@@ -564,3 +564,29 @@ def test_prompt_template_tool_map_matches_write_tool_reservations():
     assert "prompt_template.update" in group._TOOL_MAP
     assert "prompt_template.list" in group._TOOL_MAP
     assert "prompt_template.get" in group._TOOL_MAP
+
+
+def test_slot_delete_and_delete_are_published_aliases_of_one_capability():
+    """A2 (#2233): DELETE /prompt-templates/slots/<name>/ needs a live twin.
+
+    The registry had always *declared* ``prompt_template.delete`` without
+    publishing it; it is now live, and ``prompt_template.slot_delete`` is the
+    route-accurate spelling of the same handler.
+    """
+    from mcp_server.tool_registry import _READ_ONLY_TOOL_NAMES, _WRITE_TOOL_PREFIXES
+
+    group = PromptTemplateToolGroup()
+    schemas = {schema["name"] for schema in group.get_tool_schemas()}
+    for name in (
+        "prompt_template.delete",
+        "prompt_template.slot_delete",
+        "prompt_template.reset",
+    ):
+        assert name in group._TOOL_MAP
+        assert name in schemas
+        assert name in _WRITE_TOOL_PREFIXES
+        assert name not in _READ_ONLY_TOOL_NAMES
+    assert (
+        group._TOOL_MAP["prompt_template.delete"]
+        == group._TOOL_MAP["prompt_template.slot_delete"]
+    )
