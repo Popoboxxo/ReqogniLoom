@@ -6,7 +6,7 @@ workspace gate → tool group → ``SavedViewService``) against a real database:
 * five tools: the two reads classified read-only in the manifest and the
   registry's fail-closed gate (a READ_ONLY-scoped key may call them), the three
   #2214 writes classified as writes (it may not);
-* the catalogue is 50 prefixes / 358 tools after #2214;
+* the catalogue is 50 prefixes / 366 tools after #2214 wave 3;
 * list returns own + workspace views, never another user's private one;
 * apply returns rows in the ``artifacts/table/`` shape plus ``warnings``;
 * create→list→apply round-trips through the registry, update is partial and a
@@ -116,7 +116,7 @@ def test_registry_classifies_reads_and_writes() -> None:
         assert registry._is_write_tool(name) is is_write, name
 
 
-def test_manifest_catalogue_is_50_prefixes_and_358_tools() -> None:
+def test_manifest_catalogue_is_50_prefixes_and_366_tools() -> None:
     manifest = build_manifest()
 
     # main was at 299 tools / 48 prefixes (``tool.list_groups``, MCP-
@@ -133,8 +133,8 @@ def test_manifest_catalogue_is_50_prefixes_and_358_tools() -> None:
     # ``change_request.adopt_finding`` (329 -> 330), none adding a prefix;
     # #2214 added the three ``glossary.reference_*`` tools (330 -> 333) and
     # the three ``saved_view.*`` writes (333 -> 336) and #2233's wave-2 batch
-    # (336 -> 358).
-    assert manifest["tool_count"] == 358
+    # (336 -> 358) and #2214 wave 3 added eight write tools (358 -> 366).
+    assert manifest["tool_count"] == 366
     assert len({tool["prefix"] for tool in manifest["tools"]}) == 50
     assert "saved_view" in {tool["prefix"] for tool in manifest["tools"]}
 

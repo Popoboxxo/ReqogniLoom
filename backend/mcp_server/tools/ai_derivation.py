@@ -99,6 +99,110 @@ from traceability.types import LinkType
 _VALID_MODES = ("preview", "write")
 _VALID_POLICIES = ("manual", "auto")
 
+#: The per-draft keys the two accept tools (and REST's accept routes) declare.
+#: ``acceptance_criteria`` and ``verification_method`` are the additive REQ-217
+#: fields a preview returns, so a client may round-trip them.
+_ACCEPTED_DRAFT_KEYS = frozenset(
+    {
+        "title",
+        "description",
+        "rationale",
+        "acceptance_criteria",
+        "verification_method",
+    }
+)
+
+#: ``drafts`` input-schema property shared by ``needs.accept_derived_requirements``
+#: and ``requirement.accept_decomposition``. Both REST routes take the same body
+#: shape (#1095 / #1368), so the schema is declared once.
+ACCEPTED_DRAFTS_SCHEMA_PROPERTY: dict[str, Any] = {
+    "type": "array",
+    "minItems": 1,
+    "description": (
+        "The accepted drafts exactly as the preview returned them — a non-empty "
+        "list. Unknown keys inside an entry are rejected, like the REST route "
+        "(#851)."
+    ),
+    "items": {
+        "type": "object",
+        "properties": {
+            "title": {"type": "string", "description": "Draft title (required)."},
+            "description": {"type": "string", "description": "Draft description."},
+            "rationale": {"type": "string", "description": "Draft rationale."},
+            "acceptance_criteria": {
+                "type": "array",
+                "description": "Structured acceptance criteria (optional).",
+                "items": {
+                    "type": "object",
+                    "properties": {"text": {"type": "string"}},
+                    "required": ["text"],
+                },
+            },
+            "verification_method": {
+                "type": "string",
+                "enum": ["Test", "Review", "Analysis", "Inspection", "Demonstration"],
+                "description": "Verification method (optional).",
+            },
+        },
+        "required": ["title"],
+    },
+}
+
+
+def accepted_drafts(params: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the validated ``drafts`` list of an accept call.
+
+    Mirrors the transport half of REST's accept routes (#1095/#851): a
+    non-empty list of objects, each carrying only declared keys. The value
+    checks the service can make better (non-empty title, the batch cap, string
+    types) stay in :class:`AiDerivationService`.
+
+    Raises:
+        ParameterError: The payload is not a non-empty list of objects, or an
+            entry carries a key the accept contract does not declare.
+    """
+    drafts = params.get("drafts")
+    if not isinstance(drafts, list) or not drafts:
+        raise ParameterError("'drafts' must be a non-empty list of accepted drafts.")
+    for index, entry in enumerate(drafts):
+        if not isinstance(entry, dict):
+            raise ParameterError(f"drafts[{index}] must be an object.")
+        unknown = sorted(set(entry) - _ACCEPTED_DRAFT_KEYS)
+        if unknown:
+            raise ParameterError(
+                f"drafts[{index}] carries undeclared key(s) {unknown}; accepted: "
+                f"{sorted(_ACCEPTED_DRAFT_KEYS)}."
+            )
+    return drafts
+
+
+def write_accepted_draft_audits(
+    *,
+    result: dict[str, Any],
+    auth_context: AuthContext,
+    api_key: str,
+    tool_name: str,
+    details: dict[str, Any],
+) -> None:
+    """Write one ``create`` audit entry per persisted draft (#626 convention).
+
+    The accept service creates a Requirement (and its ``derives-from`` link) per
+    drafted entry, so the audit question "who created this requirement" must be
+    answerable for each one. Reusing ``create`` — the op the REST pendant's
+    service call writes — keeps one query answering it across both transports,
+    exactly like the other AI-derivation writes (#626).
+    """
+    for created in result.get("created", []):
+        write_mcp_audit(
+            ctx=auth_context,
+            operation="create",
+            entity_type="Requirement",
+            entity_id=UUID(str(created["id"])),
+            tool_name=tool_name,
+            api_key=api_key,
+            details={**details, "trace_link_id": created.get("trace_link_id")},
+        )
+
 
 def _parse_mode_policy(params: dict[str, Any]) -> tuple[str, str]:
     """Return the validated ``(mode, policy)`` pair from *params*.
@@ -897,4 +1001,9 @@ class AiDerivationToolGroup(BaseToolGroup):
         return ToolResult.ok(response)
 
 
-__all__ = ["AiDerivationToolGroup"]
+__all__ = [
+    "ACCEPTED_DRAFTS_SCHEMA_PROPERTY",
+    "AiDerivationToolGroup",
+    "accepted_drafts",
+    "write_accepted_draft_audits",
+]

@@ -47,6 +47,11 @@ from application.base import ReleaseStateError, ReleaseTooLargeError
 from application.release_service import ReleaseService
 from auth_tenancy.context import AuthContext
 from mcp_server.protocol_handler import ToolResult
+from mcp_server.tools.ai_derivation import (
+    ACCEPTED_DRAFTS_SCHEMA_PROPERTY,
+    accepted_drafts,
+    write_accepted_draft_audits,
+)
 from mcp_server.tools.base import (
     BaseToolGroup,
     ParameterError,
@@ -399,7 +404,7 @@ def _ignored_read_only_fields(
 
 
 class RequirementsToolGroup(BaseToolGroup):
-    """COMP-MC-003 — Requirements tool group (9 tools)."""
+    """COMP-MC-003 — Requirements tool group (17 tools)."""
 
     _TOOL_MAP = {
         "requirement.get": "_handle_get",
@@ -407,6 +412,7 @@ class RequirementsToolGroup(BaseToolGroup):
         "requirement.create": "_handle_create",
         "requirement.update": "_handle_update",
         "requirement.decompose": "_handle_decompose",
+        "requirement.accept_decomposition": "_handle_accept_decomposition",
         "requirement.validate": "_handle_validate",
         "requirement.derive": "_handle_derive",
         "requirement.check_consistency": "_handle_check_consistency",
@@ -621,6 +627,32 @@ class RequirementsToolGroup(BaseToolGroup):
                 },
                 "required": ["requirement_id"]
             }
+        },
+        {
+            "name": "requirement.accept_decomposition",
+            "description": (
+                "Persist the accepted drafts of a decompose-next-level preview "
+                "(write, audited). The MCP twin of "
+                "POST /api/v1/requirements/{id}/decompose-next-level/accept/ "
+                "(#1368, W12b): each draft becomes one child Requirement linked "
+                "to this requirement via a 'derives-from' trace link and is born "
+                "'proposed' where the workspace's workflow supports it, so it "
+                "lands in the pending-review queue instead of a draft nobody is "
+                "shown. Send exactly the drafts you reviewed. Body: {id, drafts: "
+                "[{title, description, rationale, acceptance_criteria?, "
+                "verification_method?}]}."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "UUID of the parent requirement.",
+                    },
+                    "drafts": ACCEPTED_DRAFTS_SCHEMA_PROPERTY,
+                },
+                "required": ["id", "drafts"],
+            },
         },
         {
             "name": "requirement.validate",
@@ -1304,6 +1336,44 @@ class RequirementsToolGroup(BaseToolGroup):
                 "status or use the derivation flow."
             )
         return ToolResult.ok(payload)
+
+    # ------------------------------------------------------------------
+    # requirement.accept_decomposition
+    # ------------------------------------------------------------------
+
+    def _handle_accept_decomposition(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """requirement.accept_decomposition — persist accepted preview drafts.
+
+        Mirrors ``POST /api/v1/requirements/{id}/decompose-next-level/accept/``
+        (#1368, W12b): the domain work is
+        :meth:`AiDerivationService.persist_decomposed_requirements`, so this
+        handler is transport only (ADR-01). Unknown keys inside a draft are
+        rejected here, exactly as the REST view rejects them (#851); the value
+        checks (empty title, batch cap) live in the service.
+
+        No server-side human gate exists on the route, so an agent can already
+        reach the same persisted state through
+        ``ai_derivation.decompose_requirement_next_level(mode='write')``; this
+        tool exposes the reviewed-drafts path, not a second capability.
+        """
+        from application.ai_derivation_service import AiDerivationService
+
+        requirement_id = require_uuid(params, "id")
+        drafts = accepted_drafts(params)
+
+        result = AiDerivationService().persist_decomposed_requirements(
+            auth_context, requirement_id=requirement_id, drafts=drafts
+        )
+        write_accepted_draft_audits(
+            result=result,
+            auth_context=auth_context,
+            api_key=api_key,
+            tool_name="requirement.accept_decomposition",
+            details={"source_requirement_id": str(requirement_id)},
+        )
+        return ToolResult.ok(result)
 
     # ------------------------------------------------------------------
     # requirement.derive

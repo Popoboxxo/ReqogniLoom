@@ -334,6 +334,8 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
             "requirement.release",
             "requirement.update",
             "requirement.validate",
+            # #2214 wave 3: the accept half of the decomposition preview.
+            "requirement.accept_decomposition",
         ),
         read_only=frozenset({
             "requirement.acceptance_criteria.get",
@@ -350,6 +352,8 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
             "needs.outdate",
             "needs.reactivate",
             "needs.update",
+            # #2214 wave 3: the accept half of the derivation preview.
+            "needs.accept_derived_requirements",
         ),
         read_only=frozenset({
             "needs.get_traces",
@@ -480,6 +484,15 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
             "workspace.create",
             "workspace.delete",
             "workspace.reactivate",
+            # #2214 wave 3: the six configuration writes REST published with
+            # no agent-reachable twin (metadata, preset, tier ladder, review
+            # policy, context-graph settings and its rebuild trigger).
+            "workspace.update",
+            "workspace.set_preset",
+            "workspace.set_tiers",
+            "workspace.set_review_policy",
+            "workspace.context_graph_settings",
+            "workspace.rebuild_context_graph",
         ),
         read_only=frozenset({
             "workspace.get_context",

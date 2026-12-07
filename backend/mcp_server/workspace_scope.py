@@ -369,10 +369,16 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     "issue.update": (("id", "issue"),),
     "main_goal.approve": (("main_goal_id", "main_goal"),),
     "needs.derive_requirements": (("id", "need"),),
+    # #2214 wave 3: accept halves of the two AI preview flows. Both name the
+    # source entity by ``id``, so the gate resolves the owning workspace from it.
+    "needs.accept_derived_requirements": (("id", "need"),),
     "needs.outdate": (("id", "need"),),
     "needs.reactivate": (("id", "need"),),
     "needs.update": (("id", "need"),),
     "requirement.decompose": (("requirement_id", "requirement"),),
+    # #2214 wave 3: the accept half of the decomposition preview names the
+    # parent requirement by ``id``.
+    "requirement.accept_decomposition": (("id", "requirement"),),
     "requirement.derive": (("parent_requirement_id", "requirement"),),
     "requirement.outdate": (("id", "requirement"),),
     "requirement.reactivate": (("id", "requirement"),),

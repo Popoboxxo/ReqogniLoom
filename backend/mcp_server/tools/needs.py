@@ -11,7 +11,10 @@ from application.stakeholder_need_service import StakeholderNeedService
 from auth_tenancy.context import AuthContext
 from mcp_server.tools.ai_derivation import (
     _MODE_POLICY_SCHEMA_PROPERTIES,
+    ACCEPTED_DRAFTS_SCHEMA_PROPERTY,
+    accepted_drafts,
     derive_requirements_from_need,
+    write_accepted_draft_audits,
 )
 from mcp_server.tools.base import (
     BaseToolGroup,
@@ -66,7 +69,7 @@ def _need_to_dict(n: Any) -> dict:
 
 
 class StakeholderNeedsToolGroup(BaseToolGroup):
-    """Stakeholder Needs tool group."""
+    """Stakeholder Needs tool group (9 tools)."""
 
     _TOOL_MAP = {
         "needs.read": "_handle_read",
@@ -75,6 +78,7 @@ class StakeholderNeedsToolGroup(BaseToolGroup):
         "needs.update": "_handle_update",
         "needs.get_traces": "_handle_get_traces",
         "needs.derive_requirements": "_handle_derive",
+        "needs.accept_derived_requirements": "_handle_accept_derived_requirements",
         "needs.outdate": "_handle_outdate",
         "needs.reactivate": "_handle_reactivate",
     }
@@ -210,6 +214,32 @@ class StakeholderNeedsToolGroup(BaseToolGroup):
                     **_MODE_POLICY_SCHEMA_PROPERTIES,
                 },
                 "required": ["id"],
+            },
+        },
+        {
+            "name": "needs.accept_derived_requirements",
+            "description": (
+                "Persist the accepted drafts of a derive-requirements preview "
+                "(write, audited). The MCP twin of "
+                "POST /api/v1/needs/{id}/derive-requirements/accept/ (#1095, "
+                "#1358): each draft becomes one child Requirement linked to the "
+                "need through a 'derives-from' trace link and is born 'proposed' "
+                "where the workspace's workflow supports it, so it lands in the "
+                "pending-review queue. Send exactly the drafts you reviewed — the "
+                "preview is re-derived nowhere. Body: {id, drafts: [{title, "
+                "description, rationale, acceptance_criteria?, "
+                "verification_method?}]}."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "UUID of the stakeholder need.",
+                    },
+                    "drafts": ACCEPTED_DRAFTS_SCHEMA_PROPERTY,
+                },
+                "required": ["id", "drafts"],
             },
         },
         {
@@ -450,6 +480,40 @@ class StakeholderNeedsToolGroup(BaseToolGroup):
             auth_context=auth_context,
             api_key=api_key,
         )
+
+    def _handle_accept_derived_requirements(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """needs.accept_derived_requirements — persist accepted preview drafts.
+
+        Mirrors ``POST /api/v1/needs/{id}/derive-requirements/accept/``
+        (#1095/#1358): the domain work is
+        :meth:`AiDerivationService.persist_derived_requirements`, so this
+        handler is transport only (ADR-01). The payload shape is validated here
+        the same way the REST view validates it (#851) — unknown keys are
+        rejected rather than silently dropped — and every value check the
+        service can do better (empty title, batch cap, string types) stays
+        there.
+
+        There is no server-side human gate on the route, so an agent can reach
+        the same persisted state through
+        ``ai_derivation.derive_requirements_from_need(mode='write')``; the tool
+        exposes the reviewed-drafts path rather than a second capability.
+        """
+        need_id = require_uuid(params, "id")
+        drafts = accepted_drafts(params)
+
+        result = self._ai_derivation_service.persist_derived_requirements(
+            auth_context, need_id=need_id, drafts=drafts
+        )
+        write_accepted_draft_audits(
+            result=result,
+            auth_context=auth_context,
+            api_key=api_key,
+            tool_name="needs.accept_derived_requirements",
+            details={"source_need_id": str(need_id)},
+        )
+        return ToolResult.ok(result)
 
     def _handle_outdate(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str

@@ -712,6 +712,133 @@ REST_WRITE_ONLY_BY_DESIGN: tuple[_OperationExclusion, ...] = (
         ),
         issue="#2214",
     ),
+    # ------------------------------------------------------------------
+    # #2214 wave 3, part 1: capabilities with READ semantics published under a
+    # write verb. These are not writes, so no write-classified tool may ever
+    # map them; the MCP twins that exist are deliberately READ-classified
+    # (``_READ_ONLY_TOOL_NAMES``) because the call persists nothing. Renaming
+    # the published route to a GET would be a breaking API change, so the
+    # asymmetry is recorded here instead of removed.
+    #
+    # This also gives the tool-side gate
+    # (``test_a_read_classified_tool_never_claims_a_write_operation_silently``)
+    # its "recorded, not silent" half: a read tool naming one of these verbs is
+    # a deliberate, written-down decision rather than an accident.
+    # ------------------------------------------------------------------
+    *_writes(
+        ("POST", "/api/v1/filters/validate/"),
+        reason=(
+            "Parses a saved-view filter expression and reports the compiled "
+            "result; no row is read and nothing is persisted "
+            "(rest_api/filter_views.py::FilterValidateView — 'parse an "
+            "expression, no rows read'). The MCP twin saved_view.apply is "
+            "read-classified; the POST verb exists because the expression "
+            "travels in a body."
+        ),
+        issue="#2214",
+    ),
+    *_writes(
+        ("POST", "/api/v1/workspaces/{workspace_id}/audit/ai-review/"),
+        reason=(
+            "Runs the SE-Auditor and bundles its findings through the LLM "
+            "adapter; read-only/advisory, nothing is persisted "
+            "(AuditService.ai_review). The MCP twin audit.ai_review is "
+            "read-classified. The POST verb is the run trigger, not a write."
+        ),
+        issue="#2214",
+    ),
+    *_writes(
+        ("POST", "/api/v1/glossary/references/resolve/"),
+        ("POST", "/api/v1/glossary/references/upgrade-to-head/"),
+        reason=(
+            "Reference resolution helpers with no persistence: resolve maps "
+            "tokens to their pinned terms, and upgrade-to-head rewrites the "
+            "*text supplied in the request body* to each term's current head "
+            "and returns it (GlossaryReferenceService.upgrade_text_to_head "
+            "returns ``(new_text, upgraded)``; no row is touched). Both MCP "
+            "twins (glossary.reference_resolve, "
+            "glossary.reference_upgrade_to_head) are read-classified."
+        ),
+        issue="#1266",
+    ),
+    *_writes(
+        ("POST", "/api/v1/prompt-templates/slots/{name}/review/"),
+        ("POST", "/api/v1/prompt-templates/slots/{name}/validate/"),
+        ("POST", "/api/v1/prompt-templates/slots/{name}/render-preview/"),
+        reason=(
+            "The three prompt-template validation stages are previews: "
+            "validate_static and render_preview perform no LLM call, and "
+            "PromptValidationService.review is documented as 'advisory only — "
+            "nothing is persisted and the saved template is never changed'. "
+            "All three MCP twins are read-classified; the POST verb carries "
+            "the body, it does not make the capability a write."
+        ),
+        issue="#2264",
+    ),
+    _OperationExclusion(
+        method="POST",
+        path="/api/v1/documents/projection-status/",
+        reason=(
+            "Batch read: compares client-computed repository hashes with the "
+            "stored projection state and returns one row per document "
+            "(DocumentProjectionService.status). The route ALSO accepts a "
+            "legacy ``confirm`` object that records a written hash, but that "
+            "capability has its own canonical route, "
+            "POST /api/v1/documents/{id}/confirm-projection/, which the "
+            "WRITE tool document.confirm_projection maps — so no write "
+            "capability is unreachable from this entry. The PROJECTION-STATUS "
+            "tool itself is read-classified and no longer accepts ``confirm`` "
+            "(#2233 wave 2); renaming the published route would be breaking."
+        ),
+        issue="#2233",
+    ),
+    # ------------------------------------------------------------------
+    # #2214 wave 3, part 2: baseline routes. Baselines are content-immutable,
+    # so the generic PATCH/DELETE pair is a pure refusal stub and the only
+    # removal path is the separate admin purge route.
+    # ------------------------------------------------------------------
+    _OperationExclusion(
+        method="PATCH",
+        path="/api/v1/baselines/{id}/",
+        reason=(
+            "Always 405: baselines are content-immutable, so there is no update "
+            "capability behind the verb "
+            "(views_trace_baseline.py::BaselineViewSet.partial_update — 'PATCH "
+            "... always 405: baselines are immutable'). The one mutable field, "
+            "the tag set, has its own route and write tool "
+            "(PUT .../tags/ -> baseline.set_tags). A baseline.update tool "
+            "would advertise an operation that can never succeed."
+        ),
+        issue="#868",
+    ),
+    _OperationExclusion(
+        method="DELETE",
+        path="/api/v1/baselines/{id}/",
+        reason=(
+            "Always 403 BASELINE_IMMUTABLE: the generic DELETE is a domain "
+            "prohibition, not a deletion "
+            "(views_trace_baseline.py::BaselineViewSet.destroy), and it names "
+            "the one real removal path in its message — the admin-only, "
+            "audited DELETE .../purge/ below. A baseline.delete tool would "
+            "always fail, so the route stays REST-only."
+        ),
+        issue="#1199",
+    ),
+    _OperationExclusion(
+        method="DELETE",
+        path="/api/v1/baselines/{id}/purge/",
+        reason=(
+            "Irreversible hard delete of an append-only governance artifact: "
+            "BaselineFacade.purge_baseline deletes the BaselineSnapshot and, by "
+            "FK CASCADE, every delta entry — the trigger is bypassed under a "
+            "transaction-local GUC, deliberately never with DISABLE TRIGGER "
+            "(baseline/services.py::purge_baseline). The audit row it writes "
+            "survives, but the baseline itself cannot be restored, so exposing "
+            "it to an autonomous agent is not safe and not reversible. "
+            "Administrators keep the audited REST route."
+        ),
+        issue="#1199",
+    ),
 )
 
 
@@ -1246,6 +1373,9 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     "milestone.list": (("GET", "/api/v1/milestones/"),),
     "milestone.record_audit": (("POST", "/api/v1/milestones/{id}/record-audit/"),),
     "milestone.update": (("PATCH", "/api/v1/milestones/{id}/"),),
+    "needs.accept_derived_requirements": (
+        ("POST", "/api/v1/needs/{id}/derive-requirements/accept/"),
+    ),
     "needs.create": (
         ("POST", "/api/v1/needs/"),
         ("POST", "/api/v1/workspaces/{workspace_pk}/needs/"),
@@ -1304,6 +1434,9 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     "quality.assess": (("POST", "/api/v1/workspaces/{workspace_id}/quality/assess/"),),
     "quality.query": (
         ("GET", "/api/v1/workspaces/{workspace_id}/quality/{entity_type}/{entity_id}/"),
+    ),
+    "requirement.accept_decomposition": (
+        ("POST", "/api/v1/requirements/{id}/decompose-next-level/accept/"),
     ),
     "requirement.acceptance_criteria.check": (
         ("PATCH", "/api/v1/requirements/{id}/acceptance-criteria/{index}/"),
@@ -1526,6 +1659,11 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "workspace.clone": (("POST", "/api/v1/workspaces/{id}/clone/"),),
     "workspace.close": (("POST", "/api/v1/workspaces/{id}/close/"),),
+    # #2214 wave 3: the six configuration writes REST published with no
+    # agent-reachable twin.
+    "workspace.context_graph_settings": (
+        ("PUT", "/api/v1/workspaces/{workspace_id}/context-graph-settings/"),
+    ),
     "workspace.create": (("POST", "/api/v1/workspaces/"),),
     "workspace.delete": (
         ("POST", "/api/v1/workspaces/{id}/delete/"),
@@ -1537,6 +1675,15 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "workspace.list": (("GET", "/api/v1/workspaces/"),),
     "workspace.reactivate": (("POST", "/api/v1/workspaces/{id}/reactivate/"),),
+    "workspace.rebuild_context_graph": (
+        ("POST", "/api/v1/workspaces/{workspace_id}/context-graph-settings/rebuild/"),
+    ),
+    "workspace.set_preset": (("PATCH", "/api/v1/workspaces/{id}/preset/"),),
+    "workspace.set_review_policy": (
+        ("PUT", "/api/v1/workspaces/{workspace_id}/review-policy/"),
+    ),
+    "workspace.set_tiers": (("PUT", "/api/v1/workspaces/{id}/tiers/"),),
+    "workspace.update": (("PATCH", "/api/v1/workspaces/{id}/"),),
 
 }
 

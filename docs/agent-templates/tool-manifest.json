@@ -1,6 +1,6 @@
 {
   "generated_from": "reqogniloom==unknown",
-  "tool_count": 358,
+  "tool_count": 366,
   "tools": [
     {
       "name": "admin.backup_create",
@@ -6914,6 +6914,76 @@
       }
     },
     {
+      "name": "needs.accept_derived_requirements",
+      "prefix": "needs",
+      "is_write": true,
+      "description": "Persist the accepted drafts of a derive-requirements preview (write, audited). The MCP twin of POST /api/v1/needs/{id}/derive-requirements/accept/ (#1095, #1358): each draft becomes one child Requirement linked to the need through a 'derives-from' trace link and is born 'proposed' where the workspace's workflow supports it, so it lands in the pending-review queue. Send exactly the drafts you reviewed — the preview is re-derived nowhere. Body: {id, drafts: [{title, description, rationale, acceptance_criteria?, verification_method?}]}.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the stakeholder need."
+          },
+          "drafts": {
+            "type": "array",
+            "minItems": 1,
+            "description": "The accepted drafts exactly as the preview returned them — a non-empty list. Unknown keys inside an entry are rejected, like the REST route (#851).",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "description": "Draft title (required)."
+                },
+                "description": {
+                  "type": "string",
+                  "description": "Draft description."
+                },
+                "rationale": {
+                  "type": "string",
+                  "description": "Draft rationale."
+                },
+                "acceptance_criteria": {
+                  "type": "array",
+                  "description": "Structured acceptance criteria (optional).",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "text": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "text"
+                    ]
+                  }
+                },
+                "verification_method": {
+                  "type": "string",
+                  "enum": [
+                    "Test",
+                    "Review",
+                    "Analysis",
+                    "Inspection",
+                    "Demonstration"
+                  ],
+                  "description": "Verification method (optional)."
+                }
+              },
+              "required": [
+                "title"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "drafts"
+        ]
+      }
+    },
+    {
       "name": "needs.create",
       "prefix": "needs",
       "is_write": true,
@@ -7814,6 +7884,76 @@
           "workspace_id",
           "entity_type",
           "entity_id"
+        ]
+      }
+    },
+    {
+      "name": "requirement.accept_decomposition",
+      "prefix": "requirement",
+      "is_write": true,
+      "description": "Persist the accepted drafts of a decompose-next-level preview (write, audited). The MCP twin of POST /api/v1/requirements/{id}/decompose-next-level/accept/ (#1368, W12b): each draft becomes one child Requirement linked to this requirement via a 'derives-from' trace link and is born 'proposed' where the workspace's workflow supports it, so it lands in the pending-review queue instead of a draft nobody is shown. Send exactly the drafts you reviewed. Body: {id, drafts: [{title, description, rationale, acceptance_criteria?, verification_method?}]}.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the parent requirement."
+          },
+          "drafts": {
+            "type": "array",
+            "minItems": 1,
+            "description": "The accepted drafts exactly as the preview returned them — a non-empty list. Unknown keys inside an entry are rejected, like the REST route (#851).",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "description": "Draft title (required)."
+                },
+                "description": {
+                  "type": "string",
+                  "description": "Draft description."
+                },
+                "rationale": {
+                  "type": "string",
+                  "description": "Draft rationale."
+                },
+                "acceptance_criteria": {
+                  "type": "array",
+                  "description": "Structured acceptance criteria (optional).",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "text": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "text"
+                    ]
+                  }
+                },
+                "verification_method": {
+                  "type": "string",
+                  "enum": [
+                    "Test",
+                    "Review",
+                    "Analysis",
+                    "Inspection",
+                    "Demonstration"
+                  ],
+                  "description": "Verification method (optional)."
+                }
+              },
+              "required": [
+                "title"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "drafts"
         ]
       }
     },
@@ -11216,6 +11356,36 @@
       }
     },
     {
+      "name": "workspace.context_graph_settings",
+      "prefix": "workspace",
+      "is_write": true,
+      "description": "Create/update the Context Graph settings of a workspace (write, audited, ADMIN-tier API key + admin role). The MCP twin of PUT /api/v1/workspaces/{id}/context-graph-settings/. Enabling it for the first time (or flipping False -> True) queues an async rebuild; disabling it keeps the derived edges until the next refresh. The response is the resulting settings row.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "UUID of the workspace."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the derived soft-edge layer is on."
+          },
+          "enabled_generators": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Generators to run (default ['glossary']); an unknown name answers VALIDATION_ERROR."
+          }
+        },
+        "required": [
+          "workspace_id",
+          "enabled"
+        ]
+      }
+    },
+    {
       "name": "workspace.create",
       "prefix": "workspace",
       "is_write": true,
@@ -11418,6 +11588,24 @@
       }
     },
     {
+      "name": "workspace.rebuild_context_graph",
+      "prefix": "workspace",
+      "is_write": true,
+      "description": "Queue an asynchronous rebuild of a workspace's Context Graph (write, audited, ADMIN-tier API key + admin role). The MCP twin of POST /api/v1/workspaces/{id}/context-graph-settings/rebuild/ ('Rebuild now'). Requires an existing settings row — enable the feature first; the rebuild itself runs in a Celery worker.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "UUID of the workspace."
+          }
+        },
+        "required": [
+          "workspace_id"
+        ]
+      }
+    },
+    {
       "name": "workspace.resolve_references",
       "prefix": "workspace",
       "is_write": false,
@@ -11441,6 +11629,194 @@
         "required": [
           "workspace_id",
           "references"
+        ]
+      }
+    },
+    {
+      "name": "workspace.set_preset",
+      "prefix": "workspace",
+      "is_write": true,
+      "description": "Switch the active rigor preset tier of a workspace (write, audited, ADMIN-tier API key). The MCP twin of PATCH /api/v1/workspaces/{id}/preset/: ``preset`` accepts a tier string (minimal|standard|extended) or the resolved object shape the read returns ({'tier': 'standard'}).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "UUID of the workspace."
+          },
+          "preset": {
+            "type": [
+              "string",
+              "object"
+            ],
+            "description": "Tier string (minimal|standard|extended) or an object carrying it under 'tier'/'name'."
+          }
+        },
+        "required": [
+          "workspace_id",
+          "preset"
+        ]
+      }
+    },
+    {
+      "name": "workspace.set_review_policy",
+      "prefix": "workspace",
+      "is_write": true,
+      "description": "Upsert the AI review policy of a workspace (write, audited, ADMIN-tier API key + admin role). The MCP twin of PUT /api/v1/workspaces/{id}/review-policy/. ``mode`` is one of review_all, review_high_risk, review_changes or auto; the 'extended' preset tier refuses 'auto'/'review_changes' because it mandates a human approval gate.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "UUID of the workspace."
+          },
+          "mode": {
+            "type": "string",
+            "description": "review_all | review_high_risk | review_changes | auto."
+          },
+          "min_confidence": {
+            "type": "number",
+            "description": "Confidence floor in [0.0, 1.0]."
+          }
+        },
+        "required": [
+          "workspace_id",
+          "mode",
+          "min_confidence"
+        ]
+      }
+    },
+    {
+      "name": "workspace.set_tiers",
+      "prefix": "workspace",
+      "is_write": true,
+      "description": "Replace the whole tier ladder of a workspace (write, audited, ADMIN-tier API key; the service itself requires the admin role). The MCP twin of PUT /api/v1/workspaces/{id}/tiers/: ``tiers`` is the complete ordered ladder — an entry missing from the list is REMOVED, and removing a tier still referenced by a requirement is refused unless the entry carries ``merge_into``.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "UUID of the workspace."
+          },
+          "tiers": {
+            "type": "array",
+            "description": "The complete replacement ladder, in order.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tier_key": {
+                  "type": "string",
+                  "description": "Stable key requirements reference."
+                },
+                "name": {
+                  "type": "string",
+                  "description": "Display name of the tier."
+                },
+                "position": {
+                  "type": "integer",
+                  "description": "Zero-based position in the ladder."
+                },
+                "rule": {
+                  "type": "string",
+                  "description": "Optional inclusion rule for the tier."
+                },
+                "from_end": {
+                  "type": "boolean",
+                  "description": "Count the position from the top end."
+                },
+                "merge_into": {
+                  "type": "string",
+                  "description": "Surviving tier key; requirements on a removed tier are moved to it."
+                }
+              },
+              "required": [
+                "tier_key"
+              ]
+            }
+          }
+        },
+        "required": [
+          "workspace_id",
+          "tiers"
+        ]
+      }
+    },
+    {
+      "name": "workspace.update",
+      "prefix": "workspace",
+      "is_write": true,
+      "description": "Update workspace metadata (write, audited, ADMIN-tier API key). The MCP twin of PATCH /api/v1/workspaces/{id}/: only the parameters you send are written, so an omitted key keeps its stored value (the REST PATCH's partial semantics). ``expected_version`` is the caller's last-seen ``version`` — a stale value answers CONFLICT and nothing is written. The lifecycle toggle REST accepts on the same route (``is_active``) is NOT part of this tool: use workspace.close / workspace.reactivate, which is the service path REST routes it to as well. Returns the updated workspace.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "UUID of the workspace to update."
+          },
+          "name": {
+            "type": "string",
+            "description": "New workspace name (unique in the tenant)."
+          },
+          "description": {
+            "type": "string",
+            "description": "New free-text description (empty string clears it)."
+          },
+          "language": {
+            "type": "string",
+            "description": "Content/UI language stored on the preset blob."
+          },
+          "theme": {
+            "type": "string",
+            "description": "UI theme stored on the preset blob."
+          },
+          "decomposition_link_type": {
+            "type": "string",
+            "description": "Link type used for decompositions."
+          },
+          "default_link_type": {
+            "type": "string",
+            "description": "Default trace link type."
+          },
+          "terminology_profile": {
+            "type": "string",
+            "enum": [
+              "dev_mode",
+              "se_mode"
+            ],
+            "description": "Terminology profile (runs the preset switch)."
+          },
+          "goals_enabled": {
+            "type": "boolean",
+            "description": "Enable the goals surface in this workspace."
+          },
+          "goals_ai_enabled": {
+            "type": "boolean",
+            "description": "Enable AI-assisted goal aggregation."
+          },
+          "glossary_reference_mode": {
+            "type": "string",
+            "enum": [
+              "pinned",
+              "always_head"
+            ],
+            "description": "How version-bound glossary references resolve."
+          },
+          "ai_language": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "de",
+              "en"
+            ],
+            "description": "Language every AI-generated text uses."
+          },
+          "expected_version": {
+            "type": "integer",
+            "description": "Optimistic-lock precondition: the workspace version the caller last read. A stale value answers CONFLICT."
+          }
+        },
+        "required": [
+          "workspace_id"
         ]
       }
     }

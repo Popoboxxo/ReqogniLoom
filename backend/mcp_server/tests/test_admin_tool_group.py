@@ -834,8 +834,16 @@ class TestAdminToolGroupWiring:
         assert group._service is not None
         assert group._cross_cutting is not None
 
-    def test_tool_map_has_exactly_six_entries(self):
-        """Guard against accidental additions or removals."""
+    def test_tool_map_covers_the_published_workspace_surface(self):
+        """Guard against accidental additions or removals.
+
+        #2214 wave 3 widened the group from the six lifecycle tools to the
+        twelve the ``workspace`` prefix publishes: the six configuration
+        writes join the five lifecycle tools and the read-only
+        ``workspace.get_preferences`` (``workspace.get_context`` is *not* here —
+        it stays in ``CrossCuttingToolGroup`` and is reached by prefix
+        fallthrough).
+        """
         assert set(AdminToolGroup._TOOL_MAP.keys()) == {
             "workspace.create",
             "workspace.clone",
@@ -843,4 +851,10 @@ class TestAdminToolGroupWiring:
             "workspace.reactivate",
             "workspace.delete",
             "workspace.get_preferences",
+            "workspace.update",
+            "workspace.set_preset",
+            "workspace.set_tiers",
+            "workspace.set_review_policy",
+            "workspace.context_graph_settings",
+            "workspace.rebuild_context_graph",
         }
