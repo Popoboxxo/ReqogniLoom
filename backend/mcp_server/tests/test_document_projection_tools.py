@@ -11,6 +11,7 @@ pytestmark = pytest.mark.django_db
 NEW_TOOLS = {
     "document.project",
     "document.projection_status",
+    "document.confirm_projection",
     "document.adopt",
 }
 
@@ -35,15 +36,23 @@ def test_the_three_tools_are_advertised_with_a_schema() -> None:
     assert set(schemas["document.project"]["inputSchema"]["required"]) == {"id"}
 
 
-def test_projection_status_carries_an_optional_confirm_object() -> None:
-    schema = next(
-        item
-        for item in DocumentToolGroup().get_tool_schemas()
-        if item["name"] == "document.projection_status"
-    )
+def test_projection_status_no_longer_accepts_a_confirm_object() -> None:
+    """#2233: a read-classified tool must not carry the write argument.
 
-    confirm = schema["inputSchema"]["properties"]["confirm"]
-    assert confirm["required"] == ["document_id", "sha256"]
+    ``document.projection_status`` used to call ``service.confirm`` when a
+    ``confirm`` object was present, so a read-only API key with an Editor role
+    could write through a read tool. The write now lives in
+    ``document.confirm_projection``; the read tool's schema no longer offers
+    ``confirm``.
+    """
+    schemas = {
+        item["name"]: item for item in DocumentToolGroup().get_tool_schemas()
+    }
+    read_schema = schemas["document.projection_status"]
+    assert "confirm" not in read_schema["inputSchema"]["properties"]
+
+    write_schema = schemas["document.confirm_projection"]
+    assert set(write_schema["inputSchema"]["required"]) == {"id", "sha256"}
 
 
 def test_the_projection_tools_are_classified_for_rbac() -> None:
@@ -52,3 +61,5 @@ def test_the_projection_tools_are_classified_for_rbac() -> None:
     assert "document.project" in _READ_ONLY_TOOL_NAMES
     assert "document.projection_status" in _READ_ONLY_TOOL_NAMES
     assert "document.adopt" in _WRITE_TOOL_PREFIXES
+    assert "document.confirm_projection" in _WRITE_TOOL_PREFIXES
+    assert "document.confirm_projection" not in _READ_ONLY_TOOL_NAMES
