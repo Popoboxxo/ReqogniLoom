@@ -18,6 +18,8 @@ import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { PageHeader } from "../shared/PageHeader";
+import { ArtifactNotFound } from "../shared/ArtifactNotFound/ArtifactNotFound";
+import { isNotFoundError } from "../../api/errors";
 import { SplitView } from "../SplitView/SplitView";
 import { EmptyState } from "../shared/EmptyState";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
@@ -90,7 +92,14 @@ export default function Documents(): JSX.Element {
     !isLoadingWorkspace
   );
   const detailQuery = useDocument(selectedId);
-  const readingQuery = useDocumentReading(selectedId, workspaceId);
+  // Issue #2299: the reading view is a function of the document, so it must
+  // not be requested until the document itself resolved. Both reads used to
+  // fire in parallel and an unknown id therefore produced two 404s.
+  const readingQuery = useDocumentReading(
+    selectedId,
+    workspaceId,
+    detailQuery.isSuccess
+  );
   const serverCanWrite = readingQuery.data?.capabilities.can_write;
 
   const createMutation = useCreateDocument(workspaceId, includeDeleted);
@@ -249,6 +258,11 @@ export default function Documents(): JSX.Element {
       );
     }
     if (detailQuery.error) {
+      // Issue #2299: a 404 is a terminal verdict, not a load failure — it
+      // must not surface as "loading failed: <raw 404 message>" with a retry.
+      if (isNotFoundError(detailQuery.error)) {
+        return <ArtifactNotFound backTo="/documents" />;
+      }
       return (
         <EmptyState
           variant="error"
@@ -264,11 +278,11 @@ export default function Documents(): JSX.Element {
     }
     const document = detailQuery.data;
     if (!document) {
-      return (
-        <p className={styles.placeholder} data-testid="documents-not-found">
-          {t("documents.notFound")}
-        </p>
-      );
+      // Issue #2299: the pane rendered a bare <p> — no heading at all. Pane
+      // level (h2) is correct here: the Documents route owns the screen's
+      // single <h1> via <PageHeader> (Documents.tsx), so an h1 in the split
+      // view's detail pane would make two.
+      return <ArtifactNotFound backTo="/documents" />;
     }
     if (isEditing) {
       return (
@@ -294,6 +308,10 @@ export default function Documents(): JSX.Element {
       );
     }
     if (readingQuery.error) {
+      // Issue #2299: same terminal-404 treatment as the detail read.
+      if (isNotFoundError(readingQuery.error)) {
+        return <ArtifactNotFound backTo="/documents" />;
+      }
       return (
         <EmptyState
           variant="error"
@@ -309,11 +327,10 @@ export default function Documents(): JSX.Element {
     }
     const reading = readingQuery.data;
     if (!reading) {
-      return (
-        <p className={styles.placeholder} data-testid="documents-not-found">
-          {t("documents.notFound")}
-        </p>
-      );
+      // Issue #2299: same pane-level state as the detail branch above — with
+      // the detail read gated first, this branch is a stale reading payload,
+      // not a second 404.
+      return <ArtifactNotFound backTo="/documents" />;
     }
     return (
       <>

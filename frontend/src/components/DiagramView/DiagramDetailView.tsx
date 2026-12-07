@@ -34,6 +34,7 @@ import { sanitizeSvg } from "../../utils/sanitizeSvg";
 import { InspectorShell } from "../shared/ArtifactInspector";
 import type { VersionRef } from "../shared/ArtifactInspector";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
+import { ArtifactNotFound } from "../shared/ArtifactNotFound/ArtifactNotFound";
 import { WorkflowStatusEditor } from "../WorkflowStatusEditor";
 import { GraphCanvas } from "../DiagramGraphEditor/GraphCanvas";
 import {
@@ -288,11 +289,11 @@ export function DiagramDetailView({
   }
 
   if (!detail) {
-    return (
-      <div>
-        <p>{t("diagrams.notFound", "Diagram not found.")}</p>
-      </div>
-    );
+    // Issue #2299: the pane was a bare <p> with no heading at all. It stays at
+    // h2 (the ArtifactNotFound default): `/diagrams/:id` is a split view whose
+    // <PageHeader> already renders the screen's single <h1> (DiagramView.tsx
+    // PageHeader), so an h1 here would break the "exactly one h1" invariant.
+    return <ArtifactNotFound backTo="/diagrams" />;
   }
 
   return (

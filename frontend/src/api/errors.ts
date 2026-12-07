@@ -147,3 +147,15 @@ export function parseApiErrorBody(body: unknown): ParsedApiErrorBody {
 
   return { message, detail, code, details, requestId, findings };
 }
+
+/**
+ * True when the server answered HTTP 404 (issue #2299).
+ *
+ * A 404 is a terminal "this entity does not exist (anymore), or belongs to a
+ * tenant/workspace the caller cannot see" — retrying cannot succeed and it is
+ * an expected outcome for a stale deep link, not an application error. Callers
+ * use this to render a not-found state instead of logging a transport failure.
+ */
+export function isNotFoundError(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.status === 404;
+}

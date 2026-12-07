@@ -71,7 +71,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -89,6 +89,7 @@ import { useHasRole } from "../../hooks/useHasRole";
 import { resolveBadgeVariant } from "../../utils/statusBadge";
 import { getWorkflowStatusLabel } from "../../utils/workflowStatus";
 import { Badge } from "../shared/Badge";
+import { ArtifactNotFound } from "../shared/ArtifactNotFound/ArtifactNotFound";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { EmptyState } from "../shared/EmptyState";
 import { PageHeader } from "../shared/PageHeader";
@@ -118,7 +119,6 @@ export function ChangeRequestDetailView(): JSX.Element {
   const { t } = useTranslation();
   const hasRole = useHasRole();
   const { user } = useAuth();
-  const navigate = useNavigate();
 
   const [state, setState] = useState<ViewState>({ kind: "loading" });
   const [isBusy, setIsBusy] = useState(false);
@@ -500,18 +500,16 @@ export function ChangeRequestDetailView(): JSX.Element {
   if (state.kind === "notFound") {
     return (
       <div className={styles.page} data-testid="change-request-not-found">
-        <EmptyState
-          variant="empty"
+        {/* Issue #2299: this route IS the whole screen, so the not-found state
+            must own the page's single <h1>. The former <EmptyState> rendered
+            only <p> elements — a detail route with an unknown id had zero
+            headings. */}
+        <ArtifactNotFound
+          level="h1"
+          backTo="/reviews"
+          backLabel={t("changeRequests.notFoundAction")}
           title={t("changeRequests.notFoundTitle")}
-          description={t("changeRequests.notFoundDescription")}
-          testId="change-request-not-found-state"
-          actions={[
-            {
-              label: t("changeRequests.notFoundAction"),
-              testId: "change-request-not-found-action",
-              onClick: () => navigate("/reviews"),
-            },
-          ]}
+          body={t("changeRequests.notFoundDescription")}
         />
       </div>
     );

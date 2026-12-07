@@ -67,12 +67,17 @@ export function useDocument(id: UUID | undefined): UseQueryResult<Document, Erro
  */
 export function useDocumentReading(
   documentId: UUID | undefined,
-  workspaceId?: UUID
+  workspaceId?: UUID,
+  enabled = true
 ): UseQueryResult<DocumentReading, Error> {
   return useQuery({
     queryKey: documentKeys.reading(workspaceId, documentId),
     queryFn: () => documentsApi.readingView(documentId as UUID),
-    enabled: !!documentId,
+    // Issue #2299: a reading view only exists for a document that resolved.
+    // The detail read and this read used to fire in parallel, so an unknown id
+    // produced two independent 404s; the caller gates this one on the detail
+    // read succeeding.
+    enabled: enabled && !!documentId,
     staleTime: 0,
   });
 }

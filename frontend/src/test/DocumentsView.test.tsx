@@ -146,6 +146,7 @@ vi.mock("../components/shared/MarkdownField/MarkdownField", () => ({
 
 import Documents from "../components/Documents/Documents";
 import { documentsApi } from "../api/documents";
+import { ApiRequestError } from "../api/errors";
 
 const listAll = documentsApi.listAll as ReturnType<typeof vi.fn>;
 const get = documentsApi.get as ReturnType<typeof vi.fn>;
@@ -553,5 +554,45 @@ describe("Documents route (F2-T8)", () => {
         })
       )
     );
+  });
+});
+
+describe("Documents unknown id (issue #2299)", () => {
+  /*
+   * Both not-found branches of the detail pane used to be a bare <p>
+   * (`documents-not-found`) — no heading at all. The route keeps its single
+   * <h1> (PageHeader), so the pane must render the shared state at h2; an h1
+   * in the pane would produce two.
+   */
+  it("test_2299_documents_detail_branch_renders_headed_pane_and_single_page_h1", async () => {
+    listAll.mockResolvedValue([DOC]);
+    // The real unknown-id outcome: the detail read answers 404.
+    get.mockRejectedValue(new ApiRequestError({ status: 404, code: "NOT_FOUND" }));
+    const { container } = renderRoute("/documents/doc-1");
+
+    expect(await screen.findByTestId("artifact-not-found")).toBeInTheDocument();
+    expect(container.querySelectorAll("h1")).toHaveLength(1);
+    expect(container.querySelectorAll("h2")).toHaveLength(1);
+    expect(screen.getByTestId("artifact-not-found-back")).toHaveAttribute(
+      "href",
+      "/documents"
+    );
+    // Issue #2299: the reading view must not fire for a document that 404ed —
+    // that parallel request was the second 404.
+    expect(readingView).not.toHaveBeenCalled();
+  });
+
+  it("test_2299_documents_reading_branch_renders_headed_pane", async () => {
+    listAll.mockResolvedValue([DOC]);
+    get.mockResolvedValue(DOC);
+    readingView.mockRejectedValue(
+      new ApiRequestError({ status: 404, code: "NOT_FOUND" })
+    );
+    const { container } = renderRoute("/documents/doc-1");
+
+    expect(await screen.findByTestId("artifact-not-found")).toBeInTheDocument();
+    expect(container.querySelectorAll("h1")).toHaveLength(1);
+    expect(container.querySelectorAll("h2")).toHaveLength(1);
+    expect(readingView).toHaveBeenCalledTimes(1);
   });
 });

@@ -124,12 +124,6 @@
   font-size: var(--font-size-sm);
 }
 
-.placeholder {
-  padding: var(--space-6);
-  color: var(--color-text-muted);
-  text-align: center;
-}
-
 .form {
   display: flex;
   flex-direction: column;
