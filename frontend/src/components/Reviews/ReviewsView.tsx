@@ -33,13 +33,11 @@
  *   IF-RF-EXT-OUT-001 → GET  /api/v1/requirements/{id}/diff/, /versions/
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { SplitView } from "../SplitView/SplitView";
 import { PageHeader } from "../shared/PageHeader";
-import { ListToolbar } from "../shared/ListToolbar";
-import { ArtifactDiff, type DiffEntityType } from "../ArtifactDiff/ArtifactDiff";
 import { type AllowedTransition } from "../../api/requirements";
 import {
   workflowTransitionsApi,
@@ -52,25 +50,16 @@ import { useReviewsData, type ReviewQueueMode } from "./useReviewsData";
 import {
   confirmTransition,
   type ReviewBulkAction,
-  type ReviewBulkResult,
 } from "./review-bulk";
 import { useReviewBulkActions } from "./use-review-bulk";
+import { useReviewSelection } from "./use-review-selection";
 export { bulkConfirm } from "./review-bulk";
 export type { ReviewBulkAction } from "./review-bulk";
-import { SignatureDialog } from "./SignatureDialog";
-import { ReviewHistoryPanel } from "./ReviewHistoryPanel";
+import { ReviewDetailPane, type ReviewTab } from "./ReviewDetailPane";
+import { ReviewQueuePanel, REVIEWS_PAGE_SIZE } from "./ReviewQueuePanel";
 import { SuggestionsInbox } from "./SuggestionsInbox";
-import { getWorkflowStatusLabel } from "../../utils/workflowStatus";
 import styles from "./ReviewsView.module.css";
 import { toUserErrorMessage } from "../../utils/userErrorMessage";
-
-// UI-34 (Systemaudit 2026-08-27 AP-5): the queue rendered every loaded item
-// in one unbounded `<ul>` with no pagination controls at all. This paginates
-// what `useReviewsData` already loaded (mirrors the client-side pagination
-// pattern other list views use); it does not change how many items are
-// fetched per page from the backend — see the caveat on `PAGE_SIZE` in the
-// component below.
-const REVIEWS_PAGE_SIZE = 20;
 
 // Issue #1089: the workflow state the proposal state is injected under, in
 // every non-minimal graph (backend/workflow/definition_store.py
@@ -79,8 +68,6 @@ const REVIEWS_PAGE_SIZE = 20;
 // useReviewsData already pins the same literal for the queue query; a
 // divergence between the two would show an origin badge for a non-proposal.
 const PROPOSED_STATE = "proposed";
-
-type ReviewTab = "details" | "history";
 
 /**
  * ADR-019 / WP6: which surface the left panel shows. `review` and `proposals`
@@ -145,45 +132,6 @@ const REVIEW_ACTION_CONFIG: Record<
 const ARTIFACT_TYPE_OPTIONS = Object.keys(
   REVIEW_ACTION_CONFIG
 ) as WorkflowArtifactType[];
-
-// REQ-168: render a workflow target state / entity type as a human label
-// ("mitigated" -> "Mitigated", "test-case" -> "Test Case").
-function toTitleCase(value: string): string {
-  return value
-    .split(/[-_\s]+/)
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
-
-// REQ-167: map the workflow artifact type to the ArtifactDiff entity kind so
-// the shared diff renderer labels/routes correctly for every entity type.
-//
-// Plan S6.14: `change-request` is deliberately absent. `ChangeRequestViewSet`
-// exposes `transitions/` and `workflow-history/` but no `diff/` or `versions/`
-// endpoint (it is not an `ArtifactVersion`-backed entity), so offering the
-// diff toggle for a CR would only produce a broken request. The map is
-// partial and the button is not rendered for a kind without a diff contract.
-const DIFF_KIND: Partial<Record<WorkflowArtifactType, DiffEntityType>> = {
-  requirement: "requirement",
-  need: "stakeholderNeed",
-  adr: "adr",
-  "test-case": "testCase",
-  risk: "risk",
-  issue: "issue",
-  architecture: "architecture",
-  icd: "icd",
-  glossary: "glossary",
-  diagram: "diagram",
-  // Issue #372: ArtifactKind (shared/ArtifactInspector/types.ts) already
-  // defines "goal"/"mainGoal" diff kinds; wire them here so ArtifactDiff
-  // labels/routes correctly. GH-1200 closed the backend gap this comment used
-  // to flag: GoalViewSet/MainGoalViewSet now expose a `diff` action alongside
-  // `versions` (ArtifactDiffService.diff_for_goal/.diff_for_main_goal), so
-  // "View Diff" fetches a real field-level diff for these two types too.
-  goal: "goal",
-  "main-goal": "mainGoal",
-};
 
 /**
  * Confirm a list of proposals one at a time (spec §4.4, minimal bulk edit).
@@ -319,78 +267,6 @@ function resolveReviewBulkTransition(
   return target;
 }
 
-/**
- * The bulk-run sentence. The proposals wording is kept byte-identical; the
- * review queue names the decision that produced the report (#1196).
- */
-function bulkReportText(
-  result: {
-    ok: number;
-    failed: number;
-    action?: ReviewBulkAction;
-    mode: ReviewQueueMode;
-  },
-  t: TFunction,
-): string {
-  const { mode } = result;
-  const done =
-    mode === "proposals"
-      ? t("workflow.proposal.bulkConfirmDone", { count: result.ok })
-      : result.action === "reject"
-        ? t("reviews.bulkRejectDone", { count: result.ok })
-        : t("reviews.bulkApproveDone", { count: result.ok });
-  if (result.failed === 0) return done;
-  const failed =
-    mode === "proposals"
-      ? t("workflow.proposal.bulkConfirmFailed", { count: result.failed })
-      : t("reviews.bulkFailed", { count: result.failed });
-  return `${done}${mode === "proposals" ? " — " : ", "}${failed}`;
-}
-
-/** Why an Approve/Reject button is disabled, or undefined when it is not. */
-function getDisabledReason(
-  targetState: string,
-  allowed: AllowedTransition | undefined,
-  hasSelection: boolean,
-  transitionsLoading: boolean,
-  transitions: TransitionDetail,
-  t: TFunction,
-): string | undefined {
-  if (!hasSelection) return undefined;
-  if (transitionsLoading) {
-    return t("reviews.disabledLoading", "Loading available actions...");
-  }
-  if (allowed) return undefined;
-  if (transitions && transitions.current_state === targetState) {
-    return t("reviews.disabledAlreadyInState", {
-      state: getWorkflowStatusLabel(targetState, t),
-      defaultValue: `Already ${getWorkflowStatusLabel(targetState, t)}.`,
-    });
-  }
-  return t(
-    "reviews.transitionUnavailable",
-    "This transition is not available (role or workflow configuration).",
-  );
-}
-
-/** Detail-pane button labels: generic copy for the default pair, concrete state name otherwise. */
-function getActionLabels(
-  approveTarget: string,
-  rejectTarget: string,
-  t: TFunction,
-): { approveLabel: string; rejectLabel: string } {
-  return {
-    approveLabel:
-      approveTarget === "approved"
-        ? t("reviews.approve", "Approve")
-        : getWorkflowStatusLabel(approveTarget, t),
-    rejectLabel:
-      rejectTarget === "draft"
-        ? t("reviews.reject", "Reject")
-        : getWorkflowStatusLabel(rejectTarget, t),
-  };
-}
-
 export interface ReviewsViewProps {
   /**
    * REQ-167: the entity type whose review queue is shown. Defaults to
@@ -427,16 +303,6 @@ export default function ReviewsView({
   const [listMode, setListMode] = useState<ReviewsListMode>("review");
   const queueMode: ReviewQueueMode =
     listMode === "proposals" ? "proposals" : "review";
-  const [selectedIds, setSelectedIds] = useState<readonly string[]>([]);
-  const [bulkResult, setBulkResult] = useState<ReviewBulkResult | null>(null);
-  // #1193: the first failure reason of the last bulk confirm, surfaced inline
-  // instead of being swallowed behind a bare "N failed" count.
-  const [bulkError, setBulkError] = useState<string | null>(null);
-  // #1196: the ONE reason typed for a review-queue bulk run. Deliberately not
-  // `changeReason`: that field belongs to the item open in the detail pane and
-  // `handleSelect` resets it, so sharing it would wipe a typed batch reason the
-  // moment the reviewer clicks a row to inspect it mid-selection.
-  const [bulkReason, setBulkReason] = useState("");
 
   const {
     items,
@@ -524,30 +390,29 @@ export default function ReviewsView({
     [filtered, clampedPage]
   );
 
-  useEffect(() => {
-    setPage(1);
-    setSelectedIds([]);
-    // #1196: the batch reason describes the selection that is being cleared
-    // here, so it must not survive into the next queue.
-    setBulkReason("");
-    // Security review minor: without this the "N proposals confirmed" toast
-    // survived a switch to a different artifact type or back to review mode,
-    // where it describes a run against a queue that is no longer on screen.
-    setBulkResult(null);
-    setBulkError(null);
-  }, [search, selectedArtifactType, listMode, activeWorkspace?.id]);
-
-  // FE-02: a selected id that is no longer in the loaded queue (workspace
-  // switch, item decided elsewhere, filter change) must not stay actionable —
-  // otherwise the bulk bar advertises and posts transitions for foreign rows.
-  useEffect(() => {
-    setSelectedIds((prev) => {
-      if (prev.length === 0) return prev;
-      const available = new Set(items.map((item) => item.id));
-      const next = prev.filter((id) => available.has(id));
-      return next.length === prev.length ? prev : next;
-    });
-  }, [items]);
+  // #1196: the bulk selection and the batch reason/result form ONE reset
+  // contract with the page, so they live in `useReviewSelection`; `resetPage`
+  // is part of it and is kept stable so the effect keeps firing on exactly the
+  // queue identity (search / type / mode / workspace).
+  const resetPage = useCallback((): void => setPage(1), []);
+  const {
+    selectedIds,
+    clearSelection,
+    toggleSelectedId,
+    bulkReason,
+    setBulkReason,
+    bulkResult,
+    setBulkResult,
+    bulkError,
+    setBulkError,
+  } = useReviewSelection({
+    items,
+    search,
+    artifactType: selectedArtifactType,
+    listMode,
+    workspaceId: activeWorkspace?.id,
+    resetPage,
+  });
 
 
   /**
@@ -646,7 +511,7 @@ export default function ReviewsView({
 
   const { runReviewBulk, runProposalBulk } = useReviewBulkActions({
     selectedIds,
-    clearSelection: () => setSelectedIds([]),
+    clearSelection,
     queueMode,
     changeReason,
     confirmReviewItem,
@@ -673,13 +538,8 @@ export default function ReviewsView({
     setPendingTransition(null);
   }, []);
 
-  // #1196: add/remove one row id from the bulk selection. Shared by both
-  // queues so a selection behaves identically in either mode.
-  const toggleSelectedId = useCallback((id: string, checked: boolean): void => {
-    setSelectedIds((prev) =>
-      checked ? [...prev, id] : prev.filter((existing) => existing !== id),
-    );
-  }, []);
+  // #1196: `toggleSelectedId` comes from `useReviewSelection`, next to the
+  // invalidation effect that keeps the selection inside the loaded queue.
 
   // REQ-168: switching the entity type reloads a different review queue, so
   // clear every selection-scoped piece of state to avoid carrying a stale
@@ -763,40 +623,8 @@ export default function ReviewsView({
   const approveAllowed = findTransition(transitions?.allowed_transitions, APPROVE_TARGET);
   const rejectAllowed = findTransition(transitions?.allowed_transitions, REJECT_TARGET);
 
-  // REQ-168: keep the generic "Approve"/"Reject" wording for the default
-  // requirement-style targets, but surface the concrete state name for types
-  // whose approve/reject lands somewhere else (e.g. "Mitigated", "Accepted").
-  // UI-34 (Systemaudit 2026-08-27 AP-5): this used to run the raw target
-  // state through `toTitleCase` (a mechanical word-capitalizer), not through
-  // the shared `getWorkflowStatusLabel` i18n-aware mapping every other
-  // workflow view (AdrForm, WorkflowStatusEditor's badge, ...) already uses
-  // — so e.g. a Goal's "Freigegeben" target rendered as the raw German word
-  // instead of going through the same label pipeline as everywhere else.
-  const { approveLabel, rejectLabel } = getActionLabels(
-    APPROVE_TARGET,
-    REJECT_TARGET,
-    t,
-  );
-
-  // UI-34: a disabled button used to give no reason. `getDisabledReason`
-  // surfaces the one distinguishable case (already in the target state) and
-  // otherwise names the two remaining possibilities together.
-  const approveDisabledReason = getDisabledReason(
-    APPROVE_TARGET,
-    approveAllowed,
-    !!selected,
-    transitionsLoading,
-    transitions,
-    t,
-  );
-  const rejectDisabledReason = getDisabledReason(
-    REJECT_TARGET,
-    rejectAllowed,
-    !!selected,
-    transitionsLoading,
-    transitions,
-    t,
-  );
+  // REQ-168 / UI-34: the Approve/Reject labels and their disabled-reason copy
+  // are computed inside ReviewDetailPane, which is their only consumer.
 
   // ADR-019 / WP6: the mode switch is shared by both surfaces so the review
   // queue and the suggestion inbox are always reachable the same way. O6 keeps
@@ -856,258 +684,38 @@ export default function ReviewsView({
   );
 
   const reviewQueuePanel = (
-    <div data-testid="reviews-list">
-      <div className={styles.typeRow}>
-        <label
-          htmlFor="reviews-type-select"
-          className={styles.typeLabel}
-        >
-          {t("reviews.typeLabel", "Type")}
-        </label>
-        <select
-          id="reviews-type-select"
-          data-testid="reviews-type-select"
-          value={selectedArtifactType}
-          onChange={(e) =>
-            handleTypeChange(e.target.value as WorkflowArtifactType)
-          }
-          className={styles.typeSelect}
-        >
-          {ARTIFACT_TYPE_OPTIONS.map((type) => (
-            <option key={type} value={type}>
-              {t(`reviews.type.${type}`, toTitleCase(type))}
-            </option>
-          ))}
-        </select>
-        {/* #1193: the per-type filter made the page look empty while 68
-            approvals were pending elsewhere. The aggregate count answers "is
-            anything waiting at all?" independent of the selected type. */}
-        {!totalPendingCountLoading &&
-          totalPendingCount !== null &&
-          totalPendingCount > 0 && (
-            <span
-              className={styles.totalBadge}
-              data-testid="reviews-total-pending"
-            >
-              {t("reviews.totalPending", { count: totalPendingCount })}
-            </span>
-          )}
-      </div>
-
-      {modeControls}
-
-      {queueMode === "proposals" && selectedIds.length > 0 && (
-        <button
-          type="button"
-          className="btn-primary"
-          data-testid="reviews-bulk-confirm-btn"
-          disabled={isActing}
-          onClick={() => void runProposalBulk()}
-        >
-          {t("workflow.proposal.bulkConfirm")} ({selectedIds.length})
-        </button>
-      )}
-
-      {/* #1196: bulk approve/reject in the regular review queue. The
-          proposals block above keeps its historical single-button DOM; this
-          one is the review-mode counterpart and shares nothing with it except
-          the `selectedIds` state and the `bulkConfirm` loop.
-
-          One reason for the whole batch on purpose: there is no batch
-          transition endpoint, so the same string is sent as every per-item
-          `change_reason` (see `confirmReviewItem`). Style-wise it reuses the
-          toolbar row/field classes of the type filter above — the CSS module
-          is shared, no new classes were introduced for it. */}
-      {queueMode !== "proposals" && selectedIds.length > 0 && (
-        <div className={styles.typeRow}>
-          <label htmlFor="reviews-bulk-reason" className={styles.typeLabel}>
-            {t("reviews.changeReasonLabel")}
-          </label>
-          <input
-            id="reviews-bulk-reason"
-            type="text"
-            data-testid="reviews-bulk-reason-input"
-            className={styles.typeSelect}
-            value={bulkReason}
-            onChange={(e) => setBulkReason(e.target.value)}
-            placeholder={t("reviews.changeReasonPlaceholder")}
-            disabled={isActing}
-          />
-          <button
-            type="button"
-            data-testid="reviews-bulk-confirm-btn"
-            className="btn-primary"
-            disabled={isActing}
-            onClick={() => void runReviewBulk("approve")}
-          >
-            {t("reviews.approve")} ({selectedIds.length})
-          </button>
-          <button
-            type="button"
-            data-testid="reviews-bulk-reject-btn"
-            className="btn-danger"
-            disabled={isActing}
-            onClick={() => void runReviewBulk("reject")}
-          >
-            {t("reviews.reject")} ({selectedIds.length})
-          </button>
-        </div>
-      )}
-      {bulkResult && (
-        <p role="status" data-testid="reviews-bulk-confirm-result">
-          {bulkReportText(bulkResult, t)}
-        </p>
-      )}
-      {/* #1193: the cause behind the "N failed" count — previously the
-          rejection was swallowed entirely. */}
-      {bulkError && (
-        <p
-          role="alert"
-          data-testid="reviews-bulk-confirm-error"
-          className={styles.errorText}
-        >
-          {t("reviews.bulkConfirmError")}: {bulkError}
-        </p>
-      )}
-
-      <ListToolbar
-        searchValue={search}
-        onSearchChange={setSearch}
-        searchPlaceholder={t("reviews.searchPlaceholder", "Search reviews...")}
-        countLabel={`${filtered.length} / ${items.length}`}
-        testIdPrefix="reviews"
-      />
-
-      {/* #1193: "In other types there are N open approvals" — the default
-          requirement filter can legitimately be empty while the workspace has
-          dozens of pending items under other types. This hint turns a silent
-          empty queue into a discoverable one. */}
-      {!isLoading && !error && otherTypesPendingCount > 0 && (
-        <p
-          data-testid="reviews-other-types-hint"
-          className={styles.mutedText}
-        >
-          {t("reviews.otherTypesHint", { count: otherTypesPendingCount })}
-        </p>
-      )}
-
-      {isLoading && (
-        <p role="status" className={styles.mutedText}>
-          {t("loading")}
-        </p>
-      )}
-
-      {error && (
-        <p role="alert" data-testid="reviews-list-error" className={styles.errorText}>
-          {error}
-        </p>
-      )}
-
-      {!isLoading && !error && filtered.length === 0 && (
-        <p data-testid="reviews-empty" className={styles.mutedText}>
-          {t("reviews.empty", "No requirements pending review.")}
-        </p>
-      )}
-
-      <ul className={styles.reviewList}>
-        {paged.map((r) => (
-          <li key={r.id} className={styles.reviewRow}>
-            {/* #1196: the review queue now carries the same per-row selection
-                the proposals queue has, over the same `selectedIds` state, so
-                a reviewer can bulk approve/reject without switching modes.
-                Each mode keeps its own element: the proposals one is pinned by
-                the #1193 suites (test id `review-select-<id>`, plus its own
-                click guard), this one is the review-mode affordance.
-
-                Both stay siblings of the row button rather than children of it,
-                so a tick can never reach the row's detail-pane click; that is
-                why no separate propagation guard is repeated here. */}
-            {queueMode === "proposals" && (
-              <input
-                type="checkbox"
-                data-testid={`review-select-${r.id}`}
-                checked={selectedIds.includes(r.id)}
-                onChange={(e) => toggleSelectedId(r.id, e.target.checked)}
-                onClick={(e) => e.stopPropagation()}
-              />
-            )}
-            {queueMode !== "proposals" && (
-              <input
-                type="checkbox"
-                // The row title is this checkbox's accessible name; without it
-                // a screen reader announces N identical unlabelled checkboxes.
-                aria-label={r.title}
-                data-testid="review-item-checkbox"
-                checked={selectedIds.includes(r.id)}
-                onChange={(e) => toggleSelectedId(r.id, e.target.checked)}
-              />
-            )}
-            <button
-              type="button"
-              data-testid={`review-list-item-${r.id}`}
-              onClick={() => handleSelect(r.id)}
-              className={`btn-ghost ${styles.reviewItem} ${
-                r.id === selectedId
-                  ? styles.reviewItemSelected
-                  : styles.reviewItemUnselected
-              }`}
-            >
-              <div className={styles.reviewItemTitle}>{r.title}</div>
-              {r.uid && (
-                <div className={styles.reviewItemUid}>
-                  {r.uid}
-                </div>
-              )}
-              {/* #1089: every row in this queue is by definition in the
-                  "proposed" state, so the badge is what tells the reviewer
-                  *before* opening the item that the content came from the AI
-                  rather than from a colleague. */}
-              {queueMode === "proposals" && (
-                <span
-                  className={styles.proposalBadge}
-                  data-testid={`review-proposal-badge-${r.id}`}
-                >
-                  {t("workflow.proposal.hintUnknown")}
-                </span>
-              )}
-            </button>
-          </li>
-        ))}
-      </ul>
-
-      {filtered.length > REVIEWS_PAGE_SIZE && (
-        <div
-          data-testid="reviews-pagination"
-          className={styles.paginationRow}
-        >
-          <button
-            type="button"
-            data-testid="reviews-pagination-prev"
-            className="btn-secondary"
-            disabled={clampedPage <= 1}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-          >
-            {t("actions.previous", "Previous")}
-          </button>
-          <span className={styles.paginationIndicator}>
-            {t("reviews.pageIndicator", {
-              page: clampedPage,
-              totalPages,
-              defaultValue: `Page ${clampedPage} / ${totalPages}`,
-            })}
-          </span>
-          <button
-            type="button"
-            data-testid="reviews-pagination-next"
-            className="btn-secondary"
-            disabled={clampedPage >= totalPages}
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-          >
-            {t("actions.next", "Next")}
-          </button>
-        </div>
-      )}
-    </div>
+    <ReviewQueuePanel
+      queueMode={queueMode}
+      artifactType={selectedArtifactType}
+      onArtifactTypeChange={handleTypeChange}
+      artifactTypeOptions={ARTIFACT_TYPE_OPTIONS}
+      totalPendingCount={totalPendingCount}
+      totalPendingCountLoading={totalPendingCountLoading}
+      modeControls={modeControls}
+      selectedIds={selectedIds}
+      onToggleSelected={toggleSelectedId}
+      isActing={isActing}
+      onRunProposalBulk={() => void runProposalBulk()}
+      onRunReviewBulk={(action) => void runReviewBulk(action)}
+      bulkReason={bulkReason}
+      onBulkReasonChange={setBulkReason}
+      bulkResult={bulkResult}
+      bulkError={bulkError}
+      search={search}
+      onSearchChange={setSearch}
+      filteredCount={filtered.length}
+      itemCount={items.length}
+      otherTypesPendingCount={otherTypesPendingCount}
+      isLoading={isLoading}
+      error={error}
+      paged={paged}
+      selectedId={selectedId}
+      onSelect={handleSelect}
+      page={clampedPage}
+      totalPages={totalPages}
+      onPrevPage={() => setPage((p) => Math.max(1, p - 1))}
+      onNextPage={() => setPage((p) => Math.min(totalPages, p + 1))}
+    />
   );
 
   // ADR-019 / WP6: O6 — the persisted-suggestion inbox is a third mode of the
@@ -1125,161 +733,35 @@ export default function ReviewsView({
   // #2218: without a selected item the detail pane does not exist at all —
   // SplitView then runs the queue at full content width (ch. 6.2).
   const detailPanel = !selected ? null : (
-    <div data-testid="review-detail">
-      <div className={styles.detailTabRow}>
-        <button
-          type="button"
-          data-testid="review-detail-tab-details"
-          className={tab === "details" ? "btn-primary" : "btn-secondary"}
-          onClick={() => setTab("details")}
-        >
-          {t("reviews.tabDetails", "Details")}
-        </button>
-        <button
-          type="button"
-          data-testid="review-detail-tab-history"
-          className={tab === "history" ? "btn-primary" : "btn-secondary"}
-          onClick={() => setTab("history")}
-        >
-          {t("reviews.tabHistory", "History")}
-        </button>
-      </div>
-
-      {tab === "history" ? (
-        <ReviewHistoryPanel entries={history} isLoading={historyLoading} error={historyError} />
-      ) : (
-        <>
-          <h2 className={styles.detailTitle}>{selected.title}</h2>
-          {proposalOrigin && (
-            <p
-              className={styles.proposalOrigin}
-              data-testid="review-proposal-origin"
-            >
-              {proposalOrigin}
-            </p>
-          )}
-          <p className={styles.detailDescription}>
-            {selected.description}
-          </p>
-
-          {DIFF_KIND[selectedArtifactType] ? (
-            <button
-              type="button"
-              data-testid="review-view-diff-btn"
-              className={showDiff ? "btn-primary" : "btn-secondary"}
-              onClick={() => setShowDiff((v) => !v)}
-            >
-              {showDiff ? t("editor.hideDiff") : t("editor.viewDiff")}
-            </button>
-          ) : null}
-
-          {showDiff && DIFF_KIND[selectedArtifactType] ? (
-            <ArtifactDiff
-              entityId={selected.id}
-              entityType={DIFF_KIND[selectedArtifactType] as DiffEntityType}
-              // GH-1200: Goal/MainGoal expose their revisions in the
-              // `sequence_number` namespace (1..N); `version` is the
-              // never-incremented optimistic-lock counter, so passing it made
-              // ArtifactDiff seed to === from and fetch nothing. Prefer the
-              // sequence number when the backend supplies it.
-              currentVersion={selected.sequence_number ?? selected.version ?? 1}
-              diffFetcher={diff}
-              versionsFetcher={versions}
-              onClose={() => setShowDiff(false)}
-            />
-          ) : null}
-
-          <div className={styles.changeReasonSlot}>
-            <label
-              htmlFor="review-change-reason"
-              className={styles.changeReasonLabel}
-            >
-              {t("reviews.changeReasonLabel", "Reason")}
-            </label>
-            <textarea
-              id="review-change-reason"
-              data-testid="review-change-reason-input"
-              value={changeReason}
-              onChange={(e) => setChangeReason(e.target.value)}
-              placeholder={t(
-                "reviews.changeReasonPlaceholder",
-                "Why are you approving/rejecting this requirement?"
-              )}
-              rows={3}
-              className={styles.changeReasonInput}
-              disabled={isActing}
-            />
-          </div>
-
-          {actionError && (
-            <p role="alert" data-testid="review-action-error" className={styles.errorText}>
-              {actionError}
-            </p>
-          )}
-
-          {/* GitHub #1192: Rule 5 can refuse an approval while the preset's
-              mandatory fields are empty — the transition is still listed as
-              allowed, so the button gives no hint until the POST 400s. Explain
-              the gate up front; the artifact form marks the concrete fields.
-              The hint's `id` lets the Approve button reference it below, so the
-              explanation reaches assistive tech too, not only sighted users. */}
-          {approveAllowed ? (
-            <p
-              id="review-gate-hint"
-              data-testid="review-gate-hint"
-              className={styles.mutedText}
-            >
-              {t("reviews.gateHint")}
-            </p>
-          ) : null}
-
-          <div className={styles.detailActions}>
-            <button
-              type="button"
-              data-testid="review-approve-btn"
-              className="btn-primary"
-              disabled={isActing || transitionsLoading || !approveAllowed}
-              aria-describedby={approveAllowed ? "review-gate-hint" : undefined}
-              onClick={() => handleAction(APPROVE_TARGET)}
-              title={!isActing ? approveDisabledReason : undefined}
-              aria-label={
-                !isActing && approveDisabledReason
-                  ? `${approveLabel}: ${approveDisabledReason}`
-                  : undefined
-              }
-            >
-              {isActing ? t("reviews.approving", "Approving...") : approveLabel}
-            </button>
-            <button
-              type="button"
-              data-testid="review-reject-btn"
-              className="btn-danger"
-              disabled={isActing || transitionsLoading || !rejectAllowed}
-              onClick={() => handleAction(REJECT_TARGET)}
-              title={!isActing ? rejectDisabledReason : undefined}
-              aria-label={
-                !isActing && rejectDisabledReason
-                  ? `${rejectLabel}: ${rejectDisabledReason}`
-                  : undefined
-              }
-            >
-              {isActing ? t("reviews.rejecting", "Rejecting...") : rejectLabel}
-            </button>
-          </div>
-        </>
-      )}
-
-      {pendingTransition && (
-        <SignatureDialog
-          isOpen
-          targetState={pendingTransition.target_state}
-          requiresChangeReason={pendingTransition.requires_change_reason}
-          initialChangeReason={changeReason}
-          onClose={() => setPendingTransition(null)}
-          onSubmit={submitSignatureDialog}
-        />
-      )}
-    </div>
+    <ReviewDetailPane
+      item={selected}
+      artifactType={selectedArtifactType}
+      tab={tab}
+      onTabChange={setTab}
+      proposalOrigin={proposalOrigin}
+      transitions={transitions}
+      transitionsLoading={transitionsLoading}
+      approveTarget={APPROVE_TARGET}
+      rejectTarget={REJECT_TARGET}
+      approveAllowed={approveAllowed}
+      rejectAllowed={rejectAllowed}
+      changeReason={changeReason}
+      onChangeReason={setChangeReason}
+      actionError={actionError}
+      isActing={isActing}
+      showDiff={showDiff}
+      onToggleDiff={() => setShowDiff((v) => !v)}
+      onCloseDiff={() => setShowDiff(false)}
+      diffFetcher={diff}
+      versionsFetcher={versions}
+      history={history}
+      historyLoading={historyLoading}
+      historyError={historyError}
+      onAction={handleAction}
+      pendingTransition={pendingTransition}
+      onCloseSignature={() => setPendingTransition(null)}
+      onSubmitSignature={submitSignatureDialog}
+    />
   );
 
   return (
