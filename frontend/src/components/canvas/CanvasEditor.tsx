@@ -22,24 +22,14 @@
  *   IF-L1-060 (output): Receive stroke data + SVG backend
  */
 
-import type { CSSProperties } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
-import { diagramsApi } from "../../api/diagrams";
-import { diagramKeys } from "../DiagramView/useDiagramData";
-import type {
-  CanvasStroke,
-  CanvasStrokeData,
-  CanvasTool,
-  FabricCanvasJson,
-} from "../../types";
+import type { CanvasStroke, CanvasTool, FabricCanvasJson } from "../../types";
 import styles from "../../styles/components/CanvasEditor.module.css";
-import { ICONS } from "./canvas-icons";
 import { useCanvasToolSettings, type LineStyle } from "./use-canvas-tool-settings";
 import {
   boundingRect,
-  extractStrokeData,
   getEdgePoint,
   loadStrokesToCanvas,
   makeObjectId,
@@ -47,14 +37,16 @@ import {
 } from "./canvas-geometry";
 import { deleteCanvasObjects } from "./canvas-object-delete";
 import { applyZoomTo, clampZoom, fitToContent } from "./canvas-zoom";
+import { useCanvasAutosave } from "./use-canvas-autosave";
 import { useCanvasUndoRedo } from "./use-canvas-undo-redo";
+import { CanvasStatusBar } from "./CanvasStatusBar";
+import { CanvasToolbar } from "./CanvasToolbar";
 import { DesktopOnlyHint } from "../shared/DesktopOnlyHint/DesktopOnlyHint";
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
-const AUTO_SAVE_INTERVAL_MS = 5000;
 /** Logical snap resolution in scene units. */
 const SNAP_GRID = 10;
 /** Visual dot-grid spacing at zoom 1 (kept in sync with the CSS default). */
@@ -62,14 +54,13 @@ const VISUAL_GRID = 20;
 // Theming phase 2, checkpoint 2: investigated migrating this (and
 // TOOLBAR_COLORS/FILL_COLORS/CONTROL_STYLE.cornerColor below) onto
 // var(--color-*) tokens, per the checkpoint's plan. NOT done — every one of
-// these values is consumed by Fabric.js, which sets them as Canvas 2D
-// `fillStyle`/`strokeStyle`. The Canvas 2D API does not resolve CSS custom
-// properties (a `var(...)` string is simply an invalid color to
-// `ctx.fillStyle`/`ctx.strokeStyle`, silently ignored), so replacing these
-// with var() references would break the actual canvas rendering — not a
-// pure refactor. TOOLBAR_COLORS/FILL_COLORS are also read by the DOM swatch
-// buttons' inline background style below (where var() would work fine on
-// its own) and by the `<input type="color" value={color}>` picker below
+// these values is consumed by Fabric.js, which sets them as Canvas 2D `fillStyle`/`strokeStyle`. The
+// Canvas 2D API does not resolve CSS custom properties (a `var(...)` string is
+// simply an invalid color to `ctx.fillStyle`/`ctx.strokeStyle`, silently
+// ignored), so replacing these with var() references would break the actual
+// canvas rendering — not a pure refactor. TOOLBAR_COLORS/FILL_COLORS are also
+// read by the DOM swatch buttons' inline background style (where var() would
+// work fine on its own) and by the `<input type="color" value={color}>` picker
 // (which requires a literal `#rrggbb` string per the HTML spec and rejects
 // anything else, including var()) — a three-way consumer split where every
 // value needs to stay a concrete hex string. Left as raw hex; see the
@@ -93,29 +84,6 @@ const FILL_COLORS = [
   "#fff7ed", // orange tint
   "#fef2f2", // red tint
 ];
-
-/**
- * Swatch fill for `TOOLBAR_COLORS`/`FILL_COLORS` (#876, Etappe 7 batch 3).
- *
- * A genuinely per-instance runtime colour: the value comes from the palette
- * array at render time and cannot be a static class, so it stays on the `style`
- * prop as a hoisted identifier (the rule does not flag `style={identifier}`).
- * Mirrors the Etappe 5 `MetricsDashboard.helpToggleStyle` precedent.
- *
- * The `data-testid` still derives from the raw hex (`canvas-color-<hex>`), so
- * the swatch identity used by `CanvasEditor.tools.test.tsx` is unchanged. A
- * CSS-variable override was rejected: it would have to inject `--swatch-bg`
- * per button and move the colour out of `background`, risking exactly that
- * test-id/attribute contract for no benefit.
- *
- * `transparent` is passed through verbatim — the fill swatch loop omits the
- * style entirely in that case (`.swatchTransparent` supplies the slash
- * overlay), which the call site mirrors by only calling this factory for
- * non-transparent entries.
- */
-function swatchStyle(background: string): CSSProperties {
-  return { background };
-}
 
 /** Selection handle styling applied to every user-created object. */
 const CONTROL_STYLE = {
@@ -173,11 +141,6 @@ export function CanvasEditor({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const fabricRef = useRef<FabricCanvas>(null);
   const resizeObserverRef = useRef<ResizeObserver | null>(null);
-  // FE-04: the 2s "saved -> idle" reset must be tracked so unmount clears it.
-  const saveStatusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // FE-05 (audit 2026-12-04): a save that takes longer than the 5s autosave
-  // interval must not start a second POST with the same (or an older) snapshot.
-  const savingRef = useRef(false);
 
   const {
     activeTool,
@@ -194,8 +157,6 @@ export function CanvasEditor({
     setSnapEnabled,
   } = useCanvasToolSettings();
   const [zoom, setZoom] = useState(1);
-  const [isDirty, setIsDirty] = useState(false);
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [isInitialized, setIsInitialized] = useState(false);
 
   // Live-value refs so canvas event handlers (bound once at init) always read
@@ -234,15 +195,6 @@ export function CanvasEditor({
     snapRef.current = snapEnabled;
   }, [snapEnabled]);
 
-  // FE-04: clear the pending save-status reset on unmount so the timer can
-  // never fire against an unmounted editor.
-  useEffect(() => {
-    return () => {
-      if (saveStatusTimerRef.current) clearTimeout(saveStatusTimerRef.current);
-      saveStatusTimerRef.current = null;
-    };
-  }, []);
-
   // -----------------------------------------------------------------------
   // Grid background sync (dot grid follows viewport pan/zoom)
   // -----------------------------------------------------------------------
@@ -257,13 +209,23 @@ export function CanvasEditor({
   }, []);
 
   // -----------------------------------------------------------------------
-  // Undo / Redo
+  // Auto-Save (IF-L1-058)
   // -----------------------------------------------------------------------
 
-  // Stable for the hook's lifetime; `undo`/`redo` depend on it.
-  const markDirty = useCallback((): void => {
-    setIsDirty(true);
-  }, []);
+  // Owns isDirty, saveStatus, the 2s status reset (FE-04), the 5s interval and
+  // the beforeunload guard (FE-05). `markDirty` is stable, so the once-bound
+  // Fabric handlers can capture it.
+  const { isDirty, markDirty, saveStatus, performAutoSave } = useCanvasAutosave({
+    canvasRef: fabricRef,
+    diagramId,
+    onAutoSave,
+    queryClient,
+    enabled: isInitialized,
+  });
+
+  // -----------------------------------------------------------------------
+  // Undo / Redo
+  // -----------------------------------------------------------------------
 
   // `push` keeps the empty-dependency identity the eleven once-bound Fabric
   // handlers captured at init; `undo`/`redo` are ref/setter-only callbacks.
@@ -311,62 +273,10 @@ export function CanvasEditor({
    */
   const deleteActiveObjects = useCallback(
     (canvas: FabricCanvas): void => {
-      if (deleteCanvasObjects(canvas, pushUndoState)) setIsDirty(true);
+      if (deleteCanvasObjects(canvas, pushUndoState)) markDirty();
     },
-    [pushUndoState]
+    [pushUndoState, markDirty]
   );
-
-  // -----------------------------------------------------------------------
-  // Auto-Save (IF-L1-058)
-  // -----------------------------------------------------------------------
-
-  const performAutoSave = useCallback(async (): Promise<void> => {
-    const canvas = fabricRef.current;
-    if (!canvas || !isDirty || savingRef.current) return;
-
-    savingRef.current = true;
-    setSaveStatus("saving");
-    try {
-      const strokeData = extractStrokeData(canvas);
-      // REQ-L2-CV-005: primary persistence is the full Fabric serialization.
-      // The ["data"] allowlist keeps custom connector anchor metadata. The
-      // legacy `strokes` array is still sent for backward compatibility.
-      const canvasJson = canvas.toJSON(["data"]) as FabricCanvasJson;
-
-      await diagramsApi.saveCanvasStrokes(diagramId, {
-        strokes: strokeData.strokes,
-        width: strokeData.width,
-        height: strokeData.height,
-        canvas_json: canvasJson,
-      } as CanvasStrokeData);
-
-      setIsDirty(false);
-      setSaveStatus("saved");
-      onAutoSave?.(strokeData.strokes);
-
-      // REQ-L1-029 / B-DIAG-001: this save goes straight through
-      // diagramsApi, bypassing useDiagramDetail's mutation and the
-      // invalidation it normally triggers. Without this, the detail pane's
-      // react-query cache (30s staleTime) keeps serving the pre-save
-      // version — the backend has already created the new immutable
-      // version, the UI just never asks for it again within that window.
-      void queryClient.invalidateQueries({
-        queryKey: diagramKeys.detail(diagramId),
-      });
-
-      // FE-04: track the reset timer and never stack a second one.
-      if (saveStatusTimerRef.current) clearTimeout(saveStatusTimerRef.current);
-      saveStatusTimerRef.current = setTimeout(() => {
-        saveStatusTimerRef.current = null;
-        setSaveStatus("idle");
-      }, 2000);
-    } catch (err) {
-      console.error("Canvas auto-save failed", err);
-      setSaveStatus("error");
-    } finally {
-      savingRef.current = false;
-    }
-  }, [diagramId, isDirty, onAutoSave, queryClient]);
 
   // -----------------------------------------------------------------------
   // Fabric.js initialization
@@ -406,12 +316,12 @@ export function CanvasEditor({
       // Track changes for undo
       canvas.on("path:created", () => {
         pushUndoState(canvas);
-        setIsDirty(true);
+        markDirty();
       });
 
       canvas.on("object:modified", () => {
         pushUndoState(canvas);
-        setIsDirty(true);
+        markDirty();
       });
 
       /** Snap a scene coordinate to the grid when snapping is enabled. */
@@ -503,7 +413,7 @@ export function CanvasEditor({
         cv.add(line);
         cv.add(head);
         pushUndoState(cv);
-        setIsDirty(true);
+        markDirty();
         cv.renderAll();
       }
 
@@ -568,7 +478,7 @@ export function CanvasEditor({
           textbox.enterEditing?.();
           textbox.selectAll?.();
           pushUndoState(canvas);
-          setIsDirty(true);
+          markDirty();
           canvas.renderAll();
           return;
         }
@@ -689,7 +599,7 @@ export function CanvasEditor({
         drawing.obj.setCoords();
         canvas.setActiveObject?.(drawing.obj);
         pushUndoState(canvas);
-        setIsDirty(true);
+        markDirty();
         canvas.renderAll();
         // Hand back to select so the fresh node can be positioned immediately.
         setActiveTool("select");
@@ -739,15 +649,15 @@ export function CanvasEditor({
           canvas.setActiveObject?.(label);
           label.enterEditing?.();
           label.selectAll?.();
-          setIsDirty(true);
+          markDirty();
           canvas.renderAll();
         }
       });
 
-      canvas.on("text:changed", () => setIsDirty(true));
+      canvas.on("text:changed", () => markDirty());
       canvas.on("editing:exited", () => {
         pushUndoState(canvas);
-        setIsDirty(true);
+        markDirty();
       });
 
       /**
@@ -916,9 +826,10 @@ export function CanvasEditor({
     // (`color`, `strokeWidth`, `t`) would tear the canvas down on every picker
     // or language change. Live brush settings are re-applied by the
     // tool-switch effect below; `initialCanvasJson`/`initialStrokes` are
-    // mount-time restore inputs by contract; `pushUndoState` /
+    // mount-time restore inputs by contract; `pushUndoState`, `markDirty` and
     // `updateGridBackground` are helpers invoked only from the canvas
-    // listeners registered here.
+    // listeners registered here (all three have a stable identity, so the
+    // captured instance is never stale).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [diagramId]);
 
@@ -1063,243 +974,39 @@ export function CanvasEditor({
   }, [handleUndo, handleRedo, deleteActiveObjects]);
 
   // -----------------------------------------------------------------------
-  // Auto-Save interval
-  // -----------------------------------------------------------------------
-
-  useEffect(() => {
-    if (!isInitialized) return;
-    const timerId = setInterval(() => {
-      void performAutoSave();
-    }, AUTO_SAVE_INTERVAL_MS);
-    return () => clearInterval(timerId);
-  }, [isInitialized, performAutoSave]);
-
-  // FE-05: the 5s autosave window leaves unsaved strokes at risk on a reload
-  // or tab close. Register the standard guard only while the canvas is dirty,
-  // mirroring PermissionMatrixEditor / useGraphAutosave.
-  useEffect(() => {
-    if (!isDirty) return undefined;
-
-    function handleBeforeUnload(event: BeforeUnloadEvent): void {
-      event.preventDefault();
-      event.returnValue = "";
-    }
-
-    window.addEventListener("beforeunload", handleBeforeUnload);
-    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [isDirty]);
-
-  // -----------------------------------------------------------------------
   // Render
   // -----------------------------------------------------------------------
-
-  const toolButton = (
-    tool: CanvasTool,
-    icon: JSX.Element,
-    label: string,
-    extraClass = ""
-  ): JSX.Element => (
-    <button
-      type="button"
-      data-testid={`canvas-tool-${tool}`}
-      className={`btn-icon ${styles.toolButton} ${extraClass} ${activeTool === tool ? styles.toolButtonActive : ""}`}
-      onClick={() => setActiveTool(tool)}
-      title={label}
-      aria-label={label}
-      aria-pressed={activeTool === tool}
-    >
-      {icon}
-    </button>
-  );
 
   return (
     <div className={styles.container} data-testid="canvas-editor">
       <DesktopOnlyHint feature="Canvas" />      {/* Toolbar */}
-      <div className={styles.toolbar} data-testid="canvas-toolbar">
-        <div className={styles.toolGroup}>
-          {toolButton("select", ICONS.select, t("canvas.toolbar.select", "Select / Move"))}
-          {toolButton("pen", ICONS.pen, t("canvas.toolbar.pen", "Pen"))}
-          {toolButton("eraser", ICONS.eraser, t("canvas.toolbar.eraser", "Eraser"))}
-        </div>
-
-        {/* Shape / text tools (REQ-L2-CV-001..003) */}
-        <div className={styles.toolGroup}>
-          {toolButton("rect", ICONS.rect, t("canvas.toolbar.rect"), styles.shapeTool)}
-          {toolButton("ellipse", ICONS.ellipse, t("canvas.toolbar.ellipse"), styles.shapeTool)}
-          {toolButton("text", ICONS.text, t("canvas.toolbar.text"), styles.shapeTool)}
-        </div>
-
-        {/* Trace / connector tool (REQ-L2-CV-004): drag from node to node */}
-        <div className={styles.toolGroup}>
-          {toolButton(
-            "connector",
-            ICONS.connector,
-            t("canvas.toolbar.connector"),
-            styles.shapeTool
-          )}
-          <button
-            type="button"
-            data-testid="canvas-line-style"
-            className={`btn-icon ${styles.toolButton}`}
-            onClick={() => setLineStyle((s) => (s === "solid" ? "dashed" : "solid"))}
-            title={t("canvas.toolbar.lineStyle")}
-            aria-label={t("canvas.toolbar.lineStyle")}
-            aria-pressed={lineStyle === "dashed"}
-          >
-            {lineStyle === "dashed" ? ICONS.dashed : ICONS.solid}
-          </button>
-        </div>
-
-        {/* Stroke color + fill */}
-        <div className={styles.toolGroup}>
-          <input
-            type="color"
-            data-testid="canvas-color-picker"
-            className={styles.colorPicker}
-            value={color}
-            onChange={(e) => setColor(e.target.value)}
-            title={t("canvas.toolbar.color", "Stroke color")}
-            aria-label={t("canvas.toolbar.color", "Stroke color")}
-          />
-          {TOOLBAR_COLORS.map((c) => (
-            <button
-              key={c}
-              type="button"
-              data-testid={`canvas-color-${c.replace("#", "")}`}
-              className={`btn-icon ${styles.swatch} ${color === c ? styles.swatchActive : ""}`}
-              style={swatchStyle(c)}
-              onClick={() => setColor(c)}
-              title={`Stroke ${c}`}
-              aria-label={`Color ${c}`}
-            />
-          ))}
-        </div>
-
-        <div className={styles.toolGroup}>
-          <span className={styles.groupLabel}>{t("canvas.toolbar.fill")}</span>
-          {FILL_COLORS.map((c) => (
-            <button
-              key={c}
-              type="button"
-              data-testid={`canvas-fill-${c.replace("#", "")}`}
-              className={`btn-icon ${styles.swatch} ${c === "transparent" ? styles.swatchTransparent : ""} ${
-                fillColor === c ? styles.swatchActive : ""
-              }`}
-              style={c === "transparent" ? undefined : { background: c }}
-              onClick={() => setFillColor(c)}
-              title={c === "transparent" ? t("canvas.toolbar.noFill") : `Fill ${c}`}
-              aria-label={`Fill ${c}`}
-            />
-          ))}
-        </div>
-
-        {/* Stroke width */}
-        <div className={styles.toolGroup}>
-          <input
-            type="range"
-            data-testid="canvas-width-slider"
-            className={styles.widthSlider}
-            min={1}
-            max={20}
-            value={strokeWidth}
-            onChange={(e) => setStrokeWidth(Number(e.target.value))}
-            title={t("canvas.toolbar.width", "Stroke width")}
-            aria-label={t("canvas.toolbar.width", "Stroke width")}
-          />
-          <span className={styles.widthLabel} data-testid="canvas-width-label">
-            {strokeWidth}px
-          </span>
-        </div>
-
-        {/* Grid snap + zoom */}
-        <div className={styles.toolGroup}>
-          <button
-            type="button"
-            data-testid="canvas-snap-toggle"
-            className={`btn-icon ${styles.toolButton} ${snapEnabled ? styles.toolButtonActive : ""}`}
-            onClick={() => setSnapEnabled((v) => !v)}
-            title={t("canvas.toolbar.snap")}
-            aria-label={t("canvas.toolbar.snap")}
-            aria-pressed={snapEnabled}
-          >
-            {ICONS.grid}
-          </button>
-          <button
-            type="button"
-            data-testid="canvas-zoom-out"
-            className={`btn-icon ${styles.toolButton}`}
-            onClick={handleZoomOut}
-            title={t("canvas.toolbar.zoomOut")}
-            aria-label={t("canvas.toolbar.zoomOut")}
-          >
-            {ICONS.zoomOut}
-          </button>
-          <span className={styles.zoomLabel} data-testid="canvas-zoom-label">
-            {Math.round(zoom * 100)}%
-          </span>
-          <button
-            type="button"
-            data-testid="canvas-zoom-in"
-            className={`btn-icon ${styles.toolButton}`}
-            onClick={handleZoomIn}
-            title={t("canvas.toolbar.zoomIn")}
-            aria-label={t("canvas.toolbar.zoomIn")}
-          >
-            {ICONS.zoomIn}
-          </button>
-          <button
-            type="button"
-            data-testid="canvas-zoom-fit"
-            className={`btn-icon ${styles.toolButton}`}
-            onClick={handleZoomFit}
-            title={t("canvas.toolbar.zoomFit")}
-            aria-label={t("canvas.toolbar.zoomFit")}
-          >
-            {ICONS.fit}
-          </button>
-        </div>
-
-        {/* Undo / Redo */}
-        <div className={styles.toolGroup}>
-          <button
-            type="button"
-            data-testid="canvas-undo"
-            className={`btn-icon ${styles.toolButton}`}
-            onClick={handleUndo}
-            disabled={!canUndo}
-            title={t("canvas.toolbar.undo", "Undo (Ctrl+Z)")}
-            aria-label={t("canvas.toolbar.undo", "Undo")}
-          >
-            {ICONS.undo}
-          </button>
-          <button
-            type="button"
-            data-testid="canvas-redo"
-            className={`btn-icon ${styles.toolButton}`}
-            onClick={handleRedo}
-            disabled={!canRedo}
-            title={t("canvas.toolbar.redo", "Redo (Ctrl+Y)")}
-            aria-label={t("canvas.toolbar.redo", "Redo")}
-          >
-            {ICONS.redo}
-          </button>
-        </div>
-
-        {/* Manual save */}
-        <button
-          type="button"
-          data-testid="canvas-save-btn"
-          className={`btn-primary ${styles.saveButton}`}
-          onClick={() => void performAutoSave()}
-          disabled={!isDirty || saveStatus === "saving"}
-          title={t("canvas.toolbar.save", "Save")}
-          aria-label={t("canvas.toolbar.save", "Save")}
-        >
-          {saveStatus === "saving"
-            ? t("actions.saving", "Saving...")
-            : t("actions.save", "Save")}
-        </button>
-      </div>
+      <CanvasToolbar
+        activeTool={activeTool}
+        setActiveTool={setActiveTool}
+        strokeColors={TOOLBAR_COLORS}
+        color={color}
+        setColor={setColor}
+        fillColors={FILL_COLORS}
+        fillColor={fillColor}
+        setFillColor={setFillColor}
+        lineStyle={lineStyle}
+        setLineStyle={setLineStyle}
+        strokeWidth={strokeWidth}
+        setStrokeWidth={setStrokeWidth}
+        snapEnabled={snapEnabled}
+        setSnapEnabled={setSnapEnabled}
+        zoom={zoom}
+        onZoomIn={handleZoomIn}
+        onZoomOut={handleZoomOut}
+        onZoomFit={handleZoomFit}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        isDirty={isDirty}
+        saveStatus={saveStatus}
+        onSave={() => void performAutoSave()}
+      />
 
       {/* Canvas area */}
       <div className={styles.canvasWrapper} ref={wrapperRef} data-testid="canvas-wrapper">
@@ -1312,37 +1019,7 @@ export function CanvasEditor({
       </div>
 
       {/* Status bar */}
-      <div className={styles.statusBar} data-testid="canvas-status-bar">
-        <span>
-          {t("canvas.status.tool", "Tool")}: {activeTool}
-        </span>
-        <span className={styles.statusHint}>
-          {t("canvas.status.hint")}
-        </span>
-        <span
-          className={
-            saveStatus === "saved"
-              ? styles.statusSaved
-              : saveStatus === "error"
-              ? styles.statusError
-              : isDirty
-              ? styles.statusUnsaved
-              : ""
-          }
-          data-testid="canvas-save-status"
-          role={saveStatus === "error" ? "alert" : "status"}
-        >
-          {saveStatus === "saving"
-            ? t("canvas.status.saving", "Saving...")
-            : saveStatus === "saved"
-            ? t("canvas.status.saved", "Saved")
-            : saveStatus === "error"
-            ? t("canvas.status.error", "Save failed")
-            : isDirty
-            ? t("canvas.status.unsaved", "Unsaved changes")
-            : t("canvas.status.idle", "Ready")}
-        </span>
-      </div>
+      <CanvasStatusBar activeTool={activeTool} isDirty={isDirty} saveStatus={saveStatus} />
     </div>
   );
 }
