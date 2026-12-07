@@ -28,15 +28,15 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { CanvasStroke, CanvasTool, FabricCanvasJson } from "../../types";
 import styles from "../../styles/components/CanvasEditor.module.css";
 import { useCanvasToolSettings, type LineStyle } from "./use-canvas-tool-settings";
-import {
-  boundingRect,
-  getEdgePoint,
-  loadStrokesToCanvas,
-  makeObjectId,
-  zoomViewportAt,
-} from "./canvas-geometry";
+import { loadStrokesToCanvas } from "./canvas-geometry";
 import { deleteCanvasObjects } from "./canvas-object-delete";
-import { applyZoomTo, clampZoom, fitToContent } from "./canvas-zoom";
+import { applyZoomTo, fitToContent } from "./canvas-zoom";
+import {
+  registerCanvasHandlers,
+  type ConnectorDragState,
+  type DrawingState,
+  type HighlightState,
+} from "./canvas-event-handlers";
 import { useCanvasAutosave } from "./use-canvas-autosave";
 import { useCanvasUndoRedo } from "./use-canvas-undo-redo";
 import { CanvasStatusBar } from "./CanvasStatusBar";
@@ -47,24 +47,22 @@ import { DesktopOnlyHint } from "../shared/DesktopOnlyHint/DesktopOnlyHint";
 // Constants
 // ---------------------------------------------------------------------------
 
-/** Logical snap resolution in scene units. */
-const SNAP_GRID = 10;
 /** Visual dot-grid spacing at zoom 1 (kept in sync with the CSS default). */
 const VISUAL_GRID = 20;
-// Theming phase 2, checkpoint 2: investigated migrating this (and
-// TOOLBAR_COLORS/FILL_COLORS/CONTROL_STYLE.cornerColor below) onto
+// Theming phase 2, checkpoint 2: investigated migrating this (and the
+// TOOLBAR_COLORS/FILL_COLORS palettes / CONTROL_STYLE below) onto
 // var(--color-*) tokens, per the checkpoint's plan. NOT done — every one of
-// these values is consumed by Fabric.js, which sets them as Canvas 2D `fillStyle`/`strokeStyle`. The
-// Canvas 2D API does not resolve CSS custom properties (a `var(...)` string is
-// simply an invalid color to `ctx.fillStyle`/`ctx.strokeStyle`, silently
-// ignored), so replacing these with var() references would break the actual
-// canvas rendering — not a pure refactor. TOOLBAR_COLORS/FILL_COLORS are also
-// read by the DOM swatch buttons' inline background style (where var() would
-// work fine on its own) and by the `<input type="color" value={color}>` picker
-// (which requires a literal `#rrggbb` string per the HTML spec and rejects
-// anything else, including var()) — a three-way consumer split where every
-// value needs to stay a concrete hex string. Left as raw hex; see the
-// checkpoint-2 report.
+// these values is consumed by Fabric.js, which sets them as Canvas 2D
+// `fillStyle`/`strokeStyle`. The Canvas 2D API does not resolve CSS custom
+// properties (a `var(...)` string is simply an invalid color to
+// `ctx.fillStyle`/`ctx.strokeStyle`, silently ignored), so replacing these
+// with var() references would break the actual canvas rendering — not a pure
+// refactor. TOOLBAR_COLORS/FILL_COLORS are also read by the DOM swatch buttons'
+// inline background style (where var() would work fine on its own) and by the
+// `<input type="color" value={color}>` picker (which requires a literal
+// `#rrggbb` string per the HTML spec and rejects anything else, including
+// var()) — a three-way consumer split where every value needs to stay a
+// concrete hex string. Left as raw hex; see the checkpoint-2 report.
 const HIGHLIGHT_COLOR = "#4f6ef7";
 
 const TOOLBAR_COLORS = [
@@ -94,8 +92,6 @@ const CONTROL_STYLE = {
   transparentCorners: false,
   borderScaleFactor: 1.5,
 };
-
-const NODE_FONT = "'Inter', 'Segoe UI', system-ui, sans-serif";
 
 // ---------------------------------------------------------------------------
 // Props
@@ -168,9 +164,9 @@ export function CanvasEditor({
   const widthRef = useRef(strokeWidth);
   const snapRef = useRef(snapEnabled);
   // Transient interaction state (shape drag origin, live connector drag, pan).
-  const drawingRef = useRef<{ obj: AnyObj; originX: number; originY: number } | null>(null);
-  const connectorDragRef = useRef<{ src: AnyObj; line: AnyObj } | null>(null);
-  const highlightRef = useRef<{ obj: AnyObj; stroke: unknown } | null>(null);
+  const drawingRef = useRef<DrawingState | null>(null);
+  const connectorDragRef = useRef<ConnectorDragState | null>(null);
+  const highlightRef = useRef<HighlightState | null>(null);
   const panRef = useRef<{ x: number; y: number } | null>(null);
   // Set while canvas.loadFromJSON() replays objects programmatically so that
   // add-driven snapshots (REQ-L2-CV-005) are suppressed during restores.
@@ -284,6 +280,9 @@ export function CanvasEditor({
 
   useEffect(() => {
     let cancelled = false;
+    // Captured from initCanvas so the effect cleanup can unbind exactly the
+    // handlers that were registered (and only those).
+    let unbindHandlers: (() => void) | null = null;
 
     async function initCanvas(): Promise<void> {
       if (!canvasRef.current || fabricRef.current) return;
@@ -313,468 +312,40 @@ export function CanvasEditor({
       canvas.freeDrawingBrush.color = color;
       canvas.freeDrawingBrush.width = strokeWidth;
 
-      // Track changes for undo
-      canvas.on("path:created", () => {
-        pushUndoState(canvas);
-        markDirty();
-      });
-
-      canvas.on("object:modified", () => {
-        pushUndoState(canvas);
-        markDirty();
-      });
-
-      /** Snap a scene coordinate to the grid when snapping is enabled. */
-      function snap(v: number): number {
-        return snapRef.current ? Math.round(v / SNAP_GRID) * SNAP_GRID : v;
-      }
-
-      /** Node shadow — subtle elevation for shape nodes; optional for mocks. */
-      function nodeShadow(): unknown {
-        return typeof fabric.Shadow === "function"
+      // Node shadow — subtle elevation for shape nodes; optional for mocks.
+      const nodeShadow = (): unknown =>
+        typeof fabric.Shadow === "function"
           ? new fabric.Shadow({ color: "rgba(15, 23, 42, 0.12)", blur: 8, offsetX: 0, offsetY: 2 })
           : undefined;
-      }
 
-      /** Restore a temporarily highlighted connector target. */
-      function clearHighlight(): void {
-        const h = highlightRef.current;
-        if (!h) return;
-        h.obj.set({ stroke: h.stroke });
-        highlightRef.current = null;
-      }
-
-      /** True when the object can serve as a connector anchor. */
-      function isConnectable(obj: AnyObj | null | undefined): obj is AnyObj {
-        if (!obj) return false;
-        const data = obj.data as { id?: string; type?: string } | undefined;
-        return Boolean(
-          data?.id && data.type !== "connector" && data.type !== "label" && data.type !== "connectorPreview"
-        );
-      }
-
-      // -------------------------------------------------------------------
-      // Shape / text / connector interaction (REQ-L2-CV-001..004)
-      //
-      // Bound once here so `fabric` is in scope. Live tool/color/width are read
-      // from refs, so these handlers never need re-binding on state changes.
-      // -------------------------------------------------------------------
-
-      /**
-       * Create a connector (fabric.Line) with an arrowhead Triangle between two
-       * anchor shapes (REQ-L2-CV-004). Endpoints are clipped to each shape's
-       * bounding-box edge via getEdgePoint so the line starts/ends at the box
-       * border instead of the center. Both carry linked `data` metadata so
-       * object:moving and deletion can find them.
-       */
-      function createConnector(cv: FabricCanvas, src: AnyObj, tgt: AnyObj): void {
-        const srcBR = boundingRect(src);
-        const tgtBR = boundingRect(tgt);
-        const srcCenter = { x: srcBR.left + srcBR.width / 2, y: srcBR.top + srcBR.height / 2 };
-        const tgtCenter = { x: tgtBR.left + tgtBR.width / 2, y: tgtBR.top + tgtBR.height / 2 };
-        // Clip endpoints to the bounding-box edges (REQ-L2-CV-004).
-        const s = getEdgePoint(
-          srcCenter.x, srcCenter.y, srcBR.width / 2, srcBR.height / 2, tgtCenter.x, tgtCenter.y
-        );
-        const tp = getEdgePoint(
-          tgtCenter.x, tgtCenter.y, tgtBR.width / 2, tgtBR.height / 2, srcCenter.x, srcCenter.y
-        );
-        const lineId = makeObjectId();
-        const srcData = src.data as { id?: string } | undefined;
-        const tgtData = tgt.data as { id?: string } | undefined;
-
-        const line = new fabric.Line([s.x, s.y, tp.x, tp.y], {
-          stroke: colorRef.current,
-          strokeWidth: Math.max(1.5, widthRef.current),
-          strokeLineCap: "round",
-          strokeDashArray: lineStyleRef.current === "dashed" ? [8, 5] : undefined,
-          selectable: true,
-          evented: true,
-          perPixelTargetFind: true,
-          ...CONTROL_STYLE,
-          data: { type: "connector", id: lineId, fromId: srcData?.id, toId: tgtData?.id },
-        });
-
-        const angle = (Math.atan2(tp.y - s.y, tp.x - s.x) * 180) / Math.PI + 90;
-        const head = new fabric.Triangle({
-          left: tp.x,
-          top: tp.y,
-          width: 11,
-          height: 13,
-          fill: colorRef.current,
-          angle,
-          originX: "center",
-          originY: "center",
-          selectable: false,
-          evented: false,
-          data: { type: "arrowHead", connectorId: lineId },
-        });
-
-        cv.add(line);
-        cv.add(head);
-        pushUndoState(cv);
-        markDirty();
-        cv.renderAll();
-      }
-
-      /**
-       * mouse:down — dispatch by active tool.
-       * Alt/middle-button press starts panning regardless of tool.
-       * rect/ellipse: begin a drag-draw (snapped). text: drop an editable
-       * Textbox. connector: press on a source node to start a drag-to-connect
-       * gesture with a live dashed preview line.
-       */
-      canvas.on("mouse:down", (opt: { e: Event; target?: unknown }) => {
-        const evt = opt.e as MouseEvent | undefined;
-        if (evt && (evt.altKey || (evt as MouseEvent).button === 1)) {
-          panRef.current = { x: evt.clientX, y: evt.clientY };
-          return;
-        }
-
-        const tool = activeToolRef.current;
-        if (tool !== "rect" && tool !== "ellipse" && tool !== "text" && tool !== "connector") {
-          return;
-        }
-        const raw = canvas.getPointer(opt.e);
-        const pointer = { x: snap(raw.x), y: snap(raw.y) };
-
-        if (tool === "rect" || tool === "ellipse") {
-          const common = {
-            left: pointer.x,
-            top: pointer.y,
-            fill: fillRef.current,
-            stroke: colorRef.current,
-            strokeWidth: widthRef.current,
-            strokeUniform: true,
-            shadow: nodeShadow(),
-            selectable: false,
-            evented: false,
-            ...CONTROL_STYLE,
-            data: { id: makeObjectId(), type: tool },
-          };
-          const obj =
-            tool === "rect"
-              ? new fabric.Rect({ ...common, width: 0, height: 0, rx: 8, ry: 8 })
-              : new fabric.Ellipse({ ...common, rx: 0, ry: 0 });
-          canvas.add(obj);
-          drawingRef.current = { obj, originX: pointer.x, originY: pointer.y };
-          return;
-        }
-
-        if (tool === "text") {
-          const textbox = new fabric.Textbox(t("canvas.defaultText"), {
-            left: pointer.x,
-            top: pointer.y,
-            width: 160,
-            fontSize: 14,
-            fontFamily: NODE_FONT,
-            fill: colorRef.current,
-            editable: true,
-            ...CONTROL_STYLE,
-            data: { id: makeObjectId(), type: "text" },
-          });
-          canvas.add(textbox);
-          canvas.setActiveObject(textbox);
-          textbox.enterEditing?.();
-          textbox.selectAll?.();
-          pushUndoState(canvas);
-          markDirty();
-          canvas.renderAll();
-          return;
-        }
-
-        // connector — drag-to-connect: press on a source node starts the trace.
-        const target = canvas.findTarget?.(opt.e) ?? null;
-        if (!isConnectable(target)) return;
-        const srcBR = boundingRect(target);
-        const cx = srcBR.left + srcBR.width / 2;
-        const cy = srcBR.top + srcBR.height / 2;
-        const start = getEdgePoint(cx, cy, srcBR.width / 2, srcBR.height / 2, raw.x, raw.y);
-        const preview = new fabric.Line([start.x, start.y, raw.x, raw.y], {
-          stroke: HIGHLIGHT_COLOR,
-          strokeWidth: 1.5,
-          strokeDashArray: [6, 4],
-          selectable: false,
-          evented: false,
-          data: { type: "connectorPreview" },
-        });
-        canvas.add(preview);
-        connectorDragRef.current = { src: target, line: preview };
-      });
-
-      /**
-       * mouse:move — pan, live connector preview (with target highlight) or
-       * live-resize of the shape currently being drawn.
-       */
-      canvas.on("mouse:move", (opt: { e: Event }) => {
-        const evt = opt.e as MouseEvent | undefined;
-
-        if (panRef.current && evt) {
-          const vt = canvas.viewportTransform as number[] | undefined;
-          if (vt) {
-            vt[4] += evt.clientX - panRef.current.x;
-            vt[5] += evt.clientY - panRef.current.y;
-            panRef.current = { x: evt.clientX, y: evt.clientY };
-            canvas.setViewportTransform?.(vt);
-            updateGridBackground(canvas);
-            canvas.renderAll();
-          }
-          return;
-        }
-
-        const drag = connectorDragRef.current;
-        if (drag) {
-          const pointer = canvas.getPointer(opt.e);
-          const srcBR = boundingRect(drag.src);
-          const cx = srcBR.left + srcBR.width / 2;
-          const cy = srcBR.top + srcBR.height / 2;
-          const start = getEdgePoint(cx, cy, srcBR.width / 2, srcBR.height / 2, pointer.x, pointer.y);
-          drag.line.set({ x1: start.x, y1: start.y, x2: pointer.x, y2: pointer.y });
-          drag.line.setCoords?.();
-
-          // Highlight the node currently under the cursor as a drop target.
-          const over = canvas.findTarget?.(opt.e) ?? null;
-          const validTarget = isConnectable(over) && over !== drag.src ? over : null;
-          if (highlightRef.current && highlightRef.current.obj !== validTarget) {
-            clearHighlight();
-          }
-          if (validTarget && !highlightRef.current) {
-            highlightRef.current = { obj: validTarget, stroke: validTarget.stroke };
-            validTarget.set({ stroke: HIGHLIGHT_COLOR });
-          }
-          canvas.renderAll();
-          return;
-        }
-
-        const drawing = drawingRef.current;
-        if (!drawing) return;
-        const tool = activeToolRef.current;
-        if (tool !== "rect" && tool !== "ellipse") return;
-
-        const raw = canvas.getPointer(opt.e);
-        const px = snap(raw.x);
-        const py = snap(raw.y);
-        const left = Math.min(px, drawing.originX);
-        const top = Math.min(py, drawing.originY);
-        const width = Math.abs(px - drawing.originX);
-        const height = Math.abs(py - drawing.originY);
-
-        if (tool === "rect") {
-          drawing.obj.set({ left, top, width, height });
-        } else {
-          drawing.obj.set({ left, top, rx: width / 2, ry: height / 2 });
-        }
-        drawing.obj.setCoords();
-        canvas.renderAll();
-      });
-
-      /**
-       * mouse:up — end panning, finalize a drag-to-connect gesture, or
-       * finalize the drawn shape (then hand back to the select tool).
-       */
-      canvas.on("mouse:up", (opt: { e?: Event }) => {
-        if (panRef.current) {
-          panRef.current = null;
-          return;
-        }
-
-        const drag = connectorDragRef.current;
-        if (drag) {
-          connectorDragRef.current = null;
-          clearHighlight();
-          canvas.remove(drag.line);
-          const target = opt.e ? canvas.findTarget?.(opt.e) ?? null : null;
-          if (isConnectable(target) && target !== drag.src) {
-            createConnector(canvas, drag.src, target);
-          } else {
-            canvas.renderAll();
-          }
-          return;
-        }
-
-        const drawing = drawingRef.current;
-        if (!drawing) return;
-        drawingRef.current = null;
-        drawing.obj.set({ selectable: true, evented: true });
-        drawing.obj.setCoords();
-        canvas.setActiveObject?.(drawing.obj);
-        pushUndoState(canvas);
-        markDirty();
-        canvas.renderAll();
-        // Hand back to select so the fresh node can be positioned immediately.
-        setActiveTool("select");
-      });
-
-      /**
-       * mouse:dblclick — re-enter editing on a text box, or add/edit the
-       * centered label of a shape node.
-       */
-      canvas.on("mouse:dblclick", (opt: { target?: AnyObj }) => {
-        const target = opt.target;
-        const data = target?.data as { id?: string; type?: string } | undefined;
-        if (!target || !data) return;
-
-        if (data.type === "text" && typeof target.enterEditing === "function") {
-          (target.enterEditing as () => void)();
-          canvas.renderAll();
-          return;
-        }
-
-        if ((data.type === "rect" || data.type === "ellipse") && data.id) {
-          const existing = (canvas.getObjects() as AnyObj[]).find((o) => {
-            const od = o.data as { type?: string; labelFor?: string } | undefined;
-            return od?.type === "label" && od.labelFor === data.id;
-          });
-          const br = boundingRect(target);
-          let label = existing;
-          if (!label) {
-            label = new fabric.Textbox(t("canvas.defaultLabel"), {
-              left: br.left + br.width / 2,
-              top: br.top + br.height / 2,
-              width: Math.max(60, br.width - 16),
-              originX: "center",
-              originY: "center",
-              fontSize: 13,
-              fontFamily: NODE_FONT,
-              fontWeight: "600",
-              textAlign: "center",
-              fill: colorRef.current,
-              editable: true,
-              selectable: false,
-              evented: true,
-              data: { id: makeObjectId(), type: "label", labelFor: data.id },
-            });
-            canvas.add(label);
-          }
-          canvas.setActiveObject?.(label);
-          label.enterEditing?.();
-          label.selectAll?.();
-          markDirty();
-          canvas.renderAll();
-        }
-      });
-
-      canvas.on("text:changed", () => markDirty());
-      canvas.on("editing:exited", () => {
-        pushUndoState(canvas);
-        markDirty();
-      });
-
-      /**
-       * Keep connectors, arrowheads and labels glued to their anchor shape
-       * (REQ-L2-CV-004). Recomputes both line endpoints (clipped to each
-       * shape's bounding-box edge via getEdgePoint), the arrowhead pose and
-       * the label center from the live positions of the anchored shapes.
-       */
-      function syncAttachments(moved: AnyObj): void {
-        const movedData = moved.data as { id?: string } | undefined;
-        if (!movedData?.id) return;
-        const movedId = movedData.id;
-        const allObjects = canvas.getObjects() as AnyObj[];
-
-        for (const obj of allObjects) {
-          const data = obj.data as
-            | { type?: string; id?: string; fromId?: string; toId?: string; labelFor?: string }
-            | undefined;
-
-          if (data?.type === "label" && data.labelFor === movedId) {
-            const br = boundingRect(moved);
-            obj.set({ left: br.left + br.width / 2, top: br.top + br.height / 2 });
-            (obj.setCoords as () => void)();
-            continue;
-          }
-
-          if (data?.type !== "connector") continue;
-          const isFrom = data.fromId === movedId;
-          const isTo = data.toId === movedId;
-          if (!isFrom && !isTo) continue;
-
-          // Resolve both anchored shapes; use the live-moved instance so its
-          // current position is reflected before setCoords() commits.
-          const findById = (id?: string): AnyObj | undefined => {
-            if (!id) return undefined;
-            if (movedId === id) return moved;
-            return allObjects.find((o) => {
-              const od = o.data as { id?: string } | undefined;
-              return od?.id === id;
-            });
-          };
-          const srcObj = findById(data.fromId);
-          const tgtObj = findById(data.toId);
-          if (!srcObj || !tgtObj) continue;
-
-          const srcBR = boundingRect(srcObj);
-          const tgtBR = boundingRect(tgtObj);
-          const srcCenter = { x: srcBR.left + srcBR.width / 2, y: srcBR.top + srcBR.height / 2 };
-          const tgtCenter = { x: tgtBR.left + tgtBR.width / 2, y: tgtBR.top + tgtBR.height / 2 };
-          // Clip both endpoints to the bounding-box edges (REQ-L2-CV-004).
-          const lineStart = getEdgePoint(
-            srcCenter.x, srcCenter.y, srcBR.width / 2, srcBR.height / 2, tgtCenter.x, tgtCenter.y
-          );
-          const lineEnd = getEdgePoint(
-            tgtCenter.x, tgtCenter.y, tgtBR.width / 2, tgtBR.height / 2, srcCenter.x, srcCenter.y
-          );
-
-          obj.set({ x1: lineStart.x, y1: lineStart.y, x2: lineEnd.x, y2: lineEnd.y });
-          (obj.setCoords as () => void)();
-
-          const head = allObjects.find((o) => {
-            const hd = o.data as { type?: string; connectorId?: string } | undefined;
-            return hd?.type === "arrowHead" && hd.connectorId === data.id;
-          });
-          if (head) {
-            const angle =
-              (Math.atan2(lineEnd.y - lineStart.y, lineEnd.x - lineStart.x) * 180) / Math.PI + 90;
-            head.set({ left: lineEnd.x, top: lineEnd.y, angle });
-            (head.setCoords as () => void)();
-          }
-        }
-      }
-
-      canvas.on("object:moving", (opt: { target?: AnyObj }) => {
-        const moved = opt.target;
-        if (!moved) return;
-        // Snap node position to the grid while dragging.
-        if (snapRef.current && typeof moved.left === "number" && typeof moved.top === "number") {
-          const movedData = moved.data as { type?: string } | undefined;
-          if (movedData?.type === "rect" || movedData?.type === "ellipse" || movedData?.type === "text") {
-            moved.set({
-              left: Math.round(moved.left / SNAP_GRID) * SNAP_GRID,
-              top: Math.round(moved.top / SNAP_GRID) * SNAP_GRID,
-            });
-          }
-        }
-        syncAttachments(moved);
-        canvas.renderAll();
-      });
-
-      canvas.on("object:scaling", (opt: { target?: AnyObj }) => {
-        if (!opt.target) return;
-        syncAttachments(opt.target);
-        canvas.renderAll();
-      });
-
-      /** Ctrl/Cmd+Scroll zooms around the cursor; plain scroll pans. */
-      canvas.on("mouse:wheel", (opt: { e: WheelEvent }) => {
-        const evt = opt.e;
-        if (!evt) return;
-        evt.preventDefault?.();
-        evt.stopPropagation?.();
-        const vt = canvas.viewportTransform as number[] | undefined;
-        if (!vt) return;
-
-        if (evt.ctrlKey || evt.metaKey) {
-          const factor = Math.pow(0.999, evt.deltaY);
-          const z = clampZoom((vt[0] || 1) * factor);
-          zoomViewportAt(canvas, z, evt.offsetX ?? (canvas.width as number) / 2, evt.offsetY ?? (canvas.height as number) / 2);
-          setZoom(z);
-        } else {
-          vt[4] -= evt.deltaX;
-          vt[5] -= evt.deltaY;
-          canvas.setViewportTransform?.(vt);
-        }
-        updateGridBackground(canvas);
-        canvas.renderAll();
+      // All eleven Fabric event handlers (REQ-L2-CV-001..005). Registered once
+      // per canvas; the live-value refs above keep them valid without re-binding.
+      unbindHandlers = registerCanvasHandlers({
+        canvas,
+        fabric,
+        t,
+        live: {
+          tool: activeToolRef,
+          color: colorRef,
+          fill: fillRef,
+          lineStyle: lineStyleRef,
+          strokeWidth: widthRef,
+          snap: snapRef,
+          drawing: drawingRef,
+          connectorDrag: connectorDragRef,
+          highlight: highlightRef,
+          pan: panRef,
+        },
+        style: {
+          highlightColor: HIGHLIGHT_COLOR,
+          controlStyle: CONTROL_STYLE,
+          nodeShadow,
+        },
+        pushUndo: () => pushUndoState(canvas),
+        markDirty,
+        setZoom,
+        setActiveTool,
+        updateGrid: updateGridBackground,
       });
 
       fabricRef.current = canvas;
@@ -816,6 +387,10 @@ export function CanvasEditor({
 
     return () => {
       cancelled = true;
+      // Unbind before dispose so the handlers are removed from the live canvas;
+      // the returned unbind is idempotent and removes each pair exactly once.
+      unbindHandlers?.();
+      unbindHandlers = null;
       resizeObserverRef.current?.disconnect();
       resizeObserverRef.current = null;
       fabricRef.current?.dispose();
@@ -826,10 +401,11 @@ export function CanvasEditor({
     // (`color`, `strokeWidth`, `t`) would tear the canvas down on every picker
     // or language change. Live brush settings are re-applied by the
     // tool-switch effect below; `initialCanvasJson`/`initialStrokes` are
-    // mount-time restore inputs by contract; `pushUndoState`, `markDirty` and
-    // `updateGridBackground` are helpers invoked only from the canvas
-    // listeners registered here (all three have a stable identity, so the
-    // captured instance is never stale).
+    // mount-time restore inputs by contract; `pushUndoState`, `markDirty`,
+    // `setZoom`, `setActiveTool` and `updateGridBackground` are helpers invoked
+    // only from the canvas listeners registered here (`setZoom`/`setActiveTool`
+    // are stable state setters, the rest have a stable identity, so the captured
+    // instance is never stale).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [diagramId]);
 
