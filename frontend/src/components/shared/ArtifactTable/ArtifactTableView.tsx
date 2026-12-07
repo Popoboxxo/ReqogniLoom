@@ -46,9 +46,17 @@ const WORKFLOW_TYPE: Record<string, WorkflowArtifactType> = {
 
 export interface ArtifactTableViewProps {
   itemType: AttributeItemType;
+  /**
+   * REQ-219 (#2214): open one row in the page's detail surface (used by the
+   * full-width `grid` mode's overlay selection). Absent = no open column.
+   */
+  onOpenRow?(row: TableRow): void;
 }
 
-export function ArtifactTableView({ itemType }: ArtifactTableViewProps): JSX.Element {
+export function ArtifactTableView({
+  itemType,
+  onOpenRow,
+}: ArtifactTableViewProps): JSX.Element {
   const { t, i18n } = useTranslation();
   const workspace = useActiveWorkspace();
   const workspaceId = workspace?.id;
@@ -230,6 +238,7 @@ export function ArtifactTableView({ itemType }: ArtifactTableViewProps): JSX.Ele
         loading={definitionLoading || !ready || rowsQuery.isLoading}
         onFilterClick={(column) => setFilterOpen(column.name)}
         activeFilterFields={activeFilterFields}
+        onOpenRow={onOpenRow}
         onStartInlineEdit={(rowId, columnName) => {
           const row = rows.find((entry) => entry.id === rowId) ?? null;
           const column = columns.find((entry) => entry.name === columnName) ?? null;

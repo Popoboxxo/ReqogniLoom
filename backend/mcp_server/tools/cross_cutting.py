@@ -84,6 +84,11 @@ from application.traceability_suggest_service import (
 from application.user_query_service import service_backed_queries_enabled
 from auth_tenancy.context import AuthContext
 from mcp_server.protocol_handler import ToolResult
+from mcp_server.tools.artifact_lifecycle import (
+    ARTIFACT_LIFECYCLE_SCHEMAS,
+    ARTIFACT_LIFECYCLE_TOOL_MAP,
+    ArtifactLifecycleHandlers,
+)
 from mcp_server.tools.base import (
     BaseToolGroup,
     ParameterError,
@@ -384,11 +389,13 @@ def _bulk_entry_from_raw(position: int, raw: Any) -> Any:
     )
 
 
-class CrossCuttingToolGroup(BaseToolGroup):
-    """COMP-MC-006 — Cross-cutting tool group (6 tools).
+class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
+    """COMP-MC-006 — Cross-cutting tool group.
 
-    All six tools are read-only and do NOT require audit entries.
-    REQ-L2-MC-012: Lese-Operationen erzeugen KEINEN AuditLog-Eintrag.
+    All tools are read-only except the explicit write tools (traceability
+    link creation, the batch writes, the visual groups and the generic
+    ``artifact.transition``) — REQ-L2-MC-012: read operations create NO audit
+    entry, writes are audited by the owning service and the MCP request entry.
     """
 
     _TOOL_MAP = {
@@ -1442,6 +1449,14 @@ class CrossCuttingToolGroup(BaseToolGroup):
             },
         },
     ]
+
+    # Issue #2233: generic artifact lifecycle tools (transitions read +
+    # single transition write, history, versions, diff) for every
+    # workflow-backed artifact type. Declared in
+    # ``mcp_server.tools.artifact_lifecycle`` and merged here because the
+    # ``artifact.`` prefix is owned by this group.
+    _TOOL_MAP = {**_TOOL_MAP, **ARTIFACT_LIFECYCLE_TOOL_MAP}
+    _TOOL_SCHEMAS = [*_TOOL_SCHEMAS, *ARTIFACT_LIFECYCLE_SCHEMAS]
 
     def __init__(
         self,

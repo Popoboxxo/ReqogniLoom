@@ -21,7 +21,18 @@ the three `suggestion.*` writes explicitly, which the fail-closed default had
 already gated: 156 -> 159; REQ-216 S2 added the three read-only
 `change_request.impact_*` tools: 100 -> 103 read names; S4.9 added the
 `change_request.analyze_impact` write: 159 -> 160 writes; #2264 added the three
-read-only `prompt_template` validation stages: 103 -> 106 read names).
+read-only `prompt_template` validation stages: 103 -> 106 read names; #2233
+added the five generic `artifact.*` lifecycle tools - one write
+(`artifact.transition`: 160 -> 161 writes) and four reads: 106 -> 110 read
+names; the #2233 follow-ups added the workspace create/clone twins
+(`workspace.create`, `workspace.clone`: 161 -> 163 writes), the Adopt tool
+`audit.remediate` (163 -> 164 writes) and `change_request.adopt_finding`
+(164 -> 165 writes); #2214 added the `glossary.reference_insert` write
+(165 -> 166 writes), its two reference reads (110 -> 112 read names) and the
+three `saved_view.*` writes (166 -> 169 writes). #2214 also declared
+`audit.se_audit` read-only, which the fail-closed default had been gating as a
+write: that moves a name into `_READ_ONLY_TOOL_NAMES` (112 -> 113) but leaves
+the *write catalogue* untouched, because the tool was never declared there.
 """
 from __future__ import annotations
 
@@ -75,11 +86,34 @@ def test_fail_closed_write_default_preserved() -> None:
 def test_write_tool_names_are_pinned() -> None:
     """The WRITE catalogue (an import-time tuple) is pinned too.
 
-    The 318-tool count itself is already gated by ``test_tool_manifest_drift``;
+    The 326-tool count itself is already gated by ``test_tool_manifest_drift``;
     this test only guards the policy set that consolidation rewrote.
     """
     assert isinstance(registry._WRITE_TOOL_PREFIXES, tuple)
     # 146 consolidation-era writes + #2016's change_request.submit_for_review
     # + P1.8/M-11's seven workflow_default writes + P2.8's work_item.outdate/
-    # work_item.reactivate + ADR-032's three suggestion.* writes.
-    assert len(registry._WRITE_TOOL_PREFIXES) == 160
+    # work_item.reactivate + ADR-032's three suggestion.* writes + #2233's
+    # generic artifact.transition write (160 -> 161). #2264 added only reads.
+    # The #2233 follow-ups added workspace.create and workspace.clone
+    # (161 -> 163 writes), audit.remediate (163 -> 164 writes) and
+    # change_request.adopt_finding (164 -> 165 writes). #2214 added the
+    # glossary.reference_insert write (165 -> 166), its two reference reads
+    # (110 -> 112 read names) and the three saved_view writes (166 -> 169).
+    # The `audit.se_audit` reclassification added no write: it was gated as a
+    # write by the fail-closed default, never declared in this catalogue.
+    assert len(registry._WRITE_TOOL_PREFIXES) == 169
+
+
+def test_read_only_tool_names_are_pinned() -> None:
+    """The read-exempt allowlist is the fail-closed gate's other half.
+
+    A name that silently *leaves* this set is re-gated as a write, which is how
+    ``audit.se_audit`` ended up unreachable for read-tier API keys until #2214.
+    Pinned by count so a reclassification is a deliberate edit of this number.
+    """
+    assert isinstance(registry._READ_ONLY_TOOL_NAMES, frozenset)
+    # 112 after the #2214 glossary/saved_view batch; +1 for the audit.se_audit
+    # correction (it was classified write by the fail-closed default).
+    assert len(registry._READ_ONLY_TOOL_NAMES) == 113
+    assert "audit.se_audit" in registry._READ_ONLY_TOOL_NAMES
+    assert "audit.se_audit" not in registry._WRITE_TOOL_PREFIXES

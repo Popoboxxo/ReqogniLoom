@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 from dataclasses import replace
 from datetime import UTC, datetime
+from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
 
@@ -1121,10 +1122,12 @@ class TestAuditToolGroupWiring:
     def test_tool_map_has_the_expected_entries(self):
         # SysEng 2.0 N8 (audit.ai_review, Phase 4b) added the 4th entry;
         # issue #410 (audit.se_audit) added the 5th; #569 added
-        # audit.waive_finding (6th) and audit.waivers (7th).
+        # audit.waive_finding (6th) and audit.waivers (7th); the #2233
+        # follow-up added audit.remediate (8th).
         assert set(AuditToolGroup._TOOL_MAP.keys()) == {
             "audit.query",
             "audit.ai_review",
+            "audit.remediate",
             "audit.se_audit",
             "audit.waive_finding",
             "audit.waivers",
@@ -1422,9 +1425,12 @@ class TestAuditWaiverRegistryGating:
 
     def test_audit_namespace_is_not_bulk_reclassified(self):
         registry = ToolRegistry()
-        # M1: audit.se_audit keeps its AUTHOR tier (Operation.WRITE) â€” it must
-        # NOT be lifted to ADMIN by adding "audit" to the namespace set.
-        assert registry._required_scope_operation("audit.se_audit") is Operation.WRITE
+        # M1: audit.se_audit is READ (it persists nothing -- see
+        # AuditService.run_audit); the point of this assertion is that it is NOT
+        # lifted to ADMIN by adding "audit" to the namespace set. #2214 fixed
+        # the opposite error: the fail-closed default had classified it WRITE,
+        # so a read-tier API key could not call a documented read tool.
+        assert registry._required_scope_operation("audit.se_audit") is Operation.READ
         assert registry._required_scope_operation("audit.query") is Operation.READ
         assert registry._required_scope_operation("audit.ai_review") is Operation.READ
         # The suppression grant is the one ADMIN-tier tool in this namespace.
@@ -1438,6 +1444,23 @@ class TestAuditWaiverRegistryGating:
         # The scope gate itself stays READ (the handler adds the authority
         # check â€” see TestAuditWaiversAuthority).
         assert ToolRegistry()._required_scope_operation("audit.waivers") is Operation.READ
+
+    def test_a_read_only_key_passes_both_gates_for_se_audit(self):
+        """#2214: the two gates that made a documented read tool unreachable.
+
+        ``audit.se_audit`` persists nothing, but until #2214 the fail-closed
+        default classified it write, so (a) the write-RBAC gate ran on a pure
+        read and (b) a ``read_only``-scoped API key was refused by the scope
+        gate. Both gates are pinned here, not just the classification, because
+        either one alone would have kept the tool unreachable.
+        """
+        from auth_tenancy.services.authorization import scope_denial_reason
+
+        registry = ToolRegistry()
+        operation = registry._required_scope_operation("audit.se_audit")
+        assert operation is Operation.READ
+        assert registry._is_write_tool("audit.se_audit") is False
+        assert scope_denial_reason("read_only", operation) is None
 
 
 @pytest.mark.django_db
@@ -2018,3 +2041,238 @@ class TestE2EWaiveFinding:
         assert "isError" not in response["result"]
         payload = json.loads(response["result"]["content"][0]["text"])
         assert payload["waiver_id"] == str(view.waiver_id)
+
+
+# ---------------------------------------------------------------------------
+# audit.remediate (#2233 follow-up) — the Adopt path
+# ---------------------------------------------------------------------------
+
+
+def _remediation_result(*, applied: bool = True, resolved: bool = True):
+    """A stub ``RemediationResult`` with the documented ``to_dict`` shape."""
+    result = MagicMock()
+    result.applied = applied
+    result.finding_resolved = resolved
+    result.created_link_id = str(uuid4())
+    result.to_dict.return_value = {
+        "applied": applied,
+        "finding_resolved": resolved,
+        "created_link_id": result.created_link_id,
+        "proposal": {"action_kind": "create_trace_link", "automatic": True},
+    }
+    return result
+
+
+class TestAuditRemediateTool:
+    """``audit.remediate`` is a plain WRITE tool (Editor+), not governance.
+
+    REST documents the twin ``POST .../audit/remediate/`` as 403 "Editor+ in
+    the workspace required", and ``AuditService.remediate`` enforces exactly
+    that via ``_assert_write_permission``. The classifier half of that claim is
+    pinned here; the runtime half is pinned by
+    ``test_mcp_rbac_role_matrix.py`` (the anti-drift allowlist).
+    """
+
+    def _call(self, params: dict[str, Any], ctx: AuthContext = EDITOR_CTX):
+        return AuditToolGroup().execute_tool(
+            tool_name="audit.remediate",
+            params=params,
+            auth_context=ctx,
+            api_key=VALID_API_KEY,
+        )
+
+    def test_is_a_write_tool_but_not_governance(self) -> None:
+        from mcp_server.tool_registry import _WRITE_TOOL_PREFIXES
+
+        assert "audit.remediate" in _WRITE_TOOL_PREFIXES
+        assert "audit.remediate" not in _GOVERNANCE_TOOL_NAMES
+        assert "audit" not in _GOVERNANCE_TOOL_NAMESPACES
+        assert "audit.remediate" not in _READ_ONLY_TOOL_NAMES
+
+    @patch("mcp_server.tools.audit.write_mcp_audit")
+    @patch("application.audit_service.AuditService.remediate")
+    def test_success_returns_the_result_and_audits(
+        self, mock_remediate, mock_audit
+    ):
+        mock_remediate.return_value = _remediation_result()
+
+        result = self._call(
+            {
+                "workspace_id": str(WORKSPACE_UUID),
+                "rule_id": "TRACE-P1",
+                "artifact_ids": [str(ENTITY_UUID)],
+            }
+        )
+
+        assert result.success is True
+        assert result.data["applied"] is True
+        assert result.data["finding_resolved"] is True
+        kwargs = mock_remediate.call_args.kwargs
+        assert mock_remediate.call_args.args == (WORKSPACE_UUID, EDITOR_CTX)
+        assert kwargs["rule_id"] == "TRACE-P1"
+        assert kwargs["artifact_ids"] == [str(ENTITY_UUID)]
+        assert kwargs["scope"] is None
+        assert kwargs["scope_artifact_id"] is None
+
+        audit_kwargs = mock_audit.call_args.kwargs
+        assert audit_kwargs["tool_name"] == "audit.remediate"
+        assert audit_kwargs["operation"] == "audit.remediate"
+        assert audit_kwargs["entity_type"] == "AuditFinding"
+        assert audit_kwargs["entity_id"] == WORKSPACE_UUID
+
+    @patch("application.audit_service.AuditService.remediate")
+    def test_forwards_scope_and_document_root(self, mock_remediate):
+        mock_remediate.return_value = _remediation_result()
+
+        with patch("mcp_server.tools.audit.write_mcp_audit"):
+            result = self._call(
+                {
+                    "workspace_id": str(WORKSPACE_UUID),
+                    "rule_id": "TRACE-P1",
+                    "artifact_ids": [str(ENTITY_UUID)],
+                    "scope": "document",
+                    "scope_artifact_id": str(ENTITY_UUID),
+                }
+            )
+
+        assert result.success is True
+        kwargs = mock_remediate.call_args.kwargs
+        assert kwargs["scope"] == "document"
+        assert kwargs["scope_artifact_id"] == str(ENTITY_UUID)
+
+    @pytest.mark.parametrize(
+        "params",
+        [
+            {"workspace_id": str(WORKSPACE_UUID), "rule_id": "TRACE-P1"},
+            {
+                "workspace_id": str(WORKSPACE_UUID),
+                "rule_id": "TRACE-P1",
+                "artifact_ids": [],
+            },
+        ],
+    )
+    @patch("application.audit_service.AuditService.remediate")
+    def test_artifact_ids_must_be_a_non_empty_array(self, mock_remediate, params):
+        """REST's serializer declares the list required and ``allow_empty=False``."""
+        result = self._call(params)
+        assert result.success is False
+        assert result.error_code == "VALIDATION_ERROR"
+        mock_remediate.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "params",
+        [
+            {"workspace_id": str(WORKSPACE_UUID), "artifact_ids": [str(ENTITY_UUID)]},
+            {"rule_id": "TRACE-P1", "artifact_ids": [str(ENTITY_UUID)]},
+            {
+                "workspace_id": str(WORKSPACE_UUID),
+                "rule_id": "TRACE-P1",
+                "artifact_ids": [str(ENTITY_UUID)],
+                "scope": "galaxy",
+            },
+            {
+                "workspace_id": str(WORKSPACE_UUID),
+                "rule_id": "TRACE-P1",
+                "artifact_ids": [str(ENTITY_UUID)],
+                "unexpected": 1,
+            },
+        ],
+    )
+    @patch("application.audit_service.AuditService.remediate")
+    def test_shape_defects_are_validation_errors(self, mock_remediate, params):
+        result = self._call(params)
+        assert result.success is False
+        assert result.error_code == "VALIDATION_ERROR"
+        mock_remediate.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("exc", "expected"),
+        [
+            (PermissionDeniedError("editor required"), "PERMISSION_DENIED"),
+            (NotFoundError("artifact gone"), "NOT_FOUND"),
+            (ValidationError("no automatic fix"), "VALIDATION_ERROR"),
+        ],
+    )
+    @patch("application.audit_service.AuditService.remediate")
+    def test_service_errors_map_to_mcp_codes(self, mock_remediate, exc, expected):
+        mock_remediate.side_effect = exc
+        result = self._call(
+            {
+                "workspace_id": str(WORKSPACE_UUID),
+                "rule_id": "TRACE-P1",
+                "artifact_ids": [str(ENTITY_UUID)],
+            }
+        )
+        assert result.success is False
+        assert result.error_code == expected
+
+
+@pytest.mark.django_db
+class TestAuditRemediateWorkspaceScope:
+    """A workspace outside the caller's reach must never be remediated.
+
+    ``workspace_id`` is required, so the dispatcher narrows the caller's roles
+    to it (same-tenant, no role -> PERMISSION_DENIED) and its tenant-scoped
+    existence probe answers NOT_FOUND for a foreign tenant *before* the handler
+    runs. Both are proven against the real ``ToolRegistry``.
+    """
+
+    @staticmethod
+    def _make_workspace(tenant: Tenant, name: str):
+        from persistence.middleware import clear_request_tenant, set_request_tenant
+        from persistence.models import Workspace
+
+        set_request_tenant(tenant.id)
+        try:
+            return Workspace.objects.create(tenant=tenant, name=name, is_active=True)
+        finally:
+            clear_request_tenant()
+
+    def test_foreign_tenant_workspace_is_not_found(
+        self, e2e_userrole_member, e2e_api_key_member
+    ) -> None:
+        other = Tenant.objects.create(
+            name=f"Remediate foreign tenant {uuid4().hex[:8]}",
+            slug=f"remediate-foreign-{uuid4().hex[:8]}",
+            is_active=True,
+        )
+        foreign = self._make_workspace(other, "Other tenant workspace")
+
+        with patch(
+            "application.audit_service.AuditService.remediate"
+        ) as mock_remediate:
+            result = ToolRegistry().dispatch_request(
+                tool_name="audit.remediate",
+                params={
+                    "workspace_id": str(foreign.id),
+                    "rule_id": "TRACE-P1",
+                    "artifact_ids": [str(ENTITY_UUID)],
+                },
+                api_key=e2e_api_key_member,
+            )
+
+        assert result.success is False
+        assert result.error_code == "NOT_FOUND"
+        mock_remediate.assert_not_called()
+
+    def test_same_tenant_workspace_without_role_is_denied(
+        self, e2e_tenant, e2e_userrole_member, e2e_api_key_member
+    ) -> None:
+        foreign = self._make_workspace(e2e_tenant, "Same tenant, no role")
+
+        with patch(
+            "application.audit_service.AuditService.remediate"
+        ) as mock_remediate:
+            result = ToolRegistry().dispatch_request(
+                tool_name="audit.remediate",
+                params={
+                    "workspace_id": str(foreign.id),
+                    "rule_id": "TRACE-P1",
+                    "artifact_ids": [str(ENTITY_UUID)],
+                },
+                api_key=e2e_api_key_member,
+            )
+
+        assert result.success is False
+        assert result.error_code == "PERMISSION_DENIED"
+        mock_remediate.assert_not_called()

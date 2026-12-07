@@ -4175,6 +4175,8 @@
     "viewToggleLabel": "View",
     "viewList": "List",
     "viewTable": "Table",
+    "openRowNamed": "Open: {{title}}",
+    "rowActions": "Row actions",
     "columnsButton": "Columns",
     "loading": "Loading…",
     "empty": "No entries found.",
@@ -4493,6 +4495,38 @@
       "PRECONDITION_FAILED": "The row changed in the meantime (stale version). Reload and try again.",
       "NOT_FOUND": "The change request is no longer visible. Return to the reviews queue.",
       "UNKNOWN": "The request failed. Please try again."
+    }
+  },
+  "viewModes": {
+    "switchLabel": "View",
+    "overlayTitle": "Detail",
+    "explorer": {
+      "label": "List & detail",
+      "description": "List and detail side by side with a resizable divider."
+    },
+    "grid": {
+      "label": "Table",
+      "description": "Table across the full content width; the detail opens as an overlay."
+    },
+    "board": {
+      "label": "Board",
+      "description": "Reserved: Kanban per status or workflow."
+    },
+    "matrix": {
+      "label": "Matrix",
+      "description": "Reserved: trace and allocation matrix."
+    },
+    "timeline": {
+      "label": "Timeline",
+      "description": "Reserved: roadmap and milestones."
+    },
+    "graph": {
+      "label": "Graph",
+      "description": "Reserved: dependencies and allocations as a graph."
+    },
+    "gallery": {
+      "label": "Gallery",
+      "description": "Reserved: card and document gallery."
     }
   }
 }

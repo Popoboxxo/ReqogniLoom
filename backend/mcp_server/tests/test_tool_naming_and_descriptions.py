@@ -83,8 +83,13 @@ def test_hidden_aliases_are_well_formed_and_invisible() -> None:
     """Every hidden alias is deprecated and points at a real published tool."""
     published = {schema["name"] for schema in _all_tools()}
     # 311 with P1.8, 313 after P2.8, 314 after ADR-032's suggestion.capture,
-    # 318 after REQ-216 S2's three change_request.impact_* read tools.
-    assert len(published) == 321
+    # 318 after REQ-216 S2's three change_request.impact_* read tools, 321
+    # after #2264's three prompt_template validation stages, 326 after
+    # #2233's five generic artifact.* lifecycle tools, 328 after its
+    # workspace.create/workspace.clone follow-ups, 329 after audit.remediate
+    # and 330 after change_request.adopt_finding; 336 after #2214's three
+    # glossary.reference_* tools and three saved_view.* writes.
+    assert len(published) == 336
 
     aliases = ToolRegistry().hidden_tool_aliases()
     assert aliases, "the legacy verb aliases disappeared — republish the metadata"
@@ -118,10 +123,18 @@ def test_hidden_aliases_are_well_formed_and_invisible() -> None:
 
 def test_generic_groups_publish_one_fetch_and_one_list_verb() -> None:
     """The five factory-built groups cover the two verb families explicitly."""
+    from mcp_server.tools.glossary_reference import GlossaryReferenceToolGroup
+
     registry = ToolRegistry()
     registry._ensure_groups()
     for prefix in ("adr", "risk", "issue", "glossary", "change_request"):
         group = registry._groups[prefix]
+        if isinstance(group, GlossaryReferenceToolGroup):
+            # #2214: the ``glossary`` prefix is shared — the reference group
+            # owns ``glossary.reference_*`` and forwards every other call to
+            # the wrapped generic CRUD group (AdminToolGroup's mechanism for
+            # ``workspace.*``). The CRUD half is what this ratchet is about.
+            group = group._generic
         assert isinstance(group, GenericCrudToolGroup)
         names = {schema["name"] for schema in group.get_tool_schemas()}
         assert f"{prefix}.read" in names and f"{prefix}.query" in names

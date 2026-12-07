@@ -98,7 +98,7 @@ from application.base import (
 from application.document_service import DocumentService
 from application.requirement_service import RequirementService
 from auth_tenancy.context import AuthContext
-from persistence.artifact_backing import ARTIFACT_TYPE_MODELS, model_for
+from persistence.artifact_backing import ARTIFACT_TYPE_MODELS
 from persistence.models import Artifact, Document, Requirement
 from persistence.transactions import atomic_transaction
 
@@ -788,60 +788,31 @@ class BulkUpdateService(ServiceBase):
     ) -> str:
         """Run one id through its owning transition path; return the new state.
 
-        The typed row id, not the artifact id, is what the engine keys on, so it
-        is resolved here (the same ``artifact_id`` FK every type uses).
+        The typed-row translation and the Document-vs-facade dispatch live in
+        :class:`application.artifact_lifecycle_service.ArtifactLifecycleService`
+        (issue #2233), the same seam the single-artifact MCP tool uses. Sharing
+        it is what keeps the batch and single paths from diverging on the
+        F-1/F-5 Document side effects (issue #1981).
 
-        Documents are the one type whose transition carries side effects (the
-        F-1 freeze, the F-5 ``Document.version`` bump and the ``ArtifactVersion``
-        snapshot) implemented in ``DocumentService.transition_status`` — not in
-        the bare facade. Routing Documents straight through the facade (issue
-        #1981) skipped all three, so a bulk-released document stayed writable and
-        had no revision provenance, unlike the same move via REST/MCP. Dispatch
-        Documents through the owning service for parity; every other type stays
-        on the facade.
+        No ETag is published by this endpoint, so there is no caller revision to
+        compare: ``expected_version=None`` keeps the batch's last-writer-wins
+        behaviour while the freeze logic still runs.
 
         Raises:
             NotFoundError: The artifact has no typed row (data defect).
             Plus every refusal the owning transition path raises.
         """
-        entity_id = (
-            model_for(item_type)
-            .objects.filter(artifact_id=artifact_id, tenant_id=ctx.tenant_id)
-            .values_list("id", flat=True)
-            .first()
-        )
-        if entity_id is None:
-            raise NotFoundError(
-                f"No {item_type} row backs artifact {artifact_id}"
-            )
+        from application.artifact_lifecycle_service import ArtifactLifecycleService
 
-        if item_type == "Document":
-            from application.document_service import DocumentService
-            from workflow import state_reader
-
-            # No ETag is published by this endpoint, so there is no caller
-            # revision to compare: expected_version=None keeps the batch's
-            # last-writer-wins behaviour while the freeze logic still runs.
-            DocumentService().transition_status(
-                document_id=entity_id,
-                target_state=to_state,
-                ctx=ctx,
-                change_reason=change_reason,
-                expected_version=None,
-            )
-            return str(state_reader.current_state("Document", entity_id))
-
-        from application.workflow_facade import WorkflowFacade
-
-        result = WorkflowFacade().transition(
-            entity_id,
+        service = ArtifactLifecycleService()
+        target = service.resolve(artifact_id, ctx, item_type=item_type)
+        return service.apply_transition(
+            target,
             to_state,
-            change_reason,
             ctx,
-            item_type=item_type,
-            workspace_id=ctx.workspace_id,
+            change_reason=change_reason,
+            expected_version=None,
         )
-        return str(result.new_state)
 
     @staticmethod
     def _transition_not_found(

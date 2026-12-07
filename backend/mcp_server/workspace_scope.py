@@ -148,6 +148,17 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     # the role check instead of leaking a summary of its content. (Its sibling
     # ``artifact.get_tree`` needs no entry: ``workspace_id`` is required there.)
     "artifact.summary": (("artifact_id", "artifact"),),
+    # Issue #2233: the generic lifecycle tools name their target by
+    # ``artifact_id`` and declare no ``workspace_id``. Without these entries
+    # the reads would be unclassified (the coverage ratchet fails) and the
+    # write would fall back to the caller's tenant-wide role union. All five
+    # resolve the owning workspace from the artifact itself, so a foreign
+    # artifact fails the role gate instead of leaking its state/history/diff.
+    "artifact.transitions": (("artifact_id", "artifact"),),
+    "artifact.history": (("artifact_id", "artifact"),),
+    "artifact.versions": (("artifact_id", "artifact"),),
+    "artifact.diff": (("artifact_id", "artifact"),),
+    "artifact.transition": (("artifact_id", "artifact"),),
     # Issue #1793 (S6) deliberately has NO entry here: ``summary.get`` and
     # ``summary.refresh`` both require ``workspace_id`` in their published
     # schema, so the dispatcher narrows the caller's roles to it and gates
@@ -263,6 +274,12 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     "baseline.rollback_preview": (("id", "baseline"),),
     "baseline.rollback_request": (("id", "baseline"),),
     "baseline.rollback_apply": (("id", "baseline"),),
+    # AC-27 / S5.6: the adopt write names the Change Request by
+    # ``change_request_id`` (not ``workspace_id``), so the gate resolves the
+    # owning workspace from the CR itself. Without this entry an Editor in
+    # workspace A could adopt a finding into a CR living in workspace B on the
+    # tenant-wide role fallback.
+    "change_request.adopt_finding": (("change_request_id", "change_request"),),
     "change_request.delete": (("id", "change_request"),),
     "change_request.outdate": (("id", "change_request"),),
     "change_request.reactivate": (("id", "change_request"),),
@@ -701,6 +718,17 @@ FENCE_FILTERED_TOOLS: frozenset[str] = frozenset({"workspace.list"})
 #: ``/api/v1/workflow-defaults/``; the corresponding reads
 #: (``workflow_default.list`` / ``workflow_default.get``) are justified in
 #: ``TENANT_SCOPED_READ_TOOLS``.
+#:
+#: Workspace creation (issue #2233 follow-up):
+#:
+#: * ``workspace.create`` — creates a workspace, so there is no workspace to
+#:   scope to yet; the call names none. It is admitted here and gated on the
+#:   caller's tenant-wide roles, exactly as ``POST /api/v1/workspaces/`` is:
+#:   ``WorkspaceService.create_workspace`` calls ``_assert_write_permission``
+#:   (Editor or above), and the actor receives the ``admin`` role in the new
+#:   workspace. ``workspace.clone`` is deliberately NOT here — it names the
+#:   SOURCE workspace by a required ``workspace_id``, so the dispatcher narrows
+#:   the roles to that workspace and the fail-closed gate applies there.
 TENANT_SCOPED_WRITE_TOOLS: frozenset[str] = frozenset(
     {
         "attribute_catalog.add_to_definition",
@@ -746,6 +774,7 @@ TENANT_SCOPED_WRITE_TOOLS: frozenset[str] = frozenset(
         "workflow_default.initialize",
         "workflow_default.update_state",
         "workflow_default.update_transition",
+        "workspace.create",
     }
 )
 

@@ -1,0 +1,24 @@
+/*
+ * REQ-219 (#2214) — view-mode switch and full-width surface.
+ *
+ * The switch chrome (fill, focus ring, padding) comes from the global
+ * `.btn-primary` / `.btn-ghost` classes; this module only owns the grouping
+ * container and the full-width panel, so no design-system fill is re-declared
+ * here. Tokens only (styles/tokens.css).
+ */
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-btn);
+  background: var(--color-surface);
+}
+
+/* The full-width surface: the mode owns the whole content width (#2212). */
+.panel {
+  width: 100%;
+  min-width: 0;
+}

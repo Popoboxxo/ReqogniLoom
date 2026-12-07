@@ -43,7 +43,7 @@ const FALLBACK_BP_LG = 1024;
  * Both row conventions in this app announce selection through ARIA —
  * `[role="treeitem"][aria-selected]` (WorkspaceTree) and `[aria-pressed]` on a
  * `div[role="button"]` (ArtifactRow) — but so do real controls: the
- * `RequirementViewToggle` buttons, filter checkboxes and toolbar switches all
+ * view-mode switch buttons, filter checkboxes and toolbar switches all
  * carry `aria-pressed`. A bare `[aria-pressed]` match therefore opens a detail
  * when the user only flips the list/table view. Check controls first, rows
  * second, and only inside the pane that owns the delegation.

@@ -88,6 +88,65 @@ def test_migration_0026_does_not_seed_rows() -> None:
 
 
 # ---------------------------------------------------------------------------
+# 0161 — provenance flag, schema-only and non-destructive
+# ---------------------------------------------------------------------------
+
+
+def _data_operations(module) -> list[object]:
+    """Return the destructive/data operations of a migration module."""
+    return [
+        op
+        for op in module.Migration.operations
+        if isinstance(
+            op,
+            (
+                migrations.RunPython,
+                migrations.RunSQL,
+                migrations.RemoveField,
+                migrations.DeleteModel,
+            ),
+        )
+    ]
+
+
+def test_migration_0161_is_schema_only_and_keeps_rows_authoritative() -> None:
+    """0161 adds one flag with ``default=True``; no data operation at all.
+
+    ``default=True`` is what makes the migration safe on an existing database:
+    every row a deployment already has keeps exactly the precedence it had
+    (it wins over the environment). Only the bootstrap seed — not a migration —
+    writes the non-authoritative ``False``.
+    """
+    module = _load_migration("0161_llm_settings_operator_configured")
+
+    operations = module.Migration.operations
+    assert len(operations) == 1, "0161 must be a single additive schema change"
+
+    operation = operations[0]
+    assert isinstance(operation, migrations.AddField)
+    assert operation.name == "is_operator_configured"
+    assert operation.field.default is True
+    assert _data_operations(module) == [], (
+        "0161 must not mutate data: use the guarded bootstrap seed "
+        "(application.llm_settings_bootstrap) for any row creation."
+    )
+
+
+@pytest.mark.django_db
+def test_a_directly_created_row_is_authoritative_by_default(tenant: Tenant) -> None:
+    """Any row not written by the seed counts as explicit configuration.
+
+    This is the backward-compatibility guarantee for databases upgraded to
+    0161: a row that already exists keeps overriding the environment, so no
+    deployment silently changes provider during the upgrade.
+    """
+    with active_tenant(tenant):
+        row = LlmSettings.objects.create(tenant=tenant, provider="anthropic")
+
+    assert row.is_operator_configured is True
+
+
+# ---------------------------------------------------------------------------
 # 0056 removes only pristine rows
 # ---------------------------------------------------------------------------
 

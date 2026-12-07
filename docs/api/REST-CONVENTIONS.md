@@ -476,6 +476,21 @@ tested but intentionally reachable from no transport (unused-by-design). This
 section is the REST-side statement of the same decision, so the asymmetry is
 visible from both documents and neither contradicts the other.
 
+VCRM is one entry in a larger, *measured* classification, and a REST reader
+should know it exists rather than concluding the docs are incomplete:
+**`backend/mcp_server/tests/entity_surface_matrix.py`** is the authoritative
+map of which MCP tool has which REST twin, which tools and write operations are
+single-transport **by design** (with the reason and the issue), and which are
+still **OPEN** (measured, not yet classified). Both directions are gated:
+`test_entity_surface_parity.py` classifies the whole tool catalogue,
+`test_rest_write_surface_parity.py` classifies every `post`/`put`/`patch`/
+`delete` operation in the drift-gated operations inventory. See
+[MCP surface reference § 6.1](MCP-SURFACE.md#61-the-three-bucket-model-and-where-it-lives)
+for the bucket tables and the current counts. A route that appears in neither
+`TOOL_REST_TWINS` nor `REST_WRITE_ONLY_BY_DESIGN` and is not in the OPEN
+baseline fails CI — so "no MCP tool yet" is a recorded state, never an
+oversight.
+
 ---
 
 ## 6. List responses: one pagination envelope

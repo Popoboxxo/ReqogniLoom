@@ -76,6 +76,11 @@ scopes referenced below.
 - `change_request.impact_findings` reads one page of the latest run's visible findings (filter by
   `disposition`); `change_request.impact_run` reads a single run — status, counters, fingerprints,
   truncation, error and provenance.
-- Dispositions, adopt and the truncation waiver are **REST-only and human-only**: they require an
+- `change_request.adopt_finding` adopts one finding's artifact into the change set (Editor+;
+  idempotent re-adopt answers `created=false`, a contradicting `remove` row answers `CONFLICT`,
+  a frozen change set `CHANGE_SET_FROZEN`). It is the one human-facing change-impact write that
+  needs no human session, so it IS an MCP tool.
+- Dispositions and the truncation waiver are **REST-only and human-only**: they require an
   interactive bearer session (the waiver additionally an OTP) and are **not** exposed over MCP.
-  Settle a finding from the UI, never by claiming an MCP call did it.
+  Adopt is deliberately not in this group. Settle a *disposition* from the UI, never by claiming
+  an MCP call did it.

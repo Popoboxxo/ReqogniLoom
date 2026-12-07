@@ -266,8 +266,15 @@ def test_manifest_keeps_48_prefixes_and_the_current_count() -> None:
     # (299 -> 301), then #2016's ``change_request.submit_for_review`` (301 -> 302).
     # P1.8 / M-11 added the ``workflow_default`` group (9 tools, the 50th
     # prefix: 302 -> 311); ADR-032 added ``suggestion.capture`` (313 -> 314);
-    # REQ-216 S2 added three ``change_request.impact_*`` tools (314 -> 318).
-    assert manifest["tool_count"] == 321
+    # REQ-216 S2 added three ``change_request.impact_*`` tools (314 -> 318);
+    # #2264 added the three read-only ``prompt_template.*`` validation stages
+    # (318 -> 321), #2233 added the five generic ``artifact.*`` lifecycle
+    # tools (321 -> 326); its follow-ups added ``workspace.create`` and
+    # ``workspace.clone`` (326 -> 328), ``audit.remediate`` (328 -> 329) and
+    # ``change_request.adopt_finding`` (329 -> 330) and #2214's three
+    # ``glossary.reference_*`` tools (330 -> 333) plus three ``saved_view.*``
+    # writes (333 -> 336), none adding a prefix.
+    assert manifest["tool_count"] == 336
     assert manifest["tool_count"] == len(manifest["tools"])
     assert len({t["prefix"] for t in manifest["tools"]}) == 50
 

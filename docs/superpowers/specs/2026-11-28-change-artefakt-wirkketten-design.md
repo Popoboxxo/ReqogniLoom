@@ -515,9 +515,11 @@ eines Impact-Fehlercodes sieht.
 darf nur aus einer interaktiven menschlichen Session kommen
 (`ctx.auth_method == BEARER_TOKEN` **und** `ctx.api_key_id is None`), nicht
 aus einem „user"-API-Key/Relay-Key. `actor_type=="user"` allein genügt nicht.
-Disposition, Adopt und Truncation-Waiver sind deshalb **REST-only**; der
+Disposition und Truncation-Waiver sind deshalb **REST-only**; der
 MCP-Transport akzeptiert nur API-Keys und kann diese Bedingung konstruktiv
-nicht erfüllen. Die Prüfung liegt in Layer 2; optional Step-up/MFA für
+nicht erfüllen. `adopt_finding` fällt **nicht** unter diese Regel: es prüft nur
+Editor+ (`_assert_write`) und ist als `change_request.adopt_finding` auch über
+MCP verfügbar. Die Prüfung liegt in Layer 2; optional Step-up/MFA für
 Approver. Die Freigabe-Transition selbst bleibt beim bestehenden
 Workflow-Rollenmodell (Agenten-Selbstapproval ist bereits blockiert); das ist
 eine bewusste Restrisiko-Entscheidung, kein „human-only".
@@ -660,7 +662,7 @@ Client ihn explizit aufruft.
 | Disposition setzen (Finding) | `PATCH .../impact-findings/{finding_id}/` | — (REST-only) | ja | Approver/Admin, human-only |
 | Disposition setzen (Kette) | `PATCH .../impact-chains/{chain_id}/` | — (REST-only) | ja | Approver/Admin, human-only |
 | Truncation-Quittung | `POST .../waive-truncated-impact/` | — (REST-only) | ja | Approver/Admin, human-only |
-| Analyse in Change Set übernehmen | `POST .../impact-findings/{finding_id}/adopt/` | — (REST-only) | ja | Editor+ (nicht nach `submitted`) |
+| Analyse in Change Set übernehmen | `POST .../impact-findings/{finding_id}/adopt/` | `change_request.adopt_finding` | ja | Editor+ (nicht nach `submitted`) |
 
 **Run-Ressource:** Der asynchrone Pfad braucht eine lesbare Ressource; die
 `latest_analysis.id` im Kontext ist sonst eine tote Referenz. `impact_run`
@@ -984,7 +986,7 @@ Ketten fällt auf seine eigene Disposition zurück.
 | AC-24 | Das Gate hängt an expliziten `change_impact_gate`/`change_set_freeze`/`change_impact_refresh`-Markern im `TransitionDefinitionDTO` (inkl. Backfill für Bestands-Workspaces); Provisioning **und** jeder Definitions-Write validieren die Invariante, das Gate-Read ist bei 0/>1 Markierungen fail-closed. |
 | AC-25 | `force` ist ausschließlich Approver/Admin und rate-limitiert (Workspace-Dimension); `analyze_impact` hat einen eigenen DRF-Scope und antwortet bei Überschreitung mit 429. |
 | AC-26 | Ab `submitted` sind `set_affected_items`/`update_change_request(affected_item_ids)`/`adopt_finding` mit `CHANGE_SET_FROZEN` blockiert; der Re-Check bei `approved`/`approved → implemented` läuft in derselben Precondition, nicht im Service. |
-| AC-27 | Disposition, Adopt und Truncation-Waiver sind REST-only; MCP exponiert sie nicht. Der Waiver ist an Lauf, Approver, OTP-Session und Ablauf (max. 30 Tage) gebunden, nicht an `impact_override_reason`. |
+| AC-27 | Disposition und Truncation-Waiver sind REST-only; MCP exponiert sie nicht. `adopt` ist die Ausnahme: es verlangt nur Editor+ und ist als `change_request.adopt_finding` über MCP verfügbar. Der Waiver ist an Lauf, Approver, OTP-Session und Ablauf (max. 30 Tage) gebunden, nicht an `impact_override_reason`. |
 | AC-28 | `impact_summary` enthält nur Aggregate (keine Titel/UIDs); `impact_stats`/`findings_count`/`coverage.uncovered_ids` werden aus der sichtbaren Projektion gebildet. |
 | AC-29 | Der `gate_fingerprint` hasht für alle Frontier-Knoten Inhalt, Workflow-State, Lifecycle und Suspect; ein Content-Edit/Suspect-Flip an einem Nicht-Wurzel-Knoten ⇒ `stale`. |
 | AC-30 | Capture-Vollständigkeit ist fail-closed: fehlende Zeile oder leerer Workflow-State ⇒ Lauf `failed`/Gate blockiert, kein leerer Hash. |

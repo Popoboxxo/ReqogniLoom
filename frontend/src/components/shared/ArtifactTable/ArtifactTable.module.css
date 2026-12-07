@@ -479,3 +479,16 @@
 .table tbody tr {
   background: var(--color-surface);
 }
+
+/* REQ-219 (#2214): explicit row-open action column, so opening the detail
+   overlay never collides with the identity cell's inline editor. */
+.actionCell {
+  width: 1%;
+  white-space: nowrap;
+  padding: 0 var(--space-1);
+  text-align: right;
+}
+
+.openRowButton {
+  padding: 0 var(--space-1);
+}

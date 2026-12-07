@@ -117,6 +117,14 @@ class AuditEntry(TenantScopedModel):
     OP_WORKSPACE_CLOSE = "workspace.close"
     OP_WORKSPACE_REACTIVATE = "workspace.reactivate"
     OP_WORKSPACE_DELETE = "workspace.delete"
+    # #2214/#2233 follow-up: the ``workspace.create`` / ``workspace.clone`` MCP
+    # tools audit under their own qualified names, not the legacy unqualified
+    # ``create``/``clone``: a workspace-level act has no owning workspace to be
+    # queried from, and "who created/cloned which workspace" must stay
+    # answerable without reconstructing it from the entity row. Keeps the
+    # ``workspace.`` namespace of the three lifecycle ops above.
+    OP_WORKSPACE_CREATE = "workspace.create"
+    OP_WORKSPACE_CLONE = "workspace.clone"
     OP_CLONE = "clone"
     OP_ASSIGN = "assign"
     OP_ADMIN_BACKUP_CREATE = "admin.backup_create"
@@ -211,6 +219,11 @@ class AuditEntry(TenantScopedModel):
     # fit the varchar(32) ``op`` column.
     OP_IMPACT_ANALYZE = "impact.analyze"
     OP_IMPACT_DISPOSITION = "impact.disposition"
+    # #2233 follow-up: applying the automatic fix for one SE-Auditor finding
+    # changes content on the caller's behalf, so it is its own governed act
+    # rather than a generic ``update`` — "which finding was remediated, on what,
+    # by whom" must be answerable from the audit trail alone. Fits varchar(32).
+    OP_AUDIT_REMEDIATE = "audit.remediate"
     # NOTE (#265): ``op`` is validated against this list by
     # ``AuditLogWriter.write`` via ``full_clean``, and ``ServiceBase._audit``
     # re-raises the resulting ValidationError — so a service that audits an
@@ -261,6 +274,8 @@ class AuditEntry(TenantScopedModel):
         (OP_WORKSPACE_CLOSE, "Workspace Close"),
         (OP_WORKSPACE_REACTIVATE, "Workspace Reactivate"),
         (OP_WORKSPACE_DELETE, "Workspace Delete"),
+        (OP_WORKSPACE_CREATE, "Workspace Create"),
+        (OP_WORKSPACE_CLONE, "Workspace Clone"),
         (OP_CLONE, "Clone"),
         (OP_ASSIGN, "Assign"),
         (OP_ADMIN_BACKUP_CREATE, "Admin Backup Create"),
@@ -295,6 +310,7 @@ class AuditEntry(TenantScopedModel):
         (OP_ARTIFACT_SUMMARY_GENERATE, "Artifact Summary Generate"),
         (OP_IMPACT_ANALYZE, "Impact Analyze"),
         (OP_IMPACT_DISPOSITION, "Impact Disposition"),
+        (OP_AUDIT_REMEDIATE, "Audit Remediate"),
     ]
 
     SOURCE_REST = "rest"

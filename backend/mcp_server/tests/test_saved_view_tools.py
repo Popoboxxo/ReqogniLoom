@@ -1,15 +1,19 @@
-"""``saved_view.list`` / ``saved_view.apply`` MCP tools (slice 3, Task 3.4).
+"""``saved_view.*`` MCP tools (slice 3, Task 3.4 + write parity #2214).
 
 Drives the real ``ToolRegistry.dispatch_request`` stack (API-key auth → RBAC →
 workspace gate → tool group → ``SavedViewService``) against a real database:
 
-* exactly two tools, both classified read-only in the manifest and the
-  registry's fail-closed gate; a READ_ONLY-scoped key may call them;
-* the catalogue is 49 prefixes / 301 tools after this slice;
+* five tools: the two reads classified read-only in the manifest and the
+  registry's fail-closed gate (a READ_ONLY-scoped key may call them), the three
+  #2214 writes classified as writes (it may not);
+* the catalogue is 50 prefixes / 336 tools after #2214;
 * list returns own + workspace views, never another user's private one;
 * apply returns rows in the ``artifacts/table/`` shape plus ``warnings``;
-* a view of another workspace answers NOT_FOUND (the ``workspace_id``
-  parameter is the authorization fence, not a hint);
+* create→list→apply round-trips through the registry, update is partial and a
+  stale ``expected_version`` is CONFLICT, delete removes the row;
+* another user's private view is not updatable/deletable (403), and a view of
+  another workspace answers NOT_FOUND (the ``workspace_id`` parameter is the
+  authorization fence, not a hint);
 * payloads are JSON primitives only.
 """
 from __future__ import annotations
@@ -31,6 +35,9 @@ pytestmark = pytest.mark.django_db
 EXPECTED_TOOLS = {
     "saved_view.list": False,
     "saved_view.apply": False,
+    "saved_view.create": True,
+    "saved_view.update": True,
+    "saved_view.delete": True,
 }
 
 
@@ -91,7 +98,7 @@ def _saved_view(tenant, workspace, owner, *, name="Offene", visibility="private"
 # ---------------------------------------------------------------------------
 
 
-def test_group_advertises_exactly_two_read_only_tools() -> None:
+def test_group_advertises_the_five_tools_with_their_write_flag() -> None:
     manifest = build_manifest()
     saved_view_tools = {
         tool["name"]: tool["is_write"]
@@ -102,14 +109,14 @@ def test_group_advertises_exactly_two_read_only_tools() -> None:
     assert saved_view_tools == EXPECTED_TOOLS
 
 
-def test_registry_classifies_both_as_reads() -> None:
+def test_registry_classifies_reads_and_writes() -> None:
     registry = ToolRegistry()
     registry._ensure_groups()
     for name, is_write in EXPECTED_TOOLS.items():
         assert registry._is_write_tool(name) is is_write, name
 
 
-def test_manifest_catalogue_is_50_prefixes_and_313_tools() -> None:
+def test_manifest_catalogue_is_50_prefixes_and_336_tools() -> None:
     manifest = build_manifest()
 
     # main was at 299 tools / 48 prefixes (``tool.list_groups``, MCP-
@@ -118,8 +125,15 @@ def test_manifest_catalogue_is_50_prefixes_and_313_tools() -> None:
     # ``change_request.submit_for_review`` inside that prefix set (301 -> 302).
     # P1.8 / M-11 added the ``workflow_default`` group (9 tools, the 50th
     # prefix: 302 -> 311); ADR-032 added ``suggestion.capture`` (313 -> 314);
-    # REQ-216 S2 added three ``change_request.impact_*`` tools (314 -> 318).
-    assert manifest["tool_count"] == 321
+    # REQ-216 S2 added three ``change_request.impact_*`` tools (314 -> 318);
+    # #2264 added the three read-only ``prompt_template.*`` validation stages
+    # (318 -> 321) and #2233 added the five generic ``artifact.*`` lifecycle
+    # tools (321 -> 326, no new prefix); its follow-ups added the workspace
+    # create/clone twins (326 -> 328) and audit.remediate (328 -> 329), and
+    # ``change_request.adopt_finding`` (329 -> 330), none adding a prefix;
+    # #2214 added the three ``glossary.reference_*`` tools (330 -> 333) and
+    # the three ``saved_view.*`` writes (333 -> 336).
+    assert manifest["tool_count"] == 336
     assert len({tool["prefix"] for tool in manifest["tools"]}) == 50
     assert "saved_view" in {tool["prefix"] for tool in manifest["tools"]}
 
@@ -413,3 +427,321 @@ def test_read_only_key_may_call(
 
     assert listed.success, listed
     assert applied.success, applied
+
+
+# ---------------------------------------------------------------------------
+# saved_view.create / update / delete (#2214)
+# ---------------------------------------------------------------------------
+
+
+def test_create_list_apply_roundtrip(
+    e2e_tenant, e2e_workspace, e2e_user_member, e2e_api_key_member
+) -> None:
+    """Create through the registry, find it in list, run it with apply."""
+    _requirement(e2e_tenant, e2e_workspace, "Alpha", "REQ-MCP-W1")
+
+    created = _dispatch(
+        "saved_view.create",
+        {
+            "workspace_id": str(e2e_workspace.id),
+            "item_type": "Requirement",
+            "name": "Nur Alpha",
+            "filters": {"title": {"op": "contains", "value": "Alp"}},
+            "sort": [{"field": "title", "dir": "asc"}],
+        },
+        e2e_api_key_member,
+    )
+    assert created.success, (created.error_code, created.message)
+    view = created.data
+    assert view["name"] == "Nur Alpha"
+    assert view["visibility"] == "private"
+    assert view["version"] == 1
+
+    listed = _dispatch(
+        "saved_view.list",
+        {"workspace_id": str(e2e_workspace.id)},
+        e2e_api_key_member,
+    )
+    assert listed.success, listed
+    assert [entry["id"] for entry in listed.data["views"]] == [view["id"]]
+
+    applied = _dispatch(
+        "saved_view.apply",
+        {"view_id": view["id"], "workspace_id": str(e2e_workspace.id)},
+        e2e_api_key_member,
+    )
+    assert applied.success, applied
+    assert applied.data["count"] == 1
+    assert applied.data["results"][0]["values"]["title"] == "Alpha"
+
+
+def test_create_rejects_unknown_param(
+    e2e_workspace, e2e_api_key_member
+) -> None:
+    result = _dispatch(
+        "saved_view.create",
+        {
+            "workspace_id": str(e2e_workspace.id),
+            "item_type": "Requirement",
+            "name": "X",
+            "nope": 1,
+        },
+        e2e_api_key_member,
+    )
+
+    assert not result.success
+    assert result.error_code == "VALIDATION_ERROR"
+
+
+def test_update_is_partial_and_bumps_the_version(
+    e2e_tenant, e2e_workspace, e2e_user_member, e2e_api_key_member
+) -> None:
+    view = _saved_view(
+        e2e_tenant,
+        e2e_workspace,
+        e2e_user_member,
+        name="Alt",
+        filters={"title": {"op": "contains", "value": "x"}},
+    )
+
+    result = _dispatch(
+        "saved_view.update",
+        {
+            "view_id": str(view.id),
+            "workspace_id": str(e2e_workspace.id),
+            "name": "Neu",
+        },
+        e2e_api_key_member,
+    )
+
+    assert result.success, (result.error_code, result.message)
+    assert result.data["name"] == "Neu"
+    assert result.data["version"] == 2
+    # Omitted fields keep their value (partial update, not replace).
+    assert result.data["filters"] == {"title": {"op": "contains", "value": "x"}}
+
+
+def test_update_stale_expected_version_is_conflict(
+    e2e_tenant, e2e_workspace, e2e_user_member, e2e_api_key_member
+) -> None:
+    view = _saved_view(e2e_tenant, e2e_workspace, e2e_user_member, name="V")
+    _dispatch(
+        "saved_view.update",
+        {
+            "view_id": str(view.id),
+            "workspace_id": str(e2e_workspace.id),
+            "name": "V2",
+            "expected_version": 1,
+        },
+        e2e_api_key_member,
+    )
+
+    stale = _dispatch(
+        "saved_view.update",
+        {
+            "view_id": str(view.id),
+            "workspace_id": str(e2e_workspace.id),
+            "name": "V3",
+            "expected_version": 1,
+        },
+        e2e_api_key_member,
+    )
+
+    assert not stale.success
+    assert stale.error_code == "CONFLICT"
+
+
+def test_update_rejects_unknown_field(
+    e2e_tenant, e2e_workspace, e2e_user_member, e2e_api_key_member
+) -> None:
+    """REST rejects unknown body fields; the MCP twin mirrors that."""
+    view = _saved_view(e2e_tenant, e2e_workspace, e2e_user_member, name="V")
+
+    result = _dispatch(
+        "saved_view.update",
+        {
+            "view_id": str(view.id),
+            "workspace_id": str(e2e_workspace.id),
+            "item_type": "TestCase",
+        },
+        e2e_api_key_member,
+    )
+
+    assert not result.success
+    assert result.error_code == "VALIDATION_ERROR"
+
+
+def test_delete_removes_the_view(
+    e2e_tenant, e2e_workspace, e2e_user_member, e2e_api_key_member
+) -> None:
+    view = _saved_view(e2e_tenant, e2e_workspace, e2e_user_member, name="Weg")
+
+    deleted = _dispatch(
+        "saved_view.delete",
+        {"view_id": str(view.id), "workspace_id": str(e2e_workspace.id)},
+        e2e_api_key_member,
+    )
+    assert deleted.success, (deleted.error_code, deleted.message)
+    assert deleted.data["deleted"] is True
+
+    listed = _dispatch(
+        "saved_view.list",
+        {"workspace_id": str(e2e_workspace.id)},
+        e2e_api_key_member,
+    )
+    assert listed.success, listed
+    assert listed.data["views"] == []
+
+
+def test_delete_twice_answers_not_found(
+    e2e_tenant, e2e_workspace, e2e_user_member, e2e_api_key_member
+) -> None:
+    view = _saved_view(e2e_tenant, e2e_workspace, e2e_user_member, name="Einmal")
+    params = {"view_id": str(view.id), "workspace_id": str(e2e_workspace.id)}
+
+    first = _dispatch("saved_view.delete", params, e2e_api_key_member)
+    second = _dispatch("saved_view.delete", params, e2e_api_key_member)
+
+    assert first.success, first
+    assert not second.success
+    assert second.error_code == "NOT_FOUND"
+
+
+def test_other_users_private_view_is_not_updatable(
+    e2e_tenant, e2e_workspace, e2e_user_viewer, e2e_api_key_member
+) -> None:
+    view = _saved_view(e2e_tenant, e2e_workspace, e2e_user_viewer, name="Privat")
+
+    result = _dispatch(
+        "saved_view.update",
+        {
+            "view_id": str(view.id),
+            "workspace_id": str(e2e_workspace.id),
+            "name": "Gekapert",
+        },
+        e2e_api_key_member,
+    )
+
+    assert not result.success
+    assert result.error_code == "PERMISSION_DENIED"
+
+
+def test_other_users_private_view_is_not_deletable(
+    e2e_tenant, e2e_workspace, e2e_user_viewer, e2e_api_key_member
+) -> None:
+    view = _saved_view(e2e_tenant, e2e_workspace, e2e_user_viewer, name="Privat")
+
+    result = _dispatch(
+        "saved_view.delete",
+        {"view_id": str(view.id), "workspace_id": str(e2e_workspace.id)},
+        e2e_api_key_member,
+    )
+
+    assert not result.success
+    assert result.error_code == "PERMISSION_DENIED"
+
+
+def test_update_view_of_another_workspace_not_found(
+    e2e_tenant, e2e_workspace, e2e_user_member, e2e_api_key_member
+) -> None:
+    """Naming workspace A must not mutate a view that lives in workspace B."""
+    set_request_tenant(e2e_tenant.id)
+    try:
+        other = Workspace.objects.create(
+            tenant=e2e_tenant, name="Anderer WS", preset={"name": "standard"}
+        )
+    finally:
+        clear_request_tenant()
+    view = _saved_view(e2e_tenant, other, e2e_user_member, name="Anders")
+
+    result = _dispatch(
+        "saved_view.update",
+        {
+            "view_id": str(view.id),
+            "workspace_id": str(e2e_workspace.id),
+            "name": "Fremd",
+        },
+        e2e_api_key_member,
+    )
+
+    assert not result.success
+    assert result.error_code == "NOT_FOUND"
+
+
+def test_delete_view_of_another_workspace_not_found(
+    e2e_tenant, e2e_workspace, e2e_user_member, e2e_api_key_member
+) -> None:
+    set_request_tenant(e2e_tenant.id)
+    try:
+        other = Workspace.objects.create(
+            tenant=e2e_tenant, name="Dritter WS", preset={"name": "standard"}
+        )
+    finally:
+        clear_request_tenant()
+    view = _saved_view(e2e_tenant, other, e2e_user_member, name="Anders")
+
+    result = _dispatch(
+        "saved_view.delete",
+        {"view_id": str(view.id), "workspace_id": str(e2e_workspace.id)},
+        e2e_api_key_member,
+    )
+
+    assert not result.success
+    assert result.error_code == "NOT_FOUND"
+
+
+def test_create_in_foreign_workspace_denied(
+    e2e_tenant, e2e_workspace, e2e_user_member, e2e_api_key_member
+) -> None:
+    """The required workspace_id is the authorization fence for the write too."""
+    set_request_tenant(e2e_tenant.id)
+    try:
+        foreign = Workspace.objects.create(
+            tenant=e2e_tenant, name="Fremd-WS", preset={"name": "standard"}
+        )
+    finally:
+        clear_request_tenant()
+
+    result = _dispatch(
+        "saved_view.create",
+        {
+            "workspace_id": str(foreign.id),
+            "item_type": "Requirement",
+            "name": "Nicht meins",
+        },
+        e2e_api_key_member,
+    )
+
+    assert not result.success
+    assert result.error_code == "PERMISSION_DENIED"
+
+
+def test_read_only_key_cannot_write(
+    e2e_tenant, e2e_workspace, e2e_user_member, e2e_api_key_member
+) -> None:
+    view = _saved_view(e2e_tenant, e2e_workspace, e2e_user_member, name="RO-W")
+    read_only_key = _read_only_key(e2e_user_member, e2e_tenant)
+
+    created = _dispatch(
+        "saved_view.create",
+        {
+            "workspace_id": str(e2e_workspace.id),
+            "item_type": "Requirement",
+            "name": "Darf nicht",
+        },
+        read_only_key,
+    )
+    updated = _dispatch(
+        "saved_view.update",
+        {
+            "view_id": str(view.id),
+            "workspace_id": str(e2e_workspace.id),
+            "name": "Auch nicht",
+        },
+        read_only_key,
+    )
+
+    assert not created.success
+    assert created.error_code == "PERMISSION_DENIED"
+    assert not updated.success
+    assert updated.error_code == "PERMISSION_DENIED"

@@ -406,11 +406,19 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
             "artifact.bulk_transition",
             "artifact.bulk_update",
             "artifact.move",
+            # Issue #2233: the generic single-artifact workflow transition.
+            "artifact.transition",
         ),
         read_only=frozenset({
             "artifact.get_tree",
             "artifact.search",
             "artifact.summary",
+            # Issue #2233: generic lifecycle reads — one tool per REST surface
+            # the per-entity routes already expose.
+            "artifact.transitions",
+            "artifact.history",
+            "artifact.versions",
+            "artifact.diff",
         }),
     ),
     _GroupSpec(
@@ -447,7 +455,13 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
     _GroupSpec(
         prefix="workspace", group_key="workspace",
         write_tools=(
+            # Issue #2233 follow-up: the create/clone twins of the workspace
+            # lifecycle. Both are Editor+ at the service layer (the same
+            # ``_assert_write_permission`` REST uses) and ADMIN-tier at the
+            # dispatcher because ``workspace`` is a governance namespace.
+            "workspace.clone",
             "workspace.close",
+            "workspace.create",
             "workspace.delete",
             "workspace.reactivate",
         ),
@@ -490,10 +504,24 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
     ),
     _GroupSpec(
         prefix="audit", group_key="audit",
-        write_tools=("audit.waive_finding",),
+        write_tools=(
+            # #2233 follow-up: the Adopt path (REST POST .../audit/remediate/).
+            # Editor+ at the service layer, deliberately NOT governance-tier —
+            # REST documents Editor+ for that endpoint.
+            "audit.remediate",
+            "audit.waive_finding",
+        ),
         read_only=frozenset({
             "audit.ai_review",
             "audit.query",
+            # #2214: the fail-closed default classified this as WRITE, so a
+            # read-tier API key could not call it and the write-RBAC gate ran
+            # on a pure read. docs/api/MCP-SURFACE.md section 7 has always
+            # documented it as a read-only SE-Auditor run any workspace member
+            # may call; AuditService.run_audit persists nothing (it enumerates
+            # findings, loads suppressions for decision-time matching and
+            # returns a report), so the list was simply incomplete.
+            "audit.se_audit",
             "audit.waivers",
         }),
         governance_tools=frozenset({
@@ -572,12 +600,23 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
             "glossary.delete",
             "glossary.outdate",
             "glossary.reactivate",
+            "glossary.reference_insert",
             "glossary.update",
         ),
+        # #2214: the two reference-maintenance reads. ``resolve`` and
+        # ``upgrade_to_head`` only SELECT (see
+        # ``mcp_server/tools/glossary_reference.py`` for the evidence), so a
+        # READ_ONLY key may call them; ``reference_insert`` writes a TraceLink
+        # and stays in ``write_tools`` above.
+        read_only=frozenset({
+            "glossary.reference_resolve",
+            "glossary.reference_upgrade_to_head",
+        }),
     ),
     _GroupSpec(
         prefix="change_request", group_key="change_request",
         write_tools=(
+            "change_request.adopt_finding",
             "change_request.analyze_impact",
             "change_request.create",
             "change_request.delete",
@@ -955,6 +994,15 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
     ),
     _GroupSpec(
         prefix="saved_view", group_key="saved_view",
+        # #2214: the three write tools. They name their target view AND the
+        # workspace it must belong to, so the dispatcher narrows the caller's
+        # roles to the named workspace (workspace_id is required in each
+        # schema) and the handler/service fences the view to it.
+        write_tools=(
+            "saved_view.create",
+            "saved_view.delete",
+            "saved_view.update",
+        ),
         read_only=frozenset({
             "saved_view.apply",
             "saved_view.list",
@@ -1265,6 +1313,7 @@ class ToolRegistry:
         from mcp_server.tools.diagram import DiagramToolGroup
         from mcp_server.tools.document import DocumentToolGroup
         from mcp_server.tools.generic import GenericCrudToolGroup
+        from mcp_server.tools.glossary_reference import GlossaryReferenceToolGroup
         from mcp_server.tools.goals import GoalToolGroup, MainGoalToolGroup
         from mcp_server.tools.icd import IcdToolGroup
         from mcp_server.tools.interview import InterviewToolGroup
@@ -1309,8 +1358,8 @@ class ToolRegistry:
             "adr": lambda: GenericCrudToolGroup("adr", AdrService),
             "risk": lambda: GenericCrudToolGroup("risk", RiskService),
             "issue": lambda: GenericCrudToolGroup("issue", IssueService),
-            "glossary": lambda: GenericCrudToolGroup(
-                "glossary", GlossaryService, item_type="GlossaryTerm"
+            "glossary": lambda: GlossaryReferenceToolGroup(
+                GenericCrudToolGroup("glossary", GlossaryService, item_type="GlossaryTerm")
             ),
             "change_request": ChangeRequestToolGroup,
             "prompt_template": PromptTemplateToolGroup,

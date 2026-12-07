@@ -1,6 +1,6 @@
 {
-  "generated_from": "reqogniloom==1.9.0-beta.10",
-  "tool_count": 321,
+  "generated_from": "reqogniloom==unknown",
+  "tool_count": 336,
   "tools": [
     {
       "name": "admin.backup_create",
@@ -1005,6 +1005,36 @@
       }
     },
     {
+      "name": "artifact.diff",
+      "prefix": "artifact",
+      "is_write": false,
+      "description": "Field-level diff between two revisions of an artifact (read-only). from_version defaults to 0 (creation baseline), to_version to the newest stored revision. Returns the shared ArtifactDiffService payload (from_version, to_version, entity_type, fields[], note) — the same contract GET .../diff/ serves, for every artifact type.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "artifact_id": {
+            "type": "string",
+            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) — not the typed row id."
+          },
+          "from_version": {
+            "type": "integer",
+            "description": "Source revision (default 0)."
+          },
+          "to_version": {
+            "type": "integer",
+            "description": "Target revision; omit for the newest stored revision."
+          },
+          "item_type": {
+            "type": "string",
+            "description": "Optional artifact type guard, e.g. 'Requirement'. When given it must match the artifact's stored type; a mismatch is a VALIDATION_ERROR instead of a silent retarget."
+          }
+        },
+        "required": [
+          "artifact_id"
+        ]
+      }
+    },
+    {
       "name": "artifact.get_tree",
       "prefix": "artifact",
       "is_write": false,
@@ -1024,6 +1054,44 @@
         "required": [
           "root_id",
           "workspace_id"
+        ]
+      }
+    },
+    {
+      "name": "artifact.history",
+      "prefix": "artifact",
+      "is_write": false,
+      "description": "Read an artifact's append-only history (read-only). source='workflow' (default) returns the transition audit trail (from/to state, actor, change_reason, timestamp, sealed) — the MCP twin of GET .../workflow-history/. source='audit' returns the operation trail (create/update/transition ...) with pagination — the MCP twin of GET /requirements/{id}/history/, available for every artifact type here.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "artifact_id": {
+            "type": "string",
+            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) — not the typed row id."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "workflow",
+              "audit"
+            ],
+            "description": "'workflow' (default) or 'audit'."
+          },
+          "item_type": {
+            "type": "string",
+            "description": "Optional artifact type guard, e.g. 'Requirement'. When given it must match the artifact's stored type; a mismatch is a VALIDATION_ERROR instead of a silent retarget."
+          },
+          "page": {
+            "type": "integer",
+            "description": "1-based page (audit source only, default 1)."
+          },
+          "page_size": {
+            "type": "integer",
+            "description": "Entries per page (audit source only, default 50, capped at 100)."
+          }
+        },
+        "required": [
+          "artifact_id"
         ]
       }
     },
@@ -1154,6 +1222,89 @@
           "depth": {
             "type": "integer",
             "description": "Trace hops to include: 1 (default) or 2. Values outside 1..2 are clamped, not rejected."
+          }
+        },
+        "required": [
+          "artifact_id"
+        ]
+      }
+    },
+    {
+      "name": "artifact.transition",
+      "prefix": "artifact",
+      "is_write": true,
+      "description": "Move ONE artifact into a workflow state (write, audited). Runs through the workspace's own workflow graph, so the usual gates apply: allowed roles, the change-reason policy and signature gates — no status column is written directly. Returns previous_state, new_state and the post-transition workflow version. Discover the legal targets with artifact.transitions. For 1..100 rows in one state use artifact.bulk_transition.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "artifact_id": {
+            "type": "string",
+            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) — not the typed row id."
+          },
+          "target_state": {
+            "type": "string",
+            "description": "Target state name as declared in the workspace's workflow graph."
+          },
+          "change_reason": {
+            "type": "string",
+            "description": "Reason recorded on the transition; required when the workspace preset or the transition demands one."
+          },
+          "credential": {
+            "type": "string",
+            "description": "Password/TOTP token for a signature-gated transition."
+          },
+          "expected_version": {
+            "type": "integer",
+            "description": "Optional last-seen workflow version (from artifact.transitions). A stale value is refused as CONFLICT instead of overwriting a concurrent change."
+          },
+          "item_type": {
+            "type": "string",
+            "description": "Optional artifact type guard, e.g. 'Requirement'. When given it must match the artifact's stored type; a mismatch is a VALIDATION_ERROR instead of a silent retarget."
+          }
+        },
+        "required": [
+          "artifact_id",
+          "target_state"
+        ]
+      }
+    },
+    {
+      "name": "artifact.transitions",
+      "prefix": "artifact",
+      "is_write": false,
+      "description": "Read an artifact's current workflow state and every transition allowed from it (read-only), for any workflow-backed artifact type. Returns current_state, the workflow version to echo back as expected_version, the full states list and allowed_transitions[] with the EFFECTIVE change-reason and signature gates. MCP twin of GET /api/v1/<entity>/{id}/transitions/; call this before artifact.transition instead of guessing state names.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "artifact_id": {
+            "type": "string",
+            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) — not the typed row id."
+          },
+          "item_type": {
+            "type": "string",
+            "description": "Optional artifact type guard, e.g. 'Requirement'. When given it must match the artifact's stored type; a mismatch is a VALIDATION_ERROR instead of a silent retarget."
+          }
+        },
+        "required": [
+          "artifact_id"
+        ]
+      }
+    },
+    {
+      "name": "artifact.versions",
+      "prefix": "artifact",
+      "is_write": false,
+      "description": "List an artifact's retrievable content revisions, oldest first (read-only): version, label, modified_at, content_available and is_creation_baseline per row, starting with the synthetic v0 creation baseline. MCP twin of GET .../versions/ for every artifact type that has the REST route.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "artifact_id": {
+            "type": "string",
+            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) — not the typed row id."
+          },
+          "item_type": {
+            "type": "string",
+            "description": "Optional artifact type guard, e.g. 'Requirement'. When given it must match the artifact's stored type; a mismatch is a VALIDATION_ERROR instead of a silent retarget."
           }
         },
         "required": [
@@ -2041,9 +2192,48 @@
       }
     },
     {
-      "name": "audit.se_audit",
+      "name": "audit.remediate",
       "prefix": "audit",
       "is_write": true,
+      "description": "Apply the automatic remediation (Adopt) for one SE-Auditor finding, then re-run the audit to report whether it is gone. The MCP twin of POST /api/v1/workspaces/{workspace_id}/audit/remediate/: re-derives the proposal from current graph state, so a stale request or already-fixed data is handled gracefully. Requires editor-or-above in the workspace (REST documents Editor+, not approver/admin). Response: {applied, proposal, finding_resolved, created_link_id}. A finding with no unambiguous automatic fix answers VALIDATION_ERROR (the REST 422 the UI turns into a manual 'Modify' prompt).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "UUID of the target workspace."
+          },
+          "rule_id": {
+            "type": "string",
+            "description": "SE-Auditor rule of the finding, e.g. 'TRACE-P1'."
+          },
+          "artifact_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Artifacts the finding concerns, as returned by the audit report. Required and non-empty (same contract as REST's RemediateRequestSerializer)."
+          },
+          "scope": {
+            "type": "string",
+            "description": "Optional baseline scope used to locate the finding (document|project|global)."
+          },
+          "scope_artifact_id": {
+            "type": "string",
+            "description": "Document root; required when scope='document'."
+          }
+        },
+        "required": [
+          "workspace_id",
+          "rule_id",
+          "artifact_ids"
+        ]
+      }
+    },
+    {
+      "name": "audit.se_audit",
+      "prefix": "audit",
+      "is_write": false,
       "description": "Run the SE-Auditor for a workspace and return the findings directly (issue #410) — no LLM wrapping, unlike audit.ai_review. Rigor tier is resolved from the workspace preset unless ``tier`` is given. ``rule_id``/``severity``/``artifact_type`` narrow the RUN server-side (before the cap and before any total is computed), so ``counts`` describes the filtered ground truth. ``limit``/``offset`` page sequentially (limit is an integer >= 1; values above 500 are capped, not rejected); follow ``next_offset``. Response: result.tier, result.counts {total, blockers, warnings, suppressed, suppressed_blockers} — the GROUND TRUTH over the whole (pre-window, post-filter) run, unaffected by limit/offset; ``blockers`` is waiver-aware, so ``blockers + warnings + suppressed_blockers == total``. result.page_counts with the same keys — raw counters over only the returned findings window (``blockers + warnings == total``, suppressed blockers included). result.truncated, result.total_findings_available, result.total_blockers_available (waiver-aware), result.total_warnings_available, result.total_suppressed_available, result.total_suppressed_blockers_available, result.suppressed_filtered, result.offset, result.next_offset (cursor for the next window, null when done or when no limit was given), result.findings — each entry carries at least {index, finding_key, rule_id, severity, message, artifact_ids, scope, scope_artifact_id, suppressed, suppressed_until, suppression_reason, suppression_id, remediation}; that field list is non-exhaustive (additive fields may appear). Findings are capped at 500. Without a page size the default BLOCKER-preferred cap applies and ``next_offset`` is null.",
       "inputSchema": {
         "type": "object",
@@ -2390,6 +2580,33 @@
         },
         "required": [
           "id"
+        ]
+      }
+    },
+    {
+      "name": "change_request.adopt_finding",
+      "prefix": "change_request",
+      "is_write": true,
+      "description": "Adopt one change-impact finding into the change set (write, Editor+). Upserts the finding's artifact as an affected item with origin 'analysis', change_action 'modify' and a freshly captured before-state. Idempotent: re-adopting answers created=false without a second row; a contradicting existing row (a 'remove' decision) answers CONFLICT; from 'submitted' on the change set is frozen (CHANGE_SET_FROZEN). expected_version is the last-seen ChangeRequest.version (a stale value answers CONFLICT). The MCP twin of POST /api/v1/change-requests/{id}/impact-findings/{finding_id}/adopt/ — same fields, codes and Editor+ gate. The finding is named by change_request_id plus finding_id, not by workspace_id, so the dispatcher resolves the owning workspace from the Change Request.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "change_request_id": {
+            "type": "string",
+            "description": "UUID of the Change Request."
+          },
+          "finding_id": {
+            "type": "string",
+            "description": "UUID of the change-impact finding to adopt."
+          },
+          "expected_version": {
+            "type": "integer",
+            "description": "Last-seen ChangeRequest.version (stale -> CONFLICT), mirroring the REST 'expected_version' body key."
+          }
+        },
+        "required": [
+          "change_request_id",
+          "finding_id"
         ]
       }
     },
@@ -3990,6 +4207,78 @@
         },
         "required": [
           "id"
+        ]
+      }
+    },
+    {
+      "name": "glossary.reference_insert",
+      "prefix": "glossary",
+      "is_write": true,
+      "description": "Insert a term reference into a text (write). Mirrors POST /api/v1/glossary/references/insert/: creates the usage trace link ('uses-term' when the workspace catalog still carries it, else 'references') and returns the token to insert, pinned to the term's current revision unless the workspace is in always_head mode. An unknown term answers NOT_FOUND; a duplicate edge is tolerated (the usage already exists).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "Required. UUID of the workspace."
+          },
+          "source_artifact_id": {
+            "type": "string",
+            "description": "Required. UUID of the artifact whose text receives the reference; it becomes the link source."
+          },
+          "global_uuid": {
+            "type": "string",
+            "description": "Required. The term's stable global identity (GlossaryTerm.global_uuid / artifact_id)."
+          }
+        },
+        "required": [
+          "workspace_id",
+          "source_artifact_id",
+          "global_uuid"
+        ]
+      }
+    },
+    {
+      "name": "glossary.reference_resolve",
+      "prefix": "glossary",
+      "is_write": false,
+      "description": "Resolve every [[glossary:<global_uuid>@<revision>]] reference token in a text (read-only). Mirrors POST /api/v1/glossary/references/resolve/: returns the workspace reference mode, has_drift and one entry per distinct (global_uuid, revision) token with the definition at the resolved revision, the head revision and the drift flag. Nothing is persisted.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "Required. UUID of the workspace."
+          },
+          "text": {
+            "type": "string",
+            "description": "Text whose reference tokens are resolved; omitted or empty answers the mode with no references."
+          }
+        },
+        "required": [
+          "workspace_id"
+        ]
+      }
+    },
+    {
+      "name": "glossary.reference_upgrade_to_head",
+      "prefix": "glossary",
+      "is_write": false,
+      "description": "Re-pin every version-pinned glossary reference token in a text to the term's current head (read-only; the stored text is not written). Mirrors POST /api/v1/glossary/references/upgrade-to-head/: returns {text, upgraded}. Bare tokens and tokens whose term is unknown are left untouched.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "Required. UUID of the workspace."
+          },
+          "text": {
+            "type": "string",
+            "description": "Text whose pinned reference tokens are rewritten to head; omitted or empty answers {text: '', upgraded: 0}."
+          }
+        },
+        "required": [
+          "workspace_id"
         ]
       }
     },
@@ -8118,6 +8407,77 @@
       }
     },
     {
+      "name": "saved_view.create",
+      "prefix": "saved_view",
+      "is_write": true,
+      "description": "Create a saved table view owned by the caller (write). Mirrors POST /api/v1/saved-views/: the filters and sort documents are validated against the attribute definition, a duplicate name for this owner is refused and visibility defaults to 'private' ('workspace' is the only cross-user surface). Returns the created view with version 1.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "Required. UUID of the workspace."
+          },
+          "item_type": {
+            "type": "string",
+            "description": "Required. Artifact type of the table, e.g. 'Requirement'."
+          },
+          "name": {
+            "type": "string",
+            "description": "Required. View name (max 255 characters)."
+          },
+          "columns": {
+            "type": "array",
+            "description": "Optional. Ordered column descriptors [{field, order}]."
+          },
+          "filters": {
+            "type": "object",
+            "description": "Optional. Filter DSL document: {'<field>': constraint | [constraint]}."
+          },
+          "sort": {
+            "type": "array",
+            "description": "Optional. Sort document [{field, dir}]."
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "private",
+              "workspace"
+            ],
+            "description": "Optional. 'private' (default, owner only) or 'workspace' (readable by every member)."
+          }
+        },
+        "required": [
+          "workspace_id",
+          "item_type",
+          "name"
+        ]
+      }
+    },
+    {
+      "name": "saved_view.delete",
+      "prefix": "saved_view",
+      "is_write": true,
+      "description": "Delete a saved table view (write; owner or workspace admin only). Mirrors DELETE /api/v1/saved-views/{id}/: the row is removed (a hard delete, not a workflow soft-delete) and a view of another workspace answers NOT_FOUND. Returns {deleted: true, id}.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "view_id": {
+            "type": "string",
+            "description": "Required. UUID of the saved view."
+          },
+          "workspace_id": {
+            "type": "string",
+            "description": "Required. UUID of the workspace the view belongs to; a view of another workspace answers NOT_FOUND."
+          }
+        },
+        "required": [
+          "view_id",
+          "workspace_id"
+        ]
+      }
+    },
+    {
       "name": "saved_view.list",
       "prefix": "saved_view",
       "is_write": false,
@@ -8135,6 +8495,57 @@
           }
         },
         "required": [
+          "workspace_id"
+        ]
+      }
+    },
+    {
+      "name": "saved_view.update",
+      "prefix": "saved_view",
+      "is_write": true,
+      "description": "Partially update a saved table view (write; owner or workspace admin only). Mirrors PATCH /api/v1/saved-views/{id}/: omitted fields keep their value, an unknown body field is a VALIDATION_ERROR, a stale expected_version answers CONFLICT (409) and a view of another workspace answers NOT_FOUND.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "view_id": {
+            "type": "string",
+            "description": "Required. UUID of the saved view."
+          },
+          "workspace_id": {
+            "type": "string",
+            "description": "Required. UUID of the workspace the view belongs to; a view of another workspace answers NOT_FOUND."
+          },
+          "name": {
+            "type": "string",
+            "description": "Optional. New view name."
+          },
+          "columns": {
+            "type": "array",
+            "description": "Optional. New ordered column descriptors."
+          },
+          "filters": {
+            "type": "object",
+            "description": "Optional. New filter DSL document."
+          },
+          "sort": {
+            "type": "array",
+            "description": "Optional. New sort document."
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "private",
+              "workspace"
+            ],
+            "description": "Optional. New visibility."
+          },
+          "expected_version": {
+            "type": "integer",
+            "description": "Optional. Last-seen version; a stale value answers CONFLICT."
+          }
+        },
+        "required": [
+          "view_id",
           "workspace_id"
         ]
       }
@@ -10114,6 +10525,29 @@
       }
     },
     {
+      "name": "workspace.clone",
+      "prefix": "workspace",
+      "is_write": true,
+      "description": "Clone a workspace into a new sandbox workspace (SN-33; write, audited). The MCP twin of POST /api/v1/workspaces/{pk}/clone/: ``workspace_id`` names the SOURCE, ``target_name`` the new workspace. Requires editor-or-above in the source workspace (the dispatcher narrows the caller's roles to ``workspace_id``) and an ADMIN-tier API key. Response: the new workspace.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "UUID of the SOURCE workspace to clone."
+          },
+          "target_name": {
+            "type": "string",
+            "description": "Name of the new clone (unique in the tenant)."
+          }
+        },
+        "required": [
+          "workspace_id",
+          "target_name"
+        ]
+      }
+    },
+    {
       "name": "workspace.close",
       "prefix": "workspace",
       "is_write": true,
@@ -10128,6 +10562,76 @@
         },
         "required": [
           "workspace_id"
+        ]
+      }
+    },
+    {
+      "name": "workspace.create",
+      "prefix": "workspace",
+      "is_write": true,
+      "description": "Create a workspace plus its preset configuration (write, audited). The MCP twin of POST /api/v1/workspaces/: ``name`` is required; ``preset`` accepts a tier string or the round-tripped object shape ({'tier': ...}); ``terminology_profile`` defaults to se_mode and ``language`` to de. Requires editor-or-above in the tenant (the service's own write gate) and an ADMIN-tier API key (governance namespace). The creator is granted the admin role in the new workspace.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Workspace name (unique within the tenant)."
+          },
+          "preset": {
+            "type": [
+              "string",
+              "object"
+            ],
+            "description": "Rigor tier: a tier string (e.g. 'standard') or an object carrying it under 'tier'/'name'. Default 'standard'."
+          },
+          "terminology_profile": {
+            "type": "string",
+            "description": "dev_mode | se_mode (default 'se_mode')."
+          },
+          "language": {
+            "type": "string",
+            "description": "Content language (default 'de')."
+          },
+          "theme": {
+            "type": "string",
+            "description": "Optional UI theme stored on the preset blob."
+          },
+          "decomposition_link_type": {
+            "type": "string",
+            "description": "Link type used for decompositions; omit for the deployment default."
+          },
+          "default_link_type": {
+            "type": "string",
+            "description": "Default trace link type; omit for the deployment default."
+          },
+          "goals_enabled": {
+            "type": "boolean",
+            "description": "Enable the goals surface in this workspace."
+          },
+          "goals_ai_enabled": {
+            "type": "boolean",
+            "description": "Enable AI-assisted goal aggregation."
+          },
+          "glossary_reference_mode": {
+            "type": "string",
+            "enum": [
+              "pinned",
+              "always_head"
+            ],
+            "description": "How version-bound glossary reference tokens resolve: 'pinned' keeps the revision stored in the token (default), 'always_head' tracks the term's current head. Omit for the model default."
+          },
+          "ai_language": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "de",
+              "en"
+            ],
+            "description": "Language every AI-generated text uses: 'auto' inherits the content language (default), 'de'/'en' override it. Omit for the model default."
+          }
+        },
+        "required": [
+          "name"
         ]
       }
     },

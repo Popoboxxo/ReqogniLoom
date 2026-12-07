@@ -1,5 +1,5 @@
 """
-COMP-MC-010 AuditToolGroup — 3 admin-observability MCP tools (REQ-L1-046).
+COMP-MC-010 AuditToolGroup — 8 audit/event MCP tools (REQ-L1-046).
 
 leaf_id : COMP-MC-010
 req_id  : REQ-L1-046 (admin DR / observability),
@@ -14,6 +14,9 @@ Tools implemented:
   audit.ai_review    (read)  — SysEng 2.0 N8: bundle SE-Auditor findings into
                                 LLM-generated refactoring packages
   audit.se_audit     (read)  — raw SE-Auditor run (issue #410); AUTHOR tier
+  audit.remediate    (write) — apply the automatic fix for one finding
+                                (#2233 follow-up, the REST Adopt path);
+                                Editor+, NOT a governance tool
   audit.waive_finding(write) — grant a per-finding suppression (#569);
                                 ADMIN tier via _GOVERNANCE_TOOL_NAMES
   audit.waivers      (read)  — list the workspace's suppressions (#569);
@@ -52,6 +55,13 @@ Architecture
   ``events.*``), so it intentionally does NOT gate on the admin role —
   mirroring ``WorkspaceAuditView`` (Phase 3 REST), which any authenticated
   workspace member may call.
+
+  ``audit.remediate`` is a WRITE tool gated at Editor+ only, matching the
+  REST twin ``POST .../audit/remediate/`` (REST documents 403 = "Editor+ in
+  the workspace required"). It is deliberately NOT added to
+  ``_GOVERNANCE_TOOL_NAMES``: an APPROVER/ADMIN-only gate would be stricter
+  than the operation REST exposes and would contradict
+  ``AuditService.remediate``'s own ``_assert_write_permission``.
 
 * ``events.dlq_replay`` is registered in ``_WRITE_TOOL_PREFIXES`` so the
   RBAC layer (REQ-L2-MC-007) requires at least editor role; the admin
@@ -136,6 +146,7 @@ from mcp_server.tools.base import (
     ParameterError,
     mcp_audit_handoff,
     optional_uuid,
+    reject_unknown_params,
     require_param,
     require_uuid,
     write_mcp_audit,
@@ -352,7 +363,7 @@ def _build_finding_filter(
 
 
 class AuditToolGroup(BaseToolGroup):
-    """COMP-MC-010 — Audit / DLQ MCP tool group (3 tools, admin-only)."""
+    """COMP-MC-010 — Audit / DLQ MCP tool group (8 tools, mixed gating)."""
 
     _TOOL_MAP = {
         "audit.query": "_handle_audit_query",
@@ -364,6 +375,10 @@ class AuditToolGroup(BaseToolGroup):
         # (AuditService.suppress_finding / list_suppressions).
         "audit.waive_finding": "_handle_waive_finding",
         "audit.waivers": "_handle_waivers",
+        # #2233 follow-up: the Adopt path — apply the automatic remediation
+        # for one finding (REST: POST .../audit/remediate/). Editor+, not a
+        # governance tool.
+        "audit.remediate": "_handle_remediate",
         "events.dlq_list": "_handle_dlq_list",
         "events.dlq_replay": "_handle_dlq_replay",
     }
@@ -590,6 +605,55 @@ class AuditToolGroup(BaseToolGroup):
                     },
                 },
                 "required": ["workspace_id", "rule_id", "reason"],
+            },
+        },
+        {
+            "name": "audit.remediate",
+            "description": (
+                "Apply the automatic remediation (Adopt) for one SE-Auditor "
+                "finding, then re-run the audit to report whether it is gone. "
+                "The MCP twin of POST /api/v1/workspaces/{workspace_id}/audit/"
+                "remediate/: re-derives the proposal from current graph state, "
+                "so a stale request or already-fixed data is handled "
+                "gracefully. Requires editor-or-above in the workspace (REST "
+                "documents Editor+, not approver/admin). Response: {applied, "
+                "proposal, finding_resolved, created_link_id}. A finding with "
+                "no unambiguous automatic fix answers VALIDATION_ERROR (the "
+                "REST 422 the UI turns into a manual 'Modify' prompt)."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "workspace_id": {
+                        "type": "string",
+                        "description": "UUID of the target workspace.",
+                    },
+                    "rule_id": {
+                        "type": "string",
+                        "description": "SE-Auditor rule of the finding, e.g. 'TRACE-P1'.",
+                    },
+                    "artifact_ids": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": (
+                            "Artifacts the finding concerns, as returned by the "
+                            "audit report. Required and non-empty (same contract "
+                            "as REST's RemediateRequestSerializer)."
+                        ),
+                    },
+                    "scope": {
+                        "type": "string",
+                        "description": (
+                            "Optional baseline scope used to locate the finding "
+                            "(document|project|global)."
+                        ),
+                    },
+                    "scope_artifact_id": {
+                        "type": "string",
+                        "description": "Document root; required when scope='document'.",
+                    },
+                },
+                "required": ["workspace_id", "rule_id", "artifact_ids"],
             },
         },
         {
@@ -1215,6 +1279,118 @@ class AuditToolGroup(BaseToolGroup):
         payload = view.to_dict()
         payload["created"] = created
         return ToolResult.ok(payload)
+
+    # ------------------------------------------------------------------
+    # audit.remediate (write, editor+) — #2233 follow-up
+    # ------------------------------------------------------------------
+
+    def _handle_remediate(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """audit.remediate — apply the automatic fix for one finding (Adopt).
+
+        The MCP twin of ``POST /api/v1/workspaces/{workspace_id}/audit/
+        remediate/`` (``WorkspaceAuditRemediateView``). Delegates exclusively
+        to ``AuditService.remediate`` — the re-derivation from current graph
+        state, the automatic-vs-manual decision, the domain-service execution
+        and the post-fix re-audit all live there (ADR-01).
+
+        NOT a governance tool. REST documents Editor+ for this endpoint, and
+        ``AuditService.remediate`` enforces exactly that
+        (``_assert_write_permission`` — the RBAC matrix's WRITE operation), so
+        the tool is absent from ``_GOVERNANCE_TOOL_NAMES`` and the ``audit``
+        prefix is not a ``_GOVERNANCE_TOOL_NAMESPACES`` member. Adding it
+        there would require an ADMIN-tier key for an operation REST allows an
+        author to perform.
+
+        Error mapping mirrors the REST status codes:
+
+            NotFoundError           -> NOT_FOUND (404; a foreign-tenant
+                                       ``workspace_id`` never reaches the
+                                       handler — the dispatcher's tenant-scoped
+                                       existence probe answers NOT_FOUND)
+            PermissionDeniedError   -> PERMISSION_DENIED (403)
+            ValidationError         -> VALIDATION_ERROR (422: "understood, but
+                                       no unambiguous automatic fix")
+
+        Deliberately NOT wrapped in ``mcp_audit_handoff``: the inner
+        ``TraceLinkService.create_trace_link`` writes its own audit entry for
+        the NEW TraceLink, which is a different entity and must be kept. The
+        ``write_mcp_audit`` below records the remediation itself (agent
+        identity, REQ-L2-MC-012).
+        """
+        reject_unknown_params(
+            params,
+            ["workspace_id", "rule_id", "artifact_ids", "scope", "scope_artifact_id"],
+            "audit.remediate",
+        )
+        workspace_id = require_uuid(params, "workspace_id")
+        rule_id = require_param(params, "rule_id")
+
+        raw_artifacts = params.get("artifact_ids")
+        if not isinstance(raw_artifacts, (list, tuple)) or not raw_artifacts:
+            # REST's RemediateRequestSerializer declares a required,
+            # non-empty list (``allow_empty=False``); mirror that contract.
+            return ToolResult.error(
+                "VALIDATION_ERROR",
+                "Parameter 'artifact_ids' must be a non-empty array of strings.",
+            )
+        artifact_ids = [str(a) for a in raw_artifacts]
+
+        scope = params.get("scope")
+        if scope is not None and str(scope).strip():
+            scope = str(scope).strip()
+            if scope not in _VALID_SUPPRESSION_SCOPES:
+                return ToolResult.error(
+                    "VALIDATION_ERROR",
+                    f"Parameter 'scope' must be one of "
+                    f"{sorted(_VALID_SUPPRESSION_SCOPES)}.",
+                )
+        else:
+            scope = None
+
+        scope_artifact_id = params.get("scope_artifact_id")
+        if scope_artifact_id is not None:
+            scope_artifact_id = str(scope_artifact_id).strip() or None
+        # scope='document' without a document root is rejected by the service
+        # (VALIDATION_ERROR), same rule as the REST twin.
+
+        from application.audit_service import AuditService
+
+        try:
+            result = AuditService().remediate(
+                workspace_id,
+                auth_context,
+                rule_id=rule_id,
+                artifact_ids=artifact_ids,
+                scope=scope,
+                scope_artifact_id=scope_artifact_id,
+            )
+        except PermissionDeniedError as exc:
+            return ToolResult.error("PERMISSION_DENIED", str(exc))
+        except NotFoundError as exc:
+            return ToolResult.error("NOT_FOUND", str(exc))
+        except (ValidationError, ValueError) as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
+
+        write_mcp_audit(
+            ctx=auth_context,
+            operation="audit.remediate",
+            entity_type="AuditFinding",
+            entity_id=workspace_id,
+            tool_name="audit.remediate",
+            api_key=api_key,
+            details={
+                "rule_id": rule_id,
+                "artifact_ids": artifact_ids,
+                "scope": scope,
+                "scope_artifact_id": scope_artifact_id,
+                "applied": result.applied,
+                "created_link_id": result.created_link_id,
+                "finding_resolved": result.finding_resolved,
+            },
+        )
+        return ToolResult.ok(result.to_dict())
 
     # ------------------------------------------------------------------
     # audit.waivers (read, authority-gated) — #569

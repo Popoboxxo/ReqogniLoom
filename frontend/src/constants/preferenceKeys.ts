@@ -11,4 +11,10 @@ export const PREFERENCE_KEYS = {
   showResultCounts: "ui.list.show_result_counts",
   /** Show the lifecycle control (default: true, opt-out). */
   showLifecycleControl: "ui.list.show_lifecycle_control",
+  /**
+   * REQ-219 (#2214): the last view mode per user × workspace × artifact type.
+   * Stored as a `str_list` of `<itemType>@<workspaceId>=<modeId>` assignments,
+   * so one user-level key carries every page without a key per artifact type.
+   */
+  viewModeByItemType: "ui.view_mode.by_item_type",
 } as const;

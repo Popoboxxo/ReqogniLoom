@@ -245,6 +245,24 @@ class TestRegistry:
         assert keys == sorted(keys)
         assert {"ui.ids.show_readable", "ui.markdown.toolbar"} <= set(keys)
 
+    def test_view_mode_assignments_are_personal_and_free_form(self) -> None:
+        """REQ-219 (#2214): per-user view-mode assignments, one entry per page.
+
+        Stored as ``"<itemType>@<workspaceId>=<modeId>"`` strings, so the key
+        has no fixed ``choices`` (new modes and workspaces are data, not a code
+        change) and is user-level only — a workspace admin must not pin someone
+        else's view mode.
+        """
+        spec = get_preference_key("ui.view_mode.by_item_type")
+        assert (spec.value_type, spec.default, spec.mode) == (
+            "str_list",
+            [],
+            "override",
+        )
+        assert spec.levels == {"user"}
+        assert spec.choices is None
+        assert spec.ui_editor is None
+
     def test_unknown_key_is_validation_error(self) -> None:
         with pytest.raises(ValidationError, match="Unknown preference key"):
             get_preference_key("ui.does.not_exist")

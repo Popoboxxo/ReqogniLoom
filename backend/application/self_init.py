@@ -47,6 +47,10 @@ from django.core.exceptions import ImproperlyConfigured
 from application.attribute_bootstrap import (
     bootstrap_attribute_definitions_for_tenant,
 )
+from application.llm_settings_bootstrap import (
+    report_env_override,
+    seed_default_llm_settings,
+)
 from application.workspace_provisioning import (
     provision_workspace_defaults_scoped,
 )
@@ -134,6 +138,8 @@ def run_self_init() -> None:
 
     _bootstrap_attribute_definitions(result.tenant.id)
 
+    _bootstrap_llm_settings(result.tenant.id)
+
     if result.user_created:
         logger.info(
             "Self-init: provisioned admin '%s', base workspace and default "
@@ -171,6 +177,38 @@ def _bootstrap_attribute_definitions(tenant_id) -> None:
         logger.error(
             "Self-init: attribute-definition bootstrap failed for tenant %s: %s. "
             "Run 'manage.py bootstrap_attribute_definitions' manually.",
+            tenant_id,
+            exc,
+        )
+
+
+def _bootstrap_llm_settings(tenant_id) -> None:
+    """Seed and audit the tenant's LLM configuration (issue #276).
+
+    Two steps, both best-effort (this runs inside ``post_migrate``, where an
+    exception would abort the whole ``migrate`` step):
+
+    1. Create the default ``LlmSettings`` row — only when the tenant has none
+       *and* no LLM_* environment variable is set. This is what keeps a fresh
+       install usable without recreating the 0026 defect (a machine-written row
+       silently overriding ``.env``).
+    2. Log, at WARNING, every field in which an existing row overrides a
+       different value from the environment. The one-shot ``migrate`` container
+       is the deploy-time place where that must be visible; the REST settings
+       response and the admin health check carry the same data for later.
+
+    Failures are logged, never raised: the deployment must not lose its schema
+    because an optional LLM convenience step failed.
+    """
+    try:
+        seed_default_llm_settings(tenant_id)
+        report_env_override(tenant_id)
+    except Exception as exc:  # noqa: BLE001 — must not abort migrate
+        logger.error(
+            "Self-init: LLM settings bootstrap failed for tenant %s: %s. "
+            "LLM configuration still resolves from the environment and from "
+            "any stored row; only the default-row seed / override report was "
+            "skipped (#276).",
             tenant_id,
             exc,
         )

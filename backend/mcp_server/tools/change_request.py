@@ -51,6 +51,7 @@ class ChangeRequestToolGroup(GenericCrudToolGroup):
             "change_request.impact_findings": "_handle_impact_findings",
             "change_request.impact_run": "_handle_impact_run",
             "change_request.analyze_impact": "_handle_analyze_impact",
+            "change_request.adopt_finding": "_handle_adopt_finding",
         }
         self._TOOL_SCHEMAS = [
             *self._TOOL_SCHEMAS,
@@ -305,6 +306,50 @@ class ChangeRequestToolGroup(GenericCrudToolGroup):
                     "required": ["id", "workspace_id", "change_reason"],
                 },
             },
+            {
+                "name": "change_request.adopt_finding",
+                "description": (
+                    "Adopt one change-impact finding into the change set "
+                    "(write, Editor+). Upserts the finding's artifact as an "
+                    "affected item with origin 'analysis', change_action "
+                    "'modify' and a freshly captured before-state. Idempotent: "
+                    "re-adopting answers created=false without a second row; a "
+                    "contradicting existing row (a 'remove' decision) answers "
+                    "CONFLICT; from 'submitted' on the change set is frozen "
+                    "(CHANGE_SET_FROZEN). expected_version is the last-seen "
+                    "ChangeRequest.version (a stale value answers CONFLICT). "
+                    "The MCP twin of "
+                    "POST /api/v1/change-requests/{id}/impact-findings/"
+                    "{finding_id}/adopt/ — same fields, codes and Editor+ "
+                    "gate. The finding is named by change_request_id plus "
+                    "finding_id, not by workspace_id, so the dispatcher "
+                    "resolves the owning workspace from the Change Request."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "change_request_id": {
+                            "type": "string",
+                            "description": "UUID of the Change Request.",
+                        },
+                        "finding_id": {
+                            "type": "string",
+                            "description": (
+                                "UUID of the change-impact finding to adopt."
+                            ),
+                        },
+                        "expected_version": {
+                            "type": "integer",
+                            "description": (
+                                "Last-seen ChangeRequest.version (stale -> "
+                                "CONFLICT), mirroring the REST "
+                                "'expected_version' body key."
+                            ),
+                        },
+                    },
+                    "required": ["change_request_id", "finding_id"],
+                },
+            },
         ]
 
     def _handle_submit_for_review(
@@ -537,6 +582,107 @@ class ChangeRequestToolGroup(GenericCrudToolGroup):
             },
         )
         return ToolResult.ok(payload)
+
+
+    # ------------------------------------------------------------------
+    # S5.6 / AC-27 — adopt a finding into the change set (write, Editor+)
+    # ------------------------------------------------------------------
+
+    def _handle_adopt_finding(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """change_request.adopt_finding — adopt a finding into the change set.
+
+        The MCP twin of ``POST /api/v1/change-requests/{id}/impact-findings/
+        {finding_id}/adopt/`` (``impact_adopt_finding``). Unlike the three
+        human-session-gated disposition/waiver writes, ``adopt_finding`` only
+        requires Editor+ (``_assert_write``), so it is genuinely agent-usable
+        and is the one operation of that family exposed over MCP (AC-27).
+
+        The Layer-2 service owns every rule (tenant/workspace fence, freeze,
+        idempotent upsert, contradicting-row conflict, optimistic lock,
+        audit); this handler only validates the published shape. Domain
+        refusals therefore propagate to ``BaseToolGroup.execute_tool`` and keep
+        their dedicated codes (``CONFLICT``, ``CHANGE_SET_FROZEN``,
+        ``NOT_FOUND``, ``PERMISSION_DENIED``) instead of collapsing into
+        ``VALIDATION_ERROR``.
+
+        The response mirrors REST exactly: ``{"created": bool, "affected_item":
+        {…}}`` where ``affected_item`` carries the same ten fields as
+        ``ChangeRequestViewSet._affected_item_dto``.
+        """
+        allowed = self.schema_param_names("change_request.adopt_finding")
+        if allowed:
+            reject_unknown_params(
+                params, allowed, "change_request.adopt_finding"
+            )
+
+        cr_id = require_uuid(params, "change_request_id")
+        finding_id = require_uuid(params, "finding_id")
+        expected_version = params.get("expected_version")
+        if expected_version is not None and (
+            isinstance(expected_version, bool)
+            or not isinstance(expected_version, int)
+        ):
+            raise ParameterError("'expected_version' must be an integer")
+
+        from application.change_impact_disposition_service import (
+            ChangeImpactDispositionService,
+        )
+
+        # Suppress the service's own 'update' audit entry so this MCP entry is
+        # the single audit trail for the operation (Codeberg #313), mirroring
+        # ``change_request.analyze_impact``.
+        with mcp_audit_handoff():
+            row, created = ChangeImpactDispositionService().adopt_finding(
+                cr_id,
+                finding_id,
+                auth_context,
+                expected_version=expected_version,
+            )
+
+        write_mcp_audit(
+            ctx=auth_context,
+            operation="update",
+            entity_type="ChangeRequest",
+            entity_id=cr_id,
+            tool_name="change_request.adopt_finding",
+            api_key=api_key,
+            details={
+                "adopted_finding_id": str(finding_id),
+                "affected_item_id": str(row.id),
+                "artifact_id": str(row.item_id),
+                "origin": row.origin,
+                "change_action": row.change_action,
+                "created": created,
+            },
+        )
+        return ToolResult.ok(
+            {"created": created, "affected_item": _affected_item_dto(row)}
+        )
+
+
+def _affected_item_dto(row: Any) -> dict[str, Any]:
+    """Serialise an adopted affected-item row for the MCP response.
+
+    Field-for-field identical to ``ChangeRequestViewSet._affected_item_dto``
+    (``rest_api/views_governance.py``); duplicated here because ``mcp_server``
+    must not import the ``rest_api`` layer (its twin is asserted by the REST
+    contract test). Returns only JSON-native values so the payload needs no
+    further encoding.
+    """
+    return {
+        "id": str(row.id),
+        "item_id": str(row.item_id),
+        "entity_type": row.entity_type,
+        "change_action": row.change_action,
+        "origin": row.origin,
+        "version_before": row.version_before,
+        "state_before": row.state_before,
+        "rationale": row.rationale or "",
+        "removed_reason": row.removed_reason or "",
+        "version": row.version,
+    }
 
 
 __all__ = ["ChangeRequestToolGroup", "SUBMIT_TARGET_STATE"]

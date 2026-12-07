@@ -1534,3 +1534,166 @@ class TestChangeRequestImpactToolScope:
                 "they are scoped by their required workspace_id alone; a second "
                 "mechanism would give two contradictory answers"
             )
+
+
+# ---------------------------------------------------------------------------
+# workspace.clone / workspace.create — the #2233 follow-up twins
+# ---------------------------------------------------------------------------
+
+
+def _foreign_tenant_workspace() -> Workspace:
+    """Create a workspace in a SECOND tenant (invisible to the e2e caller).
+
+    Built inline because the shared fixtures only model a same-tenant foreign
+    workspace. The caller's tenant context is restored by the caller.
+    """
+    suffix = uuid4().hex[:8]
+    other = Tenant.objects.create(
+        name=f"Foreign Tenant {suffix}", slug=f"foreign-tenant-{suffix}", is_active=True
+    )
+    set_request_tenant(other.id)
+    try:
+        workspace = Workspace.objects.create(
+            tenant=other, name=f"Foreign tenant workspace {suffix}", is_active=True
+        )
+    finally:
+        clear_request_tenant()
+    return workspace
+
+
+@pytest.mark.django_db
+class TestWorkspaceCloneIsWorkspaceScoped:
+    """``workspace.clone`` is scoped by its **required** ``workspace_id``.
+
+    The parameter names the SOURCE workspace, so the dispatcher narrows the
+    caller's roles to it and the fail-closed gate applies there — no
+    ``_TOOL_TARGETS`` entry is needed, and none must be added (two mechanisms
+    would give two answers). The tests drive the real registry so a mocked
+    ``AuthorizationService`` cannot make every gate pass.
+    """
+
+    def test_clone_of_a_foreign_same_tenant_workspace_is_denied(
+        self,
+        e2e_userrole_member: UserRole,
+        e2e_api_key_member: str,
+        foreign_workspace: Workspace,
+    ) -> None:
+        with patch(
+            "application.workspace_service.WorkspaceService.clone_workspace"
+        ) as clone_handler:
+            result = _dispatch(
+                "workspace.clone",
+                {
+                    "workspace_id": str(foreign_workspace.id),
+                    "target_name": "Should never exist",
+                },
+                e2e_api_key_member,
+            )
+
+        assert result.success is False
+        assert result.error_code == "PERMISSION_DENIED"
+        clone_handler.assert_not_called()
+
+    def test_clone_of_a_foreign_tenant_workspace_is_not_found(
+        self,
+        e2e_userrole_member: UserRole,
+        e2e_api_key_member: str,
+    ) -> None:
+        """A workspace outside the caller's tenant must not leak its existence."""
+        other = _foreign_tenant_workspace()
+
+        with patch(
+            "application.workspace_service.WorkspaceService.clone_workspace"
+        ) as clone_handler:
+            result = _dispatch(
+                "workspace.clone",
+                {"workspace_id": str(other.id), "target_name": "Nope"},
+                e2e_api_key_member,
+            )
+
+        assert result.success is False
+        assert result.error_code == "NOT_FOUND"
+        clone_handler.assert_not_called()
+
+    def test_clone_of_the_callers_own_workspace_is_admitted(
+        self,
+        e2e_userrole_member: UserRole,
+        e2e_api_key_member: str,
+        e2e_workspace: Workspace,
+    ) -> None:
+        """Positive control: the same caller/key against their own workspace."""
+        from types import SimpleNamespace
+
+        clone = SimpleNamespace(
+            id=uuid4(),
+            name="Sandbox",
+            is_active=True,
+            closed_at=None,
+            closed_by_id=None,
+            preset={"tier": "extended"},
+            parent_workspace_id=e2e_workspace.id,
+            created_at=None,
+        )
+        with patch(
+            "application.workspace_service.WorkspaceService.clone_workspace",
+            return_value=clone,
+        ) as clone_handler:
+            result = _dispatch(
+                "workspace.clone",
+                {
+                    "workspace_id": str(e2e_workspace.id),
+                    "target_name": "Sandbox",
+                },
+                e2e_api_key_member,
+            )
+
+        assert result.success is True, result.message
+        clone_handler.assert_called_once()
+
+
+@pytest.mark.django_db
+class TestWorkspaceCreateIsTenantScoped:
+    """``workspace.create`` names no workspace, so it is a justified exemption.
+
+    It lives in ``TENANT_SCOPED_WRITE_TOOLS`` for exactly that reason (the
+    ``_unscoped_write_denial`` fail-closed gate would otherwise refuse it, and
+    there is no workspace to scope to before it exists). The role gate is the
+    service's own ``_assert_write_permission`` — Editor or above on the
+    caller's tenant-wide roles, mirroring ``POST /api/v1/workspaces/``.
+    """
+
+    def test_create_is_classified_as_tenant_scoped(self) -> None:
+        from mcp_server.tool_registry import _INSTANCE_LEVEL_TOOLS
+        from mcp_server.workspace_scope import _TOOL_TARGETS
+
+        assert "workspace.create" in TENANT_SCOPED_WRITE_TOOLS
+        assert "workspace.create" not in _TOOL_TARGETS
+        assert "workspace.create" not in _INSTANCE_LEVEL_TOOLS
+
+    def test_create_is_admitted_without_a_workspace_id(
+        self,
+        e2e_userrole_member: UserRole,
+        e2e_api_key_member: str,
+    ) -> None:
+        from types import SimpleNamespace
+
+        created = SimpleNamespace(
+            id=uuid4(),
+            name="Brand new",
+            is_active=True,
+            closed_at=None,
+            closed_by_id=None,
+            preset={"tier": "standard"},
+            parent_workspace_id=None,
+            created_at=None,
+        )
+        with patch(
+            "application.workspace_service.WorkspaceService.create_workspace",
+            return_value=created,
+        ) as create_handler:
+            result = _dispatch(
+                "workspace.create", {"name": "Brand new"}, e2e_api_key_member
+            )
+
+        assert result.success is True, result.message
+        create_handler.assert_called_once()

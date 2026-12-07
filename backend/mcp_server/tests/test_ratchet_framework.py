@@ -247,6 +247,8 @@ def test_every_ratchet_declares_a_named_entry_point() -> None:
     assert len(ids) == len(set(ids))
     assert set(ids) == {
         "entity-surface-parity",
+        "mcp-tool-route",
+        "rest-write-surface",
         "design-system",
         "tool-manifest-drift",
     }

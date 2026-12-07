@@ -173,6 +173,7 @@ import { AuthProvider } from '../../context/AuthContext';
 import { WorkspaceProvider } from '../../context/WorkspaceContext';
 import { ThemeProvider } from '../../context/ThemeContext';
 import { REQUIREMENT_VIEW_MODE_KEY } from './RequirementViewToggle';
+import { viewModeStorageKey } from '../ArtifactViews/storage';
 import { resolveLocaleKey } from '../../test/i18n-test-helpers';
 
 function installLocalStorageStub(): void {
@@ -299,7 +300,73 @@ describe('Requirements master-detail layout (#2212 / #2218)', () => {
     // List-only toolbar controls must not survive into the full-width table.
     expect(screen.queryByTestId('list-toolbar')).not.toBeInTheDocument();
     expect(screen.queryByTestId('req-list-include-deleted')).not.toBeInTheDocument();
-    // Persistence is unchanged.
-    expect(window.localStorage.getItem(REQUIREMENT_VIEW_MODE_KEY)).toBe('table');
+    // REQ-219 (#2214): the named ID is persisted under the new per-type key;
+    // the legacy key is only ever read (alias), never written.
+    expect(window.localStorage.getItem(viewModeStorageKey('Requirement'))).toBe(
+      'grid'
+    );
+    expect(window.localStorage.getItem(REQUIREMENT_VIEW_MODE_KEY)).toBeNull();
+  });
+
+  it('a ?view=grid deep link opens the page in the full-width table mode', async () => {
+    renderEditor('/requirements?view=grid');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('artifact-table-view-stub')).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('requirements-page')).toHaveAttribute(
+      'data-view-mode',
+      'grid'
+    );
+    expectListAtFullWidth();
+    expect(screen.queryByTestId('splitview-detail')).not.toBeInTheDocument();
+  });
+
+  it('an unknown ?view=<id> falls back to explorer without an error state', async () => {
+    await renderReady('/requirements?view=does-not-exist');
+
+    expect(screen.getByTestId('requirements-page')).toHaveAttribute(
+      'data-view-mode',
+      'explorer'
+    );
+    expect(screen.getByTestId('splitview-list')).toBeInTheDocument();
+    expect(screen.queryByTestId('artifact-table-view-stub')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('migrates the legacy localStorage value table → grid on first read', async () => {
+    window.localStorage.setItem(REQUIREMENT_VIEW_MODE_KEY, 'table');
+    renderEditor();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('artifact-table-view-stub')).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('requirements-page')).toHaveAttribute(
+      'data-view-mode',
+      'grid'
+    );
+  });
+
+  it('the mode switch is a labelled group with aria-pressed and no focus loss', async () => {
+    const user = userEvent.setup();
+    await renderReady();
+
+    const toggle = within(screen.getByTestId('page-header')).getByTestId(
+      'req-view-toggle'
+    );
+    expect(toggle).toHaveAttribute('role', 'group');
+    expect(toggle).toHaveAccessibleName();
+
+    const listButton = within(toggle).getByTestId('req-view-toggle-list');
+    const tableButton = within(toggle).getByTestId('req-view-toggle-table');
+    expect(listButton).toHaveAttribute('aria-pressed', 'true');
+    expect(tableButton).toHaveAttribute('aria-pressed', 'false');
+
+    listButton.focus();
+    await user.click(tableButton);
+    expect(tableButton).toHaveAttribute('aria-pressed', 'true');
+    expect(listButton).toHaveAttribute('aria-pressed', 'false');
+    // The switch itself stays mounted, so the pressed button keeps focus.
+    expect(tableButton).toHaveFocus();
   });
 });

@@ -234,6 +234,79 @@ def _check_mcp_server() -> dict[str, str]:
         return {"name": "mcp_server", "status": STATUS_DOWN, "detail": str(exc)}
 
 
+def _llm_db_override_detail() -> str:
+    """Return a readable #276 note when the stored row overrides the environment.
+
+    Issue #276: this check used to read ``settings.LLM_PROVIDER`` (i.e. the
+    environment) only, so the dashboard reported ``provider=mock (no external
+    calls)`` — green — while the tenant's stored row really used a real
+    provider. Here the *effective* configuration is probed and, when it comes
+    from the database and disagrees with the environment, both values are shown.
+
+    Returns:
+        ``"; database settings override provider: LLM_PROVIDER='a' is "
+        "overridden by the stored value 'b'"`` or ``""`` when nothing is
+        overridden. Never raises: a health check must not fail on its advisory
+        half.
+    """
+    try:
+        from persistence.tenancy import TenantContext  # noqa: PLC0415
+
+        if not TenantContext.is_set():
+            return ""
+
+        from llm_adapter.config_precedence import (  # noqa: PLC0415
+            describe_mismatches,
+            env_override_mismatches,
+            is_operator_configured,
+        )
+        from llm_adapter.providers import resolve_env_provider_config  # noqa: PLC0415
+        from persistence.models import LlmSettings  # noqa: PLC0415
+
+        row = LlmSettings.objects.first()
+        if not is_operator_configured(row):
+            return ""
+        mismatches = env_override_mismatches(resolve_env_provider_config(), row)
+        if not mismatches:
+            return ""
+        return "; database settings override " + describe_mismatches(mismatches)
+    except Exception as exc:  # noqa: BLE001 - advisory only
+        logger.debug("System health: LLM override detail unavailable - %s", exc)
+        return ""
+
+
+def _probe_provider_config() -> Any:
+    """Return the *effective* provider configuration for the health probe.
+
+    Combines the Django settings layer (``settings.LLM_*``), the environment
+    spellings the adapter accepts (``LLM_MODEL_NAME``/``LLM_MODEL``,
+    ``LLM_API_BASE_URL``/``LLM_BASE_URL``, issue #276) and the active tenant's
+    stored row via the adapter's own ``_apply_db_settings`` — the probe must
+    exercise what real traffic uses, not a second interpretation of it.
+    """
+    from llm_adapter.providers import (  # noqa: PLC0415
+        ProviderConfig,
+        _apply_db_settings,
+        resolve_env_provider_config,
+    )
+
+    env_cfg = resolve_env_provider_config()
+    cfg = ProviderConfig(
+        provider_name=settings.LLM_PROVIDER or env_cfg.provider_name,
+        timeout=_LLM_PROBE_TIMEOUT_S,
+        api_key=settings.LLM_API_KEY or env_cfg.api_key,
+        api_base_url=env_cfg.api_base_url or settings.LLM_BASE_URL or None,
+        model_name=env_cfg.model_name or settings.LLM_MODEL,
+        # #1050: without this the probe built a *different* config than the
+        # request path and would report a healthy deployment as DOWN
+        # whenever the variable WAS set — the mirror image of the bug this
+        # check exists for.
+        opencode_session=(os.environ.get("LLM_OPENCODE_SESSION") or "").strip()
+        or None,
+    )
+    return _apply_db_settings(cfg)
+
+
 def _check_llm_provider() -> dict[str, str]:
     """Check the LLM provider with a real, timeout-bounded probe call.
 
@@ -264,19 +337,38 @@ def _check_llm_provider() -> dict[str, str]:
       hook for this one call: single attempt, no retries, no breaker
       bookkeeping. The timeout is still enforced — every provider's
       ``_chat`` passes its effective timeout straight to the SDK client.
+
+    Issue #276 (2026-12-04 recurrence): the probe now uses the *effective*
+    configuration (``_probe_provider_config`` — Django settings + the adapter's
+    env aliases + the active tenant's stored row through the adapter's own
+    ``_apply_db_settings``) instead of ``settings.LLM_PROVIDER`` alone. Before
+    that, a tenant whose stored row named a real provider was reported as
+    ``provider=mock (no external calls)``: green, and blind to the provider the
+    product actually used. When the stored row overrides a different environment
+    value, both are appended to the detail by ``_llm_db_override_detail``.
     """
-    provider = settings.LLM_PROVIDER
+    cfg = _probe_provider_config()
+    provider = cfg.provider_name
+    # Issue #276: when the stored row (or anything else) makes the effective
+    # configuration differ from what the environment asked for, say so with
+    # both values. The dashboard must not show a green "mock" row while the
+    # tenant really talks to a real provider.
+    override_note = _llm_db_override_detail()
+
     if provider == "mock":
         return {
             "name": "llm_provider",
             "status": STATUS_OK,
-            "detail": "provider=mock (no external calls)",
+            "detail": "provider=mock (no external calls)" + override_note,
         }
-    if not settings.LLM_API_KEY:
+    if not cfg.api_key:
         return {
             "name": "llm_provider",
             "status": STATUS_DEGRADED,
-            "detail": f"provider={provider}, but LLM_API_KEY is not set",
+            "detail": (
+                f"provider={provider}, but LLM_API_KEY is not set"
+                + override_note
+            ),
         }
     # GitHub #1050: ``opencode_go`` additionally REQUIRES
     # LLM_OPENCODE_SESSION — the Zen-Go endpoint answers every chat completion
@@ -290,34 +382,20 @@ def _check_llm_provider() -> dict[str, str]:
     # Read from ``os.environ``, not ``settings``, because that is where the
     # variable lives: it is deliberately not a Django setting
     # (``reqogniloom.settings`` never declared it), and
-    # ``llm_adapter.providers._read_env_config`` reads it the same way. The
-    # provider name, by contrast, keeps using ``settings.LLM_PROVIDER`` so this
-    # check stays consistent with the branches above it.
-    opencode_session = (os.environ.get("LLM_OPENCODE_SESSION") or "").strip()
-    if provider == "opencode_go" and not opencode_session:
+    # ``llm_adapter.providers._read_env_config`` reads it the same way.
+    if provider == "opencode_go" and not (cfg.opencode_session or "").strip():
         return {
             "name": "llm_provider",
             "status": STATUS_DEGRADED,
             "detail": (
                 "provider=opencode_go, but LLM_OPENCODE_SESSION is not set — "
                 "every LLM call fails with 400 MissingSessionID (#1050)"
+                + override_note
             ),
         }
     try:
-        from llm_adapter.providers import ProviderConfig, get_provider  # noqa: PLC0415
+        from llm_adapter.providers import get_provider  # noqa: PLC0415
 
-        cfg = ProviderConfig(
-            provider_name=provider,
-            timeout=_LLM_PROBE_TIMEOUT_S,
-            api_key=settings.LLM_API_KEY,
-            api_base_url=settings.LLM_BASE_URL or None,
-            model_name=settings.LLM_MODEL,
-            # #1050: without this the probe built a *different* config than the
-            # request path and would report a healthy deployment as DOWN
-            # whenever the variable WAS set — the mirror image of the bug this
-            # check exists for.
-            opencode_session=opencode_session or None,
-        )
         probe_provider = get_provider(cfg)
         # Bypass resilient_call/PolicyEngine for this instance only — see the
         # docstring: the shared per-provider-class breaker must not be moved
@@ -330,11 +408,18 @@ def _check_llm_provider() -> dict[str, str]:
         )
     except Exception as exc:  # noqa: BLE001 - any probe failure is a "down" row
         logger.warning("System health: LLM provider probe failed - %s", exc)
-        return {"name": "llm_provider", "status": STATUS_DOWN, "detail": str(exc)}
+        return {
+            "name": "llm_provider",
+            "status": STATUS_DOWN,
+            "detail": str(exc) + override_note,
+        }
+    detail = f"provider={provider}, probe call succeeded"
+    if cfg.model_name:
+        detail += f" (model={cfg.model_name})"
     return {
         "name": "llm_provider",
         "status": STATUS_OK,
-        "detail": f"provider={provider}, probe call succeeded",
+        "detail": detail + override_note,
     }
 
 

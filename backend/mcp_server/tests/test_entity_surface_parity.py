@@ -34,7 +34,9 @@ REQ-193); a plain run resolves no target and writes nothing.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable
+from itertools import combinations
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -46,7 +48,11 @@ from mcp_server.management.commands.export_tool_manifest import build_manifest
 from mcp_server.tests.entity_surface_matrix import (
     ENTITY_SPECS,
     MCP_ONLY_BY_DESIGN,
+    OPERATIONS_MANIFEST_PATH,
     REST_ONLY_BY_DESIGN,
+    TOOL_REST_TWINS,
+    load_operations_manifest,
+    rest_write_only_keys,
 )
 from mcp_server.tests.ratchet_framework import (
     BaselineDiff,
@@ -87,17 +93,78 @@ def _live_tools() -> dict[str, dict[str, Any]]:
 def _route_exists(collection: str) -> bool:
     """True when *collection* resolves in the live URLconf.
 
-    ``{workspace_id}`` placeholders are substituted with a real UUID so the
-    nested routes resolve too. A ``Resolver404`` (or any resolution error)
-    means the entity's REST surface is gone, which is exactly as much a
-    contract change as a missing MCP tool.
+    Every ``{placeholder}`` is substituted with a real value — a UUID for the
+    id-shaped names, a literal for the enum-shaped ones (``item_type``,
+    ``preset``, ``state_id``, ...) — so nested routes resolve too. A
+    ``Resolver404`` (or any resolution error) means the route is gone, which is
+    exactly as much a contract change as a missing MCP tool.
     """
-    path = "/api/v1/" + collection.format(workspace_id=uuid4())
+    path = collection
+    for name in set(_PLACEHOLDER.findall(collection)):
+        path = path.replace("{" + name + "}", _placeholder_value(name))
     try:
-        resolve(path)
+        match = resolve(path)
     except Resolver404:
         return False
-    return True
+    # A catch-all ``api/v1/`` route answers 404 at runtime: resolving to it
+    # would make this helper True for every typo'd path, which is how it could
+    # pass vacuously (found while replacing it in #2214).
+    return getattr(match.func, "__name__", "") != "api_not_found"
+
+
+#: Any ``{name}`` token in an operations-manifest path.
+_PLACEHOLDER = re.compile(r"\{([a-zA-Z_]+)\}")
+
+#: Placeholders whose route converter is an integer.
+_INT_PLACEHOLDERS = frozenset({"index"})
+
+#: Placeholders whose route converter is a Django ``<uuid:...>``.
+_UUID_PLACEHOLDERS = frozenset(
+    {
+        "artifact_id",
+        "chain_id",
+        "element_id",
+        "entity_id",
+        "entry_id",
+        "finding_id",
+        "id",
+        "parameter_id",
+        "pk",
+        "requirement_id",
+        "run_id",
+        "session_id",
+        "suggestion_id",
+        "user_id",
+        "workspace_id",
+        "workspace_pk",
+    }
+)
+
+#: Known enum-shaped placeholders and a value their converter accepts.
+_LITERAL_PLACEHOLDERS = {
+    "item_type": "Requirement",
+    "preset": "standard",
+    "state_id": "draft",
+    "transition_id": "draft__approved",
+    "state": "draft",
+    "key": "verifies",
+    "name": "need_to_sysreq",
+    "provider": "honcho",
+    "artifact_type": "Requirement",
+    "scope": "project",
+}
+
+
+def _placeholder_value(name: str) -> str:
+    """A value the route's converter accepts for placeholder *name*."""
+    if name in _LITERAL_PLACEHOLDERS:
+        return _LITERAL_PLACEHOLDERS[name]
+    if name in _INT_PLACEHOLDERS:
+        return "1"
+    # Default: a UUID. ``<str:...>`` converters accept it too, so an
+    # unclassified placeholder still resolves instead of failing the gate for
+    # the wrong reason.
+    return str(uuid4())
 
 
 def _baseline_document() -> dict[str, Any]:
@@ -642,3 +709,174 @@ def _committed_manifest_path() -> Path | None:
         if candidate.is_file():
             return candidate
     return None
+
+
+# ---------------------------------------------------------------------------
+# Three-bucket classification of every live MCP tool (#2214)
+#
+# The question this answers is the one nobody could answer before: *which* MCP
+# tools have a REST twin, which are MCP-only on purpose, and which are simply
+# not classified yet. Before #2214 there was no map at all, so "is this tool
+# missing from REST, or is REST missing from this tool?" could only be answered
+# by reading both surfaces by hand.
+# ---------------------------------------------------------------------------
+
+TOOL_ROUTE_BASELINE_PATH = Path(__file__).with_name("mcp_tool_route_baseline.json")
+
+#: This ratchet's row in the shared re-baseline table (#2214).
+TOOL_ROUTE_RATCHET = entry_point("mcp-tool-route")
+
+
+def _mcp_only_tools() -> set[str]:
+    return {exclusion.surface for exclusion in MCP_ONLY_BY_DESIGN}
+
+
+def _open_tools_from_baseline() -> set[str]:
+    """The measured-but-unclassified bucket, read from the committed baseline.
+
+    An empty list is the correct content once every tool is classified; the
+    file still has to exist, because it is what turns "a new tool appeared and
+    nobody classified it" into a failing gate instead of a quiet omission.
+    """
+    if not TOOL_ROUTE_BASELINE_PATH.is_file():
+        pytest.fail(
+            f"{TOOL_ROUTE_BASELINE_PATH.name} is missing. It records the MCP "
+            "tools that have no REST twin *recorded yet*; without it a new tool "
+            "cannot be told apart from an accepted open one. Create it as "
+            '{"violations": [], "generated_from": "..."}.'
+        )
+    document = json.loads(TOOL_ROUTE_BASELINE_PATH.read_text(encoding="utf-8"))
+    return gap_keys(
+        document.get("violations", []), source=TOOL_ROUTE_BASELINE_PATH.name
+    )
+
+
+def test_every_live_tool_is_in_exactly_one_bucket() -> None:
+    """MAPPED / MCP_ONLY_BY_DESIGN / OPEN — disjoint, and together complete.
+
+    A tool in two buckets is two contradictory claims; a tool in none is the
+    gap this ratchet was opened for. The failure message names the three
+    options so the next author knows exactly what to do.
+    """
+    live = set(_live_tools())
+    mapped = set(TOOL_REST_TWINS)
+    by_design = _mcp_only_tools()
+    open_bucket = _open_tools_from_baseline()
+
+    problems: list[str] = []
+    buckets = (
+        ("TOOL_REST_TWINS", mapped),
+        ("MCP_ONLY_BY_DESIGN", by_design),
+        ("mcp_tool_route_baseline.json", open_bucket),
+    )
+    for (left_name, left), (right_name, right) in combinations(buckets, 2):
+        for tool in sorted(left & right):
+            problems.append(
+                f"{tool}: listed in BOTH {left_name} and {right_name} — a "
+                "tool has exactly one classification"
+            )
+
+    unclassified = sorted(live - mapped - by_design - open_bucket)
+    for tool in unclassified:
+        problems.append(
+            f"{tool}: not classified. Either add it to TOOL_REST_TWINS with the "
+            "REST operation(s) that expose the same capability, declare it in "
+            "MCP_ONLY_BY_DESIGN with a reason and an issue, or record it in "
+            "mcp_tool_route_baseline.json as OPEN work."
+        )
+    for tool in sorted((mapped | by_design | open_bucket) - live):
+        problems.append(
+            f"{tool}: classified but not in the live registry — remove the "
+            "stale entry (a renamed or deleted tool must not stay classified)"
+        )
+
+    assert not problems, "MCP tool classification is inconsistent:\n  " + "\n  ".join(
+        problems
+    )
+
+
+def test_every_mapped_route_resolves_in_the_live_urlconf() -> None:
+    """A MAPPED tool must point at a route that is actually published."""
+    broken: list[str] = []
+    for tool, operations in sorted(TOOL_REST_TWINS.items()):
+        if not operations:
+            broken.append(f"{tool}: maps to an empty tuple of operations")
+        for method, path in operations:
+            if not _route_exists(path):
+                broken.append(f"{tool}: {method} {path} does not resolve")
+    assert not broken, (
+        "TOOL_REST_TWINS names routes the URLconf no longer publishes:\n  "
+        + "\n  ".join(broken)
+        + "\nUpdate entity_surface_matrix.py — a stale twin is worse than none, "
+        "because it claims parity that does not exist."
+    )
+
+
+def test_no_tool_is_both_mapped_and_mcp_only() -> None:
+    """The two halves of the spine must agree with each other."""
+    overlap = sorted(set(TOOL_REST_TWINS) & _mcp_only_tools())
+    assert not overlap, (
+        f"{overlap} are in TOOL_REST_TWINS (has a REST twin) AND in "
+        "MCP_ONLY_BY_DESIGN (has none). Pick one."
+    )
+
+
+def test_the_mapping_only_names_real_operations() -> None:
+    """Every mapped operation must exist in the committed inventory.
+
+    The URLconf check above proves the route resolves; this proves the pair is
+    part of the *documented* surface. A route that resolves but is absent from
+    the OpenAPI inventory is a schema gap that belongs in its own ratchet.
+    """
+    inventory = load_operations_manifest()
+    unknown = sorted(
+        f"{tool}: {method} {path}"
+        for tool, operations in TOOL_REST_TWINS.items()
+        for method, path in operations
+        if (method, path) not in inventory
+    )
+    assert not unknown, (
+        "TOOL_REST_TWINS names operations that are not in "
+        f"{OPERATIONS_MANIFEST_PATH.name}:\n  "
+        + "\n  ".join(unknown)
+        + "\nEither the route is not published (fix the mapping) or the "
+        "inventory is stale (regenerate it deliberately)."
+    )
+
+
+def test_mapped_operations_are_not_also_declared_rest_only() -> None:
+    """One operation cannot be both MAPPED and REST_WRITE_ONLY_BY_DESIGN."""
+    rest_only = rest_write_only_keys()
+    overlap = sorted(
+        f"{method} {path}"
+        for operations in TOOL_REST_TWINS.values()
+        for method, path in operations
+        if f"{method} {path}" in rest_only
+    )
+    assert not overlap, (
+        f"{overlap} are mapped to an MCP tool AND declared REST-only by design."
+    )
+
+
+def test_the_tool_route_ratchet_is_strictly_shrinking() -> None:
+    """The OPEN bucket only shrinks: new entries fail, stale entries fail.
+
+    "OPEN" is a measurement, not a decision: the list records tools that have
+    no REST twin *recorded yet*. Classifying one into MAPPED or
+    MCP_ONLY_BY_DESIGN removes it, so a shrinking file is the whole point — and
+    a growing one is a regression that has to be justified deliberately.
+    """
+    live = set(_live_tools())
+    open_measured = live - set(TOOL_REST_TWINS) - _mcp_only_tools()
+    baselined = _open_tools_from_baseline()
+    diff = split_baseline(open_measured, baselined)
+
+    maybe_rebaseline(
+        TOOL_ROUTE_RATCHET,
+        measured=open_measured,
+        previous=json.loads(TOOL_ROUTE_BASELINE_PATH.read_text(encoding="utf-8")),
+        document=json.loads(TOOL_ROUTE_BASELINE_PATH.read_text(encoding="utf-8")),
+        default_path=None,
+    )
+    assert_no_undocumented_gaps(diff, TOOL_ROUTE_RATCHET)
+    assert_no_stale_entries(diff, TOOL_ROUTE_RATCHET)
