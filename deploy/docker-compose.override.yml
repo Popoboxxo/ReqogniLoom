@@ -124,6 +124,14 @@ services:
       # Read-only: docs/se/ (SE requirements register) for the
       # migrate_se_docs management command (ReqFlow self-migration).
       - ./docs:/app/docs:ro
+      # #2310: the image is built from backend/ and therefore ships no repo-root
+      # VERSION, and the dev build passes no APP_VERSION build arg — so nothing
+      # in this container could resolve the product version. The tool-manifest
+      # generator ran here and committed `generated_from: reqogniloom==unknown`.
+      # Mount the committed VERSION next to the docs mount so the canonical
+      # resolver (reqogniloom.version.get_app_version) and the generator agree
+      # with the host. Release images still use the APP_VERSION build stamp.
+      - ./VERSION:/app/VERSION:ro
     # Issue #1116: do NOT run `manage.py migrate` here. This service connects as
     # the least-privilege app role (base file: DB_USER: ${DB_APP_USER:-reqogniloom_app}),
     # which cannot ALTER TABLE, so an inline migration crash-looped `up` with
