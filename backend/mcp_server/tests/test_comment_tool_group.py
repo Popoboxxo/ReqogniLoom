@@ -210,11 +210,26 @@ def test_comment_create_and_list_map_domain_errors(
     assert result.error_code == code
 
 
-def test_exactly_three_tools_are_declared():
+def test_exactly_four_tools_are_declared():
     schemas = {schema["name"] for schema in CommentToolGroup._TOOL_SCHEMAS}
-    assert schemas == {"comment.create", "comment.list", "comment.resolve"}
+    assert schemas == {
+        "comment.create",
+        "comment.list",
+        "comment.resolve",
+        # #2233 wave 2: the REST DELETE route now has an agent-reachable twin.
+        "comment.delete",
+    }
 
 
-def test_delete_is_deliberately_not_exposed():
-    """Spec §4: deletion is author-or-admin, a human decision — not an agent tool."""
-    assert "comment.delete" not in CommentToolGroup._TOOL_MAP
+def test_delete_is_exposed_but_stays_author_or_admin_only():
+    """Spec §4: deletion is author-or-admin; the *service* enforces it.
+
+    Before #2233 the tool was omitted entirely. The write-parity ratchet found
+    the gap: REST publishes ``DELETE /api/v1/comments/{id}/`` and the rule is a
+    service-side authorization decision, not a reason to make the capability
+    unreachable for every agent.
+    """
+    from mcp_server.tool_registry import _WRITE_TOOL_PREFIXES
+
+    assert "comment.delete" in CommentToolGroup._TOOL_MAP
+    assert "comment.delete" in _WRITE_TOOL_PREFIXES

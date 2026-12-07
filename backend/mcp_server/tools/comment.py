@@ -4,10 +4,12 @@ Tools implemented:
   comment.create   — add a comment to an artifact
   comment.list     — list an artifact's comments
   comment.resolve  — mark a comment resolved
+  comment.delete   — remove a comment (author or admin only)
 
-Deliberately NOT implemented:
-  comment.delete   — spec §4 restricts deletion to the author or an admin; that
-                     is a human decision, not an agent capability.
+``comment.update`` is deliberately absent: REST's PATCH route is a 405 stub
+(``comments are immutable``), so a write twin would advertise a capability that
+does not exist. Editing a comment means posting a new one; resolving is the
+only in-place state change.
 
 Every value in a returned payload is stringified: the MCP transport serialises
 with stdlib ``json.dumps``, which cannot encode ``UUID`` or ``datetime`` (see
@@ -61,6 +63,7 @@ class CommentToolGroup(BaseToolGroup):
         "comment.create": "_handle_create",
         "comment.list": "_handle_list",
         "comment.resolve": "_handle_resolve",
+        "comment.delete": "_handle_delete",
     }
 
     _TOOL_SCHEMAS = [
@@ -94,6 +97,22 @@ class CommentToolGroup(BaseToolGroup):
         {
             "name": "comment.resolve",
             "description": "Mark a comment as resolved.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "description": "UUID of the comment."},
+                },
+                "required": ["id"],
+            },
+        },
+        {
+            "name": "comment.delete",
+            "description": (
+                "Delete a comment (write, audited). Only the comment's author or "
+                "a workspace admin may delete it; anyone else answers "
+                "PERMISSION_DENIED. The delete is final (comments are not "
+                "soft-deleted)."
+            ),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -161,6 +180,20 @@ class CommentToolGroup(BaseToolGroup):
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
         return ToolResult.ok(_comment_to_dict(comment))
+
+    def _handle_delete(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """Handle ``comment.delete`` — author or admin only (spec §4)."""
+        reject_unknown_params(params, ["id"], "comment.delete")
+        comment_id: UUID = require_uuid(params, "id")
+        try:
+            self._get_service().delete_comment(comment_id, auth_context)
+        except NotFoundError as exc:
+            return ToolResult.error("NOT_FOUND", str(exc))
+        except PermissionDeniedError as exc:
+            return ToolResult.error("PERMISSION_DENIED", str(exc))
+        return ToolResult.ok({"id": str(comment_id), "deleted": True})
 
 
 __all__ = ["CommentToolGroup"]

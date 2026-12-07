@@ -123,6 +123,7 @@ class MemoryToolGroup(BaseToolGroup):
 
     _TOOL_MAP = {
         "memory.write": "_handle_write",
+        "memory.entry_update": "_handle_entry_update",
         "memory.get": "_handle_get",
         "memory.query": "_handle_query",
         "memory.list": "_handle_list",
@@ -166,6 +167,27 @@ class MemoryToolGroup(BaseToolGroup):
                 "type": "object",
                 "properties": {"entry_id": {"type": "string"}},
                 "required": ["entry_id"],
+            },
+        },
+        {
+            "name": "memory.entry_update",
+            "description": (
+                "Replace one memory entry's content, history-preserving (write). "
+                "The old row stays and is marked superseded by a NEW entry in the "
+                "SAME scope, so the returned entry_id differs from the one you "
+                "sent. A PATCH can never move a fact between scopes: the scope "
+                "and owner come from the stored row. "
+                + LOOM_MEMORY_BOUNDARY
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "entry_id": {"type": "string"},
+                    "content": {"type": "string"},
+                    "confidence": {"type": ["number", "null"]},
+                    "change_reason": {"type": "string"},
+                },
+                "required": ["entry_id", "content"],
             },
         },
         {
@@ -448,6 +470,37 @@ class MemoryToolGroup(BaseToolGroup):
         entry_id = require_param(params, "entry_id")
         return self._service_call(
             lambda: MemoryEntryService().get(auth_context, entry_id=entry_id)
+        )
+
+    def _handle_entry_update(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """Replace one entry's content history-preservingly (write, #1291).
+
+        ``MemoryEntryService.update`` writes the corrected content as a NEW
+        entry and marks the edited row ``superseded_by`` it, so the response is
+        the *new* entry's view. Scope and owner come from the stored row, never
+        the body. ``MemoryPolicy`` decides authorisation inside the service
+        (owner for user scope, Editor+ in the owning workspace otherwise), and
+        the ``memory.write`` rate limiter is charged because the write
+        re-embeds the content.
+        """
+        entry_id = require_param(params, "entry_id")
+        content = require_param(params, "content")
+        confidence = params.get("confidence")
+        if confidence is not None:
+            try:
+                confidence = float(confidence)
+            except (TypeError, ValueError):
+                raise ParameterError("'confidence' must be a number.") from None
+        return self._service_call(
+            lambda: MemoryEntryService().update(
+                auth_context,
+                entry_id=entry_id,
+                content=str(content),
+                confidence=confidence,
+                change_reason=params.get("change_reason"),
+            )
         )
 
     def _handle_digest(

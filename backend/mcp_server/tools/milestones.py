@@ -11,13 +11,13 @@ the same contract:
   milestone.update         — update name/review_type/target_date/status (write)
   milestone.bind_baseline  — bind a baseline of the same workspace (write)
   milestone.record_audit   — freeze the workspace's SE-Auditor counts (write)
+  milestone.delete         — hard-delete a planning row (write, #2233)
 
 Every write goes through :class:`application.milestone_service
 .MilestoneService` (ADR-01) — no business logic here. A milestone is a plain
 tenant-scoped planning row (ENT-B2 = a — only ``Milestone``, no ``Measure``):
-no backing ``Artifact``, no ``uid``, no workflow state and no trace-link
-endpoints, so there is deliberately no ``milestone.delete`` tool (deletion is a
-REST-only administrative act; the MCP surface plans and records).
+no backing ``Artifact``, no ``uid`` and no workflow state, so its REST DELETE is
+a real hard delete (there is no ``outdated`` state to move it to).
 
 The step ``record_audit`` is a **record, never a gate**: open blockers are
 stored on the milestone and refuse nothing (unlike the baseline gate, GH-513).
@@ -144,6 +144,7 @@ class MilestoneToolGroup(BaseToolGroup):
         "milestone.update": "_handle_update",
         "milestone.bind_baseline": "_handle_bind_baseline",
         "milestone.record_audit": "_handle_record_audit",
+        "milestone.delete": "_handle_delete",
     }
 
     _TOOL_SCHEMAS = [
@@ -313,6 +314,34 @@ class MilestoneToolGroup(BaseToolGroup):
                         "description": (
                             "Last-seen milestone version. A stale value is "
                             "refused with CONFLICT."
+                        ),
+                    },
+                },
+                "required": ["id"],
+            },
+        },
+        {
+            "name": "milestone.delete",
+            "description": (
+                "Hard-delete one planned review milestone (write, audited). A "
+                "milestone owns no Artifact and no append-only child rows, so "
+                "removal is a real delete rather than an 'outdated' "
+                "soft-delete. The bound baseline reference is released. A "
+                "stale expected_version is refused with CONFLICT."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "description": "UUID of the milestone."},
+                    "change_reason": {
+                        "type": "string",
+                        "description": "Reason recorded on the audit trail.",
+                    },
+                    "expected_version": {
+                        "type": "integer",
+                        "description": (
+                            "Last-seen milestone version (the ETag source). A "
+                            "stale value is refused with CONFLICT."
                         ),
                     },
                 },
@@ -511,6 +540,36 @@ class MilestoneToolGroup(BaseToolGroup):
         except Exception:  # noqa: BLE001 — masked, logged server-side
             return ToolResult.error("INTERNAL_ERROR", "An internal error occurred.")
         return ToolResult.ok({"milestone": _milestone_to_dict(milestone)})
+
+    def _handle_delete(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        try:
+            reject_unknown_params(
+                params, ["id", "change_reason", "expected_version"], "milestone.delete"
+            )
+            milestone_id = require_uuid(params, "id")
+        except ValueError as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
+
+        try:
+            self._svc().delete(
+                milestone_id,
+                auth_context,
+                change_reason=params.get("change_reason"),
+                expected_version=params.get("expected_version"),
+            )
+        except OptimisticLockError as exc:
+            return ToolResult.error("CONFLICT", f"Version conflict: {exc}")
+        except ValidationError as exc:
+            return _validation_error(exc)
+        except NotFoundError as exc:
+            return ToolResult.error("NOT_FOUND", str(exc))
+        except PermissionDeniedError as exc:
+            return ToolResult.error("PERMISSION_DENIED", str(exc))
+        except Exception:  # noqa: BLE001 — masked, logged server-side
+            return ToolResult.error("INTERNAL_ERROR", "An internal error occurred.")
+        return ToolResult.ok({"id": str(milestone_id), "deleted": True})
 
 
 __all__ = ["MilestoneToolGroup"]

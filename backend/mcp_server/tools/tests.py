@@ -387,6 +387,7 @@ class McpTestToolGroup(BaseToolGroup):
         "test.run_get": "_handle_run_get",
         "test.run_report_results": "_handle_run_report_results",
         "test.run_complete": "_handle_run_complete",
+        "test.run_update": "_handle_run_update",
         "test.derive_from_requirement": "_handle_derive_from_requirement",
         "test.mark_reviewed": "_handle_mark_reviewed",
         "test.outdate": "_handle_outdate",
@@ -733,6 +734,35 @@ class McpTestToolGroup(BaseToolGroup):
                 "type": "object",
                 "properties": {
                     "run_id": {"type": "string", "description": "UUID of the test run."},
+                },
+                "required": ["run_id"],
+            },
+        },
+        {
+            "name": "test.run_update",
+            "description": (
+                "Update TestRun metadata (write, audited): name, ci_job_id "
+                "and/or tested_artifact_version. Omitted fields keep their "
+                "current value. The run's lifecycle status and recorded "
+                "results are NOT editable — finish a run with "
+                "test.run_complete."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "run_id": {"type": "string", "description": "UUID of the test run."},
+                    "name": {"type": "string", "description": "New run name (max 255)."},
+                    "ci_job_id": {
+                        "type": "string",
+                        "description": "New CI job identifier (max 255).",
+                    },
+                    "tested_artifact_version": {
+                        "type": ["string", "null"],
+                        "description": (
+                            "Version identifier of the artifact under test "
+                            "(commit SHA, release tag, build number)."
+                        ),
+                    },
                 },
                 "required": ["run_id"],
             },
@@ -1485,9 +1515,80 @@ class McpTestToolGroup(BaseToolGroup):
             "test_run": _test_run_to_dict(tr),
         })
 
-    # ------------------------------------------------------------------
-    # test.derive_from_requirement (SysEng 2.0 N5)
-    # ------------------------------------------------------------------
+    def _handle_run_update(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """test.run_update — PATCH /api/v1/test-runs/{id}/ metadata.
+
+        Only the three mutable columns the REST ``TestRunViewSet.partial_update``
+        forwards are accepted; ``None`` means "leave unchanged" in
+        ``TestRunService.update_test_run``. The lifecycle status and the
+        recorded results stay immutable (finish a run with
+        ``test.run_complete``).
+        """
+        run_id = require_uuid(params, "run_id")
+        name = params.get("name")
+        if name is not None:
+            name = str(name)
+            if not name.strip():
+                return ToolResult.error(
+                    "VALIDATION_ERROR", "'name' must not be empty."
+                )
+            if len(name) > 255:
+                return ToolResult.error(
+                    "VALIDATION_ERROR", "'name' must be at most 255 characters."
+                )
+        ci_job_id = params.get("ci_job_id")
+        if ci_job_id is not None:
+            ci_job_id = str(ci_job_id)
+            if len(ci_job_id) > 255:
+                return ToolResult.error(
+                    "VALIDATION_ERROR",
+                    "'ci_job_id' must be at most 255 characters.",
+                )
+        tested_artifact_version = params.get("tested_artifact_version")
+        if tested_artifact_version is not None:
+            tested_artifact_version = str(tested_artifact_version)
+            if len(tested_artifact_version) > 255:
+                return ToolResult.error(
+                    "VALIDATION_ERROR",
+                    "'tested_artifact_version' must be at most 255 characters.",
+                )
+        if (
+            name is None
+            and ci_job_id is None
+            and tested_artifact_version is None
+        ):
+            return ToolResult.error(
+                "VALIDATION_ERROR",
+                "No updatable field supplied; name at least one of name, "
+                "ci_job_id, tested_artifact_version.",
+            )
+        try:
+            with mcp_audit_handoff():
+                tr = self._run_service.update_test_run(
+                    test_run_id=run_id,
+                    ctx=auth_context,
+                    name=name,
+                    ci_job_id=ci_job_id,
+                    tested_artifact_version=tested_artifact_version,
+                )
+        except NotFoundError as exc:
+            return ToolResult.error("NOT_FOUND", str(exc))
+        except PermissionDeniedError as exc:
+            return ToolResult.error("PERMISSION_DENIED", str(exc))
+        except ValidationError as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
+
+        write_mcp_audit(
+            ctx=auth_context,
+            operation="update",
+            entity_type="TestRun",
+            entity_id=tr.id,
+            tool_name="test.run_update",
+            api_key=api_key,
+        )
+        return ToolResult.ok({"test_run": _test_run_to_dict(tr)})
 
     def _handle_derive_from_requirement(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
