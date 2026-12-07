@@ -27,6 +27,16 @@ form, in the ratchet style of
   each with the reason and, where one exists, the decision that says so. A
   deliberate exclusion is a documented decision; an unlisted one is a gap.
 * :data:`MCP_ONLY_BY_DESIGN` — the reverse, for the same reason.
+* :data:`TOOL_REST_TWINS` (#2214) — the mapping spine: MCP tool -> the exact
+  ``(METHOD, path)`` REST operation(s) exposing the same capability. Every pair
+  is checked against the committed operations inventory *and* the live URLconf,
+  so a renamed route fails instead of silently unmapping a tool.
+
+Those three structures carry the three-bucket classification the tool-side
+ratchet (``test_entity_surface_parity.py``) reads back: **MAPPED** (in
+``TOOL_REST_TWINS``), **BY_DESIGN** (in one of the two exclusion lists) or
+**OPEN** (measured, recorded in a committed baseline JSON with an ``#NNN``
+marker). Nothing may be in two buckets and nothing may be in none.
 
 Kept as data rather than as assertions because both directions of the check
 are data questions: "does this tool exist" and "does this route exist" are
@@ -35,7 +45,9 @@ hard-coded count that silently rots.
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
+from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -262,13 +274,15 @@ REST_ONLY_BY_DESIGN: tuple[_Exclusion, ...] = (
         "traceability.coverage, context.test_coverage and workspace.coverage).",
         issue="",
     ),
-    _Exclusion(
-        "/api/v1/traceability/",
-        "TraceabilityViewSet is a namespaced alias of the TraceLink actions "
-        "(impact/path/cycles); those live on /api/v1/tracelinks/ and are "
-        "listed against TraceLink.",
-        issue="",
-    ),
+    # Removed in #2214: an entry for "/api/v1/traceability/" used to sit here,
+    # claiming the TraceabilityViewSet namespace was REST-only. It was never a
+    # published collection (only the action sub-paths exist, e.g.
+    # /api/v1/traceability/cycles/), and the actions are an alias of
+    # /api/v1/tracelinks/, which IS classified -- traceability.query and
+    # traceability.query_links are MAPPED. The old "_route_exists" helper
+    # resolved the phantom path to the api/v1/ catch-all 404 view and reported
+    # it as routed, so the stale claim survived until the helper was tightened
+    # in the same issue.
 )
 
 
@@ -310,18 +324,986 @@ MCP_ONLY_BY_DESIGN: tuple[_Exclusion, ...] = (
         "assembly. MCP-only by design (needs an LLM provider configured).",
         issue="",
     ),
+    # ------------------------------------------------------------------
+    # #2214: the remaining tools with no REST twin. The list is the result of
+    # a measurement (every live tool vs. the committed operations inventory),
+    # not a guess -- see TOOL_REST_TWINS for the tools that DO have one.
+    #
+    # Correction recorded here: test.derive_from_requirement used to be listed
+    # in this section as "MCP-only: the write path is the AI derivation
+    # surface". That was wrong -- POST /api/v1/requirements/{id}/derive-testcase/
+    # is a published operation, so the tool is MAPPED (see TOOL_REST_TWINS).
+    # ------------------------------------------------------------------
     _Exclusion(
-        "test.derive_from_requirement",
-        "Draft/accept test-case derivation. MCP-only: the write path is the "
-        "AI derivation surface, REST exposes the resulting TestCase as a "
-        "normal CRUD object.",
-        issue="",
+        "context.query",
+        "Hard+soft-edge context assembly for an agent (TraceLinks plus the "
+        "derived Context Graph). MCP-only: the REST side publishes the "
+        "individual edges (/api/v1/tracelinks/) and the graph *settings*, never "
+        "the merged view.",
+        issue="#377",
+    ),
+    _Exclusion(
+        "context.related",
+        "Semantically related artifacts from the Context Graph (soft, "
+        "machine-derived edges). The graph is an agent-oriented projection with "
+        "no REST representation; REST exposes only its configuration.",
+        issue="#377",
+    ),
+    _Exclusion(
+        "context.test_coverage",
+        "Per-requirement verification coverage plus its gaps, shaped for agent "
+        "context building. REST publishes workspace-wide reports "
+        "(/requirements/coverage-report/, /needs/validation-coverage/) but no "
+        "single-requirement coverage answer.",
+        issue="#410",
+    ),
+    _Exclusion(
+        "create_form_definition.export",
+        "Serializes one level's create-dialog form definition as a portable "
+        "document. REST reads the effective definition but publishes no export "
+        "endpoint, so there is no operation to point at.",
+        issue="#1263",
+    ),
+    _Exclusion(
+        "create_form_definition.import",
+        "Round-trips a previously exported create-form document into one level. "
+        "MCP-only: REST's PATCH routes take the definition body directly and "
+        "have no document-level import.",
+        issue="#1263",
+    ),
+    _Exclusion(
+        "events.dlq_list",
+        "Dead-letter-queue inspection. Deliberately no REST route: DLQ rows are "
+        "operational residue, and the MCP tool is the admin-only console for it.",
+        issue="#2214",
+    ),
+    _Exclusion(
+        "events.dlq_replay",
+        "Replays one dead-lettered domain event. Same reason as events.dlq_list "
+        "-- an operator recovery action with no REST route.",
+        issue="#2214",
+    ),
+    _Exclusion(
+        "memory.remember_interaction",
+        "Explicit consolidation trigger (#1300); the automatic path is the "
+        "interview outbox -> MemoryProjector, which has no REST endpoint.",
+        issue="#1302",
+    ),
+    _Exclusion(
+        "needs.get_traces",
+        "Incoming/outgoing TraceLinks of one StakeholderNeed. REST answers the "
+        "same question generically per artifact (/api/v1/tracelinks/ plus the "
+        "traceability actions), not as a need-scoped aggregate.",
+        issue="#2214",
+    ),
+    _Exclusion(
+        "permissions.check",
+        "Evaluates the caller's effective permission for one workspace/artifact. "
+        "MCP-only: it is a self-diagnostic for an agent deciding whether to "
+        "attempt a write; REST has the rule CRUD but no check route.",
+        issue="#2214",
+    ),
+    _Exclusion(
+        "requirement.acceptance_criteria.set",
+        "Replaces the whole structured acceptance-criteria list. REST publishes "
+        "the read route and a per-index PATCH; a whole-list replace exists only "
+        "on MCP.",
+        issue="#1288",
+    ),
+    _Exclusion(
+        "requirement.check_consistency",
+        "AI consistency check across a workspace's requirements. MCP-ONLY "
+        "dispatch by design (#1362d): no REST endpoint starts the run; only the "
+        "poll route (GET /api/v1/consistency-status/{task_id}/) is shared.",
+        issue="#1362",
+    ),
+    _Exclusion(
+        "requirement.suggest_level",
+        "Persists an open V-model level suggestion derived from the allocation "
+        "graph. MCP-only (#1289); REST exposes the resulting suggestion on the "
+        "artifact, not a suggest trigger.",
+        issue="#1289",
+    ),
+    _Exclusion(
+        "requirement.validate",
+        "AI validation of one requirement. MCP-ONLY (#1362d): there is "
+        "deliberately no /api/v1/requirements/{id}/validate/ route.",
+        issue="#1362",
+    ),
+    _Exclusion(
+        "review.approve",
+        "Decision verb over the workflow graph. REST has no approve action -- "
+        "only the generic POST /<entity>/{id}/transitions/ endpoint, which "
+        "artifact.transition already maps -- so the decision semantics live on "
+        "MCP alone.",
+        issue="#1356",
+    ),
+    _Exclusion(
+        "review.reject",
+        "Same as review.approve: a decision verb over the generic transitions "
+        "endpoint, with no REST action of its own.",
+        issue="#1356",
+    ),
+    _Exclusion(
+        "review.request_changes",
+        "Sends an item back to its initial state for rework. MCP-ONLY (#1356 "
+        "addendum, #1362d): the UI offers approve/reject only, and REST has no "
+        "request-changes route.",
+        issue="#1356",
+    ),
+    _Exclusion(
+        "tool.list_groups",
+        "Lists the MCP tool groups with their tool counts. It describes the MCP "
+        "catalogue itself, so it cannot have a REST twin.",
+        issue="#2214",
+    ),
+    _Exclusion(
+        "workspace.llm_system_prompt",
+        "Renders a natural-language system prompt for an AI-agent session from "
+        "the workspace's entity data. Agent-onboarding prose with no REST "
+        "equivalent.",
+        issue="#2214",
+    ),
+    _Exclusion(
+        "workspace.resolve_references",
+        "Resolves local human-readable ids (REQ-L1-007, NEED-003) to entities in "
+        "one batch, built for commit messages and CI gates (#17). MCP-only.",
+        issue="#17",
     ),
 )
+
+
+
+# ---------------------------------------------------------------------------
+# The mapping spine (#2214): MCP tool -> the REST operation(s) exposing the
+# same capability.
+#
+# This is the ONE place the two transports are held against each other, and it
+# exists because that map did not exist: every audit of "which MCP tool has a
+# REST twin" had to be re-derived by hand, which is how a batch of REST routes
+# ended up with no agent-reachable counterpart and nobody noticed.
+#
+# Every ``(METHOD, path)`` pair below is asserted against the committed
+# operations inventory (``rest_api/tests/fixtures/openapi_operations_manifest.json``,
+# drift-gated by test_schema_completeness_1388.py) and against the live URLconf,
+# so a renamed route fails here instead of silently unmapping a tool.
+# ---------------------------------------------------------------------------
+TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
+    "admin.backup_create": (("POST", "/api/v1/admin/backups/"),),
+    "admin.backup_list": (("GET", "/api/v1/admin/backups/"),),
+    "admin.restore": (("POST", "/api/v1/admin/restore/"),),
+    "adr.create": (("POST", "/api/v1/adrs/"),),
+    "adr.delete": (("DELETE", "/api/v1/adrs/{id}/"),),
+    "adr.outdate": (("DELETE", "/api/v1/adrs/{id}/"),),
+    "adr.query": (("GET", "/api/v1/adrs/"),),
+    "adr.reactivate": (("POST", "/api/v1/adrs/{id}/reactivate/"),),
+    "adr.read": (("GET", "/api/v1/adrs/{id}/"),),
+    "adr.update": (("PATCH", "/api/v1/adrs/{id}/"),),
+    "ai_derivation.decompose_requirement_next_level": (
+        ("POST", "/api/v1/requirements/{id}/decompose-next-level/"),
+    ),
+    "ai_derivation.derive_adr_from_decision": (
+        ("POST", "/api/v1/adrs/derive-from-decision/"),
+    ),
+    "ai_derivation.derive_glossary_from_workspace": (
+        ("POST", "/api/v1/glossary/derive/"),
+    ),
+    "ai_derivation.derive_requirements_from_need": (
+        ("POST", "/api/v1/needs/{id}/derive-requirements/"),
+    ),
+    "ai_derivation.derive_risks_from_architecture": (
+        ("POST", "/api/v1/architecture/{id}/derive-risks/"),
+    ),
+    "ai_derivation.suggest_architecture_for_requirement": (
+        ("POST", "/api/v1/requirements/{id}/suggest-architecture/"),
+    ),
+    "allocation.query": (("GET", "/api/v1/allocations/"),),
+    "architecture.create": (("POST", "/api/v1/architecture/"),),
+    "architecture.decompose": (
+        ("POST", "/api/v1/workspaces/{workspace_id}/architecture/decompose/"),
+    ),
+    "architecture.decompose_commit": (
+        ("POST", "/api/v1/workspaces/{workspace_id}/architecture/decompose/commit/"),
+    ),
+    "architecture.get": (("GET", "/api/v1/architecture/{id}/"),),
+    "architecture.link": (("POST", "/api/v1/trace-links/"),),
+    "architecture.outdate": (("DELETE", "/api/v1/architecture/{id}/"),),
+    "architecture.query": (("GET", "/api/v1/architecture/"),),
+    "architecture.reactivate": (("POST", "/api/v1/architecture/{id}/reactivate/"),),
+    "architecture.update": (("PATCH", "/api/v1/architecture/{id}/"),),
+    "artifact.bulk_transition": (("POST", "/api/v1/artifacts/bulk-transition/"),),
+    "artifact.bulk_update": (("PATCH", "/api/v1/artifacts/bulk-update/"),),
+    "artifact.diff": (
+        ("GET", "/api/v1/adrs/{id}/diff/"),
+        ("GET", "/api/v1/architecture/{id}/diff/"),
+        ("GET", "/api/v1/diagrams/{id}/diff/"),
+        ("GET", "/api/v1/documents/{id}/diff/"),
+        ("GET", "/api/v1/glossary/{id}/diff/"),
+        ("GET", "/api/v1/goals/{id}/diff/"),
+        ("GET", "/api/v1/icds/{id}/diff/"),
+        ("GET", "/api/v1/issues/{id}/diff/"),
+        ("GET", "/api/v1/main-goals/{id}/diff/"),
+        ("GET", "/api/v1/maingoals/{id}/diff/"),
+        ("GET", "/api/v1/needs/{id}/diff/"),
+        ("GET", "/api/v1/requirements/{id}/diff/"),
+        ("GET", "/api/v1/risks/{id}/diff/"),
+        ("GET", "/api/v1/test-cases/{id}/diff/"),
+        ("GET", "/api/v1/testcases/{id}/diff/"),
+        ("GET", "/api/v1/work-items/{id}/diff/"),
+    ),
+    "artifact.get_tree": (("GET", "/api/v1/workspaces/{id}/tree/"),),
+    "artifact.history": (
+        ("GET", "/api/v1/adrs/{id}/workflow-history/"),
+        ("GET", "/api/v1/architecture/{id}/workflow-history/"),
+        ("GET", "/api/v1/diagrams/{id}/workflow-history/"),
+        ("GET", "/api/v1/documents/{id}/workflow-history/"),
+        ("GET", "/api/v1/glossary/{id}/workflow-history/"),
+        ("GET", "/api/v1/goals/{id}/workflow-history/"),
+        ("GET", "/api/v1/icds/{id}/workflow-history/"),
+        ("GET", "/api/v1/issues/{id}/workflow-history/"),
+        ("GET", "/api/v1/main-goals/{id}/workflow-history/"),
+        ("GET", "/api/v1/maingoals/{id}/workflow-history/"),
+        ("GET", "/api/v1/needs/{id}/workflow-history/"),
+        ("GET", "/api/v1/requirements/{id}/workflow-history/"),
+        ("GET", "/api/v1/risks/{id}/workflow-history/"),
+        ("GET", "/api/v1/test-cases/{id}/workflow-history/"),
+        ("GET", "/api/v1/testcases/{id}/workflow-history/"),
+        ("GET", "/api/v1/work-items/{id}/workflow-history/"),
+    ),
+    "artifact.move": (("POST", "/api/v1/artifacts/{id}/move/"),),
+    "artifact.search": (("GET", "/api/v1/artifacts/"),),
+    "artifact.summary": (
+        ("GET", "/api/v1/artifacts/{artifact_id}/summary/"),
+        ("GET", "/api/v1/workspaces/{workspace_id}/summaries/{artifact_type}/"),
+    ),
+    "artifact.transition": (
+        ("POST", "/api/v1/adrs/{id}/transitions/"),
+        ("POST", "/api/v1/architecture/{id}/transitions/"),
+        ("POST", "/api/v1/change-requests/{id}/transitions/"),
+        ("POST", "/api/v1/changerequests/{id}/transitions/"),
+        ("POST", "/api/v1/diagrams/{id}/transitions/"),
+        ("POST", "/api/v1/documents/{id}/transitions/"),
+        ("POST", "/api/v1/glossary/{id}/transitions/"),
+        ("POST", "/api/v1/goals/{id}/transitions/"),
+        ("POST", "/api/v1/icds/{id}/transitions/"),
+        ("POST", "/api/v1/issues/{id}/transitions/"),
+        ("POST", "/api/v1/main-goals/{id}/transitions/"),
+        ("POST", "/api/v1/maingoals/{id}/transitions/"),
+        ("POST", "/api/v1/needs/{id}/transitions/"),
+        ("POST", "/api/v1/requirements/{id}/transitions/"),
+        ("POST", "/api/v1/risks/{id}/transitions/"),
+        ("POST", "/api/v1/test-cases/{id}/transitions/"),
+        ("POST", "/api/v1/testcases/{id}/transitions/"),
+        ("POST", "/api/v1/work-items/{id}/transitions/"),
+        ("POST", "/api/v1/change-requests/{id}/transition/"),
+        ("POST", "/api/v1/changerequests/{id}/transition/"),
+    ),
+    "artifact.transitions": (
+        ("GET", "/api/v1/adrs/{id}/transitions/"),
+        ("GET", "/api/v1/architecture/{id}/transitions/"),
+        ("GET", "/api/v1/diagrams/{id}/transitions/"),
+        ("GET", "/api/v1/documents/{id}/transitions/"),
+        ("GET", "/api/v1/glossary/{id}/transitions/"),
+        ("GET", "/api/v1/goals/{id}/transitions/"),
+        ("GET", "/api/v1/icds/{id}/transitions/"),
+        ("GET", "/api/v1/issues/{id}/transitions/"),
+        ("GET", "/api/v1/main-goals/{id}/transitions/"),
+        ("GET", "/api/v1/maingoals/{id}/transitions/"),
+        ("GET", "/api/v1/needs/{id}/transitions/"),
+        ("GET", "/api/v1/requirements/{id}/transitions/"),
+        ("GET", "/api/v1/risks/{id}/transitions/"),
+        ("GET", "/api/v1/test-cases/{id}/transitions/"),
+        ("GET", "/api/v1/testcases/{id}/transitions/"),
+        ("GET", "/api/v1/work-items/{id}/transitions/"),
+    ),
+    "artifact.versions": (
+        ("GET", "/api/v1/adrs/{id}/versions/"),
+        ("GET", "/api/v1/architecture/{id}/versions/"),
+        ("GET", "/api/v1/diagrams/{id}/versions/"),
+        ("GET", "/api/v1/documents/{id}/versions/"),
+        ("GET", "/api/v1/glossary/{id}/versions/"),
+        ("GET", "/api/v1/goals/{id}/versions/"),
+        ("GET", "/api/v1/icds/{id}/versions/"),
+        ("GET", "/api/v1/issues/{id}/versions/"),
+        ("GET", "/api/v1/main-goals/{id}/versions/"),
+        ("GET", "/api/v1/maingoals/{id}/versions/"),
+        ("GET", "/api/v1/needs/{id}/versions/"),
+        ("GET", "/api/v1/requirements/{id}/versions/"),
+        ("GET", "/api/v1/risks/{id}/versions/"),
+        ("GET", "/api/v1/test-cases/{id}/versions/"),
+        ("GET", "/api/v1/testcases/{id}/versions/"),
+        ("GET", "/api/v1/work-items/{id}/versions/"),
+    ),
+    "attribute_catalog.add_to_definition": (
+        ("POST", "/api/v1/attribute-catalog/{entry_id}/add-to-definition/"),
+    ),
+    "attribute_catalog.create": (("POST", "/api/v1/attribute-catalog/"),),
+    "attribute_catalog.deprecate": (
+        ("POST", "/api/v1/attribute-catalog/{entry_id}/deprecate/"),
+    ),
+    "attribute_catalog.export": (("GET", "/api/v1/attribute-catalog/export/"),),
+    "attribute_catalog.import": (("POST", "/api/v1/attribute-catalog/import/"),),
+    "attribute_catalog.list": (("GET", "/api/v1/attribute-catalog/"),),
+    "attribute_catalog.reorder": (
+        ("POST", "/api/v1/attribute-defaults/{item_type}/{preset}/reorder/"),
+    ),
+    "attribute_catalog.search": (("GET", "/api/v1/attribute-catalog/search/"),),
+    "attribute_catalog.update": (
+        ("PATCH", "/api/v1/attribute-catalog/{entry_id}/"),
+        ("PUT", "/api/v1/attribute-catalog/{entry_id}/"),
+    ),
+    "attribute_definition.count_usages": (
+        (
+            "GET",
+            "/api/v1/workspaces/{workspace_id}/attribute-definitions/{item_type}/usage/",
+        ),
+    ),
+    "attribute_definition.create": (
+        ("POST", "/api/v1/attribute-defaults/{item_type}/{preset}/"),
+    ),
+    "attribute_definition.create_workspace": (
+        (
+            "POST",
+            "/api/v1/workspaces/{workspace_id}/attribute-definitions/{item_type}/",
+        ),
+    ),
+    "attribute_definition.delete": (
+        ("DELETE", "/api/v1/attribute-defaults/{item_type}/{preset}/"),
+    ),
+    "attribute_definition.delete_workspace": (
+        (
+            "DELETE",
+            "/api/v1/workspaces/{workspace_id}/attribute-definitions/{item_type}/",
+        ),
+    ),
+    "attribute_definition.export": (
+        ("GET", "/api/v1/attribute-defaults/{item_type}/{preset}/export/"),
+    ),
+    "attribute_definition.export_workspace": (
+        (
+            "GET",
+            "/api/v1/workspaces/{workspace_id}/attribute-definitions/{item_type}/export/",
+        ),
+    ),
+    "attribute_definition.get": (
+        ("GET", "/api/v1/attribute-defaults/{item_type}/{preset}/"),
+        ("GET", "/api/v1/workspaces/{workspace_id}/attribute-definitions/{item_type}/"),
+    ),
+    "attribute_definition.import": (
+        ("POST", "/api/v1/attribute-defaults/{item_type}/{preset}/import/"),
+    ),
+    "attribute_definition.import_workspace": (
+        (
+            "POST",
+            "/api/v1/workspaces/{workspace_id}/attribute-definitions/{item_type}/import/",
+        ),
+    ),
+    "attribute_definition.list": (("GET", "/api/v1/attribute-defaults/"),),
+    "attribute_definition.reset": (
+        (
+            "POST",
+            "/api/v1/workspaces/{workspace_id}/attribute-definitions/{item_type}/reset/",
+        ),
+    ),
+    "attribute_definition.update": (
+        ("PUT", "/api/v1/workspaces/{workspace_id}/attribute-definitions/{item_type}/"),
+    ),
+    "attribute_migration.apply": (
+        ("POST", "/api/v1/attribute-migration/"),
+        ("POST", "/api/v1/attribute-migration/apply/"),
+    ),
+    "attribute_migration.dry_run": (("POST", "/api/v1/attribute-migration/plan/"),),
+    "attribute_migration.get_run": (
+        ("GET", "/api/v1/attribute-migration/runs/{run_id}/"),
+    ),
+    "attribute_migration.list_runs": (("GET", "/api/v1/attribute-migration/runs/"),),
+    "attribute_migration.plan": (("POST", "/api/v1/attribute-migration/plan/"),),
+    "attribute_migration.rollback": (
+        ("POST", "/api/v1/attribute-migration/runs/{run_id}/rollback/"),
+    ),
+    "audit.ai_review": (
+        ("POST", "/api/v1/workspaces/{workspace_id}/audit/ai-review/"),
+    ),
+    "audit.query": (("GET", "/api/v1/workspaces/{workspace_id}/audit/"),),
+    "audit.remediate": (
+        ("POST", "/api/v1/workspaces/{workspace_id}/audit/remediate/"),
+    ),
+    "audit.waive_finding": (
+        ("POST", "/api/v1/workspaces/{workspace_id}/audit/waivers/"),
+    ),
+    "audit.waivers": (("GET", "/api/v1/workspaces/{workspace_id}/audit/waivers/"),),
+    "baseline.compare": (("GET", "/api/v1/baselines/diff/"),),
+    "baseline.create": (
+        ("POST", "/api/v1/baselines/"),
+        ("POST", "/api/v1/workspaces/{workspace_pk}/baselines/"),
+    ),
+    "baseline.get": (("GET", "/api/v1/baselines/{id}/"),),
+    "baseline.list": (
+        ("GET", "/api/v1/baselines/"),
+        ("GET", "/api/v1/workspaces/{workspace_pk}/baselines/"),
+    ),
+    "baseline.rollback_apply": (("POST", "/api/v1/baselines/{id}/rollback/"),),
+    "baseline.rollback_preview": (("GET", "/api/v1/baselines/{id}/rollback-preview/"),),
+    "baseline.rollback_request": (
+        ("POST", "/api/v1/baselines/{id}/rollback-request/"),
+    ),
+    "baseline.set_tags": (("PUT", "/api/v1/baselines/{id}/tags/"),),
+    "change_request.adopt_finding": (
+        ("POST", "/api/v1/change-requests/{id}/impact-findings/{finding_id}/adopt/"),
+        ("POST", "/api/v1/changerequests/{id}/impact-findings/{finding_id}/adopt/"),
+    ),
+    "change_request.analyze_impact": (
+        ("POST", "/api/v1/change-requests/{id}/analyze-impact/"),
+        ("POST", "/api/v1/changerequests/{id}/analyze-impact/"),
+    ),
+    "change_request.create": (
+        ("POST", "/api/v1/change-requests/"),
+        ("POST", "/api/v1/changerequests/"),
+    ),
+    "change_request.delete": (
+        ("DELETE", "/api/v1/change-requests/{id}/"),
+        ("DELETE", "/api/v1/changerequests/{id}/"),
+    ),
+    "change_request.impact_context": (
+        ("GET", "/api/v1/change-requests/{id}/impact-context/"),
+        ("GET", "/api/v1/changerequests/{id}/impact-context/"),
+    ),
+    "change_request.impact_findings": (
+        ("GET", "/api/v1/change-requests/{id}/impact-findings/"),
+        ("GET", "/api/v1/changerequests/{id}/impact-findings/"),
+    ),
+    "change_request.impact_run": (
+        ("GET", "/api/v1/change-requests/{id}/impact-runs/{run_id}/"),
+        ("GET", "/api/v1/changerequests/{id}/impact-runs/{run_id}/"),
+    ),
+    "change_request.outdate": (
+        ("DELETE", "/api/v1/change-requests/{id}/"),
+        ("DELETE", "/api/v1/changerequests/{id}/"),
+    ),
+    "change_request.query": (
+        ("GET", "/api/v1/change-requests/"),
+        ("GET", "/api/v1/changerequests/"),
+    ),
+    "change_request.reactivate": (
+        ("POST", "/api/v1/change-requests/{id}/reactivate/"),
+        ("POST", "/api/v1/changerequests/{id}/reactivate/"),
+    ),
+    "change_request.read": (
+        ("GET", "/api/v1/change-requests/{id}/"),
+        ("GET", "/api/v1/changerequests/{id}/"),
+    ),
+    "change_request.submit_for_review": (
+        ("POST", "/api/v1/change-requests/{id}/transitions/"),
+        ("POST", "/api/v1/changerequests/{id}/transitions/"),
+    ),
+    "change_request.update": (
+        ("PATCH", "/api/v1/change-requests/{id}/"),
+        ("PATCH", "/api/v1/changerequests/{id}/"),
+    ),
+    "comment.create": (
+        ("POST", "/api/v1/comments/"),
+        ("POST", "/api/v1/artifacts/{artifact_id}/comments/"),
+    ),
+    "comment.list": (("GET", "/api/v1/comments/"),),
+    "comment.resolve": (("POST", "/api/v1/comments/{id}/resolve/"),),
+    "create_form_definition.get": (
+        ("GET", "/api/v1/system/create-form-config/"),
+        ("GET", "/api/v1/workspaces/{workspace_id}/create-form-config/"),
+        ("GET", "/api/v1/users/me/create-form-config/"),
+    ),
+    "create_form_definition.set": (
+        ("PATCH", "/api/v1/system/create-form-config/"),
+        ("PATCH", "/api/v1/workspaces/{workspace_id}/create-form-config/"),
+        ("PATCH", "/api/v1/users/me/create-form-config/"),
+    ),
+    "diagram.create": (("POST", "/api/v1/diagrams/"),),
+    "diagram.get": (("GET", "/api/v1/diagrams/{id}/"),),
+    "diagram.outdate": (("DELETE", "/api/v1/diagrams/{id}/"),),
+    "diagram.query": (("GET", "/api/v1/diagrams/"),),
+    "diagram.reactivate": (("POST", "/api/v1/diagrams/{id}/reactivate/"),),
+    "diagram.update": (
+        ("PATCH", "/api/v1/diagrams/{id}/"),
+        ("PUT", "/api/v1/diagrams/{id}/mermaid-source/"),
+    ),
+    "document.adopt": (("POST", "/api/v1/documents/{id}/adopt/"),),
+    "document.create": (("POST", "/api/v1/documents/"),),
+    "document.diff": (("GET", "/api/v1/documents/{id}/diff/"),),
+    "document.outdate": (("DELETE", "/api/v1/documents/{id}/"),),
+    "document.project": (("GET", "/api/v1/documents/{id}/view/"),),
+    "document.projection_status": (
+        ("POST", "/api/v1/documents/projection-status/"),
+        ("GET", "/api/v1/documents/{id}/projection/"),
+    ),
+    "document.query": (("GET", "/api/v1/documents/"),),
+    "document.reactivate": (("POST", "/api/v1/documents/{id}/reactivate/"),),
+    "document.read": (("GET", "/api/v1/documents/{id}/"),),
+    "document.transition": (("POST", "/api/v1/documents/{id}/transitions/"),),
+    "document.update": (("PATCH", "/api/v1/documents/{id}/"),),
+    "document.versions": (("GET", "/api/v1/documents/{id}/versions/"),),
+    "glossary.create": (("POST", "/api/v1/glossary/"),),
+    "glossary.delete": (("DELETE", "/api/v1/glossary/{id}/"),),
+    "glossary.outdate": (("DELETE", "/api/v1/glossary/{id}/"),),
+    "glossary.query": (("GET", "/api/v1/glossary/"),),
+    "glossary.reactivate": (("POST", "/api/v1/glossary/{id}/reactivate/"),),
+    "glossary.read": (("GET", "/api/v1/glossary/{id}/"),),
+    "glossary.reference_insert": (("POST", "/api/v1/glossary/references/insert/"),),
+    "glossary.reference_resolve": (("POST", "/api/v1/glossary/references/resolve/"),),
+    "glossary.reference_upgrade_to_head": (
+        ("POST", "/api/v1/glossary/references/upgrade-to-head/"),
+    ),
+    "glossary.update": (("PATCH", "/api/v1/glossary/{id}/"),),
+    "goal.create": (("POST", "/api/v1/goals/"),),
+    "goal.create_version": (("PATCH", "/api/v1/goals/{id}/"),),
+    "goal.delete": (("DELETE", "/api/v1/goals/{id}/"),),
+    "goal.list_versions": (("GET", "/api/v1/goals/{id}/versions/"),),
+    "goal.outdate": (("POST", "/api/v1/goals/{id}/outdate/"),),
+    "goal.query": (("GET", "/api/v1/goals/"),),
+    "goal.reactivate": (("POST", "/api/v1/goals/{id}/reactivate/"),),
+    "goal.read": (("GET", "/api/v1/goals/{id}/"),),
+    "goal.transition": (("POST", "/api/v1/goals/{id}/transitions/"),),
+    "goal.update": (("PATCH", "/api/v1/goals/{id}/"),),
+    "group.add_member": (("POST", "/api/v1/groups/{id}/members/"),),
+    "group.create": (("POST", "/api/v1/groups/"),),
+    "group.list": (("GET", "/api/v1/groups/"),),
+    "group.members": (("GET", "/api/v1/groups/{id}/members/"),),
+    "group.move_member": (("POST", "/api/v1/groups/{id}/members/move/"),),
+    "group.remove_member": (("POST", "/api/v1/groups/{id}/members/remove/"),),
+    "icd.create": (("POST", "/api/v1/icds/"),),
+    "icd.query": (("GET", "/api/v1/icds/"),),
+    "icd.read": (("GET", "/api/v1/icds/{id}/"),),
+    "icd.update": (("PATCH", "/api/v1/icds/{id}/"),),
+    "interview.abandon": (("POST", "/api/v1/interviews/{id}/abandon/"),),
+    "interview.answer": (("POST", "/api/v1/interviews/{id}/answer/"),),
+    "interview.chat": (("POST", "/api/v1/interviews/{id}/chat/"),),
+    "interview.formalize": (("POST", "/api/v1/interviews/{id}/formalize/"),),
+    "interview.get": (("GET", "/api/v1/interviews/{id}/"),),
+    "interview.get_state": (("GET", "/api/v1/interviews/{id}/state/"),),
+    "interview.grounding_context": (("GET", "/api/v1/interviews/{id}/grounding/"),),
+    "interview.list": (("GET", "/api/v1/interviews/"),),
+    "interview.propose": (("GET", "/api/v1/interviews/{id}/propose/"),),
+    "interview.set_target": (("POST", "/api/v1/interviews/{id}/set_target/"),),
+    "interview.start": (("POST", "/api/v1/interviews/"),),
+    "issue.create": (("POST", "/api/v1/issues/"),),
+    "issue.delete": (("DELETE", "/api/v1/issues/{id}/"),),
+    "issue.outdate": (("DELETE", "/api/v1/issues/{id}/"),),
+    "issue.query": (("GET", "/api/v1/issues/"),),
+    "issue.reactivate": (("POST", "/api/v1/issues/{id}/reactivate/"),),
+    "issue.read": (("GET", "/api/v1/issues/{id}/"),),
+    "issue.update": (("PATCH", "/api/v1/issues/{id}/"),),
+    "link_type.create": (("POST", "/api/v1/link-type-defaults/"),),
+    "link_type.get": (
+        ("GET", "/api/v1/link-type-defaults/"),
+        ("GET", "/api/v1/workspaces/{workspace_id}/link-type-definitions/"),
+    ),
+    "link_type.list": (
+        ("GET", "/api/v1/link-type-defaults/"),
+        ("GET", "/api/v1/workspaces/{workspace_id}/link-type-definitions/"),
+    ),
+    "link_type.reset": (
+        ("DELETE", "/api/v1/link-type-defaults/{key}/"),
+        (
+            "POST",
+            "/api/v1/workspaces/{workspace_id}/link-type-definitions/{key}/reset/",
+        ),
+    ),
+    "link_type.update": (
+        ("PUT", "/api/v1/link-type-defaults/{key}/"),
+        ("PUT", "/api/v1/workspaces/{workspace_id}/link-type-definitions/{key}/"),
+    ),
+    "main_goal.approve": (
+        ("POST", "/api/v1/main-goals/{id}/approve/"),
+        ("POST", "/api/v1/maingoals/{id}/approve/"),
+    ),
+    "main_goal.create_manual": (
+        ("POST", "/api/v1/main-goals/"),
+        ("POST", "/api/v1/maingoals/"),
+    ),
+    "main_goal.generate": (
+        ("POST", "/api/v1/main-goals/generate/"),
+        ("POST", "/api/v1/maingoals/generate/"),
+    ),
+    "main_goal.list_versions": (
+        ("GET", "/api/v1/main-goals/{id}/versions/"),
+        ("GET", "/api/v1/maingoals/{id}/versions/"),
+    ),
+    "main_goal.query": (
+        ("GET", "/api/v1/main-goals/"),
+        ("GET", "/api/v1/maingoals/"),
+    ),
+    "main_goal.read": (("GET", "/api/v1/main-goals/current/"),),
+    "memory.ask": (("POST", "/api/v1/workspaces/{workspace_id}/memory/ask/"),),
+    "memory.delete_workspace": (
+        ("DELETE", "/api/v1/system/memory/workspaces/{workspace_id}/"),
+        ("DELETE", "/api/v1/workspaces/{workspace_id}/memory/entries/"),
+    ),
+    "memory.digest": (
+        ("GET", "/api/v1/workspaces/{workspace_id}/memory/digest/"),
+        ("GET", "/api/v1/artifacts/{artifact_id}/memory/digest/"),
+    ),
+    "memory.export": (("GET", "/api/v1/system/memory/entries/export/"),),
+    "memory.forget": (("DELETE", "/api/v1/memory/entries/{entry_id}/"),),
+    "memory.get": (("GET", "/api/v1/memory/entries/{entry_id}/"),),
+    "memory.list": (
+        ("GET", "/api/v1/workspaces/{workspace_id}/memory/entries/"),
+        ("GET", "/api/v1/system/memory/entries/"),
+    ),
+    "memory.overview": (("GET", "/api/v1/system/memory/workspaces/"),),
+    "memory.projection": (("GET", "/api/v1/system/memory/projection/"),),
+    "memory.promote": (("POST", "/api/v1/memory/entries/{entry_id}/promote/"),),
+    "memory.query": (("GET", "/api/v1/workspaces/{workspace_id}/memory/search/"),),
+    "memory.session_summaries": (
+        (
+            "GET",
+            "/api/v1/workspaces/{workspace_id}/memory/sessions/{session_id}/summaries/",
+        ),
+    ),
+    "memory.settings": (("PUT", "/api/v1/system/memory-settings/"),),
+    "memory.write": (
+        ("POST", "/api/v1/workspaces/{workspace_id}/memory/entries/"),
+        ("POST", "/api/v1/artifacts/{artifact_id}/memory/"),
+        ("POST", "/api/v1/system/memory/entries/"),
+    ),
+    "metrics.catalog": (("GET", "/api/v1/metrics/catalog/"),),
+    "metrics.get": (("GET", "/api/v1/metrics/"),),
+    "milestone.bind_baseline": (("POST", "/api/v1/milestones/{id}/bind-baseline/"),),
+    "milestone.create": (("POST", "/api/v1/milestones/"),),
+    "milestone.get": (("GET", "/api/v1/milestones/{id}/"),),
+    "milestone.list": (("GET", "/api/v1/milestones/"),),
+    "milestone.record_audit": (("POST", "/api/v1/milestones/{id}/record-audit/"),),
+    "milestone.update": (("PATCH", "/api/v1/milestones/{id}/"),),
+    "needs.create": (
+        ("POST", "/api/v1/needs/"),
+        ("POST", "/api/v1/workspaces/{workspace_pk}/needs/"),
+    ),
+    "needs.derive_requirements": (
+        ("POST", "/api/v1/needs/{id}/derive-requirements/"),
+        ("POST", "/api/v1/needs/{id}/derive/"),
+    ),
+    "needs.outdate": (("DELETE", "/api/v1/needs/{id}/"),),
+    "needs.query": (("GET", "/api/v1/needs/"),),
+    "needs.reactivate": (("POST", "/api/v1/needs/{id}/reactivate/"),),
+    "needs.read": (("GET", "/api/v1/needs/{id}/"),),
+    "needs.update": (("PATCH", "/api/v1/needs/{id}/"),),
+    "permissions.list": (("GET", "/api/v1/workspaces/{workspace_id}/permissions/"),),
+    "permissions.revoke": (
+        ("DELETE", "/api/v1/workspaces/{workspace_id}/permissions/"),
+    ),
+    "permissions.set_rule": (
+        ("POST", "/api/v1/workspaces/{workspace_id}/permissions/"),
+    ),
+    "preference.get": (
+        ("GET", "/api/v1/users/me/preference-values/effective/"),
+        ("GET", "/api/v1/workspaces/{workspace_id}/preference-values/effective/"),
+    ),
+    "preference.registry": (("GET", "/api/v1/preference-values/registry/"),),
+    "preference.set": (("PATCH", "/api/v1/users/me/preference-values/"),),
+    "preference.set_default": (
+        ("PATCH", "/api/v1/workspaces/{workspace_id}/preference-values/"),
+        ("PATCH", "/api/v1/system/preference-values/"),
+    ),
+    "prompt_template.create": (
+        ("PUT", "/api/v1/prompt-templates/"),
+        ("PUT", "/api/v1/prompt-templates/slots/{name}/"),
+    ),
+    "prompt_template.get": (("GET", "/api/v1/prompt-templates/slots/"),),
+    "prompt_template.list": (("GET", "/api/v1/prompt-templates/"),),
+    "prompt_template.render_preview": (
+        ("POST", "/api/v1/prompt-templates/slots/{name}/render-preview/"),
+    ),
+    "prompt_template.review": (
+        ("POST", "/api/v1/prompt-templates/slots/{name}/review/"),
+    ),
+    "prompt_template.update": (("PATCH", "/api/v1/prompt-templates/"),),
+    "prompt_template.validate": (
+        ("POST", "/api/v1/prompt-templates/slots/{name}/validate/"),
+    ),
+    "prompt_variable.clear": (("DELETE", "/api/v1/prompt-variables/{name}/"),),
+    "prompt_variable.get": (("GET", "/api/v1/prompt-variables/"),),
+    "prompt_variable.list": (("GET", "/api/v1/prompt-variables/"),),
+    "prompt_variable.set": (("PUT", "/api/v1/prompt-variables/{name}/"),),
+    "quality.assess": (("POST", "/api/v1/workspaces/{workspace_id}/quality/assess/"),),
+    "quality.query": (
+        ("GET", "/api/v1/workspaces/{workspace_id}/quality/{entity_type}/{entity_id}/"),
+    ),
+    "requirement.acceptance_criteria.check": (
+        ("PATCH", "/api/v1/requirements/{id}/acceptance-criteria/{index}/"),
+    ),
+    "requirement.acceptance_criteria.get": (
+        ("GET", "/api/v1/requirements/{id}/acceptance-criteria/"),
+    ),
+    "requirement.check_consistency_status": (
+        ("GET", "/api/v1/consistency-status/{task_id}/"),
+    ),
+    "requirement.create": (("POST", "/api/v1/requirements/"),),
+    "requirement.decompose": (
+        ("POST", "/api/v1/requirements/{id}/decompose-next-level/"),
+    ),
+    "requirement.derive": (("POST", "/api/v1/requirements/{id}/derive/"),),
+    "requirement.get": (("GET", "/api/v1/requirements/{id}/"),),
+    "requirement.outdate": (("DELETE", "/api/v1/requirements/{id}/"),),
+    "requirement.query": (("GET", "/api/v1/requirements/"),),
+    "requirement.reactivate": (("POST", "/api/v1/requirements/{id}/reactivate/"),),
+    "requirement.update": (("PATCH", "/api/v1/requirements/{id}/"),),
+    "requirement_bundle.attribute_schema": (("GET", "/api/v1/attribute-schema/"),),
+    "requirement_bundle.compression_status": (
+        ("GET", "/api/v1/bundle-compression-status/{task_id}/"),
+    ),
+    "requirement_bundle.export": (
+        ("GET", "/api/v1/architecture/{id}/requirement-bundle/"),
+    ),
+    "review.list_pending": (
+        ("GET", "/api/v1/reviews/pending/"),
+        ("GET", "/api/v1/workspaces/{workspace_id}/reviews/pending/"),
+    ),
+    "risk.create": (("POST", "/api/v1/risks/"),),
+    "risk.delete": (("DELETE", "/api/v1/risks/{id}/"),),
+    "risk.outdate": (("DELETE", "/api/v1/risks/{id}/"),),
+    "risk.query": (("GET", "/api/v1/risks/"),),
+    "risk.reactivate": (("POST", "/api/v1/risks/{id}/reactivate/"),),
+    "risk.read": (("GET", "/api/v1/risks/{id}/"),),
+    "risk.update": (("PATCH", "/api/v1/risks/{id}/"),),
+    "saved_view.apply": (("GET", "/api/v1/saved-views/{id}/apply/"),),
+    "saved_view.create": (("POST", "/api/v1/saved-views/"),),
+    "saved_view.delete": (("DELETE", "/api/v1/saved-views/{id}/"),),
+    "saved_view.list": (("GET", "/api/v1/saved-views/"),),
+    "saved_view.update": (("PATCH", "/api/v1/saved-views/{id}/"),),
+    "suggestion.accept": (
+        ("POST", "/api/v1/suggestions/{suggestion_id}/accept/"),
+        ("POST", "/api/v1/trace-links/{id}/confirm/"),
+        ("POST", "/api/v1/tracelinks/{id}/confirm/"),
+    ),
+    "suggestion.capture": (("POST", "/api/v1/suggestions/capture/"),),
+    "suggestion.list": (("GET", "/api/v1/suggestions/"),),
+    "suggestion.reject": (
+        ("POST", "/api/v1/suggestions/{suggestion_id}/reject/"),
+        ("POST", "/api/v1/trace-links/{id}/discard/"),
+        ("POST", "/api/v1/tracelinks/{id}/discard/"),
+    ),
+    "summary.get": (("GET", "/api/v1/workspaces/{workspace_id}/summaries/"),),
+    "summary.refresh": (
+        (
+            "POST",
+            "/api/v1/workspaces/{workspace_id}/summaries/{artifact_type}/refresh/",
+        ),
+    ),
+    "test.create": (
+        ("POST", "/api/v1/test-cases/"),
+        ("POST", "/api/v1/testcases/"),
+    ),
+    "test.derive_from_requirement": (
+        ("POST", "/api/v1/requirements/{id}/derive-testcase/"),
+    ),
+    "test.get": (
+        ("GET", "/api/v1/test-cases/{id}/"),
+        ("GET", "/api/v1/testcases/{id}/"),
+    ),
+    "test.link": (("POST", "/api/v1/trace-links/"),),
+    "test.mark_reviewed": (
+        ("POST", "/api/v1/test-cases/{id}/review/"),
+        ("POST", "/api/v1/testcases/{id}/review/"),
+    ),
+    "test.outdate": (
+        ("DELETE", "/api/v1/test-cases/{id}/"),
+        ("DELETE", "/api/v1/testcases/{id}/"),
+    ),
+    "test.query": (
+        ("GET", "/api/v1/test-cases/"),
+        ("GET", "/api/v1/testcases/"),
+    ),
+    "test.reactivate": (
+        ("POST", "/api/v1/test-cases/{id}/reactivate/"),
+        ("POST", "/api/v1/testcases/{id}/reactivate/"),
+    ),
+    "test.run_complete": (
+        ("POST", "/api/v1/test-runs/{id}/complete/"),
+        ("POST", "/api/v1/testruns/{id}/complete/"),
+    ),
+    "test.run_create": (
+        ("POST", "/api/v1/test-runs/"),
+        ("POST", "/api/v1/testruns/"),
+    ),
+    "test.run_get": (
+        ("GET", "/api/v1/test-runs/{id}/"),
+        ("GET", "/api/v1/testruns/{id}/"),
+    ),
+    "test.run_list": (
+        ("GET", "/api/v1/test-runs/"),
+        ("GET", "/api/v1/testruns/"),
+    ),
+    "test.run_report_results": (
+        ("POST", "/api/v1/test-runs/{id}/results/"),
+        ("POST", "/api/v1/test-runs/{id}/results/bulk/"),
+        ("POST", "/api/v1/testruns/{id}/results/"),
+        ("POST", "/api/v1/testruns/{id}/results/bulk/"),
+    ),
+    "test.update": (
+        ("PATCH", "/api/v1/test-cases/{id}/"),
+        ("PATCH", "/api/v1/testcases/{id}/"),
+    ),
+    "traceability.create_link": (
+        ("POST", "/api/v1/trace-links/"),
+        ("POST", "/api/v1/tracelinks/"),
+    ),
+    "traceability.query": (
+        ("GET", "/api/v1/trace-links/{id}/"),
+        ("GET", "/api/v1/tracelinks/{id}/"),
+    ),
+    "traceability.query_links": (
+        ("GET", "/api/v1/trace-links/"),
+        ("GET", "/api/v1/tracelinks/"),
+    ),
+    "traceability.suggest_links": (
+        ("POST", "/api/v1/workspaces/{workspace_id}/traceability/suggest-links/"),
+    ),
+    "traceability.suggest_links_status": (
+        ("GET", "/api/v1/traceability/suggest-links-status/{task_id}/"),
+    ),
+    "tree_display_config.get": (
+        ("GET", "/api/v1/system/tree-display-config/"),
+        ("GET", "/api/v1/workspaces/{workspace_id}/tree-display-config/"),
+        ("GET", "/api/v1/users/me/tree-display-config/"),
+    ),
+    "tree_display_config.set": (
+        ("PATCH", "/api/v1/system/tree-display-config/"),
+        ("PATCH", "/api/v1/workspaces/{workspace_id}/tree-display-config/"),
+        ("PATCH", "/api/v1/users/me/tree-display-config/"),
+    ),
+    "user.activate": (("POST", "/api/v1/users/{id}/activate/"),),
+    "user.assign_role": (("POST", "/api/v1/workspaces/{workspace_id}/members/"),),
+    "user.assign_tenant_admin": (("POST", "/api/v1/users/{id}/tenant-admin/"),),
+    "user.create": (("POST", "/api/v1/users/"),),
+    "user.deactivate": (("POST", "/api/v1/users/{id}/deactivate/"),),
+    "user.list": (("GET", "/api/v1/users/"),),
+    "user.reactivate_role": (
+        ("POST", "/api/v1/workspaces/{workspace_id}/members/{user_id}/reactivate/"),
+    ),
+    "user.revoke_tenant_admin": (("DELETE", "/api/v1/users/{id}/tenant-admin/"),),
+    "user.suspend_role": (
+        ("POST", "/api/v1/workspaces/{workspace_id}/members/{user_id}/suspend/"),
+    ),
+    "work_item.checkpoint": (("POST", "/api/v1/work-items/"),),
+    "work_item.create": (("POST", "/api/v1/work-items/"),),
+    "work_item.outdate": (("DELETE", "/api/v1/work-items/{id}/"),),
+    "work_item.query": (("GET", "/api/v1/work-items/"),),
+    "work_item.reactivate": (("POST", "/api/v1/work-items/{id}/reactivate/"),),
+    "work_item.read": (("GET", "/api/v1/work-items/{id}/"),),
+    "work_item.resume": (("GET", "/api/v1/work-items/resume/"),),
+    "work_item.set_progress": (("PATCH", "/api/v1/work-items/{id}/"),),
+    "work_item.transition": (("POST", "/api/v1/work-items/{id}/transition/"),),
+    "work_item.update": (("PATCH", "/api/v1/work-items/{id}/"),),
+    "workflow_default.add_state": (
+        ("POST", "/api/v1/workflow-defaults/{item_type}/{preset}/states/"),
+    ),
+    "workflow_default.add_transition": (
+        ("POST", "/api/v1/workflow-defaults/{item_type}/{preset}/transitions/"),
+    ),
+    "workflow_default.delete_state": (
+        ("DELETE", "/api/v1/workflow-defaults/{item_type}/{preset}/states/{state_id}/"),
+    ),
+    "workflow_default.delete_transition": (
+        (
+            "DELETE",
+            "/api/v1/workflow-defaults/{item_type}/{preset}/transitions/{transition_id}/",
+        ),
+    ),
+    "workflow_default.get": (
+        ("GET", "/api/v1/workflow-defaults/{item_type}/{preset}/"),
+    ),
+    "workflow_default.initialize": (
+        ("POST", "/api/v1/workflow-defaults/{item_type}/{preset}/initialize/"),
+    ),
+    "workflow_default.list": (("GET", "/api/v1/workflow-defaults/"),),
+    "workflow_default.update_state": (
+        ("PATCH", "/api/v1/workflow-defaults/{item_type}/{preset}/states/{state_id}/"),
+    ),
+    "workflow_default.update_transition": (
+        (
+            "PATCH",
+            "/api/v1/workflow-defaults/{item_type}/{preset}/transitions/{transition_id}/",
+        ),
+    ),
+    "workspace.clone": (("POST", "/api/v1/workspaces/{id}/clone/"),),
+    "workspace.close": (("POST", "/api/v1/workspaces/{id}/close/"),),
+    "workspace.create": (("POST", "/api/v1/workspaces/"),),
+    "workspace.delete": (
+        ("POST", "/api/v1/workspaces/{id}/delete/"),
+        ("DELETE", "/api/v1/workspaces/{id}/"),
+    ),
+    "workspace.get_context": (("GET", "/api/v1/workspaces/{id}/"),),
+    "workspace.get_preferences": (
+        ("GET", "/api/v1/workspaces/{workspace_id}/preference-values/effective/"),
+    ),
+    "workspace.list": (("GET", "/api/v1/workspaces/"),),
+    "workspace.reactivate": (("POST", "/api/v1/workspaces/{id}/reactivate/"),),
+
+}
+
+
+def mapped_rest_operations() -> set[tuple[str, str]]:
+    """Every ``(METHOD, path)`` pair the mapping claims, as a set."""
+    return {
+        (method, path)
+        for pairs in TOOL_REST_TWINS.values()
+        for method, path in pairs
+    }
+
+
+# ---------------------------------------------------------------------------
+# The committed operations inventory (#2214)
+#
+# ``rest_api/tests/fixtures/openapi_operations_manifest.json`` is a drift-gated
+# inventory of every published ``(path, method)`` pair: it is pinned to the live
+# drf-spectacular schema in both directions by
+# ``rest_api/tests/test_schema_completeness_1388.py``. That makes it the
+# mechanical enumeration source for "which REST operations exist" — a
+# hand-written list here would be a second, silently rotting copy.
+# ---------------------------------------------------------------------------
+
+OPERATIONS_MANIFEST_PATH = (
+    Path(__file__).resolve().parents[2]
+    / "rest_api"
+    / "tests"
+    / "fixtures"
+    / "openapi_operations_manifest.json"
+)
+
+def load_operations_manifest() -> set[tuple[str, str]]:
+    """Return the committed inventory as a set of ``(METHOD, path)`` pairs.
+
+    Fails loudly when the file is missing or empty: a ratchet that silently
+    measures nothing passes vacuously, which is the one failure mode this whole
+    batch exists to remove.
+    """
+    if not OPERATIONS_MANIFEST_PATH.is_file():
+        raise AssertionError(
+            f"{OPERATIONS_MANIFEST_PATH} is missing. It is the committed "
+            "inventory of every published (path, method) pair and the only "
+            "enumeration source this ratchet measures against; regenerate it "
+            "deliberately (see test_schema_completeness_1388.py)."
+        )
+    document = json.loads(OPERATIONS_MANIFEST_PATH.read_text(encoding="utf-8"))
+    operations = document.get("operations")
+    if not operations:
+        raise AssertionError(
+            f"{OPERATIONS_MANIFEST_PATH} holds no operations. A ratchet must "
+            "never pass because it measured an empty set."
+        )
+    return {(str(method).upper(), path) for path, method in operations}
+
+
+def operations_of(tool_name: str) -> tuple[tuple[str, str], ...]:
+    """The REST operations twin to *tool_name* (empty when unmapped)."""
+    return TOOL_REST_TWINS.get(tool_name, ())
+
 
 
 __all__ = [
     "ENTITY_SPECS",
     "MCP_ONLY_BY_DESIGN",
     "REST_ONLY_BY_DESIGN",
+    "OPERATIONS_MANIFEST_PATH",
+    "TOOL_REST_TWINS",
+    "load_operations_manifest",
+    "mapped_rest_operations",
+    "operations_of",
 ]

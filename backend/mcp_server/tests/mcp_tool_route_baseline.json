@@ -1,0 +1,32 @@
+{
+  "_comment": [
+    "OPEN bucket of the MCP tool -> REST route classification (#2214), for",
+    "backend/mcp_server/tests/test_entity_surface_parity.py.",
+    "",
+    "WHAT THIS FILE IS: a MEASUREMENT, not a decision. Every live MCP tool must",
+    "be in exactly one of three buckets:",
+    "  1. MAPPED              -- named in entity_surface_matrix.TOOL_REST_TWINS",
+    "                            with the REST operation(s) that expose the same",
+    "                            capability;",
+    "  2. MCP_ONLY_BY_DESIGN  -- listed in entity_surface_matrix.MCP_ONLY_BY_DESIGN",
+    "                            with a reason and a tracker item;",
+    "  3. OPEN                -- THIS FILE: measured, but no REST twin recorded",
+    "                            yet and no 'by design' decision taken.",
+    "",
+    "HOW IT MOVES: the list only SHRINKS by classifying an entry into MAPPED or",
+    "MCP_ONLY_BY_DESIGN. A NEW entry here is a regression -- a tool appeared and",
+    "nobody said which of the three it is. Entries are plain strings carrying an",
+    "'#NNN' issue marker (the framework's legacy form); per-entry prose lives in",
+    "the pull request that adds it, not in the baseline.",
+    "",
+    "Regenerate with:",
+    "  MCP_TOOL_ROUTE_REBASELINE=/tmp/mcp-tool-route.json \\",
+    "    pytest mcp_server/tests/test_entity_surface_parity.py -q",
+    "",
+    "State at #2214: EMPTY. All 336 live tools are classified -- 312 MAPPED and",
+    "24 MCP_ONLY_BY_DESIGN -- so there is nothing left to keep open. The file",
+    "still has to exist: it is what turns 'a new tool nobody classified' into a",
+    "failing gate instead of a quiet omission."
+  ],
+  "violations": []
+}

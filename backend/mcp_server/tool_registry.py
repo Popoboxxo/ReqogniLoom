@@ -514,6 +514,14 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
         read_only=frozenset({
             "audit.ai_review",
             "audit.query",
+            # #2214: the fail-closed default classified this as WRITE, so a
+            # read-tier API key could not call it and the write-RBAC gate ran
+            # on a pure read. docs/api/MCP-SURFACE.md section 7 has always
+            # documented it as a read-only SE-Auditor run any workspace member
+            # may call; AuditService.run_audit persists nothing (it enumerates
+            # findings, loads suppressions for decision-time matching and
+            # returns a report), so the list was simply incomplete.
+            "audit.se_audit",
             "audit.waivers",
         }),
         governance_tools=frozenset({

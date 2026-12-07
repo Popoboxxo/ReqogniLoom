@@ -1424,9 +1424,12 @@ class TestAuditWaiverRegistryGating:
 
     def test_audit_namespace_is_not_bulk_reclassified(self):
         registry = ToolRegistry()
-        # M1: audit.se_audit keeps its AUTHOR tier (Operation.WRITE) â€” it must
-        # NOT be lifted to ADMIN by adding "audit" to the namespace set.
-        assert registry._required_scope_operation("audit.se_audit") is Operation.WRITE
+        # M1: audit.se_audit is READ (it persists nothing -- see
+        # AuditService.run_audit); the point of this assertion is that it is NOT
+        # lifted to ADMIN by adding "audit" to the namespace set. #2214 fixed
+        # the opposite error: the fail-closed default had classified it WRITE,
+        # so a read-tier API key could not call a documented read tool.
+        assert registry._required_scope_operation("audit.se_audit") is Operation.READ
         assert registry._required_scope_operation("audit.query") is Operation.READ
         assert registry._required_scope_operation("audit.ai_review") is Operation.READ
         # The suppression grant is the one ADMIN-tier tool in this namespace.
@@ -1440,6 +1443,23 @@ class TestAuditWaiverRegistryGating:
         # The scope gate itself stays READ (the handler adds the authority
         # check â€” see TestAuditWaiversAuthority).
         assert ToolRegistry()._required_scope_operation("audit.waivers") is Operation.READ
+
+    def test_a_read_only_key_passes_both_gates_for_se_audit(self):
+        """#2214: the two gates that made a documented read tool unreachable.
+
+        ``audit.se_audit`` persists nothing, but until #2214 the fail-closed
+        default classified it write, so (a) the write-RBAC gate ran on a pure
+        read and (b) a ``read_only``-scoped API key was refused by the scope
+        gate. Both gates are pinned here, not just the classification, because
+        either one alone would have kept the tool unreachable.
+        """
+        from auth_tenancy.services.authorization import scope_denial_reason
+
+        registry = ToolRegistry()
+        operation = registry._required_scope_operation("audit.se_audit")
+        assert operation is Operation.READ
+        assert registry._is_write_tool("audit.se_audit") is False
+        assert scope_denial_reason("read_only", operation) is None
 
 
 @pytest.mark.django_db

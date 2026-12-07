@@ -29,7 +29,10 @@ names; the #2233 follow-ups added the workspace create/clone twins
 `audit.remediate` (163 -> 164 writes) and `change_request.adopt_finding`
 (164 -> 165 writes); #2214 added the `glossary.reference_insert` write
 (165 -> 166 writes), its two reference reads (110 -> 112 read names) and the
-three `saved_view.*` writes (166 -> 169 writes).
+three `saved_view.*` writes (166 -> 169 writes). #2214 also declared
+`audit.se_audit` read-only, which the fail-closed default had been gating as a
+write: that moves a name into `_READ_ONLY_TOOL_NAMES` (112 -> 113) but leaves
+the *write catalogue* untouched, because the tool was never declared there.
 """
 from __future__ import annotations
 
@@ -96,4 +99,21 @@ def test_write_tool_names_are_pinned() -> None:
     # change_request.adopt_finding (164 -> 165 writes). #2214 added the
     # glossary.reference_insert write (165 -> 166), its two reference reads
     # (110 -> 112 read names) and the three saved_view writes (166 -> 169).
+    # The `audit.se_audit` reclassification added no write: it was gated as a
+    # write by the fail-closed default, never declared in this catalogue.
     assert len(registry._WRITE_TOOL_PREFIXES) == 169
+
+
+def test_read_only_tool_names_are_pinned() -> None:
+    """The read-exempt allowlist is the fail-closed gate's other half.
+
+    A name that silently *leaves* this set is re-gated as a write, which is how
+    ``audit.se_audit`` ended up unreachable for read-tier API keys until #2214.
+    Pinned by count so a reclassification is a deliberate edit of this number.
+    """
+    assert isinstance(registry._READ_ONLY_TOOL_NAMES, frozenset)
+    # 112 after the #2214 glossary/saved_view batch; +1 for the audit.se_audit
+    # correction (it was classified write by the fail-closed default).
+    assert len(registry._READ_ONLY_TOOL_NAMES) == 113
+    assert "audit.se_audit" in registry._READ_ONLY_TOOL_NAMES
+    assert "audit.se_audit" not in registry._WRITE_TOOL_PREFIXES

@@ -493,6 +493,33 @@ MCP-only. That MCP-only status is now stated from the REST side as well — see
 [REST conventions § 5](REST-CONVENTIONS.md#5-vcrm-is-mcp-only), so a reader of
 the REST docs learns the capability exists instead of only finding it here.
 
+### 6.1 The three-bucket model (and where it lives)
+
+"Has this tool a REST twin?" used to be answered by reading both surfaces by
+hand, one tool at a time — which is how a batch of REST routes ended up with no
+agent-reachable counterpart while every individual test stayed green. Since
+[#2214](https://github.com/Popoboxxo/ReqogniLoom/issues/2214) the answer is
+data, in ONE module:
+
+**`backend/mcp_server/tests/entity_surface_matrix.py`** is the authoritative
+classification. Every live MCP tool is in exactly one bucket:
+
+| Bucket | Meaning | Authoritative structure |
+|--------|---------|-------------------------|
+| **MAPPED** | The tool has a REST twin; the exact `(METHOD, path)` operation(s) are named. | `TOOL_REST_TWINS` |
+| **MCP_ONLY_BY_DESIGN** | No REST twin, on purpose, with a reason and a tracker item. | `MCP_ONLY_BY_DESIGN` |
+| **OPEN** | Measured, but no twin recorded yet. | `mcp_tool_route_baseline.json` |
+
+One gate enforces it, registered in the shared ratchet framework
+(`mcp_server/tests/ratchet_framework.py`, the one table of re-baseline entry
+points): `mcp_server/tests/test_entity_surface_parity.py`
+(`$MCP_TOOL_ROUTE_REBASELINE`). It fails when a tool is in no bucket, in two
+buckets, or when a baselined OPEN entry no longer reproduces. The OPEN bucket is
+a *measurement*: it only shrinks by classifying an entry into MAPPED or
+BY_DESIGN, and a new entry there is a regression that has to be justified.
+Counts as measured at #2214: 336 tools — 312 MAPPED, 24 MCP-only, 0 OPEN.
+Re-derive them from the baseline rather than trusting this sentence.
+
 ---
 
 ## 7. Read/write classification
@@ -516,6 +543,16 @@ read-only SE-Auditor run that any workspace member may call, so only the waiver
 (the act that accepts a known deviation) is lifted to ADMIN. The authoritative
 set is `mcp_server.tool_registry._GOVERNANCE_TOOL_NAMESPACES` /
 `_GOVERNANCE_TOOL_NAMES`.
+
+Until [#2214](https://github.com/Popoboxxo/ReqogniLoom/issues/2214) that
+sentence was documentation only: `audit.se_audit` was missing from the
+fail-closed read allowlist (`_READ_ONLY_TOOL_NAMES`), so the registry treated
+the run as a **write** — a read-tier API key was refused and the write-RBAC gate
+ran on a call that persists nothing (`AuditService.run_audit` enumerates
+findings, loads suppressions for decision-time matching and returns a report).
+The tool is now declared read-only, and
+`test_tool_registry_policy_consolidation.py` pins the allowlist so the next
+omission fails instead of silently re-gating a documented read tool.
 
 Note that `baseline.list` / `baseline.get` / `baseline.compare` /
 `baseline.rollback_preview` stay READ-tier; the mutating baseline tools —

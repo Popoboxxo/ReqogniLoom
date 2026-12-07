@@ -13,6 +13,8 @@ route/tool so a rename is caught instead of leaving dead weight.
 """
 from __future__ import annotations
 
+from mcp_server.tests.entity_surface_matrix import MCP_ONLY_BY_DESIGN
+
 #: MCP memory tool -> the REST memory route name(s) providing the same
 #: capability. A tool maps to more than one route where REST splits a capability
 #: by URL (workspace vs artifact scope).
@@ -34,11 +36,15 @@ _MCP_TO_REST_ROUTES: dict[str, set[str]] = {
 }
 
 #: MCP memory tools with no REST route by design (reason mandatory).
+#:
+#: Owned by the surface matrix since #2214: the classification lives in ONE
+#: table (``mcp_server/tests/entity_surface_matrix.py::MCP_ONLY_BY_DESIGN``) so
+#: a memory tool cannot be "known to be route-less" here and unknown to the
+#: tool-route ratchet that classifies the whole catalogue.
 _MCP_TOOLS_WITHOUT_REST_ROUTE: dict[str, str] = {
-    "memory.remember_interaction": (
-        "explicit consolidation trigger (#1300); the automatic path is the "
-        "interview outbox -> MemoryProjector, which has no REST endpoint"
-    ),
+    exclusion.surface: exclusion.reason
+    for exclusion in MCP_ONLY_BY_DESIGN
+    if exclusion.surface.startswith("memory.")
 }
 
 #: REST memory routes with no MCP tool by design (reason mandatory). These are

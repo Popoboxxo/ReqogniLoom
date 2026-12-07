@@ -49,6 +49,7 @@ Re-baseline entry points (the one table -- add a ratchet here, nowhere else)
 Ratchet                 Canonical env var          Legacy alias (kept)    Command                                                                                                                Writes
 ======================  =========================  =====================  ========================================================================================================================  ==============================================================
 entity-surface-parity   ENTITY_SURFACE_REBASELINE  ENTITY_SURFACE_DUMP    ENTITY_SURFACE_REBASELINE=/tmp/entity-surface.json pytest mcp_server/tests/test_entity_surface_parity.py -q                /tmp/entity-surface.json -- a CANDIDATE entity_surface_baseline.json; copy it over deliberately
+mcp-tool-route          MCP_TOOL_ROUTE_REBASELINE  --                     MCP_TOOL_ROUTE_REBASELINE=/tmp/mcp-tool-route.json pytest mcp_server/tests/test_entity_surface_parity.py -q   /tmp/mcp-tool-route.json -- a CANDIDATE mcp_tool_route_baseline.json; copy it over deliberately
 design-system           DESIGN_SYSTEM_REBASELINE   DESIGN_SYSTEM_RATCHET_ DESIGN_SYSTEM_REBASELINE=1 npx vitest run src/test/design-system-ratchet.test.ts                                                frontend/src/test/design-system-ratchet.baseline.json, in place
                                                     DUMP
 tool-manifest-drift     TOOL_MANIFEST_REBASELINE   --                     TOOL_MANIFEST_REBASELINE=1 pytest mcp_server/tests/test_tool_manifest_drift.py -q                                               docs/agent-templates/tool-manifest.json, regenerated from the live registry
@@ -210,6 +211,21 @@ REBASELINE_ENTRY_POINTS: tuple[RebaselineEntryPoint, ...] = (
         ),
         writes=(
             "/tmp/entity-surface.json -- a CANDIDATE entity_surface_baseline.json; "
+            "the committed file is only ever replaced by a deliberate copy"
+        ),
+    ),
+    RebaselineEntryPoint(
+        ratchet="mcp-tool-route",
+        suite="backend/mcp_server/tests/test_entity_surface_parity.py",
+        canonical_env="MCP_TOOL_ROUTE_REBASELINE",
+        placeholder="<path>",
+        legacy_env="",
+        command=(
+            "MCP_TOOL_ROUTE_REBASELINE=/tmp/mcp-tool-route.json "
+            "pytest mcp_server/tests/test_entity_surface_parity.py -q"
+        ),
+        writes=(
+            "/tmp/mcp-tool-route.json -- a CANDIDATE mcp_tool_route_baseline.json; "
             "the committed file is only ever replaced by a deliberate copy"
         ),
     ),

@@ -53,6 +53,7 @@
     "attribute_migration.plan",
     "audit.ai_review",
     "audit.query",
+    "audit.se_audit",
     "audit.waivers",
     "baseline.compare",
     "baseline.get",
