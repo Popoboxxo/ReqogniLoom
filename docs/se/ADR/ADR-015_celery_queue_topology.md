@@ -261,6 +261,37 @@ Die Entscheidung ist umgesetzt und live belegt:
 
 ---
 
+## Nachtrag (Issue #2295, 2026-12-07) — fünfte Queue + Beat-Heartbeat ohne Worker
+
+Zwei Ergänzungen, die die Entscheidung oben **nicht** ersetzen, sondern ihren
+Geltungsbereich erweitern:
+
+1. **Fünfte Queue `embedding`.** `application.embed_rows` (ein Task pro Zeile)
+   wurde beim Seed mit ~2 500 Nachrichten auf `default` publiziert. Der
+   Worker zieht FIFO, also lag jeder Control-Plane-Task hinter diesem Backlog.
+   `application.embed_rows` hat jetzt eine eigene Queue (`routing_key='embedding'`,
+   gleicher `direct`-Exchange) und steht in der `-Q`-Liste **desselben** Workers
+   (kein neuer Service, keine neue Skalierungseinheit). `admin_ops.*` ist
+   explizit auf `default` gepinnt, damit eine künftige Bulk-Route den
+   Control-Plane-Namensraum nicht mitzieht.
+2. **Der `celery_beat`-Heartbeat wird vom Beat-Scheduler selbst geschrieben**
+   (`admin_ops.beat_scheduler.HeartbeatDatabaseScheduler`, via
+   `CELERY_BEAT_SCHEDULER`; Datensemantik unverändert: derselbe Cache-Key,
+   `timeout=None`, Stale-Fenster 3 × 60 s). Vorher schrieb ihn der geplante Task
+   `admin_ops.record_celery_beat_heartbeat` — also erst, nachdem ein Worker ihn
+   aus der Queue gezogen hatte. Damit hing „lebt Beat?" an der Queue-Position.
+
+Das schwächt den Readiness-Vertrag (ADR-010) nicht: `celery_beat` („Beat lebt")
+und `celery_worker` („ein Worker lebt") bleiben getrennte Pflicht-Checks;
+`celery_worker` prüft über den Celery-**Control**-Kanal
+(`control.inspect().ping()`), der nicht queue-gebunden ist. Ein toter Beat
+schreibt keinen Tick mehr → Timestamp veraltet → weiterhin 503. Der geplante
+Task bleibt als registrierter, nicht mehr terminierter Legacy-Task bestehen
+(ältere Deployments haben noch eine `PeriodicTask`-Zeile). Belege:
+`backend/admin_ops/tests/test_issue_2295_beat_liveness.py`.
+
+---
+
 *Erstellt durch `senior-developer` am 2026-10-03 als Doku-Artefakt zum Port von
 `994ed0b3` ("give each celery queue a distinct routing key") auf den Zweig
 `feat/w2-p1`. Status `accepted` seit 2026-10-03; die Entscheidung ist zugleich die

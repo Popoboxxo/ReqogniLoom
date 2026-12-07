@@ -234,8 +234,11 @@ services:
       # Hot-reload: mount source code
       - ./backend:/app
     # Single line on purpose — see the note in docker-compose.yml.
+    # `-Q` mirrors the base stack (#2295): without `embedding` here, a dev stack
+    # would route `application.embed_rows` to a queue nothing consumes and
+    # embeddings would silently never run.
     command: >
-      sh -c "celery -A reqogniloom worker --loglevel=debug --concurrency=${CELERY_CONCURRENCY:-2}"
+      sh -c "celery -A reqogniloom worker --loglevel=debug -Q default,llm,events,memory,embedding --concurrency=${CELERY_CONCURRENCY:-2}"
 
   celery-beat:
     # Development: same hot-reload mount as backend/celery (#171 — without this

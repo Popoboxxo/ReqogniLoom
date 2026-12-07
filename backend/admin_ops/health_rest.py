@@ -20,10 +20,13 @@ Design constraints:
   avoids probing an unloaded model instead of blocking (see
   ``_check_memory_embedding``).
 * ``celery_beat`` liveness is derived from a cache-backed heartbeat written
-  by the beat-scheduled task ``admin_ops.record_celery_beat_heartbeat`` (see
-  :mod:`admin_ops.celery_beat_heartbeat`). A fresh timestamp proves the
-  ``beat -> broker -> worker`` chain is alive; the web worker only *reads* it,
-  so the check itself stays side-effect free.
+  by the beat scheduler process itself on every tick
+  (``admin_ops.beat_scheduler.HeartbeatDatabaseScheduler``, see
+  :mod:`admin_ops.celery_beat_heartbeat`). A fresh timestamp proves the beat
+  scheduler loop is running; the web worker only *reads* it, so the check
+  itself stays side-effect free. Since issue #2295 the heartbeat no longer
+  travels through a worker queue, so queue depth cannot make a live beat look
+  dead.
 * The defensive 403 backstop answers with the one canonical error envelope
   (``rest_api.serializers.build_error_response``, GitHub #1081) — the same
   builder every other admin_ops adapter uses.
@@ -137,14 +140,17 @@ def _check_celery_worker() -> dict[str, str]:
 def _check_celery_beat() -> dict[str, str]:
     """Check beat liveness via the cache-backed heartbeat.
 
-    Beat runs the periodic task ``admin_ops.record_celery_beat_heartbeat``,
-    which writes the current epoch timestamp into the shared cache. This
-    function only reads that value back and classifies its age.
+    The beat scheduler process writes the current epoch timestamp into the
+    shared cache on every tick (``admin_ops.beat_scheduler``, issue #2295).
+    This function only reads that value back and classifies its age.
 
-    Because the timestamp is written by a worker executing a beat-scheduled
-    task, a fresh heartbeat proves the whole ``beat -> broker -> worker``
-    chain is alive. Combined with :func:`_check_celery_worker` an operator can
-    tell a dead worker apart from a dead beat.
+    Because the writer is the scheduler loop itself, a fresh heartbeat proves
+    the beat process is running its loop — nothing else, and deliberately so:
+    worker liveness is a separate check (:func:`_check_celery_worker`, over the
+    non-queue-bound control channel), so an operator can still tell a dead
+    worker apart from a dead beat. The previous writer was a scheduled task,
+    which made this check depend on a worker draining a task queue — a bulk
+    backlog then reported a healthy beat as ``unknown``.
 
     Status semantics:
 

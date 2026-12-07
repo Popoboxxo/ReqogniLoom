@@ -1,15 +1,15 @@
 """Functional celery-beat liveness probe (ADR-010 §3, RES-05).
 
-Exit code 0 only while the beat-scheduled heartbeat is fresh; non-zero
-otherwise. Docker then marks the beat container unhealthy when beat stops
-dispatching — a plain ``pgrep`` (the previous check) proves only that the
-process exists, so a hung beat stayed "healthy".
+Exit code 0 only while the beat heartbeat is fresh; non-zero otherwise. Docker
+then marks the beat container unhealthy when beat stops ticking — a plain
+``pgrep`` (the previous check) proves only that the process exists, so a hung
+beat stayed "healthy".
 
-The heartbeat is written by the periodic task
-``admin_ops.record_celery_beat_heartbeat`` (see
-:mod:`admin_ops.celery_beat_heartbeat`), which runs on its own 60s cadence
-independent of any user schedule. A stale value therefore means beat is not
-ticking — it does not false-red on a quiet business schedule.
+The heartbeat is written by the beat scheduler process itself on every tick
+(``admin_ops.beat_scheduler.HeartbeatDatabaseScheduler``, see
+:mod:`admin_ops.celery_beat_heartbeat`; issue #2295). It is therefore
+independent of every user schedule and of any task-queue backlog. A stale value
+means beat is not ticking — it does not false-red on a quiet business schedule.
 
 This command reads the shared cache only; it performs no database access and
 has no side effects.

@@ -1671,11 +1671,18 @@ CELERY_RESULT_BACKEND: str = f"redis://{_CELERY_REDIS_PASSWORD_PART}{_REDIS_HOST
 #    the 1st of each month); it is fail-safe by construction — it exports first
 #    and only drops the partition when the export reported success, and it
 #    no-ops with a warning when AUDIT_COLD_STORAGE_BACKEND is unconfigured.
-# 3. Celery-beat liveness heartbeat (issue #822). Beat runs this task, which
-#    writes an epoch timestamp into the shared cache; the system-health
-#    dashboard (backend/admin_ops/health_rest.py) reads it back and reports the
-#    ``celery_beat`` row as ok/down based on its age. The interval is the single
-#    source of truth for both the schedule below and the staleness window.
+# 3. Celery-beat liveness heartbeat (issue #822). The epoch timestamp is *not*
+#    written by a scheduled task any more (issue #2295): beat itself writes it
+#    on every scheduler tick. The scheduler is
+#    ``admin_ops.beat_scheduler.HeartbeatDatabaseScheduler`` (see
+#    ``CELERY_BEAT_SCHEDULER`` below), so proving "beat is alive" no longer
+#    needs a worker to drain a message from a FIFO queue — the bulk
+#    ``application.embed_rows`` backlog on ``default`` used to starve the old
+#    ``record-celery-beat-heartbeat`` entry and left readiness at 503 on a
+#    healthy stack. The system-health dashboard
+#    (backend/admin_ops/health_rest.py) reads the value back and reports the
+#    ``celery_beat`` row as ok/down based on its age. The interval is still the
+#    single source of truth for the staleness window.
 CELERY_BEAT_HEARTBEAT_INTERVAL_SECONDS = 60
 
 # 4. Periodic Honcho dream (Plan A T-A4-2). ``memory.consolidate_all`` asks the
@@ -1709,13 +1716,15 @@ except ValueError as exc:
     ) from exc
 
 CELERY_BEAT_SCHEDULE = {
+    # Deliberately no "record-celery-beat-heartbeat" entry (issue #2295): the
+    # heartbeat is recorded by the beat scheduler process itself (see
+    # CELERY_BEAT_SCHEDULER). Scheduling it through a worker queue made beat
+    # liveness depend on queue position, so a bulk embedding backlog kept
+    # readiness at 503. The task stays registered as documented legacy
+    # (admin_ops/tasks.py) for PeriodicTask rows synced by older deployments.
     "dispatch-outbox-events": {
         "task": "application.dispatch_outbox_events",
         "schedule": timedelta(seconds=5),
-    },
-    "record-celery-beat-heartbeat": {
-        "task": "admin_ops.record_celery_beat_heartbeat",
-        "schedule": timedelta(seconds=CELERY_BEAT_HEARTBEAT_INTERVAL_SECONDS),
     },
     # ADR-014 §3: delete expired Idempotency-Key records hourly so the replay
     # store stays bounded (TTL × rate).
@@ -1846,7 +1855,13 @@ if AUDIT_ARCHIVE_ENABLED:
 
 # Use database scheduler for Celery Beat (REQ-030)
 # Requires django_celery_beat to be in INSTALLED_APPS and initialized with migrations
-CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
+#
+# Issue #2295: the project subclass records the ``celery_beat`` liveness
+# heartbeat on every scheduler tick (see admin_ops/beat_scheduler.py), so beat
+# liveness is proven by the beat process itself and cannot be starved by a
+# worker queue backlog. It IS a ``DatabaseScheduler`` — only the heartbeat hook
+# is added.
+CELERY_BEAT_SCHEDULER = "admin_ops.beat_scheduler:HeartbeatDatabaseScheduler"
 
 # ---------------------------------------------------------------------------
 # Outbox — transaction binding and unbound-publish reporting (issue #1438)

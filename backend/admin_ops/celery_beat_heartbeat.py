@@ -1,19 +1,28 @@
 """Celery-beat liveness heartbeat.
 
-Celery Beat schedules the periodic task
-``admin_ops.record_celery_beat_heartbeat`` (see ``CELERY_BEAT_SCHEDULE`` in
-``reqogniloom.settings``). That task calls :func:`record_heartbeat`, which
-writes the current epoch timestamp into Django's default cache. The
-system-health dashboard reads it back via
+The timestamp is written by the **beat scheduler process itself**
+(:class:`admin_ops.beat_scheduler.HeartbeatDatabaseScheduler`, configured via
+``CELERY_BEAT_SCHEDULER``): every scheduler tick calls
+:func:`record_heartbeat_safely`, which writes the current epoch timestamp into
+Django's default cache. The system-health dashboard reads it back via
 :func:`admin_ops.health_rest._check_celery_beat` and compares its age against
 :data:`HEARTBEAT_STALE_AFTER_SECONDS`.
 
-Why this proves liveness: the timestamp is only written when a scheduled run
-actually reaches a worker, i.e. the full ``beat -> broker -> worker`` chain is
-alive. That is exactly what the old ``PeriodicTask`` row-count could not show.
-Combined with the existing ``celery_worker`` check an operator can distinguish
-a dead *worker* (worker check down, heartbeat still fresh until it goes stale)
-from a dead *beat* (worker check up, heartbeat stale).
+Why beat-local (issue #2295): the heartbeat used to be a *scheduled task*
+(``admin_ops.record_celery_beat_heartbeat``) that a worker had to execute, so
+proving "beat is alive" required a full ``beat -> broker -> worker`` roundtrip
+through a FIFO task queue. A bulk ``application.embed_rows`` backlog on the
+shared ``default`` queue starved that task indefinitely: beat dispatched, the
+timestamp was never written, and readiness reported ``celery_beat: unknown``
+on a perfectly healthy stack. Writing from the scheduler loop removes the
+worker from the proof of *beat* liveness — and weakens nothing, because worker
+liveness is proven separately by :func:`admin_ops.health_rest._check_celery_worker`
+over the control channel (``celery_app.control.inspect().ping()``), which is
+not queue-bound and therefore not blocked by that backlog.
+
+The legacy worker task is kept registered as documented, unscheduled legacy
+(a ``PeriodicTask`` row synced by an older deployment keeps working); it writes
+the same key through the same helper.
 
 Non-expiring by design (issue #822 acceptance): the cached timestamp is written
 with ``timeout=None`` (Django caches such values forever). A finite TTL would
@@ -30,16 +39,21 @@ side-effect free from the web worker's perspective, which only reads.
 """
 from __future__ import annotations
 
+import logging
 import time
 
 from django.conf import settings
 from django.core.cache import cache
 
+logger = logging.getLogger(__name__)
+
 #: Cache key holding the last heartbeat epoch timestamp (seconds).
 HEARTBEAT_CACHE_KEY = "reqogniloom:celery_beat:heartbeat"
 
-#: How often the heartbeat task is scheduled to run, in seconds. Sourced from
-#: the shared setting so the schedule and the staleness window cannot drift.
+#: Expected refresh cadence of the heartbeat, in seconds. Sourced from the
+#: shared setting so the staleness window cannot drift from the deployment's
+#: expectation. Since issue #2295 the beat scheduler refreshes the value far
+#: more often (every tick); this interval is only the yardstick for "stale".
 HEARTBEAT_INTERVAL_SECONDS: int = int(
     getattr(settings, "CELERY_BEAT_HEARTBEAT_INTERVAL_SECONDS", 60)
 )
@@ -63,6 +77,27 @@ def record_heartbeat() -> None:
     cache.set(HEARTBEAT_CACHE_KEY, time.time(), timeout=None)
 
 
+def record_heartbeat_safely() -> bool:
+    """Record a heartbeat, swallowing and logging any cache failure.
+
+    Both writers must survive a cache outage: the beat scheduler (a crash there
+    stops *every* periodic task) and the legacy task, whose #822 contract is
+    that a cache outage never turns into a task failure. Returning a bool rather
+    than raising keeps that "never crash the loop" contract explicit for callers
+    and makes the write observable to tests.
+
+    Returns:
+        ``True`` when the timestamp was written, ``False`` when the cache call
+        failed (the failure is logged with its traceback).
+    """
+    try:
+        record_heartbeat()
+    except Exception:  # noqa: BLE001 - a cache outage must not kill beat
+        logger.exception("could not record the celery beat heartbeat")
+        return False
+    return True
+
+
 def read_heartbeat_timestamp() -> float | None:
     """Return the last recorded heartbeat timestamp, or ``None`` if absent.
 
@@ -81,4 +116,5 @@ __all__ = [
     "HEARTBEAT_STALE_AFTER_SECONDS",
     "read_heartbeat_timestamp",
     "record_heartbeat",
+    "record_heartbeat_safely",
 ]

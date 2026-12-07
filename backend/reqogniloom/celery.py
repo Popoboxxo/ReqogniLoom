@@ -24,7 +24,9 @@ app.config_from_object('django.conf:settings', namespace='CELERY')
 #   - llm      : LLM adapter capability runs (potentially long / rate-limited).
 #   - events   : domain-event outbox dispatch (latency-sensitive, high volume).
 #   - memory   : AI-memory projection tasks (ai-memory-and-search plan).
-#   - default  : everything else (resilience/audit maintenance tasks).
+#   - embedding: bulk row-embedding fan-out after a seed/import (issue #2295) —
+#                thousands of one-row tasks, deliberately kept off `default`.
+#   - default  : everything else (resilience/audit/control-plane maintenance).
 #
 # RES-04 / AUD-2026-09-120 — DECISION (Option A, "real routing"):
 # The queues are kept because each one has a distinct purpose and a matching
@@ -48,6 +50,10 @@ app.conf.task_queues = (
     Queue('llm', exchange=_DEFAULT_EXCHANGE, routing_key='llm'),
     Queue('events', exchange=_DEFAULT_EXCHANGE, routing_key='events'),
     Queue('memory', exchange=_DEFAULT_EXCHANGE, routing_key='memory'),
+    # #2295: bulk row embedding. A fresh seed enqueues ~2.5k one-row
+    # `application.embed_rows` tasks; on `default` that FIFO backlog buried
+    # every control-plane task behind it (the beat heartbeat first of all).
+    Queue('embedding', exchange=_DEFAULT_EXCHANGE, routing_key='embedding'),
 )
 app.conf.task_default_queue = 'default'
 # Pin the publish target explicitly. The 'default' routing key is bound by the
@@ -66,6 +72,16 @@ app.conf.task_routes = {
         'routing_key': 'llm',
     },
     'memory.*': {'queue': 'memory', 'routing_key': 'memory'},
+    # #2295: a seed/import fans out thousands of one-row embedding tasks. Keep
+    # them on their own queue so a bulk backlog can never again sit in the same
+    # FIFO lane as control-plane work (the beat heartbeat that used to be
+    # scheduled on `default`, and every other short maintenance task).
+    'application.embed_rows': {'queue': 'embedding', 'routing_key': 'embedding'},
+    # #2295: explicit control-plane pin. Unrouted tasks already land on
+    # `default` via task_default_queue; this keeps that intent readable and
+    # stops a future bulk `application.*` route from sweeping admin_ops tasks
+    # onto a heavy queue by accident.
+    'admin_ops.*': {'queue': 'default', 'routing_key': 'default'},
 }
 
 # ---------------------------------------------------------------------------

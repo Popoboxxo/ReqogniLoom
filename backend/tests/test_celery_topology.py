@@ -13,6 +13,9 @@ Covers the audit findings fixed here:
 * AUD-2026-09-126 — ``task_acks_late`` / ``task_reject_on_worker_lost`` were
   left at celery's pre-ack defaults, so an OOM-killed worker lost the in-flight
   task.
+* Issue #2295 — the bulk embedding fan-out (``application.embed_rows``) shared
+  the ``default`` queue with control-plane work, so a post-seed backlog could
+  bury short maintenance tasks. It now has its own ``embedding`` queue.
 
 These tests exercise the real ``reqogniloom.celery`` app configuration and the
 in-memory kombu transport; they need no database and no broker.
@@ -28,7 +31,8 @@ def _queues():
 
 def test_task_queues_are_named_and_unique():
     names = [q.name for q in _queues()]
-    assert names == ["default", "llm", "events", "memory"]
+    # (#2295) `embedding` was added for the bulk row-embedding fan-out.
+    assert names == ["default", "llm", "events", "memory", "embedding"]
     assert len(names) == len(set(names))
 
 
@@ -63,6 +67,10 @@ def test_routed_tasks_target_their_own_queue():
         "application.dispatch_outbox_events": "events",
         "memory.consolidate_interaction": "memory",
         "audit.archive_lifecycle_manager": "default",
+        # #2295: the bulk embedding fan-out gets its own queue, and the
+        # control-plane admin_ops namespace is pinned to `default` on purpose.
+        "application.embed_rows": "embedding",
+        "admin_ops.record_celery_beat_heartbeat": "default",
     }
     for task_name, queue_name in expected.items():
         route = app.amqp.router.route({}, task_name)
@@ -103,7 +111,13 @@ def test_single_publish_matches_exactly_one_queue():
                 count += 1
             received[queue.name] = count
 
-    assert received == {"default": 0, "llm": 1, "events": 0, "memory": 0}, received
+    assert received == {
+        "default": 0,
+        "llm": 1,
+        "events": 0,
+        "memory": 0,
+        "embedding": 0,
+    }, received
 
 
 def test_default_routing_key_matches_only_the_default_queue():
@@ -135,7 +149,13 @@ def test_default_routing_key_matches_only_the_default_queue():
                 count += 1
             received[queue.name] = count
 
-    assert received == {"default": 1, "llm": 0, "events": 0, "memory": 0}, received
+    assert received == {
+        "default": 1,
+        "llm": 0,
+        "events": 0,
+        "memory": 0,
+        "embedding": 0,
+    }, received
 
 
 def test_late_acknowledgement_is_enabled():

@@ -48,30 +48,44 @@ def test_outbox_task_targets_correct_module():
     )
 
 
-def test_celery_beat_heartbeat_task_in_beat_schedule():
-    """[issue #822] Beat schedule contains the celery-beat heartbeat task once.
+def test_celery_beat_heartbeat_is_written_by_the_scheduler():
+    """[issue #2295] The heartbeat must not wait for a worker to drain a queue.
 
-    The heartbeat is the basis for the ``celery_beat`` health row; if it is
-    missing (or duplicated) the liveness check can never report ``ok``/``down``.
+    Issue #822 wired the heartbeat as a *scheduled task*. That made "is beat
+    alive?" depend on a task queue: a bulk ``application.embed_rows`` backlog on
+    ``default`` starved the task, the cache key was never written and readiness
+    reported ``celery_beat: unknown`` on a healthy stack. The heartbeat is now
+    recorded by the beat scheduler process itself, so this pins
+    (a) the scheduler class is a ``DatabaseScheduler`` with the heartbeat hook and
+    (b) the worker roundtrip is gone from ``CELERY_BEAT_SCHEDULE``.
     """
+    from celery.utils.imports import symbol_by_name
     from django.conf import settings
+    from django_celery_beat.schedulers import DatabaseScheduler
 
-    beat_schedule = settings.CELERY_BEAT_SCHEDULE
-    task_names = [entry["task"] for entry in beat_schedule.values()]
-    assert task_names.count("admin_ops.record_celery_beat_heartbeat") == 1, (
-        "Expected exactly one 'admin_ops.record_celery_beat_heartbeat' entry "
-        f"in CELERY_BEAT_SCHEDULE, got: {task_names}"
+    # `module:attribute` is Celery's form — resolve it with Celery's resolver.
+    scheduler_cls = symbol_by_name(settings.CELERY_BEAT_SCHEDULER)
+    assert issubclass(scheduler_cls, DatabaseScheduler), scheduler_cls
+    assert "tick" in vars(scheduler_cls), (
+        "CELERY_BEAT_SCHEDULER no longer overrides tick() — the celery_beat "
+        "health row would go back to depending on a worker"
+    )
+
+    task_names = [entry["task"] for entry in settings.CELERY_BEAT_SCHEDULE.values()]
+    assert "admin_ops.record_celery_beat_heartbeat" not in task_names, (
+        "the beat heartbeat must not be scheduled as a worker task again "
+        f"(it can be starved by queue depth); schedule: {task_names}"
     )
 
 
 def test_celery_beat_heartbeat_task_registered():
-    """[issue #822] The scheduled heartbeat is a registered Celery Task.
+    """[issue #822, #2295] The legacy heartbeat task stays registered.
 
-    The schedule entry alone is not enough: if the name in
-    ``CELERY_BEAT_SCHEDULE`` did not resolve to an actual ``@shared_task`` the
-    worker would reject the message and the heartbeat would silently never be
-    recorded. Mirror the ``test_llm_capability_task_registered`` pattern and
-    pin both the Celery Task type and the exact registered name.
+    The schedule entry is gone (see above), but the task must remain a
+    registered ``@shared_task``: an older deployment whose database still holds
+    the ``record-celery-beat-heartbeat`` ``PeriodicTask`` row would otherwise
+    get "received unregistered task" errors every minute. It writes the same
+    cache key as the scheduler, so it can only refresh the heartbeat.
     """
     from celery import Task
 
@@ -84,8 +98,8 @@ def test_celery_beat_heartbeat_task_registered():
     assert record_celery_beat_heartbeat.name == "admin_ops.record_celery_beat_heartbeat", (
         f"Task name mismatch: expected "
         f"'admin_ops.record_celery_beat_heartbeat', got "
-        f"{record_celery_beat_heartbeat.name!r}. The name must match the entry "
-        "in CELERY_BEAT_SCHEDULE so beat can deliver the message."
+        f"{record_celery_beat_heartbeat.name!r}. A PeriodicTask row synced by an "
+        "older deployment delivers under that name."
     )
 
 

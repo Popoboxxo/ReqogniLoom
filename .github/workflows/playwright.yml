@@ -351,8 +351,8 @@ jobs:
           DEFAULT_TENANT_ID: '1'
           LLM_PROVIDER: mock
         run: |
-          celery -A reqogniloom worker --loglevel=info -Q default,llm,events,memory --concurrency=2 &
-          celery -A reqogniloom beat -l info --scheduler django_celery_beat.schedulers:DatabaseScheduler &
+          celery -A reqogniloom worker --loglevel=info -Q default,llm,events,memory,embedding --concurrency=2 &
+          celery -A reqogniloom beat -l info &
 
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7

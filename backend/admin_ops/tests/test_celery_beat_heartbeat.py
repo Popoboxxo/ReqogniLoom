@@ -3,9 +3,12 @@ Tests for the celery-beat heartbeat liveness mechanism (issue #822).
 
 The heartbeat replaces the old, always-``unknown`` ``celery_beat`` health row
 that only counted ``PeriodicTask`` rows (misleading under the
-``DatabaseScheduler`` + static ``CELERY_BEAT_SCHEDULE``). Beat runs a
-scheduled task which writes an epoch timestamp into the shared cache; the
-health check reads it back and classifies the age.
+``DatabaseScheduler`` + static ``CELERY_BEAT_SCHEDULE``). Since issue #2295 the
+epoch timestamp is written by the beat scheduler process itself
+(``admin_ops.beat_scheduler.HeartbeatDatabaseScheduler``) on every tick; the
+health check reads it back and classifies the age. The worker-side task
+(``admin_ops.record_celery_beat_heartbeat``) is unscheduled legacy that writes
+the same key.
 
 No live Redis/Celery is required: ``settings_test`` forces LocMemCache and the
 heartbeat module is exercised directly against it.
@@ -72,10 +75,12 @@ class TestSharedTask:
         assert hb.read_heartbeat_timestamp() is not None
 
     def test_task_swallows_cache_errors(self) -> None:
-        """A cache outage must not crash the beat loop."""
+        """A cache outage must not fail the task (#822)."""
         from admin_ops.tasks import record_celery_beat_heartbeat
 
-        with patch("admin_ops.tasks.record_heartbeat") as record:
+        # #2295: the task now writes through the shared safe helper, so the
+        # failing call is the helper's own `record_heartbeat`.
+        with patch("admin_ops.celery_beat_heartbeat.record_heartbeat") as record:
             record.side_effect = OSError("cache down")
             record_celery_beat_heartbeat()  # must not raise
 
