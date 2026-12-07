@@ -18,9 +18,15 @@
  * per entity type just to render a "N states" badge that has no meaning in
  * an attribute editor. Only the type-compatible pieces are shared; the
  * type-INcompatible piece gets its own minimal, correctly-typed equivalent.
+ *
+ * The definition draft itself — state cluster A, the dirty snapshots, the FE-01
+ * cancel gate, the optimistic-lock `version`, the save/reset lifecycle and the
+ * section/attribute edits — lives in `use-attribute-definition-draft.ts`. This
+ * file keeps the route/query-param derivation, the page I/O (export, import,
+ * catalog copy), the presentational state and the JSX.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMatch, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
@@ -29,19 +35,13 @@ import {
   downloadAttributeDefinitionDocument,
   type AttributeDefinitionDocument,
   type AttributeItemType,
-  type AttributeOrigin,
-  type AttributeReorderConflict,
-  type AttributeSpec,
-  type LayoutToken,
-  type NewAttributeInput,
   type OnCollision,
-  type SectionLayout,
-  type SectionSpec,
 } from "../../api/attribute-definitions";
 import {
   attributeCatalogApi,
   type AttributeCatalogEntry,
 } from "../../api/attributeCatalog";
+import type { WorkflowPresetKey } from "../../api/workflows";
 import type { WorkspacePreset } from "../../types";
 import { useAuth } from "../../context/AuthContext";
 import { useWorkspace } from "../../context/WorkspaceContext";
@@ -49,62 +49,21 @@ import { PageHeader } from "../shared/PageHeader";
 import { useToast } from "../shared/Toast/useToast";
 import { Toast } from "../shared/Toast/Toast";
 import { useAttributeConfirmations } from "./use-attribute-confirmations";
+import { useAttributeDefinitionDraft } from "./use-attribute-definition-draft";
 import { useAttributeViewMode } from "./use-attribute-view-mode";
-import { PresetSegmentedControl } from "../WorkflowEditor/PresetSegmentedControl";
 import { WORKFLOW_PRESETS } from "../WorkflowEditor/constants";
-import {
-  deleteSectionToken,
-  pruneAttributeFlows,
-  pruneSectionFlow,
-  renameSectionToken,
-} from "../shared/ArtifactForm/layout-flow";
 import styles from "./AttributeEditor.module.css";
 import { AttributeEditorDialogs } from "./AttributeEditorDialogs";
+import {
+  ATTRIBUTE_ITEM_TYPES,
+  AttributeEditorToolbar,
+} from "./AttributeEditorToolbar";
 import { AttributeInspector } from "./AttributeInspector";
 import { AttributeList } from "./AttributeList";
 import { AttributeTable } from "./AttributeTable";
 import { LayoutFlowEditor } from "./LayoutFlowEditor";
-import {
-  deleteSection,
-  deleteSectionSpec,
-  anchorBefore,
-  indexAfterAnchor,
-  moveAnchor,
-  moveAttribute,
-  moveSection,
-  patchAttribute,
-  renameSection,
-  renameSectionSpec,
-  setSectionAttributeFlow,
-  setSectionLayout,
-  toggleSectionVisible,
-} from "./attribute-edits";
+import { patchAttribute } from "./attribute-edits";
 import { toUserErrorMessage } from "../../utils/userErrorMessage";
-
-/** The 10 bootstrapped item types (`AttributeItemType`, see
- * `api/attribute-definitions.ts`) — deliberately its own list, not
- * `WORKFLOW_ENTITY_TYPES` (see module docstring above). */
-const ATTRIBUTE_ITEM_TYPES: readonly AttributeItemType[] = [
-  "Requirement",
-  "StakeholderNeed",
-  "ArchitectureElement",
-  "TestCase",
-  "Adr",
-  "Risk",
-  "Issue",
-  "Goal",
-  "Icd",
-  "GlossaryTerm",
-  "ChangeRequest",
-];
-
-/** Where one attribute must land, as the atomic reorder call describes it
- * (feature #1260): the section plus the neighbour it follows (`null` = front). */
-interface ReorderTarget {
-  name: string;
-  section: string;
-  after: string | null;
-}
 
 const DEFAULT_ITEM_TYPE: AttributeItemType = "Requirement";
 
@@ -147,131 +106,61 @@ export function AttributeEditorPage({
   const preset = (WORKFLOW_PRESETS.find((p) => p === searchParams.get("preset")) ??
     "standard") as WorkspacePreset;
 
-  const [attributes, setAttributes] = useState<AttributeSpec[]>([]);
-  const [loaded, setLoaded] = useState<AttributeSpec[]>([]);
-  const [sections, setSections] = useState<SectionSpec[]>([]);
-  const [loadedSections, setLoadedSections] = useState<SectionSpec[]>([]);
-  /** WS4 #938: `undefined` = the definition stores NO `section_flow` (the
-   * additive default; a save must omit the key), `[]` = a stored empty flow. */
-  const [sectionFlow, setSectionFlow] = useState<LayoutToken[] | undefined>(undefined);
-  const [loadedSectionFlow, setLoadedSectionFlow] = useState<LayoutToken[] | undefined>(
-    undefined
-  );
-  const [showLayout, setShowLayout] = useState(false);
-  const [isCustomized, setIsCustomized] = useState(false);
-  /** Feature #1260: the definition `version` this editor last read — the
-   * optimistic-lock precondition every reorder call sends. */
-  const [version, setVersion] = useState<number | undefined>(undefined);
-  /** The move that reverses the last drop, or `null` (feature #1260). Rendered
-   * as the toast's "Undo" action; cleared once the toast is dismissed. */
-  const [pendingUndo, setPendingUndo] = useState<ReorderTarget | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [emptySections, setEmptySections] = useState<string[]>([]);
-  const [newSection, setNewSection] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const toast = useToast();
-  const [saving, setSaving] = useState(false);
+
+  // The definition draft — state cluster A plus its whole lifecycle — lives in
+  // its own hook. Its docstring names the three contracts that must not drift:
+  // the dirty snapshot pair, the FE-01 cancel gate and the optimistic-lock
+  // `version`.
+  const draft = useAttributeDefinitionDraft({
+    workspaceId: activeWorkspace?.id,
+    isGlobal,
+    itemType,
+    preset,
+    toast,
+  });
+  // Destructured back into the names the JSX below already used, so extracting
+  // the draft left every rendered element and every prop expression untouched.
+  const {
+    attributes,
+    sections,
+    sectionFlow,
+    emptySections,
+    selected,
+    origins,
+    error,
+    pendingUndo,
+    setAttributes,
+    setError,
+    setSelected,
+    load,
+    save: handleSave,
+    reset: resetDefinition,
+    createAttribute: handleCreateAttribute,
+    createEmptySection,
+    renameSection: handleRenameSection,
+    deleteSection: handleDeleteSection,
+    moveSection: handleMoveSection,
+    moveAttribute: handleMoveAttribute,
+    undoMove: handleUndoMove,
+    toggleSectionVisible: handleToggleSectionVisible,
+    setSectionLayout: handleSetSectionLayout,
+    setSectionFlow: handleSectionFlowChange,
+    setAttributeFlow: handleAttributeFlowChange,
+    setInspectorSection: handleInspectorSectionChange,
+  } = draft;
+
+  // Purely presentational state — no definition data here (that is the hook's).
+  const [showLayout, setShowLayout] = useState(false);
+  const [newSection, setNewSection] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [createSection, setCreateSection] = useState<string | null>(null);
-  const [origins, setOrigins] = useState<Record<string, AttributeOrigin>>({});
-  const { viewMode, setViewMode } = useAttributeViewMode();
   const [pendingImport, setPendingImport] = useState<{
     document: AttributeDefinitionDocument;
     fileName: string;
   } | null>(null);
   const [showCatalog, setShowCatalog] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  /**
-   * Store a definition fetched from the server (or just written back), after
-   * pruning layout tokens that no longer point at a real section/attribute —
-   * e.g. an attribute delete (an immediate API call, not a buffered edit)
-   * leaves a stale token in the stored `attribute_flow`. Pruning keeps both
-   * the current and the loaded snapshot identical, so this never fabricates a
-   * dirty state; the cleaned flow is persisted by the next Save.
-   */
-  const applyDefinition = useCallback(
-    (
-      nextAttributes: AttributeSpec[],
-      nextSections: SectionSpec[],
-      nextFlow: LayoutToken[] | undefined
-    ): void => {
-      const prunedSections = pruneAttributeFlows(
-        nextSections,
-        nextAttributes.map((attribute) => attribute.name)
-      );
-      const sectionNameList: string[] = [];
-      for (const section of prunedSections) {
-        if (!sectionNameList.includes(section.name)) sectionNameList.push(section.name);
-      }
-      for (const attribute of nextAttributes) {
-        if (!sectionNameList.includes(attribute.section)) {
-          sectionNameList.push(attribute.section);
-        }
-      }
-      const prunedFlow = pruneSectionFlow(nextFlow, sectionNameList);
-      setAttributes(nextAttributes);
-      setLoaded(nextAttributes);
-      setSections(prunedSections);
-      setLoadedSections(prunedSections);
-      setSectionFlow(prunedFlow);
-      setLoadedSectionFlow(prunedFlow);
-    },
-    []
-  );
-
-  const load = useCallback(
-    async (isCancelled: () => boolean = () => false): Promise<void> => {
-      setError(null);
-      setPendingUndo(null);
-      try {
-        if (isGlobal) {
-          const definition = await attributeDefinitionsApi.getGlobal(itemType, preset);
-          // FE-01 (#audit 2026-12-04): a workspace/type switch starts a second
-          // request while the first is still in flight. Without this gate the
-          // late response overwrites the newer view AND its `loaded` snapshot,
-          // so the next Save blindly PUTs one workspace's definition over
-          // another's. Drop every late response before it touches state.
-          if (isCancelled()) return;
-          applyDefinition(
-            definition.attributes,
-            definition.sections,
-            definition.section_flow
-          );
-          setIsCustomized(false);
-          setOrigins({});
-          setVersion(definition.version);
-        } else {
-          if (!activeWorkspace?.id) return;
-          const definition = await attributeDefinitionsApi.getWorkspace(
-            activeWorkspace.id,
-            itemType
-          );
-          if (isCancelled()) return;
-          applyDefinition(
-            definition.attributes,
-            definition.sections,
-            definition.section_flow
-          );
-          setIsCustomized(definition.is_customized);
-          setOrigins(definition.origins);
-          setVersion(definition.version);
-        }
-      } catch (exc: unknown) {
-        if (isCancelled()) return;
-        setError(toUserErrorMessage(exc, t));
-      }
-    },
-    [activeWorkspace?.id, applyDefinition, isGlobal, itemType, preset]
-  );
-
-  useEffect(() => {
-    let cancelled = false;
-    void load(() => cancelled);
-    return () => {
-      cancelled = true;
-    };
-  }, [load]);
+  const { viewMode, setViewMode } = useAttributeViewMode();
 
   // Task 11 (spec section 6): download the current definition as a
   // re-importable JSON document -- reuses apiClient (not a raw fetch, unlike
@@ -292,7 +181,7 @@ export function AttributeEditorPage({
     } catch (exc: unknown) {
       setError(toUserErrorMessage(exc, t));
     }
-  }, [activeWorkspace?.id, isGlobal, itemType, preset]);
+  }, [activeWorkspace?.id, isGlobal, itemType, preset, setError]);
 
   const handleFileSelected = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>): void => {
@@ -312,7 +201,8 @@ export function AttributeEditorPage({
       reader.onerror = () => setError(t("attributes.import.invalidFile"));
       reader.readAsText(file);
     },
-    [t]
+    // `setError` is a stable useState dispatch (now owned by the draft hook).
+    [t, setError]
   );
 
   const handleConfirmImport = useCallback(
@@ -360,22 +250,13 @@ export function AttributeEditorPage({
 
   // Selection/scratch state is scoped to one (itemType, preset) view — carrying
   // it across a switch risks matching an unrelated attribute of the same name
-  // on the newly loaded type (e.g. both Risk and Issue have a "title").
+  // on the newly loaded type (e.g. both Risk and Issue have a "title"). The
+  // hook resets its own half (selection, empty sections, pending undo); the two
+  // presentational transients owned here reset on the same trigger.
   useEffect(() => {
-    setSelected(null);
-    setEmptySections([]);
     setNewSection(null);
     setShowCatalog(false);
-    setPendingUndo(null);
   }, [itemType, preset, isGlobal]);
-
-  const isDirty = useMemo(
-    () =>
-      JSON.stringify(attributes) !== JSON.stringify(loaded) ||
-      JSON.stringify(sections) !== JSON.stringify(loadedSections) ||
-      JSON.stringify(sectionFlow) !== JSON.stringify(loadedSectionFlow),
-    [attributes, loaded, sections, loadedSections, sectionFlow, loadedSectionFlow]
-  );
 
   const selectedAttribute = attributes.find((a) => a.name === selected) ?? null;
   const {
@@ -402,336 +283,15 @@ export function AttributeEditorPage({
   });
 
   /**
-   * Persist the buffered definition and adopt the server's response as the new
-   * clean baseline.
-   *
-   * Returns the definition `version` the write produced (the reorder path needs
-   * it as its optimistic-lock precondition when it has to flush first), or
-   * `null` when the save failed.
+   * The reset dialog's confirm. Guard and close keep the pre-extraction order:
+   * the hook's `reset` bails out without a workspace, and in that case the
+   * dialog must stay open (`setConfirmReset(false)` only runs past the guard).
    */
-  const handleSave = useCallback(async (): Promise<number | null> => {
-    setSaving(true);
-    setError(null);
-    toast.clear();
-    try {
-      if (isGlobal) {
-        // `sectionFlow` is passed only when the definition HAS a flow: passing
-        // an explicit `[]` for a definition that never had one would store an
-        // empty flow and change what backend consumers derive. Same rule for
-        // the workspace branch below.
-        const result =
-          sectionFlow !== undefined
-            ? await attributeDefinitionsApi.putGlobal(
-                itemType,
-                preset,
-                attributes,
-                sections,
-                sectionFlow
-              )
-            : await attributeDefinitionsApi.putGlobal(
-                itemType,
-                preset,
-                attributes,
-                sections
-              );
-        applyDefinition(result.attributes, result.sections, result.section_flow);
-        setVersion(result.version);
-        if (typeof result.propagated_workspace_count === "number") {
-          toast.show(
-            t("attributes.propagated", { count: result.propagated_workspace_count })
-          );
-        }
-        return result.version;
-      }
-      if (!activeWorkspace?.id) return null;
-      const result =
-        sectionFlow !== undefined
-          ? await attributeDefinitionsApi.putWorkspace(
-              activeWorkspace.id,
-              itemType,
-              attributes,
-              sections,
-              sectionFlow
-            )
-          : await attributeDefinitionsApi.putWorkspace(
-              activeWorkspace.id,
-              itemType,
-              attributes,
-              sections
-            );
-      applyDefinition(result.attributes, result.sections, result.section_flow);
-      setIsCustomized(result.is_customized);
-      setOrigins(result.origins);
-      setVersion(result.version);
-      return result.version;
-    } catch (exc: unknown) {
-      setError(toUserErrorMessage(exc, t));
-      return null;
-    } finally {
-      setSaving(false);
-    }
-  }, [
-    activeWorkspace?.id,
-    applyDefinition,
-    attributes,
-    isGlobal,
-    itemType,
-    preset,
-    sectionFlow,
-    sections,
-    t,
-    toast,
-  ]);
-
-  const handleReset = useCallback(async (): Promise<void> => {
+  const handleResetConfirmed = useCallback(async (): Promise<void> => {
     if (!activeWorkspace?.id) return;
     setConfirmReset(false);
-    try {
-      const result = await attributeDefinitionsApi.resetWorkspace(
-        activeWorkspace.id,
-        itemType
-      );
-      applyDefinition(result.attributes, result.sections, result.section_flow);
-      setIsCustomized(result.is_customized);
-      setOrigins(result.origins);
-      setVersion(result.version);
-    } catch (exc: unknown) {
-      setError(toUserErrorMessage(exc, t));
-    }
-  }, [activeWorkspace?.id, applyDefinition, itemType]);
-
-  // NOTE (deviation from the plan's literal snippet): `renameSection` and
-  // `deleteSection` can throw. Calling them from INSIDE a `setState` updater
-  // (`setAttributes((current) => renameSection(current, ...))`, as the plan's
-  // own snippet did) does not work — React invokes that updater during its
-  // own render pass, outside this function's call stack, so the surrounding
-  // try/catch never sees the throw and it becomes an uncaught render-phase
-  // error instead of a caught, displayed `attribute-editor-error`
-  // (live-reproduced by the "refuses to delete a section that still holds
-  // attributes" test). Validating synchronously against the already-known
-  // `attributes` state before calling `setAttributes` fixes it.
-  const handleRenameSection = useCallback(
-    (from: string, to: string): void => {
-      setError(null);
-      try {
-        const next = renameSection(attributes, from, to);
-        setAttributes(next);
-        setSections((current) => renameSectionSpec(current, from, to));
-        // WS4 #938 (scope rule 5): a section rename must rename its
-        // `section_flow` token too, or the flow points at a name that no
-        // longer exists. Renaming onto an existing section drops the source
-        // token (same merge semantics `renameSectionSpec` applies).
-        setSectionFlow((current) => renameSectionToken(current, from, to));
-        setEmptySections((current) =>
-          current.map((s) => (s === from ? to.trim() : s)).filter(Boolean)
-        );
-      } catch (exc: unknown) {
-        setError(exc instanceof Error ? exc.message : String(exc));
-      }
-    },
-    [attributes]
-  );
-
-  const handleDeleteSection = useCallback(
-    (name: string): void => {
-      setError(null);
-      try {
-        // Throws when the section still holds attributes — spec section 6.1
-        // allows deleting an EMPTY section only.
-        const next = deleteSection(attributes, name);
-        setAttributes(next);
-        setSections((current) => deleteSectionSpec(current, name));
-        // WS4 #938 (scope rule 5): drop the deleted section's flow token.
-        setSectionFlow((current) => deleteSectionToken(current, name));
-        setEmptySections((current) => current.filter((s) => s !== name));
-      } catch (exc: unknown) {
-        setError(exc instanceof Error ? exc.message : String(exc));
-      }
-    },
-    [attributes]
-  );
-
-  const handleMoveSection = useCallback((name: string, toIndex: number): void => {
-    setAttributes((current) => moveSection(current, name, toIndex));
-  }, []);
-
-  /**
-   * Persist one move through the atomic reorder endpoint (feature #1260) and
-   * adopt the server's re-normalized definition as the new clean baseline.
-   *
-   * `undoMove` is the move that reverses this one; it is offered as the toast's
-   * "Undo" action (`null` when this call IS the undo).
-   *
-   * Buffered edits are flushed first: a move hits the server immediately, and
-   * adopting the response afterwards would otherwise discard unsaved inspector
-   * edits.
-   */
-  const persistReorder = useCallback(
-    async (
-      move: ReorderTarget,
-      undoMove: ReorderTarget | null,
-      toIndex: number
-    ): Promise<void> => {
-      const snapshot = attributes;
-      const optimistic = !isDirty;
-      let currentVersion = version;
-      if (optimistic) {
-        // Instant feedback; the server response below replaces it with the
-        // canonical (re-normalized) list.
-        setAttributes(moveAttribute(snapshot, move.name, move.section, toIndex));
-      } else {
-        const flushedVersion = await handleSave();
-        if (flushedVersion === null) return;
-        currentVersion = flushedVersion;
-      }
-
-      setError(null);
-      toast.clear();
-      try {
-        if (isGlobal) {
-          const result = await attributeDefinitionsApi.reorderGlobal(itemType, preset, {
-            ...move,
-            version: currentVersion,
-          });
-          applyDefinition(result.attributes, result.sections, result.section_flow);
-          setVersion(result.version);
-        } else if (activeWorkspace?.id) {
-          const result = await attributeDefinitionsApi.reorderWorkspace(
-            activeWorkspace.id,
-            itemType,
-            { ...move, version: currentVersion }
-          );
-          applyDefinition(result.attributes, result.sections, result.section_flow);
-          setVersion(result.version);
-          setIsCustomized(result.is_customized);
-          setOrigins(result.origins);
-        } else {
-          return;
-        }
-        setPendingUndo(undoMove);
-        toast.show(t("attributes.reorderMoved", { name: move.name }));
-      } catch (exc: unknown) {
-        if (optimistic) setAttributes(snapshot);
-        // 409 with the server state (`current`): someone else moved something
-        // in the meantime. Reload that state and say so, instead of pretending
-        // the drop landed.
-        if ((exc as AttributeReorderConflict | null)?.current) {
-          await load();
-          setError(t("attributes.reorderConflict"));
-        } else {
-          setError(toUserErrorMessage(exc, t));
-        }
-      }
-    },
-    [
-      activeWorkspace?.id,
-      applyDefinition,
-      attributes,
-      handleSave,
-      isDirty,
-      isGlobal,
-      itemType,
-      load,
-      preset,
-      t,
-      toast,
-      version,
-    ]
-  );
-
-  // A drag/drop or an up/down/other-section button on one row (feature #1260).
-  // The position travels as the NAME of the neighbour it follows, not as an
-  // index: that is what lets the server resolve a sparse key from its own
-  // current state (two editors in one section cannot overwrite each other).
-  const handleMoveAttribute = useCallback(
-    (name: string, toSection: string, toIndex: number): void => {
-      const original = attributes.find((a) => a.name === name);
-      if (!original) return;
-      const undoMove: ReorderTarget = {
-        name,
-        section: original.section,
-        after: anchorBefore(attributes, name),
-      };
-      const after = moveAnchor(attributes, name, toSection, toIndex);
-      void persistReorder({ name, section: toSection, after }, undoMove, toIndex);
-    },
-    [attributes, persistReorder]
-  );
-
-  const handleUndoMove = useCallback((): void => {
-    const undoMove = pendingUndo;
-    if (!undoMove) return;
-    setPendingUndo(null);
-    void persistReorder(
-      undoMove,
-      null,
-      indexAfterAnchor(attributes, undoMove.name, undoMove.section, undoMove.after)
-    );
-  }, [attributes, pendingUndo, persistReorder]);
-
-  const handleToggleSectionVisible = useCallback((name: string): void => {
-    setSections((current) => toggleSectionVisible(current, name));
-  }, []);
-
-  const handleSetSectionLayout = useCallback((name: string, layout: SectionLayout): void => {
-    setSections((current) => setSectionLayout(current, name, layout));
-  }, []);
-
-  // WS4 #938: the layout editor's two write paths — both stay local buffered
-  // edits (dirty state + normal Save PUT), never an immediate API call.
-  const handleSectionFlowChange = useCallback((next: LayoutToken[]): void => {
-    setSectionFlow(next);
-  }, []);
-
-  const handleAttributeFlowChange = useCallback(
-    (name: string, flow: LayoutToken[]): void => {
-      setSections((current) => setSectionAttributeFlow(current, name, flow));
-    },
-    []
-  );
-
-  // The inspector's free-text section field moves a single attribute into a
-  // (possibly new) section, same as a drag in `AttributeList` — so it must
-  // renumber `order` via `moveAttribute` too, not a raw `patchAttribute`
-  // (which left the old `order` behind and could tie with an existing
-  // attribute in the target section). Reuses the same empty-name guard and
-  // error display as `handleRenameSection` for consistency.
-  const handleInspectorSectionChange = useCallback(
-    (attributeName: string, nextSection: string): void => {
-      const clean = nextSection.trim();
-      if (!clean) {
-        setError("A section name may not be empty.");
-        return;
-      }
-      setError(null);
-      setAttributes((current) =>
-        moveAttribute(current, attributeName, clean, Number.MAX_SAFE_INTEGER)
-      );
-    },
-    []
-  );
-
-  // Creation is always an immediate API call (Task 1/2's create endpoints),
-  // never a locally-buffered edit like moveAttribute/patchAttribute below —
-  // the new attribute needs a real row (workspace-only rows have no
-  // source_global counterpart to stage against). Refetches on success so the
-  // rest of the page reflects the server's normalized entry.
-  const handleCreateAttribute = useCallback(
-    async (input: NewAttributeInput): Promise<void> => {
-      if (isGlobal) {
-        await attributeDefinitionsApi.createGlobalAttribute(itemType, preset, input);
-      } else {
-        if (!activeWorkspace?.id) return;
-        await attributeDefinitionsApi.createWorkspaceAttribute(
-          activeWorkspace.id,
-          itemType,
-          input
-        );
-      }
-      await load();
-    },
-    [activeWorkspace?.id, isGlobal, itemType, preset, load]
-  );
+    await resetDefinition();
+  }, [activeWorkspace?.id, resetDefinition]);
 
   // Delete confirmation (Task 5): fetches the usage count before showing the
   // confirmation so the admin sees "N artifacts use this" instead of
@@ -752,6 +312,47 @@ export function AttributeEditorPage({
       }
     },
     [isRouted, navigate, setSearchParams]
+  );
+
+  // Toolbar wiring. Every handler stays in the host, so the extracted
+  // `AttributeEditorToolbar` holds no state of its own; the "new section" input
+  // state in particular stays here, because the type/preset reset above closes
+  // it.
+  const handlePresetChange = useCallback(
+    (next: WorkflowPresetKey): void => {
+      setSearchParams((params) => {
+        params.set("preset", next);
+        return params;
+      });
+    },
+    [setSearchParams]
+  );
+
+  const handleToggleLayout = useCallback((): void => {
+    setShowLayout((current) => !current);
+  }, []);
+
+  const handleOpenCatalog = useCallback((): void => {
+    setShowCatalog(true);
+  }, []);
+
+  const handleStartNewSection = useCallback((): void => {
+    setNewSection("");
+  }, []);
+
+  const handleRequestReset = useCallback((): void => {
+    setConfirmReset(true);
+  }, []);
+
+  const handleSectionNameKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLInputElement>): void => {
+      if (event.key === "Enter" && newSection?.trim()) {
+        createEmptySection(newSection);
+        setNewSection(null);
+      }
+      if (event.key === "Escape") setNewSection(null);
+    },
+    [createEmptySection, newSection]
   );
 
   // #1596: the sidebar entry is admin-gated (`requires: "admin"`), but the
@@ -790,153 +391,28 @@ export function AttributeEditorPage({
           summary={t("attributes.pageSummary")}
         />
       )}
-      <div className={styles.toolbar}>
-        <label className={styles.toolbarField}>
-          <span>{t("attributes.entityType")}</span>
-          <select
-            className={styles.control}
-            data-testid="attribute-editor-entity-type"
-            value={itemType}
-            onChange={(event) =>
-              handleSelectItemType(event.target.value as AttributeItemType)
-            }
-          >
-            {ATTRIBUTE_ITEM_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {t(`attributes.entityTypes.${type}`, { defaultValue: type })}
-              </option>
-            ))}
-          </select>
-        </label>
-        {isGlobal ? (
-          <PresetSegmentedControl
-            value={preset}
-            onChange={(next) =>
-              setSearchParams((params) => {
-                params.set("preset", next);
-                return params;
-              })
-            }
-          />
-        ) : null}
-        <span className={styles.spacer} />
-        <span className={styles.toolbarField} role="group" aria-label={t("attributes.viewMode.list")}>
-          <button
-            type="button"
-            className="btn-tab"
-            data-testid="attribute-editor-view-list"
-            aria-pressed={viewMode === "list"}
-            disabled={viewMode === "list"}
-            onClick={() => setViewMode("list")}
-          >
-            {t("attributes.viewMode.list")}
-          </button>
-          <button
-            type="button"
-            className="btn-tab"
-            data-testid="attribute-editor-view-table"
-            aria-pressed={viewMode === "table"}
-            disabled={viewMode === "table"}
-            onClick={() => setViewMode("table")}
-          >
-            {t("attributes.viewMode.table")}
-          </button>
-        </span>
-        <button
-          type="button"
-          className="btn-secondary"
-          data-testid="attribute-editor-layout-toggle"
-          aria-pressed={showLayout}
-          onClick={() => setShowLayout((current) => !current)}
-        >
-          {t("attributes.layout.title")}
-        </button>
-        <button
-          type="button"
-          className="btn-secondary"
-          data-testid="attribute-editor-export"
-          disabled={!isAdmin}
-          onClick={() => void handleExport()}
-        >
-          {t("actions.exportAttributes")}
-        </button>
-        <button
-          type="button"
-          className="btn-secondary"
-          data-testid="attribute-editor-import"
-          disabled={!isAdmin}
-          onClick={() => fileInputRef.current?.click()}
-        >
-          {t("actions.importAttributes")}
-        </button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="application/json"
-          data-testid="attribute-editor-import-file"
-          hidden
-          onChange={handleFileSelected}
-        />
-        {/* WS5 #942: catalog entries are admin-managed tenant configuration
-            (the REST layer 403s an editor), so the entry point is not merely
-            disabled for non-admins — it is not rendered at all. */}
-        {isAdmin ? (
-          <button
-            type="button"
-            className="btn-secondary"
-            data-testid="attribute-editor-add-from-catalog"
-            onClick={() => setShowCatalog(true)}
-          >
-            {t("attributes.catalog.addButton")}
-          </button>
-        ) : null}
-        {newSection === null ? (
-          <button
-            type="button"
-            className="btn-secondary"
-            data-testid="attribute-editor-add-section"
-            disabled={!isAdmin}
-            onClick={() => setNewSection("")}
-          >
-            {t("attributes.addSection")}
-          </button>
-        ) : (
-          <input
-            className={styles.control}
-            data-testid="attribute-editor-new-section-name"
-            value={newSection}
-            autoFocus
-            onChange={(event) => setNewSection(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && newSection.trim()) {
-                setEmptySections((current) => [...current, newSection.trim()]);
-                setNewSection(null);
-              }
-              if (event.key === "Escape") setNewSection(null);
-            }}
-          />
-        )}
-        {!isGlobal && isCustomized ? (
-          <button
-            type="button"
-            className="btn-danger"
-            data-testid="attribute-editor-reset"
-            disabled={!isAdmin}
-            onClick={() => setConfirmReset(true)}
-          >
-            {t("attributes.reset")}
-          </button>
-        ) : null}
-        <button
-          type="button"
-          className="btn-primary"
-          data-testid="attribute-editor-save"
-          disabled={!isAdmin || saving || !isDirty}
-          onClick={() => void handleSave()}
-        >
-          {t("actions.save")}
-        </button>
-      </div>
+      <AttributeEditorToolbar
+        draft={draft}
+        isGlobal={isGlobal}
+        isAdmin={isAdmin}
+        itemType={itemType}
+        onSelectItemType={handleSelectItemType}
+        preset={preset}
+        onPresetChange={handlePresetChange}
+        viewMode={viewMode}
+        onViewMode={setViewMode}
+        showLayout={showLayout}
+        onToggleLayout={handleToggleLayout}
+        onExport={() => void handleExport()}
+        onImportFileSelected={handleFileSelected}
+        onAddFromCatalog={handleOpenCatalog}
+        newSection={newSection}
+        onNewSectionChange={setNewSection}
+        onStartNewSection={handleStartNewSection}
+        onSectionNameKeyDown={handleSectionNameKeyDown}
+        onReset={handleRequestReset}
+        onSave={() => void handleSave()}
+      />
 
       {error ? (
         <div className={styles.error} role="alert" data-testid="attribute-editor-error">
@@ -1028,7 +504,7 @@ export function AttributeEditorPage({
         itemType={itemType}
         existingAttributeNames={attributes.map((a) => a.name)}
         confirmReset={confirmReset}
-        onConfirmReset={() => void handleReset()}
+        onConfirmReset={() => void handleResetConfirmed()}
         onCancelReset={() => setConfirmReset(false)}
         createSection={createSection}
         onCreateAttribute={handleCreateAttribute}
