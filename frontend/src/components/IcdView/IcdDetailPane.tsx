@@ -13,14 +13,14 @@
 
 import { memo, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 import type { Icd, IcdDetail } from "../../api/icds";
 import { useActivationKeys } from "../../hooks/useActivationKeys";
 import { VersionBadge } from "../shared/VersionBadge";
 import { InspectorShell } from "../shared/ArtifactInspector";
 import type { VersionRef } from "../shared/ArtifactInspector";
 import { WorkflowStatusEditor } from "../WorkflowStatusEditor";
-import { findSimilarICDs, inputStyle, labelStyle } from "./icd-view-shared";
+import { findSimilarICDs } from "./icd-view-shared";
+import { IcdContractFields, type IcdContractValue } from "./IcdContractFields";
 import styles from "./IcdDetailPane.module.css";
 
 export interface IcdDetailPaneProps {
@@ -96,6 +96,19 @@ export function IcdDetailPane({
     document.getElementById("inspector-heading")?.focus();
   };
 
+  // IcdContractFields reports partial patches; the `nv*` props stay the single
+  // source of truth (the container pre-fills them from the current version).
+  const handleContractChange = (patch: Partial<IcdContractValue>): void => {
+    if (patch.direction !== undefined) setNvDirection(patch.direction);
+    if (patch.interfaceType !== undefined) {
+      setNvInterfaceType(patch.interfaceType);
+    }
+    if (patch.contract !== undefined) setNvContract(patch.contract);
+    if (patch.preconditions !== undefined) setNvPre(patch.preconditions);
+    if (patch.postconditions !== undefined) setNvPost(patch.postconditions);
+    if (patch.invariants !== undefined) setNvInv(patch.invariants);
+  };
+
   return (
     <div className={styles.detailPane}>
       <div className={styles.detailColumn} ref={detailScrollRef}>
@@ -154,21 +167,20 @@ export function IcdDetailPane({
           <p className={styles.newVersionHint}>
             {t("icds.immutableHint")}
           </p>
-          {renderVersionFields(
-            nvDirection,
-            setNvDirection,
-            nvInterfaceType,
-            setNvInterfaceType,
-            nvContract,
-            setNvContract,
-            nvPre,
-            setNvPre,
-            nvPost,
-            setNvPost,
-            nvInv,
-            setNvInv,
-            t
-          )}
+          <IcdContractFields
+            variant="inline"
+            idPrefix="icd-nv"
+            testIdPrefix="icd-nv"
+            value={{
+              direction: nvDirection,
+              interfaceType: nvInterfaceType,
+              contract: nvContract,
+              preconditions: nvPre,
+              postconditions: nvPost,
+              invariants: nvInv,
+            }}
+            onChange={handleContractChange}
+          />
           {formError && (
             <p
               role="alert"
@@ -359,117 +371,6 @@ const ReadOnlyList = memo(function ReadOnlyList({
     </div>
   );
 });
-
-interface VersionFieldsProps {
-  t: TFunction;
-}
-
-function renderVersionFields(
-  direction: "unidirectional" | "bidirectional",
-  setDirection: (v: "unidirectional" | "bidirectional") => void,
-  interfaceType: string,
-  setInterfaceType: (v: string) => void,
-  contract: string,
-  setContract: (v: string) => void,
-  pre: string,
-  setPre: (v: string) => void,
-  post: string,
-  setPost: (v: string) => void,
-  inv: string,
-  setInv: (v: string) => void,
-  t: VersionFieldsProps["t"]
-): JSX.Element {
-  return (
-    <div>
-      <label htmlFor="icd-nv-direction" style={labelStyle}>
-        {t("icds.direction")}
-      </label>
-      <select
-        id="icd-nv-direction"
-        data-testid="icd-nv-direction-select"
-        value={direction}
-        onChange={(e) =>
-          setDirection(e.target.value as "unidirectional" | "bidirectional")
-        }
-        style={inputStyle}
-      >
-        <option value="unidirectional">{t("icds.directionUnidirectional")}</option>
-        <option value="bidirectional">{t("icds.directionBidirectional")}</option>
-      </select>
-
-      <label htmlFor="icd-nv-interface-type" style={labelStyle}>
-        {t("icds.interfaceType")}
-      </label>
-      <select
-        id="icd-nv-interface-type"
-        data-testid="icd-nv-interface-type-select"
-        value={interfaceType}
-        onChange={(e) => setInterfaceType(e.target.value)}
-        style={inputStyle}
-      >
-        <option value="">{t("icds.selectInterfaceType")}</option>
-        <option value="provides">Provides</option>
-        <option value="requires">Requires</option>
-        <option value="event-in">Event In</option>
-        <option value="event-out">Event Out</option>
-        <option value="data">Data</option>
-        <option value="control">Control</option>
-      </select>
-
-      <label htmlFor="icd-nv-contract" style={labelStyle}>
-        {t("icds.contract")}
-      </label>
-      <textarea
-        id="icd-nv-contract"
-        data-testid="icd-nv-contract-textarea"
-        value={contract}
-        onChange={(e) => setContract(e.target.value)}
-        rows={4}
-        className={styles.newVersionTextarea}
-        style={inputStyle}
-      />
-
-      <label htmlFor="icd-nv-pre" style={labelStyle}>
-        {t("icds.preconditions")}
-      </label>
-      <textarea
-        id="icd-nv-pre"
-        data-testid="icd-nv-pre-input"
-        value={pre}
-        onChange={(e) => setPre(e.target.value)}
-        rows={2}
-        className={styles.newVersionTextarea}
-        style={inputStyle}
-      />
-
-      <label htmlFor="icd-nv-post" style={labelStyle}>
-        {t("icds.postconditions")}
-      </label>
-      <textarea
-        id="icd-nv-post"
-        data-testid="icd-nv-post-input"
-        value={post}
-        onChange={(e) => setPost(e.target.value)}
-        rows={2}
-        className={styles.newVersionTextarea}
-        style={inputStyle}
-      />
-
-      <label htmlFor="icd-nv-inv" style={labelStyle}>
-        {t("icds.invariants")}
-      </label>
-      <textarea
-        id="icd-nv-inv"
-        data-testid="icd-nv-inv-input"
-        value={inv}
-        onChange={(e) => setInv(e.target.value)}
-        rows={2}
-        className={styles.newVersionTextarea}
-        style={inputStyle}
-      />
-    </div>
-  );
-}
 
 // ---------------------------------------------------------------------------
 // SimilarIcdsPanel — shows similar interfaces based on name similarity

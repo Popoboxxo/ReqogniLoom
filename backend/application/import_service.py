@@ -1146,54 +1146,19 @@ class ImportService(ServiceBase):
         # workspace. A divergent exported ``version`` is a VERSION_CONFLICT
         # under the default policy; ``update`` routes the row to the authoritative
         # in-place updater instead of the create path (D12/D12b).
-        conflict_items: list[dict[str, Any]] = []
-        skipped_conflict_items: list[dict[str, Any]] = []
-        update_rows: list[tuple[int, dict[str, str]]] = []
-        if valid_rows:
-            existing_by_key = self._existing_entities_by_key(
-                valid_rows, entity_type, workspace_id
-            )
-            kept_for_policy: list[tuple[int, dict[str, str]]] = []
-            for row_num, row in valid_rows:
-                key = self._natural_key(row)
-                lookup_key = (key[0], key[1].casefold()) if key else None
-                existing = existing_by_key.get(lookup_key) if lookup_key else None
-                if existing is None:
-                    kept_for_policy.append((row_num, row))
-                    continue
-                if conflict_policy == CONFLICT_UPDATE:
-                    update_rows.append((row_num, row))
-                    continue
-                source_version = (row.get("version") or "").strip()
-                stored_version = str(getattr(existing, "version", "") or "")
-                if source_version and source_version != stored_version:
-                    message = (
-                        f"Version conflict for {key[0]}={key[1]!r}: source "
-                        f"version {source_version} != target version "
-                        f"{stored_version}. Re-upload with conflict_policy=update "
-                        "to overwrite."
-                    )
-                    conflict_item = self._failed_item(
-                        entity_type,
-                        row_num,
-                        key[1],
-                        CAUSE_VERSION_CONFLICT,
-                        message,
-                    )
-                    if conflict_policy == CONFLICT_SKIP:
-                        # D2 optional variant: a divergent version is a neutral
-                        # skip, not a batch failure. Keep the target row intact.
-                        skipped_conflict_items.append(conflict_item)
-                        continue
-                    # version-guard (default) and error both record a failure;
-                    # `error` additionally aborts the whole batch below.
-                    conflict_items.append(conflict_item)
-                    failed_count += 1
-                    continue
-                # No exported version to compare: fall through to the existing
-                # natural-key dedupe (DUPLICATE), which is a neutral skip.
-                kept_for_policy.append((row_num, row))
-            valid_rows = kept_for_policy
+        (
+            valid_rows,
+            update_rows,
+            conflict_items,
+            skipped_conflict_items,
+            failed_delta,
+        ) = self._classify_conflict_rows(
+            valid_rows=valid_rows,
+            entity_type=entity_type,
+            workspace_id=workspace_id,
+            conflict_policy=conflict_policy,
+        )
+        failed_count += failed_delta
 
         # ---------- Natural-key dedupe (ADR-014 §3, Finding 072) ----------
         # A repeated upload (or a file with repeated rows) must not duplicate
@@ -1399,6 +1364,102 @@ class ImportService(ServiceBase):
         )
 
     # ---------- Private helpers ----------
+
+    def _classify_conflict_rows(
+        self,
+        *,
+        valid_rows: list[tuple[int, dict[str, str]]],
+        entity_type: str,
+        workspace_id: UUID,
+        conflict_policy: str,
+    ) -> tuple[
+        list[tuple[int, dict[str, str]]],
+        list[tuple[int, dict[str, str]]],
+        list[dict[str, Any]],
+        list[dict[str, Any]],
+        int,
+    ]:
+        """Split validated rows into create / update / conflict / skip buckets.
+
+        P4/D2: a row whose natural key already exists in the workspace is
+        routed by ``conflict_policy``:
+
+        - ``update``: to the in-place updater (returned as the second list),
+        - ``skip``: to the neutral conflict skips when the exported version
+          diverges (third/fourth lists),
+        - version-guard (default) / ``error``: to the hard conflicts; ``error``
+          additionally aborts the whole batch in the caller.
+
+        Rows with no counterpart (or no exported version to compare) stay in
+        the first list. Returns ``(rows_to_create, rows_to_update,
+        conflict_items, skipped_conflict_items, failed_delta)``, where
+        ``failed_delta`` is the number of rows the version guard counted as
+        failures.
+        """
+        update_rows: list[tuple[int, dict[str, str]]] = []
+        conflict_items: list[dict[str, Any]] = []
+        skipped_conflict_items: list[dict[str, Any]] = []
+        failed_delta = 0
+        if not valid_rows:
+            return (
+                valid_rows,
+                update_rows,
+                conflict_items,
+                skipped_conflict_items,
+                failed_delta,
+            )
+
+        existing_by_key = self._existing_entities_by_key(
+            valid_rows, entity_type, workspace_id
+        )
+        kept_for_policy: list[tuple[int, dict[str, str]]] = []
+        for row_num, row in valid_rows:
+            key = self._natural_key(row)
+            lookup_key = (key[0], key[1].casefold()) if key else None
+            existing = existing_by_key.get(lookup_key) if lookup_key else None
+            if existing is None:
+                kept_for_policy.append((row_num, row))
+                continue
+            if conflict_policy == CONFLICT_UPDATE:
+                update_rows.append((row_num, row))
+                continue
+            source_version = (row.get("version") or "").strip()
+            stored_version = str(getattr(existing, "version", "") or "")
+            if source_version and source_version != stored_version:
+                message = (
+                    f"Version conflict for {key[0]}={key[1]!r}: source "
+                    f"version {source_version} != target version "
+                    f"{stored_version}. Re-upload with conflict_policy=update "
+                    "to overwrite."
+                )
+                conflict_item = self._failed_item(
+                    entity_type,
+                    row_num,
+                    key[1],
+                    CAUSE_VERSION_CONFLICT,
+                    message,
+                )
+                if conflict_policy == CONFLICT_SKIP:
+                    # D2 optional variant: a divergent version is a neutral
+                    # skip, not a batch failure. Keep the target row intact.
+                    skipped_conflict_items.append(conflict_item)
+                    continue
+                # version-guard (default) and error both record a failure;
+                # `error` additionally aborts the whole batch in the caller.
+                conflict_items.append(conflict_item)
+                failed_delta += 1
+                continue
+            # No exported version to compare: fall through to the existing
+            # natural-key dedupe (DUPLICATE), which is a neutral skip.
+            kept_for_policy.append((row_num, row))
+
+        return (
+            kept_for_policy,
+            update_rows,
+            conflict_items,
+            skipped_conflict_items,
+            failed_delta,
+        )
 
     def _update_rows(
         self,

@@ -16,6 +16,7 @@ import { useWorkspace } from "../../context/WorkspaceContext";
 import { useHasRole } from "../../hooks/useHasRole";
 import type { UUID } from "../../types";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
+import { InlineAlert } from "../shared/InlineAlert/InlineAlert";
 import { AddMemoryFactDialog } from "./AddMemoryFactDialog";
 import { MemoryAskPanel } from "./MemoryAskPanel";
 import { contributorLabel, formatMemoryDate } from "./memory-format";
@@ -171,35 +172,47 @@ export function ArtifactMemoryPanel({
         </div>
 
         {digestError && (
-          <p role="alert" data-testid="artifact-memory-digest-error" className={styles.error}>
+          <InlineAlert
+            tone="error"
+            testId="artifact-memory-digest-error"
+            className={styles.error}
+          >
             {digestError}
-          </p>
+          </InlineAlert>
         )}
 
         {isDigestLoading && (
-          <p role="status" data-testid="artifact-memory-digest-loading" className={styles.loading}>
+          <InlineAlert
+            tone="loading"
+            testId="artifact-memory-digest-loading"
+            className={styles.loading}
+          >
             {t("loading", "Loading...")}
-          </p>
+          </InlineAlert>
         )}
 
         {!isDigestLoading && digest && (
           <>
             {digest.degraded && (
-              <p
-                role="status"
-                data-testid="artifact-memory-digest-degraded"
+              <InlineAlert
+                tone="degraded"
+                testId="artifact-memory-digest-degraded"
                 className={styles.degraded}
               >
                 {t(
                   "memory.digest.degraded",
                   "Der Digest stammt aus einem eingeschränkten Gedächtnis-Backend und ist möglicherweise unvollständig."
                 )}
-              </p>
+              </InlineAlert>
             )}
             {digest.digest === "" ? (
-              <p data-testid="artifact-memory-digest-empty" className={styles.empty}>
+              <InlineAlert
+                tone="empty"
+                testId="artifact-memory-digest-empty"
+                className={styles.empty}
+              >
                 {t("memory.digest.empty", "Noch kein Digest vorhanden.")}
-              </p>
+              </InlineAlert>
             ) : (
               <p className={styles.digestText} data-testid="artifact-memory-digest-text">
                 {digest.digest}
@@ -224,32 +237,40 @@ export function ArtifactMemoryPanel({
       </div>
 
       {degraded && (
-        <p role="status" data-testid="artifact-memory-degraded" className={styles.degraded}>
+        <InlineAlert
+          tone="degraded"
+          testId="artifact-memory-degraded"
+          className={styles.degraded}
+        >
           {t("memory.degraded", "Gedächtnis aktuell nicht erreichbar.")}
-        </p>
+        </InlineAlert>
       )}
 
       {loadError && (
-        <p role="alert" data-testid="artifact-memory-error" className={styles.error}>
+        <InlineAlert tone="error" testId="artifact-memory-error" className={styles.error}>
           {loadError}
-        </p>
+        </InlineAlert>
       )}
       {actionError && (
-        <p role="alert" data-testid="artifact-memory-action-error" className={styles.error}>
+        <InlineAlert
+          tone="error"
+          testId="artifact-memory-action-error"
+          className={styles.error}
+        >
           {actionError}
-        </p>
+        </InlineAlert>
       )}
 
       {isLoading && (
-        <p role="status" data-testid="artifact-memory-loading" className={styles.loading}>
+        <InlineAlert tone="loading" testId="artifact-memory-loading" className={styles.loading}>
           {t("loading", "Loading...")}
-        </p>
+        </InlineAlert>
       )}
 
       {!isLoading && !loadError && hasLoaded && entries.length === 0 && (
-        <p data-testid="artifact-memory-empty" className={styles.empty}>
+        <InlineAlert tone="empty" testId="artifact-memory-empty" className={styles.empty}>
           {t("memory.panel.empty", "Noch keine Fakten zu diesem Artefakt.")}
-        </p>
+        </InlineAlert>
       )}
 
       {!isLoading && entries.length > 0 && (
