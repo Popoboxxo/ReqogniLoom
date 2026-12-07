@@ -33,7 +33,7 @@
  *   IF-RF-EXT-OUT-001 → GET  /api/v1/requirements/{id}/diff/, /versions/
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { SplitView } from "../SplitView/SplitView";
@@ -50,9 +50,9 @@ import { useReviewsData, type ReviewQueueMode } from "./useReviewsData";
 import {
   confirmTransition,
   type ReviewBulkAction,
-  type ReviewBulkResult,
 } from "./review-bulk";
 import { useReviewBulkActions } from "./use-review-bulk";
+import { useReviewSelection } from "./use-review-selection";
 export { bulkConfirm } from "./review-bulk";
 export type { ReviewBulkAction } from "./review-bulk";
 import { ReviewDetailPane, type ReviewTab } from "./ReviewDetailPane";
@@ -303,16 +303,6 @@ export default function ReviewsView({
   const [listMode, setListMode] = useState<ReviewsListMode>("review");
   const queueMode: ReviewQueueMode =
     listMode === "proposals" ? "proposals" : "review";
-  const [selectedIds, setSelectedIds] = useState<readonly string[]>([]);
-  const [bulkResult, setBulkResult] = useState<ReviewBulkResult | null>(null);
-  // #1193: the first failure reason of the last bulk confirm, surfaced inline
-  // instead of being swallowed behind a bare "N failed" count.
-  const [bulkError, setBulkError] = useState<string | null>(null);
-  // #1196: the ONE reason typed for a review-queue bulk run. Deliberately not
-  // `changeReason`: that field belongs to the item open in the detail pane and
-  // `handleSelect` resets it, so sharing it would wipe a typed batch reason the
-  // moment the reviewer clicks a row to inspect it mid-selection.
-  const [bulkReason, setBulkReason] = useState("");
 
   const {
     items,
@@ -400,30 +390,29 @@ export default function ReviewsView({
     [filtered, clampedPage]
   );
 
-  useEffect(() => {
-    setPage(1);
-    setSelectedIds([]);
-    // #1196: the batch reason describes the selection that is being cleared
-    // here, so it must not survive into the next queue.
-    setBulkReason("");
-    // Security review minor: without this the "N proposals confirmed" toast
-    // survived a switch to a different artifact type or back to review mode,
-    // where it describes a run against a queue that is no longer on screen.
-    setBulkResult(null);
-    setBulkError(null);
-  }, [search, selectedArtifactType, listMode, activeWorkspace?.id]);
-
-  // FE-02: a selected id that is no longer in the loaded queue (workspace
-  // switch, item decided elsewhere, filter change) must not stay actionable —
-  // otherwise the bulk bar advertises and posts transitions for foreign rows.
-  useEffect(() => {
-    setSelectedIds((prev) => {
-      if (prev.length === 0) return prev;
-      const available = new Set(items.map((item) => item.id));
-      const next = prev.filter((id) => available.has(id));
-      return next.length === prev.length ? prev : next;
-    });
-  }, [items]);
+  // #1196: the bulk selection and the batch reason/result form ONE reset
+  // contract with the page, so they live in `useReviewSelection`; `resetPage`
+  // is part of it and is kept stable so the effect keeps firing on exactly the
+  // queue identity (search / type / mode / workspace).
+  const resetPage = useCallback((): void => setPage(1), []);
+  const {
+    selectedIds,
+    clearSelection,
+    toggleSelectedId,
+    bulkReason,
+    setBulkReason,
+    bulkResult,
+    setBulkResult,
+    bulkError,
+    setBulkError,
+  } = useReviewSelection({
+    items,
+    search,
+    artifactType: selectedArtifactType,
+    listMode,
+    workspaceId: activeWorkspace?.id,
+    resetPage,
+  });
 
 
   /**
@@ -522,7 +511,7 @@ export default function ReviewsView({
 
   const { runReviewBulk, runProposalBulk } = useReviewBulkActions({
     selectedIds,
-    clearSelection: () => setSelectedIds([]),
+    clearSelection,
     queueMode,
     changeReason,
     confirmReviewItem,
@@ -549,13 +538,8 @@ export default function ReviewsView({
     setPendingTransition(null);
   }, []);
 
-  // #1196: add/remove one row id from the bulk selection. Shared by both
-  // queues so a selection behaves identically in either mode.
-  const toggleSelectedId = useCallback((id: string, checked: boolean): void => {
-    setSelectedIds((prev) =>
-      checked ? [...prev, id] : prev.filter((existing) => existing !== id),
-    );
-  }, []);
+  // #1196: `toggleSelectedId` comes from `useReviewSelection`, next to the
+  // invalidation effect that keeps the selection inside the loaded queue.
 
   // REQ-168: switching the entity type reloads a different review queue, so
   // clear every selection-scoped piece of state to avoid carrying a stale
