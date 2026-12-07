@@ -1385,6 +1385,10 @@ def _workspace_to_dict(ws: Any) -> dict[str, Any]:
     return {
         "id": str(ws.id),
         "name": ws.name,
+        # #2297: the column existed (migration 0058_workspace_description) but
+        # was missing from this projection, so neither list nor retrieve ever
+        # emitted the key. Blank is the model default, hence ``or ""``.
+        "description": getattr(ws, "description", "") or "",
         "preset": ws.preset or {},
         "ai_prompts": getattr(ws, "ai_prompts", {}),
         # #989: an empty column falls back to the deployment default, not a
@@ -2168,6 +2172,15 @@ class WorkspaceViewSet(BaseEntityViewSet):
     def _svc(self) -> WorkspaceService:
         return WorkspaceService()
 
+    @extend_schema(
+        # #2297: the body is declared explicitly rather than inherited from
+        # ``serializer_class`` — ``description`` is a new field and a body
+        # change must be visible in the document, not a side effect of a
+        # serializer edit. ``many=True`` keeps spectacular's
+        # ``PaginatedWorkspaceList`` envelope (it is derived from the list
+        # serializer + ``StandardPagination``).
+        responses={200: WorkspaceSerializer(many=True)},
+    )
     def list(self, request: Request, **kwargs: Any) -> Response:
         """GET /api/v1/workspaces/ — list workspaces in the active tenant."""
         lang = detect_lang(request)
@@ -2203,7 +2216,12 @@ class WorkspaceViewSet(BaseEntityViewSet):
             return _service_error_response(exc, lang)
         return Response(data)
 
-    @extend_schema(parameters=[_ETAG_RESPONSE_HEADER])
+    @extend_schema(
+        parameters=[_ETAG_RESPONSE_HEADER],
+        # #2297: same reasoning as ``list`` — the single-object body now
+        # carries ``description``, so it is declared instead of inherited.
+        responses={200: WorkspaceSerializer},
+    )
     def retrieve(self, request: Request, pk: str, **kwargs: Any) -> Response:
         """GET /api/v1/workspaces/{pk}/ — fetch a single workspace by id.
 
@@ -2456,12 +2474,21 @@ class WorkspaceViewSet(BaseEntityViewSet):
 
         return Response({"locks": get_workspace_locks(workspace_id, raw_type)})
 
+    @extend_schema(
+        # #2297: request and 201 body are both declared — the writable
+        # ``description`` is a new input field, and the created workspace now
+        # echoes it back.
+        request=WorkspaceSerializer,
+        responses={201: WorkspaceSerializer},
+    )
     def create(self, request: Request, **kwargs: Any) -> Response:
         """POST /api/v1/workspaces/ — create a new workspace + preset config.
 
-        Body: {name, preset?, terminology_profile?, language?, theme?,
-        decomposition_link_type?, default_link_type?, goals_enabled?,
+        Body: {name, description?, preset?, terminology_profile?, language?,
+        theme?, decomposition_link_type?, default_link_type?, goals_enabled?,
         goals_ai_enabled?}
+        ``description`` (#2297) is optional free text; omitted means the model
+        default ``""``, and the value is written through the service, never here.
         ``preset`` accepts either a bare tier string (``"standard"``) or an
         object carrying it (``{"tier": "standard"}``) — GH-411: the GET
         response always returns the resolved object shape
@@ -2513,12 +2540,15 @@ class WorkspaceViewSet(BaseEntityViewSet):
             )
         terminology_profile = request.data.get("terminology_profile", "se_mode")
         language = request.data.get("language", "de")
-        # Forward the remaining configuration fields only when the client
+        # Forward the remaining writable fields only when the client
         # actually sent them: WorkspaceSerializer supplies defaults for all of
         # them, and passing those defaults unconditionally would turn every
         # create into an explicit write of values the caller never chose. The
         # service reads ``None`` as "not supplied" and keeps the model default.
         _creatable = (
+            # #2297: free text, unlike the configuration fields below — still
+            # forwarded by the same "only when supplied" rule.
+            "description",
             "theme",
             "decomposition_link_type",
             "default_link_type",
@@ -2555,6 +2585,8 @@ class WorkspaceViewSet(BaseEntityViewSet):
     @extend_schema(
         # #1397: the header the declared 412 is conditioned on.
         # #1388/F3: and the response header that supplies the next tag.
+        # #2297: the declared 200 body is ``WorkspaceSerializer`` — it now
+        # carries the writable ``description``, exactly like ``create``.
         parameters=[_IF_MATCH_PARAMETER, _ETAG_RESPONSE_HEADER],
         responses={
             200: WorkspaceSerializer,
@@ -2564,7 +2596,8 @@ class WorkspaceViewSet(BaseEntityViewSet):
     def partial_update(self, request: Request, pk: str = None, **kwargs: Any) -> Response:
         """PATCH /api/v1/workspaces/{pk}/ — update workspace metadata.
 
-        Body: {name?, language?, terminology_profile?, expected_version?}
+        Body: {name?, description?, language?, terminology_profile?,
+        expected_version?}
         REQ-L2-RF-012: Workspace-Konfigurations-UI write path.
 
         #1244: the same optimistic-locking contract as the artifact endpoints.
@@ -2659,6 +2692,8 @@ class WorkspaceViewSet(BaseEntityViewSet):
             # (SanitizedCharField)).
             _patchable = (
                 "name",
+                # #2297: free text, written through the same service call.
+                "description",
                 "language",
                 "theme",
                 "decomposition_link_type",

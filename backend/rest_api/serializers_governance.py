@@ -125,6 +125,15 @@ class WorkspaceSerializer(
     # #71: free-text name field — sanitize consistent with other narrative
     # fields (SEC-03/B006) so HTML/script markup is stripped, not stored verbatim.
     name = SanitizedCharField(max_length=255)
+    # #2297: ``Workspace.description`` is a real, migrated model column
+    # (``TextField(blank=True, default="")``, migration
+    # 0058_workspace_description) but was absent from this serializer *and*
+    # from the read projection, so ``UnknownFieldRejectionMixin`` turned every
+    # write into a 400 "Unknown field." and GET never emitted the key. Same
+    # free-text convention as every other narrative field (#269): markup is
+    # rejected, blank is legal, and the 20000 cap mirrors the service's
+    # ``_DESCRIPTION_MAX_LENGTH`` (the model TextField is unbounded).
+    description = SanitizedCharField(allow_blank=True, default="", max_length=20000)
     # #271: passthrough on write, normalised on read — see to_representation.
     # As a JSONField this already accepts either shape (bare tier string or
     # {"tier": ...} object) at the serializer level; GH-411's actual 400 came
