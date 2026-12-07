@@ -285,6 +285,31 @@ describe("ChangeRequestDetailView — read fences", () => {
     expect(screen.queryByTestId("change-request-forbidden")).toBeNull();
   });
 
+  /*
+   * Issue #2299 — the old not-found branch rendered <EmptyState>, whose title
+   * is a <p>: an unknown id produced a page with zero headings. The route IS
+   * the whole screen, so the state has to own the single <h1>.
+   */
+  it("test_2299_change_request_detail_unknown_id_renders_h1", async () => {
+    const notFound = new ApiRequestError({ status: 404, code: "NOT_FOUND" });
+    api.get.mockRejectedValue(notFound);
+    api.getImpactContext.mockRejectedValue(notFound);
+    const { container } = renderView();
+
+    expect(await screen.findByTestId("artifact-not-found-page")).toBeInTheDocument();
+    expect(container.querySelectorAll("h1")).toHaveLength(1);
+    expect(
+      screen.getByRole("heading", {
+        level: 1,
+        name: "changeRequests.notFoundTitle",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("artifact-not-found-back")).toHaveAttribute(
+      "href",
+      "/reviews",
+    );
+  });
+
   it("maps a 403 to forbidden", async () => {
     api.get.mockRejectedValue(new ForbiddenError());
     api.getImpactContext.mockRejectedValue(new ForbiddenError());

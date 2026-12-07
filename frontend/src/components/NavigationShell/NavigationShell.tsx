@@ -32,6 +32,7 @@ import { LoginPage } from "./LoginPage";
 import { InterviewWidget } from "../InterviewWidget/InterviewWidget";
 import { BannerStack } from "./BannerStack";
 import { NotFoundPage } from "./NotFoundPage";
+import { DiagramRouteGuard } from "./DiagramRouteGuard";
 import { FocusModeRoot } from "../shared/FocusMode/FocusModeRoot";
 import { useRouteFocus } from "./use-route-focus";
 import { useFocusMode } from "../../hooks/useFocusMode";
@@ -421,12 +422,22 @@ function AttributeEditorRoute(): JSX.Element {
 function CanvasEditorWrapper(): JSX.Element {
   const { id } = useParams<{ id: string }>();
   if (!id) return <Navigate to="/diagrams" replace />;
-  return <CanvasEditor diagramId={id} />;
+  // Issue #2299: CanvasEditor has no not-found path of its own (it never loads
+  // the diagram — the route passes the restore payload), so the route owns the
+  // existence check and renders the page-level not-found state.
+  return (
+    <DiagramRouteGuard diagramId={id}>
+      <CanvasEditor diagramId={id} />
+    </DiagramRouteGuard>
+  );
 }
 
 function MermaidEditorWrapper(): JSX.Element {
   const { id } = useParams<{ id: string }>();
   if (!id) return <Navigate to="/diagrams" replace />;
+  // The editor fetches `/mermaid-source/` itself; a 404 there is rendered as
+  // the page-level not-found state inside MermaidEditor (issue #2299) instead
+  // of a second existence probe here.
   return <MermaidEditor diagramId={id} />;
 }
 
@@ -434,9 +445,15 @@ function DiagramGraphEditorWrapper(): JSX.Element {
   const { id } = useParams<{ id: string }>();
   if (!id) return <Navigate to="/diagrams" replace />;
   // DiagramGraphEditorPage reads `:id` from the route itself (it is only
-  // ever mounted at this path) — the wrapper's job is just the missing-id
-  // guard, mirroring CanvasEditorWrapper/MermaidEditorWrapper above.
-  return <DiagramGraphEditorPage />;
+  // ever mounted at this path) — the wrapper's job is the missing-id guard,
+  // mirroring CanvasEditorWrapper/MermaidEditorWrapper above.
+  // The guard's detail query shares `diagramKeys.detail` with the page's
+  // `useGraphPayload`, so the existence check costs no extra request.
+  return (
+    <DiagramRouteGuard diagramId={id}>
+      <DiagramGraphEditorPage />
+    </DiagramRouteGuard>
+  );
 }
 
 // ---------------------------------------------------------------------------

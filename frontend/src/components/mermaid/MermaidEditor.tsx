@@ -25,7 +25,9 @@ import { useTranslation } from "react-i18next";
 import { TriangleAlert } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { diagramsApi } from "../../api/diagrams";
+import { isNotFoundError } from "../../api/errors";
 import { diagramKeys } from "../DiagramView/useDiagramData";
+import { ArtifactNotFound } from "../shared/ArtifactNotFound/ArtifactNotFound";
 import styles from "../../styles/components/MermaidEditor.module.css";
 import { sanitizeSvg } from "../../utils/sanitizeSvg";
 
@@ -74,6 +76,10 @@ export function MermaidEditor({
     "idle" | "saving" | "saved" | "error"
   >("idle");
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
+  /** Issue #2299: a 404 on the source load means the diagram is gone — render
+   * the page-level not-found state instead of an empty editor plus a logged
+   * "application error". */
+  const [isNotFound, setIsNotFound] = useState(false);
 
   const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -119,6 +125,13 @@ export function MermaidEditor({
         setSource(resp.source);
       })
       .catch((err) => {
+        // Issue #2299: a 404 is an expected outcome for a stale deep link, not
+        // an application error. Render the not-found state; logging it as an
+        // unhandled error was the defect (the blank page was the other half).
+        if (isNotFoundError(err)) {
+          setIsNotFound(true);
+          return;
+        }
         console.error("Failed to load Mermaid source", err);
       });
   }, [diagramId, initialSource]);
@@ -392,6 +405,12 @@ export function MermaidEditor({
   // -----------------------------------------------------------------------
   // Render
   // -----------------------------------------------------------------------
+
+  // Issue #2299: the route is a whole screen (no page header around it), so
+  // the not-found state owns the screen's single <h1>.
+  if (isNotFound) {
+    return <ArtifactNotFound level="h1" backTo="/diagrams" />;
+  }
 
   return (
     <div className={styles.container} data-testid="mermaid-editor">

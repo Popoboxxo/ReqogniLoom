@@ -606,3 +606,153 @@ def test_history_rejects_non_integer_pagination_params() -> None:
 
     assert resp.status_code == 400, resp.content
     assert resp.json()["error"]["message"] == "page and page_size must be integers"
+
+
+# ---------------------------------------------------------------------------
+# #2294 — create with ``parent_id``
+#
+# A create response carries two ids: ``id`` (the Requirement ENTITY id) and
+# ``artifact_id`` (the id the FK ``pl_artifact.parent_id`` actually stores).
+# Sending the documented ``id`` back as ``parent_id`` — the natural "make a
+# child of the requirement I just created" call, and the one the update path
+# has accepted since #2008 — put an entity id into an artifact-id column. The
+# FK is ``DEFERRABLE INITIALLY DEFERRED``, so PostgreSQL only rejected it at
+# COMMIT, outside the view's error handling: 500, never 201 and never 400.
+# ---------------------------------------------------------------------------
+
+
+def _second_workspace(tenant: Tenant, user: User) -> Workspace:
+    """A second workspace of *tenant* the same user may write to."""
+    set_request_tenant(tenant.id)
+    try:
+        workspace = Workspace.objects.create(
+            tenant=tenant, name="RQ WS 2", preset={"name": "extended"}
+        )
+        provision_workspace_link_types(
+            workspace_id=workspace.id, tenant_id=tenant.id
+        )
+        UserRole.objects.create(
+            tenant=tenant, user=user, workspace=workspace, role=ROLE_ADMIN
+        )
+    finally:
+        clear_request_tenant()
+    return workspace
+
+
+def _assert_parent_id_rejected(resp) -> None:
+    """#2294: a bad ``parent_id`` is a field-level 400 — never a 5xx.
+
+    The regression this pins: the id went unresolved into the deferred
+    foreign key, so the failure surfaced at COMMIT as
+    ``500 INTERNAL_SERVER_ERROR``. Asserting the concrete code (not just the
+    status) is what keeps that from silently coming back as a different 4xx.
+    """
+    assert resp.status_code == 400, resp.content
+    error = resp.json()["error"]
+    assert error["code"] == "VALIDATION_ERROR", error
+    assert [detail["field"] for detail in error["details"]] == ["parent_id"]
+
+
+def test_2294_parent_id_entity_id_returns_201_not_500() -> None:
+    """#2294: the ``id`` from the create response is accepted as ``parent_id``."""
+    _, user, workspace = _scenario()
+    client = _client(user)
+    parent = _create_requirement(client, workspace, title="2294 parent")
+
+    resp = client.post(
+        "/api/v1/requirements/",
+        {
+            "workspace_id": str(workspace.id),
+            "title": "2294 child",
+            "parent_id": parent["id"],  # ENTITY id, not artifact_id
+        },
+        format="json",
+    )
+
+    assert resp.status_code == 201, resp.content
+    child = resp.json()
+    # The response echoes the ARTIFACT id — the id the FK stores.
+    assert child["parent_id"] == parent["artifact_id"]
+    assert child["level"] == parent["level"] + 1
+
+
+def test_2294_parent_id_artifact_id_still_accepted() -> None:
+    """#2294: the artifact id keeps working — both id kinds are accepted."""
+    _, user, workspace = _scenario()
+    client = _client(user)
+    parent = _create_requirement(client, workspace, title="2294 parent artifact")
+
+    resp = client.post(
+        "/api/v1/requirements/",
+        {
+            "workspace_id": str(workspace.id),
+            "title": "2294 child artifact",
+            "parent_id": parent["artifact_id"],
+        },
+        format="json",
+    )
+
+    assert resp.status_code == 201, resp.content
+    assert resp.json()["parent_id"] == parent["artifact_id"]
+
+
+def test_2294_parent_id_unknown_id_returns_400_validation_error() -> None:
+    """#2294: an id nothing resolves to is a field-level 400, never a 500."""
+    _, user, workspace = _scenario()
+
+    resp = _client(user).post(
+        "/api/v1/requirements/",
+        {
+            "workspace_id": str(workspace.id),
+            "title": "2294 orphan",
+            "parent_id": str(uuid.uuid4()),
+        },
+        format="json",
+    )
+
+    _assert_parent_id_rejected(resp)
+
+
+def test_2294_parent_id_of_a_non_requirement_returns_400() -> None:
+    """#2294: a live artifact that is not a Requirement cannot be the parent."""
+    _, user, workspace = _scenario()
+    client = _client(user)
+    generic = client.post(
+        "/api/v1/artifacts/",
+        {"workspace_id": str(workspace.id), "artifact_type": "generic"},
+        format="json",
+    )
+    assert generic.status_code == 201, generic.content
+
+    resp = client.post(
+        "/api/v1/requirements/",
+        {
+            "workspace_id": str(workspace.id),
+            "title": "2294 wrong-type parent",
+            "parent_id": generic.json()["id"],
+        },
+        format="json",
+    )
+
+    _assert_parent_id_rejected(resp)
+
+
+def test_2294_parent_id_cross_workspace_returns_400() -> None:
+    """#2294: a Requirement of another workspace is refused, not attached."""
+    tenant, user, workspace = _scenario()
+    client = _client(user)
+    foreign_parent = _create_requirement(
+        client, _second_workspace(tenant, user), title="2294 foreign parent"
+    )
+
+    resp = client.post(
+        "/api/v1/requirements/",
+        {
+            "workspace_id": str(workspace.id),
+            "title": "2294 cross-workspace child",
+            "parent_id": foreign_parent["id"],
+        },
+        format="json",
+    )
+
+    _assert_parent_id_rejected(resp)

@@ -279,7 +279,13 @@ class ThemePaletteSerializer(serializers.Serializer):
         child=serializers.CharField(),
         help_text="Canonical colour-token map for the light mode.",
     )
-    token_keys_version = serializers.IntegerField()
+    token_keys_version = serializers.CharField(
+        help_text=(
+            "Version token of the canonical token-key set the palette was "
+            "authored against (e.g. 'v1'). A string, not a number: it is an "
+            "opaque schema revision, mirrored from ThemePalette.token_keys_version."
+        )
+    )
 
 
 class ThemePaletteWriteSerializer(serializers.Serializer):

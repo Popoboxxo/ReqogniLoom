@@ -327,3 +327,33 @@ describe("DiagramDetailView preview (E2-D4)", () => {
     expect(screen.queryByTestId("graph-canvas-readonly")).not.toBeInTheDocument();
   });
 });
+
+describe("DiagramDetailView — unknown id (issue #2299)", () => {
+  /*
+   * The pane used to be a bare <p>{t("diagrams.notFound")}</p>: no heading at
+   * all once the list/shell heading was out of the detail pane's subtree.
+   * `/diagrams/:id` is a split view whose PageHeader owns the screen's single
+   * <h1>, so the pane must contribute a heading at level 2 — and must not add
+   * a second h1 of its own.
+   */
+  it("test_2299_diagram_detail_unknown_id_renders_headed_pane_without_h1", () => {
+    useDiagramDetailMock.mockReturnValue(
+      hookResult({ detail: null, isLoading: false }),
+    );
+
+    const { container } = renderDetail();
+
+    expect(screen.getByTestId("artifact-not-found")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: "artifactNotFound.title",
+      }),
+    ).toBeInTheDocument();
+    expect(container.querySelectorAll("h1")).toHaveLength(0);
+    expect(screen.getByTestId("artifact-not-found-back")).toHaveAttribute(
+      "href",
+      "/diagrams",
+    );
+  });
+});

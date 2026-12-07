@@ -26,28 +26,54 @@ export interface ArtifactNotFoundProps {
   backTo: string;
   /** Overrides the back-link label (defaults to `artifactNotFound.back`). */
   backLabel?: string;
+  /**
+   * Heading level of this state (issue #2299).
+   *
+   * `h2` (default) is the pane-level variant: the embedding page already
+   * renders the screen's single `<h1>`, so a second one would break the
+   * heading outline. `h1` is the page-level variant for a route that IS the
+   * whole screen — the page has no other heading, and without one the
+   * not-found state had zero headings at all.
+   */
+  level?: "h1" | "h2";
+  /** Overrides the default `artifactNotFound.title` (e.g. a route-specific one). */
+  title?: string;
+  /** Overrides the default `artifactNotFound.body`. */
+  body?: string;
 }
 
 export function ArtifactNotFound({
   backTo,
   backLabel,
+  level = "h2",
+  title,
+  body,
 }: ArtifactNotFoundProps): JSX.Element {
   const { t } = useTranslation();
   // A stable, instance-unique heading id: the component may be mounted next to
   // another one (e.g. side-by-side panes), and a hardcoded id would make the
   // accessible name of one section resolve to the other's heading.
   const headingId = useId();
+  const isPageLevel = level === "h1";
+  const headingText = title ?? t("artifactNotFound.title");
+  const headingClass = `${styles.heading}${isPageLevel ? ` ${styles.pageHeading}` : ""}`;
 
   return (
     <section
-      className={styles.root}
-      data-testid="artifact-not-found"
+      className={`${styles.root}${isPageLevel ? ` ${styles.page}` : ""}`}
+      data-testid={isPageLevel ? "artifact-not-found-page" : "artifact-not-found"}
       aria-labelledby={headingId}
     >
-      <h2 id={headingId} className={styles.heading}>
-        {t("artifactNotFound.title")}
-      </h2>
-      <p className={styles.body}>{t("artifactNotFound.body")}</p>
+      {isPageLevel ? (
+        <h1 id={headingId} className={headingClass}>
+          {headingText}
+        </h1>
+      ) : (
+        <h2 id={headingId} className={headingClass}>
+          {headingText}
+        </h2>
+      )}
+      <p className={styles.body}>{body ?? t("artifactNotFound.body")}</p>
       <div className={styles.actions}>
         <Link
           to={backTo}

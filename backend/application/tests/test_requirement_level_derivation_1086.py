@@ -620,3 +620,55 @@ class TestDiscardedProposalIsAHierarchyWrite:
         TraceLinkService().discard_proposed_link(link.id, ctx=env["ctx"])
 
         assert _level(env, child.artifact_id) == before
+
+# ---------------------------------------------------------------------------
+# #2294 — create_requirement resolves the parent at the service boundary
+#
+# The REST serializer happens to pass a ``UUID`` through, so a REST-only test
+# cannot prove the MCP path (``requirement.create`` forwards the raw payload
+# value and never runs a serializer). These cases drive the service directly,
+# the way MCP does.
+# ---------------------------------------------------------------------------
+
+
+class TestCreateParentResolution2294:
+    def test_2294_service_accepts_the_requirement_entity_id(self, env):
+        parent = _create(env, "2294 parent")
+
+        child = _create(env, "2294 child", parent_id=parent.id)
+
+        assert child.artifact.parent_id == parent.artifact_id
+        assert _level(env, child.artifact_id) == 2
+
+    def test_2294_service_accepts_the_artifact_id(self, env):
+        parent = _create(env, "2294 parent artifact")
+
+        child = _create(env, "2294 child artifact", parent_id=parent.artifact_id)
+
+        assert child.artifact.parent_id == parent.artifact_id
+
+    def test_2294_service_rejects_an_unknown_id_with_a_field_error(self, env):
+        with pytest.raises(ValidationError) as excinfo:
+            _create(env, "2294 orphan", parent_id=uuid.uuid4())
+
+        assert excinfo.value.details[0]["field"] == "parent_id"
+
+    def test_2294_service_rejects_a_cross_workspace_parent(self, env):
+        from persistence.models import Workspace as WorkspaceModel
+        from persistence.tenancy import TenantContext as TenantContextModel
+
+        TenantContextModel.set_tenant(env["tenant"].id)
+        try:
+            other = WorkspaceModel.objects.create(
+                tenant=env["tenant"], name="L1086 other WS"
+            )
+        finally:
+            TenantContextModel.clear_tenant()
+        foreign = _svc().create_requirement(
+            workspace_id=other.id, title="2294 foreign parent", ctx=env["ctx"]
+        )
+
+        with pytest.raises(ValidationError) as excinfo:
+            _create(env, "2294 foreign child", parent_id=foreign.id)
+
+        assert excinfo.value.details[0]["field"] == "parent_id"

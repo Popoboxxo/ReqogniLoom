@@ -80,10 +80,16 @@ def _workspace_to_dict(workspace: Any) -> dict[str, Any]:
 
     Only fields that are stable across the workspace lifecycle are returned;
     the wrapper intentionally does not leak internal columns.
+
+    #2297: ``description`` is included because it is a real, publicly writable
+    REST field (``POST``/``PATCH /api/v1/workspaces/``). Leaving it out made
+    the two transports disagree about the same workspace; it is an OUTPUT-only
+    addition, so no published tool ``inputSchema`` changes.
     """
     return {
         "id": str(workspace.id),
         "name": workspace.name,
+        "description": getattr(workspace, "description", "") or "",
         "is_active": bool(workspace.is_active),
         "closed_at": (
             workspace.closed_at.isoformat()

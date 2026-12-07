@@ -22,6 +22,19 @@
   color: var(--color-text);
 }
 
+/*
+ * Page-level variant (issue #2299): the state IS the whole screen, so it may
+ * fill the content area and its <h1> takes the page-title scale instead of the
+ * pane-title scale.
+ */
+.page {
+  width: 100%;
+}
+
+.pageHeading {
+  font-size: var(--font-size-2xl);
+}
+
 .body {
   margin: 0;
   max-width: var(--measure);

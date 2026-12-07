@@ -2853,22 +2853,6 @@
       ]
     },
     {
-      "method": "get",
-      "path": "/api/v1/comments/",
-      "operationId": "comments_list",
-      "requestContentTypes": [],
-      "responseCodes": [
-        "200",
-        "400",
-        "401",
-        "403",
-        "404",
-        "405",
-        "415",
-        "500"
-      ]
-    },
-    {
       "method": "post",
       "path": "/api/v1/comments/",
       "operationId": "comments_create",
@@ -2895,22 +2879,6 @@
       "requestContentTypes": [],
       "responseCodes": [
         "204",
-        "400",
-        "401",
-        "403",
-        "404",
-        "405",
-        "415",
-        "500"
-      ]
-    },
-    {
-      "method": "get",
-      "path": "/api/v1/comments/{id}/",
-      "operationId": "comments_retrieve",
-      "requestContentTypes": [],
-      "responseCodes": [
-        "200",
         "400",
         "401",
         "403",
@@ -6187,22 +6155,6 @@
       "requestContentTypes": [],
       "responseCodes": [
         "204",
-        "400",
-        "401",
-        "403",
-        "404",
-        "405",
-        "415",
-        "500"
-      ]
-    },
-    {
-      "method": "get",
-      "path": "/api/v1/notifications/{id}/",
-      "operationId": "notifications_retrieve",
-      "requestContentTypes": [],
-      "responseCodes": [
-        "200",
         "400",
         "401",
         "403",
@@ -12102,6 +12054,7 @@
     "NeedValidationCoverageSummary",
     "NeedValidationCoverageTestCase",
     "Notification",
+    "NotificationListResponse",
     "NotificationPreferenceResponse",
     "PaginatedAdrList",
     "PaginatedApiKeyMetadataList",
@@ -12110,7 +12063,6 @@
     "PaginatedArtifactVersionEntryList",
     "PaginatedBaselineSummaryList",
     "PaginatedChangeRequestList",
-    "PaginatedCommentList",
     "PaginatedDiagramResponseList",
     "PaginatedDocumentList",
     "PaginatedGlossaryTermList",
@@ -12120,7 +12072,6 @@
     "PaginatedIssueList",
     "PaginatedMainGoalList",
     "PaginatedMilestoneList",
-    "PaginatedNotificationList",
     "PaginatedRequirementList",
     "PaginatedRiskList",
     "PaginatedStakeholderNeedList",
@@ -12225,6 +12176,10 @@
     "RemediateRequestRequest",
     "ReqifImportUploadRequest",
     "Requirement",
+    "RequirementCoverageEntry",
+    "RequirementCoverageResponse",
+    "RequirementCoverageSummary",
+    "RequirementCoverageTestCase",
     "RequirementDecomposeAcceptRequestRequest",
     "RequirementHistoryEntry",
     "RequirementHistoryResponse",
@@ -12285,6 +12240,7 @@
     "ThemePaletteList",
     "ThemePaletteWriteRequest",
     "ThemeSelection",
+    "TraceCyclesResponse",
     "TraceLink",
     "TraceLinkRequest",
     "UserThemePreferenceWriteRequest",

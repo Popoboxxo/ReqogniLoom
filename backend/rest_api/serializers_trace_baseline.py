@@ -245,6 +245,27 @@ class TracePathSerializer(serializers.Serializer):
     length = serializers.IntegerField(read_only=True)
 
 
+class TraceCyclesResponseSerializer(serializers.Serializer):
+    """Response contract of the three ``cycles`` aliases (#2298).
+
+    ``GET /api/v1/trace-links/cycles/``, ``/api/v1/tracelinks/cycles/`` and
+    ``/api/v1/traceability/cycles/`` all answer this envelope — the operation
+    was previously published as a single ``TraceLink`` even though the handler
+    has always returned the ``{"count", "cycles"}`` pair. ``cycles`` is a list
+    of id lists, one inner list per detected cycle.
+    """
+
+    count = serializers.IntegerField(
+        read_only=True,
+        help_text="Number of cycles in ``cycles``.",
+    )
+    cycles = serializers.ListField(
+        child=serializers.ListField(child=serializers.UUIDField()),
+        read_only=True,
+        help_text="One list of Artifact ids per detected cycle.",
+    )
+
+
 
 class BaselineDeltaEntrySerializer(serializers.Serializer):
     """Serializer for a single captured Baseline delta entry (REQ-L2-BL-012).

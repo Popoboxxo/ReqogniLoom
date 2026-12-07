@@ -1,5 +1,5 @@
 {
-  "_comment": "Committed inventory of every published (path, method) pair. Regenerate deliberately after adding/removing a route: python manage.py spectacular --file /tmp/schema.yml, then update this file. The gate fails on any drift in either direction so a dropped route cannot hide behind a new one.",
+  "_comment": "Committed inventory of every published (path, method) pair. Regenerate deliberately after adding/removing a route: python manage.py regenerate_openapi_fixtures (from backend/; in Docker the test stack). Never hand-edit. The gate fails on any drift in either direction so a dropped route cannot hide behind a new one.",
   "operations": [
     [
       "/api/v1/admin/backups/",
@@ -631,19 +631,11 @@
     ],
     [
       "/api/v1/comments/",
-      "get"
-    ],
-    [
-      "/api/v1/comments/",
       "post"
     ],
     [
       "/api/v1/comments/{id}/",
       "delete"
-    ],
-    [
-      "/api/v1/comments/{id}/",
-      "get"
     ],
     [
       "/api/v1/comments/{id}/",
@@ -1384,10 +1376,6 @@
     [
       "/api/v1/notifications/{id}/",
       "delete"
-    ],
-    [
-      "/api/v1/notifications/{id}/",
-      "get"
     ],
     [
       "/api/v1/notifications/{id}/",

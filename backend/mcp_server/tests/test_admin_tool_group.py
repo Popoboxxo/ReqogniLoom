@@ -67,6 +67,7 @@ def _mock_workspace(
     *,
     id_val: UUID = None,
     name: str = WORKSPACE_NAME,
+    description: str = "",
     is_active: bool = False,
     closed_at: datetime = None,
     closed_by_id: UUID = None,
@@ -75,6 +76,9 @@ def _mock_workspace(
     ws = MagicMock()
     ws.id = id_val or WORKSPACE_UUID
     ws.name = name
+    # #2297: the DTO publishes ``description`` now, so the mock must carry a
+    # real value — an unset MagicMock attribute is not JSON-serialisable.
+    ws.description = description
     ws.is_active = is_active
     ws.closed_at = closed_at
     ws.closed_by_id = closed_by_id

@@ -48,6 +48,7 @@ from drf_spectacular.utils import (
     OpenApiTypes,
     extend_schema,
     inline_serializer,
+    set_override,
 )
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
@@ -978,6 +979,13 @@ class AttributeSchemaView(APIView):
         return Response(schema)
 
 
+#: 200 body of ``GET /api/v1/groups/``. ``many=False`` is mandatory:
+#: drf-spectacular's list-view heuristic answers "list" for the ViewSet
+#: ``list`` action and would otherwise publish an *array* of envelopes instead
+#: of the single ``{"results": [...]}`` envelope the handler answers (#2298).
+_GROUP_LIST_RESPONSE = GroupListResponseSerializer()
+set_override(_GROUP_LIST_RESPONSE, "many", False)
+
 
 class GroupViewSet(viewsets.ViewSet):
     """Visual requirement groups (P6): CRUD + ordered membership."""
@@ -1008,7 +1016,7 @@ class GroupViewSet(viewsets.ViewSet):
         ],
         responses={
             200: OpenApiResponse(
-                response=GroupListResponseSerializer,
+                response=_GROUP_LIST_RESPONSE,
                 description="Every visual group of the workspace.",
             ),
             400: OpenApiResponse(description="workspace_id missing or not a UUID."),

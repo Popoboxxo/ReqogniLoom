@@ -73,6 +73,9 @@ def _mock_workspace(*, is_active=False, closed_at=None, closed_by_id=None):
     ws = MagicMock()
     ws.id = WORKSPACE_ID
     ws.name = WORKSPACE_NAME
+    # #2297: ``description`` is part of the published workspace DTO now; an
+    # unset MagicMock attribute would not survive the JSON-RPC encoding.
+    ws.description = ""
     ws.is_active = is_active
     ws.closed_at = closed_at
     ws.closed_by_id = closed_by_id

@@ -138,6 +138,141 @@ def test_create_roundtrips_the_resolved_preset_object_shape() -> None:
 
 
 # ---------------------------------------------------------------------------
+# #2297 — Workspace.description is readable and writable over REST
+#
+# The column has existed since migration 0058_workspace_description, but it was
+# absent from both ``WorkspaceSerializer`` and ``_workspace_to_dict``, so every
+# write answered 400 "Unknown field." and every read silently omitted the key.
+# ---------------------------------------------------------------------------
+
+
+def test_2297_workspace_description_readable() -> None:
+    """GET (list *and* retrieve) publishes ``description``."""
+    _, user, workspace = _scenario()
+    metadata = Workspace.unscoped.filter(id=workspace.id)
+    metadata.update(description="Human-readable summary")
+    client = _client(user)
+
+    detail = client.get(f"/api/v1/workspaces/{workspace.id}/")
+    assert detail.status_code == 200, detail.content
+    assert detail.json()["description"] == "Human-readable summary"
+
+    listing = client.get("/api/v1/workspaces/")
+    assert listing.status_code == 200, listing.content
+    row = next(
+        r for r in listing.json()["results"] if r["id"] == str(workspace.id)
+    )
+    assert row["description"] == "Human-readable summary"
+
+
+def test_2297_workspace_description_is_empty_string_by_default() -> None:
+    """A workspace that never set it reports ``""``, not a missing key."""
+    _, user, workspace = _scenario()
+    resp = _client(user).get(f"/api/v1/workspaces/{workspace.id}/")
+
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["description"] == ""
+
+
+def test_2297_workspace_description_writable_on_create() -> None:
+    """POST /workspaces/ no longer answers 400 "Unknown field." for it."""
+    _, user, _ = _scenario()
+    resp = _client(user).post(
+        "/api/v1/workspaces/",
+        {"name": "WS Described", "description": "Created with a description"},
+        format="json",
+    )
+
+    assert resp.status_code == 201, resp.content
+    assert resp.json()["description"] == "Created with a description"
+    stored = Workspace.unscoped.get(name="WS Described")
+    assert stored.description == "Created with a description"
+
+
+def test_2297_workspace_description_writable_on_create_without_it() -> None:
+    """Omitting it on create keeps the model default instead of a 400."""
+    _, user, _ = _scenario()
+    resp = _client(user).post(
+        "/api/v1/workspaces/", {"name": "WS Undescribed"}, format="json"
+    )
+
+    assert resp.status_code == 201, resp.content
+    assert resp.json()["description"] == ""
+
+
+def test_2297_workspace_description_writable_on_patch() -> None:
+    """PATCH accepts it, echoes it back and persists it."""
+    _, user, workspace = _scenario()
+    client = _client(user)
+
+    resp = client.patch(
+        f"/api/v1/workspaces/{workspace.id}/",
+        {"description": "First description"},
+        format="json",
+    )
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["description"] == "First description"
+    workspace.refresh_from_db()
+    assert workspace.description == "First description"
+
+    # An empty string is a legal clear, not a validation error (blank=True).
+    cleared = client.patch(
+        f"/api/v1/workspaces/{workspace.id}/", {"description": ""}, format="json"
+    )
+    assert cleared.status_code == 200, cleared.content
+    assert cleared.json()["description"] == ""
+
+
+def test_2297_workspace_description_is_trimmed() -> None:
+    """Surrounding whitespace is stripped, as for every free-text field."""
+    _, user, workspace = _scenario()
+    client = _client(user)
+
+    created = client.post(
+        "/api/v1/workspaces/",
+        {"name": "WS Trimmed Create", "description": "  padded  "},
+        format="json",
+    )
+    assert created.status_code == 201, created.content
+    assert created.json()["description"] == "padded"
+
+    patched = client.patch(
+        f"/api/v1/workspaces/{workspace.id}/",
+        {"description": "\n  also padded \t"},
+        format="json",
+    )
+    assert patched.status_code == 200, patched.content
+    assert patched.json()["description"] == "also padded"
+
+
+def test_2297_workspace_description_omitted_on_patch_is_unchanged() -> None:
+    """Partial-update semantics: an absent key must not clear the value."""
+    _, user, workspace = _scenario()
+    Workspace.unscoped.filter(id=workspace.id).update(description="keep me")
+    resp = _client(user).patch(
+        f"/api/v1/workspaces/{workspace.id}/", {"name": "WS Renamed"}, format="json"
+    )
+
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["description"] == "keep me"
+    workspace.refresh_from_db()
+    assert workspace.description == "keep me"
+
+
+def test_2297_workspace_description_rejects_markup() -> None:
+    """The free-text policy (#269) applies: markup is rejected, not stripped."""
+    _, user, workspace = _scenario()
+    resp = _client(user).patch(
+        f"/api/v1/workspaces/{workspace.id}/",
+        {"description": "<script>alert(1)</script>"},
+        format="json",
+    )
+
+    assert resp.status_code == 400, resp.content
+    assert "description" in {d["field"] for d in resp.json()["error"]["details"]}
+
+
+# ---------------------------------------------------------------------------
 # partial_update — metadata, lifecycle toggle and the pass-through branch
 # ---------------------------------------------------------------------------
 

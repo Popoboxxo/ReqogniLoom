@@ -124,6 +124,11 @@ _NAME_MAX_LENGTH = 255
 _LINK_TYPE_MAX_LENGTH = 50
 _LANGUAGE_MAX_LENGTH = 8
 _THEME_MAX_LENGTH = 32
+# #2297: mirror of the 20000 cap the free-text ``description`` fields carry at
+# the REST seam (``WorkspaceSerializer.description``). The model column is an
+# unbounded ``TextField``, so without this the service would accept payloads
+# the serializer rejects.
+_DESCRIPTION_MAX_LENGTH = 20000
 
 
 def _validate_and_cap(value: str, *, max_length: int, field_name: str) -> str:
@@ -238,6 +243,7 @@ class WorkspaceService(ServiceBase):
         goals_ai_enabled: bool | None = None,
         glossary_reference_mode: str | None = None,
         ai_language: str | None = None,
+        description: str | None = None,
     ) -> Workspace:
         """Create a Workspace + its WorkspacePresetConfig companion.
 
@@ -262,6 +268,11 @@ class WorkspaceService(ServiceBase):
 
         REQ-L2-AS-018 (ACID), REQ-L2-AS-019 (Audit), REQ-L2-AS-021 (Auth),
         REQ-L2-AS-022 (Tenant scoping).
+
+        #2297: ``description`` is the workspace's optional free text. It is a
+        plain model column (not part of the ``preset`` blob), so it follows the
+        ``name`` conventions instead: trimmed, markup rejected, but *not*
+        required — ``Workspace.description`` is ``blank=True, default=""``.
         """
         self._set_tenant_context(ctx)
         self._assert_write_permission(ctx)
@@ -339,6 +350,17 @@ class WorkspaceService(ServiceBase):
         # ``None`` means "not supplied" and keeps the model default (``auto``).
         if ai_language is not None:
             extra_columns["ai_language"] = _validate_ai_language(ai_language)
+        # #2297: optional free text on the model column that already exists
+        # (migration 0058_workspace_description). ``None`` means "not supplied"
+        # and keeps the model default (``""``); an explicit value is trimmed and
+        # validated here, because the column is written directly — the same
+        # #56/#80 gap ``name`` covers above. Empty stays legal (``blank=True``).
+        if description is not None:
+            extra_columns["description"] = _validate_and_cap(
+                str(description).strip(),
+                max_length=_DESCRIPTION_MAX_LENGTH,
+                field_name="description",
+            )
 
         workspace = Workspace.objects.create(
             tenant=tenant,
@@ -830,6 +852,7 @@ class WorkspaceService(ServiceBase):
         goals_ai_enabled: object = _UNSET,
         glossary_reference_mode: object = _UNSET,
         ai_language: object = _UNSET,
+        description: object = _UNSET,
         expected_version: int | None = None,
     ) -> Workspace:
         """Update workspace metadata + optional terminology-profile switch (REQ-066).
@@ -947,6 +970,17 @@ class WorkspaceService(ServiceBase):
             # S7 (spec §7.6): one language setting for every LLM prompt.
             ws.ai_language = _validate_ai_language(ai_language)
             update_fields.append("ai_language")
+
+        if description is not _UNSET:
+            # #2297: plain model column, so the ``name`` conventions apply —
+            # trimmed and markup-rejected, but blank is legal (the column is
+            # ``blank=True, default=""``, so an empty string is a real clear).
+            ws.description = _validate_and_cap(
+                str(description or "").strip(),
+                max_length=_DESCRIPTION_MAX_LENGTH,
+                field_name="description",
+            )
+            update_fields.append("description")
 
         if update_fields:
             # #1244: bump the optimistic-concurrency counter on a real write so

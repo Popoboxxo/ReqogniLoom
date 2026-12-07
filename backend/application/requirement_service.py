@@ -24,6 +24,7 @@ ADR-L3-AS002-03: LLM not configured → explicit LlmNotConfiguredError.
 """
 from __future__ import annotations
 
+import functools
 import logging
 import re
 from dataclasses import asdict, dataclass, field, is_dataclass
@@ -31,11 +32,13 @@ from typing import Any
 from uuid import UUID
 
 from django.core.cache import cache
+from django.db import IntegrityError
 from django.db.models import F, Q, QuerySet
 
 from application.artifact_service import (
     ArtifactService,
     _clean_custom_fields,
+    _parent_id_error,
     _recompute_derived_levels,
     clean_free_text_field,
     has_field_changes,
@@ -192,6 +195,62 @@ def _dto_value(value: object) -> Any:
     nullable-field "clear to NULL" path keeps its distinct meaning.
     """
     return None if value is _UNSET else value
+
+
+#: #2294: the ``pl_artifact.parent_id`` foreign key. Its constraint name carries
+#: a migration-generated hash suffix
+#: (``pl_artifact_parent_id_71baafe4_fk_pl_artifact_id``), so the check below
+#: keys on the column prefix rather than the full name — same narrow matching
+#: pattern as ``main_goal_service._is_sequence_number_collision``.
+_PARENT_FK_COLUMN = "pl_artifact_parent_id"
+
+
+def _is_parent_fk_violation(exc: IntegrityError) -> bool:
+    """True only when *exc* is the ``pl_artifact.parent_id`` foreign key.
+
+    Prefers psycopg's structured diagnostics
+    (``exc.__cause__.diag.constraint_name``), which a real Postgres driver
+    populates and unrelated error text cannot spoof; falls back to the message
+    for callers/tests that raise a bare ``IntegrityError``.
+    """
+    diag = getattr(exc.__cause__, "diag", None)
+    constraint_name = getattr(diag, "constraint_name", None)
+    if constraint_name is not None:
+        return constraint_name.startswith(_PARENT_FK_COLUMN)
+    return _PARENT_FK_COLUMN in str(exc)
+
+
+def _map_parent_fk_error(func):
+    """Translate the deferred ``parent_id`` FK violation into a typed 400 (#2294).
+
+    ``Artifact.parent`` is ``DEFERRABLE INITIALLY DEFERRED``, so PostgreSQL only
+    rejects a dangling parent id at COMMIT — i.e. when the inner
+    ``@atomic_transaction`` closes its block, after the method body has already
+    returned. That is precisely why a bad ``parent_id`` used to escape as an
+    opaque 500 (REST) / ``INTERNAL_ERROR`` (MCP): the exception is raised
+    outside the body, so no ``try`` inside it can see it.
+
+    ``create_requirement`` resolves and validates the parent before writing
+    (:meth:`RequirementService._resolve_create_parent`), so this wrapper is
+    defence in depth for the residual race (the parent being deleted between
+    validation and commit) and for any future writer of the FK.
+
+    Only this one constraint is translated; every other ``IntegrityError``
+    propagates untouched so a genuine data fault stays loud.
+    """
+
+    @functools.wraps(func)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        try:
+            return func(*args, **kwargs)
+        except IntegrityError as exc:
+            if not _is_parent_fk_violation(exc):
+                raise
+            raise _parent_id_error(
+                "'parent_id' does not reference an existing artifact"
+            ) from exc
+
+    return wrapper
 
 
 class PgVectorUnavailableError(RuntimeError):
@@ -386,6 +445,7 @@ class RequirementService(ServiceBase):
                 f"uid '{uid}' already exists in this workspace"
             )
 
+    @_map_parent_fk_error
     @atomic_transaction
     def create_requirement(
         self,
@@ -426,6 +486,13 @@ class RequirementService(ServiceBase):
         ``duplicate_title_warning`` attribute (never persisted) that the create
         transports mirror into an additive ``warnings`` list. The row is still
         created — a rejection here would break every create client.
+
+        Issue #2294: ``parent_id`` is resolved and validated here, exactly like
+        the update path (#2008) — see :meth:`_resolve_create_parent`. The value
+        used to be written straight into ``pl_artifact.parent_id``, so the
+        Requirement *entity* id every read endpoint returns (``id``, as opposed
+        to ``artifact_id``) became a deferred foreign-key violation at COMMIT
+        and answered 500 instead of 201/400.
         """
         self._set_tenant_context(ctx)
         self._assert_write_permission(ctx)
@@ -440,6 +507,11 @@ class RequirementService(ServiceBase):
             raise NotFoundError(f"Workspace {workspace_id} not found")
 
         self._assert_uid_unique_in_workspace(workspace_id, uid)
+
+        # #2294: resolve entity id -> artifact id, validate type and workspace
+        # BEFORE the row is written (the update path's _apply_parent_update is
+        # the reference implementation).
+        parent_artifact_id = self._resolve_create_parent(parent_id, workspace_id)
 
         # #709: reject HTML markup / script URIs before any row is written.
         # Defense in depth (see clean_free_text_field docstring) — this is
@@ -478,9 +550,11 @@ class RequirementService(ServiceBase):
             tenant=tenant,
             workspace=workspace,
             artifact_type="Requirement",
-            parent_id=parent_id,
+            # #2294: the RESOLVED artifact id, never the caller's raw value —
+            # this column's FK points at pl_artifact.id.
+            parent_id=parent_artifact_id,
             custom_fields=_clean_custom_fields(custom_fields),
-            sort_key=append_sort_key(workspace_id, parent_id, "Requirement"),
+            sort_key=append_sort_key(workspace_id, parent_artifact_id, "Requirement"),
         )
 
         requirement = Requirement.objects.create(
@@ -729,6 +803,81 @@ class RequirementService(ServiceBase):
         requirement.artifact.custom_fields = cleaned_custom_fields
         requirement.artifact.save(update_fields=["custom_fields", "modified_at"])
         return custom_fields_changed
+
+    def _resolve_create_parent(
+        self, parent_id: object, workspace_id: UUID
+    ) -> UUID | None:
+        """Resolve and validate ``parent_id`` for a *new* Requirement (#2294).
+
+        Parity with :meth:`_apply_parent_update` (#2008): both id kinds are
+        accepted. The FK tree stores Artifact ids, but callers naturally hold
+        the user-facing Requirement id — ``create``/``get`` return it as
+        ``id`` and echo the Artifact id separately as ``artifact_id``. Writing
+        the entity id into ``pl_artifact.parent_id`` violated that column's
+        foreign key, and because the constraint is ``DEFERRABLE INITIALLY
+        DEFERRED`` the violation only fired at COMMIT and surfaced as a 500
+        (see :func:`_map_parent_fk_error`).
+
+        Args:
+            parent_id: ``None``, or a Requirement id / its backing Artifact id
+                (the raw payload value: ``UUID``-shaped is required, but the
+                value is coerced here because MCP forwards it unchecked).
+            workspace_id: Workspace the new Requirement is created in.
+
+        Returns:
+            The parent **Artifact** id, or ``None`` for a root requirement.
+
+        Raises:
+            ValidationError: *parent_id* is not UUID-shaped, names nothing,
+                names a non-Requirement artifact, or points at a parent in a
+                different workspace. Always field-level
+                (``details[0].field == "parent_id"`` → 400), not 404: the
+                request addresses the collection, so 404 would wrongly imply
+                ``POST /requirements/`` itself does not exist.
+
+        A cycle needs no check here: the child artifact does not exist yet, so
+        it has no descendants to walk back through. The self-parent case is
+        equally impossible for the same reason.
+        """
+        if parent_id is None:
+            return None
+        try:
+            candidate = UUID(str(parent_id))
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise _parent_id_error("'parent_id' must be a UUID or null") from exc
+
+        from application.trace_link_service import TraceLinkService
+
+        try:
+            resolved = TraceLinkService()._resolve_artifact_id(candidate)
+        except (NotFoundError, ValueError, TypeError) as exc:
+            # A NULL-FK entity row makes the resolver raise ValueError; it is
+            # the same "no usable parent" caller error as a miss.
+            raise _parent_id_error(
+                f"'parent_id' {parent_id} does not name an existing artifact"
+            ) from exc
+
+        # The resolver accepts ANY artifact-backed entity (Adr,
+        # ArchitectureElement, TestCase, ...). A Requirement's parent FK must
+        # point at a Requirement's Artifact, so verify the resolved Artifact
+        # actually backs a Requirement row (#2008's check, reused here).
+        if not Requirement.objects.filter(artifact_id=resolved).exists():
+            raise _parent_id_error(
+                f"'parent_id' {parent_id} does not name a Requirement "
+                f"(pass a Requirement id or its Artifact id)"
+            )
+        parent_artifact = Artifact.objects.filter(id=resolved).first()
+        if parent_artifact is None:
+            raise _parent_id_error(
+                f"'parent_id' {parent_id} does not name an existing artifact"
+            )
+        if parent_artifact.workspace_id != workspace_id:
+            # Cross-workspace was accepted silently by the artifact service's
+            # create path too — one rule for every writer (#2294).
+            raise _parent_id_error(
+                f"'parent_id' {parent_id} belongs to another workspace"
+            )
+        return resolved
 
     def _apply_parent_update(
         self, requirement: Requirement, parent_id: object, workspace_id: UUID

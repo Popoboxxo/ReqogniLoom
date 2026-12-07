@@ -9,7 +9,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render as rtlRender, screen, waitFor, act } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import { MermaidEditor } from "./MermaidEditor";
+import { ApiRequestError } from "../../api/errors";
 
 // MermaidEditor invalidates the diagram-detail query cache on save
 // (B-DIAG-001 / REQ-L1-029), which needs a real QueryClientProvider in scope
@@ -19,7 +21,9 @@ function render(ui: ReactElement) {
     defaultOptions: { queries: { retry: false } },
   });
   return rtlRender(
-    <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>{ui}</MemoryRouter>
+    </QueryClientProvider>
   );
 }
 
@@ -449,5 +453,35 @@ describe("MermaidEditor", () => {
     });
 
     expect(screen.getByTestId("mermaid-save-btn")).toBeEnabled();
+  });
+
+  /*
+   * Issue #2299: an unknown diagram answered 404 on the source load. That is
+   * an expected terminal outcome, not an application error — the editor used
+   * to log it via console.error and then render an empty editor (blank page,
+   * zero headings). It must render the page-level not-found state instead.
+   */
+  it("test_2299_mermaid_404_renders_h1_not_found_without_console_error", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    mockFetchMermaidSource.mockRejectedValueOnce(
+      new ApiRequestError({ status: 404, code: "NOT_FOUND" })
+    );
+
+    const { container } = render(<MermaidEditor diagramId="missing-id" />);
+
+    expect(
+      await screen.findByTestId("artifact-not-found-page")
+    ).toBeInTheDocument();
+    expect(container.querySelectorAll("h1")).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+    expect(screen.getByTestId("artifact-not-found-back")).toHaveAttribute(
+      "href",
+      "/diagrams"
+    );
+    // The defect: the 404 was reported as an unhandled application error.
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 });

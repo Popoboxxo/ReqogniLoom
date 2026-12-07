@@ -1117,6 +1117,11 @@ services:
     # --concurrency) when workloads need to scale apart -- see report for why
     # this v1 shares one worker/pool across queues instead.
     #
+    # `embedding` (#2295) is the bulk row-embedding queue (`application.embed_rows`,
+    # ~2.5k messages after a seed). It must stay in this -Q list or those tasks are
+    # never consumed; it is a separate queue purely so that backlog cannot sit in
+    # the same FIFO lane as control-plane work.
+    #
     # --concurrency is pinned instead of left at Celery's default (INFRA-03):
     # the default is `os.cpu_count()`, so the number of prefork children — and
     # with it the worker's total RSS — scales with the host, while the memory
@@ -1136,7 +1141,7 @@ services:
     # that is indented deeper keeps its newline, and the flag would end up as a
     # separate shell command instead of a celery argument.
     command: >
-      sh -c "celery -A reqogniloom worker --loglevel=info -Q default,llm,events,memory --concurrency=${CELERY_CONCURRENCY:-4}"
+      sh -c "celery -A reqogniloom worker --loglevel=info -Q default,llm,events,memory,embedding --concurrency=${CELERY_CONCURRENCY:-4}"
 
   # ─────────────────────────────────────────────────────────
   # Celery Beat Scheduler — Periodic Tasks (REQ-030)
@@ -1204,10 +1209,13 @@ services:
         max-file: "3"
     healthcheck:
       # Functional beat probe (ADR-010 §3, RES-05 / AUD-2026-09-121(a)):
-      # `check_celery_beat` exits 0 only while the beat-scheduled heartbeat is
-      # fresh (written by `admin_ops.record_celery_beat_heartbeat` on its 60s
-      # cadence), so a hung-but-alive beat now turns unhealthy. The old
-      # `pgrep` proved only that the process existed.
+      # `check_celery_beat` exits 0 only while the beat heartbeat is fresh. Since
+      # #2295 that heartbeat is written by the beat scheduler process itself
+      # (admin_ops.beat_scheduler.HeartbeatDatabaseScheduler, every tick), not by
+      # a worker executing a scheduled task — so a backed-up task queue can no
+      # longer make a live beat look dead. Note the legacy worker task
+      # `admin_ops.record_celery_beat_heartbeat` writes the same key and is no
+      # longer scheduled.
       #
       # Memory: the probe is a short-lived Django boot, kept light by skipping
       # llm_adapter's embedding preload for `check_celery_beat`
@@ -1233,8 +1241,15 @@ services:
       # #1050: same gate as `backend` — see the `llm-preflight` service.
       llm-preflight:
         condition: service_completed_successfully
+    # No `--scheduler` flag on purpose (#2295): the CLI flag would override
+    # `CELERY_BEAT_SCHEDULER` from settings, and that setting is what selects
+    # `admin_ops.beat_scheduler.HeartbeatDatabaseScheduler` — the class that
+    # writes the `celery_beat` heartbeat. Hard-coding the stock
+    # `django_celery_beat.schedulers:DatabaseScheduler` here silently skipped
+    # the heartbeat hook and left readiness at 503. Settings is the single
+    # source of truth for the scheduler.
     command: >
-      sh -c "celery -A reqogniloom beat -l info --scheduler django_celery_beat.schedulers:DatabaseScheduler"
+      sh -c "celery -A reqogniloom beat -l info"
 
   # ─────────────────────────────────────────────────────────
   # React Frontend — ARCH-L1-001 ReactFrontend

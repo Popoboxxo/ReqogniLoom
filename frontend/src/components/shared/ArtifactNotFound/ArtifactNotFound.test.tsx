@@ -65,4 +65,64 @@ describe("<ArtifactNotFound> (G5.2)", () => {
       "Back to ADRs",
     );
   });
+
+  /*
+   * Issue #2299 — a detail route that IS the whole screen has no other
+   * heading, so the not-found state must supply the page's single <h1>.
+   * Asserting the level (not the text) is the point: the defect was a page
+   * with zero headings.
+   */
+  it("test_2299_artifact_not_found_page_variant_renders_h1", () => {
+    const { container } = render(
+      <MemoryRouter>
+        <ArtifactNotFound backTo="/change-requests" level="h1" />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByTestId("artifact-not-found-page")).toBeInTheDocument();
+    expect(screen.queryByTestId("artifact-not-found")).toBeNull();
+    expect(container.querySelectorAll("h1")).toHaveLength(1);
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Element nicht gefunden" }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("artifact-not-found-back")).toHaveAttribute(
+      "href",
+      "/change-requests",
+    );
+  });
+
+  /*
+   * Issue #2299 guard: the six pane consumers keep the default variant. Their
+   * embedding page owns the <h1>, so a second one would break the outline.
+   */
+  it("test_2299_pane_variant_keeps_h2", () => {
+    const { container } = renderComponent();
+
+    expect(container.querySelectorAll("h1")).toHaveLength(0);
+    expect(container.querySelectorAll("h2")).toHaveLength(1);
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Element nicht gefunden" }),
+    ).toBeInTheDocument();
+  });
+
+  it("lets a page variant override the title and body copy", () => {
+    render(
+      <MemoryRouter>
+        <ArtifactNotFound
+          backTo="/reviews"
+          level="h1"
+          title="Change Request nicht gefunden"
+          body="Route-specific copy."
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole("heading", {
+        level: 1,
+        name: "Change Request nicht gefunden",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Route-specific copy.")).toBeInTheDocument();
+  });
 });
