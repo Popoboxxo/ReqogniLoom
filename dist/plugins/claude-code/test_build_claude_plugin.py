@@ -168,9 +168,12 @@ def test_generated_agent_tool_refs_match_the_manifest(tmp_path):
     manifest (rather than hardcoding them here) makes a renamed or added tool
     fail this check too.
 
-    The pinned total (159) counts every ``tools:`` entry across the seven role
+    The pinned total (160) counts every ``tools:`` entry across the seven role
     files; the four ``change_request.impact_*`` refs added by the change-impact
-    audit took it from 155 to 159.
+    audit took it from 155 to 159, and ``change_request.adopt_finding`` (the
+    Editor+ MCP adopt path for one finding) took it to 160. The number is the
+    source templates' own count — bump it here only together with a role file,
+    never to make a build pass.
     """
     result = subprocess.run(
         [sys.executable, str(BUILD_DIR / "build_claude_plugin.py"),
@@ -197,7 +200,7 @@ def test_generated_agent_tool_refs_match_the_manifest(tmp_path):
         for ref in ref_re.findall(agent.read_text(encoding="utf-8")):
             seen += 1
             assert ref in expected, f"{agent.name}: unknown tool ref {ref}"
-    assert seen == 159, f"expected 159 tool refs across 7 agents, got {seen}"
+    assert seen == 160, f"expected 160 tool refs across 7 agents, got {seen}"
 
 
 def test_build_copies_hooks_scripts_and_commands(tmp_path):
