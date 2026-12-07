@@ -101,7 +101,11 @@ def test_write_tool_names_are_pinned() -> None:
     # (110 -> 112 read names) and the three saved_view writes (166 -> 169).
     # The `audit.se_audit` reclassification added no write: it was gated as a
     # write by the fail-closed default, never declared in this catalogue.
-    assert len(registry._WRITE_TOOL_PREFIXES) == 169
+    # #2233 wave 2 added 21 writes (test run update, comment/milestone delete,
+    # memory entry update, adr supersede, prompt reset/slot delete, release x2,
+    # trace-link bulk/delete, canvas strokes, artifact CRUD x3, icd x5,
+    # document.confirm_projection): 169 -> 190.
+    assert len(registry._WRITE_TOOL_PREFIXES) == 190
 
 
 def test_read_only_tool_names_are_pinned() -> None:

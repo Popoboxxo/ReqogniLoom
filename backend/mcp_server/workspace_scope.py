@@ -142,6 +142,8 @@ def _artifact_or_domain(param: str) -> tuple[tuple[str, str], ...]:
 _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     # -- reads ---------------------------------------------------------
     "adr.read": (("id", "adr"),),
+    # #2233: the dedicated supersede action names the ADR it transitions.
+    "adr.supersede": (("id", "adr"),),
     # Issue #1792 (S3): the on-demand artifact summary names its target by
     # ``artifact_id`` and declares no ``workspace_id``, so the gate resolves the
     # owning workspace from the artifact itself — a foreign workspace then fails
@@ -159,6 +161,11 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     "artifact.versions": (("artifact_id", "artifact"),),
     "artifact.diff": (("artifact_id", "artifact"),),
     "artifact.transition": (("artifact_id", "artifact"),),
+    # #2233: the generic single-artifact update/delete. ``artifact.create``
+    # declares ``workspace_id`` as required, so the dispatcher gates it
+    # directly and no target entry is needed.
+    "artifact.update": (("artifact_id", "artifact"),),
+    "artifact.delete": (("artifact_id", "artifact"),),
     # Issue #1793 (S6) deliberately has NO entry here: ``summary.get`` and
     # ``summary.refresh`` both require ``workspace_id`` in their published
     # schema, so the dispatcher narrows the caller's roles to it and gates
@@ -262,6 +269,7 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "architecture.outdate": (("id", "architecture"),),
     "architecture.reactivate": (("id", "architecture"),),
+    "architecture.release": (("element_id", "architecture"),),
     "architecture.update": (("id", "architecture"),),
     # F4.2: tags are metadata, but the write still targets one baseline; without
     # this entry the gate would fall back to the caller's tenant-wide role union
@@ -285,6 +293,7 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     "change_request.reactivate": (("id", "change_request"),),
     "change_request.update": (("id", "change_request"),),
     "comment.create": (("artifact_id", "artifact"),),
+    "comment.delete": (("id", "comment"),),
     "comment.resolve": (("id", "comment"),),
     # Finding #4 (P1.2): both tools act on ``Artifact`` rows but still name no
     # workspace. ``artifact.move`` names one artifact; ``artifact.bulk_transition``
@@ -314,15 +323,18 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     "diagram.outdate": (("id", "diagram"),),
     "diagram.reactivate": (("id", "diagram"),),
     "diagram.update": (("id", "diagram"),),
+    "diagram.canvas_strokes": (("id", "diagram"),),
     # Plan F F2-T6 (ADR-026): document writes name their target by ``id``.
     "document.update": (("id", "document"),),
     "document.transition": (("id", "document"),),
     "document.outdate": (("id", "document"),),
     "document.reactivate": (("id", "document"),),
+    "document.confirm_projection": (("id", "document"),),
     "work_item.update": (("id", "work_item"),),
     "milestone.update": (("id", "milestone"),),
     "milestone.bind_baseline": (("id", "milestone"),),
     "milestone.record_audit": (("id", "milestone"),),
+    "milestone.delete": (("id", "milestone"),),
     "work_item.transition": (("id", "work_item"),),
     "work_item.set_progress": (("id", "work_item"),),
     # P2.8: the WorkItem soft-delete/restore pair names its target by ``id`` too.
@@ -333,6 +345,13 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     "glossary.reactivate": (("id", "glossary"),),
     "glossary.update": (("id", "glossary"),),
     "icd.update": (("id", "icd"),),
+    # #2233: soft-delete/restore and the structured parameters all name the
+    # ICD in the path, so the gate resolves the owning workspace from it.
+    "icd.outdate": (("id", "icd"),),
+    "icd.reactivate": (("id", "icd"),),
+    "icd.parameter_create": (("id", "icd"),),
+    "icd.parameter_update": (("id", "icd"),),
+    "icd.parameter_delete": (("id", "icd"),),
     "goal.delete": (("goal_id", "goal"),),
     "goal.outdate": (("goal_id", "goal"), ("id", "goal")),
     "goal.reactivate": (("goal_id", "goal"), ("id", "goal")),
@@ -359,6 +378,7 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     "requirement.reactivate": (("id", "requirement"),),
     "requirement.update": (("id", "requirement"),),
     "requirement.validate": (("requirement_id", "requirement"),),
+    "requirement.release": (("requirement_id", "requirement"),),
     # #1357: the requirement tools that name their target object by ``id`` must
     # resolve the gate from the requirement's own workspace — the same rule as
     # requirement.update/outdate above. Without these entries a
@@ -393,7 +413,10 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     "test.reactivate": (("id", "testcase"),),
     "test.run_complete": (("run_id", "test_run"),),
     "test.run_report_results": (("run_id", "test_run"),),
+    "test.run_update": (("run_id", "test_run"),),
     "test.update": (("id", "testcase"),),
+    # #2233: a link is owned by the workspace of its source artifact.
+    "traceability.delete_link": (("id", "trace_link"),),
     "traceability.create_link": (
         _artifact_or_domain("artifact_id")
         + _artifact_or_domain("source_artifact_id")
@@ -754,9 +777,19 @@ TENANT_SCOPED_WRITE_TOOLS: frozenset[str] = frozenset(
         "memory.projection",
         "memory.settings",
         "memory.write",
+        # #2233: entry content replacement resolves ownership through
+        # MemoryPolicy, exactly like write/forget (own user memory, or Editor+
+        # in the owning workspace) — the dispatcher cannot pre-resolve it.
+        "memory.entry_update",
         "preference.set",
         "preference.set_default",
         "prompt_template.create",
+        # #2233: reset and the scoped slot clear; an optional workspace_id
+        # selects the workspace override and is dispatcher-gated, exactly like
+        # create/update above.
+        "prompt_template.delete",
+        "prompt_template.reset",
+        "prompt_template.slot_delete",
         "prompt_template.update",
         "prompt_variable.clear",
         "prompt_variable.set",

@@ -575,6 +575,18 @@ REST_WRITE_ONLY_BY_DESIGN: tuple[_OperationExclusion, ...] = (
         issue="#2214",
     ),
     *_writes(
+        ("DELETE", "/api/v1/test-runs/{id}/"),
+        ("DELETE", "/api/v1/testruns/{id}/"),
+        reason=(
+            "TestRuns are immutable audit records (#22): deleting one would "
+            "erase the executed-results history a compliance audit reads, so "
+            "the route answers 405 and points callers at POST .../close/. The "
+            "capability to finish a run IS on MCP (test.run_complete), which "
+            "is why the DELETE pair stays REST-only instead of being OPEN work."
+        ),
+        issue="#22",
+    ),
+    *_writes(
         ("POST", "/api/v1/memory/webhooks/honcho/"),
         ("POST", "/api/v1/memory/webhooks/{provider}/"),
         reason=(
@@ -727,6 +739,7 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     "adr.query": (("GET", "/api/v1/adrs/"),),
     "adr.reactivate": (("POST", "/api/v1/adrs/{id}/reactivate/"),),
     "adr.read": (("GET", "/api/v1/adrs/{id}/"),),
+    "adr.supersede": (("POST", "/api/v1/adrs/{id}/supersede/"),),
     "adr.update": (("PATCH", "/api/v1/adrs/{id}/"),),
     "ai_derivation.decompose_requirement_next_level": (
         ("POST", "/api/v1/requirements/{id}/decompose-next-level/"),
@@ -759,9 +772,12 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     "architecture.outdate": (("DELETE", "/api/v1/architecture/{id}/"),),
     "architecture.query": (("GET", "/api/v1/architecture/"),),
     "architecture.reactivate": (("POST", "/api/v1/architecture/{id}/reactivate/"),),
+    "architecture.release": (("POST", "/api/v1/architecture/{element_id}/release/"),),
     "architecture.update": (("PATCH", "/api/v1/architecture/{id}/"),),
     "artifact.bulk_transition": (("POST", "/api/v1/artifacts/bulk-transition/"),),
     "artifact.bulk_update": (("PATCH", "/api/v1/artifacts/bulk-update/"),),
+    "artifact.create": (("POST", "/api/v1/artifacts/"),),
+    "artifact.delete": (("DELETE", "/api/v1/artifacts/{id}/"),),
     "artifact.diff": (
         ("GET", "/api/v1/adrs/{id}/diff/"),
         ("GET", "/api/v1/architecture/{id}/diff/"),
@@ -845,6 +861,7 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
         ("GET", "/api/v1/testcases/{id}/transitions/"),
         ("GET", "/api/v1/work-items/{id}/transitions/"),
     ),
+    "artifact.update": (("PATCH", "/api/v1/artifacts/{id}/"),),
     "artifact.versions": (
         ("GET", "/api/v1/adrs/{id}/versions/"),
         ("GET", "/api/v1/architecture/{id}/versions/"),
@@ -875,6 +892,13 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     "attribute_catalog.list": (("GET", "/api/v1/attribute-catalog/"),),
     "attribute_catalog.reorder": (
         ("POST", "/api/v1/attribute-defaults/{item_type}/{preset}/reorder/"),
+        # A2 (#2233): the same handler also shapes ONE workspace's definition
+        # (issue #1260); the twin used to name only the tenant-global path, so
+        # the workspace route looked unmapped although the tool can call it.
+        (
+            "POST",
+            "/api/v1/workspaces/{workspace_id}/attribute-definitions/{item_type}/reorder/",
+        ),
     ),
     "attribute_catalog.search": (("GET", "/api/v1/attribute-catalog/search/"),),
     "attribute_catalog.update": (
@@ -1033,6 +1057,7 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
         ("POST", "/api/v1/comments/"),
         ("POST", "/api/v1/artifacts/{artifact_id}/comments/"),
     ),
+    "comment.delete": (("DELETE", "/api/v1/comments/{id}/"),),
     # #2298: the flat collection GET is no longer published (it answers 405 by
     # design); the capability lives on the per-artifact sub-route, which is
     # exactly what `comment.list` reads.
@@ -1048,6 +1073,10 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
         ("PATCH", "/api/v1/workspaces/{workspace_id}/create-form-config/"),
         ("PATCH", "/api/v1/users/me/create-form-config/"),
     ),
+    "diagram.canvas_strokes": (
+        ("POST", "/api/v1/diagrams/{id}/canvas-strokes/"),
+        ("PUT", "/api/v1/diagrams/{id}/canvas-strokes/"),
+    ),
     "diagram.create": (("POST", "/api/v1/diagrams/"),),
     "diagram.get": (("GET", "/api/v1/diagrams/{id}/"),),
     "diagram.outdate": (("DELETE", "/api/v1/diagrams/{id}/"),),
@@ -1058,6 +1087,9 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
         ("PUT", "/api/v1/diagrams/{id}/mermaid-source/"),
     ),
     "document.adopt": (("POST", "/api/v1/documents/{id}/adopt/"),),
+    "document.confirm_projection": (
+        ("POST", "/api/v1/documents/{id}/confirm-projection/"),
+    ),
     "document.create": (("POST", "/api/v1/documents/"),),
     "document.diff": (("GET", "/api/v1/documents/{id}/diff/"),),
     "document.outdate": (("DELETE", "/api/v1/documents/{id}/"),),
@@ -1101,7 +1133,16 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     "group.move_member": (("POST", "/api/v1/groups/{id}/members/move/"),),
     "group.remove_member": (("POST", "/api/v1/groups/{id}/members/remove/"),),
     "icd.create": (("POST", "/api/v1/icds/"),),
+    "icd.outdate": (("DELETE", "/api/v1/icds/{id}/"),),
+    "icd.parameter_create": (("POST", "/api/v1/icds/{id}/parameters/"),),
+    "icd.parameter_delete": (
+        ("DELETE", "/api/v1/icds/{id}/parameters/{parameter_id}/"),
+    ),
+    "icd.parameter_update": (
+        ("PATCH", "/api/v1/icds/{id}/parameters/{parameter_id}/"),
+    ),
     "icd.query": (("GET", "/api/v1/icds/"),),
+    "icd.reactivate": (("POST", "/api/v1/icds/{id}/reactivate/"),),
     "icd.read": (("GET", "/api/v1/icds/{id}/"),),
     "icd.update": (("PATCH", "/api/v1/icds/{id}/"),),
     "interview.abandon": (("POST", "/api/v1/interviews/{id}/abandon/"),),
@@ -1172,6 +1213,7 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
         ("GET", "/api/v1/workspaces/{workspace_id}/memory/digest/"),
         ("GET", "/api/v1/artifacts/{artifact_id}/memory/digest/"),
     ),
+    "memory.entry_update": (("PATCH", "/api/v1/memory/entries/{entry_id}/"),),
     "memory.export": (("GET", "/api/v1/system/memory/entries/export/"),),
     "memory.forget": (("DELETE", "/api/v1/memory/entries/{entry_id}/"),),
     "memory.get": (("GET", "/api/v1/memory/entries/{entry_id}/"),),
@@ -1199,6 +1241,7 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     "metrics.get": (("GET", "/api/v1/metrics/"),),
     "milestone.bind_baseline": (("POST", "/api/v1/milestones/{id}/bind-baseline/"),),
     "milestone.create": (("POST", "/api/v1/milestones/"),),
+    "milestone.delete": (("DELETE", "/api/v1/milestones/{id}/"),),
     "milestone.get": (("GET", "/api/v1/milestones/{id}/"),),
     "milestone.list": (("GET", "/api/v1/milestones/"),),
     "milestone.record_audit": (("POST", "/api/v1/milestones/{id}/record-audit/"),),
@@ -1237,13 +1280,18 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
         ("PUT", "/api/v1/prompt-templates/"),
         ("PUT", "/api/v1/prompt-templates/slots/{name}/"),
     ),
+    "prompt_template.delete": (("DELETE", "/api/v1/prompt-templates/slots/{name}/"),),
     "prompt_template.get": (("GET", "/api/v1/prompt-templates/slots/"),),
     "prompt_template.list": (("GET", "/api/v1/prompt-templates/"),),
     "prompt_template.render_preview": (
         ("POST", "/api/v1/prompt-templates/slots/{name}/render-preview/"),
     ),
+    "prompt_template.reset": (("POST", "/api/v1/prompt-templates/reset/"),),
     "prompt_template.review": (
         ("POST", "/api/v1/prompt-templates/slots/{name}/review/"),
+    ),
+    "prompt_template.slot_delete": (
+        ("DELETE", "/api/v1/prompt-templates/slots/{name}/"),
     ),
     "prompt_template.update": (("PATCH", "/api/v1/prompt-templates/"),),
     "prompt_template.validate": (
@@ -1275,6 +1323,9 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     "requirement.outdate": (("DELETE", "/api/v1/requirements/{id}/"),),
     "requirement.query": (("GET", "/api/v1/requirements/"),),
     "requirement.reactivate": (("POST", "/api/v1/requirements/{id}/reactivate/"),),
+    "requirement.release": (
+        ("POST", "/api/v1/requirements/{requirement_id}/release/"),
+    ),
     "requirement.update": (("PATCH", "/api/v1/requirements/{id}/"),),
     "requirement_bundle.attribute_schema": (("GET", "/api/v1/attribute-schema/"),),
     "requirement_bundle.compression_status": (
@@ -1349,6 +1400,13 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     "test.run_complete": (
         ("POST", "/api/v1/test-runs/{id}/complete/"),
         ("POST", "/api/v1/testruns/{id}/complete/"),
+        # A1 (#2233): ``close/`` is the documented human verb and an exact
+        # alias of ``complete/`` (views_governance.TestRunViewSet.complete
+        # delegates to the same ``_close_or_complete``); naming both routes
+        # keeps the write twin complete without a second tool for one
+        # capability.
+        ("POST", "/api/v1/test-runs/{id}/close/"),
+        ("POST", "/api/v1/testruns/{id}/close/"),
     ),
     "test.run_create": (
         ("POST", "/api/v1/test-runs/"),
@@ -1368,13 +1426,25 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
         ("POST", "/api/v1/testruns/{id}/results/"),
         ("POST", "/api/v1/testruns/{id}/results/bulk/"),
     ),
+    "test.run_update": (
+        ("PATCH", "/api/v1/test-runs/{id}/"),
+        ("PATCH", "/api/v1/testruns/{id}/"),
+    ),
     "test.update": (
         ("PATCH", "/api/v1/test-cases/{id}/"),
         ("PATCH", "/api/v1/testcases/{id}/"),
     ),
+    "traceability.bulk_create_link": (
+        ("POST", "/api/v1/trace-links/bulk/"),
+        ("POST", "/api/v1/tracelinks/bulk/"),
+    ),
     "traceability.create_link": (
         ("POST", "/api/v1/trace-links/"),
         ("POST", "/api/v1/tracelinks/"),
+    ),
+    "traceability.delete_link": (
+        ("DELETE", "/api/v1/trace-links/{id}/"),
+        ("DELETE", "/api/v1/tracelinks/{id}/"),
     ),
     "traceability.query": (
         ("GET", "/api/v1/trace-links/{id}/"),
