@@ -85,7 +85,7 @@ mcp_servers:
 
 - **Befehl:** `hermes mcp test reqogniloom`
 - **Erwartet:** `✓ Connected` (letzter QA-Lauf: 2232 ms, 302 Tools); echte Calls: `requirement_query` → 49, `architecture_query` → 1. **Nicht erneut ausgeführt:** letzter QA-Lauf mit 302 Tools, aktuelles Manifest 358 Tools — der Live-Lauf über diesen Client steht aus.
-- **Tool-Call-Ergebnis:** 302/358 tools — letzter QA-Lauf 302, aktuelles Manifest 358, nicht erneut ausgeführt (last QA run 302, current manifest 330, not re-run); requirement_query = 49
+- **Tool-Call-Ergebnis:** 302/358 tools — letzter QA-Lauf 302, aktuelles Manifest 358, nicht erneut ausgeführt (last QA run 302, current manifest 358, not re-run); requirement_query = 49
 
 ## 6. Fallstricke
 
