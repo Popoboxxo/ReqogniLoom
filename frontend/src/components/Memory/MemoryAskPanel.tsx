@@ -26,6 +26,7 @@ import {
   type MemoryReasoningLevel,
 } from "../../api/memory";
 import type { UUID } from "../../types";
+import { InlineAlert } from "../shared/InlineAlert/InlineAlert";
 import { formatMemoryDate } from "./memory-format";
 import styles from "./MemoryAskPanel.module.css";
 
@@ -155,43 +156,51 @@ export function MemoryAskPanel({
       <p className={styles.shortcutHint}>{t("memory.ask.keyboardHint")}</p>
 
       {validationError && (
-        <p
-          role="alert"
-          data-testid={`${testIdPrefix}-validation`}
+        <InlineAlert
+          tone="error"
+          testId={`${testIdPrefix}-validation`}
           className={styles.error}
         >
           {validationError}
-        </p>
+        </InlineAlert>
       )}
       {error && (
-        <p role="alert" data-testid={`${testIdPrefix}-error`} className={styles.error}>
+        <InlineAlert tone="error" testId={`${testIdPrefix}-error`} className={styles.error}>
           {error}
-        </p>
+        </InlineAlert>
       )}
       {isAsking && (
-        <p role="status" data-testid={`${testIdPrefix}-loading`} className={styles.loading}>
+        <InlineAlert
+          tone="loading"
+          testId={`${testIdPrefix}-loading`}
+          className={styles.loading}
+        >
           {t("loading")}
-        </p>
+        </InlineAlert>
       )}
 
       {answer && (
         <div className={styles.result} data-testid={`${testIdPrefix}-result`}>
           {answer.degraded ? (
-            <p
-              role="status"
-              data-testid={`${testIdPrefix}-degraded`}
+            <InlineAlert
+              tone="degraded"
+              testId={`${testIdPrefix}-degraded`}
               className={styles.degraded}
             >
               {t("memory.ask.degraded")}
-            </p>
+            </InlineAlert>
           ) : answer.answer ? (
             <p className={styles.answerText} data-testid={`${testIdPrefix}-answer`}>
               {answer.answer}
             </p>
           ) : (
-            <p data-testid={`${testIdPrefix}-empty`} className={styles.empty}>
+            <InlineAlert
+              tone="empty"
+              testId={`${testIdPrefix}-empty`}
+              className={styles.empty}
+            >
               {t("memory.ask.empty")}
-            </p>
+            </InlineAlert>
           )}
 
           {answer.detail && (

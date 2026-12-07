@@ -38,6 +38,7 @@ import { Dialog } from "../shared/Dialog";
 import { FormField } from "../shared/FormField";
 import { fieldErrorsFromException } from "../shared/ArtifactForm/field-errors";
 import { useFieldContract } from "../../hooks/useFieldContract";
+import { IcdContractFields, type IcdContractValue } from "./IcdContractFields";
 import { IcdDetailPane } from "./IcdDetailPane";
 import { IcdList } from "./IcdList";
 import { useIcdData } from "./useIcdData";
@@ -150,6 +151,22 @@ export default function IcdView(): JSX.Element {
     setShowCreate(false);
     resetCreateForm();
   }, []);
+
+  // IcdContractFields reports partial patches; each key keeps its own setter so
+  // `resetCreateForm` and the `handleCreate` payload stay untouched.
+  const handleCreateContractChange = useCallback(
+    (patch: Partial<IcdContractValue>): void => {
+      if (patch.direction !== undefined) setFormDirection(patch.direction);
+      if (patch.interfaceType !== undefined) {
+        setFormInterfaceType(patch.interfaceType);
+      }
+      if (patch.contract !== undefined) setFormContract(patch.contract);
+      if (patch.preconditions !== undefined) setFormPre(patch.preconditions);
+      if (patch.postconditions !== undefined) setFormPost(patch.postconditions);
+      if (patch.invariants !== undefined) setFormInv(patch.invariants);
+    },
+    [],
+  );
 
   // F-08: initial-focus target for Dialog's focus trap — the form's first
   // real field (name input), not Dialog's own × close button.
@@ -451,97 +468,19 @@ export default function IcdView(): JSX.Element {
               </select>
             </FormField>
 
-            <label htmlFor="icd-direction" className={styles.fieldLabel}>
-              {t("icds.direction")}
-            </label>
-            <select
-              id="icd-direction"
-              data-testid="icd-direction-select"
-              value={formDirection}
-              onChange={(e) =>
-                setFormDirection(
-                  e.target.value as "unidirectional" | "bidirectional",
-                )
-              }
-              className={styles.fieldInput}
-            >
-              <option value="unidirectional">
-                {t("icds.directionUnidirectional")}
-              </option>
-              <option value="bidirectional">
-                {t("icds.directionBidirectional")}
-              </option>
-            </select>
-
-            <label htmlFor="icd-interface-type" className={styles.fieldLabel}>
-              {t("icds.interfaceType")}
-            </label>
-            <select
-              id="icd-interface-type"
-              data-testid="icd-interface-type-select"
-              value={formInterfaceType}
-              onChange={(e) => setFormInterfaceType(e.target.value)}
-              className={styles.fieldInput}
-            >
-              <option value="">{t("icds.selectInterfaceType")}</option>
-              <option value="provides">Provides</option>
-              <option value="requires">Requires</option>
-              <option value="event-in">Event In</option>
-              <option value="event-out">Event Out</option>
-              <option value="data">Data</option>
-              <option value="control">Control</option>
-            </select>
-
-            <label htmlFor="icd-contract" className={styles.fieldLabel}>
-              {t("icds.contract")}
-            </label>
-            <textarea
-              id="icd-contract"
-              data-testid="icd-contract-textarea"
-              value={formContract}
-              onChange={(e) => setFormContract(e.target.value)}
-              placeholder={t("icds.contractPlaceholder")}
-              rows={4}
-              className={styles.fieldTextarea}
-            />
-
-            <label htmlFor="icd-preconditions" className={styles.fieldLabel}>
-              {t("icds.preconditions")}
-            </label>
-            <textarea
-              id="icd-preconditions"
-              data-testid="icd-preconditions-input"
-              value={formPre}
-              onChange={(e) => setFormPre(e.target.value)}
-              rows={2}
-              className={styles.fieldTextarea}
-              placeholder={t("icds.onePerLinePlaceholder")}
-            />
-
-            <label htmlFor="icd-postconditions" className={styles.fieldLabel}>
-              {t("icds.postconditions")}
-            </label>
-            <textarea
-              id="icd-postconditions"
-              data-testid="icd-postconditions-input"
-              value={formPost}
-              onChange={(e) => setFormPost(e.target.value)}
-              rows={2}
-              className={styles.fieldTextarea}
-              placeholder={t("icds.onePerLinePlaceholder")}
-            />
-
-            <label htmlFor="icd-invariants" className={styles.fieldLabel}>
-              {t("icds.invariants")}
-            </label>
-            <textarea
-              id="icd-invariants"
-              data-testid="icd-invariants-input"
-              value={formInv}
-              onChange={(e) => setFormInv(e.target.value)}
-              rows={2}
-              className={styles.fieldTextarea}
-              placeholder={t("icds.onePerLinePlaceholder")}
+            <IcdContractFields
+              variant="dialog"
+              idPrefix="icd"
+              testIdPrefix="icd"
+              value={{
+                direction: formDirection,
+                interfaceType: formInterfaceType,
+                contract: formContract,
+                preconditions: formPre,
+                postconditions: formPost,
+                invariants: formInv,
+              }}
+              onChange={handleCreateContractChange}
             />
 
             {formError && (

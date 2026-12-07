@@ -140,53 +140,28 @@ def _normalize_validation(raw: Any, errors: list[str]) -> dict[str, Any]:
     return out
 
 
-def normalize_attribute(raw: dict[str, Any]) -> dict[str, Any]:
-    """Return *raw* with every documented key present, or raise.
+# Boolean flags copied one-to-one from the raw entry. The retirement marker
+# (issue #930) is included so an AWMS `deprecate_attribute` flag survives the
+# round-trip through `update_global`/`update_workspace`.
+_BOOLEAN_FLAGS = (
+    "required",
+    "visible",
+    "locked",
+    "ai_elicit",
+    "export",
+    "multiple",
+    "allow_external",
+    "copyable",
+    "stage_mandatory",
+    "deprecated",
+)
 
-    The returned dict is a new object; *raw* is never mutated.
 
-    Raises:
-        AttributeSchemaError: any structural violation; ``.errors`` lists all
-            of them at once so a UI can show them together.
-    """
-    if not isinstance(raw, dict):
-        raise AttributeSchemaError(["attribute entry must be an object"])
-
-    errors: list[str] = []
-    unknown = sorted(set(raw) - ALLOWED_KEYS)
-    if unknown:
-        errors.append(f"unknown key(s): {', '.join(unknown)}")
-    for key in ATTRIBUTE_REQUIRED_KEYS:
-        if not raw.get(key):
-            errors.append(f"'{key}' is required")
-    if errors:
-        raise AttributeSchemaError(errors)
-
-    out: dict[str, Any] = dict(ATTRIBUTE_DEFAULTS)
-    out["name"] = str(raw["name"])
-    out["kind"] = str(raw["kind"])
-    out["type"] = str(raw["type"])
-
-    if out["kind"] not in ATTRIBUTE_KINDS:
-        errors.append(f"'kind' must be one of {sorted(ATTRIBUTE_KINDS)}")
-    if out["type"] not in ATTRIBUTE_TYPES:
-        errors.append(f"'type' must be one of {sorted(ATTRIBUTE_TYPES)}")
-
-    for key in (
-        "required",
-        "visible",
-        "locked",
-        "ai_elicit",
-        "export",
-        "multiple",
-        "allow_external",
-        "copyable",
-        "stage_mandatory",
-        # Retirement marker (issue #930): copied like every other boolean
-        # default, so an AWMS `deprecate_attribute` flag survives the round-trip
-        # through `update_global`/`update_workspace`.
-        "deprecated",
-    ):
+def _normalize_flags(
+    raw: dict[str, Any], out: dict[str, Any], errors: list[str]
+) -> None:
+    """Copy the boolean flags (and ``deprecated_reason``) into *out*."""
+    for key in _BOOLEAN_FLAGS:
         if key in raw:
             if not isinstance(raw[key], bool):
                 errors.append(f"'{key}' must be a boolean")
@@ -199,6 +174,11 @@ def normalize_attribute(raw: dict[str, Any]) -> dict[str, Any]:
         else:
             out["deprecated_reason"] = raw["deprecated_reason"]
 
+
+def _normalize_choices(
+    raw: dict[str, Any], out: dict[str, Any], errors: list[str]
+) -> None:
+    """Type-check the enum-like display/interaction fields and copy them."""
     if "editable" in raw:
         # The enum values mix booleans and strings, so a list/dict is not
         # merely invalid — it is *unhashable*, and ``in`` on a frozenset raises
@@ -257,6 +237,11 @@ def normalize_attribute(raw: dict[str, Any]) -> dict[str, Any]:
         else:
             out["order"] = raw["order"]
 
+
+def _normalize_payload(
+    raw: dict[str, Any], out: dict[str, Any], errors: list[str]
+) -> None:
+    """Normalize the content-bearing fields (labels, validation, options …)."""
     if "label" in raw:
         out["label"] = _label_dict(raw["label"], "label", errors)
     if "help_text" in raw:
@@ -283,6 +268,9 @@ def normalize_attribute(raw: dict[str, Any]) -> dict[str, Any]:
     if raw.get("widget_key") is not None:
         out["widget_key"] = str(raw["widget_key"])
 
+
+def _validate_widget_shape(out: dict[str, Any], errors: list[str]) -> None:
+    """Enforce the widget ⇄ widget_key/fields coupling (spec section 5)."""
     if out["type"] == "widget":
         if out["widget_key"] not in WIDGET_KEYS:
             errors.append(
@@ -297,20 +285,67 @@ def normalize_attribute(raw: dict[str, Any]) -> dict[str, Any]:
         if out["fields"]:
             errors.append("'fields' is only allowed when type == 'widget'")
 
-    if out["locked"]:
-        if out["kind"] != "core":
-            errors.append("'locked' is only allowed on kind == 'core'")
-        # Spec section 3.1: a locked attribute stays visible by default. The
-        # one documented exception is the synthetic Artifact ``id`` (spec
-        # section 5): it is ``editable="system"`` and hidden
-        # (``visible=false``, revealed on demand), so demanding visible=true
-        # would make the very attribute that motivates the ``system`` literal
-        # impossible to express. Every other locked attribute (``status``)
-        # still rejects an explicit visible=false, so an update diff
-        # (validate_meta_only_change) can see and reject the attempt instead
-        # of it disappearing during normalize.
-        if not out["visible"] and out["editable"] != "system":
-            errors.append(f"'{out['name']}': a locked attribute's 'visible' must be true")
+
+def _validate_locked(out: dict[str, Any], errors: list[str]) -> None:
+    """Enforce the locked-attribute constraints (spec section 3.1)."""
+    if not out["locked"]:
+        return
+    if out["kind"] != "core":
+        errors.append("'locked' is only allowed on kind == 'core'")
+    # Spec section 3.1: a locked attribute stays visible by default. The
+    # one documented exception is the synthetic Artifact ``id`` (spec
+    # section 5): it is ``editable="system"`` and hidden
+    # (``visible=false``, revealed on demand), so demanding visible=true
+    # would make the very attribute that motivates the ``system`` literal
+    # impossible to express. Every other locked attribute (``status``)
+    # still rejects an explicit visible=false, so an update diff
+    # (validate_meta_only_change) can see and reject the attempt instead
+    # of it disappearing during normalize.
+    if not out["visible"] and out["editable"] != "system":
+        errors.append(f"'{out['name']}': a locked attribute's 'visible' must be true")
+
+
+def normalize_attribute(raw: dict[str, Any]) -> dict[str, Any]:
+    """Return *raw* with every documented key present, or raise.
+
+    The returned dict is a new object; *raw* is never mutated.
+
+    Raises:
+        AttributeSchemaError: any structural violation; ``.errors`` lists all
+            of them at once so a UI can show them together.
+    """
+    if not isinstance(raw, dict):
+        raise AttributeSchemaError(["attribute entry must be an object"])
+
+    errors: list[str] = []
+    unknown = sorted(set(raw) - ALLOWED_KEYS)
+    if unknown:
+        errors.append(f"unknown key(s): {', '.join(unknown)}")
+    for key in ATTRIBUTE_REQUIRED_KEYS:
+        if not raw.get(key):
+            errors.append(f"'{key}' is required")
+    if errors:
+        raise AttributeSchemaError(errors)
+
+    out: dict[str, Any] = dict(ATTRIBUTE_DEFAULTS)
+    out["name"] = str(raw["name"])
+    out["kind"] = str(raw["kind"])
+    out["type"] = str(raw["type"])
+
+    if out["kind"] not in ATTRIBUTE_KINDS:
+        errors.append(f"'kind' must be one of {sorted(ATTRIBUTE_KINDS)}")
+    if out["type"] not in ATTRIBUTE_TYPES:
+        errors.append(f"'type' must be one of {sorted(ATTRIBUTE_TYPES)}")
+
+    _normalize_flags(raw, out, errors)
+
+    _normalize_choices(raw, out, errors)
+
+    _normalize_payload(raw, out, errors)
+
+    _validate_widget_shape(out, errors)
+
+    _validate_locked(out, errors)
 
     if errors:
         raise AttributeSchemaError(errors)

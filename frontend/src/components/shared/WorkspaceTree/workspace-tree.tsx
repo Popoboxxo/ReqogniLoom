@@ -28,27 +28,21 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Lock } from 'lucide-react';
-import { extractApiErrorMessage } from '../../../api/client';
 import { useActivationKeys } from '../../../hooks/useActivationKeys';
 import { Badge } from '../Badge';
 import { LevelBadge } from '../LevelBadge';
 import { useToast } from '../Toast/useToast';
 import { Toast } from '../Toast/Toast';
-import { useWorkspaceTreeState } from '../../../context/WorkspaceTreeStateContext';
 import { TreeDisplayFieldsProvider } from './tree-display-fields-context';
 import { useTreeDisplayFieldsSelection } from './tree-display-fields';
-import { collectAncestorIds } from './tree-hierarchy';
 import {
   artifactNodeId,
   buildGroupNodes,
-  groupFolderNodeId,
   isGroupFolderNode,
-  resolveGroupReorderAfterId,
   type WorkspaceTreeGroup,
 } from './tree-groups';
 import { TreeMoveDialog } from './tree-move-dialog';
@@ -57,14 +51,11 @@ import {
   useTreeDrag,
   type TreeRowDragProps,
 } from './tree-drag';
-import {
-  orderedSiblingIds,
-  predictReorder,
-  resolveStepTarget,
-  type TreeStepDirection,
-} from './tree-reorder';
 import { useTreeVirtualization } from './tree-virtualization';
+import { useTreeExpansion } from './use-tree-expansion';
 import { useTreeKeyboard } from './use-tree-keyboard';
+import { useTreeReorder } from './use-tree-reorder';
+import { useTreeSearch } from './use-tree-search';
 import {
   buildInternalTree,
   describeMoveTarget,
@@ -542,29 +533,12 @@ export function WorkspaceTree({
     [t],
   );
 
-  // Issue #665: persisted expand state for `stateKey`, if a caller opted in via
-  // <WorkspaceTreeStateProvider>. Outside a provider this is a no-op store, so
-  // the restore below finds nothing and behaviour is unchanged.
-  const { getExpanded, setExpanded: persistExpanded } = useWorkspaceTreeState();
-  // P1 Task 1.7: optimistic order. `base` pins the prediction to the exact
-  // `nodes` array it was derived from, so the first prop update after a
-  // successful move (the caller's refetch) discards it automatically — no
-  // effect, no render with a stale order. `baseGroups` does the same for the
-  // group view: a refetched membership list discards a group prediction.
-  const [pendingReorder, setPendingReorder] = useState<{
-    base: WorkspaceTreeNode[];
-    baseGroups: WorkspaceTreeGroup[] | null;
-    nodes: WorkspaceTreeNode[];
-  } | null>(null);
   // P6 Task 6.3: "Gruppen anzeigen" — off by default, and a tree without a
   // `groups` prop has no toggle at all (every pre-P6 caller).
   const [showGroups, setShowGroups] = useState(false);
-  const groupFoldersExpandedRef = useRef(false);
   const groupViewActive = showGroups && Boolean(groups && groups.length > 0);
   const groupsValue = groups ?? null;
-  // The plain node list, or the group view's synthetic list. A pending
-  // prediction was derived from exactly this list, so it replaces it wholesale
-  // (never re-wrapped by `buildGroupNodes`).
+  // The plain node list, or the group view's synthetic list.
   const displayNodes = useMemo(
     () =>
       groupViewActive && groups
@@ -572,12 +546,31 @@ export function WorkspaceTree({
         : nodes,
     [groupViewActive, groups, nodes],
   );
-  const renderedNodes =
-    pendingReorder &&
-    pendingReorder.base === nodes &&
-    pendingReorder.baseGroups === groupsValue
-      ? pendingReorder.nodes
-      : displayNodes;
+  // Shared transient-notification primitive (UI-51): the tree's only error
+  // surface for a rejected move *or* a rejected membership add, so a failed
+  // drag explains itself instead of silently springing back.
+  const reorderToast = useToast();
+  const showTreeError = reorderToast.show;
+  // P1 Task 1.7 / P6: optimistic order, the single move entry point shared by
+  // drag & drop, Alt+↑/↓ and the "Move…" dialog, and the live-region text.
+  const {
+    renderedNodes,
+    forwardReorder,
+    stepReorder,
+    groupDrop,
+    moveAnnouncement,
+    setMoveAnnouncement,
+  } = useTreeReorder({
+    nodes,
+    groupsValue,
+    groups,
+    displayNodes,
+    onReorder,
+    onReorderGroupMember,
+    onAddToGroup,
+    showTreeError,
+    t,
+  });
   // P4.4: ids whose workflow state locks editing. A Set keeps the per-row drag
   // guard O(1) in a virtualized tree that mounts hundreds of rows.
   const lockedNodeIds = useMemo((): Set<string> => {
@@ -587,401 +580,47 @@ export function WorkspaceTree({
     }
     return ids;
   }, [renderedNodes]);
-  // Shared transient-notification primitive (UI-51): the tree's only error
-  // surface for a rejected move *or* a rejected membership add, so a failed
-  // drag explains itself instead of silently springing back.
-  const reorderToast = useToast();
-  const showTreeError = reorderToast.show;
-  const [expanded, setExpanded] = useState<Set<string>>(
-    () => new Set((stateKey ? getExpanded(stateKey) : null) ?? []),
-  );
-  // Whether a snapshot (even an empty one — the user collapsed every root)
-  // existed at mount. Distinguishes "restore this" from "auto-expand roots".
-  const restoredStateRef = useRef(
-    stateKey !== undefined && getExpanded(stateKey) !== null,
-  );
-  const [searchInput, setSearchInput] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
-  // H-1: the node whose keyboard "Move…" dialog is open, and the text of the
-  // polite live region that announces a successful keyboard reparent.
+  // H-1: the node whose keyboard "Move…" dialog is open.
   const [moveNodeId, setMoveNodeId] = useState<string | null>(null);
-  const [moveAnnouncement, setMoveAnnouncement] = useState('');
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const didInitRef = useRef(false);
 
   const tree = useMemo(() => buildInternalTree(renderedNodes), [renderedNodes]);
 
-  // Auto-expand root nodes on first data load (design doc §7 step 1), unless
-  // issue #665 restored a persisted expand state for this `stateKey` — that is
-  // the whole point of the store, so it wins over the default.
-  useEffect(() => {
-    if (didInitRef.current || tree.length === 0) return;
-    didInitRef.current = true;
-    if (restoredStateRef.current) return;
-    setExpanded(new Set(tree.map((n) => n.node.id)));
-  }, [tree]);
+  // 300 ms debounced search and the visible-id filter.
+  const { searchInput, setSearchInput, visibleIds } =
+    useTreeSearch(renderedNodes);
 
-  // Issue #665: mirror every expand/collapse — user-driven or auto-reveal —
-  // back into the store, so the next mount of `stateKey` restores it. No-op
-  // without a provider or a `stateKey`.
-  useEffect(() => {
-    if (stateKey === undefined) return;
-    persistExpanded(stateKey, [...expanded]);
-  }, [stateKey, expanded, persistExpanded]);
-
-  // -------------------------------------------------------------------
-  // Issue #665 — reveal a selection that was made outside this tree.
-  //
-  // `selectedId` is owned by the route (`useParams`) in every consumer, so
-  // it changes for reasons the tree never sees: a hit in the sidebar's
-  // global search, a TraceSpine/trace-link jump, browser back/forward, a
-  // pasted deep link. Before this, the tree only ever auto-expanded its
-  // *roots* (above, once), so any selection deeper than level 1 landed
-  // inside a collapsed subtree: the detail panel showed the artifact while
-  // the tree next to it showed no trace of it. That is the concrete
-  // "sidebar navigation and in-page tree don't synchronise" symptom.
-  //
-  // Deliberately keyed on the selection *changing*, not on every render:
-  // re-expanding on each `nodes` refetch would fight the user, and would
-  // make the manual collapse that issue #668's marker exists for impossible
-  // to hold. `revealedSelectionRef` stays unset until the node is actually
-  // present in `nodes`, so a selection that arrives before its list has
-  // loaded is revealed by the retry on the next data change instead of
-  // being silently marked as handled.
-  // -------------------------------------------------------------------
-  const revealedSelectionRef = useRef<string | null>(null);
-  const pendingRevealScrollRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (!selectedId || revealedSelectionRef.current === selectedId) return;
-    // P6: a grouped requirement only exists as a clone of its own node, so
-    // presence is checked in the artifact id space (`sourceNodeId`).
-    const present = renderedNodes.some(
-      (n) => n.id === selectedId || n.sourceNodeId === selectedId,
-    );
-    if (!present) return;
-    revealedSelectionRef.current = selectedId;
-    pendingRevealScrollRef.current = selectedId;
-    const ancestors = new Set(collectAncestorIds(renderedNodes, selectedId));
-    // A grouped requirement's row lives inside a synthetic folder; open those
-    // too, otherwise the revealed row would stay hidden behind a collapsed
-    // folder.
-    for (const node of renderedNodes) {
-      if (node.sourceNodeId === selectedId && node.parentId) {
-        ancestors.add(node.parentId);
-      }
-    }
-    if (ancestors.size === 0) return;
-    setExpanded((prev) => {
-      // Returning the identical Set keeps React from re-rendering when the
-      // path was already open (the common case for an in-tree click).
-      if ([...ancestors].every((id) => prev.has(id))) return prev;
-      const next = new Set(prev);
-      for (const id of ancestors) next.add(id);
-      return next;
-    });
-  }, [renderedNodes, selectedId]);
-
-  // 300ms debounce on search input (design doc §4 — type_in_search_field).
-  useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => setSearchQuery(searchInput), 300);
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-  }, [searchInput]);
-
-  // Compute visible node set: matching nodes + all their ancestors.
-  const visibleIds = useMemo((): Set<string> | null => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return null;
-    const idSet = new Set(renderedNodes.map((n) => n.id));
-    const parentById = new Map<string, string | null>();
-    for (const n of renderedNodes) {
-      parentById.set(
-        n.id,
-        n.parentId && idSet.has(n.parentId) ? n.parentId : null,
-      );
-    }
-    const visible = new Set<string>();
-    for (const n of renderedNodes) {
-      if (!n.name.toLowerCase().includes(q)) continue;
-      let cursor: string | null = n.id;
-      while (cursor && !visible.has(cursor)) {
-        visible.add(cursor);
-        cursor = parentById.get(cursor) ?? null;
-      }
-    }
-    return visible;
-  }, [renderedNodes, searchQuery]);
+  // Expand/collapse state (persisted per `stateKey`), the reveal of an
+  // externally made selection and the hidden-selection ancestor marker.
+  const {
+    expanded,
+    setExpanded,
+    toggleExpand,
+    selectedAncestorIds,
+    pendingRevealScrollRef,
+    resetGroupFoldersExpansion,
+  } = useTreeExpansion({
+    tree,
+    renderedNodes,
+    selectedId,
+    stateKey,
+    groups,
+    groupViewActive,
+    visibleIds,
+    onToggle,
+  });
 
   const visibleRows = useMemo(
     () => flattenVisible(tree, expanded, visibleIds),
     [tree, expanded, visibleIds],
   );
 
-  /**
-   * Issue #668: ancestors of the selected node, so a *collapsed* one can be
-   * marked as "the selection is in here". Without it, collapsing the parent of
-   * e.g. REQ-L3-005 makes the current selection vanish from the tree with no
-   * trace, while the detail panel on the right still shows that very artifact.
-   *
-   * Empty while searching: `flattenVisible` force-expands every matched
-   * subtree, so nothing is hidden and no row could carry the marker.
-   */
-  const selectedAncestorIds = useMemo((): Set<string> => {
-    if (!selectedId || visibleIds !== null) return new Set<string>();
-    const ancestors = new Set(collectAncestorIds(renderedNodes, selectedId));
-    // P6: the folder of a grouped selection counts as an ancestor, so a
-    // collapsed group still announces that the selection is inside it.
-    for (const node of renderedNodes) {
-      if (node.sourceNodeId === selectedId && node.parentId) {
-        ancestors.add(node.parentId);
-      }
-    }
-    return ancestors;
-  }, [renderedNodes, selectedId, visibleIds]);
-
-  const toggleExpand = useCallback((id: string): void => {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-    onToggle?.(id);
-  }, [onToggle]);
-
   /** P6: switch the group view on/off; switching on reveals the folders. */
   const handleToggleGroups = useCallback((): void => {
     setShowGroups((prev) => {
-      if (!prev) groupFoldersExpandedRef.current = false;
+      if (!prev) resetGroupFoldersExpansion();
       return !prev;
     });
-  }, []);
-
-  // P6: the folders open once when the toggle is switched on (or when the
-  // groups arrive after the toggle). A manual collapse afterwards is the
-  // user's decision and is not overridden.
-  useEffect(() => {
-    if (!groupViewActive || !groups) return;
-    if (groupFoldersExpandedRef.current) return;
-    groupFoldersExpandedRef.current = true;
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      for (const group of groups) next.add(groupFolderNodeId(group.id));
-      return next;
-    });
-  }, [groupViewActive, groups]);
-
-  /**
-   * P1 Task 1.7: applies a positional move optimistically, forwards it to the
-   * caller and rolls the prediction back if the request fails.
-   *
-   * This is the single entry point for the drag drop, the Alt+↑/↓ step and the
-   * "Move…" dialog, so all three share the same no-op/cycle guards (they live
-   * in `predictReorder`) and the same error handling.
-   *
-   * @returns whether the move was forwarded (i.e. was not a no-op).
-   */
-  const forwardReorder = useCallback(
-    (
-      nodeId: string,
-      newParentId: string | null,
-      afterId: string | null | undefined,
-    ): boolean => {
-      const moved = renderedNodes.find((node) => node.id === nodeId);
-
-      // P4.4: a workflow-locked artifact is position/parent read-only. This is
-      // the single entry point of all three move gestures (drop, Alt+↑/↓ and
-      // "Move…"), so the guard here keeps them consistent; the backend still
-      // answers 409 for anything that bypasses the UI.
-      if (moved?.locked) return false;
-
-      // P6 Task 6.3: a member clone reorders *inside its group* — its order is
-      // the membership `sort_key`, never the artifact hierarchy. Dropping it
-      // on another group or out of the tree is not a group move and is
-      // swallowed here rather than silently reparenting the artifact.
-      if (moved?.groupId) {
-        if (moved.isGroupFolder) return false;
-        if (!onReorderGroupMember) return false;
-        const groupId = moved.groupId;
-        const folderId = groupFolderNodeId(groupId);
-        let afterCloneId = afterId;
-
-        if (newParentId === null) return false;
-        if (newParentId !== folderId) {
-          const target = renderedNodes.find((node) => node.id === newParentId);
-          // "inside" a member has no meaning for a flat group order; read it
-          // as "directly behind that member" so the gesture still does the
-          // obvious thing.
-          if (!target || target.groupId !== groupId) return false;
-          afterCloneId = newParentId;
-        }
-
-        const predicted = predictReorder(
-          renderedNodes,
-          nodeId,
-          folderId,
-          afterCloneId,
-        );
-        if (!predicted) return false;
-
-        setPendingReorder({
-          base: nodes,
-          baseGroups: groupsValue,
-          nodes: predicted,
-        });
-
-        const movedMemberId = moved.sourceNodeId ?? moved.id;
-        const afterMemberId = resolveGroupReorderAfterId(
-          renderedNodes,
-          afterCloneId,
-        );
-        const position =
-          orderedSiblingIds(predicted, folderId).indexOf(nodeId) + 1;
-        setMoveAnnouncement(
-          t('editor.reorderDone', {
-            name: describeMoveTarget(moved, t('editor.moveNodeRoot')),
-            position,
-          }),
-        );
-
-        void (async (): Promise<void> => {
-          try {
-            await onReorderGroupMember(
-              groupId,
-              movedMemberId,
-              afterMemberId,
-            );
-          } catch (err: unknown) {
-            setPendingReorder(null);
-            showTreeError(
-              extractApiErrorMessage(err) ?? t('editor.reorderFailed'),
-            );
-          }
-        })();
-        return true;
-      }
-
-      if (!onReorder) return false;
-      // P6: a synthetic group folder is not an artifact — an artifact move can
-      // never target it.
-      if (
-        newParentId !== null &&
-        renderedNodes.some(
-          (node) => node.id === newParentId && node.isGroupFolder,
-        )
-      ) {
-        return false;
-      }
-      const predicted = predictReorder(
-        renderedNodes,
-        nodeId,
-        newParentId,
-        afterId,
-      );
-      if (!predicted) return false;
-
-      setPendingReorder({
-        base: nodes,
-        baseGroups: groupsValue,
-        nodes: predicted,
-      });
-
-      // Announce the move with its 1-based position in the new sibling block:
-      // a repeated move of the same node produces a different text, which the
-      // single live region below needs in order to re-announce (F-01).
-      const position =
-        orderedSiblingIds(predicted, newParentId).indexOf(nodeId) + 1;
-      setMoveAnnouncement(
-        t('editor.reorderDone', {
-          name: describeMoveTarget(moved, t('editor.moveNodeRoot')),
-          position,
-        }),
-      );
-
-      void (async (): Promise<void> => {
-        try {
-          await onReorder(nodeId, newParentId, afterId);
-        } catch (err: unknown) {
-          setPendingReorder(null);
-          showTreeError(
-            extractApiErrorMessage(err) ?? t('editor.reorderFailed'),
-          );
-        }
-      })();
-      return true;
-    },
-    [
-      nodes,
-      groupsValue,
-      onReorder,
-      onReorderGroupMember,
-      renderedNodes,
-      showTreeError,
-      t,
-    ],
-  );
-
-  /**
-   * G3 (spec §4.5.4/6): applies a membership add and reports the outcome.
-   *
-   * The classification — "a non-member was dropped on a group folder" — already
-   * happened in `classifyTreeDrop`; this is the only place that forwards it, so
-   * the tree keeps a single error surface and a single live region for every
-   * drag gesture.
-   */
-  const handleAddToGroup = useCallback(
-    (groupId: string, nodeId: string): void => {
-      if (!onAddToGroup) return;
-      const moved = renderedNodes.find(
-        (node) => artifactNodeId(node) === nodeId,
-      );
-      const groupTitle =
-        groups?.find((candidate) => candidate.id === groupId)?.title ?? '';
-      void (async (): Promise<void> => {
-        try {
-          await onAddToGroup(groupId, nodeId);
-          setMoveAnnouncement(
-            t('editor.groupAddDone', {
-              name: describeMoveTarget(moved, t('editor.moveNodeRoot')),
-              group: groupTitle,
-            }),
-          );
-        } catch (err: unknown) {
-          showTreeError(
-            extractApiErrorMessage(err) ?? t('editor.groupAddFailed'),
-          );
-        }
-      })();
-    },
-    [groups, onAddToGroup, renderedNodes, showTreeError, t],
-  );
-
-  /**
-   * G3: `useTreeDrag` only gets the group wiring when the consumer actually
-   * offers a membership add — without it the drag state machine is exactly the
-   * one every pre-G3 consumer had.
-   */
-  const groupDrop = useMemo(
-    () =>
-      onAddToGroup && groups
-        ? { groups, onAddToGroup: handleAddToGroup }
-        : undefined,
-    [groups, handleAddToGroup, onAddToGroup],
-  );
-
-  /** Alt+↑ / Alt+↓: one step inside the current sibling block. */
-  const stepReorder = useCallback(
-    (nodeId: string, direction: TreeStepDirection): void => {
-      if (!onReorder) return;
-      const target = resolveStepTarget(renderedNodes, nodeId, direction);
-      if (!target) return;
-      forwardReorder(nodeId, target.newParentId, target.afterId);
-    },
-    [forwardReorder, onReorder, renderedNodes],
-  );
+  }, [resetGroupFoldersExpansion]);
 
   // REQ-091: virtualize only when opted in and the visible list is large.
   // The harness lives in `tree-virtualization.tsx`.
@@ -1051,7 +690,7 @@ export function WorkspaceTree({
     if (el && typeof el.scrollIntoView === 'function') {
       el.scrollIntoView({ block: 'nearest' });
     }
-  }, [visibleRows, useVirtual, rowVirtualizer]);
+  }, [visibleRows, useVirtual, rowVirtualizer, pendingRevealScrollRef, rowElementsRef]);
 
   // -------------------------------------------------------------------
   // Drag & drop reordering/reparenting (opt-in via onReorder or onReparent) —
@@ -1114,7 +753,7 @@ export function WorkspaceTree({
       }
       setMoveNodeId(null);
     },
-    [moveNodeId, renderedNodes, onReorder, forwardReorder, reparent, t],
+    [moveNodeId, renderedNodes, onReorder, forwardReorder, reparent, t, setMoveAnnouncement],
   );
   const moveNode = useMemo(
     () => renderedNodes.find((n) => n.id === moveNodeId) ?? null,

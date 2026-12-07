@@ -12,21 +12,10 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { MarkdownField } from "../shared/MarkdownField/MarkdownField";
-import { DOCUMENT_KINDS } from "../../types";
 import type { Document, DocumentKind } from "../../types";
 import type { DocumentUpdatePayload } from "../../api/documents";
+import { DocumentFields, type DocumentFieldsValue } from "./DocumentFields";
 import styles from "./Documents.module.css";
-
-const KIND_LABEL_KEY: Record<DocumentKind, string> = {
-  Spec: "documents.kinds.spec",
-  Plan: "documents.kinds.plan",
-  AuditReport: "documents.kinds.auditReport",
-  Review: "documents.kinds.review",
-  Conclusion: "documents.kinds.conclusion",
-  Concept: "documents.kinds.concept",
-  Guide: "documents.kinds.guide",
-};
 
 export interface DocumentFormProps {
   document: Document;
@@ -94,6 +83,15 @@ export function DocumentForm({
 
   const hasChanges = Object.keys(payload).length > 0 && title.trim().length > 0;
 
+  /** Report one field patch from `<DocumentFields>` into its own state holder. */
+  const handleFieldsChange = (patch: Partial<DocumentFieldsValue>): void => {
+    if (patch.title !== undefined) setTitle(patch.title);
+    if (patch.kind !== undefined) setKind(patch.kind);
+    if (patch.docDate !== undefined) setDocDate(patch.docDate);
+    if (patch.description !== undefined) setDescription(patch.description);
+    if (patch.body !== undefined) setBody(patch.body);
+  };
+
   const submit = (event: React.FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     if (!hasChanges || isSaving) return;
@@ -117,86 +115,14 @@ export function DocumentForm({
         </div>
       )}
 
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor="document-edit-title">
-          {t("documents.fieldTitle")}
-        </label>
-        <input
-          id="document-edit-title"
-          data-testid="document-edit-title"
-          className={styles.input}
-          type="text"
-          value={title}
-          maxLength={255}
-          required
-          disabled={titleFrozen || isSaving}
-          onChange={(event) => setTitle(event.target.value)}
-        />
-      </div>
-
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor="document-edit-kind">
-          {t("documents.fieldKind")}
-        </label>
-        <select
-          id="document-edit-kind"
-          data-testid="document-edit-kind"
-          className={styles.select}
-          value={kind}
-          disabled={kindFrozen || isSaving}
-          onChange={(event) => setKind(event.target.value as DocumentKind)}
-        >
-          {DOCUMENT_KINDS.map((value) => (
-            <option key={value} value={value}>
-              {t(KIND_LABEL_KEY[value])}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor="document-edit-date">
-          {t("documents.fieldDate")}
-        </label>
-        <input
-          id="document-edit-date"
-          data-testid="document-edit-date"
-          className={styles.input}
-          type="date"
-          value={docDate}
-          disabled={isSaving}
-          onChange={(event) => setDocDate(event.target.value)}
-        />
-      </div>
-
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor="document-edit-description">
-          {t("documents.fieldDescription")}
-        </label>
-        <textarea
-          id="document-edit-description"
-          data-testid="document-edit-description"
-          className={styles.textarea}
-          value={description}
-          rows={3}
-          maxLength={20000}
-          disabled={descriptionFrozen || isSaving}
-          onChange={(event) => setDescription(event.target.value)}
-        />
-      </div>
-
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor="document-edit-body">
-          {t("documents.fieldBody")}
-        </label>
-        <MarkdownField
-          id="document-edit-body"
-          value={body}
-          onChange={setBody}
-          disabled={bodyFrozen || isSaving}
-          artifactId={document.artifact_id ?? null}
-        />
-      </div>
+      <DocumentFields
+        idPrefix="document-edit"
+        frozenFields={frozenFields}
+        disabled={isSaving}
+        artifactId={document.artifact_id ?? null}
+        value={{ title, kind, docDate, description, body }}
+        onChange={handleFieldsChange}
+      />
 
       <div className={styles.field}>
         <label className={styles.label} htmlFor="document-edit-change-reason">
