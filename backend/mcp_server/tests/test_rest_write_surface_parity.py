@@ -206,7 +206,7 @@ def test_every_write_operation_is_in_exactly_one_bucket() -> None:
 
 
 def test_a_read_classified_tool_never_claims_a_write_operation_silently() -> None:
-    """A read tool may only point at a write-verb route that is recorded OPEN.
+    """A read tool may only point at a write-verb route that is *recorded*.
 
     ``audit.ai_review`` is the case worth naming: REST publishes it as
     ``POST .../audit/ai-review/`` but the capability persists nothing, so the
@@ -214,9 +214,17 @@ def test_a_read_classified_tool_never_claims_a_write_operation_silently() -> Non
     parity (the bucket test already refuses that), and it must be *recorded* --
     otherwise the route disappears into the MAPPED set on the tool side and into
     nowhere on the write side.
+
+    Two recordings satisfy that, and both are explicit:
+    :data:`REST_WRITE_ONLY_BY_DESIGN` (the #2214 wave-3 decision: read
+    semantics behind a write verb, so no WRITE tool will ever map it) or the
+    OPEN baseline (measured, not yet classified). The invariant this test
+    protects is "recorded, not silent" — a write-verb route a READ tool reaches
+    in neither bucket is the defect.
     """
     live = _live_tools()
     open_bucket = _open_keys()
+    rest_only = rest_write_only_operations()
     writes = load_write_operations()
     mapped_by_write_tools = _mapped_write_operations(live)
     problems: list[str] = []
@@ -232,15 +240,17 @@ def test_a_read_classified_tool_never_claims_a_write_operation_silently() -> Non
             # share the route) is not an inconsistency.
             if operation not in writes or operation in mapped_by_write_tools:
                 continue
-            if _key(operation) not in open_bucket:
-                problems.append(
-                    f"{tool} is read-classified but maps the write operation "
-                    f"{operation[0]} {operation[1]}, which is not in the OPEN "
-                    "baseline. Either the tool's classification is wrong (a "
-                    "read tier must not reach a mutation) or it is a read "
-                    f"capability published under a write verb -- record it as "
-                    f'"{_key(operation)}" in rest_write_surface_baseline.json.'
-                )
+            if operation in rest_only or _key(operation) in open_bucket:
+                continue
+            problems.append(
+                f"{tool} is read-classified but maps the write operation "
+                f"{operation[0]} {operation[1]}, which is recorded in neither "
+                "bucket. Either the tool's classification is wrong (a read "
+                "tier must not reach a mutation) or it is a read capability "
+                "published under a write verb -- record it in "
+                "REST_WRITE_ONLY_BY_DESIGN with that reason, or as "
+                f'"{_key(operation)}" in rest_write_surface_baseline.json.'
+            )
     assert not problems, "\n  ".join(problems)
 
 

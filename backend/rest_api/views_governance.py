@@ -4631,6 +4631,12 @@ class MainGoalViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             return _service_error_response(exc, lang)
         return Response(result)
 
+    # #2214: the router wires PATCH here, but the view answers 405 by design —
+    # MainGoal is an immutable-row-per-version chain, so no write capability
+    # stands behind the verb. Publishing it advertised a contract no client can
+    # ever satisfy (same reasoning as #2298's comment list/retrieve); the 405
+    # behaviour is unchanged.
+    @extend_schema(exclude=True)
     def partial_update(self, request: Request, pk: str, **kwargs: Any) -> Response:
         # fix #235: see GoalViewSet.partial_update() above — MainGoal is an
         # immutable-row-per-version chain (module docstring: "never mutated
@@ -4644,6 +4650,10 @@ class MainGoalViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             status=status.HTTP_405_METHOD_NOT_ALLOWED,
         )
 
+    # #2214: registered route, deliberately 405 — never publish it. No delete
+    # semantics exist for MainGoal (MainGoalService has no delete method), so a
+    # published DELETE would be a contract that cannot be satisfied.
+    @extend_schema(exclude=True)
     def destroy(self, request: Request, pk: str, **kwargs: Any) -> Response:
         # fix #235: see GoalViewSet.destroy() above — no delete semantics
         # exist for MainGoal (MainGoalService has no delete method).
@@ -4656,6 +4666,19 @@ class MainGoalViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             status=status.HTTP_405_METHOD_NOT_ALLOWED,
         )
 
+    # #2214: ``WorkflowTransitionsMixin.reactivate`` is a real generic action
+    # (it delegates to ``WorkflowFacade().reactivate`` and answers 400 when the
+    # item is not ``outdated``), not a stub. For MainGoal it is structurally
+    # dead: a version can only become ``outdated`` by being deleted, ``destroy``
+    # above is a 405 stub and ``MainGoalService`` has no delete method, so the
+    # route could only ever answer 400. Unpublish it for THIS viewset only —
+    # the override keeps the action wired for the runtime contract, and every
+    # other workflow entity keeps the published route.
+    @extend_schema(exclude=True)
+    @action(detail=True, methods=["post"], url_path="reactivate")
+    def reactivate(self, request: Request, pk: str, **kwargs: Any) -> Response:
+        """POST /api/v1/main-goals/{pk}/reactivate/ — structurally dead, see above."""
+        return super().reactivate(request, pk, **kwargs)
 
 
 # ---------------------------------------------------------------------------

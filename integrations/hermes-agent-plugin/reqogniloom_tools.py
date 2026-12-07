@@ -137,6 +137,14 @@ MUTATE_EXACT = frozenset(
         "document.confirm_projection",  # records the written SHA-256
         "adr.supersede",  # transitions to Superseded + creates the successor link
         "diagram.canvas_strokes",  # appends a canvas version
+        # #2214 wave 3: the two context-graph workspace tools persist
+        # configuration/state without a verb this table knows — `settings` and
+        # `rebuild` are both nouns-ish segments and neither appears in
+        # MUTATE_VERBS. Without these entries the manifest's `is_write: true`
+        # would be classified read, so the call would run past a closed write
+        # gate and without a confirmation dialog.
+        "workspace.context_graph_settings",  # upserts the per-workspace settings row
+        "workspace.rebuild_context_graph",  # enqueues a rebuild (persists state)
     }
 )
 

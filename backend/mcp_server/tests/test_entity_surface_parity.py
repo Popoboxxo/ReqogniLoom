@@ -845,16 +845,28 @@ def test_the_mapping_only_names_real_operations() -> None:
 
 
 def test_mapped_operations_are_not_also_declared_rest_only() -> None:
-    """One operation cannot be both MAPPED and REST_WRITE_ONLY_BY_DESIGN."""
+    """One operation cannot be both MAPPED and REST_WRITE_ONLY_BY_DESIGN.
+
+    Scoped to *write*-classified tools on purpose (#2214 wave 3). The overlap
+    this guards is a real double claim: a live write tool says "agents can
+    perform this operation" while the exclusion says "no agent may". A
+    READ-classified tool naming the same route contradicts nothing — it is the
+    read capability published under that write verb, which is exactly what the
+    REST-only entry documents (and why that tool is in
+    ``_READ_ONLY_TOOL_NAMES`` rather than being a write twin).
+    """
+    live = _live_tools()
     rest_only = rest_write_only_keys()
     overlap = sorted(
-        f"{method} {path}"
-        for operations in TOOL_REST_TWINS.values()
+        f"{tool}: {method} {path}"
+        for tool, operations in TOOL_REST_TWINS.items()
+        if live.get(tool, {}).get("is_write")
         for method, path in operations
         if f"{method} {path}" in rest_only
     )
     assert not overlap, (
-        f"{overlap} are mapped to an MCP tool AND declared REST-only by design."
+        f"{overlap} are mapped to a WRITE-classified MCP tool AND declared "
+        "REST-only by design — one of the two decisions is wrong."
     )
 
 

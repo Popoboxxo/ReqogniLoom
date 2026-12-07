@@ -267,8 +267,9 @@ def test_raw_names_equal_published_names_in_production_registry() -> None:
     # ``change_request.adopt_finding`` (329 -> 330) and #2214's three
     # ``glossary.reference_*`` tools (330 -> 333) plus three ``saved_view.*``
     # writes (333 -> 336). #2233 wave 2 added the 22 write-parity tools
-    # (336 -> 358).
-    assert len(raw_names) == len(published) == 358
+    # (336 -> 358). #2214 wave 3 added the six workspace-configuration writes
+    # plus the two AI-preview accept tools (358 -> 366).
+    assert len(raw_names) == len(published) == 366
 
 
 # ---------------------------------------------------------------------------

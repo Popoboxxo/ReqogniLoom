@@ -105,7 +105,9 @@ def test_write_tool_names_are_pinned() -> None:
     # memory entry update, adr supersede, prompt reset/slot delete, release x2,
     # trace-link bulk/delete, canvas strokes, artifact CRUD x3, icd x5,
     # document.confirm_projection): 169 -> 190.
-    assert len(registry._WRITE_TOOL_PREFIXES) == 190
+    # #2214 wave 3 added 8 writes (the six workspace configuration tools plus
+    # the two accept halves of the AI previews): 190 -> 198.
+    assert len(registry._WRITE_TOOL_PREFIXES) == 198
 
 
 def test_read_only_tool_names_are_pinned() -> None:

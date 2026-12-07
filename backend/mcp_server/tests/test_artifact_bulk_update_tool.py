@@ -36,7 +36,7 @@ from workflow.services import create_default_workflow
 pytestmark = pytest.mark.django_db
 
 # #2016: +change_request.submit_for_review; P1.8/M-11: +9 workflow_default tools
-EXPECTED_TOOL_COUNT = 358  # #2233 wave 2: +22 write-parity tools (336 -> 358)
+EXPECTED_TOOL_COUNT = 366  # #2233 wave 2: +22 (336 -> 358); #2214 wave 3: +8 (358 -> 366)
 BULK_TOOL = "artifact.bulk_update"
 
 

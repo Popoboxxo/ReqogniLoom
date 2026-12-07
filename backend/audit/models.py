@@ -224,6 +224,22 @@ class AuditEntry(TenantScopedModel):
     # rather than a generic ``update`` — "which finding was remediated, on what,
     # by whom" must be answerable from the audit trail alone. Fits varchar(32).
     OP_AUDIT_REMEDIATE = "audit.remediate"
+    # #2214 wave 3: the six workspace-configuration writes REST published with
+    # no agent-reachable MCP twin. Each is its own op rather than a generic
+    # ``update`` on the Workspace row: a preset switch changes the rigor tier
+    # (and therefore which gates exist), the tier ladder and the review policy
+    # change how approval works, and the context-graph switches enable/disable a
+    # derived projection. "Who changed this workspace's governance, when, and to
+    # what" must be answerable from the audit trail alone — reconstructing it
+    # from an ``update`` would not even name which knob moved. All six fit the
+    # varchar(32) ``op`` column (the longest, ``workspace.context_graph_settings``,
+    # is exactly 32 characters).
+    OP_WORKSPACE_UPDATE = "workspace.update"
+    OP_WORKSPACE_SET_PRESET = "workspace.set_preset"
+    OP_WORKSPACE_SET_TIERS = "workspace.set_tiers"
+    OP_WORKSPACE_SET_REVIEW_POLICY = "workspace.set_review_policy"
+    OP_WORKSPACE_CONTEXT_GRAPH_SETTINGS = "workspace.context_graph_settings"
+    OP_WORKSPACE_CONTEXT_GRAPH_REBUILD = "workspace.context_graph_rebuild"
     # NOTE (#265): ``op`` is validated against this list by
     # ``AuditLogWriter.write`` via ``full_clean``, and ``ServiceBase._audit``
     # re-raises the resulting ValidationError — so a service that audits an
@@ -311,6 +327,12 @@ class AuditEntry(TenantScopedModel):
         (OP_IMPACT_ANALYZE, "Impact Analyze"),
         (OP_IMPACT_DISPOSITION, "Impact Disposition"),
         (OP_AUDIT_REMEDIATE, "Audit Remediate"),
+        (OP_WORKSPACE_UPDATE, "Workspace Update"),
+        (OP_WORKSPACE_SET_PRESET, "Workspace Set Preset"),
+        (OP_WORKSPACE_SET_TIERS, "Workspace Set Tiers"),
+        (OP_WORKSPACE_SET_REVIEW_POLICY, "Workspace Set Review Policy"),
+        (OP_WORKSPACE_CONTEXT_GRAPH_SETTINGS, "Workspace Context Graph Settings"),
+        (OP_WORKSPACE_CONTEXT_GRAPH_REBUILD, "Workspace Context Graph Rebuild"),
     ]
 
     SOURCE_REST = "rest"

@@ -273,6 +273,7 @@
     "milestone.delete",
     "milestone.record_audit",
     "milestone.update",
+    "needs.accept_derived_requirements",
     "needs.create",
     "needs.delete",
     "needs.outdate",
@@ -287,6 +288,7 @@
     "prompt_template.update",
     "prompt_variable.clear",
     "prompt_variable.set",
+    "requirement.accept_decomposition",
     "requirement.create",
     "requirement.decompose",
     "requirement.derive",
@@ -348,8 +350,14 @@
     "workflow_default.update_transition",
     "workspace.clone",
     "workspace.close",
+    "workspace.context_graph_settings",
     "workspace.create",
     "workspace.delete",
-    "workspace.reactivate"
+    "workspace.reactivate",
+    "workspace.rebuild_context_graph",
+    "workspace.set_preset",
+    "workspace.set_review_policy",
+    "workspace.set_tiers",
+    "workspace.update"
   ]
 }
