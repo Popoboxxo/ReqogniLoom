@@ -511,6 +511,62 @@ class GenericCrudToolGroup(BaseToolGroup):
                 },
             },
         ]
+
+        # #2233: ``adr.supersede`` is the one ADR capability the generic CRUD
+        # map cannot express — the generic ``transitions`` route has no
+        # ``superseded_by_id`` parameter, so REQ-L3-ADR-005 was unreachable
+        # from MCP. It is declared here (not in a second group) because the
+        # ``adr`` prefix already owns the ADR lifecycle.
+        if prefix == "adr":
+            self._TOOL_MAP[f"{prefix}.supersede"] = "_handle_supersede"
+            self._TOOL_SCHEMAS.append(
+                {
+                    "name": f"{prefix}.supersede",
+                    "description": (
+                        "Mark an ADR as superseded and record its successor "
+                        "(write, audited). Delegates to AdrService."
+                        "transition_status, so the workspace's own workflow "
+                        "gates (role, change_reason, signature) still apply; a "
+                        "'decides' TraceLink records which decision replaced "
+                        "it. A stale expected_version is refused with CONFLICT."
+                    ),
+                    "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "string",
+                                "description": "UUID of the ADR to supersede.",
+                            },
+                            "superseded_by_id": {
+                                "type": "string",
+                                "description": "Required. UUID of the successor ADR.",
+                            },
+                            "change_reason": {
+                                "type": "string",
+                                "description": (
+                                    "Reason recorded on the transition; required "
+                                    "when the workspace preset demands one."
+                                ),
+                            },
+                            "credential": {
+                                "type": "string",
+                                "description": (
+                                    "Password/TOTP token for a signature-gated "
+                                    "transition."
+                                ),
+                            },
+                            "expected_version": {
+                                "type": "integer",
+                                "description": (
+                                    "Last-seen workflow version. A stale value "
+                                    "is refused with CONFLICT."
+                                ),
+                            },
+                        },
+                        "required": ["id", "superseded_by_id"],
+                    },
+                }
+            )
     
     @staticmethod
     def _jsonify(value: Any) -> Any:
@@ -962,4 +1018,59 @@ class GenericCrudToolGroup(BaseToolGroup):
             "total_count": total,
             "limit": limit,
             "offset": offset,
+        })
+
+    def _handle_supersede(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """adr.supersede — mark an ADR as superseded with a successor link.
+
+        Only registered for the ``adr`` prefix (see ``__init__``). Delegates to
+        ``AdrService.transition_status``, the same seam REST's dedicated
+        ``/supersede/`` action uses, so the workflow engine stays the sole
+        authority for the role / change-reason / signature gates.
+        """
+        try:
+            reject_unknown_params(
+                params,
+                [
+                    "id",
+                    "superseded_by_id",
+                    "change_reason",
+                    "credential",
+                    "expected_version",
+                ],
+                f"{self.prefix}.supersede",
+            )
+            adr_id = require_uuid(params, "id")
+            superseded_by_id = require_uuid(params, "superseded_by_id")
+        except ValueError as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
+
+        try:
+            item = self._service.transition_status(
+                adr_id,
+                "Superseded",
+                auth_context,
+                change_reason=params.get("change_reason") or "",
+                superseded_by_id=superseded_by_id,
+                credential=params.get("credential") or "",
+                expected_version=params.get("expected_version"),
+            )
+        except ValidationError as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
+        except NotFoundError as exc:
+            return ToolResult.error("NOT_FOUND", str(exc))
+        except Exception as exc:  # noqa: BLE001 — mapped centrally when possible
+            from mcp_server.tools.base import map_tool_exception
+
+            mapped = map_tool_exception(exc)
+            if mapped is None:
+                raise
+            code, message = mapped[0], mapped[1]
+            return ToolResult.error(code, message)
+
+        return ToolResult.ok({
+            "adr": self._to_dict(item),
+            "superseded_by_id": str(superseded_by_id),
         })

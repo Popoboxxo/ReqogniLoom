@@ -30,8 +30,10 @@ from uuid import UUID
 from auth_tenancy.context import AuthContext
 from mcp_server.protocol_handler import ToolResult
 from mcp_server.tools.base import (
+    mcp_audit_handoff,
     require_param,
     require_uuid,
+    transport_safe,
     write_mcp_audit,
 )
 
@@ -42,7 +44,28 @@ ARTIFACT_LIFECYCLE_TOOL_MAP: dict[str, str] = {
     "artifact.history": "_handle_artifact_history",
     "artifact.versions": "_handle_artifact_versions",
     "artifact.diff": "_handle_artifact_diff",
+    # #2233: the generic single-artifact CRUD of REST's /artifacts/ collection.
+    "artifact.create": "_handle_artifact_create",
+    "artifact.update": "_handle_artifact_update",
+    "artifact.delete": "_handle_artifact_delete",
 }
+
+
+def _artifact_payload(artifact: Any) -> dict[str, Any]:
+    """Serialise an ``Artifact`` like REST's ``ArtifactSerializer`` (#2233)."""
+    return transport_safe(
+        {
+            "id": artifact.id,
+            "workspace_id": getattr(artifact, "workspace_id", None),
+            "artifact_type": getattr(artifact, "artifact_type", ""),
+            "parent_id": getattr(artifact, "parent_id", None),
+            "sort_key": getattr(artifact, "sort_key", None),
+            "custom_fields": getattr(artifact, "custom_fields", None) or {},
+            "version": getattr(artifact, "version", None),
+            "created_at": getattr(artifact, "created_at", None),
+            "updated_at": getattr(artifact, "modified_at", None),
+        }
+    )
 
 _ARTIFACT_ID_SCHEMA = {
     "type": "string",
@@ -214,6 +237,82 @@ ARTIFACT_LIFECYCLE_SCHEMAS: list[dict[str, Any]] = [
             "required": ["artifact_id"],
         },
     },
+    {
+        "name": "artifact.create",
+        "description": (
+            "Create a generic Artifact row (write, audited) — the MCP twin of "
+            "POST /api/v1/artifacts/. Prefer a typed tool (requirement.create, "
+            "test.create, ...) when the item has a domain type: this one writes "
+            "only the generic row and bypasses the type-specific create "
+            "services and their validation."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "workspace_id": {
+                    "type": "string",
+                    "description": "Required. UUID of the target workspace.",
+                },
+                "artifact_type": {
+                    "type": "string",
+                    "description": "Artifact type tag; defaults to 'generic'.",
+                },
+                "parent_id": {
+                    "type": "string",
+                    "description": "Optional parent Artifact UUID.",
+                },
+                "custom_fields": {
+                    "type": "object",
+                    "additionalProperties": True,
+                    "description": "Extended user-defined attributes (flat map).",
+                },
+            },
+            "required": ["workspace_id"],
+        },
+    },
+    {
+        "name": "artifact.update",
+        "description": (
+            "Update a generic Artifact's type, parent or custom fields (write, "
+            "audited). Omitted keys keep their current value. A parent change "
+            "is cycle-checked."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "artifact_id": _ARTIFACT_ID_SCHEMA,
+                "artifact_type": {
+                    "type": "string",
+                    "description": "New artifact type tag.",
+                },
+                "parent_id": {
+                    "type": "string",
+                    "description": "New parent Artifact UUID (omit to keep it).",
+                },
+                "custom_fields": {
+                    "type": "object",
+                    "additionalProperties": True,
+                    "description": "Replacement extended-attribute map.",
+                },
+            },
+            "required": ["artifact_id"],
+        },
+    },
+    {
+        "name": "artifact.delete",
+        "description": (
+            "Hard-delete a generic Artifact and cascade its TraceLinks (write, "
+            "audited). This is the only hard-delete on the artifact surface: "
+            "every typed tool offers a soft ``outdate`` instead. An AI agent "
+            "may not delete its own *proposed* artifact (PERMISSION_DENIED); a "
+            "human has to confirm or reject the proposal."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"artifact_id": _ARTIFACT_ID_SCHEMA},
+            "required": ["artifact_id"],
+        },
+    },
 ]
 
 
@@ -330,6 +429,146 @@ class ArtifactLifecycleHandlers:
             item_type=item_type,
         )
         return ToolResult.ok({"diff": diff})
+
+    # ------------------------------------------------------------------
+    # Generic single-artifact CRUD (#2233)
+    # ------------------------------------------------------------------
+
+    def _artifact_crud_service(self) -> Any:
+        """Return the group's ArtifactService, or a fresh one for a bare mixin."""
+        service = getattr(self, "_artifact_service", None)
+        if service is not None:
+            return service
+        from application.services import ArtifactService
+
+        return ArtifactService()
+
+    def _handle_artifact_create(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """artifact.create — generic Artifact create (REST POST /artifacts/)."""
+        from application.base import ValidationError
+
+        workspace_id = require_uuid(params, "workspace_id")
+        artifact_type = str(params.get("artifact_type") or "generic").strip()
+        if not artifact_type:
+            return ToolResult.error(
+                "VALIDATION_ERROR", "'artifact_type' must not be empty."
+            )
+        if len(artifact_type) > 64:
+            return ToolResult.error(
+                "VALIDATION_ERROR", "'artifact_type' must be at most 64 characters."
+            )
+        parent_id = params.get("parent_id") or None
+        if parent_id is not None:
+            parent_id = require_uuid(params, "parent_id")
+        custom_fields = params.get("custom_fields")
+        if custom_fields is not None and not isinstance(custom_fields, dict):
+            return ToolResult.error(
+                "VALIDATION_ERROR", "'custom_fields' must be an object."
+            )
+        try:
+            with mcp_audit_handoff():
+                artifact = self._artifact_crud_service().create_artifact(
+                    workspace_id=workspace_id,
+                    artifact_type=artifact_type,
+                    ctx=auth_context,
+                    parent_id=parent_id,
+                    custom_fields=custom_fields,
+                )
+        except ValidationError as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
+        write_mcp_audit(
+            ctx=auth_context,
+            operation="create",
+            entity_type="Artifact",
+            entity_id=artifact.id,
+            tool_name="artifact.create",
+            api_key=api_key,
+        )
+        return ToolResult.ok({"artifact": _artifact_payload(artifact)})
+
+    def _handle_artifact_update(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """artifact.update — generic Artifact update (REST PATCH /artifacts/)."""
+        from application.base import ValidationError
+
+        artifact_id = require_uuid(params, "artifact_id")
+        artifact_type = params.get("artifact_type")
+        if artifact_type is not None:
+            artifact_type = str(artifact_type).strip()
+            if not artifact_type:
+                return ToolResult.error(
+                    "VALIDATION_ERROR", "'artifact_type' must not be empty."
+                )
+            if len(artifact_type) > 64:
+                return ToolResult.error(
+                    "VALIDATION_ERROR",
+                    "'artifact_type' must be at most 64 characters.",
+                )
+        parent_id = None
+        if "parent_id" in params and params["parent_id"] is not None:
+            parent_id = require_uuid(params, "parent_id")
+        extra: dict[str, Any] = {}
+        if "custom_fields" in params:
+            custom_fields = params.get("custom_fields")
+            if custom_fields is not None and not isinstance(custom_fields, dict):
+                return ToolResult.error(
+                    "VALIDATION_ERROR", "'custom_fields' must be an object."
+                )
+            extra["custom_fields"] = custom_fields
+        if artifact_type is None and parent_id is None and not extra:
+            return ToolResult.error(
+                "VALIDATION_ERROR",
+                "No updatable field supplied; name at least one of artifact_type, "
+                "parent_id, custom_fields.",
+            )
+        try:
+            with mcp_audit_handoff():
+                artifact = self._artifact_crud_service().update_artifact(
+                    artifact_id=artifact_id,
+                    ctx=auth_context,
+                    parent_id=parent_id,
+                    artifact_type=artifact_type,
+                    **extra,
+                )
+        except ValidationError as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
+        write_mcp_audit(
+            ctx=auth_context,
+            operation="update",
+            entity_type="Artifact",
+            entity_id=artifact.id,
+            tool_name="artifact.update",
+            api_key=api_key,
+        )
+        return ToolResult.ok({"artifact": _artifact_payload(artifact)})
+
+    def _handle_artifact_delete(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """artifact.delete — generic hard delete (REST DELETE /artifacts/)."""
+        from workflow.services import WorkflowTransitionError
+        from workflow.transition_validator import EC_AGENT_SELF_CONFIRM
+
+        artifact_id = require_uuid(params, "artifact_id")
+        try:
+            with mcp_audit_handoff():
+                self._artifact_crud_service().delete_artifact(artifact_id, auth_context)
+        except WorkflowTransitionError as exc:
+            if getattr(exc, "error_code", "") == EC_AGENT_SELF_CONFIRM:
+                return ToolResult.error("PERMISSION_DENIED", str(exc))
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
+        write_mcp_audit(
+            ctx=auth_context,
+            operation="delete",
+            entity_type="Artifact",
+            entity_id=artifact_id,
+            tool_name="artifact.delete",
+            api_key=api_key,
+        )
+        return ToolResult.ok({"id": str(artifact_id), "deleted": True})
 
 
 __all__ = [

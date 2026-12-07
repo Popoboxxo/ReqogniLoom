@@ -330,6 +330,8 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
             "requirement.derive",
             "requirement.outdate",
             "requirement.reactivate",
+            # #2233: the ADR-028 release cascade (single-requirement case).
+            "requirement.release",
             "requirement.update",
             "requirement.validate",
         ),
@@ -363,6 +365,8 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
             "architecture.link",
             "architecture.outdate",
             "architecture.reactivate",
+            # #2233: the ADR-028 release cascade over an element subtree.
+            "architecture.release",
             "architecture.update",
         ),
         read_only=frozenset({
@@ -382,6 +386,8 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
             "test.run_complete",
             "test.run_create",
             "test.run_report_results",
+            # #2233: PATCH /api/v1/test-runs/{id}/ (metadata only).
+            "test.run_update",
             "test.update",
         ),
         read_only=frozenset({
@@ -393,7 +399,12 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
     ),
     _GroupSpec(
         prefix="traceability", group_key="cross_cutting",
-        write_tools=("traceability.create_link",),
+        write_tools=(
+            # #2233: the bulk allocation and the single link delete.
+            "traceability.bulk_create_link",
+            "traceability.create_link",
+            "traceability.delete_link",
+        ),
         read_only=frozenset({
             "traceability.query",
             "traceability.query_links",
@@ -405,9 +416,14 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
         write_tools=(
             "artifact.bulk_transition",
             "artifact.bulk_update",
+            # #2233: the generic single-artifact CRUD the REST /artifacts/
+            # collection exposes (create/update/delete).
+            "artifact.create",
+            "artifact.delete",
             "artifact.move",
             # Issue #2233: the generic single-artifact workflow transition.
             "artifact.transition",
+            "artifact.update",
         ),
         read_only=frozenset({
             "artifact.get_tree",
@@ -570,6 +586,9 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
             "adr.delete",
             "adr.outdate",
             "adr.reactivate",
+            # #2233: REQ-L3-ADR-005 — supersede with a successor link. The
+            # generic transition route cannot carry ``superseded_by_id``.
+            "adr.supersede",
             "adr.update",
         ),
     ),
@@ -642,6 +661,11 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
         write_tools=(
             "prompt_template.create",
             "prompt_template.delete",
+            # #2233: factory reset and the scoped slot clear (DELETE
+            # /prompt-templates/slots/{name}/). ``delete`` is the canonical
+            # name; ``slot_delete`` publishes the route-accurate spelling.
+            "prompt_template.reset",
+            "prompt_template.slot_delete",
             "prompt_template.update",
         ),
         read_only=frozenset({
@@ -681,6 +705,8 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
     _GroupSpec(
         prefix="diagram", group_key="diagram",
         write_tools=(
+            # #2233: the canvas auto-save sub-resource (POST + PUT).
+            "diagram.canvas_strokes",
             "diagram.create",
             "diagram.outdate",
             "diagram.reactivate",
@@ -695,6 +721,11 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
         prefix="document", group_key="document",
         write_tools=(
             "document.adopt",
+            # #2233 security fix: the projection confirm was reachable through
+            # the READ-classified document.projection_status because that
+            # handler called the service when a ``confirm`` argument was
+            # present. It now has its own write tool.
+            "document.confirm_projection",
             "document.create",
             "document.outdate",
             "document.reactivate",
@@ -728,6 +759,9 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
         write_tools=(
             "milestone.bind_baseline",
             "milestone.create",
+            # #2233: the REST DELETE is a real hard delete of a plain planning
+            # row (no Artifact, no append-only children).
+            "milestone.delete",
             "milestone.record_audit",
             "milestone.update",
         ),
@@ -818,6 +852,10 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
         write_tools=(
             "memory.ask",
             "memory.delete_workspace",
+            # #2233: PATCH /api/v1/memory/entries/{entry_id}/ — history-
+            # preserving content replacement (MemoryPolicy gates it, not the
+            # workspace role matrix).
+            "memory.entry_update",
             "memory.export",
             "memory.forget",
             "memory.overview",
@@ -915,6 +953,12 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
         prefix="icd", group_key="icd",
         write_tools=(
             "icd.create",
+            # #2233: soft-delete/restore (#1381) and the structured parameters.
+            "icd.outdate",
+            "icd.parameter_create",
+            "icd.parameter_delete",
+            "icd.parameter_update",
+            "icd.reactivate",
             "icd.update",
         ),
     ),
@@ -922,6 +966,8 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
         prefix="comment", group_key="comment",
         write_tools=(
             "comment.create",
+            # #2233: author-or-admin hard delete (Menschen-im-System §4).
+            "comment.delete",
             "comment.resolve",
         ),
         read_only=frozenset({

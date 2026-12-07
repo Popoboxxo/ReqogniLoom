@@ -94,12 +94,14 @@ from application.prompt_template_versioning import (
     publish_new_version,
 )
 from application.prompt_validation_service import PromptValidationService
+from application.settings_service import SettingsService
 from auth_tenancy.context import AuthContext
 from mcp_server.tools.base import (
     BaseToolGroup,
     ToolResult,
     optional_uuid,
     require_param,
+    transport_safe,
     write_mcp_audit,
 )
 from persistence.models import PromptTemplate
@@ -125,6 +127,12 @@ class PromptTemplateToolGroup(BaseToolGroup):
         "prompt_template.list": "_handle_list",
         "prompt_template.create": "_handle_create_or_update",
         "prompt_template.update": "_handle_create_or_update",
+        # #2233: the factory reset and the scoped slot clear. ``delete`` is the
+        # name the registry has always declared (and it was never published);
+        # ``slot_delete`` is the route-accurate spelling. Both share one handler.
+        "prompt_template.reset": "_handle_reset",
+        "prompt_template.delete": "_handle_slot_delete",
+        "prompt_template.slot_delete": "_handle_slot_delete",
         "prompt_template.validate": "_handle_validate",
         "prompt_template.render_preview": "_handle_render_preview",
         "prompt_template.review": "_handle_review",
@@ -346,6 +354,70 @@ class PromptTemplateToolGroup(BaseToolGroup):
                     },
                 },
                 "required": ["name", "content"],
+            },
+        },
+        {
+            "name": "prompt_template.reset",
+            "description": (
+                "Restore prompt content to the factory defaults (write). With "
+                "'slot' only that slot is reset; omitted, every slot is reset. "
+                "Only slots that were actually customised get a new version "
+                "published. Admin role required."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "slot": {
+                        "type": "string",
+                        "description": (
+                            "Reset only this slot; omitted = every factory slot."
+                        ),
+                    },
+                },
+            },
+        },
+        {
+            "name": "prompt_template.slot_delete",
+            "description": (
+                "Drop a slot's override at the requested scope so the value "
+                "falls back to the next level (workspace -> tenant-global -> "
+                "factory) (write). `delete` is an alias. Admin role required."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string", "description": "Template name / slot."},
+                    "workspace_id": {
+                        "type": "string",
+                        "description": (
+                            "Drop the workspace override; omitted = tenant-global."
+                        ),
+                    },
+                },
+                "required": ["name"],
+            },
+        },
+        {
+            "name": "prompt_template.delete",
+            "description": (
+                "Drop a slot's override at the requested scope so the value "
+                "falls back to the next level (workspace -> tenant-global -> "
+                "factory) (write). Alias of prompt_template.slot_delete; the "
+                "twin of DELETE /api/v1/prompt-templates/slots/{name}/. Admin "
+                "role required."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string", "description": "Template name / slot."},
+                    "workspace_id": {
+                        "type": "string",
+                        "description": (
+                            "Drop the workspace override; omitted = tenant-global."
+                        ),
+                    },
+                },
+                "required": ["name"],
             },
         },
     ]
@@ -613,6 +685,76 @@ class PromptTemplateToolGroup(BaseToolGroup):
                 "workspace_id": str(new_row.workspace_id) if new_row.workspace_id else None,
                 "content": new_row.content,
                 "validation": validation,
+            }
+        )
+
+    def _handle_reset(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """prompt_template.reset — restore factory defaults (REST /reset/)."""
+        denied = self._check_admin(auth_context)
+        if denied is not None:
+            return denied
+        slot = params.get("slot")
+        if slot is not None:
+            slot = str(slot).strip() or None
+        service = SettingsService()
+        if slot is not None and not service.is_valid_prompt_slot(slot):
+            return ToolResult.error(
+                "VALIDATION_ERROR", f"Unknown prompt slot: '{slot}'."
+            )
+        try:
+            result = service.reset_prompt_template(auth_context, slot=slot)
+        except IntegrityError as exc:
+            return ToolResult.error(
+                "VALIDATION_ERROR",
+                f"Could not reset the prompt template(s): {exc}",
+            )
+        except Exception as exc:  # noqa: BLE001 - mapped centrally when possible
+            from mcp_server.tools.base import map_tool_exception
+
+            mapped = map_tool_exception(exc)
+            if mapped is None:
+                raise
+            return ToolResult.error(mapped[0], mapped[1])
+        payload = dict(getattr(result, "__dict__", {}) or {})
+        return ToolResult.ok(
+            {
+                "reset": True,
+                "slot": slot,
+                "prompt": transport_safe(payload),
+            }
+        )
+
+    def _handle_slot_delete(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """prompt_template.slot_delete / .delete — clear one scope's override."""
+        denied = self._check_admin(auth_context)
+        if denied is not None:
+            return denied
+        try:
+            name = str(require_param(params, "name"))
+        except ValueError as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
+        workspace_id = optional_uuid(params, "workspace_id")
+        try:
+            state = SettingsService().clear_prompt_slot(
+                auth_context, name=name, workspace_id=workspace_id
+            )
+        except Exception as exc:  # noqa: BLE001 - mapped centrally when possible
+            from mcp_server.tools.base import map_tool_exception
+
+            mapped = map_tool_exception(exc)
+            if mapped is None:
+                raise
+            return ToolResult.error(mapped[0], mapped[1])
+        return ToolResult.ok(
+            {
+                "name": name,
+                "workspace_id": str(workspace_id) if workspace_id else None,
+                "deleted": True,
+                "slot": transport_safe(state),
             }
         )
 

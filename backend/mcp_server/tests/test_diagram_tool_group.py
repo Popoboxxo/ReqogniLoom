@@ -103,6 +103,7 @@ class TestDiagramToolGroupRegistration:
             "diagram.query",
             "diagram.outdate",
             "diagram.reactivate",
+            "diagram.canvas_strokes",
         }
 
     def test_payload_format_is_enum_in_create_schema(self):

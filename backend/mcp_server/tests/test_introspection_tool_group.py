@@ -56,9 +56,10 @@ def test_hides_the_invisible_capability_groups():
 
 
 def test_includes_the_icd_group():
-    # Four tools on this base: read/query (Phase prior) plus create/update.
+    # Nine tools on this base: read/query/create/update plus the #2233 wave-2
+    # soft-delete/restore pair and the three structured-parameter tools.
     groups = {g["name"]: g for g in _run().data["groups"]}
-    assert groups["icd"]["tool_count"] == 4
+    assert groups["icd"]["tool_count"] == 9
 
 
 def test_groups_are_sorted_by_name():

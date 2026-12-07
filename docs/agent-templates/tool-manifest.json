@@ -1,6 +1,6 @@
 {
   "generated_from": "reqogniloom==unknown",
-  "tool_count": 336,
+  "tool_count": 358,
   "tools": [
     {
       "name": "admin.backup_create",
@@ -285,6 +285,41 @@
         },
         "required": [
           "id"
+        ]
+      }
+    },
+    {
+      "name": "adr.supersede",
+      "prefix": "adr",
+      "is_write": true,
+      "description": "Mark an ADR as superseded and record its successor (write, audited). Delegates to AdrService.transition_status, so the workspace's own workflow gates (role, change_reason, signature) still apply; a 'decides' TraceLink records which decision replaced it. A stale expected_version is refused with CONFLICT.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the ADR to supersede."
+          },
+          "superseded_by_id": {
+            "type": "string",
+            "description": "Required. UUID of the successor ADR."
+          },
+          "change_reason": {
+            "type": "string",
+            "description": "Reason recorded on the transition; required when the workspace preset demands one."
+          },
+          "credential": {
+            "type": "string",
+            "description": "Password/TOTP token for a signature-gated transition."
+          },
+          "expected_version": {
+            "type": "integer",
+            "description": "Last-seen workflow version. A stale value is refused with CONFLICT."
+          }
+        },
+        "required": [
+          "id",
+          "superseded_by_id"
         ]
       }
     },
@@ -842,6 +877,29 @@
       }
     },
     {
+      "name": "architecture.release",
+      "prefix": "architecture",
+      "is_write": true,
+      "description": "Release an architecture element, all its descendants and every requirement allocated to them (write, audited) — the ADR-028 cascade. Every affected item is validated before the first transition, so a rejected request changes nothing. A non-releasable state answers RELEASE_NOT_ALLOWED; a cascade too large for a request thread answers RELEASE_TOO_LARGE.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "element_id": {
+            "type": "string",
+            "description": "UUID of the ArchitectureElement to release."
+          },
+          "change_reason": {
+            "type": "string",
+            "description": "Required rationale recorded on the transitions."
+          }
+        },
+        "required": [
+          "element_id",
+          "change_reason"
+        ]
+      }
+    },
+    {
       "name": "architecture.update",
       "prefix": "architecture",
       "is_write": true,
@@ -1001,6 +1059,55 @@
         "required": [
           "workspace_id",
           "entries"
+        ]
+      }
+    },
+    {
+      "name": "artifact.create",
+      "prefix": "artifact",
+      "is_write": true,
+      "description": "Create a generic Artifact row (write, audited) — the MCP twin of POST /api/v1/artifacts/. Prefer a typed tool (requirement.create, test.create, ...) when the item has a domain type: this one writes only the generic row and bypasses the type-specific create services and their validation.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "Required. UUID of the target workspace."
+          },
+          "artifact_type": {
+            "type": "string",
+            "description": "Artifact type tag; defaults to 'generic'."
+          },
+          "parent_id": {
+            "type": "string",
+            "description": "Optional parent Artifact UUID."
+          },
+          "custom_fields": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Extended user-defined attributes (flat map)."
+          }
+        },
+        "required": [
+          "workspace_id"
+        ]
+      }
+    },
+    {
+      "name": "artifact.delete",
+      "prefix": "artifact",
+      "is_write": true,
+      "description": "Hard-delete a generic Artifact and cascade its TraceLinks (write, audited). This is the only hard-delete on the artifact surface: every typed tool offers a soft ``outdate`` instead. An AI agent may not delete its own *proposed* artifact (PERMISSION_DENIED); a human has to confirm or reject the proposal.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "artifact_id": {
+            "type": "string",
+            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) — not the typed row id."
+          }
+        },
+        "required": [
+          "artifact_id"
         ]
       }
     },
@@ -1283,6 +1390,37 @@
           "item_type": {
             "type": "string",
             "description": "Optional artifact type guard, e.g. 'Requirement'. When given it must match the artifact's stored type; a mismatch is a VALIDATION_ERROR instead of a silent retarget."
+          }
+        },
+        "required": [
+          "artifact_id"
+        ]
+      }
+    },
+    {
+      "name": "artifact.update",
+      "prefix": "artifact",
+      "is_write": true,
+      "description": "Update a generic Artifact's type, parent or custom fields (write, audited). Omitted keys keep their current value. A parent change is cycle-checked.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "artifact_id": {
+            "type": "string",
+            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) — not the typed row id."
+          },
+          "artifact_type": {
+            "type": "string",
+            "description": "New artifact type tag."
+          },
+          "parent_id": {
+            "type": "string",
+            "description": "New parent Artifact UUID (omit to keep it)."
+          },
+          "custom_fields": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Replacement extended-attribute map."
           }
         },
         "required": [
@@ -3092,6 +3230,24 @@
       }
     },
     {
+      "name": "comment.delete",
+      "prefix": "comment",
+      "is_write": true,
+      "description": "Delete a comment (write, audited). Only the comment's author or a workspace admin may delete it; anyone else answers PERMISSION_DENIED. The delete is final (comments are not soft-deleted).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the comment."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
       "name": "comment.list",
       "prefix": "comment",
       "is_write": false,
@@ -3408,6 +3564,45 @@
       }
     },
     {
+      "name": "diagram.canvas_strokes",
+      "prefix": "diagram",
+      "is_write": true,
+      "description": "Persist a canvas diagram's stroke data (write, audited) — the auto-save the CanvasEditor pushes. Accepts the complete stroke list (POST and PUT of /diagrams/{id}/canvas-strokes/ share one handler upstream, so the MCP tool does too). Returns the updated strokes plus the exported SVG and the new version number.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the diagram."
+          },
+          "strokes": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Canvas elements (pen/rect/circle/line/text/arrow/connector). Validated server-side."
+          },
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "canvas_json": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Optional full canvas JSON (e.g. fabric.js)."
+          }
+        },
+        "required": [
+          "id",
+          "strokes"
+        ]
+      }
+    },
+    {
       "name": "diagram.create",
       "prefix": "diagram",
       "is_write": true,
@@ -3633,6 +3828,29 @@
       }
     },
     {
+      "name": "document.confirm_projection",
+      "prefix": "document",
+      "is_write": true,
+      "description": "Record the SHA-256 a client actually wrote for the document's current version (write, audited). The MCP twin of POST /api/v1/documents/{id}/confirm-projection/; it exists as its own write tool because the read-classified document.projection_status must never mutate.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Document UUID."
+          },
+          "sha256": {
+            "type": "string",
+            "description": "SHA-256 of the file that was written."
+          }
+        },
+        "required": [
+          "id",
+          "sha256"
+        ]
+      }
+    },
+    {
       "name": "document.create",
       "prefix": "document",
       "is_write": true,
@@ -3765,7 +3983,7 @@
       "name": "document.projection_status",
       "prefix": "document",
       "is_write": false,
-      "description": "Compare client-computed repository file hashes with Loom's projection state (READ). Returns in_sync | loom_changed | file_changed | conflict | missing_in_repo | untracked_in_loom per document. An optional confirm object records a written hash.",
+      "description": "Compare client-computed repository file hashes with Loom's projection state (READ). Returns in_sync | loom_changed | file_changed | conflict | missing_in_repo | untracked_in_loom per document. Writes nothing — record a written hash with document.confirm_projection.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3779,22 +3997,6 @@
               "type": "string"
             },
             "description": "Repository path -> SHA-256, computed locally."
-          },
-          "confirm": {
-            "type": "object",
-            "properties": {
-              "document_id": {
-                "type": "string"
-              },
-              "sha256": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "document_id",
-              "sha256"
-            ],
-            "description": "Optional: record the hash that was actually written."
           }
         },
         "required": [
@@ -4886,6 +5088,203 @@
       }
     },
     {
+      "name": "icd.outdate",
+      "prefix": "icd",
+      "is_write": true,
+      "description": "Soft-delete an ICD via the workflow engine's outdate escape hatch (write). The row, its parameters and its contract history stay available; status becomes 'outdated'. Restore with icd.reactivate.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the ICD."
+          },
+          "change_reason": {
+            "type": "string",
+            "description": "Reason for the soft-delete, recorded on the audit trail. May be mandatory when the workspace preset requires a change_reason for writes."
+          },
+          "reason": {
+            "type": "string",
+            "deprecated": true,
+            "description": "Deprecated alias of 'change_reason': supported through 1.11.0 (inclusive); removal no earlier than 1.12.0. Ignored when 'change_reason' is supplied."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "icd.parameter_create",
+      "prefix": "icd",
+      "is_write": true,
+      "description": "Add one structured interface parameter (unit, data type, direction, bounds, tolerance) to a live ICD contract revision (write, audited).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the ICD the parameter belongs to."
+          },
+          "name": {
+            "type": "string",
+            "description": "Required. Parameter name (max 200 chars)."
+          },
+          "description": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "data_type": {
+            "type": "string",
+            "enum": [
+              "float",
+              "int",
+              "string",
+              "boolean",
+              "enum",
+              "other"
+            ],
+            "description": "Defaults to 'other'."
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "input",
+              "output",
+              "bidirectional"
+            ],
+            "description": "Defaults to 'input'."
+          },
+          "min_value": {
+            "type": [
+              "number",
+              "string",
+              "null"
+            ]
+          },
+          "max_value": {
+            "type": [
+              "number",
+              "string",
+              "null"
+            ]
+          },
+          "nominal_value": {
+            "type": "string"
+          },
+          "tolerance": {
+            "type": "string"
+          },
+          "ordering": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      }
+    },
+    {
+      "name": "icd.parameter_delete",
+      "prefix": "icd",
+      "is_write": true,
+      "description": "Delete one structured interface parameter of an ICD (write, audited). The delete is final; the contract revision history is unaffected.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the ICD the parameter belongs to."
+          },
+          "parameter_id": {
+            "type": "string",
+            "description": "UUID of the interface parameter."
+          }
+        },
+        "required": [
+          "id",
+          "parameter_id"
+        ]
+      }
+    },
+    {
+      "name": "icd.parameter_update",
+      "prefix": "icd",
+      "is_write": true,
+      "description": "Update one structured interface parameter of an ICD (write, audited). Omitted fields keep their current value.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the ICD the parameter belongs to."
+          },
+          "parameter_id": {
+            "type": "string",
+            "description": "UUID of the interface parameter."
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "data_type": {
+            "type": "string",
+            "enum": [
+              "float",
+              "int",
+              "string",
+              "boolean",
+              "enum",
+              "other"
+            ]
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "input",
+              "output",
+              "bidirectional"
+            ]
+          },
+          "min_value": {
+            "type": [
+              "number",
+              "string",
+              "null"
+            ]
+          },
+          "max_value": {
+            "type": [
+              "number",
+              "string",
+              "null"
+            ]
+          },
+          "nominal_value": {
+            "type": "string"
+          },
+          "tolerance": {
+            "type": "string"
+          },
+          "ordering": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "parameter_id"
+        ]
+      }
+    },
+    {
       "name": "icd.query",
       "prefix": "icd",
       "is_write": false,
@@ -4900,6 +5299,24 @@
         },
         "required": [
           "workspace_id"
+        ]
+      }
+    },
+    {
+      "name": "icd.reactivate",
+      "prefix": "icd",
+      "is_write": true,
+      "description": "Restore a soft-deleted ICD to its previous workflow state (write).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the ICD."
+          }
+        },
+        "required": [
+          "id"
         ]
       }
     },
@@ -5867,6 +6284,36 @@
       }
     },
     {
+      "name": "memory.entry_update",
+      "prefix": "memory",
+      "is_write": true,
+      "description": "Replace one memory entry's content, history-preserving (write). The old row stays and is marked superseded by a NEW entry in the SAME scope, so the returned entry_id differs from the one you sent. A PATCH can never move a fact between scopes: the scope and owner come from the stored row. Conversation memory ('what was said', Honcho) is not Loom work state ('where the work stands', work_item.*/documents, explicit and queryable); Loom work state is not duplicated here. Conversation memory ('what was said', Honcho) is not Loom work state ('where the work stands', work_item.*/documents, explicit and queryable); Loom work state is not duplicated here.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "entry_id": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "change_reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entry_id",
+          "content"
+        ]
+      }
+    },
+    {
       "name": "memory.export",
       "prefix": "memory",
       "is_write": true,
@@ -6318,6 +6765,32 @@
           "name",
           "review_type",
           "target_date"
+        ]
+      }
+    },
+    {
+      "name": "milestone.delete",
+      "prefix": "milestone",
+      "is_write": true,
+      "description": "Hard-delete one planned review milestone (write, audited). A milestone owns no Artifact and no append-only child rows, so removal is a real delete rather than an 'outdated' soft-delete. The bound baseline reference is released. A stale expected_version is refused with CONFLICT.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the milestone."
+          },
+          "change_reason": {
+            "type": "string",
+            "description": "Reason recorded on the audit trail."
+          },
+          "expected_version": {
+            "type": "integer",
+            "description": "Last-seen milestone version (the ETag source). A stale value is refused with CONFLICT."
+          }
+        },
+        "required": [
+          "id"
         ]
       }
     },
@@ -6953,6 +7426,28 @@
       }
     },
     {
+      "name": "prompt_template.delete",
+      "prefix": "prompt_template",
+      "is_write": true,
+      "description": "Drop a slot's override at the requested scope so the value falls back to the next level (workspace -> tenant-global -> factory) (write). Alias of prompt_template.slot_delete; the twin of DELETE /api/v1/prompt-templates/slots/{name}/. Admin role required.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Template name / slot."
+          },
+          "workspace_id": {
+            "type": "string",
+            "description": "Drop the workspace override; omitted = tenant-global."
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    {
       "name": "prompt_template.get",
       "prefix": "prompt_template",
       "is_write": false,
@@ -7034,6 +7529,21 @@
       }
     },
     {
+      "name": "prompt_template.reset",
+      "prefix": "prompt_template",
+      "is_write": true,
+      "description": "Restore prompt content to the factory defaults (write). With 'slot' only that slot is reset; omitted, every slot is reset. Only slots that were actually customised get a new version published. Admin role required.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "slot": {
+            "type": "string",
+            "description": "Reset only this slot; omitted = every factory slot."
+          }
+        }
+      }
+    },
+    {
       "name": "prompt_template.review",
       "prefix": "prompt_template",
       "is_write": false,
@@ -7060,6 +7570,28 @@
         },
         "required": [
           "slot"
+        ]
+      }
+    },
+    {
+      "name": "prompt_template.slot_delete",
+      "prefix": "prompt_template",
+      "is_write": true,
+      "description": "Drop a slot's override at the requested scope so the value falls back to the next level (workspace -> tenant-global -> factory) (write). `delete` is an alias. Admin role required.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Template name / slot."
+          },
+          "workspace_id": {
+            "type": "string",
+            "description": "Drop the workspace override; omitted = tenant-global."
+          }
+        },
+        "required": [
+          "name"
         ]
       }
     },
@@ -7680,6 +8212,29 @@
         },
         "required": [
           "id"
+        ]
+      }
+    },
+    {
+      "name": "requirement.release",
+      "prefix": "requirement",
+      "is_write": true,
+      "description": "Release one requirement (write, audited) — the ADR-028 cascade's single-item case. Moves it into the workspace's release state (the state carrying state_meta.freeze_on_enter). Releasing an already released requirement is a no-op success (released=false). A non-releasable source state answers RELEASE_NOT_ALLOWED with the current/allowed states in the message; a cascade that cannot be run synchronously answers RELEASE_TOO_LARGE.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "requirement_id": {
+            "type": "string",
+            "description": "UUID of the requirement to release."
+          },
+          "change_reason": {
+            "type": "string",
+            "description": "Required rationale recorded on the transition."
+          }
+        },
+        "required": [
+          "requirement_id",
+          "change_reason"
         ]
       }
     },
@@ -9160,6 +9715,39 @@
       }
     },
     {
+      "name": "test.run_update",
+      "prefix": "test",
+      "is_write": true,
+      "description": "Update TestRun metadata (write, audited): name, ci_job_id and/or tested_artifact_version. Omitted fields keep their current value. The run's lifecycle status and recorded results are NOT editable — finish a run with test.run_complete.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "description": "UUID of the test run."
+          },
+          "name": {
+            "type": "string",
+            "description": "New run name (max 255)."
+          },
+          "ci_job_id": {
+            "type": "string",
+            "description": "New CI job identifier (max 255)."
+          },
+          "tested_artifact_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Version identifier of the artifact under test (commit SHA, release tag, build number)."
+          }
+        },
+        "required": [
+          "run_id"
+        ]
+      }
+    },
+    {
       "name": "test.update",
       "prefix": "test",
       "is_write": true,
@@ -9281,6 +9869,45 @@
       }
     },
     {
+      "name": "traceability.bulk_create_link",
+      "prefix": "traceability",
+      "is_write": true,
+      "description": "Allocate several requirements to architecture elements in one all-or-nothing call (write, audited). Body: items[] of {requirement_id, element_id}. One failure rolls the whole batch back; nothing is written. The MCP twin of POST /api/v1/trace-links/bulk/.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "Required. UUID of the workspace every item must belong to; a cross-workspace item is refused."
+          },
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "properties": {
+                "requirement_id": {
+                  "type": "string"
+                },
+                "element_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "requirement_id",
+                "element_id"
+              ]
+            },
+            "description": "The allocations to create."
+          }
+        },
+        "required": [
+          "workspace_id",
+          "items"
+        ]
+      }
+    },
+    {
       "name": "traceability.coverage",
       "prefix": "traceability",
       "is_write": true,
@@ -9349,6 +9976,29 @@
         },
         "required": [
           "link_type"
+        ]
+      }
+    },
+    {
+      "name": "traceability.delete_link",
+      "prefix": "traceability",
+      "is_write": true,
+      "description": "Delete one TraceLink by id (write, audited). A link carrying inline anchors refuses with CONFLICT ANCHORS_PRESENT and the anchor count in details until the caller repeats the call with the exact confirm_anchor_count. An AI agent may not delete a proposed link (PERMISSION_DENIED) — a human has to confirm or discard it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the TraceLink to delete."
+          },
+          "confirm_anchor_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Exact number of inline anchors the caller accepts removing with the link (from the ANCHORS_PRESENT refusal)."
+          }
+        },
+        "required": [
+          "id"
         ]
       }
     },

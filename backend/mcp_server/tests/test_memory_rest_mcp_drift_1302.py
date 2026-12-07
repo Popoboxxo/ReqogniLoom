@@ -20,6 +20,9 @@ from mcp_server.tests.entity_surface_matrix import MCP_ONLY_BY_DESIGN
 #: by URL (workspace vs artifact scope).
 _MCP_TO_REST_ROUTES: dict[str, set[str]] = {
     "memory.get": {"memory-entry-detail"},
+    # #2233 wave 2: PATCH /api/v1/memory/entries/{entry_id}/ — history-
+    # preserving content replacement, the same detail route's PATCH method.
+    "memory.entry_update": {"memory-entry-detail"},
     "memory.forget": {"memory-entry-detail"},
     "memory.write": {"workspace-memory-entries", "artifact-memory"},
     "memory.list": {"workspace-memory-entries", "artifact-memory"},

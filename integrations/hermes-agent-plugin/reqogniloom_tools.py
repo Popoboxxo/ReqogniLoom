@@ -83,6 +83,9 @@ MUTATE_VERBS = frozenset(
         "derive_requirements", "derive_from_requirement", "create_version", "create_manual",
         "decompose_commit", "request_changes", "remember_interaction", "backup_create",
         "submit_for_review",
+        # #2233: the ADR-028 release cascade transitions a whole subtree into
+        # the release state.
+        "release",
     }
 )
 
@@ -129,6 +132,11 @@ MUTATE_EXACT = frozenset(
         # `clone` is not a mutation verb, so without this entry the manifest's
         # `is_write: true` would be classified read and nothing would confirm.
         "workspace.clone",
+        # #2233: verbs below say nothing this table recognises, but each call
+        # persists (a projection hash, a workflow transition, a canvas version).
+        "document.confirm_projection",  # records the written SHA-256
+        "adr.supersede",  # transitions to Superseded + creates the successor link
+        "diagram.canvas_strokes",  # appends a canvas version
     }
 )
 

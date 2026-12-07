@@ -43,6 +43,8 @@ from application.services import (
     RequirementService,
     ValidationError,
 )
+from application.base import ReleaseStateError, ReleaseTooLargeError
+from application.release_service import ReleaseService
 from auth_tenancy.context import AuthContext
 from mcp_server.protocol_handler import ToolResult
 from mcp_server.tools.base import (
@@ -411,6 +413,7 @@ class RequirementsToolGroup(BaseToolGroup):
         "requirement.check_consistency_status": "_handle_check_consistency_status",
         "requirement.outdate": "_handle_outdate",
         "requirement.reactivate": "_handle_reactivate",
+        "requirement.release": "_handle_release",
         "requirement.acceptance_criteria.get": "_handle_acceptance_criteria_get",
         "requirement.acceptance_criteria.set": "_handle_acceptance_criteria_set",
         "requirement.acceptance_criteria.check": "_handle_acceptance_criteria_check",
@@ -706,6 +709,33 @@ class RequirementsToolGroup(BaseToolGroup):
                     "id": {"type": "string", "description": "UUID of the requirement."},
                 },
                 "required": ["id"],
+            },
+        },
+        {
+            "name": "requirement.release",
+            "description": (
+                "Release one requirement (write, audited) — the ADR-028 cascade's "
+                "single-item case. Moves it into the workspace's release state "
+                "(the state carrying state_meta.freeze_on_enter). Releasing an "
+                "already released requirement is a no-op success "
+                "(released=false). A non-releasable source state answers "
+                "RELEASE_NOT_ALLOWED with the current/allowed states in the "
+                "message; a cascade that cannot be run synchronously answers "
+                "RELEASE_TOO_LARGE."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "requirement_id": {
+                        "type": "string",
+                        "description": "UUID of the requirement to release.",
+                    },
+                    "change_reason": {
+                        "type": "string",
+                        "description": "Required rationale recorded on the transition.",
+                    },
+                },
+                "required": ["requirement_id", "change_reason"],
             },
         },
         {
@@ -1164,6 +1194,49 @@ class RequirementsToolGroup(BaseToolGroup):
             api_key=api_key,
         )
         return ToolResult.ok({"id": str(req_id), "status": result.new_state})
+
+    # ------------------------------------------------------------------
+    # requirement.release (ADR-028, #2233)
+    # ------------------------------------------------------------------
+
+    def _handle_release(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """requirement.release — release one requirement (ADR-028)."""
+        requirement_id = require_uuid(params, "requirement_id")
+        try:
+            change_reason = str(require_param(params, "change_reason"))
+        except ValueError as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
+        try:
+            result = ReleaseService().release_requirement(
+                requirement_id=requirement_id,
+                ctx=auth_context,
+                change_reason=change_reason,
+            )
+        except ReleaseStateError as exc:
+            # REST answers 409 RELEASE_NOT_ALLOWED with the current/allowed
+            # states in the message; keep the same code here.
+            return ToolResult.error("RELEASE_NOT_ALLOWED", str(exc))
+        except ReleaseTooLargeError as exc:
+            return ToolResult.error("RELEASE_TOO_LARGE", str(exc))
+        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc)) if isinstance(
+                exc, ValidationError
+            ) else ToolResult.error(
+                "NOT_FOUND" if isinstance(exc, NotFoundError) else "PERMISSION_DENIED",
+                str(exc),
+            )
+        write_mcp_audit(
+            ctx=auth_context,
+            operation="transition",
+            entity_type="Requirement",
+            entity_id=requirement_id,
+            tool_name="requirement.release",
+            api_key=api_key,
+            details={"change_reason": change_reason},
+        )
+        return ToolResult.ok({"release": dict(result) if result else {}})
 
     # ------------------------------------------------------------------
     # requirement.decompose

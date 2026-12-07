@@ -215,6 +215,7 @@ class DocumentToolGroup(BaseToolGroup):
         "document.read": "_handle_read",
         "document.project": "_handle_project",
         "document.projection_status": "_handle_projection_status",
+        "document.confirm_projection": "_handle_confirm_projection",
         "document.adopt": "_handle_adopt",
         "document.query": "_handle_query",
         "document.update": "_handle_update",
@@ -471,7 +472,8 @@ class DocumentToolGroup(BaseToolGroup):
                 "Compare client-computed repository file hashes with Loom's "
                 "projection state (READ). Returns in_sync | loom_changed | "
                 "file_changed | conflict | missing_in_repo | untracked_in_loom "
-                "per document. An optional confirm object records a written hash."
+                "per document. Writes nothing — record a written hash with "
+                "document.confirm_projection."
             ),
             "inputSchema": {
                 "type": "object",
@@ -482,17 +484,29 @@ class DocumentToolGroup(BaseToolGroup):
                         "additionalProperties": {"type": "string"},
                         "description": "Repository path -> SHA-256, computed locally.",
                     },
-                    "confirm": {
-                        "type": "object",
-                        "properties": {
-                            "document_id": {"type": "string"},
-                            "sha256": {"type": "string"},
-                        },
-                        "required": ["document_id", "sha256"],
-                        "description": "Optional: record the hash that was actually written.",
-                    },
                 },
                 "required": ["workspace_id"],
+            },
+        },
+        {
+            "name": "document.confirm_projection",
+            "description": (
+                "Record the SHA-256 a client actually wrote for the document's "
+                "current version (write, audited). The MCP twin of "
+                "POST /api/v1/documents/{id}/confirm-projection/; it exists as "
+                "its own write tool because the read-classified "
+                "document.projection_status must never mutate."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "description": "Document UUID."},
+                    "sha256": {
+                        "type": "string",
+                        "description": "SHA-256 of the file that was written.",
+                    },
+                },
+                "required": ["id", "sha256"],
             },
         },
         {
@@ -629,34 +643,56 @@ class DocumentToolGroup(BaseToolGroup):
     def _handle_projection_status(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
-        """Compare repository hashes and optionally confirm one written file."""
+        """Compare repository hashes with Loom's projection state (read-only)."""
         from application.document_projection_service import (
             DocumentProjectionService,
         )
 
         reject_unknown_params(
-            params, ["workspace_id", "files", "confirm"], "document.projection_status"
+            params, ["workspace_id", "files"], "document.projection_status"
         )
         workspace_id = require_uuid(params, "workspace_id")
         files = params.get("files") or {}
         if not isinstance(files, dict):
             return ToolResult.error("VALIDATION_ERROR", "files must be an object.")
-        confirm = params.get("confirm") or None
         try:
-            service = DocumentProjectionService()
-            rows = service.status(workspace_id, files, auth_context)
-            if confirm:
-                service.confirm(
-                    require_uuid(confirm, "document_id"),
-                    str(confirm.get("sha256") or ""),
-                    auth_context,
-                )
+            rows = DocumentProjectionService().status(
+                workspace_id, files, auth_context
+            )
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
             return _validation_error(exc)
         except Exception as exc:  # noqa: BLE001 — masked to the client, logged here
             _log_unexpected("document.projection_status", exc)
             return ToolResult.error("INTERNAL_ERROR", "An internal error occurred.")
         return ToolResult.ok({"documents": [row.to_dict() for row in rows]})
+
+    def _handle_confirm_projection(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """Record the hash a client wrote — the write half of the pair.
+
+        Split out of ``document.projection_status`` (#2233): the read tool was
+        classified read-only but mutated whenever a ``confirm`` argument was
+        supplied, so a ``read_only`` API key with an Editor role could write
+        through it. The write now has its own, write-gated tool.
+        """
+        from application.document_projection_service import (
+            DocumentProjectionService,
+        )
+
+        reject_unknown_params(
+            params, ["id", "sha256"], "document.confirm_projection"
+        )
+        document_id = require_uuid(params, "id")
+        sha256 = str(require_param(params, "sha256") or "")
+        try:
+            DocumentProjectionService().confirm(document_id, sha256, auth_context)
+        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
+            return _validation_error(exc)
+        except Exception as exc:  # noqa: BLE001 — masked to the client, logged here
+            _log_unexpected("document.confirm_projection", exc)
+            return ToolResult.error("INTERNAL_ERROR", "An internal error occurred.")
+        return ToolResult.ok({"id": str(document_id), "confirmed": True})
 
     def _handle_adopt(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str

@@ -251,7 +251,7 @@ def _raw_schema_names() -> list[str]:
 
 
 def test_raw_names_equal_published_names_in_production_registry() -> None:
-    """Against the real registry: raw names == published names == 336."""
+    """Against the real registry: raw names == published names == 358."""
     raw_names = _raw_schema_names()
     assert len(raw_names) == len(set(raw_names)), "raw tool schemas contain a duplicate"
     published = [tool["name"] for tool in build_manifest()["tools"]]
@@ -266,8 +266,9 @@ def test_raw_names_equal_published_names_in_production_registry() -> None:
     # ``workspace.clone`` (326 -> 328), ``audit.remediate`` (328 -> 329) and
     # ``change_request.adopt_finding`` (329 -> 330) and #2214's three
     # ``glossary.reference_*`` tools (330 -> 333) plus three ``saved_view.*``
-    # writes (333 -> 336).
-    assert len(raw_names) == len(published) == 336
+    # writes (333 -> 336). #2233 wave 2 added the 22 write-parity tools
+    # (336 -> 358).
+    assert len(raw_names) == len(published) == 358
 
 
 # ---------------------------------------------------------------------------

@@ -30,18 +30,35 @@ queries live in the :mod:`icd.services` facade.
 """
 from __future__ import annotations
 
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from application.base import ValidationError
 from auth_tenancy.context import AuthContext
-from icd.models import Icd
+from icd.icd_parameter_service import (
+    IcdParameterCreateDTO,
+    IcdParameterNotFoundError,
+    IcdParameterUpdateDTO,
+)
+from icd.models import (
+    Icd,
+    IcdParameter,
+    IcdParameterDataType,
+    IcdParameterDirection,
+)
 from icd.services import (
     IcdCreateDTO,
     IcdUpdateDTO,
     create_icd,
+    create_icd_parameter,
+    delete_icd,
+    delete_icd_parameter,
     get_icd,
+    list_icd_parameters,
     list_icds,
+    reactivate_icd,
     update_icd,
+    update_icd_parameter,
 )
 from mcp_server.protocol_handler import ToolResult
 from mcp_server.tools.base import (
@@ -51,8 +68,11 @@ from mcp_server.tools.base import (
     require_uuid,
     resolve_engine_status,
     resolve_status_map,
+    soft_delete_reason,
+    soft_delete_reason_properties,
     validate_artifact_write,
     workspace_query_required,
+    write_mcp_audit,
 )
 from mcp_server.tools.system_fields import (
     SYSTEM_FIELD_SCHEMA,
@@ -75,6 +95,84 @@ _UPDATE_FIELDS = (
     "invariants",
     "custom_fields",
 )
+
+#: The structured-parameter vocabulary the REST serializer enforces.
+_PARAMETER_DATA_TYPES: tuple[str, ...] = tuple(IcdParameterDataType.values)
+_PARAMETER_DIRECTIONS: tuple[str, ...] = tuple(IcdParameterDirection.values)
+
+#: Wire fields of one interface parameter, in serialization order.
+_PARAMETER_FIELDS = (
+    "name",
+    "description",
+    "unit",
+    "data_type",
+    "direction",
+    "min_value",
+    "max_value",
+    "nominal_value",
+    "tolerance",
+    "ordering",
+)
+
+
+def _parameter_to_dict(parameter: IcdParameter) -> dict[str, Any]:
+    """Serialize an ``IcdParameter`` row like the REST ``IcdParameterSerializer``."""
+    return {
+        "id": str(parameter.id),
+        "icd_id": str(parameter.icd_id),
+        "name": parameter.name,
+        "description": parameter.description,
+        "unit": parameter.unit,
+        "data_type": parameter.data_type,
+        "direction": parameter.direction,
+        "min_value": (
+            str(parameter.min_value) if parameter.min_value is not None else None
+        ),
+        "max_value": (
+            str(parameter.max_value) if parameter.max_value is not None else None
+        ),
+        "nominal_value": parameter.nominal_value,
+        "tolerance": parameter.tolerance,
+        "ordering": parameter.ordering,
+        "created_at": (
+            parameter.created_at.isoformat() if parameter.created_at else None
+        ),
+        "updated_at": (
+            parameter.modified_at.isoformat() if parameter.modified_at else None
+        ),
+    }
+
+
+def _parse_decimal(params: dict[str, Any], name: str) -> Decimal | None:
+    """Parse an optional numeric parameter bound (``None`` = unchanged/absent)."""
+    raw = params.get(name)
+    if raw is None or raw == "":
+        return None
+    try:
+        return Decimal(str(raw))
+    except (InvalidOperation, TypeError, ValueError) as exc:
+        raise ValidationError(
+            f"Invalid {name} {raw!r}; expected a decimal number."
+        ) from exc
+
+
+def _ensure_parameter_on_icd(
+    icd_id: Any, parameter_id: Any, tenant_id: Any
+) -> None:
+    """Reject a parameter id that does not belong to the named ICD.
+
+    The REST update/delete routes address a parameter by its id alone (the ICD
+    in the path is not re-checked by the service), so a caller could otherwise
+    edit a parameter of a *different* ICD it can reach in the same tenant. The
+    metadata tool keeps the pair consistent with one service read.
+    """
+    parameter_ids = {
+        str(row.id) for row in list_icd_parameters(icd_id, tenant_id)
+    }
+    if str(parameter_id) not in parameter_ids:
+        raise IcdParameterNotFoundError(
+            f"IcdParameter {parameter_id} not found on ICD {icd_id}"
+        )
 
 
 def _icd_to_dict(
@@ -126,6 +224,11 @@ class IcdToolGroup(BaseToolGroup):
         "icd.read": "_handle_read",
         "icd.update": "_handle_update",
         "icd.query": "_handle_query",
+        "icd.outdate": "_handle_outdate",
+        "icd.reactivate": "_handle_reactivate",
+        "icd.parameter_create": "_handle_parameter_create",
+        "icd.parameter_update": "_handle_parameter_update",
+        "icd.parameter_delete": "_handle_parameter_delete",
     }
 
     _TOOL_SCHEMAS = [
@@ -243,6 +346,135 @@ class IcdToolGroup(BaseToolGroup):
                     },
                 },
                 "required": workspace_query_required(),
+            },
+        },
+        {
+            "name": "icd.outdate",
+            "description": (
+                "Soft-delete an ICD via the workflow engine's outdate escape "
+                "hatch (write). The row, its parameters and its contract "
+                "history stay available; status becomes 'outdated'. Restore "
+                "with icd.reactivate."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "description": "UUID of the ICD."},
+                    **soft_delete_reason_properties(),
+                },
+                "required": ["id"],
+            },
+        },
+        {
+            "name": "icd.reactivate",
+            "description": (
+                "Restore a soft-deleted ICD to its previous workflow state "
+                "(write)."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "description": "UUID of the ICD."},
+                },
+                "required": ["id"],
+            },
+        },
+        {
+            "name": "icd.parameter_create",
+            "description": (
+                "Add one structured interface parameter (unit, data type, "
+                "direction, bounds, tolerance) to a live ICD contract revision "
+                "(write, audited)."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "UUID of the ICD the parameter belongs to.",
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "Required. Parameter name (max 200 chars).",
+                    },
+                    "description": {"type": "string"},
+                    "unit": {"type": "string"},
+                    "data_type": {
+                        "type": "string",
+                        "enum": list(_PARAMETER_DATA_TYPES),
+                        "description": "Defaults to 'other'.",
+                    },
+                    "direction": {
+                        "type": "string",
+                        "enum": list(_PARAMETER_DIRECTIONS),
+                        "description": "Defaults to 'input'.",
+                    },
+                    "min_value": {"type": ["number", "string", "null"]},
+                    "max_value": {"type": ["number", "string", "null"]},
+                    "nominal_value": {"type": "string"},
+                    "tolerance": {"type": "string"},
+                    "ordering": {"type": "integer"},
+                },
+                "required": ["id", "name"],
+            },
+        },
+        {
+            "name": "icd.parameter_update",
+            "description": (
+                "Update one structured interface parameter of an ICD (write, "
+                "audited). Omitted fields keep their current value."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "UUID of the ICD the parameter belongs to.",
+                    },
+                    "parameter_id": {
+                        "type": "string",
+                        "description": "UUID of the interface parameter.",
+                    },
+                    "name": {"type": "string"},
+                    "description": {"type": "string"},
+                    "unit": {"type": "string"},
+                    "data_type": {
+                        "type": "string",
+                        "enum": list(_PARAMETER_DATA_TYPES),
+                    },
+                    "direction": {
+                        "type": "string",
+                        "enum": list(_PARAMETER_DIRECTIONS),
+                    },
+                    "min_value": {"type": ["number", "string", "null"]},
+                    "max_value": {"type": ["number", "string", "null"]},
+                    "nominal_value": {"type": "string"},
+                    "tolerance": {"type": "string"},
+                    "ordering": {"type": "integer"},
+                },
+                "required": ["id", "parameter_id"],
+            },
+        },
+        {
+            "name": "icd.parameter_delete",
+            "description": (
+                "Delete one structured interface parameter of an ICD (write, "
+                "audited). The delete is final; the contract revision history "
+                "is unaffected."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "UUID of the ICD the parameter belongs to.",
+                    },
+                    "parameter_id": {
+                        "type": "string",
+                        "description": "UUID of the interface parameter.",
+                    },
+                },
+                "required": ["id", "parameter_id"],
             },
         },
     ]
@@ -374,6 +606,195 @@ class IcdToolGroup(BaseToolGroup):
         except (ValueError, ValidationError) as exc:
             return ToolResult.error("VALIDATION_ERROR", str(exc))
         return ToolResult.ok({"icd": _icd_to_dict(result.icd)})
+
+    # ---- Soft-delete / restore (#1381) -----------------------------------
+
+    def _handle_outdate(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """Soft-delete an ICD; the row and its contract history stay."""
+        icd_id = require_uuid(params, "id")
+        try:
+            delete_icd(
+                icd_id,
+                auth_context.tenant_id,
+                ctx=auth_context,
+                change_reason=soft_delete_reason(params),
+            )
+        except Icd.DoesNotExist:
+            return ToolResult.error("NOT_FOUND", f"ICD {icd_id} not found.")
+        except (ValueError, ValidationError) as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
+        return ToolResult.ok({"id": str(icd_id), "status": "outdated"})
+
+    def _handle_reactivate(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """Restore a soft-deleted ICD to its previous workflow state."""
+        icd_id = require_uuid(params, "id")
+        try:
+            icd = reactivate_icd(
+                icd_id, auth_context.tenant_id, ctx=auth_context
+            )
+        except Icd.DoesNotExist:
+            return ToolResult.error("NOT_FOUND", f"ICD {icd_id} not found.")
+        except (ValueError, ValidationError) as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
+        return ToolResult.ok({"icd": _icd_to_dict(icd)})
+
+    # ---- Structured interface parameters (REQ-L2-ICD-002) ----------------
+
+    def _parameter_values(
+        self, params: dict[str, Any]
+    ) -> tuple[dict[str, Any], ToolResult | None]:
+        """Validate the enumerable/typed parameter fields the caller sent."""
+        values: dict[str, Any] = {}
+        for field in ("name", "description", "unit", "nominal_value", "tolerance"):
+            if field in params:
+                values[field] = str(params[field] or "")
+        if "data_type" in params:
+            data_type = str(params["data_type"])
+            if data_type not in _PARAMETER_DATA_TYPES:
+                return {}, ToolResult.error(
+                    "VALIDATION_ERROR",
+                    f"Invalid data_type '{data_type}'. Valid: "
+                    f"{list(_PARAMETER_DATA_TYPES)}",
+                )
+            values["data_type"] = data_type
+        if "direction" in params:
+            direction = str(params["direction"])
+            if direction not in _PARAMETER_DIRECTIONS:
+                return {}, ToolResult.error(
+                    "VALIDATION_ERROR",
+                    f"Invalid direction '{direction}'. Valid: "
+                    f"{list(_PARAMETER_DIRECTIONS)}",
+                )
+            values["direction"] = direction
+        try:
+            if "min_value" in params:
+                values["min_value"] = _parse_decimal(params, "min_value")
+            if "max_value" in params:
+                values["max_value"] = _parse_decimal(params, "max_value")
+        except ValidationError as exc:
+            return {}, ToolResult.error("VALIDATION_ERROR", str(exc))
+        if "ordering" in params:
+            try:
+                values["ordering"] = int(params["ordering"])
+            except (TypeError, ValueError):
+                return {}, ToolResult.error(
+                    "VALIDATION_ERROR", "'ordering' must be an integer."
+                )
+        return values, None
+
+    def _handle_parameter_create(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """Add one structured parameter to the ICD's live contract revision."""
+        icd_id = require_uuid(params, "id")
+        try:
+            name = require_param(params, "name")
+        except ValueError as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
+        values, error = self._parameter_values(params)
+        if error is not None:
+            return error
+        try:
+            parameter = create_icd_parameter(
+                IcdParameterCreateDTO(
+                    icd_id=icd_id,
+                    name=str(name),
+                    unit=values.get("unit", ""),
+                    data_type=values.get("data_type", "other"),
+                    direction=values.get("direction", "input"),
+                    description=values.get("description", ""),
+                    min_value=values.get("min_value"),
+                    max_value=values.get("max_value"),
+                    nominal_value=values.get("nominal_value", ""),
+                    tolerance=values.get("tolerance", ""),
+                    ordering=values.get("ordering", 0),
+                ),
+                tenant_id=auth_context.tenant_id,
+            )
+        except Icd.DoesNotExist:
+            return ToolResult.error("NOT_FOUND", f"ICD {icd_id} not found.")
+        except (ValueError, ValidationError) as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
+        write_mcp_audit(
+            ctx=auth_context,
+            operation="create",
+            entity_type="IcdParameter",
+            entity_id=parameter.id,
+            tool_name="icd.parameter_create",
+            api_key=api_key,
+            details={"icd_id": str(icd_id)},
+        )
+        return ToolResult.ok({"parameter": _parameter_to_dict(parameter)})
+
+    def _handle_parameter_update(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """Update one structured parameter; omitted fields keep their value."""
+        icd_id = require_uuid(params, "id")
+        parameter_id = require_uuid(params, "parameter_id")
+        values, error = self._parameter_values(params)
+        if error is not None:
+            return error
+        fields = {
+            field: values[field] for field in _PARAMETER_FIELDS if field in values
+        }
+        if not fields:
+            return ToolResult.error(
+                "VALIDATION_ERROR",
+                "No updatable field supplied; name at least one of "
+                f"{list(_PARAMETER_FIELDS)}.",
+            )
+        try:
+            _ensure_parameter_on_icd(icd_id, parameter_id, auth_context.tenant_id)
+            parameter = update_icd_parameter(
+                parameter_id,
+                IcdParameterUpdateDTO(**fields),
+                tenant_id=auth_context.tenant_id,
+            )
+        except IcdParameterNotFoundError as exc:
+            return ToolResult.error("NOT_FOUND", str(exc))
+        except (ValueError, ValidationError) as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
+        write_mcp_audit(
+            ctx=auth_context,
+            operation="update",
+            entity_type="IcdParameter",
+            entity_id=parameter_id,
+            tool_name="icd.parameter_update",
+            api_key=api_key,
+            details={"icd_id": str(icd_id), "fields": sorted(fields)},
+        )
+        return ToolResult.ok({"parameter": _parameter_to_dict(parameter)})
+
+    def _handle_parameter_delete(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """Delete one structured parameter of an ICD."""
+        icd_id = require_uuid(params, "id")
+        parameter_id = require_uuid(params, "parameter_id")
+        try:
+            _ensure_parameter_on_icd(icd_id, parameter_id, auth_context.tenant_id)
+            delete_icd_parameter(parameter_id, tenant_id=auth_context.tenant_id)
+        except IcdParameterNotFoundError as exc:
+            return ToolResult.error("NOT_FOUND", str(exc))
+        except (ValueError, ValidationError) as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
+        write_mcp_audit(
+            ctx=auth_context,
+            operation="delete",
+            entity_type="IcdParameter",
+            entity_id=parameter_id,
+            tool_name="icd.parameter_delete",
+            api_key=api_key,
+            details={"icd_id": str(icd_id)},
+        )
+        return ToolResult.ok(
+            {"id": str(parameter_id), "icd_id": str(icd_id), "deleted": True}
+        )
 
 
 __all__ = ["IcdToolGroup"]

@@ -4,7 +4,7 @@ Drives the real ``ToolRegistry.dispatch_request`` stack (API-key auth → RBAC �
 workspace gate → tool group → ``MilestoneService``) against a real database, so
 nothing is mocked:
 
-* the group advertises exactly the six tools of the task, with the expected
+* the group advertises exactly the seven tools of the task, with the expected
   read/write classification (manifest-level parity);
 * create/get/list/update round-trip and a stale ``expected_version`` answers
   ``CONFLICT``;
@@ -38,6 +38,8 @@ EXPECTED_TOOLS = {
     "milestone.update": True,
     "milestone.bind_baseline": True,
     "milestone.record_audit": True,
+    # #2233 wave 2: the REST DELETE is a real hard delete of a plain row.
+    "milestone.delete": True,
 }
 
 
@@ -94,7 +96,7 @@ def other_workspace(e2e_tenant, e2e_workspace) -> Workspace:
 # ---------------------------------------------------------------------------
 
 
-def test_group_advertises_exactly_six_tools() -> None:
+def test_group_advertises_exactly_seven_tools() -> None:
     manifest = build_manifest()
     milestone_tools = {
         tool["name"]: tool["is_write"]

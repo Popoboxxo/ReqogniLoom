@@ -408,6 +408,8 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         # #1197: poll the async suggest-links dispatch.
         "traceability.suggest_links_status": "_handle_traceability_suggest_links_status",
         "traceability.create_link": "_handle_traceability_create_link",
+        "traceability.bulk_create_link": "_handle_traceability_bulk_create_link",
+        "traceability.delete_link": "_handle_traceability_delete_link",
         "artifact.search": "_handle_artifact_search",
         # Issue #1792 (S3): the on-demand artifact summary, the MCP twin of
         # GET /artifacts/<id>/summary/. Same Layer-2 facade, same payload.
@@ -631,6 +633,72 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
                     },
                 },
                 "required": ["link_type"],
+            },
+        },
+        {
+            "name": "traceability.bulk_create_link",
+            "description": (
+                "Allocate several requirements to architecture elements in one "
+                "all-or-nothing call (write, audited). Body: items[] of "
+                "{requirement_id, element_id}. One failure rolls the whole "
+                "batch back; nothing is written. The MCP twin of "
+                "POST /api/v1/trace-links/bulk/."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "workspace_id": {
+                        "type": "string",
+                        "description": (
+                            "Required. UUID of the workspace every item must "
+                            "belong to; a cross-workspace item is refused."
+                        ),
+                    },
+                    "items": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "requirement_id": {"type": "string"},
+                                "element_id": {"type": "string"},
+                            },
+                            "required": ["requirement_id", "element_id"],
+                        },
+                        "description": "The allocations to create.",
+                    },
+                },
+                "required": ["workspace_id", "items"],
+            },
+        },
+        {
+            "name": "traceability.delete_link",
+            "description": (
+                "Delete one TraceLink by id (write, audited). A link carrying "
+                "inline anchors refuses with CONFLICT ANCHORS_PRESENT and the "
+                "anchor count in details until the caller repeats the call "
+                "with the exact confirm_anchor_count. An AI agent may not "
+                "delete a proposed link (PERMISSION_DENIED) — a human has to "
+                "confirm or discard it."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "UUID of the TraceLink to delete.",
+                    },
+                    "confirm_anchor_count": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": (
+                            "Exact number of inline anchors the caller accepts "
+                            "removing with the link (from the ANCHORS_PRESENT "
+                            "refusal)."
+                        ),
+                    },
+                },
+                "required": ["id"],
             },
         },
         {
@@ -1823,6 +1891,154 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
                 "target_artifact_id": resolved_target_id,
             }
         })
+
+    def _handle_traceability_bulk_create_link(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """traceability.bulk_create_link — all-or-nothing allocation (P3.5).
+
+        Mirrors ``TraceLinkViewSet.bulk``: the same ``TraceLinkService
+        .allocate`` per item, all in one transaction, so one failure leaves
+        nothing behind. ``workspace_id`` is required and every item is checked
+        against it *before* the first write — the REST route relies on the
+        view set's workspace fence, which a workspace-less MCP call would not
+        have.
+        """
+        from django.db import transaction
+
+        from application.workspace_lookup import resolve_owning_workspace_id
+
+        workspace_id = require_uuid(params, "workspace_id")
+        items = params.get("items")
+        if not isinstance(items, list) or not items:
+            return ToolResult.error(
+                "VALIDATION_ERROR",
+                "Body must be {'items': [{requirement_id, element_id}]}.",
+            )
+
+        parsed: list[tuple[UUID, UUID]] = []
+        for index, item in enumerate(items):
+            if not isinstance(item, dict):
+                return ToolResult.error(
+                    "VALIDATION_ERROR", f"items[{index}] must be an object."
+                )
+            try:
+                requirement_id = UUID(str(item["requirement_id"]))
+                element_id = UUID(str(item["element_id"]))
+            except (KeyError, TypeError, ValueError):
+                return ToolResult.error(
+                    "VALIDATION_ERROR",
+                    f"items[{index}] needs well-formed requirement_id and "
+                    "element_id UUIDs.",
+                )
+            for key, entity_id in (
+                ("requirement", requirement_id),
+                ("architecture", element_id),
+            ):
+                owner = resolve_owning_workspace_id(key, entity_id)
+                if owner is None:
+                    return ToolResult.error(
+                        "NOT_FOUND",
+                        f"{key} {entity_id} not found (items[{index}]).",
+                    )
+                if str(owner) != str(workspace_id):
+                    return ToolResult.error(
+                        "VALIDATION_ERROR",
+                        f"items[{index}] {key} belongs to workspace {owner}, "
+                        f"not {workspace_id}.",
+                    )
+            parsed.append((requirement_id, element_id))
+
+        results: list[dict[str, Any]] = []
+        try:
+            with transaction.atomic():
+                for requirement_id, element_id in parsed:
+                    link = self._trace_service.allocate(
+                        requirement_id=requirement_id,
+                        architecture_element_id=element_id,
+                        ctx=auth_context,
+                    )
+                    results.append(
+                        {
+                            "requirement_id": str(requirement_id),
+                            "element_id": str(element_id),
+                            "trace_link_id": str(getattr(link, "id", "")),
+                        }
+                    )
+        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
+            return ToolResult.error(
+                "VALIDATION_ERROR"
+                if isinstance(exc, ValidationError)
+                else (
+                    "NOT_FOUND"
+                    if isinstance(exc, NotFoundError)
+                    else "PERMISSION_DENIED"
+                ),
+                str(exc),
+            )
+
+        write_mcp_audit(
+            ctx=auth_context,
+            operation="create",
+            entity_type="TraceLink",
+            entity_id=workspace_id,
+            tool_name="traceability.bulk_create_link",
+            api_key=api_key,
+            details={"count": len(results)},
+        )
+        return ToolResult.ok({"items": results, "count": len(results)})
+
+    def _handle_traceability_delete_link(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """traceability.delete_link — delete one link (I-3 anchor confirmation)."""
+        from application.base import AnchorsPresentError
+        from application.trace_link_service import AgentSelfConfirmError
+
+        link_id = require_uuid(params, "id")
+        raw_count = params.get("confirm_anchor_count")
+        confirm_anchor_count: int | None = None
+        if raw_count is not None:
+            if isinstance(raw_count, bool):
+                return ToolResult.error(
+                    "VALIDATION_ERROR", "'confirm_anchor_count' must be an integer."
+                )
+            try:
+                confirm_anchor_count = int(raw_count)
+            except (TypeError, ValueError):
+                return ToolResult.error(
+                    "VALIDATION_ERROR", "'confirm_anchor_count' must be an integer."
+                )
+            if confirm_anchor_count < 0:
+                return ToolResult.error(
+                    "VALIDATION_ERROR",
+                    "'confirm_anchor_count' must be zero or greater.",
+                )
+        try:
+            self._trace_service.delete_trace_link(
+                link_id, auth_context, confirm_anchor_count=confirm_anchor_count
+            )
+        except AnchorsPresentError as exc:
+            return ToolResult.error(
+                "CONFLICT",
+                str(exc),
+                details={"count": getattr(exc, "count", None)},
+            )
+        except AgentSelfConfirmError as exc:
+            return ToolResult.error("PERMISSION_DENIED", str(exc))
+        except NotFoundError as exc:
+            return ToolResult.error("NOT_FOUND", str(exc))
+        except PermissionDeniedError as exc:
+            return ToolResult.error("PERMISSION_DENIED", str(exc))
+        write_mcp_audit(
+            ctx=auth_context,
+            operation="delete",
+            entity_type="TraceLink",
+            entity_id=link_id,
+            tool_name="traceability.delete_link",
+            api_key=api_key,
+        )
+        return ToolResult.ok({"id": str(link_id), "deleted": True})
 
     # ------------------------------------------------------------------
     # artifact.search

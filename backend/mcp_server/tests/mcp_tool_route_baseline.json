@@ -23,8 +23,8 @@
     "  MCP_TOOL_ROUTE_REBASELINE=/tmp/mcp-tool-route.json \\",
     "    pytest mcp_server/tests/test_entity_surface_parity.py -q",
     "",
-    "State at #2214: EMPTY. All 336 live tools are classified -- 312 MAPPED and",
-    "24 MCP_ONLY_BY_DESIGN -- so there is nothing left to keep open. The file",
+    "State at #2233 wave 2: EMPTY. All 358 live tools are classified -- 334 MAPPED",
+    "and 24 MCP_ONLY_BY_DESIGN -- so there is nothing left to keep open. The file",
     "still has to exist: it is what turns 'a new tool nobody classified' into a",
     "failing gate instead of a quiet omission."
   ],
