@@ -26,6 +26,7 @@ import type { MemoryEntry, MemoryScope } from "../../api/memory";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { useHasRole } from "../../hooks/useHasRole";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
+import { InlineAlert } from "../shared/InlineAlert/InlineAlert";
 import { PageHeader } from "../shared/PageHeader";
 import { AddMemoryFactDialog } from "./AddMemoryFactDialog";
 import { MemoryAskPanel } from "./MemoryAskPanel";
@@ -205,9 +206,9 @@ export function MemoryPage(): JSX.Element {
     return (
       <div data-testid="memory-page" className={styles.page}>
         <PageHeader title={t("memory.title", "Gedächtnis")} />
-        <p data-testid="memory-no-workspace" className={styles.empty}>
+        <InlineAlert tone="empty" testId="memory-no-workspace" className={styles.empty}>
           {t("memory.noWorkspace", "Kein Workspace ausgewählt.")}
-        </p>
+        </InlineAlert>
       </div>
     );
   }
@@ -271,13 +272,13 @@ export function MemoryPage(): JSX.Element {
       </div>
 
       {isDegraded && (
-        <p
-          role="status"
-          data-testid="memory-degraded-banner"
+        <InlineAlert
+          tone="degraded"
+          testId="memory-degraded-banner"
           className={styles.degraded}
         >
           {t("memory.degraded", "Gedächtnis aktuell nicht erreichbar.")}
-        </p>
+        </InlineAlert>
       )}
 
       <section
@@ -303,45 +304,51 @@ export function MemoryPage(): JSX.Element {
         </div>
 
         {digestError && (
-          <div className={styles.errorBlock}>
-            <p role="alert" data-testid="memory-digest-error" className={styles.error}>
-              {digestError}
-            </p>
-            <button
-              type="button"
-              className="btn-secondary"
-              data-testid="memory-digest-retry"
-              onClick={loadDigest}
-            >
-              {t("actions.retry")}
-            </button>
-          </div>
+          <InlineAlert
+            tone="error"
+            testId="memory-digest-error"
+            className={styles.error}
+            containerClassName={styles.errorBlock}
+            onRetry={loadDigest}
+            retryLabel={t("actions.retry")}
+            retryTestId="memory-digest-retry"
+          >
+            {digestError}
+          </InlineAlert>
         )}
 
         {isDigestLoading && (
-          <p role="status" data-testid="memory-digest-loading" className={styles.loading}>
+          <InlineAlert
+            tone="loading"
+            testId="memory-digest-loading"
+            className={styles.loading}
+          >
             {t("loading", "Loading...")}
-          </p>
+          </InlineAlert>
         )}
 
         {!isDigestLoading && digest && (
           <>
             {digest.degraded && (
-              <p
-                role="status"
-                data-testid="memory-digest-degraded"
+              <InlineAlert
+                tone="degraded"
+                testId="memory-digest-degraded"
                 className={styles.degraded}
               >
                 {t(
                   "memory.digest.degraded",
                   "Der Digest stammt aus einem eingeschränkten Gedächtnis-Backend und ist möglicherweise unvollständig."
                 )}
-              </p>
+              </InlineAlert>
             )}
             {digest.digest === "" ? (
-              <p data-testid="memory-digest-empty" className={styles.empty}>
+              <InlineAlert
+                tone="empty"
+                testId="memory-digest-empty"
+                className={styles.empty}
+              >
                 {t("memory.digest.empty", "Noch kein Digest vorhanden.")}
-              </p>
+              </InlineAlert>
             ) : (
               <p className={styles.digestText} data-testid="memory-digest-text">
                 {digest.digest}
@@ -470,68 +477,66 @@ export function MemoryPage(): JSX.Element {
       </div>
 
       {searchError && (
-        <div className={styles.errorBlock}>
-          <p role="alert" data-testid="memory-search-error" className={styles.error}>
-            {searchError}
-          </p>
-          <button
-            type="button"
-            className="btn-secondary"
-            data-testid="memory-search-retry"
-            onClick={handleSearch}
-          >
-            {t("actions.retry")}
-          </button>
-        </div>
+        <InlineAlert
+          tone="error"
+          testId="memory-search-error"
+          className={styles.error}
+          containerClassName={styles.errorBlock}
+          onRetry={handleSearch}
+          retryLabel={t("actions.retry")}
+          retryTestId="memory-search-retry"
+        >
+          {searchError}
+        </InlineAlert>
       )}
       {loadError && (
-        <div className={styles.errorBlock}>
-          <p role="alert" data-testid="memory-load-error" className={styles.error}>
-            {loadError}
-          </p>
-          <button
-            type="button"
-            className="btn-secondary"
-            data-testid="memory-load-retry"
-            onClick={() => loadEntries(page)}
-          >
-            {t("actions.retry")}
-          </button>
-        </div>
+        <InlineAlert
+          tone="error"
+          testId="memory-load-error"
+          className={styles.error}
+          containerClassName={styles.errorBlock}
+          onRetry={() => loadEntries(page)}
+          retryLabel={t("actions.retry")}
+          retryTestId="memory-load-retry"
+        >
+          {loadError}
+        </InlineAlert>
       )}
       {actionError && (
-        <div className={styles.errorBlock}>
-          <p role="alert" data-testid="memory-action-error" className={styles.error}>
-            {actionError}
-          </p>
-          <button
-            type="button"
-            className="btn-secondary"
-            data-testid="memory-action-retry"
-            onClick={retryFailedAction}
-          >
-            {t("actions.retry")}
-          </button>
-        </div>
+        <InlineAlert
+          tone="error"
+          testId="memory-action-error"
+          className={styles.error}
+          containerClassName={styles.errorBlock}
+          onRetry={retryFailedAction}
+          retryLabel={t("actions.retry")}
+          retryTestId="memory-action-retry"
+        >
+          {actionError}
+        </InlineAlert>
       )}
 
       {isLoading && !isShowingSearch && (
-        <p role="status" data-testid="memory-loading" className={styles.loading}>
+        <InlineAlert tone="loading" testId="memory-loading" className={styles.loading}>
           {t("loading", "Loading...")}
-        </p>
+        </InlineAlert>
       )}
 
       {isShowingSearch && (
         <div data-testid="memory-search-results">
           {isSearching && (
-            <p role="status" data-testid="memory-search-loading" className={styles.loading}>
+            <InlineAlert
+              tone="loading"
+              testId="memory-search-loading"
+              className={styles.loading}
+            >
               {t("loading", "Loading...")}
-            </p>
+            </InlineAlert>
           )}
           {!isSearching && searchResults.length === 0 && !searchError && (
-            <p data-testid="memory-search-empty" className={styles.empty}>
+            <InlineAlert tone="empty" testId="memory-search-empty" className={styles.empty}>
               {t("memory.searchEmpty", "Keine Treffer.")}
-            </p>
+            </InlineAlert>
           )}
           {!isSearching && searchResults.length > 0 && (
             <ul className={styles.list} data-testid="memory-search-list">
@@ -542,11 +547,11 @@ export function MemoryPage(): JSX.Element {
       )}
 
       {!isShowingSearch && !isLoading && !loadError && hasLoaded && entries.length === 0 && (
-        <p data-testid="memory-empty" className={styles.empty}>
+        <InlineAlert tone="empty" testId="memory-empty" className={styles.empty}>
           {activeTab === "artifact" && !artifactId
             ? t("memory.artifactRequired", "Bitte zuerst ein Artefakt auswählen.")
             : t("memory.empty", "Noch keine Fakten in diesem Bereich.")}
-        </p>
+        </InlineAlert>
       )}
 
       {!isShowingSearch && !isLoading && entries.length > 0 && (
