@@ -674,6 +674,19 @@ def map_tool_exception(
         exc, AdoptionHashMismatchError | AllocationConflictError | WorkflowFrozenError
     ):
         return "CONFLICT", str(exc)
+    # #2313: a second ICD for the same source/target element pair is a
+    # caller-visible 409 (the ``decomposes`` contract link is unique) — the same
+    # answer the REST twin already gives (``rest_api.icd_views``). The error has
+    # no common base with the conflict family above, so it gets its own branch;
+    # the guarded import mirrors the optional-dependency pattern used below (the
+    # icd module pulls in its ORM models) and keeps this seam free of an
+    # import-time cycle.
+    try:
+        from icd.icd_manager import IcdConflictError
+    except ImportError:  # pragma: no cover - icd is always installed
+        IcdConflictError = ()  # type: ignore[assignment,misc]
+    if IcdConflictError and isinstance(exc, IcdConflictError):
+        return "CONFLICT", str(exc)
     # Spec 2026-11-28 §4.5 / AC-27: adopting a finding into a change set is a
     # genuine 409 ``CONFLICT`` on REST (a contradicting ``remove`` row), but
     # ``ChangeImpactAdoptConflictError`` subclasses ``ValidationError``, so
