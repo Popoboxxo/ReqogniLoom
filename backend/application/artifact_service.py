@@ -75,6 +75,29 @@ UNSET = _UNSET
 _ORDERED_ARTIFACT_TYPES = frozenset({"Requirement", "ArchitectureElement"})
 
 
+def _parent_id_error(message: str) -> ValidationError:
+    """A ``ValidationError`` naming ``parent_id`` as the offending field (#2294).
+
+    ``_service_error_response`` forwards a mapped exception's ``details`` into
+    the error envelope, so a REST caller sees the same
+    ``details: [{"field": "parent_id", "errors": [...]}]`` shape the serializer
+    emits for an invalid field. Set on the instance because the domain
+    exceptions are deliberately marker classes with no behaviour (see
+    ``persistence/errors.py``); ``InterviewProtocolError`` attaches its
+    ``details`` the same way.
+
+    Lives here (not in ``application.base``) on purpose: ``parent_id`` is an
+    ``Artifact`` column, every writer of it is a service, and this fix's blast
+    radius stays inside the two write services —
+    ``RequirementService`` imports it exactly like the other private
+    ArtifactService helpers it already reuses (``_clean_custom_fields``,
+    ``_recompute_derived_levels``).
+    """
+    error = ValidationError(message)
+    error.details = [{"field": "parent_id", "errors": [message]}]
+    return error
+
+
 def _sibling_queryset(workspace_id: UUID, parent_id: UUID | None, artifact_type: str):
     """Sibling block of one ``(workspace, parent, type)`` group.
 
@@ -394,6 +417,31 @@ class ArtifactService(ServiceBase):
 
         return None
 
+    def _assert_parent_in_workspace(self, parent_id: UUID, workspace_id: UUID) -> Artifact:
+        """Load the parent Artifact and reject a cross-workspace reference.
+
+        #2294: ``create_artifact`` checked existence only, so a parent id from
+        a *different* workspace was accepted and written into the tree — a
+        silent cross-workspace hierarchy with no tenant/workspace guard.
+        ``update_artifact`` had no parent existence check at all, so a dangling
+        id became a deferred foreign-key violation at COMMIT and answered 500
+        (same class as the requirement-create defect).
+
+        Raises:
+            NotFoundError: no Artifact with this id is visible.
+            ValidationError: the parent lives in another workspace — a
+                field-level 400 naming ``parent_id`` (the request addresses the
+                artifact, so 404 would wrongly imply the artifact is missing).
+        """
+        parent = Artifact.objects.filter(id=parent_id).first()
+        if parent is None:
+            raise NotFoundError(f"Parent artifact {parent_id} not found")
+        if parent.workspace_id != workspace_id:
+            raise _parent_id_error(
+                f"'parent_id' {parent_id} belongs to another workspace"
+            )
+        return parent
+
     def _validate_no_cycle(self, artifact_id: UUID, new_parent_id: UUID | None) -> None:
         """Raise ValidationError if setting parent to *new_parent_id* creates a cycle.
 
@@ -437,9 +485,10 @@ class ArtifactService(ServiceBase):
             raise NotFoundError(f"Workspace {workspace_id} not found")
 
         if parent_id is not None:
-            parent = Artifact.objects.filter(id=parent_id).first()
-            if parent is None:
-                raise NotFoundError(f"Parent artifact {parent_id} not found")
+            # #2294: existence (404) AND workspace membership (400). The
+            # workspace half was missing, so a cross-workspace parent id was
+            # written into the tree without a word.
+            self._assert_parent_in_workspace(parent_id, workspace_id)
             self._validate_no_cycle(artifact_id=UUID(str(parent_id)), new_parent_id=None)
 
         tenant = Tenant.objects.filter(id=ctx.tenant_id).first()
@@ -501,6 +550,9 @@ class ArtifactService(ServiceBase):
 
         _parent_changed = False
         if parent_id is not None:
+            # #2294: a dangling parent used to reach the deferred FK and answer
+            # 500; a cross-workspace parent was applied silently.
+            self._assert_parent_in_workspace(parent_id, artifact.workspace_id)
             self._validate_no_cycle(artifact_id, parent_id)
             _parent_changed = artifact.parent_id != parent_id
             artifact.parent_id = parent_id

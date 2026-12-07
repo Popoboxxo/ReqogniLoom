@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import threading
+import uuid
 
 import pytest
 from django.db import close_old_connections, connection
@@ -9,7 +10,7 @@ from django.db.models import F
 from django.test.utils import CaptureQueriesContext
 
 from application.artifact_service import ArtifactService
-from application.base import ValidationError
+from application.base import NotFoundError, ValidationError
 from auth_tenancy.context import AuthContext
 from persistence.models import (
     ArchitectureElement,
@@ -294,3 +295,62 @@ class TestMove:
         keys = [row.sort_key for row in rows]
         assert len(keys) == len(set(keys))
         assert keys == sorted(keys)
+
+
+# ---------------------------------------------------------------------------
+# #2294 — the generic artifact write path guards its parent too
+#
+# ``create_artifact`` checked existence only (a parent from ANOTHER workspace
+# was accepted into the tree without a word) and ``update_artifact`` checked
+# neither existence nor workspace — a dangling id became a deferred
+# foreign-key violation at COMMIT, i.e. an opaque 500 on a user input.
+# ---------------------------------------------------------------------------
+
+
+def _second_workspace_of(tenant: Tenant) -> Workspace:
+    TenantContext.set_tenant(tenant.id)
+    try:
+        return Workspace.objects.create(tenant=tenant, name="other-ws")
+    finally:
+        TenantContext.clear_tenant()
+
+
+class TestParentWorkspaceGuard2294:
+    def test_2294_create_artifact_rejects_cross_workspace_parent(self, env):
+        tenant, workspace, ctx = env
+        foreign_parent = _artifact(tenant, _second_workspace_of(tenant))
+
+        with pytest.raises(ValidationError) as excinfo:
+            ArtifactService().create_artifact(
+                workspace_id=workspace.id,
+                artifact_type="Requirement",
+                ctx=ctx,
+                parent_id=foreign_parent.id,
+            )
+
+        assert excinfo.value.details[0]["field"] == "parent_id"
+        assert not Artifact.unscoped.filter(
+            workspace_id=workspace.id, parent_id=foreign_parent.id
+        ).exists(), "a rejected parent must leave no artifact behind"
+
+    def test_2294_update_artifact_unknown_parent_is_a_404_not_a_500(self, env):
+        tenant, workspace, ctx = env
+        artifact = _artifact(tenant, workspace)
+
+        with pytest.raises(NotFoundError):
+            ArtifactService().update_artifact(
+                artifact_id=artifact.id, ctx=ctx, parent_id=uuid.uuid4()
+            )
+
+    def test_2294_update_artifact_rejects_cross_workspace_parent(self, env):
+        tenant, workspace, ctx = env
+        artifact = _artifact(tenant, workspace)
+        foreign_parent = _artifact(tenant, _second_workspace_of(tenant))
+
+        with pytest.raises(ValidationError) as excinfo:
+            ArtifactService().update_artifact(
+                artifact_id=artifact.id, ctx=ctx, parent_id=foreign_parent.id
+            )
+
+        assert excinfo.value.details[0]["field"] == "parent_id"
+        assert Artifact.unscoped.get(id=artifact.id).parent_id is None
