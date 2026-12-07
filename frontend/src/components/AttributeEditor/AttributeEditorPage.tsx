@@ -45,7 +45,6 @@ import {
 import type { WorkspacePreset } from "../../types";
 import { useAuth } from "../../context/AuthContext";
 import { useWorkspace } from "../../context/WorkspaceContext";
-import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { PageHeader } from "../shared/PageHeader";
 import { useToast } from "../shared/Toast/useToast";
 import { Toast } from "../shared/Toast/Toast";
@@ -60,9 +59,7 @@ import {
   renameSectionToken,
 } from "../shared/ArtifactForm/layout-flow";
 import styles from "./AttributeEditor.module.css";
-import { AttributeCatalogDialog } from "./AttributeCatalogDialog";
-import { AttributeCreateDialog } from "./AttributeCreateDialog";
-import { AttributeImportDialog } from "./AttributeImportDialog";
+import { AttributeEditorDialogs } from "./AttributeEditorDialogs";
 import { AttributeInspector } from "./AttributeInspector";
 import { AttributeList } from "./AttributeList";
 import { AttributeTable } from "./AttributeTable";
@@ -1025,86 +1022,33 @@ export function AttributeEditorPage({
         ) : null}
       </div>
 
-      {confirmReset ? (
-        <ConfirmDialog
-          title={t("attributes.reset")}
-          message={t("attributes.resetConfirm")}
-          confirmLabel={t("attributes.reset")}
-          testId="attribute-editor-reset"
-          confirmTestId="attribute-editor-reset-confirm"
-          cancelTestId="attribute-editor-reset-cancel"
-          onConfirm={() => void handleReset()}
-          onCancel={() => setConfirmReset(false)}
-        />
-      ) : null}
-
-      {createSection !== null ? (
-        <AttributeCreateDialog
-          scope={isGlobal ? "global" : "workspace"}
-          section={createSection}
-          existingNames={attributes.map((a) => a.name)}
-          onCreate={handleCreateAttribute}
-          onClose={() => setCreateSection(null)}
-        />
-      ) : null}
-
-      {deleteTarget !== null ? (
-        <ConfirmDialog
-          title={t("attributes.deleteAttribute.title")}
-          message={
-            deleteUsageCount === null
-              ? t("attributes.deleteAttribute.loading")
-              : deleteUsageCount > 0
-                ? t("attributes.deleteAttribute.confirmWithUsage", {
-                    name: deleteTarget,
-                    count: deleteUsageCount,
-                  })
-                : t("attributes.deleteAttribute.confirmPlain", { name: deleteTarget })
-          }
-          confirmLabel={t("actions.delete")}
-          testId="attribute-delete-confirm"
-          isSubmitting={deleting || deleteUsageCount === null}
-          onConfirm={() => void confirmDeleteAttribute()}
-          onCancel={closeDeleteAttribute}
-        />
-      ) : null}
-
-      {removeOptionTarget !== null ? (
-        <ConfirmDialog
-          title={t("attributes.options.deleteConfirmTitle")}
-          message={
-            removeOptionUsageCount === null
-              ? t("attributes.options.deleteConfirmLoading")
-              : removeOptionUsageCount > 0
-                ? t("attributes.options.deleteConfirmWithUsage", {
-                    value: removeOptionTarget,
-                    count: removeOptionUsageCount,
-                  })
-                : t("attributes.options.deleteConfirmPlain", { value: removeOptionTarget })
-          }
-          confirmLabel={t("actions.delete")}
-          testId="attribute-option-delete-confirm"
-          isSubmitting={removeOptionUsageCount === null}
-          onConfirm={confirmRemoveOption}
-          onCancel={closeRemoveOption}
-        />
-      ) : null}
-
-      {pendingImport !== null ? (
-        <AttributeImportDialog
-          fileName={pendingImport.fileName}
-          onConfirm={handleConfirmImport}
-          onClose={() => setPendingImport(null)}
-        />
-      ) : null}
-
-      {showCatalog && isAdmin ? (
-        <AttributeCatalogDialog
-          itemType={itemType}
-          onAdd={handleAddFromCatalog}
-          onClose={() => setShowCatalog(false)}
-        />
-      ) : null}
+      <AttributeEditorDialogs
+        isAdmin={isAdmin}
+        isGlobal={isGlobal}
+        itemType={itemType}
+        existingAttributeNames={attributes.map((a) => a.name)}
+        confirmReset={confirmReset}
+        onConfirmReset={() => void handleReset()}
+        onCancelReset={() => setConfirmReset(false)}
+        createSection={createSection}
+        onCreateAttribute={handleCreateAttribute}
+        onCloseCreateSection={() => setCreateSection(null)}
+        deleteTarget={deleteTarget}
+        deleteUsageCount={deleteUsageCount}
+        deleting={deleting}
+        onConfirmDeleteAttribute={() => void confirmDeleteAttribute()}
+        onCloseDeleteAttribute={closeDeleteAttribute}
+        removeOptionTarget={removeOptionTarget}
+        removeOptionUsageCount={removeOptionUsageCount}
+        onConfirmRemoveOption={confirmRemoveOption}
+        onCloseRemoveOption={closeRemoveOption}
+        pendingImport={pendingImport}
+        onConfirmImport={handleConfirmImport}
+        onCloseImport={() => setPendingImport(null)}
+        showCatalog={showCatalog}
+        onAddFromCatalog={handleAddFromCatalog}
+        onCloseCatalog={() => setShowCatalog(false)}
+      />
     </div>
   );
 }
