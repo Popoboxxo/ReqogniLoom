@@ -185,6 +185,11 @@ _EXEMPT_SERIALIZERS: dict[str, str] = {
         "the top-level request serializer"
     ),
     "NotificationSerializer": "read-only response serializer",
+    "NotificationListResponseSerializer": (
+        "read-only 200 body of GET /api/v1/notifications/ (#2298); the view "
+        "declares it via @extend_schema(responses=...) and the route accepts no "
+        "request body at all"
+    ),
     "ImpactNodeSerializer": "read-only response serializer",
     "ResolvedArtifactSerializer": "read-only response serializer",
     "SimilarRequirementSerializer": "read-only response serializer",
@@ -201,6 +206,10 @@ _EXEMPT_SERIALIZERS: dict[str, str] = {
     ),
     "SimilarTraceLinkSerializer": "read-only response serializer",
     "TracePathSerializer": "read-only response serializer",
+    "TraceCyclesResponseSerializer": (
+        "read-only 200 body of the three GET .../cycles/ aliases (#2298); the "
+        "actions read their input from query parameters, never a request body"
+    ),
     "BaselineDeltaEntrySerializer": "read-only response serializer",
     # R1 (#document-view): pure read projection over Document.
     "DocumentReadingSerializer": "read-only response serializer (R1)",
@@ -279,6 +288,27 @@ _EXEMPT_SERIALIZERS: dict[str, str] = {
     "NeedValidationCoverageTestCaseSerializer": (
         "nested read-only test-case row of NeedValidationCoverageEntrySerializer "
         "(#878)"
+    ),
+    # #2298: the requirement coverage report's response contract — the sibling
+    # of the #878 need report above. The action answers a service-built dict
+    # and takes its input from query parameters only, so no request body ever
+    # binds to one of these classes.
+    "RequirementCoverageResponseSerializer": (
+        "read-only 200 body of GET /api/v1/requirements/coverage-report/ "
+        "(#2298); the route reads its input from query parameters, never a "
+        "request body"
+    ),
+    "RequirementCoverageSummarySerializer": (
+        "nested read-only summary block of "
+        "RequirementCoverageResponseSerializer (#2298)"
+    ),
+    "RequirementCoverageEntrySerializer": (
+        "nested read-only requirement row of "
+        "RequirementCoverageResponseSerializer (#2298)"
+    ),
+    "RequirementCoverageTestCaseSerializer": (
+        "nested read-only test-case row of RequirementCoverageEntrySerializer "
+        "(#2298)"
     ),
     # #1388/M3 + F6: response shapes added for the OpenAPI contract. The CSV
     # import's request body is the inline multipart ``CsvImportUpload`` and the
