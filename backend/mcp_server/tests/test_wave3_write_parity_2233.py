@@ -396,3 +396,395 @@ def test_new_audit_op_is_declared(op: str) -> None:
     assert len(op) <= AuditEntry._meta.get_field("op").max_length, (
         f"audit op {op!r} exceeds the varchar(32) op column"
     )
+
+
+# ---------------------------------------------------------------------------
+# Handler contract — the service is reached, with the right arguments
+#
+# The surface/scoping half above proves a tool *exists*; these prove it *works*.
+# The underlying Layer-2 callable is patched, so what is asserted is exactly the
+# handler's contract: parameter handling, the service it delegates to, the
+# response envelope and the audit op (same shape as
+# test_wave2_write_handlers_2233.py).
+# ---------------------------------------------------------------------------
+
+
+def _admin_context():
+    from auth_tenancy.context import AuthContext, AuthMethod
+
+    return AuthContext(
+        user_id=uuid.uuid4(),
+        tenant_id=uuid.uuid4(),
+        active_roles=("admin",),
+        auth_method=AuthMethod.BEARER_TOKEN,
+        actor_type="agent",
+    )
+
+
+def _workspace_row(**overrides):
+    from types import SimpleNamespace
+
+    base = {
+        "id": uuid.uuid4(),
+        "name": "WS",
+        "description": "",
+        "is_active": True,
+        "closed_at": None,
+        "closed_by_id": None,
+        "version": 3,
+    }
+    base.update(overrides)
+    return SimpleNamespace(**base)
+
+
+def _admin_group(service):
+    from mcp_server.tools.admin import AdminToolGroup
+
+    return AdminToolGroup(service=service, cross_cutting=object())
+
+
+def test_workspace_update_forwards_only_supplied_fields() -> None:
+    from unittest.mock import MagicMock, patch
+
+    service = MagicMock()
+    service.update_metadata.return_value = _workspace_row(name="renamed")
+    workspace_id = uuid.uuid4()
+
+    with patch("mcp_server.tools.admin.write_mcp_audit") as audit:
+        result = _admin_group(service).execute_tool(
+            "workspace.update",
+            {
+                "workspace_id": str(workspace_id),
+                "name": "renamed",
+                "expected_version": 3,
+            },
+            _admin_context(),
+            api_key="reqlo_test",
+        )
+
+    assert result.success, result.message
+    _args, kwargs = service.update_metadata.call_args
+    assert kwargs["name"] == "renamed"
+    assert kwargs["expected_version"] == 3
+    # PATCH semantics: an omitted field must not be forwarded as None.
+    assert "description" not in kwargs
+    assert "terminology_profile" not in kwargs
+    assert "goals_enabled" not in kwargs
+    audit.assert_called_once()
+    assert audit.call_args.kwargs["operation"] == "workspace.update"
+    assert audit.call_args.kwargs["fail_closed"] is True
+
+
+def test_workspace_set_preset_switches_the_tier() -> None:
+    from unittest.mock import MagicMock, patch
+
+    service = MagicMock()
+    workspace_id = uuid.uuid4()
+
+    with patch("mcp_server.tools.admin.write_mcp_audit") as audit:
+        result = _admin_group(service).execute_tool(
+            "workspace.set_preset",
+            {"workspace_id": str(workspace_id), "preset": {"tier": "minimal"}},
+            _admin_context(),
+            api_key="reqlo_test",
+        )
+
+    assert result.success, result.message
+    args, _kwargs = service.switch_preset_tier.call_args
+    assert args[1] == workspace_id
+    assert args[2] == "minimal"
+    assert result.data == {"workspace_id": str(workspace_id), "preset": "minimal"}
+    assert audit.call_args.kwargs["operation"] == "workspace.set_preset"
+
+
+def test_workspace_set_tiers_replaces_the_ladder() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock, patch
+
+    entry = SimpleNamespace(
+        tier_key="t1", name="Tier 1", position=0, rule=None, from_end=False
+    )
+    with patch(
+        "application.tier_ladder_service.TierLadderService"
+    ) as ladder_cls, patch("mcp_server.tools.admin.write_mcp_audit") as audit:
+        ladder_cls.return_value.replace.return_value = [entry]
+        result = _admin_group(MagicMock()).execute_tool(
+            "workspace.set_tiers",
+            {"workspace_id": str(uuid.uuid4()), "tiers": [{"tier_key": "t1"}]},
+            _admin_context(),
+            api_key="reqlo_test",
+        )
+
+    assert result.success, result.message
+    assert result.data["tiers"][0]["tier_key"] == "t1"
+    assert result.data["tiers"][0]["level"] == 1
+    assert audit.call_args.kwargs["operation"] == "workspace.set_tiers"
+
+
+def test_workspace_set_review_policy_requires_the_admin_role() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock, patch
+
+    policy = SimpleNamespace(mode="review_all", min_confidence=0.5)
+    params = {
+        "workspace_id": str(uuid.uuid4()),
+        "mode": "review_all",
+        "min_confidence": 0.5,
+    }
+    with patch(
+        "application.settings_service.SettingsService"
+    ) as settings_cls, patch("mcp_server.tools.admin.write_mcp_audit") as audit:
+        settings_cls.return_value.update_review_policy.return_value = policy
+        result = _admin_group(MagicMock()).execute_tool(
+            "workspace.set_review_policy", params, _admin_context(), api_key="reqlo_test"
+        )
+        admin_result = result
+
+    assert admin_result.success, admin_result.message
+    assert admin_result.data == {"mode": "review_all", "min_confidence": 0.5}
+    assert audit.call_args.kwargs["operation"] == "workspace.set_review_policy"
+
+    # A non-admin is refused before the service is called.
+    from auth_tenancy.context import AuthContext, AuthMethod
+
+    non_admin = AuthContext(
+        user_id=uuid.uuid4(),
+        tenant_id=uuid.uuid4(),
+        active_roles=("editor",),
+        auth_method=AuthMethod.BEARER_TOKEN,
+        actor_type="agent",
+    )
+    result = _admin_group(MagicMock()).execute_tool(
+        "workspace.set_review_policy", params, non_admin, api_key="reqlo_test"
+    )
+    assert not result.success
+    assert result.error_code == "PERMISSION_DENIED"
+
+
+def test_context_graph_settings_and_rebuild() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock, patch
+
+    dto = SimpleNamespace(
+        enabled=True,
+        enabled_generators=["glossary"],
+        provider="embedded",
+        last_projected_at=None,
+        last_refresh_at=None,
+        last_error="",
+        node_count=2,
+        edge_count=1,
+    )
+    workspace_id = uuid.uuid4()
+
+    with patch(
+        "application.context_service.update_settings", return_value=dto
+    ) as update_settings, patch("mcp_server.tools.admin.write_mcp_audit") as audit:
+        result = _admin_group(MagicMock()).execute_tool(
+            "workspace.context_graph_settings",
+            {"workspace_id": str(workspace_id), "enabled": True, "enabled_generators": []},
+            _admin_context(),
+            api_key="reqlo_test",
+        )
+
+    assert result.success, result.message
+    assert result.data["enabled"] is True
+    # An explicit empty list is forwarded as [] (REST parity), not as None.
+    assert update_settings.call_args.kwargs["enabled_generators"] == []
+    assert audit.call_args.kwargs["operation"] == "workspace.context_graph_settings"
+
+    with patch(
+        "application.context_service.trigger_manual_rebuild"
+    ) as rebuild, patch("mcp_server.tools.admin.write_mcp_audit"):
+        result = _admin_group(MagicMock()).execute_tool(
+            "workspace.rebuild_context_graph",
+            {"workspace_id": str(workspace_id)},
+            _admin_context(),
+            api_key="reqlo_test",
+        )
+
+    assert result.success, result.message
+    assert result.data == {"status": "queued"}
+    rebuild.assert_called_once()
+
+
+def test_needs_accept_derived_requirements_persists_the_drafts() -> None:
+    from unittest.mock import MagicMock, patch
+
+    service = MagicMock()
+    created = {"id": str(uuid.uuid4()), "trace_link_id": str(uuid.uuid4())}
+    service.persist_derived_requirements.return_value = {
+        "created": [created],
+        "count": 1,
+        "proposal": {"is_proposal": True},
+    }
+    from mcp_server.tools.needs import StakeholderNeedsToolGroup
+
+    group = StakeholderNeedsToolGroup(ai_derivation_service=service)
+    need_id = uuid.uuid4()
+    drafts = [{"title": "R1", "description": "d", "rationale": "r"}]
+
+    with patch(
+        "mcp_server.tools.needs.write_accepted_draft_audits"
+    ) as audit:
+        result = group.execute_tool(
+            "needs.accept_derived_requirements",
+            {"id": str(need_id), "drafts": drafts},
+            _admin_context(),
+            api_key="reqlo_test",
+        )
+
+    assert result.success, result.message
+    service.persist_derived_requirements.assert_called_once()
+    args, kwargs = service.persist_derived_requirements.call_args
+    assert kwargs["need_id"] == need_id
+    assert kwargs["drafts"] == drafts
+    assert result.data["count"] == 1
+    assert audit.call_args.kwargs["tool_name"] == "needs.accept_derived_requirements"
+
+
+def test_accept_tools_reject_undeclared_draft_keys() -> None:
+    from unittest.mock import MagicMock
+
+    from mcp_server.tools.needs import StakeholderNeedsToolGroup
+
+    group = StakeholderNeedsToolGroup(ai_derivation_service=MagicMock())
+    result = group.execute_tool(
+        "needs.accept_derived_requirements",
+        {"id": str(uuid.uuid4()), "drafts": [{"title": "x", "status": "approved"}]},
+        _admin_context(),
+        api_key="reqlo_test",
+    )
+    assert not result.success
+    assert result.error_code == "VALIDATION_ERROR"
+    assert "status" in result.message
+
+
+def test_requirement_accept_decomposition_persists_the_drafts() -> None:
+    from unittest.mock import MagicMock, patch
+
+    service = MagicMock()
+    service.persist_decomposed_requirements.return_value = {
+        "created": [{"id": str(uuid.uuid4()), "trace_link_id": str(uuid.uuid4())}],
+        "count": 1,
+        "proposal": {"is_proposal": True},
+    }
+    from mcp_server.tools.requirements import RequirementsToolGroup
+
+    group = RequirementsToolGroup(service=MagicMock())
+    requirement_id = uuid.uuid4()
+
+    with patch(
+        "application.ai_derivation_service.AiDerivationService", return_value=service
+    ), patch("mcp_server.tools.requirements.write_accepted_draft_audits") as audit:
+        result = group.execute_tool(
+            "requirement.accept_decomposition",
+            {"id": str(requirement_id), "drafts": [{"title": "child"}]},
+            _admin_context(),
+            api_key="reqlo_test",
+        )
+
+    assert result.success, result.message
+    assert service.persist_decomposed_requirements.call_args.kwargs[
+        "requirement_id"
+    ] == requirement_id
+    assert result.data["count"] == 1
+    assert (
+        audit.call_args.kwargs["tool_name"] == "requirement.accept_decomposition"
+    )
+
+
+# ---------------------------------------------------------------------------
+# End-to-end: the real service path, not a double
+#
+# The contract tests above patch Layer 2. These two run the whole vertical slice
+# — dispatcher -> RBAC/fence -> handler -> application service -> database — so
+# "the tool persists what REST persists" is observed, not inferred.
+# ---------------------------------------------------------------------------
+
+
+def _provision_requirement_workflow(workspace, tenant) -> None:
+    """Materialise the workspace's preset-default Requirement workflow.
+
+    The accept contract refuses rather than silently downgrading when the
+    workspace cannot express ``proposed`` (#1089), so the happy path needs a
+    definition. ``initialize_definition`` is idempotent and needs an active
+    tenant context for its store lookup.
+    """
+    from persistence.middleware import clear_request_tenant, set_request_tenant
+    from workflow.services import initialize_definition
+
+    set_request_tenant(tenant.id)
+    try:
+        initialize_definition(workspace.id, "Requirement", tenant_id=tenant.id)
+    finally:
+        clear_request_tenant()
+
+
+def test_accept_derived_requirements_creates_linked_requirements(
+    e2e_tenant,
+    e2e_workspace,
+    e2e_api_key_admin: str,
+) -> None:
+    _provision_requirement_workflow(e2e_workspace, e2e_tenant)
+
+    registry = ToolRegistry()
+    created_need = registry.dispatch_request(
+        tool_name="needs.create",
+        params={"workspace_id": str(e2e_workspace.id), "title": "Need A"},
+        api_key=e2e_api_key_admin,
+    )
+    assert created_need.success, created_need.message
+    need_id = created_need.data["need"]["id"]
+
+    result = registry.dispatch_request(
+        tool_name="needs.accept_derived_requirements",
+        params={
+            "id": need_id,
+            "drafts": [{"title": "Derived R1", "description": "from the need"}],
+        },
+        api_key=e2e_api_key_admin,
+    )
+    assert result.success, result.message
+    assert result.data["count"] == 1
+
+    requirement_id = result.data["created"][0]["id"]
+    # The created row is a real Requirement in the need's workspace.
+    from persistence.models import Requirement
+
+    row = Requirement.unscoped.get(id=uuid.UUID(requirement_id))
+    assert row.workspace_id == e2e_workspace.id
+    assert row.title == "Derived R1"
+    # ... and it is linked back to the need with a derives-from link.
+    assert result.data["created"][0]["trace_link_id"]
+
+
+def test_accept_decomposition_creates_a_child_requirement(
+    e2e_tenant,
+    e2e_workspace,
+    e2e_api_key_admin: str,
+) -> None:
+    from persistence.models import Requirement
+
+    _provision_requirement_workflow(e2e_workspace, e2e_tenant)
+
+    registry = ToolRegistry()
+    parent = registry.dispatch_request(
+        tool_name="requirement.create",
+        params={"workspace_id": str(e2e_workspace.id), "title": "Parent"},
+        api_key=e2e_api_key_admin,
+    )
+    assert parent.success, parent.message
+    parent_id = parent.data["requirement"]["id"]
+
+    result = registry.dispatch_request(
+        tool_name="requirement.accept_decomposition",
+        params={"id": parent_id, "drafts": [{"title": "Child"}]},
+        api_key=e2e_api_key_admin,
+    )
+    assert result.success, result.message
+    assert result.data["count"] == 1
+
+    child = Requirement.unscoped.get(id=uuid.UUID(result.data["created"][0]["id"]))
+    assert child.workspace_id == e2e_workspace.id
+    assert child.title == "Child"
