@@ -33,8 +33,14 @@
  * ---------------------------------------------------------
  *   - `tone` decides the element's role attribute — never the caller, so a
  *     tone cannot drift from its ARIA semantics,
- *   - `className` is the host's CSS-module class for the `<p>`; nothing is
- *     hardcoded here (every consumer owns its own module),
+ *   - `className` is the host's CSS-module class for the `<p>`; nothing about
+ *     the paragraph's class is hardcoded here (every consumer owns its own
+ *     module),
+ *   - the retry button's chrome class is this component's own contract: the
+ *     `btn-secondary` literal sits directly in the `className` attribute, so
+ *     the design-system ratchet (a static scan of the attribute text) can see
+ *     it. A forwarded or computed class would render the identical DOM but
+ *     leave the button invisible to the scanner (#2300),
  *   - the wrapper `<div>` exists ONLY when `onRetry` is passed, because only
  *     the error rows that own a retry control have one; its class comes from
  *     `containerClassName`,
@@ -45,6 +51,10 @@
  * ADDED. The four retry rows wrap the paragraph in
  * `<div className={styles.errorBlock}>`; without a prop for that class the
  * extraction would change the rendered DOM (the wrapper would lose its class).
+ *
+ * A `retryVariant`/`retryExtraClassName` pair existed for one commit and was
+ * removed again: no call site ever set either, so they were API that only its
+ * own unit test exercised.
  */
 
 import type { ReactNode } from "react";
@@ -73,8 +83,6 @@ export interface InlineAlertProps {
   onRetry?: () => void;
   retryLabel?: ReactNode;
   retryTestId?: string;
-  /** Host class for the retry button; defaults to the design-system `btn-secondary`. */
-  retryClassName?: string;
   /** Host class for the wrapper `<div>`; only rendered when `onRetry` is set. */
   containerClassName?: string;
 }
@@ -87,7 +95,6 @@ export function InlineAlert({
   onRetry,
   retryLabel,
   retryTestId,
-  retryClassName = "btn-secondary",
   containerClassName,
 }: InlineAlertProps): JSX.Element {
   const paragraph = (
@@ -103,7 +110,7 @@ export function InlineAlert({
       {paragraph}
       <button
         type="button"
-        className={retryClassName}
+        className="btn-secondary"
         data-testid={retryTestId}
         onClick={onRetry}
       >

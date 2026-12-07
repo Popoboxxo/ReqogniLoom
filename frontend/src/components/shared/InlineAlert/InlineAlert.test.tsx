@@ -4,7 +4,8 @@
  * Pins the one contract the Memory feature depends on: the tone alone decides
  * the ARIA role (so a site cannot drift from its semantics), the test id is
  * passed through untouched, and the retry row only exists when a handler is
- * given — with the host classes reaching exactly the elements they used to.
+ * given — with the host classes reaching exactly the elements they used to and
+ * the button chrome pinned to the design-system literal.
  */
 
 import { render, screen } from "@testing-library/react";
@@ -97,25 +98,10 @@ describe("InlineAlert", () => {
     const retry = screen.getByTestId("memory-digest-retry");
     expect(retry).toHaveTextContent("Erneut versuchen");
     expect(retry).toHaveClass("btn-secondary");
+    // Byte identity: the literal is the whole class — no trailing space.
+    expect(retry.className).toBe("btn-secondary");
 
     await user.click(retry);
     expect(onRetry).toHaveBeenCalledTimes(1);
-  });
-
-  it("lets a call site override the retry button class", () => {
-    render(
-      <InlineAlert
-        tone="error"
-        testId="some-error"
-        onRetry={() => undefined}
-        retryTestId="some-retry"
-        retryClassName="hostRetryClass"
-        retryLabel="retry"
-      >
-        boom
-      </InlineAlert>
-    );
-
-    expect(screen.getByTestId("some-retry")).toHaveClass("hostRetryClass");
   });
 });
