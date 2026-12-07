@@ -38,7 +38,6 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { SplitView } from "../SplitView/SplitView";
 import { PageHeader } from "../shared/PageHeader";
-import { ListToolbar } from "../shared/ListToolbar";
 import { type AllowedTransition } from "../../api/requirements";
 import {
   workflowTransitionsApi,
@@ -57,17 +56,10 @@ import { useReviewBulkActions } from "./use-review-bulk";
 export { bulkConfirm } from "./review-bulk";
 export type { ReviewBulkAction } from "./review-bulk";
 import { ReviewDetailPane, type ReviewTab } from "./ReviewDetailPane";
+import { ReviewQueuePanel, REVIEWS_PAGE_SIZE } from "./ReviewQueuePanel";
 import { SuggestionsInbox } from "./SuggestionsInbox";
 import styles from "./ReviewsView.module.css";
 import { toUserErrorMessage } from "../../utils/userErrorMessage";
-
-// UI-34 (Systemaudit 2026-08-27 AP-5): the queue rendered every loaded item
-// in one unbounded `<ul>` with no pagination controls at all. This paginates
-// what `useReviewsData` already loaded (mirrors the client-side pagination
-// pattern other list views use); it does not change how many items are
-// fetched per page from the backend — see the caveat on `PAGE_SIZE` in the
-// component below.
-const REVIEWS_PAGE_SIZE = 20;
 
 // Issue #1089: the workflow state the proposal state is injected under, in
 // every non-minimal graph (backend/workflow/definition_store.py
@@ -140,16 +132,6 @@ const REVIEW_ACTION_CONFIG: Record<
 const ARTIFACT_TYPE_OPTIONS = Object.keys(
   REVIEW_ACTION_CONFIG
 ) as WorkflowArtifactType[];
-
-// REQ-168: render a workflow target state / entity type as a human label
-// ("mitigated" -> "Mitigated", "test-case" -> "Test Case").
-function toTitleCase(value: string): string {
-  return value
-    .split(/[-_\s]+/)
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
 
 /**
  * Confirm a list of proposals one at a time (spec §4.4, minimal bulk edit).
@@ -283,34 +265,6 @@ function resolveReviewBulkTransition(
     throw new Error(t("reviews.changeReasonRequired"));
   }
   return target;
-}
-
-/**
- * The bulk-run sentence. The proposals wording is kept byte-identical; the
- * review queue names the decision that produced the report (#1196).
- */
-function bulkReportText(
-  result: {
-    ok: number;
-    failed: number;
-    action?: ReviewBulkAction;
-    mode: ReviewQueueMode;
-  },
-  t: TFunction,
-): string {
-  const { mode } = result;
-  const done =
-    mode === "proposals"
-      ? t("workflow.proposal.bulkConfirmDone", { count: result.ok })
-      : result.action === "reject"
-        ? t("reviews.bulkRejectDone", { count: result.ok })
-        : t("reviews.bulkApproveDone", { count: result.ok });
-  if (result.failed === 0) return done;
-  const failed =
-    mode === "proposals"
-      ? t("workflow.proposal.bulkConfirmFailed", { count: result.failed })
-      : t("reviews.bulkFailed", { count: result.failed });
-  return `${done}${mode === "proposals" ? " — " : ", "}${failed}`;
 }
 
 export interface ReviewsViewProps {
@@ -746,258 +700,38 @@ export default function ReviewsView({
   );
 
   const reviewQueuePanel = (
-    <div data-testid="reviews-list">
-      <div className={styles.typeRow}>
-        <label
-          htmlFor="reviews-type-select"
-          className={styles.typeLabel}
-        >
-          {t("reviews.typeLabel", "Type")}
-        </label>
-        <select
-          id="reviews-type-select"
-          data-testid="reviews-type-select"
-          value={selectedArtifactType}
-          onChange={(e) =>
-            handleTypeChange(e.target.value as WorkflowArtifactType)
-          }
-          className={styles.typeSelect}
-        >
-          {ARTIFACT_TYPE_OPTIONS.map((type) => (
-            <option key={type} value={type}>
-              {t(`reviews.type.${type}`, toTitleCase(type))}
-            </option>
-          ))}
-        </select>
-        {/* #1193: the per-type filter made the page look empty while 68
-            approvals were pending elsewhere. The aggregate count answers "is
-            anything waiting at all?" independent of the selected type. */}
-        {!totalPendingCountLoading &&
-          totalPendingCount !== null &&
-          totalPendingCount > 0 && (
-            <span
-              className={styles.totalBadge}
-              data-testid="reviews-total-pending"
-            >
-              {t("reviews.totalPending", { count: totalPendingCount })}
-            </span>
-          )}
-      </div>
-
-      {modeControls}
-
-      {queueMode === "proposals" && selectedIds.length > 0 && (
-        <button
-          type="button"
-          className="btn-primary"
-          data-testid="reviews-bulk-confirm-btn"
-          disabled={isActing}
-          onClick={() => void runProposalBulk()}
-        >
-          {t("workflow.proposal.bulkConfirm")} ({selectedIds.length})
-        </button>
-      )}
-
-      {/* #1196: bulk approve/reject in the regular review queue. The
-          proposals block above keeps its historical single-button DOM; this
-          one is the review-mode counterpart and shares nothing with it except
-          the `selectedIds` state and the `bulkConfirm` loop.
-
-          One reason for the whole batch on purpose: there is no batch
-          transition endpoint, so the same string is sent as every per-item
-          `change_reason` (see `confirmReviewItem`). Style-wise it reuses the
-          toolbar row/field classes of the type filter above — the CSS module
-          is shared, no new classes were introduced for it. */}
-      {queueMode !== "proposals" && selectedIds.length > 0 && (
-        <div className={styles.typeRow}>
-          <label htmlFor="reviews-bulk-reason" className={styles.typeLabel}>
-            {t("reviews.changeReasonLabel")}
-          </label>
-          <input
-            id="reviews-bulk-reason"
-            type="text"
-            data-testid="reviews-bulk-reason-input"
-            className={styles.typeSelect}
-            value={bulkReason}
-            onChange={(e) => setBulkReason(e.target.value)}
-            placeholder={t("reviews.changeReasonPlaceholder")}
-            disabled={isActing}
-          />
-          <button
-            type="button"
-            data-testid="reviews-bulk-confirm-btn"
-            className="btn-primary"
-            disabled={isActing}
-            onClick={() => void runReviewBulk("approve")}
-          >
-            {t("reviews.approve")} ({selectedIds.length})
-          </button>
-          <button
-            type="button"
-            data-testid="reviews-bulk-reject-btn"
-            className="btn-danger"
-            disabled={isActing}
-            onClick={() => void runReviewBulk("reject")}
-          >
-            {t("reviews.reject")} ({selectedIds.length})
-          </button>
-        </div>
-      )}
-      {bulkResult && (
-        <p role="status" data-testid="reviews-bulk-confirm-result">
-          {bulkReportText(bulkResult, t)}
-        </p>
-      )}
-      {/* #1193: the cause behind the "N failed" count — previously the
-          rejection was swallowed entirely. */}
-      {bulkError && (
-        <p
-          role="alert"
-          data-testid="reviews-bulk-confirm-error"
-          className={styles.errorText}
-        >
-          {t("reviews.bulkConfirmError")}: {bulkError}
-        </p>
-      )}
-
-      <ListToolbar
-        searchValue={search}
-        onSearchChange={setSearch}
-        searchPlaceholder={t("reviews.searchPlaceholder", "Search reviews...")}
-        countLabel={`${filtered.length} / ${items.length}`}
-        testIdPrefix="reviews"
-      />
-
-      {/* #1193: "In other types there are N open approvals" — the default
-          requirement filter can legitimately be empty while the workspace has
-          dozens of pending items under other types. This hint turns a silent
-          empty queue into a discoverable one. */}
-      {!isLoading && !error && otherTypesPendingCount > 0 && (
-        <p
-          data-testid="reviews-other-types-hint"
-          className={styles.mutedText}
-        >
-          {t("reviews.otherTypesHint", { count: otherTypesPendingCount })}
-        </p>
-      )}
-
-      {isLoading && (
-        <p role="status" className={styles.mutedText}>
-          {t("loading")}
-        </p>
-      )}
-
-      {error && (
-        <p role="alert" data-testid="reviews-list-error" className={styles.errorText}>
-          {error}
-        </p>
-      )}
-
-      {!isLoading && !error && filtered.length === 0 && (
-        <p data-testid="reviews-empty" className={styles.mutedText}>
-          {t("reviews.empty", "No requirements pending review.")}
-        </p>
-      )}
-
-      <ul className={styles.reviewList}>
-        {paged.map((r) => (
-          <li key={r.id} className={styles.reviewRow}>
-            {/* #1196: the review queue now carries the same per-row selection
-                the proposals queue has, over the same `selectedIds` state, so
-                a reviewer can bulk approve/reject without switching modes.
-                Each mode keeps its own element: the proposals one is pinned by
-                the #1193 suites (test id `review-select-<id>`, plus its own
-                click guard), this one is the review-mode affordance.
-
-                Both stay siblings of the row button rather than children of it,
-                so a tick can never reach the row's detail-pane click; that is
-                why no separate propagation guard is repeated here. */}
-            {queueMode === "proposals" && (
-              <input
-                type="checkbox"
-                data-testid={`review-select-${r.id}`}
-                checked={selectedIds.includes(r.id)}
-                onChange={(e) => toggleSelectedId(r.id, e.target.checked)}
-                onClick={(e) => e.stopPropagation()}
-              />
-            )}
-            {queueMode !== "proposals" && (
-              <input
-                type="checkbox"
-                // The row title is this checkbox's accessible name; without it
-                // a screen reader announces N identical unlabelled checkboxes.
-                aria-label={r.title}
-                data-testid="review-item-checkbox"
-                checked={selectedIds.includes(r.id)}
-                onChange={(e) => toggleSelectedId(r.id, e.target.checked)}
-              />
-            )}
-            <button
-              type="button"
-              data-testid={`review-list-item-${r.id}`}
-              onClick={() => handleSelect(r.id)}
-              className={`btn-ghost ${styles.reviewItem} ${
-                r.id === selectedId
-                  ? styles.reviewItemSelected
-                  : styles.reviewItemUnselected
-              }`}
-            >
-              <div className={styles.reviewItemTitle}>{r.title}</div>
-              {r.uid && (
-                <div className={styles.reviewItemUid}>
-                  {r.uid}
-                </div>
-              )}
-              {/* #1089: every row in this queue is by definition in the
-                  "proposed" state, so the badge is what tells the reviewer
-                  *before* opening the item that the content came from the AI
-                  rather than from a colleague. */}
-              {queueMode === "proposals" && (
-                <span
-                  className={styles.proposalBadge}
-                  data-testid={`review-proposal-badge-${r.id}`}
-                >
-                  {t("workflow.proposal.hintUnknown")}
-                </span>
-              )}
-            </button>
-          </li>
-        ))}
-      </ul>
-
-      {filtered.length > REVIEWS_PAGE_SIZE && (
-        <div
-          data-testid="reviews-pagination"
-          className={styles.paginationRow}
-        >
-          <button
-            type="button"
-            data-testid="reviews-pagination-prev"
-            className="btn-secondary"
-            disabled={clampedPage <= 1}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-          >
-            {t("actions.previous", "Previous")}
-          </button>
-          <span className={styles.paginationIndicator}>
-            {t("reviews.pageIndicator", {
-              page: clampedPage,
-              totalPages,
-              defaultValue: `Page ${clampedPage} / ${totalPages}`,
-            })}
-          </span>
-          <button
-            type="button"
-            data-testid="reviews-pagination-next"
-            className="btn-secondary"
-            disabled={clampedPage >= totalPages}
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-          >
-            {t("actions.next", "Next")}
-          </button>
-        </div>
-      )}
-    </div>
+    <ReviewQueuePanel
+      queueMode={queueMode}
+      artifactType={selectedArtifactType}
+      onArtifactTypeChange={handleTypeChange}
+      artifactTypeOptions={ARTIFACT_TYPE_OPTIONS}
+      totalPendingCount={totalPendingCount}
+      totalPendingCountLoading={totalPendingCountLoading}
+      modeControls={modeControls}
+      selectedIds={selectedIds}
+      onToggleSelected={toggleSelectedId}
+      isActing={isActing}
+      onRunProposalBulk={() => void runProposalBulk()}
+      onRunReviewBulk={(action) => void runReviewBulk(action)}
+      bulkReason={bulkReason}
+      onBulkReasonChange={setBulkReason}
+      bulkResult={bulkResult}
+      bulkError={bulkError}
+      search={search}
+      onSearchChange={setSearch}
+      filteredCount={filtered.length}
+      itemCount={items.length}
+      otherTypesPendingCount={otherTypesPendingCount}
+      isLoading={isLoading}
+      error={error}
+      paged={paged}
+      selectedId={selectedId}
+      onSelect={handleSelect}
+      page={clampedPage}
+      totalPages={totalPages}
+      onPrevPage={() => setPage((p) => Math.max(1, p - 1))}
+      onNextPage={() => setPage((p) => Math.min(totalPages, p + 1))}
+    />
   );
 
   // ADR-019 / WP6: O6 — the persisted-suggestion inbox is a third mode of the
