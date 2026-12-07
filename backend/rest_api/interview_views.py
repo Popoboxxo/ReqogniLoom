@@ -16,6 +16,7 @@ from drf_spectacular.utils import (
     OpenApiParameter,
     OpenApiResponse,
     extend_schema,
+    set_override,
 )
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
@@ -321,6 +322,15 @@ class InterviewGroundingResponseSerializer(serializers.Serializer):
     candidates = serializers.ListField(child=serializers.JSONField())
 
 
+#: 200 body of ``GET /api/v1/interviews/``. ``many=False`` is mandatory:
+#: drf-spectacular's list-view heuristic answers "list" for the ViewSet
+#: ``list`` action and would otherwise publish an *array* of envelopes instead
+#: of the single ``{"count": ..., "results": [...]}`` envelope the handler
+#: answers (#2298).
+_INTERVIEW_LIST_RESPONSE = InterviewSessionListResponseSerializer()
+set_override(_INTERVIEW_LIST_RESPONSE, "many", False)
+
+
 class InterviewViewSet(FreeTextSanitizationMixin, viewsets.ViewSet):
     """ViewSet for /api/v1/interviews/ -- start/list/get/state/answer/grounding/formalize/chat.
 
@@ -410,7 +420,7 @@ class InterviewViewSet(FreeTextSanitizationMixin, viewsets.ViewSet):
             ),
         ],
         responses={
-            200: InterviewSessionListResponseSerializer,
+            200: _INTERVIEW_LIST_RESPONSE,
             400: OpenApiResponse(description="workspace_id missing or not a valid UUID."),
         },
     )

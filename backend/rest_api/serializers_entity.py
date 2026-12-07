@@ -456,6 +456,62 @@ class NeedValidationCoverageResponseSerializer(serializers.Serializer):
 
 
 
+class RequirementCoverageTestCaseSerializer(serializers.Serializer):
+    """One verifying TestCase row of the requirement coverage report (#2298)."""
+
+    id = serializers.CharField(
+        help_text="TestCase Artifact id (the trace-link endpoint).",
+    )
+    test_case_id = serializers.CharField(
+        allow_blank=True,
+        help_text=(
+            "TestCase entity id — the same id space as ``requirement_id``. "
+            "See #1978 for why both ids are carried."
+        ),
+    )
+    uid = serializers.CharField(allow_blank=True)
+    title = serializers.CharField(allow_blank=True)
+    origin = serializers.CharField(allow_blank=True)
+    reviewed = serializers.BooleanField()
+    scenario_kind = serializers.CharField(allow_blank=True)
+    result = serializers.CharField(
+        help_text="Display label of the newest TestRunResult, or 'Not Run'."
+    )
+
+
+class RequirementCoverageEntrySerializer(serializers.Serializer):
+    """One Requirement row of the requirement coverage report (#2298)."""
+
+    requirement_id = serializers.CharField()
+    uid = serializers.CharField(allow_blank=True)
+    title = serializers.CharField(allow_blank=True)
+    level = serializers.IntegerField(allow_null=True)
+    covered = serializers.BooleanField()
+    test_cases = RequirementCoverageTestCaseSerializer(many=True)
+
+
+class RequirementCoverageSummarySerializer(serializers.Serializer):
+    """Summary block of the requirement coverage report (#2298)."""
+
+    total = serializers.IntegerField()
+    covered = serializers.IntegerField()
+    percentage = serializers.FloatField()
+    pending_ai_review = serializers.IntegerField(
+        help_text="Requirements covered only by an unreviewed AI TestCase (#424)."
+    )
+
+
+class RequirementCoverageResponseSerializer(serializers.Serializer):
+    """Response contract of ``GET /api/v1/requirements/coverage-report/``.
+
+    GH-1883/#2298: the operation was documented as returning a single
+    ``Requirement``; the body has always been this summary-plus-rows report.
+    """
+
+    summary = RequirementCoverageSummarySerializer()
+    requirements = RequirementCoverageEntrySerializer(many=True)
+
+
 class ArchitectureAllocationCoverageRequirementSerializer(serializers.Serializer):
     """One unallocated Requirement row of the allocation coverage report (#1883)."""
 

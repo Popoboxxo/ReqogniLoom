@@ -735,3 +735,163 @@ class TestSessionCookieScheme:
             if isinstance(security, dict)
         )
         assert referenced
+
+
+# ---------------------------------------------------------------------------
+# #2298 — the declared response shape must match the body the view returns
+# ---------------------------------------------------------------------------
+#
+# Six GET operations published a body the handler never returns: two lists
+# advertised as arrays although they answer an envelope (drf-spectacular's
+# list-view heuristic wraps the *envelope* unless ``many`` is overridden), a
+# notification feed published as a paginated list, a coverage report and the
+# cycles report published as a single entity, and the palette's version token
+# typed as an integer although the wire carries ``"v1"``. The contract is
+# pinned here so the next regeneration cannot quietly re-introduce them.
+
+
+def _response_schema(schema: dict, path: str, method: str = "get") -> dict:
+    """The media-type schema of one operation's 200 response."""
+    return schema["paths"][path][method]["responses"]["200"]["content"][
+        "application/json"
+    ]["schema"]
+
+
+def _component_ref(schema: dict) -> str:
+    """The component name behind a ``$ref`` (fails on an inline/array schema)."""
+    ref = schema.get("$ref")
+    assert isinstance(ref, str), f"expected a $ref, got {schema!r}"
+    return ref.rsplit("/", 1)[-1]
+
+
+class TestResponseContracts2298:
+    """The six envelopes/types that drifted from their runtime bodies."""
+
+    def test_theme_palette_token_keys_version_is_a_string(self, generated: dict) -> None:
+        schema = generated["schema"]
+        component = _component_ref(_response_schema(schema, "/api/v1/admin/theme-palettes/"))
+        assert component == "ThemePaletteList"
+        properties = schema["components"]["schemas"]["ThemePalette"]["properties"]
+        assert properties["token_keys_version"]["type"] == "string", (
+            "token_keys_version is a version token ('v1') on the wire "
+            "(ThemePalette.token_keys_version is a CharField)"
+        )
+
+    @pytest.mark.parametrize(
+        ("path", "component"),
+        [
+            ("/api/v1/groups/", "GroupListResponse"),
+            ("/api/v1/interviews/", "InterviewSessionListResponse"),
+        ],
+    )
+    def test_envelope_lists_are_not_published_as_arrays(
+        self, generated: dict, path: str, component: str
+    ) -> None:
+        response = _response_schema(generated["schema"], path)
+        assert response.get("type") != "array", (
+            f"{path} answers a single envelope, not an array of them"
+        )
+        assert _component_ref(response) == component
+
+    def test_notification_feed_shape(self, generated: dict) -> None:
+        schema = generated["schema"]
+        component = _component_ref(_response_schema(schema, "/api/v1/notifications/"))
+        assert component == "NotificationListResponse"
+        properties = schema["components"]["schemas"][component]["properties"]
+        assert {"notifications", "unread_count"} <= set(properties)
+
+    def test_requirement_coverage_report_shape(self, generated: dict) -> None:
+        schema = generated["schema"]
+        component = _component_ref(
+            _response_schema(schema, "/api/v1/requirements/coverage-report/")
+        )
+        assert component == "RequirementCoverageResponse"
+        properties = schema["components"]["schemas"][component]["properties"]
+        assert {"summary", "requirements"} <= set(properties)
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/api/v1/trace-links/cycles/",
+            "/api/v1/tracelinks/cycles/",
+            "/api/v1/traceability/cycles/",
+        ],
+    )
+    def test_cycles_report_shape(self, generated: dict, path: str) -> None:
+        schema = generated["schema"]
+        component = _component_ref(_response_schema(schema, path))
+        assert component == "TraceCyclesResponse"
+        properties = schema["components"]["schemas"][component]["properties"]
+        assert {"count", "cycles"} <= set(properties)
+
+
+class TestUnsupportedGetsAreNotPublished2298:
+    """Three GET routes answer 405 by design, so they must not be in the schema."""
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/api/v1/comments/",
+            "/api/v1/comments/{id}/",
+            "/api/v1/notifications/{id}/",
+        ],
+    )
+    def test_get_is_absent_from_the_schema(self, generated: dict, path: str) -> None:
+        assert "get" not in generated["schema"]["paths"].get(path, {}), (
+            f"{path} documents a GET the view answers with 405"
+        )
+
+    def test_comments_collection_still_answers_405(self) -> None:
+        from rest_api.collaboration_views import CommentViewSet
+
+        response = _call_view(CommentViewSet, "list", "/api/v1/comments/")
+        assert response.status_code == 405
+
+    def test_comments_detail_still_answers_405(self) -> None:
+        import uuid
+
+        from rest_api.collaboration_views import CommentViewSet
+
+        comment_id = uuid.uuid4()
+        response = _call_view(
+            CommentViewSet, "retrieve", f"/api/v1/comments/{comment_id}/", pk=comment_id
+        )
+        assert response.status_code == 405
+
+    def test_notifications_detail_still_answers_405(self) -> None:
+        import uuid
+
+        from rest_api.collaboration_views import NotificationViewSet
+
+        notification_id = uuid.uuid4()
+        response = _call_view(
+            NotificationViewSet,
+            "retrieve",
+            f"/api/v1/notifications/{notification_id}/",
+            pk=notification_id,
+        )
+        assert response.status_code == 405
+
+
+def _call_view(viewset, action: str, url: str, **kwargs):
+    """Invoke one viewset action with an authenticated request (no DB access).
+
+    Same factory/``auth_context`` pattern as ``test_comment_endpoints.py``:
+    ``RbacPermission`` reads ``request.auth_context`` during ``initial()``, so
+    a bare factory request would 401 before reaching the 405 handler.
+    """
+    import uuid
+
+    from rest_framework.test import APIRequestFactory
+
+    from auth_tenancy.context import AuthContext, AuthMethod
+
+    request = APIRequestFactory().get(url)
+    request.auth_context = AuthContext(
+        user_id=uuid.uuid4(),
+        tenant_id=uuid.uuid4(),
+        active_roles=("admin",),
+        auth_method=AuthMethod.BEARER_TOKEN,
+    )
+    view = viewset.as_view({"get": action})
+    return view(request, **kwargs)

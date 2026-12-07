@@ -1033,7 +1033,10 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
         ("POST", "/api/v1/comments/"),
         ("POST", "/api/v1/artifacts/{artifact_id}/comments/"),
     ),
-    "comment.list": (("GET", "/api/v1/comments/"),),
+    # #2298: the flat collection GET is no longer published (it answers 405 by
+    # design); the capability lives on the per-artifact sub-route, which is
+    # exactly what `comment.list` reads.
+    "comment.list": (("GET", "/api/v1/artifacts/{artifact_id}/comments/"),),
     "comment.resolve": (("POST", "/api/v1/comments/{id}/resolve/"),),
     "create_form_definition.get": (
         ("GET", "/api/v1/system/create-form-config/"),

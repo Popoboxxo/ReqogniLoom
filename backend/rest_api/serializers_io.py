@@ -357,6 +357,24 @@ class NotificationSerializer(serializers.Serializer):
     created_at = serializers.DateTimeField(read_only=True)
 
 
+class NotificationListResponseSerializer(serializers.Serializer):
+    """Response contract of ``GET /api/v1/notifications/`` (#2298).
+
+    The feed is deliberately not paginated: it is a capped dropdown feed, so
+    the body carries the rows plus the unread count in one round trip. The
+    operation was previously published as a ``PaginatedNotificationList``.
+    """
+
+    notifications = NotificationSerializer(
+        many=True,
+        read_only=True,
+        help_text="Newest notifications of the caller, capped by ?limit.",
+    )
+    unread_count = serializers.IntegerField(
+        read_only=True,
+        help_text="The caller's unread notification count.",
+    )
+
 
 class CsvImportCountsSerializer(serializers.Serializer):
     """ADR-014 §1 result counters (``ImportResult.counts``)."""

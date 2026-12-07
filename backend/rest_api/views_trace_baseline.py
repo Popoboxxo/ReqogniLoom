@@ -281,6 +281,7 @@ from rest_api.serializers import (
     TestRunResultBulkSerializer,
     TestRunResultSerializer,
     TestRunSerializer,
+    TraceCyclesResponseSerializer,
     TraceLinkPagination,
     TraceLinkSerializer,
     TracePathSerializer,
@@ -1006,6 +1007,12 @@ class TraceLinkViewSet(BaseEntityViewSet):
         serialized = [TracePathSerializer(p.to_dict()).data for p in paths]
         return Response(serialized)
 
+    @extend_schema(
+        responses={
+            200: TraceCyclesResponseSerializer,
+            400: OpenApiResponse(description="workspace_id missing or not a UUID."),
+        },
+    )
     @action(detail=False, methods=["get"], url_path="cycles")
     def cycles(self, request: Request, **kwargs: Any) -> Response:
         """GET /api/v1/tracelinks/cycles/?workspace_id=<uuid>[&limit=]
@@ -1188,6 +1195,12 @@ class TraceabilityViewSet(viewsets.GenericViewSet):
         serialized = [TracePathSerializer(p.to_dict()).data for p in paths]
         return Response(serialized)
 
+    @extend_schema(
+        responses={
+            200: TraceCyclesResponseSerializer,
+            400: OpenApiResponse(description="workspace_id missing or not a UUID."),
+        },
+    )
     @action(detail=False, methods=["get"], url_path="cycles")
     def cycles(self, request: Request, **kwargs: Any) -> Response:
         """GET /api/v1/traceability/cycles/?workspace_id=<uuid>[&limit=]

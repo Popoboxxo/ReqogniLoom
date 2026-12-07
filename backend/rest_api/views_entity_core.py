@@ -282,6 +282,7 @@ from rest_api.serializers import (
     MilestoneRecordAuditSerializer,
     MilestoneSerializer,
     NeedValidationCoverageResponseSerializer,
+    RequirementCoverageResponseSerializer,
     RequirementSerializer,
     ResolvedArtifactSerializer,
     RiskSerializer,
@@ -2069,6 +2070,15 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             logger.exception("RequirementViewSet.derive_testcase: unhandled exception")
             return _service_error_response(exc, lang)
 
+    @extend_schema(
+        responses={
+            200: RequirementCoverageResponseSerializer,
+            400: OpenApiResponse(
+                description="workspace_id missing/invalid, or an invalid flag value."
+            ),
+            404: OpenApiResponse(description="Workspace not found in this tenant."),
+        },
+    )
     @action(detail=False, methods=["get"], url_path="coverage-report")
     def coverage_report(self, request: Request, **kwargs: Any) -> Response:
         """GET /api/v1/requirements/coverage-report/?workspace_id=<uuid> (#272).
