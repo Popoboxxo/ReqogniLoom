@@ -2889,26 +2889,6 @@
       ]
     },
     {
-      "method": "patch",
-      "path": "/api/v1/comments/{id}/",
-      "operationId": "comments_partial_update",
-      "requestContentTypes": [
-        "application/json",
-        "application/x-www-form-urlencoded",
-        "multipart/form-data"
-      ],
-      "responseCodes": [
-        "200",
-        "400",
-        "401",
-        "403",
-        "404",
-        "405",
-        "415",
-        "500"
-      ]
-    },
-    {
       "method": "post",
       "path": "/api/v1/comments/{id}/resolve/",
       "operationId": "comments_resolve_create",
@@ -5050,46 +5030,10 @@
       ]
     },
     {
-      "method": "delete",
-      "path": "/api/v1/main-goals/{id}/",
-      "operationId": "main_goals_destroy",
-      "requestContentTypes": [],
-      "responseCodes": [
-        "204",
-        "400",
-        "401",
-        "403",
-        "404",
-        "405",
-        "415",
-        "500"
-      ]
-    },
-    {
       "method": "get",
       "path": "/api/v1/main-goals/{id}/",
       "operationId": "main_goals_retrieve",
       "requestContentTypes": [],
-      "responseCodes": [
-        "200",
-        "400",
-        "401",
-        "403",
-        "404",
-        "405",
-        "415",
-        "500"
-      ]
-    },
-    {
-      "method": "patch",
-      "path": "/api/v1/main-goals/{id}/",
-      "operationId": "main_goals_partial_update",
-      "requestContentTypes": [
-        "application/json",
-        "application/x-www-form-urlencoded",
-        "multipart/form-data"
-      ],
       "responseCodes": [
         "200",
         "400",
@@ -5126,26 +5070,6 @@
       "path": "/api/v1/main-goals/{id}/diff/",
       "operationId": "main_goals_diff_retrieve",
       "requestContentTypes": [],
-      "responseCodes": [
-        "200",
-        "400",
-        "401",
-        "403",
-        "404",
-        "405",
-        "415",
-        "500"
-      ]
-    },
-    {
-      "method": "post",
-      "path": "/api/v1/main-goals/{id}/reactivate/",
-      "operationId": "main_goals_reactivate_create",
-      "requestContentTypes": [
-        "application/json",
-        "application/x-www-form-urlencoded",
-        "multipart/form-data"
-      ],
       "responseCodes": [
         "200",
         "400",
@@ -5296,46 +5220,10 @@
       ]
     },
     {
-      "method": "delete",
-      "path": "/api/v1/maingoals/{id}/",
-      "operationId": "maingoals_destroy",
-      "requestContentTypes": [],
-      "responseCodes": [
-        "204",
-        "400",
-        "401",
-        "403",
-        "404",
-        "405",
-        "415",
-        "500"
-      ]
-    },
-    {
       "method": "get",
       "path": "/api/v1/maingoals/{id}/",
       "operationId": "maingoals_retrieve",
       "requestContentTypes": [],
-      "responseCodes": [
-        "200",
-        "400",
-        "401",
-        "403",
-        "404",
-        "405",
-        "415",
-        "500"
-      ]
-    },
-    {
-      "method": "patch",
-      "path": "/api/v1/maingoals/{id}/",
-      "operationId": "maingoals_partial_update",
-      "requestContentTypes": [
-        "application/json",
-        "application/x-www-form-urlencoded",
-        "multipart/form-data"
-      ],
       "responseCodes": [
         "200",
         "400",
@@ -5372,26 +5260,6 @@
       "path": "/api/v1/maingoals/{id}/diff/",
       "operationId": "maingoals_diff_retrieve",
       "requestContentTypes": [],
-      "responseCodes": [
-        "200",
-        "400",
-        "401",
-        "403",
-        "404",
-        "405",
-        "415",
-        "500"
-      ]
-    },
-    {
-      "method": "post",
-      "path": "/api/v1/maingoals/{id}/reactivate/",
-      "operationId": "maingoals_reactivate_create",
-      "requestContentTypes": [
-        "application/json",
-        "application/x-www-form-urlencoded",
-        "multipart/form-data"
-      ],
       "responseCodes": [
         "200",
         "400",
@@ -12094,7 +11962,6 @@
     "PatchedChangeImpactChainDispositionRequestRequest",
     "PatchedChangeImpactFindingDispositionRequestRequest",
     "PatchedChangeRequestRequest",
-    "PatchedCommentRequest",
     "PatchedCreateFormConfigWriteRequest",
     "PatchedDiagramUpdateRequestRequest",
     "PatchedDisplayPreferenceUpdateRequest",
@@ -12106,7 +11973,6 @@
     "PatchedIcdUpdateRequestRequest",
     "PatchedIssueRequest",
     "PatchedLlmSettingsRequest",
-    "PatchedMainGoalRequest",
     "PatchedMemoryEntryContentRequest",
     "PatchedMilestoneRequest",
     "PatchedNotificationPreferenceUpdateRequest",

@@ -638,10 +638,6 @@
       "delete"
     ],
     [
-      "/api/v1/comments/{id}/",
-      "patch"
-    ],
-    [
       "/api/v1/comments/{id}/resolve/",
       "post"
     ],
@@ -1127,15 +1123,7 @@
     ],
     [
       "/api/v1/main-goals/{id}/",
-      "delete"
-    ],
-    [
-      "/api/v1/main-goals/{id}/",
       "get"
-    ],
-    [
-      "/api/v1/main-goals/{id}/",
-      "patch"
     ],
     [
       "/api/v1/main-goals/{id}/approve/",
@@ -1144,10 +1132,6 @@
     [
       "/api/v1/main-goals/{id}/diff/",
       "get"
-    ],
-    [
-      "/api/v1/main-goals/{id}/reactivate/",
-      "post"
     ],
     [
       "/api/v1/main-goals/{id}/transitions/",
@@ -1183,15 +1167,7 @@
     ],
     [
       "/api/v1/maingoals/{id}/",
-      "delete"
-    ],
-    [
-      "/api/v1/maingoals/{id}/",
       "get"
-    ],
-    [
-      "/api/v1/maingoals/{id}/",
-      "patch"
     ],
     [
       "/api/v1/maingoals/{id}/approve/",
@@ -1200,10 +1176,6 @@
     [
       "/api/v1/maingoals/{id}/diff/",
       "get"
-    ],
-    [
-      "/api/v1/maingoals/{id}/reactivate/",
-      "post"
     ],
     [
       "/api/v1/maingoals/{id}/transitions/",

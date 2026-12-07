@@ -170,6 +170,10 @@ class CommentViewSet(BaseEntityViewSet):
             "A single comment is not exposed. List the artifact's comments instead.",
         )
 
+    # #2298: registered route, deliberately 405 — never publish it. Comments are
+    # immutable (the resolve action is the only mutation), so a published PATCH
+    # would advertise an operation that can never succeed.
+    @extend_schema(exclude=True)
     def partial_update(self, request: Request, pk: str | None = None, **kwargs: Any) -> Response:
         """PATCH /api/v1/comments/<pk>/ — comments are immutable."""
         return _method_not_allowed(
