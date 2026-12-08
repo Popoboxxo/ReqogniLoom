@@ -736,6 +736,42 @@ LANGUAGES = [
 # ---------------------------------------------------------------------------
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+
+def _staticfiles_storage_backend() -> str:
+    """Resolve ``STORAGES['staticfiles']`` from the environment (issue #2309).
+
+    The DRF Browsable API renders ``rest_framework/css/*`` through Django's
+    ``{% static %}`` tag. Under ``ManifestStaticFilesStorage`` every lookup goes
+    through the ``staticfiles.json`` manifest that ``collectstatic`` writes; if
+    that manifest is missing, response rendering raises
+    ``ValueError: Missing staticfiles manifest entry for
+    'rest_framework/css/bootstrap.min.css'`` and the request becomes a 500.
+
+    The dev compose overlay bind-mounts ``./backend:/app``
+    (deploy/docker-compose.override.yml), which hides the image's baked
+    ``/app/staticfiles/`` directory — and with it the manifest. The same image
+    without the mount serves the Browsable API with 200 (release images and
+    production do `collectstatic` at build time), so this is a dev-mount
+    artefact rather than a defect in the API.
+
+    The manifest backend therefore stays the DEFAULT: production, release images
+    and the base compose file set nothing here and are byte-identical to the
+    previous unconditional value. Only an explicit
+    ``STATICFILES_USE_MANIFEST=False`` selects the plain storage.
+
+    Deliberately env-driven rather than ``if DEBUG:`` — the affected dev stack
+    runs with ``DEBUG=False`` (the repo-root ``.env`` sets it), so a DEBUG switch
+    would not cover the observed case.
+
+    Returns:
+        The dotted path of the staticfiles storage backend.
+    """
+    if config("STATICFILES_USE_MANIFEST", default=True, cast=bool):
+        return "whitenoise.storage.CompressedManifestStaticFilesStorage"
+    return "django.contrib.staticfiles.storage.StaticFilesStorage"
+
+
 # SA-40: WhiteNoise serves static files with compression and manifest versioning.
 # CompressedManifestStaticFilesStorage compresses on collectstatic, then
 # WhiteNoise serves the compressed versions directly.
@@ -744,7 +780,7 @@ STORAGES = {
         "BACKEND": "django.core.files.storage.FileSystemStorage",
     },
     "staticfiles": {
-        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+        "BACKEND": _staticfiles_storage_backend(),
     },
 }
 
