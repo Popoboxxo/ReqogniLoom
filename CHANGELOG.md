@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.0-beta.11] — 2026-12-08
+
+### Added
+- feat(mcp): the REST write surface is fully classified (#2233, #2214) — every published write operation is either an MCP tool twin or a documented REST-only decision, the parity ratchet went from **56 open** to **0**, and the MCP catalogue now exposes **366 tools in 50 tool-group prefixes** (was 318). New families: workspace configuration (`workspace.update/set_preset/set_tiers/set_review_policy/context_graph_settings/rebuild_context_graph`, ADMIN tier), `workspace.create/clone`, `change_request.adopt_finding`, `audit.remediate`, ICD lifecycle and parameter CRUD, artifact lifecycle (`artifact.transition/transitions/history/versions/diff`), glossary references, saved-view CRUD, `needs.accept_derived_requirements`, `requirement.accept_decomposition`, `document.confirm_projection`
+- feat(mcp): one Mapping-Spine with three buckets replaces the ad-hoc tool/REST comparison (#2233 follow-up) — 342 MAPPED, 24 MCP-only-by-design, 0 open; `MCP-SURFACE.md` §2 is now **generated** from the manifest with a drift gate (#2318)
+- feat(api): filter language layer with separated list axes (#2224, #2223)
+- feat(ui): CodeMirror 6 editors for the Markdown field and the prompt editor (#2267, #2263)
+- feat(ai): three-stage prompt validation (#2264) and pluggable prompt sources `builtin | git-pinned | local` with a mandatory git pin (#2265)
+- feat(ui): artifact references and glossary references as inline chips (#2269, #2268)
+- feat(ui): one binding list-toolbar slot contract across 16 list pages (#2222) and a named view-mode registry with full-width layouts (#2214)
+- feat(ui): temporary focus mode for editor pages (#2216); table view fills the page and an empty detail no longer takes 60 % (#2212, #2218)
+- feat(android): native capture client P1–P3 (#2198), AAOS car surface P4 (#2200), verified positive capture path (#2202) and debug/signed release APKs (#2203)
+- feat(search): real similarity scores with a default relevance floor (#2260); memory search scores with a floor and no vector loss on alignment (#2211, #2261)
+- feat(ui): no language FOUC on cold start (#2229)
+
+### Changed
+- refactor: the four hottest frontend modules were split without a public API change (#2300, #2303, #2305, #2306, #2307) — the `WorkspaceTree` component into three hooks, `ReviewsView` 1304 → 786 lines, `AttributeEditorPage` 1054 → 530, `CanvasEditor` 1478 → 602 with the Fabric event layer extracted
+- chore: the prettier configuration now matches the tree and is enforced in CI (#2308) — 1211 unformatted files → 0, one mechanical commit recorded in `.git-blame-ignore-revs`
+- perf(backend): list, search and allocation queries are pushed into SQL (#2232)
+- fix(llm): the seed leaves the migration for a conditional bootstrap that never overwrites an operator row, env aliases are unified with a documented precedence, and any database-over-env override is surfaced in the log, `GET /llm-settings` and admin health (#276)
+- refactor: `tier_compute` removed from the application import cycle (#2235); test-file counts are no longer merge-order dependent (#2236)
+- chore: the partially implemented plans were completed and triaged (#2199)
+- perf(e2e): sharded stacks against isolated databases and a 300 s service-startup budget under runner contention (#2174, #2277, #2285)
+- fix(release): the pin state stays consistent across cut and publish (#2181)
+- docs: the 2026-12-04 system audit with domain reports (#2204), AndroidClientSystem L2 requirements (#2226) and SE test status generated from real test evidence (#2227)
+- chore(deps): Dependabot updates for openai, pypdf, anthropic, reportlab, uvicorn, jsdom, TypeScript, the GitHub actions, the node image and qdrant (90 PRs in the range)
+
+### Fixed
+- fix: five defects from the E2E campaign (#2294, #2295, #2297, #2298, #2299) and six more from the full-system campaign (#2309, #2310, #2312, #2313, #2314, #2316) followed by four papercuts (#2320, #2321, #2322, #2323). Notably: `POST /requirements/` with a `parent_id` entity id answers 201 instead of 500, `/health/` no longer starves behind an embedding backlog (beat now writes its own heartbeat and bulk embedding moved to its own queue), `Workspace.description` is readable and writable, and domain errors are classified by exact code instead of substring
+- fix: the 2026-12-04 audit findings, round 1 and 2 (#2205, #2206, #2207, #2213, #2221)
+- fix(ui): single scroll axis on the change-request detail and a real workflow status filter (#2228, #2225); inspector and spine footer flush in the height chain (#2217, #2215)
+- fix(settings): tenant LLM scope, unsaved-changes guard and a dead option (#2234)
+- fix(admin): embedding health checks the columns, not just the provider (#2210)
+- fix(deploy): release image tags and the honcho model come from configuration (#2208, #1736)
+- fix: audit papercuts across transitions, `/dashboard`, labels and memory slots (#2209, #2220, #2230, #2262)
+- fix(indexing): retry, resume and an honest failure report (#2231)
+- fix(ci): the Hermes plugin package is installed and tested (#2286)
+- test(api): `X-Project-ID` and `X-User-ID` are pinned as decorative on both REST and MCP, mirroring the existing `X-Workspace-ID` tests (#2315)
+
+### Removed
+- remove: five published OpenAPI routes that were never capabilities (405 refusals on `MainGoal` update/delete, `Comment` patch, plus the structurally dead `MainGoal` reactivate) are no longer in the schema, while the runtime keeps answering 405 (#2233); the published operation count is 650
+
 ## [1.9.0-beta.10] — 2026-12-03
 
 > `v1.9.0-beta.9` was prepared in this file but never tagged or published, so
