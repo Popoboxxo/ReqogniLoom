@@ -41,10 +41,11 @@ from django.db.models import Q
 
 from application.event_bus import DomainEvent, get_event_bus
 from auth_tenancy.context import AuthContext
-from llm_adapter.providers import (
+from llm_adapter.errors import (
     LLM_CAPABILITY_DISABLED,
     LLM_NOT_CONFIGURED,
     LlmCapabilityDisabledError,
+    LlmNotConfiguredError,
 )
 from persistence.errors import NotFoundError, PermissionDeniedError, ValidationError
 from persistence.tenancy import TenantContext
@@ -663,9 +664,14 @@ def require_capture_context(ctx: AuthContext) -> None:
             "suggestion.capture."
         )
 
-class LlmNotConfiguredError(RuntimeError):
-    """Raised when an LLM capability is requested but no provider is configured."""
 
+# ``LlmNotConfiguredError`` is defined once in ``llm_adapter.errors`` and
+# imported at the top of this module (#2320). It used to be *redefined* here as
+# a second ``RuntimeError`` subclass, so an ``except LlmNotConfiguredError``
+# imported from this module did not catch the instance ``llm_adapter.providers``
+# raises (and vice versa). The name stays in ``__all__`` below, and
+# ``application.services`` re-exports it, so both public import paths keep
+# resolving to the one canonical class.
 
 #: Exact LLM error-code -> typed-exception mapping (#2316).
 #:
