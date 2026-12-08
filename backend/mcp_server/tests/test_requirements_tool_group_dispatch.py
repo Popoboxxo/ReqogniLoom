@@ -846,3 +846,74 @@ def test_unexpected_exception_in_check_consistency_stays_internal_error(monkeypa
     assert "result" not in response
     assert response["error"]["code"] == -32603
     assert response["error"]["code"] != -32012
+
+
+# ---------------------------------------------------------------------------
+# Disabled capability in requirement.decompose -> -32012 (#2316)
+# ---------------------------------------------------------------------------
+
+
+def _decompose_jsonrpc_response(
+    group: RequirementsToolGroup, auth_context: AuthContext
+) -> dict:
+    """Dispatch ``requirement.decompose`` and return the JSON-RPC frame."""
+    handler = ProtocolHandler(tool_registry=_GroupRegistry(group, auth_context))
+    body = json.dumps(
+        {
+            "jsonrpc": "2.0",
+            "method": "requirement.decompose",
+            "id": 2316,
+            "params": {"requirement_id": str(uuid4())},
+        }
+    ).encode()
+    return handler.handle_http_request(
+        body=body, headers={"HTTP_AUTHORIZATION": f"Bearer {_API_KEY}"}
+    )
+
+
+def test_disabled_capability_in_decompose_maps_to_llm_capability_disabled(monkeypatch):
+    """#2316: the router's LLM_CAPABILITY_DISABLED must answer -32012, not -32602.
+
+    ``_handle_decompose`` has no blanket ``except Exception``, so the exception
+    the service raises from the router's error dict reaches the central
+    ``map_tool_exception`` seam. Before #2316 the substring heuristic let the
+    capability code fall through to a bare ``ValueError``, which that seam maps
+    to VALIDATION_ERROR (-32602) — the wrong answer for an intentional gate.
+    """
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    monkeypatch.setattr(
+        "llm_adapter.services.decompose_requirement",
+        lambda **kwargs: {
+            "error": {
+                "code": "LLM_CAPABILITY_DISABLED",
+                "message": (
+                    "Capability 'decompose_requirement' is not enabled. "
+                    "Set LLM_CAPABILITIES to include it."
+                ),
+            }
+        },
+    )
+    group, service = _group_with_service()
+    # Drive the REAL RequirementService mapping inside the tool dispatch instead
+    # of handing the transport a pre-wrapped exception.
+    service.decompose.side_effect = (
+        lambda requirement_id, ctx: RequirementService._decompose_via_llm(
+            str(requirement_id)
+        )
+    )
+
+    result = _exec(
+        group,
+        "requirement.decompose",
+        {"requirement_id": str(uuid4())},
+        _viewer_ctx(),
+    )
+    assert result.success is False
+    assert result.error_code == "LLM_CAPABILITY_DISABLED"
+    assert result.error_code != "VALIDATION_ERROR"
+
+    response = _decompose_jsonrpc_response(group, _viewer_ctx())
+    assert "result" not in response
+    assert response["error"]["code"] == -32012
+    assert response["error"]["code"] != -32602
+    assert response["error"]["message"].startswith("Capability 'decompose_requirement'")

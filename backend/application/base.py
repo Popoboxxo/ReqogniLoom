@@ -41,6 +41,11 @@ from django.db.models import Q
 
 from application.event_bus import DomainEvent, get_event_bus
 from auth_tenancy.context import AuthContext
+from llm_adapter.providers import (
+    LLM_CAPABILITY_DISABLED,
+    LLM_NOT_CONFIGURED,
+    LlmCapabilityDisabledError,
+)
 from persistence.errors import NotFoundError, PermissionDeniedError, ValidationError
 from persistence.tenancy import TenantContext
 
@@ -662,6 +667,34 @@ class LlmNotConfiguredError(RuntimeError):
     """Raised when an LLM capability is requested but no provider is configured."""
 
 
+#: Exact LLM error-code -> typed-exception mapping (#2316).
+#:
+#: The ``llm_adapter`` router returns structured ``{"error": {"code": ...}}``
+#: dicts instead of raising. Application services turn those back into typed
+#: exceptions so a transport can answer with a registered JSON-RPC code — but
+#: ONLY for the codes listed here. Matching by substring classified
+#: ``BROKER_NOT_CONFIGURED`` as ``LlmNotConfiguredError`` purely because it
+#: contains ``NOT_CONFIGURED``; the lookup below is exact, so an unlisted code
+#: (``BROKER_NOT_CONFIGURED``, ``LLM_PROVIDER_ERROR``, …) stays on the caller's
+#: generic path and is never given an LLM classification.
+LLM_ERROR_EXCEPTIONS: dict[str, type[Exception]] = {
+    LLM_NOT_CONFIGURED: LlmNotConfiguredError,
+    LLM_CAPABILITY_DISABLED: LlmCapabilityDisabledError,
+}
+
+
+def llm_error_for_code(code: str, message: str) -> Exception | None:
+    """Return the typed exception for an exact LLM error *code*, else ``None``.
+
+    Callers raise the returned instance for a listed code and fall through to
+    their generic ``ValueError`` path when ``None`` is returned (#2316).
+    """
+    exception_type = LLM_ERROR_EXCEPTIONS.get(code)
+    if exception_type is None:
+        return None
+    return exception_type(message)
+
+
 class WorkflowInitializationFailedError(RuntimeError):
     """Raised when an artifact's backing workflow state cannot be created.
 
@@ -1138,6 +1171,7 @@ __all__ = [
     "ChangeSetFrozenError",
     "DocumentGateFailedError",
     "FieldFrozenError",
+    "LLM_ERROR_EXCEPTIONS",
     "LlmNotConfiguredError",
     "NotFoundError",
     "OptimisticLockError",
@@ -1151,6 +1185,7 @@ __all__ = [
     "WaiverReasonPolicyViolation",
     "WorkflowInitializationFailedError",
     "is_producer_context",
+    "llm_error_for_code",
     "require_capture_context",
     "require_producer_context",
 ]

@@ -46,10 +46,10 @@ from application.artifact_service import (
 )
 from application.artifact_version_service import ArtifactVersionService, snapshot_fields
 from application.base import (
-    LlmNotConfiguredError,
     NotFoundError,
     ServiceBase,
     ValidationError,
+    llm_error_for_code,
 )
 from application.embedding_dispatch import enqueue_rows_after_commit
 from application.local_uid import generate_local_uid
@@ -2175,14 +2175,15 @@ class RequirementService(ServiceBase):
         )
 
         if "error" in response:
-            code = response["error"].get("code", "")
-            if "NOT_CONFIGURED" in code:
-                raise LlmNotConfiguredError(
-                    "LLM not configured — cannot decompose requirement automatically"
-                )
-            raise ValueError(
-                f"LLM decomposition failed: {response['error'].get('message', response)}"
+            error = response["error"]
+            typed_error = llm_error_for_code(
+                error.get("code", ""),
+                error.get("message")
+                or "LLM not configured — cannot decompose requirement automatically",
             )
+            if typed_error is not None:
+                raise typed_error
+            raise ValueError(f"LLM decomposition failed: {error.get('message', response)}")
 
         # Parse the LLM result (may be a task_id for async)
         # Structural validation: expect list of {title, description}
@@ -2229,10 +2230,13 @@ class RequirementService(ServiceBase):
             content=(req.description or "") if req is not None else None,
         )
         if isinstance(result, dict) and "error" in result:
-            code = result["error"].get("code", "")
-            if "NOT_CONFIGURED" in code:
-                raise LlmNotConfiguredError("LLM not configured")
-            raise ValueError(result["error"].get("message", str(result)))
+            error = result["error"]
+            typed_error = llm_error_for_code(
+                error.get("code", ""), error.get("message") or "LLM not configured"
+            )
+            if typed_error is not None:
+                raise typed_error
+            raise ValueError(error.get("message", str(result)))
 
         # validate_artifact() returns an LlmResult dataclass on success (see
         # its docstring) -- serialise it into a plain dict instead of a
@@ -2259,10 +2263,6 @@ class RequirementService(ServiceBase):
         """
         self._set_tenant_context(ctx)
 
-        from llm_adapter.providers import (
-            LLM_CAPABILITY_DISABLED,
-            LlmCapabilityDisabledError,
-        )
         from llm_adapter.services import check_consistency as _llm_check_consistency
         from workflow.services import outdated_item_ids
 
@@ -2280,21 +2280,19 @@ class RequirementService(ServiceBase):
         ]
         result = _llm_check_consistency(str(workspace_id), artifacts=artifacts)
         if isinstance(result, dict) and "error" in result:
-            code = result["error"].get("code", "")
-            if code == LLM_CAPABILITY_DISABLED:
-                # #2312: a capability gated off by LLM_CAPABILITIES is an
-                # intentional, caller-visible deployment decision, not a server
-                # defect. Raise it typed -- matching the code exactly, never by
-                # substring -- so the MCP boundary can answer LLM_CAPABILITY_DISABLED
-                # (-32012) instead of collapsing it into INTERNAL_ERROR.
-                raise LlmCapabilityDisabledError(
-                    result["error"].get(
-                        "message", "LLM capability 'check_consistency' is disabled."
-                    )
-                )
-            if "NOT_CONFIGURED" in code:
-                raise LlmNotConfiguredError("LLM not configured")
-            raise ValueError(result["error"].get("message", str(result)))
+            error = result["error"]
+            # #2316: exact code -> exception mapping, shared with the other
+            # three LLM error-dict sites. A gated-off capability (#2312) raises
+            # LlmCapabilityDisabledError so the MCP boundary can answer
+            # LLM_CAPABILITY_DISABLED (-32012); LLM_NOT_CONFIGURED raises the
+            # not-configured error; every other code stays generic.
+            typed_error = llm_error_for_code(
+                error.get("code", ""),
+                error.get("message") or "LLM capability 'check_consistency' is disabled.",
+            )
+            if typed_error is not None:
+                raise typed_error
+            raise ValueError(error.get("message", str(result)))
 
         # GH-796: record which tenant dispatched this task_id so
         # get_consistency_status() can enforce ownership on every poll --
