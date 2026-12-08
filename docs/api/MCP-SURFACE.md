@@ -140,55 +140,55 @@ table in §1 and §2 **in the same change**, with the new version and commit.
 | Group | Tools | Names |
 |-------|------:|-------|
 | `admin` | 3 | `admin.backup_create`, `admin.backup_list`, `admin.restore` |
-| `adr` | 7 | `adr.create`, `adr.delete`, `adr.outdate`, `adr.query`, `adr.read`, `adr.reactivate`, `adr.update` |
+| `adr` | 8 | `adr.create`, `adr.delete`, `adr.outdate`, `adr.query`, `adr.reactivate`, `adr.read`, `adr.supersede`, `adr.update` |
 | `ai_derivation` | 6 | `ai_derivation.decompose_requirement_next_level`, `ai_derivation.derive_adr_from_decision`, `ai_derivation.derive_glossary_from_workspace`, `ai_derivation.derive_requirements_from_need`, `ai_derivation.derive_risks_from_architecture`, `ai_derivation.suggest_architecture_for_requirement` |
 | `allocation` | 1 | `allocation.query` |
-| `architecture` | 9 | `architecture.create`, `architecture.decompose`, `architecture.decompose_commit`, `architecture.get`, `architecture.link`, `architecture.outdate`, `architecture.query`, `architecture.reactivate`, `architecture.update` |
-| `artifact` | 11 | `artifact.bulk_transition`, `artifact.bulk_update`, `artifact.diff`, `artifact.get_tree`, `artifact.history`, `artifact.move`, `artifact.search`, `artifact.summary`, `artifact.transition`, `artifact.transitions`, `artifact.versions` |
+| `architecture` | 10 | `architecture.create`, `architecture.decompose`, `architecture.decompose_commit`, `architecture.get`, `architecture.link`, `architecture.outdate`, `architecture.query`, `architecture.reactivate`, `architecture.release`, `architecture.update` |
+| `artifact` | 14 | `artifact.bulk_transition`, `artifact.bulk_update`, `artifact.create`, `artifact.delete`, `artifact.diff`, `artifact.get_tree`, `artifact.history`, `artifact.move`, `artifact.search`, `artifact.summary`, `artifact.transition`, `artifact.transitions`, `artifact.update`, `artifact.versions` |
 | `attribute_catalog` | 9 | `attribute_catalog.add_to_definition`, `attribute_catalog.create`, `attribute_catalog.deprecate`, `attribute_catalog.export`, `attribute_catalog.import`, `attribute_catalog.list`, `attribute_catalog.reorder`, `attribute_catalog.search`, `attribute_catalog.update` |
 | `attribute_definition` | 13 | `attribute_definition.count_usages`, `attribute_definition.create`, `attribute_definition.create_workspace`, `attribute_definition.delete`, `attribute_definition.delete_workspace`, `attribute_definition.export`, `attribute_definition.export_workspace`, `attribute_definition.get`, `attribute_definition.import`, `attribute_definition.import_workspace`, `attribute_definition.list`, `attribute_definition.reset`, `attribute_definition.update` |
 | `attribute_migration` | 6 | `attribute_migration.apply`, `attribute_migration.dry_run`, `attribute_migration.get_run`, `attribute_migration.list_runs`, `attribute_migration.plan`, `attribute_migration.rollback` |
 | `audit` | 6 | `audit.ai_review`, `audit.query`, `audit.remediate`, `audit.se_audit`, `audit.waive_finding`, `audit.waivers` |
 | `baseline` | 8 | `baseline.compare`, `baseline.create`, `baseline.get`, `baseline.list`, `baseline.rollback_apply`, `baseline.rollback_preview`, `baseline.rollback_request`, `baseline.set_tags` |
-| `change_request` | 13 | `change_request.adopt_finding`, `change_request.analyze_impact`, `change_request.create`, `change_request.delete`, `change_request.impact_context`, `change_request.impact_findings`, `change_request.impact_run`, `change_request.outdate`, `change_request.query`, `change_request.read`, `change_request.reactivate`, `change_request.submit_for_review`, `change_request.update` |
-| `comment` | 3 | `comment.create`, `comment.list`, `comment.resolve` |
+| `change_request` | 13 | `change_request.adopt_finding`, `change_request.analyze_impact`, `change_request.create`, `change_request.delete`, `change_request.impact_context`, `change_request.impact_findings`, `change_request.impact_run`, `change_request.outdate`, `change_request.query`, `change_request.reactivate`, `change_request.read`, `change_request.submit_for_review`, `change_request.update` |
+| `comment` | 4 | `comment.create`, `comment.delete`, `comment.list`, `comment.resolve` |
 | `context` | 4 | `context.change_impact`, `context.query`, `context.related`, `context.test_coverage` |
 | `create_form_definition` | 4 | `create_form_definition.export`, `create_form_definition.get`, `create_form_definition.import`, `create_form_definition.set` |
-| `diagram` | 6 | `diagram.create`, `diagram.get`, `diagram.outdate`, `diagram.query`, `diagram.reactivate`, `diagram.update` |
-| `document` | 12 | `document.adopt`, `document.create`, `document.diff`, `document.outdate`, `document.project`, `document.projection_status`, `document.query`, `document.reactivate`, `document.read`, `document.transition`, `document.update`, `document.versions` |
+| `diagram` | 7 | `diagram.canvas_strokes`, `diagram.create`, `diagram.get`, `diagram.outdate`, `diagram.query`, `diagram.reactivate`, `diagram.update` |
+| `document` | 13 | `document.adopt`, `document.confirm_projection`, `document.create`, `document.diff`, `document.outdate`, `document.project`, `document.projection_status`, `document.query`, `document.reactivate`, `document.read`, `document.transition`, `document.update`, `document.versions` |
 | `events` | 2 | `events.dlq_list`, `events.dlq_replay` |
-| `glossary` | 10 | `glossary.create`, `glossary.delete`, `glossary.outdate`, `glossary.query`, `glossary.read`, `glossary.reactivate`, `glossary.reference_insert`, `glossary.reference_resolve`, `glossary.reference_upgrade_to_head`, `glossary.update` |
-| `goal` | 10 | `goal.create`, `goal.create_version`, `goal.delete`, `goal.list_versions`, `goal.outdate`, `goal.query`, `goal.read`, `goal.reactivate`, `goal.transition`, `goal.update` |
+| `glossary` | 10 | `glossary.create`, `glossary.delete`, `glossary.outdate`, `glossary.query`, `glossary.reactivate`, `glossary.read`, `glossary.reference_insert`, `glossary.reference_resolve`, `glossary.reference_upgrade_to_head`, `glossary.update` |
+| `goal` | 10 | `goal.create`, `goal.create_version`, `goal.delete`, `goal.list_versions`, `goal.outdate`, `goal.query`, `goal.reactivate`, `goal.read`, `goal.transition`, `goal.update` |
 | `group` | 6 | `group.add_member`, `group.create`, `group.list`, `group.members`, `group.move_member`, `group.remove_member` |
-| `icd` | 4 | `icd.create`, `icd.query`, `icd.read`, `icd.update` |
+| `icd` | 9 | `icd.create`, `icd.outdate`, `icd.parameter_create`, `icd.parameter_delete`, `icd.parameter_update`, `icd.query`, `icd.reactivate`, `icd.read`, `icd.update` |
 | `interview` | 11 | `interview.abandon`, `interview.answer`, `interview.chat`, `interview.formalize`, `interview.get`, `interview.get_state`, `interview.grounding_context`, `interview.list`, `interview.propose`, `interview.set_target`, `interview.start` |
-| `issue` | 7 | `issue.create`, `issue.delete`, `issue.outdate`, `issue.query`, `issue.read`, `issue.reactivate`, `issue.update` |
+| `issue` | 7 | `issue.create`, `issue.delete`, `issue.outdate`, `issue.query`, `issue.reactivate`, `issue.read`, `issue.update` |
 | `link_type` | 5 | `link_type.create`, `link_type.get`, `link_type.list`, `link_type.reset`, `link_type.update` |
 | `main_goal` | 6 | `main_goal.approve`, `main_goal.create_manual`, `main_goal.generate`, `main_goal.list_versions`, `main_goal.query`, `main_goal.read` |
-| `memory` | 15 | `memory.ask`, `memory.delete_workspace`, `memory.digest`, `memory.export`, `memory.forget`, `memory.get`, `memory.list`, `memory.overview`, `memory.projection`, `memory.promote`, `memory.query`, `memory.remember_interaction`, `memory.session_summaries`, `memory.settings`, `memory.write` |
+| `memory` | 16 | `memory.ask`, `memory.delete_workspace`, `memory.digest`, `memory.entry_update`, `memory.export`, `memory.forget`, `memory.get`, `memory.list`, `memory.overview`, `memory.projection`, `memory.promote`, `memory.query`, `memory.remember_interaction`, `memory.session_summaries`, `memory.settings`, `memory.write` |
 | `metrics` | 2 | `metrics.catalog`, `metrics.get` |
-| `milestone` | 6 | `milestone.bind_baseline`, `milestone.create`, `milestone.get`, `milestone.list`, `milestone.record_audit`, `milestone.update` |
-| `needs` | 8 | `needs.create`, `needs.derive_requirements`, `needs.get_traces`, `needs.outdate`, `needs.query`, `needs.read`, `needs.reactivate`, `needs.update` |
+| `milestone` | 7 | `milestone.bind_baseline`, `milestone.create`, `milestone.delete`, `milestone.get`, `milestone.list`, `milestone.record_audit`, `milestone.update` |
+| `needs` | 9 | `needs.accept_derived_requirements`, `needs.create`, `needs.derive_requirements`, `needs.get_traces`, `needs.outdate`, `needs.query`, `needs.reactivate`, `needs.read`, `needs.update` |
 | `permissions` | 4 | `permissions.check`, `permissions.list`, `permissions.revoke`, `permissions.set_rule` |
 | `preference` | 4 | `preference.get`, `preference.registry`, `preference.set`, `preference.set_default` |
-| `prompt_template` | 7 | `prompt_template.create`, `prompt_template.get`, `prompt_template.list`, `prompt_template.render_preview`, `prompt_template.review`, `prompt_template.update`, `prompt_template.validate` |
+| `prompt_template` | 10 | `prompt_template.create`, `prompt_template.delete`, `prompt_template.get`, `prompt_template.list`, `prompt_template.render_preview`, `prompt_template.reset`, `prompt_template.review`, `prompt_template.slot_delete`, `prompt_template.update`, `prompt_template.validate` |
 | `prompt_variable` | 4 | `prompt_variable.clear`, `prompt_variable.get`, `prompt_variable.list`, `prompt_variable.set` |
 | `quality` | 2 | `quality.assess`, `quality.query` |
-| `requirement` | 15 | `requirement.acceptance_criteria.check`, `requirement.acceptance_criteria.get`, `requirement.acceptance_criteria.set`, `requirement.check_consistency`, `requirement.check_consistency_status`, `requirement.create`, `requirement.decompose`, `requirement.derive`, `requirement.get`, `requirement.outdate`, `requirement.query`, `requirement.reactivate`, `requirement.suggest_level`, `requirement.update`, `requirement.validate` |
+| `requirement` | 17 | `requirement.accept_decomposition`, `requirement.acceptance_criteria.check`, `requirement.acceptance_criteria.get`, `requirement.acceptance_criteria.set`, `requirement.check_consistency`, `requirement.check_consistency_status`, `requirement.create`, `requirement.decompose`, `requirement.derive`, `requirement.get`, `requirement.outdate`, `requirement.query`, `requirement.reactivate`, `requirement.release`, `requirement.suggest_level`, `requirement.update`, `requirement.validate` |
 | `requirement_bundle` | 3 | `requirement_bundle.attribute_schema`, `requirement_bundle.compression_status`, `requirement_bundle.export` |
 | `review` | 4 | `review.approve`, `review.list_pending`, `review.reject`, `review.request_changes` |
-| `risk` | 7 | `risk.create`, `risk.delete`, `risk.outdate`, `risk.query`, `risk.read`, `risk.reactivate`, `risk.update` |
+| `risk` | 7 | `risk.create`, `risk.delete`, `risk.outdate`, `risk.query`, `risk.reactivate`, `risk.read`, `risk.update` |
 | `saved_view` | 5 | `saved_view.apply`, `saved_view.create`, `saved_view.delete`, `saved_view.list`, `saved_view.update` |
 | `suggestion` | 4 | `suggestion.accept`, `suggestion.capture`, `suggestion.list`, `suggestion.reject` |
 | `summary` | 2 | `summary.get`, `summary.refresh` |
-| `test` | 14 | `test.create`, `test.derive_from_requirement`, `test.get`, `test.link`, `test.mark_reviewed`, `test.outdate`, `test.query`, `test.reactivate`, `test.run_complete`, `test.run_create`, `test.run_get`, `test.run_list`, `test.run_report_results`, `test.update` |
+| `test` | 15 | `test.create`, `test.derive_from_requirement`, `test.get`, `test.link`, `test.mark_reviewed`, `test.outdate`, `test.query`, `test.reactivate`, `test.run_complete`, `test.run_create`, `test.run_get`, `test.run_list`, `test.run_report_results`, `test.run_update`, `test.update` |
 | `tool` | 1 | `tool.list_groups` |
-| `traceability` | 7 | `traceability.coverage`, `traceability.create_link`, `traceability.query`, `traceability.query_links`, `traceability.suggest_links`, `traceability.suggest_links_status`, `traceability.vcrm` |
+| `traceability` | 9 | `traceability.bulk_create_link`, `traceability.coverage`, `traceability.create_link`, `traceability.delete_link`, `traceability.query`, `traceability.query_links`, `traceability.suggest_links`, `traceability.suggest_links_status`, `traceability.vcrm` |
 | `tree_display_config` | 2 | `tree_display_config.get`, `tree_display_config.set` |
 | `user` | 9 | `user.activate`, `user.assign_role`, `user.assign_tenant_admin`, `user.create`, `user.deactivate`, `user.list`, `user.reactivate_role`, `user.revoke_tenant_admin`, `user.suspend_role` |
 | `work_item` | 10 | `work_item.checkpoint`, `work_item.create`, `work_item.outdate`, `work_item.query`, `work_item.reactivate`, `work_item.read`, `work_item.resume`, `work_item.set_progress`, `work_item.transition`, `work_item.update` |
-| `workspace` | 10 | `workspace.clone`, `workspace.close`, `workspace.create`, `workspace.delete`, `workspace.get_context`, `workspace.get_preferences`, `workspace.list`, `workspace.llm_system_prompt`, `workspace.reactivate`, `workspace.resolve_references` |
 | `workflow_default` | 9 | `workflow_default.add_state`, `workflow_default.add_transition`, `workflow_default.delete_state`, `workflow_default.delete_transition`, `workflow_default.get`, `workflow_default.initialize`, `workflow_default.list`, `workflow_default.update_state`, `workflow_default.update_transition` |
+| `workspace` | 16 | `workspace.clone`, `workspace.close`, `workspace.context_graph_settings`, `workspace.create`, `workspace.delete`, `workspace.get_context`, `workspace.get_preferences`, `workspace.list`, `workspace.llm_system_prompt`, `workspace.reactivate`, `workspace.rebuild_context_graph`, `workspace.resolve_references`, `workspace.set_preset`, `workspace.set_review_policy`, `workspace.set_tiers`, `workspace.update` |
 
 ### The `workflow_default` group (tenant-wide workflow defaults, P1.8/M-11)
 
