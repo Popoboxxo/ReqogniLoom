@@ -143,6 +143,17 @@ class _BoundedResolver:
 _RESOLVER = _BoundedResolver()
 
 
+def _new_bound_event() -> threading.Event:
+    """Create the wait primitive that bounds ``socket.getaddrinfo``.
+
+    Production uses :class:`threading.Event`. Tests monkeypatch this factory
+    with a deterministic double whose ``wait`` reports expiry immediately and
+    records the timeout it was asked for, so "the lookup was abandoned at the
+    budget" is provable without depending on the wall clock (#2322).
+    """
+    return threading.Event()
+
+
 def _run_bounded_getaddrinfo(
     host: str,
     port: int,
@@ -161,7 +172,7 @@ def _run_bounded_getaddrinfo(
         timeout = _DEFAULT_DNS_TIMEOUT
 
     holder: dict[str, Any] = {}
-    done = threading.Event()
+    done = _new_bound_event()
 
     def _worker() -> None:
         try:

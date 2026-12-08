@@ -104,7 +104,7 @@ author_agent: se-migration
 | REQ-L3-AI003-003 | Not Specified | No test reference found | L3_COMP-AI-003_Requirements.md |
 | REQ-L2-BL-001 | Covered | backend/baseline/tests/test_baseline.py::TestBaselineStorePersistence::test_persist_and_get_returns_entries, (+3 more) | L2_BaselineServiceSystem_Requirements.md |
 | REQ-L2-BL-002 | Covered | backend/application/tests/test_workspace_lifecycle.py::TestDeleteWorkspace::test_delete_workspace_with_baselines_fails, (+2 more) | L2_BaselineServiceSystem_Requirements.md |
-| REQ-L2-BL-003 | Covered | backend/baseline/tests/test_baseline.py::TestDiffEngine::test_diff_added, (+1 more); backend/baseline/tests/test_baseline.py::TestDiffEngine::test_diff_added | L2_BaselineServiceSystem_Requirements.md |
+| REQ-L2-BL-003 | Covered | backend/baseline/tests/test_baseline.py::TestDiffEngine::test_diff_added, (+1 more) | L2_BaselineServiceSystem_Requirements.md |
 | REQ-L2-BL-004 | Covered | backend/baseline/tests/test_baseline.py::TestDeltaIndexBuilderPresetGate::test_minimal_preset_rejects_document_scope | L2_BaselineServiceSystem_Requirements.md |
 | REQ-L2-BL-005 | Covered | backend/baseline/tests/test_baseline.py::TestBaselineStorePersistence::test_duplicate_name_raises | L2_BaselineServiceSystem_Requirements.md |
 | REQ-L2-BL-006 | Covered | backend/baseline/tests/test_baseline.py::TestBaselineStorePersistence::test_get_nonexistent_raises | L2_BaselineServiceSystem_Requirements.md |

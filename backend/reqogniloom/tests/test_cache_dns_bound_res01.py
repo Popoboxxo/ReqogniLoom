@@ -15,16 +15,20 @@ These tests pin the fix from ``reqogniloom.bounded_dns``:
   fast instead of each paying the budget again;
 * the production ``CACHES`` actually installs the bounded pool;
 * end to end, ``check_mcp_ip_rate_limit`` (the MCP acceptance path) returns its
-  fail-open result well inside the 8 s budget while DNS is hanging.
+  fail-open result well inside the 8 s budget while DNS is hanging. The budget
+  decision is proven with a deterministic wait double instead of a wall clock
+  (#2322), and a negative control shows the same hang does *not* produce the
+  fail-open result when the scope is fail-closed.
 
-The first two are pure unit tests (no DB). The last one uses a real
+The first two are pure unit tests (no DB). The last two use a real
 ``django.core.cache.backends.redis.RedisCache`` pointed at an unresolvable host
-with ``getaddrinfo`` stubbed to hang, so it exercises Django -> redis-py -> our
+with ``getaddrinfo`` stubbed to hang, so they exercise Django -> redis-py -> our
 connection class without needing a live Redis.
 """
 from __future__ import annotations
 
 import socket
+import threading
 import time
 from collections.abc import Callable
 
@@ -266,12 +270,60 @@ def test_read_timeout_opens_fail_fast_cooldown(monkeypatch):
     assert elapsed < 0.1, "read stall did not trip the fail-fast cooldown"
 
 
+def _stalling_getaddrinfo(
+    release: "threading.Event", calls: list | None = None
+) -> Callable[..., list]:
+    """``socket.getaddrinfo`` replacement that blocks until *release* is set.
+
+    Unlike :func:`_blocking_getaddrinfo` this does not occupy a daemon thread
+    for a fixed wall-clock duration: the test releases the worker as soon as the
+    assertion it cares about has run, so an abandoned resolver thread cannot
+    linger into the next test.
+    """
+    real = socket.getaddrinfo
+
+    def _fake(host, port, *args, **kwargs):
+        if calls is not None:
+            calls.append((host, port))
+        release.wait(5.0)
+        return real(host, port, *args, **kwargs)
+
+    return _fake
+
+
+class _BudgetExpiryDouble:
+    """Deterministic stand-in for the ``threading.Event`` that bounds a lookup.
+
+    ``wait`` reports "budget exhausted" immediately instead of waiting, and
+    records every timeout it was asked to honour. That makes two things provable
+    without a wall clock (#2322):
+
+    * the configured budget was actually applied to the wait, and
+    * the timeout branch — not some unrelated crash — is what let the throttle
+      fail open.
+    """
+
+    def __init__(self) -> None:
+        self.waits: list[float | None] = []
+
+    @staticmethod
+    def set() -> None:
+        """Interface parity with ``threading.Event``; the worker never unblocks."""
+
+    @staticmethod
+    def is_set() -> bool:
+        return False
+
+    def wait(self, timeout: float | None = None) -> bool:
+        self.waits.append(timeout)
+        return False
+
+
 # ---------------------------------------------------------------------------
 # End to end — the MCP throttle fails open inside the budget
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.django_db
 @override_settings(
     CACHES={
         "default": {
@@ -287,6 +339,7 @@ def test_read_timeout_opens_fail_fast_cooldown(monkeypatch):
     CACHE_DNS_TIMEOUT=_TEST_BUDGET,
     CACHE_UNHEALTHY_COOLDOWN=3.0,
 )
+@pytest.mark.django_db
 def test_mcp_throttle_fails_open_within_budget_on_dns_hang(monkeypatch):
     """With DNS hanging, the MCP IP throttle answers (fail-open) inside budget.
 
@@ -294,21 +347,91 @@ def test_mcp_throttle_fails_open_within_budget_on_dns_hang(monkeypatch):
     fail-open contract on a cache outage. Before the fix this path paid the raw
     resolver stall once per cache op (multi-second), which is exactly the AUD-030
     hang; the cooldown + budget now cap it.
+
+    The budget is driven through a deterministic double rather than a wall clock
+    (#2322): the previous ``elapsed < 1.5`` assertion measured the scheduler, not
+    the code, and flaked at 1.65 s under parallel load. The double proves the
+    *decision* — the bound was asked to wait exactly ``CACHE_DNS_TIMEOUT`` and
+    reported expiry — and the real-time ceiling below is only a generous sanity
+    check.
     """
     from mcp_server.throttling import check_mcp_ip_rate_limit
 
-    monkeypatch.setattr(socket, "getaddrinfo", _blocking_getaddrinfo(2.0))
+    budget = _BudgetExpiryDouble()
+    release = threading.Event()
+    calls: list = []
+    monkeypatch.setattr(bounded_dns, "_new_bound_event", lambda: budget)
+    monkeypatch.setattr(socket, "getaddrinfo", _stalling_getaddrinfo(release, calls))
     request = RequestFactory().post("/mcp/", REMOTE_ADDR="10.10.0.1")
 
     start = time.monotonic()
-    result = check_mcp_ip_rate_limit(request)
+    try:
+        result = check_mcp_ip_rate_limit(request)
+    finally:
+        release.set()  # let the abandoned resolver thread exit
     elapsed = time.monotonic() - start
 
     assert result is None, "cache outage must fail open (allow the request)"
-    assert elapsed < 1.5, (
+    assert calls, "the bounded lookup was never attempted — the cache was not hit"
+    assert budget.waits, "no bounded wait was performed — the timeout path is untested"
+    mismatched_waits = [
+        wait for wait in budget.waits if wait != pytest.approx(_TEST_BUDGET)
+    ]
+    assert not mismatched_waits, (
+        f"bounded lookup ignored CACHE_DNS_TIMEOUT={_TEST_BUDGET}: {budget.waits}"
+    )
+    assert elapsed < 5.0, (
         f"MCP throttle took {elapsed:.2f}s with Redis DNS hanging "
         f"(budget {_TEST_BUDGET}s); must fail open well inside 8s"
     )
+
+
+@override_settings(
+    CACHES={
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": "redis://cache-dns-negative.invalid:6379/1",
+            "OPTIONS": {
+                "socket_connect_timeout": 0.5,
+                "socket_timeout": 0.5,
+                "pool_class": "reqogniloom.bounded_dns.BoundedRedisConnectionPool",
+            },
+        }
+    },
+    CACHE_DNS_TIMEOUT=_TEST_BUDGET,
+    CACHE_UNHEALTHY_COOLDOWN=3.0,
+)
+@pytest.mark.django_db
+def test_negative_control_throttle_that_does_not_fail_open_refuses(monkeypatch):
+    """Negative control for the fail-open proof above (#2322).
+
+    The identical DNS hang is driven, but the scope is moved into
+    :data:`rest_api.throttling.FAIL_CLOSED_SCOPES` — the authentication-scope
+    policy. A throttle that does **not** fail open must return a retry-after
+    instead of ``None``, so this is the assertion the positive test would fail
+    on if its ``result is None`` were vacuous (for example if the cache call had
+    silently succeeded instead of raising).
+    """
+    from mcp_server.throttling import check_mcp_ip_rate_limit
+    from rest_api import throttling as rest_throttling
+
+    budget = _BudgetExpiryDouble()
+    release = threading.Event()
+    monkeypatch.setattr(bounded_dns, "_new_bound_event", lambda: budget)
+    monkeypatch.setattr(socket, "getaddrinfo", _stalling_getaddrinfo(release))
+    monkeypatch.setattr(rest_throttling, "FAIL_CLOSED_SCOPES", frozenset({"mcp_ip"}))
+    request = RequestFactory().post("/mcp/", REMOTE_ADDR="10.10.0.3")
+
+    try:
+        result = check_mcp_ip_rate_limit(request)
+    finally:
+        release.set()
+
+    assert budget.waits, "the negative control must reach the bounded wait too"
+    assert result is not None, (
+        "a throttle that does not fail open must return a retry-after, not None"
+    )
+    assert result >= 1.0
 
 
 @pytest.mark.django_db
@@ -333,18 +456,36 @@ def test_mcp_throttle_fails_open_within_budget_on_rediss_dns_hang(monkeypatch):
     Before the fix ``rediss://`` kept redis-py's default ``SSLConnection``, so
     this path paid the raw resolver stall per cache op — the same AUD-030 hang,
     just on the TLS deployment.
+
+    Like the plain-``redis://`` case above, the budget decision is proven with a
+    deterministic wait double instead of a wall clock (#2322).
     """
     from mcp_server.throttling import check_mcp_ip_rate_limit
 
-    monkeypatch.setattr(socket, "getaddrinfo", _blocking_getaddrinfo(2.0))
+    budget = _BudgetExpiryDouble()
+    release = threading.Event()
+    calls: list = []
+    monkeypatch.setattr(bounded_dns, "_new_bound_event", lambda: budget)
+    monkeypatch.setattr(socket, "getaddrinfo", _stalling_getaddrinfo(release, calls))
     request = RequestFactory().post("/mcp/", REMOTE_ADDR="10.10.0.2")
 
     start = time.monotonic()
-    result = check_mcp_ip_rate_limit(request)
+    try:
+        result = check_mcp_ip_rate_limit(request)
+    finally:
+        release.set()
     elapsed = time.monotonic() - start
 
     assert result is None, "cache outage must fail open (allow the request)"
-    assert elapsed < 1.5, (
+    assert calls, "the bounded lookup was never attempted — the cache was not hit"
+    assert budget.waits, "no bounded wait was performed — the timeout path is untested"
+    mismatched_waits = [
+        wait for wait in budget.waits if wait != pytest.approx(_TEST_BUDGET)
+    ]
+    assert not mismatched_waits, (
+        f"bounded lookup ignored CACHE_DNS_TIMEOUT={_TEST_BUDGET}: {budget.waits}"
+    )
+    assert elapsed < 5.0, (
         f"MCP throttle took {elapsed:.2f}s with rediss DNS hanging "
         f"(budget {_TEST_BUDGET}s); must fail open well inside 8s"
     )

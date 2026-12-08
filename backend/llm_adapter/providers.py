@@ -45,6 +45,12 @@ from llm_adapter.config_precedence import (
     env_values,
     is_operator_configured,
 )
+from llm_adapter.errors import (
+    LLM_CAPABILITY_DISABLED,
+    LLM_NOT_CONFIGURED,
+    LlmCapabilityDisabledError,
+    LlmNotConfiguredError,
+)
 from llm_adapter.interface import (
     LlmCapabilityInterface,
     LlmConsistencyResult,
@@ -61,19 +67,17 @@ logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Error codes (shared across modules)
+#
+# ``LLM_NOT_CONFIGURED`` / ``LLM_CAPABILITY_DISABLED`` and their typed
+# exceptions live in ``llm_adapter.errors`` so ``application`` (layer 2) and
+# ``mcp_server`` (layer 3) can import the ONE definition without importing this
+# provider module (#2320). They are imported at the top of this module and
+# re-exported through ``__all__`` below, so every existing
+# ``from llm_adapter.providers import LlmNotConfiguredError`` keeps working.
 # ---------------------------------------------------------------------------
 
-LLM_NOT_CONFIGURED = "LLM_NOT_CONFIGURED"
 LLM_PROVIDER_UNKNOWN = "LLM_PROVIDER_UNKNOWN"
 LLM_PROVIDER_ERROR = "LLM_PROVIDER_ERROR"
-#: Error code returned when the caller requests a capability that is gated off
-#: by ``LLM_CAPABILITIES`` (#1148). Deliberately distinct from
-#: ``LLM_NOT_CONFIGURED`` (which means "no/unknown provider is configured"):
-#: a disabled capability is an intentional deployment choice, but clients were
-#: treating it as a setup error because both cases returned the same code.
-#: Lives here, next to its typed exception, so the code and the error class
-#: have exactly one definition (#2312).
-LLM_CAPABILITY_DISABLED = "LLM_CAPABILITY_DISABLED"
 
 
 # ---------------------------------------------------------------------------
@@ -2720,25 +2724,12 @@ def get_provider(config: ProviderConfig | None = None) -> LlmCapabilityInterface
 
 # ---------------------------------------------------------------------------
 # Domain exceptions
+#
+# LlmNotConfiguredError and LlmCapabilityDisabledError are defined once in
+# ``llm_adapter.errors`` (#2320) and imported above; they stay listed in
+# ``__all__`` so this module remains a working re-export surface.
+# LlmProviderUnknownError is defined here because only this module raises it.
 # ---------------------------------------------------------------------------
-
-
-class LlmNotConfiguredError(Exception):
-    """Raised when no LLM provider is configured (code: LLM_NOT_CONFIGURED)."""
-
-    code: str = LLM_NOT_CONFIGURED
-
-
-class LlmCapabilityDisabledError(Exception):
-    """Raised when a capability is gated off by ``LLM_CAPABILITIES``.
-
-    Carries the ``LLM_CAPABILITY_DISABLED`` code (#1148) so a boundary that is
-    handed the router's structured error can re-raise it as a typed refusal
-    instead of an anonymous string, and a transport can answer with the
-    registered ``-32012`` JSON-RPC code rather than ``INTERNAL_ERROR`` (#2312).
-    """
-
-    code: str = LLM_CAPABILITY_DISABLED
 
 
 class LlmProviderUnknownError(Exception):
