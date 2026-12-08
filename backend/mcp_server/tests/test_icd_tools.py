@@ -15,13 +15,16 @@ UserRole/ApiKey wiring), so no collaborator is mocked.
 """
 from __future__ import annotations
 
+import json
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from django.core.management import call_command
 
 from attribute_definitions.global_definition_store import GlobalAttributeDefinitionStore
 from attribute_definitions.schema import PRESETS, stored_attributes
+from mcp_server.protocol_handler import ProtocolHandler
 from mcp_server.tool_registry import ToolRegistry
 
 pytestmark = pytest.mark.django_db
@@ -31,6 +34,28 @@ def _dispatch(tool_name: str, params: dict[str, Any], api_key: str):
     """Run one dispatch through a fully real (unmocked) ToolRegistry."""
     return ToolRegistry().dispatch_request(
         tool_name=tool_name, params=params, api_key=api_key
+    )
+
+
+def _dispatch_jsonrpc(
+    method: str, params: dict[str, Any], api_key: str
+) -> dict[str, Any]:
+    """Dispatch a *direct* method through the real ProtocolHandler chain.
+
+    Deliberately not the ``tools/call`` surface: tool failures there arrive as
+    a successful JSON-RPC response with ``isError`` (REQ-086 / F8.2), which
+    hides the numeric code. Direct-method dispatch keeps the legacy
+    JSON-RPC-error contract, so the frame carries the code produced by the
+    production seam (``ProtocolHandler -> ToolRegistry -> execute_tool ->
+    map_tool_exception``) — the only shape that proves the mapping ran rather
+    than being handed a pre-wrapped ToolResult.
+    """
+    handler = ProtocolHandler(tool_registry=ToolRegistry())
+    body = json.dumps(
+        {"jsonrpc": "2.0", "method": method, "id": 2313, "params": params}
+    ).encode()
+    return handler.handle_http_request(
+        body=body, headers={"HTTP_AUTHORIZATION": f"Bearer {api_key}"}
     )
 
 
@@ -258,3 +283,78 @@ def test_icd_read_allowed_and_write_denied_for_viewer(
     )
     assert denied.success is False
     assert denied.error_code == "PERMISSION_DENIED"
+
+
+# ---------------------------------------------------------------------------
+# #2313: duplicate element pair is CONFLICT (-32011), not INTERNAL_ERROR
+# ---------------------------------------------------------------------------
+
+
+def test_icd_create_duplicate_pair_maps_to_conflict(
+    e2e_workspace, e2e_userrole_member, e2e_api_key_member
+) -> None:
+    """#2313: a second ICD for the same pair yields -32011, never -32603.
+
+    Exercises the pre-check raise site (``icd_manager.create_icd`` -> duplicate
+    lookup). ``IcdConflictError`` is neither a ``ValueError`` nor a
+    ``ValidationError``, so it escapes the handler's local except-list and
+    reaches the central ``map_tool_exception`` seam — exactly the path the
+    worktree fix repairs.
+    """
+    source_id, target_id = _create_architecture_pair(
+        str(e2e_workspace.id), e2e_api_key_member
+    )
+    params = {
+        "workspace_id": str(e2e_workspace.id),
+        "name": "duplicate-pair-icd",
+        "source_element_id": source_id,
+        "target_element_id": target_id,
+    }
+    first = _dispatch("icd.create", params, e2e_api_key_member)
+    assert first.success is True, first.message
+
+    response = _dispatch_jsonrpc(
+        "icd.create", {**params, "name": "duplicate-pair-icd-again"}, e2e_api_key_member
+    )
+    assert "result" not in response
+    assert response["error"]["code"] == -32011
+    assert response["error"]["code"] != -32603
+
+
+def test_icd_create_unknown_element_does_not_become_conflict(
+    e2e_workspace, e2e_userrole_member, e2e_api_key_member
+) -> None:
+    """#2313 negative control: an unknown endpoint is still -32602.
+
+    Proves the new branch was not widened into the validation path: only
+    ``IcdConflictError`` maps to CONFLICT, while a missing ArchitectureElement
+    keeps its existing VALIDATION_ERROR answer.
+    """
+    source_id, _ = _create_architecture_pair(
+        str(e2e_workspace.id), e2e_api_key_member
+    )
+    response = _dispatch_jsonrpc(
+        "icd.create",
+        {
+            "workspace_id": str(e2e_workspace.id),
+            "name": "unknown-target-icd",
+            "source_element_id": source_id,
+            "target_element_id": str(uuid4()),
+        },
+        e2e_api_key_member,
+    )
+    assert "result" not in response
+    assert response["error"]["code"] == -32602
+    assert response["error"]["code"] != -32011
+
+
+def test_icd_read_unknown_id_stays_not_found(
+    e2e_workspace, e2e_userrole_member, e2e_api_key_member
+) -> None:
+    """#2313 negative control: an unknown ICD id is still -32004 / NOT_FOUND."""
+    response = _dispatch_jsonrpc(
+        "icd.read", {"id": str(uuid4())}, e2e_api_key_member
+    )
+    assert "result" not in response
+    assert response["error"]["code"] == -32004
+    assert response["error"]["code"] != -32011

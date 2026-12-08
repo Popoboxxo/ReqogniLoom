@@ -14,6 +14,8 @@ call arrives through:
 * the LLM-availability gate that precedes validation on the AI tools,
 * service-error -> MCP-code mapping (NOT_FOUND / VALIDATION_ERROR /
   PERMISSION_DENIED / INVALID_STATE / LLM_NOT_CONFIGURED / INTERNAL_ERROR),
+* the LLM capability gate -> LLM_CAPABILITY_DISABLED (-32012), not
+  INTERNAL_ERROR (#2312),
 * the CWE-209 masking contract (unmapped exceptions never leak their message).
 
 leaf_id : COMP-MC-003
@@ -21,6 +23,7 @@ req_id  : REQ-L2-MC-001
 """
 from __future__ import annotations
 
+import json
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
@@ -34,6 +37,8 @@ from application.base import (
 from application.requirement_service import RequirementService
 from auth_tenancy.context import AuthContext, AuthMethod
 from link_types.workspace_store import provision_workspace_link_types
+from llm_adapter.providers import LlmCapabilityDisabledError
+from mcp_server.protocol_handler import ProtocolHandler, ToolResult
 from mcp_server.tools.requirements import RequirementsToolGroup
 from persistence.middleware import clear_request_tenant, set_request_tenant
 from persistence.models import Tenant, User
@@ -736,3 +741,179 @@ def test_unknown_tool_name_returns_unknown_tool(caller):
 
     assert result.success is False
     assert result.error_code == "UNKNOWN_TOOL"
+
+
+# ---------------------------------------------------------------------------
+# LLM capability gate -> JSON-RPC code (#2312)
+# ---------------------------------------------------------------------------
+
+
+class _GroupRegistry:
+    """Minimal ToolRegistry stand-in that routes one tool to a real tool group.
+
+    Drives the whole chain ``ProtocolHandler -> group.execute_tool ->
+    map_tool_exception -> JSON-RPC frame`` without a live registry, which is
+    what makes the numeric assertion meaningful: the code is produced by the
+    production seam, not handed to the transport pre-wrapped.
+    """
+
+    def __init__(self, group: RequirementsToolGroup, auth_context: AuthContext) -> None:
+        self._group = group
+        self._auth_context = auth_context
+
+    def dispatch_request(
+        self, tool_name: str, params: dict, api_key: str
+    ) -> ToolResult:
+        return self._group.execute_tool(
+            tool_name=tool_name,
+            params=params,
+            auth_context=self._auth_context,
+            api_key=api_key,
+        )
+
+
+def _check_consistency_jsonrpc_response(
+    group: RequirementsToolGroup, auth_context: AuthContext
+) -> dict:
+    """Dispatch ``requirement.check_consistency`` and return the JSON-RPC frame."""
+    handler = ProtocolHandler(tool_registry=_GroupRegistry(group, auth_context))
+    body = json.dumps(
+        {
+            "jsonrpc": "2.0",
+            "method": "requirement.check_consistency",
+            "id": 2312,
+            "params": {"workspace_id": str(uuid4())},
+        }
+    ).encode()
+    return handler.handle_http_request(
+        body=body, headers={"HTTP_AUTHORIZATION": f"Bearer {_API_KEY}"}
+    )
+
+
+def test_disabled_capability_maps_to_llm_capability_disabled(monkeypatch):
+    """#2312: a capability gated off by LLM_CAPABILITIES is not INTERNAL_ERROR.
+
+    The adapter reports ``LLM_CAPABILITY_DISABLED``; the service must re-raise it
+    typed so the JSON-RPC frame carries the already-registered -32012 (the same
+    answer a handler returning that code gets), never -32603.
+    """
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    group, service = _group_with_service()
+    service.check_consistency.side_effect = LlmCapabilityDisabledError(
+        "Capability 'check_consistency' is not enabled. "
+        "Set LLM_CAPABILITIES to include it."
+    )
+
+    result = _exec(
+        group,
+        "requirement.check_consistency",
+        {"workspace_id": str(uuid4())},
+        _viewer_ctx(),
+    )
+    assert result.success is False
+    assert result.error_code == "LLM_CAPABILITY_DISABLED"
+
+    response = _check_consistency_jsonrpc_response(group, _viewer_ctx())
+    assert "result" not in response
+    assert response["error"]["code"] == -32012
+    assert response["error"]["code"] != -32603
+    assert response["error"]["message"].startswith("Capability 'check_consistency'")
+
+
+def test_unexpected_exception_in_check_consistency_stays_internal_error(monkeypatch):
+    """#2312: narrowing the blanket handler must not let a real defect escape.
+
+    An unmapped cause in the same handler still answers -32603 / INTERNAL_ERROR,
+    with the CWE-209-masked message — the central seam logs the detail.
+    """
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    group, service = _group_with_service()
+    leak = "SELECT * FROM persistence_requirement WHERE id='x'"
+    service.check_consistency.side_effect = RuntimeError(leak)
+
+    result = _exec(
+        group,
+        "requirement.check_consistency",
+        {"workspace_id": str(uuid4())},
+        _viewer_ctx(),
+    )
+    assert result.success is False
+    assert result.error_code == "INTERNAL_ERROR"
+    assert result.message == "An internal error occurred."
+    assert leak not in result.message
+
+    response = _check_consistency_jsonrpc_response(group, _viewer_ctx())
+    assert "result" not in response
+    assert response["error"]["code"] == -32603
+    assert response["error"]["code"] != -32012
+
+
+# ---------------------------------------------------------------------------
+# Disabled capability in requirement.decompose -> -32012 (#2316)
+# ---------------------------------------------------------------------------
+
+
+def _decompose_jsonrpc_response(
+    group: RequirementsToolGroup, auth_context: AuthContext
+) -> dict:
+    """Dispatch ``requirement.decompose`` and return the JSON-RPC frame."""
+    handler = ProtocolHandler(tool_registry=_GroupRegistry(group, auth_context))
+    body = json.dumps(
+        {
+            "jsonrpc": "2.0",
+            "method": "requirement.decompose",
+            "id": 2316,
+            "params": {"requirement_id": str(uuid4())},
+        }
+    ).encode()
+    return handler.handle_http_request(
+        body=body, headers={"HTTP_AUTHORIZATION": f"Bearer {_API_KEY}"}
+    )
+
+
+def test_disabled_capability_in_decompose_maps_to_llm_capability_disabled(monkeypatch):
+    """#2316: the router's LLM_CAPABILITY_DISABLED must answer -32012, not -32602.
+
+    ``_handle_decompose`` has no blanket ``except Exception``, so the exception
+    the service raises from the router's error dict reaches the central
+    ``map_tool_exception`` seam. Before #2316 the substring heuristic let the
+    capability code fall through to a bare ``ValueError``, which that seam maps
+    to VALIDATION_ERROR (-32602) — the wrong answer for an intentional gate.
+    """
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    monkeypatch.setattr(
+        "llm_adapter.services.decompose_requirement",
+        lambda **kwargs: {
+            "error": {
+                "code": "LLM_CAPABILITY_DISABLED",
+                "message": (
+                    "Capability 'decompose_requirement' is not enabled. "
+                    "Set LLM_CAPABILITIES to include it."
+                ),
+            }
+        },
+    )
+    group, service = _group_with_service()
+    # Drive the REAL RequirementService mapping inside the tool dispatch instead
+    # of handing the transport a pre-wrapped exception.
+    service.decompose.side_effect = (
+        lambda requirement_id, ctx: RequirementService._decompose_via_llm(
+            str(requirement_id)
+        )
+    )
+
+    result = _exec(
+        group,
+        "requirement.decompose",
+        {"requirement_id": str(uuid4())},
+        _viewer_ctx(),
+    )
+    assert result.success is False
+    assert result.error_code == "LLM_CAPABILITY_DISABLED"
+    assert result.error_code != "VALIDATION_ERROR"
+
+    response = _decompose_jsonrpc_response(group, _viewer_ctx())
+    assert "result" not in response
+    assert response["error"]["code"] == -32012
+    assert response["error"]["code"] != -32602
+    assert response["error"]["message"].startswith("Capability 'decompose_requirement'")

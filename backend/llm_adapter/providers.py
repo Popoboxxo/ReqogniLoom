@@ -66,6 +66,14 @@ logger = logging.getLogger(__name__)
 LLM_NOT_CONFIGURED = "LLM_NOT_CONFIGURED"
 LLM_PROVIDER_UNKNOWN = "LLM_PROVIDER_UNKNOWN"
 LLM_PROVIDER_ERROR = "LLM_PROVIDER_ERROR"
+#: Error code returned when the caller requests a capability that is gated off
+#: by ``LLM_CAPABILITIES`` (#1148). Deliberately distinct from
+#: ``LLM_NOT_CONFIGURED`` (which means "no/unknown provider is configured"):
+#: a disabled capability is an intentional deployment choice, but clients were
+#: treating it as a setup error because both cases returned the same code.
+#: Lives here, next to its typed exception, so the code and the error class
+#: have exactly one definition (#2312).
+LLM_CAPABILITY_DISABLED = "LLM_CAPABILITY_DISABLED"
 
 
 # ---------------------------------------------------------------------------
@@ -2721,6 +2729,18 @@ class LlmNotConfiguredError(Exception):
     code: str = LLM_NOT_CONFIGURED
 
 
+class LlmCapabilityDisabledError(Exception):
+    """Raised when a capability is gated off by ``LLM_CAPABILITIES``.
+
+    Carries the ``LLM_CAPABILITY_DISABLED`` code (#1148) so a boundary that is
+    handed the router's structured error can re-raise it as a typed refusal
+    instead of an anonymous string, and a transport can answer with the
+    registered ``-32012`` JSON-RPC code rather than ``INTERNAL_ERROR`` (#2312).
+    """
+
+    code: str = LLM_CAPABILITY_DISABLED
+
+
 class LlmProviderUnknownError(Exception):
     """Raised when LLM_PROVIDER names an unknown provider (code: LLM_PROVIDER_UNKNOWN)."""
 
@@ -2747,7 +2767,9 @@ __all__ = [
     "LLM_NOT_CONFIGURED",
     "LLM_PROVIDER_UNKNOWN",
     "LLM_PROVIDER_ERROR",
+    "LLM_CAPABILITY_DISABLED",
     # Exceptions
     "LlmNotConfiguredError",
     "LlmProviderUnknownError",
+    "LlmCapabilityDisabledError",
 ]

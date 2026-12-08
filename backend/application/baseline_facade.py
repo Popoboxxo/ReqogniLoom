@@ -1772,10 +1772,24 @@ def _remap_baseline_exc(exc: Exception) -> None:
         BaselineNotFoundError,
         DuplicateBaselineNameError,
         EmptyBaselineNameError,
+        ScopeMismatchError,
         ScopeNotAllowedError,
     )
 
-    if isinstance(exc, (ScopeNotAllowedError, EmptyBaselineNameError, DuplicateBaselineNameError)):
+    # #2314: ScopeMismatchError is the DiffEngine's "these two baselines cannot
+    # be compared" refusal (REQ-L2-BL-003) — a client-side precondition, not a
+    # server fault. Remapping it here (the seam every baseline facade method
+    # already routes through) answers the house 400 VALIDATION_ERROR instead of
+    # the generic 500 the view's ``except Exception`` fallback produced.
+    if isinstance(
+        exc,
+        (
+            ScopeMismatchError,
+            ScopeNotAllowedError,
+            EmptyBaselineNameError,
+            DuplicateBaselineNameError,
+        ),
+    ):
         raise ValidationError(str(exc)) from exc
     if isinstance(exc, BaselineNotFoundError):
         raise NotFoundError(str(exc)) from exc

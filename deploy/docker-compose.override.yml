@@ -60,6 +60,19 @@ services:
       # is forced False regardless of the .env value (REQ-115 hardening).
       DJANGO_ENV: ${DJANGO_ENV:-development}
       DEBUG: ${DEBUG:-True}
+      # Issue #2309: the `./backend:/app` bind mount below hides the image's
+      # baked /app/staticfiles/staticfiles.json manifest. With DEBUG=False (the
+      # repo-root .env default) every DRF Browsable-API render then died with
+      # "Missing staticfiles manifest entry for
+      # 'rest_framework/css/bootstrap.min.css'" -> 500 on
+      # GET /api/v1/... with `Accept: text/html`. Opt this stack into plain
+      # (non-manifest) storage: {% static %} resolves without a manifest and the
+      # browsable page renders 200. Accepted dev-only trade-off: the empty
+      # bind-mounted STATIC_ROOT means /static/... itself 404s, so the DRF CSS
+      # does not load — cosmetic next to a hard 500. Deliberately NOT set in
+      # deploy/docker-compose.yml: production and release images keep the
+      # manifest, which is what WhiteNoise hashing/compression needs.
+      STATICFILES_USE_MANIFEST: ${STATICFILES_USE_MANIFEST:-False}
       SECRET_KEY: ${SECRET_KEY:-dev-secret-key-change-in-production}
       LLM_PROVIDER: ${LLM_PROVIDER:-mock}
       # #2175: keep the reload supervisor out of the way for a long E2E run so
@@ -124,6 +137,14 @@ services:
       # Read-only: docs/se/ (SE requirements register) for the
       # migrate_se_docs management command (ReqFlow self-migration).
       - ./docs:/app/docs:ro
+      # #2310: the image is built from backend/ and therefore ships no repo-root
+      # VERSION, and the dev build passes no APP_VERSION build arg — so nothing
+      # in this container could resolve the product version. The tool-manifest
+      # generator ran here and committed `generated_from: reqogniloom==unknown`.
+      # Mount the committed VERSION next to the docs mount so the canonical
+      # resolver (reqogniloom.version.get_app_version) and the generator agree
+      # with the host. Release images still use the APP_VERSION build stamp.
+      - ./VERSION:/app/VERSION:ro
     # Issue #1116: do NOT run `manage.py migrate` here. This service connects as
     # the least-privilege app role (base file: DB_USER: ${DB_APP_USER:-reqogniloom_app}),
     # which cannot ALTER TABLE, so an inline migration crash-looped `up` with

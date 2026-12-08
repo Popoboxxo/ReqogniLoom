@@ -53,6 +53,7 @@ from llm_adapter.audit_logger import LlmAuditLogger, extract_token_usage
 from llm_adapter.dispatcher import AsyncTaskDispatcher
 from llm_adapter.interface import LlmResult
 from llm_adapter.providers import (
+    LLM_CAPABILITY_DISABLED,
     LLM_NOT_CONFIGURED,
     LLM_PROVIDER_ERROR,
     LlmNotConfiguredError,
@@ -82,12 +83,11 @@ _ASYNC_CAPABILITIES: set[str] = {"decompose_requirement", "check_consistency", "
 # All known capabilities
 _ALL_CAPABILITIES: set[str] = _SYNC_CAPABILITIES | _ASYNC_CAPABILITIES
 
-#: Error code returned when the caller requests a capability that is gated off
-#: by ``LLM_CAPABILITIES`` (#1148). Deliberately distinct from
-#: ``LLM_NOT_CONFIGURED`` (which means "no/unknown provider is configured"):
-#: a disabled capability is an intentional deployment choice, but clients were
-#: treating it as a setup error because both cases returned the same code.
-LLM_CAPABILITY_DISABLED = "LLM_CAPABILITY_DISABLED"
+# ``LLM_CAPABILITY_DISABLED`` (the #1148 code for a capability gated off by
+# ``LLM_CAPABILITIES``) is imported above from ``llm_adapter.providers``, where
+# it lives next to the other LLM error codes and its typed exception
+# ``LlmCapabilityDisabledError``. It stays re-exported via ``__all__`` below so
+# ``from llm_adapter.router import LLM_CAPABILITY_DISABLED`` keeps working.
 
 
 # ---------------------------------------------------------------------------

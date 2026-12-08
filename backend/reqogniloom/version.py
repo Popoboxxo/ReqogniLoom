@@ -31,11 +31,27 @@ logger = logging.getLogger(__name__)
 # VERSION file yields a usable value.
 _UNKNOWN = "unknown"
 
-# Root VERSION file, resolved relative to this module:
-#   backend/reqogniloom/version.py -> backend/reqogniloom -> backend -> <repo root>
-# Only present for local/non-container runs; a built image ships no repo root,
-# so the container path relies on the APP_VERSION env var (stamped at build).
-_VERSION_FILE = Path(__file__).resolve().parent.parent.parent / "VERSION"
+
+def _find_version_file() -> Path | None:
+    """Locate the repo-root ``VERSION`` file in both supported layouts.
+
+    Host: ``<repo>/backend/reqogniloom/version.py`` — the repo root is an
+    ancestor. Container: ``/app/reqogniloom/version.py`` — ``backend/`` *is*
+    ``/app``, so the repo root is not an ancestor at all; the file is only
+    reachable when it is mounted there (``deploy/docker-compose.override.yml``
+    binds ``./VERSION`` to ``/app/VERSION`` for the dev stack).
+
+    Walking the ancestors instead of a fixed ``parents[2]`` keeps both layouts
+    honest. The fixed three-level path used to land on ``/VERSION`` inside
+    Docker, so this endpoint reported ``unknown`` even when the file was
+    mounted while the tool-manifest generator (which already probes ancestors)
+    found it (#2310) — two resolvers, two answers for the same build.
+    """
+    for ancestor in Path(__file__).resolve().parents:
+        candidate = ancestor / "VERSION"
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 def _resolve_commit_sha() -> str:
@@ -81,8 +97,11 @@ def _resolve_app_version() -> str:
        ``VERSION`` file. Authoritative for a real deployed container, which
        ships no repo root. ``"unknown"`` (the docker-compose default) is
        treated as "not set" so the file fallback below runs instead.
-    2. The root ``VERSION`` file, read directly — dev-convenience fallback for
-       local/non-container runs where the repo root is present.
+    2. The repo-root ``VERSION`` file, read directly — dev-convenience fallback
+       for local/non-container runs, and for the dev container (where the
+       compose override mounts the file at ``/app/VERSION``). The file is
+       located by walking the module's ancestors, so host and container layouts
+       resolve without a hard-coded depth.
     3. The literal string ``"unknown"``.
 
     A missing/unreadable/empty VERSION file never crashes the endpoint: it logs
@@ -92,15 +111,23 @@ def _resolve_app_version() -> str:
     if env_version and env_version != _UNKNOWN:
         return env_version.strip()
 
+    version_file = _find_version_file()
+    if version_file is None:
+        logger.warning(
+            "VERSION file not found in any ancestor of %s; app_version unavailable",
+            Path(__file__).resolve(),
+        )
+        return _UNKNOWN
+
     try:
-        content = _VERSION_FILE.read_text(encoding="utf-8").strip()
+        content = version_file.read_text(encoding="utf-8").strip()
         if content:
             return content
-        logger.warning("VERSION file at %s is empty; app_version unavailable", _VERSION_FILE)
+        logger.warning("VERSION file at %s is empty; app_version unavailable", version_file)
     except FileNotFoundError:
-        logger.warning("VERSION file not found at %s; app_version unavailable", _VERSION_FILE)
+        logger.warning("VERSION file not found at %s; app_version unavailable", version_file)
     except OSError as exc:  # unreadable file, permission error, etc.
-        logger.warning("Could not read VERSION file at %s: %s", _VERSION_FILE, exc)
+        logger.warning("Could not read VERSION file at %s: %s", version_file, exc)
 
     return _UNKNOWN
 

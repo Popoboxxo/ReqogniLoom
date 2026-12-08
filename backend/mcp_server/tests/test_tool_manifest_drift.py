@@ -223,6 +223,56 @@ def test_committed_manifest_matches_live_registry() -> None:
 
 
 # ---------------------------------------------------------------------------
+# #2310 — generated_from must name a release, never "unknown"
+# ---------------------------------------------------------------------------
+
+#: ``reqogniloom==<semver>``; the same SemVer shape the release bump accepts.
+_GENERATED_FROM_RE = re.compile(r"^reqogniloom==\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
+
+
+def test_committed_manifest_records_a_concrete_version() -> None:
+    """The committed manifest must be attributable to a release (#2310).
+
+    ``generated_from`` was ``reqogniloom==unknown`` because the manifest is
+    regenerated *inside a container*, where the build path supplies no version
+    by default: the image is built from ``backend/`` (which carries no
+    ``VERSION``), and the dev build passes no ``APP_VERSION`` build arg. Only
+    a release build stamps ``APP_VERSION``. The dev compose override therefore
+    bind-mounts ``./VERSION:/app/VERSION:ro``; without that mount (or a
+    stamped image) the generator correctly reports ``unknown`` and MUST NOT be
+    committed. This gate fails in CI, where the committed file is checked, so a
+    regeneration run in a version-less container cannot ship unnoticed.
+    """
+    assert MANIFEST_PATH is not None, (
+        f"{_MANIFEST_SUFFIX} is unreachable; mount docs/ or set "
+        f"${_MANIFEST_PATH_ENV} so the provenance gate can run."
+    )
+    manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    generated_from = manifest.get("generated_from")
+
+    assert generated_from, (
+        f"{MANIFEST_PATH} has no 'generated_from' field. Regenerate it with "
+        "manage.py export_tool_manifest where a version source is visible."
+    )
+    assert generated_from != "reqogniloom==unknown", (
+        "the committed tool manifest was generated where no version source was "
+        "visible — build path: the backend image is built from backend/ (no "
+        "repo-root VERSION) and the dev build passes no APP_VERSION; in Docker "
+        "the VERSION file only exists via the deploy/docker-compose.override.yml "
+        "mount `./VERSION:/app/VERSION:ro`. Regenerate in the dev container:\n"
+        "  docker compose -p reqogniloom -f deploy/docker-compose.yml \\\n"
+        "    -f deploy/docker-compose.override.yml --project-directory . \\\n"
+        "    run --rm --no-deps -v /tmp/out:/out backend \\\n"
+        "      python manage.py export_tool_manifest --out /out/tool-manifest.json\n"
+        "then copy it over docs/agent-templates/tool-manifest.json."
+    )
+    assert _GENERATED_FROM_RE.match(generated_from), (
+        f"{MANIFEST_PATH}: generated_from {generated_from!r} is not "
+        "'reqogniloom==<semver>'. A dev/dirty build must not be committed."
+    )
+
+
+# ---------------------------------------------------------------------------
 # API-005 — name collisions must raise, never be silently deduplicated
 # ---------------------------------------------------------------------------
 

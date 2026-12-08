@@ -1459,10 +1459,11 @@ class RequirementsToolGroup(BaseToolGroup):
             return ToolResult.error("NOT_FOUND", str(exc))
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
-        except Exception:
-            # #697 (CWE-209): mask the unmapped cause, log it server-side.
-            logger.exception("requirement.check_consistency failed")
-            return ToolResult.error("INTERNAL_ERROR", "An internal error occurred.")
+        # #2312: no blanket ``except Exception`` here. It pre-empted the central
+        # ``map_tool_exception`` seam, which already turns an unmapped cause into
+        # the same CWE-209-masked INTERNAL_ERROR (``BaseToolGroup.execute_tool``)
+        # while letting a typed refusal — e.g. the LLM capability gate — map to
+        # its registered code instead of a server defect.
 
         write_mcp_audit(
             ctx=auth_context,

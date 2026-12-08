@@ -71,13 +71,29 @@ def collect_raw_tool_schemas(
 
 
 def build_manifest() -> dict[str, Any]:
-    import os
-    # Try to read VERSION file first; fall back to APP_VERSION env var (set at Docker build time)
-    version_file = REPO_ROOT / "VERSION"
-    if version_file.exists():
-        version = version_file.read_text(encoding="utf-8").strip()
-    else:
-        version = os.environ.get("APP_VERSION", "unknown")
+    """Build the manifest, stamped with the running application version.
+
+    The version comes from :func:`reqogniloom.version.get_app_version`, the
+    canonical resolver behind ``GET /api/v1/version/`` and the MCP
+    ``serverInfo`` payload (ADR-017):
+
+    1. ``APP_VERSION`` build stamp (a release image carries it from CI),
+    2. the repo-root ``VERSION`` file — in the dev container only reachable
+       because ``deploy/docker-compose.override.yml`` mounts it at
+       ``/app/VERSION`` (``backend/`` carries no ``VERSION``: the image build
+       context is ``backend/``),
+    3. the literal ``"unknown"``.
+
+    This deliberately does NOT re-implement that order. The old local copy read
+    ``VERSION`` first and ``APP_VERSION`` second; combined with a container
+    that had neither, it committed ``reqogniloom==unknown`` while the version
+    endpoint could resolve a different answer (#2310). Run the command where at
+    least one source is visible — a manifest stamped ``unknown`` is rejected by
+    ``mcp_server/tests/test_tool_manifest_drift.py``.
+    """
+    from reqogniloom.version import get_app_version
+
+    version = get_app_version()
 
     registry = ToolRegistry()
     registry._ensure_groups()

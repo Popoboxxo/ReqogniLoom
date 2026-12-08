@@ -293,6 +293,66 @@ def test_diff_service_failure_returns_500(authed_client, workspace) -> None:
     assert resp.status_code == 500, resp.content
 
 
+def test_diff_across_scopes_returns_400(authed_client, workspace) -> None:
+    """#2314: comparing a document with a project baseline is a client error.
+
+    ``DiffEngine`` raises ``baseline.exceptions.ScopeMismatchError``
+    (``diff_engine.py::_validate_scopes``, REQ-L2-BL-003). The facade seam
+    ``_remap_baseline_exc`` now maps it to the house ``ValidationError``, so the
+    endpoint answers the documented 400 ``VALIDATION_ERROR`` instead of leaking
+    the refusal as a generic 500 ``INTERNAL_SERVER_ERROR``.
+    """
+    requirement = _requirement(authed_client, workspace, title="Req for scope A")
+    document_baseline = _create(
+        authed_client,
+        workspace,
+        name="BL-doc-scope",
+        scope="document",
+        artifact_id=requirement["artifact_id"],
+    )
+    project_baseline = _create(authed_client, workspace, name="BL-project-scope")
+    assert document_baseline["scope"] == "document"
+    assert project_baseline["scope"] == "project"
+
+    resp = authed_client.get(
+        "/api/v1/baselines/diff/",
+        {
+            "baseline_a": document_baseline["id"],
+            "baseline_b": project_baseline["id"],
+        },
+    )
+    assert resp.status_code == 400, resp.content
+    error = resp.json()["error"]
+    assert error["code"] == "VALIDATION_ERROR"
+    assert "different scopes" in error["message"].lower()
+
+
+def test_diff_same_document_scope_still_returns_200(authed_client, workspace) -> None:
+    """The new remap must not fire for two baselines of the same scope."""
+    requirement = _requirement(authed_client, workspace, title="Req for scope B")
+    first = _create(
+        authed_client,
+        workspace,
+        name="BL-doc-a",
+        scope="document",
+        artifact_id=requirement["artifact_id"],
+    )
+    second = _create(
+        authed_client,
+        workspace,
+        name="BL-doc-b",
+        scope="document",
+        artifact_id=requirement["artifact_id"],
+    )
+
+    resp = authed_client.get(
+        "/api/v1/baselines/diff/",
+        {"baseline_a": first["id"], "baseline_b": second["id"]},
+    )
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["summary"] == {"added": 0, "removed": 0, "changed": 0}
+
+
 # ---------------------------------------------------------------------------
 # immutability + purge
 # ---------------------------------------------------------------------------

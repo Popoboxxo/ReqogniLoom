@@ -21,6 +21,7 @@ from application.base import (
     NotFoundError,
     ServiceBase,
     ValidationError,
+    llm_error_for_code,
 )
 from application.local_uid import generate_local_uid
 from application.optimistic_lock import (
@@ -470,11 +471,23 @@ class StakeholderNeedService(ServiceBase):
             raise NotFoundError(f"StakeholderNeed {need_id} not found.")
 
         from llm_adapter.services import derive_requirements
+
         response = derive_requirements(str(need_id))
-        
+
         if "error" in response:
+            error = response["error"]
+            # #2316: the same exact code -> exception mapping the requirement
+            # service uses. Before this, EVERY router error code (including
+            # LLM_NOT_CONFIGURED and BROKER_NOT_CONFIGURED) collapsed into an
+            # untyped ValueError, so no caller could tell them apart.
+            typed_error = llm_error_for_code(
+                error.get("code", ""),
+                error.get("message") or "LLM derivation dispatch failed.",
+            )
+            if typed_error is not None:
+                raise typed_error
             raise ValueError(
-                f"LLM derivation dispatch failed: {response['error'].get('message', response)}"
+                f"LLM derivation dispatch failed: {error.get('message', response)}"
             )
 
         return response
