@@ -133,7 +133,7 @@ services:
   # demand against `BACKEND_MEM_LIMIT`; raise the limit with it
   # (deploy/README.md, 'Resource requirements').
   backend:
-    image: ghcr.io/popoboxxo/reqogniloom-backend:${REQOGNILOOM_VERSION:-1.9.0-beta.10}@sha256:682799bd18f7fde900b399e593584dcbf583d292b8fe50bcc8f16b7e74052f6f
+    image: ghcr.io/popoboxxo/reqogniloom-backend:${REQOGNILOOM_VERSION:-1.9.0-beta.11}@sha256:8e8843a854d8276eb95e86892fcf63c160df6bde925c6eead0cd959d4339304c
     deploy:
       resources:
         limits:
@@ -203,7 +203,7 @@ services:
         condition: service_completed_successfully
 
   migrate:
-    image: ghcr.io/popoboxxo/reqogniloom-backend:${REQOGNILOOM_VERSION:-1.9.0-beta.10}@sha256:682799bd18f7fde900b399e593584dcbf583d292b8fe50bcc8f16b7e74052f6f
+    image: ghcr.io/popoboxxo/reqogniloom-backend:${REQOGNILOOM_VERSION:-1.9.0-beta.11}@sha256:8e8843a854d8276eb95e86892fcf63c160df6bde925c6eead0cd959d4339304c
     deploy:
       resources:
         limits:
@@ -262,7 +262,7 @@ services:
         fi
 
   frontend:
-    image: ghcr.io/popoboxxo/reqogniloom-frontend:${REQOGNILOOM_VERSION:-1.9.0-beta.10}@sha256:bd6258f730a35eeb44fb49138ce475c247141b4f75652917b68cbb0977983ca4
+    image: ghcr.io/popoboxxo/reqogniloom-frontend:${REQOGNILOOM_VERSION:-1.9.0-beta.11}@sha256:9312fd5e838278b9ee3e50dff340586876458c3b01a39f1187fe54ba08a9b789
     environment: *tz-env
     # TZ comes from the shared anchor; the frontend image has no other env.
     deploy:
