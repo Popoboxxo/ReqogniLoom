@@ -241,6 +241,22 @@ def test_create_then_get_round_trip_through_dispatch(caller):
     assert req["status"]  # engine-resolved, never empty
     assert req["version"] == 1
 
+    # Type-independence (#2350): the REST read used to mask
+    # verification_method for every non-SyReq type while this MCP read never
+    # did. The round trip below is the MCP half of that parity contract.
+    use_case = _create(
+        caller,
+        title="Round Trip UseCase",
+        type="UseCase",
+        verification_method="Analysis",
+    )
+    fetched_use_case = _exec(
+        group, "requirement.get", {"id": use_case["id"]}, caller[2]
+    )
+    assert fetched_use_case.success is True
+    assert fetched_use_case.data["requirement"]["type"] == "UseCase"
+    assert fetched_use_case.data["requirement"]["verification_method"] == "Analysis"
+
 
 def test_query_lists_created_requirements_with_count(caller):
     """requirement.query returns the workspace's requirements plus a count."""

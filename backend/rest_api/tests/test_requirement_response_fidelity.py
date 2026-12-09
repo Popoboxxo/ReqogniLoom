@@ -21,7 +21,7 @@ from rest_framework.test import APIClient
 
 from auth_tenancy.models import ROLE_ADMIN, UserRole
 from persistence.middleware import clear_request_tenant, set_request_tenant
-from persistence.models import Tenant, User, Workspace
+from persistence.models import Requirement, Tenant, User, Workspace
 
 _SECRET = "test-secret-not-a-real-key"
 
@@ -117,10 +117,12 @@ def test_get_reports_the_stored_type(fidelity_env):
 @override_settings(**_JWT_OVERRIDES)
 @pytest.mark.django_db
 def test_syreq_type_fields_are_reported(fidelity_env):
-    """``complexity_fibonacci`` / ``verification_method`` were missing too.
+    """``complexity_fibonacci`` was missing too.
 
-    They are only rendered for ``type == 'SyReq'`` (serializer
-    ``to_representation``), which is exactly the default type here.
+    It is the only remaining type-dependent field: the serializer
+    ``to_representation`` renders it for ``type == 'SyReq'`` only, which is
+    exactly the default type here. ``verification_method`` is no longer masked
+    for other types (#2350, see the matrix below).
     """
     client = _client(fidelity_env)
     requirement = _create_requirement(client, fidelity_env["workspace"].id)
@@ -271,6 +273,251 @@ def test_explicit_null_still_clears_verification_method(fidelity_env):
     body = resp.json()
     assert body.get("verification_method") is None
     assert body.get("complexity_fibonacci") is None
+
+
+# ---------------------------------------------------------------------------
+# #2350: verification_method is not type-dependent on the REST read
+# ---------------------------------------------------------------------------
+
+
+def _create_typed(client: APIClient, workspace_id: Any, **fields: Any) -> dict:
+    """POST a requirement carrying *fields*; returns the 201 body."""
+    resp = client.post(
+        "/api/v1/requirements/",
+        {"workspace_id": str(workspace_id), "title": "Typed requirement", **fields},
+        format="json",
+    )
+    assert resp.status_code == 201, resp.content
+    return resp.json()
+
+
+def _stored_verification_method(requirement_id: str) -> Any:
+    """Read the persisted column directly (not through the REST read path)."""
+    return Requirement.objects.get(id=requirement_id).verification_method
+
+
+@override_settings(**_JWT_OVERRIDES)
+@pytest.mark.django_db
+def test_usecase_verification_method_is_accepted_and_reported(fidelity_env):
+    """Matrix 1 + 5: POST UseCase + Analysis → 201, body AND DB carry it, GET too.
+
+    The write path never gated on the type (service/model), but the serializer
+    masked the value on read for every non-SyReq type (#2350).
+    """
+    client = _client(fidelity_env)
+    created = _create_typed(
+        client,
+        fidelity_env["workspace"].id,
+        type="UseCase",
+        verification_method="Analysis",
+    )
+
+    assert created["type"] == "UseCase"
+    assert created["verification_method"] == "Analysis"
+    assert _stored_verification_method(created["id"]) == "Analysis"
+
+    fresh = client.get(f"/api/v1/requirements/{created['id']}/")
+    assert fresh.status_code == 200, fresh.content
+    assert fresh.json()["verification_method"] == "Analysis"
+
+
+@override_settings(**_JWT_OVERRIDES)
+@pytest.mark.django_db
+def test_featurereq_verification_method_is_accepted_and_reported(fidelity_env):
+    """Matrix 2 + 5: POST FeatureReq + Inspection → 201, body AND DB carry it."""
+    client = _client(fidelity_env)
+    created = _create_typed(
+        client,
+        fidelity_env["workspace"].id,
+        type="FeatureReq",
+        verification_method="Inspection",
+    )
+
+    assert created["type"] == "FeatureReq"
+    assert created["verification_method"] == "Inspection"
+    assert _stored_verification_method(created["id"]) == "Inspection"
+
+    fresh = client.get(f"/api/v1/requirements/{created['id']}/")
+    assert fresh.status_code == 200, fresh.content
+    assert fresh.json()["verification_method"] == "Inspection"
+
+
+@override_settings(**_JWT_OVERRIDES)
+@pytest.mark.django_db
+def test_syreq_verification_method_regression(fidelity_env):
+    """Matrix 3: the SyReq path keeps working exactly as before."""
+    client = _client(fidelity_env)
+    created = _create_typed(
+        client,
+        fidelity_env["workspace"].id,
+        type="SyReq",
+        verification_method="Test",
+        complexity_fibonacci=8,
+    )
+
+    assert created["type"] == "SyReq"
+    assert created["verification_method"] == "Test"
+    assert created["complexity_fibonacci"] == 8
+    assert _stored_verification_method(created["id"]) == "Test"
+
+
+@override_settings(**_JWT_OVERRIDES)
+@pytest.mark.django_db
+def test_usecase_without_verification_method_answers_the_key_as_null(fidelity_env):
+    """Matrix 4: the key is present for every type, ``null`` when unset."""
+    client = _client(fidelity_env)
+    created = _create_typed(client, fidelity_env["workspace"].id, type="UseCase")
+
+    assert "verification_method" in created
+    assert created["verification_method"] is None
+    assert _stored_verification_method(created["id"]) is None
+
+    fresh = client.get(f"/api/v1/requirements/{created['id']}/").json()
+    assert "verification_method" in fresh
+    assert fresh["verification_method"] is None
+
+
+@override_settings(**_JWT_OVERRIDES)
+@pytest.mark.django_db
+def test_list_reports_verification_method_per_type(fidelity_env):
+    """Matrix 6: the list endpoint reports each row's stored value per type."""
+    client = _client(fidelity_env)
+    use_case = _create_typed(
+        client, fidelity_env["workspace"].id, type="UseCase", verification_method="Analysis"
+    )
+    feature = _create_typed(
+        client, fidelity_env["workspace"].id, type="FeatureReq", verification_method="Review"
+    )
+    syreq = _create_typed(
+        client, fidelity_env["workspace"].id, type="SyReq", verification_method="Test"
+    )
+
+    resp = client.get(f"/api/v1/requirements/?workspace_id={fidelity_env['workspace'].id}")
+    assert resp.status_code == 200, resp.content
+    by_id = {row["id"]: row for row in resp.json()["results"]}
+
+    assert by_id[use_case["id"]]["verification_method"] == "Analysis"
+    assert by_id[feature["id"]]["verification_method"] == "Review"
+    assert by_id[syreq["id"]]["verification_method"] == "Test"
+
+
+@override_settings(**_JWT_OVERRIDES)
+@pytest.mark.django_db
+def test_patch_usecase_verification_method_round_trips(fidelity_env):
+    """Matrix 7: PATCH UseCase → Review → 200, and a fresh GET agrees."""
+    client = _client(fidelity_env)
+    created = _create_typed(client, fidelity_env["workspace"].id, type="UseCase")
+
+    resp = client.patch(
+        f"/api/v1/requirements/{created['id']}/",
+        {"verification_method": "Review"},
+        format="json",
+    )
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["verification_method"] == "Review"
+    assert _stored_verification_method(created["id"]) == "Review"
+
+    fresh = client.get(f"/api/v1/requirements/{created['id']}/").json()
+    assert fresh["verification_method"] == "Review"
+
+
+@override_settings(**_JWT_OVERRIDES)
+@pytest.mark.django_db
+def test_patch_usecase_verification_method_null_clears_it(fidelity_env):
+    """Matrix 8: an explicit ``null`` clears the value for a UseCase too."""
+    client = _client(fidelity_env)
+    created = _create_typed(
+        client, fidelity_env["workspace"].id, type="UseCase", verification_method="Test"
+    )
+
+    resp = client.patch(
+        f"/api/v1/requirements/{created['id']}/",
+        {"verification_method": None},
+        format="json",
+    )
+
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["verification_method"] is None
+    assert _stored_verification_method(created["id"]) is None
+
+
+@override_settings(**_JWT_OVERRIDES)
+@pytest.mark.django_db
+def test_unrelated_patch_preserves_usecase_verification_method(fidelity_env):
+    """Matrix 9: omission means unchanged, for a UseCase as for a SyReq."""
+    client = _client(fidelity_env)
+    created = _create_typed(
+        client, fidelity_env["workspace"].id, type="UseCase", verification_method="Inspection"
+    )
+
+    resp = client.patch(
+        f"/api/v1/requirements/{created['id']}/",
+        {"title": "Renamed, unrelated to verification_method"},
+        format="json",
+    )
+
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["verification_method"] == "Inspection"
+    assert _stored_verification_method(created["id"]) == "Inspection"
+
+
+@override_settings(**_JWT_OVERRIDES)
+@pytest.mark.django_db
+def test_invalid_verification_method_is_a_field_level_400(fidelity_env):
+    """Matrix 10: only an invalid value is a 400; the type never is.
+
+    PATCH runs the attribute-definition gate before the serializer, so the
+    detail entry is the definition's enum error, but the contract is the same:
+    ``VALIDATION_ERROR`` with a ``verification_method`` detail and no write.
+    """
+    client = _client(fidelity_env)
+    created = _create_typed(
+        client, fidelity_env["workspace"].id, type="UseCase", verification_method="Review"
+    )
+
+    resp = client.patch(
+        f"/api/v1/requirements/{created['id']}/",
+        {"verification_method": "Foo"},
+        format="json",
+    )
+
+    assert resp.status_code == 400, resp.content
+    body = resp.json()
+    assert body["error"]["code"] == "VALIDATION_ERROR"
+    assert body["error"]["details"][0]["field"] == "verification_method"
+    # The rejected write changed nothing.
+    assert _stored_verification_method(created["id"]) == "Review"
+
+
+@override_settings(**_JWT_OVERRIDES)
+@pytest.mark.django_db
+def test_type_change_syreq_to_usecase_keeps_verification_method_readable(fidelity_env):
+    """Matrix 11: the stored value survives a type change and stays readable."""
+    client = _client(fidelity_env)
+    created = _create_typed(
+        client,
+        fidelity_env["workspace"].id,
+        type="SyReq",
+        verification_method="Demonstration",
+        complexity_fibonacci=5,
+    )
+
+    resp = client.patch(
+        f"/api/v1/requirements/{created['id']}/",
+        {"type": "UseCase"},
+        format="json",
+    )
+
+    assert resp.status_code == 200, resp.content
+    body = resp.json()
+    assert body["type"] == "UseCase"
+    assert body["verification_method"] == "Demonstration"
+    # complexity_fibonacci stays type-dependent.
+    assert "complexity_fibonacci" not in body
+
+    fresh = client.get(f"/api/v1/requirements/{created['id']}/").json()
+    assert fresh["verification_method"] == "Demonstration"
+    assert _stored_verification_method(created["id"]) == "Demonstration"
 
 
 @override_settings(**_JWT_OVERRIDES)
