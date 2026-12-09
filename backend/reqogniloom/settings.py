@@ -364,16 +364,69 @@ except UndefinedValueError as exc:
 # ---------------------------------------------------------------------------
 # CORS (REQ-081)
 # ---------------------------------------------------------------------------
+# The middleware (corsheaders.middleware.CorsMiddleware, see MIDDLEWARE) is
+# what actually turns these values into response headers; without it the
+# settings below are inert configuration (issue #2339).
+from corsheaders.defaults import default_headers  # noqa: E402  # local to the CORS block
+
 # SECURITY: Reflecting an arbitrary Origin together with
 # Access-Control-Allow-Credentials: true lets any site issue credentialed
 # cross-origin requests. Restrict allowed origins to an explicit allowlist
-# sourced from the environment instead of using a wildcard.
-CORS_ALLOWED_ORIGINS: list[str] = config(
-    "CORS_ALLOWED_ORIGINS",
-    default="http://localhost:3000,http://localhost:5173",
-    cast=Csv(),
-)
+# sourced from the environment instead of using a wildcard. Deliberately not
+# env-configurable: a single deployment-wide switch would turn the allowlist
+# into a wildcard everywhere.
+CORS_ALLOW_ALL_ORIGINS: bool = False
 
+
+def _validate_cors_origins(origins: list[str]) -> list[str]:
+    """Reject '*'/'null' and non-origin entries; return stripped origins (REQ-081).
+
+    ``*`` is the wildcard. ``null`` is the Origin a sandboxed iframe or a
+    ``file://`` page sends — reflecting it would let exactly those opaque
+    contexts read credentialed responses, which is the hole the allowlist
+    exists to close. Both are refused at startup instead of silently
+    weakening every cross-origin response.
+
+    Entries are also stripped and must be a bare Origin
+    (``scheme://host[:port]``): a browser never sends a trailing slash or a
+    path, so ``http://localhost:5173/`` would compare unequal to every real
+    Origin and be silently inert.
+    """
+    cleaned = [o.strip() for o in origins]
+    bad = sorted({o for o in cleaned if o.lower() in {"*", "null"}})
+    if bad:
+        raise ImproperlyConfigured(
+            f"CORS_ALLOWED_ORIGINS must not contain {bad}: configure exact origins."
+        )
+    with_path = sorted({o for o in cleaned if "/" in o.split("://", 1)[-1]})
+    if with_path:
+        raise ImproperlyConfigured(
+            "CORS_ALLOWED_ORIGINS entries must be scheme://host[:port] without a "
+            f"path or trailing slash: {with_path}"
+        )
+    return cleaned
+
+
+CORS_ALLOWED_ORIGINS: list[str] = _validate_cors_origins(
+    config(
+        "CORS_ALLOWED_ORIGINS",
+        default="http://localhost:3000,http://localhost:5173",
+        cast=Csv(),
+    )
+)
+CORS_ALLOW_CREDENTIALS: bool = True
+# The browser sends these on a real cross-origin request, so the preflight has
+# to allow them: the framework defaults (content-type, authorization,
+# x-csrftoken, ...) plus the project-specific ones below.
+#   x-api-key       - REST API-key auth (the header the MCP/API clients send)
+#   if-match        - optimistic locking (ETag preconditions)
+#   idempotency-key - idempotent import/retry of state-changing requests
+CORS_ALLOW_HEADERS: list[str] = [
+    *default_headers,
+    "x-api-key",
+    "if-match",
+    "idempotency-key",
+]
 # GH-868: an ``ETag`` is only usable by a browser when the header is exposed to
 # cross-origin scripts; without this entry a direct :8001 API call from the SPA
 # origin can *send* ``If-Match`` but never *read* the tag it should echo back.
@@ -386,7 +439,19 @@ CORS_ALLOWED_ORIGINS: list[str] = config(
 # not allowed to read, so without exposing it the session would appear to mint
 # but could never be resumed from the SPA origin. Native (non-browser) MCP
 # clients read response headers unrestricted and are unaffected either way.
-CORS_EXPOSE_HEADERS: list[str] = ["ETag", "Mcp-Session-Id"]
+#
+# ``Content-Disposition`` (export/import downloads) and ``Retry-After``
+# (throttling) are read by the SPA, so they are exposed as well.
+CORS_EXPOSE_HEADERS: list[str] = [
+    "ETag",
+    "Mcp-Session-Id",
+    "Content-Disposition",
+    "Retry-After",
+]
+# Only /api/ goes through the middleware. /mcp/ and the deprecated
+# /api/v1/mcp/ alias keep the hand-rolled helper in mcp_server/views.py: one
+# writer per response, otherwise both would add the same headers twice.
+CORS_URLS_REGEX: str = r"^/api/(?!v1/mcp(?:/|$)).*$"
 
 # ---------------------------------------------------------------------------
 # CSRF (REQ-138)
@@ -449,6 +514,8 @@ DJANGO_APPS = [
 ]
 
 THIRD_PARTY_APPS = [
+    # REQ-081 / #2339: django-cors-headers ships the CorsMiddleware below.
+    "corsheaders",
     "rest_framework",
     "drf_spectacular",
     "django_celery_beat",
@@ -495,6 +562,13 @@ MIDDLEWARE = [
     # to trace. Injects a UUID per request into X-Request-ID response header and
     # thread-local context so log messages carry the ID for tracing (SA-46).
     "reqogniloom.middleware.RequestIdMiddleware",
+    # REQ-081 / #2339: the CORS middleware must sit above authentication (and
+    # Session/Common/CSRF) so a credential-less preflight is answered here and
+    # never reaches DRF auth, which would reject it with 401 before the browser
+    # ever learns whether the real request may proceed. RequestId stays above
+    # it so preflight responses keep their X-Request-ID; CORS_URLS_REGEX limits
+    # the middleware to /api/ anyway (/mcp/ keeps mcp_server/views.py's helper).
+    "corsheaders.middleware.CorsMiddleware",
     # #2087: a NUL byte in a query parameter must be a JSON 400, not a
     # database-level 500. Placed after RequestId so the envelope carries the id.
     "reqogniloom.middleware.NulByteRejectionMiddleware",

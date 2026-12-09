@@ -394,6 +394,13 @@
   },
   "loading": "Laden...",
   "restoringSession": "Sitzung wird wiederhergestellt…",
+  "sessionRestore": {
+    "slowHint": "Die Verbindung antwortet nicht. Sie können es erneut versuchen oder zum Login wechseln.",
+    "serverError": "Der Server konnte die Sitzung nicht prüfen. Bitte erneut versuchen.",
+    "networkError": "Keine Verbindung zum Server. Bitte Netzwerk prüfen und erneut versuchen.",
+    "retry": "Erneut versuchen",
+    "toLogin": "Zum Login"
+  },
   "common": {
     "close": "Schließen",
     "yes": "Ja",

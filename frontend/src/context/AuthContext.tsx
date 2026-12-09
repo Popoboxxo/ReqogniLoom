@@ -32,9 +32,24 @@ import {
   resetUnauthorizedGuard,
   setUnauthorizedHandler,
 } from "../api/client";
+import { ApiRequestError } from "../api/errors";
 import { mfaApi } from "../api/mfa";
 import { purgePwaCaches } from "../pwa/register";
 const AUTH_TRANSITION_TIMEOUT_MS = 30_000;
+
+/**
+ * Issue #2345: the mount-time session restore (`GET /auth/me/`) gets its own
+ * deadline instead of inheriting the API client's generic 30 s request
+ * timeout. A hanging proxy or an unanswered backend used to leave the
+ * "restoring" first paint up for up to 30 s with no error state and no way out.
+ */
+export const RESTORE_SESSION_TIMEOUT_MS = 8_000;
+
+/**
+ * After this long a still-running restore is announced as *slow* (with
+ * retry/login actions) while it keeps running until the deadline above.
+ */
+export const RESTORE_SLOW_HINT_MS = 5_000;
 
 /**
  * Why a login attempt failed, so the form can name the actual cause instead of
@@ -121,6 +136,55 @@ export interface LoginResponse {
  */
 export type AuthStatus = "restoring" | "authenticated" | "anonymous";
 
+/**
+ * Lifecycle of the session restore itself (issue #2345), independent of
+ * {@link AuthStatus}:
+ * - "pending" — the probe is running under its deadline.
+ * - "slow"    — 5 s elapsed without an answer; the UI may offer actions.
+ * - "failed"  — the deadline expired or the server answered 5xx/transport
+ *               failure. The status is then "anonymous", but this is *not*
+ *               the same as "not logged in": the UI must not silently
+ *               redirect to /login.
+ * - "idle"    — the probe settled (success, 401/403 or retry reset).
+ */
+export type RestorePhase = "pending" | "slow" | "failed" | "idle";
+
+/** Why the restore failed: HTTP 5xx (`server`) or deadline/transport (`network`). */
+export type RestoreFailure = "server" | "network";
+
+export interface RestoreState {
+  phase: RestorePhase;
+  failure: RestoreFailure | null;
+  /** Re-runs the restore with a fresh deadline; aborts the previous probe. */
+  retry: () => void;
+}
+
+/** The state half of {@link RestoreState}; `retry` is a stable callback. */
+type RestoreProgress = Omit<RestoreState, "retry">;
+
+/** Rejection of the restore deadline race (issue #2345). */
+class RestoreDeadlineError extends Error {
+  constructor() {
+    super(`Session restore did not settle within ${RESTORE_SESSION_TIMEOUT_MS}ms`);
+    this.name = "RestoreDeadlineError";
+  }
+}
+
+/**
+ * Transport-level restore failure: the deadline abort or a fetch rejection
+ * (offline, DNS, proxy down). Deliberately NOT an `ApiRequestError` — a 401 is
+ * the normal anonymous path and a 5xx is classified separately.
+ */
+function isRestoreTransportFailure(error: unknown): boolean {
+  if (error instanceof RestoreDeadlineError) return true;
+  if (error instanceof TypeError) return true;
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { name?: unknown }).name === "AbortError"
+  );
+}
+
 /** Shape returned by GET /auth/me/ and POST /auth/login/. */
 interface IdentityPayload {
   user: AuthUser;
@@ -145,6 +209,12 @@ export interface AuthState {
    * gates the tenant-admin-only User Management surface. UX-only: real
    * enforcement lives server-side (`UserViewSet` / MCP `users` tool group). */
   isTenantAdmin: boolean;
+  /**
+   * Session-restore state (issue #2345): slow hint, failure classification
+   * and retry. `status` stays the three-valued {@link AuthStatus}; this object
+   * adds the "why" without conflating a 5xx/timeout with "not logged in".
+   */
+  restore: RestoreState;
   /** POST /api/v1/auth/login/ — resolves with the next step on success */
   login: (credentials: LoginCredentials) => Promise<LoginOutcome>;
   /** POST /api/v1/auth/login/mfa/ — finish the two-step login (#1308) */
@@ -183,6 +253,13 @@ export function AuthProvider({
   const [tenantId, setTenantId] = useState<string | null>(null);
   const [roles, setRoles] = useState<string[]>([]);
   const [isTenantAdmin, setIsTenantAdmin] = useState<boolean>(false);
+  // Issue #2345: the restore's own state (slow/failed/idle) plus the attempt
+  // counter that re-runs its effect on retry.
+  const [restoreProgress, setRestoreProgress] = useState<RestoreProgress>({
+    phase: "pending",
+    failure: null,
+  });
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
   const authGeneration = useRef(0);
   const cookieTransitionInFlight = useRef(0);
   const cookieTransitionTail = useRef<Promise<void>>(Promise.resolve());
@@ -194,6 +271,13 @@ export function AuthProvider({
     setRoles([]);
     setIsTenantAdmin(false);
     setStatus("anonymous");
+    // Idempotent on purpose: a login/401 chain may clear an already-idle
+    // restore, and an identical state object makes React bail out.
+    setRestoreProgress((current) =>
+      current.phase === "idle" && current.failure === null
+        ? current
+        : { phase: "idle", failure: null }
+    );
   }, []);
 
   const invalidateAuth = useCallback(() => {
@@ -225,31 +309,101 @@ export function AuthProvider({
     setRoles(data.roles ?? []);
     setIsTenantAdmin(data.is_tenant_admin ?? false);
     setStatus("authenticated");
+    setRestoreProgress((current) =>
+      current.phase === "idle" && current.failure === null
+        ? current
+        : { phase: "idle", failure: null }
+    );
     resetUnauthorizedGuard();
   }, []);
 
   // Restore the session from the httpOnly cookie via GET /auth/me/ (REQ-052).
   // A 401 (no/expired cookie) simply resolves to the anonymous state.
+  //
+  // Issue #2345: the probe runs under its own deadline instead of the
+  // client's generic timeout, and reports *why* it ended through `restore`:
+  // - 200                      → authenticated / restore idle
+  // - 401/403/other 4xx        → anonymous / restore idle (normal login path)
+  // - 5xx                      → anonymous / restore failed(server)
+  // - deadline / network error → anonymous / restore failed(network)
+  // The deadline is a Promise.race instead of signal propagation into the
+  // silent refresh: that refresh is single-flight (client.ts), so aborting it
+  // from one caller would kill the shared refresh of every parallel caller.
+  // weather, retry joins the still-running refresh and only gets a new 8 s
+  // state window. A 5xx on the silent refresh itself surfaces as a 401 →
+  // anonymous/idle (limitation R2, pinned by T4c).
+  // Because a caller signal overrides the client timeout (client.ts), this
+  // race is the only deadline for the /auth/me/ fetch; on expiry the
+  // controller is aborted. Late results are dropped by the cancelled and
+  // generation guards below.
   useEffect(() => {
     let cancelled = false;
     const generation = authGeneration.current;
-    (async () => {
+    const controller = new AbortController();
+    let deadlineReject: ((reason: unknown) => void) | null = null;
+    const deadline = new Promise<never>((_resolve, reject) => {
+      deadlineReject = reject;
+    });
+
+    const slowTimer = setTimeout(() => {
+      if (cancelled || generation !== authGeneration.current) return;
+      setRestoreProgress((current) =>
+        current.phase === "pending" ? { phase: "slow", failure: null } : current
+      );
+    }, RESTORE_SLOW_HINT_MS);
+    const deadlineTimer = setTimeout(() => {
+      if (cancelled) return;
+      controller.abort();
+      deadlineReject?.(new RestoreDeadlineError());
+    }, RESTORE_SESSION_TIMEOUT_MS);
+
+    void (async () => {
       try {
-        const data = await apiClient.get<IdentityPayload>("/auth/me/", {
-          suppressUnauthorizedNotification: true,
-        });
+        const data = await Promise.race([
+          apiClient.get<IdentityPayload>("/auth/me/", {
+            signal: controller.signal,
+            suppressUnauthorizedNotification: true,
+          }),
+          deadline,
+        ]);
         if (cancelled) return;
         if (generation !== authGeneration.current) return;
         if (data?.user) applyIdentity(data, generation);
         else clearAuth();
-      } catch {
-        if (!cancelled && generation === authGeneration.current) clearAuth();
+      } catch (error) {
+        if (cancelled || generation !== authGeneration.current) return;
+        if (isRestoreTransportFailure(error)) {
+          clearAuth();
+          setRestoreProgress({ phase: "failed", failure: "network" });
+        } else if (error instanceof ApiRequestError && error.status >= 500) {
+          clearAuth();
+          setRestoreProgress({ phase: "failed", failure: "server" });
+        } else {
+          // 401/403/other 4xx: "not logged in" is the normal anonymous path.
+          clearAuth();
+        }
+      } finally {
+        clearTimeout(slowTimer);
+        clearTimeout(deadlineTimer);
       }
     })();
+
     return () => {
+      // Unmount or retry: real cancellation of this probe.
       cancelled = true;
+      clearTimeout(slowTimer);
+      clearTimeout(deadlineTimer);
+      controller.abort();
     };
-  }, [applyIdentity, clearAuth]);
+  }, [applyIdentity, clearAuth, restoreAttempt]);
+
+  /** Re-runs the restore with a fresh deadline; the effect cleanup aborts the
+   * previous probe (issue #2345). */
+  const retryRestore = useCallback(() => {
+    setStatus("restoring");
+    setRestoreProgress({ phase: "pending", failure: null });
+    setRestoreAttempt((attempt) => attempt + 1);
+  }, []);
 
   // Wire 401/403 handler (REQ-L2-RF-010)
   useEffect(() => {
@@ -436,6 +590,11 @@ export function AuthProvider({
       tenantId,
       roles,
       isTenantAdmin,
+      restore: {
+        phase: restoreProgress.phase,
+        failure: restoreProgress.failure,
+        retry: retryRestore,
+      },
       login,
       completeMfaLogin,
       updateProfile,
@@ -448,6 +607,8 @@ export function AuthProvider({
       tenantId,
       roles,
       isTenantAdmin,
+      restoreProgress,
+      retryRestore,
       login,
       completeMfaLogin,
       updateProfile,
