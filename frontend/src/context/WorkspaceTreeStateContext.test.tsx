@@ -15,10 +15,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useEffect } from "react";
-import {
-  WorkspaceTreeStateProvider,
-  useWorkspaceTreeState,
-} from "./WorkspaceTreeStateContext";
+import { WorkspaceTreeStateProvider, useWorkspaceTreeState } from "./WorkspaceTreeStateContext";
 
 /** Counts mounts so a remount (instead of a reset) is detectable. */
 const mounts = vi.fn();
