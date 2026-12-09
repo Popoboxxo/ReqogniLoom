@@ -21,7 +21,7 @@ import uuid
 import pytest
 from rest_framework.test import APIClient
 
-from auth_tenancy.models import ROLE_ADMIN, UserRole
+from auth_tenancy.models import ROLE_ADMIN, ROLE_EDITOR, UserRole
 from persistence.middleware import clear_request_tenant, set_request_tenant
 from persistence.models import Tenant, User, Workspace
 
@@ -97,6 +97,108 @@ def test_retrieve_and_unknown_id_contract() -> None:
     missing = client.get(f"/api/v1/workspaces/{uuid.uuid4()}/")
     assert missing.status_code == 404, missing.content
     assert missing.json()["error"]["code"] == "NOT_FOUND"
+
+
+# ---------------------------------------------------------------------------
+# #2341: GET /workspaces/ is exactly the readable set
+# ---------------------------------------------------------------------------
+
+
+def _second_workspace(tenant: Tenant) -> Workspace:
+    set_request_tenant(tenant.id)
+    try:
+        return Workspace.objects.create(tenant=tenant, name="Second WS", preset={})
+    finally:
+        clear_request_tenant()
+
+
+def _member_scenario() -> tuple[Tenant, User, Workspace, Workspace]:
+    """Tenant + user holding a role in the first workspace only."""
+    tenant, user, first = _scenario()
+    return tenant, user, first, _second_workspace(tenant)
+
+
+def _listed_ids(user: User) -> set[str]:
+    resp = _client(user).get("/api/v1/workspaces/")
+    assert resp.status_code == 200, resp.content
+    return {row["id"] for row in resp.json()["results"]}
+
+
+def test_list_only_returns_workspaces_with_a_role() -> None:
+    """A member sees their workspace, not every workspace of the tenant."""
+    _, user, first, second = _member_scenario()
+
+    assert _listed_ids(user) == {str(first.id)}
+    assert str(second.id) not in _listed_ids(user)
+
+
+def test_list_includes_all_workspaces_for_a_tenant_admin_without_user_role() -> None:
+    """Tenant-admin elevation: no workspace role is needed to see the tenant."""
+    tenant, user, first, second = _member_scenario()
+    set_request_tenant(tenant.id)
+    try:
+        from auth_tenancy.models import TenantRole
+
+        TenantRole.objects.create(tenant=tenant, user=user, role=TenantRole.ROLE_ADMIN)
+    finally:
+        clear_request_tenant()
+
+    assert _listed_ids(user) == {str(first.id), str(second.id)}
+
+
+def _grant(tenant: Tenant, user: User, workspace: Workspace, role: str) -> None:
+    set_request_tenant(tenant.id)
+    try:
+        UserRole.objects.create(
+            tenant=tenant, user=user, workspace=workspace, role=role
+        )
+    finally:
+        clear_request_tenant()
+
+
+def test_list_excludes_a_suspended_role() -> None:
+    """Suspension removes read authority for that workspace only.
+
+    The caller keeps an active role in the second workspace (so the RBAC
+    matrix admits the request); the suspended assignment must still drop the
+    first workspace from the listed set.
+    """
+    from django.utils import timezone
+
+    tenant, user, first, second = _member_scenario()
+    _grant(tenant, user, second, ROLE_EDITOR)
+    set_request_tenant(tenant.id)
+    try:
+        UserRole.objects.filter(user=user, workspace=first).update(
+            suspended_at=timezone.now()
+        )
+    finally:
+        clear_request_tenant()
+
+    assert _listed_ids(user) == {str(second.id)}
+
+
+def test_non_member_keeps_detail_read_but_workspace_scoped_endpoints_deny() -> None:
+    """#2341: ``get_workspace`` stays a tenant-wide metadata read.
+
+    Only the LIST is narrowed: a tenant member without a role in a workspace
+    can still read its metadata by id, while workspace-scoped endpoints
+    (here: the workspace banner) keep their own RBAC denial. A foreign
+    tenant's workspace stays invisible (404).
+    """
+    tenant, user, _first, second = _member_scenario()
+    other_tenant, _other_user, foreign = _scenario()
+    assert other_tenant.id != tenant.id
+    client = _client(user)
+
+    detail = client.get(f"/api/v1/workspaces/{second.id}/")
+    assert detail.status_code == 200, detail.content
+
+    banner = client.get(f"/api/v1/workspaces/{second.id}/banner/")
+    assert banner.status_code == 403, banner.content
+
+    foreign_detail = client.get(f"/api/v1/workspaces/{foreign.id}/")
+    assert foreign_detail.status_code == 404, foreign_detail.content
 
 
 # ---------------------------------------------------------------------------

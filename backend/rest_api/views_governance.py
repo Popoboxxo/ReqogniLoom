@@ -2158,8 +2158,10 @@ class WorkspaceViewSet(BaseEntityViewSet):
     """ViewSet for Workspace lookup (REQ-L1-017).
 
     Read-only surface: workspaces are provisioned via seeding / admin tooling
-    today. ``list`` returns all workspaces of the active tenant; ``retrieve``
-    fetches a single workspace by id. Tenant scoping is enforced by
+    today. ``list`` returns the workspaces the caller may read (#2341: the
+    non-suspended role assignments, the whole tenant for a tenant-admin, or the
+    API-key fence); ``retrieve`` fetches a single workspace by id as a
+    tenant-wide metadata read. Tenant scoping is enforced by
     WorkspaceService via TenantContext.
     """
 

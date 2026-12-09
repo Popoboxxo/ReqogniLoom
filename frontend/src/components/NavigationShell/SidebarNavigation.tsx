@@ -411,8 +411,9 @@ export function SidebarNavigation(): JSX.Element {
       setLangNotice({ kind: "info", text: t("nav.languageSessionOnly") });
       return;
     }
-    // The DEFAULT_WORKSPACE placeholder's id is a fake UUID (or an E2E
-    // override) — PATCHing it would 404. Skip persistence until a real
+    // The DEFAULT_WORKSPACE placeholder is the fixed fake UUID used until the
+    // validated workspace list resolves (#2341: the persisted id is only a
+    // candidate now) — PATCHing it would 404. Skip persistence until a real
     // workspace has loaded; the local language switch above still applies.
     if (!activeWorkspace || activeWorkspace === DEFAULT_WORKSPACE) return;
     setLangNotice(null);

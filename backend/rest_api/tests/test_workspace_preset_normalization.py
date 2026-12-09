@@ -138,11 +138,11 @@ def test_serializer_emits_one_shape_for_all_three_stored_shapes(stored):
 # ---------------------------------------------------------------------------
 
 
-def _make_auth_context(*, tenant_id):
+def _make_auth_context(*, tenant_id, user_id=None):
     from auth_tenancy.context import AuthContext, AuthMethod
 
     return AuthContext(
-        user_id=uuid.uuid4(),
+        user_id=user_id or uuid.uuid4(),
         tenant_id=tenant_id,
         active_roles=("admin",),
         auth_method=AuthMethod.BEARER_TOKEN,
@@ -151,22 +151,35 @@ def _make_auth_context(*, tenant_id):
 
 def _legacy_workspace():
     """A workspace whose preset blob only has the pre-"tier" ``name`` key."""
+    from auth_tenancy.models import ROLE_ADMIN, UserRole
+    from persistence.models import User
+
     tenant = Tenant.objects.create(name="LegacyPresetTenant")
     TenantContext.set_tenant(tenant.id)
     try:
         workspace = Workspace.objects.create(
             tenant=tenant, name="Demo", preset={"name": "extended"}
         )
+        # #2341: the workspace list is narrowed to the caller's readable
+        # workspaces, so the request needs a real user holding a role.
+        user = User.objects.create(
+            username="legacy-preset-user",
+            email="legacy@t.test",
+            tenant=tenant,
+        )
+        UserRole.objects.create(
+            tenant=tenant, user=user, workspace=workspace, role=ROLE_ADMIN
+        )
     finally:
         TenantContext.clear_tenant()
-    return tenant, workspace
+    return tenant, workspace, user
 
 
 def test_retrieve_normalises_a_legacy_seeded_workspace():
-    tenant, workspace = _legacy_workspace()
+    tenant, workspace, user = _legacy_workspace()
 
     req = APIRequestFactory().get(f"/api/v1/workspaces/{workspace.id}/")
-    req.auth_context = _make_auth_context(tenant_id=tenant.id)
+    req.auth_context = _make_auth_context(tenant_id=tenant.id, user_id=user.id)
     response = WorkspaceViewSet.as_view({"get": "retrieve"})(req, pk=str(workspace.id))
 
     assert response.status_code == 200
@@ -176,10 +189,10 @@ def test_retrieve_normalises_a_legacy_seeded_workspace():
 
 def test_normalisation_is_read_only_and_leaves_the_row_alone():
     """No blind mutation of stored data — the DB blob keeps its legacy shape."""
-    tenant, workspace = _legacy_workspace()
+    tenant, workspace, user = _legacy_workspace()
 
     req = APIRequestFactory().get(f"/api/v1/workspaces/{workspace.id}/")
-    req.auth_context = _make_auth_context(tenant_id=tenant.id)
+    req.auth_context = _make_auth_context(tenant_id=tenant.id, user_id=user.id)
     WorkspaceViewSet.as_view({"get": "retrieve"})(req, pk=str(workspace.id))
 
     TenantContext.set_tenant(tenant.id)
@@ -191,10 +204,10 @@ def test_normalisation_is_read_only_and_leaves_the_row_alone():
 
 
 def test_list_normalises_every_row():
-    tenant, workspace = _legacy_workspace()
+    tenant, workspace, user = _legacy_workspace()
 
     req = APIRequestFactory().get("/api/v1/workspaces/")
-    req.auth_context = _make_auth_context(tenant_id=tenant.id)
+    req.auth_context = _make_auth_context(tenant_id=tenant.id, user_id=user.id)
     response = WorkspaceViewSet.as_view({"get": "list"})(req)
 
     assert response.status_code == 200
@@ -312,19 +325,19 @@ class TestSetPresetActionAcceptsBothShapes:
         )
 
     def test_bare_tier_string_still_accepted(self):
-        tenant, workspace = _legacy_workspace()
+        tenant, workspace, _user = _legacy_workspace()
         response = self._set_preset(workspace, tenant, "minimal")
         assert response.status_code == 200, response.data
         assert response.data["preset"] == "minimal"
 
     def test_object_with_tier_key_accepted(self):
-        tenant, workspace = _legacy_workspace()
+        tenant, workspace, _user = _legacy_workspace()
         response = self._set_preset(workspace, tenant, {"tier": "minimal"})
         assert response.status_code == 200, response.data
         assert response.data["preset"] == "minimal"
 
     def test_unusable_preset_object_returns_clear_400(self):
-        tenant, workspace = _legacy_workspace()
+        tenant, workspace, _user = _legacy_workspace()
         response = self._set_preset(workspace, tenant, {"foo": "bar"})
         assert response.status_code == 400
 
@@ -340,7 +353,7 @@ class TestSetPresetActionCrossTenant:
     """
 
     def test_foreign_tenant_gets_403_not_500(self):
-        tenant, workspace = _legacy_workspace()
+        tenant, workspace, _user = _legacy_workspace()
         attacker_tenant = Tenant.objects.create(
             name="AttackerTenant", slug=f"attacker-tenant-{uuid.uuid4().hex[:8]}"
         )

@@ -10,9 +10,14 @@
  * Holds active workspace state and exposes preset/profile/helpers plus
  * per-user visibility overrides.  After login the provider loads the
  * real workspaces from GET /api/v1/workspaces/ and activates the persisted
- * workspace — sessionStorage first, then localStorage (#2118) — falling back
- * to the first one in the list.  Falls back to DEFAULT_WORKSPACE only if the
- * API call fails or returns no workspaces (legacy / offline mode).
+ * workspace — sessionStorage first, then localStorage (#2118) — but only
+ * after validating it against that list (#2341): a stale id (deleted
+ * workspace, revoked access) is dropped in favour of the first active
+ * readable workspace, and an empty list clears both tiers and keeps the
+ * DEFAULT_WORKSPACE placeholder so the shell can render an explicit
+ * no-access state instead of bootstrapping requests against an unvalidated
+ * id.  A failed load leaves the current list/selection and storage
+ * untouched.  DEFAULT_WORKSPACE is always the placeholder id.
  *
  * plan Phase 5a (docs/plans/Archive/2026-10-15-frontend-audit-fixes.md, §5 bullet 5a;
  * FE-01/F-03): this file used to be a 588-LOC God-Component carrying three
@@ -37,6 +42,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   type ReactNode,
 } from "react";
 import type { Workspace, WorkspacePreset, TerminologyProfile } from "../types";
@@ -45,6 +51,7 @@ import { workspacesApi } from "../api/workspaces";
 import { type FeatureOverrides, type OptionalArtifactFeature } from "../api/preferences";
 import { useAuth } from "./AuthContext";
 import { safeLocalStorage, safeSessionStorage } from "../utils/safeStorage";
+import { PLACEHOLDER_WORKSPACE_ID } from "../utils/workspaceId";
 import { useWorkspaceLanguage } from "../hooks/useWorkspaceLanguage";
 import { useWorkspacePreferences } from "../hooks/useWorkspacePreferences";
 // Theme Presets: WorkspaceContext no longer seeds a workspace `theme` into
@@ -110,9 +117,13 @@ function normalizePreset(ws: Workspace): Workspace {
 /** Result of a workspace fetch, before any React state is touched. */
 interface LoadedWorkspaces {
   list: Workspace[];
-  selected: Workspace;
-  /** Only a real (non-placeholder) selection is persisted (both tiers). */
-  persistSelection: boolean;
+  /** The validated selection; `null` when the list is empty (#2341). */
+  selected: Workspace | null;
+  /**
+   * The request failed: `applyLoadedWorkspaces` then leaves the current
+   * list/selection and both storage tiers untouched (#2341).
+   */
+  loadFailed: boolean;
 }
 
 export interface WorkspaceState {
@@ -158,6 +169,11 @@ export interface WorkspaceState {
  *      every browser restart bootstrapped into the *first* workspace.
  *   3. The first workspace of the loaded list (unchanged fallback).
  *
+ * #2341: both tiers are only *candidates*. They are read after the workspace
+ * list arrives and adopted only when the id is actually in that list, so a
+ * stale id can never drive workspace-scoped bootstrap requests into a 403.
+ * The placeholder id is never persisted.
+ *
  * Deliberately NOT a user preference (`ui.workspace.*`), and deliberately not
  * `ui.workspace.recent_ids`:
  *   - a preference costs a network round trip inside the workspace bootstrap
@@ -186,26 +202,35 @@ function persistActiveWorkspaceId(id: string): void {
   safeLocalStorage.setItem(WORKSPACE_PERSISTED_KEY, id);
 }
 
+/**
+ * Drop the active workspace id from both tiers (#2341).
+ *
+ * Used when the workspace list loaded successfully but is empty: a stale id
+ * from a previous session must not survive to be revalidated into a doomed
+ * workspace-scoped bootstrap on the next login.
+ */
+function clearPersistedWorkspaceId(): void {
+  safeSessionStorage.removeItem(WORKSPACE_SESSION_KEY);
+  safeLocalStorage.removeItem(WORKSPACE_PERSISTED_KEY);
+}
+
 // ---------------------------------------------------------------------------
 // Defaults (used until workspace loads / fallback)
 // ---------------------------------------------------------------------------
 
-// Allow E2E tests (and future workspace bootstrap) to override the workspace ID
-// by storing a real UUID in sessionStorage under "reqflow_workspace_id".
-// The placeholder stays session-only on purpose: it is rendered before any
-// workspace list has been authorised, so seeding it from a possibly foreign
-// previous session (localStorage) would point pre-load consumers at a workspace
-// the current user may not have access to. The real selection path
-// (`fetchWorkspaces`) resolves the full precedence chain above.
-const _storedWorkspaceId = safeSessionStorage.getItem(WORKSPACE_SESSION_KEY);
-
+// The placeholder id is the module-level default. #2341: it is no longer
+// seeded from sessionStorage at module load — a persisted id is only adopted
+// after the workspace list has validated it (inside `fetchWorkspaces`), so
+// pre-load consumers (LinkTypeContext, BannerStack, useWorkspacePreferences)
+// can never fire a request against an id the backend would 403.
+//
 // Exported (not just module-local) so callers outside this file — e.g. the
 // sidebar language toggle (F-04) — can reliably detect "no real workspace
 // loaded yet" via reference equality, the same way the language hook's effect
 // does, instead of PATCHing the placeholder's fake UUID and swallowing the
 // resulting 404.
 export const DEFAULT_WORKSPACE: Workspace = {
-  id: _storedWorkspaceId ?? "00000000-0000-0000-0000-000000000000",
+  id: PLACEHOLDER_WORKSPACE_ID,
   name: "",
   preset: "standard",
   terminology_profile: "se_mode",
@@ -222,7 +247,31 @@ export const DEFAULT_WORKSPACE: Workspace = {
 // Context
 // ---------------------------------------------------------------------------
 
+/**
+ * Lifecycle of the workspace bootstrap (#2341).
+ *
+ * - ``idle``: not authenticated, nothing to load.
+ * - ``loading``: no load has settled yet for this session.
+ * - ``loaded``: the last list response was applied (possibly empty).
+ * - ``failed``: the last load failed; list/selection/storage were untouched.
+ *
+ * A reload of an already settled session keeps ``loaded``/``failed`` while it
+ * is in flight, so a retry from the no-access state never flips the shell back
+ * to the route tree against the placeholder id.
+ */
+export type WorkspaceBootstrapStatus = "idle" | "loading" | "loaded" | "failed";
+
 const WorkspaceContext = createContext<WorkspaceState | null>(null);
+
+/**
+ * Bootstrap status for the shell's no-access gate (#2341).
+ *
+ * Deliberately a SEPARATE context instead of a `WorkspaceState` key: the
+ * public `useWorkspace()` surface is pinned key-for-key by its
+ * characterization test, and only the empty-state gate/copy needs this signal
+ * ("could not load" vs "nothing to show" vs "not settled yet").
+ */
+const WorkspaceBootstrapStatusContext = createContext<WorkspaceBootstrapStatus>("idle");
 
 export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.Element {
   const { isAuthenticated, status: authStatus } = useAuth();
@@ -239,6 +288,25 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.El
   // (or the user explicitly picks a workspace via setActiveWorkspace),
   // so we don't burn an API call for the DEFAULT_WORKSPACE placeholder.
   const [isWorkspaceReady, setIsWorkspaceReady] = useState<boolean>(false);
+  // #2341: distinguishes "no attempt settled yet" from "the last attempt
+  // failed" (both have isWorkspaceReady=false). Deliberately NOT cleared when
+  // a retry starts, so the no-access state stays up until the retry settles.
+  const [workspaceLoadFailed, setWorkspaceLoadFailed] = useState<boolean>(false);
+
+  // #2341: previous auth state, so the effect below can tell a real logout
+  // (authenticated -> anonymous) from a fresh anonymous mount.
+  const authenticatedRef = useRef<boolean>(isAuthenticated);
+
+  // #2341: what the shell's no-access gate reads. `loading` covers the first
+  // paint after a login (before the bootstrap effect ran), and a settled
+  // session stays `loaded`/`failed` while a retry is in flight.
+  const workspaceBootstrapStatus: WorkspaceBootstrapStatus = !isAuthenticated
+    ? "idle"
+    : isWorkspaceReady
+      ? "loaded"
+      : workspaceLoadFailed
+        ? "failed"
+        : "loading";
 
   // Language override + i18next restore (F-04-Residual, BUG-01/REQ-133).
   const { markLanguageOverrideActive, clearLanguageOverride } = useWorkspaceLanguage({
@@ -274,27 +342,45 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.El
       // `next` across all pages via the shared `getAllPages` helper.
       const all = await workspacesApi.listAll();
       const list = all.map(normalizePreset);
-      if (list.length > 0) {
-        const storedId = readPersistedWorkspaceId();
-        const preferredId = selectId ?? storedId;
-        // An explicit `selectId` wins; otherwise the persisted id from either
-        // tier, and when it is stale (deleted workspace, revoked access) the
-        // `find` misses and the first workspace is used — unchanged fallback.
-        const selected = (preferredId && list.find((w) => w.id === preferredId)) || list[0];
-        return { list, selected, persistSelection: true };
-      }
-      return { list, selected: DEFAULT_WORKSPACE, persistSelection: false };
+      // #2341: the persisted id is read only here, after the list arrived,
+      // and used only as a candidate that must be found in it.
+      const persistedId = readPersistedWorkspaceId();
+      const explicit = selectId ? list.find((w) => w.id === selectId) : undefined;
+      const persisted = persistedId ? list.find((w) => w.id === persistedId) : undefined;
+      // An explicit `selectId` wins; otherwise a persisted id that is still
+      // listed and active, then the first active workspace, then a persisted
+      // closed one (so its last state survives), then the first entry.
+      const selected =
+        explicit ??
+        (persisted?.is_active ? persisted : undefined) ??
+        list.find((w) => w.is_active) ??
+        persisted ??
+        list[0] ??
+        null;
+      return { list, selected, loadFailed: false };
     } catch {
-      return { list: [], selected: DEFAULT_WORKSPACE, persistSelection: false };
+      return { list: [], selected: null, loadFailed: true };
     }
   }, []);
 
   const applyLoadedWorkspaces = useCallback(
-    ({ list, selected, persistSelection }: LoadedWorkspaces): void => {
+    ({ list, selected, loadFailed }: LoadedWorkspaces): void => {
+      if (loadFailed) {
+        // #2341: a failed load keeps the current list/selection (and both
+        // storage tiers) untouched; only the loading indicator stops so the
+        // shell can render its error state.
+        setWorkspaceLoadFailed(true);
+        setIsLoadingWorkspace(false);
+        return;
+      }
+      setWorkspaceLoadFailed(false);
       setWorkspaces(list);
-      setActiveWorkspaceState(selected);
-      if (persistSelection) {
+      setActiveWorkspaceState(selected ?? DEFAULT_WORKSPACE);
+      if (selected !== null) {
         persistActiveWorkspaceId(selected.id);
+      } else {
+        // Successfully empty list: drop stale ids from both tiers (#2341).
+        clearPersistedWorkspaceId();
       }
       setIsLoadingWorkspace(false);
       setIsWorkspaceReady(true);
@@ -313,10 +399,23 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.El
 
   // Bootstrap workspaces after authentication (REQ-L2-RF-012)
   useEffect(() => {
+    // #2341: track the auth EDGE, not the level. A fresh anonymous mount
+    // already starts on the placeholder; only a real logout
+    // (authenticated -> not authenticated) must drop a previously loaded
+    // workspace back to it.
+    const wasAuthenticated = authenticatedRef.current;
+    authenticatedRef.current = isAuthenticated;
     if (!isAuthenticated) {
       setWorkspaces([]);
       setIsWorkspaceReady(false);
+      setWorkspaceLoadFailed(false);
       setIsLoadingWorkspace(false);
+      // #2341: back to the placeholder on logout. The persisted tiers are
+      // deliberately NOT deleted here — they are revalidated against the list
+      // after the next login, and keeping them preserves the user's choice.
+      if (wasAuthenticated) {
+        setActiveWorkspaceState(DEFAULT_WORKSPACE);
+      }
       // Code-review R-02: WorkspaceProvider also wraps `/login`, and
       // `AuthContext.logout()` does not reload the page — without this, a
       // local/unpersisted language override left by the previous session
@@ -417,7 +516,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.El
     ]
   );
 
-  return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
+  return (
+    <WorkspaceContext.Provider value={value}>
+      <WorkspaceBootstrapStatusContext.Provider value={workspaceBootstrapStatus}>
+        {children}
+      </WorkspaceBootstrapStatusContext.Provider>
+    </WorkspaceContext.Provider>
+  );
 }
 
 export function useWorkspace(): WorkspaceState {
@@ -438,4 +543,16 @@ export function useWorkspace(): WorkspaceState {
  */
 export function useOptionalWorkspace(): WorkspaceState | null {
   return useContext(WorkspaceContext);
+}
+
+/**
+ * The workspace bootstrap's lifecycle status (#2341).
+ *
+ * `idle` when unauthenticated, `loading` until the first load settles,
+ * `loaded`/`failed` afterwards. A settled status is kept while a retry is in
+ * flight, so the no-access state stays visible instead of remounting the
+ * route tree against the placeholder id.
+ */
+export function useWorkspaceBootstrapStatus(): WorkspaceBootstrapStatus {
+  return useContext(WorkspaceBootstrapStatusContext);
 }

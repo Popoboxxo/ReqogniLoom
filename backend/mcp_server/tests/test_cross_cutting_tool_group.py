@@ -24,6 +24,7 @@ pytestmark = pytest.mark.django_db
 
 def _make_tenant_workspace_ctx(name: str):
     """Create a Tenant + User + Workspace + AuthContext triple for *name*."""
+    from auth_tenancy.models import UserRole
     from persistence.models import Tenant, User, Workspace
 
     tenant = Tenant.objects.create(name=name, slug=name)
@@ -33,6 +34,11 @@ def _make_tenant_workspace_ctx(name: str):
     TenantContext.set_tenant(tenant.id)
     try:
         workspace = Workspace.objects.create(tenant=tenant, name=f"{name}-ws")
+        # #2341: the workspace list is narrowed to the caller's readable
+        # workspaces, so the fixture user needs a role (matching active_roles).
+        UserRole.objects.create(
+            tenant=tenant, user=user, workspace=workspace, role="editor"
+        )
         # Link validation is always-on: an unprovisioned workspace has an
         # empty link-type catalog and rejects every trace link.
         provision_workspace_link_types(
@@ -1616,6 +1622,13 @@ def test_workspace_list_excludes_inactive_by_default(tenant_workspace_ctx):
         closed = Workspace.objects.create(
             tenant=tenant, name="closed-ws", is_active=False
         )
+        # #2341: visibility is readability first; a closed workspace is only
+        # listable (with include_inactive) when the caller may read it.
+        from auth_tenancy.models import UserRole
+
+        UserRole.objects.create(
+            tenant=tenant, user_id=ctx.user_id, workspace=closed, role="editor"
+        )
     finally:
         TenantContext.clear_tenant()
 
@@ -1637,6 +1650,72 @@ def test_workspace_list_excludes_inactive_by_default(tenant_workspace_ctx):
     ids_incl = {entry["id"] for entry in result_incl.data["workspaces"]}
     assert str(closed.id) in ids_incl
     assert str(workspace.id) in ids_incl
+
+
+@pytest.mark.django_db
+def test_workspace_list_is_readable_set_and_tenant_admin_sees_all(tenant_workspace_ctx):
+    """#2341: same readable set as REST; tenant-admin needs no UserRole.
+
+    A second workspace of the SAME tenant without a role for the caller is
+    hidden; a ``TenantRole(admin)`` elevates the caller to the whole tenant.
+    """
+    from auth_tenancy.models import TenantRole
+    from mcp_server.tools.cross_cutting import CrossCuttingToolGroup
+    from persistence.models import Workspace
+
+    tenant, workspace, ctx = tenant_workspace_ctx
+    TenantContext.set_tenant(tenant.id)
+    try:
+        other = Workspace.objects.create(tenant=tenant, name="other-ws")
+    finally:
+        TenantContext.clear_tenant()
+
+    group = CrossCuttingToolGroup()
+    result = group.execute_tool(
+        "workspace.list", params={}, auth_context=ctx, api_key=""
+    )
+    assert {entry["id"] for entry in result.data["workspaces"]} == {str(workspace.id)}
+
+    TenantContext.set_tenant(tenant.id)
+    try:
+        TenantRole.objects.create(
+            tenant=tenant, user_id=ctx.user_id, role=TenantRole.ROLE_ADMIN
+        )
+    finally:
+        TenantContext.clear_tenant()
+
+    result_admin = group.execute_tool(
+        "workspace.list", params={}, auth_context=ctx, api_key=""
+    )
+    assert {entry["id"] for entry in result_admin.data["workspaces"]} == {
+        str(workspace.id),
+        str(other.id),
+    }
+
+
+@pytest.mark.django_db
+def test_workspace_list_excludes_a_suspended_role(tenant_workspace_ctx):
+    """#2341: suspension removes read authority from the list."""
+    from django.utils import timezone
+
+    from auth_tenancy.models import UserRole
+    from mcp_server.tools.cross_cutting import CrossCuttingToolGroup
+
+    tenant, _workspace, ctx = tenant_workspace_ctx
+    TenantContext.set_tenant(tenant.id)
+    try:
+        UserRole.objects.filter(user_id=ctx.user_id).update(
+            suspended_at=timezone.now()
+        )
+    finally:
+        TenantContext.clear_tenant()
+
+    result = CrossCuttingToolGroup().execute_tool(
+        "workspace.list", params={}, auth_context=ctx, api_key=""
+    )
+
+    assert result.success is True
+    assert result.data["workspaces"] == []
 
 
 def test_workspace_list_is_read_only():
