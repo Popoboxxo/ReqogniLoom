@@ -121,8 +121,11 @@ class _CaptureProvider:
     def complete(self, prompt, *, purpose="", context=None, timeout=None):
         # timeout: accepted for interface parity with LlmCapabilityInterface
         # (REQ-084) — AiDerivationService._complete() always passes it
-        # (fix #115/#116); this fake ignores the value itself.
-        self.calls.append({"prompt": prompt, "purpose": purpose, "context": context})
+        # (fix #115/#116); recorded here so the timeout tests can assert the
+        # resolved budget reached the provider (issue #2333).
+        self.calls.append(
+            {"prompt": prompt, "purpose": purpose, "context": context, "timeout": timeout}
+        )
         return self.response
 
 
@@ -2268,3 +2271,87 @@ def test_get_lookup_helpers_share_not_found_message_and_artifact_select(
         if q["sql"].lstrip().upper().startswith("SELECT")
     )
     assert ('"pl_artifact"' in lookup_sql) is artifact_backed, lookup_sql
+
+
+# ---------------------------------------------------------------------------
+# Issue #2333 -- _complete audits latency with the budget it ran under
+# ---------------------------------------------------------------------------
+
+
+class TestCompleteAuditsLatency:
+    """The free-form path records duration_ms/timeout_s and warns near budget."""
+
+    @staticmethod
+    def _requirement(auth_context, workspace):
+        return RequirementService().create_requirement(
+            workspace_id=workspace.id,
+            title="Latency requirement",
+            description="The system shall answer.",
+            ctx=auth_context,
+        )
+
+    def test_successful_call_logs_duration_and_timeout(
+        self, auth_context, workspace, monkeypatch
+    ):
+        from unittest.mock import MagicMock
+
+        req = self._requirement(auth_context, workspace)
+        provider = _CaptureProvider(
+            json.dumps({"title": "t", "description": "d", "steps": []})
+        )
+        monkeypatch.setattr("llm_adapter.providers.get_provider", lambda *a, **k: provider)
+        log_mock = MagicMock()
+        monkeypatch.setattr(
+            "llm_adapter.audit_logger.LlmAuditLogger.log_llm_call", log_mock
+        )
+
+        AiDerivationService().derive_testcase_from_requirement(auth_context, req.id)
+
+        # T2: the single-artifact budget reached the provider ...
+        assert provider.calls[0]["timeout"] == 60.0
+        # ... and the audit entry carries the measured latency plus that budget.
+        kwargs = log_mock.call_args.kwargs
+        assert kwargs["timeout_s"] == 60.0
+        assert isinstance(kwargs["duration_ms"], int)
+        assert kwargs["duration_ms"] >= 0
+
+    @staticmethod
+    def _patch_clock(monkeypatch, *seconds: float) -> None:
+        from types import SimpleNamespace
+
+        monkeypatch.setattr(
+            "application.ai_derivation_service.time",
+            SimpleNamespace(monotonic=iter(seconds).__next__),
+        )
+
+    def test_near_budget_call_warns(self, auth_context, workspace, monkeypatch, caplog):
+        req = self._requirement(auth_context, workspace)
+        provider = _CaptureProvider(
+            json.dumps({"title": "t", "description": "d", "steps": []})
+        )
+        monkeypatch.setattr("llm_adapter.providers.get_provider", lambda *a, **k: provider)
+        # 50 s of the 60 s budget: above the 48 s (80%) threshold.
+        self._patch_clock(monkeypatch, 100.0, 150.0)
+
+        with caplog.at_level(logging.WARNING, logger="application.ai_derivation_service"):
+            AiDerivationService().derive_testcase_from_requirement(
+                auth_context, req.id
+            )
+
+        assert any("timeout budget" in rec.message for rec in caplog.records)
+
+    def test_fast_call_does_not_warn(self, auth_context, workspace, monkeypatch, caplog):
+        req = self._requirement(auth_context, workspace)
+        provider = _CaptureProvider(
+            json.dumps({"title": "t", "description": "d", "steps": []})
+        )
+        monkeypatch.setattr("llm_adapter.providers.get_provider", lambda *a, **k: provider)
+        # 10 s of 60 s: far below the threshold.
+        self._patch_clock(monkeypatch, 0.0, 10.0)
+
+        with caplog.at_level(logging.WARNING, logger="application.ai_derivation_service"):
+            AiDerivationService().derive_testcase_from_requirement(
+                auth_context, req.id
+            )
+
+        assert not any("timeout budget" in rec.message for rec in caplog.records)

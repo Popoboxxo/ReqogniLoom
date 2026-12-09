@@ -844,11 +844,12 @@ POLL_BATCH_SIZE: int = 100
 #: row over (SA-04).
 #:
 #: Upper bound comes from Celery, not from the dispatch cost: this poller runs as
-#: ``application.dispatch_outbox_events``, so ``CELERY_TASK_TIME_LIMIT`` (180s,
-#: settings.py) hard-kills the worker before any claim can legitimately live
-#: longer than that. A claim older than 180s therefore belongs to a dead worker
-#: by definition. 300s keeps a safety margin over that limit while still
-#: returning a stranded row to the poll set within five minutes.
+#: ``application.dispatch_outbox_events``, so ``CELERY_TASK_TIME_LIMIT`` (220s =
+#: LLM_LONG_RUNNING_TIMEOUT (180s) + 40, settings.py) hard-kills the worker
+#: before any claim can legitimately live longer than that. A claim older than
+#: 220s therefore belongs to a dead worker by definition. 300s keeps a safety
+#: margin over that limit while still returning a stranded row to the poll set
+#: within five minutes.
 #:
 #: Lower bound comes from the dispatch cost: WebhookDispatcher needs up to ~65s
 #: per subscription (5 attempts x 10s HTTP timeout + 15s cumulative back-off), so

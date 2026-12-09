@@ -1590,22 +1590,29 @@ except _PromptSourceConfigError as _prompt_source_exc:
         f"Invalid prompt source configuration: {_prompt_source_exc}"
     ) from _prompt_source_exc
 
-# REQ-084: hard upper bound (seconds) for synchronous LLM calls executed in
-# the request thread. Chosen below the typical 30s Gunicorn worker timeout so
-# a slow provider can never exhaust the WSGI worker pool. Enforced centrally
-# in the CapabilityRouter sync path; async Celery calls are NOT capped by this.
-LLM_SYNC_TIMEOUT_SECONDS: int = config("LLM_SYNC_TIMEOUT", default=25, cast=int)
+# REQ-084 / issue #2333: per-request budget (seconds) for a synchronous LLM
+# call on the request thread. This is the *request* cap of the timeout budget
+# (docs/AI-TIMEOUT-BUDGET.md, T2) -- Gunicorn's ``--timeout`` (T5) is NOT one:
+# it is the worker heartbeat, which a long-running request defeats as long as
+# the event loop keeps ticking. 60 s gives a single-artifact prompt ~2.4x the
+# headroom of the old 25 s while staying a third of the workspace-wide cap
+# below, so a hung call is still cut off long before it can pin a worker.
+# Enforced centrally in the CapabilityRouter sync path AND by every free-form
+# service ``_complete`` that resolves its timeout via llm_adapter.timeouts;
+# async Celery calls are bounded separately (CELERY_TASK_*_TIME_LIMIT).
+LLM_SYNC_TIMEOUT_SECONDS: int = config("LLM_SYNC_TIMEOUT", default=60, cast=int)
 
 # Issue #342: workspace-wide prompts (glossary derivation from a whole
-# workspace, traceability.suggest_links, audit.ai_review) legitimately need
-# far more than the per-artifact cap above and always ran into it, surfacing
-# as an INTERNAL_ERROR / HTTP 500. They run under this longer, separate cap
-# instead; the tight default stays authoritative for every other call so a
+# workspace, traceability.suggest_links, audit.ai_review, architecture
+# decomposition, bundle compression) legitimately need far more than the
+# per-artifact cap above and always ran into it, surfacing as an
+# INTERNAL_ERROR / HTTP 500. They run under this longer, separate cap
+# instead; the default stays authoritative for every other call so a
 # genuinely hung single-artifact request is still cut off quickly. The set of
 # purposes this applies to lives in ``llm_adapter.timeouts``.
-# NOTE: an outer HTTP proxy timeout applies on top — nginx defaults to 60s
-# ``proxy_read_timeout`` (frontend/nginx.conf), so deployments that route MCP
-# through the frontend container must raise that too for values above 60.
+# NOTE: an outer HTTP proxy timeout applies on top -- nginx is configured with
+# ``proxy_read_timeout 300s`` (frontend/nginx.conf, T7), which must stay above
+# this value; the browser's AI budget is 290 s (frontend/src/api/client.ts, T9).
 LLM_LONG_RUNNING_TIMEOUT_SECONDS: int = config(
     "LLM_LONG_RUNNING_TIMEOUT", default=180, cast=int
 )
@@ -1955,19 +1962,21 @@ OUTBOX_UNBOUND_COUNTER_TTL = 86400
 # ---------------------------------------------------------------------------
 # Task Time Limits (P0 Fix: SYSTEMAUDIT_2026-08-27)
 # ---------------------------------------------------------------------------
-# Prevent hung LLM tasks from blocking the worker indefinitely. Read from
-# LLM_SYNC_TIMEOUT and LLM_LONG_RUNNING_TIMEOUT env vars (same as llm_adapter/timeouts.py).
-# Soft limit (SigTerm) gives graceful shutdown; hard limit (SigKill) is final backstop.
-# See dispatcher.py lines 26-27 for env var documentation.
-_LLM_SYNC_TIMEOUT_ENV: int = config("LLM_SYNC_TIMEOUT", default=25, cast=int)
+# Prevent hung LLM tasks from blocking the worker indefinitely. Derived from
+# LLM_LONG_RUNNING_TIMEOUT (llm_adapter/timeouts.py) so a task can never be
+# killed before the synchronous LLM call inside it could still answer.
+# Soft limit (SigTerm) gives graceful shutdown; hard limit (SigKill) is the
+# final backstop 20 s later.
+# See dispatcher.py lines 26-27 for the env var documentation.
 _LLM_LONG_RUNNING_TIMEOUT_ENV: int = config("LLM_LONG_RUNNING_TIMEOUT", default=180, cast=int)
 
 # Global per-task timeout (applies to all tasks not explicitly routed).
-# Set to the longer timeout since most tasks complete quickly and the tight
-# sync default (25s) would starve long-running workspace-wide LLM calls.
-# Individual tasks can override via task.apply_async(time_limit=...).
-CELERY_TASK_SOFT_TIME_LIMIT: int = max(_LLM_LONG_RUNNING_TIMEOUT_ENV - 20, 160)  # Soft: 160s, or configured-20
-CELERY_TASK_TIME_LIMIT: int = max(_LLM_LONG_RUNNING_TIMEOUT_ENV, 180)  # Hard: 180s or configured
+# Both limits sit ABOVE the longest synchronous LLM budget: a workspace-wide
+# call may run up to LLM_LONG_RUNNING_TIMEOUT (180 s), so a soft limit at or
+# below it would SIGTERM a task that is still legitimately waiting on the
+# provider. Individual tasks can override via task.apply_async(time_limit=...).
+CELERY_TASK_SOFT_TIME_LIMIT: int = _LLM_LONG_RUNNING_TIMEOUT_ENV + 20  # Soft: 200s
+CELERY_TASK_TIME_LIMIT: int = _LLM_LONG_RUNNING_TIMEOUT_ENV + 40  # Hard: 220s
 
 # ---------------------------------------------------------------------------
 # Cache — Redis-backed shared cache (REQ-033, DEEP_SYSTEM_ANALYSIS.md BE-2)

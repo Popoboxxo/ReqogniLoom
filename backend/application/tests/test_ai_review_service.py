@@ -612,3 +612,96 @@ class TestReviewMemoryBlock:
         assert "Project uses hexagonal architecture." in prompt
         assert "TypeScript" not in prompt
         assert "User context:" not in prompt
+
+
+# ---------------------------------------------------------------------------
+# Issue #2333 -- audit.ai_review audits latency with the budget it ran under
+# ---------------------------------------------------------------------------
+
+
+class TestReviewAuditsLatency:
+    """The workspace-wide call records duration_ms/timeout_s and warns near budget."""
+
+    @staticmethod
+    def _patch_provider(monkeypatch):
+        from unittest.mock import MagicMock
+
+        stub_provider = MagicMock()
+        # A real provider name keeps the audit details JSON-serialisable
+        # (a bare MagicMock attribute would be rejected by the audit writer).
+        stub_provider.PROVIDER_NAME = "mock"
+        stub_provider.complete.return_value = "[]"
+        monkeypatch.setattr(
+            "llm_adapter.providers.get_provider", lambda *a, **k: stub_provider
+        )
+        return stub_provider
+
+    @staticmethod
+    def _patch_clock(monkeypatch, *seconds: float) -> None:
+        from types import SimpleNamespace
+
+        monkeypatch.setattr(
+            "application.ai_review_service.time",
+            SimpleNamespace(monotonic=iter(seconds).__next__),
+        )
+
+    def test_successful_review_logs_duration_and_timeout(
+        self, tenant, workspace, ctx, monkeypatch, settings
+    ):
+        from unittest.mock import MagicMock
+
+        settings.LLM_SYNC_TIMEOUT_SECONDS = 60
+        settings.LLM_LONG_RUNNING_TIMEOUT_SECONDS = 180
+        self._patch_provider(monkeypatch)
+        log_mock = MagicMock()
+        monkeypatch.setattr(
+            "llm_adapter.audit_logger.LlmAuditLogger.log_llm_call", log_mock
+        )
+
+        with _active(tenant):
+            _requirement(tenant, workspace, "Root")
+            AiReviewService().review(workspace.id, ctx, tier="extended")
+
+        kwargs = log_mock.call_args.kwargs
+        assert kwargs["timeout_s"] == 180.0
+        assert isinstance(kwargs["duration_ms"], int)
+        assert kwargs["duration_ms"] >= 0
+
+    def test_near_budget_call_warns(
+        self, tenant, workspace, ctx, monkeypatch, caplog, settings
+    ):
+        import logging
+
+        settings.LLM_SYNC_TIMEOUT_SECONDS = 60
+        settings.LLM_LONG_RUNNING_TIMEOUT_SECONDS = 180
+        self._patch_provider(monkeypatch)
+        # 150 s of the 180 s budget: above the 144 s (80%) threshold.
+        self._patch_clock(monkeypatch, 0.0, 150.0)
+
+        with _active(tenant):
+            _requirement(tenant, workspace, "Root")
+            with caplog.at_level(
+                logging.WARNING, logger="application.ai_review_service"
+            ):
+                AiReviewService().review(workspace.id, ctx, tier="extended")
+
+        assert any("timeout budget" in rec.message for rec in caplog.records)
+
+    def test_fast_call_does_not_warn(
+        self, tenant, workspace, ctx, monkeypatch, caplog, settings
+    ):
+        import logging
+
+        settings.LLM_SYNC_TIMEOUT_SECONDS = 60
+        settings.LLM_LONG_RUNNING_TIMEOUT_SECONDS = 180
+        self._patch_provider(monkeypatch)
+        self._patch_clock(monkeypatch, 0.0, 10.0)
+
+        with _active(tenant):
+            _requirement(tenant, workspace, "Root")
+            with caplog.at_level(
+                logging.WARNING, logger="application.ai_review_service"
+            ):
+                AiReviewService().review(workspace.id, ctx, tier="extended")
+
+        assert not any("timeout budget" in rec.message for rec in caplog.records)

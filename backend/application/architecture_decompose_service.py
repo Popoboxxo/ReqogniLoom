@@ -54,6 +54,7 @@ from __future__ import annotations
 
 import logging
 import socket
+import time
 from dataclasses import dataclass, field
 from typing import Any, NoReturn
 from uuid import UUID
@@ -830,7 +831,7 @@ class ArchitectureDecomposeService(ServiceBase):
             MockLlmProvider,
             get_provider,
         )
-        from llm_adapter.timeouts import resolve_timeout_seconds
+        from llm_adapter.timeouts import resolve_timeout_seconds, warn_if_near_timeout
         from llm_adapter.token_tracking import is_over_daily_limit
 
         # Unconditional ceiling (see module docstring on _ABSOLUTE_MAX_BREADTH):
@@ -885,6 +886,9 @@ class ArchitectureDecomposeService(ServiceBase):
             )
 
         timeout = resolve_timeout_seconds(_ARCH_DECOMPOSE_PURPOSE)
+        # Issue #2333: measure the real latency for the audit entry and the
+        # near-budget warning.
+        started_at = time.monotonic()
         try:
             raw = provider.complete(
                 prompt,
@@ -895,6 +899,7 @@ class ArchitectureDecomposeService(ServiceBase):
         except Exception as error:
             if degraded:
                 raise
+            duration_ms = int((time.monotonic() - started_at) * 1000)
             logger.warning(
                 "architecture.decompose: provider %s call failed (timeout=%ss): %s",
                 provider_name,
@@ -902,14 +907,32 @@ class ArchitectureDecomposeService(ServiceBase):
                 error,
                 exc_info=True,
             )
+            warn_if_near_timeout(
+                logger,
+                purpose=_ARCH_DECOMPOSE_PURPOSE,
+                provider=provider_name,
+                model=str(getattr(provider, "model_name", "") or ""),
+                duration_ms=duration_ms,
+                timeout_s=timeout,
+            )
             self._handle_provider_failure(
                 error,
                 provider_name=provider_name,
                 timeout=timeout,
                 audit_logger=audit_logger,
                 artifact_id=artifact_id,
+                duration_ms=duration_ms,
             )
 
+        duration_ms = int((time.monotonic() - started_at) * 1000)
+        warn_if_near_timeout(
+            logger,
+            purpose=_ARCH_DECOMPOSE_PURPOSE,
+            provider=provider_name,
+            model=str(getattr(provider, "model_name", "") or ""),
+            duration_ms=duration_ms,
+            timeout_s=timeout,
+        )
         if not degraded:
             self._record_successful_call(
                 audit_logger,
@@ -917,6 +940,8 @@ class ArchitectureDecomposeService(ServiceBase):
                 artifact_id=artifact_id,
                 prompt=prompt,
                 raw=raw,
+                duration_ms=duration_ms,
+                timeout_s=timeout,
             )
         return self._parse_tree(raw), provider_name, degraded
 
@@ -928,13 +953,16 @@ class ArchitectureDecomposeService(ServiceBase):
         artifact_id: str,
         prompt: str,
         raw: str,
+        duration_ms: int | None = None,
+        timeout_s: float | None = None,
     ) -> None:
         """Audit a successful provider call and charge the tenant's budget.
 
         SA-26: both sides are estimated client-side (see
         ``approximate_token_count``) like every other free-form path — an
         input_tokens=0 hardcode left the daily budget (REQ-106) blind to
-        this call's real spend.
+        this call's real spend. Issue #2333 adds the measured
+        *duration_ms* and the *timeout_s* it ran under to the audit entry.
         """
         from llm_adapter.token_tracking import (
             approximate_token_count,
@@ -948,6 +976,8 @@ class ArchitectureDecomposeService(ServiceBase):
             token_usage=None,
             success=True,
             error=None,
+            duration_ms=duration_ms,
+            timeout_s=timeout_s,
         )
         record_token_usage(
             provider=provider_name,
@@ -964,6 +994,7 @@ class ArchitectureDecomposeService(ServiceBase):
         timeout: float,
         audit_logger: Any,
         artifact_id: str,
+        duration_ms: int | None = None,
     ) -> NoReturn:
         """Audit a failed provider call and re-raise it as a typed error.
 
@@ -974,7 +1005,8 @@ class ArchitectureDecomposeService(ServiceBase):
         provided by the REST i18n registry keyed on ``error_code``. A reason
         text that marks the failure as a timeout yields
         :class:`DecompositionLlmTimeoutError`, every other failure yields
-        :class:`DecompositionLlmUnavailableError`.
+        :class:`DecompositionLlmUnavailableError`. Issue #2333 records the
+        measured *duration_ms* and the *timeout* on the audit entry.
         """
         audit_logger.log_llm_call(
             provider=provider_name,
@@ -983,6 +1015,8 @@ class ArchitectureDecomposeService(ServiceBase):
             token_usage=None,
             success=False,
             error=str(error),
+            duration_ms=duration_ms,
+            timeout_s=timeout,
         )
         if _is_timeout_failure(error):
             raise DecompositionLlmTimeoutError(

@@ -1,8 +1,8 @@
 """REQ-084 — configurable timeout for synchronous LLM calls.
 
 A slow provider must never block the request thread beyond
-``LLM_SYNC_TIMEOUT_SECONDS`` (default 25s, env ``LLM_SYNC_TIMEOUT``) —
-otherwise concurrent sync LLM calls exhaust the Gunicorn worker pool. The
+``LLM_SYNC_TIMEOUT_SECONDS`` (default 60s, env ``LLM_SYNC_TIMEOUT``) —
+otherwise concurrent sync LLM calls exhaust the worker pool. The
 CapabilityRouter enforces the cap centrally in its sync path; providers also
 accept an optional per-call ``timeout`` on all capability methods.
 """

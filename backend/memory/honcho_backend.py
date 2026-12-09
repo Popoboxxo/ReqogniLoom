@@ -2334,6 +2334,15 @@ class HonchoMemoryBackend(MemoryBackend):
             status = "failed"
         return status, count, items
 
+    def ask_timeout_seconds(self) -> float | None:
+        """The bounded timeout the SDK client gives :meth:`ask` (issue #2333).
+
+        Returns :func:`_ask_timeout_s` -- the value :meth:`_ensure_client`
+        hands to ``Honcho(timeout=...)`` -- so the latency audit records the
+        real budget instead of a guessed one.
+        """
+        return _ask_timeout_s()
+
     def ask(
         self,
         tenant_id: UUID,
