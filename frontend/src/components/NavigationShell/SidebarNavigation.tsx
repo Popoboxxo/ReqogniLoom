@@ -498,25 +498,16 @@ export function SidebarNavigation(): JSX.Element {
   /**
    * Closes the popup; `restoreFocus` hands focus back to the trigger.
    *
-   * `afterRemount` exists because selecting a *different* workspace remounts
-   * this whole subtree: `App.tsx` keys `WorkspaceTreeStateProvider` on
-   * `activeWorkspace.id` (issue #665), so the trigger button that holds the
-   * ref is detached and a fresh one already exists by the time the deferred
-   * callback runs. Measured on the real app before this: `activeElement`
-   * was `<body>` after a workspace switch. The synchronous ref focus is kept
-   * (it is the only correct target for Escape, where nothing remounts), and
-   * only the selection path pays for the deferred re-query — a blanket
-   * deferred focus would also steal focus back after a click-outside dismiss.
+   * The synchronous ref focus is the whole contract: a workspace switch does
+   * NOT remount this subtree any more (App.tsx no longer keys on the
+   * workspace id, see WorkspaceScopedTreeState), so the trigger button that
+   * holds the ref is still the live element. The old deferred re-query
+   * (`afterRemount`) existed only to work around the remount and is gone.
    */
-  const closeSwitcher = (options?: { restoreFocus?: boolean; afterRemount?: boolean }): void => {
+  const closeSwitcher = (options?: { restoreFocus?: boolean }): void => {
     setIsSwitcherOpen(false);
     if (!options?.restoreFocus) return;
     switcherTriggerRef.current?.focus();
-    if (options.afterRemount) {
-      window.setTimeout(() => {
-        document.querySelector<HTMLButtonElement>('[data-testid="workspace-switcher"]')?.focus();
-      }, 0);
-    }
   };
 
   const handleWorkspaceSelect = (workspace: Workspace): void => {
@@ -530,7 +521,7 @@ export function SidebarNavigation(): JSX.Element {
         ...recentWorkspaceIds.filter((id) => id !== workspace.id),
       ].slice(0, RECENT_WORKSPACES_LIMIT),
     });
-    closeSwitcher({ restoreFocus: true, afterRemount: true });
+    closeSwitcher({ restoreFocus: true });
   };
 
   // ---- Optional-artifacts master toggle (REQ-L1-027) -------------------

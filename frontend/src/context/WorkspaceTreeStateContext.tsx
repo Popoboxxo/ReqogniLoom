@@ -40,8 +40,47 @@ function sameIds(a: readonly string[], b: readonly string[]): boolean {
   return b.every((id) => set.has(id));
 }
 
-export function WorkspaceTreeStateProvider({ children }: { children: ReactNode }): JSX.Element {
+export interface WorkspaceTreeStateProviderProps {
+  children: ReactNode;
+  /**
+   * Id of the active workspace. When it changes, the remembered tree state is
+   * discarded so one workspace's expand/collapse layout never leaks into
+   * another (#665).
+   *
+   * This is a prop-driven reset instead of a `key` on the provider: the
+   * provider wraps the whole shell, so a keyed remount also threw away
+   * unrelated in-flight UI state. The initial workspace bootstrap is the
+   * concrete case (#2341): `activeWorkspace.id` goes from the placeholder to
+   * the validated id once `GET /workspaces/` resolves, and the remount that
+   * used to cause dropped a typed global-search query, its debounce timer and
+   * the open result popup.
+   */
+  workspaceId?: string | null;
+}
+
+export function WorkspaceTreeStateProvider({
+  children,
+  workspaceId,
+}: WorkspaceTreeStateProviderProps): JSX.Element {
   const [expandedByKey, setExpandedByKey] = useState<Record<string, string[]>>({});
+  // "Adjust state from props" pattern: a workspace switch clears the store on
+  // the render that first sees the new id, before the children render against
+  // it. No effect, so there is no frame that still shows the old workspace's
+  // expansion.
+  //
+  // Contract: this provider reset is the ONLY shell-level reset an
+  // intentional workspace switch performs. There is deliberately no
+  // full-shell remount (App.tsx no longer keys on the workspace id), so
+  // shell-local state (list filters, dialogs, selections, the global-search
+  // query) survives a switch by design; a workspace-scoped component that
+  // must reset has to derive that from `activeWorkspace` itself.
+  const [trackedWorkspaceId, setTrackedWorkspaceId] = useState<string | null | undefined>(
+    workspaceId
+  );
+  if (workspaceId !== trackedWorkspaceId) {
+    setTrackedWorkspaceId(workspaceId);
+    setExpandedByKey({});
+  }
 
   const getExpanded = useCallback(
     (key: string): string[] | null => expandedByKey[key] ?? null,

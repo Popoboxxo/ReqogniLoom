@@ -12,6 +12,7 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { GlobalSearch } from "./GlobalSearch";
 import { searchApi, DEFAULT_SEARCH_MIN_SCORE } from "../../api/search";
 import type { SearchResponse } from "../../api/search";
+import { PLACEHOLDER_WORKSPACE_ID } from "../../utils/workspaceId";
 
 vi.mock("../../api/search", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/search")>();
@@ -21,9 +22,11 @@ vi.mock("../../api/search", async (importOriginal) => {
   };
 });
 
+const workspaceState = vi.hoisted(() => ({ activeWorkspaceId: "ws-1" }));
+
 vi.mock("../../context/WorkspaceContext", () => ({
   DEFAULT_WORKSPACE: { id: "00000000-0000-0000-0000-000000000000", name: "default" },
-  useWorkspace: () => ({ activeWorkspace: { id: "ws-1", name: "WS" } }),
+  useWorkspace: () => ({ activeWorkspace: { id: workspaceState.activeWorkspaceId, name: "WS" } }),
 }));
 
 const TRANSLATIONS: Record<string, string> = {
@@ -85,8 +88,8 @@ function LocationProbe(): JSX.Element {
   return <span data-testid="current-path">{location.pathname}</span>;
 }
 
-function renderSearch(): void {
-  render(
+function renderSearch(): ReturnType<typeof render> {
+  return render(
     <MemoryRouter initialEntries={["/"]}>
       <GlobalSearch />
       <LocationProbe />
@@ -103,6 +106,7 @@ async function typeQuery(value: string): Promise<HTMLInputElement> {
 describe("GlobalSearch (#2103)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    workspaceState.activeWorkspaceId = "ws-1";
   });
 
   it("applies the default relevance floor and asks for no more than a page", async () => {
@@ -306,5 +310,73 @@ describe("GlobalSearch (#2103)", () => {
       expect(child.tagName).toBe("LI");
       expect(child.querySelector('[role="option"]')).not.toBeNull();
     }
+  });
+
+  // #2341: the workspace bootstrap starts on a placeholder id and only swaps
+  // in the validated workspace after GET /workspaces/ resolves. Searching the
+  // placeholder queried a workspace the user cannot see (always zero hits).
+  it("does not search against the workspace bootstrap placeholder", async () => {
+    workspaceState.activeWorkspaceId = PLACEHOLDER_WORKSPACE_ID;
+    renderSearch();
+
+    const input = await typeQuery("zzz");
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(searchApi.search).not.toHaveBeenCalled();
+  });
+
+  it("replays a query typed before the workspace was validated", async () => {
+    vi.mocked(searchApi.search).mockResolvedValue(response());
+    workspaceState.activeWorkspaceId = PLACEHOLDER_WORKSPACE_ID;
+    const { rerender } = renderSearch();
+
+    const input = await typeQuery("zzz");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(searchApi.search).not.toHaveBeenCalled();
+
+    workspaceState.activeWorkspaceId = "ws-1";
+    rerender(
+      <MemoryRouter initialEntries={["/"]}>
+        <GlobalSearch />
+        <LocationProbe />
+      </MemoryRouter>
+    );
+
+    await waitFor(() =>
+      expect(searchApi.search).toHaveBeenCalledWith("zzz", "ws-1", {
+        limit: 10,
+        minScore: DEFAULT_SEARCH_MIN_SCORE,
+      })
+    );
+    // The stale placeholder-era debounce must be cancelled by the replay, not
+    // fire a second (gated) search afterwards.
+    expect(searchApi.search).toHaveBeenCalledTimes(1);
+    expect(await screen.findByTestId("global-search-empty")).toBeInTheDocument();
+  });
+
+  it("cancels a placeholder-era debounce so it cannot clear the replayed hits", async () => {
+    vi.mocked(searchApi.search).mockResolvedValue(response());
+    workspaceState.activeWorkspaceId = PLACEHOLDER_WORKSPACE_ID;
+    const { rerender } = renderSearch();
+
+    // No Enter: the 300 ms debounce stays armed with the placeholder closure.
+    await typeQuery("zzz");
+
+    workspaceState.activeWorkspaceId = "ws-1";
+    rerender(
+      <MemoryRouter initialEntries={["/"]}>
+        <GlobalSearch />
+        <LocationProbe />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => expect(searchApi.search).toHaveBeenCalledTimes(1));
+    expect(await screen.findByTestId("global-search-empty")).toBeInTheDocument();
+
+    // Past the original debounce window: had the stale timer survived, its
+    // placeholder closure would reset() the popup away.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(searchApi.search).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("global-search-empty")).toBeInTheDocument();
   });
 });
