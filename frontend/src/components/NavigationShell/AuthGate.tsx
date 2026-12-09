@@ -6,10 +6,16 @@
  *          REQ-L2-RF-010 (Bearer-Token auth, 401 → redirect)
  *
  * Wraps protected routes. Redirects to /login when not authenticated.
+ *
+ * Issue #2345: the session restore is no longer an undifferentiated wait.
+ * `restore.phase` distinguishes a slow probe (5 s: hint + actions while it
+ * keeps running) from a failed one (8 s deadline, 5xx or transport error:
+ * explicit error state with retry and a deliberate "go to login" instead of a
+ * silent redirect). A 401 is NOT a failure and keeps the normal redirect.
  */
 
 import { type ReactNode } from "react";
-import { Navigate, useLocation } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../../context/AuthContext";
 import styles from "./AppShell.module.css";
@@ -19,9 +25,61 @@ interface AuthGateProps {
 }
 
 export function AuthGate({ children }: AuthGateProps): JSX.Element {
-  const { isAuthenticated, status } = useAuth();
+  const { isAuthenticated, status, restore } = useAuth();
   const { t } = useTranslation();
   const location = useLocation();
+  const navigate = useNavigate();
+
+  const goToLogin = (): void => {
+    navigate("/login", { state: { from: location }, replace: true });
+  };
+
+  // Deliberately explicit: `server` names the 5xx answer, everything else is
+  // the transport/deadline copy. The failed phase is only entered with a
+  // non-null failure today, so the `null` fallback is defensive — and when in
+  // doubt the network copy is the safe default, because it names the
+  // retryable cause instead of blaming the server.
+  const restoreFailureMessage =
+    restore.failure === "server"
+      ? t("sessionRestore.serverError")
+      : t("sessionRestore.networkError");
+
+  // The two restore actions. They are siblings of the message region (never
+  // inside it) so assistive tech announces the message, not the buttons.
+  const restoreButtons = (
+    <>
+      <button
+        type="button"
+        className="btn-primary"
+        data-testid="auth-restore-retry"
+        onClick={restore.retry}
+      >
+        {t("sessionRestore.retry")}
+      </button>
+      <button
+        type="button"
+        className="btn-secondary"
+        data-testid="auth-restore-login"
+        onClick={goToLogin}
+      >
+        {t("sessionRestore.toLogin")}
+      </button>
+    </>
+  );
+
+  if (restore.phase === "failed") {
+    // Issue #2345: a deadline/5xx/transport failure is NOT "not logged in".
+    // Without this branch it silently redirected to /login, hiding an outage
+    // behind a login form. Still a `main` landmark: the shell does not exist.
+    return (
+      <main role="main" className={styles.restoring} data-testid="auth-restore-failed-main">
+        <div role="alert" data-testid="auth-restore-failed" className={styles.restoreMessage}>
+          {restoreFailureMessage}
+        </div>
+        <div className={styles.restoreActions}>{restoreButtons}</div>
+      </main>
+    );
+  }
 
   if (status === "restoring") {
     // Session restore (GET /auth/me/) is in flight — never flash the login page
@@ -33,11 +91,26 @@ export function AuthGate({ children }: AuthGateProps): JSX.Element {
     // status region with a translated message, mirroring the route-level
     // Suspense fallback in NavigationShell. Before this, assistive tech
     // announced nothing and a stalled restore left an empty document.
+    //
+    // Issue #2345: after RESTORE_SLOW_HINT_MS the message says the connection
+    // is not answering and offers the same escape actions; `aria-busy` flips
+    // to false because the UI now asks for input instead of only waiting.
+    const isSlow = restore.phase === "slow";
     return (
       <main role="main" className={styles.restoring} data-testid="auth-restoring-main">
-        <div role="status" aria-live="polite" aria-busy="true" data-testid="auth-restoring">
-          {t("restoringSession")}
+        <div
+          role="status"
+          aria-live="polite"
+          aria-busy={isSlow ? "false" : "true"}
+          data-testid="auth-restoring"
+        >
+          {isSlow ? t("sessionRestore.slowHint") : t("restoringSession")}
         </div>
+        {isSlow && (
+          <div className={styles.restoreActions} data-testid="auth-restoring-slow">
+            {restoreButtons}
+          </div>
+        )}
       </main>
     );
   }
