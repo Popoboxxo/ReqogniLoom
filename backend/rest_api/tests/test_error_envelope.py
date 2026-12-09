@@ -11,9 +11,10 @@ client branching on ``body.error.code`` had to match a numeric string.
 from __future__ import annotations
 
 import pytest
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import APIException, NotFound, ValidationError
 
-from rest_api.error_envelope import reqogniloom_exception_handler
+from rest_api.error_envelope import _STATUS_TO_CODE, reqogniloom_exception_handler
+from rest_api.serializers_common import get_error_message
 
 
 def _context() -> dict:
@@ -53,3 +54,31 @@ def test_already_normalised_response_is_passed_through() -> None:
 def test_non_drf_exception_returns_none() -> None:
     # Unhandled (non-DRF) exceptions fall through to Django's 500 handler.
     assert reqogniloom_exception_handler(RuntimeError("boom"), _context()) is None
+
+
+# ---------------------------------------------------------------------------
+# Issue #2343: the 504 family joins the registry, and transient statuses
+# always tell the client when to retry.
+# ---------------------------------------------------------------------------
+
+
+def test_504_maps_to_the_gateway_timeout_registry_code() -> None:
+    class _Timeout(APIException):
+        status_code = 504
+        default_detail = "upstream timed out"
+
+    response = reqogniloom_exception_handler(_Timeout(), _context())
+
+    assert response is not None
+    assert response.status_code == 504
+    assert response.data["error"]["code"] == "GATEWAY_TIMEOUT"
+    assert response["Retry-After"] == "5"
+
+
+@pytest.mark.parametrize("code", sorted(set(_STATUS_TO_CODE.values())))
+def test_every_mapped_code_has_de_and_en_messages(code: str) -> None:
+    # The CI rule from serializers_common: every registry key is bilingual.
+    for language in ("de", "en"):
+        message = get_error_message(code, language)
+        assert message != code, f"{code} has no {language} message"
+        assert message.strip()

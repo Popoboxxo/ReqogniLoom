@@ -1,4 +1,4 @@
-"""Map PostgreSQL *connection-capacity* exhaustion to a JSON 503 (issue #1166).
+"""Map PostgreSQL capacity/timeout failures to JSON API errors (#1166, #2343).
 
 Why this module exists
 ----------------------
@@ -19,6 +19,12 @@ message matches one of the known capacity signatures is a *saturation* error.
 Every other ``OperationalError`` (bad password, missing database, DNS failure,
 …) keeps its existing handling — we must never swallow a genuine configuration
 fault behind a "try again" 503.
+
+Issue #2343 adds the sibling case: a PostgreSQL ``statement_timeout`` arrives
+as an ``OperationalError`` wrapping a ``psycopg.errors.QueryCanceled``
+(SQLSTATE ``57014``) and used to fall through to an HTML 500 as well. It is a
+*timeout*, not an overload, so it maps to 504 GATEWAY_TIMEOUT instead of the
+saturation 503.
 
 The module has no DRF/Django-app imports beyond the exception type, so both the
 DRF exception handler (``rest_api.error_envelope``), the request middleware
@@ -69,6 +75,51 @@ def is_db_saturation_error(exc: BaseException) -> bool:
     return any(pattern.search(message) for pattern in _SATURATION_PATTERNS)
 
 
+#: SQLSTATE PostgreSQL raises for a cancelled query (``query_canceled``) — the
+#: code a ``statement_timeout`` abort carries. psycopg exposes it on the
+#: exception as ``sqlstate``.
+_STATEMENT_TIMEOUT_SQLSTATE = "57014"
+
+#: Text fallback for wrapped exceptions whose psycopg cause lost its
+#: ``sqlstate`` attribute. PostgreSQL words the abort as "canceling statement
+#: due to statement timeout"; psycopg names the exception class
+#: ``QueryCanceled``. The phrase is matched in full on purpose: a bare
+#: "statement timeout" mention (e.g. a bad parameter value) is a configuration
+#: fault and must never be swallowed as a transient 504.
+_STATEMENT_TIMEOUT_PATTERN: re.Pattern[str] = re.compile(
+    r"canceling statement due to statement timeout|QueryCanceled",
+    re.IGNORECASE,
+)
+
+
+def is_db_statement_timeout(exc: BaseException) -> bool:
+    """Return True for an ``OperationalError`` caused by ``statement_timeout``.
+
+    A statement timeout is an *upstream took too long* condition (504), not an
+    overload (503): the connection was healthy, the query simply exceeded its
+    budget. The check is narrow on purpose — only an ``OperationalError`` whose
+    cause carries SQLSTATE ``57014`` (``query_canceled``), or whose text pins
+    the same condition, qualifies. A genuine configuration fault is never
+    swallowed behind a "try again" 504.
+
+    Args:
+        exc: The exception raised while serving a request.
+
+    Returns:
+        ``True`` when *exc* is a :class:`django.db.utils.OperationalError` for a
+        cancelled/timed-out statement; ``False`` otherwise.
+    """
+    if not isinstance(exc, OperationalError):
+        return False
+    cause = exc.__cause__
+    if getattr(cause, "sqlstate", None) == _STATEMENT_TIMEOUT_SQLSTATE:
+        return True
+    # Fallback when the cause is missing or is not a psycopg error: match the
+    # message text and the psycopg class name instead of the SQLSTATE.
+    cause_name = type(cause).__name__ if cause is not None else ""
+    return bool(_STATEMENT_TIMEOUT_PATTERN.search(f"{exc} {cause_name}"))
+
+
 def db_unavailable_payload() -> dict:
     """Return the base ``{"error": {code, message, details}}`` envelope body.
 
@@ -96,4 +147,5 @@ __all__ = [
     "DB_UNAVAILABLE_MESSAGE",
     "db_unavailable_payload",
     "is_db_saturation_error",
+    "is_db_statement_timeout",
 ]

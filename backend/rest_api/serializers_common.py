@@ -318,6 +318,15 @@ _ERROR_MESSAGES: dict[str, dict[str, str]] = {
         "en": "A required service is temporarily unavailable.",
         "de": "Ein erforderlicher Dienst ist vorübergehend nicht verfügbar.",
     },
+    # Issue #2343: a statement timeout (or any upstream that answered too
+    # slowly) is a 504, kept distinct from the 503 overload family above.
+    "GATEWAY_TIMEOUT": {
+        "en": "The server did not respond in time. Please retry later.",
+        "de": (
+            "Der Server hat nicht rechtzeitig geantwortet. "
+            "Bitte versuchen Sie es später erneut."
+        ),
+    },
     # ADR-019 WP5 / review finding 003-01: a suggestion may only be produced
     # under an agent/API-key context. A human bearer trigger is refused
     # fail-closed (409) rather than writing an unstamped, unreviewed proposal.
