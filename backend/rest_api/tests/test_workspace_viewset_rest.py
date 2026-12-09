@@ -19,11 +19,14 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from auth_tenancy.models import ROLE_ADMIN, UserRole
 from persistence.middleware import clear_request_tenant, set_request_tenant
 from persistence.models import Tenant, User, Workspace
+from presets.models import WorkspacePresetConfig
 
 pytestmark = pytest.mark.django_db
 
@@ -84,6 +87,53 @@ def test_list_returns_only_the_callers_tenant_workspaces() -> None:
     ids = [row["id"] for row in resp.json()["results"]]
     assert str(workspace.id) in ids
     assert str(other_ws.id) not in ids, "another tenant's workspace leaked"
+
+
+def _list_query_count(client: APIClient) -> int:
+    with CaptureQueriesContext(connection) as captured:
+        resp = client.get("/api/v1/workspaces/")
+    assert resp.status_code == 200, resp.content
+    return len(captured)
+
+
+def test_list_query_count_does_not_grow_with_the_row_count() -> None:
+    """#2343: ``preset_config`` is joined, not fetched once per workspace.
+
+    ``_workspace_to_dict`` reads the reverse OneToOne ``ws.preset_config`` for
+    every row; without ``select_related`` the list page issued one extra query
+    per serialized workspace. The count must be identical for 1 and 60 rows.
+    """
+    tenant, user, workspace = _scenario()
+    client = _client(user)
+    # One workspace carries a preset config, so the JOIN's non-null branch is
+    # exercised too — not just the NULL side of the LEFT OUTER JOIN.
+    set_request_tenant(tenant.id)
+    try:
+        WorkspacePresetConfig.objects.create(
+            tenant=tenant,
+            workspace=workspace,
+            active_tier="standard",
+            terminology_profile="se_mode",
+        )
+    finally:
+        clear_request_tenant()
+    # Warm the one-time caches (auth, translations) so both measurements are
+    # taken on an equally warm process.
+    client.get("/api/v1/workspaces/")
+    one_row = _list_query_count(client)
+
+    set_request_tenant(tenant.id)
+    try:
+        for index in range(59):
+            Workspace.objects.create(tenant=tenant, name=f"WS bulk {index}")
+    finally:
+        clear_request_tenant()
+
+    many_rows = _list_query_count(client)
+    assert many_rows == one_row, (
+        f"list query count grew from {one_row} to {many_rows} with 60 "
+        "workspaces (N+1 on ws.preset_config?)"
+    )
 
 
 def test_retrieve_and_unknown_id_contract() -> None:
