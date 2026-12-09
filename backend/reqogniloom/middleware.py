@@ -11,7 +11,11 @@ from collections.abc import Callable
 
 from django.http import HttpRequest, HttpResponse, JsonResponse
 
-from reqogniloom.db_errors import db_unavailable_payload, is_db_saturation_error
+from reqogniloom.db_errors import (
+    db_unavailable_payload,
+    is_db_saturation_error,
+    is_db_statement_timeout,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -131,13 +135,15 @@ class RequestIdMiddleware:
 
 
 class DatabaseUnavailableMiddleware:
-    """Return a JSON 503 for /api/ requests blocked by DB slot exhaustion (#1166).
+    """Return a JSON 503/504 for /api/ requests blocked by the database (#1166, #2343).
 
     Narrow by design: the hook only reacts to a
-    :class:`django.db.utils.OperationalError` whose message matches a
-    connection-capacity signature (:func:`is_db_saturation_error`) and only for
-    paths under ``/api/``, so Django's normal 500/HTML handling is untouched for
-    every other failure and every other route.
+    :class:`django.db.utils.OperationalError` that is either a
+    connection-capacity failure (:func:`is_db_saturation_error` → 503
+    DB_UNAVAILABLE) or a statement timeout (:func:`is_db_statement_timeout` →
+    504 GATEWAY_TIMEOUT), and only for paths under ``/api/``, so Django's normal
+    500/HTML handling is untouched for every other failure and every other
+    route.
 
     DRF views are already covered by ``rest_api.error_envelope``; this is the
     backstop for the plain-Django views reachable under ``/api/`` (e.g.
@@ -153,10 +159,17 @@ class DatabaseUnavailableMiddleware:
     def process_exception(
         self, request: HttpRequest, exception: BaseException
     ) -> HttpResponse | None:
-        if not is_db_saturation_error(exception):
-            return None
         if not getattr(request, "path", "").startswith("/api/"):
             return None
+        if is_db_saturation_error(exception):
+            return self._saturation_response(request, exception)
+        if is_db_statement_timeout(exception):
+            return self._timeout_response(request, exception)
+        return None
+
+    def _saturation_response(
+        self, request: HttpRequest, exception: BaseException
+    ) -> HttpResponse:
         # The raw psycopg text can carry host/user/DSN fragments (CWE-209); it
         # stays in the server log, never in the response body.
         logger.error(
@@ -178,3 +191,29 @@ class DatabaseUnavailableMiddleware:
         response["Retry-After"] = "1"
         return response
 
+    def _timeout_response(
+        self, request: HttpRequest, exception: BaseException
+    ) -> HttpResponse:
+        # Same CWE-209 rule as above: the raw psycopg text stays in the log.
+        logger.error(
+            "Database statement timeout for %s: %s",
+            request.path,
+            exception,
+        )
+        # Reuse the one canonical envelope builder (the DRF path does the
+        # same), so the two 504 producers cannot drift. The import is lazy so
+        # this core middleware stays importable without the DRF app and only
+        # pays on the error path.
+        from rest_api.serializers_common import build_error_response, detect_lang
+
+        payload = build_error_response(
+            "GATEWAY_TIMEOUT", lang=detect_lang(request)
+        )
+        # Three-field convention outside a request: with no correlation id to
+        # mirror, the field is omitted rather than emitted as null (the same
+        # rule the saturation path below applies).
+        if payload["error"].get("request_id") is None:
+            payload["error"].pop("request_id", None)
+        response = JsonResponse(payload, status=504)
+        response["Retry-After"] = "5"
+        return response

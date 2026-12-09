@@ -22,7 +22,11 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_exception_handler
 
-from reqogniloom.db_errors import db_unavailable_payload, is_db_saturation_error
+from reqogniloom.db_errors import (
+    db_unavailable_payload,
+    is_db_saturation_error,
+    is_db_statement_timeout,
+)
 
 #: Stable, string error codes for the HTTP statuses DRF answers without an
 #: explicit ``code`` of its own (#1081). Before this map existed, every such
@@ -45,7 +49,26 @@ _STATUS_TO_CODE: dict[int, str] = {
     status.HTTP_429_TOO_MANY_REQUESTS: "RATE_LIMITED",
     status.HTTP_500_INTERNAL_SERVER_ERROR: "INTERNAL_SERVER_ERROR",
     status.HTTP_503_SERVICE_UNAVAILABLE: "SERVICE_UNAVAILABLE",
+    # Issue #2343: a PostgreSQL statement timeout is an upstream-too-slow
+    # condition (504), distinct from the 503 overload family.
+    status.HTTP_504_GATEWAY_TIMEOUT: "GATEWAY_TIMEOUT",
 }
+
+
+def _ensure_retry_after(response: Any, default: str = "5") -> None:
+    """Set ``Retry-After`` on a 503/504 response unless one is already set.
+
+    Every transient 503/504 tells the client when to come back (RFC 9110
+    §10.2.3). An explicit value from the producing layer always wins; this only
+    fills the gap for responses DRF built on its own.
+    """
+    if response.status_code not in (
+        status.HTTP_503_SERVICE_UNAVAILABLE,
+        status.HTTP_504_GATEWAY_TIMEOUT,
+    ):
+        return
+    if "Retry-After" not in response:
+        response["Retry-After"] = default
 
 
 def reqogniloom_exception_handler(exc: Exception, context: dict[str, Any]) -> Any:
@@ -58,6 +81,10 @@ def reqogniloom_exception_handler(exc: Exception, context: dict[str, Any]) -> An
     keep the historical three-field body — there is no correlation id to
     mirror — while ``build_error_response`` always emits the field (null when
     no request is active). Real HTTP responses therefore always carry the id.
+
+    Two database failures are not DRF exceptions and are mapped explicitly
+    before delegating: connection-slot exhaustion → 503 DB_UNAVAILABLE
+    (#1166) and a statement timeout → 504 GATEWAY_TIMEOUT (#2343).
     """
     from reqogniloom.middleware import get_request_id
 
@@ -76,9 +103,26 @@ def reqogniloom_exception_handler(exc: Exception, context: dict[str, Any]) -> An
             headers={"Retry-After": "1"},
         )
 
+    # #2343: a statement timeout is the same kind of non-DRF OperationalError,
+    # but it means "the upstream was too slow", not "the upstream is
+    # overloaded" — hence 504 GATEWAY_TIMEOUT with the localised registry
+    # message instead of the static 503 copy.
+    if is_db_statement_timeout(exc):
+        from rest_api.serializers_common import build_error_response, detect_lang
+
+        payload = build_error_response(
+            "GATEWAY_TIMEOUT", lang=detect_lang(context.get("request"))
+        )
+        return Response(
+            payload,
+            status=status.HTTP_504_GATEWAY_TIMEOUT,
+            headers={"Retry-After": "5"},
+        )
+
     response = drf_exception_handler(exc, context)
     if response is None:
         return None
+    _ensure_retry_after(response)
 
     data = response.data
     # Already normalised (e.g. by build_error_response or a prior handler call).

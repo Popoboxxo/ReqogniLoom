@@ -4,7 +4,7 @@
 # Source      : requirements.txt
 # Generator   : pip-compile (pip-tools)
 # Platform    : linux/amd64, CPython 3.15.2  (python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e — must match backend/Dockerfile FROM, lines 8 and 53)
-# Regenerated : 2026-12-04
+# Regenerated : 2026-12-09
 #
 # This file is NOT installed by anything: backend/Dockerfile and every CI job
 # install from requirements.txt directly. It exists only to document the full
@@ -53,6 +53,7 @@ cryptography==50.0.2
 cuda-toolkit==13.2.2
 django==6.1.4
 django-celery-beat @ git+https://github.com/celery/django-celery-beat.git@6767df6f6f723a96ebd38269a073a11cde124850
+django-cors-headers==4.9.0
 django-timezone-field==7.2.2
 djangorestframework==3.18.3
 docstring-parser==0.18.0
