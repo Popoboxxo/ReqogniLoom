@@ -13,6 +13,8 @@ als UNVERIFIED markiert. Die unten genannten GitHub-Issues wurden durch diesen A
 - **Dieses Verzeichnis (oberste Ebene)** — Pläne mit echter offener Arbeit sowie laufende Koordinations- und Entscheidungsdokumente.
 
 ## Oberste Ebene — offene Arbeiten
+## [2026-12-09-interview-memory-toggle.md](2026-12-09-interview-memory-toggle.md)
+**Geplant (2026-12-09) — Umsetzungsplan zur freigegebenen Spec `SPEC-interview-memory-toggle`.** Sitzungsbezogener Memory-Schalter für Interviews: nullable `InterviewSession.memory_enabled` (`NULL` = Q1-Präferenz `interview.memory_enabled`), Durchsetzung als reine Verengung in `resolve_injection` (Ledger-Grund `session_disabled`), REST + MCP inkl. Mid-Session-Änderung, Tri-State-Payload für die Konsolidierung. 18 Tasks in sechs Phasen (T1 optional `requirements`, T2–T11 Backend, T12–T14 Frontend, T15 E2E nur nach User-Freigabe, T16–T17 Doku/Zähler, T18 Validator). Spec: [`../specs/2026-12-08-interview-memory-toggle-design.md`](../specs/2026-12-08-interview-memory-toggle-design.md) (APPROVED 2026-12-09), Review: [`../reviews/2026-12-09-interview-memory-toggle-spec-review.md`](../reviews/2026-12-09-interview-memory-toggle-spec-review.md).
 ## [2026-11-30-android-capture-app.md](2026-11-30-android-capture-app.md)
 **Weitgehend umgesetzt (2026-12-04) — P1–P3 und P4 (AAOS-UI) umgesetzt, P5 offen; 77 JVM-Tests + 4 Instrumented grün, Lint 0 Fehler, APK 47 MB, AAOS-Template auf `auto-car` gerendert. Projektion/DHU bleibt BLOCKED (S0 ≠ GO).**
 Umsetzungsplan zur freigegebenen Spec `SPEC-android-capture-app`. Sechs Schnitte in Abhängigkeitsreihenfolge:
