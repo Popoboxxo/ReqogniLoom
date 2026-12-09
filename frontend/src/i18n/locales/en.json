@@ -394,6 +394,13 @@
   },
   "loading": "Loading...",
   "restoringSession": "Restoring session…",
+  "sessionRestore": {
+    "slowHint": "The connection is not responding. You can try again or go to the login page.",
+    "serverError": "The server could not verify your session. Please try again.",
+    "networkError": "No connection to the server. Check your network and try again.",
+    "retry": "Try again",
+    "toLogin": "Go to login"
+  },
   "common": {
     "close": "Close",
     "yes": "Yes",
