@@ -219,7 +219,15 @@ class WorkspaceService(ServiceBase):
         stays a tenant-wide metadata read.
         """
         self._set_tenant_context(ctx)
-        qs = Workspace.objects.all().order_by("-modified_at")
+        # #2343: ``_workspace_to_dict`` reads ``ws.preset_config`` per row
+        # (reverse OneToOne, presets/models.py) — without the join that is one
+        # extra query per workspace on the list page. ``select_related`` keeps
+        # the QuerySet lazy (REQ-088), so the ViewSet still paginates in SQL.
+        qs = (
+            Workspace.objects.select_related("preset_config")
+            .all()
+            .order_by("-modified_at")
+        )
         if getattr(ctx, "api_key_workspace_ids", ()):
             from auth_tenancy.resource_scope import fenced_visible_workspace_ids
 
