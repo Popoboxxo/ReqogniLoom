@@ -41,6 +41,9 @@ Django>=6.1.3,<6.2
 # there, so no floor change is required.
 djangorestframework>=3.18.3,<4.0
 drf-spectacular>=0.30.0,<1.0
+# CORS middleware (REQ-081, issue #2339) - the settings alone were inert.
+# MIT; requires Django>=4.2 and asgiref>=3.6; no models, no migrations.
+django-cors-headers>=4.9.0,<5.0
 
 # Database
 psycopg2-binary>=2.9.13,<3.0
