@@ -22,6 +22,9 @@ vi.mock("../context/AuthContext", () => ({
     isAuthenticated: true,
     status: "authenticated",
     user: { id: "1" },
+    // Issue #2345: AuthGate reads the restore sub-state; this mock renders the
+    // authenticated branch, where it is idle.
+    restore: { phase: "idle", failure: null, retry: () => undefined },
   }),
 }));
 

@@ -86,15 +86,34 @@ a.skipLink:focus {
    No scrollbar: the global `* { box-sizing: border-box }` reset makes
    min-height + padding add up to exactly the viewport, and `100dvh` matches
    the shell's own height (AppShell `.shell`) instead of the larger `vh`
-   fallback while mobile browser chrome is visible. */
+   fallback while mobile browser chrome is visible.
+
+   Issue #2345: column layout + gap, because the slow and failed states stack
+   a message region above a row of actions in the same centred box. */
 .restoring {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: var(--space-4);
   min-height: 100vh; /* fallback for browsers without dvh */
   min-height: 100dvh;
   padding: var(--space-6);
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
   text-align: center;
+}
+
+/* Issue #2345: the failure message is the state's primary content, not a
+   muted side note like the restoring line. */
+.restoreMessage {
+  color: var(--color-text);
+}
+
+/* Issue #2345: retry / go-to-login row (slow and failed states). */
+.restoreActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  justify-content: center;
 }
