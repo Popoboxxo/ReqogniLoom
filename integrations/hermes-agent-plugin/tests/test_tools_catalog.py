@@ -189,10 +189,12 @@ class ClassificationGuardTests(unittest.TestCase):
         self.assertEqual(offenders, [], f"these writes would lose their confirmation: {offenders}")
 
     def test_no_server_read_is_classified_write(self) -> None:
+        # `compute` is a read variant (spinner, `risk_class == none`, no
+        # confirmation), so only `mutate` is a violation here.
         offenders = [
             tool["name"]
             for tool in self.manifest_tools
-            if not tool.get("is_write") and tools.classify(tool["name"]) != tools.CLASS_READ
+            if not tool.get("is_write") and tools.classify(tool["name"]) == tools.CLASS_MUTATE
         ]
         self.assertEqual(offenders, [], f"these reads would demand a confirmation: {offenders}")
 
@@ -498,10 +500,12 @@ class ManifestWriteInvariantTests(unittest.TestCase):
         )
 
     def test_no_manifest_read_is_classified_write(self) -> None:
+        # `compute` is a read variant (spinner, `risk_class == none`, no
+        # confirmation), so only `mutate` is a violation here.
         offenders = [
             tool["name"]
             for tool in self.tools_manifest
-            if not tool.get("is_write") and tools.classify(tool["name"]) != tools.CLASS_READ
+            if not tool.get("is_write") and tools.classify(tool["name"]) == tools.CLASS_MUTATE
         ]
         self.assertEqual(offenders, [], f"these reads would demand a confirmation: {offenders}")
 
