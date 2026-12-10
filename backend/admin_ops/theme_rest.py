@@ -13,9 +13,10 @@ Permission pattern mirrors ``backend/admin_ops/banner_rest.py``:
 ``auth_tenancy.rest.HasOperationPermission`` with no ``required_operation``
 (authenticated access is sufficient — the default ``RbacPermission`` would
 lock out pure System-Admins whose ``active_roles`` is empty), plus the
-explicit in-view gate ``ctx.has_role("admin") or
-AuthorizationService().is_tenant_admin(...)`` for every write that is not
-the caller's own preference. Error bodies use the standardized
+explicit in-view gate
+:func:`auth_tenancy.admin_gates.is_admin_or_tenant_admin` for every write
+that is not the caller's own preference (the loose variant is this route's
+documented policy, matching the banner route). Error bodies use the standardized
 ``{"error": {code, message, details}}`` envelope via
 :func:`rest_api.serializers.build_error_response`.
 """
@@ -48,18 +49,11 @@ from admin_ops.schema_serializers import (
     UserThemePreferenceWriteSerializer,
 )
 from admin_ops.services.theme_service import ThemeService
+from auth_tenancy.admin_gates import is_admin_or_tenant_admin
 from auth_tenancy.rest import HasOperationPermission
-from auth_tenancy.services import AuthorizationService
 from persistence.tenancy import TenantContext
 from rest_api.auth_enforcer import get_auth_context
 from rest_api.serializers import build_error_response, detect_lang
-
-
-def _is_system_admin(ctx) -> bool:
-    """Same System-Admin check as GlobalBannerView / WorkspaceBannerView."""
-    return ctx.has_role("admin") or AuthorizationService().is_tenant_admin(
-        user_id=ctx.user_id, tenant_id=ctx.tenant_id
-    )
 
 
 def _err(code: str, lang: str, http_status: int, message: str | None = None) -> Response:
@@ -131,7 +125,7 @@ class ThemePaletteListView(APIView):
             ctx = get_auth_context(request)
         except NotAuthenticated:
             return _err("AUTHENTICATION_REQUIRED", lang, status.HTTP_401_UNAUTHORIZED)
-        if not _is_system_admin(ctx):
+        if not is_admin_or_tenant_admin(ctx):
             return _err("PERMISSION_DENIED", lang, status.HTTP_403_FORBIDDEN)
 
         TenantContext.set_tenant(ctx.tenant_id)
@@ -188,7 +182,7 @@ class ThemePaletteDetailView(APIView):
             ctx = get_auth_context(request)
         except NotAuthenticated:
             return _err("AUTHENTICATION_REQUIRED", lang, status.HTTP_401_UNAUTHORIZED)
-        if not _is_system_admin(ctx):
+        if not is_admin_or_tenant_admin(ctx):
             return _err("PERMISSION_DENIED", lang, status.HTTP_403_FORBIDDEN)
 
         TenantContext.set_tenant(ctx.tenant_id)
@@ -331,7 +325,7 @@ class TenantThemeDefaultView(APIView):
             ctx = get_auth_context(request)
         except NotAuthenticated:
             return _err("AUTHENTICATION_REQUIRED", lang, status.HTTP_401_UNAUTHORIZED)
-        if not _is_system_admin(ctx):
+        if not is_admin_or_tenant_admin(ctx):
             return _err("PERMISSION_DENIED", lang, status.HTTP_403_FORBIDDEN)
 
         mode = request.data.get("mode")

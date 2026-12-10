@@ -62,20 +62,11 @@ from admin_ops.schema_serializers import (
     EmbeddingStatusResponseSerializer,
     ReembedResponseSerializer,
 )
+from auth_tenancy.admin_gates import is_django_superuser
 from auth_tenancy.rest import HasOperationPermission
 from auth_tenancy.services import Operation
-from persistence.models import User
 from rest_api.auth_enforcer import get_auth_context
 from rest_api.serializers import build_error_response, detect_lang
-
-
-def _is_superuser(user_id: Any) -> bool:
-    """Whether *user_id* is a Django superuser (deployment-level write gate)."""
-    try:
-        user = User.objects.filter(id=user_id).first()
-    except Exception:  # noqa: BLE001 - a lookup failure must never grant access
-        return False
-    return bool(user and user.is_superuser)
 
 
 class AlignRequestSerializer(serializers.Serializer):
@@ -166,7 +157,7 @@ class EmbeddingAlignView(APIView):
         if data["dry_run"]:
             return Response(align_preview())
 
-        if not _is_superuser(ctx.user_id):
+        if not is_django_superuser(ctx.user_id):
             return Response(
                 build_error_response(
                     "PERMISSION_DENIED",

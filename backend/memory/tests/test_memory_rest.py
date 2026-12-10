@@ -134,8 +134,8 @@ class TestMemorySettingsRest:
     def test_system_memory_settings_get_denies_workspace_scoped_admin(self):
         """Regression: a caller who is only admin of ONE workspace (no
         tenant-wide TenantRole) must not read the deployment-global
-        effective config. Previously ``_is_system_admin``'s
-        ``ctx.has_role("admin") or ...`` let this through, because
+        effective config. Previously the view-level loose admin gate
+        (``ctx.has_role("admin") or ...``) let this through, because
         ``has_role`` resolves from the tenant-wide UNION of the caller's
         UserRole rows on an endpoint with no workspace_id in scope — the
         exact over-broad-access class every sibling System-Admin endpoint
