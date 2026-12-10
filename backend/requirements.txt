@@ -119,7 +119,7 @@ requests>=2.34.2,<3.0
 # introduced in 44.0.0, fixed in 50.0.0. Not exploitable via this app's
 # own Fernet usage (no attacker-supplied PKCS#7 EnvelopedData is ever
 # decrypted here) but the CI pip-audit gate forces the floor regardless.
-cryptography>=50.0.2,<51.0
+cryptography>=51.0.1,<52.0
 
 # TOTP second factor for staff accounts (Plan E E3.0, issue #1308).
 # Exact pin by security sign-off (user gate U-2): MIT licence, no runtime deps.
