@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { BannerStack } from "./BannerStack";
 import { bannersApi } from "../../api/banners";
 import { useWorkspace } from "../../context/WorkspaceContext";
+import { PLACEHOLDER_WORKSPACE_ID } from "../../utils/workspaceId";
 
 vi.mock("../../api/banners", () => ({
   bannersApi: { getGlobal: vi.fn(), getWorkspace: vi.fn() },
@@ -97,6 +98,17 @@ describe("BannerStack", () => {
     render(<BannerStack />);
     await waitFor(() => expect(bannersApi.getGlobal).toHaveBeenCalledTimes(2));
     expect(screen.queryByTestId("banner-global")).toBeNull();
+  });
+
+  it("does not request the workspace banner for the placeholder workspace id", async () => {
+    // #2341: nothing was validated yet, so the request would only 403.
+    vi.mocked(useWorkspace).mockReturnValue({
+      activeWorkspace: { id: PLACEHOLDER_WORKSPACE_ID, name: "" },
+    } as ReturnType<typeof useWorkspace>);
+    vi.mocked(bannersApi.getGlobal).mockResolvedValue(null);
+    render(<BannerStack />);
+    await waitFor(() => expect(bannersApi.getGlobal).toHaveBeenCalled());
+    expect(bannersApi.getWorkspace).not.toHaveBeenCalled();
   });
 
   it("an admin edit (new updated_at) resurfaces a previously dismissed banner", async () => {

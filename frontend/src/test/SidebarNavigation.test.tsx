@@ -17,7 +17,7 @@ import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { AuthProvider } from "../context/AuthContext";
-import { WorkspaceProvider, DEFAULT_WORKSPACE } from "../context/WorkspaceContext";
+import { WorkspaceProvider } from "../context/WorkspaceContext";
 import { ThemeProvider } from "../context/ThemeContext";
 import { SidebarNavigation } from "../components/NavigationShell/SidebarNavigation";
 import { i18n } from "../i18n/index";
@@ -803,13 +803,17 @@ describe("SidebarNavigation — bounded global search (#1971)", () => {
       () =>
         expect(searchApi.search).toHaveBeenCalledWith(
           "a".repeat(MAX_SEARCH_QUERY_LENGTH),
-          DEFAULT_WORKSPACE.id,
+          // #2341: the search never runs against the workspace placeholder; it
+          // waits for the validated workspace ("ws-test" from the mocked list)
+          // and then replays the query typed in the meantime.
+          "ws-test",
           // Issue #2103: the global search now sends the default relevance
           // floor, so weak matches no longer flood the popup.
           { limit: 10, minScore: DEFAULT_SEARCH_MIN_SCORE }
         ),
-      { timeout: 2000 }
+      { timeout: 4000 }
     );
+    expect(searchApi.search).toHaveBeenCalledTimes(1);
   });
 
   it("leaves a normal working query byte-for-byte unchanged", async () => {
@@ -823,12 +827,14 @@ describe("SidebarNavigation — bounded global search (#1971)", () => {
     expect(screen.queryByTestId("global-search-limit-hint")).not.toBeInTheDocument();
     await waitFor(
       () =>
-        expect(searchApi.search).toHaveBeenCalledWith(query, DEFAULT_WORKSPACE.id, {
+        // #2341: searched only once the validated workspace is active.
+        expect(searchApi.search).toHaveBeenCalledWith(query, "ws-test", {
           limit: 10,
           minScore: DEFAULT_SEARCH_MIN_SCORE,
         }),
-      { timeout: 2000 }
+      { timeout: 4000 }
     );
+    expect(searchApi.search).toHaveBeenCalledTimes(1);
   });
 
   it("explains the bound when typing reaches maxLength", async () => {

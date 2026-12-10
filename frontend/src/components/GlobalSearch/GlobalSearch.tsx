@@ -50,6 +50,7 @@ import React, { useCallback, useEffect, useId, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useWorkspace } from "../../context/WorkspaceContext";
+import { isPlaceholderWorkspaceId } from "../../utils/workspaceId";
 import {
   DEFAULT_SEARCH_MIN_SCORE,
   MAX_SEARCH_QUERY_LENGTH,
@@ -136,6 +137,11 @@ export function GlobalSearch({
   const requestSeqRef = useRef<number>(0);
 
   const workspaceId = activeWorkspace?.id ?? null;
+  // #2341: until `GET /workspaces/` validated the persisted id, the active
+  // workspace is the fixed placeholder. Searching it would only query a
+  // workspace the user cannot see (zero hits), so the search below waits for a
+  // real id instead of firing against the placeholder.
+  const hasValidatedWorkspace = workspaceId !== null && !isPlaceholderWorkspaceId(workspaceId);
 
   const clearDebounce = useCallback((): void => {
     if (debounceRef.current) {
@@ -155,7 +161,7 @@ export function GlobalSearch({
   const runSearch = useCallback(
     (rawQuery: string, options: { showAll: boolean }): void => {
       const trimmed = rawQuery.trim();
-      if (!workspaceId || !trimmed) {
+      if (!hasValidatedWorkspace || !trimmed) {
         setIsSearching(false);
         reset();
         return;
@@ -189,8 +195,30 @@ export function GlobalSearch({
           if (seq === requestSeqRef.current) setIsSearching(false);
         });
     },
-    [defaultMinScore, reset, workspaceId]
+    [defaultMinScore, hasValidatedWorkspace, reset, workspaceId]
   );
+
+  // #2341: replay a query that was typed while the workspace was still the
+  // placeholder. The search above deliberately skipped it; without this the
+  // input would keep the text but never show an answer until the user types
+  // again. Runs only on a workspace-id change, so ordinary typing is not
+  // re-searched by it.
+  const lastWorkspaceIdRef = useRef<string | null>(workspaceId);
+  useEffect(() => {
+    const previous = lastWorkspaceIdRef.current;
+    lastWorkspaceIdRef.current = workspaceId;
+    if (previous === workspaceId) return;
+    // The debounce scheduled by handleChange captures the runSearch closure of
+    // ITS render. A timer armed while the placeholder was active would fire
+    // after the replay below and, still seeing hasValidatedWorkspace=false,
+    // reset() away the replayed hits. Cancel it before replaying or resetting.
+    clearDebounce();
+    if (!hasValidatedWorkspace) {
+      reset();
+      return;
+    }
+    if (query.trim()) runSearch(query, { showAll });
+  }, [workspaceId, hasValidatedWorkspace, query, showAll, runSearch, reset, clearDebounce]);
 
   // Close on outside click.
   useEffect(() => {

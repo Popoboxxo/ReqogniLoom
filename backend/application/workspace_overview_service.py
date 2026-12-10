@@ -109,10 +109,14 @@ def _sum_states(counts: dict[str, int], states: frozenset[str]) -> int:
 
 
 class WorkspaceOverviewService(ServiceBase):
-    """COMP-AS-WS — tenant-wide dashboard overview read (Issue #2131)."""
+    """COMP-AS-WS — dashboard overview read over the caller's readable workspaces."""
 
     def build_overview(self, ctx: Any) -> dict[str, Any]:
-        """Return per-workspace KPIs plus tenant totals for the caller's tenant.
+        """Return per-workspace KPIs plus totals for every readable workspace.
+
+        #2341: the row set is exactly ``WorkspaceService.list_workspaces``
+        (role assignments, tenant-admin, or API-key fence) — not the whole
+        tenant.
 
         Args:
             ctx: The resolved :class:`AuthContext`.
