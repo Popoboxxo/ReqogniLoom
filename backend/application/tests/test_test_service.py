@@ -527,6 +527,9 @@ class TestUpdateTestCase:
             # query path that select_related() above does not cover. Mirrors
             # the equivalent patch in test_requirement_service.py.
             patch("application.test_service.TestCase.objects.filter"),
+            # #2351: update_test_case reports the current links; the mocked
+            # row has none.
+            patch.object(svc, "_verifies_requirement_ids", return_value=[]),
             patch.object(svc, "_audit"),
             patch.object(svc, "_emit_event"),
         ):
@@ -821,6 +824,12 @@ class TestGetTestCase:
 
         with (
             patch("application.test_service.ServiceBase._set_tenant_context"),
+            # #2351: get_test_case annotates the queryset; keep the mocked
+            # chain shape by making the annotation a pass-through.
+            patch(
+                "application.test_service._with_linked_requirement_ids",
+                side_effect=lambda qs: qs,
+            ),
             patch(
                 "application.test_service.TestCase.objects.select_related",
                 return_value=MagicMock(
@@ -843,6 +852,11 @@ class TestGetTestCase:
 
         with (
             patch("application.test_service.ServiceBase._set_tenant_context"),
+            # #2351: annotation pass-through (see test_get_returns_test_case).
+            patch(
+                "application.test_service._with_linked_requirement_ids",
+                side_effect=lambda qs: qs,
+            ),
             patch(
                 "application.test_service.TestCase.objects.select_related",
                 return_value=MagicMock(
@@ -868,6 +882,11 @@ class TestGetTestCase:
 
         with (
             patch("application.test_service.ServiceBase._set_tenant_context"),
+            # #2351: annotation pass-through (see test_get_returns_test_case).
+            patch(
+                "application.test_service._with_linked_requirement_ids",
+                side_effect=lambda qs: qs,
+            ),
             patch(
                 "application.test_service.TestCase.objects.select_related",
                 return_value=MagicMock(
@@ -898,6 +917,11 @@ class TestTenantIsolation:
             patch(
                 "application.test_service.ServiceBase._set_tenant_context"
             ) as mock_stc,
+            # #2351: annotation pass-through (see test_get_returns_test_case).
+            patch(
+                "application.test_service._with_linked_requirement_ids",
+                side_effect=lambda qs: qs,
+            ),
             patch(
                 "application.test_service.TestCase.objects.select_related",
                 return_value=MagicMock(
@@ -991,3 +1015,292 @@ class TestListTestCasesSearchFilter:
 
         assert ids == {matching.id}
         assert other.id not in ids
+
+
+# ---------------------------------------------------------------------------
+# #2351 — linked_requirement_id owns the Requirement side of 'verifies'
+# ---------------------------------------------------------------------------
+
+
+def _link_setup(name: str):
+    """Tenant + workspace (link catalog provisioned) + AuthContext."""
+    from link_types.workspace_store import provision_workspace_link_types
+
+    tenant, workspace, ctx = _real_setup(name)
+    provision_workspace_link_types(workspace_id=workspace.id, tenant_id=tenant.id)
+    return tenant, workspace, ctx
+
+
+def _second_workspace(tenant, name: str):
+    from persistence.models import Workspace as PersistenceWorkspace
+    from persistence.tenancy import TenantContext
+
+    TenantContext.set_tenant(tenant.id)
+    try:
+        return PersistenceWorkspace.objects.create(tenant=tenant, name=name)
+    finally:
+        TenantContext.clear_tenant()
+
+
+def _requirement(workspace, ctx, title: str = "Linked requirement"):
+    from application.requirement_service import RequirementService
+
+    return RequirementService().create_requirement(
+        workspace_id=workspace.id, title=title, ctx=ctx
+    )
+
+
+def _linked_targets(test_case, ctx) -> set:
+    """Requirement ids the stored test case verifies (real DB, tenant-scoped)."""
+    from persistence.models import TraceLink
+    from persistence.tenancy import TenantContext
+
+    TenantContext.set_tenant(ctx.tenant_id)
+    try:
+        return set(
+            TraceLink.objects.filter(
+                source_id=test_case.artifact_id,
+                link_type="verifies",
+                target__requirement__isnull=False,
+            ).values_list("target__requirement__id", flat=True)
+        )
+    finally:
+        TenantContext.clear_tenant()
+
+
+def _stored_test_case_title_count(title, ctx) -> int:
+    from persistence.models import TestCase as TestCaseModel
+    from persistence.tenancy import TenantContext
+
+    TenantContext.set_tenant(ctx.tenant_id)
+    try:
+        return TestCaseModel.objects.filter(title=title).count()
+    finally:
+        TenantContext.clear_tenant()
+
+
+@pytest.mark.django_db
+class TestLinkedRequirementSync:
+    """#2351: ``linked_requirement_id`` reconciles ``verifies`` TraceLinks.
+
+    The link is written in the same transaction as the TestCase: an invalid
+    target rolls the row back instead of answering success with no edge (the
+    pre-fix behaviour of the REST view block).
+    """
+
+    def test_create_links_the_requirement(self):
+        _tenant, workspace, ctx = _link_setup("ts-link-create")
+        req = _requirement(workspace, ctx)
+
+        tc = TestService().create_test_case(
+            workspace_id=workspace.id,
+            title="Linked test",
+            ctx=ctx,
+            linked_requirement_id=req.id,
+        )
+
+        assert tc.linked_requirement_ids == [req.id]
+        assert _linked_targets(tc, ctx) == {req.id}
+
+    def test_create_accepts_the_requirement_artifact_id(self):
+        """#2351 review: the pre-#2351 view consumed the backing Artifact id.
+
+        ``linked_requirement_id`` used to be forwarded verbatim as
+        ``create_trace_link(target_id=...)``, so existing clients send
+        ``Requirement.artifact_id``. Both id spaces resolve to the same
+        Requirement; the response reports the entity id.
+        """
+        _tenant, workspace, ctx = _link_setup("ts-link-create-artifact-id")
+        req = _requirement(workspace, ctx)
+
+        tc = TestService().create_test_case(
+            workspace_id=workspace.id,
+            title="Artifact id target",
+            ctx=ctx,
+            linked_requirement_id=req.artifact_id,
+        )
+
+        assert tc.linked_requirement_ids == [req.id]
+        assert _linked_targets(tc, ctx) == {req.id}
+
+    def test_create_without_the_field_creates_no_link(self):
+        _tenant, workspace, ctx = _link_setup("ts-link-create-none")
+
+        tc = TestService().create_test_case(
+            workspace_id=workspace.id, title="Unlinked test", ctx=ctx
+        )
+
+        assert tc.linked_requirement_ids == []
+        assert _linked_targets(tc, ctx) == set()
+
+    def test_create_unknown_requirement_rolls_back(self):
+        _tenant, workspace, ctx = _link_setup("ts-link-create-unknown")
+
+        with pytest.raises(ValidationError) as excinfo:
+            TestService().create_test_case(
+                workspace_id=workspace.id,
+                title="Rolled back test",
+                ctx=ctx,
+                linked_requirement_id=uuid.uuid4(),
+            )
+
+        assert excinfo.value.details[0]["field"] == "linked_requirement_id"
+        assert _stored_test_case_title_count("Rolled back test", ctx) == 0
+
+    def test_create_architecture_element_target_is_rejected(self):
+        from application.architecture_service import ArchitectureService
+
+        _tenant, workspace, ctx = _link_setup("ts-link-create-arch")
+        element = ArchitectureService().create_architecture_element(
+            workspace_id=workspace.id, title="Element", ctx=ctx
+        )
+
+        with pytest.raises(ValidationError) as excinfo:
+            TestService().create_test_case(
+                workspace_id=workspace.id,
+                title="Arch target test",
+                ctx=ctx,
+                linked_requirement_id=element.id,
+            )
+
+        assert excinfo.value.details[0]["field"] == "linked_requirement_id"
+
+    def test_create_cross_workspace_requirement_is_rejected(self):
+        tenant, workspace, ctx = _link_setup("ts-link-create-cross")
+        other_workspace = _second_workspace(tenant, "ts-link-create-cross-other")
+        foreign = _requirement(other_workspace, ctx, title="Foreign requirement")
+
+        with pytest.raises(ValidationError) as excinfo:
+            TestService().create_test_case(
+                workspace_id=workspace.id,
+                title="Cross workspace test",
+                ctx=ctx,
+                linked_requirement_id=foreign.id,
+            )
+
+        assert excinfo.value.details[0]["field"] == "linked_requirement_id"
+
+    def test_create_outdated_requirement_is_rejected(self):
+        from persistence.tenancy import TenantContext
+
+        _tenant, workspace, ctx = _link_setup("ts-link-create-outdated")
+        req = _requirement(workspace, ctx, title="Outdated requirement")
+        TenantContext.set_tenant(ctx.tenant_id)
+        try:
+            req.artifact.lifecycle_status = "outdated"
+            req.artifact.save(update_fields=["lifecycle_status", "modified_at"])
+        finally:
+            TenantContext.clear_tenant()
+
+        with pytest.raises(ValidationError) as excinfo:
+            TestService().create_test_case(
+                workspace_id=workspace.id,
+                title="Outdated target test",
+                ctx=ctx,
+                linked_requirement_id=req.id,
+            )
+
+        assert excinfo.value.details[0]["field"] == "linked_requirement_id"
+        assert "outdated" in excinfo.value.details[0]["errors"][0].lower()
+
+    def test_update_replaces_the_target(self):
+        _tenant, workspace, ctx = _link_setup("ts-link-update-replace")
+        req1 = _requirement(workspace, ctx, title="Req one")
+        req2 = _requirement(workspace, ctx, title="Req two")
+        svc = TestService()
+        tc = svc.create_test_case(
+            workspace_id=workspace.id,
+            title="Replace test",
+            ctx=ctx,
+            linked_requirement_id=req1.id,
+        )
+
+        updated = svc.update_test_case(
+            test_case_id=tc.id, ctx=ctx, linked_requirement_id=req2.id
+        )
+
+        assert updated.linked_requirement_ids == [req2.id]
+        assert _linked_targets(tc, ctx) == {req2.id}
+        # A link-only change is not a content revision: no version/ETag bump.
+        assert updated.version == tc.version
+
+    def test_update_same_target_is_a_noop_without_version_bump(self):
+        _tenant, workspace, ctx = _link_setup("ts-link-update-same")
+        req = _requirement(workspace, ctx)
+        svc = TestService()
+        tc = svc.create_test_case(
+            workspace_id=workspace.id,
+            title="Same test",
+            ctx=ctx,
+            linked_requirement_id=req.id,
+        )
+        assert tc.version == 1
+
+        updated = svc.update_test_case(
+            test_case_id=tc.id, ctx=ctx, linked_requirement_id=req.id
+        )
+
+        assert updated.version == 1
+        assert updated.linked_requirement_ids == [req.id]
+        assert _linked_targets(tc, ctx) == {req.id}
+
+    def test_update_null_removes_the_edges(self):
+        _tenant, workspace, ctx = _link_setup("ts-link-update-null")
+        req = _requirement(workspace, ctx)
+        svc = TestService()
+        tc = svc.create_test_case(
+            workspace_id=workspace.id,
+            title="Clear test",
+            ctx=ctx,
+            linked_requirement_id=req.id,
+        )
+
+        updated = svc.update_test_case(
+            test_case_id=tc.id, ctx=ctx, linked_requirement_id=None
+        )
+
+        assert updated.linked_requirement_ids == []
+        assert _linked_targets(tc, ctx) == set()
+
+    def test_update_omitted_field_keeps_the_edges(self):
+        _tenant, workspace, ctx = _link_setup("ts-link-update-omit")
+        req = _requirement(workspace, ctx)
+        svc = TestService()
+        tc = svc.create_test_case(
+            workspace_id=workspace.id,
+            title="Keep test",
+            ctx=ctx,
+            linked_requirement_id=req.id,
+        )
+
+        updated = svc.update_test_case(
+            test_case_id=tc.id, ctx=ctx, title="Renamed test"
+        )
+
+        assert updated.title == "Renamed test"
+        assert updated.linked_requirement_ids == [req.id]
+        assert _linked_targets(tc, ctx) == {req.id}
+
+    def test_detail_and_list_report_the_links(self):
+        _tenant, workspace, ctx = _link_setup("ts-link-read")
+        req = _requirement(workspace, ctx)
+        svc = TestService()
+        linked = svc.create_test_case(
+            workspace_id=workspace.id,
+            title="Linked read",
+            ctx=ctx,
+            linked_requirement_id=req.id,
+        )
+        unlinked = svc.create_test_case(
+            workspace_id=workspace.id, title="Unlinked read", ctx=ctx
+        )
+
+        detail = svc.get_test_case(linked.id, ctx)
+        assert detail.linked_requirement_ids == [req.id]
+        # The raw annotation is None for "no rows"; the response builder
+        # normalises it to [] (covered by the REST tests).
+        assert not svc.get_test_case(unlinked.id, ctx).linked_requirement_ids
+
+        rows = {row.id: row for row in svc.list_test_cases(workspace.id, ctx)}
+        assert rows[linked.id].linked_requirement_ids == [req.id]
+        assert not rows[unlinked.id].linked_requirement_ids

@@ -31,6 +31,13 @@ export interface TestCase extends SystemFieldValues {
   reviewed?: boolean;
   /** #402: `nominal` (default) or `off_nominal`. */
   scenario_kind?: "nominal" | "off_nominal";
+  /**
+   * #2351: the Requirement side of this TestCase's `verifies` links
+   * (read-only response representation, sorted, `[]` not null). The singular
+   * `linked_requirement_id` is the write field; this plural list must never
+   * be sent back on a PATCH.
+   */
+  linked_requirement_ids?: UUID[];
   /** #399: additive baseline-drift summary on the detail retrieve. */
   baseline_drift?: { drifted: boolean; count: number };
   version: number;
