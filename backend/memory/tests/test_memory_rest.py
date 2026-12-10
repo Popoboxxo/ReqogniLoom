@@ -807,6 +807,71 @@ class TestMemorySelfServiceRest:
         response = client.get("/api/v1/memory/me/")
         assert response.status_code == 401
 
+    def test_get_aggregate_excludes_superseded_entries(self):
+        """AUD-001: the backend-backed aggregate counts LIVE memory only."""
+        with active_tenant() as tenant:
+            user, token = editor_user_and_token(tenant, workspace=None)
+            old = MemoryEntry.objects.create(
+                tenant=tenant, scope=MemoryEntry.SCOPE_USER, user=user, content="old"
+            )
+            newest = MemoryEntry.objects.create(
+                tenant=tenant, scope=MemoryEntry.SCOPE_USER, user=user, content="new"
+            )
+            old.superseded_by = newest
+            old.save(update_fields=["superseded_by"])
+
+            client = APIClient()
+            client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+            response = client.get("/api/v1/memory/me/")
+
+            assert response.status_code == 200
+            assert response.data["entry_count"] == 1
+            assert response.data["last_updated_at"] == newest.created_at
+
+    def test_get_aggregate_all_superseded_reports_zero_and_null(self):
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant)
+            user, token = editor_user_and_token(tenant, ws)
+            old = MemoryEntry.objects.create(
+                tenant=tenant, scope=MemoryEntry.SCOPE_USER, user=user, content="old"
+            )
+            # A promoted successor lives in the workspace scope; the personal
+            # scope is then empty of live entries.
+            successor = MemoryEntry.objects.create(
+                tenant=tenant,
+                scope=MemoryEntry.SCOPE_WORKSPACE,
+                workspace=ws,
+                content="promoted",
+            )
+            old.superseded_by = successor
+            old.save(update_fields=["superseded_by"])
+
+            client = APIClient()
+            client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+            response = client.get("/api/v1/memory/me/")
+
+            assert response.status_code == 200
+            assert response.data["entry_count"] == 0
+            assert response.data["last_updated_at"] is None
+
+    def test_get_backend_unavailable_answers_503(self, monkeypatch):
+        from application.memory_entry_service import MemoryEntryService
+        from memory.backends import MemoryBackendUnavailableError
+
+        with active_tenant() as tenant:
+            _user, token = editor_user_and_token(tenant, workspace=None)
+
+            def _boom(self, ctx, **kwargs):
+                raise MemoryBackendUnavailableError("memory engine unreachable")
+
+            monkeypatch.setattr(MemoryEntryService, "aggregate", _boom)
+
+            client = APIClient()
+            client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+            response = client.get("/api/v1/memory/me/")
+
+            assert response.status_code == 503
+
     def test_delete_unauthenticated_returns_401(self):
         client = APIClient()
         response = client.delete("/api/v1/memory/me/")
@@ -863,6 +928,112 @@ class TestMemorySelfServiceRest:
 
             assert response.status_code == 200
             assert response.data["deleted"] == 0
+
+    def test_delete_routes_through_service_and_writes_audit_entry(self, monkeypatch):
+        """AUD-001: the DELETE must go through ``MemoryEntryService`` so the
+        active backend (external vectors included) and the audit trail are
+        honoured, instead of deleting the relational mirror rows directly.
+        """
+        from application.memory_entry_service import MemoryEntryService
+        from audit.models import AuditEntry
+
+        with active_tenant() as tenant:
+            user, token = editor_user_and_token(tenant, workspace=None)
+            MemoryEntry.objects.create(
+                tenant=tenant, scope=MemoryEntry.SCOPE_USER, user=user, content="mine"
+            )
+
+            calls = []
+            original = MemoryEntryService.delete_scope
+
+            def _spy(self, ctx, **kwargs):
+                calls.append(kwargs)
+                return original(self, ctx, **kwargs)
+
+            monkeypatch.setattr(MemoryEntryService, "delete_scope", _spy)
+
+            client = APIClient()
+            client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+            response = client.delete("/api/v1/memory/me/")
+
+            assert response.status_code == 200
+            assert response.data["deleted"] == 1
+            assert calls == [{"scope": MemoryEntry.SCOPE_USER}]
+            audit = AuditEntry.objects.filter(
+                entity_type="MemoryEntry", op="delete"
+            ).first()
+            assert audit is not None, "the scope purge must leave an audit entry"
+            assert "scope=user" in (audit.change_reason or "")
+
+    def test_delete_as_non_superuser_never_removes_another_users_memory(self):
+        """The own-scope boundary is unchanged: even a plain (non-superuser)
+        caller can only purge their own user scope."""
+        with active_tenant() as tenant:
+            user, token = editor_user_and_token(tenant, workspace=None)
+            MemoryEntry.objects.create(
+                tenant=tenant, scope=MemoryEntry.SCOPE_USER, user=user, content="mine"
+            )
+            other_user = make_user(tenant)
+            other_entry = MemoryEntry.objects.create(
+                tenant=tenant,
+                scope=MemoryEntry.SCOPE_USER,
+                user=other_user,
+                content="not mine",
+            )
+
+            client = APIClient()
+            client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+            response = client.delete("/api/v1/memory/me/")
+
+            assert response.status_code == 200
+            assert response.data["deleted"] == 1
+            other_entry.refresh_from_db()
+            assert other_entry.content == "not mine"
+
+    def test_get_aggregate_routes_through_service(self, monkeypatch):
+        """AUD-001: the aggregate read backing GET also goes through the service
+        (and therefore the active backend), not a direct ORM aggregate."""
+        from application.memory_entry_service import MemoryEntryService
+
+        with active_tenant() as tenant:
+            user, token = editor_user_and_token(tenant, workspace=None)
+            MemoryEntry.objects.create(
+                tenant=tenant, scope=MemoryEntry.SCOPE_USER, user=user, content="fact"
+            )
+            calls = []
+            original = MemoryEntryService.aggregate
+
+            def _spy(self, ctx, **kwargs):
+                calls.append(kwargs)
+                return original(self, ctx, **kwargs)
+
+            monkeypatch.setattr(MemoryEntryService, "aggregate", _spy)
+
+            client = APIClient()
+            client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+            response = client.get("/api/v1/memory/me/")
+
+            assert response.status_code == 200
+            assert calls == [{"scope": MemoryEntry.SCOPE_USER}]
+
+    def test_delete_backend_unavailable_answers_503(self, monkeypatch):
+        """AUD-001 review: an unreachable engine on DELETE maps to 503, not 500."""
+        from application.memory_entry_service import MemoryEntryService
+        from memory.backends import MemoryBackendUnavailableError
+
+        with active_tenant() as tenant:
+            _user, token = editor_user_and_token(tenant, workspace=None)
+
+            def _boom(self, ctx, **kwargs):
+                raise MemoryBackendUnavailableError("memory engine unreachable")
+
+            monkeypatch.setattr(MemoryEntryService, "delete_scope", _boom)
+
+            client = APIClient()
+            client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+            response = client.delete("/api/v1/memory/me/")
+
+            assert response.status_code == 503
 
 
 _ENTRIES_URL = "/api/v1/system/memory/entries/"
