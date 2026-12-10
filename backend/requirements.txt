@@ -123,7 +123,7 @@ cryptography>=50.0.2,<51.0
 
 # TOTP second factor for staff accounts (Plan E E3.0, issue #1308).
 # Exact pin by security sign-off (user gate U-2): MIT licence, no runtime deps.
-pyotp==2.12.2
+pyotp==2.12.4
 
 # Static files serving — production deployment (SA-40)
 # WhiteNoise serves /static/ directly without requiring nginx/separate server.
