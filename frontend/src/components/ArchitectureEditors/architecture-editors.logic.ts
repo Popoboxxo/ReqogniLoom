@@ -13,7 +13,7 @@
  */
 
 import type { TFunction } from "i18next";
-import type { ArchitectureElement } from "../../types";
+import type { ArchitectureElement, ElementType } from "../../types";
 import type { WorkspaceTreeNode } from "../shared/WorkspaceTree";
 import type { LockMap } from "../../api/locks";
 import type { VersionRef } from "../shared/ArtifactInspector";
@@ -39,6 +39,59 @@ export function filterElements(
       el.title.toLowerCase().includes(q) || Boolean(el.uid && el.uid.toLowerCase().includes(q))
     );
   });
+}
+
+/**
+ * The six `ElementType` values in backend order, each with its static i18n key
+ * (GitHub #2353). A fixed record instead of a template-literal key at the call
+ * site keeps the key set statically known, which is what ADR-018 requires for
+ * anything that is not a literal translation call with a static key.
+ */
+export const ELEMENT_TYPE_OPTIONS = [
+  { value: "component", labelKey: "arch.elementType.component" },
+  { value: "interface", labelKey: "arch.elementType.interface" },
+  { value: "subsystem", labelKey: "arch.elementType.subsystem" },
+  { value: "layer", labelKey: "arch.elementType.layer" },
+  { value: "module", labelKey: "arch.elementType.module" },
+  { value: "function", labelKey: "arch.elementType.function" },
+] as const satisfies ReadonlyArray<{ value: ElementType; labelKey: string }>;
+
+/** Default of the create dialog's type select (the pre-#2353 hardcoded value). */
+export const DEFAULT_ELEMENT_TYPE: ElementType = "component";
+
+/**
+ * Options of the create dialog's parent picker (GitHub #2353): the workspace's
+ * elements in the order the page loaded them (tree order), narrowed by a
+ * case-insensitive title/uid filter. The current selection is kept in the list
+ * even when the filter excludes it, so the native <select> never renders a
+ * blank value for a still-selected parent.
+ */
+export function buildParentOptions(
+  elements: ArchitectureElement[],
+  filter: string,
+  selectedId: string | null
+): ArchitectureElement[] {
+  const q = filter.trim().toLowerCase();
+  const matches = q
+    ? elements.filter(
+        (el) =>
+          el.title.toLowerCase().includes(q) || Boolean(el.uid && el.uid.toLowerCase().includes(q))
+      )
+    : elements;
+  if (selectedId && !matches.some((el) => el.id === selectedId)) {
+    const selected = elements.find((el) => el.id === selectedId);
+    if (selected) return [selected, ...matches];
+  }
+  return matches;
+}
+
+/**
+ * Label of one parent-picker option: tree-depth indentation (non-breaking
+ * spaces, which a native <option> keeps) plus title and readable uid.
+ */
+export function buildParentOptionLabel(el: ArchitectureElement): string {
+  const indent = "\u00A0\u00A0".repeat(Math.max(0, el.level ?? 0));
+  return `${indent}${el.title}${el.uid ? ` (${el.uid})` : ""}`;
 }
 
 /** Convert the filtered domain rows into the tree's display nodes. */
