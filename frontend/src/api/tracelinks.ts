@@ -48,6 +48,15 @@ export interface ResolvedArtifact {
   resolved: boolean;
   entity_type: string | null;
   entity_id: UUID | null;
+  /**
+   * Display label of the resolved row (issue #2344): its `title`, or `""` for
+   * a type whose model has no title column (`MainGoal` carries `content`).
+   * Rendering a trace target from this is what removed the per-artifact
+   * detail request.
+   */
+  title?: string | null;
+  /** Local readable key (`REQ-L1-007`) when the type has a `uid` column. */
+  uid?: string | null;
 }
 
 /** Batch cap mirrored from `backend/traceability/service.py::RESOLVE_BATCH_LIMIT`. */

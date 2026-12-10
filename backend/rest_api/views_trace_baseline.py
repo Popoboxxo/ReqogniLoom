@@ -1255,6 +1255,10 @@ class TraceabilityViewSet(viewsets.GenericViewSet):
         failed" (4xx/5xx) from "this particular id is not openable" (200 with
         ``resolved: false``) — the latter is the caller's (frontend
         ``isOpenable``) responsibility to react to, not this endpoint's.
+
+        Resolved entries also carry the backing row's ``title``/``uid``
+        (issue #2344), so a client can label a trace target from this one
+        batch answer instead of fetching each artifact's detail.
         """
         from traceability.service import RESOLVE_BATCH_LIMIT, resolve_artifacts
 

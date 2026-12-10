@@ -122,6 +122,9 @@ vi.mock("../api/tracelinks", () => ({
 }));
 
 vi.mock("../api/traceability", () => ({
+  // #2344: traceability.ts also re-exports RESOLVE_BATCH_LIMIT, which
+  // artifactRefs imports — vitest raises on a missing export from a mocked module.
+  RESOLVE_BATCH_LIMIT: 200,
   traceabilityApi: {
     resolve: vi.fn().mockResolvedValue([]),
   },
@@ -444,6 +447,51 @@ describe("RequirementEditors (COMP-RF-003 / REQ-L2-RF-003)", () => {
     });
     expect(screen.queryByTestId("splitview-spine")).not.toBeInTheDocument();
     expect(screen.queryByTestId("splitview-divider")).not.toBeInTheDocument();
+  });
+
+  // Issue #2344: opening one requirement fanned out into one detail GET per
+  // linked artifact, because resolveArtifactRefs fetched each target's title
+  // separately. The resolve answer now carries the label, so the link target
+  // must cost no requirement detail request at all.
+  it("labels a linked artifact without a detail request per link (#2344)", async () => {
+    const LINKED_ARTIFACT_ID = "linked-artifact-2344";
+    const LINKED_ENTITY_ID = "linked-entity-2344";
+    vi.mocked(tracelinksApi.listForArtifact).mockResolvedValue({
+      count: 1,
+      next: null,
+      previous: null,
+      results: [
+        {
+          id: "link-2344",
+          // One endpoint is echoed back in the queried id space (#512), the
+          // other is a real Artifact id.
+          source_id: MOCK_REQUIREMENT.id,
+          target_id: LINKED_ARTIFACT_ID,
+          link_type: "verifies",
+          version: 1,
+          created_at: "2026-01-01T00:00:00Z",
+        },
+      ],
+    } as any);
+    vi.mocked(traceabilityApi.resolve).mockResolvedValue([
+      {
+        artifact_id: LINKED_ARTIFACT_ID,
+        resolved: true,
+        entity_type: "TestCase",
+        entity_id: LINKED_ENTITY_ID,
+        title: "Linked Test",
+        uid: "TC-2344",
+      },
+    ] as any);
+
+    renderEditor(MOCK_REQUIREMENT.id);
+
+    await waitFor(() => expect(traceabilityApi.resolve).toHaveBeenCalled());
+    // Exactly one detail GET: the requirement the view opened. None for the
+    // linked artifact's entity id.
+    expect(requirementsApi.get).toHaveBeenCalledTimes(1);
+    expect(requirementsApi.get).toHaveBeenCalledWith(MOCK_REQUIREMENT.id);
+    expect(requirementsApi.get).not.toHaveBeenCalledWith(LINKED_ENTITY_ID);
   });
 
   // #2142: a deep link with an in-flight detail fetch must not be rendered as

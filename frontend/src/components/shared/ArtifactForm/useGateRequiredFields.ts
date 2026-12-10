@@ -5,6 +5,7 @@ import {
   type AttributeItemType,
 } from "../../../api/attribute-definitions";
 import { useWorkspace } from "../../../context/WorkspaceContext";
+import { fetchAttributeSchema } from "../../../queries/attributeDefinitions";
 
 const EMPTY: ReadonlySet<string> = new Set();
 
@@ -38,15 +39,18 @@ export function useGateRequiredFields(itemType: AttributeItemType): ReadonlySet<
     }
     // Guarded: test suites that mock `api/attribute-definitions` with only the
     // subset they need predate this method; an undefined call would throw inside
-    // the effect and take the whole form down. `Promise.resolve` additionally
-    // absorbs a mock that returns nothing. Production always returns a promise.
+    // the effect and take the whole form down. A mock that returns nothing is
+    // handled by the `.catch` below (TanStack Query rejects a queryFn that
+    // returns undefined). Production always returns a promise.
     if (typeof attributeDefinitionsApi.getSchema !== "function") {
       setNames(EMPTY);
       return undefined;
     }
     let request: Promise<import("../../../api/attribute-definitions").AttributeSchemaRow[]>;
     try {
-      request = Promise.resolve(attributeDefinitionsApi.getSchema(workspaceId, itemType));
+      // Issue #2344: cached per (workspace, item type) in the shared
+      // QueryClient, so a second artifact open does not re-request the schema.
+      request = fetchAttributeSchema(workspaceId, itemType);
     } catch {
       setNames(EMPTY);
       return undefined;
