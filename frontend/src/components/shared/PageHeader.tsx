@@ -16,7 +16,9 @@
  *     *result* ("New requirement"). Set `primaryAction.prefixWithPlus` to
  *     additionally render the gesture ("+ New requirement") — the label
  *     itself stays result-named either way. Everything else moves into the
- *     overflow menu — export and import are rare.
+ *     overflow menu — export and import are rare. The focus-mode toggle is
+ *     the exception: it is a page-mode control, so it stays a visible icon
+ *     button instead of hiding in the menu (#2348).
  *
  * Backwards compatibility: `count` and `secondaryActions` are the original
  * API and still render as before, so routes outside the current pilot are
@@ -25,7 +27,12 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { useFocusMode } from "../../hooks/useFocusMode";
+import { Maximize2, Minimize2 } from "lucide-react";
+import {
+  FOCUS_MODE_EXIT_SHORTCUT_ARIA,
+  FOCUS_MODE_SHORTCUT_ARIA,
+  useFocusMode,
+} from "../../hooks/useFocusMode";
 import { toggleFocusModeWithFocus } from "../../hooks/useFocusModeShortcut";
 import styles from "./PageHeader.module.css";
 
@@ -114,11 +121,15 @@ export function PageHeader({
   testId = "page-header",
 }: PageHeaderProps): JSX.Element {
   const { t } = useTranslation();
-  // Issue #2216: the overflow menu carries the pointer-reachable focus-mode
-  // command. It is injected only on page-level headers that already have an
-  // overflow menu, so the visible closed-state chrome of every route is
-  // unchanged (no new trigger button, no layout shift) and compact in-panel
-  // headers stay untouched.
+  // Issue #2216 / #2348: focus mode needs a pointer-reachable, discoverable
+  // entry on every page-level header. #2216 hid it inside an already existing
+  // overflow menu to keep the closed-state chrome unchanged, which left every
+  // route whose header has no overflow actions (and every action-less header)
+  // with no visible entry at all. The toggle is therefore a single icon button
+  // in the page-level action row: the smallest visible affordance, present on
+  // every page header, with the shortcut named in its accessible name and
+  // tooltip. Compact in-panel headers stay untouched.
+  const showFocusModeToggle = density === "page";
   const { focusMode } = useFocusMode();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
@@ -176,24 +187,11 @@ export function PageHeader({
   // an empty actions row has no visible content, it should not exist in the
   // DOM at all.
   const hasActions =
+    showFocusModeToggle ||
     secondaryActions.length > 0 ||
     !!primaryAction ||
     overflowActions.length > 0 ||
     viewToggle != null;
-  // Issue #2216: page-level overflow menus gain the temporary focus-mode
-  // command. Routes without an overflow menu keep their exact current chrome —
-  // the `F` shortcut and the floating exit chip already cover them.
-  const effectiveOverflowActions: PageHeaderAction[] =
-    density === "page" && overflowActions.length > 0
-      ? [
-          ...overflowActions,
-          {
-            label: focusMode ? t("focusMode.exit") : t("focusMode.enter"),
-            onClick: toggleFocusModeWithFocus,
-            testId: "page-header-focus-mode",
-          },
-        ]
-      : overflowActions;
   const summaryText =
     summary ??
     (count
@@ -236,6 +234,35 @@ export function PageHeader({
       {hasActions && (
         <div className={styles.actions}>
           {viewToggle}
+
+          {showFocusModeToggle && (
+            // #2348: the visible, one-click focus-mode entry. It leads the
+            // action row next to the other page-mode control (viewToggle) so
+            // the single filled primary action keeps the right edge (#172).
+            // `btn-icon` keeps it to a single square button (no text width),
+            // the accessible name and tooltip both name the shortcut, and
+            // `aria-keyshortcuts` is the machine-readable form assistive tech
+            // can surface. The state itself stays memory-only (see
+            // useFocusMode) — nothing is persisted here.
+            <button
+              type="button"
+              className="btn-icon"
+              data-testid="page-header-focus-mode"
+              aria-keyshortcuts={
+                focusMode ? FOCUS_MODE_EXIT_SHORTCUT_ARIA : FOCUS_MODE_SHORTCUT_ARIA
+              }
+              aria-label={focusMode ? t("focusMode.exit") : t("focusMode.enter")}
+              title={focusMode ? t("focusMode.exit") : t("focusMode.enter")}
+              onClick={toggleFocusModeWithFocus}
+            >
+              {focusMode ? (
+                <Minimize2 aria-hidden="true" size={16} />
+              ) : (
+                <Maximize2 aria-hidden="true" size={16} />
+              )}
+            </button>
+          )}
+
           {secondaryActions.map((action) => (
             <button
               key={action.label}
@@ -289,7 +316,7 @@ export function PageHeader({
                   aria-label={t("pageHeader.more", "Weitere Aktionen")}
                   className={styles.menu}
                 >
-                  {effectiveOverflowActions.map((action) => (
+                  {overflowActions.map((action) => (
                     <button
                       key={action.label}
                       type="button"
