@@ -216,6 +216,11 @@ def _scenario(role: str = ROLE_VIEWER):
         UserRole.objects.create(
             tenant=tenant, user=user, workspace=populated, role=role
         )
+        # #2341: the overview only counts readable workspaces, so the caller
+        # needs a role in the empty one too for it to appear.
+        UserRole.objects.create(
+            tenant=tenant, user=user, workspace=empty, role=role
+        )
     finally:
         clear_request_tenant()
 
@@ -302,6 +307,30 @@ def test_overview_without_token_returns_401() -> None:
 # ---------------------------------------------------------------------------
 
 
+def test_overview_only_counts_readable_workspaces() -> None:
+    """#2341: a workspace the caller holds no role in is not in the overview."""
+    tenant = _tenant("readable")
+    user = _user(tenant, "member")
+    readable = _workspace(tenant, "Readable")
+    unreadable = _workspace(tenant, "Unreadable")
+    _ensure_definitions(tenant, readable)
+    _ensure_definitions(tenant, unreadable)
+    set_request_tenant(tenant.id)
+    try:
+        UserRole.objects.create(
+            tenant=tenant, user=user, workspace=readable, role=ROLE_VIEWER
+        )
+    finally:
+        clear_request_tenant()
+
+    resp = _client(user).get("/api/v1/workspaces/overview/")
+
+    assert resp.status_code == 200, resp.content
+    ids = {row["workspace_id"] for row in resp.json()["workspaces"]}
+    assert ids == {str(readable.id)}
+    assert str(unreadable.id) not in ids
+
+
 def test_overview_never_leaks_another_tenants_workspaces() -> None:
     _, user, workspace, _ = _scenario()
 
@@ -386,7 +415,13 @@ def _fill(total_workspaces: int) -> tuple[Tenant, User]:
     assert first is not None
     set_request_tenant(tenant.id)
     try:
-        UserRole.objects.create(tenant=tenant, user=user, workspace=first, role=ROLE_ADMIN)
+        # #2341: every workspace must be readable by the caller, otherwise the
+        # overview would collapse to one row and this test would no longer
+        # measure the query count's independence from the workspace COUNT.
+        for ws in Workspace.objects.filter(tenant=tenant):
+            UserRole.objects.create(
+                tenant=tenant, user=user, workspace=ws, role=ROLE_ADMIN
+            )
     finally:
         clear_request_tenant()
     return tenant, user

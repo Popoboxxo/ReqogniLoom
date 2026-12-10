@@ -18,6 +18,7 @@ import ReactMarkdown from "react-markdown";
 import { bannersApi, type Banner } from "../../api/banners";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { safeSessionStorage } from "../../utils/safeStorage";
+import { isPlaceholderWorkspaceId } from "../../utils/workspaceId";
 import styles from "./BannerStack.module.css";
 
 function dismissKey(scope: string, banner: Banner): string {
@@ -95,7 +96,9 @@ export function BannerStack(): JSX.Element | null {
 
   useEffect(() => {
     let cancelled = false;
-    if (!activeWorkspace?.id) {
+    // #2341: the placeholder id is not a real workspace yet — requesting its
+    // banner would only 403. Clear the workspace banner and stay quiet.
+    if (!activeWorkspace?.id || isPlaceholderWorkspaceId(activeWorkspace.id)) {
       setWorkspaceBanner(null);
       return undefined;
     }

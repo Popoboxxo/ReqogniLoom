@@ -191,7 +191,7 @@ class WorkspaceService(ServiceBase):
     # ---------- Read API ----------
 
     def list_workspaces(self, ctx: AuthContext) -> QuerySet[Workspace]:
-        """Return all workspaces visible to *ctx*'s tenant.
+        """Return exactly the workspaces *ctx* has read authority over.
 
         Tenant scoping is enforced by ``TenantContext`` via the default
         ``objects`` manager. Order: most recently modified first.
@@ -203,6 +203,20 @@ class WorkspaceService(ServiceBase):
         fence names **and** in which its owner holds an active role. The filter
         lives here (not in the REST view) so the REST list and MCP
         ``workspace.list`` return the same set.
+
+        Issue #2341: beyond the key fence, the list is narrowed to workspaces
+        where the caller has read authority:
+
+        * a tenant-admin sees every workspace of the tenant;
+        * everyone else sees the workspaces of their non-suspended
+          ``UserRole`` assignments (every workspace role carries READ).
+
+        Item-level permissions and ``is_active`` do not participate: a closed
+        workspace stays listed when the caller may read it (MCP filters
+        ``is_active`` by default), and a workspace reached only through an
+        item-level permission grant is not listed (no workspace role). The
+        detail read (:meth:`get_workspace`) is deliberately unchanged: it
+        stays a tenant-wide metadata read.
         """
         self._set_tenant_context(ctx)
         # #2343: ``_workspace_to_dict`` reads ``ws.preset_config`` per row
@@ -218,6 +232,18 @@ class WorkspaceService(ServiceBase):
             from auth_tenancy.resource_scope import fenced_visible_workspace_ids
 
             qs = qs.filter(id__in=fenced_visible_workspace_ids(ctx))
+        else:
+            from auth_tenancy.services import AuthorizationService
+
+            is_tenant_admin = AuthorizationService().is_tenant_admin(
+                user_id=ctx.user_id, tenant_id=ctx.tenant_id
+            )
+            if not is_tenant_admin:
+                qs = qs.filter(
+                    id__in=UserRole.objects.filter(
+                        user_id=ctx.user_id, suspended_at__isnull=True
+                    ).values("workspace_id")
+                )
         return qs
 
     def get_workspace(self, workspace_id: UUID, ctx: AuthContext) -> Workspace:

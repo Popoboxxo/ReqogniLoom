@@ -44,6 +44,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Workspace, WorkspacePreset } from "../types";
 import { PRESET_VISIBILITY } from "../types";
+import { isPlaceholderWorkspaceId } from "../utils/workspaceId";
 import {
   preferencesApi,
   OPTIONAL_FEATURES,
@@ -120,9 +121,16 @@ export function useWorkspacePreferences({
 
   // Fetch per-user preferences whenever the active workspace changes
   // (REQ-L1-027). Gated on `isWorkspaceReady` so we don't burn an API call for
-  // the DEFAULT_WORKSPACE placeholder on first render.
+  // the DEFAULT_WORKSPACE placeholder on first render, and on the placeholder
+  // id itself (#2341) so a failed/empty bootstrap never issues a request the
+  // backend would answer with 403.
   useEffect(() => {
-    if (!isAuthenticated || !activeWorkspace || !isWorkspaceReady) {
+    if (
+      !isAuthenticated ||
+      !activeWorkspace ||
+      !isWorkspaceReady ||
+      isPlaceholderWorkspaceId(activeWorkspace.id)
+    ) {
       setUserOverrides(null);
       setHideAllOptionalState(false);
       return;

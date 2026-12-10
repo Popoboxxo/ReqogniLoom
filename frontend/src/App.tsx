@@ -93,16 +93,27 @@ export function CsrfCookieWarning(): JSX.Element | null {
 //
 // `WorkspaceTree`'s expand state is remembered by section (see
 // `WorkspaceTreeStateContext`) so switching sidebar sections no longer resets
-// the in-page tree. Keying the provider on the active workspace discards that
-// memory when the workspace changes instead of carrying one workspace's tree
+// the in-page tree. The provider is told the active workspace id and discards
+// that memory when it changes, instead of carrying one workspace's tree
 // layout into another.
 // ---------------------------------------------------------------------------
 
 function WorkspaceScopedTreeState({ children }: { children: ReactNode }): JSX.Element {
   const { activeWorkspace } = useWorkspace();
 
+  // Workspace-change contract (no `key` here on purpose): there is
+  // deliberately NO full-shell remount when the active workspace changes.
+  // Workspace-scoped state resets through its own workspaceId-driven providers
+  // instead (e.g. WorkspaceTreeStateProvider below clears its expand memory),
+  // because remounting this wrapper also threw away unrelated shell-local
+  // state: list filters, open dialogs, selections and the global-search query.
+  // The #2341 bootstrap made that a guaranteed loss on every load: the id goes
+  // placeholder -> validated, which is not even a workspace switch, yet it
+  // remounted everything (typed search query, debounce, popup, MFA/login
+  // state). A component that needs a reset on workspace switch must derive it
+  // from `activeWorkspace` itself, not rely on a remount here.
   return (
-    <WorkspaceTreeStateProvider key={activeWorkspace?.id ?? "none"}>
+    <WorkspaceTreeStateProvider workspaceId={activeWorkspace?.id}>
       {children}
     </WorkspaceTreeStateProvider>
   );
