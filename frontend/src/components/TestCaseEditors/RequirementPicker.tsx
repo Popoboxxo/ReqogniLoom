@@ -296,11 +296,11 @@ export function RequirementPicker(props: RequirementPickerProps): JSX.Element {
                 data-testid={`${testId}-option-${requirement.id}`}
                 data-value={requirement.id}
                 tabIndex={-1}
-                className={
+                className={`btn-ghost ${
                   index === activeIndex
                     ? styles.requirementPickerOptionActive
                     : styles.requirementPickerOption
-                }
+                }`}
                 // Keep focus on the input: the Dialog focus trap would
                 // otherwise yank it back to the dialog's first control.
                 onMouseDown={(event) => event.preventDefault()}
