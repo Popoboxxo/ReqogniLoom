@@ -74,10 +74,11 @@ const STEPS_FORM_FIELD = "steps_data";
  * round, applies to every item type): visible but not editable, still spread
  * into the PATCH body from `initialValues` — and `uid` is in
  * `_PROTECTED_PATCH_FIELDS` (backend/rest_api/mixins/workflow_transitions.py),
- * which rejects any PATCH carrying it with a 400. `verifies_link_id`:
- * `read_only=True` on `TestCaseSerializer` (the create-time auto-link
- * result) — DRF already drops it silently on deserialize, so this is
- * defense-in-depth/hygiene only, same class as `uid`.
+ * which rejects any PATCH carrying it with a 400. `linked_requirement_ids`
+ * (#2351): the read-only response representation of the `verifies` links,
+ * spread into `initialValues` like every other response field; the serializer
+ * rejects it explicitly ("read-only; send linked_requirement_id"), so it must
+ * never be sent back, same class as `uid`.
  *
  * #424: `origin` (immutable after creation), `reviewed` (only settable via the
  * review endpoint) and `baseline_drift` (read-only response annotation) are
@@ -97,7 +98,7 @@ const READ_ONLY_KEYS = new Set([
   "uid",
   "suspect",
   "status",
-  "verifies_link_id",
+  "linked_requirement_ids",
   "origin",
   "reviewed",
   "baseline_drift",

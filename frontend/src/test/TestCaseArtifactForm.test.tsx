@@ -251,6 +251,18 @@ describe("TestCaseArtifactForm", () => {
     expect(patch).not.toHaveProperty("baseline_drift");
     expect(patch.title).toBe("T");
   });
+
+  // #2351: the plural list is the read-only response representation of the
+  // `verifies` links; the singular `linked_requirement_id` is the write field.
+  it("keeps the read-only linked_requirement_ids out of the PATCH payload (#2351)", () => {
+    const values = testCaseToFormValues({
+      ...TEST_CASE,
+      linked_requirement_ids: ["x"],
+    } as never);
+    expect(values.linked_requirement_ids).toEqual(["x"]);
+    const patch = formValuesToTestCasePatch(values);
+    expect(patch).not.toHaveProperty("linked_requirement_ids");
+  });
 });
 
 it("lets the editor change a step's type and saves the typed steps", async () => {

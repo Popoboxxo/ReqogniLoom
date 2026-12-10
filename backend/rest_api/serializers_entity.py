@@ -751,25 +751,33 @@ class TestCaseSerializer(
         """True when the stored row was still legacy and the response is typed."""
         return bool(getattr(self.fields.get("steps"), "_normalized_legacy", False))
 
-    # SysEng 2.0 N5: optional requirement to auto-link on create (write-only —
-    # mirrors the MCP test.create `linked_req_id` convention, ADR-L3-MC005-01).
+    # SysEng 2.0 N5: optional requirement to link on create/update (#2351).
+    # Write-only input; the response reports the real state as
+    # ``linked_requirement_ids`` below.
     linked_requirement_id = serializers.UUIDField(
         required=False,
         allow_null=True,
         write_only=True,
         help_text=(
-            "Optional requirement UUID; creates a 'verifies' TraceLink on "
-            "create."
+            "Optional Requirement UUID of this workspace (the Requirement id "
+            "or its artifact id). On create it adds a 'verifies' TraceLink; on "
+            "update: omitted = unchanged, null = remove ALL Requirement-target "
+            "links, UUID = ensure exactly one. The read-only "
+            "'linked_requirement_ids' response field can report several."
         ),
     )
-    # SysEng 2.0 N5: result of the auto-link attempt above — read-only,
-    # returned on create() so the client can detect a silently failed link
-    # instead of only getting a 201 with no signal (ADR-L3-MC005-01, mirrors
-    # the MCP test.create `trace_link_id` convention). Null/absent on any
-    # response that didn't attempt a link (e.g. retrieve/list/update), or if
-    # linked_requirement_id was omitted, or if the link creation failed.
-    verifies_link_id = serializers.UUIDField(
-        read_only=True, allow_null=True, required=False, default=None
+    # #2351: the Requirement side of this TestCase's 'verifies' links. Read-only,
+    # always a list ([] when nothing is linked), de-duplicated and sorted.
+    # Proposal state does not hide an edge: a link an agent proposed is still a
+    # link (its review state is a different axis).
+    linked_requirement_ids = serializers.ListField(
+        child=serializers.UUIDField(),
+        read_only=True,
+        default=list,
+        help_text=(
+            "Requirement ids this TestCase verifies (read-only, sorted, "
+            "always a list)."
+        ),
     )
     # GH-829: the unknown-key guard (then a TestCaseSerializer.validate() copy
     # of #580, now the shared UnknownFieldRejectionMixin.to_internal_value,
@@ -827,16 +835,31 @@ class TestCaseSerializer(
         ``reviewed`` is read-only on this serializer, so DRF drops it from
         ``attrs`` *before* ``validate()`` runs — checking ``attrs`` would
         silently accept and ignore the write. The check therefore reads
-        ``self.initial_data``, the raw request body.
+        ``self.initial_data``, the raw request body. The same holds for
+        ``linked_requirement_ids`` (#2351), which is rejected on create AND
+        update, so that check runs before the create early-return.
         """
         attrs = super().validate(attrs)
+        supplied = getattr(self, "initial_data", None)
+        # #2351: the plural key is the response representation. Rejecting it
+        # (instead of silently ignoring it, the #851 class) keeps a client from
+        # believing it wrote the link state; the singular write field is the
+        # contract.
+        if isinstance(supplied, dict) and "linked_requirement_ids" in supplied:
+            raise serializers.ValidationError(
+                {
+                    "linked_requirement_ids": (
+                        "linked_requirement_ids is read-only; send "
+                        "linked_requirement_id"
+                    )
+                }
+            )
         if self.instance is None and not self.partial:
             return attrs
 
         errors: dict[str, Any] = {}
         if "origin" in attrs:
             errors["origin"] = "origin is immutable after creation"
-        supplied = getattr(self, "initial_data", None)
         if isinstance(supplied, dict) and "reviewed" in supplied:
             errors["reviewed"] = (
                 "reviewed is set via POST /api/v1/testcases/{id}/review/"

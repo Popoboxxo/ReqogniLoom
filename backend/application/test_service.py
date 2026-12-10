@@ -36,6 +36,7 @@ import re
 from typing import Any
 from uuid import UUID
 
+from django.contrib.postgres.aggregates import ArrayAgg
 from django.db.models import F, Q, QuerySet
 
 from application.artifact_service import (
@@ -44,7 +45,12 @@ from application.artifact_service import (
     snapshot_versioned_fields,
 )
 from application.artifact_version_service import ArtifactVersionService, snapshot_fields
-from application.base import NotFoundError, ServiceBase, ValidationError
+from application.base import (
+    AnchorsPresentError,
+    NotFoundError,
+    ServiceBase,
+    ValidationError,
+)
 from application.test_steps import normalize_steps, validate_steps
 from application.local_uid import generate_local_uid
 from application.models import DomainEventOutbox
@@ -217,6 +223,32 @@ def _typed_steps(steps: list | None) -> list[dict]:
     return normalized
 
 
+#: Join path from a TestCase to the id of a Requirement its ``verifies``
+#: TraceLink points at (#2351).
+_VERIFIES_REQUIREMENT_ID = "artifact__outgoing_links__target__requirement__id"
+
+
+def _with_linked_requirement_ids(qs: QuerySet) -> QuerySet:
+    """Annotate *qs* with ``linked_requirement_ids`` (#2351).
+
+    One aggregate over each row's outgoing ``verifies`` TraceLinks that point
+    at a Requirement artifact, so list and detail responses carry the linked
+    Requirement ids without an N+1 query per row. The raw ``array_agg`` value is
+    ``None`` for "no rows" and unordered otherwise; ``_test_to_dict`` normalises
+    it into the sorted, de-duplicated list the API contract promises.
+    """
+    return qs.annotate(
+        linked_requirement_ids=ArrayAgg(
+            _VERIFIES_REQUIREMENT_ID,
+            filter=Q(
+                artifact__outgoing_links__link_type="verifies",
+                artifact__outgoing_links__target__requirement__isnull=False,
+            ),
+            distinct=True,
+        )
+    )
+
+
 class TestService(ServiceBase):
     """COMP-AS-004 — TestCase CRUD and coverage calculation."""
     __test__ = False
@@ -225,6 +257,151 @@ class TestService(ServiceBase):
         from application.trace_link_service import TraceLinkService
 
         self._trace_link_service = trace_link_service or TraceLinkService()
+
+    # ---------- Requirement links (#2351) ----------
+
+    def _verifies_requirement_links(self, test_case: TestCase) -> QuerySet:
+        """Return the outgoing ``verifies`` links of *test_case* to Requirements.
+
+        Only links whose target artifact is a Requirement are part of the
+        ``linked_requirement_id`` contract; ``verifies`` edges to an
+        ArchitectureElement are left untouched.
+        """
+        from persistence.models import TraceLink
+
+        return TraceLink.objects.filter(
+            source_id=test_case.artifact_id,
+            link_type="verifies",
+            target__requirement__isnull=False,
+        )
+
+    def _verifies_requirement_ids(self, test_case: TestCase) -> list[UUID]:
+        """Return the sorted, distinct Requirement ids *test_case* verifies."""
+        return sorted(
+            {
+                UUID(str(value))
+                for value in self._verifies_requirement_links(test_case).values_list(
+                    "target__requirement__id", flat=True
+                )
+            }
+        )
+
+    def _sync_verifies_link(
+        self,
+        test_case: TestCase,
+        requirement_id: UUID | None,
+        ctx: AuthContext,
+    ) -> list[UUID]:
+        """Reconcile the Requirement side of *test_case*'s ``verifies`` links.
+
+        #2351: ``None`` removes every Requirement-target ``verifies`` edge, a
+        UUID idempotently ensures exactly one edge to it (same target is a
+        no-op, a different one replaces the old edge). The target must be a
+        live Requirement of the same workspace; every refusal is re-raised as
+        ONE field-scoped ``ValidationError`` so the REST layer can answer
+        ``400`` with ``details[0].field == "linked_requirement_id"``.
+
+        ``AnchorsPresentError`` (the edge still carries inline anchors) and
+        ``AgentSelfConfirmError`` (an agent may not delete its own proposal)
+        are deliberately passed through unchanged: they carry their own
+        ``409``/``403`` contract and must never be folded into a ``400``.
+
+        The singular write replaces ALL Requirement-target ``verifies`` links,
+        while the read field can report several (other paths, e.g. MCP
+        ``test.link``, may have created additional edges); a link-only change
+        does not bump the TestCase version/ETag.
+
+        Returns:
+            The remaining linked Requirement ids (sorted, distinct).
+        """
+        try:
+            return self._reconcile_verifies_link(
+                test_case, requirement_id, ctx
+            )
+        except AnchorsPresentError:
+            raise
+        except (NotFoundError, ValidationError) as exc:
+            error = ValidationError(f"Invalid linked_requirement_id: {exc}")
+            error.details = [
+                {"field": "linked_requirement_id", "errors": [str(exc)]}
+            ]
+            raise error from exc
+
+    def _reconcile_verifies_link(
+        self,
+        test_case: TestCase,
+        requirement_id: UUID | None,
+        ctx: AuthContext,
+    ) -> list[UUID]:
+        """Apply the ``linked_requirement_id`` write (see :meth:`_sync_verifies_link`)."""
+        from persistence.models import Requirement
+
+        target_artifact_id: UUID | None = None
+        if requirement_id is not None:
+            # Spec #2351: resolve through Requirement + the workspace of THIS
+            # test case, so an unknown id, an ArchitectureElement id and a
+            # Requirement of another workspace all answer the same field error
+            # (no existence leak).
+            # Review finding (id space): the pre-#2351 view handed the value
+            # straight to create_trace_link(target_id=...), i.e. it consumed
+            # the Requirement's backing Artifact id. Accept both id spaces so
+            # existing clients keep working; the entity id stays canonical.
+            requirement = (
+                Requirement.objects.filter(
+                    Q(id=requirement_id) | Q(artifact_id=requirement_id),
+                    artifact__workspace_id=test_case.artifact.workspace_id,
+                )
+                .select_related("artifact")
+                .first()
+            )
+            if requirement is None:
+                raise ValidationError(
+                    f"Requirement {requirement_id} was not found in this workspace"
+                )
+            if requirement.artifact.lifecycle_status == "outdated":
+                raise ValidationError(
+                    f"Requirement {requirement_id} is outdated; reactivate it first"
+                )
+            target_artifact_id = requirement.artifact_id
+
+        # Review finding (row lock): serialise concurrent reconciliations on
+        # the TestCase row before reading its edges. Without the lock two
+        # unguarded PATCHes can both read the pre-change set: both create a
+        # link to a different Requirement (the unique constraint is
+        # source+target+type, so both edges survive), or the second deletes an
+        # edge the first already deleted and answers a spurious 400.
+        # `of=("self",)` keeps the lock on the TestCase row, not the joined
+        # Artifact.
+        test_case = (
+            TestCase.objects.select_for_update(of=("self",))
+            .select_related("artifact")
+            .get(id=test_case.id)
+        )
+
+        existing_links = list(
+            self._verifies_requirement_links(test_case).values_list(
+                "id", "target_id"
+            )
+        )
+        existing_targets = {target_id for _link_id, target_id in existing_links}
+        if target_artifact_id is not None and existing_targets == {
+            target_artifact_id
+        }:
+            # Idempotent same-value write: no delete/create, no side effects.
+            return self._verifies_requirement_ids(test_case)
+
+        for link_id, _target_id in existing_links:
+            # Full delete path on purpose: it enforces the inline-anchor
+            # confirmation (409) and the agent proposal guard (403).
+            self._trace_link_service.delete_trace_link(link_id, ctx)
+        if target_artifact_id is not None:
+            self._trace_link_service.create_trace_link(
+                source_id=test_case.artifact_id,
+                target_id=target_artifact_id,
+                link_type="verifies",
+                ctx=ctx,
+            )
+        return self._verifies_requirement_ids(test_case)
 
     # ---------- CRUD (REQ-L2-AS-005) ----------
 
@@ -243,6 +420,7 @@ class TestService(ServiceBase):
         origin: str = TestCaseOrigin.MANUAL,
         reviewed: bool | None = None,
         scenario_kind: str = ScenarioKind.NOMINAL,
+        linked_requirement_id: UUID | None = None,
     ) -> TestCase:
         """Create a TestCase with initial WorkflowState.
 
@@ -280,6 +458,12 @@ class TestService(ServiceBase):
           the producer enumeration in the cluster-5 spec section 4.8.
         * ``scenario_kind`` (#402) categorises the test case as ``nominal``
           (default) or ``off_nominal``.
+        * ``linked_requirement_id`` (#2351) links the new test case to a
+          Requirement of the same workspace through a ``verifies`` TraceLink.
+          The link is part of this transaction: an unusable target (unknown,
+          cross-workspace, outdated or not a Requirement) raises a
+          field-scoped ``ValidationError`` and rolls the create back instead
+          of leaving an unlinked test case behind.
         """
         self._set_tenant_context(ctx)
         self._assert_write_permission(ctx)
@@ -371,6 +555,16 @@ class TestService(ServiceBase):
                 "TestService: workflow init skipped for test_case=%s", test_case.id
             )
 
+        # #2351: the requirement link belongs to the create, not to a
+        # best-effort view-side follow-up (the old block swallowed every
+        # failure and still answered 201 with no edge). Same transaction as
+        # the row, so an invalid target rolls the TestCase back.
+        test_case.linked_requirement_ids = (
+            self._sync_verifies_link(test_case, linked_requirement_id, ctx)
+            if linked_requirement_id is not None
+            else []
+        )
+
         self._audit(ctx=ctx, operation="create", entity_type="TestCase", entity_id=test_case.id)
         self._emit_event(
             self._make_event(
@@ -400,6 +594,7 @@ class TestService(ServiceBase):
         change_reason: str | None = None,
         expected_version: int | None = None,
         scenario_kind: object = _UNSET,
+        linked_requirement_id: object = _UNSET,
     ) -> TestCase:
         """Update a TestCase.
 
@@ -418,6 +613,11 @@ class TestService(ServiceBase):
         ``reviewed`` is changed exclusively through :meth:`mark_reviewed`, so
         every change of the review flag leaves an audit entry. ``scenario_kind``
         (#402) is editable.
+
+        #2351: ``linked_requirement_id`` reconciles the Requirement side of the
+        ``verifies`` links. Omitted (``_UNSET``) leaves them unchanged;
+        ``None`` removes every Requirement-target edge; a UUID idempotently
+        ensures exactly one edge to that Requirement.
         """
         self._set_tenant_context(ctx)
         self._assert_write_permission(ctx)
@@ -502,6 +702,21 @@ class TestService(ServiceBase):
                 snapshot_fields(test_case, "TestCase"),
                 ctx,
                 change_reason=change_reason or "",
+            )
+
+        # #2351: reconcile the Requirement side of the 'verifies' links. The
+        # `_UNSET` sentinel keeps an unrelated PATCH from touching them, while
+        # the response still reports the real edges; an explicit value (UUID
+        # or None) is applied in this same transaction, so a refusal (400 on
+        # an invalid target, 409 on an anchored edge, 403 for an agent on its
+        # own proposal) rolls the whole update back.
+        if linked_requirement_id is not _UNSET:
+            test_case.linked_requirement_ids = self._sync_verifies_link(
+                test_case, linked_requirement_id, ctx
+            )
+        else:
+            test_case.linked_requirement_ids = self._verifies_requirement_ids(
+                test_case
             )
 
         self._audit(
@@ -601,6 +816,9 @@ class TestService(ServiceBase):
         # No new DomainEvent: DomainEventOutbox.EventType has no review value,
         # and inventing one is out of scope for #424 (documented deviation from
         # the sibling update_test_case, which emits TEST_CASE_UPDATED).
+        # #2351: the response is built from this instance, so it reports the
+        # real requirement links instead of an empty placeholder.
+        test_case.linked_requirement_ids = self._verifies_requirement_ids(test_case)
         return test_case
 
     @atomic_transaction
@@ -737,9 +955,19 @@ class TestService(ServiceBase):
         )
 
     def get_test_case(self, test_case_id: UUID, ctx: AuthContext) -> TestCase:
-        """Fetch a single TestCase."""
+        """Fetch a single TestCase.
+
+        #2351: annotated with ``linked_requirement_ids`` so the detail
+        response reports the Requirement side of the ``verifies`` links.
+        """
         self._set_tenant_context(ctx)
-        tc = TestCase.objects.select_related("artifact").filter(id=test_case_id).first()
+        tc = (
+            _with_linked_requirement_ids(
+                TestCase.objects.select_related("artifact")
+            )
+            .filter(id=test_case_id)
+            .first()
+        )
         if tc is None:
             raise NotFoundError(f"TestCase {test_case_id} not found")
         self._assert_item_read_permission(
@@ -781,8 +1009,10 @@ class TestService(ServiceBase):
         # custom_fields) and its Artifact-level owner/reporter system fields via
         # ``artifact_system_fields()`` — eager load all three, as
         # ``requirement_service.list_requirements`` does.
-        qs = TestCase.objects.select_related(
-            "artifact", "artifact__owner", "artifact__reporter"
+        qs = _with_linked_requirement_ids(
+            TestCase.objects.select_related(
+                "artifact", "artifact__owner", "artifact__reporter"
+            )
         ).filter(
             artifact__workspace_id=workspace_id
         )

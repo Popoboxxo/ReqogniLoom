@@ -350,6 +350,10 @@ def test_testcase_create_with_linked_requirement_id_creates_verifies_link(
     response = view(http_req)
 
     assert response.status_code == 201
+    # #2351: the response reports the real link state instead of the removed
+    # create-time `verifies_link_id` hint.
+    assert response.data["linked_requirement_ids"] == [str(req.id)]
+    assert "verifies_link_id" not in response.data
 
     TenantContext.set_tenant(auth_context.tenant_id)
     try:
@@ -363,9 +367,8 @@ def test_testcase_create_with_linked_requirement_id_creates_verifies_link(
         TenantContext.clear_tenant()
 
 
-def test_testcase_create_link_failure_does_not_block_creation(auth_context, workspace, monkeypatch):
-    """A TraceLink creation failure (e.g. unknown requirement id) is logged,
-    not surfaced — the TestCase is already created at that point."""
+def test_testcase_create_with_unknown_requirement_answers_400(auth_context, workspace):
+    """#2351: an unknown target is a field error, not a silent 201."""
     bogus_requirement_id = uuid.uuid4()
     http_req = _request(
         "post",
@@ -380,7 +383,10 @@ def test_testcase_create_link_failure_does_not_block_creation(auth_context, work
     view = TestCaseViewSet.as_view({"post": "create"})
     response = view(http_req)
 
-    assert response.status_code == 201
+    assert response.status_code == 400
+    assert response.data["error"]["details"][0]["field"] == "linked_requirement_id"
+    # The whole create is rolled back with the link.
+    assert _test_case_count(auth_context) == 0
 
 
 def test_reading_a_stored_legacy_row_reports_normalization(auth_context, workspace):
@@ -406,3 +412,368 @@ def test_reading_a_stored_legacy_row_reports_normalization(auth_context, workspa
     assert response.status_code == 200
     assert response.data["steps_legacy_normalized"] is True
     assert [step["step_type"] for step in response.data["steps"]] == ["when", "then"]
+
+
+# ---------------------------------------------------------------------------
+# #2351 — linked_requirement_id is applied in the write transaction and the
+#          response always reports linked_requirement_ids
+# ---------------------------------------------------------------------------
+
+
+def _test_case_count(auth_context: AuthContext) -> int:
+    from persistence.models import TestCase
+
+    TenantContext.set_tenant(auth_context.tenant_id)
+    try:
+        return TestCase.objects.count()
+    finally:
+        TenantContext.clear_tenant()
+
+
+def _second_workspace(tenant, name: str):
+    TenantContext.set_tenant(tenant.id)
+    try:
+        return PersistenceWorkspace.objects.create(tenant=tenant, name=name)
+    finally:
+        TenantContext.clear_tenant()
+
+
+def _verifies_targets(test_case_id, auth_context: AuthContext) -> set:
+    """Requirement ids the stored test case verifies (real DB, tenant-scoped)."""
+    from persistence.models import TestCase, TraceLink
+
+    TenantContext.set_tenant(auth_context.tenant_id)
+    try:
+        tc = TestCase.objects.get(id=test_case_id)
+        return set(
+            TraceLink.objects.filter(
+                source_id=tc.artifact_id,
+                link_type="verifies",
+                target__requirement__isnull=False,
+            ).values_list("target__requirement__id", flat=True)
+        )
+    finally:
+        TenantContext.clear_tenant()
+
+
+def _create_test_case(auth_context: AuthContext, workspace, **extra):
+    data = {"workspace_id": str(workspace.id), "title": "A test case", **extra}
+    return TestCaseViewSet.as_view({"post": "create"})(
+        _request("post", "/api/v1/testcases/", auth_context, data=data)
+    )
+
+
+def _patch_test_case(auth_context: AuthContext, test_case_id, data: dict):
+    return TestCaseViewSet.as_view({"patch": "partial_update"})(
+        _request(
+            "patch", f"/api/v1/testcases/{test_case_id}/", auth_context, data=data
+        ),
+        pk=str(test_case_id),
+    )
+
+
+def _requirement(workspace, auth_context, title: str = "Linked requirement"):
+    return RequirementService().create_requirement(
+        workspace_id=workspace.id, title=title, ctx=auth_context
+    )
+
+
+def test_testcase_create_without_linked_requirement_reports_empty_list(
+    auth_context, workspace
+):
+    response = _create_test_case(auth_context, workspace, title="Unlinked")
+
+    assert response.status_code == 201
+    assert response.data["linked_requirement_ids"] == []
+    assert _verifies_targets(response.data["id"], auth_context) == set()
+
+
+def test_testcase_create_with_architecture_element_target_answers_400(
+    auth_context, workspace
+):
+    from application.architecture_service import ArchitectureService
+
+    element = ArchitectureService().create_architecture_element(
+        workspace_id=workspace.id, title="Element", ctx=auth_context
+    )
+
+    response = _create_test_case(
+        auth_context, workspace, linked_requirement_id=str(element.id)
+    )
+
+    assert response.status_code == 400
+    assert response.data["error"]["details"][0]["field"] == "linked_requirement_id"
+    assert _test_case_count(auth_context) == 0
+
+
+def test_testcase_create_with_cross_workspace_requirement_answers_400(
+    auth_context, workspace, tenant
+):
+    other = _second_workspace(tenant, "n5-rest-other-ws")
+    foreign = _requirement(other, auth_context, title="Foreign requirement")
+
+    response = _create_test_case(
+        auth_context, workspace, linked_requirement_id=str(foreign.id)
+    )
+
+    assert response.status_code == 400
+    assert response.data["error"]["details"][0]["field"] == "linked_requirement_id"
+    assert _test_case_count(auth_context) == 0
+
+
+def test_testcase_create_with_outdated_requirement_answers_400(
+    auth_context, workspace
+):
+    req = _requirement(workspace, auth_context, title="Outdated requirement")
+    TenantContext.set_tenant(auth_context.tenant_id)
+    try:
+        req.artifact.lifecycle_status = "outdated"
+        req.artifact.save(update_fields=["lifecycle_status", "modified_at"])
+    finally:
+        TenantContext.clear_tenant()
+
+    response = _create_test_case(
+        auth_context, workspace, linked_requirement_id=str(req.id)
+    )
+
+    assert response.status_code == 400
+    assert response.data["error"]["details"][0]["field"] == "linked_requirement_id"
+    assert _test_case_count(auth_context) == 0
+
+
+def test_testcase_patch_replaces_the_linked_requirement(auth_context, workspace):
+    req1 = _requirement(workspace, auth_context, title="Req one")
+    req2 = _requirement(workspace, auth_context, title="Req two")
+    created = _create_test_case(
+        auth_context, workspace, linked_requirement_id=str(req1.id)
+    )
+
+    response = _patch_test_case(
+        auth_context, created.data["id"], {"linked_requirement_id": str(req2.id)}
+    )
+
+    assert response.status_code == 200
+    assert response.data["linked_requirement_ids"] == [str(req2.id)]
+    assert _verifies_targets(created.data["id"], auth_context) == {req2.id}
+
+
+def test_testcase_patch_same_requirement_is_idempotent(auth_context, workspace):
+    req = _requirement(workspace, auth_context)
+    created = _create_test_case(
+        auth_context, workspace, linked_requirement_id=str(req.id)
+    )
+    version = created.data["version"]
+
+    response = _patch_test_case(
+        auth_context, created.data["id"], {"linked_requirement_id": str(req.id)}
+    )
+
+    assert response.status_code == 200
+    assert response.data["version"] == version
+    assert _verifies_targets(created.data["id"], auth_context) == {req.id}
+
+
+def test_testcase_patch_null_removes_and_omitted_keeps(auth_context, workspace):
+    req = _requirement(workspace, auth_context)
+    created = _create_test_case(
+        auth_context, workspace, linked_requirement_id=str(req.id)
+    )
+
+    kept = _patch_test_case(auth_context, created.data["id"], {"title": "Renamed"})
+    assert kept.status_code == 200
+    assert kept.data["linked_requirement_ids"] == [str(req.id)]
+    assert _verifies_targets(created.data["id"], auth_context) == {req.id}
+
+    cleared = _patch_test_case(
+        auth_context, created.data["id"], {"linked_requirement_id": None}
+    )
+    assert cleared.status_code == 200
+    assert cleared.data["linked_requirement_ids"] == []
+    assert _verifies_targets(created.data["id"], auth_context) == set()
+
+
+def test_testcase_patch_null_on_anchored_edge_answers_409(auth_context, workspace):
+    from persistence.models import InlineAnchor
+
+    req = _requirement(workspace, auth_context)
+    created = _create_test_case(
+        auth_context, workspace, linked_requirement_id=str(req.id)
+    )
+
+    TenantContext.set_tenant(auth_context.tenant_id)
+    try:
+        link = TraceLink.objects.get(
+            source_id=created.data["artifact_id"],
+            link_type="verifies",
+            target__requirement__id=req.id,
+        )
+        InlineAnchor.unscoped.create(
+            tenant_id=auth_context.tenant_id,
+            source_artifact_id=created.data["artifact_id"],
+            field="description",
+            target_artifact_id=req.artifact_id,
+            link=link,
+            token="[[glossary:00000000-0000-0000-0000-000000000000@1]]",
+        )
+    finally:
+        TenantContext.clear_tenant()
+
+    response = _patch_test_case(
+        auth_context, created.data["id"], {"linked_requirement_id": None}
+    )
+
+    assert response.status_code == 409
+    assert response.data["error"]["code"] == "ANCHORS_PRESENT"
+    # Nothing was removed and the test case itself is unchanged.
+    assert _verifies_targets(created.data["id"], auth_context) == {req.id}
+    assert _test_case_count(auth_context) == 1
+
+    # A replace deletes the anchored edge just like null does: same refusal.
+    other = _requirement(workspace, auth_context, title="Other requirement")
+    replaced = _patch_test_case(
+        auth_context, created.data["id"], {"linked_requirement_id": str(other.id)}
+    )
+    assert replaced.status_code == 409
+    assert replaced.data["error"]["code"] == "ANCHORS_PRESENT"
+    assert _verifies_targets(created.data["id"], auth_context) == {req.id}
+
+
+def test_testcase_patch_null_as_agent_on_own_proposal_answers_403(
+    auth_context, workspace, tenant, user
+):
+    from auth_tenancy.models import ApiKey
+
+    TenantContext.set_tenant(tenant.id)
+    try:
+        key = ApiKey.objects.create(
+            tenant=tenant,
+            user=user,
+            name="n5-agent",
+            key_hash="sha256p1:n5-agent",
+            principal_type="agent",
+            agent_label="Claude Code",
+        )
+    finally:
+        TenantContext.clear_tenant()
+    agent_ctx = AuthContext(
+        user_id=user.id,
+        tenant_id=tenant.id,
+        active_roles=("editor",),
+        auth_method="test",
+        api_key_id=key.id,
+        tenant_name="n5-rest-tenant",
+        actor_type="agent",
+    )
+    req = _requirement(workspace, agent_ctx)
+    created = _create_test_case(
+        agent_ctx, workspace, linked_requirement_id=str(req.id)
+    )
+    assert created.status_code == 201
+
+    response = _patch_test_case(
+        agent_ctx, created.data["id"], {"linked_requirement_id": None}
+    )
+
+    assert response.status_code == 403
+    assert response.data["error"]["code"] == "PERMISSION_DENIED"
+    assert _verifies_targets(created.data["id"], agent_ctx) == {req.id}
+
+    # A replace has to delete the proposal first: same refusal, same rollback.
+    other = _requirement(workspace, agent_ctx, title="Other requirement")
+    replaced = _patch_test_case(
+        agent_ctx, created.data["id"], {"linked_requirement_id": str(other.id)}
+    )
+    assert replaced.status_code == 403
+    assert replaced.data["error"]["code"] == "PERMISSION_DENIED"
+    assert _verifies_targets(created.data["id"], agent_ctx) == {req.id}
+
+
+def test_testcase_detail_and_list_report_linked_requirement_ids(
+    auth_context, workspace
+):
+    req = _requirement(workspace, auth_context)
+    linked = _create_test_case(
+        auth_context, workspace, title="Linked", linked_requirement_id=str(req.id)
+    )
+    unlinked = _create_test_case(auth_context, workspace, title="Unlinked")
+
+    detail = TestCaseViewSet.as_view({"get": "retrieve"})(
+        _request("get", f"/api/v1/testcases/{linked.data['id']}/", auth_context),
+        pk=linked.data["id"],
+    )
+    assert detail.status_code == 200
+    assert detail.data["linked_requirement_ids"] == [str(req.id)]
+
+    listing = TestCaseViewSet.as_view({"get": "list"})(
+        _request(
+            "get", f"/api/v1/testcases/?workspace_id={workspace.id}", auth_context
+        )
+    )
+    assert listing.status_code == 200
+    rows = {row["id"]: row for row in listing.data["results"]}
+    assert rows[linked.data["id"]]["linked_requirement_ids"] == [str(req.id)]
+    assert rows[unlinked.data["id"]]["linked_requirement_ids"] == []
+
+
+def test_testcase_list_and_detail_query_count_is_constant(
+    auth_context, workspace
+):
+    """#2351: the link ids are annotated, not loaded per row (N+1 guard)."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    req = _requirement(workspace, auth_context)
+    first = _create_test_case(auth_context, workspace, title="First")
+    _create_test_case(auth_context, workspace, title="Second")
+    list_view = TestCaseViewSet.as_view({"get": "list"})
+    detail_view = TestCaseViewSet.as_view({"get": "retrieve"})
+
+    def list_count() -> int:
+        with CaptureQueriesContext(connection) as captured:
+            response = list_view(
+                _request(
+                    "get",
+                    f"/api/v1/testcases/?workspace_id={workspace.id}",
+                    auth_context,
+                )
+            )
+            assert response.status_code == 200
+        return len(captured)
+
+    def detail_count(pk: str) -> int:
+        with CaptureQueriesContext(connection) as captured:
+            response = detail_view(
+                _request("get", f"/api/v1/testcases/{pk}/", auth_context), pk=pk
+            )
+            assert response.status_code == 200
+        return len(captured)
+
+    # Warm up lazy caches before the comparison.
+    list_count()
+    detail_count(first.data["id"])
+    baseline_list = list_count()
+    baseline_detail = detail_count(first.data["id"])
+
+    _patch_test_case(
+        auth_context, first.data["id"], {"linked_requirement_id": str(req.id)}
+    )
+    list_count()
+    detail_count(first.data["id"])
+
+    assert list_count() == baseline_list
+    assert detail_count(first.data["id"]) == baseline_detail
+
+
+def test_testcase_plural_linked_requirement_ids_is_rejected(auth_context, workspace):
+    response = _create_test_case(auth_context, workspace, linked_requirement_ids=[])
+
+    assert response.status_code == 400
+    assert response.data["error"]["details"][0]["field"] == "linked_requirement_ids"
+
+    created = _create_test_case(auth_context, workspace)
+    patched = _patch_test_case(
+        auth_context, created.data["id"], {"linked_requirement_ids": []}
+    )
+
+    assert patched.status_code == 400
+    assert patched.data["error"]["details"][0]["field"] == "linked_requirement_ids"
