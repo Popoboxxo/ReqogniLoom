@@ -674,6 +674,8 @@
     },
     "parentElement": "Parent Element",
     "noParent": "No parent (Root / L0)",
+    "parentFilter": "Filter parent elements",
+    "parentFilterPlaceholder": "Filter by title or ID…",
     "tree": {
       "searchPlaceholder": "Search elements...",
       "noMatches": "No matching elements",

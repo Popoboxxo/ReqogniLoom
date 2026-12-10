@@ -13,7 +13,10 @@
  *   - a rejected create reports the server message in the list banner and, when
  *     the 400 names a field, under that control (#340/#1392),
  *   - only what was typed is sent (`description` stays absent when empty,
- *     BUG-11).
+ *     BUG-11),
+ *   - `element_type` defaults to "component" and `parent_id` is only sent when
+ *     the tree's "+ child" path or the dialog's parent picker chose one
+ *     (GitHub #2353).
  */
 
 import { useCallback, useRef, useState } from "react";
@@ -24,6 +27,8 @@ import { extractApiErrorMessage } from "../../api/client";
 import { fieldErrorsFromException } from "../shared/ArtifactForm/field-errors";
 import { useSaveShortcut } from "../../hooks/useSaveShortcut";
 import type { RequiredValidation } from "../shared/useRequiredValidation";
+import type { ElementType } from "../../types";
+import { DEFAULT_ELEMENT_TYPE } from "./architecture-editors.logic";
 
 export interface UseArchitectureCreateOptions {
   workspaceId: string | undefined;
@@ -39,10 +44,19 @@ export interface UseArchitectureCreateResult {
   showCreateForm: boolean;
   newTitle: string;
   newDescription: string;
+  /** Type sent as `element_type` (GitHub #2353; defaults to "component"). */
+  newElementType: ElementType;
+  /** Parent sent as `parent_id` when the caller passes none explicitly. */
+  selectedParentId: string | null;
+  /** Filter of the parent picker's option list (not part of the payload). */
+  parentFilter: string;
   isCreating: boolean;
   createFieldErrors: Record<string, string[]>;
   setNewTitle: (value: string) => void;
   setNewDescription: (value: string) => void;
+  setNewElementType: (value: ElementType) => void;
+  setSelectedParentId: (value: string | null) => void;
+  setParentFilter: (value: string) => void;
   setCreateFieldErrors: (errors: Record<string, string[]>) => void;
   createFormRef: React.RefObject<HTMLFormElement | null>;
   handleCreate: (
@@ -66,10 +80,25 @@ export function useArchitectureCreate({
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newDescription, setNewDescription] = useState("");
+  // GitHub #2353: the dialog used to hardcode `element_type: "component"` and
+  // had no parent picker, so e.g. `function` elements were unreachable from the
+  // UI. Defaults preserve the old behaviour exactly.
+  const [newElementType, setNewElementType] = useState<ElementType>(DEFAULT_ELEMENT_TYPE);
+  const [selectedParentId, setSelectedParentId] = useState<string | null>(null);
+  const [parentFilter, setParentFilter] = useState("");
   const [isCreating, setIsCreating] = useState(false);
   const [createFieldErrors, setCreateFieldErrors] = useState<Record<string, string[]>>({});
   const submittingRef = useRef(false);
   const createFormRef = useRef<HTMLFormElement | null>(null);
+
+  /** One reset shared by open/cancel/success so no field can be forgotten. */
+  const resetCreateFields = useCallback((): void => {
+    setNewTitle("");
+    setNewDescription("");
+    setNewElementType(DEFAULT_ELEMENT_TYPE);
+    setSelectedParentId(null);
+    setParentFilter("");
+  }, []);
 
   const handleCreate = useCallback(
     async (parentId?: string, customTitle?: string, customDescription?: string): Promise<void> => {
@@ -81,14 +110,15 @@ export function useArchitectureCreate({
         const created = await architectureApi.create({
           workspace_id: workspaceId,
           title: customTitle || t("arch.newElementTitle"),
-          element_type: "component",
-          parent_id: parentId ?? undefined,
+          element_type: newElementType,
+          // The tree's "+ child" path passes an explicit parent and must keep
+          // winning over whatever the dialog's picker holds.
+          parent_id: parentId ?? selectedParentId ?? undefined,
           // BUG-11: only send what was actually typed.
           ...(customDescription?.trim() ? { description: customDescription.trim() } : {}),
         });
         setShowCreateForm(false);
-        setNewTitle("");
-        setNewDescription("");
+        resetCreateFields();
         refresh();
         navigate(`/architecture/${created.id}`);
       } catch (err: unknown) {
@@ -102,7 +132,16 @@ export function useArchitectureCreate({
         setIsCreating(false);
       }
     },
-    [workspaceId, t, refresh, navigate, onError]
+    [
+      workspaceId,
+      t,
+      refresh,
+      navigate,
+      onError,
+      newElementType,
+      selectedParentId,
+      resetCreateFields,
+    ]
   );
 
   const handleInlineCreate = useCallback(async (): Promise<void> => {
@@ -136,23 +175,30 @@ export function useArchitectureCreate({
   });
 
   const openCreateForm = useCallback((): void => {
+    // Reopening always starts from the defaults (GitHub #2353).
+    resetCreateFields();
     setShowCreateForm(true);
-  }, []);
+  }, [resetCreateFields]);
 
   const handleCancelCreate = useCallback((): void => {
     setShowCreateForm(false);
-    setNewTitle("");
-    setNewDescription("");
-  }, []);
+    resetCreateFields();
+  }, [resetCreateFields]);
 
   return {
     showCreateForm,
     newTitle,
     newDescription,
+    newElementType,
+    selectedParentId,
+    parentFilter,
     isCreating,
     createFieldErrors,
     setNewTitle,
     setNewDescription,
+    setNewElementType,
+    setSelectedParentId,
+    setParentFilter,
     setCreateFieldErrors,
     createFormRef,
     handleCreate,

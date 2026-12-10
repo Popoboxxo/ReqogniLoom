@@ -674,6 +674,8 @@
     },
     "parentElement": "Übergeordnetes Element",
     "noParent": "Kein Parent (Root / L0)",
+    "parentFilter": "Übergeordnetes Element filtern",
+    "parentFilterPlaceholder": "Nach Titel oder ID filtern…",
     "tree": {
       "searchPlaceholder": "Elemente suchen...",
       "noMatches": "Keine passenden Elemente",

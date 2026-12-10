@@ -16,7 +16,11 @@ import {
   buildArtifactIdMap,
   buildCurrentVersion,
   buildElementIdByArtifactId,
+  buildParentOptionLabel,
+  buildParentOptions,
   buildTreeNodes,
+  DEFAULT_ELEMENT_TYPE,
+  ELEMENT_TYPE_OPTIONS,
   filterElements,
   resolveArtifactId,
 } from "./architecture-editors.logic";
@@ -109,6 +113,48 @@ describe("buildArchSummary", () => {
       t
     );
     expect(summary).toBe("3 · 2 active");
+  });
+});
+
+describe("create-dialog type and parent helpers (GitHub #2353)", () => {
+  const rows = [
+    element({ id: "root", title: "System", uid: "SYS-001", level: 0, parent_id: null }),
+    element({ id: "child", title: "AuthService", uid: "CMP-002", level: 1, parent_id: "root" }),
+    element({ id: "leaf", title: "TokenStore", uid: null, level: 2, parent_id: "child" }),
+  ];
+
+  it("offers all six element types with static i18n keys and keeps component the default", () => {
+    expect(ELEMENT_TYPE_OPTIONS.map((option) => option.value)).toEqual([
+      "component",
+      "interface",
+      "subsystem",
+      "layer",
+      "module",
+      "function",
+    ]);
+    expect(new Set(ELEMENT_TYPE_OPTIONS.map((option) => option.labelKey)).size).toBe(6);
+    expect(DEFAULT_ELEMENT_TYPE).toBe("component");
+  });
+
+  it("keeps the loaded tree order when no filter is set", () => {
+    const ids = buildParentOptions(rows, "", null).map((el) => el.id);
+    expect(ids).toEqual(["root", "child", "leaf"]);
+  });
+
+  it("filters by title and uid, case-insensitively and trimmed", () => {
+    expect(buildParentOptions(rows, "  AUTH ", null).map((el) => el.id)).toEqual(["child"]);
+    expect(buildParentOptions(rows, "cmp-002", null).map((el) => el.id)).toEqual(["child"]);
+    expect(buildParentOptions(rows, "missing", null)).toEqual([]);
+  });
+
+  it("keeps the selected element visible even when the filter excludes it", () => {
+    expect(buildParentOptions(rows, "token", "root").map((el) => el.id)).toEqual(["root", "leaf"]);
+  });
+
+  it("indents the option label by tree depth and shows title plus uid", () => {
+    expect(buildParentOptionLabel(rows[0]!)).toBe("System (SYS-001)");
+    expect(buildParentOptionLabel(rows[1]!)).toBe("\u00A0\u00A0AuthService (CMP-002)");
+    expect(buildParentOptionLabel(rows[2]!)).toBe("\u00A0\u00A0\u00A0\u00A0TokenStore");
   });
 });
 
