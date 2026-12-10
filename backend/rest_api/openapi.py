@@ -45,8 +45,16 @@ INT-06 (systemaudit 2026-09, findings 075/077/090):
 """
 from __future__ import annotations
 
+import gzip
+import hashlib
+import threading
+from dataclasses import dataclass
 from typing import Any
 
+from django.http import HttpResponse
+from django.utils.cache import get_conditional_response
+from django.utils.http import quote_etag
+from django.utils.translation import get_language
 from drf_spectacular.extensions import OpenApiSerializerExtension
 from drf_spectacular.plumbing import build_basic_type
 from drf_spectacular.utils import (
@@ -55,7 +63,11 @@ from drf_spectacular.utils import (
     extend_schema,
     extend_schema_view,
 )
+from drf_spectacular.views import SpectacularJSONAPIView
 from rest_framework import serializers
+from rest_framework.request import Request
+
+from reqogniloom.version import get_app_version
 
 # ---------------------------------------------------------------------------
 # Standardized error response schema (REQ-L2-RA-009)
@@ -317,8 +329,169 @@ def _drop_dead_security_schemes(result: dict[str, Any]) -> None:
 # This module documents the pattern; actual wiring is in settings.py.
 
 
+# ---------------------------------------------------------------------------
+# Served-document cache (#2358) — render once per process, then serve bytes.
+# ---------------------------------------------------------------------------
+#
+# ``SpectacularJSONAPIView`` regenerates and re-renders the whole document on
+# every request: drf-spectacular walks every path/view and the
+# ``enforce_common_error_responses`` hook above then walks every operation
+# again (466 paths / 560 schemas -> ~4.4 MB, ~3 s), and the response carried no
+# validator at all, so every client re-downloaded it. The document is a pure
+# function of the running code, so it only has to be produced once per process:
+#
+# * The cache key is (``get_app_version()``, active language, ``?version=``).
+#   A deploy restarts the process (invalidation), while a language switch or an
+#   explicit API version must not serve a document rendered for another one.
+#   There is deliberately no TTL.
+# * The response carries an ``ETag`` (SHA-256 of the exact bytes), so a client
+#   that already has the document gets a ``304`` instead of 4.4 MB, and
+#   ``Cache-Control: private, max-age=300``.
+# * gzip is applied HERE, for this one response, and never as a global
+#   middleware: the MCP transport streams SSE (``StreamingHttpResponse``), and
+#   compressing a stream globally would buffer or break it. The compressed
+#   bytes are cached next to the identity ones, so only the first gzip request
+#   pays for compression.
+
+#: Five minutes: long enough to spare clients the download, short enough that
+#: a redeploy is picked up without a hard refresh.
+OPENAPI_CACHE_CONTROL = "private, max-age=300"
+
+
+@dataclass
+class _CachedDocument:
+    """One rendered document plus its derived representation."""
+
+    content: bytes
+    content_type: str
+    content_disposition: str
+    etag: str
+    gzipped: bytes | None = None
+
+
+#: ``(app version, language, ?version=)`` -> rendered document. Process-wide on
+#: purpose: the document only changes when the code does.
+_CACHE: dict[tuple[str, str, str | None], _CachedDocument] = {}
+_CACHE_LOCK = threading.Lock()
+
+
+def _accepts_gzip(header: str) -> bool:
+    """Whether an ``Accept-Encoding`` header offers gzip with a non-zero q.
+
+    A plain substring check would also compress for ``gzip;q=0``, which is an
+    explicit refusal (RFC 9110 §12.5.3).
+    """
+    for part in header.split(","):
+        coding, *params = part.split(";")
+        if coding.strip().lower() != "gzip":
+            continue
+        quality = 1.0
+        for param in params:
+            name, _, value = param.strip().partition("=")
+            if name.strip().lower() == "q":
+                try:
+                    quality = float(value)
+                except ValueError:
+                    quality = 0.0
+        if quality > 0:
+            return True
+    return False
+
+
+def _conditional_response(
+    request: Request, document: _CachedDocument
+) -> HttpResponse:
+    """Build the representation for *request* and evaluate its preconditions.
+
+    ``get_conditional_response`` implements the RFC 9110 §13.2.2 precedence:
+    ``If-None-Match`` matching our ETag answers ``304`` for GET/HEAD (instead
+    of shipping the body), a non-matching ``If-Match`` answers ``412``.
+    """
+    accepts_gzip = _accepts_gzip(request.META.get("HTTP_ACCEPT_ENCODING", ""))
+    content = document.content
+    etag = document.etag
+    if accepts_gzip:
+        if document.gzipped is None:
+            # Level 9 plus a fixed mtime: best ratio, byte-identical per run.
+            document.gzipped = gzip.compress(content, compresslevel=9, mtime=0)
+        content = document.gzipped
+        # Compression changes the bytes, so the shared validator is only a
+        # weak one now (RFC 9110 §8.8.3) -- the same weakening
+        # django.middleware.gzip.GZipMiddleware applies.
+        etag = f"W/{etag}"
+
+    response = HttpResponse(content, content_type=document.content_type)
+    response["ETag"] = etag
+    response["Cache-Control"] = OPENAPI_CACHE_CONTROL
+    response["Vary"] = "Accept-Encoding"
+    if document.content_disposition:
+        response["Content-Disposition"] = document.content_disposition
+    if accepts_gzip:
+        response["Content-Encoding"] = "gzip"
+
+    return get_conditional_response(request, etag=etag, response=response)
+
+
+class CachedOpenApiJsonView(SpectacularJSONAPIView):
+    """``/openapi.json`` rendered at most once per process (#2358).
+
+    Same document as ``/api/schema/`` in JSON, but answered from memory after
+    the first request, with ``ETag``/``304`` support and gzip on request. The
+    two public aliases (``/openapi.json`` and ``/api/openapi.json``) share the
+    same process-wide cache.
+    """
+
+    def _get_schema_response(self, request: Request) -> HttpResponse:
+        """Answer from the cache, filling it through the parent's generator."""
+        key = (
+            get_app_version(),
+            get_language() or "",
+            request.GET.get("version"),
+        )
+        document = _CACHE.get(key)
+        if document is None:
+            with _CACHE_LOCK:
+                document = _CACHE.get(key)
+                if document is None:
+                    document = self._render_document(request)
+                    _CACHE[key] = document
+        return _conditional_response(request, document)
+
+    def _render_document(self, request: Request) -> _CachedDocument:
+        """Generate and render the document once.
+
+        The caller's lock only avoids duplicate work on a cold cache; the fill
+        itself is idempotent, so a racing second render would be harmless.
+        """
+        response = super()._get_schema_response(request)
+        renderer, media_type = self.perform_content_negotiation(request, force=True)
+        rendered = renderer.render(
+            response.data,
+            media_type,
+            {"request": request, "response": response, "view": self},
+        )
+        content = rendered.encode("utf-8") if isinstance(rendered, str) else rendered
+        return _CachedDocument(
+            content=content,
+            content_type=media_type,
+            content_disposition=response.get("Content-Disposition", ""),
+            etag=quote_etag(hashlib.sha256(content).hexdigest()),
+        )
+
+    @extend_schema(exclude=True)
+    def head(self, request: Request, *args: Any, **kwargs: Any) -> HttpResponse:
+        """HEAD is GET without the body (RFC 9110 §9.3.2).
+
+        DRF maps no ``HEAD`` onto ``get`` for class-based views, so declare it
+        explicitly; the WSGI server drops the body. Excluded from the schema
+        like the inherited ``get``.
+        """
+        return self.get(request, *args, **kwargs)
+
+
 __all__ = [
     "COMMON_ERROR_RESPONSES",
+    "CachedOpenApiJsonView",
     "ErrorBodySerializer",
     "ErrorDetailSerializer",
     "ErrorResponseSerializer",

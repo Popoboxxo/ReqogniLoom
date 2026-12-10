@@ -691,6 +691,9 @@ _EXCEPTIONS = {
     "RedirectView": "URL format-suffix redirect",
     "SpectacularAPIView": "public OpenAPI schema",
     "SpectacularJSONAPIView": "public OpenAPI JSON schema",
+    # #2358: the cached JSON schema view (ETag/304 + gzip) is the same public
+    # document as SpectacularJSONAPIView, just rendered once per process.
+    "CachedOpenApiJsonView": "public OpenAPI JSON schema (cached)",
     "SpectacularSwaggerView": "public Swagger UI",
     "SpectacularRedocView": "public ReDoc UI",
     "VersionView": "public version endpoint",
