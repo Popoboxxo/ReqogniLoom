@@ -27,6 +27,8 @@ import { i18n } from "../i18n/index";
 vi.mock("../api/client", () => ({
   getList: vi.fn().mockResolvedValue({ results: [], count: 0 }),
   getAllPages: vi.fn().mockResolvedValue([]),
+  // #2354: requirementsApi.listAll() walks the pages through this helper.
+  getAllPagesWithCount: vi.fn().mockResolvedValue({ count: 0, results: [] }),
   extractErrorMessage: vi.fn().mockReturnValue("Error"),
   setAuthToken: vi.fn(),
   setUnauthorizedHandler: vi.fn(),
@@ -217,8 +219,28 @@ import { commentsApi } from "../api/comments";
 import { tracelinksApi } from "../api/tracelinks";
 import { traceabilityApi } from "../api/traceability";
 import { setTraceFooterVisible } from "../hooks/useTraceFooterVisible";
-import { apiClient } from "../api/client";
+import { apiClient, getAllPagesWithCount } from "../api/client";
 import { getWorkflowStatusLabel } from "../utils/workflowStatus";
+
+// #2354: requirement options for the create dialog's link picker.
+const REQUIREMENT_INVALID_PASSWORD = {
+  id: "req-001",
+  workspace_id: "ws-001",
+  title: "Login must reject invalid passwords",
+  description: "The login endpoint rejects wrong credentials.",
+  category: "functional",
+  status: "approved",
+  version: 1,
+  uid: "REQ-L1-001",
+  created_at: "2026-01-01T00:00:00Z",
+  updated_at: "2026-01-01T00:00:00Z",
+};
+const REQUIREMENT_AUDIT_LOG = {
+  ...REQUIREMENT_INVALID_PASSWORD,
+  id: "req-002",
+  uid: "REQ-L1-002",
+  title: "Every change is written to the audit log",
+};
 
 function renderEditor(initialPath = `/testcases/${TEST_CASE.id}`): ReturnType<typeof render> {
   const queryClient = new QueryClient({
@@ -247,6 +269,15 @@ describe("TestCaseEditors Task 2.4 concept remodel (PageHeader / ArtifactRow / D
     });
     vi.mocked(testcasesApi.listAll).mockResolvedValue([TEST_CASE]);
     vi.mocked(testcasesApi.get).mockResolvedValue(TEST_CASE);
+    // #2354: the create dialog loads requirement options; default to an empty
+    // workspace so unrelated tests are not coupled to that list.
+    vi.mocked(getAllPagesWithCount).mockResolvedValue({ count: 0, results: [] } as never);
+  });
+
+  afterEach(() => {
+    // #2354: don't leak a per-test (e.g. rejected) requirement-list mock into
+    // the following describes.
+    vi.mocked(getAllPagesWithCount).mockResolvedValue({ count: 0, results: [] } as never);
   });
 
   it("renders exactly one <h1> with an always-visible summary (12.1)", async () => {
@@ -463,6 +494,141 @@ describe("TestCaseEditors Task 2.4 concept remodel (PageHeader / ArtifactRow / D
           test_type: "system",
         })
       );
+    });
+  });
+
+  /**
+   * #2354: "Testfall-Dialog hat kein Feld für die verknüpfte Anforderung
+   * (10/10 Testfälle ohne Bezug)". The backend create contract already accepts
+   * `linked_requirement_id` and creates the `verifies` TraceLink; the dialog
+   * had no control for it. This pins the selection -> payload path.
+   */
+  it("sends the selected linked requirement id on create (#2354)", async () => {
+    vi.mocked(getAllPagesWithCount).mockResolvedValue({
+      count: 2,
+      results: [REQUIREMENT_INVALID_PASSWORD, REQUIREMENT_AUDIT_LOG],
+    } as never);
+    vi.mocked(testcasesApi.create).mockResolvedValue({ ...TEST_CASE, id: "tc-new-linked" });
+    renderEditor("/testcases");
+
+    await waitFor(() => {
+      expect(screen.getByTestId("create-tc-btn")).toBeInTheDocument();
+    });
+
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("create-tc-btn"));
+    await screen.findByTestId("tc-create-dialog");
+
+    await user.type(screen.getByTestId("tc-new-title-input"), "Login rejects invalid password");
+    const requirementInput = screen.getByTestId("tc-new-requirement-input");
+    await waitFor(() => expect(requirementInput).toBeEnabled());
+    await user.click(requirementInput);
+    // Only the matching requirement stays offered once the query narrows.
+    await user.type(requirementInput, "invalid");
+    expect(
+      screen.queryByTestId(`tc-new-requirement-option-${REQUIREMENT_AUDIT_LOG.id}`)
+    ).toBeNull();
+    await user.click(
+      await screen.findByTestId(`tc-new-requirement-option-${REQUIREMENT_INVALID_PASSWORD.id}`)
+    );
+
+    expect(screen.getByTestId("tc-new-requirement-selected")).toHaveTextContent("REQ-L1-001");
+
+    await user.click(screen.getByTestId("tc-new-save-btn"));
+
+    await waitFor(() => {
+      expect(testcasesApi.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Login rejects invalid password",
+          linked_requirement_id: REQUIREMENT_INVALID_PASSWORD.id,
+        })
+      );
+    });
+  });
+
+  it("omits linked_requirement_id when no requirement is selected (#2354)", async () => {
+    vi.mocked(getAllPagesWithCount).mockResolvedValue({
+      count: 1,
+      results: [REQUIREMENT_INVALID_PASSWORD],
+    } as never);
+    vi.mocked(testcasesApi.create).mockResolvedValue({ ...TEST_CASE, id: "tc-new-unlinked" });
+    renderEditor("/testcases");
+
+    await waitFor(() => {
+      expect(screen.getByTestId("create-tc-btn")).toBeInTheDocument();
+    });
+
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("create-tc-btn"));
+    await screen.findByTestId("tc-create-dialog");
+    await waitFor(() => expect(screen.getByTestId("tc-new-requirement-input")).toBeEnabled());
+
+    await user.type(screen.getByTestId("tc-new-title-input"), "Login without requirement");
+    await user.click(screen.getByTestId("tc-new-save-btn"));
+
+    await waitFor(() => {
+      const payload = vi.mocked(testcasesApi.create).mock.calls[0][0] as Record<string, unknown>;
+      expect(payload.title).toBe("Login without requirement");
+      expect(payload).not.toHaveProperty("linked_requirement_id");
+    });
+  });
+
+  it("resets the linked requirement when the create dialog is reopened (#2354)", async () => {
+    vi.mocked(getAllPagesWithCount).mockResolvedValue({
+      count: 1,
+      results: [REQUIREMENT_INVALID_PASSWORD],
+    } as never);
+    renderEditor("/testcases");
+
+    await waitFor(() => {
+      expect(screen.getByTestId("create-tc-btn")).toBeInTheDocument();
+    });
+
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("create-tc-btn"));
+    await screen.findByTestId("tc-create-dialog");
+    await waitFor(() => expect(screen.getByTestId("tc-new-requirement-input")).toBeEnabled());
+    await user.click(screen.getByTestId("tc-new-requirement-input"));
+    await user.click(
+      await screen.findByTestId(`tc-new-requirement-option-${REQUIREMENT_INVALID_PASSWORD.id}`)
+    );
+    expect(screen.getByTestId("tc-new-requirement-selected")).toBeInTheDocument();
+
+    await user.click(screen.getByTestId("tc-create-cancel-btn"));
+    await waitFor(() => {
+      expect(screen.queryByTestId("tc-create-dialog")).not.toBeInTheDocument();
+    });
+
+    await user.click(screen.getByTestId("create-tc-btn"));
+    await screen.findByTestId("tc-create-dialog");
+    await waitFor(() => expect(screen.getByTestId("tc-new-requirement-input")).toBeEnabled());
+    expect(screen.queryByTestId("tc-new-requirement-selected")).not.toBeInTheDocument();
+  });
+
+  it("keeps the create dialog usable when the requirement list fails to load (#2354)", async () => {
+    vi.mocked(getAllPagesWithCount).mockRejectedValue(new Error("requirements down") as never);
+    vi.mocked(testcasesApi.create).mockResolvedValue({ ...TEST_CASE, id: "tc-new-degraded" });
+    renderEditor("/testcases");
+
+    await waitFor(() => {
+      expect(screen.getByTestId("create-tc-btn")).toBeInTheDocument();
+    });
+
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("create-tc-btn"));
+    await screen.findByTestId("tc-create-dialog");
+
+    expect(await screen.findByTestId("tc-new-requirement-load-error")).toBeInTheDocument();
+    expect(screen.getByTestId("tc-new-requirement-input")).toBeDisabled();
+
+    // The rest of the dialog still works: creating without a link succeeds.
+    await user.type(screen.getByTestId("tc-new-title-input"), "Login degraded");
+    await user.click(screen.getByTestId("tc-new-save-btn"));
+
+    await waitFor(() => {
+      const payload = vi.mocked(testcasesApi.create).mock.calls[0][0] as Record<string, unknown>;
+      expect(payload.title).toBe("Login degraded");
+      expect(payload).not.toHaveProperty("linked_requirement_id");
     });
   });
 

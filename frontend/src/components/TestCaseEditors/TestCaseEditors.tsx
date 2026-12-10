@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { SplitView } from "../SplitView/SplitView";
@@ -30,6 +30,9 @@ import { useWorkspace } from "../../context/WorkspaceContext";
 import { useEntityReset } from "../../hooks/use-entity-reset";
 import { useFormDirty } from "../../hooks/use-form-dirty";
 import { testcasesApi, type TestCaseType } from "../../api/testcases";
+import { requirementsApi } from "../../api/requirements";
+import type { Requirement } from "../../types";
+import { RequirementPicker } from "./RequirementPicker";
 // F-04 (code review, 2026-08-19): shared create-form field styles (see
 // frontend/src/components/shared/FieldHints.module.css header comment) —
 // keeping them in one shared place instead of duplicating them per component.
@@ -80,6 +83,15 @@ export default function TestCaseEditors(): JSX.Element {
   // #864: real `TestCase.test_type` column. #953: preselected to the
   // documented default; empty string = "Not specified" (column left NULL).
   const [newTestType, setNewTestType] = useState<TestCaseType | "">(DEFAULT_TEST_TYPE);
+  // #2354: the backend's create contract already accepts
+  // `linked_requirement_id` (it creates the `verifies` TraceLink), but the
+  // dialog had no control for it, so UI-created test cases were born without
+  // a requirement reference. "" = no selection -> the key is omitted.
+  const [newLinkedRequirementId, setNewLinkedRequirementId] = useState("");
+  const [requirementOptions, setRequirementOptions] = useState<Requirement[]>([]);
+  const [requirementOptionsState, setRequirementOptionsState] = useState<
+    "idle" | "loading" | "ready" | "error"
+  >("idle");
   const [createError, setCreateError] = useState<string | null>(null);
   // GitHub #1392 (second half): a 400 names the offending field
   // (`details[].field`) — that message belongs next to the control, not
@@ -92,6 +104,32 @@ export default function TestCaseEditors(): JSX.Element {
   // attribute definition as the documented fallback) — never from a
   // constant in this file.
   const { field } = useFieldContract("TestCase", { enabled: showCreateDialog });
+
+  // #2354: load the workspace's requirements for the create dialog's link
+  // picker. A failure never blocks the dialog: the picker goes disabled with a
+  // visible reason and the test case can still be created without a link.
+  useEffect(() => {
+    if (!showCreateDialog || !activeWorkspace) return;
+    let cancelled = false;
+    setRequirementOptionsState("loading");
+    setRequirementOptions([]);
+    requirementsApi
+      .listAll(activeWorkspace.id)
+      .then((rows) => {
+        if (cancelled) return;
+        setRequirementOptions(rows);
+        setRequirementOptionsState("ready");
+      })
+      .catch((err: unknown) => {
+        console.error(err);
+        if (cancelled) return;
+        setRequirementOptions([]);
+        setRequirementOptionsState("error");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showCreateDialog, activeWorkspace]);
 
   // Systemaudit 2026-08-27 UI-07: does the currently-open TestCaseForm have
   // unsaved local edits? Reported by the form itself via onDirtyChange.
@@ -135,6 +173,8 @@ export default function TestCaseEditors(): JSX.Element {
     setNewDescription("");
     // #953: every newly opened dialog starts on the documented default again.
     setNewTestType(DEFAULT_TEST_TYPE);
+    // #2354: a reopened dialog must not inherit the previous link.
+    setNewLinkedRequirementId("");
     setShowCreateDialog(true);
   }, []);
 
@@ -148,6 +188,7 @@ export default function TestCaseEditors(): JSX.Element {
     setShowCreateDialog(false);
     setCreateError(null);
     setCreateFieldErrors({});
+    setNewLinkedRequirementId("");
   }, []);
 
   const handleCreateNew = async (): Promise<void> => {
@@ -166,10 +207,14 @@ export default function TestCaseEditors(): JSX.Element {
         ...(newDescription.trim() ? { description: newDescription.trim() } : {}),
         // #864: only send the real test_type column when a type was chosen.
         ...(newTestType ? { test_type: newTestType } : {}),
+        // #2354: only when a requirement was picked; the backend then creates
+        // the `verifies` TraceLink in the same transaction.
+        ...(newLinkedRequirementId ? { linked_requirement_id: newLinkedRequirementId } : {}),
       });
       setNewTitle("");
       setNewDescription("");
       setNewTestType("");
+      setNewLinkedRequirementId("");
       setShowCreateDialog(false);
       refresh();
       navigate(`/testcases/${resp.id}`);
@@ -576,6 +621,27 @@ export default function TestCaseEditors(): JSX.Element {
               </option>
             ))}
           </select>
+        </FormField>
+
+        {/* #2354: the create contract's `linked_requirement_id` had no
+            control here, so every UI-created test case landed without a
+            `verifies` link. Optional: an empty picker omits the key. */}
+        <FormField
+          htmlFor="tc-new-requirement"
+          label={t("testcases.linkedRequirement.label")}
+          required={false}
+          error={createFieldErrors.linked_requirement_id?.join(", ")}
+          labelClassName={fieldHints.createLabel}
+        >
+          <RequirementPicker
+            id="tc-new-requirement"
+            testId="tc-new-requirement"
+            requirements={requirementOptions}
+            value={newLinkedRequirementId}
+            onChange={setNewLinkedRequirementId}
+            loading={requirementOptionsState === "idle" || requirementOptionsState === "loading"}
+            loadFailed={requirementOptionsState === "error"}
+          />
         </FormField>
       </EditorPageShell>
     </div>
