@@ -63,6 +63,20 @@ export function isWorkflowOwned(attr: AttributeSpec): boolean {
   );
 }
 
+/**
+ * #2346 — whether an attribute can be a table column at all.
+ *
+ * A `widget` attribute is a form-only composite renderer: it draws the fields
+ * it binds (`description_editor` renders `description`, `tag_list` renders
+ * `tags`) and carries no value of its own. The table nevertheless offered it as
+ * a column, so Requirement and ArchitectureElement showed the header
+ * "Beschreibung" twice (the widget reuses its bound field's label) with an
+ * empty second cell. Excluded here once for the grid and the column picker.
+ */
+export function isTableColumnAttribute(attr: AttributeSpec): boolean {
+  return attr.visible !== false && attr.type !== "widget";
+}
+
 export function operatorsForColumn(column: {
   type: AttributeType;
   kind: "core" | "extended";
@@ -102,7 +116,8 @@ function toColumn(attr: AttributeSpec, language: string): TableColumn {
  * `state.columns` is the user's **explicit visible set** in order (that is what
  * {@link ColumnPicker} writes on every toggle/reorder), so it is honoured as a
  * whitelist: a field the user unchecked must not reappear. An empty list means
- * "no choice made yet" and renders every visible attribute in definition order.
+ * "no choice made yet" and renders every visible, non-widget attribute in
+ * definition order.
  * The fallback also covers a stored list that no longer resolves (renamed or
  * deleted attributes): a table with zero columns would be a dead end.
  */
@@ -111,7 +126,7 @@ export function buildColumns(
   state: Pick<TableViewState, "columns">,
   language: string
 ): TableColumn[] {
-  const visible = attributes.filter((attr) => attr.visible !== false);
+  const visible = attributes.filter(isTableColumnAttribute);
   const byName = new Map(visible.map((attr) => [attr.name, attr]));
   const ordered: TableColumn[] = [];
   const seen = new Set<string>();

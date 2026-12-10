@@ -119,6 +119,32 @@ describe("ColumnPicker", () => {
       ],
     });
   });
+
+  // #2346: the picker stays in lockstep with the grid. A widget attribute is a
+  // form-only renderer, so it gets no checkbox that would toggle nothing.
+  it("does not offer a form-only widget as a column (#2346)", () => {
+    render(
+      <ColumnPicker
+        attributes={[
+          {
+            ...attr("description", 0),
+            label: { de: "Beschreibung", en: "Description" },
+          },
+          {
+            ...attr("description_editor", 1),
+            type: "widget",
+            label: { de: "Beschreibung", en: "Description" },
+          },
+        ]}
+        state={STATE}
+        onChange={vi.fn()}
+      />
+    );
+    expect(screen.getByTestId("column-toggle-description")).toBeInTheDocument();
+    expect(screen.queryByTestId("column-toggle-description_editor")).not.toBeInTheDocument();
+    // Same label on both attributes: only the real field's row survives.
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+  });
 });
 
 describe("useTableViewState", () => {
