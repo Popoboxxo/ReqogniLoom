@@ -1,4 +1,6 @@
 """Tests for the Memory Settings REST endpoints (Spec 2026-08-24, Task 11)."""
+import csv
+import io
 import uuid
 from datetime import datetime
 
@@ -1534,6 +1536,27 @@ class TestMemoryExportRest:
             assert response.status_code == 200
             assert response["Content-Type"].startswith("text/csv")
             assert b"export me" in response.content
+
+    def test_admin_exports_csv_neutralizes_formula_injection(self, monkeypatch):
+        """AUD-060: a cell starting with ``=`` must not run as a formula (CWE-1236)."""
+        monkeypatch.setenv("EMBEDDING_PROVIDER", "mock")
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant)
+            MemoryEntry.objects.create(
+                tenant=tenant,
+                scope=MemoryEntry.SCOPE_WORKSPACE,
+                workspace=ws,
+                content='=HYPERLINK("http://evil.example","click")',
+            )
+            MemoryEntry.objects.create(
+                tenant=tenant, scope=MemoryEntry.SCOPE_WORKSPACE, workspace=ws, content="plain value"
+            )
+            response = _admin_client(tenant).get(f"{_EXPORT_URL}?format=csv")
+            assert response.status_code == 200
+            rows = list(csv.reader(io.StringIO(response.content.decode())))
+            contents = {row[1] for row in rows[1:]}
+            assert '\'=HYPERLINK("http://evil.example","click")' in contents
+            assert "plain value" in contents
 
     def test_non_admin_is_denied(self):
         with active_tenant() as tenant:

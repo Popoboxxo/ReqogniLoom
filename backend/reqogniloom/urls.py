@@ -39,8 +39,12 @@ urlpatterns = [
     # /health/ready — fail-closed readiness (503 on a mandatory dependency).
     path("health/ready", HealthReadinessView.as_view(), name="health-ready"),
     path("health/ready/", HealthReadinessView.as_view(), name="health-ready-slash"),
-    # /health/ — deprecated alias for /health/ready (ADR-010 §3).
+    # /health/ — deprecated alias for /health/ready (ADR-010 §3). The bare
+    # /health form answers directly too, matching the probe pairs above:
+    # APPEND_SLASH is disabled (CR-03), so without it the bare path is an
+    # HTML 404 instead of a redirect.
     path("health/", HealthAliasView.as_view(), name="health"),
+    path("health", HealthAliasView.as_view(), name="health-noslash"),
     # Deployed build/version metadata — public, precedes the rest_api include
     # so it can never be shadowed by a future "version/" route there.
     path("api/v1/version/", VersionView.as_view(), name="version"),

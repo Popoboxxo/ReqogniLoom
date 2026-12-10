@@ -3367,7 +3367,7 @@
     {
       "name": "context.related",
       "prefix": "context",
-      "is_write": true,
+      "is_write": false,
       "description": "Returns semantically related artifacts for a single artifact from the Workspace Context Graph (Issue #377) -- soft, machine-derived edges only, never TraceLinks. For workspace-level orientation, use workspace.get_context instead. ID SEMANTICS (#1362c): ``artifact_id`` is the BACKING Artifact's UUID — NOT the entity's own id (same contract as context.query; entity read tools return both).",
       "inputSchema": {
         "type": "object",
@@ -10050,7 +10050,7 @@
     {
       "name": "traceability.coverage",
       "prefix": "traceability",
-      "is_write": true,
+      "is_write": false,
       "description": "Workspace-wide coverage summary (issue #410). ``kind`` selects the report: 'verification' (default) is the Requirement-to-TestCase coverage — total / covered / uncovered counts and the covered percentage for every Requirement in the workspace, with optional ``artifact_type`` / ``link_type`` filters and ``include_outdated``. Response: result.total/result.covered/result.uncovered/result.percentage. 'validation' (#878) is the StakeholderNeed counterpart: a need counts as validated when at least one incoming 'validates' link comes from a live TestCase that counts as evidence. Response: result.kind='validation' plus total/covered/percentage/uncovered_need_ids. Answers 'what is the V&V status of this workspace?' in one call, unlike ``context.test_coverage`` which covers a single Requirement.",
       "inputSchema": {
         "type": "object",
@@ -10250,7 +10250,7 @@
     {
       "name": "traceability.vcrm",
       "prefix": "traceability",
-      "is_write": true,
+      "is_write": false,
       "description": "Export the Verification Cross Reference Matrix (VCRM, COMP-TE-004, issue #410) for a workspace: requirement x component x test_case x result x verification_method. ``format=\"json\"`` (default) returns result.rows/result.row_count; every row additionally carries ``verification_method`` (the requirement's method, e.g. Test/Review/Analysis; empty string when unset). ``format=\"csv\"`` returns result.csv (the mandatory CSV export) plus row_count; it appends ``verification_method`` as the last column. ``include_outdated`` (default false) excludes outdated Requirements/TestCases for parity with ``traceability.coverage``; set it to true for the explicit audit/compliance mode with the legacy all-rows behavior. VCRM rows carry no ``outdated`` marker (the CSV positional contract #878 must not break), so filtering is the only way to handle outdated entries.",
       "inputSchema": {
         "type": "object",

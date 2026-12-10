@@ -131,6 +131,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from application.base import NotFoundError, PermissionDeniedError, ValidationError
+from application.csv_safety import neutralize_csv_formula
 from application.memory_admin_service import MemoryAdminService
 from application.memory_entry_service import MAX_PAGE_SIZE as MEMORY_MAX_PAGE_SIZE
 from application.memory_entry_service import VALID_SCOPES, MemoryEntryService
@@ -2299,13 +2300,15 @@ class SystemMemoryEntriesExportView(_SystemMemoryVisualizationView):
             for row in rows:
                 writer.writerow(
                     [
-                        row["id"],
-                        row["content"],
-                        row["owner_type"],
-                        row["owner_id"],
-                        row["owner_label"],
-                        row["created_at"].isoformat() if row["created_at"] else "",
-                        row["confidence"],
+                        neutralize_csv_formula(row["id"]),
+                        neutralize_csv_formula(row["content"]),
+                        neutralize_csv_formula(row["owner_type"]),
+                        neutralize_csv_formula(row["owner_id"]),
+                        neutralize_csv_formula(row["owner_label"]),
+                        neutralize_csv_formula(
+                            row["created_at"].isoformat() if row["created_at"] else ""
+                        ),
+                        neutralize_csv_formula(row["confidence"]),
                     ]
                 )
             return response
