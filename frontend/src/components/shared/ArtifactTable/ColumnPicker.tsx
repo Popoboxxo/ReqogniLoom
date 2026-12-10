@@ -10,7 +10,7 @@ import { useTranslation } from "react-i18next";
 
 import type { AttributeSpec } from "../../../api/attribute-definitions";
 import type { TableViewState } from "../../../api/table-views";
-import { columnLabel } from "./columnModel";
+import { columnLabel, isTableColumnAttribute } from "./columnModel";
 import styles from "./ArtifactTable.module.css";
 
 export interface ColumnPickerProps {
@@ -28,9 +28,13 @@ export interface ColumnPickerProps {
  * hidden in the grid. Appending the missing attributes (the pre-fix behaviour)
  * showed them as checked while the grid still rendered them — and let the grid
  * re-add every column the user had hidden.
+ *
+ * The attribute set itself is the one {@link buildColumns} sees
+ * (`isTableColumnAttribute`, #2346): a form-only widget gets no checkbox that
+ * would toggle nothing in the grid.
  */
 export function effectiveColumnOrder(attributes: AttributeSpec[], state: TableViewState): string[] {
-  const visible = attributes.filter((attr) => attr.visible !== false);
+  const visible = attributes.filter(isTableColumnAttribute);
   const byName = new Set(visible.map((attr) => attr.name));
   const ordered: string[] = [];
   const seen = new Set<string>();
@@ -46,8 +50,9 @@ export function effectiveColumnOrder(attributes: AttributeSpec[], state: TableVi
 
 export function ColumnPicker({ attributes, state, onChange }: ColumnPickerProps): JSX.Element {
   const { t, i18n } = useTranslation();
-  const order = effectiveColumnOrder(attributes, state);
-  const byName = new Map(attributes.map((attr) => [attr.name, attr]));
+  const tableAttributes = attributes.filter(isTableColumnAttribute);
+  const order = effectiveColumnOrder(tableAttributes, state);
+  const byName = new Map(tableAttributes.map((attr) => [attr.name, attr]));
 
   const commit = (fields: string[]): void =>
     onChange({
@@ -73,12 +78,7 @@ export function ColumnPicker({ attributes, state, onChange }: ColumnPickerProps)
     <div className={styles.picker} data-testid="column-picker">
       <p className={styles.popoverTitle}>{t("table.columnPickerTitle")}</p>
       <ul className={styles.pickerList}>
-        {[
-          ...order,
-          ...attributes
-            .filter((a) => a.visible !== false && !order.includes(a.name))
-            .map((a) => a.name),
-        ]
+        {[...order, ...tableAttributes.filter((a) => !order.includes(a.name)).map((a) => a.name)]
           .filter((name, index, all) => all.indexOf(name) === index)
           .map((name) => {
             const attr = byName.get(name);

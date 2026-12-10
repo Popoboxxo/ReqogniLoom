@@ -102,9 +102,45 @@ describe("buildColumns", () => {
     const byName = Object.fromEntries(columns.map((c) => [c.name, c]));
     expect(byName.title.inlineEditable).toBe(true);
     expect(byName.description.inlineEditable).toBe(true);
-    expect(byName.widget.inlineEditable).toBe(false);
+    expect(byName.widget).toBeUndefined(); // #2346: widgets are not columns at all
     expect(byName.locked_field.inlineEditable).toBe(false);
     expect(byName.owner.inlineEditable).toBe(false);
+  });
+
+  // #2346: Requirement and ArchitectureElement carry BOTH `description` and
+  // the `description_editor` widget that renders it, under the same label.
+  // The widget has no cell value of its own, so it must not become a second
+  // "Beschreibung" column.
+  it("never offers a form-only widget as a column (#2346)", () => {
+    const label = { de: "Beschreibung", en: "Description" };
+    const attributes = [
+      attr("title", "text", { order: 0 }),
+      attr("description", "textarea", { order: 1, label }),
+      attr("description_editor", "widget", {
+        order: 2,
+        widget_key: "markdown_tab_group",
+        fields: ["description"],
+        label,
+      }),
+    ];
+
+    const columns = buildColumns(attributes, { columns: [] }, "de");
+    expect(columns.map((c) => c.name)).toEqual(["title", "description"]);
+    expect(columns.filter((c) => c.label === "Beschreibung")).toHaveLength(1);
+
+    // A stored visible set naming the widget is a stale entry: the whitelist
+    // must drop it exactly like an unknown field instead of resurrecting it.
+    const stored = buildColumns(
+      attributes,
+      {
+        columns: [
+          { field: "description_editor", order: 0 },
+          { field: "description", order: 1 },
+        ],
+      },
+      "de"
+    );
+    expect(stored.map((c) => c.name)).toEqual(["description"]);
   });
 
   it("renders the stored visible set in stored order", () => {
