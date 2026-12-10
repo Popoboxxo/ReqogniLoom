@@ -128,14 +128,34 @@ describe("R2A-005 — getAllPages / getAllPagesWithCount", () => {
 
   it("warns once when the 100-page cap is reached (getAllPages)", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const next = "/requirements/?page=more";
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(response(page([], next, 0)));
+    let n = 0;
+    // Unique next URLs so the walk reaches the cap instead of the repeat guard.
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      response(page([], `/requirements/?page=${++n}`, 0))
+    );
 
     await getAllPages<Row>("/requirements/");
 
     // First page + 100 `next` fetches.
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0][0]).toContain("cap reached");
+    warn.mockRestore();
+  });
+
+  it("stops when a next URL repeats an already fetched page", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const repeat = "/requirements/?page=2";
+    const fetchSpy = mockPages({
+      [FIRST]: page([row(1)], repeat, 2),
+      [`/api/v1${repeat}`]: page([row(2)], repeat, 2),
+    });
+
+    const result = await getAllPagesWithCount<Row>("/requirements/");
+
+    expect(result).toEqual({ count: 2, results: [row(1), row(2)] });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain("repeats an already fetched URL");
     warn.mockRestore();
   });
 });
@@ -167,8 +187,9 @@ describe("architectureApi.listAll reuses the central walker (R2A-005)", () => {
 
   it("emits the same cap warning as getAllPages beyond 100 pages", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      response(page([], "/architecture/?page=more", 0))
+    let n = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      response(page([], `/architecture/?page=${++n}`, 0))
     );
 
     const result = await architectureApi.listAll(WORKSPACE);

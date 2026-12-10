@@ -7,7 +7,13 @@
  * Wraps /api/v1/tracelinks/ endpoints.
  */
 
-import { apiClient, getAllPages, getAllPagesWithProgress, getList } from "./client";
+import {
+  apiClient,
+  getAllPages,
+  getAllPagesWithCount,
+  getAllPagesWithProgress,
+  getList,
+} from "./client";
 import type { PageWalkProgress } from "./client";
 import type { TraceLink, PaginatedResponse, SimilarTraceLink, UUID } from "../types";
 
@@ -138,11 +144,26 @@ export const tracelinksApi = {
     ).results;
   },
 
-  listForArtifact(workspaceId: UUID, artifactId: UUID): Promise<PaginatedResponse<TraceLink>> {
-    return getList<TraceLink>("/tracelinks/", {
+  /**
+   * Fetch every TraceLink of one artifact, walking all pages (AUD-045).
+   *
+   * `/tracelinks/` is paginated (backend `PAGE_SIZE` = 25), so reading only
+   * the first page silently truncated the trace panel, the upstream/downstream
+   * split, impact expansion and the ADR supersede lookup for any artifact
+   * with more than one page of links. The `PaginatedResponse` envelope is
+   * kept (with `next`/`previous` always `null`) so every existing consumer
+   * still treats `results` as the complete link set.
+   */
+  async listForArtifact(
+    workspaceId: UUID,
+    artifactId: UUID
+  ): Promise<PaginatedResponse<TraceLink>> {
+    const { count, results } = await getAllPagesWithCount<TraceLink>("/tracelinks/", {
       workspace_id: workspaceId,
       artifact_id: artifactId,
+      page_size: String(TRACELINK_PAGE_SIZE),
     });
+    return { count, next: null, previous: null, results };
   },
 
   create(data: { source_id: UUID; target_id: UUID; link_type: string }): Promise<TraceLink> {
