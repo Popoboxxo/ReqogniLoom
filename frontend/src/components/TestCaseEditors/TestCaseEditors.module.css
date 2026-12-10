@@ -159,3 +159,82 @@
   font-size: var(--font-size-sm);
   margin-top: var(--space-2);
 }
+
+/*
+ * #2354: linked-requirement combobox in the create dialog. The popup stays in
+ * flow (no absolute positioning) so it never escapes the dialog's scroll
+ * container or its focus trap.
+ */
+.requirementPickerRoot {
+  position: relative;
+}
+
+.requirementPickerRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.requirementPickerClear {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.requirementPickerStatus {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.requirementPickerError {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-danger-text);
+}
+
+.requirementPickerListbox {
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  max-height: 200px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.requirementPickerOption,
+.requirementPickerOptionActive {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.requirementPickerOptionActive {
+  background: var(--color-surface-muted);
+}
+
+.requirementPickerOptionUid {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  opacity: 0.8;
+}
+
+.requirementPickerOptionTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.requirementPickerStatusRow {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  cursor: default;
+}

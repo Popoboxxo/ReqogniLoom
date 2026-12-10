@@ -1503,6 +1503,17 @@
       "analysis": "Analysis",
       "demonstration": "Demonstration"
     },
+    "linkedRequirement": {
+      "label": "Requirement",
+      "searchPlaceholder": "Search requirement by ID or title…",
+      "loading": "Loading requirements…",
+      "loadFailed": "Requirements could not be loaded. The test case can still be created without a link.",
+      "empty": "No requirements exist in this workspace yet.",
+      "noMatches": "No requirement matches “{{query}}”.",
+      "more": "{{remaining}} more – refine your search.",
+      "selected": "Selected: {{label}}",
+      "clear": "Remove the selected requirement"
+    },
     "stepType": {
       "label": "Step type {{index}}",
       "given": "Given",
