@@ -1,5 +1,5 @@
 {
-  "generated_from": "reqogniloom==1.9.0-beta.10",
+  "generated_from": "reqogniloom==1.9.0-beta.11",
   "tool_count": 366,
   "tools": [
     {
@@ -8159,7 +8159,7 @@
               "Inspection",
               "Demonstration"
             ],
-            "description": "Verification method (only meaningful for type='SyReq')."
+            "description": "Verification method (any requirement type)."
           },
           "level": {
             "type": "integer",
@@ -8442,7 +8442,7 @@
                   "Inspection",
                   "Demonstration"
                 ],
-                "description": "Verification method (only meaningful for type='SyReq')."
+                "description": "Verification method (any requirement type)."
               },
               "parent_id": {
                 "type": [

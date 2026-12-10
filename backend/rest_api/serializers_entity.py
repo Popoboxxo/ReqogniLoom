@@ -110,9 +110,10 @@ class RequirementSerializer(
 ):
     """Serializer for Requirement entity (REQ-L2-RA-001, REQ-L3-RF003-005).
 
-    REQ-L3-RF003-005: Type-dependent fields (complexity_fibonacci,
-    verification_method) are included in the serializer but conditionally rendered
-    in to_representation() based on the requirement type.
+    REQ-L3-RF003-005: ``complexity_fibonacci`` stays type-dependent and is only
+    rendered for ``type == 'SyReq'`` in ``to_representation``. ``verification_method``
+    is NOT type-dependent: it is accepted and rendered for every requirement type
+    (#2350), so the key is always present in the response (value or ``null``).
 
     REQ-L2-RF-025: Includes uid for stable identification.
 
@@ -184,7 +185,7 @@ class RequirementSerializer(
         choices=['Test', 'Review', 'Analysis', 'Inspection', 'Demonstration'],
         required=False,
         allow_null=True,
-        help_text="Verification method (visible only for SyReq)",
+        help_text="Verification method (any requirement type, #2350)",
     )
     # Issue #409: V-model hierarchy level. Model field existed since the
     # RequirementLevel migration but was never exposed by the REST/MCP
@@ -346,13 +347,18 @@ class RequirementSerializer(
         return names.get(tier_key)
 
     def to_representation(self, instance: Any) -> dict[str, Any]:
-        """Render conditional fields based on requirement type."""
+        """Render the type-dependent fields based on requirement type.
+
+        ``complexity_fibonacci`` is the only type-dependent field left: it is
+        rendered for ``type == 'SyReq'`` only. ``verification_method`` is
+        deliberately NOT masked here (#2350): the write path stores it for every
+        type and the MCP read already returns it type-independently, so dropping
+        it for UseCase/FeatureReq made REST and MCP diverge.
+        """
         data = super().to_representation(instance)
-        # AC2: complexity_fibonacci and verification_method visible only when type='SyReq'
         req_type = data.get('type')
         if req_type != 'SyReq':
             data.pop('complexity_fibonacci', None)
-            data.pop('verification_method', None)
         return data
 
 
