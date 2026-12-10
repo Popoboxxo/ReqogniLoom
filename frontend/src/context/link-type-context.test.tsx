@@ -3,13 +3,20 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 
 import { LinkTypeProvider, useLinkTypes } from "./LinkTypeContext";
 import { linkTypesApi } from "../api/link-types";
+import { PLACEHOLDER_WORKSPACE_ID } from "../utils/workspaceId";
 
 vi.mock("../api/link-types", () => ({
   linkTypesApi: { listForWorkspace: vi.fn() },
 }));
 
+// #2341: the active workspace id is mutable per test so the placeholder case
+// can be exercised without a second mocked module.
+const workspaceState = vi.hoisted(() => ({ id: "ws-1" as string | null }));
+
 vi.mock("./WorkspaceContext", () => ({
-  useWorkspace: () => ({ activeWorkspace: { id: "ws-1" } }),
+  useWorkspace: () => ({
+    activeWorkspace: workspaceState.id ? { id: workspaceState.id } : null,
+  }),
 }));
 
 const verifies = {
@@ -80,7 +87,10 @@ function Probe() {
 }
 
 describe("LinkTypeContext", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    workspaceState.id = "ws-1";
+  });
 
   it("loads the catalog for the active workspace", async () => {
     vi.mocked(linkTypesApi.listForWorkspace).mockResolvedValue([verifies, references]);
@@ -152,5 +162,29 @@ describe("LinkTypeContext", () => {
       </LinkTypeProvider>
     );
     await waitFor(() => expect(screen.getByTestId("count")).toHaveTextContent("0"));
+  });
+
+  // #2341: before the workspace list validated an id, requesting the catalog
+  // for the placeholder id only produced a 403 bootstrap.
+  it("does not request the catalog for the placeholder workspace id", async () => {
+    workspaceState.id = PLACEHOLDER_WORKSPACE_ID;
+    render(
+      <LinkTypeProvider>
+        <Probe />
+      </LinkTypeProvider>
+    );
+    await waitFor(() => expect(screen.getByTestId("count")).toHaveTextContent("0"));
+    expect(linkTypesApi.listForWorkspace).not.toHaveBeenCalled();
+  });
+
+  it("does not request the catalog when no workspace is active", async () => {
+    workspaceState.id = null;
+    render(
+      <LinkTypeProvider>
+        <Probe />
+      </LinkTypeProvider>
+    );
+    await waitFor(() => expect(screen.getByTestId("count")).toHaveTextContent("0"));
+    expect(linkTypesApi.listForWorkspace).not.toHaveBeenCalled();
   });
 });

@@ -202,6 +202,9 @@ def test_fenced_key_workspaceless_call_names_the_fence() -> None:
 def test_bearer_list_unchanged() -> None:
     tenant, user, ws_a, ws_b = _tenant_with_two_workspaces()
     _grant(tenant, user, ws_a, ROLE_EDITOR)
+    # #2341: the list is narrowed to readable workspaces, so a bearer caller
+    # needs a role in ws_b too to see it. The fence still does not apply.
+    _grant(tenant, user, ws_b, ROLE_EDITOR)
     client = _bearer_client(user, tenant, [ROLE_EDITOR])
 
     resp = client.get("/api/v1/workspaces/")
