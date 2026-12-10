@@ -1,9 +1,9 @@
-"""Issue #342 — workspace-wide LLM calls run under a separate, longer timeout.
+"""Issue #342 / #2333 — workspace-wide LLM calls run under a separate, longer timeout.
 
 Three tools prompt over the entire workspace
 (``ai_derivation.derive_glossary_from_workspace``,
 ``traceability.suggest_links``, ``audit.ai_review``). They used to inherit the
-tight per-artifact cap ``LLM_SYNC_TIMEOUT_SECONDS`` (25s) or the provider's 30s
+per-artifact cap ``LLM_SYNC_TIMEOUT_SECONDS`` (25s) or the provider's 30s
 config default, always exceeded it and surfaced as an INTERNAL_ERROR / HTTP 500.
 
 These tests pin the resolution seam (:mod:`llm_adapter.timeouts`) and the retry
@@ -42,11 +42,22 @@ class TestLongRunningTimeoutSetting:
         # that caused issue #342.
         assert dj_settings.LLM_LONG_RUNNING_TIMEOUT_SECONDS >= 120
 
-    def test_short_default_is_untouched(self):
-        """The tight per-artifact cap must NOT have been globally raised."""
+    def test_short_default_is_the_60s_budget(self):
+        """Issue #2333: the per-artifact budget is 60s (T2), not the old 25s.
+
+        The old assertion here was ``<= 30`` -- it encoded "stay below the
+        Gunicorn 30s timeout", which was wrong twice: Gunicorn's ``--timeout``
+        is a worker heartbeat, not a request cap, and the app-level budget is
+        what actually bounds a call. Pinned exactly, and still a third of the
+        workspace-wide budget.
+        """
         from django.conf import settings as dj_settings
 
-        assert dj_settings.LLM_SYNC_TIMEOUT_SECONDS <= 30
+        assert dj_settings.LLM_SYNC_TIMEOUT_SECONDS == 60
+        assert (
+            dj_settings.LLM_SYNC_TIMEOUT_SECONDS
+            < dj_settings.LLM_LONG_RUNNING_TIMEOUT_SECONDS
+        )
 
     def test_reads_settings_override(self, settings):
         settings.LLM_LONG_RUNNING_TIMEOUT_SECONDS = 240

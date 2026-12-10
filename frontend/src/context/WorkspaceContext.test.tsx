@@ -17,10 +17,34 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { AuthProvider, useAuth } from "./AuthContext";
 import { DEFAULT_WORKSPACE, WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
+import { LinkTypeProvider } from "./LinkTypeContext";
+import { NavigationShell } from "../components/NavigationShell/NavigationShell";
+import { i18n } from "../i18n/index";
 import { workspacesApi } from "../api/workspaces";
+import { PLACEHOLDER_WORKSPACE_ID } from "../utils/workspaceId";
 import type { Workspace } from "../types";
+
+// #2341: the no-workspace-access gate lives in the real NavigationShell, but
+// its heavy children are irrelevant here and only slow the suite down. Stub
+// them exactly like NavigationShell.boundary.test.tsx does.
+vi.mock("../components/NavigationShell/SidebarNavigation", () => ({
+  SidebarNavigation: () => <div data-testid="sidebar-stub" />,
+}));
+vi.mock("../components/NavigationShell/BannerStack", () => ({
+  BannerStack: () => null,
+}));
+vi.mock("../components/InterviewWidget/InterviewWidget", () => ({
+  InterviewWidget: () => null,
+}));
+vi.mock("../components/DashboardViews/DashboardViews", () => ({
+  default: () => <div data-testid="dashboard-stub" />,
+}));
+vi.mock("../components/UserProfileSettings/UserProfileSettings", () => ({
+  default: () => <div data-testid="profile-stub" />,
+}));
 
 function installLocalStorageStub(): void {
   const store = new Map<string, string>();
@@ -306,5 +330,276 @@ describe("WorkspaceContext / #2118 workspace persistence", () => {
     expect(screen.getByTestId("active-id").textContent).toBe("ws-2");
     expect(sessionStorage.getItem("reqflow_workspace_id")).toBe("ws-2");
     expect(window.localStorage.getItem("reqflow_workspace_id_last")).toBe("ws-2");
+  });
+});
+
+/**
+ * #2341: a persisted id is only a CANDIDATE. It is adopted only when the
+ * loaded list contains it, and the selection rules prefer a readable active
+ * workspace over a persisted closed one. An empty list clears both tiers;
+ * a failed load touches neither state nor storage.
+ */
+describe("WorkspaceContext / #2341 persisted-id validation", () => {
+  it("overwrites both storage tiers when the persisted id is not in the list", async () => {
+    window.localStorage.setItem("reqflow_workspace_id_last", "ws-deleted");
+    stubWorkspaceApi([makeWorkspace("ws-1"), makeWorkspace("ws-2")]);
+
+    renderProvider();
+
+    await waitFor(() => expect(screen.getByTestId("count").textContent).toBe("2"));
+    expect(screen.getByTestId("active-id").textContent).toBe("ws-1");
+    expect(sessionStorage.getItem("reqflow_workspace_id")).toBe("ws-1");
+    expect(window.localStorage.getItem("reqflow_workspace_id_last")).toBe("ws-1");
+  });
+
+  it("prefers a readable active workspace over a persisted closed one", async () => {
+    window.localStorage.setItem("reqflow_workspace_id_last", "ws-closed");
+    stubWorkspaceApi([
+      makeWorkspace("ws-active"),
+      { ...makeWorkspace("ws-closed"), is_active: false },
+    ]);
+
+    renderProvider();
+
+    await waitFor(() => expect(screen.getByTestId("count").textContent).toBe("2"));
+    expect(screen.getByTestId("active-id").textContent).toBe("ws-active");
+    expect(window.localStorage.getItem("reqflow_workspace_id_last")).toBe("ws-active");
+  });
+
+  it("keeps a persisted closed workspace when it is the only readable one", async () => {
+    window.localStorage.setItem("reqflow_workspace_id_last", "ws-closed");
+    stubWorkspaceApi([{ ...makeWorkspace("ws-closed"), is_active: false }]);
+
+    renderProvider();
+
+    await waitFor(() => expect(screen.getByTestId("count").textContent).toBe("1"));
+    expect(screen.getByTestId("active-id").textContent).toBe("ws-closed");
+  });
+
+  it("falls back to the placeholder and clears both tiers on an empty list", async () => {
+    sessionStorage.setItem("reqflow_workspace_id", "ws-gone");
+    window.localStorage.setItem("reqflow_workspace_id_last", "ws-gone");
+    stubWorkspaceApi([]);
+
+    renderProvider();
+
+    // Wait for the load to settle (the storage clear is its observable marker;
+    // active-id alone is already the placeholder before the request resolves).
+    await waitFor(() => expect(sessionStorage.getItem("reqflow_workspace_id")).toBeNull());
+    expect(window.localStorage.getItem("reqflow_workspace_id_last")).toBeNull();
+    expect(screen.getByTestId("active-id").textContent).toBe(DEFAULT_WORKSPACE.id);
+    expect(DEFAULT_WORKSPACE.id).toBe(PLACEHOLDER_WORKSPACE_ID);
+  });
+
+  it("returns to the placeholder on logout but keeps both tiers for the next login", async () => {
+    stubWorkspaceApi([makeWorkspace("ws-1")]);
+
+    renderProvider();
+
+    await waitFor(() => expect(screen.getByTestId("count").textContent).toBe("1"));
+    expect(screen.getByTestId("active-id").textContent).toBe("ws-1");
+
+    fireEvent.click(screen.getByTestId("logout"));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("active-id").textContent).toBe(PLACEHOLDER_WORKSPACE_ID)
+    );
+    // Deliberately NOT deleted: the next login revalidates them against the list.
+    expect(sessionStorage.getItem("reqflow_workspace_id")).toBe("ws-1");
+    expect(window.localStorage.getItem("reqflow_workspace_id_last")).toBe("ws-1");
+  });
+});
+
+/** Harness exposing the manual reload path (the empty state's Retry button). */
+function ReloadHarness(): JSX.Element {
+  const { workspaces, activeWorkspace, reloadWorkspaces } = useWorkspace();
+  return (
+    <div>
+      <div data-testid="count">{workspaces.length}</div>
+      <div data-testid="active-id">{activeWorkspace?.id ?? "none"}</div>
+      <button type="button" data-testid="reload" onClick={() => void reloadWorkspaces()}>
+        reload
+      </button>
+    </div>
+  );
+}
+
+describe("WorkspaceContext / #2341 failed reload", () => {
+  it("keeps the loaded list, the selection and both storage tiers on a failed reload", async () => {
+    window.localStorage.setItem("reqflow_workspace_id_last", "ws-2");
+    stubWorkspaceApi([makeWorkspace("ws-1"), makeWorkspace("ws-2")]);
+
+    render(
+      <AuthProvider>
+        <WorkspaceProvider>
+          <ReloadHarness />
+        </WorkspaceProvider>
+      </AuthProvider>
+    );
+
+    await waitFor(() => expect(screen.getByTestId("count").textContent).toBe("2"));
+    expect(screen.getByTestId("active-id").textContent).toBe("ws-2");
+
+    // Deterministic failure: the reload's promise is rejected only once the
+    // click has issued it, so the assertions below run after the state apply.
+    let rejectReload!: (error: Error) => void;
+    const reloadPromise = new Promise<Workspace[]>((_resolve, reject) => {
+      rejectReload = reject;
+    });
+    const listAllSpy = vi.spyOn(workspacesApi, "listAll").mockReturnValueOnce(reloadPromise);
+    fireEvent.click(screen.getByTestId("reload"));
+    await waitFor(() => expect(listAllSpy).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      rejectReload(new Error("network down"));
+      await reloadPromise.catch(() => undefined);
+    });
+
+    // Nothing was cleared or replaced by the failure.
+    expect(screen.getByTestId("count").textContent).toBe("2");
+    expect(screen.getByTestId("active-id").textContent).toBe("ws-2");
+    expect(sessionStorage.getItem("reqflow_workspace_id")).toBe("ws-2");
+    expect(window.localStorage.getItem("reqflow_workspace_id_last")).toBe("ws-2");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// #2341: the shell renders an explicit no-access state instead of the route
+// tree once loading settles on the placeholder id, and never issues a
+// workspace-scoped request with that unvalidated id.
+// ---------------------------------------------------------------------------
+
+function stubShellApi(list: Workspace[]): ReturnType<typeof vi.fn> {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes("/auth/me/")) return authenticatedFetch();
+    if (url.includes("/workspaces/")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          count: list.length,
+          next: null,
+          previous: null,
+          results: list,
+        }),
+      } as unknown as Response;
+    }
+    if (url.includes("/link-types/")) {
+      return { ok: true, status: 200, json: async () => [] } as unknown as Response;
+    }
+    return { ok: true, status: 200, json: async () => ({}) } as unknown as Response;
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+function renderShell(path = "/"): void {
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <AuthProvider>
+        <WorkspaceProvider>
+          <LinkTypeProvider>
+            <NavigationShell />
+          </LinkTypeProvider>
+        </WorkspaceProvider>
+      </AuthProvider>
+    </MemoryRouter>
+  );
+}
+
+/** URLs of all requests issued with the placeholder (unvalidated) id. */
+function placeholderRequests(fetchMock: ReturnType<typeof vi.fn>): string[] {
+  return fetchMock.mock.calls
+    .map(([input]) => String(input))
+    .filter((url) => url.includes(PLACEHOLDER_WORKSPACE_ID));
+}
+
+describe("WorkspaceContext / #2341 no readable workspace shell state", () => {
+  it("shows the empty state instead of the routes when the list is empty", async () => {
+    stubShellApi([]);
+
+    renderShell();
+
+    // Ready + empty -> "nothing to show", NOT the network-error copy. Waited
+    // for by text: the no-access element also renders for one frame between
+    // the auth restore and the workspace load, and only the settled copy
+    // proves the list was actually loaded.
+    expect(await screen.findByText(i18n.t("dashboard.empty"))).toBeInTheDocument();
+    expect(screen.getByTestId("no-workspace-access")).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t("login.networkError"))).not.toBeInTheDocument();
+    expect(screen.queryByTestId("dashboard-stub")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: i18n.t("actions.retry") })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: i18n.t("nav.logout") })).toBeInTheDocument();
+    // The sidebar stays mounted.
+    expect(screen.getByTestId("sidebar-stub")).toBeInTheDocument();
+  });
+
+  it("shows the network-error copy when the workspace load fails", async () => {
+    const fetchMock = stubShellApi([]);
+    vi.spyOn(workspacesApi, "listAll").mockRejectedValueOnce(new Error("network down"));
+
+    renderShell();
+
+    expect(await screen.findByTestId("no-workspace-access")).toBeInTheDocument();
+    expect(screen.getByText(i18n.t("login.networkError"))).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t("dashboard.empty"))).not.toBeInTheDocument();
+    expect(placeholderRequests(fetchMock)).toEqual([]);
+  });
+
+  it("keeps the empty state visible while a retry is in flight", async () => {
+    stubShellApi([]);
+
+    renderShell();
+
+    await screen.findByText(i18n.t("dashboard.empty"));
+
+    // Retry: the list request stays pending. The empty state must NOT flip
+    // back to the route tree against the placeholder id in the meantime.
+    let resolveRetry!: (value: Workspace[]) => void;
+    const retryPromise = new Promise<Workspace[]>((resolve) => {
+      resolveRetry = resolve;
+    });
+    const listAllSpy = vi.spyOn(workspacesApi, "listAll").mockReturnValueOnce(retryPromise);
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("actions.retry") }));
+    await waitFor(() => expect(listAllSpy).toHaveBeenCalledTimes(1));
+
+    expect(screen.getByTestId("no-workspace-access")).toBeInTheDocument();
+    expect(screen.getByText(i18n.t("dashboard.empty"))).toBeInTheDocument();
+    expect(screen.queryByTestId("dashboard-stub")).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveRetry([makeWorkspace("ws-1")]);
+      await retryPromise;
+    });
+
+    expect(await screen.findByTestId("dashboard-stub")).toBeInTheDocument();
+    expect(screen.queryByTestId("no-workspace-access")).not.toBeInTheDocument();
+  });
+
+  it("never requests the placeholder id (link types, banners, preferences)", async () => {
+    const fetchMock = stubShellApi([]);
+
+    renderShell();
+
+    await screen.findByTestId("no-workspace-access");
+    expect(placeholderRequests(fetchMock)).toEqual([]);
+  });
+
+  it("keeps /profile reachable without a readable workspace", async () => {
+    stubShellApi([]);
+
+    renderShell("/profile");
+
+    expect(await screen.findByTestId("profile-stub")).toBeInTheDocument();
+    expect(screen.queryByTestId("no-workspace-access")).not.toBeInTheDocument();
+  });
+
+  it("keeps /profile/ (trailing slash) reachable too", async () => {
+    stubShellApi([]);
+
+    renderShell("/profile/");
+
+    expect(await screen.findByTestId("profile-stub")).toBeInTheDocument();
+    expect(screen.queryByTestId("no-workspace-access")).not.toBeInTheDocument();
   });
 });

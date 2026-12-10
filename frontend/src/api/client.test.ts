@@ -7,9 +7,11 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
+  AI_TIMEOUT_REGISTER,
   advanceAuthSessionGeneration,
   apiClient,
   asList,
+  defaultTimeoutMsFor,
   extractApiErrorMessage,
   extractErrorMessage,
   getAllPagesWithProgress,
@@ -335,8 +337,8 @@ describe("apiClient — request timeout (GitHub #450)", () => {
             aborted = true;
             reject(new DOMException("The operation was aborted.", "AbortError"));
           });
-          // Resolves well past 30s but comfortably inside the 180s grace
-          // period for long-running paths.
+          // Resolves well past 30s but comfortably inside the 290s AI
+          // budget for long-running paths.
           setTimeout(() => resolve(mockResponse(200, { drafts: [] })), 90_000);
         })
     );
@@ -354,7 +356,7 @@ describe("apiClient — request timeout (GitHub #450)", () => {
     expect(aborted).toBe(false);
   });
 
-  it("aborts a known long-running LLM path once it exceeds the 180s grace period", async () => {
+  it("aborts a known long-running LLM path once it exceeds the 290s AI budget", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(
       (_url, init?: RequestInit) =>
         new Promise((_resolve, reject) => {
@@ -369,7 +371,9 @@ describe("apiClient — request timeout (GitHub #450)", () => {
     );
     const assertion = expect(pending).rejects.toBeInstanceOf(RequestTimeoutError);
 
-    await vi.advanceTimersByTimeAsync(180_000);
+    // T9: above every server budget (T3 = 180 s, T11 = 120 s), so the backend
+    // always gives up before the browser does.
+    await vi.advanceTimersByTimeAsync(290_000);
 
     await assertion;
   });
@@ -392,6 +396,72 @@ describe("apiClient — request timeout (GitHub #450)", () => {
     await vi.advanceTimersByTimeAsync(5_000);
 
     await assertion;
+  });
+});
+
+// ---------------------------------------------------------------------------
+// AI timeout register (issue #2333) -- one row per AI path, regex-matched
+// ---------------------------------------------------------------------------
+
+describe("AI_TIMEOUT_REGISTER (issue #2333)", () => {
+  const AI_PATHS = [
+    "/needs/11111111-1111-1111-1111-111111111111/derive-requirements/",
+    "/needs/11111111-1111-1111-1111-111111111111/derive/",
+    "/requirements/11111111-1111-1111-1111-111111111111/decompose-next-level/",
+    "/requirements/11111111-1111-1111-1111-111111111111/derive-testcase/",
+    "/requirements/11111111-1111-1111-1111-111111111111/suggest-architecture/",
+    "/architecture/11111111-1111-1111-1111-111111111111/derive-risks/",
+    "/workspaces/11111111-1111-1111-1111-111111111111/architecture/decompose/",
+    "/workspaces/11111111-1111-1111-1111-111111111111/architecture/decompose/commit/",
+    "/adrs/derive-from-decision/",
+    "/glossary/derive/",
+    "/architecture/11111111-1111-1111-1111-111111111111/requirement-bundle/?mode=compressed",
+    "/main-goals/generate/",
+    "/interviews/11111111-1111-1111-1111-111111111111/chat/",
+    "/workspaces/11111111-1111-1111-1111-111111111111/memory/ask/",
+    "/workspaces/11111111-1111-1111-1111-111111111111/quality/assess/",
+    "/workspaces/11111111-1111-1111-1111-111111111111/audit/ai-review/",
+  ];
+
+  // Paths with no AI budget (or a shorter one) stay on the normal 30s.
+  const DEFAULT_PATHS = [
+    // Manual persist, no LLM -- despite the similar name.
+    "/requirements/11111111-1111-1111-1111-111111111111/derive/",
+    // AI-backed reads capped at 20s server-side (T4).
+    "/workspaces/11111111-1111-1111-1111-111111111111/summaries/Requirement/refresh/",
+    "/artifacts/11111111-1111-1111-1111-111111111111/summary/",
+    // Ordinary CRUD.
+    "/requirements/",
+    "/auth/me/",
+  ];
+
+  it.each(AI_PATHS)("gives the AI path %s the AI budget", (path) => {
+    expect(defaultTimeoutMsFor(path)).toBe(290_000);
+  });
+
+  it.each(DEFAULT_PATHS)("keeps %s on the default budget", (path) => {
+    expect(defaultTimeoutMsFor(path)).toBe(30_000);
+  });
+
+  it("keeps the AI budget above every server budget", () => {
+    // LLM_LONG_RUNNING_TIMEOUT (T3) / Honcho ask (T11) / LLM_SYNC_TIMEOUT (T2):
+    // the backend must always be the layer that gives up first.
+    expect(290_000).toBeGreaterThan(180_000);
+    expect(290_000).toBeGreaterThan(120_000);
+    expect(290_000).toBeGreaterThan(60_000);
+  });
+
+  it("is first-match-wins", () => {
+    for (const path of [...AI_PATHS, ...DEFAULT_PATHS]) {
+      const first = AI_TIMEOUT_REGISTER.find((entry) => entry.pattern.test(path));
+      expect(first?.timeoutMs ?? 30_000).toBe(defaultTimeoutMsFor(path));
+    }
+  });
+
+  it("does not match an AI path by a mere substring of its id segment", () => {
+    // A path that only LOOKS like an AI action must not get the AI budget:
+    // `/requirements/<id>/derive/extra/` is not a registered action.
+    expect(defaultTimeoutMsFor("/requirements/1/derive-extra/")).toBe(30_000);
   });
 });
 

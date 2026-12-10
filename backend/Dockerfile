@@ -257,9 +257,16 @@ USER app
 # `command:`); the base compose passes `--workers ${BACKEND_WORKERS:-1}`.
 # `BoundedUvicornWorker` (not the stock uvicorn worker) so `--threads` bounds
 # ASGI concurrency (#1166) and so a raised worker count warns at startup.
-# SA-49: Added timeout flags to prevent hung requests and allow graceful shutdown:
-#   --timeout: hard limit on a single request (30s)
-#   --graceful-timeout: soft limit before SIGKILL during shutdown (30s)
+# SA-49: Gunicorn flags for hung workers and graceful shutdown. ``--timeout``
+# is NOT a request cap: it is the worker heartbeat -- a worker that stops
+# notifying the master for 30 s is killed. A long-running AI request is not cut
+# off by it while its event loop keeps ticking (BoundedUvicornWorker), which is
+# why the real per-request budgets live in the application
+# (LLM_SYNC_TIMEOUT / LLM_LONG_RUNNING_TIMEOUT, see docs/AI-TIMEOUT-BUDGET.md);
+# raising this value would only mask a genuinely wedged worker.
+#   --timeout: worker heartbeat / hung-worker kill (30s)
+#   --graceful-timeout: soft limit before SIGKILL during shutdown (30s,
+#                       must stay <= the compose stop_grace_period of 45s)
 #   --max-requests: recycle workers after N requests to prevent memory leaks (1000)
 #   --max-requests-jitter: randomize to avoid thundering herd (50)
 CMD ["gunicorn", "reqogniloom.asgi:application", "-k", "reqogniloom.worker.BoundedUvicornWorker", "--bind", "0.0.0.0:8000", "--workers", "1", "--timeout", "30", "--graceful-timeout", "30", "--max-requests", "1000", "--max-requests-jitter", "50"]

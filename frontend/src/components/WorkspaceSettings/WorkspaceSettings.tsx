@@ -129,11 +129,10 @@ export default function WorkspaceSettings(): JSX.Element {
 
   const [name, setName] = useState(activeWorkspace?.name ?? "");
   // `activeWorkspace` often carries a stale/placeholder `name` on this
-  // component's first render even though its `id` is already the real
-  // workspace id (WorkspaceContext seeds `DEFAULT_WORKSPACE.id` from
-  // sessionStorage before the real workspace object resolves) —
+  // component's first render: until `GET /workspaces/` resolves, the active
+  // workspace is the fixed placeholder object (empty name, placeholder UUID).
   // `useState`'s initializer only runs once, so keying this resync on `id`
-  // alone misses that transition entirely and the field stays permanently
+  // alone misses the transition entirely and the field stays permanently
   // empty. Depending on `name` too re-syncs the moment the real value
   // arrives. This still never clobbers an in-progress edit: after a save,
   // `activeWorkspace.name` becomes exactly what `name` already holds, so

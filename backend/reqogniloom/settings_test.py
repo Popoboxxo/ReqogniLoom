@@ -152,13 +152,12 @@ LLM_ALLOW_PRIVATE_BASE_URL = True
 
 # REQ-084 (SYSTEMAUDIT_2026-08-27 P0): pinned, independent of the ambient
 # LLM_SYNC_TIMEOUT env var. settings.py reads it via config("LLM_SYNC_TIMEOUT",
-# default=25) — a root .env raising it for a real deployment (e.g. to 240s)
-# silently leaked into the suite and broke
-# llm_adapter/tests/test_long_running_timeout.py, which asserts the
-# per-artifact cap stays at the production default (<= 30s). Hardcoded here,
-# matching settings.py's own default, so the assertion no longer depends on
-# whichever .env happens to be on disk.
-LLM_SYNC_TIMEOUT_SECONDS = 25
+# default=60) -- a root .env raising it for a real deployment (e.g. to 240s)
+# would otherwise silently leak into the suite and make every timeout
+# assertion depend on whichever .env happens to be on disk. Hardcoded here,
+# matching settings.py's own default (the T2 budget of
+# docs/AI-TIMEOUT-BUDGET.md), so the per-artifact cap is deterministic.
+LLM_SYNC_TIMEOUT_SECONDS = 60
 
 # #943: the REST/MCP throttle ceilings are environment-aware through
 # settings.py's ``_IS_NON_PROD``, which depends on the ambient DJANGO_ENV. CI's

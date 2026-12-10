@@ -18,6 +18,7 @@ import {
 
 import { linkTypesApi, type LinkTypeDefinition, type WorkspaceLinkType } from "../api/link-types";
 import { normalizeArtifactType as sharedNormalizeArtifactType } from "../utils/traceEndpoints";
+import { isPlaceholderWorkspaceId } from "../utils/workspaceId";
 import { useWorkspace } from "./WorkspaceContext";
 
 type Lang = "de" | "en";
@@ -51,7 +52,10 @@ export function LinkTypeProvider({ children }: { children: ReactNode }) {
   const workspaceId = activeWorkspace?.id;
 
   const reload = useCallback(async () => {
-    if (!workspaceId) {
+    // #2341: no request against the placeholder id (nothing validated yet) —
+    // it would only 403. The catalog degrades to an empty list like a failed
+    // load does.
+    if (!workspaceId || isPlaceholderWorkspaceId(workspaceId)) {
       setLinkTypes([]);
       return;
     }

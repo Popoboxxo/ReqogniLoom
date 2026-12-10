@@ -960,6 +960,18 @@ class MemoryBackend(ABC):
         """
         ...
 
+    def ask_timeout_seconds(self) -> float | None:
+        """Return the request timeout :meth:`ask` runs under, or None.
+
+        Issue #2333: the latency audit of an ask records this value as
+        ``timeout_s``. ``None`` means the backend declares no bounded ask
+        timeout -- and it is recorded as null, never replaced by a made-up
+        number (120 for Honcho, 60 for the LLM sync budget, ...). A backend
+        that talks to an external generative engine overrides this with the
+        real timeout it configured on that client.
+        """
+        return None
+
     # -- optional capabilities (concrete defaults degrade honestly) ------
 
     def consolidate(

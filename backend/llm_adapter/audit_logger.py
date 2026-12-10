@@ -123,6 +123,8 @@ class LlmAuditLogger:
         token_usage: int | None,
         success: bool,
         error: str | None,
+        duration_ms: int | None = None,
+        timeout_s: float | None = None,
     ) -> None:
         """Write one audit entry for a completed (or failed) LLM call.
 
@@ -136,6 +138,15 @@ class LlmAuditLogger:
             token_usage: Total tokens consumed, or None if unknown.
             success: True if the LLM call succeeded, False otherwise.
             error: Error message if success=False, else None.
+            duration_ms: Measured wall clock of the call in milliseconds
+                (issue #2333). Written into ``AuditEntry.details`` when given;
+                omitted from the entry when not measured, so old call sites
+                keep their details payload unchanged.
+            timeout_s: Budget the call ran under in seconds. Written alongside
+                ``duration_ms`` -- an explicit ``None`` is stored as JSON null
+                (a backend with no bounded timeout), never defaulted to a
+                made-up number. A lone ``timeout_s`` (without a duration) is
+                still recorded.
         """
         try:
             from audit.services import log_write  # noqa: PLC0415 (deferred to avoid circular import)
@@ -150,6 +161,14 @@ class LlmAuditLogger:
             }
             if error:
                 details["error"] = error
+            # Issue #2333: latency exposure for the AI timeout budget. A pair
+            # is written when a duration was measured (timeout_s may be None,
+            # which is itself the fact "no bounded timeout here"); a lone
+            # timeout_s is written on its own.
+            if duration_ms is not None:
+                details["duration_ms"] = duration_ms
+            if timeout_s is not None or duration_ms is not None:
+                details["timeout_s"] = timeout_s
 
             # NOTE (fix #115/#116 follow-up): "llm_call" is not a valid
             # AuditEntry.OP_CHOICES value (only create/update/delete/

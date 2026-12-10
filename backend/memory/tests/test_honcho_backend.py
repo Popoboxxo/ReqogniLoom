@@ -2201,3 +2201,73 @@ class TestHonchoBackendDbOverride:
         monkeypatch.setenv("HONCHO_BASE_URL", "http://env-honcho.invalid")
         backend = HonchoMemoryBackend()
         assert backend._base_url == "http://env-honcho.invalid"
+
+
+@pytest.mark.django_db
+class TestAskTimeoutBudgetAndLatencyAudit:
+    """Issue #2333 -- ask exposes its real timeout and audits its latency.
+
+    The budget belongs to the BACKEND (``MemoryBackend.ask_timeout_seconds``):
+    Honcho answers its configured SDK timeout, a store without a generative
+    surface answers None -- which the audit records as null instead of
+    inventing a number.
+    """
+
+    def test_honcho_reports_its_configured_ask_timeout(self, monkeypatch):
+        monkeypatch.delenv("MEMORY_ASK_TIMEOUT", raising=False)
+        backend, _ = _backend_with_mock_client()
+
+        assert backend.ask_timeout_seconds() == 120.0
+
+    def test_honcho_reports_an_env_override(self, monkeypatch):
+        monkeypatch.setenv("MEMORY_ASK_TIMEOUT", "7.5")
+        backend, _ = _backend_with_mock_client()
+
+        assert backend.ask_timeout_seconds() == 7.5
+
+    def test_pgvector_declares_no_ask_timeout(self):
+        from memory.backends import PgvectorMemoryBackend
+
+        assert PgvectorMemoryBackend().ask_timeout_seconds() is None
+
+    def test_honcho_timeout_degrades_and_audits_budget(self, monkeypatch):
+        """A timed-out ask still answers (degraded), and the audit names 120 s."""
+        from unittest import mock as umock
+
+        from application.memory_entry_service import MemoryEntryService
+        from persistence.tests.factories import ctx_for_user
+
+        monkeypatch.delenv("MEMORY_ASK_TIMEOUT", raising=False)
+        with active_tenant() as tenant:
+            user = make_user(tenant)
+            workspace = make_workspace(tenant)
+            ctx = ctx_for_user(tenant, user, workspace=workspace, roles=("editor",))
+
+            backend, client = _backend_with_mock_client()
+            peer = client.peer(f"{tenant.id}_{workspace.id}")
+            peer.chat.side_effect = TimeoutError("read timed out")
+
+            monkeypatch.setattr(
+                "application.memory_entry_service.get_memory_backend",
+                lambda: backend,
+            )
+            log_mock = umock.MagicMock()
+            monkeypatch.setattr(
+                "llm_adapter.audit_logger.LlmAuditLogger.log_llm_call", log_mock
+            )
+
+            answer = MemoryEntryService().ask(
+                ctx, query="what do we know?", workspace_id=workspace.id
+            )
+
+        # No exception: the five-key answer stays a degraded answer (F9).
+        assert answer.degraded is True
+        assert answer.text == ""
+        assert answer.backend == "honcho"
+
+        kwargs = log_mock.call_args.kwargs
+        assert kwargs["provider"] == "honcho"
+        assert kwargs["success"] is False
+        assert kwargs["timeout_s"] == 120.0
+        assert isinstance(kwargs["duration_ms"], int)
+        assert kwargs["duration_ms"] >= 0

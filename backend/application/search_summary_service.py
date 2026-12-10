@@ -216,7 +216,15 @@ class SearchSummaryService(ServiceBase):
             return kind is not None
 
         def _call(p: str) -> str:
-            return provider.complete(p, purpose=PROMPT_TEMPLATE_NAME)
+            # Issue #2333: hand the provider the resolved request budget
+            # instead of letting its 30 s config default cut the call off.
+            from llm_adapter.timeouts import resolve_timeout_seconds
+
+            return provider.complete(
+                p,
+                purpose=PROMPT_TEMPLATE_NAME,
+                timeout=resolve_timeout_seconds(PROMPT_TEMPLATE_NAME),
+            )
 
         return complete_summary(
             prompt,

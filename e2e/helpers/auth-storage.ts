@@ -164,9 +164,10 @@ export async function hasAccessCookie(context: BrowserContext): Promise<boolean>
  * Seed `sessionStorage["reqflow_workspace_id"]` for a whole context.
  *
  * `storageState` does not carry sessionStorage, so the pinned workspace is
- * seeded with an init script — it runs in every frame/document before any app
- * script, which is required because `WorkspaceContext` reads the value at
- * module load time (`DEFAULT_WORKSPACE`).
+ * seeded with an init script that runs in every frame/document before any app
+ * script. Since #2341 the seeded id is only a *candidate*: `WorkspaceContext`
+ * reads it after `GET /workspaces/` resolves and adopts it only when it is in
+ * that list (a stale id falls back to the first active readable workspace).
  *
  * Scoped to the context (not a single page) so the pin also holds for a page a
  * spec opens itself, and so `setWorkspaceId(page, id)` can delegate here.
