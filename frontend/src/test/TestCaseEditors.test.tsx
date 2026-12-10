@@ -605,6 +605,42 @@ describe("TestCaseEditors Task 2.4 concept remodel (PageHeader / ArtifactRow / D
     expect(screen.queryByTestId("tc-new-requirement-selected")).not.toBeInTheDocument();
   });
 
+  // Review finding on PR #2386: the active-index reset effect was keyed on
+  // [query, open], so the ArrowDown that opened the popup (setOpen(true) +
+  // setActiveIndex(0) in one event) was immediately undone by the effect's
+  // post-commit run - a second press was needed before row 0 was highlighted.
+  it("highlights the first option on the first ArrowDown after the popup was closed (#2386)", async () => {
+    vi.mocked(getAllPagesWithCount).mockResolvedValue({
+      count: 2,
+      results: [REQUIREMENT_INVALID_PASSWORD, REQUIREMENT_AUDIT_LOG],
+    } as never);
+    renderEditor("/testcases");
+
+    await waitFor(() => {
+      expect(screen.getByTestId("create-tc-btn")).toBeInTheDocument();
+    });
+
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("create-tc-btn"));
+    await screen.findByTestId("tc-create-dialog");
+    const requirementInput = screen.getByTestId("tc-new-requirement-input");
+    await waitFor(() => expect(requirementInput).toBeEnabled());
+
+    await user.click(requirementInput);
+    expect(requirementInput).toHaveAttribute("aria-expanded", "true");
+    await user.keyboard("{Escape}");
+    expect(requirementInput).toHaveAttribute("aria-expanded", "false");
+
+    // The first press after the close must already activate the first row.
+    await user.keyboard("{ArrowDown}");
+    await waitFor(() =>
+      expect(requirementInput).toHaveAttribute(
+        "aria-activedescendant",
+        `tc-new-requirement-listbox-option-${REQUIREMENT_INVALID_PASSWORD.id}`
+      )
+    );
+  });
+
   it("keeps the create dialog usable when the requirement list fails to load (#2354)", async () => {
     vi.mocked(getAllPagesWithCount).mockRejectedValue(new Error("requirements down") as never);
     vi.mocked(testcasesApi.create).mockResolvedValue({ ...TEST_CASE, id: "tc-new-degraded" });

@@ -117,10 +117,18 @@ export function RequirementPicker(props: RequirementPickerProps): JSX.Element {
   const visibleMatches = matches.slice(0, MAX_VISIBLE_OPTIONS);
   const activeRequirement = visibleMatches[activeIndex];
 
-  // A new query (or a fresh open) starts without an active row.
+  // A new query starts without an active row.
   useEffect(() => {
     setActiveIndex(-1);
-  }, [query, open]);
+  }, [query]);
+
+  // Closing clears the active row so the next open starts fresh. Deliberately
+  // NOT reset when `open` turns true: ArrowDown/ArrowUp open the popup and set
+  // the active row in the same event, and a reset after that commit discarded
+  // the first key press (a second press was needed to highlight row 0).
+  useEffect(() => {
+    if (!open) setActiveIndex(-1);
+  }, [open]);
 
   // Escape closes the popup only. The enclosing <Dialog> owns Escape through a
   // document capture listener; a window capture listener runs earlier and can
