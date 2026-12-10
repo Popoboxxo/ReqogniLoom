@@ -144,12 +144,20 @@ class Icd(TenantScopedModel):
         choices=IcdDirection.choices,
         default=IcdDirection.UNIDIRECTIONAL,
     )
+    # #2352: free text in practice (the UI renders a plain text input, e.g.
+    # "KNX-Bus (TP), Schaltausgänge 230 V"), so the column must not be narrower
+    # than the documented bound enforced by
+    # ContractValidator.INTERFACE_TYPE_MAX_LENGTH. ``choices`` stays as a
+    # convenience classification for forms/admin; it is not enforced here.
     interface_type = models.CharField(
-        max_length=32,
+        max_length=128,
         choices=IcdType.choices,
         blank=True,
         default="",
-        help_text="Interface type classification: provides, requires, event-in, event-out, data, control.",
+        help_text=(
+            "Interface type classification: provides, requires, event-in, "
+            "event-out, data, control - or free text naming the interface."
+        ),
     )
     semantic_description = models.TextField(blank=True, default="")
     preconditions = models.JSONField(default=list, blank=True)

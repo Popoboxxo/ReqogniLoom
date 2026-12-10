@@ -194,7 +194,11 @@ class IcdCreateRequestSerializer(serializers.Serializer):
     source_element_id = serializers.UUIDField()
     target_element_id = serializers.UUIDField()
     direction = serializers.CharField(required=False)
-    interface_type = serializers.CharField(required=False, allow_blank=True)
+    # #2352: free text (a comma is ordinary text); the bound mirrors
+    # ContractValidator.INTERFACE_TYPE_MAX_LENGTH and the DB column.
+    interface_type = serializers.CharField(
+        required=False, allow_blank=True, max_length=128
+    )
     semantic_description = serializers.CharField(required=False, allow_blank=True)
     preconditions = serializers.ListField(child=serializers.CharField(), required=False)
     postconditions = serializers.ListField(child=serializers.CharField(), required=False)
@@ -211,7 +215,10 @@ class IcdUpdateRequestSerializer(serializers.Serializer):
 
     name = serializers.CharField(required=False)
     direction = serializers.CharField(required=False)
-    interface_type = serializers.CharField(required=False, allow_blank=True)
+    # #2352: see IcdCreateRequestSerializer.interface_type.
+    interface_type = serializers.CharField(
+        required=False, allow_blank=True, max_length=128
+    )
     semantic_description = serializers.CharField(required=False, allow_blank=True)
     preconditions = serializers.ListField(child=serializers.CharField(), required=False)
     postconditions = serializers.ListField(child=serializers.CharField(), required=False)
