@@ -4,6 +4,18 @@
  * req_id: REQ-L2-RF-010, REQ-L2-RF-004
  */
 import "@testing-library/jest-dom";
+import { beforeEach } from "vitest";
+
+import { queryClient } from "../queries/queryClient";
+
+// Issue #2344: the shared QueryClient now caches the per-(workspace, item type)
+// attribute definition/schema reads. Each test mocks the API on its own, so an
+// answer cached by one test would otherwise satisfy the next test's render
+// without ever calling its mock. Dropping just those read models keeps the
+// client's retry/default configuration intact.
+beforeEach(() => {
+  queryClient.removeQueries({ queryKey: ["attribute-definitions"] });
+});
 
 // Polyfill ResizeObserver for jsdom (not implemented natively in jsdom).
 // Required by CanvasEditor (COMP-RF-005, REQ-L2-DS-006) which observes

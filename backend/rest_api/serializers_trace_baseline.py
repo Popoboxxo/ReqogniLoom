@@ -198,12 +198,19 @@ class ResolvedArtifactSerializer(serializers.Serializer):
     ``entity_type``/``entity_id`` are ``None`` when ``resolved`` is False
     (unknown/foreign-tenant/deleted artifact_id) — the frontend keeps such
     entries visible-but-not-clickable rather than treating this as an error.
+
+    ``title``/``uid`` (issue #2344) are the resolved row's display label, so a
+    trace target renders without a second detail request per artifact. Both are
+    empty/``None`` for unresolved entries and for types whose model has no such
+    column (``MainGoal`` carries ``content``).
     """
 
     artifact_id = serializers.UUIDField(read_only=True)
     resolved = serializers.BooleanField(read_only=True)
     entity_type = serializers.CharField(read_only=True, allow_null=True)
     entity_id = serializers.UUIDField(read_only=True, allow_null=True)
+    title = serializers.CharField(read_only=True, allow_blank=True)
+    uid = serializers.CharField(read_only=True, allow_null=True)
 
 
 
