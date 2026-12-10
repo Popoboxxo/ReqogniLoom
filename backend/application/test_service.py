@@ -227,6 +227,15 @@ def _typed_steps(steps: list | None) -> list[dict]:
 #: TraceLink points at (#2351).
 _VERIFIES_REQUIREMENT_ID = "artifact__outgoing_links__target__requirement__id"
 
+#: The ``isnull`` companion of :data:`_VERIFIES_REQUIREMENT_ID` ("does this
+#: link target a Requirement artifact at all?"). Kept as a name and passed as
+#: ``Q(**{...: False})`` on purpose: written inline, the 53-character lookup
+#: puts a 43-character ``[A-Za-z0-9_-]`` run directly in front of ``=``, which
+#: the Fernet-key-shaped-literal guard (#151,
+#: reqogniloom/tests/test_no_hardcoded_encryption_key.py) flags as a
+#: false-positive secret. The lookup itself is unchanged.
+_VERIFIES_REQUIREMENT_ISNULL = "artifact__outgoing_links__target__requirement__isnull"
+
 
 def _with_linked_requirement_ids(qs: QuerySet) -> QuerySet:
     """Annotate *qs* with ``linked_requirement_ids`` (#2351).
@@ -242,7 +251,7 @@ def _with_linked_requirement_ids(qs: QuerySet) -> QuerySet:
             _VERIFIES_REQUIREMENT_ID,
             filter=Q(
                 artifact__outgoing_links__link_type="verifies",
-                artifact__outgoing_links__target__requirement__isnull=False,
+                **{_VERIFIES_REQUIREMENT_ISNULL: False},
             ),
             distinct=True,
         )

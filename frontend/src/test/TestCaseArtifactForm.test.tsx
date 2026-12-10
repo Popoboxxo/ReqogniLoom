@@ -256,7 +256,9 @@ describe("TestCaseArtifactForm", () => {
   // `verifies` links; the singular `linked_requirement_id` is the write field.
   it("keeps the read-only linked_requirement_ids out of the PATCH payload (#2351)", () => {
     const values = testCaseToFormValues({
-      ...TEST_CASE,
+      // Same convention as IssueArtifactForm.test.tsx: `TEST_CASE` is a
+      // `never` fixture, and spreading a `never` is a TS2698 error.
+      ...(TEST_CASE as unknown as Record<string, unknown>),
       linked_requirement_ids: ["x"],
     } as never);
     expect(values.linked_requirement_ids).toEqual(["x"]);
