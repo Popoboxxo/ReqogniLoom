@@ -1,4 +1,4 @@
-"""Issue #342 — the three workspace-wide LLM flows and their timeout contract.
+"""Issue #342 / #2333 — the workspace-wide LLM flows and their timeout contract.
 
 ``ai_derivation.derive_glossary_from_workspace``, ``traceability.suggest_links``
 and ``audit.ai_review`` prompt over the whole workspace. They used to run under
@@ -49,7 +49,7 @@ from persistence.tenancy import TenantContext
 
 pytestmark = pytest.mark.django_db
 
-SHORT_TIMEOUT = 25
+SHORT_TIMEOUT = 60
 LONG_TIMEOUT = 180
 
 
@@ -330,3 +330,34 @@ class TestTimeoutProducesCleanError:
         message = str(exc_info.value)
         assert str(LONG_TIMEOUT) in message
         assert "LLM_LONG_RUNNING_TIMEOUT" in message
+
+
+# ---------------------------------------------------------------------------
+# 3. Default budgets (issue #2333, AC1)
+# ---------------------------------------------------------------------------
+
+
+class TestDefaultBudgets:
+    """The shipped split: single-artifact 60 s, workspace-wide 180 s, summary 20 s."""
+
+    @pytest.mark.parametrize("purpose", ["need_to_sysreq", "test_derive_from_requirement"])
+    def test_single_artifact_purposes_default_to_60(self, purpose, settings):
+        from llm_adapter.timeouts import resolve_timeout_seconds
+
+        settings.LLM_SYNC_TIMEOUT_SECONDS = SHORT_TIMEOUT
+        settings.LLM_LONG_RUNNING_TIMEOUT_SECONDS = LONG_TIMEOUT
+
+        assert resolve_timeout_seconds(purpose) == float(SHORT_TIMEOUT)
+
+    def test_audit_ai_review_defaults_to_180(self, settings):
+        from llm_adapter.timeouts import resolve_timeout_seconds
+
+        settings.LLM_SYNC_TIMEOUT_SECONDS = SHORT_TIMEOUT
+        settings.LLM_LONG_RUNNING_TIMEOUT_SECONDS = LONG_TIMEOUT
+
+        assert resolve_timeout_seconds("audit_ai_review") == float(LONG_TIMEOUT)
+
+    def test_summary_budget_stays_20(self):
+        from django.conf import settings as dj_settings
+
+        assert dj_settings.SUMMARY_SYNC_TIMEOUT_SECONDS == 20

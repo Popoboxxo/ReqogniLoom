@@ -160,43 +160,163 @@ const _NO_REFRESH_PATHS = ["/auth/refresh/", "/auth/login/"];
 const REQUEST_TIMEOUT_MS = 30_000;
 
 // Some endpoints route to a real LLM provider call and can legitimately run
-// far longer than a normal CRUD request — GitHub #445 measured 16.6s–71.4s
-// for the synchronous compressed bundle export, and 110s–130s for the async
-// variant's underlying generation. REQUEST_TIMEOUT_MS would abort those
-// mid-response, trading the #450 stuck-loading bug for a worse regression
-// (killing a successful, slow LLM answer and showing the user a spurious
-// timeout error instead of the result).
-const LONG_RUNNING_REQUEST_TIMEOUT_MS = 180_000;
+// far longer than a normal CRUD request. The server-side budgets are
+// LLM_SYNC_TIMEOUT (60 s), LLM_LONG_RUNNING_TIMEOUT (180 s) and the Honcho ask
+// timeout (120 s), with nginx at 300 s in between -- this AI budget is the
+// outermost link (issue #2333, docs/AI-TIMEOUT-BUDGET.md, T9): 290 s stays
+// above every server budget, so the backend is always the one that gives up
+// first and the browser never kills a request the server is still answering.
+// It replaces the old 180 s, which equalled LLM_LONG_RUNNING_TIMEOUT and could
+// abort a call right as the backend was about to answer.
+const LONG_RUNNING_REQUEST_TIMEOUT_MS = 290_000;
 
-// Matched against the request `path` (not the full URL) via `.includes()`,
-// because every one of these carries a dynamic resource id
-// (e.g. `/requirements/<uuid>/derive-testcase/`) — a full-path allowlist like
-// `_NO_REFRESH_PATHS` can't express that, so this is a substring match
-// instead. Chosen over adding a `timeoutMs` override at each call site
-// because it touches exactly one place (here) instead of five-plus
-// `src/api/*.ts` wrappers, and automatically covers any *new* caller of the
-// same backend action without another edit.
-//
-// NOT included: `/requirements/<id>/derive/` (frontend `requirements.ts`
-// `derive()`) — despite the similar name, `RequirementViewSet.derive`
-// (backend/rest_api/views.py) calls `RequirementService.derive_requirement`,
-// a plain manual persist with no LLM involved (verified against
-// backend/application/requirement_service.py:259) — it does not need, and
-// should not get, a 180s grace period.
-const _LONG_RUNNING_PATH_SEGMENTS = [
-  "/decompose-next-level/", // requirements.ts aiDecomposeNextLevel (AiDerivationService)
-  "/derive-testcase/", // requirements.ts aiDeriveTestcase (AiDerivationService)
-  "/derive-requirements/", // stakeholder-need.ts deriveRequirements (AiDerivationService)
-  "/architecture/decompose/", // architectureDecompose.ts generate()/commit() (LLM + commit)
-  "/requirement-bundle/", // requirementBundle.ts exportCompressed (mode=compressed, GitHub #445)
-  "/main-goals/generate/", // main-goal.ts generate() (LLM aggregation)
-  "/interviews/", // interviews.ts (InterviewService, LLM-driven turns)
+/**
+ * One AI path and the budget it runs under.
+ *
+ * `pattern` is matched against the request `path` (already relative to
+ * `/api/v1`, never the full URL) with {@link RegExp.test}; the first matching
+ * entry wins, so more specific patterns must be listed before broader ones.
+ * `serverBudget` documents which backend budget the entry has to stay above
+ * (T2 = LLM_SYNC_TIMEOUT, T3 = LLM_LONG_RUNNING_TIMEOUT, T4 = the 20 s summary
+ * cap, T11 = the Honcho ask timeout, "none" = no LLM on the server).
+ */
+export interface AiTimeoutRegisterEntry {
+  pattern: RegExp;
+  timeoutMs: number;
+  serverBudget: "T2" | "T3" | "T4" | "T11" | "none";
+}
+
+/**
+ * Paths that may block on an LLM (or on a long AI-backed read) and the budget
+ * each gets, keyed by the timeout that actually governs them.
+ *
+ * Regexes instead of the previous `.includes()` substring list (issue #2333):
+ * every entry carries a dynamic resource id, and a substring match cannot
+ * express "the id segment, then exactly this action" -- `/requirements/<id>/derive/`
+ * is a plain manual persist with no LLM, while `/requirements/<id>/derive-testcase/`
+ * is a real provider call, and `includes("/derive/")` cannot tell them apart
+ * (it would also match `/derive/anything-else`). Patterns are anchored to the
+ * path start (or, for `/requirement-bundle/`, deliberately not -- it nests
+ * under `/architecture/<id>/`) and end at a path separator.
+ */
+export const AI_TIMEOUT_REGISTER: readonly AiTimeoutRegisterEntry[] = [
+  // --- Real LLM calls (T9: above T2/T3/T11) ---------------------------------
+  // Spec-correction (verified against the callers): the approved row
+  // `^/needs/[^/]+/derive(?:/|$)` can only match `/needs/<id>/derive/`, which
+  // stakeholder-need.ts documents as an async fire-and-forget Celery dispatch
+  // whose result the UI never reads. The synchronous AI call is
+  // `/needs/<id>/derive-requirements/` (deriveRequirements, AiDerivationService)
+  // and `derive(?:/|$)` does NOT match it (the next char is `-`), so without
+  // this row the real need-derivation would keep the 30 s default.
+  {
+    pattern: /^\/needs\/[^/]+\/derive-requirements\//,
+    timeoutMs: LONG_RUNNING_REQUEST_TIMEOUT_MS,
+    serverBudget: "T2",
+  }, // stakeholder-need.ts deriveRequirements (AiDerivationService)
+  {
+    pattern: /^\/needs\/[^/]+\/derive(?:\/|$)/,
+    timeoutMs: LONG_RUNNING_REQUEST_TIMEOUT_MS,
+    serverBudget: "T2",
+  }, // stakeholder-need.ts derive (legacy Celery dispatch)
+  {
+    pattern: /^\/requirements\/[^/]+\/decompose-next-level\//,
+    timeoutMs: LONG_RUNNING_REQUEST_TIMEOUT_MS,
+    serverBudget: "T2",
+  }, // requirements.ts aiDecomposeNextLevel (AiDerivationService)
+  {
+    pattern: /^\/requirements\/[^/]+\/derive-testcase\//,
+    timeoutMs: LONG_RUNNING_REQUEST_TIMEOUT_MS,
+    serverBudget: "T2",
+  }, // requirements.ts aiDeriveTestcase (AiDerivationService)
+  {
+    pattern: /^\/requirements\/[^/]+\/suggest-architecture\//,
+    timeoutMs: LONG_RUNNING_REQUEST_TIMEOUT_MS,
+    serverBudget: "T2",
+  }, // allocation-view.ts suggestArchitecture (AiDerivationService)
+  {
+    pattern: /^\/architecture\/[^/]+\/derive-risks\//,
+    timeoutMs: LONG_RUNNING_REQUEST_TIMEOUT_MS,
+    serverBudget: "T2",
+  }, // architecture.ts deriveRisks (AiDerivationService)
+  // Spec-correction (verified against rest_api/urls.py:1359,1364 and
+  // architectureDecompose.ts): the route is workspace-scoped,
+  // `/workspaces/<id>/architecture/decompose/`. The approved anchored row
+  // `^/architecture/decompose/` matched no real route and was removed -- a
+  // dead first-match row would shadow any future `/architecture/...` route.
+  {
+    pattern: /^\/workspaces\/[^/]+\/architecture\/decompose\//,
+    timeoutMs: LONG_RUNNING_REQUEST_TIMEOUT_MS,
+    serverBudget: "T3",
+  }, // architectureDecompose.ts generate()/commit() (LLM + commit)
+  {
+    pattern: /^\/adrs\/derive-from-decision\//,
+    timeoutMs: LONG_RUNNING_REQUEST_TIMEOUT_MS,
+    serverBudget: "T2",
+  }, // adrs.ts deriveFromDecision (AiDerivationService)
+  {
+    pattern: /^\/glossary\/derive\//,
+    timeoutMs: LONG_RUNNING_REQUEST_TIMEOUT_MS,
+    serverBudget: "T3",
+  }, // glossary.ts derivePreview/deriveWrite (workspace-wide)
+  {
+    pattern: /\/requirement-bundle\//,
+    timeoutMs: LONG_RUNNING_REQUEST_TIMEOUT_MS,
+    serverBudget: "T3",
+  }, // requirementBundle.ts exportCompressed (mode=compressed, GitHub #445)
+  {
+    pattern: /^\/main-goals\/generate\//,
+    timeoutMs: LONG_RUNNING_REQUEST_TIMEOUT_MS,
+    serverBudget: "T2",
+  }, // main-goal.ts generate() (LLM aggregation)
+  { pattern: /^\/interviews\//, timeoutMs: LONG_RUNNING_REQUEST_TIMEOUT_MS, serverBudget: "T2" }, // interviews.ts (InterviewService, LLM-driven turns)
+  {
+    pattern: /^\/workspaces\/[^/]+\/memory\/ask\//,
+    timeoutMs: LONG_RUNNING_REQUEST_TIMEOUT_MS,
+    serverBudget: "T11",
+  }, // memory.ts ask (Honcho dialectic, 120 s)
+  {
+    pattern: /^\/workspaces\/[^/]+\/quality\/assess\//,
+    timeoutMs: LONG_RUNNING_REQUEST_TIMEOUT_MS,
+    serverBudget: "T2",
+  }, // quality.ts assessQuality (one LLM call)
+  {
+    pattern: /^\/workspaces\/[^/]+\/audit\/ai-review\//,
+    timeoutMs: LONG_RUNNING_REQUEST_TIMEOUT_MS,
+    serverBudget: "T3",
+  }, // workspace-wide AI review
+
+  // --- No AI budget: stay on the normal request timeout --------------------
+  // Despite the similar name this is a plain manual persist with no LLM
+  // (`RequirementViewSet.derive` -> `RequirementService.derive_requirement`),
+  // so it must NOT get the AI grace period.
+  {
+    pattern: /^\/requirements\/[^/]+\/derive\//,
+    timeoutMs: REQUEST_TIMEOUT_MS,
+    serverBudget: "none",
+  }, // requirements.ts derive()
+  // AI-backed reads, but each server call is capped far lower than an
+  // interactive derivation: the summary refresh runs under the 20 s summary
+  // budget (T4) and the on-demand artifact summary reuses it.
+  {
+    pattern: /^\/workspaces\/[^/]+\/summaries\/[^/]+\/refresh\//,
+    timeoutMs: REQUEST_TIMEOUT_MS,
+    serverBudget: "T4",
+  }, // artifact-summary.ts refreshStoredSummaries
+  { pattern: /^\/artifacts\/[^/]+\/summary\//, timeoutMs: REQUEST_TIMEOUT_MS, serverBudget: "T4" }, // artifact-summary.ts getArtifactSummary
 ];
 
-function defaultTimeoutMsFor(path: string): number {
-  return _LONG_RUNNING_PATH_SEGMENTS.some((segment) => path.includes(segment))
-    ? LONG_RUNNING_REQUEST_TIMEOUT_MS
-    : REQUEST_TIMEOUT_MS;
+/**
+ * Resolve the client-side abort budget for one request path.
+ *
+ * First match in {@link AI_TIMEOUT_REGISTER} wins; anything not registered is
+ * an ordinary request and gets {@link REQUEST_TIMEOUT_MS}. An explicit
+ * `timeoutMs` on the call still overrides this (see {@link ApiFetchOptions}).
+ */
+export function defaultTimeoutMsFor(path: string): number {
+  for (const entry of AI_TIMEOUT_REGISTER) {
+    if (entry.pattern.test(path)) return entry.timeoutMs;
+  }
+  return REQUEST_TIMEOUT_MS;
 }
 
 // ---------------------------------------------------------------------------

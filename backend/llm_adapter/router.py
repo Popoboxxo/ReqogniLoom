@@ -96,11 +96,11 @@ _ALL_CAPABILITIES: set[str] = _SYNC_CAPABILITIES | _ASYNC_CAPABILITIES
 
 
 def _sync_timeout_seconds() -> float:
-    """Return the hard sync-call timeout (REQ-084).
+    """Return the request budget for one sync LLM call (REQ-084).
 
     Read from ``settings.LLM_SYNC_TIMEOUT_SECONDS`` (env ``LLM_SYNC_TIMEOUT``,
-    default 25s — below the typical 30s Gunicorn worker timeout). Falls back
-    to 25 when Django settings are not configured (isolated unit tests).
+    default 60s). Falls back to 60 when Django settings are not configured
+    (isolated unit tests).
 
     Delegates to :mod:`llm_adapter.timeouts`, the single seam for LLM timeout
     resolution (issue #342). The router's own capabilities are all
@@ -434,23 +434,31 @@ class CapabilityRouter:
         method: Callable[..., Any],
         kwargs: dict[str, Any],
     ) -> Any:
-        """Run a sync provider call under the hard LLM sync timeout (REQ-084).
+        """Run a sync provider call under the request budget (REQ-084, #2333).
 
         The call executes in a single worker thread; the caller waits at most
         ``LLM_SYNC_TIMEOUT_SECONDS``. On expiry the request thread is released
-        immediately (``shutdown(wait=False)`` — the abandoned worker thread
+        immediately (``shutdown(wait=False)`` -- the abandoned worker thread
         ends when the provider's own HTTP timeout fires) and a built-in
         ``TimeoutError`` is raised for the existing timeout handling path.
 
-        The active tenant context is re-established inside the worker thread —
+        Issue #2333: the resolved budget is ALSO handed to the provider method
+        as ``timeout=`` when the caller set none. Waiting on
+        ``future.result(timeout)`` alone only released the request thread; the
+        provider's own HTTP client kept running with its smaller config
+        default (30 s), so a call that legitimately needed longer was cut off
+        by the transport before the router's budget was spent. A caller that
+        already passed a ``timeout`` kwarg keeps it (setdefault semantics).
+
+        The active tenant context is re-established inside the worker thread --
         both the Python-side thread-local (TenantManager filtering) *and* the
-        PostgreSQL ``app.current_tenant`` session variable RLS policies read —
+        PostgreSQL ``app.current_tenant`` session variable RLS policies read --
         so tenant-scoped reads (LlmSettings, breaker state) behave exactly as
         in the request thread.
 
         SA-37: this worker thread gets its own DB connection (Django connections
         are thread-local), so ``TenantContext.set_tenant()`` alone only ever
-        satisfied the ORM-side ``TenantManager`` filter here — it never issued
+        satisfied the ORM-side ``TenantManager`` filter here -- it never issued
         ``SET app.current_tenant`` on *this* connection, leaving every RLS
         policy's USING/WITH CHECK clause to silently hide reads / reject writes
         on this thread. ``llm_adapter/tasks.py`` (Celery, #444) hit the exact
@@ -480,7 +488,10 @@ class CapabilityRouter:
             if tenant_id is not None:
                 set_request_tenant(tenant_id)
             try:
-                return method(**kwargs)
+                # #2333: the provider must run under the SAME budget the router
+                # waits for -- never its smaller 30 s config default.
+                call_kwargs = {"timeout": timeout, **kwargs}
+                return method(**call_kwargs)
             finally:
                 if tenant_id is not None:
                     clear_request_tenant()

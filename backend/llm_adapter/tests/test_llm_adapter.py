@@ -699,6 +699,26 @@ class TestLlmAuditLogger:
             # The method was called
             mock_log.assert_called_once()
 
+    def test_log_llm_call_persists_latency_details(self):
+        """Issue #2333: duration_ms/timeout_s land in AuditEntry.details."""
+        from llm_adapter.audit_logger import LlmAuditLogger
+
+        with patch("audit.services.log_write") as log_write:
+            LlmAuditLogger().log_llm_call(
+                provider="mock",
+                capability="need_to_sysreq",
+                artifact_id="a1",
+                token_usage=None,
+                success=True,
+                error=None,
+                duration_ms=50_000,
+                timeout_s=60,
+            )
+
+        details = log_write.call_args.kwargs["details"]
+        assert details["duration_ms"] == 50_000
+        assert details["timeout_s"] == 60
+
     def test_failed_audit_write_does_not_propagate(self):
         """REQ-L3-LA004-003: log write failure must not reach caller.
 

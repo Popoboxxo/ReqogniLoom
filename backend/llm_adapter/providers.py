@@ -91,7 +91,11 @@ class ProviderConfig:
 
     Attributes:
         provider_name: Selected provider key (e.g. "anthropic").
-        timeout: HTTP request timeout in seconds (REQ-L3-LA002-002).
+        timeout: HTTP request timeout in seconds (REQ-L3-LA002-002). The
+            30 s default is a FLOOR, not the request budget: a caller that
+            resolves a larger budget (llm_adapter.timeouts, T2/T3 of
+            docs/AI-TIMEOUT-BUDGET.md) passes it per call and it replaces
+            this default for that call (see ``_effective_timeout``).
         api_key: Provider API key read from environment.
         api_base_url: Optional base URL override (Ollama, Azure).
         azure_deployment: Azure-specific deployment name.
@@ -197,6 +201,11 @@ def _read_env_config() -> ProviderConfig:
     values = env_values()
     return ProviderConfig(
         provider_name=values.get("provider", {}).get("value", ""),
+        # 30 s is the floor of the request budget (T1 in
+        # docs/AI-TIMEOUT-BUDGET.md): a per-call timeout resolved from
+        # llm_adapter.timeouts is passed through by the caller and wins when
+        # it is larger. Do not raise this as a way to grant long AI calls more
+        # time -- that is LLM_SYNC_TIMEOUT / LLM_LONG_RUNNING_TIMEOUT.
         timeout=_env_int("LLM_TIMEOUT", 30),
         api_key=values.get("api_key", {}).get("value", ""),
         api_base_url=values.get("base_url", {}).get("value") or None,

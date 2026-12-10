@@ -1239,6 +1239,31 @@ def test_change_impact_prompt_explains_trace_direction():
     assert result[0]["relation"] == "upstream"
 
 
+def test_change_impact_provider_call_carries_the_resolved_timeout(settings):
+    """Issue #2333: the free-form call hands the provider the T2 budget.
+
+    Without it the provider fell back to its 30 s config default, so a
+    context-graph annotation over a large graph was cut off long before the
+    application budget was spent.
+    """
+    from unittest.mock import MagicMock, patch
+
+    from mcp_server.tools import cross_cutting
+
+    settings.LLM_SYNC_TIMEOUT_SECONDS = 60
+    settings.LLM_LONG_RUNNING_TIMEOUT_SECONDS = 180
+    provider = MagicMock()
+    provider.complete.return_value = "[]"
+
+    with patch("llm_adapter.providers.get_provider", return_value=provider):
+        assert (
+            cross_cutting._complete_change_impact("prompt", context={"k": "v"})
+            == "[]"
+        )
+
+    assert provider.complete.call_args.kwargs["timeout"] == 60.0
+
+
 @pytest.mark.django_db
 def test_change_impact_requires_entity_id_and_type(auth_ctx):
     from mcp_server.tools.cross_cutting import CrossCuttingToolGroup

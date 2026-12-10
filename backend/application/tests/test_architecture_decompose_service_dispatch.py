@@ -248,8 +248,12 @@ class TestLlmErrorTaxonomy:
         assert _is_timeout_failure(error) is expected
 
     def test_provider_failure_writes_a_failed_audit_entry(
-        self, tenant, workspace, ctx, monkeypatch
+        self, tenant, workspace, ctx, monkeypatch, settings
     ):
+        from unittest.mock import ANY
+
+        settings.LLM_SYNC_TIMEOUT_SECONDS = 60
+        settings.LLM_LONG_RUNNING_TIMEOUT_SECONDS = 180
         with _active(tenant):
             switch_preset(str(workspace.id), "extended")
             root, _ = _seed_anchored_element(tenant, workspace)
@@ -273,6 +277,10 @@ class TestLlmErrorTaxonomy:
                 "token_usage": None,
                 "success": False,
                 "error": "upstream exploded",
+                # Issue #2333: the failed entry also carries the measured
+                # latency and the budget the call ran under.
+                "duration_ms": ANY,
+                "timeout_s": 180.0,
             }
         ]
 

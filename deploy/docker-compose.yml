@@ -726,6 +726,10 @@ services:
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_MODEL: ${LLM_MODEL:-}
+      # Issue #2333: the per-request LLM budget (T2 of docs/AI-TIMEOUT-BUDGET.md).
+      # Kept explicit so the deployment value is visible here, not only as a
+      # settings.py default.
+      LLM_SYNC_TIMEOUT: ${LLM_SYNC_TIMEOUT:-60}
       LLM_LONG_RUNNING_TIMEOUT: ${LLM_LONG_RUNNING_TIMEOUT:-180}
       # #1050: REQUIRED for LLM_PROVIDER=opencode_go, and NOT optional. The
       # Zen-Go endpoint rejects every call without it
@@ -1073,6 +1077,9 @@ services:
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_MODEL: ${LLM_MODEL:-}
+      # Issue #2333: same budget as the `backend` service -- single-artifact
+      # purposes resolved in a Celery task read the same T2 value.
+      LLM_SYNC_TIMEOUT: ${LLM_SYNC_TIMEOUT:-60}
       LLM_LONG_RUNNING_TIMEOUT: ${LLM_LONG_RUNNING_TIMEOUT:-180}
       # #1050: see the `backend` service — REQUIRED for LLM_PROVIDER=opencode_go.
       LLM_OPENCODE_SESSION: ${LLM_OPENCODE_SESSION:-}

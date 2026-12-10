@@ -220,8 +220,16 @@ def _complete_change_impact(prompt: str, *, context: dict[str, Any]) -> str:
         # parsing can strip the marker (mirrors AiDerivationService._complete).
         return f"{MOCK_FALLBACK_MARKER}{result}"
 
+    # Issue #2333: the provider must run under the resolved request budget,
+    # not its 30 s config default -- a context-graph annotation over a large
+    # graph legitimately needs longer.
+    from llm_adapter.timeouts import resolve_timeout_seconds
+
     return provider.complete(
-        prompt, purpose="context_change_impact", context=context
+        prompt,
+        purpose="context_change_impact",
+        context=context,
+        timeout=resolve_timeout_seconds("context_change_impact"),
     )
 
 

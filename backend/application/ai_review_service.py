@@ -35,6 +35,7 @@ from __future__ import annotations
 import json
 import logging
 import socket
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -461,7 +462,7 @@ class AiReviewService(ServiceBase):
             MockLlmProvider,
             get_provider,
         )
-        from llm_adapter.timeouts import resolve_timeout_seconds
+        from llm_adapter.timeouts import resolve_timeout_seconds, warn_if_near_timeout
         from llm_adapter.token_tracking import (
             approximate_token_count,
             is_over_daily_limit,
@@ -516,6 +517,9 @@ class AiReviewService(ServiceBase):
             )
 
         timeout = resolve_timeout_seconds(_AI_REVIEW_PURPOSE)
+        # Issue #2333: measure the real latency for the audit entry and the
+        # near-budget warning.
+        started_at = time.monotonic()
         try:
             raw = provider.complete(
                 prompt,
@@ -524,6 +528,7 @@ class AiReviewService(ServiceBase):
                 timeout=timeout,
             )
         except Exception as error:  # noqa: BLE001 — see class docstring (#342)
+            duration_ms = int((time.monotonic() - started_at) * 1000)
             logger.warning(
                 "audit.ai_review: provider %s call failed (timeout=%ss): %s",
                 provider_name,
@@ -534,6 +539,14 @@ class AiReviewService(ServiceBase):
                 # complaint was about) and out of the client-facing message.
                 exc_info=True,
             )
+            warn_if_near_timeout(
+                logger,
+                purpose=_AI_REVIEW_PURPOSE,
+                provider=provider_name,
+                model=str(getattr(provider, "model_name", "") or ""),
+                duration_ms=duration_ms,
+                timeout_s=timeout,
+            )
             if not degraded:
                 audit_logger.log_llm_call(
                     provider=provider_name,
@@ -542,11 +555,22 @@ class AiReviewService(ServiceBase):
                     token_usage=None,
                     success=False,
                     error=str(error),
+                    duration_ms=duration_ms,
+                    timeout_s=timeout,
                 )
             raise AiReviewResponseError(
                 _failure_message(provider_name, error, timeout)
             ) from error
 
+        duration_ms = int((time.monotonic() - started_at) * 1000)
+        warn_if_near_timeout(
+            logger,
+            purpose=_AI_REVIEW_PURPOSE,
+            provider=provider_name,
+            model=str(getattr(provider, "model_name", "") or ""),
+            duration_ms=duration_ms,
+            timeout_s=timeout,
+        )
         if not degraded:
             audit_logger.log_llm_call(
                 provider=provider_name,
@@ -555,6 +579,8 @@ class AiReviewService(ServiceBase):
                 token_usage=None,
                 success=True,
                 error=None,
+                duration_ms=duration_ms,
+                timeout_s=timeout,
             )
             # SA-26: this used to hardcode input_tokens=0, leaving the daily
             # budget (is_over_daily_limit above) blind to this call's real

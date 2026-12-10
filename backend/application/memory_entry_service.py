@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import builtins
 import logging
+import time
 from collections.abc import Iterable, Sequence
 from typing import Any
 from uuid import UUID
@@ -753,7 +754,9 @@ class MemoryEntryService(ServiceBase):
         :data:`~memory.backends.VALID_REASONING_LEVELS`; both are rejected with
         a :class:`~persistence.errors.ValidationError` before any backend call.
         The returned :class:`~memory.backends.MemoryAnswer` carries its own
-        ``degraded`` flag (never raises).
+        ``degraded`` flag (never raises). Issue #2333 records the measured
+        latency and the backend's ask timeout on the audit trail (see
+        :meth:`_record_ask_latency`); the answer payload itself is unchanged.
         """
         query = (query or "").strip()
         if not query:
@@ -784,13 +787,62 @@ class MemoryEntryService(ServiceBase):
                 workspace_id=resolved_workspace_id,
                 artifact_id=resolved_artifact_id,
             )
-            return get_memory_backend().ask(
+            # Issue #2333: measure the ask and record its latency on the audit
+            # trail. The timeout comes from the BACKEND -- None stays null
+            # (pgvector/Qdrant have no bounded ask), never a made-up default.
+            backend = get_memory_backend()
+            timeout_s = backend.ask_timeout_seconds()
+            started_at = time.monotonic()
+            answer = backend.ask(
                 ctx.tenant_id,
                 scope,
                 scope_id,
                 query,
                 reasoning_level=reasoning_level,
             )
+            self._record_ask_latency(
+                answer,
+                artifact_id=resolved_artifact_id or resolved_workspace_id,
+                duration_ms=int((time.monotonic() - started_at) * 1000),
+                timeout_s=timeout_s,
+            )
+            return answer
+
+    @staticmethod
+    def _record_ask_latency(
+        answer: MemoryAnswer,
+        *,
+        artifact_id: UUID | None,
+        duration_ms: int,
+        timeout_s: float | None,
+    ) -> None:
+        """Audit an ask's measured latency and warn when it is near budget.
+
+        Issue #2333: purely observational -- it never mutates *answer* nor
+        raises (``LlmAuditLogger`` swallows its own write failures), so the
+        five-key MCP/REST payload of ``memory.ask`` is unchanged.
+        """
+        from llm_adapter.audit_logger import LlmAuditLogger
+        from llm_adapter.timeouts import warn_if_near_timeout
+
+        warn_if_near_timeout(
+            logger,
+            purpose="memory_ask",
+            provider=answer.backend,
+            model="",
+            duration_ms=duration_ms,
+            timeout_s=timeout_s,
+        )
+        LlmAuditLogger().log_llm_call(
+            provider=answer.backend,
+            capability="memory_ask",
+            artifact_id=str(artifact_id) if artifact_id is not None else None,
+            token_usage=None,
+            success=not answer.degraded,
+            error=(answer.detail or "degraded") if answer.degraded else None,
+            duration_ms=duration_ms,
+            timeout_s=timeout_s,
+        )
 
     def session_summaries(
         self, ctx: Any, *, workspace_id: Any, session_id: str

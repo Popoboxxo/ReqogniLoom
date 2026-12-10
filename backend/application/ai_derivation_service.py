@@ -86,6 +86,7 @@ import json
 import logging
 import re
 import socket
+import time
 from collections.abc import Callable
 from typing import Any, TypeVar
 from uuid import UUID
@@ -3590,7 +3591,7 @@ class AiDerivationService(ServiceBase):
             MockLlmProvider,
             get_provider,
         )
-        from llm_adapter.timeouts import resolve_timeout_seconds
+        from llm_adapter.timeouts import resolve_timeout_seconds, warn_if_near_timeout
         from llm_adapter.token_tracking import (
             approximate_token_count,
             is_over_daily_limit,
@@ -3671,14 +3672,18 @@ class AiDerivationService(ServiceBase):
                 "Try again later or raise TENANT_TOKEN_LIMIT_PER_DAY."
             )
 
+        # REQ-084: the request budget, same setting CapabilityRouter uses for
+        # its own sync calls, so this free-form path never blocks the request
+        # thread longer than a router-routed call could.
+        # Issue #342: resolved per *purpose* -- workspace-wide prompts
+        # (derive_glossary_from_workspace) get the longer cap, every
+        # single-artifact flow keeps the default.
+        timeout = resolve_timeout_seconds(purpose)
+        # Issue #2333: measure the real latency so the audit entry carries
+        # duration_ms/timeout_s and a call that ate its budget warns before it
+        # times out.
+        started_at = time.monotonic()
         try:
-            # REQ-084: hard sync timeout, same setting CapabilityRouter uses
-            # for its own sync calls, so this free-form path never blocks the
-            # request thread longer than a router-routed call could.
-            # Issue #342: resolved per *purpose* — workspace-wide prompts
-            # (derive_glossary_from_workspace) get the longer cap, every
-            # single-artifact flow keeps the tight REQ-084 default.
-            timeout = resolve_timeout_seconds(purpose)
             result = provider.complete(
                 prompt, purpose=purpose, context=context, timeout=timeout
             )
@@ -3686,10 +3691,19 @@ class AiDerivationService(ServiceBase):
             # Provider became unavailable for this specific call (e.g. the SDK
             # import failed lazily inside _chat) — degrade the same way as a
             # missing provider at construction time.
+            duration_ms = int((time.monotonic() - started_at) * 1000)
             logger.warning(
                 "LLM provider %s failed mid-call, falling back to mock. Error: %s",
                 provider_name,
                 error,
+            )
+            warn_if_near_timeout(
+                logger,
+                purpose=purpose,
+                provider=provider_name,
+                model=str(getattr(provider, "model_name", "") or ""),
+                duration_ms=duration_ms,
+                timeout_s=timeout,
             )
             audit_logger.log_llm_call(
                 provider=provider_name,
@@ -3698,6 +3712,8 @@ class AiDerivationService(ServiceBase):
                 token_usage=None,
                 success=False,
                 error=str(error),
+                duration_ms=duration_ms,
+                timeout_s=timeout,
             )
             result = MockLlmProvider().complete(
                 prompt, purpose=purpose, context=context
@@ -3716,12 +3732,21 @@ class AiDerivationService(ServiceBase):
             # timeout answers 504 LLM_TIMEOUT, every other failure 503
             # LLM_UNAVAILABLE (both remain LlmResponseError subclasses, so
             # every existing catch path keeps working).
+            duration_ms = int((time.monotonic() - started_at) * 1000)
             logger.warning(
                 "LLM provider %s call failed (purpose=%s, artifact=%s): %s",
                 provider_name,
                 purpose,
                 artifact_id,
                 error,
+            )
+            warn_if_near_timeout(
+                logger,
+                purpose=purpose,
+                provider=provider_name,
+                model=str(getattr(provider, "model_name", "") or ""),
+                duration_ms=duration_ms,
+                timeout_s=timeout,
             )
             audit_logger.log_llm_call(
                 provider=provider_name,
@@ -3730,6 +3755,8 @@ class AiDerivationService(ServiceBase):
                 token_usage=None,
                 success=False,
                 error=str(error),
+                duration_ms=duration_ms,
+                timeout_s=timeout,
             )
             error_type = (
                 LlmProviderTimeoutError
@@ -3740,6 +3767,15 @@ class AiDerivationService(ServiceBase):
                 f"LLM provider '{provider_name}' call failed: {error}"
             ) from error
 
+        duration_ms = int((time.monotonic() - started_at) * 1000)
+        warn_if_near_timeout(
+            logger,
+            purpose=purpose,
+            provider=provider_name,
+            model=str(getattr(provider, "model_name", "") or ""),
+            duration_ms=duration_ms,
+            timeout_s=timeout,
+        )
         # REQ-106: best-effort usage record; provider.complete() only returns
         # text (no token counts), so this call is logged with a real audit
         # entry but without an exact token count — still closing the "zero
@@ -3751,6 +3787,8 @@ class AiDerivationService(ServiceBase):
             token_usage=None,
             success=True,
             error=None,
+            duration_ms=duration_ms,
+            timeout_s=timeout,
         )
         # Systemaudit 2026-08-27 item 14: this used to hardcode
         # ``input_tokens=0``, which made the per-tenant daily budget checked
