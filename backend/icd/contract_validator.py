@@ -97,6 +97,15 @@ class ContractValidator:
     # unbounded payloads are rejected as a clean syntax error (DoS risk).
     SEMANTIC_DESCRIPTION_MAX_LENGTH = 10000
 
+    # #2352: interface_type is free text (a comma is ordinary text, not a
+    # list separator) persisted into Icd.interface_type. Its column width is
+    # the bound: a longer value used to raise an unhandled DataError at INSERT
+    # (HTTP 500), and a non-string value was silently coerced to its Python
+    # repr. Both are caller errors and must surface as a syntax error naming
+    # the field. Must stay equal to the model field's max_length
+    # (icd/tests/test_icd_interface_type_2352.py pins that).
+    INTERFACE_TYPE_MAX_LENGTH = 128
+
     def validate_syntax(self, payload: dict[str, Any]) -> ValidationResult:
         """Check that a payload contains all required Design-by-Contract fields.
 
@@ -154,6 +163,24 @@ class ContractValidator:
                 f"{self.SEMANTIC_DESCRIPTION_MAX_LENGTH} characters "
                 f"(got {len(semantic_description)})"
             )
+
+        # #2352: interface_type is free text (comma included) but must be a
+        # string that fits the column. Without this check the INSERT raised a
+        # DataError (500) or Django coerced a list to its repr. A missing key
+        # is already reported above; an explicit null is this check's job.
+        if "interface_type" in payload:
+            interface_type = payload["interface_type"]
+            if not isinstance(interface_type, str):
+                errors.append(
+                    "Field 'interface_type' must be a string, got "
+                    f"{type(interface_type).__name__}"
+                )
+            elif len(interface_type) > self.INTERFACE_TYPE_MAX_LENGTH:
+                errors.append(
+                    "Field 'interface_type' exceeds maximum length of "
+                    f"{self.INTERFACE_TYPE_MAX_LENGTH} characters "
+                    f"(got {len(interface_type)})"
+                )
 
         return ValidationResult(
             is_breaking=False,
