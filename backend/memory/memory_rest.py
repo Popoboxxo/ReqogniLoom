@@ -14,7 +14,8 @@ Endpoints:
         ``TenantThemeDefaultView``) and returns the effective configuration
         (DB override from ``SystemMemorySettings`` falling back to env vars
         per field, see :func:`_with_env_fallback`).
-        PUT: **Django superuser only** (:func:`_is_superuser`) — the write
+        PUT: **Django superuser only**
+        (:func:`auth_tenancy.services.is_django_superuser`) — the write
         target is a deployment-global, cross-tenant row, which a merely
         workspace-scoped admin must not be able to change (final
         whole-branch review C-1). Applies a partial override (Memory Admin
@@ -118,7 +119,6 @@ from typing import Any
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import Count, Max
 from django.http import HttpResponse
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
@@ -141,7 +141,7 @@ from application.memory_settings_service import (
 from application.preference_registry import get_preference_key, validate_preference_value
 from application.preference_service import PreferenceService, levels_for
 from auth_tenancy.rest import HasOperationPermission
-from auth_tenancy.services import AuthorizationService
+from auth_tenancy.services import AuthorizationService, is_django_superuser
 from memory.backends import (
     VALID_QUERY_SOURCES,
     MemoryBackendUnavailableError,
@@ -186,7 +186,6 @@ from memory.user_settings import (
     write_user_settings,
 )
 from memory.webhooks import body_size_problem, invalidate_memory_caches
-from persistence.models import User
 from persistence.qdrant_config import (
     DEFAULT_QDRANT_COLLECTION_PREFIX,
     DEFAULT_QDRANT_DISTANCE,
@@ -335,40 +334,17 @@ def _is_system_admin(ctx) -> bool:
     when no workspace is in scope. That let a workspace-scoped admin read
     the deployment-global effective config (embedding provider/model,
     ollama_base_url, whether a Honcho API key is set) for every tenant, the
-    exact class of over-broad access :func:`_is_superuser`'s docstring
-    already calls out for the write side. Now matches the same
+    exact class of over-broad access :func:`auth_tenancy.services.is_django_superuser`'s
+    docstring already calls out for the write side. Now matches the same
     tenant-admin-only bar every sibling System-Admin endpoint in this file
     uses (``MemoryAdminService._assert_system_admin``, Phase 1/5). Deliberately
     NOT used for the write side of ``/api/v1/system/memory-settings/`` — see
-    :func:`_is_superuser`, which requires Django superuser, stricter still.
+    :func:`auth_tenancy.services.is_django_superuser`, which requires Django
+    superuser, stricter still.
     """
     return AuthorizationService().is_tenant_admin(
         user_id=ctx.user_id, tenant_id=ctx.tenant_id
     )
-
-
-def _is_superuser(user_id) -> bool:
-    """Return whether *user_id* belongs to a Django superuser.
-
-    Write gate for the deployment-global ``SystemMemorySettings`` singleton.
-    :func:`_is_system_admin` is NOT sufficient here: this endpoint carries no
-    ``workspace_id``, so ``ctx.has_role("admin")`` resolves from the
-    tenant-wide UNION of the caller's ``UserRole`` rows — a merely
-    workspace-scoped admin passes it. The row written here is process-global
-    and shared by every tenant (it can, for instance, redirect all embedding
-    traffic to an arbitrary ``ollama_base_url``), so a write needs a
-    deployment-level identity, not a tenant/workspace one.
-
-    Local copy of ``mcp_server.tools.users.UserTools._caller_is_superuser``
-    (same semantics, same best-effort ``except`` policy) rather than an
-    import: ``memory`` has no dependency on ``mcp_server`` today and a Layer-3
-    app should not start importing another Layer-3 app for three lines.
-    """
-    try:
-        user = User.objects.filter(id=user_id).first()
-    except Exception:  # noqa: BLE001 - a lookup failure must never grant access
-        return False
-    return bool(user and user.is_superuser)
 
 
 class SystemMemorySettingsWriteSerializer(serializers.Serializer):
@@ -831,7 +807,8 @@ class SystemMemorySettingsView(APIView):
     override, falling back to env vars per field) plus an
     ``<field>_is_override`` flag per field so the UI can show what deviates
     from the default (Memory Admin UI Phase 3, spec 2026-08-26). PUT applies
-    a partial override (Django superuser only, see :func:`_is_superuser`);
+    a partial override (Django superuser only, see
+    :func:`auth_tenancy.services.is_django_superuser`);
     omitted fields are left unchanged, a field sent as ``null`` (or, for the
     free-text fields, as ``""``) clears that field's override back to env.
     A response ``warning``
@@ -896,7 +873,7 @@ class SystemMemorySettingsView(APIView):
                 build_error_response("AUTHENTICATION_REQUIRED", lang),
                 status=status.HTTP_401_UNAUTHORIZED,
             )
-        if not _is_superuser(ctx.user_id):
+        if not is_django_superuser(ctx.user_id):
             return Response(
                 build_error_response("PERMISSION_DENIED", lang),
                 status=status.HTTP_403_FORBIDDEN,
@@ -951,7 +928,7 @@ class SystemMemorySettingsResetView(APIView):
                 build_error_response("AUTHENTICATION_REQUIRED", lang),
                 status=status.HTTP_401_UNAUTHORIZED,
             )
-        if not _is_superuser(ctx.user_id):
+        if not is_django_superuser(ctx.user_id):
             return Response(
                 build_error_response("PERMISSION_DENIED", lang),
                 status=status.HTTP_403_FORBIDDEN,
@@ -2481,8 +2458,10 @@ class MemorySelfServiceView(APIView):
     ``ApiKeyViewSet``'s own-data-only self-service pattern.
 
     GET: ``{"entry_count": int, "last_updated_at": str | None}``.
-    DELETE: deletes all of the caller's user-scoped ``MemoryEntry`` rows, returns
-    ``{"deleted": int}`` — 200 even when nothing existed to delete.
+    DELETE: deletes all of the caller's user-scoped ``MemoryEntry`` rows through
+    :meth:`MemoryEntryService.delete_scope` (so the active backend's vectors and
+    the audit trail are honoured), returns ``{"deleted": int}`` — 200 even when
+    nothing existed to delete.
     POST (issue #1291): create a ``scope="user"`` fact for the caller. This is
     the REST write path for the personal scope — before it, a user fact could
     only be created over MCP ``memory.write``. The write goes through
@@ -2518,6 +2497,7 @@ class MemorySelfServiceView(APIView):
             200: MemorySelfServiceResponseSerializer,
             400: OpenApiResponse(description="page/page_size are not integers."),
             401: OpenApiResponse(description="No valid credential."),
+            503: OpenApiResponse(description="Memory backend unavailable."),
         },
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
@@ -2529,12 +2509,18 @@ class MemorySelfServiceView(APIView):
                 build_error_response("AUTHENTICATION_REQUIRED", lang),
                 status=status.HTTP_401_UNAUTHORIZED,
             )
-        agg = MemoryEntry.objects.filter(
-            scope=MemoryEntry.SCOPE_USER, user_id=ctx.user_id
-        ).aggregate(count=Count("id"), last=Max("created_at"))
+        try:
+            agg = MemoryEntryService().aggregate(ctx, scope=MemoryEntry.SCOPE_USER)
+        except (
+            PermissionDeniedError,
+            NotFoundError,
+            ValidationError,
+            MemoryBackendUnavailableError,
+        ) as exc:
+            return _memory_error_response(exc, lang)
         payload: dict[str, Any] = {
-            "entry_count": agg["count"] or 0,
-            "last_updated_at": agg["last"],
+            "entry_count": agg["entry_count"],
+            "last_updated_at": agg["last_updated_at"],
             **envelope(),
         }
         # RFC #1002 PR B: ``include_entries=true`` additionally returns the
@@ -2569,6 +2555,7 @@ class MemorySelfServiceView(APIView):
         responses={
             200: MemorySelfServiceDeleteResponseSerializer,
             401: OpenApiResponse(description="No valid credential."),
+            503: OpenApiResponse(description="Memory backend unavailable."),
         },
     )
     def delete(self, request: Request, *args: Any, **kwargs: Any) -> Response:
@@ -2580,9 +2567,19 @@ class MemorySelfServiceView(APIView):
                 build_error_response("AUTHENTICATION_REQUIRED", lang),
                 status=status.HTTP_401_UNAUTHORIZED,
             )
-        deleted, _ = MemoryEntry.objects.filter(
-            scope=MemoryEntry.SCOPE_USER, user_id=ctx.user_id
-        ).delete()
+        try:
+            deleted = MemoryEntryService().delete_scope(
+                ctx, scope=MemoryEntry.SCOPE_USER
+            )
+        except (
+            PermissionDeniedError,
+            NotFoundError,
+            ValidationError,
+            # An unreachable engine is 503/SERVICE_UNAVAILABLE, not a 500
+            # (see _memory_error_response), exactly like the sibling POST.
+            MemoryBackendUnavailableError,
+        ) as exc:
+            return _memory_error_response(exc, lang)
         return Response({"deleted": deleted, **envelope()})
 
     @extend_schema(

@@ -20,6 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import Enum
+from typing import Any
 from uuid import UUID
 
 from django.db import transaction
@@ -295,6 +296,25 @@ def roles_with_capability(operation: Operation) -> tuple[str, ...]:
     catalogue (#1594).
     """
     return tuple(role for role in ALL_ROLES if operation in _RBAC_MATRIX[role])
+
+
+def is_django_superuser(user_id: Any) -> bool:
+    """Return whether *user_id* belongs to a Django superuser (fails closed).
+
+    Deployment-level identity check for write gates on process-global,
+    cross-tenant configuration (e.g. the ``SystemMemorySettings`` singleton):
+    tenant- or workspace-scoped admin standing is not enough there. Any lookup
+    failure is swallowed and answered ``False`` so an outage can never grant
+    elevated rights.
+
+    Lives here, in the auth/tenancy service layer, so REST adapters stay
+    transport-only instead of reaching into persistence themselves (ADR-01).
+    """
+    try:
+        user = User.objects.filter(id=user_id).first()
+    except Exception:  # noqa: BLE001 - a lookup failure must never grant access
+        return False
+    return bool(user and user.is_superuser)
 
 
 @dataclass(frozen=True)

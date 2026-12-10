@@ -3,8 +3,9 @@ SystemMemorySettings override (Memory Admin UI Phase 3, spec 2026-08-26).
 
 No ctx-based permission check in this service (Phase 3 plan Ruling 3):
 the caller (SystemMemorySettingsView / SystemMemorySettingsResetView) already
-gates the write paths on ``_is_superuser`` (final whole-branch review C-1) and
-the read path on ``_is_system_admin``, matching the existing LlmSettingsView/
+gates the write paths on
+``auth_tenancy.services.is_django_superuser`` (final whole-branch review C-1)
+and the read path on ``_is_system_admin``, matching the existing LlmSettingsView/
 ReviewPolicyView/PromptTemplateView precedent of gating in the view rather
 than duplicating the check in the service.
 
