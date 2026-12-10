@@ -245,6 +245,19 @@ class TestDeprecatedAlias:
         assert alias["Deprecation"] == "true"
         assert alias["Sunset"].endswith("GMT")
 
+    def test_alias_without_trailing_slash_serves_the_same_payload(
+        self, monkeypatch
+    ) -> None:
+        """AUD-033: APPEND_SLASH is off (CR-03) - bare /health must answer, not 404."""
+        _stub_required(monkeypatch)
+
+        with_slash = Client().get("/health/")
+        without_slash = Client().get("/health")
+
+        assert without_slash.status_code == 200
+        assert without_slash.status_code == with_slash.status_code
+        assert without_slash.json() == with_slash.json()
+
     def test_alias_goes_red_when_a_required_dependency_fails(
         self, monkeypatch
     ) -> None:
@@ -284,7 +297,7 @@ class TestStrictReadinessFlag:
 
 
 class TestAuthExemption:
-    @pytest.mark.parametrize("path", ["/health/live", "/health/ready", "/health/"])
+    @pytest.mark.parametrize("path", ["/health/live", "/health/ready", "/health/", "/health"])
     def test_paths_are_exempt(self, path: str) -> None:
         assert is_exempt_path(path) is True
 
