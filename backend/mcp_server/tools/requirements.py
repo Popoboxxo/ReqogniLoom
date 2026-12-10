@@ -216,7 +216,7 @@ _REQUIREMENT_UPDATE_DATA_PROPERTIES: dict[str, dict[str, Any]] = {
     "verification_method": {
         "type": "string",
         "enum": ["Test", "Review", "Analysis", "Inspection", "Demonstration"],
-        "description": "Verification method (only meaningful for type='SyReq').",
+        "description": "Verification method (any requirement type).",
     },
     "parent_id": {
         "type": ["string", "null"],
@@ -525,7 +525,7 @@ class RequirementsToolGroup(BaseToolGroup):
                     "verification_method": {
                         "type": "string",
                         "enum": ["Test", "Review", "Analysis", "Inspection", "Demonstration"],
-                        "description": "Verification method (only meaningful for type='SyReq').",
+                        "description": "Verification method (any requirement type).",
                     },
                     "level": {
                         "type": "integer",
