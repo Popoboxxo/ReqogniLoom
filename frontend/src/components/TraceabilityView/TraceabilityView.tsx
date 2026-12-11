@@ -42,14 +42,8 @@ import { safeSessionStorage } from "../../utils/safeStorage";
 import { tracelinksApi } from "../../api/tracelinks";
 import { traceabilityApi } from "../../api/traceability";
 import { requirementsApi } from "../../api/requirements";
-import { architectureApi } from "../../api/architecture";
 import { artifactsApi } from "../../api/artifacts";
-import { testcasesApi } from "../../api/testcases";
-import { risksApi } from "../../api/risks";
-import { issuesApi } from "../../api/issues";
-import { adrsApi } from "../../api/adrs";
-import { stakeholderNeedApi } from "../../api/stakeholder-need";
-import { icdsApi } from "../../api/icds";
+import { resolveArtifactRefs } from "../../api/artifactRefs";
 
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { LINK_TYPE_LABELS, getLinkTypeLabel } from "../../constants/traceLinkLabels";
@@ -74,15 +68,7 @@ import {
 import styles from "./TraceabilityView.module.css";
 import { useTraceabilityFilters } from "./use-traceability-filters";
 import { useTraceabilityPageActions } from "./use-traceability-page-actions";
-import type {
-  ArchitectureElement,
-  Artifact,
-  LinkType,
-  Requirement,
-  TraceLink,
-  UUID,
-  Workspace,
-} from "../../types";
+import type { Artifact, LinkType, Requirement, TraceLink, UUID, Workspace } from "../../types";
 
 interface TraceabilityState {
   links: TraceLink[];
@@ -109,13 +95,14 @@ interface TraceabilityState {
   /** Artifact-id keyed artifact types (#413). */
   types: Record<UUID, string>;
   /**
-   * Artifact-id keyed entity ids (#425). A TraceLink endpoint is an
-   * Artifact.id; the editor routes take the entity's own id (e.g.
-   * Requirement.id), which differs for every type except TestCase (#414 —
-   * the two ID spaces the rest of the app conflates). Bridges that gap so
-   * trace-link entries can open the right editor instead of being inert text.
+   * Artifact-id keyed SPA route (#2342). A TraceLink endpoint is an
+   * `Artifact.id`; the editor routes take the entity's own id (e.g.
+   * `Requirement.id`), which differs for every type except TestCase (#414 —
+   * the two ID spaces the rest of the app conflates). The route is built by
+   * the batched `/traceability/resolve/` answer, so a trace-link entry opens
+   * the right editor instead of being inert text.
    */
-  entityIds: Record<UUID, UUID>;
+  routes: Record<UUID, string>;
   artifacts: Artifact[];
   /** Workspace requirements, for the coverage surface (#413). */
   requirements: Requirement[];
@@ -131,7 +118,7 @@ const INITIAL_STATE: TraceabilityState = {
   isEnriching: false,
   titles: {},
   types: {},
-  entityIds: {},
+  routes: {},
   artifacts: [],
   requirements: [],
   cycles: [],
@@ -224,7 +211,7 @@ function EndpointCell({
   endpoint,
   titles,
   types,
-  entityIds,
+  routes,
   verifiedIds,
   levels,
   testId,
@@ -235,23 +222,23 @@ function EndpointCell({
   endpoint: TraceEndpoint;
   titles: Record<UUID, string>;
   types: Record<UUID, string>;
-  entityIds: Record<UUID, UUID>;
+  routes: Record<UUID, string>;
   verifiedIds: ReadonlySet<UUID>;
   /** V6: requirement levels keyed by backing Artifact id (the endpoint id space). */
   levels: Record<UUID, RequirementLevelInfo>;
   testId: string;
   coveredLabel: string;
   uncoveredLabel: string;
-  /** #425: undefined when the endpoint's entity id could not be resolved
-      (e.g. an artifact only ever seen as a link endpoint, never loaded via
-      its own list) — falls back to inert text instead of a dead link. */
-  onOpen?: (artifactType: string, entityId: UUID) => void;
+  /** #425/#2342: undefined when the endpoint has no resolvable editor route
+      (e.g. an artifact the batched resolve could not map) — falls back to
+      inert text instead of a dead link. */
+  onOpen?: (route: string) => void;
 }): JSX.Element {
   const artifactType = endpoint.artifactType || types[endpoint.id] || "";
   const title = endpoint.title || titles[endpoint.id] || "";
   const isRequirement = artifactType === REQUIREMENT_ARTIFACT_TYPE;
   const isVerified = verifiedIds.has(endpoint.id);
-  const entityId = entityIds[endpoint.id];
+  const route = routes[endpoint.id];
   const levelInfo = isRequirement ? levels[endpoint.id] : undefined;
 
   const content = (
@@ -310,13 +297,13 @@ function EndpointCell({
     </>
   );
 
-  if (onOpen && entityId && artifactType) {
+  if (onOpen && route) {
     return (
       <button
         type="button"
         data-testid={testId}
         className={`btn-ghost ${styles.endpoint} ${styles.endpointButton}`}
-        onClick={() => onOpen(artifactType, entityId)}
+        onClick={() => onOpen(route)}
       >
         {content}
       </button>
@@ -350,7 +337,7 @@ function orderedGroupKeys(grouped: Record<string, TraceLink[]>): string[] {
 
 /**
  * Loads every source TraceabilityView renders (links, requirements,
- * artifact/title/entity indexes, cycles) and mirrors loading/error state.
+ * artifact/title/route indexes, cycles) and mirrors loading/error state.
  *
  * Issue #2104 — the load is split into two overlapping phases so the first
  * row can be painted long before the workspace's whole link graph is in
@@ -363,9 +350,11 @@ function orderedGroupKeys(grouped: Record<string, TraceLink[]>): string[] {
  *     is on screen after the *first* one, with a determinate progress bar
  *     covering the rest.
  *  2. **Enrichment, concurrently.** Requirements (coverage surface), the
- *     title indexes for non-artifact-backed endpoint types, the artifact
- *     picker and the cycle detector run in parallel with the walk, so their
- *     latency overlaps instead of adding up. Their result is merged into one
+ *     artifact picker and the cycle detector run in parallel with the walk,
+ *     so their latency overlaps instead of adding up. Once the links are
+ *     complete, the endpoint metadata (title, type, entity route) is resolved
+ *     in batched requests over the ids that actually appear (issue #2342)
+ *     rather than by walking every entity list. The result is merged into one
  *     final state update that clears `isEnriching`.
  */
 function useTraceabilityData(
@@ -391,12 +380,16 @@ function useTraceabilityData(
     const workspaceId = activeWorkspace.id;
 
     async function load(): Promise<void> {
-      // Non-Artifact-backed types (risk, issue, adr, need, icd) plus the
-      // artifact-backed ones are fetched for title resolution (REQ-L1-035).
-      // Each side fetch tolerates 404/failure via a catch → empty results.
-      // Issue C: listAll() so results beyond the backend's default page size
-      // aren't silently dropped.
-      const emptyList: unknown[] = [];
+      // Enrichment is now three reads instead of nine full entity walks
+      // (issue #2342). Titles and types of every trace endpoint already come
+      // from the link payload (`source_title`/`target_title`/`*_type`), and
+      // the entity id needed for navigation is resolved below in ONE batched
+      // `/traceability/resolve/` call over the ids that actually appear.
+      // What stays is what the view genuinely needs in full:
+      //   - requirements: the coverage panel must know about *every*
+      //     requirement (#413), including ones without any trace link;
+      //   - artifacts: the impact drawer's workspace-scoped picker;
+      //   - cycles: the cycle warning panel.
       const emptyCycles = { cycles: [] as UUID[][], count: 0 };
 
       // Kept as a thunk: the enrichment batch must not compete with the
@@ -409,14 +402,7 @@ function useTraceabilityData(
           // #413: listAll, not list — the coverage panel must know about
           // *every* requirement.
           requirementsApi.listAll(workspaceId),
-          architectureApi.list(workspaceId),
-          testcasesApi.listAll(workspaceId),
           artifactsApi.list(workspaceId),
-          risksApi.listAll(workspaceId).catch(() => emptyList),
-          issuesApi.listAll(workspaceId).catch(() => emptyList),
-          adrsApi.listAll(workspaceId).catch(() => emptyList),
-          stakeholderNeedApi.listAll(workspaceId).catch(() => emptyList),
-          icdsApi.listAll(workspaceId).catch(() => emptyList),
           traceabilityApi.cycles(workspaceId).catch(() => emptyCycles),
         ]);
 
@@ -485,58 +471,57 @@ function useTraceabilityData(
         return;
       }
 
-      const [
-        reqResp,
-        archResp,
-        tcResp,
-        artifactsResp,
-        riskResp,
-        issueResp,
-        adrResp,
-        needResp,
-        icdResp,
-        cyclesResp,
-      ] = await (enrichment ?? startEnrichment());
+      const [reqResp, artifactsResp, cyclesResp] = await (enrichment ?? startEnrichment());
+      if (cancelled) return;
+
+      // #2342: one batched resolve for every endpoint that actually appears
+      // in the links (+ the picker's artifacts + cycle nodes) instead of
+      // walking the full list of seven entity types. `resolveArtifactRefs`
+      // chunks by the backend's RESOLVE_BATCH_LIMIT and degrades a failed
+      // batch to "not resolvable" instead of rejecting the load.
+      const endpointIds = new Set<UUID>();
+      for (const link of links) {
+        endpointIds.add(link.source_id);
+        endpointIds.add(link.target_id);
+      }
+      for (const artifact of artifactsResp.results) endpointIds.add(artifact.id);
+      for (const cycle of cyclesResp.cycles) {
+        for (const id of cycle) endpointIds.add(id);
+      }
+      const refs = await resolveArtifactRefs([...endpointIds]);
       if (cancelled) return;
 
       const titles: Record<UUID, string> = {};
       const types: Record<UUID, string> = {};
-      const entityIds: Record<UUID, UUID> = {};
+      const routes: Record<UUID, string> = {};
       const requirements = reqResp as Requirement[];
       const indexEntity = (
         entityId: UUID,
         artifactId: UUID | undefined,
         title: string | undefined,
-        artifactType: string
+        artifactType: string,
+        route: string
       ): void => {
         titles[artifactId ?? entityId] = title || t("editor.untitled");
         types[artifactId ?? entityId] = artifactType;
-        entityIds[artifactId ?? entityId] = entityId;
+        routes[artifactId ?? entityId] = route;
       };
 
       for (const r of requirements) {
-        indexEntity(r.id, r.artifact_id, r.title, "Requirement");
+        indexEntity(
+          r.id,
+          r.artifact_id,
+          r.title,
+          REQUIREMENT_ARTIFACT_TYPE,
+          getArtifactRoute(REQUIREMENT_ARTIFACT_TYPE, r.id)
+        );
       }
-      for (const el of archResp.results as ArchitectureElement[]) {
-        indexEntity(el.id, el.artifact_id, el.title, "ArchitectureElement");
-      }
-      for (const tc of tcResp) {
-        indexEntity(tc.id, undefined, tc.title, "TestCase");
-      }
-      for (const rk of riskResp as { id: UUID; artifact_id?: UUID; title?: string }[]) {
-        indexEntity(rk.id, rk.artifact_id, rk.title, "Risk");
-      }
-      for (const is of issueResp as { id: UUID; artifact_id?: UUID; title?: string }[]) {
-        indexEntity(is.id, is.artifact_id, is.title, "Issue");
-      }
-      for (const ad of adrResp as { id: UUID; artifact_id?: UUID; title?: string }[]) {
-        indexEntity(ad.id, ad.artifact_id, ad.title, "Adr");
-      }
-      for (const nd of needResp as { id: UUID; artifact_id?: UUID; title?: string }[]) {
-        indexEntity(nd.id, nd.artifact_id, nd.title, "StakeholderNeed");
-      }
-      for (const ic of icdResp as { id: UUID; artifact_id?: UUID; name?: string }[]) {
-        indexEntity(ic.id, ic.artifact_id, ic.name, "Icd");
+      for (const [artifactId, ref] of Object.entries(refs)) {
+        // Only a resolved entry carries a real label/route; the fallback is a
+        // short id with an empty route, and rendering both would duplicate it.
+        if (!ref.route) continue;
+        titles[artifactId] = ref.title;
+        routes[artifactId] = ref.route;
       }
       for (const a of artifactsResp.results) {
         types[a.id] = a.artifact_type;
@@ -557,7 +542,7 @@ function useTraceabilityData(
         isEnriching: false,
         titles,
         types,
-        entityIds,
+        routes,
         artifacts: artifactsResp.results,
         requirements,
         cycles: cyclesResp.cycles,
@@ -687,7 +672,7 @@ function TraceLinkItem({
   link,
   titles,
   types,
-  entityIds,
+  routes,
   verifiedIds,
   levels,
   coveredLabel,
@@ -697,13 +682,13 @@ function TraceLinkItem({
   link: TraceLink;
   titles: Record<UUID, string>;
   types: Record<UUID, string>;
-  entityIds: Record<UUID, UUID>;
+  routes: Record<UUID, string>;
   verifiedIds: ReadonlySet<UUID>;
   /** V6: requirement levels keyed by backing Artifact id. */
   levels: Record<UUID, RequirementLevelInfo>;
   coveredLabel: string;
   uncoveredLabel: string;
-  onOpen: (artifactType: string, entityId: UUID) => void;
+  onOpen: (route: string) => void;
 }): JSX.Element {
   return (
     <li
@@ -716,7 +701,7 @@ function TraceLinkItem({
         endpoint={endpointOf(link, "source")}
         titles={titles}
         types={types}
-        entityIds={entityIds}
+        routes={routes}
         verifiedIds={verifiedIds}
         levels={levels}
         testId="tracelink-source"
@@ -737,7 +722,7 @@ function TraceLinkItem({
         endpoint={endpointOf(link, "target")}
         titles={titles}
         types={types}
-        entityIds={entityIds}
+        routes={routes}
         verifiedIds={verifiedIds}
         levels={levels}
         testId="tracelink-target"
@@ -756,7 +741,7 @@ function LinkTypeGroupSection({
   totalCount,
   titles,
   types,
-  entityIds,
+  routes,
   verifiedIds,
   levels,
   coveredLabel,
@@ -773,13 +758,13 @@ function LinkTypeGroupSection({
   totalCount: number;
   titles: Record<UUID, string>;
   types: Record<UUID, string>;
-  entityIds: Record<UUID, UUID>;
+  routes: Record<UUID, string>;
   verifiedIds: ReadonlySet<UUID>;
   /** V6: requirement levels keyed by backing Artifact id. */
   levels: Record<UUID, RequirementLevelInfo>;
   coveredLabel: string;
   uncoveredLabel: string;
-  onOpen: (artifactType: string, entityId: UUID) => void;
+  onOpen: (route: string) => void;
 }): JSX.Element {
   return (
     <section
@@ -800,7 +785,7 @@ function LinkTypeGroupSection({
             link={link}
             titles={titles}
             types={types}
-            entityIds={entityIds}
+            routes={routes}
             verifiedIds={verifiedIds}
             levels={levels}
             coveredLabel={coveredLabel}
@@ -1065,11 +1050,6 @@ function LoadProgressPanel({
 export default function TraceabilityView(): JSX.Element {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  // #425: trace-link endpoints were plain text — not focusable, not
-  // operable — with no way to reach the artifact they describe.
-  const handleOpenEndpoint = (artifactType: string, entityId: UUID): void => {
-    navigate(getArtifactRoute(artifactType, entityId));
-  };
   const { activeWorkspace, isLoadingWorkspace } = useWorkspace();
   // REQ-005: unified CreateTraceLinkDialog replaces the old inline form
   const {
@@ -1082,6 +1062,13 @@ export default function TraceabilityView(): JSX.Element {
     exportPdf,
   } = useTraceabilityPageActions({ workspaceId: activeWorkspace?.id });
   const state = useTraceabilityData(activeWorkspace, isLoadingWorkspace, t, reloadKey);
+  // #425/#2342: trace-link endpoints were plain text — not focusable, not
+  // operable. The batched resolve already produced the editor route of every
+  // endpoint (entity-id space, #414), so opening one is a plain navigation;
+  // endpoints without a resolved route stay inert text.
+  const handleOpenEndpoint = (route: string): void => {
+    navigate(route);
+  };
   // Impact-analysis artifact picker (REQ-L2-TE-019). Issue #184: the actual
   // reachability computation/rendering used to be duplicated here and on
   // the canonical `/impact` route — this panel now only pre-selects a
@@ -1380,7 +1367,7 @@ export default function TraceabilityView(): JSX.Element {
                 totalCount={totalsByLinkType[linkType] ?? pageGrouped[linkType].length}
                 titles={state.titles}
                 types={state.types}
-                entityIds={state.entityIds}
+                routes={state.routes}
                 verifiedIds={verifiedIds}
                 levels={requirementLevels}
                 coveredLabel={coveredLabel}

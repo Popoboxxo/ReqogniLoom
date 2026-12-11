@@ -23,16 +23,27 @@ import React from "react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import type { TraceLink } from "../../types";
+import type { Requirement, TraceLink } from "../../types";
 
 // ---------------------------------------------------------------------------
 // Module mocks (must precede component import)
 // ---------------------------------------------------------------------------
 
 const { mockNavigate } = vi.hoisted(() => ({ mockNavigate: vi.fn() }));
+const { mockResolveRefs } = vi.hoisted(() => ({ mockResolveRefs: vi.fn() }));
 
 vi.mock("react-router-dom", () => ({
   useNavigate: () => mockNavigate,
+}));
+
+// #2342: the view resolves endpoint metadata through this helper (which
+// chunks by the backend's RESOLVE_BATCH_LIMIT and degrades failed batches).
+// Mocked at the boundary so the view test can assert *that* one batched
+// call replaces the former entity-list walks without depending on the
+// chunking constant (covered by artifactRefs.test.ts).
+vi.mock("../../api/artifactRefs", () => ({
+  resolveArtifactRefs: (...a: unknown[]) => mockResolveRefs(...a),
+  resolveArtifactRef: (id: string) => mockResolveRefs([id]),
 }));
 
 vi.mock("../../api/tracelinks");
@@ -158,6 +169,7 @@ function setupDefaultMocks(): void {
     activeWorkspace: MOCK_WORKSPACE,
   } as any);
   mockLinks(EMPTY_LIST as any);
+  mockResolveRefs.mockResolvedValue({});
   vi.mocked(requirementsModule.requirementsApi.listAll).mockResolvedValue(EMPTY_LIST as any);
   vi.mocked(archModule.architectureApi.list).mockResolvedValue(EMPTY_PAGE as any);
   vi.mocked(testcasesModule.testcasesApi.listAll).mockResolvedValue(EMPTY_LIST as any);
@@ -387,7 +399,7 @@ describe("TraceabilityView — readable endpoints and coverage (#413)", () => {
     setupDefaultMocks();
     mockLinks(COVERAGE_LINKS);
     vi.mocked(requirementsModule.requirementsApi.listAll).mockResolvedValue(
-      COVERAGE_REQUIREMENTS as any
+      COVERAGE_REQUIREMENTS as unknown as Requirement[]
     );
   });
 
@@ -816,5 +828,106 @@ describe("TraceabilityView — bounded rendering (#2104)", () => {
     // …and it appears only when the explicit create action opens it.
     await user.click(screen.getByTestId("tracelink-create-btn"));
     expect(await screen.findByTestId("create-link-dialog-stub")).toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Issue #2342 — request reduction on /traceability.
+//
+// The view used to enrich its rows by walking the complete entity lists of
+// seven artifact types (testcases, risks, issues, adrs, needs, icds,
+// architecture) on top of the requirement list. Every endpoint title/type is
+// already in the link payload, and the entity id needed for navigation is
+// resolved by ONE batched /traceability/resolve/ call over the ids that
+// actually appear. These tests pin that contract so the fan-out cannot
+// silently return.
+// ---------------------------------------------------------------------------
+
+describe("TraceabilityView — batched endpoint resolution (#2342)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupDefaultMocks();
+    mockLinks(COVERAGE_LINKS);
+    vi.mocked(requirementsModule.requirementsApi.listAll).mockResolvedValue(
+      COVERAGE_REQUIREMENTS as unknown as Requirement[]
+    );
+  });
+
+  it("resolves endpoint metadata once instead of walking every entity list", async () => {
+    render(<TraceabilityView />);
+
+    await waitFor(() => {
+      expect(mockResolveRefs).toHaveBeenCalledTimes(1);
+    });
+
+    // Exactly the distinct Artifact ids of the rendered links, in link order.
+    expect(mockResolveRefs).toHaveBeenCalledWith([
+      "art-tc-001",
+      "art-req-001",
+      "art-req-002",
+      "art-arch-001",
+    ]);
+
+    // The seven former enrichment walks must not run.
+    expect(testcasesModule.testcasesApi.listAll).not.toHaveBeenCalled();
+    expect(risksModule.risksApi.listAll).not.toHaveBeenCalled();
+    expect(issuesModule.issuesApi.listAll).not.toHaveBeenCalled();
+    expect(adrsModule.adrsApi.listAll).not.toHaveBeenCalled();
+    expect(needsModule.stakeholderNeedApi.listAll).not.toHaveBeenCalled();
+    expect(icdsModule.icdsApi.listAll).not.toHaveBeenCalled();
+    expect(archModule.architectureApi.list).not.toHaveBeenCalled();
+
+    // What the view genuinely needs in full is still loaded: requirements
+    // for the coverage surface, artifacts for the impact picker.
+    expect(requirementsModule.requirementsApi.listAll).toHaveBeenCalledTimes(1);
+    expect(artifactsModule.artifactsApi.list).toHaveBeenCalledTimes(1);
+  });
+
+  it("makes an endpoint of a non-list type navigable via its resolved route", async () => {
+    const user = userEvent.setup();
+    mockResolveRefs.mockResolvedValue({
+      "art-tc-001": { title: "TC-1 Login smoke test", route: "/testcases/tc-entity-1" },
+    });
+
+    render(<TraceabilityView />);
+
+    // Rows paint before enrichment settles; wait for the resolved route to be
+    // applied (the endpoint becomes a button only then).
+    const testCaseSource = await waitFor(() => {
+      const el = screen
+        .getAllByTestId("tracelink-source")
+        .find((node) => node.textContent?.includes("TC-1 Login smoke test"));
+      expect(el).toBeDefined();
+      expect(el!.tagName).toBe("BUTTON");
+      return el!;
+    });
+
+    await user.click(testCaseSource);
+
+    expect(mockNavigate).toHaveBeenCalledWith("/testcases/tc-entity-1");
+  });
+
+  it("keeps an unresolved endpoint as inert text instead of a dead link", async () => {
+    // Default resolve answer: nothing resolved → empty route map.
+    render(<TraceabilityView />);
+
+    await waitFor(() => {
+      expect(mockResolveRefs).toHaveBeenCalled();
+    });
+
+    // Requirement endpoints still navigate through the requirement list…
+    const requirementSource = await waitFor(() => {
+      const el = screen
+        .getAllByTestId("tracelink-source")
+        .find((node) => node.textContent?.includes("Password rotation"));
+      expect(el?.tagName).toBe("BUTTON");
+      return el!;
+    });
+    expect(requirementSource.tagName).toBe("BUTTON");
+    // …the TestCase endpoint has no route and must not pretend to have one.
+    const testCaseSource = screen
+      .getAllByTestId("tracelink-source")
+      .find((node) => node.textContent?.includes("TC-1 Login smoke test"));
+    expect(testCaseSource?.tagName).not.toBe("BUTTON");
   });
 });
