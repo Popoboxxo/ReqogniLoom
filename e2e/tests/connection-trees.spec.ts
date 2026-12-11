@@ -15,7 +15,13 @@
 // The specs are list-validated without a live stack
 // (`npx playwright test connection-view connection-trees --list`).
 
-import { test, expect, type APIRequestContext } from '../helpers/test-base';
+import {
+  test,
+  expect,
+  type APIRequestContext,
+  type Locator,
+  type Page,
+} from '../helpers/test-base';
 import {
   createIsolatedWorkspace,
   deleteWorkspace,
@@ -50,6 +56,26 @@ async function createRequirement(
   });
   expect(response.status()).toBe(201);
   return (await response.json()).id as string;
+}
+
+// Issue #2326: `locator.dragTo()` drives a real pointer gesture and hopes
+// Chromium turns it into dragstart/dragover/drop. On a loaded runner pool it
+// sometimes does not (the reported failure: three attempts in a row, target
+// text never updated), which leaves the test red for a gesture the product
+// never saw. Dispatching the HTML5 drag sequence with a real `DataTransfer` is
+// Playwright's documented fallback and hits the SAME app handlers:
+// `handleDragStart` writes the row id into `text/plain`,
+// `handleDragOverElement` accepts the drop and `handleDropOnElement` issues
+// the allocation. Nothing is mocked.
+async function dragAndDrop(page: Page, source: Locator, target: Locator): Promise<void> {
+  const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
+  try {
+    await source.dispatchEvent('dragstart', { dataTransfer });
+    await target.dispatchEvent('dragover', { dataTransfer });
+    await target.dispatchEvent('drop', { dataTransfer });
+  } finally {
+    await dataTransfer.dispose();
+  }
 }
 
 /** One atomic allocation through the committed bulk path. */
@@ -191,9 +217,25 @@ test.describe('Connection view — trees (default mode)', () => {
       page.getByTestId(`unallocated-marker-${requirementIds[0]}`)
     ).toBeVisible();
 
-    await page
-      .getByTestId(`alloc-req-${requirementIds[0]}`)
-      .dragTo(page.getByTestId(`alloc-el-${elementId}`));
+    const requirementRow = page.getByTestId(`alloc-req-${requirementIds[0]}`);
+    const elementRow = page.getByTestId(`alloc-el-${elementId}`);
+    // `canEdit` (the workspace write role) gates both the `draggable`
+    // attribute and the dragstart handler: a drag started before it resolves
+    // is a silent no-op. Waiting for the product's own precondition is a
+    // deterministic wait, not a sleep.
+    await expect(requirementRow).toHaveAttribute('draggable', 'true');
+
+    // Issue #2326: assert the write itself, not only the rendered end state.
+    // If the gesture is ever lost again, the test fails at the drag with a
+    // named cause instead of 15 s later at an unchanged target text.
+    const writeResponse = page.waitForResponse(
+      (response) =>
+        response.url().includes('/trace-links/bulk/') &&
+        response.request().method() === 'POST',
+      { timeout: 15000 }
+    );
+    await dragAndDrop(page, requirementRow, elementRow);
+    assertWriteOk(await writeResponse, 'POST', 'drag allocation');
 
     await expect(page.getByTestId(`alloc-target-${requirementIds[0]}`)).toHaveText(
       'Bremse'

@@ -152,15 +152,25 @@ test.describe('[COMP-RF-006] TraceLink Creation', () => {
       await typeTrigger.press('Escape');
     }
 
+    // Issue #2326 (shard survey): `networkidle` proves nothing about the
+    // answer to this write, and the one-shot `isVisible()` snapshot right
+    // after it raced the list refetch under load. Wait for the create response
+    // itself, then poll for whichever surface the page renders.
+    const createResponse = page.waitForResponse(
+      (response) =>
+        response.url().includes('/tracelinks/') &&
+        response.request().method() === 'POST'
+    );
     await page.locator('[data-testid="create-trace-link-submit"]').click();
-    await page.waitForLoadState('networkidle');
+    await assertWriteOk(await createResponse, 'POST', 'create TraceLink');
 
-    // After creation, either the list (with items) or the empty state must be visible
+    // After creation, either the list (with items) or the empty state must be
+    // rendered.
     const list = page.locator('[data-testid="traceability-list"]');
     const empty = page.locator('[data-testid="traceability-empty"]');
-    const listVisible = await list.isVisible().catch(() => false);
-    const emptyVisible = await empty.isVisible().catch(() => false);
-    expect(listVisible || emptyVisible, 'Expected traceability-list or traceability-empty to be visible after creation').toBeTruthy();
+    await expect
+      .poll(async () => (await list.isVisible()) || (await empty.isVisible()))
+      .toBe(true);
   });
 
   // -------------------------------------------------------------------------
