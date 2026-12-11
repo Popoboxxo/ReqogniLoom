@@ -270,7 +270,9 @@ class InterviewGroundingMixin:
         except Exception:  # noqa: BLE001 -- fail-open, see docstring
             return None
 
-    def grounding_context(self, ctx, session_id: UUID) -> dict[str, Any]:
+    def grounding_context(
+        self, ctx, session_id: UUID, *, use_ai: bool = True
+    ) -> dict[str, Any]:
         """Structural + AI-assisted grounding — spec §6.
 
         Always computes the Task 5 structural candidates first. The Task 6
@@ -284,6 +286,14 @@ class InterviewGroundingMixin:
         ``_rank_candidates_with_ai`` already being fail-open internally,
         matching the plan's own sketch for this step.
 
+        ``use_ai=False`` skips the ranking layer entirely (no provider
+        resolution, no LLM call, no token usage), so the caller gets the
+        cheap structural snapshot only. The REST GET defaults to that mode
+        via ``?rank=structural``; ``?rank=ai`` opts back in (issue #2362).
+        The default stays ``True`` because the MCP tool
+        ``interview.grounding_context`` keeps its AI-ranked, write-gated
+        behaviour unchanged.
+
         No longer wrapped in ``@atomic_transaction`` as a whole (issue
         #541): only the final ``session.save()`` below needs atomicity, so
         the DB transaction is opened just around that block, not around the
@@ -292,29 +302,30 @@ class InterviewGroundingMixin:
         session = self._get_session(ctx, session_id)
         candidates = self._structural_candidates(ctx, session)
 
-        try:
-            provider, provider_name, resolve_error = self._resolve_provider()
-            if provider is None:
-                # Mirrors BundleCompressionService._call_provider's "provider
-                # is None" branch (a debug-level log, no audit entry -- there
-                # is no call to record yet). Not configured at all is the
-                # expected default deployment shape (LLM_PROVIDER=mock), so
-                # this stays a debug log rather than a warning.
-                logger.debug(
-                    "InterviewService: no LLM provider resolved for session=%s "
-                    "(%s), grounding stays structural-only",
-                    session_id, resolve_error,
+        if use_ai:
+            try:
+                provider, provider_name, resolve_error = self._resolve_provider()
+                if provider is None:
+                    # Mirrors BundleCompressionService._call_provider's "provider
+                    # is None" branch (a debug-level log, no audit entry -- there
+                    # is no call to record yet). Not configured at all is the
+                    # expected default deployment shape (LLM_PROVIDER=mock), so
+                    # this stays a debug log rather than a warning.
+                    logger.debug(
+                        "InterviewService: no LLM provider resolved for session=%s "
+                        "(%s), grounding stays structural-only",
+                        session_id, resolve_error,
+                    )
+                elif candidates:
+                    candidates = self._rank_candidates_with_ai(
+                        ctx, session, candidates, provider, provider_name
+                    )
+            except Exception:  # noqa: BLE001 -- grounding must never block the interview (spec §6)
+                logger.warning(
+                    "InterviewService: AI-assisted grounding failed for session=%s, "
+                    "falling back to structural-only candidates",
+                    session_id, exc_info=True,
                 )
-            elif candidates:
-                candidates = self._rank_candidates_with_ai(
-                    ctx, session, candidates, provider, provider_name
-                )
-        except Exception:  # noqa: BLE001 -- grounding must never block the interview (spec §6)
-            logger.warning(
-                "InterviewService: AI-assisted grounding failed for session=%s, "
-                "falling back to structural-only candidates",
-                session_id, exc_info=True,
-            )
 
         # LLM call happens outside the transaction (issue #541) -- only the final save needs atomicity.
         with transaction.atomic():

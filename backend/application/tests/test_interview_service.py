@@ -522,6 +522,52 @@ class TestGroundingAiAssisted:
         assert "SSO login support" in titles
 
 
+class TestGroundingUseAiFlag:
+    """issue #2362: ``use_ai=False`` is the pure structural read the REST GET
+    defaults to; the default stays ``True`` so the MCP tool is unchanged."""
+
+    def test_use_ai_false_never_resolves_a_provider(self, ctx, workspace):
+        from application.requirement_service import RequirementService
+
+        RequirementService().create_requirement(
+            workspace_id=workspace.id, title="SSO login support", ctx=ctx, description=""
+        )
+        session = InterviewService().start(ctx, "Requirement", workspace.id)
+        InterviewService().answer(ctx, session.id, "title", "SSO login support")
+
+        with patch(
+            "application.interview_service.InterviewService._resolve_provider"
+        ) as resolve_provider:
+            result = InterviewService().grounding_context(
+                ctx, session.id, use_ai=False
+            )
+
+        resolve_provider.assert_not_called()
+        # The structural matcher still runs: skipping AI must not skip Task 5.
+        titles = [c["title"] for c in result["candidates"]]
+        assert "SSO login support" in titles
+
+    def test_use_ai_true_still_ranks_by_default(self, ctx, workspace):
+        from application.requirement_service import RequirementService
+
+        RequirementService().create_requirement(
+            workspace_id=workspace.id, title="SSO login support", ctx=ctx, description=""
+        )
+        session = InterviewService().start(ctx, "Requirement", workspace.id)
+        InterviewService().answer(ctx, session.id, "title", "SSO login support")
+
+        fake_provider = MagicMock()
+        fake_provider.complete.return_value = "[]"
+        with patch(
+            "application.interview_service.InterviewService._resolve_provider",
+            return_value=(fake_provider, "anthropic", None),
+        ) as resolve_provider:
+            InterviewService().grounding_context(ctx, session.id)
+
+        resolve_provider.assert_called_once_with()
+        fake_provider.complete.assert_called_once()
+
+
 class TestSetTarget:
     """issue #540: confirm a grounding_context() candidate (or any
     already-known artifact_id) as the session's formalize() update target."""

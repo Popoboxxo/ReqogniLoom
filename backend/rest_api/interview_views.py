@@ -32,6 +32,7 @@ from application.base import (
 from application.interview_service import InterviewService
 from rest_api.mixins.free_text_sanitization import FreeTextSanitizationMixin
 from rest_api.query_params import parse_uuid_param
+from rest_api.serializers import InvalidEnumValue, build_error_response
 from rest_api.views import (
     _service_error_response,
     detect_lang,
@@ -315,11 +316,35 @@ class InterviewSetTargetRequestSerializer(serializers.Serializer):
 class InterviewGroundingResponseSerializer(serializers.Serializer):
     """``GET /interviews/{id}/grounding/`` — ``{"candidates": [...]}``.
 
-    The candidate entries are produced by the structural matcher and (when a
-    real provider is configured) AI-ranked on top, so they stay free-form.
+    The candidate entries are produced by the structural matcher and, only
+    with ``?rank=ai``, AI-ranked on top, so they stay free-form.
     """
 
     candidates = serializers.ListField(child=serializers.JSONField())
+
+
+#: Accepted values of the ``?rank=`` query parameter of the grounding action
+#: (issue #2362). ``structural`` is the default: a plain GET must stay cheap
+#: and cacheable, so it never resolves a provider or spends LLM tokens.
+_GROUNDING_RANK_VALUES = ("structural", "ai")
+
+
+def _parse_grounding_rank(raw: str | None) -> str:
+    """Normalise and validate ``?rank=`` on the grounding action (issue #2362).
+
+    Absent -> ``"structural"`` (the safe default for a GET). A present value
+    is trimmed and lower-cased; anything outside
+    :data:`_GROUNDING_RANK_VALUES` raises :class:`InvalidEnumValue`, which the
+    action maps to a 400 ``VALIDATION_ERROR`` with ``allowed_values`` -- no
+    silent fallback, so ``?rank=aI`` is an explicit opt-in and ``?rank=typo``
+    cannot quietly degrade to either behaviour.
+    """
+    if raw is None:
+        return "structural"
+    normalised = str(raw).strip().lower()
+    if normalised not in _GROUNDING_RANK_VALUES:
+        raise InvalidEnumValue("rank", raw, _GROUNDING_RANK_VALUES)
+    return normalised
 
 
 #: 200 body of ``GET /api/v1/interviews/``. ``many=False`` is mandatory:
@@ -552,23 +577,62 @@ class InterviewViewSet(FreeTextSanitizationMixin, viewsets.ViewSet):
         return Response(result)
 
     @extend_schema(
-        summary="Compute structural (+ AI-ranked) grounding candidates",
+        summary="Compute structural grounding candidates",
+        parameters=[
+            OpenApiParameter(
+                "rank",
+                type=str,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                # NB: `list(...)` is shadowed by this ViewSet's own `list`
+                # method inside the class body, so unpack instead.
+                enum=[*_GROUNDING_RANK_VALUES],
+                description=(
+                    "'structural' (default) returns the cheap, cacheable "
+                    "structural matches without any LLM call; 'ai' additionally "
+                    "ranks them with the configured LLM provider. Any other "
+                    "value is a 400 VALIDATION_ERROR listing the allowed values."
+                ),
+            )
+        ],
         responses={
             200: InterviewGroundingResponseSerializer,
-            400: OpenApiResponse(description="id is not a valid UUID."),
+            400: OpenApiResponse(
+                description=(
+                    "id is not a valid UUID, or rank is not one of "
+                    "'structural'|'ai'."
+                )
+            ),
             404: OpenApiResponse(description="Session not found."),
         },
     )
     @action(detail=True, methods=["get"], url_path="grounding")
     def grounding(self, request: Request, pk: str, **kwargs: Any) -> Response:
-        """GET /api/v1/interviews/{id}/grounding/ -- structural + AI-ranked candidates."""
+        """GET /api/v1/interviews/{id}/grounding/ -- structural candidates.
+
+        ``?rank=structural`` (default) performs no provider resolution and no
+        LLM call, so the read is cheap and cacheable; ``?rank=ai`` opts into
+        the AI-ranked snapshot (issue #2362). The MCP tool
+        ``interview.grounding_context`` keeps the AI-ranked default.
+        """
         lang = detect_lang(request)
         session_id, error = parse_uuid_param(pk, lang, name="id")
         if error is not None:
             return error
         try:
+            rank = _parse_grounding_rank(request.query_params.get("rank"))
+        except InvalidEnumValue as exc:
+            # The default (localized) VALIDATION_ERROR message plus the
+            # allowed_values details block; never echo the invalid value.
+            return Response(
+                build_error_response("VALIDATION_ERROR", lang, details=exc.details),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
             ctx = get_auth_context(request)
-            result = InterviewService().grounding_context(ctx, session_id)
+            result = InterviewService().grounding_context(
+                ctx, session_id, use_ai=rank == "ai"
+            )
         except _SERVICE_EXCEPTIONS as exc:
             return _service_error_response(exc, lang)
         return Response(result)
