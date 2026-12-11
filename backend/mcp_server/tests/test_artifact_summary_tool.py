@@ -238,7 +238,7 @@ def test_manifest_lists_it_once_as_read_and_the_count_is_current() -> None:
     # three ``glossary.reference_*`` tools (330 -> 333) and the three
     # ``saved_view.*`` writes (333 -> 336), #2233's wave-2 batch (336 -> 358) and
     # #2214 wave 3's eight write tools (358 -> 366).
-    assert manifest["tool_count"] == 366
+    assert manifest["tool_count"] == 375
     assert manifest["tool_count"] == len(manifest["tools"])
 
 

@@ -871,7 +871,12 @@ class BaseToolGroup(ABC):
         try:
             return handler(params=params, auth_context=auth_context, api_key=api_key)
         except ParameterError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            # #2334: an argument-contract violation is a protocol error
+            # (-32602 INVALID_PARAMS), not a tool-execution failure -- the
+            # handler never ran. `ToolResult.invalid_params` keeps the string
+            # code VALIDATION_ERROR while marking the frame so `tools/call`
+            # answers a JSON-RPC error instead of HTTP 200 + isError.
+            return ToolResult.invalid_params(str(exc))
         except Exception as exc:
             mapped = map_tool_exception(exc)
             if mapped is not None:

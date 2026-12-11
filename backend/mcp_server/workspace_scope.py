@@ -267,6 +267,7 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
         ("arch_id", "architecture"),
         ("target_id", "artifact"),
     ),
+    "architecture.delete": (("id", "architecture"),),
     "architecture.outdate": (("id", "architecture"),),
     "architecture.reactivate": (("id", "architecture"),),
     "architecture.release": (("element_id", "architecture"),),
@@ -320,6 +321,7 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
         ("requirement_id", "requirement"),
     ),
     "context.related": _artifact_or_domain("artifact_id"),
+    "diagram.delete": (("id", "diagram"),),
     "diagram.outdate": (("id", "diagram"),),
     "diagram.reactivate": (("id", "diagram"),),
     "diagram.update": (("id", "diagram"),),
@@ -327,6 +329,7 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     # Plan F F2-T6 (ADR-026): document writes name their target by ``id``.
     "document.update": (("id", "document"),),
     "document.transition": (("id", "document"),),
+    "document.delete": (("id", "document"),),
     "document.outdate": (("id", "document"),),
     "document.reactivate": (("id", "document"),),
     "document.confirm_projection": (("id", "document"),),
@@ -338,6 +341,7 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     "work_item.transition": (("id", "work_item"),),
     "work_item.set_progress": (("id", "work_item"),),
     # P2.8: the WorkItem soft-delete/restore pair names its target by ``id`` too.
+    "work_item.delete": (("id", "work_item"),),
     "work_item.outdate": (("id", "work_item"),),
     "work_item.reactivate": (("id", "work_item"),),
     "glossary.delete": (("id", "glossary"),),
@@ -347,6 +351,7 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     "icd.update": (("id", "icd"),),
     # #2233: soft-delete/restore and the structured parameters all name the
     # ICD in the path, so the gate resolves the owning workspace from it.
+    "icd.delete": (("id", "icd"),),
     "icd.outdate": (("id", "icd"),),
     "icd.reactivate": (("id", "icd"),),
     "icd.parameter_create": (("id", "icd"),),
@@ -372,6 +377,7 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     # #2214 wave 3: accept halves of the two AI preview flows. Both name the
     # source entity by ``id``, so the gate resolves the owning workspace from it.
     "needs.accept_derived_requirements": (("id", "need"),),
+    "needs.delete": (("id", "need"),),
     "needs.outdate": (("id", "need"),),
     "needs.reactivate": (("id", "need"),),
     "needs.update": (("id", "need"),),
@@ -380,6 +386,7 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     # parent requirement by ``id``.
     "requirement.accept_decomposition": (("id", "requirement"),),
     "requirement.derive": (("parent_requirement_id", "requirement"),),
+    "requirement.delete": (("id", "requirement"),),
     "requirement.outdate": (("id", "requirement"),),
     "requirement.reactivate": (("id", "requirement"),),
     "requirement.update": (("id", "requirement"),),
@@ -415,6 +422,7 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     # unfenced Editor in A could flip the review flag of a test case in B, whose
     # service gate checks only tenant + WRITE.
     "test.mark_reviewed": (("test_case_id", "testcase"),),
+    "test.delete": (("id", "testcase"),),
     "test.outdate": (("id", "testcase"),),
     "test.reactivate": (("id", "testcase"),),
     "test.run_complete": (("run_id", "test_run"),),
@@ -666,8 +674,9 @@ FENCE_FILTERED_TOOLS: frozenset[str] = frozenset({"workspace.list"})
 #:   which may span several workspaces, so no single workspace can be the gate
 #:   target. Admin-gated in ``AttributeMigrationService`` (same reasoning as the
 #:   read-side ``attribute_migration.*`` entries).
-#: * ``link_type.create`` — creates a *global* tenant link-type definition
-#:   (``LinkTypeFacade.create_global``); it has no ``workspace_id`` parameter at
+#: * ``link_type.create`` / ``link_type.delete`` — create/delete a *global*
+#:   tenant link-type definition (``LinkTypeFacade.create_global`` /
+#:   ``delete_global``); neither has a ``workspace_id`` parameter at
 #:   all. ``link_type.update`` follows the same split: it updates the global
 #:   definition without one and switches to ``update_workspace`` (dispatcher-
 #:   gated) when a ``workspace_id`` is supplied. Both are ADMIN tier.
@@ -776,6 +785,8 @@ TENANT_SCOPED_WRITE_TOOLS: frozenset[str] = frozenset(
         "create_form_definition.import",
         "create_form_definition.set",
         "link_type.create",
+        # #2334: deletes the tenant-wide template, so it names no workspace.
+        "link_type.delete",
         "link_type.update",
         "memory.export",
         "memory.forget",

@@ -56,10 +56,11 @@ def test_hides_the_invisible_capability_groups():
 
 
 def test_includes_the_icd_group():
-    # Nine tools on this base: read/query/create/update plus the #2233 wave-2
-    # soft-delete/restore pair and the three structured-parameter tools.
+    # Ten tools on this base: read/query/create/update plus the #2233 wave-2
+    # soft-delete/restore pair, the three structured-parameter tools and the
+    # #2334 REST-DELETE alias icd.delete.
     groups = {g["name"]: g for g in _run().data["groups"]}
-    assert groups["icd"]["tool_count"] == 9
+    assert groups["icd"]["tool_count"] == 10
 
 
 def test_groups_are_sorted_by_name():

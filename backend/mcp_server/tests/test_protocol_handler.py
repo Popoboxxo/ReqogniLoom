@@ -515,6 +515,26 @@ class TestToolsCallIsError:
         assert "error" not in response
         assert response["result"]["isError"] is True
 
+    def test_invalid_params_is_jsonrpc_error_under_tools_call(self):
+        """#2334: a tool-argument error is -32602, never a 200 isError result.
+
+        ``ToolResult.invalid_params`` marks a call that never satisfied its
+        argument contract; a client checking the HTTP status or ``isError``
+        must not read it as a successful create.
+        """
+        registry = _make_registry_mock(
+            ToolResult.invalid_params(
+                "Required parameter 'title' is missing or empty."
+            )
+        )
+        handler = ProtocolHandler(tool_registry=registry)
+        body = _make_tools_call_body("requirement.create", {}, request_id=14)
+        response = handler.handle_http_request(body=body, headers=_AUTH_HEADERS)
+
+        assert "result" not in response
+        assert response["error"]["code"] == -32602  # INVALID_PARAMS
+        assert "title" in response["error"]["message"]
+
     def test_permission_denied_stays_jsonrpc_error_under_tools_call(self):
         registry = _make_registry_mock(
             ToolResult.error("PERMISSION_DENIED", "no access")

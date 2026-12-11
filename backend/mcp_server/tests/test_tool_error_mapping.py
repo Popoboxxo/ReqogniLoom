@@ -137,3 +137,19 @@ def test_generic_update_maps_integrity_error_to_conflict():
     assert result.error_code == "CONFLICT"
     # The driver message must not leak constraint/table names.
     assert "uq_glossary" not in result.message
+
+
+def test_missing_required_parameter_is_a_protocol_error():
+    """#2334: an argument-contract violation is -32602, not a 200 isError.
+
+    ``execute_tool`` marks it on the ToolResult (``protocol_error``), which is
+    what makes ``tools/call`` answer a JSON-RPC error frame. The string code
+    stays ``VALIDATION_ERROR`` for existing consumers.
+    """
+    group = GenericCrudToolGroup("glossary", lambda: _UpdateRaisesService(KeyError("unused")))
+    result = group.execute_tool("glossary.update", {}, CTX, "reqlo_test_key")
+
+    assert result.success is False
+    assert result.error_code == "VALIDATION_ERROR"
+    assert result.protocol_error is True
+    assert "id" in result.message

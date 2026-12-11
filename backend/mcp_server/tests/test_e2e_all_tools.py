@@ -1211,6 +1211,32 @@ def test_e2e_validation_error_for_missing_required_param(
 
 
 @pytest.mark.django_db(transaction=True)
+def test_e2e_tools_call_missing_required_param_is_jsonrpc_error(
+    admin_client: Client, e2e_workspace: Workspace, e2e_userrole_admin: UserRole
+):
+    """#2334: a missing required argument under ``tools/call`` is -32602.
+
+    The direct-method path above always answered a JSON-RPC error; the standard
+    ``tools/call`` envelope used to answer HTTP 200 with an ``isError`` content
+    block (and no ``isError`` flag at all for this case), so a client checking
+    the status or the flag read the failed create as a success.
+    """
+    response = post_mcp(
+        admin_client,
+        "tools/call",
+        {
+            "name": "requirement.create",
+            "arguments": {"workspace_id": str(e2e_workspace.id)},
+        },
+    )
+    assert response.status_code == 400, response.content
+    body = response.json()
+    assert "result" not in body
+    assert body["error"]["code"] == -32602  # INVALID_PARAMS
+    assert "title" in body["error"]["message"]
+
+
+@pytest.mark.django_db(transaction=True)
 def test_e2e_validation_error_for_whitespace_only_title(
     admin_client: Client, e2e_workspace: Workspace, e2e_userrole_admin: UserRole
 ):

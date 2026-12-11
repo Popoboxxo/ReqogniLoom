@@ -896,6 +896,8 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "architecture.get": (("GET", "/api/v1/architecture/{id}/"),),
     "architecture.link": (("POST", "/api/v1/trace-links/"),),
+    # #2334: the REST DELETE parity aliases of the lifecycle outdate tools.
+    "architecture.delete": (("DELETE", "/api/v1/architecture/{id}/"),),
     "architecture.outdate": (("DELETE", "/api/v1/architecture/{id}/"),),
     "architecture.query": (("GET", "/api/v1/architecture/"),),
     "architecture.reactivate": (("POST", "/api/v1/architecture/{id}/reactivate/"),),
@@ -1206,6 +1208,7 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "diagram.create": (("POST", "/api/v1/diagrams/"),),
     "diagram.get": (("GET", "/api/v1/diagrams/{id}/"),),
+    "diagram.delete": (("DELETE", "/api/v1/diagrams/{id}/"),),
     "diagram.outdate": (("DELETE", "/api/v1/diagrams/{id}/"),),
     "diagram.query": (("GET", "/api/v1/diagrams/"),),
     "diagram.reactivate": (("POST", "/api/v1/diagrams/{id}/reactivate/"),),
@@ -1219,6 +1222,7 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "document.create": (("POST", "/api/v1/documents/"),),
     "document.diff": (("GET", "/api/v1/documents/{id}/diff/"),),
+    "document.delete": (("DELETE", "/api/v1/documents/{id}/"),),
     "document.outdate": (("DELETE", "/api/v1/documents/{id}/"),),
     "document.project": (("GET", "/api/v1/documents/{id}/view/"),),
     "document.projection_status": (
@@ -1260,6 +1264,7 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     "group.move_member": (("POST", "/api/v1/groups/{id}/members/move/"),),
     "group.remove_member": (("POST", "/api/v1/groups/{id}/members/remove/"),),
     "icd.create": (("POST", "/api/v1/icds/"),),
+    "icd.delete": (("DELETE", "/api/v1/icds/{id}/"),),
     "icd.outdate": (("DELETE", "/api/v1/icds/{id}/"),),
     "icd.parameter_create": (("POST", "/api/v1/icds/{id}/parameters/"),),
     "icd.parameter_delete": (
@@ -1291,6 +1296,7 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     "issue.read": (("GET", "/api/v1/issues/{id}/"),),
     "issue.update": (("PATCH", "/api/v1/issues/{id}/"),),
     "link_type.create": (("POST", "/api/v1/link-type-defaults/"),),
+    "link_type.delete": (("DELETE", "/api/v1/link-type-defaults/{key}/"),),
     "link_type.get": (
         ("GET", "/api/v1/link-type-defaults/"),
         ("GET", "/api/v1/workspaces/{workspace_id}/link-type-definitions/"),
@@ -1384,6 +1390,7 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
         ("POST", "/api/v1/needs/{id}/derive-requirements/"),
         ("POST", "/api/v1/needs/{id}/derive/"),
     ),
+    "needs.delete": (("DELETE", "/api/v1/needs/{id}/"),),
     "needs.outdate": (("DELETE", "/api/v1/needs/{id}/"),),
     "needs.query": (("GET", "/api/v1/needs/"),),
     "needs.reactivate": (("POST", "/api/v1/needs/{id}/reactivate/"),),
@@ -1453,6 +1460,7 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "requirement.derive": (("POST", "/api/v1/requirements/{id}/derive/"),),
     "requirement.get": (("GET", "/api/v1/requirements/{id}/"),),
+    "requirement.delete": (("DELETE", "/api/v1/requirements/{id}/"),),
     "requirement.outdate": (("DELETE", "/api/v1/requirements/{id}/"),),
     "requirement.query": (("GET", "/api/v1/requirements/"),),
     "requirement.reactivate": (("POST", "/api/v1/requirements/{id}/reactivate/"),),
@@ -1517,6 +1525,10 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     "test.mark_reviewed": (
         ("POST", "/api/v1/test-cases/{id}/review/"),
         ("POST", "/api/v1/testcases/{id}/review/"),
+    ),
+    "test.delete": (
+        ("DELETE", "/api/v1/test-cases/{id}/"),
+        ("DELETE", "/api/v1/testcases/{id}/"),
     ),
     "test.outdate": (
         ("DELETE", "/api/v1/test-cases/{id}/"),
@@ -1618,6 +1630,7 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "work_item.checkpoint": (("POST", "/api/v1/work-items/"),),
     "work_item.create": (("POST", "/api/v1/work-items/"),),
+    "work_item.delete": (("DELETE", "/api/v1/work-items/{id}/"),),
     "work_item.outdate": (("DELETE", "/api/v1/work-items/{id}/"),),
     "work_item.query": (("GET", "/api/v1/work-items/"),),
     "work_item.reactivate": (("POST", "/api/v1/work-items/{id}/reactivate/"),),

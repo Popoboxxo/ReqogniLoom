@@ -59,6 +59,8 @@ WRITE_TOOLS = frozenset(
         "work_item.set_progress",
         "work_item.checkpoint",
         "work_item.outdate",
+        # #2334: the REST DELETE alias of work_item.outdate.
+        "work_item.delete",
         "work_item.reactivate",
     }
 )
@@ -140,7 +142,7 @@ def _create(api_key: str, workspace_id: str, document_id: str, **overrides: Any)
 # ---------------------------------------------------------------------------
 
 
-def test_all_ten_tools_are_published_with_the_right_classification() -> None:
+def test_all_tools_are_published_with_the_right_classification() -> None:
     tools = {tool["name"]: tool for tool in build_manifest()["tools"]}
     for name in ALL_TOOLS:
         assert name in tools, f"{name} missing from the catalogue"

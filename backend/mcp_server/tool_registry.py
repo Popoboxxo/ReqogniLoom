@@ -327,6 +327,8 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
         write_tools=(
             "requirement.create",
             "requirement.decompose",
+            # #2334: the REST DELETE twin of requirement.outdate.
+            "requirement.delete",
             "requirement.derive",
             "requirement.outdate",
             "requirement.reactivate",
@@ -366,6 +368,8 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
         write_tools=(
             "architecture.create",
             "architecture.decompose_commit",
+            # #2334: the REST DELETE twin of architecture.outdate.
+            "architecture.delete",
             "architecture.link",
             "architecture.outdate",
             "architecture.reactivate",
@@ -383,6 +387,8 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
         write_tools=(
             "test.create",
             "test.derive_from_requirement",
+            # #2334: the REST DELETE twin of test.outdate.
+            "test.delete",
             "test.link",
             "test.mark_reviewed",
             "test.outdate",
@@ -724,6 +730,8 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
             # #2233: the canvas auto-save sub-resource (POST + PUT).
             "diagram.canvas_strokes",
             "diagram.create",
+            # #2334: the REST DELETE twin of diagram.outdate.
+            "diagram.delete",
             "diagram.outdate",
             "diagram.reactivate",
             "diagram.update",
@@ -743,6 +751,8 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
             # present. It now has its own write tool.
             "document.confirm_projection",
             "document.create",
+            # #2334: the REST DELETE twin of document.outdate.
+            "document.delete",
             "document.outdate",
             "document.reactivate",
             "document.transition",
@@ -760,6 +770,8 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
         write_tools=(
             "work_item.checkpoint",
             "work_item.create",
+            # #2334: the REST DELETE twin of work_item.outdate.
+            "work_item.delete",
             "work_item.outdate",
             "work_item.reactivate",
             "work_item.set_progress",
@@ -898,6 +910,10 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
     ),
     _GroupSpec(
         prefix="link_type", group_key="link_type",
+        write_tools=(
+            # #2334: DELETE /api/v1/link-type-defaults/{key}/ parity.
+            "link_type.delete",
+        ),
         read_only=frozenset({
             "link_type.get",
             "link_type.list",
@@ -969,6 +985,8 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
         prefix="icd", group_key="icd",
         write_tools=(
             "icd.create",
+            # #2334: the REST DELETE twin of icd.outdate.
+            "icd.delete",
             # #2233: soft-delete/restore (#1381) and the structured parameters.
             "icd.outdate",
             "icd.parameter_create",
