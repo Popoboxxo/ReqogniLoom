@@ -62,7 +62,9 @@ class LinkType(str, Enum):
     # Issue #950: re-introduced after the consolidation retired the legacy keys
     # of the same names. `refines` is Requirement -> Requirement; `satisfies`
     # and `realizes` are Requirement -> Goal (only `satisfies` is
-    # coverage-relevant — the ISO 15288/29148 validation edge).
+    # coverage-relevant — the ISO 15288/29148 validation edge). Since #2349
+    # `satisfies` also accepts Requirement -> ArchitectureElement (any element
+    # type; #877 had limited it to function elements).
     REFINES = "refines"
     SATISFIES = "satisfies"
     REALIZES = "realizes"

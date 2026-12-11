@@ -7,6 +7,7 @@ from link_types.builtin import (
     SUSPECT_RULES,
     SWAPPED_LEGACY_KEYS,
     builtin_definition,
+    builtin_pair_matrix,
 )
 
 EXPECTED_KEYS = {
@@ -125,6 +126,18 @@ def test_derives_from_gained_the_architecture_pair_from_refines():
     assert {"source_type": "ArchitectureElement", "target_type": "ArchitectureElement"} in pairs
 
 
+def test_derives_from_connects_the_need_layer_in_both_directions():
+    """#2349: the V-model chain Need -> Requirement is a derivation too.
+
+    The reverse ``Requirement -> StakeholderNeed`` stays: existing rows carry it
+    and the AI derivation tools write the new artifact as source (child ->
+    parent). Only the forward spelling was missing.
+    """
+    pairs = BUILTIN_LINK_TYPES["derives-from"]["allowed_pairs"]
+    assert {"source_type": "StakeholderNeed", "target_type": "Requirement"} in pairs
+    assert {"source_type": "Requirement", "target_type": "StakeholderNeed"} in pairs
+
+
 def test_references_targets_are_a_list_not_a_fixed_triple():
     pairs = BUILTIN_LINK_TYPES["references"]["allowed_pairs"]
     reference_entities = [
@@ -192,8 +205,9 @@ def test_satisfaction_types_have_the_expected_pairs():
     assert BUILTIN_LINK_TYPES["satisfies"]["allowed_pairs"] == [
         {"source_type": "Requirement", "target_type": "Goal"},
         {"source_type": "StakeholderNeed", "target_type": "Goal"},
-        # #877 (B3-T3): a Requirement may satisfy a *function* element.
-        {"source_type": "Requirement", "target_type": "ArchitectureElement:function"},
+        # #877 (B3-T3) added the function element; #2349 widened it to the
+        # untagged pair, which matches every element type (function included).
+        {"source_type": "Requirement", "target_type": "ArchitectureElement"},
     ]
     assert BUILTIN_LINK_TYPES["realizes"]["allowed_pairs"] == [
         {"source_type": "Requirement", "target_type": "Goal"}
@@ -312,6 +326,18 @@ def test_legacy_mapping_covers_every_retired_key():
         "copy-of": None,
     }
     assert SWAPPED_LEGACY_KEYS == {"satisfies", "implements"}
+
+
+def test_the_pair_matrix_is_generated_from_the_definitions():
+    """#2349: the OpenAPI matrix text is derived, never a second hand-copy."""
+    matrix = builtin_pair_matrix()
+    for key in BUILTIN_LINK_TYPES:
+        assert f"* {key}: " in matrix, key
+    assert "StakeholderNeed -> Requirement" in matrix
+    assert (
+        "satisfies: Requirement -> Goal, StakeholderNeed -> Goal, "
+        "Requirement -> ArchitectureElement" in matrix
+    )
 
 
 def test_builtin_definition_returns_an_isolated_copy():
