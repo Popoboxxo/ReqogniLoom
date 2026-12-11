@@ -7,6 +7,7 @@ import "@testing-library/jest-dom";
 import { beforeEach } from "vitest";
 
 import { queryClient } from "../queries/queryClient";
+import { clearWorkspaceListCache } from "../utils/workspaceListCache";
 
 // Issue #2344: the shared QueryClient now caches the per-(workspace, item type)
 // attribute definition/schema reads. Each test mocks the API on its own, so an
@@ -15,6 +16,10 @@ import { queryClient } from "../queries/queryClient";
 // client's retry/default configuration intact.
 beforeEach(() => {
   queryClient.removeQueries({ queryKey: ["attribute-definitions"] });
+  // Issue #2342: the workspace list is cached per tab across page loads. Tests
+  // mount fresh providers against fresh mocks, so the cache must not survive
+  // from one test into the next.
+  clearWorkspaceListCache();
 });
 
 // Polyfill ResizeObserver for jsdom (not implemented natively in jsdom).

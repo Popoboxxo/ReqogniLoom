@@ -401,3 +401,89 @@ describe("WorkspaceContext / preset normalization (dashboard robustness)", () =>
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+// Issue #2342: the workspace list is fetched once per session, not per route.
+//
+// Every route load used to re-walk GET /workspaces/ (4 pages × ~60 KB for 366
+// workspaces) even though the list only feeds the workspace switcher. The
+// bootstrap now reuses a session-scoped cache, so a second mount of the
+// provider (the next page load of the same tab) must issue no list request at
+// all while the entry is fresh.
+// ---------------------------------------------------------------------------
+
+describe("WorkspaceContext / workspace list session cache (#2342)", () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    vi.clearAllMocks();
+    installLocalStorageStub();
+  });
+
+  it("does not re-walk GET /workspaces/ on the next mount within staleTime", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/auth/me/")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            user: {
+              id: "u-1",
+              username: "tester",
+              email: "t@x",
+              first_name: "",
+              last_name: "",
+              is_active: true,
+              tenant_id: null,
+              roles: ["admin"],
+            },
+            tenant_id: null,
+            roles: ["admin"],
+          }),
+        } as unknown as Response;
+      }
+      if (url.includes("/workspaces/")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            count: 2,
+            next: null,
+            previous: null,
+            results: [makeWorkspace("ws-1", "WS 1"), makeWorkspace("ws-2", "WS 2")],
+          }),
+        } as unknown as Response;
+      }
+      return { ok: true, status: 200, json: async () => ({}) } as unknown as Response;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const mount = (): ReturnType<typeof render> =>
+      render(
+        <AuthProvider>
+          <ThemeProvider>
+            <WorkspaceProvider>
+              <WorkspaceCountDisplay />
+            </WorkspaceProvider>
+          </ThemeProvider>
+        </AuthProvider>
+      );
+
+    const first = mount();
+    await waitFor(() => {
+      expect(screen.getByTestId("ws-count").textContent).toBe("2");
+    });
+    first.unmount();
+
+    // The next "page load" of the same tab: fresh provider, same sessionStorage.
+    mount();
+    await waitFor(() => {
+      expect(screen.getByTestId("ws-count").textContent).toBe("2");
+    });
+
+    const workspaceListCalls = fetchMock.mock.calls.filter(([input]) =>
+      String(input).includes("/workspaces/")
+    );
+    expect(workspaceListCalls).toHaveLength(1);
+  });
+});

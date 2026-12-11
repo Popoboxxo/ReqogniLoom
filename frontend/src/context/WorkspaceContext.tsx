@@ -51,6 +51,11 @@ import { workspacesApi } from "../api/workspaces";
 import { type FeatureOverrides, type OptionalArtifactFeature } from "../api/preferences";
 import { useAuth } from "./AuthContext";
 import { safeLocalStorage, safeSessionStorage } from "../utils/safeStorage";
+import {
+  clearWorkspaceListCache,
+  readWorkspaceListCache,
+  writeWorkspaceListCache,
+} from "../utils/workspaceListCache";
 import { PLACEHOLDER_WORKSPACE_ID } from "../utils/workspaceId";
 import { useWorkspaceLanguage } from "../hooks/useWorkspaceLanguage";
 import { useWorkspacePreferences } from "../hooks/useWorkspacePreferences";
@@ -333,35 +338,50 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.El
   // step from the state application lets the bootstrap effect drop a stale
   // response on logout (FE-002) while explicit `reloadWorkspaces()` callers
   // keep the exact previous behaviour.
-  const fetchWorkspaces = useCallback(async (selectId?: string): Promise<LoadedWorkspaces> => {
-    try {
-      // Code-review GESAMTTEST_BERICHT §10.2 (Critical): `list()` only
-      // returns page 1 (default page size 25) — a tenant with more
-      // workspaces than that had entries #26+ unreachable via the UI
-      // switcher (no pagination, no search there). `listAll()` follows
-      // `next` across all pages via the shared `getAllPages` helper.
-      const all = await workspacesApi.listAll();
-      const list = all.map(normalizePreset);
-      // #2341: the persisted id is read only here, after the list arrived,
-      // and used only as a candidate that must be found in it.
-      const persistedId = readPersistedWorkspaceId();
-      const explicit = selectId ? list.find((w) => w.id === selectId) : undefined;
-      const persisted = persistedId ? list.find((w) => w.id === persistedId) : undefined;
-      // An explicit `selectId` wins; otherwise a persisted id that is still
-      // listed and active, then the first active workspace, then a persisted
-      // closed one (so its last state survives), then the first entry.
-      const selected =
-        explicit ??
-        (persisted?.is_active ? persisted : undefined) ??
-        list.find((w) => w.is_active) ??
-        persisted ??
-        list[0] ??
-        null;
-      return { list, selected, loadFailed: false };
-    } catch {
-      return { list: [], selected: null, loadFailed: true };
-    }
-  }, []);
+  //
+  // #2342: the bootstrap reuses a fresh session-scoped cache of the list
+  // instead of re-walking `GET /workspaces/` on every route load (a full page
+  // load per route used to cost 4 requests × ~60 KB for 366 workspaces). A
+  // `forceRefresh` (explicit reload after create/update/switch) always goes to
+  // the network and refreshes the cache.
+  const fetchWorkspaces = useCallback(
+    async (selectId?: string, forceRefresh = false): Promise<LoadedWorkspaces> => {
+      try {
+        // Code-review GESAMTTEST_BERICHT §10.2 (Critical): `list()` only
+        // returns page 1 (default page size 25) — a tenant with more
+        // workspaces than that had entries #26+ unreachable via the UI
+        // switcher (no pagination, no search there). `listAll()` follows
+        // `next` across all pages via the shared `getAllPages` helper.
+        const cached = forceRefresh ? null : readWorkspaceListCache();
+        const all = cached ?? (await workspacesApi.listAll());
+        // An empty answer is not cached: it often means "nothing readable right
+        // now" (permissions, transient backend state) and caching it would hide
+        // a later grant for the whole stale window. The retry path
+        // (`reloadWorkspaces`) force-refreshes anyway.
+        if (!cached && all.length > 0) writeWorkspaceListCache(all);
+        const list = all.map(normalizePreset);
+        // #2341: the persisted id is read only here, after the list arrived,
+        // and used only as a candidate that must be found in it.
+        const persistedId = readPersistedWorkspaceId();
+        const explicit = selectId ? list.find((w) => w.id === selectId) : undefined;
+        const persisted = persistedId ? list.find((w) => w.id === persistedId) : undefined;
+        // An explicit `selectId` wins; otherwise a persisted id that is still
+        // listed and active, then the first active workspace, then a persisted
+        // closed one (so its last state survives), then the first entry.
+        const selected =
+          explicit ??
+          (persisted?.is_active ? persisted : undefined) ??
+          list.find((w) => w.is_active) ??
+          persisted ??
+          list[0] ??
+          null;
+        return { list, selected, loadFailed: false };
+      } catch {
+        return { list: [], selected: null, loadFailed: true };
+      }
+    },
+    []
+  );
 
   const applyLoadedWorkspaces = useCallback(
     ({ list, selected, loadFailed }: LoadedWorkspaces): void => {
@@ -389,10 +409,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.El
   );
 
   // Reusable loader so callers can refresh workspaces (e.g. after create).
+  // #2342: an explicit reload is always authoritative and refreshes the
+  // session cache, so it bypasses the cached list.
   const reloadWorkspaces = useCallback(
     async (selectId?: string): Promise<void> => {
       setIsLoadingWorkspace(true);
-      applyLoadedWorkspaces(await fetchWorkspaces(selectId));
+      applyLoadedWorkspaces(await fetchWorkspaces(selectId, true));
     },
     [fetchWorkspaces, applyLoadedWorkspaces]
   );
@@ -415,6 +437,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.El
       // after the next login, and keeping them preserves the user's choice.
       if (wasAuthenticated) {
         setActiveWorkspaceState(DEFAULT_WORKSPACE);
+        // #2342: the cached workspace list is user-scoped, so a real logout
+        // drops it; the next login must not inherit the previous user's list.
+        clearWorkspaceListCache();
       }
       // Code-review R-02: WorkspaceProvider also wraps `/login`, and
       // `AuthContext.logout()` does not reload the page — without this, a
