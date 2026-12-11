@@ -36,6 +36,7 @@ import {
 import { promptVariablesApi, type PromptVariableState } from "../../api/prompt-variables";
 import { PromptVariableTable } from "./PromptVariableTable";
 import { PromptEditor } from "./PromptEditor";
+import { PromptSourceBadge } from "./PromptSourceBadge";
 import styles from "./AiPromptsSection.module.css";
 import { classifyUserError, toUserErrorMessage } from "../../utils/userErrorMessage";
 import { useReportDirty } from "../../hooks/use-report-dirty";
@@ -172,7 +173,7 @@ export function AiPromptsSection({
     setVariables(variablesResult.status === "fulfilled" ? variablesResult.value.variables : []);
 
     setIsLoading(false);
-  }, [workspaceId]);
+  }, [workspaceId, t]);
 
   useEffect(() => {
     void load();
@@ -261,7 +262,19 @@ export function AiPromptsSection({
     if (origin === "global") {
       return t("settings.promptTemplates.origin.global", "Globaler Standard");
     }
-    return t("settings.promptTemplates.origin.factory", "Werkseinstellung");
+    // Issue #2347: the effective scope can now also be the deployment's
+    // configured prompt source (git-pinned/local, #2265). Falling through to
+    // "factory" would have mislabelled those bodies as Werkseinstellung.
+    if (origin === "git-pinned" || origin === "git") {
+      return t("settings.promptTemplates.source.gitPinned");
+    }
+    if (origin === "local") {
+      return t("settings.promptTemplates.source.local");
+    }
+    if (origin === "factory") {
+      return t("settings.promptTemplates.origin.factory", "Werkseinstellung");
+    }
+    return t("settings.promptTemplates.source.unknown");
   };
 
   if (isLoading) {
@@ -351,6 +364,12 @@ export function AiPromptsSection({
                 {originLabel(origin)}
               </span>
             </label>
+            {/* #2347: read-only provenance of the body actually in effect
+                (workspace/global row, configured git-pinned/local source, or
+                factory). The origin badge above only describes the scope this
+                editor writes; this line answers "where does the prompt come
+                from?". */}
+            <PromptSourceBadge slotName={slot.name} source={slot} />
             {/* #2263: CodeMirror-based prompt editor — `{` completion from the
                 slot's allowed variables, variable chips and live stage-1 lint.
                 Same value/onChange contract as the textarea it replaces. */}

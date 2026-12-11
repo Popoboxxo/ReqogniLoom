@@ -23,8 +23,22 @@ import { apiClient } from "./client";
 // Types
 // ---------------------------------------------------------------------------
 
-/** Which scope an effective prompt value came from. */
-export type PromptSlotScope = "workspace" | "global" | "factory";
+/**
+ * Which level supplied an effective prompt value.
+ *
+ * `git-pinned` and `local` are the deployment-configured prompt source
+ * (issue #2265): a read-only template tree outside the database.
+ */
+export type PromptSlotScope = "workspace" | "global" | "git-pinned" | "local" | "factory";
+
+/**
+ * Known provenance kinds of an effective prompt body.
+ *
+ * Kept as a documentation union only: {@link PromptSlotState.source_kind} is a
+ * plain string because the backend may add kinds, and the UI must degrade
+ * gracefully instead of failing to compile.
+ */
+export type PromptSourceKind = "workspace" | "global" | "git-pinned" | "local" | "factory";
 
 /** One prompt slot with its content at every scope (GET/PUT/DELETE shape). */
 export interface PromptSlotState {
@@ -42,6 +56,22 @@ export interface PromptSlotState {
   /** The content that actually applies at the requested scope. */
   effective_content: string;
   effective_scope: PromptSlotScope;
+  /**
+   * Provenance of the effective body (issue #2265, surfaced in #2347):
+   * `workspace` | `global` | `git-pinned` | `local` | `factory`.
+   *
+   * Optional because an older server may not send it; a missing value renders
+   * no provenance badge rather than a wrong one.
+   */
+  source_kind?: string;
+  /** Configured git ref when the source is `git-pinned`, else `null`. */
+  source_ref?: string | null;
+  /** Commit SHA the git ref resolved to (`git-pinned`) — the reproducibility anchor. */
+  source_sha?: string | null;
+  /** File path inside a `git-pinned`/`local` source, else `null`. */
+  source_path?: string | null;
+  /** Backend-provided short origin label, e.g. `git@v1.4.2` or `local:/prompts`. */
+  source_label?: string;
   /** Code-bound variables this slot's render call supplies. */
   data_variables: string[];
   /** Config variables the effective body actually references. */
