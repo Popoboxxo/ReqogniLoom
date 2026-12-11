@@ -600,3 +600,72 @@ class TestInterviewSetTarget:
         )
 
         assert response.status_code == 400
+
+
+class TestInterviewGroundingRank:
+    """Issue #2362: a plain GET must not silently spend LLM tokens.
+
+    ``?rank=structural`` (the default) is a pure structural read -- no
+    provider resolution, no LLM call. ``?rank=ai`` opts back into the
+    AI-ranked snapshot. The MCP tool keeps the AI-ranked default (see
+    ``mcp_server/tests/test_interview_tool_group.py``).
+    """
+
+    @staticmethod
+    def _start_session(authed_client, workspace) -> str:
+        response = authed_client.post(
+            "/api/v1/interviews/",
+            {"artifact_type": "Requirement", "workspace_id": str(workspace.id)},
+            format="json",
+        )
+        assert response.status_code == 201, response.content
+        return response.data["id"]
+
+    @pytest.mark.parametrize("query", ["", "?rank=structural"])
+    def test_default_and_structural_make_no_provider_call(
+        self, authed_client, workspace, query
+    ):
+        session_id = self._start_session(authed_client, workspace)
+
+        with patch(
+            "application.interview_service.InterviewService._resolve_provider"
+        ) as resolve_provider:
+            response = authed_client.get(
+                f"/api/v1/interviews/{session_id}/grounding/{query}"
+            )
+
+        assert response.status_code == 200, response.content
+        assert "candidates" in response.data
+        resolve_provider.assert_not_called()
+
+    def test_rank_ai_resolves_the_provider(self, authed_client, workspace):
+        session_id = self._start_session(authed_client, workspace)
+
+        with patch(
+            "application.interview_service.InterviewService._resolve_provider",
+            return_value=(None, "mock", None),
+        ) as resolve_provider:
+            response = authed_client.get(
+                f"/api/v1/interviews/{session_id}/grounding/?rank=ai"
+            )
+
+        assert response.status_code == 200, response.content
+        resolve_provider.assert_called_once_with()
+
+    def test_invalid_rank_returns_400_with_allowed_values(
+        self, authed_client, workspace
+    ):
+        session_id = self._start_session(authed_client, workspace)
+
+        response = authed_client.get(
+            f"/api/v1/interviews/{session_id}/grounding/?rank=ranked"
+        )
+
+        assert response.status_code == 400, response.content
+        body = response.json()
+        assert body["error"]["code"] == "VALIDATION_ERROR"
+        assert body["error"]["details"] == [
+            {"field": "rank", "allowed_values": ["structural", "ai"]}
+        ]
+        # The invalid value is never echoed back, only the allowed ones.
+        assert "ranked" not in body["error"]["message"]
