@@ -57,9 +57,16 @@ vi.mock("../../api/prompt-variables", () => ({
 vi.mock("react-i18next", () => {
   // `t(key)` → key, `t(key, "fallback")` → fallback. #2263 added calls whose
   // second argument is an interpolation object: those resolve to the key here,
-  // matching the "no locale files in unit tests" convention.
+  // matching the "no locale files in unit tests" convention. The #2347 source
+  // badge gets a tiny dictionary so its assertions read like the UI copy.
+  const messages: Record<string, string> = {
+    "settings.promptTemplates.source.label": "Effective source",
+    "settings.promptTemplates.source.gitPinned": "Git-pinned",
+    "settings.promptTemplates.source.local": "Local",
+    "settings.promptTemplates.source.unknown": "Unknown source",
+  };
   const t = (_key: string, second?: unknown): string =>
-    typeof second === "string" ? second : _key;
+    typeof second === "string" ? second : (messages[_key] ?? _key);
   return { useTranslation: () => ({ t }) };
 });
 
@@ -307,5 +314,88 @@ describe("AiPromptsSection — interview slots (Spec 3 §7)", () => {
     render(<AiPromptsSection workspaceId={WORKSPACE_ID} />);
 
     expect(await screen.findByText(/transcript_json/i)).toBeInTheDocument();
+  });
+});
+
+describe("AiPromptsSection — effective prompt source (#2347)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("renders the git-pinned source with ref and short sha from the API payload", async () => {
+    vi.mocked(api.listSlots).mockResolvedValue({
+      slots: [
+        slot("need_to_sysreq", {
+          effective_content: "git pinned need",
+          effective_scope: "git-pinned",
+          source_kind: "git-pinned",
+          source_ref: "v1.4.2",
+          source_sha: "abc1234def5678",
+          source_path: "prompts/need_to_sysreq.md",
+          source_label: "git@v1.4.2",
+        }),
+      ],
+      count: 1,
+      workspace_id: WORKSPACE_ID,
+    });
+
+    render(<AiPromptsSection workspaceId={WORKSPACE_ID} />);
+
+    const badge = await screen.findByTestId("prompt-need_to_sysreq-provenance");
+    expect(badge).toHaveTextContent("Effective source");
+    expect(badge).toHaveTextContent("Git-pinned");
+    expect(badge).toHaveTextContent("v1.4.2");
+    expect(badge).toHaveTextContent("@ abc1234");
+    expect(badge).toHaveAttribute("data-source-kind", "git-pinned");
+  });
+
+  it("renders the local source path", async () => {
+    vi.mocked(api.listSlots).mockResolvedValue({
+      slots: [
+        slot("need_to_sysreq", {
+          effective_content: "local need",
+          effective_scope: "local",
+          source_kind: "local",
+          source_path: "/opt/prompts/need_to_sysreq.md",
+          source_label: "local:/opt/prompts",
+        }),
+      ],
+      count: 1,
+      workspace_id: WORKSPACE_ID,
+    });
+
+    render(<AiPromptsSection workspaceId={WORKSPACE_ID} />);
+
+    const badge = await screen.findByTestId("prompt-need_to_sysreq-provenance");
+    expect(badge).toHaveTextContent("Local");
+    expect(badge).toHaveTextContent("/opt/prompts/need_to_sysreq.md");
+  });
+
+  it("degrades an unknown source kind gracefully", async () => {
+    vi.mocked(api.listSlots).mockResolvedValue({
+      slots: [slot("need_to_sysreq", { source_kind: "s3-bucket" })],
+      count: 1,
+      workspace_id: WORKSPACE_ID,
+    });
+
+    render(<AiPromptsSection workspaceId={WORKSPACE_ID} />);
+
+    const badge = await screen.findByTestId("prompt-need_to_sysreq-provenance");
+    expect(badge).toHaveTextContent("Unknown source");
+    expect(badge).toHaveTextContent("s3-bucket");
+    expect(badge).toHaveAttribute("data-source-kind", "s3-bucket");
+  });
+
+  it("renders no provenance badge when the server omits the source fields", async () => {
+    vi.mocked(api.listSlots).mockResolvedValue({
+      slots: [slot("need_to_sysreq")],
+      count: 1,
+      workspace_id: WORKSPACE_ID,
+    });
+
+    render(<AiPromptsSection workspaceId={WORKSPACE_ID} />);
+
+    await screen.findByTestId("prompt-need_to_sysreq-input");
+    expect(screen.queryByTestId("prompt-need_to_sysreq-provenance")).toBeNull();
   });
 });

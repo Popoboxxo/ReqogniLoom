@@ -1697,6 +1697,12 @@
         "global": "Globaler Standard",
         "factory": "Werkseinstellung"
       },
+      "source": {
+        "label": "Effektive Quelle",
+        "gitPinned": "Git-gepinnt",
+        "local": "Lokal",
+        "unknown": "Unbekannte Quelle"
+      },
       "slot": {
         "need_to_sysreq": "Stakeholder Need → Systemanforderungen",
         "sysreq_to_arch_assign": "Systemanforderung → Architekturzuordnung",
