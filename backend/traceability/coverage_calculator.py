@@ -33,6 +33,7 @@ from django.db import connection
 
 from persistence.models import Requirement, StakeholderNeed, TraceLink
 from persistence.tenancy import TenantContext
+from traceability.coverage_status import derive_status_light, resolve_target_ratio
 from traceability.exceptions import BaselineCoverageNotSupportedError, InvalidFilterError
 from traceability.types import (
     CoverageData,
@@ -112,6 +113,7 @@ class CoverageCalculator:
         *,
         include_outdated: bool = False,
         include_unreviewed_ai: bool = False,
+        target_ratio: float | None = None,
     ) -> CoverageReport:
         """Compute test coverage for Requirements in a workspace.
 
@@ -149,11 +151,19 @@ class CoverageCalculator:
                   TestCase at all (e.g. an ADR) never counts as coverage
                   (GH-396).
 
+            target_ratio: #2331. Optional 0…1 coverage target for this report
+                (a workspace threshold). ``None`` (default) uses
+                ``settings.COVERAGE_TARGET_RATIO``. Only the derived
+                ``target_ratio``/``status_light`` fields are affected; the
+                percentage itself is unchanged.
+
         Returns:
-            CoverageReport with total, covered, uncovered, percentage.
+            CoverageReport with total, covered, uncovered, percentage, plus the
+            #2331 ``target_ratio``/``status_light``.
         """
         t0 = time.monotonic()
         tenant_id = TenantContext.get_tenant()
+        resolved_target = resolve_target_ratio(target_ratio)
 
         # Validate optional filters (REQ-L2-TE-007)
         if artifact_type is not None and artifact_type not in _VALID_ARTIFACT_TYPES:
@@ -169,7 +179,14 @@ class CoverageCalculator:
         total = len(requirements)
         if total == 0:
             return CoverageReport(
-                total=0, covered=0, uncovered=[], percentage=0.0
+                total=0,
+                covered=0,
+                uncovered=[],
+                percentage=0.0,
+                target_ratio=resolved_target,
+                # Nothing to cover is not a gap: an empty workspace is
+                # vacuously complete, never "critical".
+                status_light=derive_status_light(0.0, resolved_target, 0),
             )
 
         req_artifact_ids = [str(r["artifact_id"]) for r in requirements]
@@ -213,6 +230,12 @@ class CoverageCalculator:
             # #424: distinct TestCase artifacts excluded *solely* because they
             # are unreviewed AI content. Always 0 on the raw view.
             pending_ai_review=len(pending_ai_review_ids),
+            # #2331: the target the percentage is measured against and the
+            # derived traffic light, so 0.0 % cannot read as "done".
+            target_ratio=resolved_target,
+            status_light=derive_status_light(
+                percentage, resolved_target, total
+            ),
         )
 
     def validation_coverage(

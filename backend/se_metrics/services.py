@@ -10,6 +10,7 @@ This module is the ONLY public import surface for downstream consumers
 Public import paths:
     from se_metrics.services import compute_metrics
     from se_metrics.services import get_threshold_config, save_threshold_config
+    from se_metrics.services import coverage_target_ratio
     from se_metrics.services import MetricsResult, ThresholdConfig
 
 Interface coverage:
@@ -174,6 +175,29 @@ def get_threshold_config(workspace_id: str) -> ThresholdConfig | None:
     return _get_cache_manager().get_threshold_config(workspace_id)
 
 
+def coverage_target_ratio(workspace_id: str) -> float | None:
+    """Return the workspace's traceability-coverage target as a 0…1 ratio.
+
+    ``WorkspaceThresholdConfig.traceability_coverage_min`` is stored as a
+    percentage (0…100) for the metrics evaluator; the coverage report publishes
+    its target as a 0…1 ratio (#2331). Converting in one place keeps the two
+    surfaces from drifting apart.
+
+    Args:
+        workspace_id: Workspace UUID string.
+
+    Returns:
+        The configured ratio, or ``None`` when the workspace has no threshold
+        configuration or no coverage minimum set (the caller then falls back to
+        ``settings.COVERAGE_TARGET_RATIO``). A stored value outside 0…100 is
+        returned unchanged here and clamped by the report's own ratio resolver.
+    """
+    config = get_threshold_config(workspace_id)
+    if config is None or config.traceability_coverage_min is None:
+        return None
+    return config.traceability_coverage_min / 100.0
+
+
 def save_threshold_config(
     workspace_id: str,
     tenant_id: str,
@@ -323,6 +347,7 @@ def get_metric_values(
 __all__ = [
     "compute_metrics",
     "get_threshold_config",
+    "coverage_target_ratio",
     "save_threshold_config",
     "invalidate_cache",
     # Issue #1265 central statistics registry

@@ -55,6 +55,8 @@ import { ListToolbar } from "../shared/ListToolbar";
 import { EmptyState } from "../shared/EmptyState";
 import { Spinner } from "../shared/Spinner/Spinner";
 import { PendingAiReviewNote } from "./PendingAiReviewNote";
+import { CoverageStatusBadge } from "./CoverageStatusBadge";
+import { useCoverageSummary } from "./useCoverageSummary";
 import { ImpactDrawer } from "./ImpactDrawer";
 import { IMPACT_PRESET_STORAGE_KEY } from "../ImpactView/impact-preset";
 import type { ImpactPreset } from "../ImpactView/impact-preset";
@@ -609,6 +611,11 @@ function CoveragePanel({
   t: TFunction;
 }): JSX.Element {
   const coveredCount = requirements.length - uncoveredCount;
+  // #2331: one summary fetch shared with the pending-AI-review note below, so
+  // the ratio/target/traffic light and that note describe the same measurement.
+  const { summary, includeUnreviewedAi, setIncludeUnreviewedAi } = useCoverageSummary(
+    activeWorkspace?.id
+  );
   return (
     <div className={styles.coveragePanel} data-testid="traceability-coverage-panel">
       <p className={styles.coverageSummary} data-testid="traceability-coverage-summary">
@@ -621,6 +628,18 @@ function CoveragePanel({
             uncovered: uncoveredCount,
           }
         )}
+        {/* #2331: target + traffic light next to the ratio, so 0.0 % cannot
+            read as "done". The badge carries a text label, never colour only. */}
+        {summary ? (
+          <>
+            {" · "}
+            {t("traceability.coverageRatio", { percentage: summary.percentage })}
+            {" · "}
+            {t("traceability.coverageTarget", { target: Math.round(summary.target_ratio * 100) })}
+            {" · "}
+            <CoverageStatusBadge status={summary.status_light} />
+          </>
+        ) : null}
       </p>
       <label className={styles.coverageToggle}>
         <input
@@ -633,8 +652,15 @@ function CoveragePanel({
       </label>
       {/* #424: unreviewed AI test cases do not count as coverage, but the
           exclusion must be visible and reversible from where coverage is
-          shown. The component owns its own loading/error/empty states. */}
-      {activeWorkspace && <PendingAiReviewNote workspaceId={activeWorkspace.id} />}
+          shown. The component owns its own empty state; the summary is shared
+          with the traffic light above (#2331). */}
+      {activeWorkspace && (
+        <PendingAiReviewNote
+          summary={summary}
+          includeUnreviewedAi={includeUnreviewedAi}
+          onToggleIncludeUnreviewedAi={setIncludeUnreviewedAi}
+        />
+      )}
     </div>
   );
 }

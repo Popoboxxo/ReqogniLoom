@@ -24,6 +24,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import type { Requirement, TraceLink } from "../../types";
+import type { RequirementCoverageReport } from "../../api/requirements";
 
 // ---------------------------------------------------------------------------
 // Module mocks (must precede component import)
@@ -393,6 +394,20 @@ const COVERAGE_REQUIREMENTS = [
   },
 ];
 
+/** #2331: the server summary the coverage panel renders target/ampel from. */
+const COVERAGE_REPORT: RequirementCoverageReport = {
+  summary: {
+    total: 2,
+    covered: 1,
+    percentage: 50.0,
+    pending_ai_review: 0,
+    target_ratio: 0.8,
+    status_light: "warn",
+    uncovered_requirement_ids: ["req-002"],
+  },
+  requirements: [],
+};
+
 describe("TraceabilityView — readable endpoints and coverage (#413)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -401,6 +416,7 @@ describe("TraceabilityView — readable endpoints and coverage (#413)", () => {
     vi.mocked(requirementsModule.requirementsApi.listAll).mockResolvedValue(
       COVERAGE_REQUIREMENTS as unknown as Requirement[]
     );
+    vi.mocked(requirementsModule.requirementsApi.coverageReport).mockResolvedValue(COVERAGE_REPORT);
   });
 
   it("[#413] renders endpoint titles and artifact types instead of bare UUID pairs", async () => {
@@ -500,6 +516,20 @@ describe("TraceabilityView — readable endpoints and coverage (#413)", () => {
     const summary = screen.getByTestId("traceability-coverage-summary").textContent ?? "";
     expect(summary).toContain("1");
     expect(summary).toContain("2");
+  });
+
+  it("[#2331] renders the target and traffic light next to the ratio", async () => {
+    render(<TraceabilityView />);
+
+    const badge = await screen.findByTestId("traceability-coverage-status");
+    // The ampel is never colour-only: the verdict is text inside the badge.
+    expect(badge).toHaveAttribute("data-status", "warn");
+    expect(badge.textContent).toBeTruthy();
+
+    const summary = screen.getByTestId("traceability-coverage-summary");
+    // Target comes from the report (0.8 -> 80 %), not a duplicated constant.
+    expect(summary).toHaveTextContent("traceability.coverageTarget");
+    expect(summary).toHaveTextContent("traceability.coverageRatio");
   });
 
   it("[#413] 'not covered' filter lists requirements without a verifying test", async () => {

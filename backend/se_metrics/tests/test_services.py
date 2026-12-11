@@ -163,6 +163,41 @@ class TestComputeMetricsCachePath:
         cache_mgr.invalidate.assert_called_once_with("ws-1")
 
     @patch("se_metrics.services._get_cache_manager")
+    def test_coverage_target_ratio_converts_the_percentage(self, mock_get_cache):
+        """#2331: the stored 0…100 minimum is published as a 0…1 ratio."""
+        cache_mgr = MagicMock()
+        mock_get_cache.return_value = cache_mgr
+        cache_mgr.get_threshold_config.return_value = ThresholdConfig(
+            workspace_id="ws-1", traceability_coverage_min=80.0
+        )
+
+        from se_metrics.services import coverage_target_ratio
+        assert coverage_target_ratio("ws-1") == 0.8
+        cache_mgr.get_threshold_config.assert_called_once_with("ws-1")
+
+    @patch("se_metrics.services._get_cache_manager")
+    def test_coverage_target_ratio_none_without_config(self, mock_get_cache):
+        """#2331: no threshold row → the caller falls back to settings."""
+        cache_mgr = MagicMock()
+        mock_get_cache.return_value = cache_mgr
+        cache_mgr.get_threshold_config.return_value = None
+
+        from se_metrics.services import coverage_target_ratio
+        assert coverage_target_ratio("ws-1") is None
+
+    @patch("se_metrics.services._get_cache_manager")
+    def test_coverage_target_ratio_none_without_a_minimum(self, mock_get_cache):
+        """#2331: a threshold row without a coverage minimum is not a target."""
+        cache_mgr = MagicMock()
+        mock_get_cache.return_value = cache_mgr
+        cache_mgr.get_threshold_config.return_value = ThresholdConfig(
+            workspace_id="ws-1"
+        )
+
+        from se_metrics.services import coverage_target_ratio
+        assert coverage_target_ratio("ws-1") is None
+
+    @patch("se_metrics.services._get_cache_manager")
     def test_invalidate_cache_delegates_to_manager(self, mock_get_cache):
         """invalidate_cache() delegates to MetricsCacheManager.invalidate()."""
         cache_mgr = MagicMock()

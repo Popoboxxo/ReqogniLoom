@@ -732,6 +732,9 @@ def test_traceability_coverage_reports_workspace_summary(requirement_with_tests,
     assert result.data["covered"] == 1
     assert result.data["percentage"] == 50.0
     assert str(gap_req_id) in result.data["uncovered"]
+    # #2331: the MCP payload carries the same target/verdict as the REST report.
+    assert result.data["target_ratio"] == 0.8
+    assert result.data["status_light"] == "warn"
 
 
 @pytest.mark.django_db

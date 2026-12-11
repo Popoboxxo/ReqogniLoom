@@ -1,0 +1,28 @@
+/* #2331 coverage traffic light. Token-only: no literal colours. */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-full);
+  padding: 2px 8px;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The text inside the badge is the accessible signal; these token pairs only
+   reinforce it (the badge is never colour-only). */
+.ok {
+  background: var(--color-badge-success-bg);
+  color: var(--color-badge-success-text);
+}
+
+.warn {
+  background: var(--color-badge-warning-bg);
+  color: var(--color-badge-warning-text);
+}
+
+.critical {
+  background: var(--color-badge-danger-bg);
+  color: var(--color-badge-danger-text);
+}

@@ -2392,7 +2392,9 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
 
             {
               "summary": {"total": 24, "covered": 21, "percentage": 87.5,
-                          "pending_ai_review": 2},
+                          "pending_ai_review": 2, "target_ratio": 0.8,
+                          "status_light": "ok",
+                          "uncovered_requirement_ids": ["uuid", ...]},
               "requirements": [
                 {"requirement_id": "uuid", "uid": "REQ-L1-004", "title": "...",
                  "level": 1, "covered": true,
@@ -2402,6 +2404,13 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                                  "result": "Passed"}]}
               ]
             }
+
+        #2331: ``target_ratio`` (0…1) is the workspace's configured
+        ``traceability_coverage_min`` when set, else
+        ``settings.COVERAGE_TARGET_RATIO``; ``status_light``
+        (``ok``/``warn``/``critical``) is derived from ``percentage`` against
+        it, so ``0.0 %`` no longer reads as "done". All three fields are
+        additive — the pre-existing fields keep their meaning.
 
         Errors: missing/invalid ``workspace_id`` → 400 VALIDATION_ERROR;
         unknown workspace → 404 NOT_FOUND.
@@ -2429,6 +2438,7 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             # service layer (no direct model query in a view).
             WorkspaceService().get_workspace(workspace_id, ctx)
 
+            from se_metrics.services import coverage_target_ratio
             from traceability.coverage_calculator import CoverageCalculator
 
             calculator = CoverageCalculator()
@@ -2436,6 +2446,9 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 workspace_id,
                 include_outdated=include_outdated,
                 include_unreviewed_ai=include_unreviewed_ai,
+                # #2331: a workspace may configure its own target
+                # (traceability_coverage_min); None falls back to settings.
+                target_ratio=coverage_target_ratio(str(workspace_id)),
             )
             data = calculator.get_coverage_data(
                 workspace_id,
@@ -2477,6 +2490,11 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                     # #424: TestCases excluded solely for being unreviewed AI
                     # content. 0 on the raw view.
                     "pending_ai_review": report.pending_ai_review,
+                    # #2331: target + traffic light so a bare ratio is
+                    # interpretable, and the uncovered ids behind the counter.
+                    "target_ratio": report.target_ratio,
+                    "status_light": report.status_light,
+                    "uncovered_requirement_ids": list(report.uncovered),
                 },
                 "requirements": requirements_payload,
             }
