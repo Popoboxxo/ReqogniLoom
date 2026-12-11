@@ -42,9 +42,9 @@ snippet stays a valid config for both generations.
 
 Re-checked with 2.2.6: the shipped V1-form snippet, loaded in a git-rooted
 project with `--standalone`, is normalized to `mcp.servers.reqogniloom` with
-`url` = `<host>/mcp/`. The `{env:…}` placeholders resolve against the
+`url` = `<host>/mcp/`. The `{env:…}` placeholders in the URL resolve against the
 OpenCode service environment, so the service must be (re)started after the
-variables are set.
+variables are set; header values are **not** interpolated (#2336, below).
 
 ### Re-verified config normalization on 2.2.6
 
@@ -56,18 +56,33 @@ variables are set.
 * the V1-only top-level `subagent_depth` is **silently dropped** — see
   [opencode-v2-known-issues.md](opencode-v2-known-issues.md).
 
+## MCP header values are not interpolated (#2336)
+
+OpenCode expands `{env:…}` / `{file:…}` in the config it parses, but **not
+inside MCP header values** (measured on 2.4.3 against a real server): an entry
+with `"headers": {"X-API-Key": "{env:REQOGNILOOM_API_KEY}"}` connects without a
+key and the server answers `401 API key is required`. The URL placeholder in
+the same entry *is* expanded, which is why the failure looks like a wrong key
+rather than a wrong syntax.
+
+Consequence for the shipped artifacts: `scripts/clients/install.sh` reads the
+value of `--key-env` at install time and writes the key into the user's local
+config (`opencode mcp add --header` on the V1 path, `merge_config.py` on the V2
+path). The `{env:…}` form survives only in the static snippets, which document
+the config *shape*: when pasting one by hand, replace the header value with the
+actual key.
+
 ## Reproduce
 
 ```bash
-# V2: native shape, Streamable HTTP
-opencode mcp add reqogniloom --url "http://localhost:8001/mcp/" \
-  --header "X-API-Key={env:REQOGNILOOM_API_KEY}"
-opencode mcp list
+# The installer resolves $REQOGNILOOM_API_KEY into the header (#2336):
+bash scripts/clients/install.sh --client opencode --url "http://localhost:8001" \
+  --key-env REQOGNILOOM_API_KEY
 
-# V1: same endpoint; SSE is only attempted if the POST fails
-opencode mcp add reqogniloom --url "http://localhost:8001/mcp/" \
-  --header "X-API-Key={env:REQOGNILOOM_API_KEY}"
+# Then check the connection (V1 and V2 share the /mcp/ endpoint; V1 only
+# falls back to SSE if the POST fails):
 opencode mcp list
+# `✗ reqogniloom failed: … 401` means the header did not arrive.
 ```
 
 A real-endpoint run for both binaries remains open as **#1703**.

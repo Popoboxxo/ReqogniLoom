@@ -16,7 +16,7 @@ Supported features and artifacts per client: [capability matrix](capabilities.md
 | OpenCode V2 (Beta) | Streamable HTTP | `X-API-Key` | L2 | [OpenCode V2 (Beta)](opencode-v2.md) |
 | Kimi Code | Streamable HTTP | `Authorization: Bearer` | L2 | [Kimi Code](kimi-code.md) |
 | Antigravity | SSE | `X-API-Key` | L3 | [Antigravity](antigravity.md) |
-| Hermes | Streamable HTTP | `Authorization: Bearer` | L3 | [Hermes](hermes.md) |
+| Hermes | Streamable HTTP | `X-API-Key` | L3 | [Hermes](hermes.md) |
 
 ## Conventions
 
@@ -46,8 +46,8 @@ Supported features and artifacts per client: [capability matrix](capabilities.md
 
 | Form | Clients | Note |
 |---|---|---|
-| `${VAR}` | Claude Code, Antigravity, Hermes | Expanded by the client at start-up / config load. |
-| `{env:VAR}` | OpenCode | OpenCode syntax; a bare `{…}` is **not** expanded and is sent literally. |
+| `${VAR}` | Claude Code, Antigravity, Hermes | Expanded by the client at start-up / config load (Antigravity: unverified, #2340). |
+| `{env:VAR}` | OpenCode | OpenCode syntax; a bare `{…}` is **not** expanded and is sent literally. Inside MCP headers even `{env:…}` is not expanded (#2336) — the installer writes the resolved value. |
 | `bearer_token_env_var` | Codex | Name of an environment variable; Codex sends its value as `Authorization: Bearer <value>`. |
 | `env_http_headers / http_headers` | Codex | Codex header variant (0.151+) — available, deliberately unused here: one transport form per client. |
 | `bearerTokenEnvVar` | Kimi Code | Name of an environment variable in `~/.kimi-code/mcp.json`; a literal `headers.Authorization` is not interpolated. |

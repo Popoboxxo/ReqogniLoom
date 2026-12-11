@@ -47,6 +47,30 @@ case "$CLIENT" in
     out="$(claude mcp list 2>&1 || true)"
     expect_marker "$out" "reqogniloom"
     echo "info: skills ship inside the installed reqogniloom plugin (no separate copy)."
+    # #2338: the name above may come from a separate user-scope entry in
+    # ~/.claude.json, so it does not prove the *plugin's* MCP entry works: its
+    # .mcp.json interpolates ${user_config.*}, which stays unresolved while
+    # userConfig is unset. Check the plugin's own configuration state.
+    marketplace_json="$REPO_ROOT/dist/plugins/claude-code/.claude-plugin/marketplace.json"
+    if [ -f "$marketplace_json" ]; then
+      marketplace_name="$(sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$marketplace_json" | head -n 1)"
+      cfg_json=""
+      if [ -n "$marketplace_name" ]; then
+        cfg_json="$(claude plugin configure "reqogniloom@${marketplace_name}" --json 2>/dev/null || true)"
+      fi
+      if [ -z "$cfg_json" ]; then
+        echo "info: cannot read the plugin userConfig (plugin missing or claude < 2.1.285) — #2338"
+      elif command -v python3 >/dev/null 2>&1; then
+        if ! printf '%s' "$cfg_json" | python3 -c 'import json, sys; raw = sys.stdin.read(); data = json.loads(raw) if raw.strip().startswith("{") else {}; missing = set(data.get("unconfigured") or []); sys.exit(1 if missing & {"mcp_url", "api_key"} else 0)'; then
+          echo "fail: Claude Code plugin userConfig is incomplete (mcp_url/api_key, #2338)" >&2
+          echo "      set it: claude plugin configure reqogniloom@${marketplace_name}" >&2
+          exit 1
+        fi
+        echo "ok: Claude Code plugin userConfig is set"
+      else
+        echo "info: python3 not found - skipped the userConfig check (#2338)"
+      fi
+    fi
     ;;
   codex)
     require_bin codex
@@ -89,6 +113,14 @@ case "$CLIENT" in
       [ "$i" -lt "$attempts" ] && sleep "$delay"
     done
     expect_marker "$out" "reqogniloom"
+    # #2336: a server that is listed but failed (e.g. 401 after a header
+    # placeholder OpenCode never expands) still contains the name, so the
+    # marker alone is not proof of a connection.
+    if printf '%s' "$out" | grep -qi "failed"; then
+      echo "fail: reqogniloom is listed but not connected:" >&2
+      printf '%s\n' "$out" | grep -i "reqogniloom" >&2
+      exit 1
+    fi
     echo "info: skills expected at ${HOME}/.config/opencode/skills (DOMAIN_MODEL.md at ${HOME}/.config/opencode/; pass --skills-dir for a per-project install)"
     if [ "$CLIENT" = "opencode-v2" ]; then
       echo "info: OpenCode V2 is a beta; config lives in mcp.servers.reqogniloom"

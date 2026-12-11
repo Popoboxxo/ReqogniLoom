@@ -56,6 +56,7 @@ Vollständige, generierte Konfiguration (Env-Var-Referenzen, nie ein literaler K
 
 - CPU-Feature fehlt → `exit 132` / `pclmul` (in GitHub-hosted CI nicht abbildbar).
 - Antigravity ist Preview mit dokumentierten Sicherheitsfindungen → **read-only-Key** verwenden.
+- Die Auflösung von `${VAR}`-Platzhaltern in `mcp_config.json` ist für Antigravity **unbelegt** (#2340): es gibt keinen Live-Lauf gegen eine Antigravity-Installation. Der Installer schreibt URL und Key deshalb aufgelöst; ein manuell eingefügtes Snippet mit Platzhaltern ist nicht verifiziert.
 - Wie OpenCode: **keine** Tool-Beschränkung je Skill.
 
 ## 7. Rechte & Key-Scope

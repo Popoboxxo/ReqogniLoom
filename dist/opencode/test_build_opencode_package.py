@@ -57,16 +57,23 @@ def test_v2_snippet_shape(tmp_path):
     assert "reqlo_" not in json.dumps(snippet)
 
 
-def test_v2_entry_uses_literal_url_and_env_key():
+def test_v2_entry_uses_literal_url_and_header_value():
     """``url`` is the base without a path (literal or an env placeholder); the
-    /mcp/ suffix and the header shell are added here, so callers cannot
-    assemble them inconsistently."""
-    entry = v2_server_entry("http://h:8001", "MY_KEY")
+    /mcp/ suffix is added here, so callers cannot assemble it inconsistently.
+
+    The header value is passed through verbatim: the shipped snippet documents
+    the ``{env:...}`` form, while the installer writes the key resolved at
+    install time (#2336).
+    """
+    entry = v2_server_entry("http://h:8001", "{env:MY_KEY}")
 
     assert entry["url"] == "http://h:8001/mcp/"
     assert entry["headers"] == {"X-API-Key": "{env:MY_KEY}"}
     assert entry["oauth"] is False
     assert entry["codemode"] is False
+
+    resolved = v2_server_entry("http://h:8001", "reqlo_test_key")
+    assert resolved["headers"] == {"X-API-Key": "reqlo_test_key"}
 
 
 def test_discover_skill_names_matches_the_canonical_skill_set():
