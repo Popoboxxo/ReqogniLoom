@@ -3,8 +3,9 @@
  * (plan 2026-11-04-tabellenansicht-s4).
  *
  * One popover per column. It emits the frozen DSL constraints for its type:
- * enum/reference → `in`, text → `contains`, number/date → a `gte`+`lte` list,
- * boolean → `eq`. An empty result removes the field's constraint. Escape and
+ * enum/reference → `in`, text → `contains`, number/date → a `>=`+`<=` list,
+ * boolean → `==`. An empty result removes the field's constraint. Legacy
+ * `gte`/`lte`/`eq` constraints of stored saved views are still read. Escape and
  * the Close button both call `onClose`; every control is a native, labelled
  * form element (arrow keys and Space work without extra handlers).
  */
@@ -47,9 +48,9 @@ export function ColumnFilterPopover({
 
   const emit = (next: FilterConstraint[]): void => onChange(next);
 
-  const gte = constraints.find((c) => c.op === "gte")?.value;
-  const lte = constraints.find((c) => c.op === "lte")?.value;
-  const eq = constraints.find((c) => c.op === "eq")?.value;
+  const gte = constraints.find((c) => c.op === ">=" || c.op === "gte")?.value;
+  const lte = constraints.find((c) => c.op === "<=" || c.op === "lte")?.value;
+  const eq = constraints.find((c) => c.op === "==" || c.op === "eq")?.value;
   const selectedIn = Array.isArray(inValues) ? inValues.map(String) : [];
   // The text/reference controls keep their own draft: normalising on every
   // keystroke would eat the comma that separates reference ids while typing.
@@ -151,7 +152,7 @@ export function ColumnFilterPopover({
           value={current}
           onChange={(event) => {
             const raw = event.target.value;
-            emit(raw === "all" ? [] : [{ op: "eq", value: raw === "true" }]);
+            emit(raw === "all" ? [] : [{ op: "==", value: raw === "true" }]);
           }}
         >
           <option value="all">{t("table.filterAll")}</option>
@@ -166,8 +167,8 @@ export function ColumnFilterPopover({
   const isDate = control === "date-range";
   const updateRange = (nextGte: string, nextLte: string): void => {
     const next: FilterConstraint[] = [];
-    if (nextGte) next.push({ op: "gte", value: nextGte });
-    if (nextLte) next.push({ op: "lte", value: nextLte });
+    if (nextGte) next.push({ op: ">=", value: nextGte });
+    if (nextLte) next.push({ op: "<=", value: nextLte });
     emit(next);
   };
 

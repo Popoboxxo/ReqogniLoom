@@ -132,6 +132,30 @@ def test_table_filters_and_sort_json(authed_client, tenant, workspace):
     assert titles == ["Alpha", "Alpaka"]
 
 
+def test_table_accepts_the_operators_the_capabilities_advertise(
+    authed_client, tenant, workspace
+):
+    """#2328: the filter document may use every advertised operator."""
+    _requirement(tenant, workspace, "Alpha")
+    _requirement(tenant, workspace, "Beta")
+    for op, value in (
+        ("==", "Alpha"),
+        ("!=", "Alpha"),
+        ("in", ["Alpha", "Beta"]),
+        ("startsWith", "Al"),
+        ("endsWith", "ta"),
+        ("matches", "^Al.*a$"),
+    ):
+        response = authed_client.get(
+            TABLE,
+            _params(
+                workspace,
+                filters=json.dumps({"title": {"op": op, "value": value}}),
+            ),
+        )
+        assert response.status_code == 200, (op, response.content)
+
+
 def test_table_page_size_is_capped_at_100(authed_client, tenant, workspace):
     for index in range(3):
         _requirement(tenant, workspace, f"Row{index}")

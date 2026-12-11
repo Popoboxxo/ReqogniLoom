@@ -341,6 +341,16 @@ def test_capabilities_expose_content_fields_and_hide_structure():
         assert structural not in caps.fields
 
 
+def test_capabilities_do_not_advertise_extended_attributes():
+    """#2328: extended values live in ``custom_fields``; neither compiler
+    reaches them, so the capability answer must not offer them."""
+    attributes = [dict(a) for a in BUILTIN_ATTRIBUTES["Requirement"]] + [
+        {"name": "custom_x", "kind": "extended", "type": "text", "visible": True}
+    ]
+    caps = build_capabilities("Requirement", attributes)
+    assert "custom_x" not in caps.fields
+
+
 def test_list_counter_and_lifecycle_preference_keys_are_registered():
     assert get_preference_key("ui.list.show_result_counts").default is True
     assert get_preference_key("ui.list.show_lifecycle_control").default is True

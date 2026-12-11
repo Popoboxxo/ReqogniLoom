@@ -78,8 +78,10 @@ ALLOWED_QUERY_PARAMS: tuple[str, ...] = (
 )
 
 _FILTER_WIRE_FORMAT = (
-    "{'<field>': {'op': 'contains'|'in'|'gte'|'lte'|'eq', 'value': ...} "
-    "| [<constraint>, ...]} (a list is ANDed; at most 200 values per 'in')"
+    "{'<field>': {'op': <operator>, 'value': ...} | [<constraint>, ...]} "
+    "(a list is ANDed; at most 200 values per 'in'). Operators are the ones "
+    "GET /filters/capabilities/ advertises for the field; 'eq'|'gte'|'lte' "
+    "remain accepted as aliases of '=='|'>='|'<='"
 )
 _SORT_WIRE_FORMAT = (
     "[{'field': '<name>', 'dir': 'asc'|'desc'}] (at most 5 terms; "

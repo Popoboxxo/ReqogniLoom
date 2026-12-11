@@ -47,7 +47,7 @@ export function operatorForControl(control: FilterControl): FilterOperator | nul
     case "reference":
       return "in";
     case "boolean":
-      return "eq";
+      return "==";
     case "number-range":
     case "date-range":
       return null;

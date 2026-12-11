@@ -78,20 +78,19 @@ describe("ColumnFilterPopover", () => {
     expect(onChange).toHaveBeenLastCalledWith([{ op: "contains", value: "abc" }]);
   });
 
-  it("emits gte and lte as a list for a date range", async () => {
+  it("emits >= and <= as a list for a date range", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(<Harness column={column({ name: "due", type: "date" })} onChange={onChange} />);
     await user.type(screen.getByTestId("filter-due-gte"), "2026-01-01");
     await user.type(screen.getByTestId("filter-due-lte"), "2026-12-31");
     expect(onChange).toHaveBeenLastCalledWith([
-      { op: "gte", value: "2026-01-01" },
-      { op: "lte", value: "2026-12-31" },
+      { op: ">=", value: "2026-01-01" },
+      { op: "<=", value: "2026-12-31" },
     ]);
   });
 
-  it("emits a two-element list for a number range", async () => {
-    const onChange = vi.fn();
+  it("still renders the legacy gte/lte/eq spellings of stored views", () => {
     render(
       <ColumnFilterPopover
         column={column({ name: "score", type: "number" })}
@@ -99,7 +98,7 @@ describe("ColumnFilterPopover", () => {
           { op: "gte", value: 1 },
           { op: "lte", value: 5 },
         ]}
-        onChange={onChange}
+        onChange={vi.fn()}
         onClose={vi.fn()}
       />
     );

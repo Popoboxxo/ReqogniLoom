@@ -38,20 +38,21 @@ export interface TableColumn {
 }
 
 /**
- * Mirrors the backend `FILTER_OPERATORS_BY_TYPE`: which operators are legal
- * for a type. An empty list means "not filterable in the UI".
+ * Mirrors the backend `FILTER_OPERATORS_BY_TYPE` (the single source of truth
+ * behind `GET /filters/capabilities/`): which operators are legal for a type.
+ * An empty list means "not filterable in the UI".
  */
 const FILTER_OPERATORS_BY_TYPE: Record<AttributeType, FilterOperator[]> = {
-  text: ["contains"],
-  textarea: ["contains"],
-  number: ["eq", "gte", "lte"],
-  boolean: ["eq"],
-  enum: ["in"],
-  "multi-enum": ["in"],
-  date: ["gte", "lte"],
-  reference: ["in"],
-  user: ["in"],
-  actor: ["in"],
+  text: ["==", "!=", "in", "contains", "startsWith", "endsWith", "matches"],
+  textarea: ["==", "!=", "in", "contains", "startsWith", "endsWith", "matches"],
+  number: ["==", "!=", "<", "<=", ">", ">=", "in"],
+  boolean: ["==", "!="],
+  enum: ["==", "!=", "in"],
+  "multi-enum": ["==", "!=", "in"],
+  date: ["==", "!=", "<", "<=", ">", ">=", "in"],
+  reference: ["==", "!=", "in"],
+  user: ["==", "!=", "in"],
+  actor: ["==", "!=", "in"],
   "criteria-list": [],
   widget: [],
 };
