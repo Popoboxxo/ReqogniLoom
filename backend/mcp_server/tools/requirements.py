@@ -404,7 +404,7 @@ def _ignored_read_only_fields(
 
 
 class RequirementsToolGroup(BaseToolGroup):
-    """COMP-MC-003 — Requirements tool group (17 tools)."""
+    """COMP-MC-003 — Requirements tool group (18 tools)."""
 
     _TOOL_MAP = {
         "requirement.get": "_handle_get",
@@ -418,6 +418,10 @@ class RequirementsToolGroup(BaseToolGroup):
         "requirement.check_consistency": "_handle_check_consistency",
         "requirement.check_consistency_status": "_handle_check_consistency_status",
         "requirement.outdate": "_handle_outdate",
+        # #2334: REST DELETE parity. The backing service is the same
+        # soft-delete as requirement.outdate (`RequirementService.
+        # delete_requirement`), so this is an alias, not a second operation.
+        "requirement.delete": "_handle_outdate",
         "requirement.reactivate": "_handle_reactivate",
         "requirement.release": "_handle_release",
         "requirement.acceptance_criteria.get": "_handle_acceptance_criteria_get",
@@ -723,6 +727,23 @@ class RequirementsToolGroup(BaseToolGroup):
         {
             "name": "requirement.outdate",
             "description": "Soft-delete a requirement via the workflow engine's outdate escape hatch (write).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "description": "UUID of the requirement."},
+                    **soft_delete_reason_properties(),
+                },
+                "required": ["id"],
+            },
+        },
+        {
+            "name": "requirement.delete",
+            "description": (
+                "Soft-delete a requirement (write) — the MCP twin of DELETE "
+                "/api/v1/requirements/{id}/. Alias of requirement.outdate: the "
+                "backing service soft-deletes, so the row is kept as outdated "
+                "and requirement.reactivate restores it."
+            ),
             "inputSchema": {
                 "type": "object",
                 "properties": {

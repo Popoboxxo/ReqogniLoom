@@ -69,7 +69,7 @@ def _need_to_dict(n: Any) -> dict:
 
 
 class StakeholderNeedsToolGroup(BaseToolGroup):
-    """Stakeholder Needs tool group (9 tools)."""
+    """Stakeholder Needs tool group (10 tools)."""
 
     _TOOL_MAP = {
         "needs.read": "_handle_read",
@@ -80,6 +80,9 @@ class StakeholderNeedsToolGroup(BaseToolGroup):
         "needs.derive_requirements": "_handle_derive",
         "needs.accept_derived_requirements": "_handle_accept_derived_requirements",
         "needs.outdate": "_handle_outdate",
+        # #2334: REST DELETE parity; same soft-delete service as needs.outdate
+        # (`StakeholderNeedService.delete`), so it is an alias.
+        "needs.delete": "_handle_outdate",
         "needs.reactivate": "_handle_reactivate",
     }
 
@@ -245,6 +248,22 @@ class StakeholderNeedsToolGroup(BaseToolGroup):
         {
             "name": "needs.outdate",
             "description": "Soft-delete a StakeholderNeed via the workflow engine's outdate escape hatch (write).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "description": "UUID of the stakeholder need."},
+                    **soft_delete_reason_properties(),
+                },
+                "required": ["id"],
+            },
+        },
+        {
+            "name": "needs.delete",
+            "description": (
+                "Soft-delete a StakeholderNeed (write) — the MCP twin of "
+                "DELETE /api/v1/needs/{id}/. Alias of needs.outdate: the row is "
+                "kept as outdated and needs.reactivate restores it."
+            ),
             "inputSchema": {
                 "type": "object",
                 "properties": {

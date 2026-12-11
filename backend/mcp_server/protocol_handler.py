@@ -412,17 +412,45 @@ class ToolResult:
         error_code: str | None = None,
         message: str | None = None,
         details: dict[str, Any] | None = None,
+        protocol_error: bool = False,
     ) -> None:
         self.success = success
         self.data = data or {}
         self.error_code = error_code
         self.message = message or (ERROR_CODES.get(error_code or "", "") if error_code else "")
         self.details = details
+        #: True when the failure is a JSON-RPC protocol error (the call never
+        #: reached the tool's domain logic) rather than a tool-execution
+        #: failure. Under ``tools/call`` the former is serialised as a
+        #: JSON-RPC error frame, the latter as a successful result carrying
+        #: ``isError: true`` (MCP spec / REQ-086).
+        self.protocol_error = protocol_error
 
     @classmethod
     def ok(cls, data: dict[str, Any]) -> ToolResult:
         """Construct a successful ToolResult."""
         return cls(success=True, data=data)
+
+    @classmethod
+    def invalid_params(cls, message: str) -> ToolResult:
+        """Construct a tool-argument error that is a JSON-RPC protocol error.
+
+        Issue #2334: a call that violates its argument contract (a missing
+        required parameter, a malformed UUID, an unknown parameter) never
+        reached the tool's domain logic, so answering HTTP 200 with
+        ``result.isError`` let a client that checks the status or ``isError``
+        read the failed call as a success. It maps to -32602 INVALID_PARAMS.
+
+        The string ``error_code`` stays ``VALIDATION_ERROR`` so existing
+        consumers keep their code; the MCP wire shape is decided by
+        :attr:`protocol_error`.
+        """
+        return cls(
+            success=False,
+            error_code="VALIDATION_ERROR",
+            message=message,
+            protocol_error=True,
+        )
 
     @classmethod
     def error(
@@ -887,7 +915,15 @@ class ProtocolHandler:
             # JSON-RPC errors. The isError shape only applies to the
             # standard ``tools/call`` surface; direct-method dispatch keeps
             # the legacy JSON-RPC-error contract.
-            if method == "tools/call" and error_code not in _PROTOCOL_ERROR_CODES:
+            # #2334: a tool-argument error (``protocol_error``) is a JSON-RPC
+            # error too, even under ``tools/call`` -- the MCP ``isError`` shape
+            # is for a failure *inside* the tool, not for a call that never
+            # satisfied its argument contract.
+            if (
+                method == "tools/call"
+                and not result.protocol_error
+                and error_code not in _PROTOCOL_ERROR_CODES
+            ):
                 error_text = result.message or ERROR_CODES.get(error_code, error_code)
                 response = ErrorFormatter.format_jsonrpc_result(
                     request_id,

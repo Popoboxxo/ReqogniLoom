@@ -276,7 +276,7 @@ def test_manifest_keeps_48_prefixes_and_the_current_count() -> None:
     # writes (333 -> 336), #2233's wave-2 batch (336 -> 358) and #2214 wave 3's
     # eight write tools (358 -> 366), none adding a
     # prefix.
-    assert manifest["tool_count"] == 366
+    assert manifest["tool_count"] == 375
     assert manifest["tool_count"] == len(manifest["tools"])
     assert len({t["prefix"] for t in manifest["tools"]}) == 50
 

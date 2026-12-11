@@ -38,12 +38,14 @@ def env(db):
     TenantContext.clear_tenant()
 
 
-def test_the_group_publishes_five_tools(group):
+def test_the_group_publishes_six_tools(group):
     names = {schema["name"] for schema in group._TOOL_SCHEMAS}
     assert names == {
         "link_type.list",
         "link_type.get",
         "link_type.create",
+        # #2334: DELETE /api/v1/link-type-defaults/{key}/ parity.
+        "link_type.delete",
         "link_type.update",
         "link_type.reset",
     }

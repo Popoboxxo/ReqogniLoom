@@ -373,7 +373,7 @@ def _parse_run_list_limit(params: dict[str, Any]) -> int:
 
 
 class McpTestToolGroup(BaseToolGroup):
-    """COMP-MC-005 — Test tool group (14 tools)."""
+    """COMP-MC-005 — Test tool group (16 tools)."""
     __test__ = False
 
     _TOOL_MAP = {
@@ -391,6 +391,9 @@ class McpTestToolGroup(BaseToolGroup):
         "test.derive_from_requirement": "_handle_derive_from_requirement",
         "test.mark_reviewed": "_handle_mark_reviewed",
         "test.outdate": "_handle_outdate",
+        # #2334: REST DELETE parity; same soft-delete service as test.outdate
+        # (`TestService.delete_test_case`), so it is an alias.
+        "test.delete": "_handle_outdate",
         "test.reactivate": "_handle_reactivate",
     }
 
@@ -823,6 +826,22 @@ class McpTestToolGroup(BaseToolGroup):
         {
             "name": "test.outdate",
             "description": "Soft-delete a TestCase via the workflow engine's outdate escape hatch (write).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "description": "UUID of the test case."},
+                    **soft_delete_reason_properties(),
+                },
+                "required": ["id"],
+            },
+        },
+        {
+            "name": "test.delete",
+            "description": (
+                "Soft-delete a TestCase (write) — the MCP twin of DELETE "
+                "/api/v1/test-cases/{id}/. Alias of test.outdate: the row is kept as "
+                "outdated and test.reactivate restores it."
+            ),
             "inputSchema": {
                 "type": "object",
                 "properties": {

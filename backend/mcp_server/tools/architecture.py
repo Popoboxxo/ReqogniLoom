@@ -121,7 +121,7 @@ def _arch_el_to_dict(
 
 
 class ArchitectureToolGroup(BaseToolGroup):
-    """COMP-MC-004 — Architecture tool group (5 tools)."""
+    """COMP-MC-004 — Architecture tool group (11 tools)."""
 
     _TOOL_MAP = {
         "architecture.get": "_handle_get",
@@ -130,6 +130,10 @@ class ArchitectureToolGroup(BaseToolGroup):
         "architecture.update": "_handle_update",
         "architecture.link": "_handle_link",
         "architecture.outdate": "_handle_outdate",
+        # #2334: REST DELETE parity; same soft-delete service as
+        # architecture.outdate
+        # (`ArchitectureService.delete_architecture_element`).
+        "architecture.delete": "_handle_outdate",
         "architecture.reactivate": "_handle_reactivate",
         "architecture.release": "_handle_release",
         # SysEng 2.0 N1 — Draft-Staging copilot (§3.1). generate = no DB write;
@@ -287,6 +291,23 @@ class ArchitectureToolGroup(BaseToolGroup):
         {
             "name": "architecture.outdate",
             "description": "Soft-delete an ArchitectureElement via the workflow engine's outdate escape hatch (write).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "description": "UUID of the architecture element."},
+                    **soft_delete_reason_properties(),
+                },
+                "required": ["id"],
+            },
+        },
+        {
+            "name": "architecture.delete",
+            "description": (
+                "Soft-delete an ArchitectureElement (write) — the MCP twin of "
+                "DELETE /api/v1/architecture/{id}/. Alias of "
+                "architecture.outdate: the row is kept as outdated and "
+                "architecture.reactivate restores it."
+            ),
             "inputSchema": {
                 "type": "object",
                 "properties": {

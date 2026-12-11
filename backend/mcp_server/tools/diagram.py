@@ -111,7 +111,7 @@ def _diagram_header_to_dict(diagram: Diagram) -> dict[str, Any]:
 
 
 class DiagramToolGroup(BaseToolGroup):
-    """Diagram tool group (6 tools) — wraps ``diagram.services`` module functions."""
+    """Diagram tool group (8 tools) — wraps ``diagram.services`` module functions."""
 
     _TOOL_MAP = {
         "diagram.create": "_handle_create",
@@ -120,6 +120,9 @@ class DiagramToolGroup(BaseToolGroup):
         "diagram.canvas_strokes": "_handle_canvas_strokes",
         "diagram.query": "_handle_query",
         "diagram.outdate": "_handle_outdate",
+        # #2334: REST DELETE parity; same soft-delete service as diagram.outdate
+        # (`diagram.services.outdate_diagram`), so it is an alias.
+        "diagram.delete": "_handle_outdate",
         "diagram.reactivate": "_handle_reactivate",
     }
 
@@ -217,6 +220,22 @@ class DiagramToolGroup(BaseToolGroup):
         {
             "name": "diagram.outdate",
             "description": "Soft-delete a diagram via the workflow engine's outdate escape hatch (write).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "description": "UUID of the diagram."},
+                    **soft_delete_reason_properties(),
+                },
+                "required": ["id"],
+            },
+        },
+        {
+            "name": "diagram.delete",
+            "description": (
+                "Soft-delete a diagram (write) — the MCP twin of DELETE "
+                "/api/v1/diagrams/{id}/. Alias of diagram.outdate: the row is "
+                "kept as outdated and diagram.reactivate restores it."
+            ),
             "inputSchema": {
                 "type": "object",
                 "properties": {

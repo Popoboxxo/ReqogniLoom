@@ -201,6 +201,10 @@ class WorkItemToolGroup(BaseToolGroup):
         "work_item.checkpoint": "_handle_checkpoint",
         "work_item.resume": "_handle_resume",
         "work_item.outdate": "_handle_outdate",
+        # #2334: REST DELETE parity; same soft-delete service as
+        # work_item.outdate (`WorkItemService.delete_work_item`), so it is an
+        # alias.
+        "work_item.delete": "_handle_outdate",
         "work_item.reactivate": "_handle_reactivate",
     }
 
@@ -590,6 +594,33 @@ class WorkItemToolGroup(BaseToolGroup):
                 "from default work_item.query results — use "
                 "include_outdated=true to find it and work_item.reactivate to "
                 "restore it. Mirrors DELETE /api/v1/work-items/{id}/."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "description": "UUID of the work item."},
+                    **soft_delete_reason_properties(),
+                    "expected_version": {
+                        "type": "integer",
+                        "description": (
+                            "Last-seen item version. A stale value is refused "
+                            "with CONFLICT."
+                        ),
+                    },
+                    "actor": {
+                        "type": "string",
+                        "description": "Optional free-text actor label for the heartbeat.",
+                    },
+                },
+                "required": ["id"],
+            },
+        },
+        {
+            "name": "work_item.delete",
+            "description": (
+                "Soft-delete a WorkItem (write) — the MCP twin of DELETE "
+                "/api/v1/work-items/{id}/. Alias of work_item.outdate: the row "
+                "is retained as outdated and work_item.reactivate restores it."
             ),
             "inputSchema": {
                 "type": "object",

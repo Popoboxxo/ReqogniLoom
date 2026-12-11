@@ -225,6 +225,9 @@ class IcdToolGroup(BaseToolGroup):
         "icd.update": "_handle_update",
         "icd.query": "_handle_query",
         "icd.outdate": "_handle_outdate",
+        # #2334: REST DELETE parity; same soft-delete service as icd.outdate
+        # (``delete_icd``), so it is an alias.
+        "icd.delete": "_handle_outdate",
         "icd.reactivate": "_handle_reactivate",
         "icd.parameter_create": "_handle_parameter_create",
         "icd.parameter_update": "_handle_parameter_update",
@@ -355,6 +358,23 @@ class IcdToolGroup(BaseToolGroup):
                 "hatch (write). The row, its parameters and its contract "
                 "history stay available; status becomes 'outdated'. Restore "
                 "with icd.reactivate."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "description": "UUID of the ICD."},
+                    **soft_delete_reason_properties(),
+                },
+                "required": ["id"],
+            },
+        },
+        {
+            "name": "icd.delete",
+            "description": (
+                "Soft-delete an ICD (write) — the MCP twin of DELETE "
+                "/api/v1/icds/{id}/. Alias of icd.outdate: the row, its "
+                "parameters and its contract history stay available; status "
+                "becomes 'outdated' and icd.reactivate restores it."
             ),
             "inputSchema": {
                 "type": "object",

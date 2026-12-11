@@ -89,6 +89,7 @@ class TestDiagramToolGroupRegistration:
         assert registry._is_write_tool("diagram.create") is True
         assert registry._is_write_tool("diagram.update") is True
         assert registry._is_write_tool("diagram.outdate") is True
+        assert registry._is_write_tool("diagram.delete") is True
         assert registry._is_write_tool("diagram.reactivate") is True
         assert registry._is_write_tool("diagram.get") is False
         assert registry._is_write_tool("diagram.query") is False
@@ -102,6 +103,7 @@ class TestDiagramToolGroupRegistration:
             "diagram.update",
             "diagram.query",
             "diagram.outdate",
+            "diagram.delete",
             "diagram.reactivate",
             "diagram.canvas_strokes",
         }

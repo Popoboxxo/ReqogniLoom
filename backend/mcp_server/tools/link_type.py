@@ -1,6 +1,6 @@
 """LinkTypeToolGroup — MCP access to the tenant link-type catalog.
 
-Mirrors the ``workflow.*`` / ``attribute_definition.*`` groups: five tools over
+Mirrors the ``workflow.*`` / ``attribute_definition.*`` groups: six tools over
 ``application.link_type_facade.LinkTypeFacade``, no ORM here (ADR-01).
 
 Every payload is primitive-only. The transport serialises with stdlib
@@ -49,12 +49,14 @@ _DEFINITION_PROP = {
 
 
 class LinkTypeToolGroup(BaseToolGroup):
-    """Five tools over the link-type catalog (2 read, 3 write)."""
+    """Six tools over the link-type catalog (2 read, 4 write)."""
 
     _TOOL_MAP = {
         "link_type.list": "_handle_list",
         "link_type.get": "_handle_get",
         "link_type.create": "_handle_create",
+        # #2334: the REST twin of DELETE /api/v1/link-type-defaults/{key}/.
+        "link_type.delete": "_handle_delete",
         "link_type.update": "_handle_update",
         "link_type.reset": "_handle_reset",
     }
@@ -107,6 +109,20 @@ class LinkTypeToolGroup(BaseToolGroup):
                 "type": "object",
                 "properties": {**_WORKSPACE_PROP, **_KEY_PROP, **_DEFINITION_PROP},
                 "required": ["key", "definition"],
+            },
+        },
+        {
+            "name": "link_type.delete",
+            "description": (
+                "Delete a tenant-wide link-type template (write, audited, admin "
+                "only) — the MCP twin of DELETE /api/v1/link-type-defaults/"
+                "{key}/. Only the tenant-wide default is deletable; drop a "
+                "workspace override with link_type.reset instead."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {**_KEY_PROP},
+                "required": ["key"],
             },
         },
         {
@@ -220,6 +236,21 @@ class LinkTypeToolGroup(BaseToolGroup):
                 "link_type": self._facade().update_global(auth_context, key, definition)
             }
         )
+
+    def _handle_delete(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        key = (params or {}).get("key")
+        if not key:
+            return ToolResult.error(
+                "VALIDATION_ERROR", "Parameter 'key' is required for link_type.delete."
+            )
+
+        def _delete():
+            self._facade().delete_global(auth_context, key)
+            return {"deleted": True, "key": key}
+
+        return self._guard(_delete)
 
     def _handle_reset(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str

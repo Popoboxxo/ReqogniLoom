@@ -223,6 +223,9 @@ class DocumentToolGroup(BaseToolGroup):
         "document.versions": "_handle_versions",
         "document.diff": "_handle_diff",
         "document.outdate": "_handle_outdate",
+        # #2334: REST DELETE parity; same soft-delete service as
+        # document.outdate (DocumentService), so it is an alias.
+        "document.delete": "_handle_outdate",
         "document.reactivate": "_handle_reactivate",
     }
 
@@ -538,6 +541,22 @@ class DocumentToolGroup(BaseToolGroup):
             "description": (
                 "Soft-delete a Document via the workflow engine's outdate "
                 "escape hatch (write). The row is kept; status becomes 'outdated'."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "description": "UUID of the document."},
+                    **soft_delete_reason_properties(),
+                },
+                "required": ["id"],
+            },
+        },
+        {
+            "name": "document.delete",
+            "description": (
+                "Soft-delete a Document (write) — the MCP twin of DELETE "
+                "/api/v1/documents/{id}/. Alias of document.outdate: the row is "
+                "kept as outdated and document.reactivate restores it."
             ),
             "inputSchema": {
                 "type": "object",
