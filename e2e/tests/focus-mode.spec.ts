@@ -82,7 +82,7 @@ test.describe('[#2216] focus mode', () => {
     ).toBeNull();
   });
 
-  test('the page-header overflow command enters and the floating chip leaves focus mode', async ({
+  test('the page-header focus command enters and the floating chip leaves focus mode', async ({
     page,
   }) => {
     await openRequirementWithFooter(page);
@@ -90,8 +90,10 @@ test.describe('[#2216] focus mode', () => {
     const header = page.getByTestId('page-header');
     const footer = page.getByTestId('trace-footer');
 
-    await page.getByTestId('page-header-overflow-trigger').click();
-    await page.getByTestId('page-header-focus-mode').click();
+    // #2348: the toggle is a visible icon button in the page header itself, so
+    // no overflow menu has to be opened first.
+    await expect(header.getByTestId('page-header-focus-mode')).toBeVisible();
+    await header.getByTestId('page-header-focus-mode').click();
     await expect(header).toBeHidden();
     await expect(footer).toBeHidden();
     await expect(page.getByTestId('focus-mode-exit')).toBeVisible();
@@ -121,8 +123,7 @@ test.describe('[#2216] focus mode', () => {
       await openRequirement(page);
       await expect(page.getByTestId('trace-footer')).toHaveCount(0);
 
-      await page.getByTestId('page-header-overflow-trigger').click();
-      await page.getByTestId('page-header-focus-mode').click();
+      await page.getByTestId('page-header').getByTestId('page-header-focus-mode').click();
       await expect(page.getByTestId('page-header')).toBeHidden();
       await page.getByTestId('focus-mode-exit').click();
 

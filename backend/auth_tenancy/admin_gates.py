@@ -46,6 +46,7 @@ from typing import Any
 from .context import AuthContext
 from .models import ROLE_ADMIN
 from .resource_scope import _is_tenant_admin
+from .services.authorization import is_django_superuser as _services_is_django_superuser
 
 __all__ = [
     "is_admin_or_tenant_admin",
@@ -90,13 +91,8 @@ def is_django_superuser(user_id: Any) -> bool:
     every tenant (artifact-vector settings, embedding-column DDL, memory
     settings). Deliberately stricter than any tenant/workspace role.
 
-    Mirrors the previous local copies exactly (a single ``User`` lookup plus
-    the ``is_superuser`` flag); a lookup failure denies.
+    Re-exported from :mod:`auth_tenancy.services.authorization` (single
+    implementation, ADR-01: it lives in the service layer, not in an adapter);
+    a lookup failure denies.
     """
-    from persistence.models import User
-
-    try:
-        user = User.objects.filter(id=user_id).first()
-    except Exception:  # noqa: BLE001 - a lookup failure must never grant access
-        return False
-    return bool(user and user.is_superuser)
+    return _services_is_django_superuser(user_id)

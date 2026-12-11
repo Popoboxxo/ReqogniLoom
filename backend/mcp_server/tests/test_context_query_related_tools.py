@@ -145,7 +145,21 @@ def test_context_related_empty_result_is_empty_list_not_missing_key():
 
 
 def test_context_query_and_related_are_read_only_not_write_gated():
-    from mcp_server.tool_registry import _WRITE_TOOL_PREFIXES
+    """The fail-closed write gate must classify these as reads.
 
-    assert not any(p.startswith("context.query") for p in _WRITE_TOOL_PREFIXES)
-    assert not any(p.startswith("context.related") for p in _WRITE_TOOL_PREFIXES)
+    Asserting against the historical ``_WRITE_TOOL_PREFIXES`` catalogue misses
+    the fail-closed default of ``_is_write_tool`` (AUD-034): a tool absent from
+    the catalogue is still a WRITE unless it is in the read-exempt allowlist.
+    """
+    from mcp_server.tool_registry import ToolRegistry
+
+    registry = ToolRegistry()
+    for name in (
+        "context.query",
+        "context.related",
+        "traceability.coverage",
+        "traceability.vcrm",
+    ):
+        assert registry._is_write_tool(name) is False, name
+    # WRITE control: the gate still classifies real writes as writes.
+    assert registry._is_write_tool("requirement.create") is True

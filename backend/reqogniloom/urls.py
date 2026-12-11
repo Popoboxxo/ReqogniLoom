@@ -16,7 +16,6 @@ from django.contrib import admin
 from django.urls import include, path, re_path
 from drf_spectacular.views import (
     SpectacularAPIView,
-    SpectacularJSONAPIView,
     SpectacularRedocView,
     SpectacularSwaggerView,
 )
@@ -28,6 +27,7 @@ from reqogniloom.health import (
 )
 from reqogniloom.version import VersionView
 from rest_api.not_found import api_not_found
+from rest_api.openapi import CachedOpenApiJsonView
 
 urlpatterns = [
     # Health contract (ADR-010, REQ-060/REQ-063). Explicitly both the trailing
@@ -39,8 +39,12 @@ urlpatterns = [
     # /health/ready — fail-closed readiness (503 on a mandatory dependency).
     path("health/ready", HealthReadinessView.as_view(), name="health-ready"),
     path("health/ready/", HealthReadinessView.as_view(), name="health-ready-slash"),
-    # /health/ — deprecated alias for /health/ready (ADR-010 §3).
+    # /health/ — deprecated alias for /health/ready (ADR-010 §3). The bare
+    # /health form answers directly too, matching the probe pairs above:
+    # APPEND_SLASH is disabled (CR-03), so without it the bare path is an
+    # HTML 404 instead of a redirect.
     path("health/", HealthAliasView.as_view(), name="health"),
+    path("health", HealthAliasView.as_view(), name="health-noslash"),
     # Deployed build/version metadata — public, precedes the rest_api include
     # so it can never be shadowed by a future "version/" route there.
     path("api/v1/version/", VersionView.as_view(), name="version"),
@@ -55,10 +59,15 @@ urlpatterns = [
     #   /api/schema/       — YAML by default, JSON via Accept (kept unchanged).
     #   /api/schema        — no-slash alias: APPEND_SLASH is disabled (CR-03), so
     #                        without this the bare path 404s instead of redirecting.
-    path("openapi.json", SpectacularJSONAPIView.as_view(), name="openapi-json"),
+    #
+    # #2358: both JSON aliases share CachedOpenApiJsonView, which renders the
+    # document once per process and then serves the cached bytes with an ETag
+    # (304 on If-None-Match) and gzip. The YAML/JSON schema views stay as they
+    # are: they are the human/debug entry point, not the SDK hot path.
+    path("openapi.json", CachedOpenApiJsonView.as_view(), name="openapi-json"),
     path(
         "api/openapi.json",
-        SpectacularJSONAPIView.as_view(),
+        CachedOpenApiJsonView.as_view(),
         name="api-openapi-json",
     ),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),

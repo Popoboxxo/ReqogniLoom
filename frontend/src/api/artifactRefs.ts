@@ -29,10 +29,6 @@
 // instead of two. Vitest raises on a missing export from a mocked module, so an
 // incomplete mock is a hard failure, not a silent undefined.
 import { traceabilityApi, RESOLVE_BATCH_LIMIT } from "./traceability";
-import { requirementsApi } from "./requirements";
-import { architectureApi } from "./architecture";
-import { testcasesApi } from "./testcases";
-import { adrsApi } from "./adrs";
 import { ARTIFACT_ROUTE_MAP } from "../utils/artifactRoutes";
 import type { UUID } from "../types";
 
@@ -40,20 +36,6 @@ export interface ArtifactRef {
   title: string;
   route: string;
 }
-
-/**
- * Entity types whose title can be fetched for the row label. The *route* works
- * for every type in `ARTIFACT_ROUTE_MAP` (all nine resolvable types); only the
- * display title needs a typed detail call, and these four are the types whose
- * API wrapper this module already depends on. A type outside this table still
- * gets a working, navigable route — it just falls back to the short-id label.
- */
-const TITLE_FETCHERS: Record<string, (id: UUID) => Promise<{ title?: string }>> = {
-  Requirement: (id) => requirementsApi.get(id),
-  ArchitectureElement: (id) => architectureApi.get(id),
-  TestCase: (id) => testcasesApi.get(id),
-  Adr: (id) => adrsApi.get(id),
-};
 
 function shortLabel(id: UUID): string {
   return `(${id.slice(0, 8)}…)`;
@@ -81,9 +63,10 @@ function chunk(ids: readonly UUID[], size: number): UUID[][] {
  *
  * One `/traceability/resolve/` request per `RESOLVE_BATCH_LIMIT` ids (the
  * endpoint 400s above the cap and `traceabilityApi.resolve` silently truncates,
- * so chunking here is load-bearing, not decorative), then at most one typed
- * detail call per resolved id — instead of the two-calls-per-id the previous
- * per-id implementation issued.
+ * so chunking here is load-bearing, not decorative). The resolve answer already
+ * carries each row's display label (`title`/`uid`, issue #2344), so this issues
+ * NO follow-up detail request per resolved id — it used to make one, which is
+ * exactly the per-linked-artifact N+1 the requirement detail view measured.
  *
  * Never throws and never omits a requested id: an id that cannot be resolved
  * (unknown, another tenant's, or an Artifact whose domain row was deleted —
@@ -107,33 +90,22 @@ export async function resolveArtifactRefs(
     )
   );
 
-  await Promise.all(
-    responses.flat().map(async (entry) => {
-      if (!entry.resolved || !entry.entity_type || !entry.entity_id) return;
-      const routeBase = ARTIFACT_ROUTE_MAP[entry.entity_type];
-      // Deliberately not `getArtifactRoute`: its unknown-type fallback is
-      // "/requirements", which is exactly the faked route UI-05 forbids here.
-      if (!routeBase) return;
+  for (const entry of responses.flat()) {
+    if (!entry.resolved || !entry.entity_type || !entry.entity_id) continue;
+    const routeBase = ARTIFACT_ROUTE_MAP[entry.entity_type];
+    // Deliberately not `getArtifactRoute`: its unknown-type fallback is
+    // "/requirements", which is exactly the faked route UI-05 forbids here.
+    if (!routeBase) continue;
 
-      const entityId = entry.entity_id;
-      let title = "";
-      const fetchTitle = TITLE_FETCHERS[entry.entity_type];
-      if (fetchTitle) {
-        try {
-          title = (await fetchTitle(entityId))?.title ?? "";
-        } catch {
-          // Title unavailable (e.g. a transient error): the route is still
-          // known-good, so keep the row navigable under a short-id label
-          // rather than degrading it to inert text.
-          title = "";
-        }
-      }
-      refs[entry.artifact_id] = {
-        title: title || shortLabel(entry.artifact_id),
-        route: `${routeBase}/${entityId}`,
-      };
-    })
-  );
+    // #2344: the label comes from the SAME resolve answer as the id mapping.
+    // `uid` is the second choice because a type may carry a key but an empty
+    // title; a type with neither keeps the short-id label, still navigable.
+    const title = entry.title?.trim() || entry.uid?.trim() || "";
+    refs[entry.artifact_id] = {
+      title: title || shortLabel(entry.artifact_id),
+      route: `${routeBase}/${entry.entity_id}`,
+    };
+  }
 
   return refs;
 }

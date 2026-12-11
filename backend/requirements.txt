@@ -95,7 +95,7 @@ pytest-django>=4.14.0,<5.0
 # Parallelisierung der Test-Sets in CI (-n 2 --dist loadfile). Gemessen:
 # 771 s seriell -> 563 s auf 2 vCPU fuer set-1-core.
 pytest-xdist>=3.8.0,<4.0
-pypdf>=7.2.0,<8.0
+pypdf>=7.3.0,<8.0
 
 # PDF generation (REQ-L2-AS-016, REQ-L1-023)
 reportlab>=5.1.3,<6.0
@@ -119,11 +119,11 @@ requests>=2.34.2,<3.0
 # introduced in 44.0.0, fixed in 50.0.0. Not exploitable via this app's
 # own Fernet usage (no attacker-supplied PKCS#7 EnvelopedData is ever
 # decrypted here) but the CI pip-audit gate forces the floor regardless.
-cryptography>=50.0.2,<51.0
+cryptography>=51.0.1,<52.0
 
 # TOTP second factor for staff accounts (Plan E E3.0, issue #1308).
 # Exact pin by security sign-off (user gate U-2): MIT licence, no runtime deps.
-pyotp==2.12.2
+pyotp==2.12.4
 
 # Static files serving — production deployment (SA-40)
 # WhiteNoise serves /static/ directly without requiring nginx/separate server.
@@ -140,7 +140,7 @@ reqif>=0.1.1,<0.2
 # LLM provider SDKs (REQ-L3-LA002-001, fix #111) — without these every
 # LLM_PROVIDER=anthropic|openai call crashed with a raw RuntimeError; only
 # `mock` was actually usable. Pinned consistent with the other deps above.
-anthropic>=2.16.0,<3.0
+anthropic>=2.17.0,<3.0
 openai>=3.61.0,<4.0
 # Embedding provider (REQ-L2-VS-004) — sentence-transformers is the new default
 # embedding provider (384 dims, in-process, no external service). Optional
@@ -176,7 +176,7 @@ numpy>=2.5.5,<3.0
 # rather than being resolved silently by pip. honcho_backend.py is written
 # against 2.5.1's `honcho.conclusions.ConclusionsView` (2.4.0 renamed the former
 # `ConclusionScope`, which this backend no longer references).
-honcho-ai==2.10.0
+honcho-ai==2.11.0
 
 # Optional external vector backend (ADR-020, MEMORY_BACKEND=qdrant + the V2
 # vector port; memory/qdrant_backend.py). Imported LAZILY: pgvector stays the

@@ -66,6 +66,9 @@ export const traceabilityApi = {
    * request; an empty input short-circuits without a network call. Results
    * are NOT guaranteed to preserve input order-to-index correspondence for
    * callers that dedupe — match on `artifact_id` in the response.
+   *
+   * Each resolved entry also carries the row's display label (`title`/`uid`,
+   * issue #2344), so callers render a target without a detail request per id.
    */
   resolve(artifactIds: UUID[]): Promise<ResolvedArtifact[]> {
     const unique = [...new Set(artifactIds.filter((id): id is UUID => Boolean(id)))];

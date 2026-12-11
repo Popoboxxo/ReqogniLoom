@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 
-import {
-  attributeDefinitionsApi,
-  type AttributeItemType,
-  type ResolvedAttributeDefinition,
+import type {
+  AttributeItemType,
+  ResolvedAttributeDefinition,
 } from "../../../api/attribute-definitions";
 import { extractErrorMessage } from "../../../api/client";
 import { useActiveWorkspace } from "../../../hooks/useActiveWorkspace";
+import { fetchAttributeDefinition } from "../../../queries/attributeDefinitions";
 
 export interface UseArtifactDefinitionResult {
   definition: ResolvedAttributeDefinition | null;
@@ -28,10 +28,11 @@ export interface UseArtifactDefinitionOptions {
 /**
  * Loads the resolved attribute definition for `(activeWorkspace, itemType)`.
  *
- * The backend already caches the resolution per workspace, so this hook does no
- * client-side memoisation of its own — one indexed read per mounted form is
- * cheaper than a cache that has to be invalidated when an admin edits the
- * definition in another tab.
+ * Issue #2344: the read goes through `queries/attributeDefinitions`, which
+ * caches it per (workspace, item type) in the shared QueryClient with a
+ * five-minute `staleTime` and deduplicates concurrent mounts. Before that,
+ * every artifact open re-requested a value that only changes when an admin
+ * edits the definition.
  *
  * With no active workspace there is nothing to resolve against, so the hook
  * settles into `{ definition: null, loading: false, error: null }` and the
@@ -81,8 +82,9 @@ export function useArtifactDefinition(
     }
     setLoading(true);
     setError(null);
-    attributeDefinitionsApi
-      .getWorkspace(workspaceId, itemType)
+    // Issue #2344: cached per (workspace, item type) with a staleTime, so a
+    // second artifact of the same type does not re-request the definition.
+    fetchAttributeDefinition(workspaceId, itemType)
       .then((resolved) => {
         if (cancelled) return;
         loadedKeyRef.current = key;

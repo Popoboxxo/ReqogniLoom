@@ -20,6 +20,7 @@ from auth_tenancy.services.authorization import (
     AuthorizationService,
     Operation,
     PresetPolicyValidator,
+    is_django_superuser,
 )
 from persistence.models import User, Workspace
 
@@ -66,6 +67,39 @@ def test_enforce_raises_permission_denied_for_viewer_write():
 def test_no_roles_denies_everything():
     svc = AuthorizationService()
     assert svc.decide_access((), Operation.READ).allow is False
+
+
+# -- is_django_superuser: deployment-level identity probe -------------------
+
+
+@pytest.mark.django_db
+def test_is_django_superuser_true_only_for_superuser(tenant_a, user_a):
+    with active_tenant(tenant_a):
+        assert is_django_superuser(user_a.id) is False
+        user_a.is_superuser = True
+        user_a.save(update_fields=["is_superuser"])
+        assert is_django_superuser(user_a.id) is True
+
+
+@pytest.mark.django_db
+def test_is_django_superuser_fails_closed_for_unknown_id():
+    from uuid import uuid4
+
+    assert is_django_superuser(uuid4()) is False
+
+
+def test_is_django_superuser_fails_closed_when_lookup_raises(monkeypatch):
+    """A DB outage must answer False, never grant the deployment-level write."""
+    from uuid import uuid4
+
+    from persistence.models import User
+
+    class _BrokenManager:
+        def filter(self, *args, **kwargs):
+            raise RuntimeError("database unavailable")
+
+    monkeypatch.setattr(User, "objects", _BrokenManager())
+    assert is_django_superuser(uuid4()) is False
 
 
 # -- REQ-L3-AT002-002 Approver preset restriction -------------------------

@@ -243,12 +243,28 @@ def test_resolve_all_nine_artifact_types_returns_correct_entity():
     tenant, workspace = _new_tenant_and_workspace("T-resolve-all", name="W")
     ctx = _make_auth_context(tenant_id=tenant.id)
 
+    # #2344: the resolve answer carries the row label, so the frontend never
+    # has to fetch each linked artifact's detail just to name it. MainGoal has
+    # `content`, not `title` -> the documented empty fallback.
+    labels = {
+        "Requirement": "Req A",
+        "ArchitectureElement": "Arch A",
+        "StakeholderNeed": "Need A",
+        "TestCase": "Test A",
+        "Adr": "ADR A",
+        "Risk": "Risk A",
+        "Issue": "Issue A",
+        "Goal": "Goal A",
+        "MainGoal": "",
+    }
     expected: dict[str, tuple[str, str]] = {}
+    expected_titles: dict[str, str] = {}
     artifact_ids = []
     for entity_type, factory_fn in ALL_TYPE_FACTORIES.items():
         artifact, entity = factory_fn(tenant, workspace)
         artifact_ids.append(artifact.id)
         expected[str(artifact.id)] = (entity_type, str(entity.id))
+        expected_titles[str(artifact.id)] = labels[entity_type]
 
     resp = _resolve(ctx, artifact_ids)
 
@@ -260,6 +276,32 @@ def test_resolve_all_nine_artifact_types_returns_correct_entity():
         assert row["resolved"] is True, row
         assert row["entity_type"] == exp_type
         assert str(row["entity_id"]) == exp_entity_id
+        assert row["title"] == expected_titles[aid], row
+
+
+def test_resolve_returns_the_local_uid_of_the_backing_row():
+    """#2344: `uid` is part of the same answer as `entity_id`.
+
+    The frontend labels a trace target with the resolve answer's `title` (the
+    `uid` as fallback); returning both here is what removes its per-artifact
+    detail request.
+    """
+    tenant, workspace = _new_tenant_and_workspace("T-resolve-uid", name="W")
+    ctx = _make_auth_context(tenant_id=tenant.id)
+    artifact, requirement = _make_requirement(tenant, workspace)
+
+    TenantContext.set_tenant(tenant.id)
+    try:
+        requirement.uid = "REQ-L1-777"
+        requirement.save(update_fields=["uid"])
+    finally:
+        TenantContext.clear_tenant()
+
+    resp = _resolve(ctx, [artifact.id])
+
+    assert resp.status_code == 200
+    assert resp.data[0]["title"] == "Req A"
+    assert resp.data[0]["uid"] == "REQ-L1-777"
 
 
 def test_resolve_nonexistent_artifact_id_is_not_an_error():
@@ -311,6 +353,9 @@ def test_resolve_does_not_leak_cross_tenant_artifact():
     assert row["resolved"] is False
     assert row["entity_type"] is None
     assert row["entity_id"] is None
+    # #2344: the display label is tenant data too — it must not leak either.
+    assert row["title"] == ""
+    assert row["uid"] is None
 
     # Sanity: the SAME id resolves for its own tenant, proving the negative
     # result above is a tenant-isolation effect, not a fixture bug.
@@ -320,6 +365,7 @@ def test_resolve_does_not_leak_cross_tenant_artifact():
     assert own_resp.data[0]["resolved"] is True
     assert own_resp.data[0]["entity_type"] == "Requirement"
     assert str(own_resp.data[0]["entity_id"]) == str(requirement_a.id)
+    assert own_resp.data[0]["title"] == "Req A"
 
 
 def test_resolve_does_not_leak_cross_tenant_adr():

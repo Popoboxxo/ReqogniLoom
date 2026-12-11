@@ -118,7 +118,6 @@ from typing import Any
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import Count, Max
 from django.http import HttpResponse
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
@@ -131,6 +130,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from application.base import NotFoundError, PermissionDeniedError, ValidationError
+from application.csv_safety import neutralize_csv_formula
 from application.memory_admin_service import MemoryAdminService
 from application.memory_entry_service import MAX_PAGE_SIZE as MEMORY_MAX_PAGE_SIZE
 from application.memory_entry_service import VALID_SCOPES, MemoryEntryService
@@ -2256,13 +2256,15 @@ class SystemMemoryEntriesExportView(_SystemMemoryVisualizationView):
             for row in rows:
                 writer.writerow(
                     [
-                        row["id"],
-                        row["content"],
-                        row["owner_type"],
-                        row["owner_id"],
-                        row["owner_label"],
-                        row["created_at"].isoformat() if row["created_at"] else "",
-                        row["confidence"],
+                        neutralize_csv_formula(row["id"]),
+                        neutralize_csv_formula(row["content"]),
+                        neutralize_csv_formula(row["owner_type"]),
+                        neutralize_csv_formula(row["owner_id"]),
+                        neutralize_csv_formula(row["owner_label"]),
+                        neutralize_csv_formula(
+                            row["created_at"].isoformat() if row["created_at"] else ""
+                        ),
+                        neutralize_csv_formula(row["confidence"]),
                     ]
                 )
             return response
@@ -2438,8 +2440,10 @@ class MemorySelfServiceView(APIView):
     ``ApiKeyViewSet``'s own-data-only self-service pattern.
 
     GET: ``{"entry_count": int, "last_updated_at": str | None}``.
-    DELETE: deletes all of the caller's user-scoped ``MemoryEntry`` rows, returns
-    ``{"deleted": int}`` — 200 even when nothing existed to delete.
+    DELETE: deletes all of the caller's user-scoped ``MemoryEntry`` rows through
+    :meth:`MemoryEntryService.delete_scope` (so the active backend's vectors and
+    the audit trail are honoured), returns ``{"deleted": int}`` — 200 even when
+    nothing existed to delete.
     POST (issue #1291): create a ``scope="user"`` fact for the caller. This is
     the REST write path for the personal scope — before it, a user fact could
     only be created over MCP ``memory.write``. The write goes through
@@ -2475,6 +2479,7 @@ class MemorySelfServiceView(APIView):
             200: MemorySelfServiceResponseSerializer,
             400: OpenApiResponse(description="page/page_size are not integers."),
             401: OpenApiResponse(description="No valid credential."),
+            503: OpenApiResponse(description="Memory backend unavailable."),
         },
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
@@ -2486,12 +2491,18 @@ class MemorySelfServiceView(APIView):
                 build_error_response("AUTHENTICATION_REQUIRED", lang),
                 status=status.HTTP_401_UNAUTHORIZED,
             )
-        agg = MemoryEntry.objects.filter(
-            scope=MemoryEntry.SCOPE_USER, user_id=ctx.user_id
-        ).aggregate(count=Count("id"), last=Max("created_at"))
+        try:
+            agg = MemoryEntryService().aggregate(ctx, scope=MemoryEntry.SCOPE_USER)
+        except (
+            PermissionDeniedError,
+            NotFoundError,
+            ValidationError,
+            MemoryBackendUnavailableError,
+        ) as exc:
+            return _memory_error_response(exc, lang)
         payload: dict[str, Any] = {
-            "entry_count": agg["count"] or 0,
-            "last_updated_at": agg["last"],
+            "entry_count": agg["entry_count"],
+            "last_updated_at": agg["last_updated_at"],
             **envelope(),
         }
         # RFC #1002 PR B: ``include_entries=true`` additionally returns the
@@ -2526,6 +2537,7 @@ class MemorySelfServiceView(APIView):
         responses={
             200: MemorySelfServiceDeleteResponseSerializer,
             401: OpenApiResponse(description="No valid credential."),
+            503: OpenApiResponse(description="Memory backend unavailable."),
         },
     )
     def delete(self, request: Request, *args: Any, **kwargs: Any) -> Response:
@@ -2537,9 +2549,19 @@ class MemorySelfServiceView(APIView):
                 build_error_response("AUTHENTICATION_REQUIRED", lang),
                 status=status.HTTP_401_UNAUTHORIZED,
             )
-        deleted, _ = MemoryEntry.objects.filter(
-            scope=MemoryEntry.SCOPE_USER, user_id=ctx.user_id
-        ).delete()
+        try:
+            deleted = MemoryEntryService().delete_scope(
+                ctx, scope=MemoryEntry.SCOPE_USER
+            )
+        except (
+            PermissionDeniedError,
+            NotFoundError,
+            ValidationError,
+            # An unreachable engine is 503/SERVICE_UNAVAILABLE, not a 500
+            # (see _memory_error_response), exactly like the sibling POST.
+            MemoryBackendUnavailableError,
+        ) as exc:
+            return _memory_error_response(exc, lang)
         return Response({"deleted": deleted, **envelope()})
 
     @extend_schema(

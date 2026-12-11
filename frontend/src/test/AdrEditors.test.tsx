@@ -10,7 +10,8 @@
  *   linked ArchitectureElement.
  *
  * REST mocked: adrsApi, tracelinksApi.listForArtifact, artifactsApi.get,
- * architectureApi.get (via resolveArtifactRef).
+ * traceabilityApi.resolve (the #414 id-space bridge; since #2344 it also
+ * carries the linked artifact's display label, so no detail call follows).
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -357,8 +358,9 @@ describe("AdrEditors TraceLinkPanel (REQ-L2-TE-020)", () => {
       ],
     } as any);
 
-    // #414: resolveArtifactRefs — bridge the Artifact id to the entity id,
-    // then fetch the title with the *entity* id.
+    // #414/#2344: resolveArtifactRefs bridges the Artifact id to the entity
+    // id; the label rides along in the same answer, so no architectureApi.get
+    // detail call is made for the linked element.
     vi.mocked(traceabilityApi.resolve).mockImplementation(
       async (ids: string[]) =>
         ids.map((artifact_id) => ({
@@ -366,14 +368,10 @@ describe("AdrEditors TraceLinkPanel (REQ-L2-TE-020)", () => {
           resolved: artifact_id === ARCH_ARTIFACT_ID,
           entity_type: artifact_id === ARCH_ARTIFACT_ID ? "ArchitectureElement" : null,
           entity_id: artifact_id === ARCH_ARTIFACT_ID ? ARCH_ENTITY_ID : null,
+          title: artifact_id === ARCH_ARTIFACT_ID ? "EventStore Component" : "",
         })) as any
     );
-    vi.mocked(architectureApi.get).mockImplementation(async (id: string) =>
-      // Passing the Artifact id here is the #414 bug — the real API 404s on it.
-      id === ARCH_ENTITY_ID
-        ? ({ id, title: "EventStore Component" } as any)
-        : Promise.reject(new Error(`404 — ${id} is not an ArchitectureElement id`))
-    );
+    vi.mocked(architectureApi.get).mockClear();
   });
 
   it("renders the TraceLinkPanel with the linked ArchitectureElement", async () => {

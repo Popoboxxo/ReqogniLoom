@@ -119,7 +119,9 @@ def test_read_only_tool_names_are_pinned() -> None:
     """
     assert isinstance(registry._READ_ONLY_TOOL_NAMES, frozenset)
     # 112 after the #2214 glossary/saved_view batch; +1 for the audit.se_audit
-    # correction (it was classified write by the fail-closed default).
-    assert len(registry._READ_ONLY_TOOL_NAMES) == 113
+    # correction (it was classified write by the fail-closed default); +3 for
+    # AUD-034, which reclassified context.related, traceability.coverage and
+    # traceability.vcrm from the fail-closed WRITE default to reads.
+    assert len(registry._READ_ONLY_TOOL_NAMES) == 116
     assert "audit.se_audit" in registry._READ_ONLY_TOOL_NAMES
     assert "audit.se_audit" not in registry._WRITE_TOOL_PREFIXES

@@ -53,10 +53,14 @@ import { useArchitectureDerive } from "./use-architecture-derive";
 import { useArchitectureDecompose } from "./use-architecture-decompose";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { isPlaceholderWorkspaceId } from "../../utils/workspaceId";
+import type { ElementType } from "../../types";
 import {
   buildAiActions,
   buildArchSummary,
+  buildParentOptionLabel,
+  buildParentOptions,
   buildTreeNodes,
+  ELEMENT_TYPE_OPTIONS,
   filterElements,
 } from "./architecture-editors.logic";
 import { useArchitectureInspector } from "./use-architecture-inspector";
@@ -167,10 +171,16 @@ export default function ArchitectureEditors(): JSX.Element {
     showCreateForm,
     newTitle,
     newDescription,
+    newElementType,
+    selectedParentId,
+    parentFilter,
     isCreating,
     createFieldErrors,
     setNewTitle,
     setNewDescription,
+    setNewElementType,
+    setSelectedParentId,
+    setParentFilter,
     createFormRef,
     handleCreate,
     handleInlineCreate,
@@ -281,6 +291,13 @@ export default function ArchitectureEditors(): JSX.Element {
 
   // UI concept ch. 12.1: always-visible summary.
   const archSummary = useMemo(() => buildArchSummary(elements, t), [elements, t]);
+
+  // GitHub #2353: the parent picker reuses the elements this page already
+  // loaded (tree order) instead of a second list request.
+  const parentOptions = useMemo(
+    () => buildParentOptions(elements, parentFilter, selectedParentId),
+    [elements, parentFilter, selectedParentId]
+  );
 
   if (isLoading) {
     return (
@@ -432,6 +449,76 @@ export default function ArchitectureEditors(): JSX.Element {
                 className={fieldHints.createInput}
                 {...field("description").controlProps}
               />
+            </FormField>
+
+            {/* GitHub #2353: the dialog used to hardcode `element_type:
+              "component"` and had no parent picker, so `function` elements
+              (the only type that accepts a Requirement trace link, #2349)
+              were unreachable from the UI. Both fields are optional; the
+              defaults reproduce the old payload exactly. */}
+            <FormField
+              htmlFor="arch-new-type"
+              label={t("arch.elementType")}
+              required={false}
+              labelClassName={fieldHints.createLabelInline}
+            >
+              <select
+                id="arch-new-type"
+                data-testid="arch-new-type-select"
+                value={newElementType}
+                onChange={(e) => setNewElementType(e.target.value as ElementType)}
+                className={fieldHints.createInput}
+              >
+                {ELEMENT_TYPE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {t(option.labelKey)}
+                  </option>
+                ))}
+              </select>
+            </FormField>
+            {/* Filter first: the workspace may hold many elements, and a native
+              select alone is only usable for short lists. */}
+            <FormField
+              htmlFor="arch-new-parent-filter"
+              label={t("arch.parentFilter")}
+              required={false}
+              labelClassName={fieldHints.createLabelInline}
+            >
+              <input
+                id="arch-new-parent-filter"
+                data-testid="arch-new-parent-filter"
+                type="text"
+                value={parentFilter}
+                onChange={(e) => setParentFilter(e.target.value)}
+                // A filter is not a submit control: Enter here must not create
+                // the element from a half-typed dialog.
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") e.preventDefault();
+                }}
+                placeholder={t("arch.parentFilterPlaceholder")}
+                className={fieldHints.createInput}
+              />
+            </FormField>
+            <FormField
+              htmlFor="arch-new-parent"
+              label={t("arch.parentElement")}
+              required={false}
+              labelClassName={fieldHints.createLabelInline}
+            >
+              <select
+                id="arch-new-parent"
+                data-testid="arch-new-parent-select"
+                value={selectedParentId ?? ""}
+                onChange={(e) => setSelectedParentId(e.target.value || null)}
+                className={fieldHints.createInput}
+              >
+                <option value="">{t("arch.noParent")}</option>
+                {parentOptions.map((el) => (
+                  <option key={el.id} value={el.id}>
+                    {buildParentOptionLabel(el)}
+                  </option>
+                ))}
+              </select>
             </FormField>
 
             <div className={styles.createActions}>

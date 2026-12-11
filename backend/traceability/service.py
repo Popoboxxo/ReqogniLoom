@@ -107,6 +107,12 @@ class ResolvedArtifact:
     resolved: bool
     entity_type: str | None = None
     entity_id: str | None = None
+    #: Human-readable label of the backing domain row (issue #2344). Empty
+    #: when the entity type carries neither ``title`` nor ``uid`` (MainGoal
+    #: has ``content``), so the caller falls back to the short artifact id.
+    title: str = ""
+    #: Local readable key (``REQ-L1-007``) when the model has a ``uid`` column.
+    uid: str | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -114,6 +120,8 @@ class ResolvedArtifact:
             "resolved": self.resolved,
             "entity_type": self.entity_type,
             "entity_id": self.entity_id,
+            "title": self.title,
+            "uid": self.uid,
         }
 
 
@@ -552,6 +560,20 @@ def _domain_model_registry() -> list[tuple[str, object, bool]]:
     ]
 
 
+def _display_field_names(model: object) -> list[str]:
+    """Return the display fields (``title``/``uid``) *model* actually declares.
+
+    The resolve result carries a row label so the frontend does not have to
+    fetch every linked artifact's detail just to render its name (issue
+    #2344). Not every model has both columns (``MainGoal`` has ``content``
+    instead of ``title``; ``Goal`` has no ``uid``), and ``.values()`` raises on
+    an unknown field name, so the field list is derived from the model's own
+    meta instead of hard-coded per type.
+    """
+    names = {field.name for field in model._meta.get_fields()}  # type: ignore[attr-defined]
+    return [name for name in ("title", "uid") if name in names]
+
+
 def resolve_artifacts(
     artifact_ids: list[uuid.UUID | str],
     tenant_id: uuid.UUID,
@@ -611,6 +633,8 @@ def resolve_artifacts(
         active tenant, or have no backing domain row (e.g. an Artifact left
         behind after a domain-entity delete) — never raised as an error, so a
         mixed batch of resolvable and unresolvable ids always returns 200.
+        Resolved entries also carry the row's display ``title``/``uid``
+        (issue #2344), read in the same per-type scan that resolves the ids.
     """
     str_ids = [str(a) for a in artifact_ids if a]
     if not str_ids:
@@ -642,7 +666,7 @@ def resolve_artifacts(
     verified_set = set(verified_ids)
 
     str_tenant_id = str(tenant_id)
-    resolved_map: dict[str, tuple[str, str]] = {}
+    resolved_map: dict[str, tuple[str, str, str, str | None]] = {}
     for entity_type, model, is_tenant_scoped in _domain_model_registry():
         qs = model.objects.filter(artifact_id__in=verified_ids)
         if not is_tenant_scoped:
@@ -656,22 +680,33 @@ def resolve_artifacts(
             # redundant, defense-in-depth one — directly relevant given this
             # codebase's history of tenant-scoping gaps.
             qs = qs.filter(tenant_id=str_tenant_id)
-        for row in qs.values("id", "artifact_id"):
+        # Title/uid ride along in the SAME scan as the id mapping (issue
+        # #2344) — one query per type either way. The frontend used to issue
+        # a typed detail request per linked artifact just to label the row.
+        display_fields = _display_field_names(model)
+        for row in qs.values("id", "artifact_id", *display_fields):
             key = str(row["artifact_id"])
             # Defensive: artifact_id__in was already restricted to
             # verified_ids, so `key` is always in verified_set here.
-            resolved_map[key] = (entity_type, str(row["id"]))
+            resolved_map[key] = (
+                entity_type,
+                str(row["id"]),
+                row.get("title") or "",
+                row.get("uid"),
+            )
 
     results: list[ResolvedArtifact] = []
     for aid in str_ids:
         if aid in verified_set and aid in resolved_map:
-            entity_type, entity_id = resolved_map[aid]
+            entity_type, entity_id, title, uid = resolved_map[aid]
             results.append(
                 ResolvedArtifact(
                     artifact_id=aid,
                     resolved=True,
                     entity_type=entity_type,
                     entity_id=entity_id,
+                    title=title,
+                    uid=uid,
                 )
             )
         else:

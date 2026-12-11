@@ -410,9 +410,11 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
             "traceability.delete_link",
         ),
         read_only=frozenset({
+            "traceability.coverage",
             "traceability.query",
             "traceability.query_links",
             "traceability.suggest_links_status",
+            "traceability.vcrm",
         }),
     ),
     _GroupSpec(
@@ -445,6 +447,7 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
         prefix="context", group_key="cross_cutting",
         read_only=frozenset({
             "context.change_impact",
+            "context.related",
             "context.test_coverage",
         }),
     ),
