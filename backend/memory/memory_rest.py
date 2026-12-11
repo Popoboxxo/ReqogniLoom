@@ -9,13 +9,12 @@ Endpoints:
         ``WorkspaceContextSettings``'s "missing row = default state"
         convention). PUT: editor or admin (workspace-scoped) may toggle.
     GET/PUT /api/v1/system/memory-settings/
-        GET: System-Admin (``ctx.has_role("admin") or
-        AuthorizationService().is_tenant_admin(...)`` — same pattern as
-        ``TenantThemeDefaultView``) and returns the effective configuration
-        (DB override from ``SystemMemorySettings`` falling back to env vars
-        per field, see :func:`_with_env_fallback`).
+        GET: System-Admin
+        (:func:`auth_tenancy.admin_gates.is_tenant_admin`) and returns the
+        effective configuration (DB override from ``SystemMemorySettings``
+        falling back to env vars per field, see :func:`_with_env_fallback`).
         PUT: **Django superuser only**
-        (:func:`auth_tenancy.services.is_django_superuser`) — the write
+        (:func:`auth_tenancy.admin_gates.is_django_superuser`) — the write
         target is a deployment-global, cross-tenant row, which a merely
         workspace-scoped admin must not be able to change (final
         whole-branch review C-1). Applies a partial override (Memory Admin
@@ -141,8 +140,9 @@ from application.memory_settings_service import (
 )
 from application.preference_registry import get_preference_key, validate_preference_value
 from application.preference_service import PreferenceService, levels_for
+from auth_tenancy.admin_gates import is_django_superuser, is_tenant_admin
 from auth_tenancy.rest import HasOperationPermission
-from auth_tenancy.services import AuthorizationService, is_django_superuser
+from auth_tenancy.services import AuthorizationService
 from memory.backends import (
     VALID_QUERY_SOURCES,
     MemoryBackendUnavailableError,
@@ -323,29 +323,6 @@ def _auth_or_401(request: Request, lang: str):
             build_error_response("AUTHENTICATION_REQUIRED", lang),
             status=status.HTTP_401_UNAUTHORIZED,
         )
-
-
-def _is_system_admin(ctx) -> bool:
-    """True tenant-admin only — READ-side gate for ``SystemMemorySettingsView``.
-
-    Tightened per a 5-phase Memory Admin UI review: this endpoint carries no
-    ``workspace_id``, so the previous ``ctx.has_role("admin") or ...`` form
-    let a caller who is merely admin of ONE workspace through — ``has_role``
-    resolves from the tenant-wide UNION of the caller's ``UserRole`` rows
-    when no workspace is in scope. That let a workspace-scoped admin read
-    the deployment-global effective config (embedding provider/model,
-    ollama_base_url, whether a Honcho API key is set) for every tenant, the
-    exact class of over-broad access :func:`auth_tenancy.services.is_django_superuser`'s
-    docstring already calls out for the write side. Now matches the same
-    tenant-admin-only bar every sibling System-Admin endpoint in this file
-    uses (``MemoryAdminService._assert_system_admin``, Phase 1/5). Deliberately
-    NOT used for the write side of ``/api/v1/system/memory-settings/`` — see
-    :func:`auth_tenancy.services.is_django_superuser`, which requires Django
-    superuser, stricter still.
-    """
-    return AuthorizationService().is_tenant_admin(
-        user_id=ctx.user_id, tenant_id=ctx.tenant_id
-    )
 
 
 class SystemMemorySettingsWriteSerializer(serializers.Serializer):
@@ -809,7 +786,7 @@ class SystemMemorySettingsView(APIView):
     ``<field>_is_override`` flag per field so the UI can show what deviates
     from the default (Memory Admin UI Phase 3, spec 2026-08-26). PUT applies
     a partial override (Django superuser only, see
-    :func:`auth_tenancy.services.is_django_superuser`);
+    :func:`auth_tenancy.admin_gates.is_django_superuser`);
     omitted fields are left unchanged, a field sent as ``null`` (or, for the
     free-text fields, as ``""``) clears that field's override back to env.
     A response ``warning``
@@ -823,7 +800,8 @@ class SystemMemorySettingsView(APIView):
     caller with a tenant-wide ``TenantRole`` but no workspace-scoped
     ``UserRole`` (this endpoint targets no workspace). ``HasOperationPermission``
     with no declared operation only requires an authenticated caller, leaving
-    the real System-Admin gate to :func:`_is_system_admin` below.
+    the real System-Admin gate to
+    :func:`auth_tenancy.admin_gates.is_tenant_admin` in this view.
     """
 
     permission_classes = [HasOperationPermission]
@@ -846,7 +824,7 @@ class SystemMemorySettingsView(APIView):
                 build_error_response("AUTHENTICATION_REQUIRED", lang),
                 status=status.HTTP_401_UNAUTHORIZED,
             )
-        if not _is_system_admin(ctx):
+        if not is_tenant_admin(ctx):
             return Response(
                 build_error_response("PERMISSION_DENIED", lang),
                 status=status.HTTP_403_FORBIDDEN,
@@ -1055,7 +1033,8 @@ class _SystemMemoryVisualizationView(APIView):
 
     Both subclasses are System-Admin gated INSIDE ``MemoryAdminService`` via
     ``_assert_system_admin`` (Phase 5 plan Ruling 3) — deliberately not via
-    the older, view-level :func:`_is_system_admin` helper that
+    the older, view-level
+    :func:`auth_tenancy.admin_gates.is_tenant_admin` helper that
     ``SystemMemorySettingsView`` still uses. ``permission_classes`` /
     no ``required_operation`` mirrors ``SystemMemoryWorkspaceOverviewView``:
     the default ``RbacPermission`` would deny a pure System-Admin outright on
@@ -1220,7 +1199,7 @@ class SystemMemoryEntriesListView(_SystemMemoryVisualizationView):
                 build_error_response("AUTHENTICATION_REQUIRED", lang),
                 status=status.HTTP_401_UNAUTHORIZED,
             )
-        if not _is_system_admin(ctx):
+        if not is_tenant_admin(ctx):
             return Response(
                 build_error_response("PERMISSION_DENIED", lang),
                 status=status.HTTP_403_FORBIDDEN,

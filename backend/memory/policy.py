@@ -24,7 +24,7 @@ grants ``Operation.WRITE`` (editor/approver/admin); "Workspace-Admin" means the
 literal ``"admin"`` workspace role; "System-Admin" means a tenant-wide
 ``TenantRole(admin)`` (``AuthorizationService.is_tenant_admin``), matching
 ``MemoryAdminService._assert_system_admin`` and
-``memory_rest._is_system_admin``.
+``auth_tenancy.admin_gates.is_tenant_admin``.
 
 Tenant context: every role lookup reads the RLS-gated ``UserRole``/``TenantRole``
 tables and every artifact lookup reads the RLS-gated ``Artifact`` table, so the
@@ -272,8 +272,8 @@ class MemoryPolicy:
         """Whether *ctx* may purge/export memory across scopes (System-Admin).
 
         Mirrors ``MemoryAdminService._assert_system_admin`` and
-        ``memory_rest._is_system_admin``: a tenant-wide ``TenantRole(admin)``,
-        never a merely workspace-scoped admin.
+        ``auth_tenancy.admin_gates.is_tenant_admin``: a tenant-wide
+        ``TenantRole(admin)``, never a merely workspace-scoped admin.
         """
         from auth_tenancy.services.authorization import AuthorizationService
 

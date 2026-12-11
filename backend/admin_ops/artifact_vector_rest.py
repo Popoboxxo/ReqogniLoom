@@ -35,27 +35,10 @@ from application.artifact_vector_settings_service import (
     ArtifactVectorSettingsService,
     ArtifactVectorSettingsValidationError,
 )
+from auth_tenancy.admin_gates import is_django_superuser, is_tenant_admin
 from auth_tenancy.rest import HasOperationPermission
-from auth_tenancy.services import AuthorizationService
-from persistence.models import User
 from rest_api.auth_enforcer import get_auth_context
 from rest_api.serializers import build_error_response, detect_lang
-
-
-def _is_system_admin(ctx: Any) -> bool:
-    """Tenant-admin only READ gate (no workspace scope on this endpoint)."""
-    return AuthorizationService().is_tenant_admin(
-        user_id=ctx.user_id, tenant_id=ctx.tenant_id
-    )
-
-
-def _is_superuser(user_id: Any) -> bool:
-    """Whether *user_id* is a Django superuser (deployment-level write gate)."""
-    try:
-        user = User.objects.filter(id=user_id).first()
-    except Exception:  # noqa: BLE001 - a lookup failure must never grant access
-        return False
-    return bool(user and user.is_superuser)
 
 
 class BackendSettingFieldSerializer(serializers.Serializer):
@@ -119,7 +102,7 @@ class SystemArtifactVectorSettingsView(APIView):
                 build_error_response("AUTHENTICATION_REQUIRED", lang),
                 status=status.HTTP_401_UNAUTHORIZED,
             )
-        if not _is_system_admin(ctx):
+        if not is_tenant_admin(ctx):
             return Response(
                 build_error_response("PERMISSION_DENIED", lang),
                 status=status.HTTP_403_FORBIDDEN,
@@ -146,7 +129,7 @@ class SystemArtifactVectorSettingsView(APIView):
                 build_error_response("AUTHENTICATION_REQUIRED", lang),
                 status=status.HTTP_401_UNAUTHORIZED,
             )
-        if not _is_superuser(ctx.user_id):
+        if not is_django_superuser(ctx.user_id):
             return Response(
                 build_error_response("PERMISSION_DENIED", lang),
                 status=status.HTTP_403_FORBIDDEN,
@@ -197,7 +180,7 @@ class SystemArtifactVectorSettingsResetView(APIView):
                 build_error_response("AUTHENTICATION_REQUIRED", lang),
                 status=status.HTTP_401_UNAUTHORIZED,
             )
-        if not _is_superuser(ctx.user_id):
+        if not is_django_superuser(ctx.user_id):
             return Response(
                 build_error_response("PERMISSION_DENIED", lang),
                 status=status.HTTP_403_FORBIDDEN,

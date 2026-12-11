@@ -28,6 +28,14 @@ declare ``required_scope_operation`` via :class:`AdminScopeRequiredMixin`, so
 changing a ceiling needs an ADMIN-tier API key and not merely an admin *role*
 (#865): lowering a tenant's ceiling is a self-inflicted-DoS primitive, and
 raising one weakens the defence this feature exists to provide.
+
+Gate note (AUD-013): the write views enforce
+:func:`auth_tenancy.admin_gates.is_admin_or_tenant_admin` (the ``admin`` RBAC
+role OR tenant-admin), not the tenant-admin-only variant. This is the
+pre-existing effective behaviour, preserved deliberately: the endpoint docs
+above say "System-Admin only", while the view tests also exercise a caller
+with the workspace ``admin`` role and no ``TenantRole``, so the intent is
+ambiguous and the gate was neither widened nor narrowed.
 """
 from __future__ import annotations
 
@@ -47,20 +55,11 @@ from admin_ops.schema_serializers import (
 )
 from admin_ops.services.rate_limit_service import RateLimitService
 from application.base import ValidationError as DomainValidationError
+from auth_tenancy.admin_gates import is_admin_or_tenant_admin
 from auth_tenancy.rest import HasOperationPermission
-from auth_tenancy.services import AuthorizationService
 from persistence.tenancy import TenantContext
 from rest_api.auth_enforcer import AdminScopeRequiredMixin, get_auth_context
 from rest_api.serializers import build_error_response, detect_lang
-
-
-def _is_admin(ctx: Any) -> bool:
-    """Whether *ctx* may change the effective ceilings."""
-    if ctx.has_role("admin"):
-        return True
-    return AuthorizationService().is_tenant_admin(
-        user_id=ctx.user_id, tenant_id=ctx.tenant_id
-    )
 
 
 def _can_read(ctx: Any) -> bool:
@@ -77,7 +76,7 @@ def _can_read(ctx: Any) -> bool:
     verbs use. Kept in the view (not a permission class) so direct view calls
     are gated identically to routed ones.
     """
-    return _is_admin(ctx) or ctx.has_role("approver")
+    return is_admin_or_tenant_admin(ctx) or ctx.has_role("approver")
 
 
 def _parse_overrides(data: Any) -> dict[str, Any]:
@@ -141,7 +140,7 @@ class RateLimitsView(AdminScopeRequiredMixin, APIView):
     )
     def put(self, request: Request, **kwargs: Any) -> Response:
         ctx = get_auth_context(request)
-        if not _is_admin(ctx):
+        if not is_admin_or_tenant_admin(ctx):
             return Response(
                 {"detail": "System-Admin role required."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -162,7 +161,7 @@ class RateLimitsView(AdminScopeRequiredMixin, APIView):
     @extend_schema(responses={200: RateLimitEffectiveResponseSerializer})
     def delete(self, request: Request, **kwargs: Any) -> Response:
         ctx = get_auth_context(request)
-        if not _is_admin(ctx):
+        if not is_admin_or_tenant_admin(ctx):
             return Response(
                 {"detail": "System-Admin role required."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -182,7 +181,7 @@ class GlobalRateLimitsView(AdminScopeRequiredMixin, APIView):
     @extend_schema(responses=RateLimitEffectiveResponseSerializer)
     def get(self, request: Request, **kwargs: Any) -> Response:
         ctx = get_auth_context(request)
-        if not _is_admin(ctx):
+        if not is_admin_or_tenant_admin(ctx):
             return Response(
                 {"detail": "System-Admin role required."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -196,7 +195,7 @@ class GlobalRateLimitsView(AdminScopeRequiredMixin, APIView):
     )
     def put(self, request: Request, **kwargs: Any) -> Response:
         ctx = get_auth_context(request)
-        if not _is_admin(ctx):
+        if not is_admin_or_tenant_admin(ctx):
             return Response(
                 {"detail": "System-Admin role required."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -214,7 +213,7 @@ class GlobalRateLimitsView(AdminScopeRequiredMixin, APIView):
     @extend_schema(responses={200: RateLimitEffectiveResponseSerializer})
     def delete(self, request: Request, **kwargs: Any) -> Response:
         ctx = get_auth_context(request)
-        if not _is_admin(ctx):
+        if not is_admin_or_tenant_admin(ctx):
             return Response(
                 {"detail": "System-Admin role required."},
                 status=status.HTTP_403_FORBIDDEN,
