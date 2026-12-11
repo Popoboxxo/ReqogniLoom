@@ -376,6 +376,47 @@ def _coverage_report_flag_error(
 # ---------------------------------------------------------------------------
 
 
+#: #2335: documented body of the two StakeholderNeed AI preview actions.
+#: Both handlers read exactly one key off ``request.data`` -- ``n`` -- so
+#: without this the schema advertised the full ``StakeholderNeedRequest``.
+_NEED_DERIVE_REQUEST = inline_serializer(
+    name="NeedDerive",
+    fields={
+        "n": serializers.IntegerField(
+            required=False,
+            help_text=(
+                "Upper bound on the number of requirement drafts. Omit to use "
+                "the workspace's `max_requirements_per_need`; values below 1 "
+                "are clamped to 1."
+            ),
+        ),
+    },
+)
+
+#: #2335: the provider-failure answers every LLM-backed preview shares.
+_LLM_PREVIEW_ERROR_RESPONSES = {
+    502: OpenApiResponse(
+        response=ErrorResponseSerializer,
+        description="LLM_OUTPUT_INVALID: the provider answered unusably.",
+    ),
+    503: OpenApiResponse(
+        response=ErrorResponseSerializer,
+        description="LLM_UNAVAILABLE: the LLM provider is unreachable.",
+    ),
+    504: OpenApiResponse(
+        response=ErrorResponseSerializer,
+        description="LLM_TIMEOUT: the LLM provider timed out.",
+    ),
+    429: OpenApiResponse(
+        response=ErrorResponseSerializer,
+        description=(
+            "LLM_TOKEN_LIMIT_EXCEEDED: the tenant's daily AI token budget is "
+            "exhausted."
+        ),
+    ),
+}
+
+
 class StakeholderNeedViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
     """ViewSet for Stakeholder Need entity."""
 
@@ -779,6 +820,39 @@ class StakeholderNeedViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             logger.exception("StakeholderNeedViewSet.destroy: unhandled exception")
             return _service_error_response(exc, lang)
 
+    @extend_schema(
+        # #2335: only ``n`` is read off request.data; the source need is the
+        # {id} path parameter.
+        request=_NEED_DERIVE_REQUEST,
+        responses={
+            200: OpenApiResponse(
+                response=OpenApiTypes.OBJECT,
+                description=(
+                    "Ephemeral draft preview that persists nothing. Body: "
+                    "`drafts` (array of objects with `title`, `description`, "
+                    "`rationale`, `suggested_parent_id`, "
+                    "`acceptance_criteria`, `verification_method` and "
+                    "`incomplete_fields`), `is_mock_fallback` and `ephemeral` "
+                    "(always `true`)."
+                ),
+            ),
+            400: OpenApiResponse(
+                response=ErrorResponseSerializer,
+                description="VALIDATION_ERROR: `n` is not an integer.",
+            ),
+            404: OpenApiResponse(
+                response=ErrorResponseSerializer,
+                description="NOT_FOUND: the stakeholder need does not exist in the active tenant.",
+            ),
+            **_LLM_PREVIEW_ERROR_RESPONSES,
+        },
+        description=(
+            "AI requirement derivation for a stakeholder need (Draft/Accept "
+            "flow, REQ-L2-AI-001/002). Persists nothing (`ephemeral: true`, "
+            "#1358); persist the accepted drafts via "
+            "`POST .../derive-requirements/accept/`."
+        ),
+    )
     @action(detail=True, methods=["post"], url_path="derive")
     def derive(self, request: Request, pk: str, **kwargs: Any) -> Response:
         """POST /api/v1/needs/{pk}/derive/ — AI-derive requirement drafts.
@@ -822,6 +896,38 @@ class StakeholderNeedViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             logger.exception("StakeholderNeedViewSet.derive: unhandled exception")
             return _service_error_response(exc, lang)
 
+    @extend_schema(
+        # #2335: same body as derive/ -- only ``n`` is read.
+        request=_NEED_DERIVE_REQUEST,
+        responses={
+            200: OpenApiResponse(
+                response=OpenApiTypes.OBJECT,
+                description=(
+                    "Ephemeral draft preview that persists nothing. Body: "
+                    "`drafts` (array of objects with `title`, `description`, "
+                    "`rationale`, `suggested_parent_id`, "
+                    "`acceptance_criteria`, `verification_method` and "
+                    "`incomplete_fields`), `is_mock_fallback` and `ephemeral` "
+                    "(always `true`)."
+                ),
+            ),
+            400: OpenApiResponse(
+                response=ErrorResponseSerializer,
+                description="VALIDATION_ERROR: `n` is not an integer.",
+            ),
+            404: OpenApiResponse(
+                response=ErrorResponseSerializer,
+                description="NOT_FOUND: the stakeholder need does not exist in the active tenant.",
+            ),
+            **_LLM_PREVIEW_ERROR_RESPONSES,
+        },
+        description=(
+            "AI requirement derivation for a stakeholder need (Draft/Accept "
+            "flow, REQ-L2-AI-001/002). Persists nothing (`ephemeral: true`, "
+            "#1358); persist the accepted drafts via "
+            "`POST .../derive-requirements/accept/`."
+        ),
+    )
     @action(detail=True, methods=["post"], url_path="derive-requirements")
     def derive_requirements(self, request: Request, pk: str, **kwargs: Any) -> Response:
         """POST /api/v1/needs/{pk}/derive-requirements/ — AI-derive requirement drafts.
@@ -1802,6 +1908,83 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             return _service_error_response(exc, lang)
         return Response(result)
 
+    @extend_schema(
+        # #2335: the action reads exactly these three keys off request.data.
+        # Without an explicit request schema drf-spectacular reuses the
+        # ViewSet's RequirementRequest component, which demands workspace_id
+        # (never read here) and hides the mandatory architecture_element_id.
+        request=inline_serializer(
+            name="RequirementDerive",
+            fields={
+                "title": serializers.CharField(
+                    help_text="Title of the derived child Requirement."
+                ),
+                "architecture_element_id": serializers.UUIDField(
+                    help_text=(
+                        "Architecture element the child Requirement is "
+                        "allocated to ('allocated-to'). Mandatory: a "
+                        "derivation must state which system element the "
+                        "derived requirement belongs to."
+                    )
+                ),
+                "description": serializers.CharField(
+                    required=False,
+                    allow_blank=True,
+                    default="",
+                    help_text=(
+                        "Child description. When omitted or empty, the "
+                        "parent's description is inherited (issue #459)."
+                    ),
+                ),
+            },
+        ),
+        responses={
+            201: OpenApiResponse(
+                response=OpenApiTypes.OBJECT,
+                description=(
+                    "The derived child Requirement and the TraceLink ids "
+                    "created in the same transaction. Body: `requirement` "
+                    "(the full Requirement payload) and `trace_link_ids` "
+                    "(array of uuid strings: decomposes parent->child, "
+                    "derives-from child->parent, allocated-to child->element)."
+                ),
+            ),
+            400: OpenApiResponse(
+                response=ErrorResponseSerializer,
+                description=(
+                    "VALIDATION_ERROR: `title` or `architecture_element_id` "
+                    "is missing, `architecture_element_id` is not a UUID, the "
+                    "architecture element is unknown or belongs to another "
+                    "workspace, or the decomposition is rejected by the "
+                    "service."
+                ),
+            ),
+            404: OpenApiResponse(
+                response=ErrorResponseSerializer,
+                description=(
+                    "NOT_FOUND: the parent requirement or the architecture "
+                    "element does not exist in the active tenant."
+                ),
+            ),
+            409: OpenApiResponse(
+                response=ErrorResponseSerializer,
+                description=(
+                    "CONFLICT: the requested allocation conflicts with an "
+                    "existing one (AllocationConflictError)."
+                ),
+            ),
+        },
+        description=(
+            "Derive one child Requirement from this requirement and allocate "
+            "it to a mandatory architecture element (the deterministic "
+            "'Ableiten' action). The source requirement is the `{id}` path "
+            "parameter; the body only names the child and its target element."
+            "\n\nWrites in one transaction: the child Requirement, a "
+            "`decomposes` link (parent->child), a `derives-from` link "
+            "(child->parent) and an `allocated-to` link (child->element) "
+            "(REQ-L1-043, issue #395). No LLM is involved."
+        ),
+    )
     @action(detail=True, methods=["post"], url_path="derive")
     def derive(self, request: Request, pk: str, **kwargs: Any) -> Response:
         """POST /api/v1/requirements/{pk}/derive/ — derive a child requirement
@@ -1844,6 +2027,40 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             status=status.HTTP_201_CREATED,
         )
 
+    @extend_schema(
+        # #2335: no request body is read (only the {id} path parameter).
+        request=None,
+        responses={
+            200: OpenApiResponse(
+                response=OpenApiTypes.OBJECT,
+                description=(
+                    "Ephemeral architecture suggestion preview. Body: "
+                    "`suggested_arch_element_ids` (array of uuid strings), "
+                    "`is_mock_fallback` and `ephemeral` (always `true`)."
+                ),
+            ),
+            400: OpenApiResponse(
+                response=ErrorResponseSerializer,
+                description=(
+                    "VALIDATION_ERROR: the requirement is already assigned to "
+                    "an architecture element."
+                ),
+            ),
+            404: OpenApiResponse(
+                response=ErrorResponseSerializer,
+                description="NOT_FOUND: the requirement does not exist in the active tenant.",
+            ),
+            **_LLM_PREVIEW_ERROR_RESPONSES,
+        },
+        description=(
+            "AI architecture suggestion for an unassigned requirement "
+            "(Draft/Accept flow, REQ-L2-AI-001/002). Persists nothing "
+            "(`ephemeral: true`, #1358); the persistent action is the MCP "
+            "`mode='write'` allocation.\n\n"
+            "**Precondition (400 `VALIDATION_ERROR`):** the requirement must "
+            "not be allocated yet."
+        ),
+    )
     @action(detail=True, methods=["post"], url_path="suggest-architecture")
     def suggest_architecture(self, request: Request, pk: str, **kwargs: Any) -> Response:
         """POST /api/v1/requirements/{pk}/suggest-architecture/ — AI arch suggestion.
@@ -1872,6 +2089,49 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             logger.exception("RequirementViewSet.suggest_architecture: unhandled exception")
             return _service_error_response(exc, lang)
 
+    @extend_schema(
+        # #2335: the action reads no request body at all (only the {id} path
+        # parameter); without this, drf-spectacular reused RequirementRequest.
+        request=None,
+        responses={
+            200: OpenApiResponse(
+                response=OpenApiTypes.OBJECT,
+                description=(
+                    "Ephemeral next-level draft preview that persists nothing. "
+                    "Body: `drafts` (array of objects with `title`, "
+                    "`description`, `rationale`, `suggested_arch_element_id`, "
+                    "`acceptance_criteria`, `verification_method` and "
+                    "`incomplete_fields`), `parent_requirement_id`, "
+                    "`is_mock_fallback` and `ephemeral` (always `true`); a "
+                    "`note` explains an empty `drafts` list (issue #311)."
+                ),
+            ),
+            400: OpenApiResponse(
+                response=ErrorResponseSerializer,
+                description=(
+                    "VALIDATION_ERROR: the requirement is not allocated to at "
+                    "least one architecture element (precondition, see the "
+                    "operation description)."
+                ),
+            ),
+            404: OpenApiResponse(
+                response=ErrorResponseSerializer,
+                description="NOT_FOUND: the requirement does not exist in the active tenant.",
+            ),
+            **_LLM_PREVIEW_ERROR_RESPONSES,
+        },
+        description=(
+            "AI decomposition preview: proposes next-level requirement drafts "
+            "(optionally tagged with a suggested architecture element) without "
+            "persisting anything (`ephemeral: true`, #1358). The canonical "
+            "write paths are `POST .../decompose-next-level/accept/` (#1368) "
+            "and the MCP tool `ai_derivation.decompose_requirement_next_level` "
+            "with `mode='write'`.\n\n"
+            "**Precondition (400 `VALIDATION_ERROR`):** the requirement must "
+            "be allocated to at least one architecture element (an "
+            "`allocated-to` TraceLink) before it can be decomposed."
+        ),
+    )
     @action(detail=True, methods=["post"], url_path="decompose-next-level")
     def decompose_next_level(self, request: Request, pk: str, **kwargs: Any) -> Response:
         """POST /api/v1/requirements/{pk}/decompose-next-level/ — AI decomposition.
@@ -2040,6 +2300,35 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             return _service_error_response(exc, lang)
 
+    @extend_schema(
+        # #2335: no request body is read (only the {id} path parameter).
+        request=None,
+        responses={
+            200: OpenApiResponse(
+                response=OpenApiTypes.OBJECT,
+                description=(
+                    "Ephemeral TestCase draft preview. Body: `draft` "
+                    "(title, description, steps), `requirement_id`, "
+                    "`is_mock_fallback` and `ephemeral` (always `true`)."
+                ),
+            ),
+            400: OpenApiResponse(
+                response=ErrorResponseSerializer,
+                description="VALIDATION_ERROR: the requirement id is invalid.",
+            ),
+            404: OpenApiResponse(
+                response=ErrorResponseSerializer,
+                description="NOT_FOUND: the requirement does not exist in the active tenant.",
+            ),
+            **_LLM_PREVIEW_ERROR_RESPONSES,
+        },
+        description=(
+            "AI TestCase draft for this requirement (Draft/Accept flow, "
+            "REQ-L2-AI-001). Persists nothing (`ephemeral: true`, #1358); the "
+            "canonical write path is the MCP tool "
+            "`test.derive_from_requirement` with `mode='write'`."
+        ),
+    )
     @action(detail=True, methods=["post"], url_path="derive-testcase")
     def derive_testcase(self, request: Request, pk: str, **kwargs: Any) -> Response:
         """POST /api/v1/requirements/{pk}/derive-testcase/ — AI TestCase draft.

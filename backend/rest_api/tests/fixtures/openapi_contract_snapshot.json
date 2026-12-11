@@ -5019,14 +5019,18 @@
         "multipart/form-data"
       ],
       "responseCodes": [
-        "200",
+        "201",
         "400",
         "401",
         "403",
         "404",
         "405",
         "415",
-        "500"
+        "429",
+        "500",
+        "502",
+        "503",
+        "504"
       ]
     },
     {
@@ -5209,14 +5213,18 @@
         "multipart/form-data"
       ],
       "responseCodes": [
-        "200",
+        "201",
         "400",
         "401",
         "403",
         "404",
         "405",
         "415",
-        "500"
+        "429",
+        "500",
+        "502",
+        "503",
+        "504"
       ]
     },
     {
@@ -5825,7 +5833,11 @@
         "404",
         "405",
         "415",
-        "500"
+        "429",
+        "500",
+        "502",
+        "503",
+        "504"
       ]
     },
     {
@@ -5865,7 +5877,11 @@
         "404",
         "405",
         "415",
-        "500"
+        "429",
+        "500",
+        "502",
+        "503",
+        "504"
       ]
     },
     {
@@ -6641,11 +6657,7 @@
       "method": "post",
       "path": "/api/v1/requirements/{id}/decompose-next-level/",
       "operationId": "requirements_decompose_next_level_create",
-      "requestContentTypes": [
-        "application/json",
-        "application/x-www-form-urlencoded",
-        "multipart/form-data"
-      ],
+      "requestContentTypes": [],
       "responseCodes": [
         "200",
         "400",
@@ -6654,7 +6666,11 @@
         "404",
         "405",
         "415",
-        "500"
+        "429",
+        "500",
+        "502",
+        "503",
+        "504"
       ]
     },
     {
@@ -6681,11 +6697,7 @@
       "method": "post",
       "path": "/api/v1/requirements/{id}/derive-testcase/",
       "operationId": "requirements_derive_testcase_create",
-      "requestContentTypes": [
-        "application/json",
-        "application/x-www-form-urlencoded",
-        "multipart/form-data"
-      ],
+      "requestContentTypes": [],
       "responseCodes": [
         "200",
         "400",
@@ -6694,7 +6706,11 @@
         "404",
         "405",
         "415",
-        "500"
+        "429",
+        "500",
+        "502",
+        "503",
+        "504"
       ]
     },
     {
@@ -6707,12 +6723,13 @@
         "multipart/form-data"
       ],
       "responseCodes": [
-        "200",
+        "201",
         "400",
         "401",
         "403",
         "404",
         "405",
+        "409",
         "415",
         "500"
       ]
@@ -6773,11 +6790,7 @@
       "method": "post",
       "path": "/api/v1/requirements/{id}/suggest-architecture/",
       "operationId": "requirements_suggest_architecture_create",
-      "requestContentTypes": [
-        "application/json",
-        "application/x-www-form-urlencoded",
-        "multipart/form-data"
-      ],
+      "requestContentTypes": [],
       "responseCodes": [
         "200",
         "400",
@@ -6786,7 +6799,11 @@
         "404",
         "405",
         "415",
-        "500"
+        "429",
+        "500",
+        "502",
+        "503",
+        "504"
       ]
     },
     {
@@ -11853,6 +11870,7 @@
     "LoginRequestRequest",
     "LoginResponse",
     "MainGoal",
+    "MainGoalGenerateRequest",
     "MainGoalRequest",
     "MemoryAdminEntryListResponse",
     "MemoryAdminEntryRow",
@@ -11919,6 +11937,7 @@
     "MilestoneBindBaselineRequest",
     "MilestoneRecordAuditRequest",
     "MilestoneRequest",
+    "NeedDeriveRequest",
     "NeedValidationCoverageEntry",
     "NeedValidationCoverageResponse",
     "NeedValidationCoverageSummary",
@@ -12049,6 +12068,7 @@
     "RequirementCoverageSummary",
     "RequirementCoverageTestCase",
     "RequirementDecomposeAcceptRequestRequest",
+    "RequirementDeriveRequest",
     "RequirementHistoryEntry",
     "RequirementHistoryResponse",
     "RequirementReleaseResult",
