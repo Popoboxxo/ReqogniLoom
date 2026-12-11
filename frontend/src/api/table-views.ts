@@ -42,17 +42,7 @@ import type { PaginatedResponse, UUID } from "../types";
  * carry, so they stay readable.
  */
 export type FilterOperator =
-  | "=="
-  | "!="
-  | "<"
-  | "<="
-  | ">"
-  | ">="
-  | "in"
-  | "contains"
-  | "startsWith"
-  | "endsWith"
-  | "matches";
+  "==" | "!=" | "<" | "<=" | ">" | ">=" | "in" | "contains" | "startsWith" | "endsWith" | "matches";
 
 /** Historical spellings the backend still accepts for stored views. */
 export type LegacyFilterOperator = "eq" | "gte" | "lte";

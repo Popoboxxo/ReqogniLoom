@@ -57,11 +57,7 @@ describe("operatorsForColumn", () => {
     ]);
     expect(operatorsForColumn({ type: "boolean", kind: "core" })).toEqual(["==", "!="]);
     expect(operatorsForColumn({ type: "enum", kind: "core" })).toEqual(["==", "!=", "in"]);
-    expect(operatorsForColumn({ type: "multi-enum", kind: "core" })).toEqual([
-      "==",
-      "!=",
-      "in",
-    ]);
+    expect(operatorsForColumn({ type: "multi-enum", kind: "core" })).toEqual(["==", "!=", "in"]);
     expect(operatorsForColumn({ type: "date", kind: "core" })).toEqual([
       "==",
       "!=",
@@ -71,11 +67,7 @@ describe("operatorsForColumn", () => {
       ">=",
       "in",
     ]);
-    expect(operatorsForColumn({ type: "reference", kind: "core" })).toEqual([
-      "==",
-      "!=",
-      "in",
-    ]);
+    expect(operatorsForColumn({ type: "reference", kind: "core" })).toEqual(["==", "!=", "in"]);
     expect(operatorsForColumn({ type: "user", kind: "core" })).toEqual(["==", "!=", "in"]);
     expect(operatorsForColumn({ type: "actor", kind: "core" })).toEqual(["==", "!=", "in"]);
     expect(operatorsForColumn({ type: "criteria-list", kind: "core" })).toEqual([]);
