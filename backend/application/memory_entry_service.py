@@ -304,6 +304,43 @@ class MemoryEntryService(ServiceBase):
             **envelope(),
         }
 
+    def aggregate(
+        self,
+        ctx: Any,
+        *,
+        workspace_id: Any = None,
+        scope: str | None = None,
+        artifact_id: Any = None,
+    ) -> dict[str, Any]:
+        """Return ``{"entry_count", "last_updated_at"}`` for one scope.
+
+        The read goes through the ACTIVE memory backend (the newest page's
+        ``total`` plus its first ref's ``created_at``, all backends page
+        newest-first) instead of counting the relational mirror directly, so
+        the aggregate follows whichever backend is configured -- the same
+        source of truth as :meth:`delete_scope` and :meth:`list`.
+
+        Deliberately NARROWER than a raw row count: superseded entries
+        (``superseded_by`` set) are history, not live memory, so they are
+        excluded from both ``entry_count`` and ``last_updated_at``. When every
+        entry of the scope has been superseded the answer is
+        ``entry_count=0, last_updated_at=None``.
+        """
+        scope = self._default_scope(scope, workspace_id, artifact_id)
+        self._validate_scope(scope)
+        self._validate_scope_target(scope, workspace_id, artifact_id)
+        with _tenant_context(ctx.tenant_id):
+            self._assert_can_read_scope(ctx, scope, workspace_id, artifact_id)
+            backend = get_memory_backend()
+            scope_id = self._scope_id(ctx, scope, workspace_id, artifact_id)
+            refs, total = backend.list_entries(
+                ctx.tenant_id, scope, scope_id, limit=1
+            )
+        return {
+            "entry_count": total,
+            "last_updated_at": refs[0].created_at if refs else None,
+        }
+
     def search(
         self,
         ctx: Any,

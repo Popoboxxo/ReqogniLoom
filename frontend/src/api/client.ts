@@ -914,10 +914,24 @@ async function walkAllPages<T extends { id: string }>(
 
   let nextUrl: string | null = resp.next;
   let pageCount = 0;
+  // A malformed backend can hand back a `next` link that points at a page we
+  // already fetched (self-referencing or cyclic). Following it would re-request
+  // the same page until the 100-page cap; remember every fetched URL and stop
+  // on the first repeat instead.
+  const seenUrls = new Set<string>();
 
   while (nextUrl && pageCount < 100) {
+    const normalizedNext = normalizeApiUrl(nextUrl);
+    if (seenUrls.has(normalizedNext)) {
+      console.warn(
+        `getAllPages(${path}): next link repeats an already fetched URL (${normalizedNext}) — ` +
+          "stopping to avoid an endless loop; the returned list may be incomplete."
+      );
+      break;
+    }
+    seenUrls.add(normalizedNext);
     pageCount += 1;
-    const nextResp = await apiClient.get<PaginatedResponse<T>>(normalizeApiUrl(nextUrl));
+    const nextResp = await apiClient.get<PaginatedResponse<T>>(normalizedNext);
     collect(nextResp);
     onPage?.([...all], {
       loaded: all.length,

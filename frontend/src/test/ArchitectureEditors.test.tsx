@@ -244,6 +244,7 @@ import { workflowTransitionsApi } from "../api/workflow-transitions";
 import { AuthProvider } from "../context/AuthContext";
 import { WorkspaceProvider } from "../context/WorkspaceContext";
 import { ThemeProvider } from "../context/ThemeContext";
+import type { ArchitectureElement } from "../types";
 
 // jsdom in this test runtime does not provide window.localStorage (Node's
 // --localstorage-file experimental flag is not set), which ThemeProvider
@@ -763,6 +764,148 @@ describe("ArchitectureEditors — create form has a description field (BUG-11)",
           title: "New Element",
           description: "Some description",
         })
+      )
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// GitHub #2353 — the create dialog offers element_type and an optional parent
+// ---------------------------------------------------------------------------
+
+describe("ArchitectureEditors — create dialog type and parent (#2353)", () => {
+  const CHILD_ELEMENT = {
+    ...MOCK_ELEMENT,
+    id: "arch-002",
+    title: "TokenStore",
+    uid: "ARCH-002",
+    parent_id: "arch-001",
+    level: 2,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sessionStorage.clear();
+
+    vi.mocked(architectureApi.list).mockResolvedValue({
+      results: [MOCK_ELEMENT, CHILD_ELEMENT] as unknown as ArchitectureElement[],
+      count: 2,
+      next: null,
+      previous: null,
+    });
+    vi.mocked(architectureApi.listAll).mockResolvedValue([
+      MOCK_ELEMENT,
+      CHILD_ELEMENT,
+    ] as unknown as ArchitectureElement[]);
+    vi.mocked(architectureApi.get).mockResolvedValue(
+      MOCK_ELEMENT as unknown as ArchitectureElement
+    );
+    vi.mocked(requirementsApi.list).mockResolvedValue({
+      results: [],
+      count: 0,
+      next: null,
+      previous: null,
+    });
+    vi.mocked(requirementsApi.listAll).mockResolvedValue([]);
+    vi.mocked(tracelinksApi.listForArtifact).mockResolvedValue({
+      count: 0,
+      next: null,
+      previous: null,
+      results: [],
+    });
+  });
+
+  async function openCreateDialog(): Promise<void> {
+    renderEditor();
+    await waitFor(() => expect(screen.getByTestId("create-arch-btn")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("create-arch-btn"));
+  }
+
+  it("sends the chosen element type and parent to architectureApi.create", async () => {
+    vi.mocked(architectureApi.create).mockResolvedValueOnce({
+      ...MOCK_ELEMENT,
+      id: "arch-new",
+    } as unknown as ArchitectureElement);
+    const user = userEvent.setup();
+    await openCreateDialog();
+
+    await user.selectOptions(screen.getByTestId("arch-new-type-select"), "function");
+    await user.selectOptions(screen.getByTestId("arch-new-parent-select"), "arch-002");
+    await user.type(screen.getByTestId("arch-new-title-input"), "New function");
+    await user.click(screen.getByTestId("arch-new-save-btn"));
+
+    await waitFor(() =>
+      expect(architectureApi.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          element_type: "function",
+          parent_id: "arch-002",
+        })
+      )
+    );
+  });
+
+  it("keeps the old defaults when nothing is chosen: component, no parent_id", async () => {
+    vi.mocked(architectureApi.create).mockResolvedValueOnce({
+      ...MOCK_ELEMENT,
+      id: "arch-new",
+    } as unknown as ArchitectureElement);
+    const user = userEvent.setup();
+    await openCreateDialog();
+
+    expect(screen.getByTestId("arch-new-type-select")).toHaveValue("component");
+    expect(screen.getByTestId("arch-new-parent-select")).toHaveValue("");
+
+    await user.type(screen.getByTestId("arch-new-title-input"), "New element");
+    await user.click(screen.getByTestId("arch-new-save-btn"));
+
+    await waitFor(() => expect(architectureApi.create).toHaveBeenCalled());
+    const payload = vi.mocked(architectureApi.create).mock.calls[0]![0];
+    expect(payload.element_type).toBe("component");
+    expect(payload.parent_id).toBeUndefined();
+  });
+
+  it("lists the workspace elements in the parent picker and filters them", async () => {
+    const user = userEvent.setup();
+    await openCreateDialog();
+
+    const select = screen.getByTestId("arch-new-parent-select");
+    expect(within(select).getByRole("option", { name: /AuthService/ })).toBeInTheDocument();
+    expect(within(select).getByRole("option", { name: /TokenStore/ })).toBeInTheDocument();
+
+    await user.type(screen.getByTestId("arch-new-parent-filter"), "token");
+
+    expect(within(select).queryByRole("option", { name: /AuthService/ })).not.toBeInTheDocument();
+    expect(within(select).getByRole("option", { name: /TokenStore/ })).toBeInTheDocument();
+  });
+
+  it("resets type and parent when the dialog is reopened", async () => {
+    const user = userEvent.setup();
+    await openCreateDialog();
+
+    await user.selectOptions(screen.getByTestId("arch-new-type-select"), "function");
+    await user.selectOptions(screen.getByTestId("arch-new-parent-select"), "arch-002");
+    await user.click(screen.getByTestId("arch-new-cancel-btn"));
+
+    fireEvent.click(screen.getByTestId("create-arch-btn"));
+
+    expect(screen.getByTestId("arch-new-type-select")).toHaveValue("component");
+    expect(screen.getByTestId("arch-new-parent-select")).toHaveValue("");
+  });
+
+  it("lets the tree's '+ child' parent win over the dialog's selection", async () => {
+    vi.mocked(architectureApi.create).mockResolvedValueOnce({
+      ...MOCK_ELEMENT,
+      id: "arch-new",
+    } as unknown as ArchitectureElement);
+    const user = userEvent.setup();
+    await openCreateDialog();
+
+    await user.selectOptions(screen.getByTestId("arch-new-parent-select"), "arch-002");
+    fireEvent.click(await screen.findByTestId("arch-tree-add-child-arch-001"));
+
+    await waitFor(() =>
+      expect(architectureApi.create).toHaveBeenCalledWith(
+        expect.objectContaining({ parent_id: "arch-001" })
       )
     );
   });

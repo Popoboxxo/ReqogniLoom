@@ -674,6 +674,8 @@
     },
     "parentElement": "Übergeordnetes Element",
     "noParent": "Kein Parent (Root / L0)",
+    "parentFilter": "Übergeordnetes Element filtern",
+    "parentFilterPlaceholder": "Nach Titel oder ID filtern…",
     "tree": {
       "searchPlaceholder": "Elemente suchen...",
       "noMatches": "Keine passenden Elemente",
@@ -1500,6 +1502,17 @@
       "inspection": "Inspektion",
       "analysis": "Analyse",
       "demonstration": "Demonstration"
+    },
+    "linkedRequirement": {
+      "label": "Anforderung",
+      "searchPlaceholder": "Anforderung suchen (ID oder Titel)…",
+      "loading": "Anforderungen werden geladen…",
+      "loadFailed": "Anforderungen konnten nicht geladen werden. Der Testfall kann trotzdem ohne Verknüpfung erstellt werden.",
+      "empty": "In diesem Workspace gibt es noch keine Anforderungen.",
+      "noMatches": "Keine Anforderung passt zu „{{query}}“.",
+      "more": "{{remaining}} weitere Treffer – Suche eingrenzen.",
+      "selected": "Ausgewählt: {{label}}",
+      "clear": "Ausgewählte Anforderung entfernen"
     },
     "stepType": {
       "label": "Schritttyp {{index}}",
