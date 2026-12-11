@@ -76,7 +76,7 @@ def discover_skill_names(skills_src: Path) -> list[str]:
     )
 
 
-def v2_server_entry(url: str, key_env: str) -> dict[str, Any]:
+def v2_server_entry(url: str, api_key: str) -> dict[str, Any]:
     """One OpenCode V2 server entry for ``mcp.servers.<name>``.
 
     V2 differs from V1 in the config shape it reads: the entry lives under
@@ -85,13 +85,18 @@ def v2_server_entry(url: str, key_env: str) -> dict[str, Any]:
     server does not answer a Streamable HTTP POST — see
     docs/clients/opencode-transport.md). The entry also disables both the OAuth
     flow (the key travels in a header, so a browser flow would dead-end) and
-    codemode. ``url`` is the base URL without a path; ``key_env`` is the *name*
-    of the env var holding the key, never the key itself.
+    codemode. ``url`` is the base URL without a path.
+
+    ``api_key`` is the value of the ``X-API-Key`` header. The caller decides
+    what that is: the shipped snippet passes OpenCode's ``{env:...}``
+    placeholder for documentation, while the installer passes the key resolved
+    from the environment, because OpenCode does not expand placeholders inside
+    MCP header values (#2336).
     """
     return {
         "type": "remote",
         "url": mcp_endpoint_url(url),
-        "headers": {"X-API-Key": f"{{env:{key_env}}}"},
+        "headers": {"X-API-Key": api_key},
         "oauth": False,
         "codemode": False,
     }
@@ -392,7 +397,7 @@ def build(
                 "mcp": {
                     "servers": {
                         SERVER_NAME: v2_server_entry(
-                            "{env:REQOGNILOOM_MCP_URL}", "REQOGNILOOM_API_KEY"
+                            "{env:REQOGNILOOM_MCP_URL}", "{env:REQOGNILOOM_API_KEY}"
                         )
                     }
                 }

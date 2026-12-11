@@ -63,13 +63,13 @@ conventions:
     - form: "${VAR}"
       clients_de: "Claude Code, Antigravity, Hermes"
       clients_en: "Claude Code, Antigravity, Hermes"
-      note_de: "Wird vom Client beim Start bzw. beim Laden der Config expandiert."
-      note_en: "Expanded by the client at start-up / config load."
+      note_de: "Wird vom Client beim Start bzw. beim Laden der Config expandiert (Antigravity: unbelegt, #2340)."
+      note_en: "Expanded by the client at start-up / config load (Antigravity: unverified, #2340)."
     - form: "{env:VAR}"
       clients_de: "OpenCode"
       clients_en: "OpenCode"
-      note_de: "OpenCode-Syntax; ein blankes `{…}` wird **nicht** expandiert, sondern literal gesendet."
-      note_en: "OpenCode syntax; a bare `{…}` is **not** expanded and is sent literally."
+      note_de: "OpenCode-Syntax; ein blankes `{…}` wird **nicht** expandiert, sondern literal gesendet. In MCP-Headern wird auch `{env:…}` nicht expandiert (#2336) — der Installer schreibt den Wert aufgelöst."
+      note_en: "OpenCode syntax; a bare `{…}` is **not** expanded and is sent literally. Inside MCP headers even `{env:…}` is not expanded (#2336) — the installer writes the resolved value."
     - form: "bearer_token_env_var"
       clients_de: "Codex"
       clients_en: "Codex"
@@ -338,7 +338,7 @@ clients:
           bash scripts/clients/install.sh --client opencode \
             --url "$REQOGNILOOM_MCP_URL" --key-env REQOGNILOOM_API_KEY
           # (intern: opencode mcp add reqogniloom --url "$REQOGNILOOM_MCP_URL/mcp/" \
-          #   --header "X-API-Key={env:REQOGNILOOM_API_KEY}")
+          #   --header "X-API-Key=<Wert von $REQOGNILOOM_API_KEY>")
           opencode mcp list                 # -> ✓ reqogniloom connected
     install_en:
       - lang: bash
@@ -347,7 +347,7 @@ clients:
           bash scripts/clients/install.sh --client opencode \
             --url "$REQOGNILOOM_MCP_URL" --key-env REQOGNILOOM_API_KEY
           # (internally: opencode mcp add reqogniloom --url "$REQOGNILOOM_MCP_URL/mcp/" \
-          #   --header "X-API-Key={env:REQOGNILOOM_API_KEY}")
+          #   --header "X-API-Key=<value of $REQOGNILOOM_API_KEY>")
           opencode mcp list                 # -> ✓ reqogniloom connected
     fallback_de:
       - lang: json
@@ -393,14 +393,14 @@ clients:
     pitfalls_de:
       - "**Transport:** Streamable HTTP auf `/mcp/` für beide Generationen. V1 nutzt SSE nur als Fallback, wenn der Server den Streamable-HTTP-POST nicht beantwortet; V2 kennt keinen SSE-Fallback (POST auf `/mcp/sse/` → 404). Beleg: `docs/clients/opencode-transport.md`."
       - "**Historischer Widerspruch (aufgelöst):** `docs/agent-templates/INSTALL.md` nannte `type:\"http\"` + `options.headers`; das ausgelieferte Snippet und diese Seite verwenden `type:\"remote\"` + Top-Level-`headers` — das ist die kanonische Form."
-      - "`{env:NAME}` wird expandiert, ein blankes `{...}` nicht (wird literal gesendet → stille Fehlfunktion)."
+      - "`{env:NAME}` wird in der URL und den übrigen Config-Feldern expandiert, ein blankes `{...}` nicht (wird literal gesendet → stille Fehlfunktion); in MCP-Headern wird auch `{env:NAME}` nicht expandiert (#2336) — der Installer schreibt dort den aufgelösten Wert."
       - "Der Installer setzt den Key-Header als `X-API-Key={env:REQOGNILOOM_API_KEY}` (Platzhalter, nie ein literaler Key in der Config)."
       - "`DOMAIN_MODEL.md` muss **zwei Ebenen über** `skills/<name>/SKILL.md` liegen."
       - "Keine client-seitige Tool-Beschränkung je Skill → Rechte über den Key-Scope steuern."
     pitfalls_en:
       - "**Transport:** Streamable HTTP on `/mcp/` for both generations. V1 uses SSE only as a fallback when the server does not answer the Streamable HTTP POST; V2 has no SSE fallback (POST to `/mcp/sse/` → 404). Evidence: `docs/clients/opencode-transport.md`."
       - "**Historical contradiction (resolved):** `docs/agent-templates/INSTALL.md` said `type:\"http\"` + `options.headers`; the shipped snippet and this page use `type:\"remote\"` + top-level `headers` — that is the canonical form."
-      - "`{env:NAME}` is expanded, a bare `{...}` is not (sent literally → silent failure)."
+      - "`{env:NAME}` is expanded in the URL and the other config fields, a bare `{...}` is not (sent literally → silent failure); inside MCP headers even `{env:NAME}` is not expanded (#2336) — the installer writes the resolved value there."
       - "The installer passes the key header as `X-API-Key={env:REQOGNILOOM_API_KEY}` (placeholder, never a literal key in the config)."
       - "`DOMAIN_MODEL.md` must sit **two levels above** `skills/<name>/SKILL.md`."
       - "No client-side per-skill tool restriction → govern permissions via the key scope."
@@ -695,10 +695,12 @@ clients:
     pitfalls_de:
       - "CPU-Feature fehlt → `exit 132` / `pclmul` (in GitHub-hosted CI nicht abbildbar)."
       - "Antigravity ist Preview mit dokumentierten Sicherheitsfindungen → **read-only-Key** verwenden."
+      - "Die Auflösung von `${VAR}`-Platzhaltern in `mcp_config.json` ist für Antigravity **unbelegt** (#2340): es gibt keinen Live-Lauf gegen eine Antigravity-Installation. Der Installer schreibt URL und Key deshalb aufgelöst; ein manuell eingefügtes Snippet mit Platzhaltern ist nicht verifiziert."
       - "Wie OpenCode: **keine** Tool-Beschränkung je Skill."
     pitfalls_en:
       - "Missing CPU feature → `exit 132` / `pclmul` (not reproducible on GitHub-hosted CI)."
       - "Antigravity is preview with documented security findings → use a **read-only key**."
+      - "`${VAR}` placeholder expansion in `mcp_config.json` is **unverified** for Antigravity (#2340): there is no live run against an Antigravity installation. The installer therefore writes URL and key resolved; a manually pasted snippet with placeholders is not verified."
       - "Like OpenCode: **no** per-skill tool restriction."
     roles_de:
       - "Read-only-Rolle ist hier besonders empfohlen."
@@ -718,7 +720,10 @@ clients:
     status: supported
     transport: streamable_http
     url_path: /mcp/
-    auth_header: "Authorization: Bearer"
+    # #2337: X-API-Key is the one header every client accepts, and the only one
+    # the server answers with an mcp-session-id (Bearer works statelessly).
+    # Codex stays the single Bearer exception.
+    auth_header: X-API-Key
     config_artifact: ""
     skills_dir: "~/.hermes/skills"
     install_de:
@@ -809,7 +814,7 @@ clients:
             reqogniloom:
               url: "https://<host>/mcp/"
               headers:
-                Authorization: "Bearer ${REQOGNILOOM_API_KEY}"
+                X-API-Key: "${REQOGNILOOM_API_KEY}"
     fallback_en:
       - lang: yaml
         text: |
@@ -818,7 +823,7 @@ clients:
             reqogniloom:
               url: "https://<host>/mcp/"
               headers:
-                Authorization: "Bearer ${REQOGNILOOM_API_KEY}"
+                X-API-Key: "${REQOGNILOOM_API_KEY}"
     verify:
       command: "hermes mcp test reqogniloom"
       expected_de: "`✓ Connected` (letzter QA-Lauf: 2232 ms, 302 Tools); echte Calls: `requirement_query` → 49, `architecture_query` → 1. **Nicht erneut ausgeführt:** letzter QA-Lauf mit 302 Tools, aktuelles Manifest 366 Tools — der Live-Lauf über diesen Client steht aus."
@@ -837,14 +842,14 @@ clients:
     pitfalls_de:
       - "`hermes mcp add` ist discovery-first (fragt den Key am TTY ab, probt den Server) — der Installer nutzt daher `hermes config set` (non-interaktiv, idempotent)."
       - "`hermes config set` schreibt `config.yaml` über PyYAML neu → **Kommentarzeilen gehen verloren**; der Installer legt vorher ein Backup an."
-      - "Der Bearer-Token steht nur als `${REQOGNILOOM_API_KEY}`-Referenz in der Config; der Wert liegt in `~/.hermes/.env`."
+      - "Der API-Key steht nur als `${REQOGNILOOM_API_KEY}`-Referenz in der Config; der Wert liegt in `~/.hermes/.env`. Der Installer schreibt `X-API-Key` (nicht `Authorization: Bearer`) — nur dieser Header erhält ein `mcp-session-id` (#2337)."
       - "Ein konsolidierter MCP-First-Pfad: Agent-Plugin `integrations/hermes-agent-plugin/` und Skill `integrations/hermes-skill/reqogniloom/` sprechen denselben `POST /mcp/`-Vertrag; das Agent-Plugin authentifiziert sich mit `X-API-Key` (Bearer-JWT wird serverseitig abgelehnt)."
       - "`Cancel` im Plugin ruft seit #1152 `interview.abandon` auf, damit Sessions nicht als `in_progress` liegen bleiben."
       - "Das Desktop-Plugin wird aus dem **Quellbaum** `integrations/hermes-plugin/reqogniloom/` gebaut; ein Verzeichnis mit nur `dist/` und `node_modules/` ist ein Rumpf und lässt `npm run build` mit `ENOENT package.json` scheitern."
     pitfalls_en:
       - "`hermes mcp add` is discovery-first (prompts for the key on a TTY, probes the server) — the installer uses `hermes config set` instead (non-interactive, idempotent)."
       - "`hermes config set` rewrites `config.yaml` via PyYAML → **comment lines are lost**; the installer takes a backup first."
-      - "The bearer token lives only as a `${REQOGNILOOM_API_KEY}` reference in the config; the value stays in `~/.hermes/.env`."
+      - "The API key lives only as a `${REQOGNILOOM_API_KEY}` reference in the config; the value stays in `~/.hermes/.env`. The installer writes `X-API-Key` (not `Authorization: Bearer`) — only that header receives an `mcp-session-id` (#2337)."
       - "One consolidated MCP-first path: the agent plugin `integrations/hermes-agent-plugin/` and the skill `integrations/hermes-skill/reqogniloom/` speak the same `POST /mcp/` contract; the agent plugin authenticates with `X-API-Key` (a Bearer JWT is rejected server-side)."
       - "The plugin's `Cancel` calls `interview.abandon` as of #1152 so sessions do not linger as `in_progress`."
       - "The desktop plugin is built from the **source tree** `integrations/hermes-plugin/reqogniloom/`; a directory holding only `dist/` and `node_modules/` is a rump and makes `npm run build` fail with `ENOENT package.json`."

@@ -4,7 +4,9 @@ These pin Task 4 of the OpenCode V2 plan
 (``docs/superpowers/plans/2026-11-01-opencode-v2-support.md``):
 
 * the V2 path merges ``mcp.servers.reqogniloom`` through
-  ``dist/opencode/merge_config.py`` and never puts a literal key in the config,
+  ``dist/opencode/merge_config.py`` and writes the key resolved from the
+  environment (#2336) instead of an ``{env:...}`` placeholder that OpenCode
+  does not expand in MCP headers,
 * ``--client opencode`` auto-detects the client binary's major version and
   falls back to the unchanged V1 path when the version is missing/garbled,
 * ``--key-env`` is validated as an env-var *name* (no config-injection path),
@@ -79,11 +81,17 @@ def _path_without_opencode() -> str:
     return os.pathsep.join(kept)
 
 
+#: Value of the ``--key-env`` variable in every run unless a test overrides it.
+#: The installer resolves it at install time (#2336), so a run without it fails.
+KEY_VALUE = "reqlo_test_key"
+
+
 def _run(args, env, tmp_path: Path, fake_bin: Path | None) -> subprocess.CompletedProcess[str]:
     home = tmp_path / "home"
     (home / ".config").mkdir(parents=True, exist_ok=True)
     run_env = dict(os.environ)
     run_env.pop("OPENCODE_BIN", None)
+    run_env["MY_KEY"] = KEY_VALUE
     run_env["HOME"] = str(home)
     run_env["XDG_CONFIG_HOME"] = str(home / ".config")
     run_env["PATH"] = (
@@ -127,7 +135,9 @@ def v2_args(*extra: str) -> list[str]:
     ]
 
 
-def test_v2_writes_servers_entry_with_env_key_only(tmp_path: Path) -> None:
+def test_v2_writes_servers_entry_with_resolved_key(tmp_path: Path) -> None:
+    """#2336: OpenCode does not expand ``{env:...}`` in MCP headers, so the
+    installer writes the value it reads from ``$MY_KEY`` at install time."""
     log = tmp_path / "mcp-add.log"
     skills = tmp_path / "skills"
     result = run_install(
@@ -140,9 +150,9 @@ def test_v2_writes_servers_entry_with_env_key_only(tmp_path: Path) -> None:
     raw = config_path(tmp_path).read_text(encoding="utf-8")
     entry = json.loads(raw)["mcp"]["servers"]["reqogniloom"]
     assert entry["url"] == "http://h:8001/mcp/"
-    assert entry["headers"]["X-API-Key"] == "{env:MY_KEY}"
+    assert entry["headers"]["X-API-Key"] == KEY_VALUE
     assert entry["oauth"] is False
-    assert "reqlo_" not in raw
+    assert "{env:" not in raw
     # The V2 path copies the same packaged skills into --skills-dir ...
     assert (skills / "traceability-audit" / "SKILL.md").is_file()
     # ... and ends in the V2 flavour of verify.sh.
@@ -195,6 +205,64 @@ def test_auto_detect_picks_v1_for_major_1(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     assert "/mcp/" in log.read_text(encoding="utf-8")
     assert "/mcp/sse/" not in log.read_text(encoding="utf-8")
+    assert not config_path(tmp_path).exists()
+
+
+def test_v1_writes_the_resolved_key_header(tmp_path: Path) -> None:
+    """#2336: the V1 path must send the key value, not ``{env:...}`` (OpenCode
+    does not expand the placeholder inside an MCP header)."""
+    log = tmp_path / "mcp-add.log"
+    result = run_install(
+        ["--client", "opencode", "--url", "http://h:8001", "--key-env", "MY_KEY",
+         "--skills-dir", str(tmp_path / "skills")],
+        {"FAKE_VERSION": "1.18.35", "FAKE_MCP_LOG": str(log)},
+        tmp_path,
+    )
+
+    assert result.returncode == 0, result.stderr
+    logged = log.read_text(encoding="utf-8")
+    assert f"X-API-Key={KEY_VALUE}" in logged
+    assert "{env:MY_KEY}" not in logged
+
+
+def test_v1_dry_run_never_prints_the_key(tmp_path: Path) -> None:
+    result = run_install(
+        ["--client", "opencode", "--url", "http://h:8001", "--key-env", "MY_KEY",
+         "--skills-dir", str(tmp_path / "skills"), "--dry-run"],
+        {"FAKE_VERSION": "1.18.35"},
+        tmp_path,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert KEY_VALUE not in result.stdout
+    assert "X-API-Key=<hidden>" in result.stdout
+
+
+def test_missing_key_value_is_rejected_before_writing(tmp_path: Path) -> None:
+    """An unset ``--key-env`` variable is an actionable error, not a config
+    with an empty/literal header."""
+    log = tmp_path / "mcp-add.log"
+    result = run_install(
+        ["--client", "opencode", "--url", "http://h:8001", "--key-env", "MY_KEY",
+         "--skills-dir", str(tmp_path / "skills")],
+        {"FAKE_VERSION": "1.18.35", "FAKE_MCP_LOG": str(log), "MY_KEY": ""},
+        tmp_path,
+    )
+
+    assert result.returncode != 0
+    assert "MY_KEY is not set" in result.stderr
+    assert not log.exists()
+
+
+def test_v2_missing_key_value_is_rejected_before_writing(tmp_path: Path) -> None:
+    result = run_install(
+        v2_args("--skills-dir", str(tmp_path / "skills")),
+        {"FAKE_VERSION": "2.0.0-beta.3", "MY_KEY": ""},
+        tmp_path,
+    )
+
+    assert result.returncode != 0
+    assert "MY_KEY" in result.stderr
     assert not config_path(tmp_path).exists()
 
 

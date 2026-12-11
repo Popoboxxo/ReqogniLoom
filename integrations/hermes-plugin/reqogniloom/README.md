@@ -23,6 +23,10 @@ npm run build          # -> dist/plugin.js; postbuild runs scripts/verify-build.
 # load this folder as a desktop plugin in Hermes
 ```
 
+The one-command client installer does the same build and copies the result to
+`$HERMES_HOME/desktop-plugins/reqogniloom` (see
+`scripts/clients/install.sh --client hermes`).
+
 ## Manifest (`hermes-plugin.json`)
 
 - Panel `reqogniloom-panel` (`area: panes`, left).

@@ -23,7 +23,7 @@
 bash scripts/clients/install.sh --client opencode \
   --url "$REQOGNILOOM_MCP_URL" --key-env REQOGNILOOM_API_KEY
 # (internally: opencode mcp add reqogniloom --url "$REQOGNILOOM_MCP_URL/mcp/" \
-#   --header "X-API-Key={env:REQOGNILOOM_API_KEY}")
+#   --header "X-API-Key=<value of $REQOGNILOOM_API_KEY>")
 opencode mcp list                 # -> ✓ reqogniloom connected
 ```
 
@@ -58,7 +58,7 @@ Complete, generated configuration (env-var references, never a literal key):
 
 - **Transport:** Streamable HTTP on `/mcp/` for both generations. V1 uses SSE only as a fallback when the server does not answer the Streamable HTTP POST; V2 has no SSE fallback (POST to `/mcp/sse/` → 404). Evidence: `docs/clients/opencode-transport.md`.
 - **Historical contradiction (resolved):** `docs/agent-templates/INSTALL.md` said `type:"http"` + `options.headers`; the shipped snippet and this page use `type:"remote"` + top-level `headers` — that is the canonical form.
-- `{env:NAME}` is expanded, a bare `{...}` is not (sent literally → silent failure).
+- `{env:NAME}` is expanded in the URL and the other config fields, a bare `{...}` is not (sent literally → silent failure); inside MCP headers even `{env:NAME}` is not expanded (#2336) — the installer writes the resolved value there.
 - The installer passes the key header as `X-API-Key={env:REQOGNILOOM_API_KEY}` (placeholder, never a literal key in the config).
 - `DOMAIN_MODEL.md` must sit **two levels above** `skills/<name>/SKILL.md`.
 - No client-side per-skill tool restriction → govern permissions via the key scope.

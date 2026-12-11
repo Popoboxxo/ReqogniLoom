@@ -2,9 +2,10 @@
 # ReqogniLoom client installer (#1171, Bundle B0, AP-1.3).
 #
 # One command per client: installs the MCP server *and* the ReqogniLoom skills.
-# Writes only client-side files, never a secret: the key is passed as an
-# *env-var name* (--key-env), never a value, so it cannot leak into argv,
-# shell history, or the config file.
+# --key-env names the environment variable holding the key; where a client does
+# not expand header placeholders (#2336) the installer reads its value at
+# install time and writes it into that client's local config. The value is
+# never echoed.
 #
 # Usage:
 #   bash scripts/clients/install.sh --client <id> --url <base-URL, no /mcp> \
@@ -14,6 +15,7 @@
 # --skills-dir overrides the per-client default skills directory.
 # --with-dashboard (hermes only) also links the agent + dashboard plugin into
 #       ~/.hermes/plugins/reqogniloom (own SemVer, ADR-017 decision 2).
+# Hermes also builds the desktop plugin and copies it to $HERMES_HOME/desktop-plugins/reqogniloom.
 # --force / --refresh re-copies existing skills, DOMAIN_MODEL.md and a copied
 #       Hermes plugin after a timestamped `.bak-<ts>` backup; without it an
 #       existing destination is left untouched (safe re-runs, #1351).
@@ -36,7 +38,7 @@ ASSUME_YES=0
 OPENCODE_BIN="${OPENCODE_BIN:-opencode}"
 
 usage() {
-  sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
 }
 
@@ -65,6 +67,15 @@ while [[ "$URL" == */ ]]; do URL="${URL%/}"; done
 if [[ "$URL" == */mcp ]]; then URL="${URL%/mcp}"; fi
 [ -n "$URL" ] || { echo "--url must be a base URL, not a path" >&2; usage 1; }
 KEY_ENV="${KEY_ENV:-REQOGNILOOM_API_KEY}"
+# --key-env is an env-var *name* ([A-Za-z_][A-Za-z0-9_]*): it is read via bash's
+# indirect expansion and, for OpenCode V2, used to be embedded in an
+# `{env:NAME}` placeholder. Anything else (space, `$`, `{`, `}`) is a
+# config/expansion injection path, so it is rejected before any file is touched.
+if ! [[ "$KEY_ENV" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+  echo "error: --key-env must be an env-var name ([A-Za-z_][A-Za-z0-9_]*)," \
+    "got '$KEY_ENV'" >&2
+  exit 2
+fi
 if [ "$WITH_DASHBOARD" -eq 1 ] && [ "$CLIENT" != "hermes" ]; then
   echo "--with-dashboard is only supported for --client hermes" >&2
   usage 1
@@ -85,6 +96,22 @@ require_bin() {
     echo "error: '$1' not found on PATH (client '$CLIENT' requires it)" >&2
     exit 3
   fi
+}
+
+# resolve_key_value - read the value of the env var named by --key-env.
+#
+# Several clients send MCP header values verbatim instead of expanding a
+# placeholder: OpenCode does not resolve `{env:...}` in `mcp.*.headers` (#2336),
+# so the installer writes the resolved value into the client's local config at
+# install time. The value is never echoed; it only reaches the config file.
+resolve_key_value() {
+  local value="${!KEY_ENV:-}"
+  if [ -z "$value" ]; then
+    echo "error: \$${KEY_ENV} is not set; export it before installing" >&2
+    echo "       (or pass --key-env NAME for a differently named variable)" >&2
+    exit 2
+  fi
+  printf '%s' "$value"
 }
 
 # backup_file <path> — timestamped copy (.bak-<ts>) before an in-place edit or a
@@ -189,10 +216,33 @@ install_claude_code() {
     echo "error: no marketplace name in ${marketplace}/.claude-plugin/marketplace.json" >&2
     exit 3
   fi
+  # #2338: the plugin's .mcp.json interpolates ${user_config.mcp_url} and
+  # ${user_config.api_key}; `plugin install` alone leaves userConfig unset, so
+  # the plugin's own MCP entry stays unusable even when a separate user-scope
+  # entry in ~/.claude.json reports "Connected". Both values are known here.
+  local key_value
+  key_value="$(resolve_key_value)"
   run claude plugin marketplace add "$marketplace"
   # --scope user keeps the plugin out of the project tree; -y accepts the
   # marketplace-declared command without prompting (required off a TTY).
   run claude plugin install "reqogniloom@${marketplace_name}" --scope user -y
+  # Values go through stdin (--values-stdin), never argv: the key must not show
+  # up in `ps` or the shell history. JSON-escape the two values first.
+  local url_json key_json values
+  url_json="$(printf '%s' "$URL" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+  key_json="$(printf '%s' "$key_value" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+  values="$(printf '{"mcp_url": "%s", "api_key": "%s"}' "$url_json" "$key_json")"
+  if [ "$DRY_RUN" -eq 1 ]; then
+    printf '[dry-run] claude plugin configure %s --values-stdin\n' \
+      "reqogniloom@${marketplace_name}"
+    printf '[dry-run] stdin: {"mcp_url": "%s", "api_key": "<hidden>"}\n' "$URL"
+  elif ! printf '%s\n' "$values" \
+    | claude plugin configure "reqogniloom@${marketplace_name}" --values-stdin; then
+    # An older Claude Code (< 2.1.285) has no `plugin configure`: keep the
+    # install usable but never silent about the leftover manual step.
+    echo "warn: could not set the plugin userConfig (claude plugin configure failed)." >&2
+    echo "      run: claude plugin configure reqogniloom@${marketplace_name}" >&2
+  fi
   # The plugin ships its own skills/ and agents/ — nothing to copy separately.
   echo "export REQOGNILOOM_MCP_URL=\"$URL\""
   echo "export ${KEY_ENV}=\"reqlo_...\"   # set this in your shell"
@@ -217,16 +267,25 @@ install_codex() {
 
 install_opencode_v1() {
   require_bin "$OPENCODE_BIN"
-  # The key header is passed as an opencode env placeholder (env indirection);
-  # `--header` keeps the value literal, so no secret ever lands in argv. Without
-  # `--header` opencode registers the server with no credential and reports
-  # "needs authentication" on connect.
+  # OpenCode does NOT expand `{env:...}` inside MCP header values (#2336): the
+  # request would carry the literal placeholder and the server answers 401
+  # "API key is required". The key is therefore read from $KEY_ENV at install
+  # time and written as the header value. `--header` needs it in argv, so the
+  # value is visible in the process list for this one call; the V2 path below
+  # resolves it inside merge_config.py instead (environment only, never argv).
+  # Without `--header` opencode registers the server with no credential and
+  # reports "needs authentication" on connect.
   #
   # OpenCode 1 and 2 both connect to the Streamable HTTP endpoint /mcp/; V1 only
   # falls back to SSE if the server does not answer the POST (see
   # docs/clients/opencode-transport.md). The old /mcp/sse/ URL 404s on V2.
+  local key_value header_value
+  key_value="$(resolve_key_value)"
+  # A dry-run must not echo the secret it just resolved.
+  header_value="$key_value"
+  if [ "$DRY_RUN" -eq 1 ]; then header_value="<hidden>"; fi
   run "$OPENCODE_BIN" mcp add reqogniloom --url "$URL/mcp/" \
-    --header "X-API-Key={env:${KEY_ENV}}"
+    --header "X-API-Key=${header_value}"
   # Default to OpenCode's USER-level skills dir (never the CWD): a default of
   # `.opencode/skills` writes into whatever directory the installer happens to
   # run from — including this ReqogniLoom checkout — which the client smoke test
@@ -268,15 +327,9 @@ detect_opencode_major() {
 # the config needs no client binary, hence no require_bin here; merge_config.py
 # refuses JSONC/invalid JSON and writes nothing in that case.
 install_opencode_v2() {
-  # --key-env is an env-var *name* that ends up inside an `{env:NAME}`
-  # placeholder. Anything that is not a plain shell identifier (space, `$`,
-  # `{`, `}`) would be a config-injection path, so it is rejected before any
-  # file is touched.
-  if ! [[ "$KEY_ENV" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
-    echo "error: --key-env must be an env-var name ([A-Za-z_][A-Za-z0-9_]*)," \
-      "got '$KEY_ENV'" >&2
-    exit 2
-  fi
+  # merge_config.py reads the value of $KEY_ENV from the environment and writes
+  # it into `mcp.servers.reqogniloom.headers` (OpenCode does not expand
+  # `{env:...}` there, #2336) - the key never travels through argv.
   local config="${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.json"
   local merge_args=(--config "$config" --url "$URL" --key-env "$KEY_ENV")
   if [ "$DRY_RUN" -eq 1 ]; then merge_args+=(--dry-run); fi
@@ -341,6 +394,12 @@ JSON
 install_antigravity() {
   local dir="${HOME}/.gemini/config"
   local file="${dir}/mcp_config.json"
+  # #2340: whether Antigravity expands ${VAR} placeholders in mcp_config.json is
+  # unverified (no live installation in CI). The installer already knows both
+  # values, so it writes them resolved and the config needs no client-side
+  # expansion at all.
+  local key_value
+  key_value="$(resolve_key_value)"
   if [ "$DRY_RUN" -eq 0 ]; then mkdir -p "$dir"; fi
   backup_file "$file"
   local payload
@@ -350,14 +409,15 @@ install_antigravity() {
     "reqogniloom": {
       "type": "sse",
       "url": "$URL/mcp/sse/",
-      "headers": { "X-API-Key": "\${${KEY_ENV}}" }
+      "headers": { "X-API-Key": "${key_value}" }
     }
   }
 }
 JSON
 )
   if [ "$DRY_RUN" -eq 1 ]; then
-    printf '[dry-run] write %s:\n%s\n' "$file" "$payload"
+    # A dry-run must not echo the secret it just resolved.
+    printf '[dry-run] write %s:\n%s\n' "$file" "${payload//$key_value/<hidden>}"
   else
     printf '%s\n' "$payload" > "$file"
     echo "wrote $file"
@@ -422,18 +482,66 @@ install_hermes_plugin() {
   fi
 }
 
+# install_hermes_desktop_plugin - build and copy the Hermes desktop plugin (#2337).
+#
+# `integrations/hermes-plugin/reqogniloom` is a second, independent artifact
+# next to the agent/dashboard plugin: Vite/TS source, its own
+# `hermes-plugin.json` (`main: dist/plugin.js`) and a gitignored `dist/`. A
+# fresh clone therefore has no `dist/plugin.js`, so the one-command installer
+# has to build it before copying - otherwise it installs a plugin whose `main`
+# points at nothing. HERMES_DESKTOP_PLUGIN_SRC is a test override (like
+# HERMES_PLUGINS_DIR) so the build never has to run inside the checkout.
+install_hermes_desktop_plugin() {
+  local src="${HERMES_DESKTOP_PLUGIN_SRC:-${REPO_ROOT}/integrations/hermes-plugin/reqogniloom}"
+  local dst="${HERMES_HOME:-$HOME/.hermes}/desktop-plugins/reqogniloom"
+  if [ ! -d "$src" ]; then
+    echo "warn: desktop plugin source '$src' not found (client '$CLIENT')" >&2
+    return 0
+  fi
+  if [ -e "$dst" ] && [ "$REFRESH" -eq 0 ]; then
+    echo "skip: $dst (already present; pass --refresh to update)"
+    return 0
+  fi
+  if [ "$DRY_RUN" -eq 0 ] && ! command -v npm >/dev/null 2>&1; then
+    echo "warn: npm not found on PATH - cannot build the Hermes desktop plugin" >&2
+    return 0
+  fi
+  # `dist/` is not checked in: build it in place first.
+  if ! ( cd "$src" && run npm ci --no-audit --no-fund && run npm run build ); then
+    echo "warn: building the Hermes desktop plugin failed - not installed" >&2
+    echo "      (run 'npm ci && npm run build' in $src, then re-run with --refresh)" >&2
+    return 0
+  fi
+  if [ "$DRY_RUN" -eq 0 ] && [ ! -f "$src/dist/plugin.js" ]; then
+    echo "warn: '$src/dist/plugin.js' missing after the build - not installed" >&2
+    return 0
+  fi
+  if [ -e "$dst" ]; then
+    backup_file "$dst"
+    run rm -rf "$dst"
+  fi
+  local entry
+  for entry in hermes-plugin.json package.json README.md dist; do
+    copy_if_absent "$src/$entry" "$dst/$entry"
+  done
+}
+
 install_hermes() {
   require_bin hermes
   # `hermes mcp add` is discovery-first: it prompts for a key on a TTY and
   # probes the server, which does not work as an installer step. Use Hermes'
   # own non-interactive config writer instead (same `mcp_servers` schema, deep
-  # merge, idempotent). The bearer token is referenced by env-var name only;
+  # merge, idempotent). The API key is referenced by env-var name only;
   # Hermes interpolates ${VAR} from ~/.hermes/.env at spawn time.
   local cfg
   cfg="$(hermes config path 2>/dev/null || true)"
   if [ -n "$cfg" ]; then backup_file "$cfg"; fi
   run hermes config set mcp_servers.reqogniloom.url "$URL/mcp/"
-  run hermes config set mcp_servers.reqogniloom.headers.Authorization "Bearer \${${KEY_ENV}}"
+  # #2337: X-API-Key is the one header every client accepts, and the only one
+  # for which the server creates an mcp-session-id (Authorization: Bearer is
+  # answered statelessly). Codex stays the single Bearer exception. The value
+  # stays an env reference - Hermes interpolates ${VAR} from ~/.hermes/.env.
+  run hermes config set mcp_servers.reqogniloom.headers.X-API-Key "\${${KEY_ENV}}"
   # Hermes reads SKILL.md skills like the other clients: install the same eight
   # canonical skills, then the ReqogniLoom wrapper skill.
   local skills_dir="${SKILLS_DIR:-$HOME/.hermes/skills}"
@@ -443,6 +551,7 @@ install_hermes() {
   if [ "$WITH_DASHBOARD" -eq 1 ]; then
     install_hermes_plugin
   fi
+  install_hermes_desktop_plugin
 }
 
 case "$CLIENT" in

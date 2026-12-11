@@ -5,6 +5,7 @@ exactly that way from ``install.sh``, so the tests exercise the same contract
 (argv, exit codes, stdout/stderr) the installer depends on.
 """
 import json
+import os
 import re
 import subprocess
 import sys
@@ -20,12 +21,14 @@ REPO_ROOT = BUILD_DIR.parent.parent
 
 URL = "http://h:8001"
 KEY_ENV = "MY_KEY"
+KEY_VALUE = "reqlo_test_key"
 
 
-def _run_cli(args):
+def _run_cli(args, env=None):
+    run_env = {**os.environ, KEY_ENV: KEY_VALUE, **(env or {})}
     return subprocess.run(
         [sys.executable, str(BUILD_DIR / "merge_config.py"), *args],
-        capture_output=True, text=True, cwd=REPO_ROOT,
+        capture_output=True, text=True, cwd=REPO_ROOT, env=run_env,
     )
 
 
@@ -42,35 +45,35 @@ def test_merge_keeps_other_servers_and_v1_entries():
     }
     snapshot = json.loads(json.dumps(config))
 
-    merged = merge_v2(config, URL, KEY_ENV)
+    merged = merge_v2(config, URL, KEY_VALUE)
 
     assert config == snapshot, "merge_v2 must not mutate its input"
     assert merged["mcp"]["legacy"] == {"type": "remote", "url": "x"}
     assert merged["mcp"]["servers"]["other"] == {"type": "local", "command": ["x"]}
     assert merged["model"] == "m"
-    assert merged["mcp"]["servers"]["reqogniloom"] == v2_server_entry(URL, KEY_ENV)
+    assert merged["mcp"]["servers"]["reqogniloom"] == v2_server_entry(URL, KEY_VALUE)
 
 
 def test_merge_is_idempotent():
     config = {"mcp": {"servers": {"other": {"type": "local", "command": ["x"]}}}}
 
-    once = merge_v2(config, URL, KEY_ENV)
-    twice = merge_v2(once, URL, KEY_ENV)
+    once = merge_v2(config, URL, KEY_VALUE)
+    twice = merge_v2(once, URL, KEY_VALUE)
 
     assert twice == once
 
 
 def test_merge_creates_missing_structure():
-    merged = merge_v2({}, URL, KEY_ENV)
+    merged = merge_v2({}, URL, KEY_VALUE)
 
-    assert merged == {"mcp": {"servers": {"reqogniloom": v2_server_entry(URL, KEY_ENV)}}}
+    assert merged == {"mcp": {"servers": {"reqogniloom": v2_server_entry(URL, KEY_VALUE)}}}
 
 
 def test_merge_rejects_non_dict_mcp():
     """A structurally wrong config would otherwise blow up with an
     AttributeError deep inside the merge; the CLI maps this to exit 2."""
     with pytest.raises(ValueError):
-        merge_v2({"mcp": None}, URL, KEY_ENV)
+        merge_v2({"mcp": None}, URL, KEY_VALUE)
 
 
 def test_cli_creates_file_and_parent_dir(tmp_path):
@@ -83,7 +86,10 @@ def test_cli_creates_file_and_parent_dir(tmp_path):
     text = target.read_text(encoding="utf-8")
     assert text.endswith("\n")
     data = json.loads(text)
-    assert data["mcp"]["servers"]["reqogniloom"] == v2_server_entry(URL, KEY_ENV)
+    assert data["mcp"]["servers"]["reqogniloom"] == v2_server_entry(URL, KEY_VALUE)
+    # #2336: the header carries the resolved key, never an {env:...} placeholder
+    # (OpenCode does not expand it inside MCP headers).
+    assert "{env:" not in json.dumps(data["mcp"]["servers"]["reqogniloom"]["headers"])
 
 
 def test_cli_refuses_jsonc_and_leaves_file_untouched(tmp_path):
@@ -149,7 +155,23 @@ def test_cli_writes_backup_before_changing_existing_file(tmp_path):
     assert backups[0].read_text(encoding="utf-8") == old
     data = json.loads(target.read_text(encoding="utf-8"))
     assert data["mcp"]["servers"]["other"] == {"type": "local", "command": ["x"]}
-    assert data["mcp"]["servers"]["reqogniloom"] == v2_server_entry(URL, KEY_ENV)
+    assert data["mcp"]["servers"]["reqogniloom"] == v2_server_entry(URL, KEY_VALUE)
+
+
+def test_cli_rejects_a_missing_key_value(tmp_path):
+    """#2336: a header placeholder is not expanded by OpenCode, so the value
+    must be resolvable at install time - refuse instead of writing a dead entry."""
+    target = tmp_path / "opencode.json"
+
+    result = _run_cli(
+        ["--config", str(target), "--url", URL, "--key-env", KEY_ENV],
+        env={KEY_ENV: ""},
+    )
+
+    assert result.returncode == 2
+    assert KEY_ENV in result.stderr
+    assert "not set" in result.stderr
+    assert not target.exists()
 
 
 def test_cli_exit_3_when_target_not_writable(tmp_path):

@@ -7,7 +7,7 @@
 |---|---|
 | Transport | Streamable HTTP |
 | Endpoint | `/mcp/` |
-| Auth | `Authorization: Bearer` |
+| Auth | `X-API-Key` |
 | Zielstufe | L3 |
 | Getestet | current stack |
 
@@ -74,7 +74,7 @@ mcp_servers:
   reqogniloom:
     url: "https://<host>/mcp/"
     headers:
-      Authorization: "Bearer ${REQOGNILOOM_API_KEY}"
+      X-API-Key: "${REQOGNILOOM_API_KEY}"
 ```
 
 ## 4. Modell / Provider
@@ -91,7 +91,7 @@ mcp_servers:
 
 - `hermes mcp add` ist discovery-first (fragt den Key am TTY ab, probt den Server) — der Installer nutzt daher `hermes config set` (non-interaktiv, idempotent).
 - `hermes config set` schreibt `config.yaml` über PyYAML neu → **Kommentarzeilen gehen verloren**; der Installer legt vorher ein Backup an.
-- Der Bearer-Token steht nur als `${REQOGNILOOM_API_KEY}`-Referenz in der Config; der Wert liegt in `~/.hermes/.env`.
+- Der API-Key steht nur als `${REQOGNILOOM_API_KEY}`-Referenz in der Config; der Wert liegt in `~/.hermes/.env`. Der Installer schreibt `X-API-Key` (nicht `Authorization: Bearer`) — nur dieser Header erhält ein `mcp-session-id` (#2337).
 - Ein konsolidierter MCP-First-Pfad: Agent-Plugin `integrations/hermes-agent-plugin/` und Skill `integrations/hermes-skill/reqogniloom/` sprechen denselben `POST /mcp/`-Vertrag; das Agent-Plugin authentifiziert sich mit `X-API-Key` (Bearer-JWT wird serverseitig abgelehnt).
 - `Cancel` im Plugin ruft seit #1152 `interview.abandon` auf, damit Sessions nicht als `in_progress` liegen bleiben.
 - Das Desktop-Plugin wird aus dem **Quellbaum** `integrations/hermes-plugin/reqogniloom/` gebaut; ein Verzeichnis mit nur `dist/` und `node_modules/` ist ein Rumpf und lässt `npm run build` mit `ENOENT package.json` scheitern.

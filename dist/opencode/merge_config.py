@@ -10,6 +10,12 @@ rather than rewritten, because a JSON round-trip cannot preserve comments and
 the user's file would silently lose content. The caller is then pointed at
 ``opencode.v2.json.snippet`` for a manual paste.
 
+The API key is read from the environment variable named by ``--key-env`` and
+written as the literal ``X-API-Key`` header value: OpenCode does not expand its
+``{env:...}`` placeholder inside MCP header values (#2336), so a placeholder
+there produces a 401. Reading it here (instead of passing the value on the
+command line) keeps the key out of argv.
+
 Writes are atomic (temp file in the target directory + ``os.replace``) and a
 timestamped ``.bak-YYYYmmddHHMMSS`` copy is taken first — but only when the
 file already exists and the merge actually changes the parsed config, so a
@@ -41,12 +47,13 @@ EXIT_INPUT_ERROR = 2
 EXIT_WRITE_ERROR = 3
 
 
-def merge_v2(config: dict[str, Any], url: str, key_env: str) -> dict[str, Any]:
+def merge_v2(config: dict[str, Any], url: str, api_key: str) -> dict[str, Any]:
     """Return a copy of ``config`` carrying the V2 server entry.
 
     ``config`` is deep-copied, so callers can compare before/after and retry
-    safely. ``url`` is the base URL without a path; ``key_env`` is the *name*
-    of the env var holding the API key, never the key itself.
+    safely. ``url`` is the base URL without a path; ``api_key`` is the literal
+    value of the ``X-API-Key`` header (resolved at install time, never a
+    placeholder that OpenCode would not expand in a header, #2336).
 
     Raises ``ValueError`` when ``mcp`` or ``mcp.servers`` exists but is not an
     object — merging into that would otherwise fail with an opaque
@@ -62,7 +69,7 @@ def merge_v2(config: dict[str, Any], url: str, key_env: str) -> dict[str, Any]:
     if not isinstance(servers, dict):
         raise ValueError("'mcp.servers' must be a JSON object")
 
-    servers[SERVER_NAME] = v2_server_entry(url, key_env)
+    servers[SERVER_NAME] = v2_server_entry(url, api_key)
     return merged
 
 
@@ -129,7 +136,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--key-env",
         required=True,
-        help="name of the env var holding the API key (never the key itself)",
+        help=(
+            "name of the env var holding the API key; its value is read from "
+            "the environment and written into the config (never passed on argv)"
+        ),
     )
     parser.add_argument(
         "--dry-run",
@@ -146,11 +156,21 @@ def main(argv: list[str] | None = None) -> int:
         )
         return EXIT_INPUT_ERROR
 
+    api_key = os.environ.get(args.key_env, "")
+    if not api_key:
+        print(
+            f"error: environment variable {args.key_env} is not set; export it "
+            f"before installing (the value is written into the config, a "
+            f"placeholder is not expanded in MCP headers, #2336)",
+            file=sys.stderr,
+        )
+        return EXIT_INPUT_ERROR
+
     path: Path = args.config
 
     try:
         config, existed = _read_config(path)
-        merged = merge_v2(config, args.url, args.key_env)
+        merged = merge_v2(config, args.url, api_key)
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_INPUT_ERROR
@@ -169,7 +189,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(f"[dry-run] would leave {path} unchanged")
         print(f"[dry-run] server {SERVER_NAME} -> {entry['url']}")
-        print(f"[dry-run] key from env var {args.key_env}")
+        print(f"[dry-run] X-API-Key value resolved from env var {args.key_env}")
         return EXIT_OK
 
     if not changed:

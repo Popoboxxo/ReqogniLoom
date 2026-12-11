@@ -98,6 +98,29 @@ def test_verify_runs_outside_the_checkout(tmp_path: Path) -> None:
         )
 
 
+def test_verify_fails_when_the_server_is_listed_but_failed(tmp_path: Path) -> None:
+    """#2336: ``✗ reqogniloom  failed: …`` still contains the server name, so
+    the name marker alone must not be reported as a successful connection."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    script = bin_dir / "opencode"
+    script.write_text(
+        "#!/usr/bin/env bash\n"
+        "if [ \"$1\" = \"mcp\" ] && [ \"$2\" = \"list\" ]; then\n"
+        "  echo '✗ reqogniloom  failed: Error POSTing to endpoint (401)'\n"
+        "  exit 0\n"
+        "fi\n"
+        "exit 2\n",
+        encoding="utf-8",
+    )
+    script.chmod(script.stat().st_mode | stat.S_IXUSR)
+
+    result = _run_verify(tmp_path, bin_dir, "opencode-v2", attempts=1)
+
+    assert result.returncode != 0
+    assert "not connected" in result.stderr
+
+
 def test_verify_fails_after_exhausting_the_attempts(tmp_path: Path) -> None:
     bin_dir, _cwd_log, call_log = _fake_opencode(tmp_path, succeed_on=0)
 
