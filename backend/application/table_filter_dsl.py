@@ -7,8 +7,14 @@ module compiles the frozen wire documents into a Django ``Q`` and an
 ``order_by`` tuple:
 
     filters := {"<field>": <constraint> | [<constraint>, ...]}   (list = AND)
-    constraint := {"op": "contains" | "in" | "gte" | "lte" | "eq", "value": ...}
+    constraint := {"op": <operator>, "value": ...}
     sort := [{"field": "<name>", "dir": "asc" | "desc"}]
+
+``<operator>`` is one of the CEL-spelling operators advertised by
+``GET /api/v1/filters/capabilities/`` (``==``, ``!=``, ``<``, ``<=``, ``>``,
+``>=``, ``in``, ``contains``, ``startsWith``, ``endsWith``, ``matches``); the
+historical JSON spellings ``eq``, ``gte`` and ``lte`` remain accepted as aliases
+so stored saved views and older clients keep working.
 
 Design rules (spec §3.1, plan Task 1.3):
 
@@ -19,8 +25,8 @@ Design rules (spec §3.1, plan Task 1.3):
   rows the caller did not ask for.
 * **Operators follow the attribute type** (:data:`FILTER_OPERATORS_BY_TYPE`),
   with one deliberate exception: an attribute whose definition says
-  ``editable == "workflow"`` (``status``) is always filterable with ``in`` —
-  filtering is a read, not a write.
+  ``editable == "workflow"`` (``status``) is filterable with ``==``, ``!=`` and
+  ``in`` regardless of its column type — filtering is a read, not a write.
 * **Literal text.** ``contains`` compiles to ``icontains``, so ``%``, ``_`` and
   quotes are matched literally by the ORM's own escaping; nothing here builds
   SQL strings.
@@ -46,7 +52,7 @@ Design rules (spec §3.1, plan Task 1.3):
 """
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime
 from typing import Any
 from uuid import UUID
@@ -78,15 +84,19 @@ __all__ = [
     "FILTER_OPERATORS_BY_TYPE",
     "MAX_CONSTRAINTS_PER_FIELD",
     "MAX_IN_VALUES",
+    "MAX_PATTERN_LENGTH",
     "MAX_SORT_TERMS",
+    "OPERATOR_ORDER",
     "PSEUDO_FIELDS",
     "TABLE_ITEM_TYPES",
     "TREE_SORT_FIELD",
     "allowed_operators",
+    "canonical_operator",
     "compile_filter_node",
     "compile_filters",
     "compile_sort",
     "filterable_field_names",
+    "ordered_operators",
     "sortable_field_names",
 ]
 
@@ -104,35 +114,74 @@ TABLE_ITEM_TYPES: dict[str, str] = {
     "GlossaryTerm": "glossary",
 }
 
-#: Frozen operator table per attribute type (spec §3.1). ``criteria-list`` and
+#: Operator table per attribute type (spec §3.1) in canonical CEL spelling.
+#: This is the ONE source of truth: the capability document of
+#: ``GET /api/v1/filters/capabilities/`` is derived from it
+#: (:func:`application.filter_dialect.build_capabilities`), so an advertised
+#: operator is by construction one this compiler accepts. ``criteria-list`` and
 #: ``widget`` are absent on purpose: they have no ordering or containment
 #: semantics, so they are neither filterable nor sortable.
 FILTER_OPERATORS_BY_TYPE: dict[str, frozenset[str]] = {
-    "text": frozenset({"contains"}),
-    "textarea": frozenset({"contains"}),
-    "enum": frozenset({"in"}),
-    "multi-enum": frozenset({"in"}),
-    "number": frozenset({"gte", "lte"}),
-    "date": frozenset({"gte", "lte"}),
-    "boolean": frozenset({"eq"}),
-    "reference": frozenset({"in"}),
-    "user": frozenset({"in"}),
-    "actor": frozenset({"in"}),
+    "text": frozenset(
+        {"==", "!=", "in", "contains", "startsWith", "endsWith", "matches"}
+    ),
+    "textarea": frozenset(
+        {"==", "!=", "in", "contains", "startsWith", "endsWith", "matches"}
+    ),
+    "enum": frozenset({"==", "!=", "in"}),
+    "multi-enum": frozenset({"==", "!=", "in"}),
+    "number": frozenset({"==", "!=", "<", "<=", ">", ">=", "in"}),
+    "date": frozenset({"==", "!=", "<", "<=", ">", ">=", "in"}),
+    "boolean": frozenset({"==", "!="}),
+    "reference": frozenset({"==", "!=", "in"}),
+    "user": frozenset({"==", "!=", "in"}),
+    "actor": frozenset({"==", "!=", "in"}),
+}
+
+#: Stable order for operator lists in diagnostics and the capability document.
+OPERATOR_ORDER: tuple[str, ...] = (
+    "==",
+    "!=",
+    "<",
+    "<=",
+    ">",
+    ">=",
+    "in",
+    "contains",
+    "startsWith",
+    "endsWith",
+    "matches",
+)
+
+#: Historical JSON spellings kept as input aliases (stored saved views, older
+#: clients). They normalise to the canonical CEL spelling above.
+_OPERATOR_ALIASES: dict[str, str] = {
+    "eq": "==",
+    "gte": ">=",
+    "lte": "<=",
 }
 
 #: Pseudo-fields: values the table can filter on that are not entity columns.
 #: Only ``Requirement`` has any (plan O2).
 PSEUDO_FIELDS: dict[str, dict[str, dict[str, Any]]] = {
     "Requirement": {
-        "allocated": {"type": "boolean", "operators": frozenset({"eq"})},
+        "allocated": {
+            "type": "boolean",
+            "operators": frozenset({"==", "!="}),
+        },
         "level": {
             "type": "number",
-            "operators": frozenset({"eq"}),
+            "operators": frozenset({"==", "!=", "<", "<=", ">", ">="}),
             "minimum": 1,
             "maximum": 4,
         },
     }
 }
+
+#: Upper bound for a ``matches`` pattern. Django compiles it to a database-side
+#: regex; a very long pattern is the cheap part of a regex denial-of-service, so
+#: it is refused before the query is built. Shared with the CEL dialect.
+MAX_PATTERN_LENGTH: int = 200
 
 #: Upper bound for one ``in`` constraint. Larger lists are refused (400), not
 #: truncated: a silently shortened list would drop rows the caller selected.
@@ -173,7 +222,12 @@ _ARTIFACT_COLUMN_PATHS: dict[str, str] = {
     "priority": "artifact__priority",
 }
 
-_OPERATOR_LOOKUPS: dict[str, str] = {"gte": "gte", "lte": "lte", "eq": "exact"}
+_OPERATOR_LOOKUPS: dict[str, str] = {
+    "<": "lt",
+    "<=": "lte",
+    ">": "gt",
+    ">=": "gte",
+}
 
 
 # ---------------------------------------------------------------------------
@@ -204,15 +258,75 @@ def _attribute_by_name(
     )
 
 
+def ordered_operators(operators: Iterable[str]) -> tuple[str, ...]:
+    """Return *operators* in :data:`OPERATOR_ORDER`, unknown ones sorted last."""
+    known = set(operators)
+    ordered = tuple(op for op in OPERATOR_ORDER if op in known)
+    return ordered + tuple(sorted(known.difference(OPERATOR_ORDER)))
+
+
+def canonical_operator(op: str) -> str:
+    """Normalise a historical JSON spelling (``eq``/``gte``/``lte``) to CEL."""
+    return _OPERATOR_ALIASES.get(op, op)
+
+
 def allowed_operators(attribute: Mapping[str, Any]) -> frozenset[str]:
     """Return the operators *attribute* allows.
 
     A workflow-owned attribute (``editable == "workflow"``, i.e. ``status``)
-    always allows ``in``: reading a state is not writing one.
+    allows the three value operators ``==``, ``!=`` and ``in``: reading a state
+    is not writing one.
     """
     if attribute.get("editable") == "workflow":
-        return frozenset({"in"})
+        return frozenset({"==", "!=", "in"})
     return FILTER_OPERATORS_BY_TYPE.get(str(attribute.get("type", "")), frozenset())
+
+
+def reachable_operators(item_type: str, attribute: Mapping[str, Any]) -> frozenset[str]:
+    """Return the allowed operators the JSON filter compiler can actually reach.
+
+    :func:`allowed_operators` answers the type-level matrix; this narrows it to
+    the operators whose ORM target exists. The capability document and
+    :func:`filterable_field_names` advertise exactly this set, so they cannot
+    promise a constraint :func:`compile_filters` rejects (issue #2328): the
+    shared attribute definition lists e.g. ``uid`` for GlossaryTerm, but the
+    model has no such column, and a predicate on a non-text target is refused
+    too.
+    """
+    operators = allowed_operators(attribute)
+    if not operators:
+        return frozenset()
+    name = str(attribute.get("name", ""))
+    if name in PSEUDO_FIELDS.get(item_type, {}):
+        return operators
+    if attribute.get("editable") == "workflow":
+        # ``status`` is projected through the workflow axis, not an ORM column:
+        # compile_filters() routes it to _compile_workflow_constraint().
+        return operators
+    if str(attribute.get("kind", "core")) == "extended":
+        return frozenset()
+    model = _entity_model(item_type)
+    value_type = str(attribute.get("type", "text"))
+    reachable: set[str] = set()
+    for op in operators:
+        canonical = canonical_operator(op)
+        try:
+            _orm_path(
+                model,
+                name,
+                attribute,
+                allow_relation=canonical in ("==", "!=", "in"),
+            )
+        except ValidationError:
+            continue
+        if canonical in _PREDICATE_LOOKUPS:
+            if value_type in ("text", "textarea"):
+                reachable.add(op)
+            continue
+        if canonical not in ("==", "!=", "in") and value_type not in ("number", "date"):
+            continue
+        reachable.add(op)
+    return frozenset(reachable)
 
 
 def filterable_field_names(
@@ -223,7 +337,7 @@ def filterable_field_names(
     names = {
         str(attribute.get("name"))
         for attribute in attributes
-        if allowed_operators(attribute)
+        if reachable_operators(item_type, attribute)
     }
     return tuple(sorted(names | set(pseudo)))
 
@@ -252,9 +366,11 @@ def sortable_field_names(
 # ---------------------------------------------------------------------------
 
 
-def _as_text(field: str, value: Any) -> str:
+def _as_text(field: str, value: Any, op: str = "contains") -> str:
     if not isinstance(value, str):
-        raise ValidationError(f"Field '{field}': 'contains' expects a string value")
+        raise ValidationError(
+            f"Field '{field}': '{op}' expects a string value"
+        )
     return value
 
 
@@ -305,6 +421,8 @@ def _coerce(field: str, value_type: str, value: Any) -> Any:
         return value
     if value_type in ("reference", "user", "actor"):
         return _as_reference(field, value)
+    if value_type in ("text", "textarea") and not isinstance(value, str):
+        raise ValidationError(f"Field '{field}': expected a string, got {value!r}")
     return value
 
 
@@ -322,9 +440,16 @@ def _is_array_field(model: Any, name: str) -> bool:
 
 
 def _orm_path(
-    model: Any, name: str, attribute: Mapping[str, Any]
+    model: Any, name: str, attribute: Mapping[str, Any], *, allow_relation: bool = False
 ) -> str:
-    """Return the ORM path for filtering *name*, or raise ``ValidationError``."""
+    """Return the ORM path for filtering *name*, or raise ``ValidationError``.
+
+    ``allow_relation`` is set only for the value operators (``==``/``!=``/
+    ``in``) on a declared relation field (the multi-actor carriers
+    ``Adr.deciders``/``Issue.assignee``): there the ORM path is the relation
+    itself and the caller adds ``__in``. Predicates and range operators keep
+    refusing relations, so ``icontains``/``gt`` can never reach a join.
+    """
     if "__" in name or "." in name or name in _STRUCTURAL_FIELDS:
         raise ValidationError(f"Field '{name}' is not filterable")
     kind = str(attribute.get("kind", "core"))
@@ -338,9 +463,20 @@ def _orm_path(
         field = model._meta.get_field(name)
     except FieldDoesNotExist:
         raise ValidationError(f"Field '{name}' is not filterable yet") from None
-    if not field.concrete or field.is_relation:
+    if field.is_relation:
+        if allow_relation:
+            return name
+        raise ValidationError(f"Field '{name}' is not filterable yet")
+    if not field.concrete:
         raise ValidationError(f"Field '{name}' is not filterable yet")
     return name
+
+
+def _is_relation_field(model: Any, name: str) -> bool:
+    try:
+        return model._meta.get_field(name).is_relation
+    except FieldDoesNotExist:
+        return False
 
 
 def _sort_path(model: Any, name: str, attribute: Mapping[str, Any]) -> str:
@@ -510,15 +646,17 @@ def _compile_pseudo_field(
 ) -> Q:
     spec = PSEUDO_FIELDS[item_type][name]
     op, value = _constraint_parts(name, constraint)
+    canonical = canonical_operator(op)
     operators: frozenset[str] = spec["operators"]
-    if op not in operators:
-        allowed = ", ".join(sorted(operators))
+    if canonical not in operators:
+        allowed = ", ".join(ordered_operators(operators))
         raise ValidationError(
             f"Field '{name}': operator '{op}' is not allowed; expected one of {allowed}"
         )
     if name == "allocated":
         allocated = _coerce(name, "boolean", value)
-        return allocated_q(allocated=bool(allocated), tenant_id=tenant_id)
+        q = allocated_q(allocated=bool(allocated), tenant_id=tenant_id)
+        return q if canonical == "==" else ~q
     number = _coerce(name, "number", value)
     minimum = spec.get("minimum")
     maximum = spec.get("maximum")
@@ -528,7 +666,11 @@ def _compile_pseudo_field(
         raise ValidationError(
             f"Field '{name}': expected an integer between {minimum} and {maximum}"
         )
-    return level_q(int(number))
+    if canonical == "==":
+        return level_q(int(number))
+    if canonical == "!=":
+        return ~level_q(int(number))
+    return Q(**{f"level__{_OPERATOR_LOOKUPS[canonical]}": int(number)})
 
 
 def _compile_attribute_constraint(
@@ -546,31 +688,44 @@ def _compile_attribute_constraint(
     if not operators:
         raise ValidationError(f"Field '{name}' is not filterable")
     op, value = _constraint_parts(name, constraint)
-    if op not in operators:
-        allowed = ", ".join(sorted(operators))
+    canonical = canonical_operator(op)
+    if canonical not in operators:
+        allowed = ", ".join(ordered_operators(operators))
         raise ValidationError(
             f"Field '{name}': operator '{op}' is not allowed for type "
             f"'{attribute.get('type')}'; expected one of {allowed}"
         )
 
     if attribute.get("editable") == "workflow":
-        values = _as_state_list(name, value, op)
-        matching = _status_matching_ids(
-            item_type, model, workspace_id, values, tenant_id=tenant_id
+        return _compile_workflow_constraint(
+            item_type,
+            model,
+            name,
+            canonical,
+            value,
+            tenant_id=tenant_id,
+            workspace_id=workspace_id,
         )
-        return Q(id__in=matching)
 
-    path = _orm_path(model, name, attribute)
+    path = _orm_path(
+        model, name, attribute, allow_relation=canonical in ("==", "!=", "in")
+    )
     value_type = str(attribute.get("type", "text"))
 
-    if op == "contains":
+    if canonical in _PREDICATE_LOOKUPS:
         if value_type not in ("text", "textarea"):
             raise ValidationError(
-                f"Field '{name}': 'contains' is only allowed on text fields"
+                f"Field '{name}': '{op}' is only allowed on text fields"
             )
-        return Q(**{f"{path}__icontains": _as_text(name, value)})
+        text = _as_text(name, value, canonical)
+        if canonical == "matches" and len(text) > MAX_PATTERN_LENGTH:
+            raise ValidationError(
+                f"Field '{name}': pattern is longer than {MAX_PATTERN_LENGTH} "
+                "characters"
+            )
+        return Q(**{f"{path}__{_PREDICATE_LOOKUPS[canonical]}": text})
 
-    if op == "in":
+    if canonical == "in":
         if not isinstance(value, (list, tuple)):
             raise ValidationError(f"Field '{name}': 'in' expects a list of values")
         if len(value) > MAX_IN_VALUES:
@@ -583,20 +738,58 @@ def _compile_attribute_constraint(
             return Q(**{f"{path}__overlap": coerced})
         return Q(**{f"{path}__in": coerced})
 
-    lookup = _OPERATOR_LOOKUPS[op]
-    return Q(**{f"{path}__{lookup}": _coerce(name, value_type, value)})
+    if canonical == "==":
+        coerced = _coerce(name, value_type, value)
+        if _is_relation_field(model, path):
+            return Q(**{f"{path}__in": [coerced]})
+        return Q(**{path: coerced})
+    if canonical == "!=":
+        coerced = _coerce(name, value_type, value)
+        if _is_relation_field(model, path):
+            return ~Q(**{f"{path}__in": [coerced]})
+        return ~Q(**{path: coerced})
+
+    if value_type not in ("number", "date"):
+        raise ValidationError(
+            f"Field '{name}': '{op}' is only allowed on number/date fields"
+        )
+    return Q(
+        **{
+            f"{path}__{_OPERATOR_LOOKUPS[canonical]}": _coerce(
+                name, value_type, value
+            )
+        }
+    )
 
 
-def _as_state_list(name: str, value: Any, op: str) -> list[str]:
-    if op != "in":  # pragma: no cover - guarded by allowed_operators
-        raise ValidationError(f"Field '{name}': only 'in' is allowed")
+def _compile_workflow_constraint(
+    item_type: str,
+    model: Any,
+    name: str,
+    op: str,
+    value: Any,
+    *,
+    tenant_id: UUID,
+    workspace_id: UUID,
+) -> Q:
+    """``status`` is not a column: project the matching entity ids instead."""
+    values = _as_state_list(name, value if op == "in" else [value])
+    matching = _status_matching_ids(
+        item_type, model, workspace_id, values, tenant_id=tenant_id
+    )
+    return ~Q(id__in=matching) if op == "!=" else Q(id__in=matching)
+
+
+def _as_state_list(name: str, value: Any) -> list[str]:
     if not isinstance(value, (list, tuple)) or not all(
         isinstance(entry, str) for entry in value
     ):
-        raise ValidationError(f"Field '{name}': 'in' expects a list of state names")
+        raise ValidationError(
+            f"Field '{name}': expected a workflow state name or a list of them"
+        )
     if len(value) > MAX_IN_VALUES:
         raise ValidationError(
-            f"Field '{name}': 'in' accepts at most {MAX_IN_VALUES} values"
+            f"Field '{name}': at most {MAX_IN_VALUES} state values"
         )
     return list(value)
 
@@ -671,16 +864,6 @@ def _tree_order() -> tuple[Any, ...]:
 # ---------------------------------------------------------------------------
 # compile_filter_node — the dialect-neutral compiler (issue #2224)
 # ---------------------------------------------------------------------------
-
-#: Neutral comparison operator -> Django lookup. ``eq``/``neq`` are handled
-#: separately because ``neq`` is a negated equality and an array column has no
-#: equality at all.
-_NEUTRAL_LOOKUPS: dict[str, str] = {
-    "<": "lt",
-    "<=": "lte",
-    ">": "gt",
-    ">=": "gte",
-}
 
 #: Predicate function -> Django lookup (case-insensitive on purpose: a filter is
 #: for finding rows, not for byte-exact text matching).
@@ -837,14 +1020,26 @@ def _compile_compare(
             item_type, model, node, tenant_id=tenant_id, workspace_id=workspace_id
         )
 
-    path = _safe_path(model, node.field, attribute, node.position)
+    path = _safe_path(
+        model,
+        node.field,
+        attribute,
+        node.position,
+        allow_relation=node.op in ("==", "!="),
+    )
     value_type = str(attribute.get("type", "text"))
     try:
         if node.op == "==":
-            return Q(**{path: _coerce(node.field, value_type, node.value)})
+            coerced = _coerce(node.field, value_type, node.value)
+            if _is_relation_field(model, path):
+                return Q(**{f"{path}__in": [coerced]})
+            return Q(**{path: coerced})
         if node.op == "!=":
-            return ~Q(**{path: _coerce(node.field, value_type, node.value)})
-        lookup = _NEUTRAL_LOOKUPS.get(node.op)
+            coerced = _coerce(node.field, value_type, node.value)
+            if _is_relation_field(model, path):
+                return ~Q(**{f"{path}__in": [coerced]})
+            return ~Q(**{path: coerced})
+        lookup = _OPERATOR_LOOKUPS.get(node.op)
         if lookup is None:
             raise FilterError(
                 FilterIssue(
@@ -896,7 +1091,9 @@ def _compile_in(
         )
         return Q(id__in=ids)
 
-    path = _safe_path(model, node.field, attribute, node.position)
+    path = _safe_path(
+        model, node.field, attribute, node.position, allow_relation=True
+    )
     value_type = str(attribute.get("type", "text"))
     try:
         coerced = [_coerce(node.field, value_type, entry) for entry in node.values]
@@ -1009,7 +1206,7 @@ def _compile_pseudo_compare(
         return level_q(int(number))
     if node.op == "!=":
         return ~level_q(int(number))
-    lookup = _NEUTRAL_LOOKUPS.get(node.op)
+    lookup = _OPERATOR_LOOKUPS.get(node.op)
     if lookup is None:  # pragma: no cover - parser restricts the operator set
         raise FilterError(
             FilterIssue(
@@ -1070,9 +1267,11 @@ def _safe_path(
     name: str,
     attribute: Mapping[str, Any],
     position: int,
+    *,
+    allow_relation: bool = False,
 ) -> str:
     try:
-        return _orm_path(model, name, attribute)
+        return _orm_path(model, name, attribute, allow_relation=allow_relation)
     except ValidationError as exc:
         raise FilterError(
             FilterIssue(FILTER_UNKNOWN_FIELD, str(exc), position, length=len(name))

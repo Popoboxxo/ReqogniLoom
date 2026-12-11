@@ -43,16 +43,41 @@ function attr(
 
 describe("operatorsForColumn", () => {
   it("maps every type to the backend operator table", () => {
-    expect(operatorsForColumn({ type: "text", kind: "core" })).toEqual(["contains"]);
-    expect(operatorsForColumn({ type: "textarea", kind: "core" })).toEqual(["contains"]);
-    expect(operatorsForColumn({ type: "number", kind: "core" })).toEqual(["eq", "gte", "lte"]);
-    expect(operatorsForColumn({ type: "boolean", kind: "core" })).toEqual(["eq"]);
-    expect(operatorsForColumn({ type: "enum", kind: "core" })).toEqual(["in"]);
-    expect(operatorsForColumn({ type: "multi-enum", kind: "core" })).toEqual(["in"]);
-    expect(operatorsForColumn({ type: "date", kind: "core" })).toEqual(["gte", "lte"]);
-    expect(operatorsForColumn({ type: "reference", kind: "core" })).toEqual(["in"]);
-    expect(operatorsForColumn({ type: "user", kind: "core" })).toEqual(["in"]);
-    expect(operatorsForColumn({ type: "actor", kind: "core" })).toEqual(["in"]);
+    const text = ["==", "!=", "in", "contains", "startsWith", "endsWith", "matches"];
+    expect(operatorsForColumn({ type: "text", kind: "core" })).toEqual(text);
+    expect(operatorsForColumn({ type: "textarea", kind: "core" })).toEqual(text);
+    expect(operatorsForColumn({ type: "number", kind: "core" })).toEqual([
+      "==",
+      "!=",
+      "<",
+      "<=",
+      ">",
+      ">=",
+      "in",
+    ]);
+    expect(operatorsForColumn({ type: "boolean", kind: "core" })).toEqual(["==", "!="]);
+    expect(operatorsForColumn({ type: "enum", kind: "core" })).toEqual(["==", "!=", "in"]);
+    expect(operatorsForColumn({ type: "multi-enum", kind: "core" })).toEqual([
+      "==",
+      "!=",
+      "in",
+    ]);
+    expect(operatorsForColumn({ type: "date", kind: "core" })).toEqual([
+      "==",
+      "!=",
+      "<",
+      "<=",
+      ">",
+      ">=",
+      "in",
+    ]);
+    expect(operatorsForColumn({ type: "reference", kind: "core" })).toEqual([
+      "==",
+      "!=",
+      "in",
+    ]);
+    expect(operatorsForColumn({ type: "user", kind: "core" })).toEqual(["==", "!=", "in"]);
+    expect(operatorsForColumn({ type: "actor", kind: "core" })).toEqual(["==", "!=", "in"]);
     expect(operatorsForColumn({ type: "criteria-list", kind: "core" })).toEqual([]);
     expect(operatorsForColumn({ type: "widget", kind: "core" })).toEqual([]);
   });

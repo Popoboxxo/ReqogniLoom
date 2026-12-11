@@ -35,10 +35,30 @@ import type { PaginatedResponse, UUID } from "../types";
 // Wire types (spec §4.1)
 // ---------------------------------------------------------------------------
 
-export type FilterOperator = "contains" | "in" | "gte" | "lte" | "eq";
+/**
+ * The canonical operator vocabulary advertised by
+ * `GET /filters/capabilities/` (CEL spelling). The backend also accepts the
+ * historical JSON aliases `eq`/`gte`/`lte`, which stored saved views may still
+ * carry, so they stay readable.
+ */
+export type FilterOperator =
+  | "=="
+  | "!="
+  | "<"
+  | "<="
+  | ">"
+  | ">="
+  | "in"
+  | "contains"
+  | "startsWith"
+  | "endsWith"
+  | "matches";
+
+/** Historical spellings the backend still accepts for stored views. */
+export type LegacyFilterOperator = "eq" | "gte" | "lte";
 
 export interface FilterConstraint {
-  op: FilterOperator;
+  op: FilterOperator | LegacyFilterOperator;
   value: unknown;
 }
 

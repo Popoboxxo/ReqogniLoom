@@ -2,7 +2,7 @@
  * Task 4.4 — removable chips for active filters
  * (plan 2026-11-04-tabellenansicht-s4).
  *
- * One chip per constraint, so removing one half of a `gte`/`lte` range keeps
+ * One chip per constraint, so removing one half of a `>=`/`<=` range keeps
  * the other. Every chip's remove control is a labelled native button.
  */
 

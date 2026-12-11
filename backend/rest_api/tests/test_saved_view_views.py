@@ -223,6 +223,45 @@ def test_create_with_unknown_filter_field_is_400(authed_client, workspace):
     assert response.json()["error"]["code"] == "VALIDATION_ERROR"
 
 
+@pytest.mark.parametrize(
+    ("op", "value"),
+    [
+        ("==", "Alpha"),
+        ("!=", "Alpha"),
+        ("in", ["Alpha"]),
+        ("contains", "Alp"),
+        ("startsWith", "Al"),
+        ("endsWith", "pha"),
+        ("matches", "^Al.*a$"),
+    ],
+)
+def test_create_accepts_every_operator_the_capabilities_advertise(
+    authed_client, workspace, op, value
+):
+    """#2328: saving a filter must accept what ``/filters/capabilities/`` offers."""
+    response = _create(
+        authed_client,
+        workspace,
+        name=f"ops-{op}",
+        filters={"title": {"op": op, "value": value}},
+    )
+    assert response.status_code == 201, (op, response.content)
+
+
+def test_apply_accepts_the_advertised_equality_operator(
+    authed_client, workspace, requirement
+):
+    view_id = _create(
+        authed_client,
+        workspace,
+        filters={"title": {"op": "==", "value": "Alpha"}},
+    ).json()["id"]
+
+    response = authed_client.get(f"{COLLECTION}{view_id}/apply/")
+    assert response.status_code == 200, response.content
+    assert [row["values"]["title"] for row in response.json()["results"]] == ["Alpha"]
+
+
 def test_missing_workspace_id_is_400(authed_client):
     assert authed_client.get(COLLECTION).status_code == 400
 

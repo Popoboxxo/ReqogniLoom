@@ -2,9 +2,10 @@
 
 Pins the frozen wire contract and its edges (plan Review Focus 2):
 
-* operators follow the attribute type — text ``contains``, enum/actor/status
-  ``in``, number/date ``gte|lte``, boolean ``eq``; ``criteria-list``/``widget``
-  have none,
+* operators follow the attribute type and are the SAME set the capability
+  endpoint advertises (text ``==|!=|in|contains|startsWith|endsWith|matches``,
+  enum/actor/status ``==|!=|in``, number/date ``==|!=|<|<=|>|>=|in``, boolean
+  ``==|!=``); ``criteria-list``/``widget`` have none,
 * unknown field / disallowed operator / wrong value type / oversized ``in`` →
   ``ValidationError`` naming the field (never a silent ignore),
 * text matching is literal (``%``, ``_``, quotes),
@@ -22,11 +23,14 @@ from uuid import UUID
 import pytest
 
 from application.base import ValidationError
+from application.filter_dialect import build_capabilities
 from application.requirement_service import RequirementService
 from application.table_filter_dsl import (
     FILTER_OPERATORS_BY_TYPE,
     MAX_CONSTRAINTS_PER_FIELD,
     MAX_IN_VALUES,
+    PSEUDO_FIELDS,
+    TABLE_ITEM_TYPES,
     allowed_operators,
     compile_filters,
     compile_sort,
@@ -124,19 +128,23 @@ def _filter(env, filters, item_type="Requirement", attributes=None):
 
 
 def test_operators_derived_from_type():
-    assert FILTER_OPERATORS_BY_TYPE["text"] == frozenset({"contains"})
-    assert FILTER_OPERATORS_BY_TYPE["enum"] == frozenset({"in"})
-    assert FILTER_OPERATORS_BY_TYPE["actor"] == frozenset({"in"})
-    assert FILTER_OPERATORS_BY_TYPE["number"] == frozenset({"gte", "lte"})
+    assert FILTER_OPERATORS_BY_TYPE["text"] == frozenset(
+        {"==", "!=", "in", "contains", "startsWith", "endsWith", "matches"}
+    )
+    assert FILTER_OPERATORS_BY_TYPE["enum"] == frozenset({"==", "!=", "in"})
+    assert FILTER_OPERATORS_BY_TYPE["actor"] == frozenset({"==", "!=", "in"})
+    assert FILTER_OPERATORS_BY_TYPE["number"] == frozenset(
+        {"==", "!=", "<", "<=", ">", ">=", "in"}
+    )
     assert "criteria-list" not in FILTER_OPERATORS_BY_TYPE
     assert "widget" not in FILTER_OPERATORS_BY_TYPE
 
 
-def test_status_is_filterable_with_in_only(env):
+def test_status_is_filterable_with_the_value_operators(env):
     status = next(
         attribute for attribute in _attributes() if attribute["name"] == "status"
     )
-    assert allowed_operators(status) == frozenset({"in"})
+    assert allowed_operators(status) == frozenset({"==", "!=", "in"})
     with pytest.raises(ValidationError, match="status"):
         _filter(env, {"status": {"op": "contains", "value": "draft"}})
 
@@ -189,14 +197,29 @@ def test_orm_traversal_name_rejected(env):
         _filter(env, {"artifact__workspace__tenant": {"op": "contains", "value": "x"}})
 
 
-def test_extended_and_carrier_fields_rejected(env):
+def test_extended_fields_rejected(env):
     attributes = [
         {"name": "custom_x", "kind": "extended", "type": "text", "editable": True},
     ]
     with pytest.raises(ValidationError, match="custom_x"):
         _filter(env, {"custom_x": {"op": "contains", "value": "x"}}, attributes=attributes)
+
+
+def test_carrier_relation_fields_support_value_operators(env):
+    # Adr.deciders is a real M2M to Actor, so the value operators compile to
+    # `deciders__in`; a text predicate on it stays refused.
+    reference = "00000000-0000-0000-0000-000000000001"
+    for op, value in (("in", [reference]), ("==", reference), ("!=", reference)):
+        assert (
+            _filter(env, {"deciders": {"op": op, "value": value}}, item_type="Adr")
+            is not None
+        )
     with pytest.raises(ValidationError, match="deciders"):
-        _filter(env, {"deciders": {"op": "in", "value": []}}, item_type="Adr")
+        _filter(
+            env,
+            {"deciders": {"op": "contains", "value": "x"}},
+            item_type="Adr",
+        )
 
 
 def test_in_empty_list_matches_nothing(env):
@@ -260,6 +283,110 @@ def test_status_in_returns_matching_states_including_initial_fallback(env):
     rows = _filter(env, {"status": {"op": "in", "value": ["draft"]}})
     assert [row.title for row in rows] == ["FallsBack"]
     assert list(_filter(env, {"status": {"op": "in", "value": ["released"]}})) == []
+
+
+def test_status_value_operators_project_states(env):
+    _requirement(env, "Draft")
+    assert [row.title for row in _filter(env, {"status": {"op": "==", "value": "draft"}})] == [
+        "Draft"
+    ]
+    assert list(_filter(env, {"status": {"op": "!=", "value": "draft"}})) == []
+
+
+# ---------------------------------------------------------------------------
+# Operator round-trip against the published capability matrix (#2328)
+# ---------------------------------------------------------------------------
+
+_REFERENCE = "00000000-0000-0000-0000-000000000001"
+
+
+def _titles(qs):
+    return sorted(row.title for row in qs)
+
+
+def _sample_value(attribute, op):
+    """A type-correct value for *op* on *attribute*."""
+    if attribute.get("editable") == "workflow":
+        return ["draft"] if op == "in" else "draft"
+    value_type = attribute["type"]
+    if value_type in ("text", "textarea", "enum", "multi-enum"):
+        scalar = "x"
+    elif value_type == "number":
+        scalar = 2
+    elif value_type == "boolean":
+        scalar = True
+    elif value_type == "date":
+        scalar = "2026-01-01"
+    else:  # reference / user / actor
+        scalar = _REFERENCE
+    return [scalar] if op == "in" else scalar
+
+
+@pytest.mark.parametrize("item_type", sorted(TABLE_ITEM_TYPES))
+def test_capabilities_round_trip_every_advertised_operator(env, item_type):
+    """#2328: the capability answer must not advertise an operator the DSL rejects."""
+    capabilities = build_capabilities(item_type, _attributes(item_type))
+    for field in capabilities.fields.values():
+        if field.kind == "pseudo":
+            spec = PSEUDO_FIELDS[item_type][field.name]
+        else:
+            spec = next(
+                attribute
+                for attribute in _attributes(item_type)
+                if attribute["name"] == field.name
+            )
+        for op in field.operators:
+            # Compiling must not raise for any advertised (field, operator).
+            _filter(
+                env,
+                {field.name: {"op": op, "value": _sample_value(spec, op)}},
+                item_type=item_type,
+            )
+
+
+def test_text_operators_match_rows(env):
+    _requirement(env, "Alpha")
+    _requirement(env, "Beta")
+    assert _titles(_filter(env, {"title": {"op": "==", "value": "Alpha"}})) == ["Alpha"]
+    assert _titles(_filter(env, {"title": {"op": "!=", "value": "Alpha"}})) == ["Beta"]
+    assert _titles(_filter(env, {"title": {"op": "in", "value": ["Alpha", "Beta"]}})) == [
+        "Alpha",
+        "Beta",
+    ]
+    assert _titles(_filter(env, {"title": {"op": "startsWith", "value": "Al"}})) == ["Alpha"]
+    assert _titles(_filter(env, {"title": {"op": "endsWith", "value": "ta"}})) == ["Beta"]
+    assert _titles(_filter(env, {"title": {"op": "matches", "value": "^Al.*a$"}})) == [
+        "Alpha"
+    ]
+
+
+def test_number_operators_match_rows(env):
+    for title, fibonacci in (("A", 1), ("B", 2), ("C", 8)):
+        row = _requirement(env, title)
+        Requirement.objects.filter(id=row.id).update(complexity_fibonacci=fibonacci)
+    field = "complexity_fibonacci"
+    assert _titles(_filter(env, {field: {"op": ">", "value": 2}})) == ["C"]
+    assert _titles(_filter(env, {field: {"op": "<=", "value": 2}})) == ["A", "B"]
+    assert _titles(_filter(env, {field: {"op": "==", "value": 2}})) == ["B"]
+    assert _titles(_filter(env, {field: {"op": "in", "value": [1, 8]}})) == ["A", "C"]
+
+
+def test_legacy_operator_aliases_still_work(env):
+    for title, fibonacci in (("Alpha", 1), ("Beta", 5)):
+        row = _requirement(env, title)
+        Requirement.objects.filter(id=row.id).update(complexity_fibonacci=fibonacci)
+    assert _titles(_filter(env, {"title": {"op": "eq", "value": "Alpha"}})) == ["Alpha"]
+    assert _titles(_filter(env, {"complexity_fibonacci": {"op": "gte", "value": 2}})) == [
+        "Beta"
+    ]
+    assert _titles(_filter(env, {"complexity_fibonacci": {"op": "lte", "value": 2}})) == [
+        "Alpha"
+    ]
+
+
+def test_matches_pattern_length_is_capped(env):
+    with pytest.raises(ValidationError, match="pattern"):
+        _filter(env, {"title": {"op": "matches", "value": "x" * 201}})
 
 
 # ---------------------------------------------------------------------------

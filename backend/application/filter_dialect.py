@@ -69,7 +69,13 @@ from application.filter_ast import (
     count_nodes,
     depth_of,
 )
-from application.table_filter_dsl import PSEUDO_FIELDS, TABLE_ITEM_TYPES
+from application.table_filter_dsl import (
+    MAX_PATTERN_LENGTH,
+    PSEUDO_FIELDS,
+    TABLE_ITEM_TYPES,
+    ordered_operators,
+    reachable_operators,
+)
 
 __all__ = [
     "DEFAULT_DIALECT_ID",
@@ -94,33 +100,12 @@ _LIFECYCLE_STATE_NAMES: Final[frozenset[str]] = frozenset(
     {"outdated", "archived", "deleted"}
 )
 
-#: Neutral operator sets per attribute type, expressed in CEL spelling. These
-#: are *syntax* capabilities (what the language may write); the compiler still
-#: re-validates against the same field before deriving an ORM path.
-_OPERATORS_BY_TYPE: dict[str, tuple[str, ...]] = {
-    "text": ("==", "!=", "in", "contains", "startsWith", "endsWith", "matches"),
-    "textarea": ("==", "!=", "in", "contains", "startsWith", "endsWith", "matches"),
-    "enum": ("==", "!=", "in"),
-    "multi-enum": ("==", "!=", "in"),
-    "number": ("==", "!=", "<", "<=", ">", ">=", "in"),
-    "date": ("==", "!=", "<", "<=", ">", ">=", "in"),
-    "boolean": ("==", "!="),
-    "reference": ("==", "!=", "in"),
-    "user": ("==", "!=", "in"),
-    "actor": ("==", "!=", "in"),
-}
-
 #: String predicates the language accepts, and the AST node they produce.
 _PREDICATES: Final[frozenset[str]] = frozenset(
     {"contains", "startsWith", "endsWith", "matches"}
 )
 
 _COMPARE_OPS: Final[frozenset[str]] = frozenset({"==", "!=", "<", "<=", ">", ">="})
-
-#: Upper bound for a ``matches`` pattern. Django compiles it to a database-side
-#: regex; a very long pattern is the cheap part of a regex denial-of-service, so
-#: it is refused before the query is built.
-MAX_PATTERN_LENGTH: Final = 200
 
 
 @dataclass(frozen=True)
@@ -174,12 +159,16 @@ def build_capabilities(
 ) -> FilterCapabilities:
     """Build the capability document from a resolved attribute list.
 
-    The operator set follows the same type table as the JSON DSL
-    (:data:`application.table_filter_dsl.FILTER_OPERATORS_BY_TYPE`), widened by
-    the comparison operators CEL exposes. A workflow-owned attribute
-    (``editable == "workflow"``, i.e. ``status``) supports the three value
-    operators only; ``criteria-list``/``widget`` support none and are therefore
-    not filterable.
+    The operator set is :func:`application.table_filter_dsl.reachable_operators`
+    of each attribute — the *same* function the JSON filter document compiler
+    is measured against, so ``GET /filters/capabilities/`` cannot advertise an
+    operator that ``/artifacts/table/`` or ``/saved-views/`` rejects (issue
+    #2328). Extended
+    attributes are left out: their value lives in the flat ``custom_fields``
+    map, which neither compiler can reach yet, so advertising them would be the
+    same broken promise. A workflow-owned attribute (``status``) supports the
+    three value operators; ``criteria-list``/``widget`` support none and are
+    therefore not filterable.
     """
     if item_type not in TABLE_ITEM_TYPES:
         known = ", ".join(sorted(TABLE_ITEM_TYPES))
@@ -202,10 +191,9 @@ def build_capabilities(
             continue
         value_type = str(attribute.get("type", ""))
         kind = str(attribute.get("kind", "core"))
-        if attribute.get("editable") == "workflow":
-            operators: tuple[str, ...] = ("==", "!=", "in")
-        else:
-            operators = _OPERATORS_BY_TYPE.get(value_type, ())
+        if kind == "extended":
+            continue
+        operators = ordered_operators(reachable_operators(item_type, attribute))
         if not operators:
             continue
         fields[name] = FilterField(
@@ -213,13 +201,14 @@ def build_capabilities(
         )
 
     for name, spec in PSEUDO_FIELDS.get(item_type, {}).items():
-        pseudo_type = str(spec.get("type", "text"))
-        if name == "level":
-            operators = ("==", "!=", "<", "<=", ">", ">=")
-        else:
-            operators = ("==", "!=")
+        operators = ordered_operators(spec.get("operators", frozenset()))
+        if not operators:
+            continue
         fields[name] = FilterField(
-            name=name, type=pseudo_type, operators=operators, kind="pseudo"
+            name=name,
+            type=str(spec.get("type", "text")),
+            operators=operators,
+            kind="pseudo",
         )
 
     return FilterCapabilities(item_type=item_type, fields=fields)
