@@ -14,6 +14,12 @@ import uuid
 from dataclasses import dataclass, field
 from enum import Enum
 
+from traceability.coverage_status import (
+    DEFAULT_TARGET_RATIO,
+    STATUS_OK,
+    CoverageStatusLight,
+)
+
 # ---------------------------------------------------------------------------
 # Link-Type Enum — the built-in keys of ``link_types/builtin.py``.
 # The legacy members (parent-child, implements, documents, traces, uses-term,
@@ -200,6 +206,12 @@ class CoverageReport:
     #: grandfathered and never counted here. Always ``0`` on the raw view
     #: (``include_unreviewed_ai=True``).
     pending_ai_review: int = 0
+    #: #2331: the 0…1 coverage target this report was measured against and the
+    #: traffic light derived from ``percentage`` against it
+    #: (``ok`` | ``warn`` | ``critical``). Additive: the pre-existing fields keep
+    #: their meaning, so a consumer that only reads ``percentage`` is unchanged.
+    target_ratio: float = DEFAULT_TARGET_RATIO
+    status_light: CoverageStatusLight = STATUS_OK
 
     def to_dict(self) -> dict:
         return {
@@ -208,6 +220,8 @@ class CoverageReport:
             "uncovered": self.uncovered,
             "percentage": self.percentage,
             "pending_ai_review": self.pending_ai_review,
+            "target_ratio": self.target_ratio,
+            "status_light": self.status_light,
         }
 
 

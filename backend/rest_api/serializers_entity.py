@@ -501,9 +501,36 @@ class RequirementCoverageSummarySerializer(serializers.Serializer):
 
     total = serializers.IntegerField()
     covered = serializers.IntegerField()
-    percentage = serializers.FloatField()
+    percentage = serializers.FloatField(
+        help_text="Covered share in percent (0…100), rounded to one decimal."
+    )
     pending_ai_review = serializers.IntegerField(
         help_text="Requirements covered only by an unreviewed AI TestCase (#424)."
+    )
+    #: #2331: additive target/verdict fields. ``target_ratio`` is a 0…1 ratio
+    #: while ``percentage`` stays 0…100 (backward compatibility); the field
+    #: names follow the issue's proposed contract.
+    target_ratio = serializers.FloatField(
+        help_text=(
+            "Coverage target as a 0…1 ratio (#2331): the workspace's "
+            "traceability_coverage_min when configured, else "
+            "settings.COVERAGE_TARGET_RATIO. Compare with percentage / 100."
+        )
+    )
+    status_light = serializers.CharField(
+        help_text=(
+            "Traffic light derived from percentage against target_ratio "
+            "(#2331): 'ok' (target met, or nothing to cover), 'warn' (at "
+            "least half the target) or 'critical'. The status is never "
+            "colour-only in the UI."
+        )
+    )
+    uncovered_requirement_ids = serializers.ListField(
+        child=serializers.CharField(),
+        help_text=(
+            "Ids of the Requirements without a verifying TestCase (#2331) — "
+            "the list behind the uncovered count, in report order."
+        ),
     )
 
 

@@ -11,57 +11,32 @@
  * contract, so the toggle is exposed **only here**, next to the number it
  * changes — never as a global list/settings switch.
  *
- * States handled: loading (renders nothing), error (fail-open, renders
- * nothing — the surrounding client-side coverage summary stays authoritative),
- * empty (no unreviewed AI test case and raw view off → renders nothing),
- * success (count + toggle).
+ * Presentational since #2331: the summary is fetched once by
+ * `useCoverageSummary` and shared with the ratio/target/traffic-light line, so
+ * this note and the traffic light always describe the same measurement.
+ *
+ * States handled: no summary yet (loading or fail-open error → renders
+ * nothing), empty (no unreviewed AI test case and raw view off → renders
+ * nothing), success (count + toggle).
  */
 
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { requirementsApi } from "../../api/requirements";
-import type { RequirementCoverageReport } from "../../api/requirements";
+import type { RequirementCoverageSummary } from "../../api/requirements";
 import styles from "./PendingAiReviewNote.module.css";
 
 export interface PendingAiReviewNoteProps {
-  workspaceId: string;
+  summary: RequirementCoverageSummary | null;
+  includeUnreviewedAi: boolean;
+  onToggleIncludeUnreviewedAi: (value: boolean) => void;
 }
 
-export function PendingAiReviewNote({ workspaceId }: PendingAiReviewNoteProps): JSX.Element | null {
+export function PendingAiReviewNote({
+  summary,
+  includeUnreviewedAi,
+  onToggleIncludeUnreviewedAi,
+}: PendingAiReviewNoteProps): JSX.Element | null {
   const { t } = useTranslation();
-  const [includeUnreviewedAi, setIncludeUnreviewedAi] = useState(false);
-  const [summary, setSummary] = useState<RequirementCoverageReport["summary"] | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    // Fail-open even if the wrapper is unavailable (a partially mocked API in
-    // a host test): this note is advisory and must never break the view.
-    let request: Promise<RequirementCoverageReport> | undefined;
-    try {
-      request = requirementsApi.coverageReport(workspaceId, { includeUnreviewedAi });
-    } catch {
-      request = undefined;
-    }
-    if (!request) {
-      setSummary(null);
-      return () => {
-        cancelled = true;
-      };
-    }
-    request
-      .then((report) => {
-        if (!cancelled) setSummary(report?.summary ?? null);
-      })
-      .catch(() => {
-        // Fail-open: this is an advisory note on top of the client-side
-        // coverage summary, never a blocker for the traceability view.
-        if (!cancelled) setSummary(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [workspaceId, includeUnreviewedAi]);
 
   if (!summary) return null;
 
@@ -83,7 +58,7 @@ export function PendingAiReviewNote({ workspaceId }: PendingAiReviewNoteProps): 
           type="checkbox"
           data-testid="coverage-include-unreviewed-ai"
           checked={includeUnreviewedAi}
-          onChange={(event) => setIncludeUnreviewedAi(event.target.checked)}
+          onChange={(event) => onToggleIncludeUnreviewedAi(event.target.checked)}
         />
         {t("traceability.includeUnreviewedAi")}
       </label>

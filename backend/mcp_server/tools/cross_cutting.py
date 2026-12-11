@@ -3103,6 +3103,7 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         link_type = params.get("link_type")
         include_outdated = bool(params.get("include_outdated", False))
 
+        from se_metrics.services import coverage_target_ratio
         from traceability.coverage_calculator import CoverageCalculator
         from traceability.exceptions import InvalidFilterError
 
@@ -3126,6 +3127,9 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
                 artifact_type=artifact_type,
                 link_type=link_type,
                 include_outdated=include_outdated,
+                # #2331: same target resolution as the REST coverage report, so
+                # the two transports cannot disagree about the traffic light.
+                target_ratio=coverage_target_ratio(str(workspace_id)),
             )
         except InvalidFilterError as exc:
             return ToolResult.error("VALIDATION_ERROR", str(exc))

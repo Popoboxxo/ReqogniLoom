@@ -1,84 +1,90 @@
 /**
- * #424 — PendingAiReviewNote unit test.
+ * #424 / #2331 — PendingAiReviewNote unit test.
  *
  * Pins the coverage-surface read-out of `pending_ai_review` and the single
- * authorised opt-in (`include_unreviewed_ai`, spec section 7.4.1): empty and
- * error states render nothing, the count appears only when unreviewed AI test
- * cases are actually excluded, and toggling the raw view re-queries the
- * coverage report.
+ * authorised opt-in (`include_unreviewed_ai`, spec section 7.4.1): empty states
+ * render nothing, the count appears only when unreviewed AI test cases are
+ * actually excluded, and toggling asks the shared summary hook for the raw view.
+ *
+ * Presentational since #2331: the summary is fetched once by
+ * `useCoverageSummary` and passed in, so this test drives it with props.
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { describe, it, expect, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { PendingAiReviewNote } from "../components/TraceabilityView/PendingAiReviewNote";
+import type { RequirementCoverageSummary } from "../api/requirements";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-const coverageReport = vi.fn();
-vi.mock("../api/requirements", () => ({
-  requirementsApi: {
-    coverageReport: (...args: unknown[]) => coverageReport(...args),
-  },
-}));
-
-function report(pending: number) {
+function summary(pending: number): RequirementCoverageSummary {
   return {
-    summary: { total: 3, covered: 2, percentage: 66.7, pending_ai_review: pending },
-    requirements: [],
+    total: 3,
+    covered: 2,
+    percentage: 66.7,
+    pending_ai_review: pending,
+    target_ratio: 0.8,
+    status_light: "warn",
+    uncovered_requirement_ids: ["req-3"],
   };
 }
 
+function renderNote(pending: number, includeUnreviewedAi = false) {
+  const onToggle = vi.fn();
+  render(
+    <PendingAiReviewNote
+      summary={summary(pending)}
+      includeUnreviewedAi={includeUnreviewedAi}
+      onToggleIncludeUnreviewedAi={onToggle}
+    />
+  );
+  return onToggle;
+}
+
 describe("PendingAiReviewNote (#424)", () => {
-  beforeEach(() => {
-    coverageReport.mockReset();
-  });
+  it("renders the pending-AI-review count when unreviewed AI tests are excluded", () => {
+    renderNote(2);
 
-  it("renders the pending-AI-review count when unreviewed AI tests are excluded", async () => {
-    coverageReport.mockResolvedValue(report(2));
-
-    render(<PendingAiReviewNote workspaceId="ws-1" />);
-
-    const count = await screen.findByTestId("coverage-pending-ai-review-count");
+    const count = screen.getByTestId("coverage-pending-ai-review-count");
     expect(count).toHaveTextContent("traceability.pendingAiReview");
     expect(screen.getByTestId("coverage-include-unreviewed-ai")).toBeInTheDocument();
   });
 
-  it("renders nothing when nothing is excluded and the raw view is off", async () => {
-    coverageReport.mockResolvedValue(report(0));
+  it("renders nothing when nothing is excluded and the raw view is off", () => {
+    renderNote(0);
 
-    render(<PendingAiReviewNote workspaceId="ws-1" />);
-
-    await waitFor(() =>
-      expect(coverageReport).toHaveBeenCalledWith("ws-1", { includeUnreviewedAi: false })
-    );
     expect(screen.queryByTestId("coverage-pending-ai-review")).toBeNull();
   });
 
-  it("fails open (renders nothing) when the coverage report errors", async () => {
-    coverageReport.mockRejectedValue(new Error("503"));
+  it("renders nothing without a summary (loading or fail-open error)", () => {
+    render(
+      <PendingAiReviewNote
+        summary={null}
+        includeUnreviewedAi={false}
+        onToggleIncludeUnreviewedAi={vi.fn()}
+      />
+    );
 
-    render(<PendingAiReviewNote workspaceId="ws-1" />);
-
-    await waitFor(() => expect(coverageReport).toHaveBeenCalled());
     expect(screen.queryByTestId("coverage-pending-ai-review")).toBeNull();
   });
 
-  it("re-queries with include_unreviewed_ai and keeps the toggle visible", async () => {
-    coverageReport.mockResolvedValue(report(2));
+  it("keeps the toggle visible in the raw view even at 0 pending", () => {
+    renderNote(0, true);
 
-    render(<PendingAiReviewNote workspaceId="ws-1" />);
-
-    await userEvent.click(await screen.findByTestId("coverage-include-unreviewed-ai"));
-
-    await waitFor(() =>
-      expect(coverageReport).toHaveBeenLastCalledWith("ws-1", { includeUnreviewedAi: true })
-    );
     // Raw view reports 0 pending but the note must stay so the toggle can be
     // switched back off.
     expect(screen.getByTestId("coverage-include-unreviewed-ai")).toBeInTheDocument();
+  });
+
+  it("asks for the raw view when the toggle is switched on", async () => {
+    const onToggle = renderNote(2);
+
+    await userEvent.click(screen.getByTestId("coverage-include-unreviewed-ai"));
+
+    expect(onToggle).toHaveBeenCalledWith(true);
   });
 });

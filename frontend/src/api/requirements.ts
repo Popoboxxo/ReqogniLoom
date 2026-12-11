@@ -163,18 +163,33 @@ export interface CoverageReportRequirement {
   test_cases?: CoverageReportTestCase[];
 }
 
+/** #2331: traffic-light verdict of the coverage summary. */
+export type CoverageStatusLight = "ok" | "warn" | "critical";
+
+/** #2298/#2331: the summary block of the requirement coverage report. */
+export interface RequirementCoverageSummary {
+  total: number;
+  covered: number;
+  percentage: number;
+  /**
+   * #424: distinct TestCase artifacts excluded from coverage solely because
+   * they are unreviewed AI output. `0` when `include_unreviewed_ai=true`.
+   */
+  pending_ai_review: number;
+  /**
+   * #2331: coverage target as a 0…1 ratio (the workspace's configured
+   * threshold, else the backend default). `percentage` stays 0…100.
+   */
+  target_ratio: number;
+  /** #2331: verdict derived from `percentage` against `target_ratio`. */
+  status_light: CoverageStatusLight;
+  /** #2331: ids of the Requirements without a verifying TestCase. */
+  uncovered_requirement_ids: UUID[];
+}
+
 /** #272: `GET /api/v1/requirements/coverage-report/` response. */
 export interface RequirementCoverageReport {
-  summary: {
-    total: number;
-    covered: number;
-    percentage: number;
-    /**
-     * #424: distinct TestCase artifacts excluded from coverage solely because
-     * they are unreviewed AI output. `0` when `include_unreviewed_ai=true`.
-     */
-    pending_ai_review: number;
-  };
+  summary: RequirementCoverageSummary;
   requirements: CoverageReportRequirement[];
 }
 

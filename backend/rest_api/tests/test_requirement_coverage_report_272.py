@@ -86,6 +86,47 @@ def _get(client, workspace, **params):
     return client.get("/api/v1/requirements/coverage-report/", query)
 
 
+def _set_coverage_target(workspace, percent: float) -> None:
+    """Persist a per-workspace coverage target (the #2331 override source)."""
+    from persistence.middleware import clear_request_tenant, set_request_tenant
+    from se_metrics.cache import MetricsCacheManager
+
+    set_request_tenant(workspace.tenant_id)
+    try:
+        MetricsCacheManager().save_threshold_config(
+            str(workspace.id),
+            str(workspace.tenant_id),
+            traceability_coverage_min=percent,
+        )
+    finally:
+        clear_request_tenant()
+
+
+def _add_uncovered_requirement(tenant, workspace) -> None:
+    """Create one Requirement without any verifying TestCase."""
+    from application.requirement_service import RequirementService
+    from auth_tenancy.context import AuthContext, AuthMethod
+    from persistence.middleware import clear_request_tenant, set_request_tenant
+    from persistence.models import User
+
+    set_request_tenant(tenant.id)
+    try:
+        user = User.objects.filter(tenant=tenant).first()
+        RequirementService().create_requirement(
+            workspace_id=workspace.id,
+            title="Nothing verifies me",
+            ctx=AuthContext(
+                user_id=user.id,
+                tenant_id=tenant.id,
+                active_roles=("admin",),
+                auth_method=AuthMethod.BEARER_TOKEN,
+                workspace_id=workspace.id,
+            ),
+        )
+    finally:
+        clear_request_tenant()
+
+
 def test_report_summary_and_rows(seeded):
     client, workspace, covered, ai_only = seeded
 
@@ -98,6 +139,11 @@ def test_report_summary_and_rows(seeded):
     assert body["summary"]["percentage"] == 50.0
     # #424: the unreviewed AI test case is excluded and reported.
     assert body["summary"]["pending_ai_review"] == 1
+    # #2331: the summary carries the target and a derived traffic light so
+    # 50 % is not mistaken for "done" against the 80 % default.
+    assert body["summary"]["target_ratio"] == 0.8
+    assert body["summary"]["status_light"] == "warn"
+    assert body["summary"]["uncovered_requirement_ids"] == [str(ai_only.id)]
 
     by_title = {row["title"]: row for row in body["requirements"]}
     assert by_title["Covered requirement"]["covered"] is True
@@ -157,5 +203,50 @@ def test_report_is_clean_for_an_empty_workspace(authed_client, workspace):
         "covered": 0,
         "percentage": 0.0,
         "pending_ai_review": 0,
+        # #2331: nothing to cover is not a gap, so the empty report is green
+        # rather than a misleading 0.0 % without a verdict.
+        "target_ratio": 0.8,
+        "status_light": "ok",
+        "uncovered_requirement_ids": [],
     }
     assert body["requirements"] == []
+
+
+def test_report_is_ok_when_everything_is_covered(seeded):
+    """#2331: a full ratio reaches the target."""
+    client, workspace, covered, ai_only = seeded
+
+    # The raw view counts the unreviewed AI test case as well: 2/2.
+    resp = _get(client, workspace, include_unreviewed_ai="true")
+    assert resp.status_code == 200, resp.content
+    body = resp.json()
+    assert body["summary"]["percentage"] == 100.0
+    assert body["summary"]["status_light"] == "ok"
+    assert body["summary"]["uncovered_requirement_ids"] == []
+
+
+def test_report_marks_a_full_gap_critical(seeded, tenant):
+    """#2331: 0 % with Requirements must be red, not read as 'done'."""
+    client, workspace, covered, ai_only = seeded
+    _add_uncovered_requirement(tenant, workspace)
+
+    resp = _get(client, workspace)
+    assert resp.status_code == 200, resp.content
+    body = resp.json()
+    assert body["summary"]["total"] == 3
+    assert body["summary"]["percentage"] == 33.3
+    assert body["summary"]["status_light"] == "critical"
+    assert len(body["summary"]["uncovered_requirement_ids"]) == 2
+
+
+def test_report_uses_the_workspace_coverage_target(seeded):
+    """#2331: the workspace threshold overrides the settings default."""
+    client, workspace, covered, ai_only = seeded
+    _set_coverage_target(workspace, 30.0)
+
+    resp = _get(client, workspace)
+    assert resp.status_code == 200, resp.content
+    body = resp.json()
+    assert body["summary"]["target_ratio"] == 0.3
+    # 50 % reaches a 30 % target even though it misses the 80 % default.
+    assert body["summary"]["status_light"] == "ok"

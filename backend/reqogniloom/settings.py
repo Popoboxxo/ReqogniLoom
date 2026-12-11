@@ -806,6 +806,16 @@ LANGUAGES = [
 ]
 
 # ---------------------------------------------------------------------------
+# Coverage report target (#2331)
+# ---------------------------------------------------------------------------
+# Fallback traffic-light target for the requirement coverage report, as a 0…1
+# ratio. A workspace overrides it through its threshold configuration
+# (``WorkspaceThresholdConfig.traceability_coverage_min``, stored as a 0…100
+# percentage); this constant applies when it has none. ``warn`` starts at half
+# the target, ``critical`` below that.
+COVERAGE_TARGET_RATIO = 0.8
+
+# ---------------------------------------------------------------------------
 # Static files (SA-40: WhiteNoise)
 # ---------------------------------------------------------------------------
 STATIC_URL = "/static/"
