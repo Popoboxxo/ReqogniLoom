@@ -64,7 +64,7 @@ def test_operation_contract_matches_snapshot(live_schema: dict, snapshot: dict) 
 
 
 def test_component_schemas_match_snapshot(live_schema: dict, snapshot: dict) -> None:
-    """All 483 component schema names are pinned."""
+    """Every component schema name is pinned (the set, not a frozen count)."""
     live = set(live_schema.get("components", {}).get("schemas", {}).keys())
     assert live == set(snapshot["schemas"]), "component schema set drifted"
 

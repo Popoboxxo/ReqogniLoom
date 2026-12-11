@@ -196,6 +196,32 @@ def test_derive_service_failure_returns_500() -> None:
 
 
 # ---------------------------------------------------------------------------
+# AI actions — documented preconditions of the real service
+# ---------------------------------------------------------------------------
+
+
+def test_decompose_next_level_unallocated_requirement_returns_documented_400() -> None:
+    """#2335: the architecture-allocation precondition is a documented 400.
+
+    The service refuses a requirement without an ``allocated-to`` link before
+    any LLM call; the OpenAPI operation now names that precondition instead of
+    leaving the client to discover it from the error text.
+    """
+    _, user, workspace = _scenario()
+    client = _client(user)
+    req = _requirement(client, workspace)
+
+    resp = client.post(
+        f"/api/v1/requirements/{req['id']}/decompose-next-level/", {}, format="json"
+    )
+
+    assert resp.status_code == 400, resp.content
+    body = resp.json()
+    assert body["error"]["code"] == "VALIDATION_ERROR"
+    assert "architecture element" in body["error"]["message"].lower()
+
+
+# ---------------------------------------------------------------------------
 # AI actions — mocked AiDerivationService error branches
 # ---------------------------------------------------------------------------
 

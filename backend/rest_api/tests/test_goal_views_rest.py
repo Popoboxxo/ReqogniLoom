@@ -268,6 +268,26 @@ def test_main_goal_generate_rejects_malformed_workspace_id() -> None:
     assert resp.json()["error"]["message"] == "workspace_id must be a valid UUID"
 
 
+def test_main_goal_generate_with_ai_disabled_returns_documented_400() -> None:
+    """#2335: ``goals_ai_enabled`` is a documented precondition of generate/.
+
+    The workspace switch is off by default, so a well-formed request still
+    answers 400 with the reason instead of reaching the LLM.
+    """
+    _, user, workspace = _scenario(goals_ai_enabled=False)
+
+    resp = _client(user).post(
+        "/api/v1/main-goals/generate/",
+        {"workspace_id": str(workspace.id)},
+        format="json",
+    )
+
+    assert resp.status_code == 400, resp.content
+    assert (
+        resp.json()["error"]["message"] == "AI generation is disabled for this workspace"
+    )
+
+
 # ---------------------------------------------------------------------------
 # GoalViewSet
 # ---------------------------------------------------------------------------

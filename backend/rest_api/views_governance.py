@@ -4494,6 +4494,79 @@ class MainGoalViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             status=status.HTTP_201_CREATED,
         )
 
+    @extend_schema(
+        # #2335: the action reads only workspace_id; the ViewSet's
+        # MainGoalRequest additionally demands `content`, which generate/
+        # never reads.
+        request=inline_serializer(
+            name="MainGoalGenerate",
+            fields={
+                "workspace_id": serializers.UUIDField(
+                    help_text=(
+                        "Workspace whose approved (Freigegeben) Goals are "
+                        "aggregated into the MainGoal."
+                    )
+                ),
+            },
+        ),
+        responses={
+            201: OpenApiResponse(
+                response=MainGoalSerializer,
+                description=(
+                    "The persisted MainGoal draft. `is_mock_fallback` is "
+                    "additive: it describes how THIS call was served and is "
+                    "not a persisted column."
+                ),
+            ),
+            400: OpenApiResponse(
+                response=ErrorResponseSerializer,
+                description=(
+                    "VALIDATION_ERROR: missing/malformed `workspace_id`, AI "
+                    "generation disabled for the workspace "
+                    "(`goals_ai_enabled`), or no approved (Freigegeben) Goal "
+                    "to aggregate."
+                ),
+            ),
+            403: OpenApiResponse(
+                response=ErrorResponseSerializer,
+                description=(
+                    "PERMISSION_DENIED: the Goals feature is disabled for the "
+                    "workspace (`goals_enabled`), or the caller lacks write "
+                    "access."
+                ),
+            ),
+            404: OpenApiResponse(
+                response=ErrorResponseSerializer,
+                description="NOT_FOUND: the workspace does not exist in the active tenant.",
+            ),
+            502: OpenApiResponse(
+                response=ErrorResponseSerializer,
+                description="LLM_OUTPUT_INVALID: the provider answered unusably.",
+            ),
+            503: OpenApiResponse(
+                response=ErrorResponseSerializer,
+                description="LLM_UNAVAILABLE: the LLM provider is unreachable.",
+            ),
+            504: OpenApiResponse(
+                response=ErrorResponseSerializer,
+                description="LLM_TIMEOUT: the LLM provider timed out.",
+            ),
+            429: OpenApiResponse(
+                response=ErrorResponseSerializer,
+                description=(
+                    "LLM_TOKEN_LIMIT_EXCEEDED: the tenant's daily AI token "
+                    "budget is exhausted."
+                ),
+            ),
+        },
+        description=(
+            "Aggregate the workspace's approved (Freigegeben) Goals into a new "
+            "MainGoal draft via the LLM (`goal_aggregate` prompt). "
+            "Not a CRUD create: the body carries only the target workspace."
+            "\n\n**Preconditions:** `goals_enabled` (403), "
+            "`goals_ai_enabled` (400) and at least one approved Goal (400)."
+        ),
+    )
     @action(detail=False, methods=["post"], url_path="generate")
     def generate(self, request: Request, **kwargs: Any) -> Response:
         """POST /api/v1/main-goals/generate/ — aggregate current Goals via LLM. Returns 201."""
