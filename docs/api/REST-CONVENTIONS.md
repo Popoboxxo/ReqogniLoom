@@ -1035,3 +1035,38 @@ workspace-scoped budget). Two 429 sources exist and the code names them: the
 per-caller DRF throttle answers the generic `RATE_LIMITED`, while the
 workspace/day budget and the `force` limit raise
 `CHANGE_IMPACT_RATE_LIMITED`.
+
+## 15. Overload responses: `503 SERVICE_UNAVAILABLE`
+
+When the backend's concurrency bound is reached (`BACKEND_THREADS`, mapped onto
+uvicorn's `limit_concurrency`, #1166), the request is answered by the ASGI
+server itself — before Django or DRF runs — with the canonical envelope
+(#2359, `backend/reqogniloom/overload.py`):
+
+```http
+HTTP/1.1 503 Service Unavailable
+Content-Type: application/json
+Retry-After: 1
+X-Request-ID: <uuid>
+Cache-Control: no-store
+Connection: close
+
+{"error": {"code": "SERVICE_UNAVAILABLE",
+           "message": "A required service is temporarily unavailable.",
+           "details": [], "request_id": "<uuid>"}}
+```
+
+- `X-Request-ID` mirrors an incoming header only when it is a UUID (the same
+  rule as `RequestIdMiddleware`); otherwise a fresh one is generated. It is
+  always repeated in `error.request_id`.
+- This is deliberate backpressure, not a defect: clients should retry with
+  exponential backoff and jitter. `Retry-After` is a lower bound, not a
+  guarantee.
+- `503` rather than `429`: no rate limit was hit, the server is temporarily at
+  capacity (RFC 9110 §15.6.4). The same code is used by the database-saturation
+  path of `DatabaseUnavailableMiddleware`.
+- Long-lived MCP/SSE connections hold a slot for their whole lifetime, so the
+  bound also limits concurrent streams.
+- The CORS middleware never runs on this path, so a cross-origin browser client
+  cannot read the envelope (it sees an opaque network error); same-origin
+  clients can.
