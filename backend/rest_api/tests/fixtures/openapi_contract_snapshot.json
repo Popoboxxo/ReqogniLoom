@@ -7870,6 +7870,164 @@
     },
     {
       "method": "get",
+      "path": "/api/v1/test-plans/",
+      "operationId": "test_plans_list",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/test-plans/",
+      "operationId": "test_plans_create",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "201",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "delete",
+      "path": "/api/v1/test-plans/{id}/",
+      "operationId": "test_plans_destroy",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "204",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
+      "path": "/api/v1/test-plans/{id}/",
+      "operationId": "test_plans_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "patch",
+      "path": "/api/v1/test-plans/{id}/",
+      "operationId": "test_plans_partial_update",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/test-plans/{id}/reactivate/",
+      "operationId": "test_plans_reactivate_create",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
+      "path": "/api/v1/test-plans/{id}/transitions/",
+      "operationId": "test_plans_transitions_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/test-plans/{id}/transitions/",
+      "operationId": "test_plans_transitions_create",
+      "requestContentTypes": [
+        "application/json"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
+      "path": "/api/v1/test-plans/{id}/workflow-history/",
+      "operationId": "test_plans_workflow_history_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
       "path": "/api/v1/test-runs/",
       "operationId": "test_runs_list",
       "requestContentTypes": [],
@@ -11967,6 +12125,7 @@
     "PaginatedSuggestionList",
     "PaginatedTenantUserList",
     "PaginatedTestCaseList",
+    "PaginatedTestPlanList",
     "PaginatedTestRunList",
     "PaginatedTestRunResultList",
     "PaginatedTraceLinkList",
@@ -12005,6 +12164,7 @@
     "PatchedSavedViewPatchRequest",
     "PatchedStakeholderNeedRequest",
     "PatchedTestCaseRequest",
+    "PatchedTestPlanRequest",
     "PatchedTestRunRequest",
     "PatchedTreeDisplayConfigWriteRequest",
     "PatchedUserProfileRequest",
@@ -12120,6 +12280,8 @@
     "TenantUserCreateRequest",
     "TestCase",
     "TestCaseRequest",
+    "TestPlan",
+    "TestPlanRequest",
     "TestRun",
     "TestRunRequest",
     "TestRunResult",

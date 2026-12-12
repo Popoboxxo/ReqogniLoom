@@ -121,6 +121,11 @@ _ENTITY_DESCRIPTIONS: dict[str, dict[str, str]] = {
         "plural": "Change Requests",
         "meaning": "change-control record",
     },
+    "test_plan": {
+        "label": "Test Plan",
+        "plural": "Test Plans",
+        "meaning": "test strategy object",
+    },
 }
 
 

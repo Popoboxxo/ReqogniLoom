@@ -5986,6 +5986,128 @@ class Document(ArtifactWorkspaceMirrorMixin, TenantScopedModel):
         return f"Document({self.uid or self.pk}:{self.title[:40]})"
 
 
+class TestPlan(ArtifactWorkspaceMirrorMixin, TenantScopedModel):
+    """Test plan / test strategy artifact (ISTQB CTAL-TM, issue #2329).
+
+    A TestPlan is the strategy object above the individual TestCase: it carries
+    the test levels, entry/exit criteria, risk class and environments of a test
+    campaign and links N:M to the TestCases it governs and to the
+    Requirements/Baselines it covers. Like Document/Adr/Risk it is
+    artifact-backed, so it is a valid TraceLink endpoint and a baseline-diff
+    subject.
+
+    The lifecycle state does **not** live here: it is stored in
+    ``WorkflowItemState`` and surfaced as ``status`` by the serializer
+    (REQ-143, ADR-026 R2). Soft-delete lives on ``Artifact.lifecycle_status``
+    (Plan G G1.5 V1) via the workflow engine's outdate escape hatch, so this
+    model deliberately has no ``status`` column.
+
+    ``test_levels`` and ``environments`` are JSON lists rather than a related
+    table: they are small, ordered, workspace-local value lists that are always
+    read and written together with the plan, and ``Artifact.custom_fields`` is
+    flat (REQ-L2-AS-037) so it cannot carry arrays. ``entry_criteria`` /
+    ``exit_criteria`` stay free text for the same reason the ISTQB template
+    leaves them prose: they are authored per campaign, not enumerated.
+
+    leaf_id : COMP-PL-001
+    """
+
+    class TestLevel(models.TextChoices):
+        """ISTQB test levels a plan can declare (issue #2329)."""
+
+        UNIT = "unit", "Unit"
+        INTEGRATION = "integration", "Integration"
+        SYSTEM = "system", "System"
+        ACCEPTANCE = "acceptance", "Acceptance"
+
+    class RiskClass(models.TextChoices):
+        """Risk-based testing class of the plan (ISTQB CTAL-TM)."""
+
+        LOW = "low", "Low"
+        MEDIUM = "medium", "Medium"
+        HIGH = "high", "High"
+
+    artifact = models.OneToOneField(
+        "persistence.Artifact",
+        on_delete=models.CASCADE,
+        related_name="test_plan",
+        help_text="Backing Artifact for TraceLinks, baselines and history.",
+    )
+    # Non-null on purpose: the partial ``uq_test_plan_workspace_uid`` only holds
+    # while the column is populated. ``ArtifactWorkspaceMirrorMixin`` fills it
+    # from ``artifact.workspace_id`` when a writer omits it.
+    workspace = models.ForeignKey(
+        Workspace,
+        on_delete=models.CASCADE,
+        related_name="workspace_test_plans",
+        help_text="Owning workspace; mirrored from artifact.workspace_id on save.",
+    )
+    uid = models.CharField(
+        max_length=64,
+        null=True,
+        blank=True,
+        help_text=(
+            "Local readable identifier, auto-generated per (workspace, "
+            "item_type) as 'TP-NNN' (issue #932 / Plan G G1.1)."
+        ),
+    )
+    title = models.CharField(max_length=255)
+    description = models.TextField(
+        blank=True,
+        default="",
+        help_text="Purpose/summary of the test plan.",
+    )
+    test_levels = models.JSONField(
+        default=list,
+        blank=True,
+        help_text=(
+            "Ordered list of ISTQB test levels covered by this plan "
+            "(unit|integration|system|acceptance)."
+        ),
+    )
+    entry_criteria = models.TextField(
+        blank=True,
+        default="",
+        help_text="Preconditions that must hold before testing starts.",
+    )
+    exit_criteria = models.TextField(
+        blank=True,
+        default="",
+        help_text="Conditions that must hold before testing is considered done.",
+    )
+    risk_class = models.CharField(
+        max_length=16,
+        choices=RiskClass.choices,
+        default=RiskClass.MEDIUM,
+        help_text="Risk-based testing class driving the plan's depth.",
+    )
+    environments = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Ordered list of test environments the plan runs in.",
+    )
+
+    class Meta:
+        db_table = "pl_test_plan"
+        constraints = [
+            # G1.3/#1402 pattern: partial per-workspace uid uniqueness.
+            models.UniqueConstraint(
+                fields=["workspace", "uid"],
+                condition=~models.Q(uid=None) & ~models.Q(uid=""),
+                name="uq_test_plan_workspace_uid",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["tenant", "workspace", "-modified_at"],
+                name="idx_test_plan_ws_modified",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"TestPlan({self.uid or self.pk}:{self.title[:40]})"
+
+
 class WorkItem(ArtifactWorkspaceMirrorMixin, TenantScopedModel):
     """State-bearing work node inside a document (Plan F F3-T1, #1374).
 

@@ -23,6 +23,7 @@ Registers:
   /api/v1/adrs/derive-from-decision/  AdrViewSet.derive_from_decision (#1358 REST parity)
   /api/v1/risks/              RiskViewSet (REQ-L1-029)
   /api/v1/documents/          DocumentViewSet (Plan F F2-T5, ADR-026)
+  /api/v1/test-plans/         TestPlanViewSet (issue #2329, ISTQB CTAL-TM)
   /api/v1/milestones/         MilestoneViewSet (Plan B B6-T2, #879)
   /api/v1/work-items/         WorkItemViewSet (Plan F F3-T5, #1374)
   /api/v1/architecture/{pk}/derive-risks/  ArchitectureElementViewSet.derive_risks (#1358)
@@ -303,6 +304,7 @@ from rest_api.views import (
     RequirementHistoryView,
     RequirementViewSet,
     RiskViewSet,
+    TestPlanViewSet,
     SearchViewSet,
     StakeholderNeedViewSet,
     TestCaseViewSet,
@@ -344,6 +346,8 @@ router.register(r"workflows", WorkflowDefinitionViewSet, basename="workflow")
 router.register(r"workspaces", WorkspaceViewSet, basename="workspace")
 router.register(r"adrs", AdrViewSet, basename="adr")
 router.register(r"risks", RiskViewSet, basename="risk")
+# Issue #2329: the TestPlan test-strategy artifact (ISTQB CTAL-TM).
+router.register(r"test-plans", TestPlanViewSet, basename="test-plan")
 # Plan F F2-T5 (PR-F18a): the Document artifact REST surface (ADR-026).
 router.register(r"documents", DocumentViewSet, basename="document")
 # Plan B B6-T2 (#879): planned review milestones (no Artifact backing).

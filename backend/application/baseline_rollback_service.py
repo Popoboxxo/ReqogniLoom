@@ -142,6 +142,8 @@ _LABEL_TO_ITEM_TYPE: dict[str, str] = {
     "risk": "Risk",
     "issue": "Issue",
     "document": "Document",
+    "test_plan": "TestPlan",
+    "testplan": "TestPlan",
 }
 
 #: Artifact hull keys restored through ``ArtifactAttributeGateway`` (R4). They
@@ -205,6 +207,18 @@ _CONTENT_FIELDS: dict[str, frozenset[str]] = {
     # ``doc_date`` goes through ``_DATE_FIELDS`` so the ISO snapshot string is
     # parsed back to a ``date``.
     "Document": frozenset({"title", "description", "body", "kind", "doc_date"}),
+    # Issue #2329: the TestPlan strategy payload.
+    "TestPlan": frozenset(
+        {
+            "title",
+            "description",
+            "test_levels",
+            "entry_criteria",
+            "exit_criteria",
+            "risk_class",
+            "environments",
+        }
+    ),
 }
 
 
@@ -1192,6 +1206,7 @@ class BaselineRollbackService(ServiceBase):
             Risk,
             StakeholderNeed,
             TestCase,
+            TestPlan,
         )
 
         models = {
@@ -1204,6 +1219,7 @@ class BaselineRollbackService(ServiceBase):
             "Risk": Risk,
             "Issue": Issue,
             "Document": Document,
+            "TestPlan": TestPlan,
         }
         ids = list(artifact_ids)
         resolved: dict[str, tuple[str, int]] = {}
@@ -1555,6 +1571,16 @@ class BaselineRollbackService(ServiceBase):
             from application.document_service import DocumentService
 
             DocumentService().update_document(
+                entity_id,
+                ctx,
+                change_reason=change_reason,
+                expected_version=expected_version,
+                **kwargs,
+            )
+        elif item_type == "TestPlan":
+            from application.test_plan_service import TestPlanService
+
+            TestPlanService().update_test_plan(
                 entity_id,
                 ctx,
                 change_reason=change_reason,

@@ -1,6 +1,6 @@
 {
   "generated_from": "reqogniloom==1.9.0-beta.11",
-  "tool_count": 375,
+  "tool_count": 382,
   "tools": [
     {
       "name": "admin.backup_create",
@@ -764,6 +764,33 @@
       }
     },
     {
+      "name": "architecture.delete",
+      "prefix": "architecture",
+      "is_write": true,
+      "description": "Soft-delete an ArchitectureElement (write) — the MCP twin of DELETE /api/v1/architecture/{id}/. Alias of architecture.outdate: the row is kept as outdated and architecture.reactivate restores it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the architecture element."
+          },
+          "change_reason": {
+            "type": "string",
+            "description": "Reason for the soft-delete, recorded on the audit trail. May be mandatory when the workspace preset requires a change_reason for writes."
+          },
+          "reason": {
+            "type": "string",
+            "deprecated": true,
+            "description": "Deprecated alias of 'change_reason': supported through 1.11.0 (inclusive); removal no earlier than 1.12.0. Ignored when 'change_reason' is supplied."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
       "name": "architecture.get",
       "prefix": "architecture",
       "is_write": false,
@@ -814,33 +841,6 @@
       "prefix": "architecture",
       "is_write": true,
       "description": "Soft-delete an ArchitectureElement via the workflow engine's outdate escape hatch (write).",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "UUID of the architecture element."
-          },
-          "change_reason": {
-            "type": "string",
-            "description": "Reason for the soft-delete, recorded on the audit trail. May be mandatory when the workspace preset requires a change_reason for writes."
-          },
-          "reason": {
-            "type": "string",
-            "deprecated": true,
-            "description": "Deprecated alias of 'change_reason': supported through 1.11.0 (inclusive); removal no earlier than 1.12.0. Ignored when 'change_reason' is supplied."
-          }
-        },
-        "required": [
-          "id"
-        ]
-      }
-    },
-    {
-      "name": "architecture.delete",
-      "prefix": "architecture",
-      "is_write": true,
-      "description": "Soft-delete an ArchitectureElement (write) — the MCP twin of DELETE /api/v1/architecture/{id}/. Alias of architecture.outdate: the row is kept as outdated and architecture.reactivate restores it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3690,6 +3690,33 @@
       }
     },
     {
+      "name": "diagram.delete",
+      "prefix": "diagram",
+      "is_write": true,
+      "description": "Soft-delete a diagram (write) — the MCP twin of DELETE /api/v1/diagrams/{id}/. Alias of diagram.outdate: the row is kept as outdated and diagram.reactivate restores it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the diagram."
+          },
+          "change_reason": {
+            "type": "string",
+            "description": "Reason for the soft-delete, recorded on the audit trail. May be mandatory when the workspace preset requires a change_reason for writes."
+          },
+          "reason": {
+            "type": "string",
+            "deprecated": true,
+            "description": "Deprecated alias of 'change_reason': supported through 1.11.0 (inclusive); removal no earlier than 1.12.0. Ignored when 'change_reason' is supplied."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
       "name": "diagram.get",
       "prefix": "diagram",
       "is_write": false,
@@ -3723,33 +3750,6 @@
       "prefix": "diagram",
       "is_write": true,
       "description": "Soft-delete a diagram via the workflow engine's outdate escape hatch (write).",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "UUID of the diagram."
-          },
-          "change_reason": {
-            "type": "string",
-            "description": "Reason for the soft-delete, recorded on the audit trail. May be mandatory when the workspace preset requires a change_reason for writes."
-          },
-          "reason": {
-            "type": "string",
-            "deprecated": true,
-            "description": "Deprecated alias of 'change_reason': supported through 1.11.0 (inclusive); removal no earlier than 1.12.0. Ignored when 'change_reason' is supplied."
-          }
-        },
-        "required": [
-          "id"
-        ]
-      }
-    },
-    {
-      "name": "diagram.delete",
-      "prefix": "diagram",
-      "is_write": true,
-      "description": "Soft-delete a diagram (write) — the MCP twin of DELETE /api/v1/diagrams/{id}/. Alias of diagram.outdate: the row is kept as outdated and diagram.reactivate restores it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3962,6 +3962,33 @@
       }
     },
     {
+      "name": "document.delete",
+      "prefix": "document",
+      "is_write": true,
+      "description": "Soft-delete a Document (write) — the MCP twin of DELETE /api/v1/documents/{id}/. Alias of document.outdate: the row is kept as outdated and document.reactivate restores it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the document."
+          },
+          "change_reason": {
+            "type": "string",
+            "description": "Reason for the soft-delete, recorded on the audit trail. May be mandatory when the workspace preset requires a change_reason for writes."
+          },
+          "reason": {
+            "type": "string",
+            "deprecated": true,
+            "description": "Deprecated alias of 'change_reason': supported through 1.11.0 (inclusive); removal no earlier than 1.12.0. Ignored when 'change_reason' is supplied."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
       "name": "document.diff",
       "prefix": "document",
       "is_write": false,
@@ -3993,33 +4020,6 @@
       "prefix": "document",
       "is_write": true,
       "description": "Soft-delete a Document via the workflow engine's outdate escape hatch (write). The row is kept; status becomes 'outdated'.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "UUID of the document."
-          },
-          "change_reason": {
-            "type": "string",
-            "description": "Reason for the soft-delete, recorded on the audit trail. May be mandatory when the workspace preset requires a change_reason for writes."
-          },
-          "reason": {
-            "type": "string",
-            "deprecated": true,
-            "description": "Deprecated alias of 'change_reason': supported through 1.11.0 (inclusive); removal no earlier than 1.12.0. Ignored when 'change_reason' is supplied."
-          }
-        },
-        "required": [
-          "id"
-        ]
-      }
-    },
-    {
-      "name": "document.delete",
-      "prefix": "document",
-      "is_write": true,
-      "description": "Soft-delete a Document (write) — the MCP twin of DELETE /api/v1/documents/{id}/. Alias of document.outdate: the row is kept as outdated and document.reactivate restores it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5169,10 +5169,10 @@
       }
     },
     {
-      "name": "icd.outdate",
+      "name": "icd.delete",
       "prefix": "icd",
       "is_write": true,
-      "description": "Soft-delete an ICD via the workflow engine's outdate escape hatch (write). The row, its parameters and its contract history stay available; status becomes 'outdated'. Restore with icd.reactivate.",
+      "description": "Soft-delete an ICD (write) — the MCP twin of DELETE /api/v1/icds/{id}/. Alias of icd.outdate: the row, its parameters and its contract history stay available; status becomes 'outdated' and icd.reactivate restores it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5196,10 +5196,10 @@
       }
     },
     {
-      "name": "icd.delete",
+      "name": "icd.outdate",
       "prefix": "icd",
       "is_write": true,
-      "description": "Soft-delete an ICD (write) — the MCP twin of DELETE /api/v1/icds/{id}/. Alias of icd.outdate: the row, its parameters and its contract history stay available; status becomes 'outdated' and icd.reactivate restores it.",
+      "description": "Soft-delete an ICD via the workflow engine's outdate escape hatch (write). The row, its parameters and its contract history stay available; status becomes 'outdated'. Restore with icd.reactivate.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7176,6 +7176,33 @@
       }
     },
     {
+      "name": "needs.delete",
+      "prefix": "needs",
+      "is_write": true,
+      "description": "Soft-delete a StakeholderNeed (write) — the MCP twin of DELETE /api/v1/needs/{id}/. Alias of needs.outdate: the row is kept as outdated and needs.reactivate restores it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the stakeholder need."
+          },
+          "change_reason": {
+            "type": "string",
+            "description": "Reason for the soft-delete, recorded on the audit trail. May be mandatory when the workspace preset requires a change_reason for writes."
+          },
+          "reason": {
+            "type": "string",
+            "deprecated": true,
+            "description": "Deprecated alias of 'change_reason': supported through 1.11.0 (inclusive); removal no earlier than 1.12.0. Ignored when 'change_reason' is supplied."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
       "name": "needs.derive_requirements",
       "prefix": "needs",
       "is_write": true,
@@ -7236,33 +7263,6 @@
       "prefix": "needs",
       "is_write": true,
       "description": "Soft-delete a StakeholderNeed via the workflow engine's outdate escape hatch (write).",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "UUID of the stakeholder need."
-          },
-          "change_reason": {
-            "type": "string",
-            "description": "Reason for the soft-delete, recorded on the audit trail. May be mandatory when the workspace preset requires a change_reason for writes."
-          },
-          "reason": {
-            "type": "string",
-            "deprecated": true,
-            "description": "Deprecated alias of 'change_reason': supported through 1.11.0 (inclusive); removal no earlier than 1.12.0. Ignored when 'change_reason' is supplied."
-          }
-        },
-        "required": [
-          "id"
-        ]
-      }
-    },
-    {
-      "name": "needs.delete",
-      "prefix": "needs",
-      "is_write": true,
-      "description": "Soft-delete a StakeholderNeed (write) — the MCP twin of DELETE /api/v1/needs/{id}/. Alias of needs.outdate: the row is kept as outdated and needs.reactivate restores it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -8368,6 +8368,33 @@
       }
     },
     {
+      "name": "requirement.delete",
+      "prefix": "requirement",
+      "is_write": true,
+      "description": "Soft-delete a requirement (write) — the MCP twin of DELETE /api/v1/requirements/{id}/. Alias of requirement.outdate: the backing service soft-deletes, so the row is kept as outdated and requirement.reactivate restores it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the requirement."
+          },
+          "change_reason": {
+            "type": "string",
+            "description": "Reason for the soft-delete, recorded on the audit trail. May be mandatory when the workspace preset requires a change_reason for writes."
+          },
+          "reason": {
+            "type": "string",
+            "deprecated": true,
+            "description": "Deprecated alias of 'change_reason': supported through 1.11.0 (inclusive); removal no earlier than 1.12.0. Ignored when 'change_reason' is supplied."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
       "name": "requirement.derive",
       "prefix": "requirement",
       "is_write": true,
@@ -8422,33 +8449,6 @@
       "prefix": "requirement",
       "is_write": true,
       "description": "Soft-delete a requirement via the workflow engine's outdate escape hatch (write).",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "UUID of the requirement."
-          },
-          "change_reason": {
-            "type": "string",
-            "description": "Reason for the soft-delete, recorded on the audit trail. May be mandatory when the workspace preset requires a change_reason for writes."
-          },
-          "reason": {
-            "type": "string",
-            "deprecated": true,
-            "description": "Deprecated alias of 'change_reason': supported through 1.11.0 (inclusive); removal no earlier than 1.12.0. Ignored when 'change_reason' is supplied."
-          }
-        },
-        "required": [
-          "id"
-        ]
-      }
-    },
-    {
-      "name": "requirement.delete",
-      "prefix": "requirement",
-      "is_write": true,
-      "description": "Soft-delete a requirement (write) — the MCP twin of DELETE /api/v1/requirements/{id}/. Alias of requirement.outdate: the backing service soft-deletes, so the row is kept as outdated and requirement.reactivate restores it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -9714,6 +9714,33 @@
       }
     },
     {
+      "name": "test.delete",
+      "prefix": "test",
+      "is_write": true,
+      "description": "Soft-delete a TestCase (write) — the MCP twin of DELETE /api/v1/test-cases/{id}/. Alias of test.outdate: the row is kept as outdated and test.reactivate restores it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the test case."
+          },
+          "change_reason": {
+            "type": "string",
+            "description": "Reason for the soft-delete, recorded on the audit trail. May be mandatory when the workspace preset requires a change_reason for writes."
+          },
+          "reason": {
+            "type": "string",
+            "deprecated": true,
+            "description": "Deprecated alias of 'change_reason': supported through 1.11.0 (inclusive); removal no earlier than 1.12.0. Ignored when 'change_reason' is supplied."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
       "name": "test.derive_from_requirement",
       "prefix": "test",
       "is_write": true,
@@ -9819,33 +9846,6 @@
       "prefix": "test",
       "is_write": true,
       "description": "Soft-delete a TestCase via the workflow engine's outdate escape hatch (write).",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "UUID of the test case."
-          },
-          "change_reason": {
-            "type": "string",
-            "description": "Reason for the soft-delete, recorded on the audit trail. May be mandatory when the workspace preset requires a change_reason for writes."
-          },
-          "reason": {
-            "type": "string",
-            "deprecated": true,
-            "description": "Deprecated alias of 'change_reason': supported through 1.11.0 (inclusive); removal no earlier than 1.12.0. Ignored when 'change_reason' is supplied."
-          }
-        },
-        "required": [
-          "id"
-        ]
-      }
-    },
-    {
-      "name": "test.delete",
-      "prefix": "test",
-      "is_write": true,
-      "description": "Soft-delete a TestCase (write) — the MCP twin of DELETE /api/v1/test-cases/{id}/. Alias of test.outdate: the row is kept as outdated and test.reactivate restores it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -10202,6 +10202,283 @@
         "required": [
           "id"
         ]
+      }
+    },
+    {
+      "name": "test_plan.create",
+      "prefix": "test_plan",
+      "is_write": true,
+      "description": "Create a new Test Plan (write). Pass workspace_id plus the test strategy object fields flat at the top level of params — this tool does NOT take a nested `data` object.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "Required. UUID of the target workspace."
+          },
+          "title": {
+            "type": "string",
+            "description": "Required. 'title' as validated by the test_plan service."
+          },
+          "description": {
+            "type": "string",
+            "description": "Optional. 'description' as accepted by the test_plan service.",
+            "default": ""
+          },
+          "test_levels": {
+            "type": "array",
+            "description": "Optional. 'test_levels' as accepted by the test_plan service."
+          },
+          "entry_criteria": {
+            "type": "string",
+            "description": "Optional. 'entry_criteria' as accepted by the test_plan service.",
+            "default": ""
+          },
+          "exit_criteria": {
+            "type": "string",
+            "description": "Optional. 'exit_criteria' as accepted by the test_plan service.",
+            "default": ""
+          },
+          "risk_class": {
+            "type": "string",
+            "description": "Optional. 'risk_class' as accepted by the test_plan service.",
+            "default": "medium"
+          },
+          "environments": {
+            "type": "array",
+            "description": "Optional. 'environments' as accepted by the test_plan service."
+          },
+          "uid": {
+            "type": "string",
+            "description": "Optional. 'uid' as accepted by the test_plan service."
+          },
+          "custom_fields": {
+            "type": "object",
+            "description": "Optional. 'custom_fields' as accepted by the test_plan service."
+          },
+          "owner": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Artifact owner in actor wire form (spec section 4): {\"kind\":\"user\",\"id\":\"<uuid>\"} or {\"kind\":\"external\",\"name\":\"<label>\"}."
+          },
+          "reporter": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Artifact reporter in actor wire form (spec section 4)."
+          },
+          "priority": {
+            "type": "string",
+            "description": "Artifact priority; the scale comes from the attribute definition (default low|medium|high|critical)."
+          }
+        },
+        "required": [
+          "workspace_id",
+          "title"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "test_plan.delete",
+      "prefix": "test_plan",
+      "is_write": true,
+      "description": "Soft-delete the Test Plan through its backing service (write). The row is retained and marked outdated by the workflow engine (it is not removed); trace links and audit history are preserved. It is hidden from default test_plan.query results — use include_outdated=true to find it and test_plan.reactivate to restore it. This is the id-only legacy alias: use test_plan.outdate to supply a change_reason (that tool also enforces the preset's change-reason gate).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the test_plan entity."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "test_plan.outdate",
+      "prefix": "test_plan",
+      "is_write": true,
+      "description": "Soft-delete the Test Plan through the workflow engine's outdate escape hatch (write). The record stays visible to test_plan.query with include_outdated=true and can be restored via test_plan.reactivate.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the test_plan entity."
+          },
+          "change_reason": {
+            "type": "string",
+            "description": "Reason for the soft-delete, recorded on the audit trail. May be mandatory when the workspace preset requires a change_reason for writes."
+          },
+          "reason": {
+            "type": "string",
+            "deprecated": true,
+            "description": "Deprecated alias of 'change_reason': supported through 1.11.0 (inclusive); removal no earlier than 1.12.0. Ignored when 'change_reason' is supplied."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "test_plan.query",
+      "prefix": "test_plan",
+      "is_write": false,
+      "description": "List Test Plans in a workspace (read-only). Supports status/search filters and pagination; set include_outdated to include soft-deleted Test Plans.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "UUID of the target workspace."
+          },
+          "include_outdated": {
+            "type": "boolean",
+            "description": "If true, include outdated (soft-deleted) entities. Defaults to false."
+          },
+          "uid": {
+            "type": "string",
+            "description": "Optional local readable identifier (e.g. 'ADR-004'). When supplied, only the entity carrying this uid is returned (#1147). Entities without a uid column (glossary, change_request) match nothing."
+          },
+          "status": {
+            "type": "string",
+            "description": "Only rows in this workflow state (or 'outdated')."
+          },
+          "search": {
+            "type": "string",
+            "description": "Case-insensitive match on title, description or uid."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Page size (default 50, max 500)."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Rows to skip (default 0)."
+          }
+        },
+        "required": [
+          "workspace_id"
+        ]
+      }
+    },
+    {
+      "name": "test_plan.reactivate",
+      "prefix": "test_plan",
+      "is_write": true,
+      "description": "Restore an outdated Test Plan to its previous workflow state (write). This reverses the soft-delete performed by test_plan.outdate; a hard-deleted record cannot be restored.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the test_plan entity."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "test_plan.read",
+      "prefix": "test_plan",
+      "is_write": false,
+      "description": "Fetch a single Test Plan by UUID (read-only). The Test Plan is a test strategy object; use test_plan.query to discover IDs first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the test_plan entity."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "test_plan.update",
+      "prefix": "test_plan",
+      "is_write": true,
+      "description": "Update the Test Plan (write). Only the fields you send are changed; they are passed flat at the top level of `params` — this tool does NOT take a nested `data` object. `status` is workflow-managed: use test_plan.outdate / test_plan.reactivate or the REST workflow transitions endpoint instead.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Required. UUID of the test_plan entity."
+          },
+          "title": {
+            "type": "string",
+            "description": "Optional. 'title' as accepted by the test_plan service."
+          },
+          "description": {
+            "type": "string",
+            "description": "Optional. 'description' as accepted by the test_plan service."
+          },
+          "test_levels": {
+            "type": "array",
+            "description": "Optional. 'test_levels' as accepted by the test_plan service."
+          },
+          "entry_criteria": {
+            "type": "string",
+            "description": "Optional. 'entry_criteria' as accepted by the test_plan service."
+          },
+          "exit_criteria": {
+            "type": "string",
+            "description": "Optional. 'exit_criteria' as accepted by the test_plan service."
+          },
+          "risk_class": {
+            "type": "string",
+            "description": "Optional. 'risk_class' as accepted by the test_plan service."
+          },
+          "environments": {
+            "type": "array",
+            "description": "Optional. 'environments' as accepted by the test_plan service."
+          },
+          "change_reason": {
+            "type": "string",
+            "description": "Optional. 'change_reason' as accepted by the test_plan service."
+          },
+          "custom_fields": {
+            "description": "Optional. 'custom_fields' as accepted by the test_plan service."
+          },
+          "expected_version": {
+            "type": "integer",
+            "description": "Optional. 'expected_version' as accepted by the test_plan service."
+          },
+          "owner": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Artifact owner in actor wire form (spec section 4): {\"kind\":\"user\",\"id\":\"<uuid>\"} or {\"kind\":\"external\",\"name\":\"<label>\"}."
+          },
+          "reporter": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Artifact reporter in actor wire form (spec section 4)."
+          },
+          "priority": {
+            "type": "string",
+            "description": "Artifact priority; the scale comes from the attribute definition (default low|medium|high|critical)."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
       }
     },
     {
@@ -10929,10 +11206,10 @@
       }
     },
     {
-      "name": "work_item.outdate",
+      "name": "work_item.delete",
       "prefix": "work_item",
       "is_write": true,
-      "description": "Soft-delete a WorkItem (write). The row is retained and marked outdated by the workflow engine (it is not removed); trace links, revisions and audit history are preserved. It is hidden from default work_item.query results — use include_outdated=true to find it and work_item.reactivate to restore it. Mirrors DELETE /api/v1/work-items/{id}/. Loom work state ('where the work stands', explicit and queryable) is not conversation memory ('what was said', memory.*/Honcho); memory is not duplicated here.",
+      "description": "Soft-delete a WorkItem (write) — the MCP twin of DELETE /api/v1/work-items/{id}/. Alias of work_item.outdate: the row is retained as outdated and work_item.reactivate restores it. Loom work state ('where the work stands', explicit and queryable) is not conversation memory ('what was said', memory.*/Honcho); memory is not duplicated here.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -10964,10 +11241,10 @@
       }
     },
     {
-      "name": "work_item.delete",
+      "name": "work_item.outdate",
       "prefix": "work_item",
       "is_write": true,
-      "description": "Soft-delete a WorkItem (write) — the MCP twin of DELETE /api/v1/work-items/{id}/. Alias of work_item.outdate: the row is retained as outdated and work_item.reactivate restores it. Loom work state ('where the work stands', explicit and queryable) is not conversation memory ('what was said', memory.*/Honcho); memory is not duplicated here.",
+      "description": "Soft-delete a WorkItem (write). The row is retained and marked outdated by the workflow engine (it is not removed); trace links, revisions and audit history are preserved. It is hidden from default work_item.query results — use include_outdated=true to find it and work_item.reactivate to restore it. Mirrors DELETE /api/v1/work-items/{id}/. Loom work state ('where the work stands', explicit and queryable) is not conversation memory ('what was said', memory.*/Honcho); memory is not duplicated here.",
       "inputSchema": {
         "type": "object",
         "properties": {

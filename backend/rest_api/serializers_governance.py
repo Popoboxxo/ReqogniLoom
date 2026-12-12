@@ -297,6 +297,62 @@ class AdrSerializer(
 
 
 
+class TestPlanSerializer(
+    ClientUidRejectionMixin,
+    WorkflowStateSerializerMixin,
+    CustomFieldsSerializerMixin,
+    ArtifactSystemFieldsSerializerMixin,
+    ExpectedVersionSerializerMixin,
+    PresetAwareSerializerMixin,
+    serializers.Serializer,
+):
+    """Serializer for the TestPlan artifact (issue #2329, ISTQB CTAL-TM)."""
+
+    workflow_item_type = "TestPlan"
+
+    id = serializers.UUIDField(read_only=True)
+    workspace_id = serializers.UUIDField(required=True)
+    # #1763: id of the backing Artifact (Inspector comment panel addresses
+    # comments by Artifact, not by per-type entity id).
+    artifact_id = serializers.UUIDField(read_only=True, allow_null=True)
+    title = SanitizedCharField(max_length=255)
+    description = SanitizedCharField(allow_blank=True, default="", max_length=20000)
+    # The ISTQB test levels the plan covers. A list on purpose (a plan spans
+    # several levels); the model validates the members in TestPlanService.
+    test_levels = serializers.ListField(
+        child=serializers.ChoiceField(
+            choices=["unit", "integration", "system", "acceptance"]
+        ),
+        required=False,
+        default=list,
+        help_text="ISTQB test levels covered by this plan.",
+    )
+    entry_criteria = SanitizedCharField(
+        allow_blank=True, default="", max_length=20000
+    )
+    exit_criteria = SanitizedCharField(
+        allow_blank=True, default="", max_length=20000
+    )
+    risk_class = serializers.ChoiceField(
+        choices=["low", "medium", "high"], required=False, default="medium"
+    )
+    environments = serializers.ListField(
+        child=serializers.CharField(max_length=100),
+        required=False,
+        default=list,
+        help_text="Test environments the plan runs in.",
+    )
+    uid = serializers.CharField(read_only=True, allow_null=True, help_text=UID_HELP_TEXT)
+    change_reason = SanitizedCharField(
+        required=False, allow_blank=True, max_length=2000
+    )
+    version = serializers.IntegerField(
+        read_only=True, help_text=LOCK_VERSION_HELP_TEXT
+    )
+    created_at = serializers.DateTimeField(read_only=True)
+    updated_at = serializers.DateTimeField(read_only=True)
+
+
 class RiskSerializer(
     ClientUidRejectionMixin,
     WorkflowStateSerializerMixin,

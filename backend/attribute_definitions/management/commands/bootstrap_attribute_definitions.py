@@ -121,6 +121,8 @@ MODEL_LOCATIONS: dict[str, tuple[tuple[str, str], ...]] = {
     "ChangeRequest": (("persistence", "ChangeRequest"),),
     # Plan F F2-T7 (#1374): Document's content columns.
     "Document": (("persistence", "Document"),),
+    # Issue #2329: TestPlan's content columns.
+    "TestPlan": (("persistence", "TestPlan"),),
 }
 
 #: Columns that are never user-facing attributes. ``status`` and

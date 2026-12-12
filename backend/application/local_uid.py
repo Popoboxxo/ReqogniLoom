@@ -37,6 +37,8 @@ UID_PREFIXES: dict[str, str] = {
     "Document": "DOC",
     # Plan F F3-T1 (#1374): work node inside a document.
     "WorkItem": "WI",
+    # Issue #2329: the test strategy artifact.
+    "TestPlan": "TP",
 }
 
 #: Model labels that carry a local readable ``uid`` (issue #932, G1.1).
@@ -56,6 +58,7 @@ UID_MODELS: tuple[str, ...] = (
     "persistence.Issue",
     "persistence.Document",
     "persistence.WorkItem",
+    "persistence.TestPlan",
 )
 
 

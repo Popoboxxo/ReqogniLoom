@@ -36,7 +36,7 @@ from workflow.services import create_default_workflow
 pytestmark = pytest.mark.django_db
 
 # #2016: +change_request.submit_for_review; P1.8/M-11: +9 workflow_default tools
-EXPECTED_TOOL_COUNT = 375  # #2233 wave 2: +22 (336 -> 358); #2214 wave 3: +8 (358 -> 366); #2334: +9 (366 -> 375)
+EXPECTED_TOOL_COUNT = 382  # #2233 wave 2: +22 (336 -> 358); #2214 wave 3: +8 (358 -> 366); #2334: +9 (366 -> 375); #2329: +7 (375 -> 382)
 BULK_TOOL = "artifact.bulk_update"
 
 
@@ -151,7 +151,7 @@ def test_tool_count_is_313(manifest: dict[str, Any]) -> None:
     # group (``saved_view.list`` / ``saved_view.apply``) and P1.8 / M-11 the
     # ``workflow_default`` group; bulk_update itself joins the existing
     # ``artifact`` group.
-    assert len({tool["prefix"] for tool in manifest["tools"]}) == 50
+    assert len({tool["prefix"] for tool in manifest["tools"]}) == 51
 
 
 def test_registry_advertises_the_tool_as_a_write() -> None:

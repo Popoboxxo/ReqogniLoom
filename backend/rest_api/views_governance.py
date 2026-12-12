@@ -175,6 +175,7 @@ from application.services import (
     RequirementService,
     RiskService,
     SearchService,
+    TestPlanService,
     TestRunService,
     TestService,
     TraceLinkService,
@@ -285,6 +286,7 @@ from rest_api.serializers import (
     StakeholderNeedSerializer,
     StandardPagination,
     TestCaseSerializer,
+    TestPlanSerializer,
     TestRunResultBulkSerializer,
     TestRunResultSerializer,
     TestRunSerializer,
@@ -1445,6 +1447,36 @@ def _adr_to_dict(adr: Any) -> dict[str, Any]:
         "version": adr.version,
         "created_at": adr.created_at,
         "updated_at": adr.updated_at,
+    }
+
+
+
+def _test_plan_to_dict(test_plan: Any) -> dict[str, Any]:
+    """Convert a TestPlan ORM object to a serializer-compatible dict."""
+    return {
+        "id": str(test_plan.id),
+        "workspace_id": str(test_plan.workspace_id),
+        # #1763: the Inspector's comment panel is Artifact-addressed.
+        "artifact_id": (
+            str(test_plan.artifact_id)
+            if getattr(test_plan, "artifact_id", None)
+            else None
+        ),
+        "title": test_plan.title,
+        "description": getattr(test_plan, "description", ""),
+        "test_levels": list(getattr(test_plan, "test_levels", []) or []),
+        "entry_criteria": getattr(test_plan, "entry_criteria", ""),
+        "exit_criteria": getattr(test_plan, "exit_criteria", ""),
+        "risk_class": getattr(test_plan, "risk_class", "medium"),
+        "environments": list(getattr(test_plan, "environments", []) or []),
+        "uid": getattr(test_plan, "uid", None),
+        "status": getattr(test_plan, "status", "Entwurf"),
+        "custom_fields": _artifact_custom_fields(test_plan),
+        # Attribut v3 WS2 (#936): Artifact-level system fields, actor wire form.
+        **artifact_system_fields(test_plan),
+        "version": test_plan.version,
+        "created_at": test_plan.created_at,
+        "updated_at": test_plan.modified_at,
     }
 
 
@@ -3594,6 +3626,216 @@ class AdrViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             return _service_error_response(exc, lang)
         return Response(AdrSerializer(_adr_to_dict(item)).data)
 
+
+
+# ---------------------------------------------------------------------------
+# TestPlanViewSet — issue #2329 (ISTQB CTAL-TM test strategy artifact)
+# ---------------------------------------------------------------------------
+
+
+class TestPlanViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
+    """REST surface for the ``TestPlan`` artifact (issue #2329).
+
+    Delegates every write to :class:`application.test_plan_service.TestPlanService`
+    (ADR-01) — no business logic in this class (REQ-L3-RA001-004).
+
+    The lifecycle (Entwurf -> In Prüfung -> Freigegeben -> Archiviert) is owned
+    by the workspace's ``test_plan_default`` workflow; ``POST .../transitions/``
+    and ``POST .../reactivate/`` come from :class:`WorkflowTransitionsMixin`.
+    Soft-delete flips the backing Artifact's lifecycle flag, so GET still
+    answers 200 with ``status="outdated"`` afterwards.
+    """
+
+    serializer_class = TestPlanSerializer
+    preset_endpoint_key = ""
+    workflow_item_type = "TestPlan"
+    attribute_item_type = "TestPlan"
+
+    def _svc(self) -> TestPlanService:
+        return TestPlanService()
+
+    def _resolve_workflow_target(self, pk: str, ctx: Any) -> tuple[UUID, UUID]:
+        item = self._svc().get_test_plan(UUID(pk), ctx)
+        return item.id, item.workspace_id
+
+    def _serialize_after_transition(self, item_id: UUID, ctx: Any) -> dict:
+        updated = self._svc().get_test_plan(item_id, ctx)
+        return {"test_plan": TestPlanSerializer(_test_plan_to_dict(updated)).data}
+
+    @list_schema(status=True, search=True, strict=True)
+    def list(self, request: Request, **kwargs: Any) -> Response:
+        """GET /api/v1/test-plans/ — list test plans in a workspace.
+
+        Soft-deleted plans are excluded by default; pass
+        ``?include_outdated=true`` (deprecated alias ``?include_deleted=true``)
+        for audit access.
+        """
+        lang = detect_lang(request)
+        try:
+            ctx = get_auth_context(request)
+            workspace_id, error = parse_workspace_id(
+                request.query_params.get("workspace_id"),
+                lang,
+            )
+            if error is not None:
+                return error
+            items = self._svc().list_test_plans(
+                workspace_id=workspace_id,
+                ctx=ctx,
+                include_deleted=parse_include_outdated(request.query_params),
+                status=request.query_params.get("status") or None,
+                search=request.query_params.get("search") or None,
+            )
+        except (ValidationError, ValueError) as exc:
+            return _service_error_response(
+                exc if isinstance(exc, ValidationError) else ValidationError(str(exc)),
+                lang,
+            )
+        except PermissionDeniedError as exc:
+            return _service_error_response(exc, lang)
+        except Exception as exc:  # noqa: BLE001 — map any service error uniformly
+            return _service_error_response(exc, lang)
+        return self._paginate(
+            request,
+            items,
+            serialize_page=lambda page: TestPlanSerializer(
+                [_test_plan_to_dict(i) for i in page], many=True
+            ).data,
+        )
+
+    def retrieve(self, request: Request, pk: str, **kwargs: Any) -> Response:
+        """GET /api/v1/test-plans/{pk}/ — retrieve a single test plan."""
+        lang = detect_lang(request)
+        try:
+            ctx = get_auth_context(request)
+            item = self._svc().get_test_plan(UUID(pk), ctx)
+        except NotFoundError as exc:
+            return _service_error_response(exc, lang)
+        except PermissionDeniedError as exc:
+            return _service_error_response(exc, lang)
+        except ValueError:
+            return Response(
+                build_error_response("NOT_FOUND", lang),
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(TestPlanSerializer(_test_plan_to_dict(item)).data)
+
+    def create(self, request: Request, **kwargs: Any) -> Response:
+        """POST /api/v1/test-plans/ — create a test plan. Returns 201."""
+        lang = detect_lang(request)
+        ser = TestPlanSerializer(data=request.data)
+        if not ser.is_valid():
+            return Response(
+                build_error_response(
+                    "VALIDATION_ERROR",
+                    lang,
+                    details=[{"field": k, "errors": v} for k, v in ser.errors.items()],
+                ),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        data = ser.validated_data
+        try:
+            ctx = get_auth_context(request)
+            definition_error = self._validate_attribute_definition(
+                ctx,
+                data.get("workspace_id"),
+                dict(request.data) if isinstance(request.data, dict) else {},
+                None,
+            )
+            if definition_error is not None:
+                return definition_error
+            item = self._svc().create_test_plan(
+                workspace_id=UUID(str(data["workspace_id"])),
+                title=data["title"],
+                ctx=ctx,
+                description=data.get("description", ""),
+                test_levels=data.get("test_levels"),
+                entry_criteria=data.get("entry_criteria", ""),
+                exit_criteria=data.get("exit_criteria", ""),
+                risk_class=data.get("risk_class", "medium"),
+                environments=data.get("environments"),
+                custom_fields=data.get("custom_fields"),
+            )
+            self._apply_artifact_system_fields(request, "TestPlan", item, ctx)
+        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
+            return _service_error_response(exc, lang)
+        except Exception as exc:  # noqa: BLE001 — map any service error uniformly
+            return _service_error_response(exc, lang)
+        return Response(
+            TestPlanSerializer(_test_plan_to_dict(item)).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    def partial_update(self, request: Request, pk: str, **kwargs: Any) -> Response:
+        """PATCH /api/v1/test-plans/{pk}/ — update a test plan. Returns 200."""
+        lang = detect_lang(request)
+        invalid = self._validate_patch_payload(
+            request,
+            lang,
+            serializer_cls=TestPlanSerializer,
+            pk=pk,
+            ctx=get_auth_context(request),
+        )
+        if invalid is not None:
+            return invalid
+        ser = TestPlanSerializer(data=request.data, partial=True)
+        if not ser.is_valid():
+            return Response(
+                build_error_response(
+                    "VALIDATION_ERROR",
+                    lang,
+                    details=[{"field": k, "errors": v} for k, v in ser.errors.items()],
+                ),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        data = ser.validated_data
+        # Only forward custom_fields when the client actually sent it, so an
+        # unrelated PATCH does not wipe existing custom_fields (same pattern as
+        # AdrViewSet.partial_update).
+        extra_kwargs: dict[str, Any] = {}
+        if "custom_fields" in data:
+            extra_kwargs["custom_fields"] = data["custom_fields"]
+        try:
+            ctx = get_auth_context(request)
+            item = self._svc().update_test_plan(
+                test_plan_id=UUID(pk),
+                ctx=ctx,
+                title=data.get("title"),
+                description=data.get("description"),
+                test_levels=data.get("test_levels"),
+                entry_criteria=data.get("entry_criteria"),
+                exit_criteria=data.get("exit_criteria"),
+                risk_class=data.get("risk_class"),
+                environments=data.get("environments"),
+                change_reason=data.get("change_reason"),
+                expected_version=data.get("expected_version"),
+                **extra_kwargs,
+            )
+            self._apply_artifact_system_fields(request, "TestPlan", item, ctx)
+        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
+            return _service_error_response(exc, lang)
+        except Exception as exc:  # noqa: BLE001 — map any service error uniformly
+            return _service_error_response(exc, lang)
+        return Response(TestPlanSerializer(_test_plan_to_dict(item)).data)
+
+    @soft_delete_schema()
+    def destroy(self, request: Request, pk: str, **kwargs: Any) -> Response:
+        """DELETE /api/v1/test-plans/{pk}/ — soft-delete a test plan. Returns 204.
+
+        The record is not removed: the backing Artifact's lifecycle_status moves
+        to "outdated", a later GET still answers 200 with
+        ``status="outdated"``, and ``POST .../reactivate/`` restores it.
+        """
+        lang = detect_lang(request)
+        change_reason = parse_change_reason(request)
+        try:
+            ctx = get_auth_context(request)
+            self._svc().delete_test_plan(UUID(pk), ctx, change_reason=change_reason)
+        except (NotFoundError, PermissionDeniedError) as exc:
+            return _service_error_response(exc, lang)
+        except Exception as exc:  # noqa: BLE001 — map any service error uniformly
+            return _service_error_response(exc, lang)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 # ---------------------------------------------------------------------------

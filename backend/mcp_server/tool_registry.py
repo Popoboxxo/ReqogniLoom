@@ -615,6 +615,18 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
         ),
     ),
     _GroupSpec(
+        # Issue #2329: the test strategy artifact (ISTQB CTAL-TM). CRUD only --
+        # workflow transitions go through the generic artifact.transition tool.
+        prefix="test_plan", group_key="test_plan",
+        write_tools=(
+            "test_plan.create",
+            "test_plan.delete",
+            "test_plan.outdate",
+            "test_plan.reactivate",
+            "test_plan.update",
+        ),
+    ),
+    _GroupSpec(
         prefix="risk", group_key="risk",
         write_tools=(
             "risk.create",
@@ -1416,6 +1428,7 @@ class ToolRegistry:
         from mcp_server.tools.saved_view import SavedViewToolGroup
         from mcp_server.tools.suggestion import SuggestionToolGroup
         from mcp_server.tools.summaries import SummaryToolGroup
+        from mcp_server.tools.test_plan import TestPlanToolGroup
         from mcp_server.tools.tests import TestToolGroup
         from mcp_server.tools.tree_display_config import TreeDisplayConfigToolGroup
         from mcp_server.tools.users import UsersToolGroup
@@ -1436,6 +1449,11 @@ class ToolRegistry:
             "audit": AuditToolGroup,
             "user": UsersToolGroup,
             "adr": lambda: GenericCrudToolGroup("adr", AdrService),
+            # Issue #2329: the TestPlan artifact reuses the generic CRUD group;
+            # its service exposes the create_/get_/list_/update_/delete_ shape
+            # the group introspects. The thin subclass adds the engine-resolved
+            # ``status`` the generic renderer omits for a column-less type.
+            "test_plan": TestPlanToolGroup,
             "risk": lambda: GenericCrudToolGroup("risk", RiskService),
             "issue": lambda: GenericCrudToolGroup("issue", IssueService),
             "glossary": lambda: GlossaryReferenceToolGroup(

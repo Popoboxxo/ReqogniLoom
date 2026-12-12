@@ -405,6 +405,35 @@ def _capture_items(
             "version": doc.version,
         }
 
+    # TestPlan (issue #2329). A TestPlan is a baseline subject like Document:
+    # without this branch it would fall through to the bare
+    # ``{"artifact_type": "TestPlan"}`` hull, so the whole strategy payload
+    # would be invisible to a diff and to a rollback. Keys mirror
+    # ``TestPlanService``'s snapshot fields plus the two workflow axes
+    # (``status`` from the engine, ``lifecycle_status`` from the Artifact).
+    from persistence.models import TestPlan
+
+    test_plans = list(
+        TestPlan.unscoped.filter(artifact_id__in=uuids, tenant_id=tenant_id)
+    )
+    tp_states = _engine_status("TestPlan", [tp.id for tp in test_plans])
+    tp_initial_state = state_reader.initial_state("TestPlan")
+    for tp in test_plans:
+        states[str(tp.artifact_id)] = {
+            "artifact_type": "test_plan",
+            "uid": tp.uid,
+            "title": tp.title,
+            "description": tp.description,
+            "test_levels": list(tp.test_levels or []),
+            "entry_criteria": tp.entry_criteria,
+            "exit_criteria": tp.exit_criteria,
+            "risk_class": tp.risk_class,
+            "environments": list(tp.environments or []),
+            "status": tp_states.get(str(tp.id)) or tp_initial_state,
+            "lifecycle_status": artifact_lifecycle.get(str(tp.artifact_id), "active"),
+            "version": tp.version,
+        }
+
     # Icd (Ext layer, Artifact-backed). Plan F F4.1 (R-F4-2): project and global
     # scope used to capture an ICD only as a bare Artifact hull, so the whole
     # Design-by-Contract payload was invisible to a baseline diff and to a

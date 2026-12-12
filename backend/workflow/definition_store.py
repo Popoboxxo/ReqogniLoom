@@ -564,6 +564,59 @@ def _document_transitions() -> list[dict[str, Any]]:
     ]
 
 
+def _test_plan_transitions() -> list[dict[str, Any]]:
+    """Issue #2329 — the TestPlan lifecycle (ISTQB CTAL-TM test strategy).
+
+    States use the German house vocabulary like ``document_default``;
+    "Entwurf" is ``states[0]`` (the definition's ``initial_state``). The plan
+    is a strategy document: "In Prüfung" is the review step, "Freigegeben" the
+    approved strategy a campaign runs against, "Archiviert" the terminal
+    dead-end. Freeze/gate behaviour is not encoded here; entry into
+    "Freigegeben" is signalled via ``state_meta.freeze_on_enter`` exactly like
+    the document lifecycle.
+    """
+    return [
+        {
+            "from_state": "Entwurf",
+            "to_state": "In Prüfung",
+            "allowed_roles": ["editor", "approver", "admin"],
+            "requires_change_reason": False,
+            "signature_gate": False,
+        },
+        {
+            "from_state": "In Prüfung",
+            "to_state": "Freigegeben",
+            "allowed_roles": ["approver", "admin"],
+            "requires_change_reason": True,
+            "signature_gate": False,
+        },
+        {
+            # Rejection / rework path.
+            "from_state": "In Prüfung",
+            "to_state": "Entwurf",
+            "allowed_roles": ["editor", "approver", "admin"],
+            "requires_change_reason": False,
+            "signature_gate": False,
+        },
+        {
+            # Re-opening an approved plan starts a new revision; the rationale
+            # is the mandatory change reason.
+            "from_state": "Freigegeben",
+            "to_state": "In Prüfung",
+            "allowed_roles": ["editor", "approver", "admin"],
+            "requires_change_reason": True,
+            "signature_gate": False,
+        },
+        {
+            "from_state": "Freigegeben",
+            "to_state": "Archiviert",
+            "allowed_roles": ["approver", "admin"],
+            "requires_change_reason": False,
+            "signature_gate": False,
+        },
+    ]
+
+
 def _work_item_minimal_transitions() -> list[dict[str, Any]]:
     """Plan F F3-T2 — the smallest work-item lifecycle (concept §5.2, E8).
 
@@ -924,6 +977,8 @@ _PROPOSED_REJECT_STATE: dict[str, str] = {
     # Plan F F2-T2: a discarded Document proposal is out of service, like an
     # archived document — never silently dropped into "Entwurf".
     "document_default": "Archiviert",
+    # Issue #2329: same reasoning for a discarded TestPlan proposal.
+    "test_plan_default": "Archiviert",
 }
 
 _DEFAULT_REJECT_STATE = "rejected"
@@ -1284,6 +1339,17 @@ PRESET_SCHEMAS: dict[str, dict[str, Any]] = {
         "state_meta": {
             "Freigegeben": {"freeze_on_enter": True},
             "Abgelöst": {"is_outdated_equivalent": True},
+            "Archiviert": {"is_outdated_equivalent": True},
+        },
+    },
+    # Issue #2329: the test strategy artifact's lifecycle (ISTQB CTAL-TM).
+    # Same review/approve/archive shape as document_default, including the
+    # freeze-on-approval signal and the archived-state outdated equivalence.
+    "test_plan_default": {
+        "states": ["Entwurf", "In Prüfung", "Freigegeben", "Archiviert"],
+        "transitions": _test_plan_transitions(),
+        "state_meta": {
+            "Freigegeben": {"freeze_on_enter": True},
             "Archiviert": {"is_outdated_equivalent": True},
         },
     },

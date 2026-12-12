@@ -285,6 +285,12 @@ CORE_ATTRIBUTE_LABELS_DE: Mapping[str, str] = {
     "postconditions": "Nachbedingungen",
     "test_data": "Testdaten",
     "test_environment": "Testumgebung",
+    # Issue #2329: TestPlan strategy fields.
+    "test_levels": "Teststufen",
+    "entry_criteria": "Eingangskriterien",
+    "exit_criteria": "Ausgangskriterien",
+    "risk_class": "Risikoklasse",
+    "environments": "Testumgebungen",
     "risk_type": "Risikoart",
     "residual_risk": "Restrisiko",
     "response_strategy": "Behandlungsstrategie",
