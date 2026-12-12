@@ -6,13 +6,7 @@
 
 import { describe, it, expect } from "vitest";
 import type { Icd } from "../../api/icds";
-import {
-  extractErrorMessage,
-  findSimilarICDs,
-  joinListField,
-  parseListField,
-  shortId,
-} from "./icd-view-shared";
+import { findSimilarICDs, joinListField, parseListField, shortId } from "./icd-view-shared";
 
 function makeIcd(id: string, name: string): Icd {
   return {
@@ -38,11 +32,6 @@ describe("icd-view-shared", () => {
   it("joinListField round-trips an array and tolerates undefined", () => {
     expect(joinListField(["a", "b"])).toBe("a\nb");
     expect(joinListField(undefined)).toBe("");
-  });
-
-  it("extractErrorMessage prefers the API message shape", () => {
-    expect(extractErrorMessage({ error: { message: "boom" } }, "fb")).toBe("boom");
-    expect(extractErrorMessage(null, "fallback")).toBe("fallback");
   });
 
   it("findSimilarICDs excludes self and ranks by descending score", () => {

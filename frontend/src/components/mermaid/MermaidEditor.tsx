@@ -30,6 +30,7 @@ import { diagramKeys } from "../DiagramView/useDiagramData";
 import { ArtifactNotFound } from "../shared/ArtifactNotFound/ArtifactNotFound";
 import styles from "../../styles/components/MermaidEditor.module.css";
 import { sanitizeSvg } from "../../utils/sanitizeSvg";
+import { extractErrorMessage, toUserErrorMessage } from "../../utils/userErrorMessage";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -261,8 +262,7 @@ export function MermaidEditor({
           setValidationError(resp.error_message || t("mermaid.preview.error", "Render error"));
         }
       } catch (err) {
-        const msg = (err as { error?: { message?: string } })?.error?.message ?? String(err);
-        setValidationError(msg);
+        setValidationError(toUserErrorMessage(err, t));
       } finally {
         setIsLoadingPreview(false);
       }
@@ -318,8 +318,8 @@ export function MermaidEditor({
         }
       } catch (err) {
         if (cancelled) return;
-        const msg = err instanceof Error ? err.message : String(err);
-        setValidationError(msg);
+        // AUD-047: never String(err) an opaque object into "[object Object]".
+        setValidationError(extractErrorMessage(err));
         setPreviewSvg("");
       }
     }

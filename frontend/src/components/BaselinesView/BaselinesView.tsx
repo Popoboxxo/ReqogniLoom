@@ -21,6 +21,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { toUserErrorMessage } from "../../utils/userErrorMessage";
 import { isSeAuditorBlocked, type BaselineScope } from "../../api/baselines";
 import { useAuth } from "../../context/AuthContext";
 import { useWorkspace } from "../../context/WorkspaceContext";
@@ -54,11 +55,6 @@ const MAX_BASELINE_NAME_LENGTH = 500;
 // Re-exported so existing imports (and unit tests) that pull DiffItemRow from
 // this module keep working after the Container/Presenter split (REQ-050).
 export { DiffItemRow } from "./BaselinesPanels";
-
-/** Extract a `{ error: { message } }`-shaped API error message. */
-function baselineErrorMessage(err: unknown): string {
-  return (err as { error?: { message?: string } })?.error?.message ?? String(err);
-}
 
 // REQ-L1-049: only these three scopes are valid. The order is intentional
 // (most common first) and matches the i18n key ordering in the locales.
@@ -231,7 +227,7 @@ export default function BaselinesView(): JSX.Element {
         resetAfterCreate();
         setSelectedId(created.id);
       } catch (err: unknown) {
-        setCreateError(baselineErrorMessage(err));
+        setCreateError(toUserErrorMessage(err, t));
         // Sticky on purpose: a rejected override must not hide the panel the
         // user is in the middle of using.
         if (isSeAuditorBlocked(err)) setGateBlocked(true);

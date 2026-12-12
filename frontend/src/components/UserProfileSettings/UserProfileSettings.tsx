@@ -26,6 +26,7 @@ import { useState, useCallback } from "react";
 import { PageHeader } from "../shared/PageHeader";
 import { InstallAppEntry } from "../shared/InstallApp/InstallAppEntry";
 import { PreferenceLevelSection } from "../shared/PreferenceLevelSection/PreferenceLevelSection";
+import { toUserErrorMessage } from "../../utils/userErrorMessage";
 import styles from "./UserProfileSettings.module.css";
 
 export default function UserProfileSettings(): JSX.Element {
@@ -48,12 +49,12 @@ export default function UserProfileSettings(): JSX.Element {
       try {
         await setFeatureVisible(feature, value);
       } catch (err: unknown) {
-        setSaveError((err as { error?: { message?: string } })?.error?.message ?? String(err));
+        setSaveError(toUserErrorMessage(err, t));
       } finally {
         setPendingFeature(null);
       }
     },
-    [setFeatureVisible]
+    [setFeatureVisible, t]
   );
 
   const handleResetFeature = useCallback(
@@ -63,12 +64,12 @@ export default function UserProfileSettings(): JSX.Element {
       try {
         await resetFeatureOverride(feature);
       } catch (err: unknown) {
-        setSaveError((err as { error?: { message?: string } })?.error?.message ?? String(err));
+        setSaveError(toUserErrorMessage(err, t));
       } finally {
         setPendingFeature(null);
       }
     },
-    [resetFeatureOverride]
+    [resetFeatureOverride, t]
   );
 
   return (

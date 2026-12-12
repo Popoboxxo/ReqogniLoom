@@ -9,19 +9,15 @@
  * This helper preserves that contract for the migrated TanStack Query hooks.
  */
 
-import { extractErrorMessage } from "../api/client";
+import { extractErrorMessage } from "../utils/userErrorMessage";
+
+/**
+ * G5.2 (FE-04) / AUD-047: the 404 predicate has exactly one implementation,
+ * in `api/errors.ts`. Re-exported here because the migrated TanStack Query
+ * hooks import it from this module.
+ */
+export { isNotFoundError } from "../api/errors";
 
 export function asError(err: unknown): Error {
   return err instanceof Error ? err : new Error(extractErrorMessage(err));
-}
-
-/**
- * G5.2 (FE-04): true when a query error carries HTTP 404. Detail routes treat
- * a 404 as a terminal state (`<ArtifactNotFound>`), never as a retryable
- * editor error. Reads only the `status` both `ApiRequestError` and the plain
- * ApiError shape expose, so it also works with test doubles.
- */
-export function isNotFoundError(err: unknown): boolean {
-  if (err === null || typeof err !== "object") return false;
-  return (err as { status?: unknown }).status === 404;
 }

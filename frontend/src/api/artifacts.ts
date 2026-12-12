@@ -9,6 +9,7 @@
 
 import { apiClient, getList } from "./client";
 import type { Artifact, ISODateTime, PaginatedResponse, UUID } from "../types";
+import { readErrorMeta } from "../utils/userErrorMessage";
 
 /**
  * #399: one baseline the artifact is a member of, with its drift verdict.
@@ -173,31 +174,21 @@ export const BULK_UPDATE_MAX_ENTRIES = 100;
  * shape degrades to the envelope's `message`.
  */
 export function extractBulkErrors(error: unknown): BulkUpdateErrorEntry[] {
-  const body = error as
-    | {
-        errors?: unknown;
-        error?: {
-          code?: string;
-          message?: string;
-          details?: ReadonlyArray<{ field?: string; errors?: string[] }>;
-        };
-      }
-    | null
-    | undefined;
-
-  if (Array.isArray(body?.errors)) {
-    return body.errors as BulkUpdateErrorEntry[];
+  const rawErrors = (error as { errors?: unknown } | null | undefined)?.errors;
+  if (Array.isArray(rawErrors)) {
+    return rawErrors as BulkUpdateErrorEntry[];
   }
 
-  const envelope = body?.error;
-  if (!envelope) return [];
+  // No envelope at all (e.g. a transport error) -> nothing to map.
+  if (typeof error !== "object" || error === null || !("error" in error)) return [];
 
-  if (Array.isArray(envelope.details) && envelope.details.length > 0) {
-    return envelope.details.map((detail, index) => ({
+  const meta = readErrorMeta(error);
+  if (meta.details.length > 0) {
+    return meta.details.map((detail, index) => ({
       index,
       artifact_id: "",
-      code: envelope.code ?? "UNKNOWN",
-      message: detail.errors?.[0] ?? envelope.message ?? "",
+      code: meta.code ?? "UNKNOWN",
+      message: detail.errors?.[0] ?? meta.message ?? "",
       ...(detail.field ? { field: detail.field } : {}),
     }));
   }
@@ -206,8 +197,8 @@ export function extractBulkErrors(error: unknown): BulkUpdateErrorEntry[] {
     {
       index: 0,
       artifact_id: "",
-      code: envelope.code ?? "UNKNOWN",
-      message: envelope.message ?? "",
+      code: meta.code ?? "UNKNOWN",
+      message: meta.message ?? "",
     },
   ];
 }

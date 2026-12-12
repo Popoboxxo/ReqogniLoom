@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { testcasesApi, type TestCase } from "../../api/testcases";
-import { isNotFoundError } from "../../queries/query-error";
+import { asError, isNotFoundError } from "../../queries/query-error";
 import { useWorkspace } from "../../context/WorkspaceContext";
 
 export function useTestCaseData(selectedId?: string, includeDeleted = false) {
@@ -25,7 +25,7 @@ export function useTestCaseData(selectedId?: string, includeDeleted = false) {
       const results = await testcasesApi.listAll(activeWorkspace.id, includeDeleted);
       setItems(results);
     } catch (err) {
-      setError(err instanceof Error ? err : new Error(String(err)));
+      setError(asError(err));
     } finally {
       setIsLoading(false);
     }
@@ -44,7 +44,7 @@ export function useTestCaseData(selectedId?: string, includeDeleted = false) {
       setItem(resp);
     } catch (err) {
       setNotFound(isNotFoundError(err));
-      setError(err instanceof Error ? err : new Error(String(err)));
+      setError(asError(err));
     } finally {
       setIsLoading(false);
     }

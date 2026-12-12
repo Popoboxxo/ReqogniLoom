@@ -80,11 +80,9 @@ describe("extractErrorMessage — REQ-001", () => {
 
   it("handles a real Error instance (message property present)", () => {
     const err = new Error("Network timeout");
-    // extractErrorMessage falls back to String(err) for non-ApiError shapes
-    // For an Error instance with no .error property, it falls through to String()
+    // An Error instance with no .error property is read through its message.
     const result = extractErrorMessage(err);
-    // Should not be "[object Object]"
-    expect(result).not.toBe("[object Object]");
+    expect(result).toBe("Network timeout");
   });
 
   it("handles null / undefined gracefully without throwing", () => {
@@ -97,12 +95,12 @@ describe("extractErrorMessage — REQ-001", () => {
     expect(result).toBe("Something went wrong");
   });
 
-  it("returns String(err) as final fallback for unrecognised shapes", () => {
-    // A plain object with no .error key — not an ApiError, not an Error
+  it("never stringifies an unrecognised object into '[object Object]'", () => {
+    // A plain object with no .error key — not an ApiError, not an Error.
+    // Returning "" lets the caller's localised fallback win; the previous
+    // String(err) fallback rendered "[object Object]" in alerts (AUD-047).
     const weird = { foo: "bar" };
     const result = extractErrorMessage(weird);
-    // Should be the String() representation, which for a plain object is "[object Object]"
-    // This is acceptable only for truly unrecognised shapes (not API errors)
-    expect(typeof result).toBe("string");
+    expect(result).toBe("");
   });
 });

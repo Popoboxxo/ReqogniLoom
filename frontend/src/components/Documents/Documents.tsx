@@ -27,6 +27,7 @@ import { EditorPageShell } from "../shared/EditorPageShell";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { useHasRole } from "../../hooks/useHasRole";
 import { extractApiErrorMessage } from "../../api/client";
+import { toUserErrorMessage } from "../../utils/userErrorMessage";
 import {
   documentKeys,
   useCreateDocument,
@@ -236,7 +237,7 @@ export default function Documents(): JSX.Element {
           variant="error"
           testId="document-detail-error"
           title={t("documents.loadFailed")}
-          description={detailQuery.error.message}
+          description={toUserErrorMessage(detailQuery.error, t)}
           onRetry={() => {
             void detailQuery.refetch();
           }}

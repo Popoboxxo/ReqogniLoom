@@ -149,7 +149,18 @@ export function parseApiErrorBody(body: unknown): ParsedApiErrorBody {
  * tenant/workspace the caller cannot see" — retrying cannot succeed and it is
  * an expected outcome for a stale deep link, not an application error. Callers
  * use this to render a not-found state instead of logging a transport failure.
+ *
+ * This is the ONE implementation (AUD-047): it reads the shape structurally
+ * instead of requiring an `ApiRequestError` instance, so it also answers for
+ * the plain `{status: 404}` envelope and for test doubles. `queries/
+ * query-error.ts` re-exports it for its existing importers.
  */
 export function isNotFoundError(error: unknown): boolean {
-  return error instanceof ApiRequestError && error.status === 404;
+  if (error === null || typeof error !== "object") return false;
+  const candidate = error as { status?: unknown; error?: unknown };
+  if (candidate.status === 404) return true;
+  const nested = candidate.error;
+  return (
+    nested !== null && typeof nested === "object" && (nested as { status?: unknown }).status === 404
+  );
 }

@@ -39,6 +39,7 @@ import { Check, TriangleAlert } from "lucide-react";
 import type { TFunction } from "i18next";
 import { getArtifactRoute } from "../../utils/artifactRoutes";
 import { safeSessionStorage } from "../../utils/safeStorage";
+import { toUserErrorMessage } from "../../utils/userErrorMessage";
 import { tracelinksApi } from "../../api/tracelinks";
 import { traceabilityApi } from "../../api/traceability";
 import { requirementsApi } from "../../api/requirements";
@@ -468,7 +469,7 @@ function useTraceabilityData(
           setState({ ...INITIAL_STATE, isLoading: false });
           return;
         }
-        const msg = (err as { error?: { message?: string } })?.error?.message ?? String(err);
+        const msg = toUserErrorMessage(err, t);
         setState({ ...INITIAL_STATE, isLoading: false, error: msg });
         return;
       }

@@ -11,111 +11,40 @@
  */
 
 import { apiClient, getAllPages, getList } from "./client";
+import type { ArtifactDiffResult, ArtifactVersion, PaginatedResponse, UUID } from "../types";
 import type {
-  ArtifactDiffResult,
-  ArtifactVersion,
-  CustomFields,
-  ISODateTime,
-  PaginatedResponse,
-  UUID,
-} from "../types";
+  BaselineDriftSummary,
+  ScenarioKind,
+  StepType,
+  TestCase,
+  TestCaseOrigin,
+  TestCaseStep,
+  TestCaseType,
+} from "../types/testing";
 
 /**
- * Issue #1564: the five Gherkin step kinds the backend distinguishes.
+ * AUD-048: the canonical TestCase and its support types live in
+ * `types/testing.ts`. Re-exported here so every existing
+ * `import { TestCase } from "@/api/testcases"` keeps resolving to the ONE
+ * declaration instead of a second, narrower local copy.
  */
-export type StepType = "given" | "when" | "then" | "and" | "but";
+export type {
+  BaselineDriftSummary,
+  ScenarioKind,
+  StepType,
+  TestCase,
+  TestCaseOrigin,
+  TestCaseStep,
+  TestCaseType,
+};
 
 /**
- * Issue #1564: a single typed TestCase step, as persisted in the backend
- * ``TestCase.steps`` JSONField. The pre-#1564 shape
- * ``{ step, expected_result }`` is still accepted by every write path and is
- * normalised on read (see ``utils/testSteps.ts``).
+ * The pre-#1564 step pair, kept for read adapters and the derive-panel layout.
+ * Payload-only legacy shape with no canonical home, so it stays local.
  */
-export interface TestCaseStep {
-  /** Stable backend-assigned id; absent on a not-yet-saved step. */
-  id?: string;
-  step_type: StepType;
-  text: string;
-}
-
-/** The pre-#1564 pair, kept for read adapters and the derive-panel layout. */
 export interface LegacyTestCaseStep {
   step: string;
   expected_result: string;
-}
-
-/**
- * Real `TestCase.test_type` model column (#864, B6a) — mirrors
- * `persistence/models.py::TestCaseType` (lowercase wire values). Distinct from
- * the legacy Title-case `artifact_type` tag handled by the MCP/legacy service
- * path.
- */
-export type TestCaseType =
-  "system" | "integration" | "unit" | "inspection" | "analysis" | "demonstration";
-
-/**
- * #424: provenance of a TestCase's content — mirror of
- * `persistence/models.py::TestCaseOrigin`.
- *
- * `ai_generated` + `reviewed === false` is exactly the pair the coverage
- * calculator excludes from verification evidence. `unknown` is system/
- * migration-owned (legacy rows) and is deliberately NOT client-writable
- * (spec section 4.4: serializer choices are `{manual, ai_generated}`).
- */
-export type TestCaseOrigin = "manual" | "ai_generated" | "unknown";
-
-/** #402: off-nominal classification — mirror of `ScenarioKind`. */
-export type ScenarioKind = "nominal" | "off_nominal";
-
-/**
- * #399: additive drift summary that `TestCaseViewSet.retrieve` (and the
- * Requirement retrieve) attach to their responses — `{drifted, count}`.
- * The full per-baseline detail lives behind
- * `GET /api/v1/artifacts/{id}/baseline-membership/` (`artifactsApi.
- * baselineMembership`), which the editor header calls once per open artifact.
- */
-export interface BaselineDriftSummary {
-  drifted: boolean;
-  count: number;
-}
-
-/** Mirror of the backend TestCaseSerializer (REQ-L2-RA-001). */
-export interface TestCase {
-  id: UUID;
-  /**
-   * #399 (MAJOR-1): the backing Artifact id, distinct from the TestCase
-   * entity pk. The baseline-membership endpoint and the change-request
-   * `affected_item_ids` prefill key on Artifact ids — the editor header must
-   * send this, never `id`.
-   */
-  artifact_id?: UUID;
-  workspace_id: UUID;
-  title: string;
-  description: string;
-  status: string;
-  steps?: TestCaseStep[];
-  /** #864: real `TestCase.test_type` column; `null` when not set. */
-  test_type?: TestCaseType | null;
-  /**
-   * #424: content provenance. Absent on responses from a backend older than
-   * cluster 5 — treat `undefined` as "not asserted", never as `manual`.
-   */
-  origin?: TestCaseOrigin;
-  /**
-   * #424: human content sign-off, derived server-side from `origin` at create
-   * time (`manual` → `true`, `ai_generated` → `false`) and toggled only
-   * through `POST /testcases/{id}/review/`. Read-only in the serializer.
-   */
-  reviewed?: boolean;
-  /** #402: nominal (default) or off-nominal scenario category. */
-  scenario_kind?: ScenarioKind;
-  /** #399: additive baseline-drift summary on the detail retrieve. */
-  baseline_drift?: BaselineDriftSummary;
-  version: number;
-  uid?: string;
-  custom_fields?: CustomFields;
-  created_at: ISODateTime;
-  updated_at: ISODateTime;
 }
 
 export const testcasesApi = {

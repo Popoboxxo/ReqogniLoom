@@ -178,6 +178,26 @@ describe("ArtifactForm deprecate action (D6)", () => {
     );
   });
 
+  it("renders a transitions read failure instead of pretending the artifact is terminal", async () => {
+    vi.mocked(workflowTransitionsApi.getTransitions).mockRejectedValue(
+      Object.assign(new Error("Forbidden"), { status: 403 })
+    );
+    render(
+      <ArtifactForm
+        itemType="Risk"
+        artifactId="r-1"
+        initialValues={{ title: "T" }}
+        onSave={vi.fn()}
+        onDeprecate={vi.fn()}
+        workflowArtifactType="risk"
+      />
+    );
+
+    expect(await screen.findByTestId("artifact-form-transitions-error")).toBeInTheDocument();
+    // The failure is not mistaken for a terminal artifact: no deprecate action.
+    expect(screen.queryByTestId("artifact-form-deprecate")).not.toBeInTheDocument();
+  });
+
   it("never renders the hard-delete action and its confirm dialog", async () => {
     mockAllowed([{ target_state: "deprecated" }]);
     render(

@@ -24,7 +24,7 @@ import {
 import { architectureApi } from "../../api/architecture";
 import type { ArchitectureElement } from "../../types";
 import { useWorkspace } from "../../context/WorkspaceContext";
-import { extractErrorMessage } from "./icd-view-shared";
+import { extractErrorMessage } from "../../utils/userErrorMessage";
 
 export const icdKeys = {
   all: ["icds"] as const,
@@ -127,7 +127,7 @@ export function useIcdData(routeId?: string): IcdData {
     isLoading: !workspaceId || listQuery.isLoading,
     isLoadingArch: archQuery.isFetching,
     isLoadingDetail: !!routeId && detailQuery.isLoading,
-    error: failedQuery ? extractErrorMessage(failedQuery, "Load failed") : null,
+    error: failedQuery ? extractErrorMessage(failedQuery) || "Load failed" : null,
     selectedDetail: routeId ? (detailQuery.data ?? null) : null,
     refreshList,
     refreshDetail,

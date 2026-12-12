@@ -550,8 +550,8 @@ describe("extractApiErrorMessage (#339/#340)", () => {
     expect(extractApiErrorMessage(undefined)).toBeNull();
   });
 
-  it("extractErrorMessage still always yields a string", () => {
-    expect(extractErrorMessage({ nope: true })).toBe("[object Object]");
+  it("extractErrorMessage still always yields a string and never '[object Object]'", () => {
+    expect(extractErrorMessage({ nope: true })).toBe("");
     expect(extractErrorMessage({ error: { code: "X", message: "boom", details: [] } })).toBe(
       "boom"
     );

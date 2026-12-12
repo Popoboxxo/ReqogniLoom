@@ -3735,6 +3735,7 @@
     "deprecateTitle": "Mark artifact outdated",
     "deprecateConfirm": "Mark this artifact outdated? It will no longer appear in the active list.",
     "deprecateReason": "Reason",
+    "transitionsUnavailable": "Workflow actions could not be loaded.",
     "createRequiredHint": "Required fields are still empty: {{fields}}",
     "saveShortcutHint": "Save (Ctrl/Cmd+S)"
   },

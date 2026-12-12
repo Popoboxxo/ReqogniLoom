@@ -3735,6 +3735,7 @@
     "deprecateTitle": "Artefakt veralten lassen",
     "deprecateConfirm": "Dieses Artefakt veralten lassen? Es erscheint dann nicht mehr in der aktiven Liste.",
     "deprecateReason": "Begründung",
+    "transitionsUnavailable": "Workflow-Aktionen konnten nicht geladen werden.",
     "createRequiredHint": "Pflichtfelder fehlen noch: {{fields}}",
     "saveShortcutHint": "Speichern (Strg/Cmd+S)"
   },

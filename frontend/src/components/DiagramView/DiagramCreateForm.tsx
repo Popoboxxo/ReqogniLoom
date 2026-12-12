@@ -23,6 +23,7 @@ import {
   type FormState,
 } from "./diagram-view-shared";
 import type { DiagramType, PayloadFormat } from "../../types";
+import { toUserErrorMessage } from "../../utils/userErrorMessage";
 import styles from "./DiagramCreateForm.module.css";
 
 export interface DiagramCreateFormProps {
@@ -90,8 +91,7 @@ export function DiagramCreateForm({
       setForm(EMPTY_FORM);
       await onCreated(created.id);
     } catch (err) {
-      const msg = (err as { error?: { message?: string } })?.error?.message ?? String(err);
-      setError(msg);
+      setError(toUserErrorMessage(err, t));
     }
   };
 

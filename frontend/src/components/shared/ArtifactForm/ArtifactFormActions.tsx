@@ -89,6 +89,15 @@ export function ArtifactFormActions({ actions, onCancel }: ArtifactFormActionsPr
         </label>
       ) : null}
 
+      {/* AUD-049: a failed transitions read must not look like a terminal
+          artifact. The message is already localised by the form state; this
+          element only renders it where the workflow actions would appear. */}
+      {deprecate.transitionsError ? (
+        <p className={styles.errors} role="alert" data-testid="artifact-form-transitions-error">
+          {deprecate.transitionsError}
+        </p>
+      ) : null}
+
       {/* #1595, updated by #1732 and #2109: an empty required field no longer
           disables the create action — the click explains itself at each field.
           The summary stays, but only as the ANSWER to something the user did:

@@ -15,6 +15,7 @@ import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { icdsApi } from "../../api/icds";
 import type { ApiError, SimilarIcd, UUID } from "../../types";
+import { toUserErrorMessage } from "../../utils/userErrorMessage";
 import styles from "./SimilarIcdsPanel.module.css";
 
 interface SimilarIcdsPanelProps {
@@ -30,11 +31,6 @@ type PanelState =
   | { status: "unavailable" }
   | { status: "error"; message: string }
   | { status: "ready"; results: SimilarIcd[] };
-
-function extractMessage(err: unknown): string {
-  const e = err as { error?: { message?: string } };
-  return e?.error?.message ?? String(err);
-}
 
 export function SimilarIcdsPanel({ icdId, onSelect }: SimilarIcdsPanelProps): JSX.Element {
   const { t } = useTranslation();
@@ -52,10 +48,10 @@ export function SimilarIcdsPanel({ icdId, onSelect }: SimilarIcdsPanelProps): JS
       } else if (code === "SERVICE_UNAVAILABLE") {
         setState({ status: "unavailable" });
       } else {
-        setState({ status: "error", message: extractMessage(err) });
+        setState({ status: "error", message: toUserErrorMessage(err, t) });
       }
     }
-  }, [icdId]);
+  }, [icdId, t]);
 
   return (
     <section data-testid="similar-icds-panel" className={styles.panel}>
