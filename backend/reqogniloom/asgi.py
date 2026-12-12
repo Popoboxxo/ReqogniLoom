@@ -37,6 +37,15 @@ from reqogniloom.asgi_handler import (  # noqa: E402  (needs the app registry)
 
 application = StaleExecutorSafeASGIHandler()
 
+# #2359: when ``limit_concurrency`` is reached uvicorn answers the request
+# itself, before this application runs, with a bare text/plain 503. Replace
+# that response with the canonical envelope (Retry-After, X-Request-ID,
+# SERVICE_UNAVAILABLE). Installed here because this is the one entry point the
+# gunicorn worker and the dev ``uvicorn`` server share.
+from reqogniloom.overload import install_overload_response  # noqa: E402
+
+install_overload_response()
+
 # Serve ``/static/`` in development only.
 #
 # ``manage.py runserver`` wraps its handler in a StaticFilesHandler; a plain

@@ -1977,7 +1977,13 @@ killed silently:
   passes `--workers ${BACKEND_WORKERS:-1}` and the image CMD
   (`backend/Dockerfile`, which the minimal stack runs) uses `--workers 1`.
   Concurrency per worker is bounded by `BACKEND_THREADS` (default 16, #1166), so
-  the default stack serves 16 concurrent requests per process.
+  the default stack serves 16 concurrent requests per process. When the bound is
+  hit, uvicorn itself answers the next request with `503`
+  `SERVICE_UNAVAILABLE`, `Retry-After: 1`, an `X-Request-ID` and the canonical
+  JSON envelope (#2359, `reqogniloom/overload.py`): clients should retry with
+  backoff, it is a capacity signal rather than an outage. Raise
+  `BACKEND_THREADS` (mind the PostgreSQL slot budget above) or add workers for
+  headroom; every open MCP/SSE stream holds one slot for its lifetime.
 - Raising `BACKEND_WORKERS` logs a warning at worker startup
   (`reqogniloom/worker_memory.py` via `BoundedUvicornWorker`): it names the worker
   count and the cgroup limit and states the multiplication. Raise
