@@ -68,6 +68,7 @@ function makeActions(): ArtifactFormActionState {
       confirm: false,
       value: "",
       transition: undefined,
+      transitionsError: null,
       onRequest: noop,
       onCancel: noop,
       onChangeReason: noop,

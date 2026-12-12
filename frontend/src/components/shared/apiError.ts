@@ -30,6 +30,8 @@
  * the primary read.
  */
 
+import { extractErrorMessage as extractUserErrorMessage } from "../../utils/userErrorMessage";
+
 /**
  * Both accepted body shapes. `details` is only on the canonical one; nothing
  * here reads it, so it stays optional rather than lying about the flat form.
@@ -52,10 +54,10 @@ export function errorCode(err: unknown): string | null {
 /**
  * Read the human-readable sentence out of either envelope shape.
  *
- * Kept separate from `client.ts`'s `extractApiErrorMessage`: that helper
- * prefers `details[0].errors[0]` (field-level serializer rejections), whereas
- * the `LAST_ADMIN` sentence `parseLastAdminMessage` needs verbatim lives in the
- * top-level `message`.
+ * Kept separate from the canonical `extractApiErrorMessage` in
+ * `utils/userErrorMessage.ts`: that helper prefers `details[0].errors[0]`
+ * (field-level serializer rejections), whereas the `LAST_ADMIN` sentence
+ * `parseLastAdminMessage` needs verbatim lives in the top-level `message`.
  */
 export function extractMessage(err: unknown): string | null {
   const candidate = err as { error?: unknown; message?: unknown } | null | undefined;
@@ -68,28 +70,14 @@ export function extractMessage(err: unknown): string | null {
 }
 
 /**
- * `extractMessage` with the `String(err)` fallback every call site wants, so
- * the generic error paths in `PermissionsSection` stay one line.
+ * `extractMessage` with a safe fallback for the generic error paths, one line
+ * at the call site. Delegates to the canonical helper in
+ * `utils/userErrorMessage.ts` (AUD-047) so this module cannot drift from the
+ * rest of the UI; `extractMessage` above stays because `parseLastAdminMessage`
+ * needs the top-level sentence verbatim.
  */
 export function extractErrorMessage(err: unknown): string {
-  const message = extractMessage(err);
-  if (message !== null) return message;
-  // A transport failure has no server sentence to echo; "" lets the caller's
-  // localized fallback win (mirrors api/client.extractErrorMessage).
-  if (err instanceof TypeError) return "";
-  if (err instanceof Error) {
-    const lower = err.message.trim().toLowerCase();
-    if (
-      lower === "failed to fetch" ||
-      lower === "load failed" ||
-      lower === "network request failed" ||
-      lower === "the network connection was lost." ||
-      lower === "networkerror when attempting to fetch resource."
-    ) {
-      return "";
-    }
-  }
-  return String(err);
+  return extractUserErrorMessage(err);
 }
 
 /** Whether this body is the last-admin refusal, in either shape. */

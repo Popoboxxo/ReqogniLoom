@@ -12,6 +12,73 @@ import type { CustomFields, ISODateTime, SystemFieldValues, UUID } from "./commo
 // TestCase (mirrors TestCaseSerializer)
 // ---------------------------------------------------------------------------
 
+/**
+ * The five Gherkin step kinds the backend distinguishes (issue #1564).
+ *
+ * These support types live here, next to the canonical `TestCase`, and are
+ * re-exported from `api/testcases.ts` so every existing import path keeps
+ * working (AUD-048: the TestCase shape was declared twice and drifted).
+ */
+export type StepType = "given" | "when" | "then" | "and" | "but";
+
+/**
+ * A single typed TestCase step, as persisted in the backend
+ * `TestCase.steps` JSONField. The pre-#1564 shape `{ step, expected_result }`
+ * is still accepted by every write path and is normalised on read (see
+ * `utils/testSteps.ts`).
+ */
+export interface TestCaseStep {
+  /** Stable backend-assigned id; absent on a not-yet-saved step. */
+  id?: string;
+  step_type: StepType;
+  text: string;
+}
+
+/**
+ * Real `TestCase.test_type` model column (#864, B6a) — mirrors
+ * `persistence/models.py::TestCaseType` (lowercase wire values). Distinct from
+ * the legacy Title-case `artifact_type` tag handled by the MCP/legacy service
+ * path.
+ */
+export type TestCaseType =
+  "system" | "integration" | "unit" | "inspection" | "analysis" | "demonstration";
+
+/**
+ * #424: provenance of a TestCase's content — mirror of
+ * `persistence/models.py::TestCaseOrigin`.
+ *
+ * `ai_generated` + `reviewed === false` is exactly the pair the coverage
+ * calculator excludes from verification evidence. `unknown` is system/
+ * migration-owned (legacy rows) and is deliberately NOT client-writable
+ * (spec section 4.4: serializer choices are `{manual, ai_generated}`).
+ */
+export type TestCaseOrigin = "manual" | "ai_generated" | "unknown";
+
+/** #402: off-nominal classification — mirror of `ScenarioKind`. */
+export type ScenarioKind = "nominal" | "off_nominal";
+
+/**
+ * #399: additive drift summary that `TestCaseViewSet.retrieve` (and the
+ * Requirement retrieve) attach to their responses — `{drifted, count}`.
+ * The full per-baseline detail lives behind
+ * `GET /api/v1/artifacts/{id}/baseline-membership/` (`artifactsApi.
+ * baselineMembership`), which the editor header calls once per open artifact.
+ */
+export interface BaselineDriftSummary {
+  drifted: boolean;
+  count: number;
+}
+
+/**
+ * The ONE canonical TestCase shape (AUD-048).
+ *
+ * It is the union of what the two former declarations exposed: the
+ * `@/types` view (suspect, the `SystemFieldValues` actor/priority fields,
+ * linked requirement ids) and the `@/api/testcases` view (steps, test_type,
+ * origin/reviewed/scenario_kind/baseline_drift). Consumers no longer see a
+ * different TestCase depending on their import path; `api/testcases.ts`
+ * re-exports this interface.
+ */
 export interface TestCase extends SystemFieldValues {
   id: UUID;
   workspace_id: UUID;
@@ -24,13 +91,23 @@ export interface TestCase extends SystemFieldValues {
   title: string;
   description: string;
   status: string;
+  steps?: TestCaseStep[];
+  /** #864: real `TestCase.test_type` column; `null` when not set. */
+  test_type?: TestCaseType | null;
   suspect?: boolean;
-  /** #424: content provenance (`manual` | `ai_generated` | `unknown`). */
-  origin?: "manual" | "ai_generated" | "unknown";
-  /** #424: human content sign-off — only toggled via the review endpoint. */
+  /**
+   * #424: content provenance. Absent on responses from a backend older than
+   * cluster 5 — treat `undefined` as "not asserted", never as `manual`.
+   */
+  origin?: TestCaseOrigin;
+  /**
+   * #424: human content sign-off, derived server-side from `origin` at create
+   * time (`manual` → `true`, `ai_generated` → `false`) and toggled only
+   * through `POST /testcases/{id}/review/`. Read-only in the serializer.
+   */
   reviewed?: boolean;
-  /** #402: `nominal` (default) or `off_nominal`. */
-  scenario_kind?: "nominal" | "off_nominal";
+  /** #402: nominal (default) or off-nominal scenario category. */
+  scenario_kind?: ScenarioKind;
   /**
    * #2351: the Requirement side of this TestCase's `verifies` links
    * (read-only response representation, sorted, `[]` not null). The singular
@@ -39,7 +116,7 @@ export interface TestCase extends SystemFieldValues {
    */
   linked_requirement_ids?: UUID[];
   /** #399: additive baseline-drift summary on the detail retrieve. */
-  baseline_drift?: { drifted: boolean; count: number };
+  baseline_drift?: BaselineDriftSummary;
   version: number;
   uid?: string;
   custom_fields?: CustomFields;

@@ -20,7 +20,8 @@
  * - Accepts/sends JSON; sends Accept-Language from i18n.
  */
 
-import type { ApiError, ApiErrorDetail, PaginatedResponse } from "../types";
+import type { PaginatedResponse } from "../types";
+import { readErrorMeta, type ErrorMeta } from "../utils/userErrorMessage";
 import {
   ApiRequestError,
   ForbiddenError,
@@ -717,117 +718,25 @@ export const apiClient = {
 // ---------------------------------------------------------------------------
 // Error message extraction (REQ-L2-RF-011)
 // ---------------------------------------------------------------------------
+//
+// The readers live in `utils/userErrorMessage.ts` (AUD-047): one module owns
+// the error shapes so the UI helper (`toUserErrorMessage`) and the legacy
+// string helper can never drift apart again. They stay re-exported here
+// because this module is the documented import point for API consumers and
+// their existing test doubles.
 
-/**
- * Extract a message that is safe to *show a user*, or `null` when the thrown
- * value carries none.
- *
- * Prefers the first field-level detail
- * (`error.details[0].errors[0]` — e.g. the free-text/XSS guard's
- * "contains disallowed content: ..." on `title`, GitHub #340) over the
- * generic top-level `error.message`, because the top-level message of a
- * serializer rejection is only the localised "Validation failed" placeholder
- * (`build_error_response` in `backend/rest_api/serializers.py`).
- *
- * Typed errors thrown by {@link apiFetch} itself (`ForbiddenError`,
- * `UnprocessableEntityError`, `RequestTimeoutError`) are plain `Error`
- * subclasses with a user-facing message, so those are returned too.
- *
- * Returning `null` — instead of `String(err)` — is the point: it lets a caller
- * fall back to its own localised copy ("Failed to create requirement.")
- * for a genuinely opaque failure without ever rendering an `[object Object]`
- * dump, while still preferring the server's specific reason when there is one:
- *
- * ```ts
- * setCreateError(extractApiErrorMessage(err) ?? t("req.createFailed"));
- * ```
- */
-/** Structured view of a thrown API error — typed base first, legacy envelope second. */
-export interface ApiErrorMeta {
-  status?: number;
-  code?: string;
-  details: ApiErrorDetail[];
-  requestId?: string;
-  message?: string;
-}
+export type ApiErrorMeta = ErrorMeta;
 
-/** Read `status`/`code`/`details`/`requestId` from the typed base when present. */
+/** Read `status`/`code`/`details`/`requestId` from the typed base or the legacy envelope. */
 export function getApiErrorMeta(err: unknown): ApiErrorMeta {
-  if (err instanceof ApiRequestError) {
-    return {
-      status: err.status,
-      code: err.code,
-      details: err.details,
-      requestId: err.requestId,
-      message: err.message || err.error?.message,
-    };
-  }
-  const apiErr = err as Partial<ApiError> | null;
-  return {
-    code: apiErr?.error?.code,
-    details: apiErr?.error?.details ?? [],
-    message: apiErr?.error?.message,
-  };
+  return readErrorMeta(err);
 }
 
-/**
- * Raw browser transport strings that must never be rendered as an error
- * message (they say nothing actionable and look like a crash). Shared by
- * `toUserErrorMessage` and every legacy caller of `extractErrorMessage`.
- */
-const TRANSPORT_ERROR_MESSAGES = new Set([
-  "failed to fetch",
-  "load failed",
-  "networkerror when attempting to fetch resource.",
-  "network request failed",
-  "the network connection was lost.",
-]);
-
-/** Whether *err* is a fetch/transport failure rather than an API rejection. */
-export function isTransportError(err: unknown): boolean {
-  if (err instanceof TypeError) return true;
-  if (err instanceof Error) {
-    return TRANSPORT_ERROR_MESSAGES.has(err.message.trim().toLowerCase());
-  }
-  return false;
-}
-
-export function extractApiErrorMessage(err: unknown): string | null {
-  // R2A-006: the structured fields of the typed base win over the legacy raw
-  // `{ error }` envelope, which stays as a fallback for hand-built objects and
-  // mocks so existing callers see identical messages.
-  const { details, message } = getApiErrorMeta(err);
-  const detail = details[0];
-  const detailMsg = detail?.errors?.[0];
-  // Qualify with the field the server named. Field-level messages are written
-  // to be read next to their field ("is required", "does not match ..."), but
-  // every caller here renders them detached from the form — as a dialog-level
-  // alert — where a bare "is required" says nothing about *what* is required.
-  // The server already sends `details[0].field`; dropping it was the whole
-  // defect.
-  if (detailMsg) return detail?.field ? `${detail.field}: ${detailMsg}` : detailMsg;
-  if (message) return message;
-  if (err instanceof Error && err.message) {
-    return isTransportError(err) ? null : err.message;
-  }
-  return null;
-}
-
-/**
- * Extract a human-readable message from a thrown ApiError. Prefers the
- * first field-level detail (e.g. serializer validation on parent_id)
- * over the generic top-level message.
- *
- * Always returns a string; use {@link extractApiErrorMessage} when a
- * localised fallback should win over a stringified unknown value.
- */
-export function extractErrorMessage(err: unknown): string {
-  const message = extractApiErrorMessage(err);
-  if (message !== null) return message;
-  // A transport failure has no useful server sentence; return "" so callers'
-  // localized fallbacks (a `t(...)` expression) win instead of echoing the browser.
-  return isTransportError(err) ? "" : String(err);
-}
+export {
+  extractApiErrorMessage,
+  extractErrorMessage,
+  isTransportError,
+} from "../utils/userErrorMessage";
 
 // ---------------------------------------------------------------------------
 // Paginated list helper

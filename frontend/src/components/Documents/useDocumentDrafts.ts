@@ -24,6 +24,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { documentsApi } from "../../api/documents";
 import { artifactsApi, extractBulkErrors } from "../../api/artifacts";
 import type { DocumentReading, UUID } from "../../types";
+import { readErrorMeta } from "../../utils/userErrorMessage";
 
 /** What a successful write tells the caller: which document, at which version. */
 export type UpdatedDocument = { id: string; version: number };
@@ -132,38 +133,23 @@ function classifyFieldError(
   status: "conflict" | "error";
   message?: string;
 } {
-  const body = error as
-    | {
-        error?: {
-          code?: string;
-          message?: string;
-          details?: ReadonlyArray<{ field?: string; errors?: string[] }>;
-        };
-        message?: string;
-      }
-    | null
-    | undefined;
+  const meta = readErrorMeta(error);
 
-  const code = body?.error?.code;
-  const message = body?.error?.message ?? body?.message;
-
-  if (code === "PRECONDITION_FAILED" || code === "CONFLICT") {
-    return { status: "conflict", message };
+  if (meta.code === "PRECONDITION_FAILED" || meta.code === "CONFLICT") {
+    return { status: "conflict", message: meta.message };
   }
 
   // A validation rejection names the offender per field
   // (`details: [{field, errors[]}]`). That sentence is the actionable one —
   // the envelope's top-level message is only the generic "Validation failed"
   // placeholder — so it wins over the generic text.
-  const details = body?.error?.details;
-  if (Array.isArray(details)) {
-    const match =
-      details.find((detail) => detail.field === field) ?? details.find((detail) => detail.field);
-    const detailMessage = match?.errors?.[0];
-    if (detailMessage) return { status: "error", message: detailMessage };
-  }
+  const match =
+    meta.details.find((detail) => detail.field === field) ??
+    meta.details.find((detail) => detail.field);
+  const detailMessage = match?.errors?.[0];
+  if (detailMessage) return { status: "error", message: detailMessage };
 
-  return { status: "error", message };
+  return { status: "error", message: meta.message };
 }
 
 export function useDocumentDrafts(

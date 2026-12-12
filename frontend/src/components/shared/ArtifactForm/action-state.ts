@@ -63,6 +63,13 @@ export interface ArtifactFormActionState {
     confirm: boolean;
     value: string;
     transition: WorkflowAllowedTransition | undefined;
+    /**
+     * AUD-049: the transitions read failed (403/404/500/network). Already
+     * localised; `null` while the read succeeded or is still in flight. It is
+     * deliberately distinct from `transition === undefined`, which also covers
+     * a genuinely terminal artifact.
+     */
+    transitionsError: string | null;
     onDeprecate?: (targetState: string, changeReason?: string) => Promise<void>;
     onRequest: () => void;
     onCancel: () => void;

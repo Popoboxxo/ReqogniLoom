@@ -6,6 +6,7 @@
  */
 import { noLiteralColorInInlineStyle } from "./no-literal-color-in-inline-style.js";
 import { noStaticInlineStyle } from "./no-static-inline-style.js";
+import { noLegacyErrorCast } from "./no-legacy-error-cast.js";
 
 export const localRulesPlugin = {
   meta: { name: "eslint-plugin-local", version: "1.0.0" },
@@ -22,5 +23,8 @@ export const localRulesPlugin = {
     // compatibility of the rule id — nothing outside this package currently
     // references it. Never diverge the two entries.
     "no-hex-color-in-inline-style": noLiteralColorInInlineStyle,
+    // AUD-047: rejects the hand-rolled `err as { error?: { message?: string } }`
+    // cast that bypasses the canonical helpers in src/utils/userErrorMessage.
+    "no-legacy-error-cast": noLegacyErrorCast,
   },
 };

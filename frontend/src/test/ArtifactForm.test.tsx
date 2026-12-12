@@ -1747,6 +1747,7 @@ describe("ActionState contract (R2F-002)", () => {
         confirm: false,
         value: "",
         transition: undefined,
+        transitionsError: null,
         onRequest: () => undefined,
         onCancel: () => undefined,
         onChangeReason: () => undefined,

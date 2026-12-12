@@ -270,7 +270,10 @@ export function useArtifactFormState({
   const isCreateMode = artifactId === null;
   const changeReasonNeeded = requiresChangeReason && artifactId !== null && !isReadOnly;
   const changeReasonMissing = changeReasonNeeded && !changeReason.trim();
-  const allowedTransitions = useAllowedTransitions(workflowArtifactType, artifactId);
+  const { transitions: allowedTransitions, error: transitionsError } = useAllowedTransitions(
+    workflowArtifactType,
+    artifactId
+  );
   const deprecateTransition = isReadOnly ? undefined : findOutdatedTransition(allowedTransitions);
   const deprecateReasonNeeded = deprecateTransition?.requires_change_reason === true;
   const deprecateReasonMissing = deprecateReasonNeeded && !deprecateReason.trim();
@@ -860,6 +863,11 @@ export function useArtifactFormState({
       confirm: confirmDeprecate,
       value: deprecateReason,
       transition: deprecateTransition,
+      // AUD-049: a failed transitions read is a visible state, not "terminal".
+      // The hook keeps the raw rejection; the message is localised here.
+      transitionsError: transitionsError
+        ? toUserErrorMessage(transitionsError, t, t("artifactForm.transitionsUnavailable"))
+        : null,
       onDeprecate,
       onRequest: () => setConfirmDeprecate(true),
       onCancel: () => {

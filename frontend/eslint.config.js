@@ -9,6 +9,7 @@ import jsxA11y from "eslint-plugin-jsx-a11y";
 import globals from "globals";
 
 import { localRulesPlugin } from "./eslint-rules/index.js";
+import { LEGACY_ERROR_CAST_FILES } from "./eslint-rules/legacy-error-cast-files.js";
 import { LEGACY_INLINE_STYLE_HEX_FILES } from "./eslint-rules/legacy-inline-style-hex-files.js";
 import { LEGACY_STATIC_INLINE_STYLE_FILES } from "./eslint-rules/legacy-static-inline-style-files.js";
 
@@ -128,6 +129,12 @@ export default [
       // kept as a plugin-level alias in eslint-rules/index.js.
       "local/no-literal-color-in-inline-style": "error",
 
+      // (3) AUD-047: no hand-rolled error-shape casts. On its own rule id so
+      // the frozen backlog below can switch off exactly this rule without
+      // touching the aria-modal selector. See
+      // eslint-rules/no-legacy-error-cast.js.
+      "local/no-legacy-error-cast": "error",
+
       // (2) `aria-modal` is only valid on an element that is actually a
       // dialog. jsx-a11y has no built-in rule for this pairing
       // (`role-supports-aria-props` only checks props against an *explicit*
@@ -148,6 +155,15 @@ export default [
             'aria-modal requires role="dialog" on the same element. Prefer the shared <Dialog> component (src/components/shared/Dialog) instead of hand-building a modal.',
         },
       ],
+    },
+  },
+  // AUD-047 backlog: the pre-existing error-cast carriers stay exempt from
+  // the new rule (never add a path here to silence a new cast). The list only
+  // shrinks as files migrate to toUserErrorMessage.
+  {
+    files: LEGACY_ERROR_CAST_FILES,
+    rules: {
+      "local/no-legacy-error-cast": "off",
     },
   },
   // (3) No static inline style object literals in JSX (#876, Option C).

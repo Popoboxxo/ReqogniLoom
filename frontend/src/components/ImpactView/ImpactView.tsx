@@ -46,6 +46,7 @@ import type { SearchHit } from "../../api/search";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { getLinkTypeLabel } from "../../constants/traceLinkLabels";
 import { safeSessionStorage } from "../../utils/safeStorage";
+import { toUserErrorMessage } from "../../utils/userErrorMessage";
 import { PageHeader } from "../shared/PageHeader";
 import { IMPACT_PRESET_STORAGE_KEY } from "./impact-preset";
 import {
@@ -197,7 +198,7 @@ function ArtifactTreeNode({
         setEdges(toChildEdges(node.id, resp.results, childVisitedIds));
         if (!node.title) setResolvedSelf(selfTitleFromLinks(node.id, resp.results));
       } catch (err: unknown) {
-        const msg = (err as { error?: { message?: string } })?.error?.message ?? String(err);
+        const msg = toUserErrorMessage(err, t);
         setError(msg);
         setEdges([]);
       } finally {
@@ -376,7 +377,7 @@ export function ImpactView(): JSX.Element {
       setHits(resp.results);
       setHasSearched(true);
     } catch (err: unknown) {
-      const msg = (err as { error?: { message?: string } })?.error?.message ?? String(err);
+      const msg = toUserErrorMessage(err, t);
       setSearchError(msg);
       setHits([]);
       setHasSearched(false);

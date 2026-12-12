@@ -16,6 +16,7 @@
 
 import { useContext, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { toUserErrorMessage } from "../../utils/userErrorMessage";
 import { QueryClient, QueryClientContext, QueryClientProvider } from "@tanstack/react-query";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { type MetricCatalogEntry, type MetricsResult } from "../../api/metrics";
@@ -465,9 +466,8 @@ function MetricsDashboardContent(): JSX.Element {
   const error = useMemo(() => {
     const err = metricsQuery.error;
     if (!err) return null;
-    const apiMessage = (err as unknown as { error?: { message?: string } }).error?.message;
-    return apiMessage ?? String(err);
-  }, [metricsQuery.error]);
+    return toUserErrorMessage(err, t);
+  }, [metricsQuery.error, t]);
 
   // Reset the sparkline history when the context changes. Declared before the
   // append effect on purpose: when react-query already has a cached payload for

@@ -21,6 +21,7 @@ import { stakeholderNeedApi } from "../../../api/stakeholder-need";
 import { testcasesApi } from "../../../api/testcases";
 import type { TableRow } from "../../../api/table-views";
 import { optionText } from "../../../utils/enumLabels";
+import { readErrorMeta } from "../../../utils/userErrorMessage";
 import type { TableColumn } from "./columnModel";
 import styles from "./ArtifactTable.module.css";
 
@@ -59,24 +60,14 @@ export interface InlineCellEditorProps {
 }
 
 function classify(error: unknown): { conflict: boolean; message: string } {
-  const body = error as
-    | {
-        error?: {
-          code?: string;
-          message?: string;
-          details?: ReadonlyArray<{ field?: string; errors?: string[] }>;
-        };
-      }
-    | null
-    | undefined;
-  const code = body?.error?.code;
-  if (code === "PRECONDITION_FAILED" || code === "CONFLICT") {
-    return { conflict: true, message: body?.error?.message ?? code };
+  const meta = readErrorMeta(error);
+  if (meta.code === "PRECONDITION_FAILED" || meta.code === "CONFLICT") {
+    return { conflict: true, message: meta.message ?? meta.code };
   }
-  const detail = body?.error?.details?.find(Boolean)?.errors?.[0];
+  const detail = meta.details.find(Boolean)?.errors?.[0];
   return {
     conflict: false,
-    message: detail ?? body?.error?.message ?? String(error),
+    message: detail ?? meta.message ?? String(error),
   };
 }
 

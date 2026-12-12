@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { TFunction } from "i18next";
 import { ApiRequestError } from "../api/errors";
 import { RequestTimeoutError } from "../api/client";
-import { classifyUserError, toUserErrorMessage } from "./userErrorMessage";
+import {
+  classifyUserError,
+  extractApiErrorMessage,
+  extractErrorMessage,
+  toUserErrorMessage,
+} from "./userErrorMessage";
 
 const t = ((key: string) => key) as unknown as TFunction;
 
@@ -48,5 +53,25 @@ describe("toUserErrorMessage", () => {
     expect(
       toUserErrorMessage(new TypeError("Failed to fetch"), t, "Speichern fehlgeschlagen.")
     ).toBe("Speichern fehlgeschlagen. errors.network");
+  });
+});
+
+describe("extractErrorMessage", () => {
+  it("never renders '[object Object]' for an opaque object", () => {
+    expect(extractErrorMessage({ nope: true })).toBe("");
+  });
+
+  it("never returns a raw browser transport sentence", () => {
+    expect(extractApiErrorMessage(new TypeError("Failed to fetch"))).toBeNull();
+    expect(extractErrorMessage(new Error("Load failed"))).toBe("");
+  });
+
+  it("still reads a flat DRF detail body", () => {
+    expect(extractErrorMessage({ detail: "Not found." })).toBe("Not found.");
+  });
+
+  it("keeps a thrown string and a thrown Error message", () => {
+    expect(extractErrorMessage("boom")).toBe("boom");
+    expect(extractErrorMessage(new Error("kaputt"))).toBe("kaputt");
   });
 });

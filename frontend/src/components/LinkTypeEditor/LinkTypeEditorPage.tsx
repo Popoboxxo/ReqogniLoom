@@ -20,6 +20,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Lock } from "lucide-react";
+import { toUserErrorMessage } from "../../utils/userErrorMessage";
 import { LINK_TYPE_SUBTYPE_TYPES, linkTypesApi, splitPairType } from "../../api/link-types";
 import type {
   GlobalLinkType,
@@ -105,12 +106,6 @@ function fromFormState(form: FormState): LinkTypeDefinition {
 
 function isWorkspaceRow(row: LinkTypeRow): row is WorkspaceLinkType {
   return "is_customized" in row;
-}
-
-function errorMessage(err: unknown): string {
-  if (err instanceof Error) return err.message;
-  const apiErr = err as { error?: { message?: string } };
-  return apiErr?.error?.message ?? String(err);
 }
 
 // ---------------------------------------------------------------------------
@@ -561,14 +556,14 @@ export function LinkTypeEditorPage({ scope }: LinkTypeEditorPageProps): JSX.Elem
           if (!cancelled) setRows(data);
         }
       } catch (err) {
-        if (!cancelled) setError(errorMessage(err));
+        if (!cancelled) setError(toUserErrorMessage(err, t));
       }
     }
     void load();
     return () => {
       cancelled = true;
     };
-  }, [scope, workspaceId]);
+  }, [scope, workspaceId, t]);
 
   const openEdit = (row: LinkTypeRow): void => {
     setEditingKey(row.key);
@@ -613,7 +608,7 @@ export function LinkTypeEditorPage({ scope }: LinkTypeEditorPageProps): JSX.Elem
       }
       closeForm();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(toUserErrorMessage(err, t));
     } finally {
       setSaving(false);
     }
@@ -626,7 +621,7 @@ export function LinkTypeEditorPage({ scope }: LinkTypeEditorPageProps): JSX.Elem
       const updated = await linkTypesApi.resetForWorkspace(workspaceId, key);
       setRows((prev) => prev.map((row) => (row.key === key ? updated : row)));
     } catch (err) {
-      setError(errorMessage(err));
+      setError(toUserErrorMessage(err, t));
     }
   };
 

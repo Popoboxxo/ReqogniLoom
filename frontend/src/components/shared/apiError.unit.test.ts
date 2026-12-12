@@ -78,7 +78,7 @@ describe("extractMessage", () => {
 });
 
 describe("extractErrorMessage", () => {
-  it("falls back to String(err) so generic error paths stay one line", () => {
+  it("reads the message out of the legacy flat envelope", () => {
     expect(extractErrorMessage(FLAT)).toBe("leave workspace Team Alpha");
   });
 
@@ -86,8 +86,12 @@ describe("extractErrorMessage", () => {
     expect(extractErrorMessage(new Error("boom"))).toBe("boom");
   });
 
-  it("stringifies whatever has no message at all", () => {
+  it("keeps a thrown string as-is", () => {
     expect(extractErrorMessage("plain string failure")).toBe("plain string failure");
+  });
+
+  it("never returns '[object Object]' for an opaque object", () => {
+    expect(extractErrorMessage({ nope: true })).toBe("");
   });
 });
 

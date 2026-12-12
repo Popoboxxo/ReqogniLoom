@@ -44,6 +44,7 @@ import { CreateTraceLinkDialog } from "../shared/CreateTraceLinkDialog";
 import { RequirementTreeNode, type HierarchyNode } from "./RequirementTreeNode";
 import { useHasRole } from "../../hooks/useHasRole";
 import { getLinkTypeLabel } from "../../constants/traceLinkLabels";
+import { toUserErrorMessage } from "../../utils/userErrorMessage";
 import styles from "./ReqTraceLinkPanel.module.css";
 import type { Requirement, TraceLink, UUID, TestCase, ArchitectureElement } from "../../types";
 
@@ -145,7 +146,7 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
         setLinks(resp.results);
       } catch (err: unknown) {
         if (cancelled) return;
-        const msg = (err as { error?: { message?: string } })?.error?.message ?? String(err);
+        const msg = toUserErrorMessage(err, t);
         setError(msg);
       } finally {
         if (!cancelled) setIsLoading(false);
@@ -156,7 +157,7 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [workspaceId, requirementId, reloadKey]);
+  }, [workspaceId, requirementId, reloadKey, t]);
 
   // Load TestCases
   useEffect(() => {
@@ -168,14 +169,14 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        const msg = (err as { error?: { message?: string } })?.error?.message ?? String(err);
+        const msg = toUserErrorMessage(err, t);
 
         console.warn("Failed to load TestCases for trace-link target list:", msg);
       });
     return () => {
       cancelled = true;
     };
-  }, [workspaceId]);
+  }, [workspaceId, t]);
 
   // Load ArchitectureElements
   useEffect(() => {
@@ -187,14 +188,14 @@ export const ReqTraceLinkPanel: React.FC<ReqTraceLinkPanelProps> = ({
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        const msg = (err as { error?: { message?: string } })?.error?.message ?? String(err);
+        const msg = toUserErrorMessage(err, t);
 
         console.warn("Failed to load ArchitectureElements for trace-link target list:", msg);
       });
     return () => {
       cancelled = true;
     };
-  }, [workspaceId]);
+  }, [workspaceId, t]);
 
   const testCasesById = React.useMemo(() => {
     const m: Record<UUID, TestCase> = {};
