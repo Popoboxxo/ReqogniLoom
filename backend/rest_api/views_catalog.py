@@ -219,6 +219,7 @@ from rest_api.query_params import (
     parse_change_reason,
     parse_include_outdated,
     parse_int_param,
+    parse_page_size,
     parse_uuid_param,
     parse_workspace_id,
     reject_unknown_query_params,
@@ -1235,7 +1236,10 @@ class AllocationListView(APIView):
                 location=OpenApiParameter.QUERY,
                 required=False,
                 default=200,
-                description="Page size (1..500).",
+                description=(
+                    "Page size (1..500, default 200). Values above 500 are "
+                    "clamped; 0 and negative values are rejected with 400."
+                ),
             ),
             OpenApiParameter(
                 "offset",
@@ -1243,7 +1247,7 @@ class AllocationListView(APIView):
                 location=OpenApiParameter.QUERY,
                 required=False,
                 default=0,
-                description="Rows to skip.",
+                description="Rows to skip (>= 0, default 0).",
             ),
         ],
         responses={
@@ -1273,6 +1277,34 @@ class AllocationListView(APIView):
         except (TypeError, ValueError):
             return Response(
                 build_error_response("VALIDATION_ERROR", lang),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # #2361: the same page_size semantics as every other paginated
+        # endpoint (below 1 -> 400, above the ceiling -> observable clamp)
+        # instead of handing the raw integer to the service.
+        try:
+            page_size = parse_page_size(
+                request.query_params.get("page_size", 200), maximum=500
+            )
+        except ValueError as exc:
+            return Response(
+                build_error_response(
+                    "VALIDATION_ERROR",
+                    lang,
+                    details=[{"field": "page_size", "errors": [str(exc)]}],
+                ),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            offset = parse_int_param(request.query_params, "offset", minimum=0) or 0
+        except ValueError as exc:
+            return Response(
+                build_error_response(
+                    "VALIDATION_ERROR",
+                    lang,
+                    details=[{"field": "offset", "errors": [str(exc)]}],
+                ),
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -1306,8 +1338,8 @@ class AllocationListView(APIView):
                     else None
                 ),
                 intent=request.query_params.get("intent"),
-                limit=int(request.query_params.get("page_size") or 200),
-                offset=int(request.query_params.get("offset") or 0),
+                limit=page_size,
+                offset=offset,
             )
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
             return _service_error_response(exc, lang)
