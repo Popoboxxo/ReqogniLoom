@@ -39,6 +39,7 @@ from rest_framework.response import Response
 
 from application.bulk_update_service import MAX_ENTRIES, MAX_TRANSITION_IDS
 from application.test_steps import normalize_steps, validate_steps
+from link_types.builtin import builtin_pair_matrix
 from persistence.models import (
     Document,
     ElementType,
@@ -62,6 +63,20 @@ from .serializers_common import (
 )
 
 
+#: OpenAPI description of ``link_type`` (#2349). The matrix half is generated
+#: from ``link_types.builtin`` so the documented pairs can never drift from the
+#: seeded catalog; the matching rules are the ones ``link_types.catalog``
+#: enforces. A workspace may customize its catalog, hence the pointer to the
+#: per-workspace definitions endpoint.
+_LINK_TYPE_HELP_TEXT = (
+    "Trace link type key. Built-in allowed pairs (source -> target):\n"
+    f"{builtin_pair_matrix()}\n"
+    "`*` matches any artifact type. A side tagged `Typ:Subtag` (e.g. "
+    "`ArchitectureElement:function`) matches only that sub-type, while an "
+    "untagged side matches every sub-type. A workspace may customize its "
+    "catalog: `GET /api/v1/workspaces/{workspace_id}/link-type-definitions/` "
+    "serves the effective matrix."
+)
 
 
 class TraceLinkSerializer(UnknownFieldRejectionMixin, PresetAwareSerializerMixin, serializers.Serializer):
@@ -85,7 +100,9 @@ class TraceLinkSerializer(UnknownFieldRejectionMixin, PresetAwareSerializerMixin
     # #1270: unambiguous aliases of source_id/target_id (read-only), same values.
     source_artifact_id = serializers.UUIDField(read_only=True)
     target_artifact_id = serializers.UUIDField(read_only=True)
-    link_type = serializers.CharField(max_length=64)
+    link_type = serializers.CharField(
+        max_length=64, help_text=_LINK_TYPE_HELP_TEXT
+    )
     # Q1.6: why these two artifacts are connected. Free text on a trust
     # boundary, so sanitized and capped like change_reason (B006/#104) — an
     # unbounded TextField-backed field accepts unbounded payloads.

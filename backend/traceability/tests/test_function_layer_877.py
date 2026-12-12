@@ -1,14 +1,16 @@
 """#877 / Plan B B3-T3 — the functional architecture layer.
 
-``performs`` (element -> function) and the ``satisfies`` function pair
-(Requirement -> ``ArchitectureElement:function``) are pinned end to end: both
-edges are creatable through ``POST /api/v1/trace-links/`` in a real workspace
-catalog, a non-function target is a 400 naming ``ArchitectureElement:function``,
-the ``satisfies`` pair does not widen to components, and the audit-rule fix
-(review finding R-B3-1) holds — TRACE-P3 accepts the incoming ``satisfies`` as
-justification for a **function** element (otherwise every function blocks the
-baseline) while a component without ``allocated-to`` stays a BLOCKER, and
-ARCH-003 emits nothing for a function that has no allocation.
+``performs`` (element -> function) is pinned end to end: it is creatable
+through ``POST /api/v1/trace-links/`` in a real workspace catalog and a
+non-function target is a 400 naming ``ArchitectureElement:function``. The
+``satisfies`` pair was function-only here; since #2349 it is the untagged
+``Requirement -> ArchitectureElement`` and therefore matches every element
+type (the function case included, see the parametrised tests below). The
+audit-rule fix (review finding R-B3-1) holds unchanged: TRACE-P3 accepts the
+incoming ``satisfies`` as justification for a **function** element (otherwise
+every function blocks the baseline) while a component without ``allocated-to``
+stays a BLOCKER, and ARCH-003 emits nothing for a function that has no
+allocation.
 
 KA-G-10: every test uses a real ``Workspace`` row (and a real
 ``ArchitectureElement`` row where the sub-type tag must be derived).
@@ -223,24 +225,32 @@ def test_requirement_satisfies_function() -> None:
 
 
 @pytest.mark.django_db
-def test_requirement_satisfies_component_rejected() -> None:
-    """The function pair must not widen ``satisfies`` to every element type."""
+@pytest.mark.parametrize("element_type", ["subsystem", "component"])
+def test_requirement_satisfies_every_element_type(element_type: str) -> None:
+    """#2349: ``satisfies`` is no longer limited to function elements.
+
+    The pair is untagged (``Requirement -> ArchitectureElement``), so the
+    catalog accepts a subsystem and a component as well - the V-model chain
+    Requirement -> Subsystem the issue measured as a 400.
+    """
     tenant, user, workspace = _rest_scenario()
     requirement = _requirement_artifact(tenant, workspace)
-    component, _ = _element_rows(tenant, workspace, title="Sensor")
+    element, _ = _element_rows(
+        tenant, workspace, element_type=element_type, title="System"
+    )
 
     response = _client(user).post(
         "/api/v1/trace-links/",
         {
             "source_id": str(requirement.id),
-            "target_id": str(component.id),
+            "target_id": str(element.id),
             "link_type": "satisfies",
         },
         format="json",
     )
 
-    assert response.status_code == 400, response.content
-    assert "ArchitectureElement:function" in response.content.decode()
+    assert response.status_code == 201, response.content
+    assert response.json()["link_type"] == "satisfies"
 
 
 # ---------------------------------------------------------------------------
@@ -261,7 +271,10 @@ def test_trace_p3_accepts_satisfies_for_function(tenant_a, workspace_a) -> None:
     """R-B3-1: a function is justified by an incoming ``satisfies``.
 
     The component beside it carries no ``allocated-to``, so it must still be a
-    TRACE-P3 BLOCKER — the widening is limited to function elements.
+    TRACE-P3 BLOCKER. #2349 widened the *link pair* (a Requirement may now
+    satisfy any element type), not this rule: TRACE-P3 still consults
+    ``satisfies`` only for function elements, because a component is allocated
+    requirements rather than satisfied by them.
     """
     with active_tenant(tenant_a):
         root_artifact, root = _element(

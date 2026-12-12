@@ -163,8 +163,10 @@ def test_golden_fingerprint_for_a_fixed_small_graph() -> None:
 #: artifacts, default policy). They pin the fingerprint *composition*, so an
 #: accidental change to a hashed field or to the canonicalisation fails here
 #: instead of silently invalidating every stored run.
-GOLDEN_GRAPH = "3c068d7082b31bd593f0439aeb2a551b3a8c6c07d46c81c78da6b88b5d18b418"
-GOLDEN_GATE = "8136d73f85d64fdb67f1cdda0368548a2e36425e3bef2751a447474f4e213310"
+#: Re-baselined in #2349: widening the built-in link-pair matrix changes the
+#: hashed catalog by design, so both digests moved together.
+GOLDEN_GRAPH = "c7fdaa948427028dd560a1b38e2a53ee4ab0e030f67d3632af6fb6fdea2375e3"
+GOLDEN_GATE = "bd5a64f4b663d9b9f10e981dd77a9973929cc69ee2b6374011bf7bb88dff97d8"
 
 
 # ---------------------------------------------------------------------------

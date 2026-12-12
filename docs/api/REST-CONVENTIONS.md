@@ -444,6 +444,25 @@ human-readable label; the global UUID is the durable reference. See
 [#1270](https://github.com/Popoboxxo/ReqogniLoom/issues/1270) and
 [#1094](https://github.com/Popoboxxo/ReqogniLoom/issues/1094).
 
+### Allowed link pairs: the matrix is part of the contract (#2349)
+
+`POST /api/v1/trace-links/` validates `link_type` against the workspace's
+link-type catalog, so an unsupported endpoint pair is a `400` whose message
+names the allowed pairs. That matrix is also published in the OpenAPI
+description of the `TraceLinkRequest.link_type` property (generated from
+`backend/link_types/builtin.py`), and
+`GET /api/v1/workspaces/{workspace_id}/link-type-definitions/` returns the
+effective per-workspace catalog. A pair side without a sub-type tag matches
+every `Typ:Subtag` of that type; `*` matches anything.
+
+The V-model chain is expressible in both directions:
+
+| Edge | Link type | Allowed since |
+|------|-----------|---------------|
+| `StakeholderNeed -> Requirement` | `derives-from` | #2349 |
+| `Requirement -> StakeholderNeed` | `derives-from` | always (existing data, AI derivation) |
+| `Requirement -> ArchitectureElement` (subsystem, component, function, ...) | `satisfies` | #2349 (was `:function` only, #877) |
+
 ---
 
 ## 5. VCRM is MCP-only

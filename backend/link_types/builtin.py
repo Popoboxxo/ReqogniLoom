@@ -18,13 +18,16 @@ Direction conventions, authoritative for every ``allowed_pairs`` entry below
 
     decomposes     source = parent (the decomposed)   target = child
     derives-from   source = child (the derived)       target = parent
+                   (the V-model chain also allows the forward spelling
+                   StakeholderNeed -> Requirement, #2349)
     refines        source = refining (lower-level)    target = refined
     allocated-to   source = Requirement               target = ArchitectureElement
     verifies       source = TestCase                  target = Requirement/Arch
     validates      source = TestCase                  target = StakeholderNeed
     mitigates      source = Risk                      target = Requirement/Arch
     decides        source = Adr                       target = anything
-    satisfies      source = Requirement               target = Goal
+    satisfies      source = Requirement               target = Goal or
+                                                       ArchitectureElement
     performs       source = ArchitectureElement       target = ArchitectureElement:function
     realizes       source = Requirement               target = Goal
     blocks         source = Issue                     target = anything
@@ -122,9 +125,16 @@ BUILTIN_LINK_TYPES: dict[str, dict[str, Any]] = {
             },
         },
         # Arch<->Arch is new here: it arrives from the retired `refines` type.
+        #
+        # #2349: the V-model chain also has to be expressible in the forward
+        # direction Need -> Requirement (a need is the origin, the requirement
+        # the derived child). The reverse Requirement -> StakeholderNeed stays
+        # for two reasons: existing rows carry it, and the AI derivation tools
+        # write the new artifact as source (child -> parent).
         "allowed_pairs": _pairs(
             ("Requirement", "Requirement"),
             ("Requirement", "StakeholderNeed"),
+            ("StakeholderNeed", "Requirement"),
             ("StakeholderNeed", "StakeholderNeed"),
             ("ArchitectureElement", "ArchitectureElement"),
         ),
@@ -220,15 +230,23 @@ BUILTIN_LINK_TYPES: dict[str, dict[str, Any]] = {
         # - satisfies -> Goal) exists but is invisible to a user remediating a
         # VAL-P1 finding, so the explicit edge is offered instead.
         #
-        # #877 (Plan B B3-T3): a Requirement may also satisfy a *function*
-        # element (``ArchitectureElement:function``, the ``Typ:Subtag`` notation
-        # from B3-T2). That is what justifies a function in TRACE-P3 without an
+        # #877 (Plan B B3-T3): a Requirement may also satisfy an architecture
+        # element. That is what justifies a function in TRACE-P3 without an
         # ``allocated-to`` link — functions are allocated nothing, they are
         # justified by the requirement they fulfil.
+        #
+        # #2349: the pair is deliberately untagged (``ArchitectureElement``,
+        # not ``ArchitectureElement:function``) so it matches every element
+        # type a requirement can be satisfied by — subsystem, component,
+        # function, and a future workspace-defined type. The untagged side is
+        # the documented expand guarantee of the catalog: a pair without a
+        # ``Typ:Subtag`` accepts the normalised base type, so the function case
+        # #877 added is still covered. A tag is only for *narrowing* a type to
+        # one sub-type, which is what ``performs`` does.
         "allowed_pairs": _pairs(
             ("Requirement", "Goal"),
             ("StakeholderNeed", "Goal"),
-            ("Requirement", "ArchitectureElement:function"),
+            ("Requirement", "ArchitectureElement"),
         ),
         "coverage_relevant": True,
         "suspect_rule": "target_change_flags_source",
@@ -711,3 +729,26 @@ def builtin_definition(key: str) -> dict[str, Any]:
         KeyError: *key* is not a built-in type.
     """
     return copy.deepcopy(BUILTIN_LINK_TYPES[key])
+
+
+def builtin_pair_matrix() -> str:
+    """Render the built-in ``allowed_pairs`` matrix, one line per link type.
+
+    Derived from :data:`BUILTIN_LINK_TYPES` itself, so the text can never drift
+    from the definitions the seed migration and workspace provisioning write.
+    It is embedded in the OpenAPI description of the TraceLink request
+    (issue #2349) so a client reads the matrix instead of guessing it from a
+    validation error.
+
+    This is the *built-in default*: a workspace may customize its catalog, and
+    ``GET /api/v1/workspaces/{workspace_id}/link-type-definitions/`` serves the
+    effective matrix of one workspace.
+    """
+    lines: list[str] = []
+    for key in sorted(BUILTIN_LINK_TYPES):
+        pairs = BUILTIN_LINK_TYPES[key]["allowed_pairs"]
+        rendered = ", ".join(
+            f"{pair['source_type']} -> {pair['target_type']}" for pair in pairs
+        )
+        lines.append(f"* {key}: {rendered}")
+    return "\n".join(lines)
