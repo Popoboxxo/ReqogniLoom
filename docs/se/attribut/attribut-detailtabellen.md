@@ -82,7 +82,7 @@ aber **kein Attribut-Stufenmodell**. Genau das schlage ich unten vor.
 
 **Gruppierung (Sections)** — gilt für alle Typen, sofern zutreffend:
 1. **Identifikation** · 2. **Inhalt** · 3. **Klassifikation** · 4. **Attributierung/Qualität** ·
-5. **Verifikation/Validierung** · 6. **Traceability** · 7. **Änderungskontrolle** · 8. **Typ-spezifisch**
+5. **Verifikation/Validierung** · 6. **Traceability** · 7. **Änderungskontrolle** · 8. **Planung** · 9. **Typ-spezifisch**
 
 ---
 

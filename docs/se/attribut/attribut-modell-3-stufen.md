@@ -308,7 +308,7 @@ abgegrenzte Aufgabe und der eigentliche Kern von #583.
 ### 5.2 Gruppierung (Sections, für alle Typen)
 
 `identification` · `content` · `classification` · `attribution` · `verification` · `traceability` ·
-`change_control` · `type_specific`
+`change_control` · `planning` · `type_specific`
 
 ### 5.3 Requirement — Kern der Korrektur
 

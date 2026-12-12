@@ -89,6 +89,7 @@ from attribute_definitions.stage_matrix import (
     SEC_CLASSIFICATION,
     SEC_CONTENT,
     SEC_IDENTIFICATION,
+    SEC_PLANNING,
     SEC_TRACEABILITY,
     SEC_TYPE_SPECIFIC,
     SEC_VERIFICATION,
@@ -405,6 +406,9 @@ SECTION_ORDER: tuple[str, ...] = (
     SEC_VERIFICATION,
     SEC_TRACEABILITY,
     SEC_CHANGE,
+    # Issue #2330: project-management planning attributes (Termin, Aufwand,
+    # Meilenstein, Budget, Sprint) get their own group after the SE sections.
+    SEC_PLANNING,
     SEC_TYPE_SPECIFIC,
     "general",
 )

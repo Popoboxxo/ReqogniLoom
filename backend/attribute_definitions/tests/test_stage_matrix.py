@@ -47,6 +47,7 @@ from attribute_definitions.stage_matrix import (
     CORE_ATTRIBUTE_LABELS_DE,
     MATRIX_ATTRIBUTES,
     PRESET_STAGE,
+    SEC_PLANNING,
     build_stage_attributes,
     stage_mandatory_names,
 )
@@ -221,6 +222,40 @@ def test_requirement_stage_visibility_and_mandatory() -> None:
     assert minimal["title"]["stage_mandatory"] is True
 
 
+def test_requirement_planning_attributes_are_seeded() -> None:
+    """Issue #2330: the PMBOK planning side is part of the Requirement catalogue.
+
+    Extended attributes (the flat ``custom_fields`` carrier), grouped in their
+    own ``planning`` section, visible from stage 2 on and never stage-mandatory:
+    planning data is optional and must never block an approval. Pinned per name
+    with its type so a later refactor cannot silently turn ``budget_eur`` into
+    text or drop the milestone reference.
+    """
+    expected = {
+        "due_date": "date",
+        "effort_hours": "number",
+        "milestone_id": "reference",
+        "budget_eur": "number",
+        "sprint": "text",
+    }
+    per_stage = {
+        preset: _by_name("Requirement", preset) for preset in PRESETS
+    }
+    for name, type_ in expected.items():
+        for preset, attributes in per_stage.items():
+            attribute = attributes[name]
+            assert attribute["kind"] == "extended", (name, preset)
+            assert attribute["type"] == type_, (name, preset)
+            assert attribute["section"] == SEC_PLANNING, (name, preset)
+            assert attribute["label"]["de"], (name, preset)
+            assert attribute["label"]["en"], (name, preset)
+            assert attribute["stage_mandatory"] is False, (name, preset)
+    for name in expected:
+        assert per_stage["minimal"][name]["visible"] is False, name
+        assert per_stage["standard"][name]["visible"] is True, name
+        assert per_stage["extended"][name]["visible"] is True, name
+
+
 def test_stage_mandatory_is_seeded_for_always_required_names() -> None:
     for preset in PRESETS:
         requirement = _by_name("Requirement", preset)
@@ -372,11 +407,13 @@ def test_bootstrap_seeds_matrix_attributes_and_sections(tenant) -> None:
     attributes = stored_attributes(row.definition_json)
     names = {a["name"] for a in attributes}
     assert {"rationale", "source", "validation_method"} <= names
+    # Issue #2330: the planning side is seeded too.
+    assert {"due_date", "effort_hours", "milestone_id", "budget_eur", "sprint"} <= names
 
     sections = stored_sections(row.definition_json)
     section_names = {section["name"] for section in sections}
     assert sections, "the bootstrap must seed a non-empty sections list"
-    assert {"attribution", "verification"} <= section_names
+    assert {"attribution", "verification", "planning"} <= section_names
 
 
 def test_sync_new_fields_adds_matrix_attributes_and_sections(tenant) -> None:
