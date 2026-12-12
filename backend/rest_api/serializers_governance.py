@@ -1485,36 +1485,6 @@ class ChangeRequestSerializer(
     created_at = serializers.DateTimeField(read_only=True)
     updated_at = serializers.DateTimeField(read_only=True)
 
-    def to_representation(self, instance: Any) -> dict[str, Any]:
-        """Populate ``affected_item_ids`` on read (#2009).
-
-        The CR ViewSets feed this serializer the dict from ``_cr_to_dict``,
-        which has no ``affected_item_ids`` key — ``default=list`` alone would
-        make the field appear but always empty. Read the persisted impact rows
-        instead (their ``item_id`` is the Artifact UUID), so a client can
-        round-trip the impact set it posted. Kept in the serializer rather than
-        the view because this is the field's output contract and every caller
-        reusing the serializer inherits it.
-        """
-        data = super().to_representation(instance)
-        cr_id = (
-            instance.get("id")
-            if isinstance(instance, dict)
-            else getattr(instance, "id", None)
-        )
-        if cr_id:
-            from persistence.models import ChangeRequestAffectedItem
-
-            data["affected_item_ids"] = [
-                str(item_id)
-                for item_id in ChangeRequestAffectedItem.objects.filter(
-                    change_request_id=cr_id
-                )
-                .order_by("created_at")
-                .values_list("item_id", flat=True)
-            ]
-        return data
-
 
 class ChangeRequestDetailSerializer(ChangeRequestSerializer):
     """Single-CR (retrieve) serializer with the structured impact fields.

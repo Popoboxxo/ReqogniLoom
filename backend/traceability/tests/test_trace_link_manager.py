@@ -344,6 +344,50 @@ class TestBatchOperations:
         with active_tenant(tenant_a):
             assert TraceLink.objects.count() == 0
 
+    def test_batch_delete_loads_links_in_one_query(
+        self, manager, tenant_a, workspace_a
+    ):
+        """AUD-012: ONE SELECT of TraceLink for the whole batch.
+
+        ``allocated-to`` is not a hierarchy link type, so no level
+        recomputation hides extra reads in the count.
+        """
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        with active_tenant(tenant_a):
+            arts = [make_artifact(tenant_a, workspace_a, "requirement") for _ in range(4)]
+            links = [
+                make_trace_link(arts[i], arts[i + 1], tenant_a)
+                for i in range(3)
+            ]
+            link_ids = [link.id for link in links]
+
+            with CaptureQueriesContext(connection) as captured:
+                count = manager.batch_delete(link_ids)
+
+        assert count == 3
+        trace_link_selects = [
+            query["sql"]
+            for query in captured.captured_queries
+            if query["sql"].lstrip().upper().startswith("SELECT")
+            and "pl_tracelink" in query["sql"]
+        ]
+        assert len(trace_link_selects) == 1, trace_link_selects
+
+    def test_batch_delete_missing_id_raises_and_rolls_back(
+        self, manager, tenant_a, workspace_a
+    ):
+        """A missing id still raises ``DoesNotExist`` and undoes the batch."""
+        with active_tenant(tenant_a):
+            arts = [make_artifact(tenant_a, workspace_a, "requirement") for _ in range(2)]
+            link = make_trace_link(arts[0], arts[1], tenant_a)
+
+            with pytest.raises(TraceLink.DoesNotExist):
+                manager.batch_delete([link.id, uuid.uuid4()])
+
+            assert TraceLink.objects.filter(id=link.id).exists()
+
 
 # ---------------------------------------------------------------------------
 # REQ-L2-TE-009: Referential integrity (CASCADE)

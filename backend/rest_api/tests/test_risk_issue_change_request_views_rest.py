@@ -439,3 +439,61 @@ def test_cr_list_is_scoped_to_the_tenant() -> None:
 
     assert resp.status_code == 200, resp.content
     assert resp.json()["count"] == 1
+
+
+def test_cr_list_reads_affected_items_in_one_query() -> None:
+    """AUD-002: the affected-item read is batched for the whole page.
+
+    The read used to sit in ``ChangeRequestSerializer.to_representation`` and
+    cost one query per serialized row; the page below holds three CRs with an
+    affected item each, so the old code produced three queries against
+    ``as_change_request_affected_item``. The values must still be returned.
+    """
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from persistence.tests.factories import make_requirement
+
+    tenant, user, workspace = _scenario()
+    client = _client(user)
+
+    set_request_tenant(tenant.id)
+    try:
+        requirements = [
+            make_requirement(workspace, title=f"Affected requirement {index}")
+            for index in range(3)
+        ]
+    finally:
+        clear_request_tenant()
+
+    expected: dict[str, list[str]] = {}
+    for index, requirement in enumerate(requirements):
+        created = client.post(
+            "/api/v1/change-requests/",
+            {
+                "workspace_id": str(workspace.id),
+                "title": f"CR for affected requirement {index}",
+                "change_reason": "impact review",
+                "affected_item_ids": [str(requirement.artifact_id)],
+            },
+            format="json",
+        )
+        assert created.status_code == 201, created.content
+        body = created.json()
+        # Single-CR responses keep publishing the impact set too.
+        assert body["affected_item_ids"] == [str(requirement.artifact_id)]
+        expected[body["id"]] = [str(requirement.artifact_id)]
+
+    with CaptureQueriesContext(connection) as captured:
+        resp = client.get(f"/api/v1/change-requests/?workspace_id={workspace.id}")
+
+    assert resp.status_code == 200, resp.content
+    rows = {row["id"]: row["affected_item_ids"] for row in resp.json()["results"]}
+    assert rows == expected
+
+    affected_item_queries = [
+        query["sql"]
+        for query in captured.captured_queries
+        if "as_change_request_affected_item" in query["sql"]
+    ]
+    assert len(affected_item_queries) == 1, affected_item_queries

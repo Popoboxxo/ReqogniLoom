@@ -1804,8 +1804,12 @@ class RequirementService(ServiceBase):
                 warn_dimension_mismatch(
                     "RequirementService", len(embedding), field_dimensions
                 )
-        except Exception as exc:  # noqa: BLE001 — best-effort embedding; logged at debug
-            logger.debug(
+        except Exception as exc:  # noqa: BLE001 — best-effort embedding; never fatal
+            # AUD-009: WARNING, not DEBUG. A skipped embedding silently kills
+            # semantic search, which is exactly the failure class #794 raised
+            # for dimension mismatches. The non-fatal contract (return None)
+            # stays; the message shape is unchanged.
+            logger.warning(
                 "RequirementService: embedding generation skipped for req=%s: %s",
                 requirement.id,
                 exc,

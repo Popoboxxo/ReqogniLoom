@@ -86,15 +86,30 @@ class TestRunService(ServiceBase):
             uid=uid or generate_local_uid("TestRun", workspace_id),
         )
 
-        # Create initial 'not_run' results for each test_case_id
+        # Create initial 'not_run' results for each test_case_id.
+        # AUD-004: ONE workspace-scoped query for the whole set (not one per id)
+        # and a hard NotFoundError for every id that is unknown OR belongs to
+        # another workspace of the same tenant -- the tenant-scoped manager
+        # alone would silently attach a foreign TestCase. @atomic_transaction
+        # rolls the TestRun back with it.
         if test_case_ids:
-            for tc_id in test_case_ids:
-                tc = TestCase.objects.filter(id=tc_id).first()
+            wanted = list(dict.fromkeys(test_case_ids))
+            test_cases = {
+                tc.id: tc
+                for tc in TestCase.objects.filter(
+                    id__in=wanted, workspace_id=workspace_id
+                )
+            }
+            missing = [tc_id for tc_id in wanted if tc_id not in test_cases]
+            if missing:
+                raise NotFoundError(f"TestCase {missing[0]} not found")
+            for tc_id in wanted:
+                tc = test_cases[tc_id]
                 TestRunResult.objects.create(
                     tenant=tenant,
                     test_run=test_run,
                     test_case=tc,
-                    test_case_title=tc.title if tc else f"TestCase:{tc_id}",
+                    test_case_title=tc.title,
                     status="not_run",
                 )
 

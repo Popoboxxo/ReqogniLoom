@@ -385,6 +385,41 @@ class TestEmbeddingDimensionGuard:
         assert len(requirement.embedding) == column_dimensions
 
 
+class TestEmbeddingFailureVisibility:
+    """AUD-009: a failed best-effort embedding must be visible at WARNING.
+
+    The failure is non-fatal by contract (``None`` is returned and the request
+    continues), but a DEBUG-only log makes a dead semantic search invisible on
+    every normal deployment.
+    """
+
+    def test_failure_logs_warning_and_returns_none(self, monkeypatch, caplog):
+        import logging
+
+        requirement = MagicMock(id=uuid.uuid4(), title="T", description="D")
+
+        def _raise(_text):
+            raise RuntimeError("provider down")
+
+        monkeypatch.setattr(
+            "llm_adapter.embedding_service.generate_embedding_with_model", _raise
+        )
+
+        caplog.set_level(logging.WARNING)
+        result = RequirementService._generate_and_store_embedding(requirement)
+
+        assert result is None
+        warning_messages = [
+            record.getMessage()
+            for record in caplog.records
+            if record.levelno == logging.WARNING
+        ]
+        assert any(
+            "embedding generation skipped" in message
+            for message in warning_messages
+        ), warning_messages
+
+
 class TestEmbeddingModelProvenance:
     """T-A0-6: the model that produced a vector is persisted with it.
 

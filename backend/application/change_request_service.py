@@ -1318,6 +1318,43 @@ class ChangeRequestService(ServiceBase):
             ).order_by("created_at")
         )
 
+    def affected_item_ids_by_change_request(
+        self, cr_ids: Sequence[UUID], ctx
+    ) -> dict[UUID, list[str]]:
+        """Return the affected-item ids of several ChangeRequests in ONE query.
+
+        AUD-002 (audit 2026-12-09): the read used to live in
+        ``ChangeRequestSerializer.to_representation`` and issued one query per
+        serialized row. It is a persistence read, so it belongs here (ADR-01),
+        and the list endpoint needs it batched for the whole page.
+
+        Args:
+            cr_ids: UUIDs of the ChangeRequests to read. Empty input answers
+                an empty mapping without touching the database.
+            ctx: Resolved AuthContext (tenant scope, REQ-L2-PL-010).
+
+        Returns:
+            Mapping ``change_request_id -> [item_id, ...]`` in creation order
+            (the Artifact UUID as string, the same value the REST field
+            publishes). Every requested id is present, with an empty list when
+            it has no affected items.
+        """
+        unique_ids = list(dict.fromkeys(cr_ids))
+        if not unique_ids:
+            return {}
+        self._set_tenant_context(ctx)
+        grouped: dict[UUID, list[str]] = {cr_id: [] for cr_id in unique_ids}
+        rows = (
+            ChangeRequestAffectedItem.objects.filter(
+                change_request_id__in=unique_ids, tenant_id=ctx.tenant_id
+            )
+            .order_by("created_at")
+            .values_list("change_request_id", "item_id")
+        )
+        for cr_id, item_id in rows:
+            grouped.setdefault(cr_id, []).append(str(item_id))
+        return grouped
+
     def _replace_affected_items(
         self,
         cr: ChangeRequest,

@@ -30,6 +30,7 @@ from auth_tenancy.context import AuthMethod
 from persistence.tenancy import TenantContext
 from se_metrics.aggregator import (
     DEFAULT_TIMEFRAME,
+    DEFAULT_TIMEFRAME_DAYS,
     MetricsAggregator,
     _fetch_incomplete_states,
     _fetch_risks,
@@ -156,6 +157,15 @@ class TestParseTimeframeDays:
     def test_p1y_falls_back_to_30(self):
         # Only PnD is fully supported; P1Y falls back
         assert _parse_timeframe_days("P1Y") == 30
+
+    def test_default_timeframe_parses_to_the_default_days(self):
+        """AUD-025: the named default and the fallback share one source."""
+        assert DEFAULT_TIMEFRAME == f"P{DEFAULT_TIMEFRAME_DAYS}D"
+        assert _parse_timeframe_days(DEFAULT_TIMEFRAME) == DEFAULT_TIMEFRAME_DAYS
+
+    @pytest.mark.parametrize("value", ["", "garbage", "P", "PxD"])
+    def test_every_fallback_returns_the_default_days(self, value):
+        assert _parse_timeframe_days(value) == DEFAULT_TIMEFRAME_DAYS
 
 
 @pytest.mark.django_db

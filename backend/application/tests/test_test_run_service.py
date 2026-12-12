@@ -871,6 +871,133 @@ class TestTestedArtifactVersion:
         run.refresh_from_db()
         assert run.tested_artifact_version == "commit-abc123"
 
+
+# ---------------------------------------------------------------------------
+# AUD-004: create_test_run validates test_case_ids in ONE workspace-scoped query
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+class TestCreateTestRunTestCaseValidation:
+    """AUD-004: no per-id query, no silent ``test_case=None`` result rows.
+
+    The old loop queried each TestCase individually and, for an unknown id,
+    created a TestRunResult with ``test_case=None``. The tenant-scoped manager
+    also accepted a TestCase from another workspace of the same tenant.
+    """
+
+    @pytest.fixture()
+    def fx(self):
+        from persistence.models import Artifact, Tenant, TestCase, Workspace
+        from persistence.tenancy import TenantContext
+
+        tenant = Tenant.objects.create(
+            id=uuid.uuid4(),
+            name="aud004-tenant",
+            slug=f"aud004-{uuid.uuid4().hex[:8]}",
+        )
+        TenantContext.set_tenant(tenant.id)
+        try:
+            workspace = Workspace.objects.create(
+                id=uuid.uuid4(),
+                tenant=tenant,
+                name=f"aud004-ws-{uuid.uuid4().hex[:6]}",
+                preset={"name": "standard"},
+            )
+            other_workspace = Workspace.objects.create(
+                id=uuid.uuid4(),
+                tenant=tenant,
+                name=f"aud004-other-ws-{uuid.uuid4().hex[:6]}",
+                preset={"name": "standard"},
+            )
+
+            def _test_case(target_workspace, title):
+                artifact = Artifact.objects.create(
+                    id=uuid.uuid4(),
+                    tenant=tenant,
+                    workspace=target_workspace,
+                    artifact_type="testcase",
+                )
+                return TestCase.objects.create(
+                    id=uuid.uuid4(),
+                    tenant=tenant,
+                    artifact=artifact,
+                    title=title,
+                )
+
+            yield {
+                "ctx": _make_ctx(tenant_id=tenant.id),
+                "workspace": workspace,
+                "test_cases": [
+                    _test_case(workspace, "TC-1"),
+                    _test_case(workspace, "TC-2"),
+                    _test_case(workspace, "TC-3"),
+                ],
+                "foreign": _test_case(other_workspace, "TC-foreign"),
+            }
+        finally:
+            TenantContext.clear_tenant()
+
+    def test_unknown_id_raises_and_persists_nothing(self, fx):
+        from persistence.models import TestRun, TestRunResult
+
+        svc = TestRunService()
+        unknown = uuid.uuid4()
+
+        with pytest.raises(NotFoundError, match=str(unknown)):
+            svc.create_test_run(
+                workspace_id=fx["workspace"].id,
+                name="AUD-004 unknown",
+                ctx=fx["ctx"],
+                test_case_ids=[fx["test_cases"][0].id, unknown],
+            )
+
+        assert not TestRun.objects.filter(workspace_id=fx["workspace"].id).exists()
+        assert not TestRunResult.objects.exists()
+
+    def test_test_case_from_another_workspace_is_rejected(self, fx):
+        from persistence.models import TestRun
+
+        svc = TestRunService()
+
+        with pytest.raises(NotFoundError, match=str(fx["foreign"].id)):
+            svc.create_test_run(
+                workspace_id=fx["workspace"].id,
+                name="AUD-004 foreign",
+                ctx=fx["ctx"],
+                test_case_ids=[fx["foreign"].id],
+            )
+
+        assert not TestRun.objects.filter(workspace_id=fx["workspace"].id).exists()
+
+    def test_one_test_case_select_for_the_whole_set(self, fx):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from persistence.models import TestRunResult
+
+        svc = TestRunService()
+        test_case_ids = [tc.id for tc in fx["test_cases"]]
+
+        with CaptureQueriesContext(connection) as captured:
+            run = svc.create_test_run(
+                workspace_id=fx["workspace"].id,
+                name="AUD-004 valid",
+                ctx=fx["ctx"],
+                test_case_ids=test_case_ids,
+            )
+
+        test_case_queries = [
+            query["sql"]
+            for query in captured.captured_queries
+            if "pl_testcase" in query["sql"]
+        ]
+        assert len(test_case_queries) == 1, test_case_queries
+
+        results = TestRunResult.objects.filter(test_run=run)
+        assert results.count() == len(test_case_ids)
+        assert {result.test_case_id for result in results} == set(test_case_ids)
+
     def test_update_omitting_the_version_leaves_it_unchanged(self, fx):
         """``None`` is the "leave unchanged" sentinel, like name/ci_job_id."""
         svc = TestRunService()
