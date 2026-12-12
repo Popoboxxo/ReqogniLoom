@@ -53,6 +53,7 @@ from auth_tenancy.admin_gates import is_admin_or_tenant_admin
 from auth_tenancy.rest import HasOperationPermission
 from persistence.tenancy import TenantContext
 from rest_api.auth_enforcer import get_auth_context
+from rest_api.query_params import reject_pagination_params
 from rest_api.serializers import build_error_response, detect_lang
 
 
@@ -99,9 +100,23 @@ class ThemePaletteListView(APIView):
 
     permission_classes = [HasOperationPermission]
 
-    @extend_schema(responses=ThemePaletteListSerializer)
+    @extend_schema(
+        parameters=[],
+        responses={
+            200: ThemePaletteListSerializer,
+            400: OpenApiResponse(
+                description=(
+                    "A pagination parameter was sent; this endpoint is not "
+                    "paginated and always returns the full list."
+                )
+            ),
+        },
+    )
     def get(self, request: Request, **kwargs: Any) -> Response:
         lang = detect_lang(request)
+        rejected = reject_pagination_params(request, lang)
+        if rejected is not None:
+            return rejected
         try:
             ctx = get_auth_context(request)
         except NotAuthenticated:

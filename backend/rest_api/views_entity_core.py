@@ -227,6 +227,7 @@ from rest_api.query_params import (
     parse_change_reason,
     parse_include_outdated,
     parse_int_param,
+    parse_page_size,
     parse_uuid_param,
     parse_workspace_id,
     reject_unknown_query_params,
@@ -2678,7 +2679,6 @@ class RequirementHistoryView(APIView):
             # Parse pagination params
             try:
                 page = int(request.query_params.get("page", 1))
-                page_size = int(request.query_params.get("page_size", 50))
             except (ValueError, TypeError):
                 return Response(
                     build_error_response(
@@ -2687,9 +2687,21 @@ class RequirementHistoryView(APIView):
                     ),
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-
-            # Cap page_size to prevent excessive queries
-            page_size = min(page_size, 100)
+            try:
+                # #2361: shared semantics (below 1 -> 400, above the cap ->
+                # clamped); the cap still prevents excessive queries.
+                page_size = parse_page_size(
+                    request.query_params.get("page_size", 50), maximum=100
+                )
+            except ValueError as exc:
+                return Response(
+                    build_error_response(
+                        "VALIDATION_ERROR",
+                        lang,
+                        details=[{"field": "page_size", "errors": [str(exc)]}],
+                    ),
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
             # Query audit entries for this requirement
             filters = AuditQueryFilters(

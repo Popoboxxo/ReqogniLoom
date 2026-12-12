@@ -223,6 +223,7 @@ from rest_api.query_params import (
     parse_change_reason,
     parse_include_outdated,
     parse_int_param,
+    parse_page_size,
     parse_uuid_param,
     parse_workspace_id,
     reject_unknown_query_params,
@@ -2392,6 +2393,17 @@ class WorkspaceViewSet(BaseEntityViewSet):
 
         try:
             ctx = get_auth_context(request)
+            page_size = parse_page_size(params.get("page_size", 200), maximum=500)
+        except ValueError as exc:
+            return Response(
+                build_error_response(
+                    "VALIDATION_ERROR",
+                    lang,
+                    details=[{"field": "page_size", "errors": [str(exc)]}],
+                ),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
             payload = AllocationViewService().list(
                 UUID(pk),
                 ctx,
@@ -2409,7 +2421,7 @@ class WorkspaceViewSet(BaseEntityViewSet):
                 ),
                 q=params.get("q"),
                 open=_bool("open"),
-                page_size=int(params.get("page_size") or 200),
+                page_size=page_size,
                 offset=int(params.get("offset") or 0),
             )
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:

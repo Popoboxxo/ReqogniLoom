@@ -44,6 +44,7 @@ from auth_tenancy.services.permission_definition import (
 )
 from auth_tenancy.services.permission_matrix import MatrixValidationError
 from rest_api.auth_enforcer import get_auth_context
+from rest_api.query_params import parse_page_size
 from rest_api.serializers import build_error_response, detect_lang
 
 logger = logging.getLogger(__name__)
@@ -1332,9 +1333,20 @@ class PermissionMismatchListView(APIView):
 
         try:
             page = int(params.get("page", 1))
-            page_size = int(params.get("page_size", 25))
         except (TypeError, ValueError):
             return _validation(lang, "page and page_size must be integers")
+        try:
+            # #2361: one page-size semantics across the API.
+            page_size = parse_page_size(params.get("page_size", 25), maximum=100)
+        except ValueError as exc:
+            return Response(
+                build_error_response(
+                    "VALIDATION_ERROR",
+                    lang,
+                    details=[{"field": "page_size", "errors": [str(exc)]}],
+                ),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         since = parse_datetime(params.get("since")) if params.get("since") else None
         until = parse_datetime(params.get("until")) if params.get("until") else None

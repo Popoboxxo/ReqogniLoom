@@ -99,6 +99,25 @@ class ArtifactSerializer(
 
 
 
+class AcceptanceCriteriaTextField(SanitizedCharField):
+    """Free-text acceptance criteria; the structured list has its own field.
+
+    #2332: the detail payload returns both ``acceptance_criteria`` (text
+    mirror) and ``acceptance_criteria_items`` (authoritative list). A client
+    that wrote the list back into the text field got DRF's generic "Not a
+    valid string."; the 400 now names the field that does accept the list.
+    """
+
+    def to_internal_value(self, data: Any) -> str:
+        if isinstance(data, (list, tuple, dict)):
+            raise serializers.ValidationError(
+                "accepts a string; send the structured list to "
+                "'acceptance_criteria_items' instead."
+            )
+        return super().to_internal_value(data)
+
+
+
 class RequirementSerializer(
     ClientUidRejectionMixin,
     WorkflowStateSerializerMixin,
@@ -166,7 +185,16 @@ class RequirementSerializer(
     rationale = SanitizedCharField(allow_blank=True, default="", max_length=20000)
     source = SanitizedCharField(allow_blank=True, default="", max_length=255)
     # #43: acceptance_criteria describes when the requirement is considered fulfilled.
-    acceptance_criteria = SanitizedCharField(allow_blank=True, default="", max_length=20000)
+    acceptance_criteria = AcceptanceCriteriaTextField(
+        allow_blank=True,
+        default="",
+        max_length=20000,
+        help_text=(
+            "Free-text acceptance criteria (mirror of the structured list). "
+            "Writing it seeds a single criterion; use "
+            "'acceptance_criteria_items' for the ordered list."
+        ),
+    )
     category = serializers.CharField(max_length=64, allow_blank=True, default="")
     type = serializers.ChoiceField(
         choices=['SyReq', 'UseCase', 'FeatureReq'],

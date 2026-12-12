@@ -59,6 +59,7 @@ from auth_tenancy.admin_gates import is_admin_or_tenant_admin
 from auth_tenancy.rest import HasOperationPermission
 from persistence.tenancy import TenantContext
 from rest_api.auth_enforcer import AdminScopeRequiredMixin, get_auth_context
+from rest_api.query_params import reject_pagination_params
 from rest_api.serializers import build_error_response, detect_lang
 
 
@@ -113,8 +114,15 @@ class RateLimitsView(AdminScopeRequiredMixin, APIView):
     permission_classes = [HasOperationPermission]
 
     @extend_schema(
+        parameters=[],
         responses={
             200: RateLimitEffectiveResponseSerializer,
+            400: OpenApiResponse(
+                description=(
+                    "A pagination parameter was sent; this endpoint returns "
+                    "one configuration object and is not paginated."
+                )
+            ),
             403: OpenApiResponse(
                 description="Admin or approver role required (ENT-B7-1, #1597)."
             ),
@@ -131,6 +139,9 @@ class RateLimitsView(AdminScopeRequiredMixin, APIView):
                 ),
                 status=status.HTTP_403_FORBIDDEN,
             )
+        rejected = reject_pagination_params(request, detect_lang(request))
+        if rejected is not None:
+            return rejected
         TenantContext.set_tenant(ctx.tenant_id)
         return Response(_payload(ctx, RateLimitService.get_effective(ctx.tenant_id)))
 
@@ -178,7 +189,18 @@ class GlobalRateLimitsView(AdminScopeRequiredMixin, APIView):
 
     permission_classes = [HasOperationPermission]
 
-    @extend_schema(responses=RateLimitEffectiveResponseSerializer)
+    @extend_schema(
+        parameters=[],
+        responses={
+            200: RateLimitEffectiveResponseSerializer,
+            400: OpenApiResponse(
+                description=(
+                    "A pagination parameter was sent; this endpoint returns "
+                    "one configuration object and is not paginated."
+                )
+            ),
+        },
+    )
     def get(self, request: Request, **kwargs: Any) -> Response:
         ctx = get_auth_context(request)
         if not is_admin_or_tenant_admin(ctx):
@@ -186,6 +208,9 @@ class GlobalRateLimitsView(AdminScopeRequiredMixin, APIView):
                 {"detail": "System-Admin role required."},
                 status=status.HTTP_403_FORBIDDEN,
             )
+        rejected = reject_pagination_params(request, detect_lang(request))
+        if rejected is not None:
+            return rejected
         TenantContext.set_tenant(ctx.tenant_id)
         return Response(_payload(ctx, RateLimitService.get_effective(None)))
 

@@ -212,32 +212,62 @@ def _check_actor_entry(
             out.append(prefix + "'name' must be a string when present")
 
 
-def _check_actor(attribute: dict[str, Any], value: Any, out: list[str]) -> None:
-    """Validate an ``actor`` value: single entry or ``multiple`` list form.
+def actor_shape_errors(
+    value: Any,
+    *,
+    multiple: bool = False,
+    allow_external: bool = True,
+) -> list[str]:
+    """Return the structure violations of one ``actor`` value (spec section 4).
 
-    ``multiple`` (attribute property, spec section 4) selects the shape:
-    ``False`` -> one :func:`_check_actor_entry` dict; ``True`` ->
-    ``{"multiple": true, "items": [<entry>, ...]}``.
+    DB-free, and the single source of the actor wire-shape rules: it is used by
+    the attribute-definition validation (:func:`_check_actor`) *and* by the DRF
+    ``ActorValueField`` that guards the artifact system fields
+    (``owner``/``reporter``/``deciders``/``assignee``) at the serializer
+    boundary (#2332). Without the second caller a bare string such as
+    ``{"owner": "qa.admin"}`` passed the serializer, the gateway could not
+    resolve it, and the request answered 200 without persisting anything.
+
+    ``multiple`` selects the value form: a single entry for ``False``, the
+    ``{"multiple": true, "items": [...]}`` envelope for ``True``.
+    ``allow_external`` is the definition's policy; the field-level caller
+    leaves it ``True`` because policy belongs to the definition, while the wire
+    *shape* is universal.
     """
-    allow_external = bool(attribute.get("allow_external", False))
-    if not attribute.get("multiple", False):
+    out: list[str] = []
+    if not multiple:
         _check_actor_entry(value, allow_external, out)
-        return
+        return out
     if not isinstance(value, dict) or value.get("multiple") is not True:
-        out.append(
+        return [
             "must be an object with 'multiple': true and an 'items' list "
             "(this attribute is configured as a team/multi-actor field)"
-        )
-        return
+        ]
     unknown = sorted(set(value) - {"multiple", "items"})
     if unknown:
         out.append(f"has unknown key(s): {', '.join(unknown)}")
     items = value.get("items")
     if not isinstance(items, list):
         out.append("'items' must be a list")
-        return
+        return out
     for index, item in enumerate(items):
         _check_actor_entry(item, allow_external, out, prefix=f"items[{index}]: ")
+    return out
+
+
+def _check_actor(attribute: dict[str, Any], value: Any, out: list[str]) -> None:
+    """Validate an ``actor`` value against the attribute's own properties.
+
+    Thin wrapper over :func:`actor_shape_errors` so the definition check and
+    the transport-level field cannot drift apart.
+    """
+    out.extend(
+        actor_shape_errors(
+            value,
+            multiple=bool(attribute.get("multiple", False)),
+            allow_external=bool(attribute.get("allow_external", False)),
+        )
+    )
 
 
 def _check_rules(attribute: dict[str, Any], value: Any, out: list[str]) -> None:
@@ -480,6 +510,7 @@ def validate_values(
 __all__ = [
     "EXTENDED_PAYLOAD_KEY",
     "FieldValidationError",
+    "actor_shape_errors",
     "normalize_criteria_list",
     "validate_values",
 ]

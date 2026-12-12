@@ -1172,6 +1172,17 @@ class TestSystemMemoryEntriesRest:
             assert response.status_code == 200
             assert response.data["page_size"] == 200
 
+    @pytest.mark.parametrize("raw", ["0", "-1"])
+    def test_unusable_page_size_is_rejected(self, raw):
+        """#2361: 0/negative used to be clamped to 1 instead of refused."""
+        with active_tenant() as tenant:
+            response = _admin_client(tenant).get(
+                f"{_ENTRIES_URL}?scope=global&page_size={raw}"
+            )
+
+            assert response.status_code == 400
+            assert response.data["error"]["details"][0]["field"] == "page_size"
+
 
 @pytest.mark.django_db
 class TestSystemMemoryProjectionRest:
@@ -1348,6 +1359,21 @@ class TestWorkspaceMemoryEntryRest:
             assert listed.data["total"] == 1
             assert listed.data["items"][0]["content"] == "team fact"
             assert {"backend", "degraded"} <= set(listed.data)
+
+    @pytest.mark.parametrize("raw", ["0", "-1"])
+    def test_unusable_page_size_is_rejected(self, monkeypatch, raw):
+        """#2361: the paginated memory list refuses 0/negative page sizes."""
+        monkeypatch.setenv("EMBEDDING_PROVIDER", "mock")
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant)
+            _user, token = editor_user_and_token(tenant, ws)
+
+            response = _client_for(token).get(
+                f"{_WS_ENTRIES.format(ws=ws.id)}?page_size={raw}"
+            )
+
+            assert response.status_code == 400
+            assert response.data["error"]["details"][0]["field"] == "page_size"
 
     def test_viewer_cannot_create(self, monkeypatch):
         monkeypatch.setenv("EMBEDDING_PROVIDER", "mock")
