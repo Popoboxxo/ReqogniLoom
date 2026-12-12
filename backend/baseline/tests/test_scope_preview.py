@@ -377,9 +377,26 @@ class TestPreviewScopeItemsWithData:
 class TestScopePreviewEndpoint:
     """REQ-L1-049: scope_preview endpoint returns the preview JSON."""
 
+    @pytest.fixture(autouse=True)
+    def _tenant_context(self):
+        """Arm the TenantContext the view now requires (AUD-027).
+
+        In production authentication arms it before the view runs; these
+        tests call the view directly, so they must do the same. A random
+        tenant id is enough for the structural assertions (the SQL preview
+        simply finds no rows).
+        """
+        from persistence.tenancy import TenantContext
+
+        TenantContext.set_tenant(uuid.uuid4())
+        try:
+            yield
+        finally:
+            TenantContext.clear_tenant()
+
     def _get_view(self):
-        from baseline.views import BaselineScopePreviewView
-        return BaselineScopePreviewView.as_view()
+        from baseline.views import scope_preview
+        return scope_preview
 
     def _auth_context(
         self,
@@ -494,6 +511,28 @@ class TestScopePreviewEndpoint:
         )
         response = view(request)
         assert response.status_code == 400
+
+    def test_endpoint_missing_tenant_context_returns_500_envelope(self):
+        """AUD-027: no TenantContext is a server error, not an empty 200.
+
+        The thread-local is armed by authentication in a real request; without
+        it the preview cannot be tenant-scoped, so the view must say so in the
+        canonical error envelope instead of returning ``{"count": 0}`` (which
+        is indistinguishable from an empty scope).
+        """
+        from persistence.tenancy import TenantContext
+
+        TenantContext.clear_tenant()
+        view = self._get_view()
+        request = self._make_request(
+            {
+                "scope": "project",
+                "workspace_id": str(uuid.uuid4()),
+            }
+        )
+        response = view(request)
+        assert response.status_code == 500
+        assert response.data["error"]["code"] == "INTERNAL_SERVER_ERROR"
 
     def test_endpoint_global_scope_allows_app_admin(self):
         """Bug #1198: an authenticated App-Admin (app role ``admin``) may GET

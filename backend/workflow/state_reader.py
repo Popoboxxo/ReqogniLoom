@@ -1,4 +1,4 @@
-"""Read-only seam over ``WorkflowItemState`` (Datenmodell-Konsolidierung Phase 0).
+"""Read-only seam over the workflow read models (``WorkflowItemState``, ``WorkflowHistoryEntry``).
 
 Every consumer that previously read a denormalized ``status`` column reads
 through this module instead. Keeping the resolution in one place is what makes
@@ -7,9 +7,9 @@ every reader.
 
 Tenant isolation: all queries go through ``WorkflowItemState.objects``, the
 tenant-scoped manager, so an active ``TenantContext`` is required — exactly like
-every other Layer-1 read. ``item_ids_in_state`` additionally accepts an explicit
-``tenant_id`` for callers that already hold one (mirrors
-``workflow.services.outdated_item_ids``).
+every other Layer-1 read. ``item_ids_in_state`` and ``workflow_version``
+additionally accept an explicit ``tenant_id`` for callers that already hold one
+(mirrors ``workflow.services.outdated_item_ids``).
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ from .item_types import (
     STATUS_MIRROR_ITEM_TYPES,
     WORKFLOW_ITEM_TYPE_PRESETS,
 )
-from .models import WorkflowItemState
+from .models import WorkflowHistoryEntry, WorkflowItemState
 
 #: The universal soft-delete marker. Before Datenmodell-Konsolidierung Phase 4
 #: this was a pseudo *workflow state* written into
@@ -160,6 +160,94 @@ def current_state(item_type: str, item_id: UUID | str) -> str | None:
         ``WorkflowItemState`` and is not soft-deleted.
     """
     return current_states(item_type, [item_id]).get(str(item_id))
+
+
+def workflow_version(
+    item_id: UUID | str,
+    item_type: str,
+    workspace_id: UUID | str,
+    *,
+    tenant_id: UUID | str | None = None,
+) -> int | None:
+    """Return the item's current ``WorkflowItemState.version``, or ``None``.
+
+    This is the revision a client echoes back as ``expected_version``/``If-Match``
+    on a workflow transition (CR-08). ``None`` means "no workflow state row for
+    this item", a legitimate answer for a definition-less workspace that must
+    not be confused with revision 0.
+
+    Args:
+        item_id: Item UUID (or its string form).
+        item_type: Entity type key stored on ``WorkflowItemState``.
+        workspace_id: Workspace the item belongs to.
+        tenant_id: When given, queries via the ``unscoped`` manager with an
+            explicit tenant filter (the call site already holds the tenant).
+            When ``None`` (default), uses the tenant-scoped ``objects``
+            manager, which relies on the active thread-local
+            ``TenantContext``. Same convention as :func:`current_states`, so
+            a caller that resolves the tenant from its ``AuthContext`` does
+            not depend on request middleware having armed the context.
+    """
+    if tenant_id is not None:
+        base = WorkflowItemState.unscoped.filter(tenant_id=tenant_id)
+    else:
+        base = WorkflowItemState.objects.all()
+    return (
+        base.filter(
+            item_id=item_id, item_type=item_type, workspace_id=workspace_id
+        )
+        .values_list("version", flat=True)
+        .first()
+    )
+
+
+def latest_proposal_actor(
+    item_id: UUID | str,
+    item_type: str,
+    workspace_id: UUID | str | None = None,
+) -> str | None:
+    """Return the actor of the newest ``-> "proposed"`` history entry, or None.
+
+    Spec §4.4: the artifact header shows "Vorschlag von {agent_label}" for a
+    proposed item, sourced from the transition history that put it there. The
+    read lives here (not in the REST mixin) so the workflow read models keep a
+    single consumer surface (ADR-01).
+
+    ``workspace_id`` narrows the state lookup when the caller knows it; the
+    proposal writer (``application.ai_proposal_service``) resolves the state by
+    item alone, because the row was just written in the same transaction.
+    """
+    filters: dict = {"item_id": item_id, "item_type": item_type}
+    if workspace_id is not None:
+        filters["workspace_id"] = workspace_id
+    state = WorkflowItemState.objects.filter(**filters).first()
+    if state is None:
+        return None
+    entry = (
+        WorkflowHistoryEntry.objects.filter(item_state=state, to_state="proposed")
+        .order_by("-transitioned_at")
+        .first()
+    )
+    return entry.transitioned_by if entry is not None else None
+
+
+def resolve_proposed_by(
+    current_state: str | None,
+    item_id: UUID | str,
+    item_type: str,
+    workspace_id: UUID | str,
+) -> str | None:
+    """Return the proposing agent's label when the item is a proposal.
+
+    Spec §4.4: the artifact header shows "Vorschlag von {agent_label}" instead
+    of the plain status badge. Returns ``None`` for every non-proposed item so
+    the UI can branch on a single nullable field. The pure decision is kept
+    separate from :func:`latest_proposal_actor` so it stays testable without a
+    database.
+    """
+    if current_state != "proposed":
+        return None
+    return latest_proposal_actor(item_id, item_type, workspace_id)
 
 
 def outdated_ids(
@@ -390,6 +478,9 @@ __all__ = [
     "current_states",
     "initial_state",
     "item_ids_in_state",
+    "latest_proposal_actor",
     "projected_state_q",
+    "resolve_proposed_by",
     "stored_state_in_q",
+    "workflow_version",
 ]

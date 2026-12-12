@@ -197,6 +197,7 @@ def scope_preview(request: Request) -> Response:
         401 — unauthenticated caller (SA-23: no anonymous access)
         403 — global scope requested by a non-admin user
         405 — any non-GET method (the endpoint is read-only)
+        500 — no active tenant context (server wiring error, AUD-027)
     """
     params: Mapping[str, str] = request.query_params
 
@@ -251,16 +252,27 @@ def scope_preview(request: Request) -> Response:
             status=status.HTTP_403_FORBIDDEN,
         )
 
-    # Determine the active tenant. If a TenantContext is set on this thread
-    # (typical in a request flow) we honour it; otherwise we fall back to
-    # None, which the service treats as "no tenant filter" — appropriate
-    # for a read-only preview that the caller has already authorised.
-    from persistence.tenancy import TenantContext
+    # Tenant isolation (ADR-03): authentication arms the thread-local
+    # TenantContext before the view runs, so its absence is a server-side
+    # wiring error -- NOT "no tenant filter". Answering an empty 200 here would
+    # be indistinguishable from an empty scope, i.e. a silent failure on a
+    # potentially workspace-spanning read (AUD-027).
+    from persistence.tenancy import TenantContext, TenantContextNotSetError
 
     try:
         tenant_id = TenantContext.get_tenant()
-    except Exception:  # noqa: BLE001 — TenantContextNotSetError or similar
-        tenant_id = None
+    except TenantContextNotSetError:
+        logger.exception("scope_preview called without an active TenantContext")
+        from rest_api.serializers import build_error_response, detect_lang
+
+        return Response(
+            build_error_response(
+                "INTERNAL_SERVER_ERROR",
+                detect_lang(request),
+                message="Tenant context is not set for this request.",
+            ),
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
 
     try:
         preview = preview_scope_items(
@@ -285,21 +297,7 @@ def scope_preview(request: Request) -> Response:
     return Response(payload, status=status.HTTP_200_OK)
 
 
-class BaselineScopePreviewView:
-    """Class-based wrapper around :func:`scope_preview`.
-
-    Exposed so test code can resolve the view via a uniform name. The
-    function-based ``scope_preview`` is the actual implementation that
-    :mod:`baseline.urls` wires up.
-    """
-
-    @classmethod
-    def as_view(cls):  # pragma: no cover — thin wrapper
-        return scope_preview
-
-
 __all__ = [
-    "BaselineScopePreviewView",
     "_user_is_global_admin",
     "scope_preview",
 ]

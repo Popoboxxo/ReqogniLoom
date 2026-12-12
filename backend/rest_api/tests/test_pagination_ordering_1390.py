@@ -382,3 +382,54 @@ def test_rows_with_equal_sort_keys_keep_a_stable_order(
     assert collected == expected
     again = _full_list(authed_client, route, workspace, extra)
     assert again == expected, f"{route}: repeated identical requests disagree"
+
+
+# ---------------------------------------------------------------------------
+# 4) AUD-003 — the architecture status/search filters keep pagination exact
+# ---------------------------------------------------------------------------
+
+
+def test_architecture_filtered_windows_partition_the_full_set(
+    authed_client: APIClient, tenant: Tenant, workspace: Workspace
+) -> None:
+    """Filtering must not disturb the page windows.
+
+    ``?status=`` and ``?search=`` are applied inside the queryset (SQL) instead
+    of on the materialised list. The observable contract stays the same: walking
+    the *filtered* result page by page reproduces the filtered full list exactly
+    (no duplicate, no gap, same order).
+    """
+    from urllib.parse import urlencode
+
+    _seed("architecture", tenant, workspace, _ROWS)
+    # No WorkflowItemState rows were seeded, so every element projects the
+    # preset initial state ("draft"); "approved" must match nothing.
+    for params in (
+        {"status": "draft"},
+        {"search": "Element"},
+        {"status": "draft", "search": "Element 0"},
+        {"status": "approved"},
+    ):
+        base = _list_url("architecture", workspace, None)
+        full = authed_client.get(base + "&" + urlencode({**params, "page_size": 100}))
+        assert full.status_code == 200, (params, full.content)
+        expected = _ids(full.json())
+
+        collected: list[str] = []
+        page = 1
+        while True:
+            response = authed_client.get(
+                base
+                + "&"
+                + urlencode({**params, "page_size": _PAGE_SIZE, "page": page})
+            )
+            assert response.status_code == 200, (params, response.content)
+            payload = response.json()
+            collected.extend(_ids(payload))
+            if payload["next"] is None:
+                break
+            page += 1
+            assert page <= _ROWS, "pagination did not terminate"
+
+        assert collected == expected, params
+

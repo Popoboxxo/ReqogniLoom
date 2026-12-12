@@ -24,7 +24,7 @@ from __future__ import annotations
 import logging
 from uuid import UUID
 
-from django.db.models import F
+from django.db.models import F, Q
 
 from application.artifact_service import _clean_custom_fields
 from application.artifact_version_service import ArtifactVersionService, snapshot_fields
@@ -495,9 +495,9 @@ class ArchitectureService(ServiceBase):
         "outdated"``) by default. Pass ``include_deleted=True`` for admin/audit access.
 
         Issue #267 (same root cause as RequirementService.list_requirements):
-        ``search`` case-insensitively filters on title/description/uid. Applied
-        *after* level/role annotation (which needs the full, unfiltered tree to
-        resolve ancestors correctly) rather than as a queryset filter.
+        ``search`` case-insensitively filters on title/description/uid, applied
+        in the queryset (``icontains``, bound parameters) like
+        ``RequirementService.list_requirements`` does.
 
         Issue #2225: ``status`` filters by the element's *workflow* state
         (``draft``/``in_review``/``approved``/``released``/``deprecated``),
@@ -505,11 +505,16 @@ class ArchitectureService(ServiceBase):
         ``TestService.list_test_cases``. ArchitectureElement has no
         denormalized ``status`` column — the state lives only in
         ``WorkflowItemState`` — so it is resolved through
-        :mod:`workflow.state_reader`, with the same initial-state fallback the
+        :mod:`workflow.state_reader` as a SQL subquery
+        (``projected_state_q``), with the same initial-state fallback the
         TestCase list uses for rows without a state row. The soft-delete axis
         stays separate: ``status="outdated"`` keeps its universal meaning
         (list only soft-deleted elements) and ``include_deleted`` remains the
         visibility switch, exactly as on every other list endpoint.
+
+        AUD-003: both filters run inside the queryset instead of
+        materialising the workspace and filtering the Python list. Ordering
+        stays applied before the ViewSet paginates the returned list.
         """
         self._set_tenant_context(ctx)
         # #1398: the REST DTO builder (``_arch_to_dict``) reads the backing
@@ -538,28 +543,27 @@ class ArchitectureService(ServiceBase):
             from workflow.services import outdated_item_ids
 
             qs = qs.exclude(id__in=outdated_item_ids("ArchitectureElement"))
-        if status == "outdated":
-            from workflow.services import outdated_item_ids
-
-            qs = qs.filter(id__in=outdated_item_ids("ArchitectureElement"))
-        elif status:
-            # Every other value is a workflow state. Resolve it through the
-            # engine (ArchitectureElement never had a status column); a row with
-            # no WorkflowItemState falls back to the preset initial state, the
-            # same convention ``list_test_cases``/``list_requirements`` use.
+        if status:
+            # Every value is a workflow state (or the universal "outdated"
+            # soft-delete marker). Resolved through the engine as a SQL
+            # subquery: ArchitectureElement never had a status column, and a
+            # row with no WorkflowItemState falls back to the preset initial
+            # state, the same convention ``list_test_cases``/
+            # ``list_requirements`` use. AUD-003: the previous form
+            # materialised every id and compared states in Python.
             from workflow import state_reader
 
-            rows = list(qs.values("id"))
-            states = state_reader.current_states(
-                "ArchitectureElement", (row["id"] for row in rows)
-            )
-            initial = state_reader.initial_state("ArchitectureElement")
             qs = qs.filter(
-                id__in=[
-                    row["id"]
-                    for row in rows
-                    if (states.get(str(row["id"])) or initial) == status
-                ]
+                state_reader.projected_state_q(
+                    "ArchitectureElement", status, tenant_id=ctx.tenant_id
+                )
+            )
+        if search:
+            # Issue #267: same queryset form as list_requirements.
+            qs = qs.filter(
+                Q(title__icontains=search)
+                | Q(description__icontains=search)
+                | Q(uid__icontains=search)
             )
         # #1390: order *before* materialising. ``list_architecture_elements``
         # hands a Python list to the paginating ViewSet, so DRF slices an
@@ -582,15 +586,6 @@ class ArchitectureService(ServiceBase):
         # from tree position in the same single-pass fashion (no per-element
         # children query).
         self._annotate_roles(elements)
-        if search:
-            needle = search.lower()
-            elements = [
-                el
-                for el in elements
-                if needle in (el.title or "").lower()
-                or needle in (el.description or "").lower()
-                or needle in (el.uid or "").lower()
-            ]
         return elements
 
     @staticmethod

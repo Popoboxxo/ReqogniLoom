@@ -38,6 +38,7 @@ __all__ = [
     "EntityWorkspaceSpec",
     "import_entity_model",
     "resolve_owning_workspace_id",
+    "workspace_exists",
 ]
 
 
@@ -197,3 +198,20 @@ def resolve_owning_workspace_id(
             "Workspace resolution failed for entity=%s id=%s", entity_key, entity_id
         )
         return None
+
+
+def workspace_exists(workspace_id: UUID) -> bool:
+    """Return whether *workspace_id* names a workspace in the active tenant.
+
+    Application-layer entry point for adapter layers that must reject a named
+    but non-existent ``workspace_id`` before dispatch (#95, ADR-01) without
+    querying ``persistence.models`` themselves. Delegates to the single shared
+    :func:`auth_tenancy.workspace_scope.workspace_exists` implementation, so
+    the REST fence and the MCP dispatcher cannot drift apart.
+
+    Must be called after tenant activation: ``Workspace.objects`` is
+    tenant-scoped, so a workspace of another tenant reads as non-existent.
+    """
+    from auth_tenancy.workspace_scope import workspace_exists as _workspace_exists
+
+    return _workspace_exists(workspace_id)
