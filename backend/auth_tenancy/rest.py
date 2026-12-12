@@ -59,6 +59,8 @@ from uuid import UUID
 from rest_framework import authentication, exceptions, permissions
 from rest_framework.authentication import CSRFCheck
 
+from persistence.errors import PermissionDeniedError, ValidationError
+
 from .context import AuthContext, AuthMethod
 from .errors import (
     AuthenticationFailed,
@@ -137,6 +139,59 @@ def _workspace_exists(workspace_id: UUID) -> bool:
     (ADR-013 review CODE-3).
     """
     return workspace_exists(workspace_id)
+
+
+def get_auth_context_or_403(request: Any) -> AuthContext:
+    """Return ``request.auth_context`` or raise the canonical 403 error.
+
+    :class:`AuthTenancyAuthentication` attaches the immutable
+    :class:`AuthContext` to every authenticated request. A view body that runs
+    without one was not authenticated -- normally already denied by
+    :class:`HasOperationPermission` -- so this is the defensive backstop that
+    used to be copy-pasted seven times across five modules with drifted shapes
+    (AUD-014).
+
+    Raises:
+        PermissionDeniedError: no auth context is attached. The REST adapters
+            translate it into their ``403 PERMISSION_DENIED`` envelope.
+    """
+    ctx = getattr(request, "auth_context", None)
+    if ctx is None:
+        raise PermissionDeniedError("Authentication required.")
+    return ctx
+
+
+def workspace_id_from_kwargs(request: Any) -> UUID:
+    """Extract and validate ``workspace_id`` from the URL kwargs.
+
+    Shared by every workspace-scoped view that reads the id from
+    ``request.parser_context["kwargs"]`` (AUD-014).
+
+    Raises:
+        ValidationError: the URL carries no ``workspace_id`` or it is not a
+            UUID. The REST adapters translate it into their
+            ``400 VALIDATION_ERROR`` envelope.
+    """
+    ctx_kwargs = request.parser_context.get("kwargs") if request.parser_context else None
+    ws_raw = (ctx_kwargs or {}).get("workspace_id")
+    if not ws_raw:
+        raise ValidationError("Missing workspace_id in URL.")
+    try:
+        return UUID(str(ws_raw))
+    except (ValueError, TypeError):
+        raise ValidationError(f"Invalid workspace_id: {ws_raw!r}") from None
+
+
+class AuthContextMixin:
+    """Mixin for DRF views that read the authenticated request context.
+
+    Keeps the historic ``self._auth_context(request)`` call shape while the
+    implementation lives once in :func:`get_auth_context_or_403` (AUD-014).
+    """
+
+    @staticmethod
+    def _auth_context(request: Any) -> AuthContext:
+        return get_auth_context_or_403(request)
 
 
 class _StandardAuthError(exceptions.APIException):
@@ -550,7 +605,10 @@ class HasOperationPermission(permissions.BasePermission):
 __all__ = [
     "ACCESS_COOKIE_NAME",
     "REFRESH_COOKIE_NAME",
+    "AuthContextMixin",
     "AuthTenancyAuthentication",
     "HasOperationPermission",
     "enforce_csrf",
+    "get_auth_context_or_403",
+    "workspace_id_from_kwargs",
 ]

@@ -46,9 +46,12 @@ from rest_framework.views import APIView
 
 from application.base import ServiceBase
 from audit.models import AuditEntry
-from auth_tenancy.context import AuthContext
 from auth_tenancy.errors import PermissionDenied
-from auth_tenancy.rest import HasOperationPermission
+from auth_tenancy.rest import (
+    AuthContextMixin,
+    HasOperationPermission,
+    workspace_id_from_kwargs,
+)
 from auth_tenancy.schema_serializers import (
     RoleAssignmentResponseSerializer,
     RoleTransitionResponseSerializer,
@@ -100,7 +103,7 @@ def _err(
     )
 
 
-class WorkspaceMembersView(APIView):
+class WorkspaceMembersView(AuthContextMixin, APIView):
     """REST adapter for the workspace member directory (REQ-014, COMP-AT-002).
 
     URL: ``/api/v1/workspaces/<uuid:workspace_id>/members/``
@@ -135,31 +138,6 @@ class WorkspaceMembersView(APIView):
         super().__init__(**kwargs)
         self._service = AuthorizationService()
 
-    @staticmethod
-    def _auth_context(request: Request) -> AuthContext:
-        """Return the request's auth context (set by AuthTenancyAuthentication)."""
-        ctx = getattr(request, "auth_context", None)
-        if ctx is None:
-            # Should be caught by HasOperationPermission, but be defensive.
-            raise PermissionDeniedError("Authentication required.")
-        return ctx
-
-    @staticmethod
-    def _workspace_id_from_kwargs(request: Request) -> UUID:
-        """Extract and validate ``workspace_id`` from the URL kwargs."""
-        ctx_kwargs = (
-            request.parser_context.get("kwargs")
-            if request.parser_context
-            else None
-        )
-        ws_raw = (ctx_kwargs or {}).get("workspace_id")
-        if not ws_raw:
-            raise ValidationError("Missing workspace_id in URL.")
-        try:
-            return UUID(str(ws_raw))
-        except (ValueError, TypeError):
-            raise ValidationError(f"Invalid workspace_id: {ws_raw!r}")
-
     @extend_schema(
         tags=["workspaces"],
         responses={
@@ -181,7 +159,7 @@ class WorkspaceMembersView(APIView):
         """
         ctx = self._auth_context(request)
         try:
-            workspace_id = self._workspace_id_from_kwargs(request)
+            workspace_id = workspace_id_from_kwargs(request)
         except ValidationError as exc:
             return _err(request, "VALIDATION_ERROR", str(exc), status.HTTP_400_BAD_REQUEST)
 
@@ -268,7 +246,7 @@ class WorkspaceMembersView(APIView):
         """
         ctx = self._auth_context(request)
         try:
-            workspace_id = self._workspace_id_from_kwargs(request)
+            workspace_id = workspace_id_from_kwargs(request)
         except ValidationError as exc:
             return _err(request, "VALIDATION_ERROR", str(exc), status.HTTP_400_BAD_REQUEST)
 
@@ -333,7 +311,7 @@ class WorkspaceMembersView(APIView):
         return Response({"assigned": True}, status=status.HTTP_201_CREATED)
 
 
-class WorkspaceMemberRoleTransitionView(APIView):
+class WorkspaceMemberRoleTransitionView(AuthContextMixin, APIView):
     """Suspend / reactivate a single member's role in a workspace.
 
     URL: ``/api/v1/workspaces/<uuid:workspace_id>/members/<uuid:user_id>/suspend/``
@@ -356,13 +334,6 @@ class WorkspaceMemberRoleTransitionView(APIView):
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self._service = AuthorizationService()
-
-    @staticmethod
-    def _auth_context(request: Request) -> AuthContext:
-        ctx = getattr(request, "auth_context", None)
-        if ctx is None:
-            raise PermissionDeniedError("Authentication required.")
-        return ctx
 
     def _handle(self, request: Request, *, suspend: bool, workspace_id: str, user_id: str) -> Response:
         ctx = self._auth_context(request)

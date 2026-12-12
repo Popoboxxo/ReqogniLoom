@@ -45,7 +45,6 @@ from __future__ import annotations
 
 import logging
 from typing import Any
-from uuid import UUID
 
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
@@ -77,8 +76,9 @@ from application.base import (
     ValidationError,
 )
 from auth_tenancy.context import AuthContext
-from auth_tenancy.rest import HasOperationPermission
+from auth_tenancy.rest import AuthContextMixin, HasOperationPermission
 from auth_tenancy.services import Operation
+from persistence.identifiers import parse_uuid_or_raise
 from rest_api.serializers import build_error_response, detect_lang
 
 logger = logging.getLogger(__name__)
@@ -194,20 +194,8 @@ def _err(
 
 
 # ---------------------------------------------------------------------------
-# UUID / input parsing helpers
+# Input parsing helpers
 # ---------------------------------------------------------------------------
-
-
-def _parse_uuid(value: Any, field: str) -> UUID | None:
-    """Parse *value* as a UUID; raise ValidationError on failure."""
-    if value is None:
-        return None
-    if isinstance(value, UUID):
-        return value
-    try:
-        return UUID(str(value))
-    except (ValueError, AttributeError, TypeError):
-        raise ValidationError(f"Field '{field}' is not a valid UUID: {value!r}")
 
 
 def _parse_optional_str(value: Any, field: str, *, max_len: int = 512) -> str | None:
@@ -231,7 +219,7 @@ def _parse_optional_str(value: Any, field: str, *, max_len: int = 512) -> str | 
 # ---------------------------------------------------------------------------
 
 
-class BackupListCreateView(APIView):
+class BackupListCreateView(AuthContextMixin, APIView):
     """REST adapter for BackupService (REQ-L1-046).
 
     URL: ``/api/v1/admin/backups/``
@@ -256,17 +244,6 @@ class BackupListCreateView(APIView):
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self._service = BackupService()
-
-    # -- helpers -----------------------------------------------------------
-
-    @staticmethod
-    def _auth_context(request: Request) -> AuthContext:
-        """Return the request's auth context (set by BearerTokenAuthentication)."""
-        ctx = getattr(request, "auth_context", None)
-        if ctx is None:
-            # Should be caught by HasOperationPermission, but be defensive.
-            raise PermissionDeniedError("Authentication required.")
-        return ctx
 
     # -- GET: list ---------------------------------------------------------
 
@@ -481,7 +458,7 @@ class BackupListCreateView(APIView):
 # ---------------------------------------------------------------------------
 
 
-class AdminRestoreView(APIView):
+class AdminRestoreView(AuthContextMixin, APIView):
     """REST adapter for AdminRestoreService (REQ-L1-046).
 
     URL: ``/api/v1/admin/restore/``
@@ -506,16 +483,6 @@ class AdminRestoreView(APIView):
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self._service = AdminRestoreService()
-
-    # -- helpers -----------------------------------------------------------
-
-    @staticmethod
-    def _auth_context(request: Request) -> AuthContext:
-        """Return the request's auth context."""
-        ctx = getattr(request, "auth_context", None)
-        if ctx is None:
-            raise PermissionDeniedError("Authentication required.")
-        return ctx
 
     # -- POST: restore ------------------------------------------------------
 
@@ -570,7 +537,7 @@ class AdminRestoreView(APIView):
 
         # backup_id (required, UUID)
         try:
-            backup_id = _parse_uuid(data.get("backup_id"), "backup_id")
+            backup_id = parse_uuid_or_raise(data.get("backup_id"), field="backup_id")
         except ValidationError as exc:
             return _err(request, "VALIDATION_ERROR", str(exc), status.HTTP_400_BAD_REQUEST)
         if backup_id is None:
@@ -628,9 +595,11 @@ class AdminRestoreView(APIView):
                 status.HTTP_400_BAD_REQUEST,
             )
         try:
-            target_tenant = _parse_uuid(data.get("target_tenant"), "target_tenant")
-            target_workspace = _parse_uuid(
-                data.get("target_workspace"), "target_workspace"
+            target_tenant = parse_uuid_or_raise(
+                data.get("target_tenant"), field="target_tenant"
+            )
+            target_workspace = parse_uuid_or_raise(
+                data.get("target_workspace"), field="target_workspace"
             )
         except ValidationError as exc:
             return _err(request, "VALIDATION_ERROR", str(exc), status.HTTP_400_BAD_REQUEST)

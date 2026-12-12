@@ -69,6 +69,7 @@ from admin_ops.services.paths import absolute_backup_path
 from application.base import ServiceBase, ValidationError
 from auth_tenancy.context import AuthContext
 from auth_tenancy.models import ROLE_ADMIN, UserRole
+from persistence.identifiers import parse_uuid_or_raise
 from persistence.middleware import clear_request_tenant, set_request_tenant
 from persistence.models import Tenant, Workspace
 from persistence.tenancy import TenantContext
@@ -96,16 +97,6 @@ class BackupChecksumMismatch(ValidationError):
 
 class UnsupportedBackupFormat(ValidationError):
     """The backup's ``format_version`` is not in :data:`SUPPORTED_FORMAT_VERSIONS`."""
-
-
-def _coerce_uuid(value: UUID | str | None, field: str) -> UUID | None:
-    """Coerce an optional UUID parameter, raising a clean 400 on bad input."""
-    if value is None or value == "":
-        return None
-    try:
-        return value if isinstance(value, UUID) else UUID(str(value))
-    except (ValueError, TypeError, AttributeError) as exc:
-        raise ValidationError(f"Field '{field}' must be a valid UUID.") from exc
 
 
 @dataclass(frozen=True)
@@ -250,8 +241,18 @@ class AdminRestoreService:
 
         # 4. Parse the explicit targets up front: a malformed UUID is a 400
         #    before any file work, and never leaves a half-armed RLS context.
-        target_tenant_uuid = _coerce_uuid(target_tenant, "target_tenant")
-        target_workspace_uuid = _coerce_uuid(target_workspace, "target_workspace")
+        target_tenant_uuid = parse_uuid_or_raise(
+            target_tenant,
+            field="target_tenant",
+            message="Field 'target_tenant' must be a valid UUID.",
+            empty_is_none=True,
+        )
+        target_workspace_uuid = parse_uuid_or_raise(
+            target_workspace,
+            field="target_workspace",
+            message="Field 'target_workspace' must be a valid UUID.",
+            empty_is_none=True,
+        )
         warnings: list[str] = []
         cross_tenant = bool(
             target_tenant_uuid and target_tenant_uuid != ctx.tenant_id

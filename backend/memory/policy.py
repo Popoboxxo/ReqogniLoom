@@ -41,6 +41,7 @@ from uuid import UUID
 
 from memory.models import MemoryEntry
 from persistence.errors import PermissionDeniedError
+from persistence.identifiers import parse_uuid_or_none
 from persistence.models import Artifact
 
 
@@ -73,26 +74,16 @@ def _owner_of(entry: Any) -> tuple[str, UUID | None, UUID | None, UUID | None]:
     if isinstance(entry, dict):
         return (
             entry.get("scope"),
-            _as_uuid(entry.get("user_id")),
-            _as_uuid(entry.get("workspace_id")),
-            _as_uuid(entry.get("artifact_id")),
+            parse_uuid_or_none(entry.get("user_id")),
+            parse_uuid_or_none(entry.get("workspace_id")),
+            parse_uuid_or_none(entry.get("artifact_id")),
         )
     return (
         getattr(entry, "scope", None),
-        _as_uuid(getattr(entry, "user_id", None)),
-        _as_uuid(getattr(entry, "workspace_id", None)),
-        _as_uuid(getattr(entry, "artifact_id", None)),
+        parse_uuid_or_none(getattr(entry, "user_id", None)),
+        parse_uuid_or_none(getattr(entry, "workspace_id", None)),
+        parse_uuid_or_none(getattr(entry, "artifact_id", None)),
     )
-
-
-def _as_uuid(value: Any) -> UUID | None:
-    """Return *value* as a ``UUID``, or ``None`` when it already is/absent."""
-    if value is None or isinstance(value, UUID):
-        return value
-    try:
-        return UUID(str(value))
-    except (TypeError, ValueError, AttributeError):
-        return None
 
 
 def resolve_artifact_workspace_id(artifact_id: Any) -> UUID | None:
@@ -102,7 +93,7 @@ def resolve_artifact_workspace_id(artifact_id: Any) -> UUID | None:
     a malformed id, an unknown row or a lookup error all resolve to ``None``,
     which every caller treats as "not permitted" (fail-closed).
     """
-    artifact_uuid = _as_uuid(artifact_id)
+    artifact_uuid = parse_uuid_or_none(artifact_id)
     if artifact_uuid is None:
         return None
     try:

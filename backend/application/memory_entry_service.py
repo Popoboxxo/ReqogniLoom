@@ -46,7 +46,6 @@ from memory.backends import (
     MemoryEntryId,
     MemoryEntryRef,
     SessionSummary,
-    _maybe_uuid,
     _tenant_context,
     active_memory_backend_name,
     active_memory_capabilities,
@@ -60,6 +59,7 @@ from memory.policy import (
 )
 from memory.ratelimit import check_write_rate_limit
 from persistence.errors import NotFoundError, ValidationError
+from persistence.identifiers import parse_uuid_or_none
 
 from .base import ServiceBase
 
@@ -89,11 +89,6 @@ VALID_SCOPES = ("user", "workspace", "artifact")
 #: indistinguishable to the caller. Validated here so an over-long question is
 #: a clear ``ValidationError`` instead.
 MAX_ASK_QUERY_CHARS = 10000
-
-
-def _as_uuid(value: Any) -> UUID | None:
-    """Return *value* as a ``UUID`` when UUID-shaped, else ``None``."""
-    return _maybe_uuid(value)
 
 
 def _parse_score(raw: Any, *, source: str) -> float:
@@ -126,7 +121,7 @@ def resolve_search_min_score(
     """
     if min_score is not None:
         return _parse_score(min_score, source="min_score")
-    resolved_workspace = _as_uuid(workspace_id) or getattr(ctx, "workspace_id", None)
+    resolved_workspace = parse_uuid_or_none(workspace_id) or getattr(ctx, "workspace_id", None)
     try:
         from application.preference_service import resolve_for
 
@@ -224,7 +219,7 @@ class MemoryEntryService(ServiceBase):
                 scope_id,
                 content,
                 contributor_user_id=ctx.user_id,
-                source_event_id=_as_uuid(source_event_id),
+                source_event_id=parse_uuid_or_none(source_event_id),
                 confidence=confidence,
             )
             entry = self._fetch_entry(ref.entry_id)
@@ -262,7 +257,7 @@ class MemoryEntryService(ServiceBase):
         if contributor_user_id is not None:
             # "Only surfaced to admins": a caller may inspect their own
             # contribution, anyone else only with System-Admin standing.
-            if _as_uuid(contributor_user_id) != ctx.user_id and not MemoryPolicy.can_purge(ctx):
+            if parse_uuid_or_none(contributor_user_id) != ctx.user_id and not MemoryPolicy.can_purge(ctx):
                 raise MemoryPermissionDenied(
                     "Permission denied: only System-Admins may filter by contributor"
                 )
@@ -599,7 +594,7 @@ class MemoryEntryService(ServiceBase):
                 entity_type=entry.entity_type,
             )
             new_entry = self._fetch_entry(ref.entry_id)
-            new_uuid = _as_uuid(ref.entry_id)
+            new_uuid = parse_uuid_or_none(ref.entry_id)
             if new_uuid is not None:
                 MemoryEntry.objects.filter(id=entry.id).update(superseded_by_id=new_uuid)
             view = self._view(ref=ref, row=new_entry, scope=scope, scope_id=scope_id)
@@ -663,7 +658,7 @@ class MemoryEntryService(ServiceBase):
             raise ValidationError(
                 f"Unsupported promote target_scope: {target_scope!r} (only 'workspace')"
             )
-        target_workspace_id = _as_uuid(workspace_id) or getattr(ctx, "workspace_id", None)
+        target_workspace_id = parse_uuid_or_none(workspace_id) or getattr(ctx, "workspace_id", None)
         if target_workspace_id is None:
             raise ValidationError("workspace_id is required to promote into workspace scope")
 
@@ -692,7 +687,7 @@ class MemoryEntryService(ServiceBase):
                 entity_type=entry.entity_type,
             )
             new_entry = self._fetch_entry(ref.entry_id)
-            new_uuid = _as_uuid(ref.entry_id)
+            new_uuid = parse_uuid_or_none(ref.entry_id)
             if new_uuid is not None:
                 # Same-tenant update through the tenant-scoped manager: the
                 # active instance cannot be used because it belongs to the
@@ -921,7 +916,7 @@ class MemoryEntryService(ServiceBase):
         as at the MCP boundary, so a non-string cannot reach ``.strip()`` (and
         an ``AttributeError`` before the permission check) from any caller.
         """
-        workspace_uuid = _as_uuid(workspace_id)
+        workspace_uuid = parse_uuid_or_none(workspace_id)
         if workspace_uuid is None:
             raise ValidationError("workspace_id must be a UUID")
         if not isinstance(session_id, str):
@@ -1076,9 +1071,9 @@ class MemoryEntryService(ServiceBase):
         if scope == MemoryEntry.SCOPE_USER:
             return ctx.user_id
         if scope == MemoryEntry.SCOPE_WORKSPACE:
-            resolved = _as_uuid(workspace_id)
+            resolved = parse_uuid_or_none(workspace_id)
         else:
-            resolved = _as_uuid(artifact_id)
+            resolved = parse_uuid_or_none(artifact_id)
         if resolved is None:
             raise ValidationError(f"Invalid id for scope={scope!r}")
         return resolved
@@ -1121,12 +1116,12 @@ class MemoryEntryService(ServiceBase):
         """
         if artifact_id is not None:
             scope = MemoryEntry.SCOPE_ARTIFACT
-            scope_id = _as_uuid(artifact_id)
+            scope_id = parse_uuid_or_none(artifact_id)
             resolved_workspace_id = None
             resolved_artifact_id = scope_id
         else:
             scope = MemoryEntry.SCOPE_WORKSPACE
-            scope_id = _as_uuid(workspace_id)
+            scope_id = parse_uuid_or_none(workspace_id)
             resolved_workspace_id = scope_id
             resolved_artifact_id = None
         if scope_id is None:
@@ -1175,7 +1170,7 @@ class MemoryEntryService(ServiceBase):
         — and, defensively, a UUID that matched no row — is looked up via
         ``backend_ref``. Requires an active tenant context (RLS-gated table).
         """
-        uid = _as_uuid(entry_id)
+        uid = parse_uuid_or_none(entry_id)
         if uid is not None:
             row = MemoryEntry.objects.filter(id=uid).first()
             if row is not None:
@@ -1184,7 +1179,7 @@ class MemoryEntryService(ServiceBase):
 
     @staticmethod
     def _fetch_entry(entry_id: MemoryEntryId) -> MemoryEntry | None:
-        uid = _as_uuid(entry_id)
+        uid = parse_uuid_or_none(entry_id)
         if uid is None:
             return None
         return MemoryEntry.objects.filter(id=uid).first()
@@ -1198,7 +1193,7 @@ class MemoryEntryService(ServiceBase):
         an audit ``entity_id`` — fall back to a random UUID so the audit write
         (which is mandatory) still succeeds rather than aborting the write.
         """
-        uid = _as_uuid(entry_id)
+        uid = parse_uuid_or_none(entry_id)
         if uid is not None:
             return uid
         from uuid import uuid4
@@ -1228,7 +1223,7 @@ class MemoryEntryService(ServiceBase):
 
     @staticmethod
     def _load_rows(refs: Iterable[MemoryEntryRef]) -> dict[str, MemoryEntry]:
-        ids = [uid for uid in (_as_uuid(ref.entry_id) for ref in refs) if uid is not None]
+        ids = [uid for uid in (parse_uuid_or_none(ref.entry_id) for ref in refs) if uid is not None]
         if not ids:
             return {}
         return {str(entry.id): entry for entry in MemoryEntry.objects.filter(id__in=ids)}
@@ -1245,7 +1240,7 @@ class MemoryEntryService(ServiceBase):
         page_size: int,
     ) -> tuple[builtins.list[dict[str, Any]], int]:
         """Admin-only contributor filter over a bounded backend scan."""
-        contributor = _as_uuid(contributor_user_id)
+        contributor = parse_uuid_or_none(contributor_user_id)
         refs, _ = backend.list_entries(
             ctx.tenant_id, scope, scope_id, limit=CONTRIBUTOR_SCAN_LIMIT, offset=0, q=q
         )

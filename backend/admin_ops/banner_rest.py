@@ -34,7 +34,6 @@ unreadable to any client branching on ``body.error.code``.
 from __future__ import annotations
 
 from typing import Any
-from uuid import UUID
 
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
@@ -51,8 +50,11 @@ from admin_ops.schema_serializers import (
 )
 from admin_ops.services.banner_service import BannerService
 from application.base import NotFoundError, PermissionDeniedError, ValidationError
-from auth_tenancy.context import AuthContext
-from auth_tenancy.rest import HasOperationPermission
+from auth_tenancy.rest import (
+    HasOperationPermission,
+    get_auth_context_or_403,
+    workspace_id_from_kwargs,
+)
 from auth_tenancy.services import AuthorizationService, Operation
 from rest_api.serializers import build_error_response, detect_lang
 
@@ -77,13 +79,6 @@ def _err(
         status=http_status,
     )
 
-
-
-def _auth_context(request: Request) -> AuthContext:
-    ctx = getattr(request, "auth_context", None)
-    if ctx is None:
-        raise PermissionDeniedError("Authentication required.")
-    return ctx
 
 
 def _banner_to_dict(banner: Banner) -> dict[str, Any]:
@@ -181,7 +176,7 @@ class GlobalBannerView(APIView):
     )
     def get(self, request: Request, **kwargs: Any) -> Response:
         try:
-            ctx = _auth_context(request)
+            ctx = get_auth_context_or_403(request)
         except PermissionDeniedError as exc:
             return _err(request, "PERMISSION_DENIED", str(exc), status.HTTP_403_FORBIDDEN)
         banner = self._service.get_global_banner(ctx)
@@ -195,7 +190,7 @@ class GlobalBannerView(APIView):
     )
     def put(self, request: Request, **kwargs: Any) -> Response:
         try:
-            ctx = _auth_context(request)
+            ctx = get_auth_context_or_403(request)
         except PermissionDeniedError as exc:
             return _err(request, "PERMISSION_DENIED", str(exc), status.HTTP_403_FORBIDDEN)
 
@@ -271,19 +266,6 @@ class WorkspaceBannerView(APIView):
         self._service = BannerService()
         self._authz = AuthorizationService()
 
-    @staticmethod
-    def _workspace_id_from_kwargs(request: Request) -> UUID:
-        ctx_kwargs = (
-            request.parser_context.get("kwargs") if request.parser_context else None
-        )
-        ws_raw = (ctx_kwargs or {}).get("workspace_id")
-        if not ws_raw:
-            raise ValidationError("Missing workspace_id in URL.")
-        try:
-            return UUID(str(ws_raw))
-        except (ValueError, TypeError):
-            raise ValidationError(f"Invalid workspace_id: {ws_raw!r}")
-
     @extend_schema(
         responses={
             200: BannerSerializer,
@@ -292,8 +274,8 @@ class WorkspaceBannerView(APIView):
     )
     def get(self, request: Request, **kwargs: Any) -> Response:
         try:
-            ctx = _auth_context(request)
-            workspace_id = self._workspace_id_from_kwargs(request)
+            ctx = get_auth_context_or_403(request)
+            workspace_id = workspace_id_from_kwargs(request)
         except PermissionDeniedError as exc:
             return _err(request, "PERMISSION_DENIED", str(exc), status.HTTP_403_FORBIDDEN)
         except ValidationError as exc:
@@ -310,8 +292,8 @@ class WorkspaceBannerView(APIView):
     )
     def put(self, request: Request, **kwargs: Any) -> Response:
         try:
-            ctx = _auth_context(request)
-            workspace_id = self._workspace_id_from_kwargs(request)
+            ctx = get_auth_context_or_403(request)
+            workspace_id = workspace_id_from_kwargs(request)
         except PermissionDeniedError as exc:
             return _err(request, "PERMISSION_DENIED", str(exc), status.HTTP_403_FORBIDDEN)
         except ValidationError as exc:
