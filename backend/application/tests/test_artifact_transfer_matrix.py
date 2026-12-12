@@ -305,7 +305,7 @@ def test_snapshot_exposes_exactly_the_artifact_entity_surface() -> None:
             ctx=ctx, workspace_id=source.id
         )
         assert set(snapshot["entities"]) == set(ARTIFACT_KEYS)
-        assert len(ARTIFACT_KEYS) == 22
+        assert len(ARTIFACT_KEYS) == 23
 
 
 # ---------------------------------------------------------------------------

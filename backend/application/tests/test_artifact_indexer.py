@@ -67,6 +67,7 @@ _EXPECTED_SOURCES = {
     "Icd",
     "Document",
     "WorkItem",
+    "TestPlan",
     "TraceLink",
 }
 
@@ -86,6 +87,7 @@ def _make_all(tenant, workspace) -> dict[str, Any]:
     """One real row per source type, all in *workspace*."""
     from diagram.models import Diagram, DiagramType
     from icd.models import Icd
+    from persistence.models import TestPlan
 
     rows: dict[str, Any] = {}
 
@@ -216,6 +218,15 @@ def _make_all(tenant, workspace) -> dict[str, Any]:
         body="## Step\n\nDo the indexed work.",
         next_action="continue indexing",
     )
+    rows["TestPlan"] = TestPlan.objects.create(
+        tenant=tenant,
+        artifact=artifact("TestPlan"),
+        workspace=workspace,
+        title="Indexed test plan",
+        description="Strategy for the campaign.",
+        test_levels=["system"],
+        environments=["staging"],
+    )
     target = ArchitectureElement.objects.create(
         tenant=tenant,
         artifact=artifact("ArchitectureElement"),
@@ -255,7 +266,7 @@ def _points(client: FakeQdrantClient, tenant_id, workspace_id) -> list:
     return client.collections[_collection_name(tenant_id, workspace_id)]
 
 
-def test_sources_cover_all_seventeen_entity_types() -> None:
+def test_sources_cover_all_eighteen_entity_types() -> None:
     assert set(SOURCES) == _EXPECTED_SOURCES
     assert "Icd" in SOURCES
     assert "WorkItem" in SOURCES
@@ -263,7 +274,7 @@ def test_sources_cover_all_seventeen_entity_types() -> None:
 
 
 @pytest.mark.django_db
-def test_each_of_17_sources_produces_one_point_with_entity_type(monkeypatch) -> None:
+def test_each_of_18_sources_produces_one_point_with_entity_type(monkeypatch) -> None:
     monkeypatch.setenv("EMBEDDING_PROVIDER", "mock")
     client = FakeQdrantClient()
     indexer = _indexer(client)

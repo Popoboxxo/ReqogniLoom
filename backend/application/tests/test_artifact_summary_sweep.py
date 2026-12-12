@@ -197,7 +197,7 @@ def test_empty_scope_list_means_all_defaults(tenant):
     workspace = _workspace(tenant)
 
     assert resolve_summary_scopes(workspace) == DEFAULT_SUMMARY_SCOPES
-    assert len(DEFAULT_SUMMARY_SCOPES) == 12
+    assert len(DEFAULT_SUMMARY_SCOPES) == 13
 
 
 def test_configured_scope_list_wins_and_unknown_entries_are_ignored(tenant):
