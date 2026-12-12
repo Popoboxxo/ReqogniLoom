@@ -33,7 +33,7 @@ below.
    `traceability.create_link` directly (link_type `traces` — the generic, unrestricted association;
    ReqogniLoom has no dedicated `related-to`/`conflicts-with` link type) when a risk needs an
    additional relationship beyond that primary one, and record the nature of the relationship in
-   the risk's own description. `risk.delete` is for a risk record created in
+   the risk's own description. `risk.outdate` is for a risk record created in
    error only, never as a way to "close" a risk that turned out real and mitigated — a mitigated
    risk stays on record with its mitigation documented.
 6. Re-check `traceability.query` after any create/update to confirm the resulting link graph

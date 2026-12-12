@@ -326,8 +326,8 @@ def test_main_goal_approve_permission_denied(mock_service_cls):
 
 def test_goal_outdate_schema_has_required_goal_id():
     """#369: goal.outdate schema must declare 'required' with goal_id.
-    This is the established pattern for soft-delete tools (goal.delete also
-    has required=['goal_id'])."""
+    This is the established pattern for soft-delete tools (goal.reactivate
+    has required=['goal_id'] too)."""
     group = GoalToolGroup()
     schema = next(
         s for s in group.get_tool_schemas() if s["name"] == "goal.outdate"
@@ -341,7 +341,7 @@ def test_goal_outdate_schema_has_required_goal_id():
 
 def test_goal_reactivate_schema_has_required_goal_id():
     """#369: goal.reactivate schema must declare 'required' with goal_id.
-    This is the established pattern for lifecycle tools (goal.delete also
+    This is the established pattern for lifecycle tools (goal.outdate also
     has required=['goal_id'])."""
     group = GoalToolGroup()
     schema = next(
@@ -358,15 +358,12 @@ def test_goal_reactivate_schema_has_required_goal_id():
 # expected_version optimistic locking (GitHub #1129)
 #
 # goal.transition already accepted expected_version and mapped a lost race to
-# a caller-retryable conflict (CR-08). goal.delete / goal.outdate /
-# goal.reactivate and main_goal.approve did not, leaving concurrent MCP
-# writers last-writer-wins.
+# a caller-retryable conflict (CR-08). goal.outdate / goal.reactivate and
+# main_goal.approve did not, leaving concurrent MCP writers last-writer-wins.
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "tool_name", ["goal.delete", "goal.outdate", "goal.reactivate"]
-)
+@pytest.mark.parametrize("tool_name", ["goal.outdate", "goal.reactivate"])
 def test_goal_lifecycle_schema_exposes_expected_version(tool_name):
     schema = next(
         s for s in GoalToolGroup().get_tool_schemas() if s["name"] == tool_name
@@ -387,26 +384,6 @@ def test_main_goal_approve_schema_exposes_expected_version():
 
     assert "expected_version" in schema["properties"]
     assert schema["properties"]["expected_version"]["type"] == "integer"
-
-
-@patch("mcp_server.tools.goals.GoalService")
-def test_goal_delete_forwards_expected_version_and_maps_conflict(mock_service_cls):
-    mock_service_cls.return_value.archive.side_effect = OptimisticLockError("stale")
-    group = GoalToolGroup()
-
-    result = group.execute_tool(
-        tool_name="goal.delete",
-        params={"goal_id": str(GOAL_UUID), "expected_version": 7},
-        auth_context=VIEWER_CTX,
-        api_key=VALID_API_KEY,
-    )
-
-    assert result.success is False
-    assert result.error_code == "VALIDATION_ERROR"
-    assert "Version conflict" in (result.message or "")
-    assert mock_service_cls.return_value.archive.call_args.kwargs[
-        "expected_version"
-    ] == 7
 
 
 @patch("mcp_server.tools.goals.GoalService")

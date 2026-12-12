@@ -141,7 +141,6 @@ class GoalToolGroup(BaseToolGroup):
         "goal.update": "_handle_update",
         "goal.list_versions": "_handle_list_versions",
         "goal.transition": "_handle_transition",
-        "goal.delete": "_handle_delete",
         "goal.outdate": "_handle_outdate",
         "goal.reactivate": "_handle_reactivate",
     }
@@ -317,9 +316,9 @@ class GoalToolGroup(BaseToolGroup):
             },
         },
         {
-            "name": "goal.delete",
+            "name": "goal.outdate",
             "description": (
-                "SOFT-ARCHIVE a Goal version (write). This is NOT a hard "
+                "Soft-archive a Goal version (write). This is NOT a hard "
                 "delete: Goals are immutable, lineage-versioned rows, so the "
                 "row is never removed — the version is moved to the "
                 "'Archiviert' workflow state through the WorkflowEngine (the "
@@ -339,53 +338,7 @@ class GoalToolGroup(BaseToolGroup):
                 "of states that ARE reachable in the error details. A caller "
                 "lacking the approver/admin role gets PERMISSION_DENIED. "
                 "REVERSIBLE via goal.reactivate (or goal.transition back to "
-                "'Entwurf'). Alias: goal.outdate."
-            ),
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "goal_id": {"type": "string"},
-                    "change_reason": {
-                        "type": "string",
-                        "description": "Optional audit reason for archiving.",
-                    },
-                    "expected_version": {
-                        "type": "integer",
-                        "description": (
-                            "Optional last-seen workflow revision of the Goal "
-                            "version. When supplied and a concurrent transition "
-                            "has already moved it on, the call is rejected with "
-                            "a version conflict instead of overwriting the "
-                            "winner (GitHub #1129)."
-                        ),
-                    },
-                    # P1.10: goals are soft-archived, so the deprecated `reason`
-                    # alias of `change_reason` is honoured here too.
-                    "reason": {
-                        "type": "string",
-                        "deprecated": True,
-                        "description": (
-                            "Deprecated alias of 'change_reason': supported "
-                            "through 1.11.0 (inclusive); removal no earlier "
-                            "than 1.12.0. Ignored when 'change_reason' is "
-                            "supplied."
-                        ),
-                    },
-                },
-                "required": ["goal_id"],
-            },
-        },
-        {
-            "name": "goal.outdate",
-            "description": (
-                "Soft-delete a Goal version (write). Exact alias of "
-                "goal.delete, named after the {entity}.outdate convention the "
-                "other artifact namespaces use — for Goals the soft-delete "
-                "state is the workflow's 'Archiviert', not the generic "
-                "'outdated' escape hatch, because 'outdated' is foreign to "
-                "the Goal state machine and would hide the row from the "
-                "archive filters. See goal.delete for the reachable source "
-                "states and error behaviour."
+                "'Entwurf')."
             ),
             "inputSchema": {
                 "type": "object",
@@ -573,7 +526,7 @@ class GoalToolGroup(BaseToolGroup):
                 "VALIDATION_ERROR",
                 "'status' cannot be changed via goal.update; use "
                 "goal.transition for a state-machine-gated status change, or "
-                "goal.delete / goal.reactivate for the archive lifecycle.",
+                "goal.outdate / goal.reactivate for the archive lifecycle.",
             )
         title = params.get("title")
         description = params.get("description")
@@ -766,7 +719,7 @@ class GoalToolGroup(BaseToolGroup):
         change_reason: str | None,
         expected_version: int | None = None,
     ) -> ToolResult:
-        """Shared implementation of ``goal.delete`` / ``goal.outdate``.
+        """Implementation of ``goal.outdate``.
 
         Goals are immutable, lineage-versioned rows (see module docstring) —
         an outright DELETE would silently break lineage history and MainGoal
@@ -776,7 +729,7 @@ class GoalToolGroup(BaseToolGroup):
         ('Archiviert' in the stock preset) through the exact same
         ``GoalService.transition_status`` / ``WorkflowFacade`` path
         ``goal.transition`` uses, so role / change_reason gates apply
-        identically (no parallel delete logic).
+        identically (no parallel archive logic).
 
         GitHub #1129: ``expected_version`` is forwarded to the service so a
         concurrent writer is not silently overwritten. A lost race raises
@@ -805,21 +758,10 @@ class GoalToolGroup(BaseToolGroup):
             )
         return ToolResult.ok(_goal_payload(goal))
 
-    def _handle_delete(
-        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
-    ) -> ToolResult:
-        """Soft-archive a Goal version (see the tool description for details)."""
-        return self._archive(
-            goal_id=require_uuid(params, "goal_id"),
-            auth_context=auth_context,
-            change_reason=soft_delete_reason(params) or None,
-            expected_version=params.get("expected_version"),
-        )
-
     def _handle_outdate(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
-        """``{entity}.outdate``-named alias of ``goal.delete``.
+        """Soft-archive the Goal version named by ``goal_id`` (or ``id``).
 
         Deliberately NOT routed through ``workflow.services.outdate()`` like
         the ``GenericCrudToolGroup`` entities: that escape hatch force-writes

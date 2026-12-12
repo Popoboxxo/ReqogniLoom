@@ -54,14 +54,22 @@ def _adr_group() -> GenericCrudToolGroup:
 
 
 class TestGenericCrudGroupMasksUnmappedFailures:
-    def test_delete_masks_and_logs(self, caplog):
+    def test_outdate_masks_and_logs(self, caplog):
         group = _adr_group()
 
+        # ``_resolve_workspace_id`` reads the entity first; stubbed out so the
+        # fault lands on the handler's own soft-delete call without a DB. A
+        # supplied change_reason keeps the preset policy check out of the way.
         with patch.object(
+            group, "_resolve_workspace_id", return_value=UUID(WORKSPACE_ID)
+        ), patch.object(
             group, "_delete_method", side_effect=ProgrammingError(SENSITIVE)
         ), caplog.at_level("ERROR"):
             result = group.execute_tool(
-                "adr.delete", {"id": ITEM_ID}, CTX, "reqlo_test"
+                "adr.outdate",
+                {"id": ITEM_ID, "change_reason": "test"},
+                CTX,
+                "reqlo_test",
             )
 
         assert result.success is False

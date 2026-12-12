@@ -36,7 +36,7 @@ from workflow.services import create_default_workflow
 pytestmark = pytest.mark.django_db
 
 # #2016: +change_request.submit_for_review; P1.8/M-11: +9 workflow_default tools
-EXPECTED_TOOL_COUNT = 375  # #2233 wave 2: +22 (336 -> 358); #2214 wave 3: +8 (358 -> 366); #2334: +9 (366 -> 375)
+EXPECTED_TOOL_COUNT = 369  # #2233 wave 2: +22; #2214 wave 3: +8; #2334: +9; AUD-043: -6 duplicate deletes
 BULK_TOOL = "artifact.bulk_update"
 
 

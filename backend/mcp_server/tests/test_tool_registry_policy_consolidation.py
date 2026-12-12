@@ -111,7 +111,10 @@ def test_write_tool_names_are_pinned() -> None:
     # requirement/test/work_item delete plus the tenant-wide link_type delete;
     # needs.delete already existed in the catalogue as a policy entry):
     # 198 -> 206.
-    assert len(registry._WRITE_TOOL_PREFIXES) == 206
+    # AUD-043 retired the duplicate delete spellings of the five generic groups
+    # (adr/risk/issue/glossary/change_request; goal writes are fail-closed, not
+    # catalogued): 206 -> 201.
+    assert len(registry._WRITE_TOOL_PREFIXES) == 201
 
 
 def test_read_only_tool_names_are_pinned() -> None:

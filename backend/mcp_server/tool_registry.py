@@ -605,7 +605,6 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
         prefix="adr", group_key="adr",
         write_tools=(
             "adr.create",
-            "adr.delete",
             "adr.outdate",
             "adr.reactivate",
             # #2233: REQ-L3-ADR-005 — supersede with a successor link. The
@@ -618,7 +617,6 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
         prefix="risk", group_key="risk",
         write_tools=(
             "risk.create",
-            "risk.delete",
             "risk.outdate",
             "risk.reactivate",
             "risk.update",
@@ -628,7 +626,6 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
         prefix="issue", group_key="issue",
         write_tools=(
             "issue.create",
-            "issue.delete",
             "issue.outdate",
             "issue.reactivate",
             "issue.update",
@@ -638,7 +635,6 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
         prefix="glossary", group_key="glossary",
         write_tools=(
             "glossary.create",
-            "glossary.delete",
             "glossary.outdate",
             "glossary.reactivate",
             "glossary.reference_insert",
@@ -660,7 +656,6 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
             "change_request.adopt_finding",
             "change_request.analyze_impact",
             "change_request.create",
-            "change_request.delete",
             "change_request.outdate",
             "change_request.reactivate",
             "change_request.submit_for_review",
@@ -1229,6 +1224,17 @@ class ToolGroupRouter:
 # ---------------------------------------------------------------------------
 
 
+# AUD-043: prefixes whose legacy ``{prefix}.delete`` tool is now published as
+# ``{prefix}.outdate`` only. ``hidden_tool_aliases()`` keeps the old spelling
+# as deprecated metadata for one release; both tools used to be advertised for
+# the same soft-delete, so an agent had to choose between two names for one
+# operation (and the ``delete`` spelling cannot carry the canonical
+# ``change_reason`` audit key).
+_HIDDEN_DELETE_ALIASES = frozenset(
+    {"adr", "change_request", "glossary", "goal", "issue", "risk"}
+)
+
+
 class _DispatchContext(NamedTuple):
     """What :meth:`ToolRegistry.dispatch_request` resolves before the run.
 
@@ -1323,19 +1329,27 @@ class ToolRegistry:
         return tools
 
     def hidden_tool_aliases(self) -> dict[str, dict[str, Any]]:
-        """Return the R2A-003 hidden legacy-verb aliases for the catalogue.
+        """Return the hidden legacy tool-name aliases for the catalogue.
 
-        For each published ``*.get``/``*.read`` the alternative ``*.read``/
-        ``*.get`` spelling is declared as a deprecated alias, and likewise for
-        ``*.list``/``*.query``. ``replacedBy`` always names a tool that is
-        actually published, so an agent reading the metadata can migrate with
-        a direct rename.
+        Two alias families are declared, both as metadata only:
+
+        * R2A-003 verb aliases: for each published ``*.get``/``*.read`` the
+          alternative ``*.read``/``*.get`` spelling, and likewise for
+          ``*.list``/``*.query``.
+        * AUD-043 soft-delete aliases: the legacy ``{prefix}.delete`` spelling
+          of ``{prefix}.outdate`` for the prefixes in
+          :data:`_HIDDEN_DELETE_ALIASES` (both tools used to be published for
+          the same operation, and ``delete`` could not carry the canonical
+          ``change_reason`` audit key).
+
+        ``replacedBy`` always names a tool that is actually published, so an
+        agent reading the metadata can migrate with a direct rename.
 
         Aliases are metadata **only**: they are not added to
-        :meth:`all_tool_schemas`/``tools/list`` (the catalogue stays at 313)
-        and they are not routable — the #1376 "no shadow tools" ratchet keys
-        off ``_TOOL_MAP`` and must keep holding. They document the legacy
-        spelling for one release; remove them once clients have migrated.
+        :meth:`all_tool_schemas`/``tools/list`` and they are not routable — the
+        #1376 "no shadow tools" ratchet keys off ``_TOOL_MAP`` and must keep
+        holding. They document the legacy spelling for one release; remove them
+        once clients have migrated.
         """
         # Lazy import: tool groups import ``mcp_server.protocol_handler`` and
         # some are themselves imported lazily by ``_ensure_groups``.
@@ -1361,6 +1375,13 @@ class ToolRegistry:
                 if alias in published:
                     continue
                 aliases[alias] = {"deprecated": True, "replacedBy": name}
+        # AUD-043: ``delete`` was a second published spelling of the same
+        # soft-delete. Keep it as metadata only while clients migrate.
+        for prefix in sorted(_HIDDEN_DELETE_ALIASES):
+            delete = f"{prefix}.delete"
+            outdate = f"{prefix}.outdate"
+            if outdate in published and delete not in published:
+                aliases[delete] = {"deprecated": True, "replacedBy": outdate}
         return aliases
 
     def _ensure_groups(self) -> None:

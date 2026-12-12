@@ -454,14 +454,14 @@ def test_goal_list_negative_limit_returns_400():
 
 # ---------------------------------------------------------------------------
 # #739: POST /api/v1/goals/{pk}/outdate/ and .../reactivate/ (REST parity
-# with the MCP goal.delete / goal.reactivate tools; see
+# with the MCP goal.outdate / goal.reactivate tools; see
 # mcp_server/tests/test_goal_query_delete.py for the MCP-side equivalents
 # this mirrors).
 # ---------------------------------------------------------------------------
 
 
 def test_goal_outdate_archives_a_draft_goal():
-    """Equivalent of MCP's test_goal_delete_archives_a_draft_goal."""
+    """Equivalent of MCP's test_goal_outdate_archives_a_draft_goal."""
     tenant, workspace = _new_tenant_and_workspace(
         "T13", name="W13", goals_enabled=True
     )
@@ -487,8 +487,8 @@ def test_goal_outdate_archives_a_draft_goal():
     assert retrieve_resp.data["status"] == "Archiviert"
 
 
-def test_goal_outdate_matches_mcp_goal_delete_outcome():
-    """REST .../outdate/ and MCP goal.delete must reach the same end state.
+def test_goal_outdate_matches_mcp_goal_outdate_outcome():
+    """REST .../outdate/ and MCP goal.outdate must reach the same end state.
 
     Drives one goal through each path in the same workspace and asserts both
     land on the identical status ("Archiviert") via the identical
@@ -522,7 +522,7 @@ def test_goal_outdate_matches_mcp_goal_delete_outcome():
         api_key="reqlo_testkey1234",
     )
     mcp_result = group.execute_tool(
-        tool_name="goal.delete",
+        tool_name="goal.outdate",
         params={"goal_id": mcp_goal.data["id"]},
         auth_context=ctx,
         api_key="reqlo_testkey1234",
@@ -533,7 +533,7 @@ def test_goal_outdate_matches_mcp_goal_delete_outcome():
 
 
 def test_goal_outdate_rejects_role_without_approver_permission():
-    """Equivalent of MCP's test_goal_delete_rejects_role_without_approver_permission."""
+    """Equivalent of MCP's test_goal_outdate_rejects_role_without_approver_permission."""
     tenant, workspace = _new_tenant_and_workspace(
         "T15", name="W15", goals_enabled=True
     )

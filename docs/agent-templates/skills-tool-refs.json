@@ -29,11 +29,11 @@
     "requirement.get", "requirement.query", "architecture.get", "architecture.query",
     "diagram.get", "diagram.query", "artifact.search", "traceability.query",
     "ai_derivation.derive_risks_from_architecture",
-    "risk.create", "risk.update", "traceability.create_link", "risk.delete", "risk.read"
+    "risk.create", "risk.update", "traceability.create_link", "risk.outdate", "risk.read"
   ],
   "ccb-approval-and-baseline": [
     "workspace.get_context", "adr.create", "adr.update", "adr.outdate", "adr.reactivate",
-    "adr.delete", "issue.outdate", "issue.reactivate", "issue.delete", "issue.update",
+    "issue.outdate", "issue.reactivate", "issue.update",
     "change_request.create", "change_request.update", "baseline.get", "baseline.compare",
     "baseline.list", "review.approve", "review.list_pending", "review.reject",
     "review.request_changes", "requirement.update", "architecture.update", "diagram.update",

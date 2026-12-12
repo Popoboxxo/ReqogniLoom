@@ -41,15 +41,15 @@ EXPECTED_TOOLS_BY_ROLE = {
         "traceability.query", "artifact.search", "workspace.get_context",
     },
     "risk-analyst": {
-        "risk.read", "risk.create", "risk.update", "risk.delete",
+        "risk.read", "risk.create", "risk.update", "risk.outdate",
         "architecture.get", "architecture.query", "diagram.get", "diagram.query",
         "requirement.get", "requirement.query", "traceability.query",
         "traceability.create_link", "artifact.search", "workspace.get_context",
         "ai_derivation.derive_risks_from_architecture",
     },
     "change-manager": {
-        "adr.read", "adr.create", "adr.update", "adr.delete", "adr.outdate", "adr.reactivate",
-        "issue.read", "issue.create", "issue.update", "issue.delete", "issue.outdate",
+        "adr.read", "adr.create", "adr.update", "adr.outdate", "adr.reactivate",
+        "issue.read", "issue.create", "issue.update", "issue.outdate",
         "issue.reactivate",
         "change_request.read", "change_request.create", "change_request.update",
         "change_request.outdate", "change_request.reactivate", "change_request.query",

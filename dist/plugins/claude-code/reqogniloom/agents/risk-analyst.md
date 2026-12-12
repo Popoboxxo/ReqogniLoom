@@ -6,7 +6,7 @@ tools:
 - mcp__plugin_reqogniloom_reqogniloom__risk_read
 - mcp__plugin_reqogniloom_reqogniloom__risk_create
 - mcp__plugin_reqogniloom_reqogniloom__risk_update
-- mcp__plugin_reqogniloom_reqogniloom__risk_delete
+- mcp__plugin_reqogniloom_reqogniloom__risk_outdate
 - mcp__plugin_reqogniloom_reqogniloom__architecture_get
 - mcp__plugin_reqogniloom_reqogniloom__architecture_query
 - mcp__plugin_reqogniloom_reqogniloom__diagram_get

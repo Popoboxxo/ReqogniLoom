@@ -345,23 +345,7 @@ class MermaidLiveRenderer:
         return type_map.get(first_token_lower, "")
 
 
-# ---------------------------------------------------------------------------
-# Module-level singleton (lazy-initialised)
-# ---------------------------------------------------------------------------
-
-_mermaid_live_renderer: MermaidLiveRenderer | None = None
-
-
-def get_mermaid_live_renderer() -> MermaidLiveRenderer:
-    """Get or create the module-level MermaidLiveRenderer singleton."""
-    global _mermaid_live_renderer
-    if _mermaid_live_renderer is None:
-        _mermaid_live_renderer = MermaidLiveRenderer()
-    return _mermaid_live_renderer
-
-
 __all__ = [
     "LivePreviewData",
     "MermaidLiveRenderer",
-    "get_mermaid_live_renderer",
 ]

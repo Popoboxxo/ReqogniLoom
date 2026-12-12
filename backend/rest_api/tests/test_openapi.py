@@ -701,9 +701,9 @@ def test_412_declared_only_on_conditional_operations(openapi_schema: dict) -> No
 def test_schema_info_version_matches_app_version(openapi_schema: dict) -> None:
     """schema.info.version == get_app_version() == GET /api/v1/version/.
 
-    The hard-coded SPECTACULAR_SETTINGS fallback ('0.1.0') must be overwritten
-    by the postprocessing hook with the single source of truth in
-    reqogniloom.version, so clients never see two different versions.
+    The static SPECTACULAR_SETTINGS fallback must be overwritten by the
+    postprocessing hook with the single source of truth in reqogniloom.version,
+    so clients never see two different versions.
     """
     from rest_framework.test import APIClient
 

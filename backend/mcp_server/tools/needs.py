@@ -105,9 +105,24 @@ class StakeholderNeedsToolGroup(BaseToolGroup):
                 "type": "object",
                 "properties": {
                     "workspace_id": {"type": "string", "description": "UUID of the workspace."},
+                    "include_outdated": {
+                        "type": "boolean",
+                        "description": (
+                            "If true, include outdated (soft-deleted) needs. "
+                            "include_outdated is the canonical key in MCP and "
+                            "in REST; the historical include_deleted is still "
+                            "accepted as a deprecated alias. Defaults to false."
+                        ),
+                    },
                     "include_deleted": {
                         "type": "boolean",
-                        "description": "Include soft-deleted needs (default: false).",
+                        "deprecated": True,
+                        "description": (
+                            "Deprecated alias of 'include_outdated': supported "
+                            "through 1.11.0 (inclusive); removal no earlier "
+                            "than 1.12.0. Ignored when 'include_outdated' is "
+                            "supplied."
+                        ),
                     },
                 },
                 "required": workspace_query_required(),
@@ -153,14 +168,11 @@ class StakeholderNeedsToolGroup(BaseToolGroup):
                     "title": {"type": "string"},
                     "description": {"type": "string"},
                     "category": {"type": "string"},
-                    "status": {
-                        "type": "string",
-                        "description": (
-                            "READ-ONLY (REQ-143). Ignored on write — the "
-                            "WorkflowEngine owns the lifecycle state. Present "
-                            "for backward compatibility only."
-                        ),
-                    },
+                    # AUD-042: `status` is deliberately NOT advertised here.
+                    # It is read-only (REQ-143, the WorkflowEngine owns the
+                    # lifecycle state); the handler still tolerates a
+                    # client-sent value and reports it in
+                    # `ignored_read_only_fields` for old clients.
                     "moscow_priority": {"type": "string"},
                     "change_reason": {"type": "string", "description": "Reason for the change."},
                     "custom_fields": {
@@ -321,9 +333,14 @@ class StakeholderNeedsToolGroup(BaseToolGroup):
                 "VALIDATION_ERROR",
                 "Parameter 'workspace_id' is required for needs.query.",
             )
-        include_deleted = bool(params.get("include_deleted", False))
+        # AUD-035: ``include_outdated`` is the canonical key; the historical
+        # ``include_deleted`` stays a deprecated alias and is only consulted
+        # when the canonical key is absent (an explicit False wins).
+        include_outdated = params.get("include_outdated")
+        if include_outdated is None:
+            include_outdated = params.get("include_deleted", False)
         needs = self._service.list_by_workspace(
-            auth_context, workspace_id, include_deleted=include_deleted
+            auth_context, workspace_id, include_deleted=bool(include_outdated)
         )
         return ToolResult.ok({
             "needs": [_need_to_dict(n) for n in needs],

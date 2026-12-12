@@ -25,18 +25,6 @@ from uuid import UUID
 from persistence.middleware import BaseTenantMiddleware, clear_request_tenant
 from persistence.tenancy import TenantContext
 
-# Paths exempt from authentication (REQ-L2-AT-007). ADR-010 §5/ Folgeaufgabe 4
-# names /health/live and /health/ready explicitly; the "/health" prefix already
-# covers both, but they are listed so the contract survives any future change
-# from prefix matching to exact matching.
-EXEMPT_PATH_PREFIXES = (
-    "/health",
-    "/health/live",
-    "/health/ready",
-    "/api/docs",
-    "/api/openapi.json",
-)
-
 
 class AuthTenancyMiddleware(BaseTenantMiddleware):
     """Ensure tenant-context teardown on every request (REQ-L3-AT003-004)."""
@@ -65,9 +53,4 @@ class AuthTenancyMiddleware(BaseTenantMiddleware):
                 clear_request_tenant()
 
 
-def is_exempt_path(path: str) -> bool:
-    """Return whether ``path`` is exempt from authentication (REQ-L2-AT-007)."""
-    return any(path.startswith(prefix) for prefix in EXEMPT_PATH_PREFIXES)
-
-
-__all__ = ["EXEMPT_PATH_PREFIXES", "AuthTenancyMiddleware", "is_exempt_path"]
+__all__ = ["AuthTenancyMiddleware"]

@@ -385,7 +385,7 @@ class GoalServiceTransitionTests(TestCase):
         self.assertEqual(resolved, "Entwurf")
 
     def test_transition_status_archives_goal_directly_from_entwurf(self):
-        """Basis for goal.delete (issue #216): a Draft goal must be archivable
+        """Basis for goal.outdate (issue #216): a Draft goal must be archivable
         without first being approved — unlike Freigegeben -> Archiviert this
         edge didn't exist yet."""
         created = self._create_goal()

@@ -90,8 +90,10 @@ def test_hidden_aliases_are_well_formed_and_invisible() -> None:
     # 330 after change_request.adopt_finding, 333 after #2214's three
     # glossary.reference_* tools, 336 after its three saved_view.* writes,
     # 358 after the #2233 wave-2 write-parity batch (22 tools) and 366 after
-    # the #2214 wave-3 batch (six workspace configuration + two accept tools).
-    assert len(published) == 375
+    # the #2214 wave-3 batch (six workspace configuration + two accept tools),
+    # #2334's nine REST-DELETE parity aliases (366 -> 375) and AUD-043's
+    # removal of the six duplicate ``delete`` tools (375 -> 369).
+    assert len(published) == 369
 
     aliases = ToolRegistry().hidden_tool_aliases()
     assert aliases, "the legacy verb aliases disappeared — republish the metadata"
@@ -114,9 +116,10 @@ def test_hidden_aliases_are_well_formed_and_invisible() -> None:
         f"Aliases leaked into the published catalogue: {shadowed}"
     )
 
-    # All four legacy spellings occur across the catalogue.
+    # All legacy spellings occur across the catalogue: the two fetch and two
+    # list verbs plus the retired soft-delete verb (AUD-043).
     alias_verbs = {tool_verb(alias) for alias in aliases}
-    assert alias_verbs == FETCH_VERBS | LIST_VERBS, (
+    assert alias_verbs == FETCH_VERBS | LIST_VERBS | {"delete"}, (
         f"Expected aliases for every legacy verb, got {sorted(alias_verbs)}"
     )
     counts = Counter(alias.split(".", 1)[0] for alias in aliases)
@@ -156,6 +159,7 @@ def test_generic_descriptions_are_grammatical_and_disclose_lifecycle() -> None:
     registry = ToolRegistry()
     registry._ensure_groups()
     published = {schema["name"] for schema in _all_tools()}
+    aliases = registry.hidden_tool_aliases()
     tool_ref = re.compile(
         r"\b([a-z_]+\.(?:read|query|get|list|create|update|delete|outdate|reactivate))\b"
     )
@@ -176,16 +180,16 @@ def test_generic_descriptions_are_grammatical_and_disclose_lifecycle() -> None:
                 )
             if " a adr" in description or " a issue" in description or " a risk" in description:
                 bad_articles.append(f"{prefix}.{action}")
-        delete = descriptions["delete"].lower()
-        assert "hard delete" not in delete, (
-            f"{prefix}.delete falsely claims a hard delete; these services "
-            "soft-delete through the workflow engine"
+        # AUD-043: the duplicate ``delete`` spelling is no longer published;
+        # it survives only as deprecated alias metadata pointing at outdate.
+        assert "delete" not in descriptions, (
+            f"{prefix}.delete is still published; outdate is the only "
+            "soft-delete tool"
         )
-        assert "soft-delete" in delete, f"{prefix}.delete lacks the soft-delete pointer"
-        assert "not removed" in delete, (
-            f"{prefix}.delete does not disclose that the row is retained"
-        )
-        assert f"{prefix}.outdate" in delete and f"{prefix}.reactivate" in delete
+        assert aliases[f"{prefix}.delete"] == {
+            "deprecated": True,
+            "replacedBy": f"{prefix}.outdate",
+        }
         assert "soft-delete" in descriptions["outdate"].lower()
         assert "previous workflow state" in descriptions["reactivate"].lower()
     assert not bad_articles, f"broken articles: {bad_articles}"

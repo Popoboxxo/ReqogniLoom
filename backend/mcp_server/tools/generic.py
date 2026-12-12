@@ -87,13 +87,12 @@ _ENUM_FIELDS_BY_PREFIX: dict[str, dict[str, str]] = {
 # ---------------------------------------------------------------------------
 # Per-prefix descriptions (R2A-004)
 #
-# A bare ``"Delete a {prefix} entity (write)."`` template produces broken
-# English ("Delete a adr entity"), says nothing about what the entity *is*, and
-# mislabeled ``delete`` as a hard delete: the five services actually soft-delete
-# through ``workflow.services.outdate()``. The table below supplies a label,
-# a plural and a one-clause semantic gloss per entity; the sentences are built
-# with "the <label>" so they stay grammatical for every prefix. Every generated
-# description is >= 40 characters and carries the lifecycle semantics.
+# A bare ``"Delete a {prefix} entity (write)."`` template produced broken
+# English ("Delete a adr entity") and said nothing about what the entity *is*.
+# The table below supplies a label, a plural and a one-clause semantic gloss per
+# entity; the sentences are built with "the <label>" so they stay grammatical
+# for every prefix. Every generated description is >= 40 characters and carries
+# the lifecycle semantics.
 # ---------------------------------------------------------------------------
 _ENTITY_DESCRIPTIONS: dict[str, dict[str, str]] = {
     "adr": {
@@ -158,17 +157,6 @@ def _entity_description(prefix: str, action: str) -> str:
             "does NOT take a nested `data` object. `status` is workflow-managed: "
             f"use {prefix}.outdate / {prefix}.reactivate or the REST workflow "
             "transitions endpoint instead."
-        )
-    if action == "delete":
-        return (
-            f"Soft-delete the {label} through its backing service (write). "
-            "The row is retained and marked outdated by the workflow engine "
-            "(it is not removed); trace links and audit history are preserved. "
-            f"It is hidden from default {prefix}.query results — use "
-            f"include_outdated=true to find it and {prefix}.reactivate to "
-            f"restore it. This is the id-only legacy alias: use "
-            f"{prefix}.outdate to supply a change_reason (that tool also "
-            "enforces the preset's change-reason gate)."
         )
     if action == "outdate":
         return (
@@ -355,7 +343,6 @@ class GenericCrudToolGroup(BaseToolGroup):
             f"{prefix}.read": "_handle_read",
             f"{prefix}.create": "_handle_create",
             f"{prefix}.update": "_handle_update",
-            f"{prefix}.delete": "_handle_delete",
             f"{prefix}.outdate": "_handle_outdate",
             f"{prefix}.reactivate": "_handle_reactivate",
             f"{prefix}.query": "_handle_query",
@@ -430,17 +417,6 @@ class GenericCrudToolGroup(BaseToolGroup):
                     "properties": update_props,
                     "required": update_required,
                     "additionalProperties": update_extra,
-                },
-            },
-            {
-                "name": f"{prefix}.delete",
-                "description": _entity_description(prefix, "delete"),
-                "inputSchema": {
-                    "type": "object",
-                    "properties": {
-                        "id": {"type": "string", "description": f"UUID of the {prefix} entity."},
-                    },
-                    "required": ["id"],
                 },
             },
             {
@@ -858,20 +834,6 @@ class GenericCrudToolGroup(BaseToolGroup):
                 "VALIDATION_ERROR",
                 self._type_error_validation_message(f"{self.prefix}.update", params),
             )
-
-    def _handle_delete(self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str) -> ToolResult:
-        allowed = self.schema_param_names(f"{self.prefix}.delete")
-        if allowed:
-            reject_unknown_params(params, allowed, f"{self.prefix}.delete")
-        obj_id = require_uuid(params, "id")
-        # Domain errors (NotFound/Validation/OptimisticLock/Integrity) are
-        # mapped centrally by BaseToolGroup.execute_tool (#1663, N2-N4).
-        self._delete_method(ctx=auth_context, **{self._delete_id_param: obj_id})
-        # These services soft-delete via workflow.services.outdate() (Phase 4
-        # D-3, GH-443/GH-484): the row is kept and flagged outdated. Keep the
-        # historic ``status: "deleted"`` value for backward compatibility and
-        # add ``mode: "soft"`` to disclose the real, reversible semantics (#1983).
-        return ToolResult.ok({"status": "deleted", "mode": "soft"})
 
     def _resolve_workspace_id(self, *, obj_id: uuid.UUID, auth_context: AuthContext) -> uuid.UUID:
         """Fetch the entity and read its ``workspace_id`` — the same

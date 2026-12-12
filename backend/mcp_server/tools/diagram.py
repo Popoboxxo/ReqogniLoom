@@ -209,9 +209,24 @@ class DiagramToolGroup(BaseToolGroup):
                 "type": "object",
                 "properties": {
                     "workspace_id": {"type": "string", "description": "UUID of the workspace."},
+                    "include_outdated": {
+                        "type": "boolean",
+                        "description": (
+                            "If true, include outdated (soft-deleted) diagrams. "
+                            "include_outdated is the canonical key in MCP and "
+                            "in REST; the historical include_deleted is still "
+                            "accepted as a deprecated alias. Defaults to false."
+                        ),
+                    },
                     "include_deleted": {
                         "type": "boolean",
-                        "description": "If true, include outdated (soft-deleted) diagrams. Defaults to false.",
+                        "deprecated": True,
+                        "description": (
+                            "Deprecated alias of 'include_outdated': supported "
+                            "through 1.11.0 (inclusive); removal no earlier "
+                            "than 1.12.0. Ignored when 'include_outdated' is "
+                            "supplied."
+                        ),
                     },
                 },
                 "required": workspace_query_required(),
@@ -569,12 +584,17 @@ class DiagramToolGroup(BaseToolGroup):
                 "VALIDATION_ERROR",
                 "Parameter 'workspace_id' is required for diagram.query.",
             )
-        include_deleted = bool(params.get("include_deleted", False))
+        # AUD-035: ``include_outdated`` is the canonical key; the historical
+        # ``include_deleted`` stays a deprecated alias and is only consulted
+        # when the canonical key is absent (an explicit False wins).
+        include_outdated = params.get("include_outdated")
+        if include_outdated is None:
+            include_outdated = params.get("include_deleted", False)
 
         diagrams = list_diagrams(
             workspace_id=workspace_id,
             tenant_id=auth_context.tenant_id,
-            include_deleted=include_deleted,
+            include_deleted=bool(include_outdated),
         )
         return ToolResult.ok(
             {

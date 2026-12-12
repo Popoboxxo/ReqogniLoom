@@ -18,12 +18,11 @@ Components orchestrated:
 - COMP-RO-005 ResilienceAuditLogger (audit)
 
 Public Import Paths (for downstream consumers):
-    from resilience.services import execute_optional, execute_optional_async
+    from resilience.services import execute_optional
     from resilience.policies import Policy, FallbackResponse
 
 Interface:
     IF-L1-049 / IF-L1-050: execute_optional() — wrap a synchronous outbound call
-    IF-L1-049            : execute_optional_async() — enqueue an outbound call
 
 Usage example (ApplicationService):
     from resilience.services import execute_optional
@@ -93,38 +92,9 @@ def execute_optional(
     return result.result
 
 
-def execute_optional_async(
-    operation_path: str,
-    target_subsystem: str,
-    payload: dict | None = None,
-    policy: Policy | None = None,
-) -> DispatchResult:
-    """IF-L1-049: enqueue an outbound call for asynchronous execution (REQ-L2-RO-001).
-
-    Decouples the caller's request thread from the outbound call by enqueueing a
-    Celery task (or falling back to synchronous execution when no broker is
-    reachable). The operation must be referenced by a dotted import path because
-    queued payloads must be serialisable.
-
-    Args:
-        operation_path: Dotted path to a callable ``fn(payload) -> Any``.
-        target_subsystem: Target identifier.
-        payload: Optional serialisable arguments.
-        policy: Optional explicit policy.
-
-    Returns:
-        A :class:`~resilience.dispatcher.DispatchResult`. ``accepted`` indicates the
-        call was taken on; ``async_handle`` holds the queued task handle when a
-        broker is available.
-    """
-    dispatcher = AsyncDispatcher(target_subsystem, policy)
-    return dispatcher.dispatch_async(operation_path, payload)
-
-
 __all__ = [
     "DispatchResult",
     "FallbackResponse",
     "Policy",
     "execute_optional",
-    "execute_optional_async",
 ]
