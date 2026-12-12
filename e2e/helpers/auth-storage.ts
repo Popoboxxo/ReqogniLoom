@@ -178,6 +178,11 @@ export async function seedWorkspaceId(
 ): Promise<void> {
   await context.addInitScript((id) => {
     try {
+      // #2342: the app caches the workspace list in sessionStorage for 30
+      // minutes. A pin for a workspace created after that cache was written
+      // would be discarded by the #2341 adoption logic (the id must appear in
+      // the list), so the pin has to invalidate the cache first.
+      sessionStorage.removeItem('reqflow_workspace_list_cache_v1');
       sessionStorage.setItem('reqflow_workspace_id', id);
     } catch {
       // Opaque origin (about:blank / sandboxed frame): nothing to seed.
