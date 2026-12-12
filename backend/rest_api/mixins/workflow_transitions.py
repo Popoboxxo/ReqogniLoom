@@ -317,6 +317,16 @@ class WorkflowTransitionsMixin:
         ]
         if not candidates:
             return
+        from persistence.tenancy import TenantContext, TenantContextNotSetError
+
+        try:
+            TenantContext.get_tenant()
+        except TenantContextNotSetError:
+            # No tenant scope (a view called directly, without the middleware):
+            # the definition gateway cannot resolve anything, and arming one
+            # here would leak into the rest of the request. Leave the payload
+            # untouched - the serializer path still rejects unknown fields.
+            return
         try:
             ctx = get_auth_context(request)
         except Exception:  # noqa: BLE001 — no identity, nothing to resolve
@@ -333,24 +343,16 @@ class WorkflowTransitionsMixin:
             return
 
         from application.artifact_attribute_gateway import ArtifactAttributeGateway
-        from attribute_definitions.global_definition_store import (
-            AttributeDefinitionNotFound,
-        )
-        from attribute_definitions.schema import AttributeSchemaError
-        from presets.exceptions import CrossTenantWorkspaceError
 
         try:
             definition = ArtifactAttributeGateway().resolve_definition(
                 ctx, item_type, workspace_id
             )
-        except (
-            AttributeDefinitionNotFound,
-            AttributeSchemaError,
-            CrossTenantWorkspaceError,
-        ):
-            # No advertised contract in this workspace (or a malformed/foreign
-            # one the handler reports itself); the unknown-field rejection still
-            # keeps the write honest.
+        except Exception:  # noqa: BLE001 - the fold is opportunistic: no
+            # advertised contract means the write keeps its current shape (the
+            # unknown-field rejection still guards it). This covers a malformed or
+            # foreign definition as well as environments without DB access
+            # (isolated view unit tests) - none of them may turn a write into a 500.
             return
 
         extended = {
