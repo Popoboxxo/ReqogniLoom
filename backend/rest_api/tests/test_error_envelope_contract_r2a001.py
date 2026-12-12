@@ -17,7 +17,7 @@ This module pins the corrected contract:
 * API-001: an authenticated request that drives an item into ``proposed`` can
   GET ``/transitions/`` without the tenant-context 500 -- auth arms the
   thread-local tenant and the row-level-security GUC before the view runs, so
-  the scoped manager used by ``resolve_workflow_version`` is safe.
+  the scoped manager used by ``workflow.state_reader.workflow_version`` is safe.
 """
 from __future__ import annotations
 
@@ -207,7 +207,7 @@ def test_authenticated_get_transitions_after_propose_is_200(s11a_env: Any) -> No
     assert created.status_code == 201, created.content
     item_id = created.json()["id"]
 
-    # GET the transitions view (calls resolve_workflow_version through the
+    # GET the transitions view (calls state_reader.workflow_version through the
     # scoped manager) with auth. Before API-001's analysis this was feared to
     # raise TenantContextNotSetError; auth arms thread-local + GUC first.
     resp = agent.get(f"/api/v1/requirements/{item_id}/transitions/")

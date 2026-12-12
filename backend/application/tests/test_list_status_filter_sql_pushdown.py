@@ -24,6 +24,7 @@ import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
+from application.architecture_service import ArchitectureService
 from application.requirement_service import RequirementService
 from application.test_service import TestService
 from auth_tenancy.context import AuthContext
@@ -85,6 +86,32 @@ def _test_case(env, title: str) -> TestCase:
     return TestService().create_test_case(
         workspace_id=env["workspace"].id, title=title, ctx=env["ctx"]
     )
+
+
+def _architecture(env, title: str):
+    return ArchitectureService().create_architecture_element(
+        workspace_id=env["workspace"].id, title=title, ctx=env["ctx"]
+    )
+
+
+def _create_architecture_workflow(env) -> None:
+    """Provision the ArchitectureElement definition so state rows can move.
+
+    ``create_architecture_element`` initialises workflow state best-effort and
+    silently skips it when the workspace has no definition (see its
+    ``initialize_workflow_states`` try/except), so a test that wants a real
+    stored state must create the definition first.
+    """
+    TenantContext.set_tenant(env["tenant"].id)
+    try:
+        create_default_workflow(
+            workspace_id=env["workspace"].id,
+            preset="architecture_default",
+            item_type="ArchitectureElement",
+            tenant_id=env["tenant"].id,
+        )
+    finally:
+        TenantContext.clear_tenant()
 
 
 def _set_state(item_id, item_type: str, state: str) -> None:
@@ -191,6 +218,96 @@ def test_test_case_status_matches_workflow_state_and_initial_fallback():
 
     assert approved_ids == {approved.id}
     assert draft_ids == {draft.id}
+
+
+def test_architecture_status_matches_workflow_state_and_initial_fallback():
+    """AUD-003: the architecture list filters status in SQL, same projection."""
+    env = _env("be11-arch", with_workflow=True)
+    _create_architecture_workflow(env)
+    draft = _architecture(env, "Still draft")
+    # I5 invariant: only one root per workspace.
+    approved = ArchitectureService().create_architecture_element(
+        workspace_id=env["workspace"].id,
+        title="Approved",
+        ctx=env["ctx"],
+        parent_id=draft.id,
+    )
+    _set_state(approved.id, "ArchitectureElement", "approved")
+
+    service = ArchitectureService()
+    approved_ids = {
+        row.id
+        for row in service.list_architecture_elements(
+            env["workspace"].id, env["ctx"], status="approved"
+        )
+    }
+    draft_ids = {
+        row.id
+        for row in service.list_architecture_elements(
+            env["workspace"].id, env["ctx"], status="draft"
+        )
+    }
+
+    assert approved_ids == {approved.id}
+    assert draft_ids == {draft.id}
+
+
+def test_architecture_search_is_pushed_into_the_queryset():
+    """AUD-003: search filters title/description/uid exactly as before."""
+    env = _env("be11-arch-search")
+    matching = _architecture(env, "Payment Gateway Component")
+    # I5 invariant: only one root per workspace.
+    other = ArchitectureService().create_architecture_element(
+        workspace_id=env["workspace"].id,
+        title="Unrelated Component",
+        ctx=env["ctx"],
+        parent_id=matching.id,
+    )
+
+    ids = {
+        row.id
+        for row in ArchitectureService().list_architecture_elements(
+            env["workspace"].id, env["ctx"], search="payment gateway"
+        )
+    }
+
+    assert ids == {matching.id}
+    assert other.id not in ids
+
+
+def test_architecture_soft_deleted_projects_outdated():
+    """AUD-003: status=outdated keeps its universal soft-delete meaning."""
+    env = _env("be11-arch-outdated", with_workflow=True)
+    _create_architecture_workflow(env)
+    kept = _architecture(env, "Kept")
+    # I5 invariant: only one root per workspace.
+    deleted = ArchitectureService().create_architecture_element(
+        workspace_id=env["workspace"].id,
+        title="Deleted",
+        ctx=env["ctx"],
+        parent_id=kept.id,
+    )
+    ArchitectureService().delete_architecture_element(
+        arch_el_id=deleted.id, ctx=env["ctx"]
+    )
+
+    service = ArchitectureService()
+    outdated_ids = {
+        row.id
+        for row in service.list_architecture_elements(
+            env["workspace"].id, env["ctx"], status="outdated"
+        )
+    }
+    draft_ids = {
+        row.id
+        for row in service.list_architecture_elements(
+            env["workspace"].id, env["ctx"], status="draft"
+        )
+    }
+
+    assert outdated_ids == {deleted.id}
+    assert kept.id in draft_ids
+    assert deleted.id not in draft_ids
 
 
 # ---------------------------------------------------------------------------

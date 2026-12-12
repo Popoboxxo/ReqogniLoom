@@ -36,6 +36,7 @@ from application.services import (
 )
 from rest_api.auth_enforcer import get_auth_context
 from rest_api.mixins.etag import IfMatchMismatch, InvalidIfMatch
+from workflow import state_reader
 
 #: Keys that are never writable through PATCH on any entity, whether or not the
 #: serializer happens to declare them (#269, finding 5). ``workspace_id`` is a
@@ -90,83 +91,6 @@ def _same_status(candidate: Any, current: str) -> bool:
     Title-Case TestCase status and echo it back on the next PATCH.
     """
     return str(candidate).strip().casefold() == str(current).strip().casefold()
-
-
-def _latest_proposal_actor(
-    item_id: UUID, item_type: str, workspace_id: UUID
-) -> str | None:
-    """Return the actor of the newest ``-> "proposed"`` history entry, or None.
-
-    Split out from :func:`resolve_proposed_by` so the pure decision logic stays
-    testable without a database.
-    """
-    from workflow.models import WorkflowHistoryEntry, WorkflowItemState
-
-    state = WorkflowItemState.objects.filter(
-        item_id=item_id, item_type=item_type, workspace_id=workspace_id
-    ).first()
-    if state is None:
-        return None
-    entry = (
-        WorkflowHistoryEntry.objects.filter(item_state=state, to_state="proposed")
-        .order_by("-transitioned_at")
-        .first()
-    )
-    return entry.transitioned_by if entry is not None else None
-
-
-def resolve_workflow_version(
-    item_id: UUID | str,
-    item_type: str,
-    workspace_id: UUID | str,
-) -> int | None:
-    """Return the item's current ``WorkflowItemState.version``, or ``None``.
-
-    M3: ``expected_version``/``If-Match`` on ``transitions/`` is only usable if
-    the client can *read* the revision it is supposed to echo back. Neither the
-    GET nor the POST response carried it, so a client had to reach into a second
-    endpoint (or guess) to build the precondition — the guard was discoverable
-    only from the source. ``None`` means "no workflow state row for this item",
-    which is a legitimate answer for a definition-less workspace and must not be
-    confused with revision 0.
-
-    API-001 (comment corrected, query deliberately unchanged): the former
-    rationale for this ``unscoped`` read claimed the thread-local tenant is
-    not set at this point in a view. That is factually wrong — authentication
-    activation arms BOTH the thread-local ``TenantContext`` and the
-    row-level-security GUC before the view executes, so the scoped manager is
-    safe here and would not raise ``TenantContextNotSetError`` on an authorized
-    request. The ``unscoped`` query is kept as-is (changing it is out of scope
-    for this fix); its previous justification is retracted, not asserted.
-    ``item_id``/``workspace_id`` were in any case resolved by
-    ``_resolve_workflow_target`` under the caller's authorization.
-    """
-    from workflow.models import WorkflowItemState
-
-    return (
-        WorkflowItemState.unscoped.filter(
-            item_id=item_id, item_type=item_type, workspace_id=workspace_id
-        )
-        .values_list("version", flat=True)
-        .first()
-    )
-
-
-def resolve_proposed_by(
-    current_state: str | None,
-    item_id: UUID,
-    item_type: str,
-    workspace_id: UUID,
-) -> str | None:
-    """Return the proposing agent's label when the item is a proposal.
-
-    Spec §4.4: the artifact header shows "Vorschlag von {agent_label}" instead
-    of the plain status badge. Returns ``None`` for every non-proposed item so
-    the UI can branch on a single nullable field.
-    """
-    if current_state != "proposed":
-        return None
-    return _latest_proposal_actor(item_id, item_type, workspace_id)
 
 
 @dataclass(frozen=True)
@@ -480,8 +404,11 @@ class WorkflowTransitionsMixin:
                     "current_state": avail.current_state,
                     # M3: the revision the client echoes back as
                     # ``expected_version`` / ``If-Match`` on the POST.
-                    "version": resolve_workflow_version(
-                        item_id, self.workflow_item_type, workspace_id
+                    "version": state_reader.workflow_version(
+                        item_id,
+                        self.workflow_item_type,
+                        workspace_id,
+                        tenant_id=ctx.tenant_id,
                     ),
                     "states": list(avail.states),
                     "allowed_transitions": [
@@ -494,7 +421,7 @@ class WorkflowTransitionsMixin:
                         }
                         for t in avail.transitions
                     ],
-                    "proposed_by": resolve_proposed_by(
+                    "proposed_by": state_reader.resolve_proposed_by(
                         avail.current_state,
                         item_id,
                         self.workflow_item_type,
@@ -529,8 +456,11 @@ class WorkflowTransitionsMixin:
                     # this route actually guards — the WorkflowItemState
                     # revision, not the entity ETag.
                     current=lambda: _WorkflowRevision(
-                        resolve_workflow_version(
-                            item_id, self.workflow_item_type, workspace_id
+                        state_reader.workflow_version(
+                            item_id,
+                            self.workflow_item_type,
+                            workspace_id,
+                            tenant_id=ctx.tenant_id,
                         )
                     ),
                 )
@@ -580,8 +510,11 @@ class WorkflowTransitionsMixin:
             # sends as ``expected_version``/``If-Match`` on its NEXT call. A
             # client that had to re-GET after every successful write to learn it
             # could not hold a precondition across a read-modify-write at all.
-            "version": resolve_workflow_version(
-                item_id, self.workflow_item_type, workspace_id
+            "version": state_reader.workflow_version(
+                item_id,
+                self.workflow_item_type,
+                workspace_id,
+                tenant_id=ctx.tenant_id,
             ),
         }
         embedded = self._serialize_after_transition(item_id, ctx)
@@ -715,8 +648,6 @@ class WorkflowTransitionsMixin:
         if not self.workflow_item_type:
             return None
         try:
-            from workflow import state_reader
-
             state = state_reader.current_state(self.workflow_item_type, UUID(pk))
             # No ``WorkflowItemState`` row (e.g. a definition-less workspace)?
             # Report the same fallback the serializer/GET uses, so a change

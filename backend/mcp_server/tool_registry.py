@@ -2713,14 +2713,19 @@ class ToolRegistry:
         tools proceed with an HTTP 200 instead of a clear error. Injectable
         via the ``workspace_exists`` constructor arg so tests can stub it
         out without needing DB access, matching auth_service/authz_service.
-        """
-        from persistence.models import Workspace
 
+        ADR-01: existence is resolved through the application helper
+        :func:`application.workspace_lookup.workspace_exists` instead of
+        querying the ``Workspace`` model from this transport layer.
+        """
         try:
             workspace_uuid = UUID(str(workspace_id))
         except (ValueError, TypeError):
             return False
-        return Workspace.objects.filter(id=workspace_uuid).exists()
+
+        from application.workspace_lookup import workspace_exists
+
+        return workspace_exists(workspace_uuid)
 
     @staticmethod
     def hash_api_key(plaintext: str) -> str:

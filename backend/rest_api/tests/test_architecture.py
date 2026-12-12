@@ -88,6 +88,11 @@ cannot slip in outside the ``tools`` package.
 Baseline captured 2026-07-31: tool_registry.py 1 (``_default_workspace_exists``
 pre-auth existence probe); ``_resolve_global_roles`` migrated to
 ``AuthorizationService.active_roles_across_workspaces``.
+
+AUD-005 (2026-12-09): the last violation is gone as well —
+``_default_workspace_exists`` now resolves through
+``application.workspace_lookup.workspace_exists``, so the ``tool_registry.py``
+ceiling drops to 0 and the module must stay free of direct ORM access.
 """
 from __future__ import annotations
 
@@ -149,8 +154,10 @@ MCP_TOOLS_MAX_ORM_LINES: dict[str, int] = {
 
 # Issue #124 follow-up: frozen baseline for the transport/dispatch modules
 # directly under ``mcp_server/``. NEVER raise a value here; only lower it.
+# AUD-005: tool_registry.py's last direct query moved into
+# ``application.workspace_lookup``, so the ceiling is now 0.
 MCP_ROOT_MAX_ORM_LINES: dict[str, int] = {
-    "tool_registry.py": 1,
+    "tool_registry.py": 0,
 }
 
 

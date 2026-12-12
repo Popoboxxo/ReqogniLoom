@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from rest_api.mixins.workflow_transitions import resolve_proposed_by
+from workflow.state_reader import resolve_proposed_by
 
 
 def test_returns_none_when_not_proposed():
@@ -11,8 +11,10 @@ def test_returns_none_when_not_proposed():
 
 
 def test_returns_the_history_actor(monkeypatch):
+    # AUD-006: the history read lives in workflow.state_reader; the mixin keeps
+    # only the pure "is this a proposal?" decision.
     monkeypatch.setattr(
-        "rest_api.mixins.workflow_transitions._latest_proposal_actor",
+        "workflow.state_reader.latest_proposal_actor",
         lambda item_id, item_type, workspace_id: "Claude Code",
     )
     assert (
@@ -23,7 +25,7 @@ def test_returns_the_history_actor(monkeypatch):
 
 def test_returns_none_when_no_history_exists(monkeypatch):
     monkeypatch.setattr(
-        "rest_api.mixins.workflow_transitions._latest_proposal_actor",
+        "workflow.state_reader.latest_proposal_actor",
         lambda item_id, item_type, workspace_id: None,
     )
     assert resolve_proposed_by("proposed", uuid4(), "Requirement", uuid4()) is None

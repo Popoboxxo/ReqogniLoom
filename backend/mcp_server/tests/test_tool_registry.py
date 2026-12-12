@@ -775,3 +775,32 @@ class TestListToolsDeduplication:
         assert "change_request.outdate" in tool_names
         assert "change_request.reactivate" in tool_names
         assert "change_request.query" in tool_names
+
+
+class TestDefaultWorkspaceExists:
+    """AUD-005: the default existence probe is an Application-layer call.
+
+    ``ToolRegistry`` is a transport/dispatch module and must not query
+    ``persistence.models`` itself (ADR-01); the injectable ``workspace_exists``
+    seam stays for tests, the default delegates to
+    ``application.workspace_lookup.workspace_exists``.
+    """
+
+    def test_delegates_to_application_helper(self, monkeypatch):
+        seen: list[UUID] = []
+        monkeypatch.setattr(
+            "application.workspace_lookup.workspace_exists",
+            lambda workspace_id: seen.append(workspace_id) or True,
+        )
+
+        workspace_id = UUID("00000000-0000-0000-0000-0000000000aa")
+        assert ToolRegistry._default_workspace_exists(str(workspace_id)) is True
+        assert seen == [workspace_id]
+
+    def test_malformed_id_is_false_without_looking_up(self, monkeypatch):
+        def _boom(workspace_id):  # pragma: no cover - must not be called
+            raise AssertionError("workspace lookup ran for a malformed id")
+
+        monkeypatch.setattr("application.workspace_lookup.workspace_exists", _boom)
+
+        assert ToolRegistry._default_workspace_exists("not-a-uuid") is False

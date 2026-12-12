@@ -33,7 +33,7 @@ the service that persists the artefact:
   :func:`workflow.services.initial_state_for` seeds the row in the proposal
   state and :class:`~workflow.lifecycle_manager.StateLifecycleManager` writes the
   ``from_state="" -> "proposed"`` history entry that
-  :func:`rest_api.mixins.workflow_transitions.resolve_proposed_by` reads back as
+  :func:`workflow.state_reader.resolve_proposed_by` reads back as
   ``proposed_by``;
 * when it does not (a ``minimal``-preset workspace, or an admin who removed the
   state from their customised graph) → ``supported`` is ``False`` and
@@ -246,8 +246,8 @@ def verify_proposal_state(
     current = state_reader.current_state(item_type, UUID(str(item_id)))
     if current != "proposed":
         return current, None
-    return current, _latest_proposal_actor(
-        UUID(str(item_id)), item_type, None
+    return current, state_reader.latest_proposal_actor(
+        UUID(str(item_id)), item_type
     )
 
 
@@ -288,31 +288,6 @@ def _as_user(ctx: AuthContext) -> AuthContext:
     if ctx.actor_type == "user":
         return ctx
     return replace(ctx, actor_type="user", agent_label="")
-
-
-def _latest_proposal_actor(
-    item_id: UUID, item_type: str, workspace_id: UUID | None
-) -> str | None:
-    """Return the actor of the newest ``-> "proposed"`` history entry.
-
-    Same read ``rest_api.mixins.workflow_transitions._latest_proposal_actor``
-    performs; duplicated here rather than imported because that module is
-    Layer 3 and this is Layer 2 (ADR-01: Layer 2 must not import Layer 3).
-    """
-    from workflow.models import WorkflowHistoryEntry, WorkflowItemState
-
-    filters: dict = {"item_id": item_id, "item_type": item_type}
-    if workspace_id is not None:
-        filters["workspace_id"] = workspace_id
-    state = WorkflowItemState.objects.filter(**filters).first()
-    if state is None:
-        return None
-    entry = (
-        WorkflowHistoryEntry.objects.filter(item_state=state, to_state="proposed")
-        .order_by("-transitioned_at")
-        .first()
-    )
-    return entry.transitioned_by if entry is not None else None
 
 
 class AiProposalService(ServiceBase):
