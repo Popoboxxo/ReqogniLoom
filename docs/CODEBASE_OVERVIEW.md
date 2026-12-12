@@ -17,7 +17,7 @@ ReqFlow ist ein Requirements-Management-Tool mit AI- und Systems-Engineering-Sup
 **Architektur-Schichten:**
 - **Layer 0 (Foundation):** Persistierung, Auth/Tenancy, Konfiguration, Audit
 - **Layer 1 (Domain Services):** LLM-Adapter, Traceability, Workflow, Baseline, Diagram, ICD
-- **Layer 2 (Orchestration):** `application/*_service.py`-Fassade (106 Services, Single Entry Point)
+- **Layer 2 (Orchestration):** `application/*_service.py`-Fassade (107 Services, Single Entry Point)
 - **Layer 3 (Interfaces):** REST API + MCP Server (366 Tools, 50 Tool-Gruppen-Präfixe — Stand `1.9.0-beta.11`, gemessen 2026-12-07 gegen `docs/agent-templates/tool-manifest.json`, siehe [api/MCP-SURFACE.md](api/MCP-SURFACE.md) für die Messmethode)
 - **Layer 4 (Frontend):** React-SPA
 - **Cross-Cutting:** SeMetrics (Read Model), ResilienceOrchestrator
@@ -410,7 +410,7 @@ from icd.services import (
 ### Layer 2: Orchestration
 
 #### `application/` (ARCH-L1-004)
-**Modell:** Domain-Fassade pro Fachbereich (ADR-01: Layer 2 ist die einzige Domain-Fassade). Es gibt **kein** `application/services/`-Paket und **keine** Klasse `ApplicationService` — jede Domäne exportiert einen eigenen `*_service.py`-Service (106 Dateien, siehe `scripts/generate_doc_counts.py`). REST (Layer 3) und MCP (Layer 3) rufen ausschließlich diese Services auf, nie Layer 1 direkt.
+**Modell:** Domain-Fassade pro Fachbereich (ADR-01: Layer 2 ist die einzige Domain-Fassade). Es gibt **kein** `application/services/`-Paket und **keine** Klasse `ApplicationService` — jede Domäne exportiert einen eigenen `*_service.py`-Service (107 Dateien, siehe `scripts/generate_doc_counts.py`). REST (Layer 3) und MCP (Layer 3) rufen ausschließlich diese Services auf, nie Layer 1 direkt.
 
 **Import-Muster (real):**
 ```python
@@ -516,7 +516,7 @@ darauf (ADR-026, Nachtrag 2026-11-15).
 #### `rest_api/` (ARCH-L1-002)
 **Modell:** Django REST Framework ViewSets + Serializers gegen die `application/*_service.py`-Fassade. OpenAPI über `drf-spectacular`.
 
-**Exportierte API (30 ViewSets / 35 Router-Registrierungen):**
+**Exportierte API (31 ViewSets / 36 Router-Registrierungen):**
 ```python
 # In rest_api/views/
 class ArtifactViewSet(viewsets.ModelViewSet):
@@ -658,7 +658,7 @@ POST /api/v1/auth/refresh/           # PUBLIC: refresh cookie → new access coo
 Kein Token im Gerätespeicher: der httpOnly-Cookie `reqogniloom_access` wird vom Browser automatisch mitgesendet, unsichere Methoden tragen `X-CSRFToken` aus dem `csrftoken`-Cookie; bei 401 folgt ein single-flight Silent-Refresh über `/auth/refresh/` mit einmaligem Retry. Logout löscht SW-Caches, behält Registrierung (PWA-Install bleibt erhalten).
 
 **Komponenten:**
-- `views.py` — 30 ViewSets / 35 Router-Registrierungen (alle CRUD-Operationen)
+- `views.py` — 31 ViewSets / 36 Router-Registrierungen (alle CRUD-Operationen)
 - `api_key_views.py` — ApiKeyViewSet (Key-Lifecycle: list/create/revoke)
 - `auth_views.py` — LoginView, MeView
 - `diagram_views.py` — DiagramViewSet

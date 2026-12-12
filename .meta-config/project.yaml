@@ -168,8 +168,8 @@ variables:
     ReqogniLoom ist ein AI-natives Requirements- und Test-Management-Tool mit MBSE-Unterstützung.
     Tech-Stack: Django 6.1+ (Backend) + React 19 + TypeScript 5.5+ (Frontend) + PostgreSQL 16
     (pgvector/pgvector:pg16) + Redis 8 + Celery 5.6+ + Docker Compose (9 Default-Services,
-    Host-Port Backend 8001). Schnittstellen: REST API unter /api/v1/ (DRF; 30 ViewSets über
-    35 Router-Registrierungen plus explizite APIView-Routen; JWT-Auth (HS256) im httpOnly-Cookie
+    Host-Port Backend 8001). Schnittstellen: REST API unter /api/v1/ (DRF; 31 ViewSets über
+    36 Router-Registrierungen plus explizite APIView-Routen; JWT-Auth (HS256) im httpOnly-Cookie
     `reqogniloom_access` mit CSRF-Schutz und MFA/TOTP; vierstufige RBAC-Matrix
     (admin/editor/viewer/approver) plus Item-Level-Permissions (read/write/none); OpenAPI via
     drf-spectacular) und nativer MCP Server unter /mcp/ (JSON-RPC 2.0; Transports: Streamable
@@ -212,7 +212,7 @@ variables:
       baseline/                              # Layer 1 (Snapshot-Baselines, Diff-Engine)
       context_graph/                         # abgeleiteter Soft-Edge-Layer (Issue #377)
       memory/                                # AI Long-Term Memory (Workspace + Tenant-global)
-      application/                           # Layer 2 (106 *_service.py Domain-Services, Single Entry Point; Zählbasis: `find backend -name '*_service.py' -not -path '*/tests/*'` = SSOT in scripts/generate_doc_counts.py)
+      application/                           # Layer 2 (107 *_service.py Domain-Services, Single Entry Point; Zählbasis: `find backend -name '*_service.py' -not -path '*/tests/*'` = SSOT in scripts/generate_doc_counts.py)
       rest_api/                              # Layer 3 (DRF ViewSets + drf-spectacular OpenAPI)
       mcp_server/                            # Layer 3 (MCP-Tool-Registry: 382 Tools, 51 Gruppen)
       diagram/                               # Ext (SVG/PNG/Mermaid/PlantUML Renderer)
@@ -250,7 +250,7 @@ variables:
     backend/             # Django REST API (20 Apps in REQFLOW_APPS)
                          #   Layer 0: persistence, auth_tenancy, presets, audit
                          #   Layer 1: llm_adapter, traceability, workflow, link_types, attribute_definitions, baseline
-                         #   Layer 2: application (106 *_service.py)
+                         #   Layer 2: application (107 *_service.py)
                          #   Layer 3: rest_api, mcp_server
                          #   Ext: diagram, icd, context_graph, memory, se_metrics, resilience, admin_ops
     backend/reqogniloom/ # Django-Projekt (settings.py, urls.py, wsgi.py, asgi.py, version.py, health.py)
@@ -276,12 +276,12 @@ variables:
     e2e/playwright.config.ts           — Playwright-Konfiguration (Chromium, 4 Shards)
     scripts/build.sh                   — Release-Build mit APP_VERSION/GIT_COMMIT_SHA/BUILD_TIME
   KEY_PATTERNS: |-
-    - Django REST Framework (DRF): 30 ViewSets über 35 Router-Registrierungen plus explizite APIView-Routen
+    - Django REST Framework (DRF): 31 ViewSets über 36 Router-Registrierungen plus explizite APIView-Routen
     - MCP-Server (JSON-RPC 2.0) mit 51 Tool-Gruppen-Präfixen und 382 Tools (kanonisches Manifest:
       docs/agent-templates/tool-manifest.json, Drift-Gate: backend/mcp_server/tests/test_tool_manifest_drift.py);
       kanonischer Pfad /mcp/, /api/v1/mcp/ nur noch deprecated Alias
     - drf-spectacular für OpenAPI 3.0 (Schema, Swagger-UI, ReDoc)
-    - Single-Entry-Point Pattern (ADR-01): Layer 2 application/ ist die einzige Domain-Fassade (106 *_service.py)
+    - Single-Entry-Point Pattern (ADR-01): Layer 2 application/ ist die einzige Domain-Fassade (107 *_service.py)
     - TenantContext als Thread-Local Singleton + Row-Level-Security (ADR-03)
     - Configurable Rigor (ADR-04): 3 Presets (minimal/standard/extended) mit gleichem Datenmodell
     - LLM-Provider-Abstraktion (ADR-02): Capability-Interface mit graceful degradation

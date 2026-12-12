@@ -41,8 +41,9 @@ import pytest
 # Frozen baselines
 # ---------------------------------------------------------------------------
 
-#: Exact public export surface of ``application.services`` (69 symbols).
-#: Byte-identical before and after the R2S-002 facade cycle break.
+#: Exact public export surface of ``application.services`` (72 symbols).
+#: Byte-identical before and after the R2S-002 facade cycle break; #2329 added
+#: the TestPlan re-exports (``TestPlanService``, ``TEST_PLAN_ITEM_TYPE``).
 EXPECTED_FACADE_ALL: tuple[str, ...] = (
     "ArtifactService",
     "RequirementService",
@@ -96,6 +97,8 @@ EXPECTED_FACADE_ALL: tuple[str, ...] = (
     "ChangeRequestService",
     "ChangeRequestDTO",
     "ChangeRequestValidator",
+    "TestPlanService",
+    "TEST_PLAN_ITEM_TYPE",
     "ArtifactDiffService",
     "GlossaryService",
     "GlossaryTermDTO",
