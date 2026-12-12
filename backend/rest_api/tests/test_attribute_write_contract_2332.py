@@ -161,9 +161,12 @@ def test_explicit_custom_fields_payload_still_works(
     "bad_value",
     [
         "qa.admin",
-        str(uuid.uuid4()),
+        # Fixed literals, never uuid4(): a random value in a test id makes every
+        # xdist worker collect a different node id ("Different tests were
+        # collected between gw0 and gw1", #2332).
+        "a23ab052-89a1-462f-bad3-2961a2ab3cb6",
         ["not-an-actor"],
-        {"kind": "robot", "id": str(uuid.uuid4())},
+        {"kind": "robot", "id": "2c0b01b6-6a1f-4b2e-b162-c8439776a814"},
         {"kind": "user"},
     ],
 )
