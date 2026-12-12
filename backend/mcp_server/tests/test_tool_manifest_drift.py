@@ -318,10 +318,12 @@ def test_raw_names_equal_published_names_in_production_registry() -> None:
     # ``glossary.reference_*`` tools (330 -> 333) plus three ``saved_view.*``
     # writes (333 -> 336). #2233 wave 2 added the 22 write-parity tools
     # (336 -> 358). #2214 wave 3 added the six workspace-configuration writes
-    # plus the two AI-preview accept tools (358 -> 366) and #2334 added the
-    # nine REST-DELETE parity aliases (366 -> 375); AUD-043 then removed the six
-    # duplicate ``delete`` tools (375 -> 369).
-    assert len(raw_names) == len(published) == 369
+    # plus the two AI-preview accept tools (358 -> 366), #2334 added the nine
+    # REST-DELETE parity aliases (366 -> 375), #2329 added the seven TestPlan
+    # tools (375 -> 382) and AUD-043 removed the six duplicate ``delete`` tools
+    # plus the TestPlan ``delete`` spelling retired by the generic group
+    # (382 -> 375).
+    assert len(raw_names) == len(published) == 375
 
 
 # ---------------------------------------------------------------------------

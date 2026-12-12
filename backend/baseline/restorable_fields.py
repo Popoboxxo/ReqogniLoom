@@ -174,6 +174,18 @@ RESTORABLE_FIELDS: dict[str, tuple[str, ...]] = {
         "doc_date",
         *_ARTIFACT_HULL_RESTORABLE,
     ),
+    # Issue #2329: the TestPlan strategy payload, all writable through
+    # ``TestPlanService.update_test_plan``.
+    "TestPlan": (
+        "title",
+        "description",
+        "test_levels",
+        "entry_criteria",
+        "exit_criteria",
+        "risk_class",
+        "environments",
+        *_ARTIFACT_HULL_RESTORABLE,
+    ),
 }
 
 #: ``artifact_type -> {field: reason}`` — captured (or model-level) fields a
@@ -287,6 +299,13 @@ NON_RESTORABLE: dict[str, dict[str, str]] = {
         "projection_mode": "projection governance, set by adoption",
         "projected_sha256": "projection bookkeeping, set by confirm",
         "projected_version": "projection bookkeeping, set by confirm",
+        **_ARTIFACT_HULL_NON_RESTORABLE,
+    },
+    "TestPlan": {
+        "status": "workflow governance",
+        "uid": "identity",
+        "version": "optimistic lock",
+        "lifecycle_status": "via reactivate",
         **_ARTIFACT_HULL_NON_RESTORABLE,
     },
 }

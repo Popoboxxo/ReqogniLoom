@@ -340,6 +340,17 @@ _SPECS: dict[str, _Spec] = {
         "document",
         lambda token: {"title": f"cm-{token}", "kind": "Spec"},
     ),
+    # Issue #2329: TestPlan joined ITEM_TYPES and is served by the generic CRUD
+    # group, which nests the entity under ``data``.
+    "TestPlan": _Spec(
+        "/api/v1/test-plans/",
+        "test_plan",
+        "test_plan.create",
+        "test_plan.read",
+        "test_plan.update",
+        "data",
+        lambda token: {"title": f"cm-{token}"},
+    ),
 }
 
 
@@ -1903,9 +1914,13 @@ def _dump_actual(
 
 
 def test_vocabulary_is_the_documented_matrix() -> None:
-    """Guard the matrix axes: 12 item types, 3 presets (spec sections 2 / 11)."""
-    assert len(ITEM_TYPES) == 12, ITEM_TYPES
-    assert len(set(ITEM_TYPES)) == 12
+    """Guard the matrix axes: 13 item types, 3 presets (spec sections 2 / 11).
+
+    The count grew from 12 with ``TestPlan`` (issue #2329), which joined
+    ``ITEM_TYPES`` as a first-class attribute subject.
+    """
+    assert len(ITEM_TYPES) == 13, ITEM_TYPES
+    assert len(set(ITEM_TYPES)) == 13
     assert PRESETS == ("minimal", "standard", "extended")
     assert set(_SPECS) == set(ITEM_TYPES), "every item type needs a transport spec"
 

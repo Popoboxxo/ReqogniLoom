@@ -218,6 +218,19 @@ _ENTITY_FIELDS: dict[str, list[str]] = {
         "parameters_snapshot",
     ],
     "ChangeRequest": ["title", "description", "impact_assessment"],
+    # Issue #2329: the strategy artifact records a content revision on create
+    # and on every write, so ``versions``/``diff`` need a payload. ``status`` is
+    # deliberately absent: it lives in ``WorkflowItemState`` and has no column
+    # on the row, so it would snapshot ``None`` on both sides forever.
+    "TestPlan": [
+        "title",
+        "description",
+        "test_levels",
+        "entry_criteria",
+        "exit_criteria",
+        "risk_class",
+        "environments",
+    ],
 }
 
 _ENTITY_MODELS = {

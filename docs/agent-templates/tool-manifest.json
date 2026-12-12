@@ -1,6 +1,6 @@
 {
   "generated_from": "reqogniloom==1.9.0-beta.11",
-  "tool_count": 369,
+  "tool_count": 375,
   "tools": [
     {
       "name": "admin.backup_create",
@@ -10088,6 +10088,265 @@
         "required": [
           "id"
         ]
+      }
+    },
+    {
+      "name": "test_plan.create",
+      "prefix": "test_plan",
+      "is_write": true,
+      "description": "Create a new Test Plan (write). Pass workspace_id plus the test strategy object fields flat at the top level of params — this tool does NOT take a nested `data` object.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "Required. UUID of the target workspace."
+          },
+          "title": {
+            "type": "string",
+            "description": "Required. 'title' as validated by the test_plan service."
+          },
+          "description": {
+            "type": "string",
+            "description": "Optional. 'description' as accepted by the test_plan service.",
+            "default": ""
+          },
+          "test_levels": {
+            "type": "array",
+            "description": "Optional. 'test_levels' as accepted by the test_plan service."
+          },
+          "entry_criteria": {
+            "type": "string",
+            "description": "Optional. 'entry_criteria' as accepted by the test_plan service.",
+            "default": ""
+          },
+          "exit_criteria": {
+            "type": "string",
+            "description": "Optional. 'exit_criteria' as accepted by the test_plan service.",
+            "default": ""
+          },
+          "risk_class": {
+            "type": "string",
+            "description": "Optional. 'risk_class' as accepted by the test_plan service.",
+            "default": "medium"
+          },
+          "environments": {
+            "type": "array",
+            "description": "Optional. 'environments' as accepted by the test_plan service."
+          },
+          "uid": {
+            "type": "string",
+            "description": "Optional. 'uid' as accepted by the test_plan service."
+          },
+          "custom_fields": {
+            "type": "object",
+            "description": "Optional. 'custom_fields' as accepted by the test_plan service."
+          },
+          "owner": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Artifact owner in actor wire form (spec section 4): {\"kind\":\"user\",\"id\":\"<uuid>\"} or {\"kind\":\"external\",\"name\":\"<label>\"}."
+          },
+          "reporter": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Artifact reporter in actor wire form (spec section 4)."
+          },
+          "priority": {
+            "type": "string",
+            "description": "Artifact priority; the scale comes from the attribute definition (default low|medium|high|critical)."
+          }
+        },
+        "required": [
+          "workspace_id",
+          "title"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "test_plan.outdate",
+      "prefix": "test_plan",
+      "is_write": true,
+      "description": "Soft-delete the Test Plan through the workflow engine's outdate escape hatch (write). The record stays visible to test_plan.query with include_outdated=true and can be restored via test_plan.reactivate.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the test_plan entity."
+          },
+          "change_reason": {
+            "type": "string",
+            "description": "Reason for the soft-delete, recorded on the audit trail. May be mandatory when the workspace preset requires a change_reason for writes."
+          },
+          "reason": {
+            "type": "string",
+            "deprecated": true,
+            "description": "Deprecated alias of 'change_reason': supported through 1.11.0 (inclusive); removal no earlier than 1.12.0. Ignored when 'change_reason' is supplied."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "test_plan.query",
+      "prefix": "test_plan",
+      "is_write": false,
+      "description": "List Test Plans in a workspace (read-only). Supports status/search filters and pagination; set include_outdated to include soft-deleted Test Plans.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "UUID of the target workspace."
+          },
+          "include_outdated": {
+            "type": "boolean",
+            "description": "If true, include outdated (soft-deleted) entities. Defaults to false."
+          },
+          "uid": {
+            "type": "string",
+            "description": "Optional local readable identifier (e.g. 'ADR-004'). When supplied, only the entity carrying this uid is returned (#1147). Entities without a uid column (glossary, change_request) match nothing."
+          },
+          "status": {
+            "type": "string",
+            "description": "Only rows in this workflow state (or 'outdated')."
+          },
+          "search": {
+            "type": "string",
+            "description": "Case-insensitive match on title, description or uid."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Page size (default 50, max 500)."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Rows to skip (default 0)."
+          }
+        },
+        "required": [
+          "workspace_id"
+        ]
+      }
+    },
+    {
+      "name": "test_plan.reactivate",
+      "prefix": "test_plan",
+      "is_write": true,
+      "description": "Restore an outdated Test Plan to its previous workflow state (write). This reverses the soft-delete performed by test_plan.outdate; a hard-deleted record cannot be restored.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the test_plan entity."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "test_plan.read",
+      "prefix": "test_plan",
+      "is_write": false,
+      "description": "Fetch a single Test Plan by UUID (read-only). The Test Plan is a test strategy object; use test_plan.query to discover IDs first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUID of the test_plan entity."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "test_plan.update",
+      "prefix": "test_plan",
+      "is_write": true,
+      "description": "Update the Test Plan (write). Only the fields you send are changed; they are passed flat at the top level of `params` — this tool does NOT take a nested `data` object. `status` is workflow-managed: use test_plan.outdate / test_plan.reactivate or the REST workflow transitions endpoint instead.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Required. UUID of the test_plan entity."
+          },
+          "title": {
+            "type": "string",
+            "description": "Optional. 'title' as accepted by the test_plan service."
+          },
+          "description": {
+            "type": "string",
+            "description": "Optional. 'description' as accepted by the test_plan service."
+          },
+          "test_levels": {
+            "type": "array",
+            "description": "Optional. 'test_levels' as accepted by the test_plan service."
+          },
+          "entry_criteria": {
+            "type": "string",
+            "description": "Optional. 'entry_criteria' as accepted by the test_plan service."
+          },
+          "exit_criteria": {
+            "type": "string",
+            "description": "Optional. 'exit_criteria' as accepted by the test_plan service."
+          },
+          "risk_class": {
+            "type": "string",
+            "description": "Optional. 'risk_class' as accepted by the test_plan service."
+          },
+          "environments": {
+            "type": "array",
+            "description": "Optional. 'environments' as accepted by the test_plan service."
+          },
+          "change_reason": {
+            "type": "string",
+            "description": "Optional. 'change_reason' as accepted by the test_plan service."
+          },
+          "custom_fields": {
+            "description": "Optional. 'custom_fields' as accepted by the test_plan service."
+          },
+          "expected_version": {
+            "type": "integer",
+            "description": "Optional. 'expected_version' as accepted by the test_plan service."
+          },
+          "owner": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Artifact owner in actor wire form (spec section 4): {\"kind\":\"user\",\"id\":\"<uuid>\"} or {\"kind\":\"external\",\"name\":\"<label>\"}."
+          },
+          "reporter": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Artifact reporter in actor wire form (spec section 4)."
+          },
+          "priority": {
+            "type": "string",
+            "description": "Artifact priority; the scale comes from the attribute definition (default low|medium|high|critical)."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
       }
     },
     {

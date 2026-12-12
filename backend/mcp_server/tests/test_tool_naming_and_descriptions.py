@@ -91,9 +91,10 @@ def test_hidden_aliases_are_well_formed_and_invisible() -> None:
     # glossary.reference_* tools, 336 after its three saved_view.* writes,
     # 358 after the #2233 wave-2 write-parity batch (22 tools) and 366 after
     # the #2214 wave-3 batch (six workspace configuration + two accept tools),
-    # #2334's nine REST-DELETE parity aliases (366 -> 375) and AUD-043's
-    # removal of the six duplicate ``delete`` tools (375 -> 369).
-    assert len(published) == 369
+    # #2334's nine REST-DELETE parity aliases (366 -> 375), #2329's seven
+    # TestPlan tools (375 -> 382) and AUD-043's removal of the six duplicate
+    # ``delete`` tools plus the TestPlan ``delete`` spelling (382 -> 375).
+    assert len(published) == 375
 
     aliases = ToolRegistry().hidden_tool_aliases()
     assert aliases, "the legacy verb aliases disappeared — republish the metadata"

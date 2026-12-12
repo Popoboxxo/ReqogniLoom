@@ -187,6 +187,8 @@ _ARTIFACT_ACCESSORS: dict[str, str] = {
     "Icd": "icd",
     "Document": "document",
     "WorkItem": "work_item",
+    # Issue #2329: the test strategy artifact.
+    "TestPlan": "test_plan",
 }
 
 
@@ -245,6 +247,12 @@ SOURCES: dict[str, SourceSpec] = {
     # point for no recall gain.
     "WorkItem": SourceSpec("persistence", "WorkItem", _workspace_of,
         ("title", "body", "next_action", "exit_criteria", "blocked_reason", "kind")),
+    # Issue #2329: the TestPlan strategy artifact. The two JSON strategy lists
+    # render through ``_json`` in the text builder, so test levels and
+    # environments stay searchable by value.
+    "TestPlan": SourceSpec("persistence", "TestPlan", _workspace_of,
+        ("title", "description", "test_levels", "entry_criteria",
+         "exit_criteria", "risk_class", "environments")),
     # ``select_related`` fetches the two endpoint Artifacts only: the reverse
     # OneToOne rows that carry the readable uid (``_artifact_label``) are not
     # covered and cost two extra queries per TraceLink. Proposal links

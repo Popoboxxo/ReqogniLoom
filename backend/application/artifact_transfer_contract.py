@@ -129,6 +129,7 @@ TRANSFER_SPECS: dict[str, ArtifactTransferSpec] = {
     "icd": _spec("icd", "Icd"),
     "diagram": _spec("diagram", "Diagram"),
     "document": _spec("document", "Document"),
+    "test_plan": _spec("test_plan", "TestPlan"),
     "work_item": _spec("work_item", "WorkItem"),
     "milestone": _spec("milestone", "Milestone"),
     "artifact": _spec("artifact", "Artifact"),

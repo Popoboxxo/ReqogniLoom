@@ -95,6 +95,8 @@ ENTITY_SPECS: dict[str, EntityWorkspaceSpec] = {
     "document": EntityWorkspaceSpec("persistence.models.Document"),
     # Plan F F3-T5: WorkItem mirrors the document workspace on its own column.
     "work_item": EntityWorkspaceSpec("persistence.models.WorkItem"),
+    # Issue #2329: TestPlan mirrors its workspace on a direct, non-null FK.
+    "test_plan": EntityWorkspaceSpec("persistence.models.TestPlan"),
     # Plan B B6-T2 (#879): Milestone is a plain tenant-scoped planning row with
     # a direct, non-null workspace FK (no backing Artifact).
     "milestone": EntityWorkspaceSpec("persistence.models.Milestone"),
@@ -153,6 +155,7 @@ ARTIFACT_BACKED_ENTITY_KEYS: tuple[str, ...] = (
     "issue",
     "goal",
     "main_goal",
+    "test_plan",
 )
 
 

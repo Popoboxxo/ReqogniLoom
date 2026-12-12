@@ -99,4 +99,4 @@ def test_non_artifact_scopes_are_explicit() -> None:
     config = [s for s in TRANSFER_SPECS.values() if not s.is_artifact]
     assert {s.entity_key for s in config} == {"workspace", "link_type", "workflow_default"}
     assert all(s.roundtrip is False for s in config)
-    assert len(artifact_specs()) == 22
+    assert len(artifact_specs()) == 23

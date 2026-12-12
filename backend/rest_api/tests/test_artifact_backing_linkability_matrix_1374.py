@@ -411,6 +411,21 @@ def _make_icd(
     return result.icd.id
 
 
+def _make_test_plan(
+    ctx: AuthContext, workspace: Workspace, tenant: Tenant, user: User
+) -> UUID:
+    """Issue #2329: the TestPlan strategy artifact through its own service."""
+    from application.test_plan_service import TestPlanService
+
+    entity = TestPlanService().create_test_plan(
+        workspace_id=workspace.id,
+        title="System test strategy",
+        ctx=ctx,
+        test_levels=["system"],
+    )
+    return entity.id
+
+
 _EntityFactory = Callable[[AuthContext, Workspace, Tenant, User], UUID]
 
 #: Registry type -> its service-backed factory. Keyed by ``artifact_type`` so a
@@ -432,6 +447,7 @@ _ENTITY_FACTORIES: dict[str, _EntityFactory] = {
     "Icd": _make_icd,
     "Document": _make_document,
     "WorkItem": _make_work_item,
+    "TestPlan": _make_test_plan,
 }
 
 

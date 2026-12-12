@@ -280,6 +280,8 @@ _COLLECTION_TOOLS = frozenset(
         "work_item.query",
         # Plan B B6-T2 (#879): the Milestone collection tool.
         "milestone.list",
+        # Issue #2329: the TestPlan collection tool.
+        "test_plan.query",
         "comment.list",
         "baseline.list",
         "link_type.list",

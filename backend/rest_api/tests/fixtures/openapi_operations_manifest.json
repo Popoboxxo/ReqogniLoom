@@ -1762,6 +1762,42 @@
       "get"
     ],
     [
+      "/api/v1/test-plans/",
+      "get"
+    ],
+    [
+      "/api/v1/test-plans/",
+      "post"
+    ],
+    [
+      "/api/v1/test-plans/{id}/",
+      "delete"
+    ],
+    [
+      "/api/v1/test-plans/{id}/",
+      "get"
+    ],
+    [
+      "/api/v1/test-plans/{id}/",
+      "patch"
+    ],
+    [
+      "/api/v1/test-plans/{id}/reactivate/",
+      "post"
+    ],
+    [
+      "/api/v1/test-plans/{id}/transitions/",
+      "get"
+    ],
+    [
+      "/api/v1/test-plans/{id}/transitions/",
+      "post"
+    ],
+    [
+      "/api/v1/test-plans/{id}/workflow-history/",
+      "get"
+    ],
+    [
       "/api/v1/test-runs/",
       "get"
     ],

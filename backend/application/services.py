@@ -242,6 +242,14 @@ from application.baseline_rollback_service import (  # noqa: F401,E402
     RollbackResult,
 )
 
+# ---------------------------------------------------------------------------
+# Issue #2329 — TestPlan (ISTQB CTAL-TM test strategy artifact)
+# ---------------------------------------------------------------------------
+from application.test_plan_service import (  # noqa: F401,E402
+    TEST_PLAN_ITEM_TYPE,
+    TestPlanService,
+)
+
 __all__ = [
     # Step-1 services
     "ArtifactService",
@@ -306,6 +314,9 @@ __all__ = [
     "ChangeRequestService",
     "ChangeRequestDTO",
     "ChangeRequestValidator",
+    # Issue #2329 — TestPlan (ISTQB CTAL-TM)
+    "TestPlanService",
+    "TEST_PLAN_ITEM_TYPE",
     # COMP-AS-019 (REQ-L2-AS-032, REQ-L1-040)
     "ArtifactDiffService",
     # COMP-AS-020 Semantic Glossary

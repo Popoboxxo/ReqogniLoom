@@ -676,6 +676,12 @@ BUILTIN_LINK_TYPES: dict[str, dict[str, Any]] = {
             # ``documented-in`` (provenance) and ``evidences`` (result edge).
             ("Document", "*"),
             ("*", "Document"),
+            # Issue #2329: the TestPlan links N:M to the TestCases it governs
+            # and to the Requirements/Baselines it covers. ``references`` is
+            # the generic artifact edge, so a wildcard on both sides is the
+            # semantic fit (and what Document/Issue/Goal already do).
+            ("TestPlan", "*"),
+            ("*", "TestPlan"),
             # Plan F F3-T3 (spec §5): a WorkItem references anything (replaces
             # the concept's ``implements``/``traces``, which stay aliases of
             # ``references``). WorkItem is only a *source* here; the target side

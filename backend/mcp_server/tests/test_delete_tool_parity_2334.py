@@ -66,6 +66,10 @@ NO_DELETE_EXEMPT: dict[str, str] = {
         "AUD-043 retired the duplicate risk.delete; risk.outdate is the "
         "soft-delete (the same REST DELETE /api/v1/risks/{id}/)"
     ),
+    "test_plan": (
+        "AUD-043 retired the duplicate test_plan.delete; test_plan.outdate is "
+        "the soft-delete (the same REST DELETE /api/v1/test-plans/{id}/)"
+    ),
     "user": (
         "REST has no DELETE /api/v1/users/{id}/; user.deactivate is the "
         "lifecycle operation (tenant-admin only)"

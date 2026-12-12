@@ -43,6 +43,8 @@ def test_registry_covers_every_backed_type():
         "Document",
         # Plan F F3-T1 (#1374).
         "WorkItem",
+        # Issue #2329: the test strategy artifact.
+        "TestPlan",
     }
 
     assert set(ARTIFACT_TYPE_MODELS) == expected

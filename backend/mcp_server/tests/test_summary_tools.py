@@ -275,10 +275,12 @@ def test_manifest_keeps_48_prefixes_and_the_current_count() -> None:
     # ``glossary.reference_*`` tools (330 -> 333) plus three ``saved_view.*``
     # writes (333 -> 336), #2233's wave-2 batch (336 -> 358) and #2214 wave 3's
     # eight write tools (358 -> 366), none adding a
-    # prefix; AUD-043 removed the six duplicate ``delete`` tools (375 -> 369).
-    assert manifest["tool_count"] == 369
+    # prefix; #2329 added the TestPlan group (375 -> 382) and AUD-043 removed
+    # the six duplicate ``delete`` tools plus the TestPlan ``delete`` spelling
+    # (382 -> 375).
+    assert manifest["tool_count"] == 375
     assert manifest["tool_count"] == len(manifest["tools"])
-    assert len({t["prefix"] for t in manifest["tools"]}) == 50
+    assert len({t["prefix"] for t in manifest["tools"]}) == 51
 
 
 # ---------------------------------------------------------------------------
