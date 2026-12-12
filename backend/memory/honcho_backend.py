@@ -316,7 +316,6 @@ from memory.backends import (
     VALID_SESSION_SUMMARY_KINDS,
     _cosine_distance,
     _digest_text,
-    _maybe_uuid,
     _ref_from_entry,
     _render_digest_facts,
     _safe_generate_embedding_with_model,
@@ -326,6 +325,7 @@ from memory.backends import (
     register_memory_backend,
 )
 from memory.models import MemoryEntry
+from persistence.identifiers import parse_uuid_or_none
 
 #: Module logger. Every message it emits is IDs/lengths only -- memory content
 #: is user data and must never reach a log sink (see :meth:`HonchoMemoryBackend.
@@ -1819,7 +1819,7 @@ class HonchoMemoryBackend(MemoryBackend):
         backend_ref: str | None = None
         row_id: UUID | None = None
         with _tenant_context(tenant_id):
-            uid = _maybe_uuid(entry_id)
+            uid = parse_uuid_or_none(entry_id)
             row = MemoryEntry.objects.filter(id=uid).first() if uid is not None else None
             if row is None:
                 row = MemoryEntry.objects.filter(backend_ref=str(entry_id)).first()

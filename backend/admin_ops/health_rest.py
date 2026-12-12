@@ -49,8 +49,7 @@ from rest_framework.views import APIView
 from admin_ops.schema_serializers import SystemHealthResponseSerializer
 from application.base import PermissionDeniedError
 from audit.models import AuditEntry
-from auth_tenancy.context import AuthContext
-from auth_tenancy.rest import HasOperationPermission
+from auth_tenancy.rest import AuthContextMixin, HasOperationPermission
 from auth_tenancy.services import Operation
 from rest_api.serializers import build_error_response, detect_lang
 
@@ -862,7 +861,7 @@ def _recent_audit_events(limit: int = _RECENT_EVENTS_LIMIT) -> list[dict[str, An
 # ---------------------------------------------------------------------------
 
 
-class SystemHealthView(APIView):
+class SystemHealthView(AuthContextMixin, APIView):
     """``GET /api/v1/admin/health/`` — admin-only system health snapshot.
 
     Permissions:
@@ -903,14 +902,6 @@ class SystemHealthView(APIView):
 
     permission_classes = [HasOperationPermission]
     required_operation = Operation.WORKSPACE_CONFIG
-
-    @staticmethod
-    def _auth_context(request: Request) -> AuthContext:
-        """Return the request's auth context (populated by BearerTokenAuthentication)."""
-        ctx = getattr(request, "auth_context", None)
-        if ctx is None:
-            raise PermissionDeniedError("Authentication required.")
-        return ctx
 
     @extend_schema(responses=SystemHealthResponseSerializer)
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:

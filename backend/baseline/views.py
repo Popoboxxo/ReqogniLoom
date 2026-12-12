@@ -49,6 +49,7 @@ from rest_framework.response import Response
 
 from baseline.serializers import ScopePreviewSerializer
 from baseline.services import preview_scope_items
+from persistence.identifiers import parse_uuid_or_none
 
 logger = logging.getLogger(__name__)
 
@@ -127,14 +128,6 @@ def _user_is_global_admin(request: Request) -> bool:
     return _django_user_is_admin(getattr(request, "user", None))
 
 
-def _parse_uuid(value: Any, field_name: str) -> uuid.UUID | None:
-    """Parse a UUID query parameter, returning None on failure."""
-    if value is None:
-        return None
-    try:
-        return uuid.UUID(str(value))
-    except (ValueError, TypeError):
-        return None
 
 
 @extend_schema(
@@ -223,7 +216,7 @@ def scope_preview(request: Request) -> Response:
             {"detail": "Query parameter 'workspace_id' is required."},
             status=status.HTTP_400_BAD_REQUEST,
         )
-    workspace_id = _parse_uuid(raw_ws, "workspace_id")
+    workspace_id = parse_uuid_or_none(raw_ws)
     if workspace_id is None:
         return Response(
             {"detail": f"Invalid workspace_id: {raw_ws!r}"},
@@ -238,7 +231,7 @@ def scope_preview(request: Request) -> Response:
                 {"detail": "Query parameter 'artifact_id' is required for scope='document'."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        artifact_id = _parse_uuid(raw_artifact, "artifact_id")
+        artifact_id = parse_uuid_or_none(raw_artifact)
         if artifact_id is None:
             return Response(
                 {"detail": f"Invalid artifact_id: {raw_artifact!r}"},

@@ -187,6 +187,7 @@ from memory.user_settings import (
     write_user_settings,
 )
 from memory.webhooks import body_size_problem, invalidate_memory_caches
+from persistence.identifiers import parse_uuid_or_raise
 from persistence.qdrant_config import (
     DEFAULT_QDRANT_COLLECTION_PREFIX,
     DEFAULT_QDRANT_DISTANCE,
@@ -206,14 +207,19 @@ from rest_api.throttling import MemoryWebhookRateThrottle
 EXPORT_MAX_ROWS = 5000
 
 
-def _parse_uuid_param(raw: Any, name: str) -> Any:
-    """Return *raw* as a ``UUID``, or ``None`` when absent; raise on malformed."""
-    if raw in (None, ""):
-        return None
-    try:
-        return UUID(str(raw))
-    except (ValueError, TypeError, AttributeError) as exc:
-        raise ValidationError(f"Invalid {name}: {raw!r}") from exc
+def _parse_uuid_param(raw: Any, name: str) -> UUID | None:
+    """Return *raw* as a ``UUID``, or ``None`` when absent; raise on malformed.
+
+    Thin adapter over :func:`persistence.identifiers.parse_uuid_or_raise`:
+    the coercion contract lives in ONE place (AUD-015), this keeps only the
+    endpoint family's historic error wording.
+    """
+    return parse_uuid_or_raise(
+        raw,
+        field=name,
+        message=f"Invalid {name}: {raw!r}",
+        empty_is_none=True,
+    )
 
 
 class MemoryEntryWriteSerializer(serializers.Serializer):

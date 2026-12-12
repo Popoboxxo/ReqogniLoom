@@ -50,7 +50,11 @@ from rest_framework.views import APIView
 
 from auth_tenancy.context import AuthContext
 from auth_tenancy.models import ITEM_PERMISSION_LEVEL_CHOICES, ItemPermission
-from auth_tenancy.rest import HasOperationPermission
+from auth_tenancy.rest import (
+    AuthContextMixin,
+    HasOperationPermission,
+    workspace_id_from_kwargs,
+)
 from auth_tenancy.schema_serializers import (
     ItemPermissionGrantRequestSerializer,
     ItemPermissionListSerializer,
@@ -68,6 +72,7 @@ from persistence.errors import (
     PermissionDeniedError,
     ValidationError,
 )
+from persistence.identifiers import parse_uuid_or_raise
 from persistence.tenancy import TenantContext
 
 logger = logging.getLogger(__name__)
@@ -146,24 +151,12 @@ def _err(
 # ---------------------------------------------------------------------------
 
 
-def _parse_uuid(value: Any, field: str) -> UUID | None:
-    """Parse *value* as a UUID; raise ValidationError on failure."""
-    if value is None:
-        return None
-    if isinstance(value, UUID):
-        return value
-    try:
-        return UUID(str(value))
-    except (ValueError, AttributeError, TypeError):
-        raise ValidationError(f"Field '{field}' is not a valid UUID: {value!r}")
-
-
 # ---------------------------------------------------------------------------
 # ItemPermissionViewSet
 # ---------------------------------------------------------------------------
 
 
-class ItemPermissionViewSet(APIView):
+class ItemPermissionViewSet(AuthContextMixin, APIView):
     """REST adapter for ItemPermission CRUD (COMP-AT-005, REQ-L1-039).
 
     URL: ``/api/v1/workspaces/<uuid:workspace_id>/permissions/``
@@ -196,27 +189,6 @@ class ItemPermissionViewSet(APIView):
         self._service = ItemPermissionService()
 
     # -- helpers -----------------------------------------------------------
-
-    @staticmethod
-    def _auth_context(request: Request) -> AuthContext:
-        """Return the request's auth context (set by AuthTenancyAuthentication)."""
-        ctx = getattr(request, "auth_context", None)
-        if ctx is None:
-            # Should be caught by HasOperationPermission, but be defensive.
-            raise PermissionDeniedError("Authentication required.")
-        return ctx
-
-    @staticmethod
-    def _workspace_id_from_kwargs(request: Request) -> UUID:
-        """Extract workspace_id from the URL kwargs and validate."""
-        ctx_kwargs = request.parser_context.get("kwargs") if request.parser_context else None
-        ws_raw = (ctx_kwargs or {}).get("workspace_id")
-        if not ws_raw:
-            raise ValidationError("Missing workspace_id in URL.")
-        try:
-            return UUID(str(ws_raw))
-        except (ValueError, TypeError):
-            raise ValidationError(f"Invalid workspace_id: {ws_raw!r}")
 
     @staticmethod
     def _workspace_membership_denial(
@@ -294,7 +266,7 @@ class ItemPermissionViewSet(APIView):
         Returns 201 with the serialised rule on success.
         """
         ctx = self._auth_context(request)
-        workspace_id = self._workspace_id_from_kwargs(request)
+        workspace_id = workspace_id_from_kwargs(request)
 
         denied = self._workspace_membership_denial(request, ctx, workspace_id)
         if denied is not None:
@@ -319,13 +291,13 @@ class ItemPermissionViewSet(APIView):
                 status.HTTP_400_BAD_REQUEST,
             )
         try:
-            user_id = _parse_uuid(user_id_raw, "user_id")
+            user_id = parse_uuid_or_raise(user_id_raw, field="user_id")
         except ValidationError as exc:
             return _err(request, "VALIDATION_ERROR", str(exc), status.HTTP_400_BAD_REQUEST)
 
         # artifact_id (optional)
         try:
-            artifact_id = _parse_uuid(data.get("artifact_id"), "artifact_id")
+            artifact_id = parse_uuid_or_raise(data.get("artifact_id"), field="artifact_id")
         except ValidationError as exc:
             return _err(request, "VALIDATION_ERROR", str(exc), status.HTTP_400_BAD_REQUEST)
 
@@ -403,7 +375,7 @@ class ItemPermissionViewSet(APIView):
         Returns 200 with ``{"permissions": [...]}``.
         """
         ctx = self._auth_context(request)
-        workspace_id = self._workspace_id_from_kwargs(request)
+        workspace_id = workspace_id_from_kwargs(request)
 
         denied = self._workspace_membership_denial(request, ctx, workspace_id)
         if denied is not None:
@@ -418,7 +390,7 @@ class ItemPermissionViewSet(APIView):
                 status.HTTP_400_BAD_REQUEST,
             )
         try:
-            user_id = _parse_uuid(user_id_raw, "user_id")
+            user_id = parse_uuid_or_raise(user_id_raw, field="user_id")
         except ValidationError as exc:
             return _err(request, "VALIDATION_ERROR", str(exc), status.HTTP_400_BAD_REQUEST)
 
@@ -429,7 +401,7 @@ class ItemPermissionViewSet(APIView):
         artifact_filter: UUID | None = None
         if artifact_filter_raw is not None:
             try:
-                artifact_filter = _parse_uuid(artifact_filter_raw, "artifact_id")
+                artifact_filter = parse_uuid_or_raise(artifact_filter_raw, field="artifact_id")
             except ValidationError as exc:
                 return _err(request, "VALIDATION_ERROR", str(exc), status.HTTP_400_BAD_REQUEST)
 
@@ -487,7 +459,7 @@ class ItemPermissionViewSet(APIView):
         body with DELETE).
         """
         ctx = self._auth_context(request)
-        workspace_id = self._workspace_id_from_kwargs(request)
+        workspace_id = workspace_id_from_kwargs(request)
 
         denied = self._workspace_membership_denial(request, ctx, workspace_id)
         if denied is not None:
@@ -506,7 +478,7 @@ class ItemPermissionViewSet(APIView):
                 status.HTTP_400_BAD_REQUEST,
             )
         try:
-            permission_id = _parse_uuid(permission_id_raw, "permission_id")
+            permission_id = parse_uuid_or_raise(permission_id_raw, field="permission_id")
         except ValidationError as exc:
             return _err(request, "VALIDATION_ERROR", str(exc), status.HTTP_400_BAD_REQUEST)
         if permission_id is None:

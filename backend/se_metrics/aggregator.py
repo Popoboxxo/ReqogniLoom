@@ -37,7 +37,7 @@ from uuid import UUID
 
 from audit.services import AuditQueryFilters
 from audit.services import query as audit_query
-from persistence.middleware import clear_request_tenant, set_request_tenant
+from persistence.middleware import tenant_scoped
 from persistence.tenancy import TenantContext
 from se_metrics.calculators import (
     CoverageCalculator,
@@ -107,9 +107,15 @@ def _parse_timeframe_days(timeframe: str) -> int:
 # ``persistence.middleware.set_request_tenant`` (called from the request
 # middleware); worker threads spawned here never go through that middleware,
 # so their connection had no RLS context and every tenant-scoped query
-# silently returned zero rows (coverage always computed 0/0). Calling the
-# same helper here — and clearing it in a ``finally`` — replicates the
-# middleware's pairing on the worker's own connection.
+# silently returned zero rows (coverage always computed 0/0).
+#
+# AUD-017: every site now uses ``persistence.middleware.tenant_scoped``, the
+# nesting-safe arm/restore pair, instead of hand-rolling
+# ``set_request_tenant`` + teardown. On these fresh worker threads there is no
+# previous context to restore, so its exit path is the same unconditional
+# clear the old code performed; on the caller-thread helpers
+# (``_resolve_requirement_titles``, ``_fetch_verification_coverage``) it
+# restores the request's tenant instead of disarming it.
 # ---------------------------------------------------------------------------
 
 
@@ -141,53 +147,51 @@ def _fetch_audit_entries(workspace_id: str, timeframe: str, tenant_id: UUID) -> 
     applies *per workspace*, not once for the whole tenant, and no Python
     post-filter is needed.
     """
-    set_request_tenant(tenant_id)
-    try:
-        from persistence.models import Requirement
+    with tenant_scoped(tenant_id):
+        try:
+            from persistence.models import Requirement
 
-        # Fix #572: restrict to Requirement ids that live in this workspace
-        # (Requirement has a direct `workspace` FK — no join through Artifact
-        # needed). Requirement.objects is tenant-scoped via TenantManager, so
-        # this also can't cross the tenant boundary set by set_request_tenant
-        # above.
-        workspace_requirement_ids = list(
-            Requirement.objects.filter(
-                workspace_id=UUID(str(workspace_id))
-            ).values_list("id", flat=True)
-        )
-        if not workspace_requirement_ids:
+            # Fix #572: restrict to Requirement ids that live in this workspace
+            # (Requirement has a direct `workspace` FK — no join through Artifact
+            # needed). Requirement.objects is tenant-scoped via TenantManager, so
+            # this also can't cross the tenant boundary set by tenant_scoped
+            # above.
+            workspace_requirement_ids = list(
+                Requirement.objects.filter(
+                    workspace_id=UUID(str(workspace_id))
+                ).values_list("id", flat=True)
+            )
+            if not workspace_requirement_ids:
+                return []
+
+            days = _parse_timeframe_days(timeframe)
+            cutoff = datetime.now(tz=UTC) - timedelta(days=days)
+            filters = AuditQueryFilters(
+                entity_type="Requirement",
+                entity_ids=workspace_requirement_ids,
+                timestamp_from=cutoff,
+            )
+            # Fetch up to 10000 entries (performance SLA: REQ-L2-SM-011) — this
+            # budget now applies to *this workspace's* Requirements only (F1),
+            # not the whole tenant.
+            result = audit_query(filters=filters, page=1, page_size=200)
+            entries = list(result.entries)
+
+            # If more pages exist, fetch them (max 50 pages = 10000 entries)
+            current_page = 1
+            while len(result.entries) == 200 and current_page < 50:
+                current_page += 1
+                result = audit_query(filters=filters, page=current_page, page_size=200)
+                entries.extend(result.entries)
+
+            return entries
+        except Exception:
+            logger.warning(
+                "MetricsAggregator: IF-L1-044 audit query failed for ws=%s",
+                workspace_id,
+                exc_info=True,
+            )
             return []
-
-        days = _parse_timeframe_days(timeframe)
-        cutoff = datetime.now(tz=UTC) - timedelta(days=days)
-        filters = AuditQueryFilters(
-            entity_type="Requirement",
-            entity_ids=workspace_requirement_ids,
-            timestamp_from=cutoff,
-        )
-        # Fetch up to 10000 entries (performance SLA: REQ-L2-SM-011) — this
-        # budget now applies to *this workspace's* Requirements only (F1),
-        # not the whole tenant.
-        result = audit_query(filters=filters, page=1, page_size=200)
-        entries = list(result.entries)
-
-        # If more pages exist, fetch them (max 50 pages = 10000 entries)
-        current_page = 1
-        while len(result.entries) == 200 and current_page < 50:
-            current_page += 1
-            result = audit_query(filters=filters, page=current_page, page_size=200)
-            entries.extend(result.entries)
-
-        return entries
-    except Exception:
-        logger.warning(
-            "MetricsAggregator: IF-L1-044 audit query failed for ws=%s",
-            workspace_id,
-            exc_info=True,
-        )
-        return []
-    finally:
-        clear_request_tenant()
 
 
 def _fetch_coverage(workspace_id: str, tenant_id: UUID) -> Any:
@@ -197,18 +201,16 @@ def _fetch_coverage(workspace_id: str, tenant_id: UUID) -> Any:
     established for this worker thread's own connection via
     ``set_request_tenant``.
     """
-    set_request_tenant(tenant_id)
-    try:
-        return traceability_coverage(workspace_id=UUID(str(workspace_id)))
-    except Exception:
-        logger.warning(
-            "MetricsAggregator: IF-L1-045 coverage query failed for ws=%s",
-            workspace_id,
-            exc_info=True,
-        )
-        return None
-    finally:
-        clear_request_tenant()
+    with tenant_scoped(tenant_id):
+        try:
+            return traceability_coverage(workspace_id=UUID(str(workspace_id)))
+        except Exception:
+            logger.warning(
+                "MetricsAggregator: IF-L1-045 coverage query failed for ws=%s",
+                workspace_id,
+                exc_info=True,
+            )
+            return None
 
 
 def _fetch_incomplete_states(workspace_id: str, tenant_id: UUID) -> list[IncompleteState]:
@@ -227,106 +229,104 @@ def _fetch_incomplete_states(workspace_id: str, tenant_id: UUID) -> list[Incompl
     Tenant isolation (fix #405) is established for this worker thread's own
     connection via ``set_request_tenant``.
     """
-    set_request_tenant(tenant_id)
-    try:
-        from workflow.definition_store import get_state_meta
-        from workflow.models import (
-            WorkflowEngineDefinition,
-            WorkflowHistoryEntry,
-            WorkflowItemState,
-        )
-
-        ws_uuid = UUID(str(workspace_id))
-
-        # Get all definitions for this workspace
-        definitions = list(
-            WorkflowEngineDefinition.unscoped.filter(workspace_id=ws_uuid)
-        )
-        if not definitions:
-            return []
-
-        # Build the set of mandatory *waypoint* states per item_type.
-        #
-        # EXT-005: the old implementation treated every declared state as
-        # mandatory, which flagged a healthy ``approved`` item for never
-        # having visited ``rejected`` — a terminal dead end it must never
-        # enter. Terminal states are destinations, not waypoints, so they
-        # are excluded here using the existing workflow vocabulary (no new
-        # "mandatory" flag, no migration):
-        #   * ``state_meta[state].is_outdated_equivalent`` marks preset dead
-        #     ends (rejected / deprecated / wontfix / ...);
-        #   * a state with no outgoing transition is a graph sink (approved /
-        #     done / verified / ...).
-        # Only states that have an outgoing transition and are not flagged as
-        # outdated-equivalent remain mandatory.
-        mandatory_states_by_type: dict[str, set[str]] = {}
-        for defn in definitions:
-            wf_json = defn.workflow_json or {}
-            states = set(wf_json.get("states", []))
-            outgoing = {
-                transition.get("from_state")
-                for transition in wf_json.get("transitions", [])
-                if isinstance(transition, dict) and transition.get("from_state")
-            }
-            mandatory_states_by_type[defn.item_type] = {
-                state
-                for state in states
-                if state in outgoing
-                and not get_state_meta(wf_json, str(state)).get(
-                    "is_outdated_equivalent"
-                )
-            }
-
-        # Get all items in this workspace
-        item_states = list(
-            WorkflowItemState.unscoped.filter(workspace_id=ws_uuid).select_related(
-                "definition"
+    with tenant_scoped(tenant_id):
+        try:
+            from workflow.definition_store import get_state_meta
+            from workflow.models import (
+                WorkflowEngineDefinition,
+                WorkflowHistoryEntry,
+                WorkflowItemState,
             )
-        )
-        if not item_states:
-            return []
 
-        # Get visited states per item (from WorkflowHistoryEntry)
-        gaps: list[IncompleteState] = []
-        for item_state in item_states:
-            item_type = item_state.item_type
-            mandatory = mandatory_states_by_type.get(item_type, set())
-            if not mandatory:
-                continue
+            ws_uuid = UUID(str(workspace_id))
 
-            # Collect all states this item has visited (from_state + to_state)
-            history_entries = WorkflowHistoryEntry.unscoped.filter(
-                item_state=item_state
-            ).values_list("from_state", "to_state")
-            visited = set()
-            for from_s, to_s in history_entries:
-                visited.add(from_s)
-                visited.add(to_s)
-            # Also count the initial state from WorkflowItemState
-            visited.add(item_state.current_state)
+            # Get all definitions for this workspace
+            definitions = list(
+                WorkflowEngineDefinition.unscoped.filter(workspace_id=ws_uuid)
+            )
+            if not definitions:
+                return []
 
-            # Detect missing mandatory states
-            for state in mandatory:
-                if state not in visited:
-                    gaps.append(
-                        IncompleteState(
-                            item_id=str(item_state.item_id),
-                            item_type=item_type,
-                            missing_state=state,
-                        )
+            # Build the set of mandatory *waypoint* states per item_type.
+            #
+            # EXT-005: the old implementation treated every declared state as
+            # mandatory, which flagged a healthy ``approved`` item for never
+            # having visited ``rejected`` — a terminal dead end it must never
+            # enter. Terminal states are destinations, not waypoints, so they
+            # are excluded here using the existing workflow vocabulary (no new
+            # "mandatory" flag, no migration):
+            #   * ``state_meta[state].is_outdated_equivalent`` marks preset dead
+            #     ends (rejected / deprecated / wontfix / ...);
+            #   * a state with no outgoing transition is a graph sink (approved /
+            #     done / verified / ...).
+            # Only states that have an outgoing transition and are not flagged as
+            # outdated-equivalent remain mandatory.
+            mandatory_states_by_type: dict[str, set[str]] = {}
+            for defn in definitions:
+                wf_json = defn.workflow_json or {}
+                states = set(wf_json.get("states", []))
+                outgoing = {
+                    transition.get("from_state")
+                    for transition in wf_json.get("transitions", [])
+                    if isinstance(transition, dict) and transition.get("from_state")
+                }
+                mandatory_states_by_type[defn.item_type] = {
+                    state
+                    for state in states
+                    if state in outgoing
+                    and not get_state_meta(wf_json, str(state)).get(
+                        "is_outdated_equivalent"
                     )
+                }
 
-        return gaps
+            # Get all items in this workspace
+            item_states = list(
+                WorkflowItemState.unscoped.filter(workspace_id=ws_uuid).select_related(
+                    "definition"
+                )
+            )
+            if not item_states:
+                return []
 
-    except Exception:
-        logger.warning(
-            "MetricsAggregator: IF-L1-046 workflow gap query failed for ws=%s",
-            workspace_id,
-            exc_info=True,
-        )
-        return []
-    finally:
-        clear_request_tenant()
+            # Get visited states per item (from WorkflowHistoryEntry)
+            gaps: list[IncompleteState] = []
+            for item_state in item_states:
+                item_type = item_state.item_type
+                mandatory = mandatory_states_by_type.get(item_type, set())
+                if not mandatory:
+                    continue
+
+                # Collect all states this item has visited (from_state + to_state)
+                history_entries = WorkflowHistoryEntry.unscoped.filter(
+                    item_state=item_state
+                ).values_list("from_state", "to_state")
+                visited = set()
+                for from_s, to_s in history_entries:
+                    visited.add(from_s)
+                    visited.add(to_s)
+                # Also count the initial state from WorkflowItemState
+                visited.add(item_state.current_state)
+
+                # Detect missing mandatory states
+                for state in mandatory:
+                    if state not in visited:
+                        gaps.append(
+                            IncompleteState(
+                                item_id=str(item_state.item_id),
+                                item_type=item_type,
+                                missing_state=state,
+                            )
+                        )
+
+            return gaps
+
+        except Exception:
+            logger.warning(
+                "MetricsAggregator: IF-L1-046 workflow gap query failed for ws=%s",
+                workspace_id,
+                exc_info=True,
+            )
+            return []
 
 
 def _fetch_risks(workspace_id: str, tenant_id: UUID) -> list[Any]:
@@ -344,45 +344,43 @@ def _fetch_risks(workspace_id: str, tenant_id: UUID) -> list[Any]:
     isolation (fix #405) is established for this worker thread's own
     connection via ``set_request_tenant``.
     """
-    set_request_tenant(tenant_id)
-    try:
-        from application.services import RiskService
+    with tenant_scoped(tenant_id):
+        try:
+            from application.services import RiskService
 
-        # Create a minimal AuthContext for read-only access. SeMetrics is a
-        # read-only system; it reads risks without modifying them. The
-        # RiskService._set_tenant_context() will be called internally. We
-        # construct a minimal context that satisfies the interface.
-        #
-        # fix #406: AuthContext is a frozen dataclass with a *required*
-        # ``auth_method`` field (see auth_tenancy/context.py) — omitting it
-        # raised a TypeError on every call. That TypeError was swallowed by
-        # the broad `except Exception` below, so `_fetch_risks` silently
-        # returned `[]` on every single invocation, and the dashboard
-        # rendered "0 open risks / green" regardless of the real risk data.
-        # BEARER_TOKEN mirrors the pattern used by other internal/system
-        # callers that construct a synthetic AuthContext outside an actual
-        # HTTP request (see migrate_se_docs.py).
-        from auth_tenancy.context import AuthContext, AuthMethod
+            # Create a minimal AuthContext for read-only access. SeMetrics is a
+            # read-only system; it reads risks without modifying them. The
+            # RiskService._set_tenant_context() will be called internally. We
+            # construct a minimal context that satisfies the interface.
+            #
+            # fix #406: AuthContext is a frozen dataclass with a *required*
+            # ``auth_method`` field (see auth_tenancy/context.py) — omitting it
+            # raised a TypeError on every call. That TypeError was swallowed by
+            # the broad `except Exception` below, so `_fetch_risks` silently
+            # returned `[]` on every single invocation, and the dashboard
+            # rendered "0 open risks / green" regardless of the real risk data.
+            # BEARER_TOKEN mirrors the pattern used by other internal/system
+            # callers that construct a synthetic AuthContext outside an actual
+            # HTTP request (see migrate_se_docs.py).
+            from auth_tenancy.context import AuthContext, AuthMethod
 
-        ctx = AuthContext(
-            user_id=UUID("00000000-0000-0000-0000-000000000000"),
-            tenant_id=tenant_id,
-            active_roles=("viewer",),
-            auth_method=AuthMethod.BEARER_TOKEN,
-        )
+            ctx = AuthContext(
+                user_id=UUID("00000000-0000-0000-0000-000000000000"),
+                tenant_id=tenant_id,
+                active_roles=("viewer",),
+                auth_method=AuthMethod.BEARER_TOKEN,
+            )
 
-        svc = RiskService()
-        return svc.list_risks(workspace_id=UUID(str(workspace_id)), ctx=ctx)
+            svc = RiskService()
+            return svc.list_risks(workspace_id=UUID(str(workspace_id)), ctx=ctx)
 
-    except Exception:
-        logger.warning(
-            "MetricsAggregator: IF-L1-047 risk query failed for ws=%s",
-            workspace_id,
-            exc_info=True,
-        )
-        return []
-    finally:
-        clear_request_tenant()
+        except Exception:
+            logger.warning(
+                "MetricsAggregator: IF-L1-047 risk query failed for ws=%s",
+                workspace_id,
+                exc_info=True,
+            )
+            return []
 
 
 def _resolve_requirement_titles(
@@ -408,20 +406,18 @@ def _resolve_requirement_titles(
     entries outlive hard-deletes), has an empty title, or title resolution
     fails outright — so the caller never renders an empty row.
 
-    The tenant is armed with ``set_request_tenant`` (thread-local context
-    *and* PostgreSQL ``app.current_tenant``), so this also works for a direct
-    caller outside the request middleware; the previous state is restored in
-    a ``finally``, including on the two early-return paths.
+    The tenant is armed with :func:`persistence.middleware.tenant_scoped`
+    (thread-local context *and* PostgreSQL ``app.current_tenant``), so this also
+    works for a direct caller outside the request middleware; the previous
+    state is restored on exit, including on the two early-return paths. This
+    function runs on the caller's thread, so the restore (not a blind clear) is
+    what keeps the caller's own isolation intact.
 
     Args:
         volatile_requirements: top10_volatile entries from VolatilityResult.
         tenant_id: Active tenant, used to scope the Requirement lookup.
     """
-    tenant_was_set = TenantContext.is_set()
-    previous = TenantContext.get_tenant() if tenant_was_set else None
-    try:
-        set_request_tenant(tenant_id)
-
+    with tenant_scoped(tenant_id):
         if not volatile_requirements:
             return
 
@@ -455,17 +451,6 @@ def _resolve_requirement_titles(
         for req_uuid, vr in id_by_uuid.items():
             title = titles.get(req_uuid)
             vr.title = title if title else vr.requirement_id[:8]
-    finally:
-        if tenant_was_set and previous is not None:
-            try:
-                set_request_tenant(previous)
-            except Exception:
-                logger.warning(
-                    "MetricsAggregator: title resolution could not restore tenant context",
-                    exc_info=True,
-                )
-        else:
-            clear_request_tenant()
 
 
 def _compute_verification_coverage(
@@ -489,71 +474,55 @@ def _fetch_verification_coverage(
 
     Runs on the calling thread (unlike the four ``_fetch_*`` source adapters):
     it reuses the request thread's tenant context but re-arms both that context
-    and the RLS session variable defensively, so a direct call outside the
-    middleware cannot read across tenants. Never raises — a lookup failure
-    degrades to an empty metric (REQ-L2-SM-008).
+    and the RLS session variable defensively via
+    :func:`persistence.middleware.tenant_scoped`, so a direct call outside the
+    middleware cannot read across tenants. Never raises for a lookup failure —
+    the metric degrades to an empty result (REQ-L2-SM-008).
     """
-    tenant_was_set = TenantContext.is_set()
-    previous = TenantContext.get_tenant() if tenant_was_set else None
-    try:
-        from persistence.models import Requirement, TraceLink
-        from traceability.types import LinkType
-        from workflow.state_reader import OUTDATED_STATUS
+    with tenant_scoped(tenant_id):
+        try:
+            from persistence.models import Requirement, TraceLink
+            from traceability.types import LinkType
+            from workflow.state_reader import OUTDATED_STATUS
 
-        # Same defensive arm as _resolve_requirement_titles: compute() normally
-        # runs with the request thread's tenant already active, but a direct
-        # call must not read across tenants.
-        set_request_tenant(tenant_id)
+            ws_uuid = UUID(str(workspace_id))
+            rows = list(
+                Requirement.objects.filter(workspace_id=ws_uuid)
+                .exclude(artifact__lifecycle_status=OUTDATED_STATUS)
+                .values_list("id", "artifact_id", "verification_method")
+            )
+            if not rows:
+                return VerificationCoverageResult()
 
-        ws_uuid = UUID(str(workspace_id))
-        rows = list(
-            Requirement.objects.filter(workspace_id=ws_uuid)
-            .exclude(artifact__lifecycle_status=OUTDATED_STATUS)
-            .values_list("id", "artifact_id", "verification_method")
-        )
-        if not rows:
+            linked_target_ids = set(
+                TraceLink.objects.filter(
+                    link_type=LinkType.VERIFIES.value,
+                    target_id__in=[artifact_id for _id, artifact_id, _m in rows],
+                ).values_list("target_id", flat=True)
+            )
+
+            covered = 0
+            uncovered_ids: list[str] = []
+            for requirement_id, artifact_id, method in rows:
+                normalized = (method or "").strip().lower()
+                if (
+                    artifact_id in linked_target_ids
+                    or normalized in _NON_TEST_VERIFICATION_METHODS
+                ):
+                    covered += 1
+                else:
+                    uncovered_ids.append(str(requirement_id))
+
+            return _compute_verification_coverage(
+                total=len(rows), covered=covered, uncovered_ids=uncovered_ids
+            )
+        except Exception:
+            logger.warning(
+                "MetricsAggregator: verification-coverage query failed for ws=%s",
+                workspace_id,
+                exc_info=True,
+            )
             return VerificationCoverageResult()
-
-        linked_target_ids = set(
-            TraceLink.objects.filter(
-                link_type=LinkType.VERIFIES.value,
-                target_id__in=[artifact_id for _id, artifact_id, _m in rows],
-            ).values_list("target_id", flat=True)
-        )
-
-        covered = 0
-        uncovered_ids: list[str] = []
-        for requirement_id, artifact_id, method in rows:
-            normalized = (method or "").strip().lower()
-            if (
-                artifact_id in linked_target_ids
-                or normalized in _NON_TEST_VERIFICATION_METHODS
-            ):
-                covered += 1
-            else:
-                uncovered_ids.append(str(requirement_id))
-
-        return _compute_verification_coverage(
-            total=len(rows), covered=covered, uncovered_ids=uncovered_ids
-        )
-    except Exception:
-        logger.warning(
-            "MetricsAggregator: verification-coverage query failed for ws=%s",
-            workspace_id,
-            exc_info=True,
-        )
-        return VerificationCoverageResult()
-    finally:
-        if tenant_was_set and previous is not None:
-            try:
-                set_request_tenant(previous)
-            except Exception:
-                logger.warning(
-                    "MetricsAggregator: verification coverage could not restore tenant context",
-                    exc_info=True,
-                )
-        else:
-            clear_request_tenant()
 
 
 # ---------------------------------------------------------------------------

@@ -23,7 +23,8 @@ Reference:
 """
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 from uuid import UUID
 
@@ -72,6 +73,44 @@ def clear_request_tenant() -> None:
     TenantContext.clear_tenant()
     with connection.cursor() as cursor:
         cursor.execute("RESET app.current_tenant")
+
+
+@contextmanager
+def tenant_scoped(tenant_id: UUID | str) -> Iterator[None]:
+    """Arm *tenant_id* for both isolation layers and restore the previous state.
+
+    AUD-017: ``se_metrics/aggregator.py`` hand-rolled this pairing six times
+    with two different teardown semantics -- an unconditional
+    ``clear_request_tenant()`` in four worker-thread fetchers, and a
+    save/restore in the two functions that run on the caller's thread. Only
+    the call site knew which was safe; nothing encoded it. This context manager
+    is the nesting-safe variant for both:
+
+    * it always (re-)arms the RLS session variable via
+      :func:`set_request_tenant`, so the GUC matches *tenant_id* regardless of
+      any pre-existing context, and
+    * on exit it restores the context it found instead of blindly clearing --
+      clearing a context this call did not open would disarm the *caller's*
+      isolation (a request thread or a test's ``active_tenant()``) for
+      everything that runs afterwards. That pairing is load-bearing, see the
+      ``set_request_tenant`` docstring and ``persistence.middleware``'s
+      ``BaseTenantMiddleware``.
+
+    On a fresh worker thread (the four ``_fetch_*`` ThreadPoolExecutor jobs)
+    there is nothing to restore, so the exit path degrades to exactly the old
+    unconditional clear. On the caller's thread the previous tenant is put
+    back, matching the save/restore the two caller-thread helpers already
+    implemented by hand.
+    """
+    previous = TenantContext.get_tenant() if TenantContext.is_set() else None
+    try:
+        set_request_tenant(tenant_id)
+        yield
+    finally:
+        if previous is not None:
+            set_request_tenant(previous)
+        elif TenantContext.is_set():
+            clear_request_tenant()
 
 
 class BaseTenantMiddleware:

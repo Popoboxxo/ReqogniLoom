@@ -93,6 +93,7 @@ from llm_adapter.embedding_service import (
     note_foreign_embedding_models,
 )
 from memory.models import MemoryEntry
+from persistence.identifiers import parse_uuid_or_none
 from persistence.middleware import clear_request_tenant, set_request_tenant
 from persistence.tenancy import TenantContext
 
@@ -122,7 +123,7 @@ DEFAULT_SEARCH_MIN_SCORE = 0.25
 #: it as an opaque token: stringify it for transport (``mcp_server.tools.
 #: memory`` already does) and never feed it to a Django ``.filter(id=...)``
 #: without first confirming it is UUID-shaped (see :func:`resolve_memory_entry_
-#: owner` and ``memory.honcho_backend._maybe_uuid``).
+#: owner` and ``persistence.identifiers.parse_uuid_or_none``).
 MemoryEntryId = Union[UUID, str]
 
 #: The three supported scopes. Kept as a module constant so both backends and
@@ -1208,19 +1209,6 @@ def _scope_filter(scope: str, scope_id: UUID) -> dict:
     raise ValueError(f"unknown memory scope: {scope!r}")
 
 
-def _maybe_uuid(value: object) -> UUID | None:
-    """Return *value* as a ``UUID``, or ``None`` when it is not UUID-shaped.
-
-    Guards every ``.filter(id=...)`` built from a caller-supplied entry id:
-    ``MemoryEntryId`` may legitimately be an external (non-UUID) id, which a
-    raw ``UUIDField`` lookup would reject with ``ValidationError``.
-    """
-    try:
-        return UUID(str(value))
-    except (TypeError, ValueError, AttributeError):
-        return None
-
-
 def _safe_generate_embedding_with_model(
     text: str,
 ) -> tuple[list[float] | None, str | None]:
@@ -1280,7 +1268,7 @@ def resolve_memory_entry_owner(entry_id: MemoryEntryId) -> MemoryEntry | None:
     (rather than the caller, e.g. an MCP tool) so ``mcp_server/tools/*.py``
     never needs a direct ``.objects`` access (ADR-01, issue #124 ratchet).
     """
-    uid = _maybe_uuid(entry_id)
+    uid = parse_uuid_or_none(entry_id)
     if uid is None:
         return None
     return MemoryEntry.objects.filter(id=uid).first()
@@ -1418,7 +1406,7 @@ class PgvectorMemoryBackend(MemoryBackend):
             ).count()
 
     def delete_entry(self, tenant_id: UUID, entry_id: MemoryEntryId) -> bool:
-        uid = _maybe_uuid(entry_id)
+        uid = parse_uuid_or_none(entry_id)
         with _tenant_context(tenant_id):
             if uid is not None:
                 deleted, _ = MemoryEntry.objects.filter(id=uid).delete()

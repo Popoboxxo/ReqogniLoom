@@ -75,6 +75,7 @@ from memory.injection_policy import (
     InjectionDecision,
     resolve_injection,
 )
+from persistence.identifiers import parse_uuid_or_none
 
 logger = logging.getLogger(__name__)
 
@@ -392,18 +393,6 @@ _CONTRIBUTOR_UNSET = "agent"
 _CONTRIBUTOR_UNRESOLVED = "unknown"
 
 
-def _as_uuid(value: object) -> UUID | None:
-    """Return *value* as a ``UUID``, or ``None`` when it is not UUID-shaped."""
-    if value is None:
-        return None
-    if isinstance(value, UUID):
-        return value
-    try:
-        return UUID(str(value))
-    except (TypeError, ValueError, AttributeError):
-        return None
-
-
 def _contributor_label(contributor_user_id: UUID | None) -> str:
     """Resolve a hit's provenance to a short human label (RFC #1002 PR C).
 
@@ -581,7 +570,7 @@ def build_memory_context_result(
     if workspace_id is None:
         return MemoryContextResult()
     render_config = _coerce_config(config)
-    artifact_uuid = _as_uuid(artifact_id)
+    artifact_uuid = parse_uuid_or_none(artifact_id)
     decision: InjectionDecision | None = None
     hits_by_scope: dict[str, list[MemoryEntryRef]] = {}
     try:

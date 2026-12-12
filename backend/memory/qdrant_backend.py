@@ -67,7 +67,6 @@ from memory.backends import (
     MemoryHealth,
     MemoryQuerySource,
     _digest_text,
-    _maybe_uuid,
     _ref_from_entry,
     _render_digest_facts,
     _safe_generate_embedding_with_model,
@@ -77,6 +76,7 @@ from memory.backends import (
 )
 from memory.models import MemoryEntry
 from persistence.embedding_dimensions import EMBEDDING_VECTOR_DIMENSIONS
+from persistence.identifiers import parse_uuid_or_none
 from persistence.qdrant_config import (
     DEFAULT_QDRANT_COLLECTION_PREFIX,
     DEFAULT_QDRANT_DISTANCE,
@@ -761,7 +761,7 @@ class QdrantMemoryBackend(MemoryBackend):
         scope: str | None = None
         scope_id: UUID | None = None
         with _tenant_context(tenant_id):
-            uid = _maybe_uuid(entry_id)
+            uid = parse_uuid_or_none(entry_id)
             row = MemoryEntry.objects.filter(id=uid).first() if uid is not None else None
             if row is None:
                 row = MemoryEntry.objects.filter(backend_ref=str(entry_id)).first()
@@ -1008,7 +1008,7 @@ class QdrantMemoryBackend(MemoryBackend):
         by_entry: dict[UUID, Any] = {}
         for hit in hits:
             payload = getattr(hit, "payload", None) or {}
-            entry_id = _maybe_uuid(payload.get(_PAYLOAD_ENTRY_ID))
+            entry_id = parse_uuid_or_none(payload.get(_PAYLOAD_ENTRY_ID))
             if entry_id is not None:
                 by_entry[entry_id] = hit
         if not by_entry:

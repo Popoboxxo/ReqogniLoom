@@ -82,6 +82,7 @@ from memory.consolidation_config import (
 )
 from memory.metrics import increment_consolidation
 from memory.models import MemoryEntry
+from persistence.identifiers import parse_uuid_or_none
 from memory.prompts import (
     MAX_EXTRACTED_FACTS,
     MAX_FACT_CONTENT_CHARS,
@@ -241,24 +242,6 @@ def _parse_facts(raw_llm_output: str) -> list[dict] | None:
     return facts
 
 
-def _as_uuid(value: object) -> UUID | None:
-    """Return *value* as a ``UUID``, or ``None`` when it is not UUID-shaped.
-
-    Mirrors ``memory.backends._maybe_uuid``: ``artifact_id`` arrives either
-    from the Celery task wrapper (a string uuid) or from direct callers (a
-    real ``UUID``), and the artifact scope must never be dispatched for a
-    non-UUID value.
-    """
-    if value is None:
-        return None
-    if isinstance(value, UUID):
-        return value
-    try:
-        return UUID(str(value))
-    except (TypeError, ValueError, AttributeError):
-        return None
-
-
 def _resolve_fact_scope(requested_scope: str, has_artifact: bool) -> str:
     """Derive the write scope from server context, never from model output (AI-001).
 
@@ -354,7 +337,7 @@ def consolidate_interaction(
         logger.warning("memory consolidation: rejecting interaction (%s)", exc)
         return _empty_result()
 
-    artifact_uuid = _as_uuid(artifact_id)
+    artifact_uuid = parse_uuid_or_none(artifact_id)
     entity_type = str(entity_type or "")
 
     with _tenant_context(tenant_id):
@@ -520,7 +503,7 @@ def consolidate_interaction_task(
         UUID(str(workspace_id)),
         UUID(str(user_id)),
         interaction_text,
-        _as_uuid(artifact_id),
+        parse_uuid_or_none(artifact_id),
         entity_type or "",
     )
 
