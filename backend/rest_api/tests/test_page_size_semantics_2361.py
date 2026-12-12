@@ -65,6 +65,81 @@ class TestPaginatedEndpoints:
 
 
 # ---------------------------------------------------------------------------
+# /allocations/: the flat allocation view shares the same semantics
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+class TestAllocationListPagination:
+    @pytest.mark.parametrize("raw", ["0", "-1", "abc"])
+    def test_rejects_an_unusable_page_size(self, authed_client, workspace, raw):
+        response = authed_client.get(
+            f"/api/v1/allocations/?workspace_id={workspace.id}&page_size={raw}"
+        )
+
+        assert response.status_code == 400, response.content
+        body = response.json()
+        assert body["error"]["code"] == "VALIDATION_ERROR"
+        assert body["error"]["details"][0]["field"] == "page_size"
+
+    def test_clamps_a_huge_page_size(self, authed_client, workspace):
+        response = authed_client.get(
+            f"/api/v1/allocations/?workspace_id={workspace.id}&page_size=100000"
+        )
+
+        assert response.status_code == 200, response.content
+        assert response.json()["meta"]["limit"] == 500
+
+    @pytest.mark.parametrize("raw,expected", [("500", 500), ("501", 500)])
+    def test_page_size_ceiling_starts_at_500(
+        self, authed_client, workspace, raw, expected
+    ):
+        response = authed_client.get(
+            f"/api/v1/allocations/?workspace_id={workspace.id}&page_size={raw}"
+        )
+
+        assert response.status_code == 200, response.content
+        assert response.json()["meta"]["limit"] == expected
+
+    def test_defaults_are_200_and_0(self, authed_client, workspace):
+        response = authed_client.get(
+            f"/api/v1/allocations/?workspace_id={workspace.id}"
+        )
+
+        assert response.status_code == 200, response.content
+        meta = response.json()["meta"]
+        assert (meta["limit"], meta["offset"]) == (200, 0)
+
+    def test_valid_offset_is_echoed(self, authed_client, workspace):
+        response = authed_client.get(
+            f"/api/v1/allocations/?workspace_id={workspace.id}&offset=5"
+        )
+
+        assert response.status_code == 200, response.content
+        assert response.json()["meta"]["offset"] == 5
+
+    @pytest.mark.parametrize("query", ["page_size=", "offset="])
+    def test_empty_values_are_rejected(self, authed_client, workspace, query):
+        response = authed_client.get(
+            f"/api/v1/allocations/?workspace_id={workspace.id}&{query}"
+        )
+
+        assert response.status_code == 400, response.content
+        assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    @pytest.mark.parametrize("raw", ["-1", "abc"])
+    def test_rejects_an_unusable_offset(self, authed_client, workspace, raw):
+        response = authed_client.get(
+            f"/api/v1/allocations/?workspace_id={workspace.id}&offset={raw}"
+        )
+
+        assert response.status_code == 400, response.content
+        body = response.json()
+        assert body["error"]["code"] == "VALIDATION_ERROR"
+        assert body["error"]["details"][0]["field"] == "offset"
+
+
+# ---------------------------------------------------------------------------
 # Non-paginated endpoints: no phantom parameters, no silent ignore
 # ---------------------------------------------------------------------------
 
