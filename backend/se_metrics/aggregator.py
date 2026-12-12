@@ -63,7 +63,8 @@ from traceability.services import coverage as traceability_coverage
 logger = logging.getLogger(__name__)
 
 # Default timeframe if none provided (REQ-L2-SM-002)
-DEFAULT_TIMEFRAME = "P30D"
+DEFAULT_TIMEFRAME_DAYS = 30
+DEFAULT_TIMEFRAME = f"P{DEFAULT_TIMEFRAME_DAYS}D"
 
 #: ``Requirement.verification_method`` values that count as verification
 #: evidence without an explicit ``verifies`` link (#1267). Mirrors the set used
@@ -80,18 +81,22 @@ _MAX_WORKERS = 4
 def _parse_timeframe_days(timeframe: str) -> int:
     """Parse an ISO-8601 period string (e.g. 'P30D') to days.
 
-    Supports: PnD (days only). Falls back to 30 days on parse failure.
-    REQ-L2-SM-002: only PnD format is required by the spec.
+    Supports: PnD (days only). Falls back to ``DEFAULT_TIMEFRAME_DAYS`` on
+    parse failure. REQ-L2-SM-002: only PnD format is required by the spec.
+
+    AUD-025: every fallback derives from the same constant as
+    ``DEFAULT_TIMEFRAME``, so changing the default cannot drift from the
+    parser's answer for "no timeframe".
     """
     if not timeframe or not timeframe.startswith("P"):
-        return 30
+        return DEFAULT_TIMEFRAME_DAYS
     body = timeframe[1:]  # strip leading 'P'
     if body.endswith("D"):
         try:
             return int(body[:-1])
         except ValueError:
-            return 30
-    return 30
+            return DEFAULT_TIMEFRAME_DAYS
+    return DEFAULT_TIMEFRAME_DAYS
 
 
 # ---------------------------------------------------------------------------
@@ -684,4 +689,9 @@ class MetricsAggregator:
         return result
 
 
-__all__ = ["DEFAULT_TIMEFRAME", "MetricsAggregator", "_parse_timeframe_days"]
+__all__ = [
+    "DEFAULT_TIMEFRAME",
+    "DEFAULT_TIMEFRAME_DAYS",
+    "MetricsAggregator",
+    "_parse_timeframe_days",
+]

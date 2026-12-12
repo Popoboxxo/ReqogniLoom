@@ -1644,8 +1644,15 @@ def _issue_to_dict(issue: Any) -> dict[str, Any]:
 
 
 
-def _cr_to_dict(cr: Any) -> dict[str, Any]:
-    """Convert ChangeRequest ORM object to serializer-compatible dict (REQ-157)."""
+def _cr_to_dict(
+    cr: Any, affected_item_ids: list[str] | None = None
+) -> dict[str, Any]:
+    """Convert ChangeRequest ORM object to serializer-compatible dict (REQ-157).
+
+    ``affected_item_ids`` is supplied by the caller from the batched
+    :meth:`ChangeRequestService.affected_item_ids_by_change_request` read
+    (AUD-002) — this function never queries the affected-item table itself.
+    """
     return {
         "id": str(cr.id),
         "workspace_id": str(cr.workspace_id),
@@ -1666,6 +1673,9 @@ def _cr_to_dict(cr: Any) -> dict[str, Any]:
         "status": getattr(cr, "status", "draft"),
         "requestor_id": str(cr.requestor_id) if cr.requestor_id else None,
         "assigned_reviewer_id": str(cr.assigned_reviewer_id) if cr.assigned_reviewer_id else None,
+        # #2009 (AUD-002): the persisted impact set, read once per page/CR by
+        # the view through the service instead of per serializer row.
+        "affected_item_ids": [str(item_id) for item_id in (affected_item_ids or [])],
         # REQ-L2-AS-037 / Epic #934 WS1: see _goal_to_dict — the extended
         # attributes on the backing Artifact were never read back.
         "custom_fields": _artifact_custom_fields(cr),
@@ -1677,7 +1687,9 @@ def _cr_to_dict(cr: Any) -> dict[str, Any]:
     }
 
 
-def _cr_detail_to_dict(cr: Any) -> dict[str, Any]:
+def _cr_detail_to_dict(
+    cr: Any, affected_item_ids: list[str] | None = None
+) -> dict[str, Any]:
     """``_cr_to_dict`` plus the structured-impact fields (retrieve only).
 
     Spec 2026-11-28 §4.6 / S3.7: ``impact_summary`` and its provenance are
@@ -1685,12 +1697,33 @@ def _cr_detail_to_dict(cr: Any) -> dict[str, Any]:
     ``_cr_to_dict`` — so ``GET /api/v1/change-requests/`` never grows an impact
     payload per row.
     """
-    data = _cr_to_dict(cr)
+    data = _cr_to_dict(cr, affected_item_ids)
     data["impact_summary"] = getattr(cr, "impact_summary", "") or ""
     data["summary_run_id"] = getattr(cr, "summary_run_id", None)
     data["impact_source"] = getattr(cr, "impact_source", "none") or "none"
     data["impact_generated_at"] = getattr(cr, "impact_generated_at", None)
     return data
+
+
+def _cr_affected_item_ids(svc: Any, cr: Any, ctx: Any) -> list[str]:
+    """Read one CR's affected-item ids through the batched service method.
+
+    Kept next to ``_cr_to_dict`` so every single-CR response (create, update,
+    retrieve, transition) publishes the same value the list page does.
+    """
+    grouped = svc.affected_item_ids_by_change_request([cr.id], ctx) or {}
+    return list(grouped.get(cr.id, ()))
+
+
+def _cr_page_to_dicts(svc: Any, page: list, ctx: Any) -> list[dict[str, Any]]:
+    """Serialise a whole CR page with ONE affected-item query (AUD-002).
+
+    The per-row read that used to sit in ``ChangeRequestSerializer`` cost one
+    query per ChangeRequest; the service returns the ids of the whole page in a
+    single grouped query, keyed by ChangeRequest id.
+    """
+    grouped = svc.affected_item_ids_by_change_request([cr.id for cr in page], ctx) or {}
+    return [_cr_to_dict(cr, grouped.get(cr.id, ())) for cr in page]
 
 
 # ---------------------------------------------------------------------------
@@ -5069,7 +5102,11 @@ class ChangeRequestViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
 
     def _serialize_after_transition(self, item_id: UUID, ctx: Any) -> dict:
         updated = self._svc().get_change_request(item_id, ctx)
-        return {"change_request": ChangeRequestSerializer(_cr_to_dict(updated)).data}
+        return {
+            "change_request": ChangeRequestSerializer(
+                _cr_to_dict(updated, _cr_affected_item_ids(self._svc(), updated, ctx))
+            ).data
+        }
 
     @list_schema(status=True, strict=True)
     def list(self, request: Request, **kwargs: Any) -> Response:
@@ -5102,7 +5139,7 @@ class ChangeRequestViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             request,
             items,
             serialize_page=lambda page: ChangeRequestSerializer(
-                [_cr_to_dict(i) for i in page], many=True
+                _cr_page_to_dicts(self._svc(), page, ctx), many=True
             ).data,
         )
 
@@ -5121,7 +5158,11 @@ class ChangeRequestViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 build_error_response("NOT_FOUND", lang),
                 status=status.HTTP_404_NOT_FOUND,
             )
-        return Response(ChangeRequestDetailSerializer(_cr_detail_to_dict(item)).data)
+        return Response(
+            ChangeRequestDetailSerializer(
+                _cr_detail_to_dict(item, _cr_affected_item_ids(self._svc(), item, ctx))
+            ).data
+        )
 
     def create(self, request: Request, **kwargs: Any) -> Response:
         """POST /api/v1/change-requests/ — create a CR. Returns 201."""
@@ -5175,7 +5216,9 @@ class ChangeRequestViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         except Exception as exc:  # noqa: BLE001 — map any service error uniformly
             return _service_error_response(exc, lang)
         return Response(
-            ChangeRequestSerializer(_cr_to_dict(item)).data,
+            ChangeRequestSerializer(
+                _cr_to_dict(item, _cr_affected_item_ids(self._svc(), item, ctx))
+            ).data,
             status=status.HTTP_201_CREATED,
         )
 
@@ -5233,7 +5276,11 @@ class ChangeRequestViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             return _service_error_response(exc, lang)
         except Exception as exc:  # noqa: BLE001 — map any service error uniformly
             return _service_error_response(exc, lang)
-        return Response(ChangeRequestSerializer(_cr_to_dict(item)).data)
+        return Response(
+            ChangeRequestSerializer(
+                _cr_to_dict(item, _cr_affected_item_ids(self._svc(), item, ctx))
+            ).data
+        )
 
     @soft_delete_schema()
     def destroy(self, request: Request, pk: str, **kwargs: Any) -> Response:
@@ -5346,7 +5393,11 @@ class ChangeRequestViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
         except Exception as exc:  # noqa: BLE001 — map any service error uniformly
             return _service_error_response(exc, lang)
-        return Response(ChangeRequestSerializer(_cr_to_dict(item)).data)
+        return Response(
+            ChangeRequestSerializer(
+                _cr_to_dict(item, _cr_affected_item_ids(self._svc(), item, ctx))
+            ).data
+        )
 
     # ------------------------------------------------------------------
     # Structured change impact — P1-3 approver read (spec 2026-11-28 §4.6/§4.7,

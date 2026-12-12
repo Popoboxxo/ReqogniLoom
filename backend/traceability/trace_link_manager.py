@@ -694,8 +694,19 @@ class TraceLinkManager:
         """
         count = 0
         hierarchy_seeds: list[uuid.UUID] = []
+        # AUD-012: ONE query for the whole set instead of one per id. The
+        # tenant-scoped manager keeps the tenant isolation contract: an id that
+        # is missing or belongs to another tenant is absent from the map and
+        # still raises TraceLink.DoesNotExist, exactly like the per-id get().
+        links_by_id = {
+            link.id: link for link in TraceLink.objects.filter(id__in=link_ids)
+        }
         for link_id in link_ids:
-            link = TraceLink.objects.get(pk=link_id)  # raises if not in tenant
+            link = links_by_id.get(link_id)
+            if link is None:
+                raise TraceLink.DoesNotExist(
+                    f"TraceLink matching query does not exist: {link_id}"
+                )
             if link.link_type in HIERARCHY_LINK_TYPES:
                 hierarchy_seeds.extend((link.source_id, link.target_id))
             link.delete()
