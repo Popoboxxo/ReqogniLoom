@@ -42,6 +42,7 @@ COVERED_TYPES: tuple[str, ...] = (
     "Issue",
     "GlossaryTerm",
     "Document",
+    "TestPlan",
 )
 
 #: Columns that exist to bind a row to its tenant/artifact/parent storage and
@@ -102,6 +103,7 @@ def _seed_and_capture(env: dict[str, Any]) -> dict[str, dict[str, Any]]:
         Risk,
         StakeholderNeed,
         TestCase,
+        TestPlan,
     )
 
     tenant = env["tenant"]
@@ -220,6 +222,21 @@ def _seed_and_capture(env: dict[str, Any]) -> dict[str, dict[str, Any]]:
     )
     capture_keys["Document"] = str(document_artifact.id)
 
+    test_plan_artifact = _artifact("TestPlan")
+    TestPlan.objects.create(
+        tenant=tenant,
+        artifact=test_plan_artifact,
+        workspace=workspace,
+        title="TestPlan",
+        description="d",
+        test_levels=["system"],
+        entry_criteria="entry",
+        exit_criteria="exit",
+        risk_class="high",
+        environments=["staging"],
+    )
+    capture_keys["TestPlan"] = str(test_plan_artifact.id)
+
     term = GlossaryTerm.objects.create(
         tenant=tenant,
         workspace=workspace,
@@ -272,6 +289,7 @@ def _model_for(artifact_type: str):
         Risk,
         StakeholderNeed,
         TestCase,
+        TestPlan,
     )
 
     return {
@@ -284,6 +302,7 @@ def _model_for(artifact_type: str):
         "Issue": Issue,
         "GlossaryTerm": GlossaryTerm,
         "Document": Document,
+        "TestPlan": TestPlan,
     }[artifact_type]
 
 

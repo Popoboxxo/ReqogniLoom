@@ -34,6 +34,10 @@ ITEM_TYPES: tuple[str, ...] = (
     # REST/MCP serializers do not carry owner/reporter/priority yet, so those
     # stay hidden/non-editable for this type.
     "Document",
+    # Issue #2329: the test strategy artifact (ISTQB CTAL-TM). Its REST and
+    # MCP transports both carry owner/reporter/priority (see
+    # SYSTEM_FIELDS_ENABLED_ITEM_TYPES).
+    "TestPlan",
 )
 
 PRESETS: tuple[str, ...] = ("minimal", "standard", "extended")
@@ -68,6 +72,9 @@ SYSTEM_FIELDS_ENABLED_ITEM_TYPES: frozenset[str] = frozenset(
         "Icd",
         "GlossaryTerm",
         "ChangeRequest",
+        # Issue #2329: TestPlan's REST viewset and MCP group both carry the
+        # Artifact-level system fields, so the rollout gate is opened for it.
+        "TestPlan",
     }
 )
 

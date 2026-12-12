@@ -238,6 +238,8 @@ for _name, _entity in {
     "TestCaseViewSet": "testcase",
     "AdrViewSet": "adr",
     "RiskViewSet": "risk",
+    # Issue #2329: the TestPlan strategy artifact.
+    "TestPlanViewSet": "test_plan",
     "DocumentViewSet": "document",
     "WorkItemViewSet": "work_item",
     # Plan B B6-T2 (#879): a milestone is a plain workspace-scoped planning row.

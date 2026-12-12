@@ -39,6 +39,8 @@ WORKFLOW_ITEM_TYPES: tuple[tuple[str, str], ...] = (
     ("Interview", "interview_default"),
     # Plan F F2-T2 / ADR-026: Document lifecycle.
     ("Document", "document_default"),
+    # Issue #2329: the test strategy artifact (ISTQB CTAL-TM).
+    ("TestPlan", "test_plan_default"),
 )
 
 #: ``item_type -> preset key`` lookup derived from :data:`WORKFLOW_ITEM_TYPES`.

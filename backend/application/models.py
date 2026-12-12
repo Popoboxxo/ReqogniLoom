@@ -140,6 +140,11 @@ class DomainEventOutbox(models.Model):
         ICD_CREATED = "IcdCreated"
         ICD_UPDATED = "IcdUpdated"
         ICD_DELETED = "IcdDeleted"
+        # Issue #2329: the TestPlan artifact's lifecycle. Purely additive --
+        # declares the emission sites TestPlanService writes.
+        TEST_PLAN_CREATED = "TestPlanCreated"
+        TEST_PLAN_UPDATED = "TestPlanUpdated"
+        TEST_PLAN_DELETED = "TestPlanDeleted"
         # Plan F F2-T7 (#1374): the Document artifact's lifecycle. Purely
         # additive -- declares the emission sites DocumentService now writes
         # (application/0037). ``DocumentStateChanged``/``DocumentPublished``

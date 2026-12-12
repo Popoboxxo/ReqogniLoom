@@ -62,12 +62,14 @@ _UID_ITEM_TYPES = frozenset(
         "Risk",
         "Issue",
         "Document",
+        "TestPlan",
     }
 )
 
-#: The 9 special models that carry a ``uid`` column (#932; ``Document`` added
-#: by Plan F F2-T7). Keyed by ``(app_label, model_name)`` so the same list
-#: resolves through ``apps.get_model``.
+#: The special models that carry a ``uid`` column (#932; ``Document`` added
+#: by Plan F F2-T7, ``TestPlan`` by issue #2329). Keyed by
+#: ``(app_label, model_name)`` so the same list resolves through
+#: ``apps.get_model``.
 _UID_MODELS = (
     ("persistence", "StakeholderNeed"),
     ("persistence", "Requirement"),
@@ -78,6 +80,7 @@ _UID_MODELS = (
     ("persistence", "Risk"),
     ("persistence", "Issue"),
     ("persistence", "Document"),
+    ("persistence", "TestPlan"),
 )
 
 
@@ -324,6 +327,7 @@ def test_uid_serializer_fields_are_read_only_and_documented() -> None:
         RiskSerializer,
         StakeholderNeedSerializer,
         TestCaseSerializer,
+        TestPlanSerializer,
         TestRunSerializer,
     )
 
@@ -337,6 +341,7 @@ def test_uid_serializer_fields_are_read_only_and_documented() -> None:
         TestRunSerializer,
         IssueSerializer,
         DocumentSerializer,
+        TestPlanSerializer,
     ):
         field = serializer_cls().fields["uid"]
         assert field.read_only is True, f"{serializer_cls.__name__}.uid is writable"

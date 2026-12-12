@@ -236,6 +236,14 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     "requirement.acceptance_criteria.get": (("id", "requirement"),),
     "risk.read": (("id", "risk"),),
     "test.get": (("id", "testcase"),),
+    # Issue #2329: the TestPlan tool group names its target by ``id`` on every
+    # non-collection tool; create/query declare a required ``workspace_id`` and
+    # need no entry here.
+    "test_plan.read": (("id", "test_plan"),),
+    "test_plan.update": (("id", "test_plan"),),
+    "test_plan.delete": (("id", "test_plan"),),
+    "test_plan.outdate": (("id", "test_plan"),),
+    "test_plan.reactivate": (("id", "test_plan"),),
     "test.run_get": (("run_id", "test_run"),),
     "traceability.query": _artifact_or_domain("artifact_id"),
     # -- writes --------------------------------------------------------

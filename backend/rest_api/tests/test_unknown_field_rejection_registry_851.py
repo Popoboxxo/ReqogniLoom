@@ -61,6 +61,7 @@ from rest_api.serializers import (
     RiskSerializer,
     StakeholderNeedSerializer,
     TestCaseSerializer,
+    TestPlanSerializer,
     TestRunResultBulkSerializer,
     TestRunResultSerializer,
     TestRunSerializer,
@@ -115,6 +116,10 @@ _GUARDED_WRITE_SERIALIZERS: tuple[type, ...] = (
     GlossaryTermSerializer,
     AdrSerializer,
     RiskSerializer,
+    # #2329: the TestPlan artifact's REST write serializer. It inherits the
+    # guard through CustomFieldsSerializerMixin (same base list as Adr/Risk),
+    # and TestPlanViewSet binds it for every create/update body.
+    TestPlanSerializer,
     # newly covered by this pass
     WorkspaceSerializer,
     WorkflowDefinitionSerializer,
@@ -889,6 +894,18 @@ _FULL_PAYLOADS: dict[type, dict] = {
                 "duration_ms": 5,
             }
         ],
+    },
+    # #2329: the TestPlan write body, so the guard is pinned behaviourally as
+    # well as by the mixin-inheritance assertion in the discovery registry.
+    TestPlanSerializer: {
+        "workspace_id": str(uuid.uuid4()),
+        "title": "Release test plan",
+        "description": "plan the release verification",
+        "test_levels": ["system", "acceptance"],
+        "entry_criteria": "build is green",
+        "exit_criteria": "no open blockers",
+        "risk_class": "high",
+        "environments": ["staging"],
     },
     IcdParameterSerializer: {
         "name": "voltage",

@@ -48,6 +48,13 @@ LEGACY_TITLE_CASE_PRESETS: frozenset[str] = frozenset(
         "goal_default",
         "main_goal_default",
         "document_default",
+        # Issue #2329: the TestPlan lifecycle deliberately mirrors
+        # document_default's German house vocabulary (Entwurf / In Prüfung /
+        # Freigegeben / Archiviert) as the issue's architecture guidance
+        # requires. Its states are defined in definition_store and there is no
+        # persistence status column to keep in sync, so the only consequence is
+        # this allow-list entry (same situation as document_default).
+        "test_plan_default",
     }
 )
 

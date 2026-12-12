@@ -128,6 +128,10 @@ ENTITY_SPECS: dict[str, _Spec] = {
         "TestRun",
     ),
     "adr": _Spec("/api/v1/adrs/", ("adr.read", "adr.query"), "Adr"),
+    # Issue #2329: the TestPlan strategy artifact.
+    "test_plan": _Spec(
+        "/api/v1/test-plans/", ("test_plan.read", "test_plan.query"), "TestPlan"
+    ),
     "risk": _Spec("/api/v1/risks/", ("risk.read", "risk.query"), "Risk"),
     "issue": _Spec("/api/v1/issues/", ("issue.read", "issue.query"), "Issue"),
     "glossary_term": _Spec(
@@ -861,6 +865,14 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     "admin.backup_list": (("GET", "/api/v1/admin/backups/"),),
     "admin.restore": (("POST", "/api/v1/admin/restore/"),),
     "adr.create": (("POST", "/api/v1/adrs/"),),
+    # Issue #2329: the generic CRUD group for TestPlan.
+    "test_plan.create": (("POST", "/api/v1/test-plans/"),),
+    "test_plan.delete": (("DELETE", "/api/v1/test-plans/{id}/"),),
+    "test_plan.outdate": (("DELETE", "/api/v1/test-plans/{id}/"),),
+    "test_plan.query": (("GET", "/api/v1/test-plans/"),),
+    "test_plan.reactivate": (("POST", "/api/v1/test-plans/{id}/reactivate/"),),
+    "test_plan.read": (("GET", "/api/v1/test-plans/{id}/"),),
+    "test_plan.update": (("PATCH", "/api/v1/test-plans/{id}/"),),
     "adr.delete": (("DELETE", "/api/v1/adrs/{id}/"),),
     "adr.outdate": (("DELETE", "/api/v1/adrs/{id}/"),),
     "adr.query": (("GET", "/api/v1/adrs/"),),
@@ -966,6 +978,7 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
         ("POST", "/api/v1/needs/{id}/transitions/"),
         ("POST", "/api/v1/requirements/{id}/transitions/"),
         ("POST", "/api/v1/risks/{id}/transitions/"),
+        ("POST", "/api/v1/test-plans/{id}/transitions/"),
         ("POST", "/api/v1/test-cases/{id}/transitions/"),
         ("POST", "/api/v1/testcases/{id}/transitions/"),
         ("POST", "/api/v1/work-items/{id}/transitions/"),
@@ -986,6 +999,7 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
         ("GET", "/api/v1/needs/{id}/transitions/"),
         ("GET", "/api/v1/requirements/{id}/transitions/"),
         ("GET", "/api/v1/risks/{id}/transitions/"),
+        ("GET", "/api/v1/test-plans/{id}/transitions/"),
         ("GET", "/api/v1/test-cases/{id}/transitions/"),
         ("GET", "/api/v1/testcases/{id}/transitions/"),
         ("GET", "/api/v1/work-items/{id}/transitions/"),

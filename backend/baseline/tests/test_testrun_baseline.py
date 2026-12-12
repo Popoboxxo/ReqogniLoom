@@ -367,6 +367,7 @@ class TestStateCaptureTestRuns:
              patch("persistence.models.StakeholderNeed") as MockSN, \
              patch("persistence.models.TestCase") as MockTC, \
              patch("persistence.models.Document") as MockDoc, \
+             patch("persistence.models.TestPlan") as MockTP, \
              patch.dict(
                  "persistence.domain_model_registry._registry",
                  {
@@ -396,6 +397,9 @@ class TestStateCaptureTestRuns:
             MockSN.unscoped.filter.return_value = []
             MockTC.unscoped.filter.return_value = []
             MockDoc.unscoped.filter.return_value = []
+            # Issue #2329: TestPlan is a baseline subject like Document and is
+            # queried by _capture_items for every item tuple; no row here.
+            MockTP.unscoped.filter.return_value = []
             for mock_model in (MockAdr, MockRisk, MockIssue, MockGoal, MockMainGoal):
                 mock_model.objects.filter.return_value = []
 

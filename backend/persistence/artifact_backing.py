@@ -48,6 +48,8 @@ ARTIFACT_TYPE_MODELS: dict[str, tuple[str, str]] = {
     "Document": ("persistence", "Document"),
     # Plan F F3-T1 (#1374): the state-bearing work node inside a document.
     "WorkItem": ("persistence", "WorkItem"),
+    # Issue #2329: the test strategy artifact (ISTQB CTAL-TM).
+    "TestPlan": ("persistence", "TestPlan"),
 }
 
 

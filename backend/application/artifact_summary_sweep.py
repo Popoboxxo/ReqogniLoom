@@ -75,6 +75,8 @@ DEFAULT_SUMMARY_SCOPES: tuple[str, ...] = (
     "Document",
     "WorkItem",
     "Icd",
+    # Issue #2329: the test strategy artifact.
+    "TestPlan",
 )
 
 _DEFAULT_SCOPE_SET = frozenset(DEFAULT_SUMMARY_SCOPES)

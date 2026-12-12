@@ -165,8 +165,11 @@ def test_golden_fingerprint_for_a_fixed_small_graph() -> None:
 #: instead of silently invalidating every stored run.
 #: Re-baselined in #2349: widening the built-in link-pair matrix changes the
 #: hashed catalog by design, so both digests moved together.
-GOLDEN_GRAPH = "c7fdaa948427028dd560a1b38e2a53ee4ab0e030f67d3632af6fb6fdea2375e3"
-GOLDEN_GATE = "bd5a64f4b663d9b9f10e981dd77a9973929cc69ee2b6374011bf7bb88dff97d8"
+#: Re-baselined in #2329: registering TestPlan as a ``references`` endpoint
+#: (link_types/builtin.py) changes that same catalog hash; the graph itself
+#: is untouched, so both images moved only through ``catalog_hash``.
+GOLDEN_GRAPH = "42ef510d14a178d41f6f6f2419dd404d05a79aada28ab5c2cd74455277fddfad"
+GOLDEN_GATE = "09567dc20222cdaa1011c66733830a80c97bda13fd3208eb1bd63ac34e3f33b6"
 
 
 # ---------------------------------------------------------------------------
