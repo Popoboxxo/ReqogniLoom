@@ -152,6 +152,46 @@ def test_missing_definition_falls_back_to_builtin_attributes(env):
     assert {"title", "status", "owner"} <= {a["name"] for a in attributes}
 
 
+def test_extended_planning_attributes_are_columns_but_not_filterable(env, monkeypatch):
+    """Issue #2330: planning fields are table columns; extended filters stay closed.
+
+    The table's column list is the resolved definition, so an extended planning
+    attribute is rendered like every other visible attribute. Filtering is a
+    separate capability (``application.table_filter_dsl``): extended values live
+    in the flat ``custom_fields`` map and are deliberately not filterable in this
+    slice (plan O6), so a filter on ``due_date`` is refused with a named error
+    instead of being silently ignored. A later slice that makes extended
+    attributes filterable must update this pin on purpose.
+    """
+    from application import table_query_service
+    from application.table_filter_dsl import compile_filters
+
+    attributes = [
+        {"name": "title", "kind": "core", "type": "text", "visible": True,
+         "editable": True},
+        {"name": "due_date", "kind": "extended", "type": "date", "visible": True,
+         "editable": True},
+    ]
+
+    def _resolve(self, ctx, item_type, workspace_id):
+        return {"attributes": attributes, "sections": [], "version": 1}
+
+    monkeypatch.setattr(
+        table_query_service.AttributeDefinitionService, "resolve", _resolve
+    )
+    columns = TableQueryService().columns(env["ctx"], env["workspace"].id, "Requirement")
+    assert [column["name"] for column in columns] == ["title", "due_date"]
+
+    with pytest.raises(ValidationError, match="due_date"):
+        compile_filters(
+            "Requirement",
+            attributes,
+            {"due_date": {"op": "gte", "value": "2026-01-01"}},
+            tenant_id=env["tenant"].id,
+            workspace_id=env["workspace"].id,
+        )
+
+
 # ---------------------------------------------------------------------------
 # Scoping / filtering / sorting
 # ---------------------------------------------------------------------------

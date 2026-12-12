@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- feat(attribute): Requirement gains the PMBOK planning attributes `due_date` (date), `effort_hours` (number), `milestone_id` (reference), `budget_eur` (number) and `sprint` (text) as extended attributes in a new `planning` section — presets and workspace attribute definitions stay the steering mechanism, no model migration (#2330); a data migration merges them into existing global and workspace definitions
+
 ### Changed
 - **breaking** (API, #2351): `POST`/`PATCH /api/v1/testcases/` applies `linked_requirement_id` inside the TestCase transaction instead of a best-effort view-side follow-up. An unknown, cross-workspace, outdated or non-`Requirement` target now answers `400 VALIDATION_ERROR` with `details[0].field = "linked_requirement_id"` and writes **nothing**, where it used to answer `201` with no link and no signal. The response's `verifies_link_id` is removed and replaced by the read-only `linked_requirement_ids` list (always present, sorted, `[]` not null); sending `linked_requirement_ids` in a request body is rejected as read-only. PATCH semantics: omitted = unchanged, `null` = remove the Requirement-target `verifies` links, UUID = ensure exactly one (an anchored edge stays `409 ANCHORS_PRESENT`, an agent's own proposal stays `403 PERMISSION_DENIED`). `linked_requirement_id` accepts the Requirement id and, for backward compatibility with the old view, its artifact id. A link-only change does not bump the TestCase version/ETag. REST only: the MCP `test.create` counterpart (`linked_req_id`, `backend/mcp_server/tools/tests.py`) still swallows a failed link (201 with no edge) and does not validate the target type; aligning it with this contract is a separate MCP follow-up.
 

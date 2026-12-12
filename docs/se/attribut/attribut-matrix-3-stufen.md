@@ -81,6 +81,11 @@ author_agent: se-migration
 | source | Attribution | text | ext | - | o | P | **Neu** (#871) — **Konvention, keine Regel** (ADR-007, s. u.) |
 | complexity_fibonacci | Klassifikation | enum | ext | - | o | o | |
 | change_reason | Änderung | textarea | core | - | o | P | |
+| due_date | Planung | date | ext | - | o | o | **Neu** (#2330) |
+| effort_hours | Planung | number | ext | - | o | o | **Neu** (#2330), Stunden |
+| milestone_id | Planung | reference | ext | - | o | o | **Neu** (#2330), Milestone-ID |
+| budget_eur | Planung | number | ext | - | o | o | **Neu** (#2330), EUR |
+| sprint | Planung | text | ext | - | o | o | **Neu** (#2330), Freitext |
 | allocated-to | Traceability | link | link | o | P | P | TraceLink |
 | derives-from | Traceability | link | link | o | P | P | TraceLink |
 | origin_link | Traceability | text | ext | - | o | P | **Neu** |

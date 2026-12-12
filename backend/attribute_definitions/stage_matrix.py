@@ -79,6 +79,11 @@ SEC_VERIFICATION = "verification"
 SEC_TRACEABILITY = "traceability"
 SEC_CHANGE = "change_control"
 SEC_TYPE_SPECIFIC = "type_specific"
+#: Project-management planning attributes (issue #2330): due date, effort,
+#: milestone, budget, sprint. A section of its own because planning data is
+#: neither classification nor change control, and grouping it keeps the SE
+#: sections ("what the requirement IS") separate from "when/how much it costs".
+SEC_PLANNING = "planning"
 
 
 # ---------------------------------------------------------------------------
@@ -558,6 +563,43 @@ MATRIX_ATTRIBUTES: Mapping[str, tuple[dict[str, Any], ...]] = {
         # field. Its `Requirement.origin_link` label entry is gone from
         # CORE_ATTRIBUTE_LABELS_DE for the same reason — a label for a
         # non-existent attribute is dead data.
+        #
+        # Issue #2330: the PMBOK planning side of a requirement. All five are
+        # `kind="extended"` (the flat custom_fields carrier) on purpose: the
+        # issue asks for planning *attributes*, not new model columns, so the
+        # attribute-definition mechanism stays the steering point (presets and
+        # per-workspace definitions) and no migration of the domain schema is
+        # needed. They carry no `stage_mandatory` flag: planning data is
+        # optional and must never block an approval.
+        _new("due_date", "date", section=SEC_PLANNING, order=120,
+             label_de="Termin", label_en="Due date",
+             visible_stages={2, 3},
+             help_de="Geplantes Fälligkeitsdatum der Anforderung.",
+             help_en="Planned due date of the requirement."),
+        _new("effort_hours", "number", section=SEC_PLANNING, order=121,
+             label_de="Aufwand (Stunden)", label_en="Effort (hours)",
+             visible_stages={2, 3}, validation={"min": 0},
+             help_de="Geschätzter Aufwand in Stunden.",
+             help_en="Estimated effort in hours."),
+        _new("milestone_id", "reference", section=SEC_PLANNING, order=122,
+             label_de="Meilenstein", label_en="Milestone",
+             visible_stages={2, 3},
+             help_de="ID des zugeordneten Meilensteins (/api/v1/milestones/).",
+             help_en="ID of the assigned milestone (/api/v1/milestones/)."),
+        _new("budget_eur", "number", section=SEC_PLANNING, order=123,
+             label_de="Budget (EUR)", label_en="Budget (EUR)",
+             visible_stages={2, 3}, validation={"min": 0},
+             help_de="Geplantes Budget in Euro.",
+             help_en="Planned budget in EUR."),
+        # Free text, not enum: a sprint vocabulary is project-specific and has
+        # no closed option list the catalogue could honestly ship. A workspace
+        # that wants a fixed set can retype this attribute to `enum` (extended
+        # attributes are admin-editable) and add its own options.
+        _new("sprint", "text", section=SEC_PLANNING, order=124,
+             label_de="Sprint", label_en="Sprint",
+             visible_stages={2, 3},
+             help_de="Sprint/Iteration (Freitext, projektabhängiger Name).",
+             help_en="Sprint/iteration (free text, project-specific name)."),
     ),
     "StakeholderNeed": (
         # ADR-006: `stakeholder` is a **multi-selection of classifications**,
@@ -1011,6 +1053,7 @@ __all__ = [
     "SEC_CLASSIFICATION",
     "SEC_CONTENT",
     "SEC_IDENTIFICATION",
+    "SEC_PLANNING",
     "SEC_TRACEABILITY",
     "SEC_TYPE_SPECIFIC",
     "SEC_VERIFICATION",
