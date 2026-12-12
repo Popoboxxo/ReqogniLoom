@@ -93,6 +93,8 @@ from baseline.waivers import assert_gate_waiver_authority
 from presets.registry import TIER_ORDER
 from rest_api.auth_enforcer import get_auth_context
 from rest_api.openapi import ErrorResponseSerializer
+from rest_api.query_params import parse_page_size as _shared_parse_page_size
+from rest_api.query_params import reject_pagination_params
 from rest_api.serializers import (
     InvalidEnumValue,
     SanitizedCharField,
@@ -473,21 +475,16 @@ def _parse_tier(request: Request) -> str | None:
 def _parse_page_size(raw: str, parameter: str) -> int:
     """Parse one explicit page-size value (``page_size`` or its ``limit`` alias).
 
-    Non-integer values (including an empty string and floats such as ``1.5``)
-    raise ValueError naming *parameter*, mapped to a 400 by the caller. A value
-    below 1 is rejected rather than clamped: silently turning ``page_size=0``
-    into "the default cap" would hide the caller's mistake. Deliberately no
-    upper bound here — :meth:`AuditService.run_audit` already caps the window at
-    :data:`AuditService.MAX_REPORT_FINDINGS`; the OpenAPI parameter description
-    states "values above 500 are capped at 500" (FR-08, #1382).
+    Delegates to :func:`rest_api.query_params.parse_page_size` (#2361) so the
+    SE-Auditor window shares the one page-size semantics of the API: a
+    non-integer (including an empty string and floats such as ``1.5``) and a
+    value below 1 raise ValueError naming *parameter*, mapped to a 400 by the
+    caller. Deliberately no upper bound here — :meth:`AuditService.run_audit`
+    already caps the window at :data:`AuditService.MAX_REPORT_FINDINGS`; the
+    OpenAPI parameter description states "values above 500 are capped at 500"
+    (FR-08, #1382).
     """
-    try:
-        value = int(raw)
-    except (TypeError, ValueError):
-        raise ValueError(f"{parameter} must be an integer.") from None
-    if value < 1:
-        raise ValueError(f"{parameter} must be >= 1.")
-    return value
+    return _shared_parse_page_size(raw, parameter=parameter)
 
 
 def _parse_pagination(request: Request) -> tuple[int | None, int]:
@@ -1420,15 +1417,25 @@ class AuditRuleCatalogView(APIView):
     """
 
     @extend_schema(
+        parameters=[],
         responses={
             200: OpenApiResponse(
                 response=AuditRuleCatalogueSerializer,
                 description="Every registered rule with its catalogue metadata.",
             ),
+            400: OpenApiResponse(
+                description=(
+                    "A pagination parameter was sent; this endpoint is not "
+                    "paginated and always returns the full catalogue."
+                )
+            ),
         },
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         lang = detect_lang(request)
+        rejected = reject_pagination_params(request, lang)
+        if rejected is not None:
+            return rejected
         try:
             # Authentication only — an unauthenticated caller is rejected by
             # BearerTokenAuthentication before this runs; this is the defensive

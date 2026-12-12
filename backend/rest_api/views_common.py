@@ -1102,6 +1102,14 @@ class BaseEntityViewSet(
         """
         super().initial(request, *args, **kwargs)
         self._reject_malformed_uuid_path_kwargs(request)
+        # #2332: the attribute definition advertises extended attributes as
+        # editable form fields, while the write contract carries them in
+        # ``custom_fields``. Fold a flat value into the bag once, before any
+        # serializer runs, for every artifact ViewSet that inherits the
+        # workflow mixin (create and update alike).
+        fold = getattr(self, "_fold_flat_extended_attributes", None)
+        if callable(fold):
+            fold(request)
 
     def _reject_malformed_uuid_path_kwargs(self, request: Request) -> None:
         """Raise 400 when a ``uuid_url_kwargs`` path segment is not a UUID.

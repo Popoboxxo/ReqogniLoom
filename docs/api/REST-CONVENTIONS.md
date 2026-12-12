@@ -516,6 +516,14 @@ parameters. The effective `page_size` and the ceiling `max_page_size` are echoed
 so a client can tell a *capped* page from a *short last* page. An invalid `page`
 answers **404** (`rest_api.serializers.StandardPagination`), never a 500.
 
+`page_size` must be an integer of at least 1: `0`, negative and non-numeric
+values answer **400 `VALIDATION_ERROR`** with a `page_size` entry in
+`error.details` (never a silent default, never a full dump), while a value above
+the ceiling is clamped to it and the applied value is echoed. Endpoints that are
+not paginated at all (e.g. `/admin/theme-palettes/`, `/audit/rules/`,
+`/admin/rate-limits/global/`) declare no pagination parameters and reject
+`page`/`page_size` with the same 400 instead of ignoring them.
+
 ### `/users/` — a completed breaking transition
 
 `GET /api/v1/users/` used to return a **bare JSON array** and ignored

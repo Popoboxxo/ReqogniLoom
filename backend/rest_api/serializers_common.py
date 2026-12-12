@@ -918,35 +918,34 @@ class StandardPagination(pagination.PageNumberPagination):
         Raises :class:`InvalidPageSize` for a value below ``1`` or one that is
         not an integer at all; those have no meaningful clamp target, so a
         silent default would only hide the caller's mistake.
-        """
-        try:
-            value = int(raw_page_size)
-        except (TypeError, ValueError):
-            message = (
-                "Must be an integer of at least 1 "
-                f"(got {str(raw_page_size)!r})."
-            )
-        else:
-            if value >= 1:
-                return (
-                    value
-                    if self.max_page_size is None
-                    else min(value, self.max_page_size)
-                )
-            message = f"Must be an integer of at least 1 (got {value})."
 
-        raise InvalidPageSize(
-            build_error_response(
-                "VALIDATION_ERROR",
-                detect_lang(request),
-                details=[
-                    {
-                        "field": self.page_size_query_param,
-                        "errors": [message],
-                    }
-                ],
+        The parsing itself is :func:`rest_api.query_params.parse_page_size`,
+        the one parser every paginated endpoint shares (#2361); this method only
+        wraps its ``ValueError`` into the API's canonical 400 envelope.
+        """
+        # Imported locally: rest_api.query_params imports rest_api.serializers,
+        # which re-exports this module (#2361).
+        from rest_api.query_params import parse_page_size
+
+        try:
+            return parse_page_size(
+                raw_page_size,
+                parameter=self.page_size_query_param or "page_size",
+                maximum=self.max_page_size,
             )
-        )
+        except ValueError as exc:
+            raise InvalidPageSize(
+                build_error_response(
+                    "VALIDATION_ERROR",
+                    detect_lang(request),
+                    details=[
+                        {
+                            "field": self.page_size_query_param,
+                            "errors": [str(exc)],
+                        }
+                    ],
+                )
+            ) from None
 
     def get_paginated_response(self, data: Any) -> Response:
         """Return the ``count/next/previous/page_size/max_page_size/results`` envelope.
@@ -1208,6 +1207,40 @@ class AcceptanceCriteriaListField(serializers.JSONField):
 
 
 
+class ActorValueField(serializers.JSONField):
+    """JSON field carrying an ``actor`` value in the wire form of spec section 4.
+
+    ``owner``/``reporter`` (and the carrier-backed ``deciders``/``assignee``)
+    used to be plain :class:`serializers.JSONField`, so *any* JSON passed: a
+    bare string (``"qa.admin"``), a lone UUID, a list. The attribute gateway can
+    only resolve the documented object form, so such a value either raised an
+    unmapped error or was silently dropped while the request still answered
+    200 (#2332). The shape is now checked at the field boundary, before a
+    definition is even resolved, and the error is nested under the field's own
+    key by DRF.
+
+    ``multiple=True`` is the team/multi-actor form
+    (``{"multiple": true, "items": [...]}``); external-actor *policy* stays in
+    the attribute definition (``allow_external``), not here.
+    """
+
+    def __init__(self, *args: Any, multiple: bool = False, **kwargs: Any) -> None:
+        self.multiple = multiple
+        super().__init__(*args, **kwargs)
+
+    def to_internal_value(self, data: Any) -> Any:
+        value = super().to_internal_value(data)
+        if value is None:
+            return None
+        from attribute_definitions.field_validation import actor_shape_errors
+
+        errors = actor_shape_errors(value, multiple=self.multiple)
+        if errors:
+            raise serializers.ValidationError(errors)
+        return value
+
+
+
 class SanitizedJSONField(FreeTextFieldMarker, serializers.JSONField):
     """JSONField whose *nested* strings obey the free-text rules.
 
@@ -1250,7 +1283,7 @@ class ArtifactSystemFieldsSerializerMixin(
     :class:`CustomFieldsSerializerMixin` (#290).
     """
 
-    owner = serializers.JSONField(
+    owner = ActorValueField(
         required=False,
         allow_null=True,
         help_text=(
@@ -1259,7 +1292,7 @@ class ArtifactSystemFieldsSerializerMixin(
             '{"kind": "external", "name": "<label>"}.'
         ),
     )
-    reporter = serializers.JSONField(
+    reporter = ActorValueField(
         required=False,
         allow_null=True,
         help_text="Artifact reporter in actor wire form (spec section 4).",

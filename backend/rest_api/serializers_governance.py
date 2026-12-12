@@ -56,6 +56,7 @@ from workflow.item_types import KNOWN_WORKFLOW_ITEM_TYPES
 
 
 from .serializers_common import (
+    ActorValueField,
     ArtifactSystemFieldsSerializerMixin,
     ClientUidRejectionMixin,
     CustomFieldsSerializerMixin,
@@ -269,9 +270,10 @@ class AdrSerializer(
     # Wire form is the `multiple` envelope of spec section 4. Persisted through
     # the gateway (`_apply_artifact_system_fields` → `Adr.deciders.set(...)`),
     # which is why `AdrViewSet` never passes it to `AdrService`.
-    deciders = serializers.JSONField(
+    deciders = ActorValueField(
         required=False,
         allow_null=True,
+        multiple=True,
         help_text=(
             'ISO 42010 deciders of this ADR, as '
             '{"multiple": true, "items": [{"kind": "user", "id": "<uuid>"}]}. '
@@ -1384,9 +1386,10 @@ class IssueSerializer(
     # (REQ-L3-ISSUE-008) with its own audit trail and is not serializer-writable
     # at all; folding it onto this carrier is an AWMS value-migration step
     # (issue #940), a separate concern from the carrier landing.
-    assignee = serializers.JSONField(
+    assignee = ActorValueField(
         required=False,
         allow_null=True,
+        multiple=True,
         help_text=(
             "Persons/teams this issue is assigned to, as "
             '{"multiple": true, "items": [{"kind": "user", "id": "<uuid>"}]}. '

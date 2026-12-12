@@ -41,13 +41,16 @@ __all__ = [
     "INCLUDE_OUTDATED_ALIASES",
     "INVALID_UUID_TEMPLATE",
     "MISSING_TEMPLATE",
+    "PAGINATION_QUERY_PARAMS",
     "parse_bool_param",
     "parse_change_reason",
     "parse_include_deleted",
     "parse_include_outdated",
     "parse_int_param",
+    "parse_page_size",
     "parse_uuid_param",
     "parse_workspace_id",
+    "reject_pagination_params",
     "reject_unknown_query_params",
     "require_non_empty_param",
     "validate_include_flag",
@@ -291,6 +294,97 @@ def reject_unknown_query_params(
     # P2.1: both spellings are validated, so a bad value on the deprecated alias
     # answers 400 exactly like a bad value on the canonical key.
     return validate_include_flag(request, lang)
+
+
+def parse_page_size(
+    raw: Any,
+    *,
+    parameter: str = "page_size",
+    maximum: int | None = None,
+) -> int:
+    """Parse one explicit page-size value, shared by every paginated endpoint.
+
+    Issue #2361: the same ``page_size`` meant different things per endpoint
+    (``0`` returned the whole list on some, was clamped to ``1`` on others and
+    rejected on ``/requirements/``). This is the one parser the DRF
+    ``StandardPagination``, the memory list views, the SE-Auditor window and the
+    allocation view all use, so the semantics cannot drift again.
+
+    Args:
+        raw: The value as received from ``query_params``.
+        parameter: Parameter name, used in the error message (``limit`` is an
+            alias on the audit endpoints).
+        maximum: Optional ceiling. A larger value is *clamped* (issue #571: an
+            over-large request is valid, only its slice is bounded); callers
+            echo the applied size back so the clamp is observable.
+
+    Returns:
+        The value to apply, at most *maximum*.
+
+    Raises:
+        ValueError: The value is not an integer or is below 1. Both are
+            unusable as a page size, so neither is silently replaced by a
+            default or clamped to 1.
+    """
+    shown = str(raw) if _is_int_literal(raw) else repr(raw)
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        raise ValueError(
+            f"{parameter} must be an integer of at least 1 (got {shown})."
+        ) from None
+    if value < 1:
+        raise ValueError(
+            f"{parameter} must be an integer of at least 1 (got {value})."
+        )
+    return value if maximum is None else min(value, maximum)
+
+
+def _is_int_literal(raw: Any) -> bool:
+    """Whether *raw* prints unambiguously without quotes (``0`` vs ``'abc'``)."""
+    try:
+        int(raw)
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+#: Query parameters that only a paginated endpoint can honour.
+PAGINATION_QUERY_PARAMS: tuple[str, ...] = ("page", "page_size")
+
+
+def reject_pagination_params(request: Any, lang: str = "en") -> Response | None:
+    """Reject ``page``/``page_size`` on an endpoint that is not paginated (#2361).
+
+    A non-paginated endpoint that simply ignores them answers ``200`` with the
+    full collection for ``page_size=0`` — indistinguishable, to a client, from
+    "no rows" or "all rows". The repo's REST convention for unsupported query
+    parameters is a 400 (``reject_unknown_query_params``), so these two are
+    rejected explicitly rather than silently ignored, and the callers declare
+    no pagination parameters in OpenAPI.
+
+    Returns ``None`` when neither parameter is present, otherwise a
+    ready-to-return HTTP 400 in the standard error envelope.
+    """
+    present = sorted(name for name in PAGINATION_QUERY_PARAMS if name in request.query_params)
+    if not present:
+        return None
+    return Response(
+        build_error_response(
+            "VALIDATION_ERROR",
+            lang,
+            details=[
+                {
+                    "field": name,
+                    "errors": [
+                        "is not supported: this endpoint is not paginated and returns everything."
+                    ],
+                }
+                for name in present
+            ],
+        ),
+        status=status.HTTP_400_BAD_REQUEST,
+    )
 
 
 def parse_change_reason(request: Any) -> str:

@@ -264,6 +264,116 @@ class WorkflowTransitionsMixin:
             self.resolve_expected_version(request, data)
         )
 
+    def _fold_flat_extended_attributes(self, request: Request) -> None:
+        """Move definition-declared extended values from the top level into ``custom_fields``.
+
+        #2332: the resolved attribute definition advertises ``kind="extended"``
+        attributes as editable form fields, but the write contract only carries
+        them nested in ``custom_fields``. A generic renderer built from the
+        definition therefore sent them flat and got ``400 Unknown field
+        'difficulty'.`` on a field the definition had just offered. The model
+        does support the value (``Artifact.custom_fields`` is the extended
+        carrier), so the write path accepts the advertised shape instead of the
+        definition having to stop advertising real attributes.
+
+        Runs once per write request, before any serializer sees the payload, so
+        create and update share it and no endpoint needs its own copy. An
+        explicit flat value wins over the same key in the ``custom_fields`` bag
+        (the more specific input wins, like a form field over a raw JSON editor).
+        A name the definition does not declare is left alone and keeps the
+        existing unknown-field 400.
+
+        Only JSON-ish mutable bodies are folded. An immutable ``QueryDict``
+        (form/multipart) is left untouched: it cannot be rewritten in place, and
+        such a client can already use ``custom_fields`` explicitly.
+        """
+        if request.method not in {"POST", "PUT", "PATCH"}:
+            return
+        if getattr(self, "action", None) not in {"create", "update", "partial_update"}:
+            return
+        item_type = getattr(self, "attribute_item_type", None)
+        if not item_type:
+            return
+        data = getattr(request, "data", None)
+        if not isinstance(data, dict) or not data:
+            return
+        if getattr(data, "_mutable", True) is False:
+            return
+        # Cheap pre-check: only a key the serializer does not declare can be a
+        # flat extended attribute. Avoids a definition resolve on every write.
+        serializer_cls = getattr(self, "serializer_class", None)
+        declared: set[str] = set()
+        if serializer_cls is not None:
+            try:
+                declared = set(serializer_cls().fields)
+            except Exception:  # noqa: BLE001 - a serializer that cannot be
+                # instantiated bare is not this guard's concern; the handler
+                # reports its own error.
+                declared = set()
+        candidates = [
+            name
+            for name in data
+            if name not in declared and name not in _ALWAYS_ALLOWED_PATCH_FIELDS
+        ]
+        if not candidates:
+            return
+        try:
+            ctx = get_auth_context(request)
+        except Exception:  # noqa: BLE001 — no identity, nothing to resolve
+            return
+        workspace_id = data.get("workspace_id")
+        if workspace_id is None:
+            pk = (getattr(self, "kwargs", None) or {}).get("pk")
+            workspace_id = self._resolve_workspace_id(pk, ctx)  # type: ignore[attr-defined]
+        if workspace_id is None:
+            return
+        try:
+            workspace_id = UUID(str(workspace_id))
+        except (TypeError, ValueError, AttributeError):
+            return
+
+        from application.artifact_attribute_gateway import ArtifactAttributeGateway
+        from attribute_definitions.global_definition_store import (
+            AttributeDefinitionNotFound,
+        )
+        from attribute_definitions.schema import AttributeSchemaError
+        from presets.exceptions import CrossTenantWorkspaceError
+
+        try:
+            definition = ArtifactAttributeGateway().resolve_definition(
+                ctx, item_type, workspace_id
+            )
+        except (
+            AttributeDefinitionNotFound,
+            AttributeSchemaError,
+            CrossTenantWorkspaceError,
+        ):
+            # No advertised contract in this workspace (or a malformed/foreign
+            # one the handler reports itself); the unknown-field rejection still
+            # keeps the write honest.
+            return
+
+        extended = {
+            attribute["name"]
+            for attribute in definition["attributes"]
+            if attribute["kind"] == "extended" and attribute["type"] != "widget"
+        }
+        flat = {
+            name: data[name] for name in list(data) if name in extended
+        }
+        if not flat:
+            return
+        current = data.get("custom_fields")
+        if current is not None and not isinstance(current, dict):
+            # Let the serializer report the malformed bag; do not hide it by
+            # replacing it here.
+            return
+        merged = dict(current or {})
+        for name, value in flat.items():
+            data.pop(name)
+            merged[name] = value
+        data["custom_fields"] = merged
+
     def _validate_attribute_definition(
         self,
         ctx: Any,

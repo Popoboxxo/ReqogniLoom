@@ -196,7 +196,7 @@ from persistence.qdrant_config import (
     QDRANT_DISTANCE_ATTRS,
 )
 from rest_api.auth_enforcer import get_auth_context
-from rest_api.query_params import reject_unknown_query_params
+from rest_api.query_params import parse_page_size, reject_unknown_query_params
 from rest_api.serializers import build_error_response, detect_lang
 from rest_api.throttling import MemoryWebhookRateThrottle
 
@@ -323,6 +323,44 @@ def _auth_or_401(request: Request, lang: str):
             build_error_response("AUTHENTICATION_REQUIRED", lang),
             status=status.HTTP_401_UNAUTHORIZED,
         )
+
+
+def _parse_page_window(
+    request: Request, lang: str, *, maximum: int | None = None
+) -> tuple[int, int, Response | None]:
+    """Parse ``?page=&page_size=`` with the API-wide page-size semantics (#2361).
+
+    ``page_size`` below 1 or non-numeric is a 400 naming the parameter, never a
+    silent clamp to 1 or to the default; an over-large value is clamped to
+    *maximum* (the response echoes the applied value). Returns
+    ``(page, page_size, error_response)`` with at most one of the last two
+    elements meaningful, mirroring ``parse_workspace_id``.
+    """
+    try:
+        page = int(request.query_params.get("page", 1))
+    except (TypeError, ValueError):
+        return 0, 0, Response(
+            build_error_response(
+                "VALIDATION_ERROR",
+                lang,
+                details=[{"field": "page", "errors": ["must be an integer."]}],
+            ),
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    try:
+        page_size = parse_page_size(
+            request.query_params.get("page_size", 25), maximum=maximum
+        )
+    except ValueError as exc:
+        return 0, 0, Response(
+            build_error_response(
+                "VALIDATION_ERROR",
+                lang,
+                details=[{"field": "page_size", "errors": [str(exc)]}],
+            ),
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    return page, page_size, None
 
 
 class SystemMemorySettingsWriteSerializer(serializers.Serializer):
@@ -1101,8 +1139,8 @@ class SystemMemoryEntriesListView(_SystemMemoryVisualizationView):
                 location=OpenApiParameter.QUERY,
                 default=25,
                 description=(
-                    "Page size; the view clamps it to its own MAX_PAGE_SIZE "
-                    "upper bound."
+                    "Page size; values above the view's MAX_PAGE_SIZE are "
+                    "clamped, values below 1 are rejected with 400."
                 ),
             ),
             OpenApiParameter(
@@ -1131,22 +1169,17 @@ class SystemMemoryEntriesListView(_SystemMemoryVisualizationView):
             )
         try:
             scope, workspace_id = self._parse_scope_params(request)
-            page = int(request.query_params.get("page", 1))
-            page_size = int(request.query_params.get("page_size", 25))
         except ValidationError as exc:
             return Response(
                 build_error_response("VALIDATION_ERROR", lang, message=str(exc)),
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        except (TypeError, ValueError):
-            return Response(
-                build_error_response(
-                    "VALIDATION_ERROR", lang, message="page and page_size must be integers."
-                ),
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        page, page_size, error = _parse_page_window(
+            request, lang, maximum=self.MAX_PAGE_SIZE
+        )
+        if error is not None:
+            return error
         page = max(1, page)
-        page_size = max(1, min(page_size, self.MAX_PAGE_SIZE))
         q = (request.query_params.get("q") or "").strip() or None
 
         try:
@@ -1363,7 +1396,10 @@ class WorkspaceMemoryEntriesView(APIView):
                 type=int,
                 location=OpenApiParameter.QUERY,
                 default=25,
-                description=f"Clamped to 1..{MEMORY_MAX_PAGE_SIZE}.",
+                description=(
+                    f"Items per page. Values above {MEMORY_MAX_PAGE_SIZE} are "
+                    "clamped; values below 1 are rejected with 400."
+                ),
             ),
             OpenApiParameter(
                 "q",
@@ -1390,13 +1426,16 @@ class WorkspaceMemoryEntriesView(APIView):
             contributor_user_id = _parse_uuid_param(
                 request.query_params.get("contributor_user_id"), "contributor_user_id"
             )
-            page = int(request.query_params.get("page", 1))
-            page_size = int(request.query_params.get("page_size", 25))
         except (ValidationError, TypeError, ValueError) as exc:
             return Response(
                 build_error_response("VALIDATION_ERROR", lang, message=str(exc)),
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        page, page_size, error = _parse_page_window(
+            request, lang, maximum=MEMORY_MAX_PAGE_SIZE
+        )
+        if error is not None:
+            return error
         scope = request.query_params.get("scope") or None
         # #1248: no explicit scope -> the service defaults to "workspace"
         # because this URL always carries a workspace_id (see
@@ -2041,7 +2080,14 @@ class ArtifactMemoryView(APIView):
                 "page", type=int, location=OpenApiParameter.QUERY, default=1
             ),
             OpenApiParameter(
-                "page_size", type=int, location=OpenApiParameter.QUERY, default=25
+                "page_size",
+                type=int,
+                location=OpenApiParameter.QUERY,
+                default=25,
+                description=(
+                    f"Items per page. Values above {MEMORY_MAX_PAGE_SIZE} are "
+                    "clamped; values below 1 are rejected with 400."
+                ),
             ),
             OpenApiParameter(
                 "q",
@@ -2052,7 +2098,7 @@ class ArtifactMemoryView(APIView):
         ],
         responses={
             200: MemoryEntryListResponseSerializer,
-            400: OpenApiResponse(description="page/page_size are not integers."),
+            400: OpenApiResponse(description="Invalid page/page_size or query parameter."),
             401: OpenApiResponse(description="No valid credential."),
             403: OpenApiResponse(description="No active role in the artifact's workspace."),
             404: OpenApiResponse(description="Artifact not found."),
@@ -2063,16 +2109,11 @@ class ArtifactMemoryView(APIView):
         ctx = _auth_or_401(request, lang)
         if isinstance(ctx, Response):
             return ctx
-        try:
-            page = int(request.query_params.get("page", 1))
-            page_size = int(request.query_params.get("page_size", 25))
-        except (TypeError, ValueError):
-            return Response(
-                build_error_response(
-                    "VALIDATION_ERROR", lang, message="page and page_size must be integers."
-                ),
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        page, page_size, error = _parse_page_window(
+            request, lang, maximum=MEMORY_MAX_PAGE_SIZE
+        )
+        if error is not None:
+            return error
         q = (request.query_params.get("q") or "").strip() or None
         try:
             result = MemoryEntryService().list(
@@ -2509,16 +2550,11 @@ class MemorySelfServiceView(APIView):
         # caller's own user-scoped entries (the id filter IS the authorization
         # boundary — see the class docstring).
         if str(request.query_params.get("include_entries", "")).lower() in ("1", "true", "yes"):
-            try:
-                page = int(request.query_params.get("page", 1))
-                page_size = int(request.query_params.get("page_size", 25))
-            except (TypeError, ValueError):
-                return Response(
-                    build_error_response(
-                        "VALIDATION_ERROR", lang, message="page and page_size must be integers."
-                    ),
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
+            page, page_size, error = _parse_page_window(
+                request, lang, maximum=MEMORY_MAX_PAGE_SIZE
+            )
+            if error is not None:
+                return error
             try:
                 page_result = MemoryEntryService().list(
                     ctx, scope=MemoryEntry.SCOPE_USER, page=page, page_size=page_size

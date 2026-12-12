@@ -96,6 +96,7 @@ from rest_api.serializers import (
     detect_lang,
     reject_unknown_fields,
 )
+from rest_api.serializers_common import ActorValueField
 from rest_api.serializers_diagram import (
     ArtifactDiffResponseSerializer,
     ArtifactVersionEntrySerializer,
@@ -205,8 +206,8 @@ class IcdCreateRequestSerializer(serializers.Serializer):
     invariants = serializers.ListField(child=serializers.CharField(), required=False)
     custom_fields = serializers.DictField(required=False)
     status = serializers.CharField(required=False)
-    owner = serializers.JSONField(required=False, allow_null=True)
-    reporter = serializers.JSONField(required=False, allow_null=True)
+    owner = ActorValueField(required=False, allow_null=True)
+    reporter = ActorValueField(required=False, allow_null=True)
     priority = serializers.CharField(required=False, allow_blank=True)
 
 
@@ -225,8 +226,8 @@ class IcdUpdateRequestSerializer(serializers.Serializer):
     invariants = serializers.ListField(child=serializers.CharField(), required=False)
     custom_fields = serializers.DictField(required=False)
     status = serializers.CharField(required=False)
-    owner = serializers.JSONField(required=False, allow_null=True)
-    reporter = serializers.JSONField(required=False, allow_null=True)
+    owner = ActorValueField(required=False, allow_null=True)
+    reporter = ActorValueField(required=False, allow_null=True)
     priority = serializers.CharField(required=False, allow_blank=True)
 
 
