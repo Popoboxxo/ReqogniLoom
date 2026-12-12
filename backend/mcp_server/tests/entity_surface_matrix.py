@@ -591,6 +591,17 @@ REST_WRITE_ONLY_BY_DESIGN: tuple[_OperationExclusion, ...] = (
         issue="#22",
     ),
     *_writes(
+        ("DELETE", "/api/v1/goals/{id}/"),
+        reason=(
+            "Goals are immutable, lineage-versioned rows: DELETE answers 405 "
+            "and points callers at POST .../outdate/ (#235, #739). The "
+            "capability to archive a version IS on MCP (goal.outdate, mapped "
+            "to that POST route), which is why the DELETE pair stays REST-only "
+            "instead of being OPEN work."
+        ),
+        issue="#739",
+    ),
+    *_writes(
         ("POST", "/api/v1/memory/webhooks/honcho/"),
         ("POST", "/api/v1/memory/webhooks/{provider}/"),
         reason=(
@@ -865,15 +876,14 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     "admin.backup_list": (("GET", "/api/v1/admin/backups/"),),
     "admin.restore": (("POST", "/api/v1/admin/restore/"),),
     "adr.create": (("POST", "/api/v1/adrs/"),),
-    # Issue #2329: the generic CRUD group for TestPlan.
+    # Issue #2329: the generic CRUD group for TestPlan. AUD-043 retires the
+    # duplicate ``delete`` spelling, so only ``outdate`` maps the DELETE route.
     "test_plan.create": (("POST", "/api/v1/test-plans/"),),
-    "test_plan.delete": (("DELETE", "/api/v1/test-plans/{id}/"),),
     "test_plan.outdate": (("DELETE", "/api/v1/test-plans/{id}/"),),
     "test_plan.query": (("GET", "/api/v1/test-plans/"),),
     "test_plan.reactivate": (("POST", "/api/v1/test-plans/{id}/reactivate/"),),
     "test_plan.read": (("GET", "/api/v1/test-plans/{id}/"),),
     "test_plan.update": (("PATCH", "/api/v1/test-plans/{id}/"),),
-    "adr.delete": (("DELETE", "/api/v1/adrs/{id}/"),),
     "adr.outdate": (("DELETE", "/api/v1/adrs/{id}/"),),
     "adr.query": (("GET", "/api/v1/adrs/"),),
     "adr.reactivate": (("POST", "/api/v1/adrs/{id}/reactivate/"),),
@@ -1156,10 +1166,6 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
         ("POST", "/api/v1/change-requests/"),
         ("POST", "/api/v1/changerequests/"),
     ),
-    "change_request.delete": (
-        ("DELETE", "/api/v1/change-requests/{id}/"),
-        ("DELETE", "/api/v1/changerequests/{id}/"),
-    ),
     "change_request.impact_context": (
         ("GET", "/api/v1/change-requests/{id}/impact-context/"),
         ("GET", "/api/v1/changerequests/{id}/impact-context/"),
@@ -1250,7 +1256,6 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     "document.update": (("PATCH", "/api/v1/documents/{id}/"),),
     "document.versions": (("GET", "/api/v1/documents/{id}/versions/"),),
     "glossary.create": (("POST", "/api/v1/glossary/"),),
-    "glossary.delete": (("DELETE", "/api/v1/glossary/{id}/"),),
     "glossary.outdate": (("DELETE", "/api/v1/glossary/{id}/"),),
     "glossary.query": (("GET", "/api/v1/glossary/"),),
     "glossary.reactivate": (("POST", "/api/v1/glossary/{id}/reactivate/"),),
@@ -1263,7 +1268,6 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     "glossary.update": (("PATCH", "/api/v1/glossary/{id}/"),),
     "goal.create": (("POST", "/api/v1/goals/"),),
     "goal.create_version": (("PATCH", "/api/v1/goals/{id}/"),),
-    "goal.delete": (("DELETE", "/api/v1/goals/{id}/"),),
     "goal.list_versions": (("GET", "/api/v1/goals/{id}/versions/"),),
     "goal.outdate": (("POST", "/api/v1/goals/{id}/outdate/"),),
     "goal.query": (("GET", "/api/v1/goals/"),),
@@ -1303,7 +1307,6 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     "interview.set_target": (("POST", "/api/v1/interviews/{id}/set_target/"),),
     "interview.start": (("POST", "/api/v1/interviews/"),),
     "issue.create": (("POST", "/api/v1/issues/"),),
-    "issue.delete": (("DELETE", "/api/v1/issues/{id}/"),),
     "issue.outdate": (("DELETE", "/api/v1/issues/{id}/"),),
     "issue.query": (("GET", "/api/v1/issues/"),),
     "issue.reactivate": (("POST", "/api/v1/issues/{id}/reactivate/"),),
@@ -1494,7 +1497,6 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
         ("GET", "/api/v1/workspaces/{workspace_id}/reviews/pending/"),
     ),
     "risk.create": (("POST", "/api/v1/risks/"),),
-    "risk.delete": (("DELETE", "/api/v1/risks/{id}/"),),
     "risk.outdate": (("DELETE", "/api/v1/risks/{id}/"),),
     "risk.query": (("GET", "/api/v1/risks/"),),
     "risk.reactivate": (("POST", "/api/v1/risks/{id}/reactivate/"),),

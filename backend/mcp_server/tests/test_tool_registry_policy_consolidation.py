@@ -112,8 +112,12 @@ def test_write_tool_names_are_pinned() -> None:
     # needs.delete already existed in the catalogue as a policy entry):
     # 198 -> 206.
     # #2329 added the five TestPlan CRUD writes (create/delete/outdate/
-    # reactivate/update): 206 -> 211.
-    assert len(registry._WRITE_TOOL_PREFIXES) == 211
+    # reactivate/update): 206 -> 211. AUD-043 retired the duplicate delete
+    # spellings of the five generic groups (adr/risk/issue/glossary/
+    # change_request; goal writes are fail-closed, not catalogued) and the
+    # generic group no longer publishes TestPlan's delete spelling either:
+    # 211 -> 205.
+    assert len(registry._WRITE_TOOL_PREFIXES) == 205
 
 
 def test_read_only_tool_names_are_pinned() -> None:

@@ -47,15 +47,15 @@ def test_export_tool_manifest_write_tools_correctly_marked(tmp_path):
     by_name = {t["name"]: t for t in data["tools"]}
 
     # At minimum, check that a known mutating goal tool is marked as write
-    # goal.create and goal.delete are definitely write operations
+    # goal.create and goal.outdate are definitely write operations
     assert "goal.create" in by_name, "goal.create missing from manifest"
-    assert "goal.delete" in by_name, "goal.delete missing from manifest"
+    assert "goal.outdate" in by_name, "goal.outdate missing from manifest"
 
     assert by_name["goal.create"]["is_write"] is True, (
         "goal.create must have is_write: true (it is a write tool)"
     )
-    assert by_name["goal.delete"]["is_write"] is True, (
-        "goal.delete must have is_write: true (it is a write tool)"
+    assert by_name["goal.outdate"]["is_write"] is True, (
+        "goal.outdate must have is_write: true (it is a write tool)"
     )
 
 

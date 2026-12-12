@@ -237,8 +237,11 @@ def test_manifest_lists_it_once_as_read_and_the_count_is_current() -> None:
     # (audit.remediate) and 330 (change_request.adopt_finding), #2214 added
     # three ``glossary.reference_*`` tools (330 -> 333) and the three
     # ``saved_view.*`` writes (333 -> 336), #2233's wave-2 batch (336 -> 358) and
-    # #2214 wave 3's eight write tools (358 -> 366).
-    assert manifest["tool_count"] == 382
+    # #2214 wave 3's eight write tools (358 -> 366), #2334's nine REST-DELETE
+    # parity aliases (366 -> 375), #2329's seven TestPlan tools (375 -> 382) and
+    # AUD-043's removal of the six duplicate ``{prefix}.delete`` tools plus the
+    # TestPlan ``delete`` spelling retired by the generic group (382 -> 375).
+    assert manifest["tool_count"] == 375
     assert manifest["tool_count"] == len(manifest["tools"])
 
 

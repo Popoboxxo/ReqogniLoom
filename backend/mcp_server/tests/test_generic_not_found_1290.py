@@ -1,8 +1,8 @@
-"""#1290 — update/delete on an unknown id must answer NOT_FOUND, per entity.
+"""#1290 — update/outdate on an unknown id must answer NOT_FOUND, per entity.
 
 ``GenericCrudToolGroup`` serves five entities (adr, risk, issue, glossary,
 change_request) and used to let a ``NotFoundError`` fall through its bare
-``except Exception`` in ``_handle_update`` / ``_handle_delete``, answering the
+``except Exception`` in ``_handle_update`` / ``_handle_outdate``, answering the
 masked ``INTERNAL_ERROR`` ("An internal error occurred.") instead of the entity's
 own "<Type> <id> not found". Every other entity group (goal/icd/diagram/needs/
 requirement/architecture) already reported NOT_FOUND.
@@ -73,7 +73,7 @@ class TestUnknownIdIsNotFoundPerEntity:
         assert result.message.startswith(f"{label} {missing} not found")
         assert "internal error" not in result.message.lower()
 
-    def test_delete_unknown_id_reports_entity_message(
+    def test_outdate_unknown_id_reports_entity_message(
         self, prefix, service_path, item_type, label
     ) -> None:
         with active_tenant() as tenant:
@@ -82,7 +82,7 @@ class TestUnknownIdIsNotFoundPerEntity:
             missing = uuid4()
             group = _group(prefix, service_path, item_type)
             result = group.execute_tool(
-                f"{prefix}.delete", {"id": str(missing)}, ctx, "reqlo_test"
+                f"{prefix}.outdate", {"id": str(missing)}, ctx, "reqlo_test"
             )
 
         assert result.success is False

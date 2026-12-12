@@ -272,7 +272,12 @@ def test_query_lists_created_needs_with_count(caller):
 
 
 def test_query_include_deleted_hides_outdated_by_default(caller):
-    """include_deleted=False hides and True re-shows a soft-deleted need."""
+    """AUD-035: ``include_outdated`` is canonical, ``include_deleted`` its alias.
+
+    No flag hides an outdated need; ``include_outdated=True`` re-shows it;
+    the deprecated ``include_deleted=True`` still re-shows it; and the
+    canonical key wins over the alias when both are supplied.
+    """
     _tenant, workspace, ctx, _user_id = caller
     group = StakeholderNeedsToolGroup()
     kept = _create_need(caller, title="Kept Need")
@@ -283,6 +288,15 @@ def test_query_include_deleted_hides_outdated_by_default(caller):
     visible = _exec(group, "needs.query", {"workspace_id": str(workspace.id)}, ctx)
     assert {n["id"] for n in visible.data["needs"]} == {kept["id"]}
 
+    canonical = _exec(
+        group,
+        "needs.query",
+        {"workspace_id": str(workspace.id), "include_outdated": True},
+        ctx,
+    )
+    assert {n["id"] for n in canonical.data["needs"]} == {kept["id"], dropped["id"]}
+    assert canonical.data["count"] == 2
+
     all_rows = _exec(
         group,
         "needs.query",
@@ -291,6 +305,29 @@ def test_query_include_deleted_hides_outdated_by_default(caller):
     )
     assert {n["id"] for n in all_rows.data["needs"]} == {kept["id"], dropped["id"]}
     assert all_rows.data["count"] == 2
+
+    # Precedence: an explicit canonical False wins over the legacy True.
+    precedence = _exec(
+        group,
+        "needs.query",
+        {
+            "workspace_id": str(workspace.id),
+            "include_outdated": False,
+            "include_deleted": True,
+        },
+        ctx,
+    )
+    assert {n["id"] for n in precedence.data["needs"]} == {kept["id"]}
+
+
+def test_update_schema_does_not_advertise_read_only_status():
+    """AUD-042: ``status`` is not an input of needs.update (REQ-143)."""
+    group = StakeholderNeedsToolGroup()
+    schema = next(
+        s for s in group.get_tool_schemas() if s["name"] == "needs.update"
+    )["inputSchema"]
+
+    assert "status" not in schema["properties"]
 
 
 def test_update_round_trip_ignores_client_sent_status(caller):
@@ -315,6 +352,9 @@ def test_update_round_trip_ignores_client_sent_status(caller):
     )
 
     assert result.success is True, result.message
+    # AUD-042: the handler keeps tolerating a legacy `status` and reports it
+    # back instead of dropping it silently; the stored value is unchanged.
+    assert result.data["ignored_read_only_fields"] == ["status"]
     payload = result.data["need"]
     assert payload["title"] == "After Update"
     assert payload["description"] == "Updated description"
@@ -323,6 +363,7 @@ def test_update_round_trip_ignores_client_sent_status(caller):
 
     fetched = _exec(group, "needs.read", {"id": created["id"]}, ctx)
     assert fetched.data["need"]["title"] == "After Update"
+    assert fetched.data["need"]["status"] == payload["status"]
 
 
 # ---------------------------------------------------------------------------

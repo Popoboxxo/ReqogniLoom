@@ -4537,7 +4537,7 @@ class GoalViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
     def outdate(self, request: Request, pk: str, **kwargs: Any) -> Response:
         """POST /api/v1/goals/{pk}/outdate/ — archive a Goal version (#739).
 
-        REST parity for the MCP ``goal.delete`` tool. Goals are immutable,
+        REST parity for the MCP ``goal.outdate`` tool. Goals are immutable,
         lineage-versioned rows (see class docstring), so neither a hard
         DELETE (``destroy()`` above) nor the generic
         ``WorkflowTransitionsMixin`` DELETE-based soft-delete convention used
@@ -4548,7 +4548,7 @@ class GoalViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         row slip past the ``Archiviert`` filters ``GoalService.list_current``
         applies (see ``GoalService.archive``'s docstring). This calls that
         exact ``GoalService.archive()`` / ``WorkflowFacade`` path instead —
-        the same one the MCP ``goal.delete`` tool uses — so role and
+        the same one the MCP ``goal.outdate`` tool uses — so role and
         change_reason gates apply identically. Reversible via
         ``reactivate()`` below.
 

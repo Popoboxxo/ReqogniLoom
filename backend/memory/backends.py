@@ -1259,21 +1259,6 @@ def _cosine_distance(a: list | None, b: list | None) -> float | None:
     return 1.0 - (dot / (norm_a * norm_b))
 
 
-def resolve_memory_entry_owner(entry_id: MemoryEntryId) -> MemoryEntry | None:
-    """Resolve *entry_id* to its owning :class:`MemoryEntry` row.
-
-    Returns the row, or ``None`` when it is not UUID-shaped or no row matches.
-    The table is RLS-gated, so this MUST be called with an active tenant
-    context (see :func:`_tenant_context`) around it -- kept in this module
-    (rather than the caller, e.g. an MCP tool) so ``mcp_server/tools/*.py``
-    never needs a direct ``.objects`` access (ADR-01, issue #124 ratchet).
-    """
-    uid = parse_uuid_or_none(entry_id)
-    if uid is None:
-        return None
-    return MemoryEntry.objects.filter(id=uid).first()
-
-
 @contextlib.contextmanager
 def _tenant_context(tenant_id: UUID) -> Iterator[None]:
     """Activate ``tenant_id`` for both isolation layers (see module docstring).
@@ -1656,6 +1641,5 @@ __all__ = [
     "SessionSummary",
     "get_memory_backend",
     "register_memory_backend",
-    "resolve_memory_entry_owner",
     "sanitize_digest_text",
 ]

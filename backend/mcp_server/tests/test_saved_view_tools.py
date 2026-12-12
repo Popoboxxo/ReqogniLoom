@@ -133,8 +133,11 @@ def test_manifest_catalogue_is_50_prefixes_and_366_tools() -> None:
     # ``change_request.adopt_finding`` (329 -> 330), none adding a prefix;
     # #2214 added the three ``glossary.reference_*`` tools (330 -> 333) and
     # the three ``saved_view.*`` writes (333 -> 336) and #2233's wave-2 batch
-    # (336 -> 358) and #2214 wave 3 added eight write tools (358 -> 366).
-    assert manifest["tool_count"] == 382
+    # (336 -> 358), #2214 wave 3 added eight write tools (358 -> 366),
+    # #2329 added the TestPlan group (375 -> 382) and AUD-043 removed the six
+    # duplicate ``delete`` tools plus the TestPlan ``delete`` spelling
+    # (382 -> 375).
+    assert manifest["tool_count"] == 375
     assert len({tool["prefix"] for tool in manifest["tools"]}) == 51
     assert "saved_view" in {tool["prefix"] for tool in manifest["tools"]}
 

@@ -1,10 +1,10 @@
-"""Tests for GitHub issue #216: ``goal.query`` and ``goal.delete``.
+"""Tests for GitHub issue #216: ``goal.query`` and ``goal.outdate``.
 
 ``GoalToolGroup`` used to expose neither a discovery tool (``goal.read``
 needs an id, ``goal.list_versions`` needs a ``lineage_id`` — no way to
 enumerate Goals in a workspace) nor a delete/archive tool, unlike the
 sibling ``GenericCrudToolGroup``-based namespaces (adr/risk/issue) which have
-both ``.query`` and ``.delete``.
+both ``.query`` and ``.outdate``.
 
 Style mirrors ``test_goal_tools_issue270.py``: drives the real
 ``GoalService`` through the MCP tool group against the DB.
@@ -133,7 +133,7 @@ def test_goal_query_excludes_archived_by_default_and_includes_on_request():
         api_key=VALID_API_KEY,
     )
     group.execute_tool(
-        tool_name="goal.delete",
+        tool_name="goal.outdate",
         params={"goal_id": created.data["id"]},
         auth_context=ctx,
         api_key=VALID_API_KEY,
@@ -179,11 +179,11 @@ def test_goal_query_is_registered_as_read_only():
 
 
 # ---------------------------------------------------------------------------
-# goal.delete
+# goal.outdate
 # ---------------------------------------------------------------------------
 
 
-def test_goal_delete_archives_a_draft_goal():
+def test_goal_outdate_archives_a_draft_goal():
     tenant, workspace = _tenant_and_workspace("I216-D1", name="W4", goals_enabled=True)
     _provision(workspace, preset="goal_default", item_type="Goal")
     ctx = _ctx(tenant_id=tenant.id)
@@ -198,7 +198,7 @@ def test_goal_delete_archives_a_draft_goal():
     assert created.data["status"] == "Entwurf"
 
     result = group.execute_tool(
-        tool_name="goal.delete",
+        tool_name="goal.outdate",
         params={"goal_id": created.data["id"]},
         auth_context=ctx,
         api_key=VALID_API_KEY,
@@ -217,7 +217,7 @@ def test_goal_delete_archives_a_draft_goal():
     assert read.data["status"] == "Archiviert"
 
 
-def test_goal_delete_archives_an_approved_goal():
+def test_goal_outdate_archives_an_approved_goal():
     tenant, workspace = _tenant_and_workspace("I216-D2", name="W5", goals_enabled=True)
     _provision(workspace, preset="goal_default", item_type="Goal")
     ctx = _ctx(tenant_id=tenant.id)
@@ -241,7 +241,7 @@ def test_goal_delete_archives_an_approved_goal():
     )
 
     result = group.execute_tool(
-        tool_name="goal.delete",
+        tool_name="goal.outdate",
         params={"goal_id": created.data["id"]},
         auth_context=ctx,
         api_key=VALID_API_KEY,
@@ -251,7 +251,7 @@ def test_goal_delete_archives_an_approved_goal():
     assert result.data["status"] == "Archiviert"
 
 
-def test_goal_delete_rejects_role_without_approver_permission():
+def test_goal_outdate_rejects_role_without_approver_permission():
     tenant, workspace = _tenant_and_workspace("I216-D3", name="W6", goals_enabled=True)
     _provision(workspace, preset="goal_default", item_type="Goal")
     admin_ctx = _ctx(tenant_id=tenant.id)
@@ -266,7 +266,7 @@ def test_goal_delete_rejects_role_without_approver_permission():
     )
 
     result = group.execute_tool(
-        tool_name="goal.delete",
+        tool_name="goal.outdate",
         params={"goal_id": created.data["id"]},
         auth_context=editor_ctx,
         api_key=VALID_API_KEY,
@@ -276,13 +276,13 @@ def test_goal_delete_rejects_role_without_approver_permission():
     assert result.error_code == "PERMISSION_DENIED"
 
 
-def test_goal_delete_unknown_id_returns_not_found():
+def test_goal_outdate_unknown_id_returns_not_found():
     tenant, _workspace = _tenant_and_workspace("I216-D4", name="W7")
     ctx = _ctx(tenant_id=tenant.id)
     group = GoalToolGroup()
 
     result = group.execute_tool(
-        tool_name="goal.delete",
+        tool_name="goal.outdate",
         params={"goal_id": str(uuid.uuid4())},
         auth_context=ctx,
         api_key=VALID_API_KEY,
@@ -292,7 +292,7 @@ def test_goal_delete_unknown_id_returns_not_found():
     assert result.error_code == "NOT_FOUND"
 
 
-def test_goal_delete_is_reversible_via_transition():
+def test_goal_outdate_is_reversible_via_transition():
     """Archived is not terminal — goal.transition back to Entwurf still
     works (mirrors the pre-existing Archiviert -> Entwurf reactivation
     edge), unlike a hard DELETE which would lose the row."""
@@ -308,7 +308,7 @@ def test_goal_delete_is_reversible_via_transition():
         api_key=VALID_API_KEY,
     )
     group.execute_tool(
-        tool_name="goal.delete",
+        tool_name="goal.outdate",
         params={"goal_id": created.data["id"]},
         auth_context=ctx,
         api_key=VALID_API_KEY,
@@ -331,14 +331,14 @@ def test_goal_delete_is_reversible_via_transition():
 # ---------------------------------------------------------------------------
 # expected_version optimistic locking (GitHub #1129)
 #
-# goal.delete (and its goal.outdate / goal.reactivate siblings) used to call
+# goal.outdate (and its goal.reactivate sibling) used to call
 # the service without the caller's last-seen revision, so two concurrent MCP
 # writers were last-writer-wins. A stale expected_version must now be a
 # caller-retryable conflict that leaves the winner's state untouched.
 # ---------------------------------------------------------------------------
 
 
-def test_goal_delete_stale_expected_version_is_rejected_without_overwrite():
+def test_goal_outdate_stale_expected_version_is_rejected_without_overwrite():
     tenant, workspace = _tenant_and_workspace("I1129-D1", name="W9", goals_enabled=True)
     _provision(workspace, preset="goal_default", item_type="Goal")
     ctx = _ctx(tenant_id=tenant.id)
@@ -368,7 +368,7 @@ def test_goal_delete_stale_expected_version_is_rejected_without_overwrite():
     assert moved.success is True, moved.message
 
     result = group.execute_tool(
-        tool_name="goal.delete",
+        tool_name="goal.outdate",
         params={"goal_id": str(goal_id), "expected_version": stale},
         auth_context=ctx,
         api_key=VALID_API_KEY,
@@ -377,7 +377,7 @@ def test_goal_delete_stale_expected_version_is_rejected_without_overwrite():
     assert result.success is False
     assert "Version conflict" in (result.message or ""), result.message
 
-    # No last-writer-wins: the winner's state survives the rejected delete.
+    # No last-writer-wins: the winner's state survives the rejected outdate.
     read = group.execute_tool(
         tool_name="goal.read",
         params={"goal_id": str(goal_id)},
@@ -387,7 +387,7 @@ def test_goal_delete_stale_expected_version_is_rejected_without_overwrite():
     assert read.data["status"] == "Freigegeben"
 
 
-def test_goal_delete_current_expected_version_succeeds():
+def test_goal_outdate_current_expected_version_succeeds():
     tenant, workspace = _tenant_and_workspace("I1129-D2", name="W10", goals_enabled=True)
     _provision(workspace, preset="goal_default", item_type="Goal")
     ctx = _ctx(tenant_id=tenant.id)
@@ -403,7 +403,7 @@ def test_goal_delete_current_expected_version_succeeds():
     current = _workflow_version(tenant.id, goal_id)
 
     result = group.execute_tool(
-        tool_name="goal.delete",
+        tool_name="goal.outdate",
         params={"goal_id": str(goal_id), "expected_version": current},
         auth_context=ctx,
         api_key=VALID_API_KEY,

@@ -8,7 +8,7 @@ workspace the caller holds no role in returned that workspace's data with HTTP
 
 Mapping the whole surface turned up the mirror-image hole on the write side:
 71 of 106 write tools take no ``workspace_id`` at all (``requirement.update``,
-``risk.delete``, ``goal.transition``, ...). For those, ``_resolve_roles`` falls
+``risk.outdate``, ``goal.transition``, ...). For those, ``_resolve_roles`` falls
 back to ``_resolve_global_roles`` — the tenant-wide union of every role the
 caller holds *anywhere* — so an Editor in workspace A passed the WRITE gate for
 an object living in workspace B. The audit missed this because it verified the
@@ -241,7 +241,6 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     # need no entry here.
     "test_plan.read": (("id", "test_plan"),),
     "test_plan.update": (("id", "test_plan"),),
-    "test_plan.delete": (("id", "test_plan"),),
     "test_plan.outdate": (("id", "test_plan"),),
     "test_plan.reactivate": (("id", "test_plan"),),
     "test.run_get": (("run_id", "test_run"),),
@@ -250,7 +249,6 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     # The same seam closes the write-side hole described in the module
     # docstring: without it these tools are gated against the caller's
     # tenant-wide role union instead of the target workspace.
-    "adr.delete": (("id", "adr"),),
     "adr.outdate": (("id", "adr"),),
     "adr.reactivate": (("id", "adr"),),
     "adr.update": (("id", "adr"),),
@@ -297,7 +295,6 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     # workspace A could adopt a finding into a CR living in workspace B on the
     # tenant-wide role fallback.
     "change_request.adopt_finding": (("change_request_id", "change_request"),),
-    "change_request.delete": (("id", "change_request"),),
     "change_request.outdate": (("id", "change_request"),),
     "change_request.reactivate": (("id", "change_request"),),
     "change_request.update": (("id", "change_request"),),
@@ -352,7 +349,6 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     "work_item.delete": (("id", "work_item"),),
     "work_item.outdate": (("id", "work_item"),),
     "work_item.reactivate": (("id", "work_item"),),
-    "glossary.delete": (("id", "glossary"),),
     "glossary.outdate": (("id", "glossary"),),
     "glossary.reactivate": (("id", "glossary"),),
     "glossary.update": (("id", "glossary"),),
@@ -365,7 +361,6 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     "icd.parameter_create": (("id", "icd"),),
     "icd.parameter_update": (("id", "icd"),),
     "icd.parameter_delete": (("id", "icd"),),
-    "goal.delete": (("goal_id", "goal"),),
     "goal.outdate": (("goal_id", "goal"), ("id", "goal")),
     "goal.reactivate": (("goal_id", "goal"), ("id", "goal")),
     "goal.transition": (("goal_id", "goal"),),
@@ -376,7 +371,6 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     "interview.formalize": (("session_id", "interview"),),
     "interview.grounding_context": (("session_id", "interview"),),
     "interview.set_target": (("session_id", "interview"),),
-    "issue.delete": (("id", "issue"),),
     "issue.outdate": (("id", "issue"),),
     "issue.reactivate": (("id", "issue"),),
     "issue.update": (("id", "issue"),),
@@ -411,7 +405,6 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     "requirement.acceptance_criteria.check": (("id", "requirement"),),
     "requirement.acceptance_criteria.set": (("id", "requirement"),),
     "requirement.suggest_level": (("id", "requirement"),),
-    "risk.delete": (("id", "risk"),),
     "risk.outdate": (("id", "risk"),),
     "risk.reactivate": (("id", "risk"),),
     "risk.update": (("id", "risk"),),

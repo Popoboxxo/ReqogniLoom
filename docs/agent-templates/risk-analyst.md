@@ -8,7 +8,7 @@ tools:
 - risk.read
 - risk.create
 - risk.update
-- risk.delete
+- risk.outdate
 - architecture.get
 - architecture.query
 - diagram.get

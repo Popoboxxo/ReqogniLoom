@@ -43,7 +43,7 @@ pytestmark = pytest.mark.django_db
 # issue #2264: +3 prompt_template validation stages; #2233: +5 artifact
 # lifecycle tools; the #2233 follow-ups: +2 workspace create/clone tools
 # and +1 audit.remediate.
-EXPECTED_TOOL_COUNT = 382  # 358 after #2233 wave 2; +8 #2214 wave 3; +9 #2334; +7 #2329
+EXPECTED_TOOL_COUNT = 375  # 358 after #2233 wave 2; +8 #2214 wave 3; +9 #2334; +7 #2329; -6 AUD-043; -1 test_plan.delete retired by the generic group
 
 READ_TOOLS = (
     "artifact.transitions",

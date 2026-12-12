@@ -42,7 +42,7 @@ from workflow.services import create_default_workflow
 pytestmark = pytest.mark.django_db
 
 # #2016: +change_request.submit_for_review; P1.8/M-11: +9 workflow_default tools
-EXPECTED_TOOL_COUNT = 382  # #2233 wave 2: +22 (336 -> 358); #2214 wave 3: +8 (358 -> 366); #2334: +9 (366 -> 375); #2329: +7 (375 -> 382)
+EXPECTED_TOOL_COUNT = 375  # #2233 wave 2: +22 (336 -> 358); #2214 wave 3: +8 (358 -> 366); #2334: +9 (366 -> 375); #2329: +7 (375 -> 382); AUD-043: -6 duplicate deletes and -1 test_plan.delete retired by the generic group (382 -> 375)
 TRANSITION_TOOL = "artifact.bulk_transition"
 IN_REVIEW = "in_review"
 APPROVED = "approved"

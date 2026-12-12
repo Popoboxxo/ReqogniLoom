@@ -188,7 +188,6 @@ def test_read_and_write_tools_resolve_the_owning_workspace(
             "test_plan.read",
             "test_plan.update",
             "test_plan.outdate",
-            "test_plan.delete",
             "test_plan.reactivate",
         ):
             assert resolve_target_workspace_id(tool, {"id": plan_id}) == str(

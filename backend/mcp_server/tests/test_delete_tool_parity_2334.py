@@ -10,8 +10,12 @@ only MCP cleanup path was a lifecycle ``outdate`` that keeps the row.
 
 The ratchet below is the general form: for every prefix that publishes a
 ``*.create`` tool it demands a ``*.delete`` (or ``*.purge``) twin, unless the
-prefix documents that its REST surface cannot delete either. The exemption
-list may only shrink -- as soon as a delete lands, its stale exemption fails.
+prefix documents why it publishes no separate delete tool. The exemption list
+is explicit: each entry names the real cleanup path, and a prefix that gains a
+delete must be removed from it (the stale check below enforces it). AUD-043
+retired the duplicate ``delete`` spelling for adr/goal/issue/risk/glossary/
+change_request in favour of ``outdate``, so those prefixes are exempted with
+that reason.
 """
 from __future__ import annotations
 
@@ -20,11 +24,14 @@ from mcp_server.management.commands.export_tool_manifest import build_manifest
 _CREATE_SUFFIX = ".create"
 _DELETE_SUFFIXES = (".delete", ".purge")
 
-#: Prefixes whose REST surface offers no delete either, so "no MCP delete" is
-#: parity, not a gap. Each value names the real cleanup path; a prefix whose
-#: backing service gains a delete must be removed from here (the stale check
-#: below enforces it).
+#: Prefixes that publish a create tool but no separate delete/purge tool.
+#: Each value names the real cleanup path; a prefix whose manifest gains a
+#: delete must be removed from here (the stale check below enforces it).
 NO_DELETE_EXEMPT: dict[str, str] = {
+    "adr": (
+        "AUD-043 retired the duplicate adr.delete; adr.outdate is the soft-delete "
+        "(the same REST DELETE /api/v1/adrs/{id}/)"
+    ),
     "attribute_catalog": (
         "REST has no DELETE on /attribute-catalog/{id}/ (GET/PUT/PATCH only); "
         "attribute_catalog.deprecate is the lifecycle operation"
@@ -34,9 +41,34 @@ NO_DELETE_EXEMPT: dict[str, str] = {
         "content-immutable); only the admin-only audited .../purge/ route "
         "removes one, and no MCP purge tool is published yet"
     ),
+    "change_request": (
+        "AUD-043 retired the duplicate change_request.delete; change_request."
+        "outdate is the soft-delete"
+    ),
+    "glossary": (
+        "AUD-043 retired the duplicate glossary.delete; glossary.outdate is the "
+        "soft-delete (the same REST DELETE /api/v1/glossary/{id}/)"
+    ),
+    "goal": (
+        "AUD-043 retired the duplicate goal.delete; goal.outdate is the only "
+        "soft-archive tool (REST DELETE /api/v1/goals/{id}/ answers 405, "
+        "POST .../outdate/ is the archive)"
+    ),
     "group": (
         "REST GroupViewSet has no destroy and application.group_service has "
         "no delete; only the membership actions exist"
+    ),
+    "issue": (
+        "AUD-043 retired the duplicate issue.delete; issue.outdate is the "
+        "soft-delete (the same REST DELETE /api/v1/issues/{id}/)"
+    ),
+    "risk": (
+        "AUD-043 retired the duplicate risk.delete; risk.outdate is the "
+        "soft-delete (the same REST DELETE /api/v1/risks/{id}/)"
+    ),
+    "test_plan": (
+        "AUD-043 retired the duplicate test_plan.delete; test_plan.outdate is "
+        "the soft-delete (the same REST DELETE /api/v1/test-plans/{id}/)"
     ),
     "user": (
         "REST has no DELETE /api/v1/users/{id}/; user.deactivate is the "

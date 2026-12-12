@@ -790,6 +790,29 @@ class TestDiagramToolGroupLifecycle:
             )
             ids_incl = {d["id"] for d in result_incl.data["diagrams"]}
             assert deleted in ids_incl
+
+            # AUD-035: ``include_outdated`` is the canonical key and re-shows
+            # the outdated diagram too.
+            result_canonical = group._handle_query(
+                params={"workspace_id": str(workspace.id), "include_outdated": True},
+                auth_context=ctx,
+                api_key="x",
+            )
+            ids_canonical = {d["id"] for d in result_canonical.data["diagrams"]}
+            assert deleted in ids_canonical
+
+            # Precedence: an explicit canonical False wins over the legacy True.
+            result_precedence = group._handle_query(
+                params={
+                    "workspace_id": str(workspace.id),
+                    "include_outdated": False,
+                    "include_deleted": True,
+                },
+                auth_context=ctx,
+                api_key="x",
+            )
+            ids_precedence = {d["id"] for d in result_precedence.data["diagrams"]}
+            assert deleted not in ids_precedence
         finally:
             TenantContext.clear_tenant()
 

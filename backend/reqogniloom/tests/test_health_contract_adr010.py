@@ -23,8 +23,6 @@ from __future__ import annotations
 import pytest
 from django.test import Client, override_settings
 
-from auth_tenancy.middleware import is_exempt_path
-
 pytestmark = pytest.mark.django_db
 
 _REQUIRED = ("database", "memory_backend", "cache", "celery_worker", "celery_beat")
@@ -297,10 +295,6 @@ class TestStrictReadinessFlag:
 
 
 class TestAuthExemption:
-    @pytest.mark.parametrize("path", ["/health/live", "/health/ready", "/health/", "/health"])
-    def test_paths_are_exempt(self, path: str) -> None:
-        assert is_exempt_path(path) is True
-
     def test_reachable_without_any_credentials(self, monkeypatch) -> None:
         _stub_required(monkeypatch)
 

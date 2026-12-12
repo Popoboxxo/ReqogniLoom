@@ -1451,7 +1451,11 @@ SPECTACULAR_SETTINGS = {
         # #1397: which resources support conditional requests (and which do not).
         "\n\n" + CONDITIONAL_REQUESTS_DESCRIPTION
     ),
-    "VERSION": "0.1.0",
+    # AUD-031: only a fallback. The API major version matches the /api/v1/
+    # routing; the live product version is injected as info.version by
+    # rest_api.openapi.enforce_common_error_responses on every generated
+    # document, so no literal product version is hard-coded here.
+    "VERSION": "v1",
     "SERVE_INCLUDE_SCHEMA": False,
     # #1388: clear the per-build record of views that used the fallback before
     # the endpoints are inspected, so the completeness gate observes exactly

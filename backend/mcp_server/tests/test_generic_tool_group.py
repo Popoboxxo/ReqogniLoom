@@ -56,7 +56,9 @@ class _EntitySpecificService:
         self.update_widget = _mock_with_signature(
             lambda widget_id, ctx, **kw: {"id": ENTITY_ID}
         )
-        self.delete_widget = _mock_with_signature(lambda widget_id, ctx: None)
+        self.delete_widget = _mock_with_signature(
+            lambda widget_id, ctx, change_reason="": None
+        )
         # Ledger gap #1 / issue #881: _handle_update now resolves workspace_id
         # via the read method before dispatching (validate_artifact_write) —
         # unlike create/update/delete's own dict returns (never inspected
@@ -78,7 +80,9 @@ class _GenericNamedService:
         self.update = _mock_with_signature(
             lambda ctx, term_id, definition=None: {"id": ENTITY_ID}
         )
-        self.delete = _mock_with_signature(lambda ctx, term_id: None)
+        self.delete = _mock_with_signature(
+            lambda ctx, term_id, change_reason="": None
+        )
         # See _EntitySpecificService.get_widget above for why this needs a
         # real `.workspace_id` now.
         self.get = _mock_with_signature(
@@ -140,14 +144,20 @@ def test_entity_specific_service_update_dispatches_to_prefixed_method():
     )
 
 
-def test_entity_specific_service_delete_dispatches_to_prefixed_method():
+def test_entity_specific_service_outdate_dispatches_to_prefixed_method():
     service = _EntitySpecificService()
     group = _group_for(service)
 
-    result = group._handle_delete(params={"id": str(ENTITY_ID)}, auth_context=CTX, api_key="reqlo_x")
+    result = group._handle_outdate(
+        params={"id": str(ENTITY_ID), "change_reason": "retired"},
+        auth_context=CTX,
+        api_key="reqlo_x",
+    )
 
     assert result.success is True
-    service.delete_widget.assert_called_once_with(ctx=CTX, widget_id=ENTITY_ID)
+    service.delete_widget.assert_called_once_with(
+        ctx=CTX, widget_id=ENTITY_ID, change_reason="retired"
+    )
 
 
 def test_entity_specific_service_read_dispatches_to_prefixed_method():
@@ -175,29 +185,20 @@ def test_generic_named_service_update_uses_introspected_id_param():
     service.update.assert_called_once_with(ctx=CTX, term_id=ENTITY_ID, definition="def")
 
 
-def test_generic_named_service_delete_uses_introspected_id_param():
+def test_generic_named_service_outdate_uses_introspected_id_param():
     service = _make_generic_named_service()
     group = _group_for(service)
 
-    result = group._handle_delete(params={"id": str(ENTITY_ID)}, auth_context=CTX, api_key="reqlo_x")
-
-    assert result.success is True
-    service.delete.assert_called_once_with(ctx=CTX, term_id=ENTITY_ID)
-
-
-def test_delete_response_discloses_soft_delete_mode():
-    """``*.delete`` soft-deletes via the workflow engine: the historic
-    ``status: "deleted"`` value stays for compatibility while ``mode: "soft"``
-    discloses the real, reversible semantics (#1983)."""
-    service = _make_generic_named_service()
-    group = _group_for(service)
-
-    result = group._handle_delete(
-        params={"id": str(ENTITY_ID)}, auth_context=CTX, api_key="reqlo_x"
+    result = group._handle_outdate(
+        params={"id": str(ENTITY_ID), "change_reason": "retired"},
+        auth_context=CTX,
+        api_key="reqlo_x",
     )
 
     assert result.success is True
-    assert result.data == {"status": "deleted", "mode": "soft"}
+    service.delete.assert_called_once_with(
+        ctx=CTX, term_id=ENTITY_ID, change_reason="retired"
+    )
 
 
 @pytest.mark.django_db

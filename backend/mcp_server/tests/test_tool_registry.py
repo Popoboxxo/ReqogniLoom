@@ -381,7 +381,7 @@ class TestToolRegistryDispatch:
         mock_group = MagicMock()
         registry.register_groups({"adr": mock_group})
 
-        for tool_name in ["adr.create", "adr.update", "adr.delete", "adr.outdate", "adr.reactivate"]:
+        for tool_name in ["adr.create", "adr.update", "adr.outdate", "adr.reactivate"]:
             result = registry.dispatch_request(
                 tool_name=tool_name,
                 params={"workspace_id": "00000000-0000-0000-0000-000000000010"},
@@ -398,7 +398,7 @@ class TestToolRegistryDispatch:
         mock_group = MagicMock()
         registry.register_groups({"risk": mock_group})
 
-        for tool_name in ["risk.create", "risk.update", "risk.delete"]:
+        for tool_name in ["risk.create", "risk.update", "risk.outdate"]:
             result = registry.dispatch_request(
                 tool_name=tool_name,
                 params={"workspace_id": "00000000-0000-0000-0000-000000000010"},
@@ -415,7 +415,7 @@ class TestToolRegistryDispatch:
         mock_group = MagicMock()
         registry.register_groups({"issue": mock_group})
 
-        for tool_name in ["issue.create", "issue.update", "issue.delete"]:
+        for tool_name in ["issue.create", "issue.update", "issue.outdate"]:
             result = registry.dispatch_request(
                 tool_name=tool_name,
                 params={"workspace_id": "00000000-0000-0000-0000-000000000010"},
@@ -432,7 +432,7 @@ class TestToolRegistryDispatch:
         mock_group = MagicMock()
         registry.register_groups({"glossary": mock_group})
 
-        for tool_name in ["glossary.create", "glossary.update", "glossary.delete"]:
+        for tool_name in ["glossary.create", "glossary.update", "glossary.outdate"]:
             result = registry.dispatch_request(
                 tool_name=tool_name,
                 params={"workspace_id": "00000000-0000-0000-0000-000000000010"},
@@ -453,7 +453,6 @@ class TestToolRegistryDispatch:
         for tool_name in [
             "change_request.create",
             "change_request.update",
-            "change_request.delete",
             "change_request.outdate",
             "change_request.reactivate",
         ]:
@@ -472,11 +471,13 @@ class TestToolRegistryDispatch:
         ``_WRITE_TOOL_PREFIXES``.
 
         This is the general form of the bug found in Phase 1 final review:
-        ``change_request.delete`` is auto-registered by ``GenericCrudToolGroup``
-        (it routes to ``outdate()``) but was missing from the RBAC write-gate
+        ``change_request.delete`` was auto-registered by ``GenericCrudToolGroup``
+        (it routed to ``outdate()``) but was missing from the RBAC write-gate
         list, letting a Viewer call it unauthenticated for writes. This test
         would have caught that regression automatically for any current or
-        future ``GenericCrudToolGroup`` entity.
+        future ``GenericCrudToolGroup`` entity. AUD-043 later removed the
+        duplicate ``delete`` spelling; every remaining generic write tool still
+        has to be gated.
         """
         from application.adr_service import AdrService
         from application.change_request_service import ChangeRequestService

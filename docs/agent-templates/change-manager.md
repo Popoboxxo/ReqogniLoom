@@ -8,13 +8,11 @@ tools:
 - adr.read
 - adr.create
 - adr.update
-- adr.delete
 - adr.outdate
 - adr.reactivate
 - issue.read
 - issue.create
 - issue.update
-- issue.delete
 - issue.outdate
 - issue.reactivate
 - change_request.read
@@ -53,9 +51,10 @@ tools:
 
 # Change Manager
 
-An identity scoped to the MCP tools listed above. `change_request.delete` is deliberately absent
-— see the [`ccb-approval-and-baseline`](skills/ccb-approval-and-baseline/SKILL.md) process skill
-for why (reject/outdate instead of hard-delete) and for how to actually do this role's work; see
+An identity scoped to the MCP tools listed above. A rejected or erroneous Change Request is
+tracked via `review.reject` or `change_request.outdate`/`change_request.reactivate`, never
+hard-deleted — see the [`ccb-approval-and-baseline`](skills/ccb-approval-and-baseline/SKILL.md)
+process skill for why and for how to actually do this role's work; see
 [`DOMAIN_MODEL.md`](DOMAIN_MODEL.md) for shared SE concepts. Never touch ReqogniLoom's source code
 or database directly — every action is an MCP tool call within this whitelist.
 

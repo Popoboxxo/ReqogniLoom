@@ -53,9 +53,9 @@ urlpatterns = [
     # OpenAPI schema (drf-spectacular). Public entry points (#1177):
     #   /openapi.json      — canonical machine-readable JSON document; SDK
     #                        generators that cannot consume YAML use this.
-    #   /api/openapi.json  — alias matching the path the auth middleware already
-    #                        exempts (auth_tenancy.middleware.EXEMPT_PATH_PREFIXES)
-    #                        and the SE requirement text names.
+    #   /api/openapi.json  — alias for tooling that expects the document
+    #                        under the /api/ prefix; the SE requirement text
+    #                        names this path.
     #   /api/schema/       — YAML by default, JSON via Accept (kept unchanged).
     #   /api/schema        — no-slash alias: APPEND_SLASH is disabled (CR-03), so
     #                        without this the bare path 404s instead of redirecting.

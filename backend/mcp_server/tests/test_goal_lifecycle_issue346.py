@@ -5,7 +5,7 @@ Three gaps this covers:
 1. ``goal.update`` / ``goal.outdate`` / ``goal.reactivate`` did not exist at
    all, so an MCP client could create and archive a Goal but never edit or
    restore one.
-2. ``goal.delete`` is a soft-archive via a workflow transition, not a hard
+2. ``goal.outdate`` is a soft-archive via a workflow transition, not a hard
    delete, and is only reachable from the states the workspace's Goal workflow
    defines an edge to 'Archiviert' from — undocumented, so callers could not
    tell a 400 "wrong state" from a broken tool.
@@ -261,7 +261,7 @@ def test_goal_reactivate_restores_an_archived_goal_as_a_draft():
         api_key=VALID_API_KEY,
     )
     archived = group.execute_tool(
-        tool_name="goal.delete",
+        tool_name="goal.outdate",
         params={"goal_id": created["id"]},
         auth_context=ctx,
         api_key=VALID_API_KEY,
@@ -377,7 +377,7 @@ def test_goal_reactivate_stale_expected_version_is_rejected():
         api_key=VALID_API_KEY,
     )
     group.execute_tool(
-        tool_name="goal.delete",
+        tool_name="goal.outdate",
         params={"goal_id": str(goal_id)},
         auth_context=ctx,
         api_key=VALID_API_KEY,
@@ -420,7 +420,7 @@ def test_goal_reactivate_current_expected_version_succeeds():
         api_key=VALID_API_KEY,
     )
     group.execute_tool(
-        tool_name="goal.delete",
+        tool_name="goal.outdate",
         params={"goal_id": str(goal_id)},
         auth_context=ctx,
         api_key=VALID_API_KEY,
@@ -524,14 +524,14 @@ def test_new_goal_lifecycle_tools_are_write_protected(tool_name):
     assert registry._is_write_tool(tool_name) is True
 
 
-def test_goal_delete_description_documents_the_soft_archive_semantics():
+def test_goal_outdate_description_documents_the_soft_archive_semantics():
     """Finding 3 bullet 2: the archive-not-delete semantics, the reachable
     source states and the invalid-state error must be discoverable from
     ``tools/list`` — i.e. from the schema description, not just a Python
     docstring the MCP client never sees.
     """
     schema = next(
-        s for s in GoalToolGroup().get_tool_schemas() if s["name"] == "goal.delete"
+        s for s in GoalToolGroup().get_tool_schemas() if s["name"] == "goal.outdate"
     )
     description = schema["description"]
 
