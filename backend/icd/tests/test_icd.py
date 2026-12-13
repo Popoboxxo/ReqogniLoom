@@ -647,6 +647,66 @@ class TestIcdRevisionAppendOnly:
         assert r2.current_version.version_number == 2
         assert r2.icd.current_revision == 2
 
+    def test_update_applies_the_name(self, tenant_a, workspace_id, src_id, tgt_id):
+        """#2435: ``name`` used to be accepted (200) and silently discarded."""
+        from icd.models import Icd
+        from icd.services import IcdUpdateDTO, create_icd, update_icd
+
+        with active_tenant(tenant_a):
+            dto = _make_create_dto(tenant_a, workspace_id, src_id, tgt_id)
+            with patch("icd.traceability_connector.TraceabilityConnector.link_to_architecture"):
+                r1 = create_icd(dto)
+
+            update = IcdUpdateDTO(name="  Renamed ICD  ")
+            r2 = update_icd(icd_id=r1.icd.id, payload=update, tenant_id=tenant_a.id)
+
+            stored = Icd.unscoped.get(id=r1.icd.id)
+
+        # Applied (and trimmed), on the header every read path serialises.
+        assert r2.icd.name == "Renamed ICD"
+        assert stored.name == "Renamed ICD"
+        assert r2.current_version.version_number == 2
+
+    def test_noop_update_does_not_bump_the_version(self, tenant_a, workspace_id, src_id, tgt_id):
+        """#2435: a PATCH that changes nothing must not look like a revision."""
+        from icd.services import IcdUpdateDTO, create_icd, get_icd_history, update_icd
+
+        with active_tenant(tenant_a):
+            dto = _make_create_dto(
+                tenant_a, workspace_id, src_id, tgt_id, postconditions=["200"]
+            )
+            with patch("icd.traceability_connector.TraceabilityConnector.link_to_architecture"):
+                r1 = create_icd(dto)
+
+            # Same values, sent explicitly: nothing to record.
+            update = IcdUpdateDTO(
+                name=r1.icd.name,
+                direction=r1.icd.direction,
+                interface_type=r1.icd.interface_type,
+                postconditions=["200"],
+            )
+            r2 = update_icd(icd_id=r1.icd.id, payload=update, tenant_id=tenant_a.id)
+            history = get_icd_history(icd_id=r1.icd.id, tenant_id=tenant_a.id)
+
+        assert r2.current_version.version_number == 1
+        assert r2.icd.current_revision == 1
+        assert len(history) == 1
+
+    def test_blank_name_is_rejected(self, tenant_a, workspace_id, src_id, tgt_id):
+        from icd.services import IcdUpdateDTO, create_icd, update_icd
+
+        with active_tenant(tenant_a):
+            dto = _make_create_dto(tenant_a, workspace_id, src_id, tgt_id)
+            with patch("icd.traceability_connector.TraceabilityConnector.link_to_architecture"):
+                r1 = create_icd(dto)
+
+            with pytest.raises(ValueError, match="name must not be blank"):
+                update_icd(
+                    icd_id=r1.icd.id,
+                    payload=IcdUpdateDTO(name="   "),
+                    tenant_id=tenant_a.id,
+                )
+
     def test_old_version_still_exists_after_update(self, tenant_a, workspace_id, src_id, tgt_id):
         from icd.services import IcdUpdateDTO, create_icd, get_icd_history, update_icd
 

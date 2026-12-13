@@ -319,11 +319,10 @@ _ICD_CREATE_FIELDS: frozenset[str] = frozenset(
     }
 )
 
-#: Request keys ``IcdViewSet.partial_update()`` accepts. ``name`` is listed
-#: because ``icdsApi.update()`` sends it and the service now persists it as part
-#: of the contract (a rename records a new revision). ``status`` is a declared
-#: (read-only) field on every artifact serializer, so the mixin would accept it
-#: there too — an echo must not start failing here.
+#: Request keys ``IcdViewSet.partial_update()`` accepts. ``name`` is a real
+#: header field and is applied by ``IcdManager.update_icd`` (#2435); ``status``
+#: is a declared (read-only) field on every artifact serializer, so the mixin
+#: would accept it there too — an echo must not start failing here.
 _ICD_UPDATE_FIELDS: frozenset[str] = frozenset(
     {
         "name",

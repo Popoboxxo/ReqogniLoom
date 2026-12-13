@@ -87,6 +87,7 @@ _ITEM_TYPE = "Icd"
 
 #: Updatable wire fields, in the order the update handler forwards them.
 _UPDATE_FIELDS = (
+    "name",
     "direction",
     "interface_type",
     "semantic_description",
@@ -314,6 +315,7 @@ class IcdToolGroup(BaseToolGroup):
                 "type": "object",
                 "properties": {
                     "id": {"type": "string", "description": "UUID of the ICD."},
+                    "name": {"type": "string", "description": "New ICD name."},
                     "direction": {"type": "string"},
                     "interface_type": {"type": "string"},
                     "semantic_description": {"type": "string"},
