@@ -262,6 +262,47 @@ def test_icd_create_rejects_out_of_rule_extended_value(
     assert rejected.error_code == "VALIDATION_ERROR"
 
 
+def test_icd_free_text_interface_type_is_accepted_on_create_and_update(
+    e2e_tenant, e2e_workspace, e2e_userrole_member, e2e_api_key_member
+) -> None:
+    """#2438: ``interface_type`` is free text (128), not the legacy enum.
+
+    The definition is bootstrapped on purpose: its ``interface_type`` entry was
+    derived from the model's ``IcdType`` choices, which is exactly why MCP
+    rejected ``"CAN, LIN, FlexRay"`` while REST accepted it.
+    """
+    call_command("bootstrap_attribute_definitions", tenant=str(e2e_tenant.id))
+    source_id, target_id = _create_architecture_pair(
+        str(e2e_workspace.id), e2e_api_key_member
+    )
+
+    created = _dispatch(
+        "icd.create",
+        {
+            "workspace_id": str(e2e_workspace.id),
+            "name": "free-text-icd",
+            "source_element_id": source_id,
+            "target_element_id": target_id,
+            "interface_type": "CAN, LIN, FlexRay",
+        },
+        e2e_api_key_member,
+    )
+    assert created.success is True, created.message
+    icd_id = created.data["icd"]["id"]
+    assert created.data["icd"]["interface_type"] == "CAN, LIN, FlexRay"
+
+    updated = _dispatch(
+        "icd.update",
+        {"id": icd_id, "interface_type": "KNX-Bus (TP), Schaltausgänge 230 V"},
+        e2e_api_key_member,
+    )
+    assert updated.success is True, updated.message
+    assert (
+        updated.data["icd"]["interface_type"]
+        == "KNX-Bus (TP), Schaltausgänge 230 V"
+    )
+
+
 def test_icd_read_allowed_and_write_denied_for_viewer(
     e2e_workspace,
     e2e_userrole_member,

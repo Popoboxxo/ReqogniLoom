@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- fix(mcp): `icd.create`/`icd.update` validate only extended attributes and the Artifact system fields against the workspace attribute definition, so `interface_type` accepts the same free text (max 128 chars) as REST instead of the legacy `IcdType` enum the definition derived from the model choices (#2438)
+- fix(mcp): a wrongly typed tool argument names the accepted enum values in the error (`Field 'probability' must be string (one of ['high', 'low', 'medium'])`) instead of a bare type name; `Risk.probability`/`impact` are `low|medium|high` on both transports, `detection` is the 1..10 integer (#2439)
+
 ## [1.9.0-beta.12] — 2026-12-13
 
 ### Added

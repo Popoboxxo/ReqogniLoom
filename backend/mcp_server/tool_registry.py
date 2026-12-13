@@ -1968,6 +1968,13 @@ class ToolRegistry:
             if any(_json_type_matches(str(kind), value) for kind in allowed):
                 continue
             expected = " or ".join(str(kind) for kind in allowed)
+            enum_values = spec.get("enum")
+            if isinstance(enum_values, list) and enum_values:
+                # #2439: name the accepted values. A bare "must be string" left
+                # an agent guessing the scale -- Risk.probability/impact are
+                # low|medium|high on BOTH transports, not the 1..10 a numeric
+                # reading of the risk matrix suggests.
+                expected += f" (one of {enum_values})"
             return ToolResult.error(
                 "VALIDATION_ERROR",
                 f"Field '{name}' must be {expected}; got {type(value).__name__}.",
