@@ -270,6 +270,42 @@ class TestIcdWriteResponsesCarryStatus:
         assert response.data["status"]
 
 
+class TestIcdPartialUpdateForwardsName:
+    """#2435: a PATCHed ``name`` reaches the service and comes back renamed."""
+
+    def test_partial_update_forwards_name_and_returns_the_new_name(self) -> None:
+        factory = APIRequestFactory()
+        req = factory.patch(
+            f"/api/v1/icds/{FAKE_ICD_ID}/",
+            data={"name": "Renamed ICD"},
+            format="json",
+        )
+        req.auth_context = _make_auth_context()
+
+        view = IcdViewSet.as_view({"patch": "partial_update"})
+
+        fake_icd = MagicMock()
+        fake_icd.id = FAKE_ICD_ID
+        fake_icd.name = "Renamed ICD"
+        fake_result = MagicMock()
+        fake_result.icd = fake_icd
+        fake_result.current_version.version_number = 2
+        fake_result.current_version.direction = "unidirectional"
+
+        with patch(
+            "rest_api.icd_views.get_auth_context", return_value=req.auth_context
+        ):
+            with patch("rest_api.icd_views.get_user"):
+                with patch(
+                    "rest_api.icd_views.update_icd", return_value=fake_result
+                ) as service:
+                    response = view(req, pk=str(FAKE_ICD_ID))
+
+        assert response.status_code == 200
+        assert response.data["name"] == "Renamed ICD"
+        assert service.call_args.kwargs["payload"].name == "Renamed ICD"
+
+
 class TestIcdViewSetErrorMessageMasking:
     """SA-03 / issue #697 (CWE-209): typed handlers must not forward arbitrary
     exception text.

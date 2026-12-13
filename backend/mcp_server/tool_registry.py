@@ -2080,14 +2080,17 @@ class ToolRegistry:
             # But when the fence denied because *no target workspace could be
             # resolved* and the reason is a parameter-level defect of the call
             # (missing/typo'd/malformed target id), answer with the validation
-            # class (JSON-RPC -32602 on the direct-method path, the same
-            # error the tool's own parameter validation would raise) instead
-            # of the workspace-scope text, which used to mask the real cause.
+            # class (JSON-RPC -32602 / HTTP 400, the same error the tool's own
+            # parameter validation would raise) instead of the workspace-scope
+            # text, which used to mask the real cause.
             param_error = self._unresolved_target_param_error(
                 tool_name, params, context.scope_workspace_id
             )
             if param_error is not None:
-                return ToolResult.error("VALIDATION_ERROR", param_error)
+                # #2434: the same argument-contract error as the tool's own
+                # validation -- a JSON-RPC -32602 (HTTP 400), never a 200
+                # result flagged ``isError``.
+                return ToolResult.invalid_params(param_error)
             return ToolResult.error("PERMISSION_DENIED", fence_error)
 
         if fence_filtered and getattr(context.gate_ctx, "api_key_workspace_ids", ()):
@@ -2189,7 +2192,8 @@ class ToolRegistry:
                 tool_name, params, context.scope_workspace_id
             )
             if param_error is not None:
-                return ToolResult.error("VALIDATION_ERROR", param_error)
+                # #2434: same protocol-error contract as the fenced path above.
+                return ToolResult.invalid_params(param_error)
             return ToolResult.error("PERMISSION_DENIED", unscoped_error)
 
         if self._is_bootstrap_candidate(
