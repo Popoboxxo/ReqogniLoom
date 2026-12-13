@@ -380,6 +380,58 @@ class TestWireErrorContract:
         assert SCOPE_MESSAGE_FRAGMENT in response["error"]["message"]
 
 
+class TestTargetParameterErrorsAreProtocolErrors:
+    """#2434: a target-parameter defect is -32602 under ``tools/call``.
+
+    The fence / unscoped-write denial used to return ``ToolResult.error(...)``
+    without ``protocol_error``, so the standard ``tools/call`` envelope answered
+    HTTP 200 with ``result.isError`` for a call that never satisfied its
+    argument contract. Only the direct-method path looked like a JSON-RPC
+    error. It is the same contract as the tool's own argument validation
+    (#2334).
+    """
+
+    @staticmethod
+    def _tools_call(
+        tool_name: str, arguments: dict[str, Any], api_key: str
+    ) -> dict[str, Any]:
+        from mcp_server.protocol_handler import ProtocolHandler
+        from mcp_server.tool_registry import ToolRegistry
+
+        handler = ProtocolHandler(tool_registry=ToolRegistry())
+        frame = {
+            "jsonrpc": "2.0",
+            "method": "tools/call",
+            "id": 11,
+            "params": {"name": tool_name, "arguments": arguments},
+        }
+        return handler.handle_http_request(
+            body=json.dumps(frame).encode(), headers={"HTTP_X_API_KEY": api_key}
+        )
+
+    @pytest.mark.parametrize("tool_name", ["requirement.delete", "test.delete"])
+    def test_missing_target_id_is_invalid_params(
+        self, tool_name: str, fenced_key: str
+    ) -> None:
+        response = self._tools_call(tool_name, {}, fenced_key)
+
+        assert "result" not in response, response
+        assert response["error"]["code"] == -32602  # Invalid params
+        assert "'id'" in response["error"]["message"]
+
+    def test_foreign_target_uuid_stays_permission_denied(
+        self, fenced_key: str, foreign_requirement: Requirement
+    ) -> None:
+        """The 403 fence is unchanged: a resolvable foreign id is not a param error."""
+        response = self._tools_call(
+            "requirement.delete", {"id": str(foreign_requirement.id)}, fenced_key
+        )
+
+        assert "result" not in response, response
+        assert response["error"]["code"] == -32001  # Permission denied
+        assert SCOPE_MESSAGE_FRAGMENT in response["error"]["message"]
+
+
 # ---------------------------------------------------------------------------
 # 5. Unfenced key path unchanged
 # ---------------------------------------------------------------------------

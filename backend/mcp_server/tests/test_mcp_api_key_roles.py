@@ -250,6 +250,27 @@ class TestMcpApiKeyRolePropagation:
 
 
 # ---------------------------------------------------------------------------
+# #2434: a missing target id is a JSON-RPC -32602 (HTTP 400), not 200 isError
+# ---------------------------------------------------------------------------
+
+
+class TestTargetParameterErrorIsAProtocolError:
+    """The delete-without-target diagnosis keeps the argument-error contract."""
+
+    @pytest.mark.parametrize("tool_name", ["requirement.delete", "test.delete"])
+    def test_missing_target_id_answers_http_400(
+        self, admin_client: Client, tool_name: str
+    ) -> None:
+        response = _tools_call(admin_client, tool_name)
+
+        assert response.status_code == 400, response.content
+        body = response.json()
+        assert "result" not in body, body
+        assert body["error"]["code"] == -32602  # Invalid params
+        assert "'id'" in body["error"]["message"]
+
+
+# ---------------------------------------------------------------------------
 # [REQ-127] Negative probes: broken role assignment/propagation must fail loudly
 # ---------------------------------------------------------------------------
 
