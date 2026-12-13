@@ -523,7 +523,7 @@ Damit ist der öffentliche Ein-Befehl-Weg nur noch eine Datei + ein CI-Check ent
 
 **Auszug `publish-npm.yml` (OIDC, keine Long-Lived-Tokens):**
 ```yaml
-name: Publish npm package
+name: Publish - npm (DRAFT)
 on:
   push:
     tags: ['v*.*.*']

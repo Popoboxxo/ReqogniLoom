@@ -23,7 +23,7 @@
 # may only depend on jobs in the SAME file, and `ci` lives in ci.yml. This
 # workflow therefore ASSUMES CI is green (gate it via branch protection and the
 # `release` environment before activation).
-name: Client smoke (DRAFT)
+name: Check - Client Smoke (DRAFT)
 
 on:
   workflow_dispatch:

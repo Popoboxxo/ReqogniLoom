@@ -13,7 +13,7 @@
 #     (https://popoboxxo.github.io/ReqogniLoom/), all asset references inside
 #     `site/` are relative (`./assets/...`).
 
-name: Deploy GitHub Pages
+name: Docs - GitHub Pages
 
 on:
   push:

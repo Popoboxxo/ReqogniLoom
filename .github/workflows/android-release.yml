@@ -1,4 +1,4 @@
-name: Android release APKs
+name: Release - Android APK
 
 # Delivery path for the Android client: on a `v*` tag build the SIGNED release
 # APK and the debug APK, name them
@@ -51,7 +51,11 @@ jobs:
   release-apks:
     name: Build and attach signed APKs
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # 60 min, not 45: the timeout bounds job execution only (SDK setup, the
+    # Gradle builds, the artifact upload), so a slow runner must not be the
+    # constraint. It does not bound the wait for the `release` environment
+    # reviewer — that happens before the job starts and is unbounded by design.
+    timeout-minutes: 60
     # SEC-08 parity with docker-publish.yml: a signed APK attached to a release
     # is published material, so it passes the same reviewer gate as the images
     # built from the same tag. `environment:` alone is NOT a gate (see the

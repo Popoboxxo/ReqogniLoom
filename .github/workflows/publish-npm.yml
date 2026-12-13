@@ -29,7 +29,7 @@
 # may only depend on jobs in the SAME file, and `ci` lives in ci.yml. This
 # workflow therefore ASSUMES CI is green (gate it via branch protection and the
 # `release` environment before activation).
-name: Publish npm package (DRAFT)
+name: Publish - npm (DRAFT)
 
 on:
   workflow_dispatch:
