@@ -48,6 +48,7 @@ from rest_api.api_key_serializers import (
     ApiKeyCreateSerializer,
     ApiKeyErrorResponseSerializer,
     ApiKeyMetadataSerializer,
+    ApiKeyUpdateSerializer,
 )
 from rest_api.serializers import (
     StandardPagination,
@@ -69,6 +70,7 @@ class ApiKeyViewSet(ViewSet):
     list:    GET  /api/v1/api-keys/         — metadata-only listing
     retrieve:GET  /api/v1/api-keys/<pk>/    — metadata for one key
     create:  POST /api/v1/api-keys/         — create, plaintext returned once
+    partial_update: PATCH /api/v1/api-keys/<pk>/ — toggle the capture right (#2456)
     destroy: DEL  /api/v1/api-keys/<pk>/    — revoke key
 
     Authentication: Bearer token (AuthTenancyAuthentication via DRF default classes).
@@ -427,6 +429,91 @@ class ApiKeyViewSet(ViewSet):
             },
             status=status.HTTP_201_CREATED,
         )
+
+    # -- partial_update (PATCH /api/v1/api-keys/<pk>/) ---------------------
+
+    @extend_schema(
+        request=ApiKeyUpdateSerializer,
+        responses={
+            200: ApiKeyMetadataSerializer,
+            400: OpenApiResponse(
+                response=ApiKeyErrorResponseSerializer,
+                description="Unknown field or a non-boolean 'capture_enabled'.",
+            ),
+            404: OpenApiResponse(
+                response=ApiKeyErrorResponseSerializer,
+                description="Key not found or not owned by the caller.",
+            ),
+        },
+    )
+    def partial_update(
+        self, request: Request, pk: str | None = None, **kwargs: Any
+    ) -> Response:
+        """Update the one mutable key property: the capture right (#2456).
+
+        ``capture_enabled`` is a privacy switch (ADR-032), so its owner must be
+        able to flip and audit it without a DB admin. Ownership is enforced by
+        the service; a foreign or missing key answers 404 like
+        :meth:`retrieve`/:meth:`destroy` so existence is never disclosed.
+
+        Returns 200 with the updated metadata, 400 for an invalid body, 404 for
+        a foreign/unknown key and 401 when unauthenticated.
+        """
+        user_id = self._get_user_id(request)
+        if user_id is None:
+            return Response(
+                build_error_response(code="authentication_required", message="Not authenticated"),
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        if not pk:
+            return Response(
+                build_error_response(code="NOT_FOUND", message="Key ID is required."),
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        try:
+            key_uuid = UUID(pk)
+        except (ValueError, AttributeError):
+            return Response(
+                build_error_response(code="NOT_FOUND", message="Invalid key ID."),
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        serializer = ApiKeyUpdateSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(
+                build_error_response(
+                    code="VALIDATION_ERROR",
+                    details=[
+                        {"field": field, "errors": errors}
+                        for field, errors in serializer.errors.items()
+                    ],
+                ),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            self._authn.set_api_key_capture_enabled(
+                api_key_id=key_uuid,
+                user_id=UUID(user_id),
+                enabled=serializer.validated_data["capture_enabled"],
+            )
+        except AuthenticationFailed:
+            # Missing key or wrong owner: same 404 as the read/revoke paths.
+            return Response(
+                build_error_response(code="NOT_FOUND", message="Key not found."),
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        match = next(
+            (
+                k
+                for k in self._authn.list_api_keys(user_id=UUID(user_id))
+                if k.get("id") == str(key_uuid)
+            ),
+            None,
+        )
+        return Response(match, status=status.HTTP_200_OK)
 
     # -- destroy (DELETE /api/v1/api-keys/<pk>/) ---------------------------
 

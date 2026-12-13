@@ -8,12 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- fix(traceability): `manage.py check_artifact_backing --fix` repairs legacy rows without a backing `Artifact` (e.g. a `GlossaryTerm` with `artifact_id: null`, which could not be a TraceLink endpoint) instead of only reporting them; workspace-less rows stay skipped (#2454).
+- fix(api-keys): `capture_enabled` is part of the key metadata (`GET /api/v1/api-keys/`, `.../<pk>/`) and togglable via `PATCH /api/v1/api-keys/<pk>/` (#2456) — owner-scoped like revoke, effective immediately (no cached claims), so the ADR-032 capture right no longer needs a database admin.
+- fix(traceability): a `ChangeRequest` is wireable again (#2443) — `references` accepts it as a source (`ChangeRequest -> *`) and `documented-in` accepts `ChangeRequest -> Document`; both the built-in catalog and the stored tenant/workspace definitions (data migration `0018`) are updated, so existing installations get the pairs without a re-provision.
+
+### Fixed
 - fix(docs): the `test_plan.*` MCP group delivers 6 tools (create/read/update/outdate/reactivate/query), not 7 (#2433) — the `1.9.0-beta.12` section and its release report now state the real number, matching `docs/agent-templates/tool-manifest.json`
 - fix(mcp): a missing, typo'd or malformed target id on a `*.delete`/`*.update` answers JSON-RPC `-32602 INVALID_PARAMS` (HTTP 400) instead of a `200` result flagged `isError`; a foreign but resolvable id keeps the `-32001`/`403` fence (#2434)
 - fix(icd): `PATCH /api/v1/icds/{id}/` persists `name` (the manager merged every contract field except it, so the call answered `200` with a bumped version and the old name), and a payload that changes nothing no longer records a revision or advances the version counter (#2435)
-- fix(mcp): `icd.create`/`icd.update` no longer hand `interface_type` to the workspace attribute definition, so it accepts the same free text (max 128 chars) as REST instead of the legacy `IcdType` enum the definition derived from the model choices (#2438)
-- fix(mcp): a wrongly typed tool argument names the accepted enum values in the error (`Field 'probability' must be string (one of ['high', 'low', 'medium'])`) instead of a bare type name; `Risk.probability`/`impact` are `low|medium|high` on both transports, `detection` is the 1..10 integer (#2439)
-- fix(capture): an invalid `Requirement.type` is normalised (semantic labels such as `functional`) or dropped at capture, and rejected at the domain boundary with a 400 naming the field instead of an unmapped 500 on accept (#2441)
 
 ## [1.9.0-beta.12] — 2026-12-13
 

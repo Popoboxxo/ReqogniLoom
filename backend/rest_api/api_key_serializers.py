@@ -535,8 +535,28 @@ class ApiKeyMetadataSerializer(serializers.Serializer):
     scope = serializers.CharField(allow_null=True)
     tool_groups = serializers.ListField(child=serializers.CharField())
     workspace_ids = serializers.ListField(child=serializers.UUIDField())
+    # #2456: the per-key capture right, visible to its owner.
+    capture_enabled = serializers.BooleanField()
     expires_at = serializers.DateTimeField(allow_null=True)
     expired = serializers.BooleanField()
+
+
+class ApiKeyUpdateSerializer(serializers.Serializer):
+    """Request body of ``PATCH /api/v1/api-keys/<pk>/`` (#2456).
+
+    Deliberately one field: the capture right is the only key property that is
+    mutable after creation (name/scope/workspace fence are issuance decisions,
+    revocation has its own DELETE). ``required=True`` so an empty PATCH is a
+    400 instead of a silent no-op.
+    """
+
+    capture_enabled = serializers.BooleanField(
+        required=True,
+        help_text=(
+            "ADR-032: grant or withdraw the 'capture' right. It never grants "
+            "the right to accept a proposal; decisions stay human-only."
+        ),
+    )
 
 
 class ApiKeyValidationErrorDetailSerializer(serializers.Serializer):
