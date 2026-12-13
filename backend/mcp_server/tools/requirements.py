@@ -1229,6 +1229,13 @@ class RequirementsToolGroup(BaseToolGroup):
                 workspace_id=req.artifact.workspace_id,
                 ctx=auth_context,
             )
+        except PermissionDeniedError as exc:
+            # Item-level rule set (#1716): ``reactivate`` is a write, so a
+            # caller with only a ``read`` grant on the artifact is refused here
+            # exactly like ``requirement.update``/``requirement.outdate``
+            # refuse it. Without this branch the shared guard's 403 fell into
+            # the catch-all below and was masked as INTERNAL_ERROR.
+            return ToolResult.error("PERMISSION_DENIED", str(exc))
         except ValueError as exc:
             return ToolResult.error("INVALID_STATE", str(exc))
         except Exception:

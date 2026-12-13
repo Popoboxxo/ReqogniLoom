@@ -648,8 +648,10 @@ class WorkflowTransitionsMixin:
             200 ``{id, previous_state, new_state}`` (plus the refreshed entity
                 when the ViewSet embeds one, exactly as ``transitions/`` does),
             400 when the item is not currently outdated,
-            403 without the write role,
-            404 when the item does not exist.
+            403 without the write role, or with only a ``read``-level item rule
+                on this artifact (same gate as ``DELETE``, #1716),
+            404 when the item does not exist, or when an explicit ``none``
+                item rule hides it.
         """
         from rest_api.serializers import build_error_response, detect_lang  # see transitions()
 
