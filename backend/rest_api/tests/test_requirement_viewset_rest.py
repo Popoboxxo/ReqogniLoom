@@ -605,7 +605,9 @@ def test_history_rejects_non_integer_pagination_params() -> None:
     resp = client.get(f"/api/v1/requirements/{req_id}/history/?page=abc")
 
     assert resp.status_code == 400, resp.content
-    assert resp.json()["error"]["message"] == "page and page_size must be integers"
+    body = resp.json()
+    assert body["error"]["code"] == "VALIDATION_ERROR"
+    assert body["error"]["details"][0]["field"] == "page"
 
 
 # ---------------------------------------------------------------------------

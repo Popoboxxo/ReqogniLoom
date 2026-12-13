@@ -197,7 +197,11 @@ from persistence.qdrant_config import (
     QDRANT_DISTANCE_ATTRS,
 )
 from rest_api.auth_enforcer import get_auth_context
-from rest_api.query_params import parse_page_size, reject_unknown_query_params
+from rest_api.query_params import (
+    parse_page,
+    parse_page_size,
+    reject_unknown_query_params,
+)
 from rest_api.serializers import build_error_response, detect_lang
 from rest_api.throttling import MemoryWebhookRateThrottle
 
@@ -334,22 +338,25 @@ def _auth_or_401(request: Request, lang: str):
 def _parse_page_window(
     request: Request, lang: str, *, maximum: int | None = None
 ) -> tuple[int, int, Response | None]:
-    """Parse ``?page=&page_size=`` with the API-wide page-size semantics (#2361).
+    """Parse ``?page=&page_size=`` with the API-wide pagination semantics.
 
-    ``page_size`` below 1 or non-numeric is a 400 naming the parameter, never a
-    silent clamp to 1 or to the default; an over-large value is clamped to
-    *maximum* (the response echoes the applied value). Returns
-    ``(page, page_size, error_response)`` with at most one of the last two
-    elements meaningful, mirroring ``parse_workspace_id``.
+    Both parameters go through the one shared parser (#2361, and the ``page``
+    counterpart of it): ``page``/``page_size`` below 1 or non-numeric is a 400
+    naming the parameter — never a silent clamp to 1 or to the default, and
+    never a 404 "resource not found" for a malformed request. An over-large
+    ``page_size`` is clamped to *maximum* (the response echoes the applied
+    value); a page beyond the last one is not a request defect and stays an
+    empty page. Returns ``(page, page_size, error_response)`` with at most one
+    of the last two elements meaningful, mirroring ``parse_workspace_id``.
     """
     try:
-        page = int(request.query_params.get("page", 1))
-    except (TypeError, ValueError):
+        page = parse_page(request.query_params.get("page", 1))
+    except ValueError as exc:
         return 0, 0, Response(
             build_error_response(
                 "VALIDATION_ERROR",
                 lang,
-                details=[{"field": "page", "errors": ["must be an integer."]}],
+                details=[{"field": "page", "errors": [str(exc)]}],
             ),
             status=status.HTTP_400_BAD_REQUEST,
         )

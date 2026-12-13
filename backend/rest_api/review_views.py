@@ -134,7 +134,11 @@ _PAGINATION_PARAMETERS = [
         type=int,
         location=OpenApiParameter.QUERY,
         required=False,
-        description="1-based page number (default 1).",
+        description=(
+            "1-based page number (default 1). Values below 1 or non-numeric "
+            "values are rejected with 400 VALIDATION_ERROR ('page' in "
+            "error.details); a page beyond the last one answers 404."
+        ),
     ),
     OpenApiParameter(
         name="page_size",

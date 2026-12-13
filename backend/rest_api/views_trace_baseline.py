@@ -405,10 +405,11 @@ class TraceLinkViewSet(BaseEntityViewSet):
         (``LIMIT``/``OFFSET`` pushed down to the DB), and titles/dicts are
         only built for the current page.
 
-        INT-05 (AUD-2026-09-073): ``paginate_queryset`` raises DRF's
-        ``NotFound`` for an invalid ``page`` (0/abc/out-of-range). The caller
-        re-raises it so it reaches the framework as a **404** instead of
-        being rewritten to a 500.
+        INT-05 (AUD-2026-09-073): ``paginate_queryset`` raises a DRF exception
+        for a ``page`` it cannot use — ``InvalidPageNumber`` (400) for a value
+        that cannot be a page number, ``NotFound`` (404) for a well-formed page
+        beyond the last one. The caller re-raises both so they reach the
+        framework with their own status instead of being rewritten to a 500.
         """
         links_qs = svc.list_links_for_workspace_queryset(
             workspace_id=workspace_id, ctx=ctx, link_type=link_type

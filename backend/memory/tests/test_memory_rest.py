@@ -1112,6 +1112,22 @@ class TestSystemMemoryEntriesRest:
         with active_tenant() as tenant:
             response = _admin_client(tenant).get(f"{_ENTRIES_URL}?scope=global&page=abc")
             assert response.status_code == 400
+            body = response.json()
+            assert body["error"]["code"] == "VALIDATION_ERROR"
+            assert body["error"]["details"][0]["field"] == "page"
+
+    def test_page_below_one_returns_400(self):
+        """``page=0``/``-1`` are malformed, not "page 1, please" (same rule as
+        ``page_size``; the memory list parses ``page`` itself)."""
+        with active_tenant() as tenant:
+            for raw in ("0", "-1"):
+                response = _admin_client(tenant).get(
+                    f"{_ENTRIES_URL}?scope=global&page={raw}"
+                )
+                assert response.status_code == 400, (raw, response.content)
+                assert (
+                    response.json()["error"]["details"][0]["field"] == "page"
+                )
 
     def test_nonexistent_workspace_id_returns_404(self):
         with active_tenant() as tenant:

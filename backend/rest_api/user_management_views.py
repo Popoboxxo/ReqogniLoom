@@ -141,9 +141,11 @@ class UserViewSet(ViewSet):
         users = list(self._accounts.list_for_tenant(tenant_id=ctx.tenant_id))
 
         # INT-05 (AUD-2026-09-074): paginated via ``StandardPagination``. The
-        # paginator is resolved *outside* any broad ``try/except`` so its DRF
-        # ``NotFound`` (invalid ``page``) propagates as **404** rather than
-        # being swallowed into a 500 (the AUD-2026-09-073 mechanism).
+        # paginator is resolved *outside* any broad ``try/except`` so its own
+        # exceptions propagate with their own status (``InvalidPageNumber`` 400
+        # for ``page=0``/``abc``, ``NotFound`` 404 for a page beyond the last
+        # one) rather than being swallowed into a 500 (the AUD-2026-09-073
+        # mechanism).
         paginator: StandardPagination = self.pagination_class()
         page = paginator.paginate_queryset(users, request, view=self)
         if page is not None:
