@@ -1,4 +1,4 @@
-name: Android (non-required)
+name: Check - Android (non-required)
 
 # Deliberately a separate workflow, not a job in ci.yml: the Android client is a
 # second build system with its own toolchain and must never block the server

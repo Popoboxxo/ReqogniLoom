@@ -1,4 +1,4 @@
-name: CI Pipeline
+name: Check - CI Pipeline
 
 on:
   # PRs are the gate. A feature-branch push with an open PR used to start a
@@ -468,6 +468,7 @@ jobs:
           scripts/tests/test_e2e_credentials_single_source.py
           scripts/tests/test_android_release_gate.py
           scripts/tests/test_publish_environment_gates.py
+          scripts/tests/test_workflow_naming.py
           scripts/tests/test_client_release_integrity.py
 
       - name: Traceability matrix is fresh
