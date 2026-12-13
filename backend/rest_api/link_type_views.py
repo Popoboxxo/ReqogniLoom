@@ -56,9 +56,10 @@ def _paginate_list(request: Request, items: list) -> Response:
 
     INT-05 (AUD-2026-09-074): the link-type list routes used to answer with a
     bare array and ignored ``page``/``page_size``. The paginator is invoked
-    *outside* any broad ``try/except`` — an invalid ``page`` raises DRF's
-    ``NotFound`` and must propagate as **404**, never be swallowed into a 500
-    (the AUD-2026-09-073 mechanism).
+    *outside* any broad ``try/except`` — its own exceptions
+    (``InvalidPageNumber`` 400 for an unusable ``page``, ``NotFound`` 404 for a
+    page beyond the last one) must propagate with their own status, never be
+    swallowed into a 500 (the AUD-2026-09-073 mechanism).
     """
     paginator = StandardPagination()
     page = paginator.paginate_queryset(items, request)

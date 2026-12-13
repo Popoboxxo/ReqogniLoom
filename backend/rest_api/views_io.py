@@ -227,6 +227,7 @@ from rest_api.query_params import (
     parse_change_reason,
     parse_include_outdated,
     parse_int_param,
+    parse_page,
     parse_uuid_param,
     parse_workspace_id,
     reject_unknown_query_params,
@@ -670,14 +671,32 @@ class SearchViewSet(viewsets.ViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Parse pagination
+        # Parse pagination. ``page`` goes through the shared parser, so a value
+        # that cannot be a page number answers the same 400 VALIDATION_ERROR
+        # with a ``page`` entry in ``error.details`` as every
+        # ``StandardPagination`` endpoint — instead of only the details-less
+        # ValidationError the service raised for ``page < 1``.
         try:
-            page = int(request.query_params.get("page", "1"))
-            limit = int(request.query_params.get("limit", "20"))
-        except ValueError:
+            page = parse_page(request.query_params.get("page", 1))
+        except ValueError as exc:
             return Response(
                 build_error_response(
-                    "VALIDATION_ERROR", lang, message="page and limit must be integers"
+                    "VALIDATION_ERROR",
+                    lang,
+                    details=[{"field": "page", "errors": [str(exc)]}],
+                ),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            limit = int(request.query_params.get("limit", "20"))
+        except (TypeError, ValueError):
+            return Response(
+                build_error_response(
+                    "VALIDATION_ERROR",
+                    lang,
+                    details=[
+                        {"field": "limit", "errors": ["must be an integer."]}
+                    ],
                 ),
                 status=status.HTTP_400_BAD_REQUEST,
             )

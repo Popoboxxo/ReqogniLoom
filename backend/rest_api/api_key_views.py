@@ -172,13 +172,14 @@ class ApiKeyViewSet(ViewSet):
         """Return metadata-only listing of the authenticated user's API keys.
 
         INT-05 (AUD-2026-09-074): paginated via ``StandardPagination``. The
-        paginator is a DRF property resolved here; it raises DRF's ``NotFound``
-        for an invalid ``page`` (e.g. ``page=0``/``page=abc``/out of range), and
-        that propagates as **404** — it must therefore run *outside* any broad
-        ``try/except`` that would turn it into a 500 (the AUD-2026-09-073
-        mechanism). The service call below cannot raise ``NotFound`` for a
-        missing resource (a user's own key list is simply empty), so it stays
-        inside its own narrow guard.
+        paginator is a DRF property resolved here; it raises ``InvalidPageNumber``
+        (400) for a ``page`` that cannot be a page number (``page=0``,
+        ``page=abc``, negative) and DRF's ``NotFound`` (404) only for a
+        well-formed page beyond the last one. Both must therefore run *outside*
+        any broad ``try/except`` that would turn them into a 500 (the
+        AUD-2026-09-073 mechanism). The service call below cannot raise
+        ``NotFound`` for a missing resource (a user's own key list is simply
+        empty), so it stays inside its own narrow guard.
         """
         user_id = self._get_user_id(request)
         if user_id is None:

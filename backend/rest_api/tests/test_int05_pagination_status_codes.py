@@ -13,9 +13,19 @@ Two audit findings, one hardening unit:
 * **AUD-2026-09-073** — ``GET /api/v1/tracelinks/`` and ``GET /api/v1/glossary/``
   resolved pagination *inside* a broad ``try/except Exception``, so DRF's
   ``NotFound`` for an invalid ``page`` was rewritten to a **500**. The
-  pagination call was hoisted outside the guard; invalid ``page`` now yields
-  **404** (consistent with ``/workspaces/``), a genuinely missing resource
-  still yields **404**, and only real service failures stay 500.
+  pagination call was hoisted outside the guard; an unusable ``page`` now
+  answers with its own status, a genuinely missing resource still yields
+  **404**, and only real service failures stay 500.
+
+**Later refinement of the same surface** (system audit, LOW): the two parameters
+of the paginator disagreed. ``page_size`` answered ``400 VALIDATION_ERROR`` with
+a ``details`` entry, while ``page`` fell through to DRF's ``404``
+``{"detail": "Invalid page."}`` — so ``?page=0``/``?page=abc``/``?page=-1`` were
+reported as "resource not found" although they are malformed requests. Those
+values are now a ``400 VALIDATION_ERROR`` with ``details[0].field == "page"``,
+exactly like ``page_size`` (``StandardPagination``); a *well-formed* page beyond
+the last one (``?page=99999999`` on a one-page result) is not malformed and
+keeps its **404**. Both branches are pinned below.
 
 The tests are intentionally black-box (real HTTP through a logged-in client) so
 they exercise the exact transport the audit measured live.
@@ -155,7 +165,7 @@ class TestListEndpointsPaginationShape:
 
 
 class TestListEndpointsPageSizeAndErrors:
-    """``page``/``page_size`` are honoured, invalid ``page`` is a clean 404."""
+    """``page``/``page_size`` are honoured; unusable values are clean 400s."""
 
     def test_page_size_caps_results_and_echoes_applied_size(self, admin_client):
         resp = admin_client.get("/api/v1/link-type-defaults/?page_size=2")
@@ -164,29 +174,50 @@ class TestListEndpointsPageSizeAndErrors:
         assert body["page_size"] == 2
         assert len(body["results"]) <= 2
 
-    @pytest.mark.parametrize("bad_page", ["0", "abc", "99999999", "-1"])
-    def test_invalid_page_on_users_is_404(self, admin_client, bad_page):
+    @pytest.mark.parametrize("bad_page", ["0", "abc", "-1"])
+    def test_unusable_page_on_users_is_400(self, admin_client, bad_page):
         resp = admin_client.get(f"/api/v1/users/?page={bad_page}")
-        assert resp.status_code == 404, (bad_page, resp.content)
+        assert resp.status_code == 400, (bad_page, resp.content)
+        body = resp.json()
+        assert body["error"]["code"] == "VALIDATION_ERROR"
+        assert body["error"]["details"][0]["field"] == "page"
 
-    @pytest.mark.parametrize("bad_page", ["0", "abc", "99999999"])
-    def test_invalid_page_on_api_keys_is_404(self, self_client, bad_page):
+    @pytest.mark.parametrize("bad_page", ["0", "abc", "-1"])
+    def test_unusable_page_on_api_keys_is_400(self, self_client, bad_page):
         resp = self_client.get(f"/api/v1/api-keys/?page={bad_page}")
-        assert resp.status_code == 404, (bad_page, resp.content)
+        assert resp.status_code == 400, (bad_page, resp.content)
+        assert resp.json()["error"]["details"][0]["field"] == "page"
 
-    @pytest.mark.parametrize("bad_page", ["0", "abc", "99999999"])
-    def test_invalid_page_on_link_type_defaults_is_404(self, admin_client, bad_page):
+    def test_out_of_range_page_on_users_stays_404(self, admin_client):
+        """Well-formed but beyond the last page: still the original 404.
+
+        This is the deliberate boundary — only a value that cannot be a page
+        number is a 400; asking for more pages than exist is not malformed.
+        """
+        resp = admin_client.get("/api/v1/users/?page=99999999")
+        assert resp.status_code == 404, resp.content
+
+    @pytest.mark.parametrize("bad_page", ["0", "abc", "-1"])
+    def test_unusable_page_on_link_type_defaults_is_400(
+        self, admin_client, bad_page
+    ):
         resp = admin_client.get(f"/api/v1/link-type-defaults/?page={bad_page}")
-        assert resp.status_code == 404, (bad_page, resp.content)
+        assert resp.status_code == 400, (bad_page, resp.content)
+        assert resp.json()["error"]["details"][0]["field"] == "page"
 
-    @pytest.mark.parametrize("bad_page", ["0", "abc", "99999999"])
-    def test_invalid_page_on_workspace_link_types_is_404(
+    def test_out_of_range_page_on_link_type_defaults_stays_404(self, admin_client):
+        resp = admin_client.get("/api/v1/link-type-defaults/?page=99999999")
+        assert resp.status_code == 404, resp.content
+
+    @pytest.mark.parametrize("bad_page", ["0", "abc", "-1"])
+    def test_unusable_page_on_workspace_link_types_is_400(
         self, admin_client, workspace, bad_page
     ):
         resp = admin_client.get(
             f"/api/v1/workspaces/{workspace.id}/link-type-definitions/?page={bad_page}"
         )
-        assert resp.status_code == 404, (bad_page, resp.content)
+        assert resp.status_code == 400, (bad_page, resp.content)
+        assert resp.json()["error"]["details"][0]["field"] == "page"
 
 
 # ---------------------------------------------------------------------------
@@ -203,11 +234,11 @@ def _make_requirement(tenant: Tenant, workspace: Workspace, title: str) -> Requi
     )
 
 
-class TestInvalidPageIs404NotFoundNot500:
-    """Invalid ``page`` must never be rewritten into a 500 by a broad handler."""
+class TestInvalidPageIs400Or404Never500:
+    """An unusable ``page`` must never be rewritten into a 500 by a broad handler."""
 
-    @pytest.mark.parametrize("bad_page", ["0", "abc", "99999999", "-1"])
-    def test_tracelinks_invalid_page_is_404(
+    @pytest.mark.parametrize("bad_page", ["0", "abc", "-1"])
+    def test_tracelinks_unusable_page_is_400(
         self, admin_client, tenant, workspace, bad_page
     ):
         set_request_tenant(tenant.id)
@@ -220,10 +251,19 @@ class TestInvalidPageIs404NotFoundNot500:
         resp = admin_client.get(
             f"/api/v1/tracelinks/?workspace_id={workspace.id}&page={bad_page}"
         )
-        assert resp.status_code == 404, (bad_page, resp.content)
+        assert resp.status_code == 400, (bad_page, resp.content)
+        assert resp.json()["error"]["details"][0]["field"] == "page"
 
-    @pytest.mark.parametrize("bad_page", ["0", "abc", "99999999"])
-    def test_glossary_invalid_page_is_404(
+    def test_tracelinks_out_of_range_page_is_404(
+        self, admin_client, tenant, workspace
+    ):
+        resp = admin_client.get(
+            f"/api/v1/tracelinks/?workspace_id={workspace.id}&page=99999999"
+        )
+        assert resp.status_code == 404, resp.content
+
+    @pytest.mark.parametrize("bad_page", ["0", "abc", "-1"])
+    def test_glossary_unusable_page_is_400(
         self, admin_client, tenant, workspace, bad_page
     ):
         set_request_tenant(tenant.id)
@@ -237,7 +277,24 @@ class TestInvalidPageIs404NotFoundNot500:
         resp = admin_client.get(
             f"/api/v1/glossary/?workspace_id={workspace.id}&page={bad_page}"
         )
-        assert resp.status_code == 404, (bad_page, resp.content)
+        assert resp.status_code == 400, (bad_page, resp.content)
+        assert resp.json()["error"]["details"][0]["field"] == "page"
+
+    def test_glossary_out_of_range_page_is_404(
+        self, admin_client, tenant, workspace
+    ):
+        set_request_tenant(tenant.id)
+        try:
+            GlossaryTerm.objects.create(
+                tenant=tenant, workspace=workspace, term="INT05", definition="d"
+            )
+        finally:
+            clear_request_tenant()
+
+        resp = admin_client.get(
+            f"/api/v1/glossary/?workspace_id={workspace.id}&page=99999999"
+        )
+        assert resp.status_code == 404, resp.content
 
     def test_tracelinks_malformed_workspace_is_4xx_not_500(self, admin_client):
         """A malformed ``workspace_id`` is a client error, never a 500.

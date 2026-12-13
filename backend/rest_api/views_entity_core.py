@@ -227,6 +227,7 @@ from rest_api.query_params import (
     parse_change_reason,
     parse_include_outdated,
     parse_int_param,
+    parse_page,
     parse_page_size,
     parse_uuid_param,
     parse_workspace_id,
@@ -2662,7 +2663,9 @@ class RequirementHistoryView(APIView):
                 response=RequirementHistoryResponseSerializer,
                 description="One page of audit entries for this requirement.",
             ),
-            400: OpenApiResponse(description="page/page_size are not integers."),
+            400: OpenApiResponse(
+                description="page/page_size are not integers of at least 1."
+            ),
             404: OpenApiResponse(description="Requirement not found in this tenant."),
         },
     )
@@ -2676,14 +2679,20 @@ class RequirementHistoryView(APIView):
             req_pk = pk if isinstance(pk, UUID) else UUID(pk)
             req_service.get_requirement(req_pk, ctx)
 
-            # Parse pagination params
+            # Parse pagination params. Both go through the shared parser, so an
+            # unusable value answers the same 400 VALIDATION_ERROR with a
+            # ``page``/``page_size`` entry in ``details`` as ``StandardPagination``
+            # does. Before this, ``page=0`` reached ``AuditLogQuery.query`` and
+            # came back as a details-less 400 carrying that layer's raw message
+            # ("page must be >= 1, got 0.") — a second wording for one parameter.
             try:
-                page = int(request.query_params.get("page", 1))
-            except (ValueError, TypeError):
+                page = parse_page(request.query_params.get("page", 1))
+            except ValueError as exc:
                 return Response(
                     build_error_response(
-                        "VALIDATION_ERROR", lang,
-                        message="page and page_size must be integers",
+                        "VALIDATION_ERROR",
+                        lang,
+                        details=[{"field": "page", "errors": [str(exc)]}],
                     ),
                     status=status.HTTP_400_BAD_REQUEST,
                 )

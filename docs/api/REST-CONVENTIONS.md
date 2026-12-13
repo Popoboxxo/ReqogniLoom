@@ -532,16 +532,32 @@ same offset envelope:
 
 `page` (1-based) and `page_size` (default 25, hard-capped at 100) are the query
 parameters. The effective `page_size` and the ceiling `max_page_size` are echoed
-so a client can tell a *capped* page from a *short last* page. An invalid `page`
-answers **404** (`rest_api.serializers.StandardPagination`), never a 500.
+so a client can tell a *capped* page from a *short last* page.
 
-`page_size` must be an integer of at least 1: `0`, negative and non-numeric
-values answer **400 `VALIDATION_ERROR`** with a `page_size` entry in
-`error.details` (never a silent default, never a full dump), while a value above
-the ceiling is clamped to it and the applied value is echoed. Endpoints that are
+Both parameters fail the same way. A value that cannot be used at all answers
+**400 `VALIDATION_ERROR`** with a `page` / `page_size` entry in `error.details`
+(never a silent default, never a silent clamp to 1):
+
+* `page_size`: `0`, negative and non-numeric values.
+* `page`: `0`, negative, non-numeric and empty values.
+
+A value above the `page_size` ceiling is clamped to it and the applied value is
+echoed. A **well-formed but out-of-range `page`** — `?page=999` on a one-page
+result — is *not* malformed: it answers **404** (`{"detail": "Invalid page."}`
+via `rest_api.serializers.StandardPagination`) because the request asks for data
+that does not exist. `?page=last` resolves to the final page. Neither status is
+ever a 500.
+
+Endpoints that are
 not paginated at all (e.g. `/admin/theme-palettes/`, `/audit/rules/`,
 `/admin/rate-limits/global/`) declare no pagination parameters and reject
 `page`/`page_size` with the same 400 instead of ignoring them.
+
+The endpoints that page themselves instead of using `StandardPagination`
+(`/search/`, `/requirements/<id>/history/`, the workspace memory list and
+`/permission-mismatches/`) parse `page` through the same shared helper
+(`rest_api.query_params.parse_page`), so an unusable page answers the same 400
+with the same `details` entry.
 
 ### `/users/` — a completed breaking transition
 

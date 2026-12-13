@@ -834,6 +834,24 @@ class InvalidPageSize(APIException):
     status_code = status.HTTP_400_BAD_REQUEST
 
 
+class InvalidPageNumber(APIException):
+    """400 for a ``page`` that cannot be used as a page number.
+
+    The ``page_size`` twin of :class:`InvalidPageSize` (same role, same
+    response shape, different field). Before this existed the two parameters of
+    one paginator disagreed: ``?page_size=0`` answered 400 ``VALIDATION_ERROR``
+    with a ``page_size`` entry, while ``?page=0``/``?page=abc``/``?page=-1``
+    answered DRF's **404** ``{"detail": "Invalid page."}`` — no code, no
+    ``details``, no request_id.
+
+    ``detail`` carries a ready-built ``build_error_response`` body, exactly like
+    :class:`InvalidPageSize`, so ``reqogniloom_exception_handler`` passes it
+    through and both parameters answer byte-identically apart from the field
+    name.
+    """
+
+    status_code = status.HTTP_400_BAD_REQUEST
+
 
 class StandardPagination(pagination.PageNumberPagination):
     """Offset-based pagination: default 25, max 100 (REQ-L3-RA002-003, REQ-076).
@@ -871,6 +889,16 @@ class StandardPagination(pagination.PageNumberPagination):
     in ``error.details`` — see :class:`InvalidPageSize`. Only an *absent*
     parameter keeps the default, and an over-large one keeps the #571 clamp;
     both paths behave exactly as before.
+
+    ``page`` now fails like ``page_size``: a value that cannot be a page number
+    (non-integer, or below 1 — ``?page=0``/``?page=abc``/``?page=-1``) answers
+    ``400 VALIDATION_ERROR`` with a ``page`` entry in ``error.details`` — see
+    :class:`InvalidPageNumber`. The boundary against a merely *out-of-range*
+    page is deliberate and unchanged: ``?page=999`` on a one-page result is a
+    well-formed request for data that does not exist and keeps answering the
+    DRF **404** (empty page) it always did, both here and for ``?page=last``.
+    The validation lives in this class, so every paginated endpoint inherits it
+    without repeating a check (see :meth:`paginate_queryset`).
     """
 
     #: Default number of items returned per page when ``page_size`` is omitted.
@@ -881,6 +909,61 @@ class StandardPagination(pagination.PageNumberPagination):
     max_page_size = 100
     #: Query parameter selecting the 1-based page number.
     page_query_param = "page"
+
+    def paginate_queryset(
+        self, queryset: Any, request: Request, view: Any = None
+    ) -> list | None:
+        """Validate ``page`` before DRF turns an unusable one into a 404.
+
+        ``page_size`` first, ``page`` second — the order that was in effect
+        before this override (``get_page_size`` was the only pre-check), so a
+        request with *both* parameters unusable keeps naming ``page_size``.
+        The extra ``get_page_size`` call is free: it only reads the query
+        parameter and caches the result that ``super()`` then reuses.
+        """
+        self.get_page_size(request)
+        self._reject_unusable_page_number(request)
+        return super().paginate_queryset(queryset, request, view=view)
+
+    def _reject_unusable_page_number(self, request: Request) -> None:
+        """Raise :class:`InvalidPageNumber` for a ``page`` that cannot be a page.
+
+        Boundary (deliberately unchanged by this guard): a *well-formed* number
+        beyond the last page — ``?page=999`` on a one-page result, or any page
+        of an endpoint whose result set shrank — is not malformed. It keeps
+        answering DRF's ``404`` with ``{"detail": "Invalid page."}``, which the
+        exception handler maps to the standard NOT_FOUND envelope. Only a value
+        that cannot express a page at all (non-integer, ``0``, negative) is a
+        request defect and answers the 400 that ``page_size`` already used.
+
+        ``last`` is DRF's own sentinel for the final page and is passed through
+        untouched.
+        """
+        raw = request.query_params.get(self.page_query_param)
+        if raw is None:
+            return
+        # DRF resolves these itself (``?page=last`` -> the final page number).
+        if raw in self.last_page_strings:
+            return
+        # Imported locally: rest_api.query_params imports rest_api.serializers,
+        # which re-exports this module (#2361).
+        from rest_api.query_params import parse_page
+
+        try:
+            parse_page(raw, parameter=self.page_query_param)
+        except ValueError as exc:
+            raise InvalidPageNumber(
+                build_error_response(
+                    "VALIDATION_ERROR",
+                    detect_lang(request),
+                    details=[
+                        {
+                            "field": self.page_query_param,
+                            "errors": [str(exc)],
+                        }
+                    ],
+                )
+            ) from None
 
     def get_page_size(self, request: Request) -> int | None:
         """Resolve the effective page size and remember it for the envelope.
@@ -967,28 +1050,43 @@ class StandardPagination(pagination.PageNumberPagination):
         )
 
     def get_schema_operation_parameters(self, view: Any) -> list[dict[str, Any]]:
-        """Document the ``page_size`` ceiling in OpenAPI (fix #571 reopen).
+        """Document both pagination parameters in OpenAPI (fix #571 reopen).
 
         DRF's default parameter description does not mention ``max_page_size``,
-        which is exactly what made the cap invisible to API consumers.
+        which is exactly what made the cap invisible to API consumers. ``page``
+        gets the same treatment: its documented contract has to name the 400 it
+        answers for an unusable value, otherwise the schema would keep promising
+        the old 404-only behaviour.
         """
         parameters = super().get_schema_operation_parameters(view)
         for parameter in parameters:
-            if parameter.get("name") != self.page_size_query_param:
-                continue
-            parameter["schema"] = {
-                **parameter.get("schema", {"type": "integer"}),
-                "minimum": 1,
-                "maximum": self.max_page_size,
-                "default": self.page_size,
-            }
-            parameter["description"] = (
-                f"Number of results per page (default {self.page_size}, maximum "
-                f"{self.max_page_size}). Larger values are clamped to "
-                f"{self.max_page_size} (the applied value is echoed as "
-                "'page_size' in the response). Values below 1 or non-numeric "
-                "values are rejected with 400 VALIDATION_ERROR."
-            )
+            name = parameter.get("name")
+            if name == self.page_size_query_param:
+                parameter["schema"] = {
+                    **parameter.get("schema", {"type": "integer"}),
+                    "minimum": 1,
+                    "maximum": self.max_page_size,
+                    "default": self.page_size,
+                }
+                parameter["description"] = (
+                    f"Number of results per page (default {self.page_size}, maximum "
+                    f"{self.max_page_size}). Larger values are clamped to "
+                    f"{self.max_page_size} (the applied value is echoed as "
+                    "'page_size' in the response). Values below 1 or non-numeric "
+                    "values are rejected with 400 VALIDATION_ERROR."
+                )
+            elif name == self.page_query_param:
+                parameter["schema"] = {
+                    **parameter.get("schema", {"type": "integer"}),
+                    "minimum": 1,
+                    "default": 1,
+                }
+                parameter["description"] = (
+                    "1-based page number (default 1). Values below 1 or "
+                    "non-numeric values are rejected with 400 VALIDATION_ERROR "
+                    "('page' in error.details); a page beyond the last one "
+                    "answers 404 (empty page)."
+                )
         return parameters
 
     def get_paginated_response_schema(self, schema: dict[str, Any]) -> dict[str, Any]:

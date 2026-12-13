@@ -454,10 +454,11 @@ class GlossaryTermViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             return _service_error_response(e, lang)
 
         # INT-05 (AUD-2026-09-073): the pagination call is deliberately kept
-        # *outside* the ``try/except Exception`` above — DRF's ``NotFound``
-        # (invalid ``page``) must propagate to the framework as a **404**
-        # instead of being caught by the broad handler and answered as a 500.
-        # Mirrors ``WorkspaceViewSet.list``.
+        # *outside* the ``try/except Exception`` above — the paginator's own
+        # exceptions (``InvalidPageNumber`` 400 for ``page=0``/``abc``,
+        # ``NotFound`` 404 for a page beyond the last one) must reach the
+        # framework with their own status instead of being caught by the broad
+        # handler and answered as a 500. Mirrors ``WorkspaceViewSet.list``.
         return self._paginate(
             request, terms, lambda t: GlossaryTermSerializer(t).data
         )

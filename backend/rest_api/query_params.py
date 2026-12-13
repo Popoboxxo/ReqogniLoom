@@ -47,6 +47,7 @@ __all__ = [
     "parse_include_deleted",
     "parse_include_outdated",
     "parse_int_param",
+    "parse_page",
     "parse_page_size",
     "parse_uuid_param",
     "parse_workspace_id",
@@ -296,6 +297,49 @@ def reject_unknown_query_params(
     return validate_include_flag(request, lang)
 
 
+def parse_page(raw: Any, *, parameter: str = "page") -> int:
+    """Parse one explicit page number, shared by every paginated endpoint.
+
+    ``page`` and ``page_size`` belong to the same paginator, so they must reject
+    the same way. They did not: an unusable ``page_size`` answered a
+    ``400 VALIDATION_ERROR`` naming the field, while an unusable ``page`` fell
+    through to DRF's own ``NotFound`` — a **404** ``{"detail": "Invalid page."}``
+    with no ``details`` entry. A client (or monitoring that distinguishes 4xx
+    classes) therefore read ``?page=0``/``?page=abc``/``?page=-1`` as "resource
+    not found" although the request was malformed.
+
+    The boundary against a *legitimately* out-of-range page (``?page=999`` on a
+    one-page result) is deliberate: such a request is well formed and simply
+    asks for more than exists, so it keeps answering 404/empty. Only a value
+    that cannot be a page number at all — non-integer, or below 1 — is a 400.
+    That distinction lives here, in the one parser, and not in the individual
+    endpoints.
+
+    Args:
+        raw: The value as received from ``query_params``.
+        parameter: Parameter name, used in the error message.
+
+    Returns:
+        The 1-based page number to apply.
+
+    Raises:
+        ValueError: The value is not an integer or is below 1. Neither is
+            silently replaced by the default (which would hide the mistake).
+    """
+    shown = str(raw) if _is_int_literal(raw) else repr(raw)
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        raise ValueError(
+            f"{parameter} must be an integer of at least 1 (got {shown})."
+        ) from None
+    if value < 1:
+        raise ValueError(
+            f"{parameter} must be an integer of at least 1 (got {value})."
+        )
+    return value
+
+
 def parse_page_size(
     raw: Any,
     *,
@@ -326,17 +370,7 @@ def parse_page_size(
             unusable as a page size, so neither is silently replaced by a
             default or clamped to 1.
     """
-    shown = str(raw) if _is_int_literal(raw) else repr(raw)
-    try:
-        value = int(raw)
-    except (TypeError, ValueError):
-        raise ValueError(
-            f"{parameter} must be an integer of at least 1 (got {shown})."
-        ) from None
-    if value < 1:
-        raise ValueError(
-            f"{parameter} must be an integer of at least 1 (got {value})."
-        )
+    value = parse_page(raw, parameter=parameter)
     return value if maximum is None else min(value, maximum)
 
 
