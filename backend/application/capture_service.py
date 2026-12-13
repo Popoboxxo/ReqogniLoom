@@ -127,12 +127,23 @@ CAPTURE_EXPIRES_DAYS = 30
 #: suppressed for this window when the same message hash arrives again.
 CAPTURE_REJECTED_DEDUP_DAYS = 7
 
-#: Artifact types a *create* proposal may target in v1 (decision D8).
+#: Artifact types a *create* proposal may target (#2440, superseding the
+#: narrow v1 decision D8). Deliberately the same set as
+#: :data:`_CAPTURE_CONTEXT_TYPES`: every type that is offered as update context
+#: can also be born from a message, and each of them has a production create
+#: adapter (``interview_artifact_adapters.ARTIFACT_CREATION_ADAPTERS``).
+#: Types without such an adapter (Icd, TestPlan, Document, ChangeRequest,
+#: GlossaryTerm) stay out until one exists -- a proposal the accept path cannot
+#: materialise would only block the inbox.
 CAPTURE_CREATE_TYPES = (
     "Requirement",
     "ArchitectureElement",
     "Adr",
     "StakeholderNeed",
+    "Risk",
+    "TestCase",
+    "Issue",
+    "Goal",
 )
 
 #: Types whose live titles/versions are offered to the model as context and used
@@ -192,6 +203,31 @@ def _normalize_title(title: str) -> str:
     """Casefold + collapse + strip punctuation for the title comparison."""
     folded = _normalize_for_hash(title).casefold()
     return re.sub(r"[^\w\s]", "", folded)
+
+
+def _normalized_requirement_fields(fields: dict[str, Any]) -> dict[str, Any]:
+    """Return *fields* with a ``type`` the Requirement enum accepts (#2441).
+
+    The extraction model labels a requirement semantically (``functional``,
+    ``use case``, ...), but the wire enum is ``SyReq``/``UseCase``/``FeatureReq``.
+    A known semantic label is mapped onto its wire type; an unknown one is
+    dropped so the create falls back to the service default instead of failing
+    on accept. The proposal's title/description are kept either way - the
+    classification is the least valuable part of a captured item.
+    """
+    from application.requirement_types import normalize_requirement_type
+
+    raw = fields.get("type")
+    if raw is None:
+        return fields
+    canonical = normalize_requirement_type(raw)
+    if canonical is None:
+        logger.info(
+            "capture: dropped unknown Requirement.type %r from a proposal", raw
+        )
+        return {key: value for key, value in fields.items() if key != "type"}
+    return {**fields, "type": canonical}
+
 
 
 class CaptureService(ServiceBase):
@@ -805,6 +841,8 @@ class CaptureService(ServiceBase):
 
             artifact_type = item["type"]
             fields = item["fields"]
+            if artifact_type == "Requirement":
+                fields = _normalized_requirement_fields(fields)
 
             if mode == "update":
                 target = existing.get(requested_target)

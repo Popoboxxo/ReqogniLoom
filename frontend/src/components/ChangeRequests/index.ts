@@ -7,6 +7,7 @@
  */
 
 export { ChangeRequestDetailView } from "./ChangeRequestDetailView";
+export { ChangeRequestsListPage } from "./ChangeRequestsListPage";
 export { ChangeSetTable } from "./ChangeSetTable";
 export { ImpactFindingsTable } from "./ImpactFindingsTable";
 export { ImpactRunPanel } from "./ImpactRunPanel";

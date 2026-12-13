@@ -59,7 +59,7 @@ Checkliste für eine neue Funktion oder einen neuen Artefakttyp:
 | ViewSets mit Action-Routen | 29 | Decorators × Router-Präfix |
 | MCP-Tool-Gruppen (Präfixe) | 51 | `tool-manifest.json` |
 | MCP-Tools | 375 | `tool-manifest.json` |
-| UI-Seitenrouten | 33 | `NavigationShell.tsx` |
+| UI-Seitenrouten | 37 | `NavigationShell.tsx` |
 | UI-Deep-Link-Templates (mit `:param`) | 17 | `NavigationShell.tsx` |
 | Aus der Seitenzählung ausgeschlossene UI-Einträge | 10 | `NavigationShell.tsx` |
 
@@ -73,7 +73,7 @@ Die Shell-Datei enthält mehr `<Route>`-Einträge als Seiten, deshalb sind die
 Körbe einzeln aufgeführt. Nur die ersten beiden sind aufrufbare Seiten; ein
 Verweis in §4 nennt immer das rohe Template aus dieser Tabelle.
 
-**Seiten** (33): `/`, `/adrs`, `/architecture`, `/attributes`, `/audit`, `/baselines`, `/connections`, `/data-transfer`, `/diagrams`, `/documents`, `/glossary`, `/goals`, `/icds`, `/impact`, `/import`, `/interviews`, `/issues`, `/memory`, `/metrics`, `/needs`, `/profile`, `/requirements`, `/reviews`, `/risks`, `/settings`, `/settings/link-types`, `/system-settings`, `/system-settings/link-types`, `/test-runs`, `/testcases`, `/traceability`, `/user-management`, `/workflows`
+**Seiten** (37): `/`, `/adrs`, `/architecture`, `/attributes`, `/audit`, `/baselines`, `/change-requests`, `/connections`, `/data-transfer`, `/diagrams`, `/documents`, `/glossary`, `/goals`, `/icds`, `/impact`, `/import`, `/inbox`, `/interviews`, `/issues`, `/memory`, `/metrics`, `/needs`, `/profile`, `/requirements`, `/reviews`, `/risks`, `/settings`, `/settings/link-types`, `/suggestions`, `/system-settings`, `/system-settings/link-types`, `/test-plans`, `/test-runs`, `/testcases`, `/traceability`, `/user-management`, `/workflows`
 
 **Deep-Link-Templates** (17): `/adrs/:id`, `/architecture/:id`, `/attributes/:entityType`, `/change-requests/:id`, `/diagrams/:id`, `/diagrams/:id/canvas`, `/diagrams/:id/graph`, `/diagrams/:id/mermaid`, `/documents/:id`, `/icds/:id`, `/interviews/:id`, `/issues/:id`, `/needs/:id`, `/requirements/:id`, `/risks/:id`, `/testcases/:id`, `/workflows/:entityType`
 
@@ -103,6 +103,7 @@ Preset sichtbar und hat kein Rollen-Gate.
 | `/adrs` | `extended`, `standard` | — | — |
 | `/attributes` | `extended`, `minimal`, `standard` | `admin` | — |
 | `/baselines` | `extended`, `standard` | — | — |
+| `/change-requests` | `extended` | — | — |
 | `/diagrams` | `extended`, `standard` | — | — |
 | `/goals` | `extended`, `minimal`, `standard` | — | `goals_enabled` |
 | `/icds` | `extended`, `standard` | — | — |
@@ -114,6 +115,7 @@ Preset sichtbar und hat kein Rollen-Gate.
 | `/settings` | `extended`, `minimal`, `standard` | `admin` | — |
 | `/settings/link-types` | `extended`, `minimal`, `standard` | `admin` | — |
 | `/system-settings` | `extended`, `minimal`, `standard` | `admin` | — |
+| `/test-plans` | `extended` | — | — |
 | `/testcases` | `extended`, `standard` | — | — |
 
 ## 3. Artefakt- und Entity-Typen

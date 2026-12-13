@@ -168,8 +168,10 @@ def test_golden_fingerprint_for_a_fixed_small_graph() -> None:
 #: Re-baselined in #2329: registering TestPlan as a ``references`` endpoint
 #: (link_types/builtin.py) changes that same catalog hash; the graph itself
 #: is untouched, so both images moved only through ``catalog_hash``.
-GOLDEN_GRAPH = "42ef510d14a178d41f6f6f2419dd404d05a79aada28ab5c2cd74455277fddfad"
-GOLDEN_GATE = "09567dc20222cdaa1011c66733830a80c97bda13fd3208eb1bd63ac34e3f33b6"
+#: Re-baselined in #2443: ChangeRequest became a ``references`` source and a
+#: ``documented-in`` source, which moves the same catalog hash again.
+GOLDEN_GRAPH = "27c98fbd12307e0e205d579777988941b6add2d8d6f94baef62f9505878599f2"
+GOLDEN_GATE = "902f5008050d3bdb95b3037e12a87ffcb98bfbe40fcf3b5b8d22a6073b14b7e1"
 
 
 # ---------------------------------------------------------------------------

@@ -1964,3 +1964,39 @@ class TestListRequirementsAllocationAndLevelFilter:
         )
         assert unallocated.id in {r.id for r in only_unallocated}
         assert allocated.id not in {r.id for r in only_unallocated}
+
+
+class TestRequirementTypeEnum:
+    """#2441: ``type`` is validated at the one entry point every transport shares."""
+
+    def test_create_rejects_an_unknown_type_before_any_write(self):
+        from persistence.models import Requirement
+        from persistence.tests.factories import active_tenant, editor_ctx, make_workspace
+
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant)
+            ctx = editor_ctx(tenant, ws)
+
+            with pytest.raises(ValidationError, match="type must be one of"):
+                RequirementService().create_requirement(
+                    workspace_id=ws.id, title="T", type="functional", ctx=ctx
+                )
+
+            assert not Requirement.objects.filter(workspace=ws).exists()
+
+    def test_create_accepts_every_enum_member(self):
+        from persistence.models import RequirementType
+        from persistence.tests.factories import active_tenant, editor_ctx, make_workspace
+        from application.requirement_types import REQUIREMENT_TYPES
+
+        assert tuple(choice.value for choice in RequirementType) == REQUIREMENT_TYPES
+
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant)
+            ctx = editor_ctx(tenant, ws)
+            svc = RequirementService()
+            for index, value in enumerate(REQUIREMENT_TYPES):
+                created = svc.create_requirement(
+                    workspace_id=ws.id, title=f"T{index}", type=value, ctx=ctx
+                )
+                assert created.type == value

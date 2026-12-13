@@ -46,6 +46,10 @@ class _SchemaProbeGroup(BaseToolGroup):
                 "properties": {
                     "limit": {"type": "integer", "description": "Page size."},
                     "flag": {"type": "boolean"},
+                    "level": {
+                        "type": "string",
+                        "enum": ["low", "medium", "high"],
+                    },
                 },
                 "required": ["limit"],
             },
@@ -95,6 +99,16 @@ def test_dispatcher_accepts_numeric_string_and_skips_unknown_fields():
     result = _dispatch("probe.run", {"limit": "10", "undeclared": object()})
     assert result.success is True
     assert result.data["limit"] == "10"
+
+
+def test_dispatcher_names_the_enum_values_on_a_type_mismatch():
+    """#2439: the error says *which* values the field accepts, not just 'string'."""
+    result = _dispatch("probe.run", {"limit": 10, "level": 3})
+
+    assert result.error_code == "VALIDATION_ERROR"
+    assert "level" in result.message
+    for value in ("low", "medium", "high"):
+        assert value in result.message
 
 
 def test_dispatcher_type_gate_runs_before_the_handler():

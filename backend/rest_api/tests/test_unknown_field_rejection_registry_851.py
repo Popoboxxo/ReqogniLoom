@@ -27,6 +27,7 @@ from rest_framework.test import APIRequestFactory
 
 from application.settings_service import SettingsService
 from auth_tenancy.context import AuthContext, AuthMethod
+from rest_api.api_key_serializers import ApiKeyUpdateSerializer
 from rest_api.architecture_decompose_views import GenerateDraftRequestSerializer
 from rest_api.audit_views import RemediateRequestSerializer, WaiverCreateSerializer
 from rest_api.icd_views import IcdViewSet
@@ -120,6 +121,9 @@ _GUARDED_WRITE_SERIALIZERS: tuple[type, ...] = (
     # guard through CustomFieldsSerializerMixin (same base list as Adr/Risk),
     # and TestPlanViewSet binds it for every create/update body.
     TestPlanSerializer,
+    # #2456: PATCH /api/v1/api-keys/<pk>/ body (capture_enabled). It inherits
+    # UnknownFieldRejectionMixin directly, so an unknown key is a 400.
+    ApiKeyUpdateSerializer,
     # newly covered by this pass
     WorkspaceSerializer,
     WorkflowDefinitionSerializer,

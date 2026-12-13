@@ -497,6 +497,23 @@ class RequirementService(ServiceBase):
         self._set_tenant_context(ctx)
         self._assert_write_permission(ctx)
 
+        # #2441: ``type`` is a closed enum on the wire (REST serializer, MCP
+        # schema) but was never checked here - the one layer every transport
+        # funnels through. A suggestion payload carrying ``type: "functional"``
+        # was therefore written to the column and failed later, outside this
+        # method, as an unmapped 500 on accept. Rejecting at the boundary turns
+        # that into a 400 that names the field, and no invalid row is written.
+        from application.requirement_types import (
+            REQUIREMENT_TYPES,
+            is_requirement_type,
+        )
+
+        if not is_requirement_type(type):
+            raise ValidationError(
+                "type must be one of "
+                f"{', '.join(REQUIREMENT_TYPES)} (got {type!r})."
+            )
+
         # Tenant and Workspace are imported at module level to allow test mocking.
         tenant = Tenant.objects.filter(id=ctx.tenant_id).first()
         if tenant is None:

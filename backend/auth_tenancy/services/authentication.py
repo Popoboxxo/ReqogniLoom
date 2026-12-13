@@ -1045,11 +1045,42 @@ class AuthenticationService:
                 "scope": k.scope,
                 "tool_groups": list(k.tool_groups or []),
                 "workspace_ids": list(k.workspace_ids or []),
+                # #2456: the capture right is a per-key privacy switch, so the
+                # owner must be able to see (and audit) it, not only a DB admin.
+                "capture_enabled": bool(k.capture_enabled),
                 "expires_at": k.expires_at.isoformat() if k.expires_at else None,
                 "expired": k.is_expired,
             }
             for k in keys
         ]
+
+    def set_api_key_capture_enabled(
+        self,
+        *,
+        api_key_id: UUID,
+        enabled: bool,
+        user_id: UUID | None = None,
+    ) -> None:
+        """Grant or withdraw the ADR-032 capture right on a key (#2456).
+
+        Owner-scoped like :meth:`revoke_api_key`: when ``user_id`` is given the
+        key must belong to that user, and a missing/foreign key answers the
+        same ``AuthenticationFailed`` so existence is not disclosed.
+
+        Effective immediately: every MCP call re-reads the key row during
+        authentication, so there is no cached copy to invalidate.
+        """
+        # Tenant-scoped manager on purpose (not ``unscoped``): the REST view is
+        # authenticated, so the tenant context is armed, and the #1184 R-3 guard
+        # stays satisfied without a new reviewed unscoped reader.
+        api_key = ApiKey.objects.filter(id=api_key_id).first()
+        if api_key is None:
+            raise AuthenticationFailed("invalid_api_key")
+        if user_id is not None and api_key.user_id != user_id:
+            raise AuthenticationFailed("invalid_api_key")
+        if bool(api_key.capture_enabled) != bool(enabled):
+            api_key.capture_enabled = bool(enabled)
+            api_key.save(update_fields=["capture_enabled", "modified_at"])
 
     def revoke_api_key(self, *, api_key_id: UUID, user_id: UUID | None = None) -> None:
         """Revoke a key; effective immediately for subsequent requests.

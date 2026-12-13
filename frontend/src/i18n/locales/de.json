@@ -91,6 +91,7 @@
     "tests": "Tests",
     "baselines": "Baselines",
     "reviews": "Freigaben",
+    "testPlans": "Testpläne",
     "traceability": "Traceability",
     "connectionView": "Verbindungen",
     "impact": "Auswirkungsanalyse",
@@ -1868,6 +1869,10 @@
     "Analysis": "Analyse",
     "Inspection": "Inspektion",
     "Demonstration": "Demonstration"
+  },
+  "testPlans": {
+    "title": "Testpläne",
+    "summary": "Teststrategie-Artefakte (ISTQB) – die Statuszelle bietet die Freigabe-Transition."
   },
   "testRuns": {
     "create": "Neuer Testlauf",
@@ -4282,6 +4287,10 @@
     "installTitle": "ReqogniLoom installieren"
   },
   "changeRequests": {
+    "list": {
+      "title": "Änderungsanträge",
+      "summary": "Alle Change Requests des Workspace – eine Zeile öffnet die Detailansicht."
+    },
     "title": "Change Request",
     "loading": "Change Request wird geladen …",
     "notFoundTitle": "Change Request nicht gefunden",

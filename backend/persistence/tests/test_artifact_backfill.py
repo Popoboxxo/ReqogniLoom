@@ -181,6 +181,30 @@ def test_check_command_passes_after_the_backfill(legacy_rows):
 
 
 @pytest.mark.django_db
+def test_check_command_fix_backs_the_legacy_rows(legacy_rows):
+    """--fix repairs what the report otherwise only lists (#2454).
+
+    The reported QS symptom was a GlossaryTerm with ``artifact_id: null`` that
+    could not be used as a TraceLink endpoint; this is the operational repair
+    path for rows that predate artifact backing.
+    """
+    out = io.StringIO()
+
+    call_command("check_artifact_backing", "--fix", stdout=out)
+
+    for row in legacy_rows["backable"]:
+        row.refresh_from_db()
+        assert row.artifact_id is not None, f"{type(row).__name__} left unbacked"
+    for row in legacy_rows["orphans"]:
+        row.refresh_from_db()
+        assert row.artifact_id is None, "a workspace-less row must not be guessed"
+
+    report = out.getvalue()
+    assert "FIXED GlossaryTerm" in report
+    assert "All artifact types are consistently backed." in report
+
+
+@pytest.mark.django_db
 def test_check_command_covers_every_workspace_less_type_without_erroring():
     """Regression guard: three BACKED_TYPES have no workspace field at all.
 

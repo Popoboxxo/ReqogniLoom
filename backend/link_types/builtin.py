@@ -553,6 +553,10 @@ BUILTIN_LINK_TYPES: dict[str, dict[str, Any]] = {
             ("Risk", "Document"),
             ("Issue", "Document"),
             ("Goal", "Document"),
+            # Issue #2443: a ChangeRequest is a CCB record about the artifacts
+            # it changes, so it documents itself in a Document like every other
+            # artifact. Additive to the shipped list.
+            ("ChangeRequest", "Document"),
         ),
         "coverage_relevant": False,
         "suspect_rule": "target_change_flags_source",
@@ -687,6 +691,11 @@ BUILTIN_LINK_TYPES: dict[str, dict[str, Any]] = {
             # ``references``). WorkItem is only a *source* here; the target side
             # stays whatever the other pairs already accept.
             ("WorkItem", "*"),
+            # Issue #2443: ChangeRequest was in no link type at all, so a CCB
+            # record could not be wired to the artifacts/baselines it changes.
+            # Source-only wildcard, same shape as Issue/Goal/WorkItem: the
+            # change request points at its affected items, not the other way.
+            ("ChangeRequest", "*"),
         ),
         "coverage_relevant": False,
         "suspect_rule": "none",

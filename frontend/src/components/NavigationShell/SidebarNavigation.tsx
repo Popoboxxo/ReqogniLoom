@@ -170,6 +170,15 @@ const NAV_ITEMS: NavItem[] = [
   // REQ-144: reuses the pre-existing (previously unused) `approver_ui`
   // preset-visibility flag — true only for the extended preset.
   { path: "/reviews", labelKey: "nav.reviews", feature: "approver_ui", group: "test" },
+  // #2448/#2449: the TestPlan and ChangeRequest surfaces ride the same
+  // approval-oriented flag as the reviews queue.
+  { path: "/test-plans", labelKey: "nav.testPlans", feature: "approver_ui", group: "test" },
+  {
+    path: "/change-requests",
+    labelKey: "nav.changeRequests",
+    feature: "approver_ui",
+    group: "test",
+  },
 
   { path: "/import", labelKey: "nav.import", feature: "csv_import", group: "admin" },
   // P8/D18: „Datenübernahme" — snapshot export/import + geprüfter Restore.

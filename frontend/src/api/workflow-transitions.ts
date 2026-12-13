@@ -56,7 +56,11 @@ export type WorkflowArtifactType =
   // `WorkflowTransitionsMixin`. Adding it here is what makes CRs appear in
   // the reviews queue as their own type — there is deliberately no separate
   // CR list view.
-  | "change-request";
+  | "change-request"
+  // #2448: the TestPlan artifact (ISTQB strategy object) is served by
+  // `TestPlanViewSet`, which also mixes in `WorkflowTransitionsMixin`
+  // (lifecycle `Entwurf → In Prüfung → Freigegeben → Archiviert`).
+  | "test-plan";
 
 /**
  * Artifact types served by the two mixin-based ViewSets
@@ -218,6 +222,9 @@ const RESOURCE_PATH: Record<TransitionArtifactType, string> = {
   // ChangeRequestViewSet → "change-requests" (canonical; the un-hyphenated
   // `changerequests` spelling is a deprecated alias and is never used here).
   "change-request": "change-requests",
+  // #2448: router registration (backend/rest_api/urls.py) —
+  // TestPlanViewSet → "test-plans" (WorkflowTransitionsMixin included).
+  "test-plan": "test-plans",
 };
 
 const transitionsPath = (type: TransitionArtifactType, id: UUID): string =>

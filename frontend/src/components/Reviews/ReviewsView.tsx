@@ -119,6 +119,11 @@ const REVIEW_ACTION_CONFIG: Record<WorkflowArtifactType, { approve: string; reje
   // under_review → approved | rejected. Both require a change reason, which
   // the review detail pane already collects.
   "change-request": { approve: "approved", reject: "rejected" },
+  // #2448: the TestPlan lifecycle (workflow/definition_store.py
+  // test_plan_default): the queue lists "In Prüfung", whose two moves are
+  // → "Freigegeben" (approve, change reason required) and → "Entwurf"
+  // (rework/reject).
+  "test-plan": { approve: "Freigegeben", reject: "Entwurf" },
 };
 
 // REQ-168: the entity types the review queue can switch between, derived from
@@ -261,10 +266,18 @@ export interface ReviewsViewProps {
    * keeps its Requirement-only behavior.
    */
   artifactType?: WorkflowArtifactType;
+  /**
+   * #2450: initial left-panel mode. The `/suggestions` and `/inbox` aliases
+   * render this same surface with "suggestions" preselected (the inbox stays
+   * mounted here by ADR-019 O6, it just gets a real URL). Defaults to the
+   * historical review queue.
+   */
+  initialMode?: ReviewsListMode;
 }
 
 export default function ReviewsView({
   artifactType: initialArtifactType = "requirement",
+  initialMode = "review",
 }: ReviewsViewProps = {}): JSX.Element {
   const { t } = useTranslation();
   // FE-02 (#audit 2026-12-04): the selection is only meaningful inside the
@@ -287,7 +300,9 @@ export default function ReviewsView({
   const [pendingTransition, setPendingTransition] = useState<AllowedTransition | null>(null);
   // ADR-019 / WP6: one mode value drives all three left-panel surfaces; the
   // historical data hook below only ever sees the two queue modes it knows.
-  const [listMode, setListMode] = useState<ReviewsListMode>("review");
+  // #2450: the aliases `/suggestions` and `/inbox` mount this surface with
+  // ``initialMode="suggestions"`` so the inbox has a real URL.
+  const [listMode, setListMode] = useState<ReviewsListMode>(initialMode);
   const queueMode: ReviewQueueMode = listMode === "proposals" ? "proposals" : "review";
 
   const {

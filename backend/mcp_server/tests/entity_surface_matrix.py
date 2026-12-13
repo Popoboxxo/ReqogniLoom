@@ -517,6 +517,10 @@ REST_WRITE_ONLY_BY_DESIGN: tuple[_OperationExclusion, ...] = (
     *_writes(
         ("POST", "/api/v1/api-keys/"),
         ("DELETE", "/api/v1/api-keys/{id}/"),
+        # #2456: the capture right is a per-key privacy switch, toggled on the
+        # same REST-only governance path (an MCP client must not be able to
+        # grant itself the capture right either).
+        ("PATCH", "/api/v1/api-keys/{id}/"),
         reason=(
             "API-key management is a REST-only governance path by decision: no "
             "MCP tool may mint or revoke a key, so a compromised MCP client "

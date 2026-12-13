@@ -45,6 +45,9 @@ const PENDING_STATE_OVERRIDES: Partial<Record<WorkflowArtifactType, string>> = {
   // `submitted → under_review` is an approver triage move, not a decision, so
   // the review queue lists the decidable state instead of the triage one.
   "change-request": "under_review",
+  // #2448: test_plan_default's decidable state is the review step
+  // ("Entwurf" -> "In Prüfung" -> "Freigegeben"), so the queue lists it there.
+  "test-plan": "In Prüfung",
 };
 
 /** Which queue the review list shows. */

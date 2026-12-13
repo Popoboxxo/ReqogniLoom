@@ -116,6 +116,14 @@ const ChangeRequestDetailView = lazy(() =>
     default: m.ChangeRequestDetailView,
   }))
 );
+// #2449: the list page the detail view was missing.
+const ChangeRequestsListPage = lazy(() =>
+  import("../ChangeRequests").then((m) => ({
+    default: m.ChangeRequestsListPage,
+  }))
+);
+// #2448: the TestPlan strategy artifact's first surface.
+const TestPlansView = lazy(() => import("../TestPlans/TestPlansView"));
 
 // ---------------------------------------------------------------------------
 // Shell layout — authenticated shell with sidebar
@@ -133,6 +141,9 @@ const ROUTE_TITLE_KEYS: ReadonlyArray<{ path: string; labelKey: string }> = [
   { path: "/data-transfer", labelKey: "nav.dataTransfer" },
   { path: "/system-settings", labelKey: "nav.systemSettings" },
   { path: "/change-requests", labelKey: "nav.changeRequests" },
+  { path: "/test-plans", labelKey: "nav.testPlans" },
+  { path: "/suggestions", labelKey: "nav.reviews" },
+  { path: "/inbox", labelKey: "nav.reviews" },
   { path: "/requirements", labelKey: "nav.requirements" },
   { path: "/architecture", labelKey: "nav.architecture" },
   { path: "/traceability", labelKey: "nav.traceability" },
@@ -328,7 +339,16 @@ function AppShell(): JSX.Element {
                     <Route path="/documents" element={<DocumentsView />} />
                     <Route path="/documents/:id" element={<DocumentsView />} />
                     <Route path="/reviews" element={<ReviewsView />} />
+                    <Route path="/change-requests" element={<ChangeRequestsListPage />} />
                     <Route path="/change-requests/:id" element={<ChangeRequestDetailView />} />
+                    <Route path="/test-plans" element={<TestPlansView />} />
+                    {/* #2450: the suggestion inbox lives inside the review surface
+                        (ADR-019 O6); these aliases give it a real URL. */}
+                    <Route
+                      path="/suggestions"
+                      element={<ReviewsView initialMode="suggestions" />}
+                    />
+                    <Route path="/inbox" element={<ReviewsView initialMode="suggestions" />} />
                     <Route path="/adrs" element={<AdrEditors />} />
                     <Route path="/adrs/:id" element={<AdrEditors />} />
                     <Route path="/risks" element={<RiskEditors />} />

@@ -52,6 +52,19 @@ _DOCUMENT_REFERENCE_PAIRS = [
     {"source_type": "*", "target_type": "Document"},
 ]
 
+#: ``documented-in`` exactly as ``0014`` seeds it. Pinned instead of read from
+#: ``BUILTIN_LINK_TYPES``: the catalog keeps growing (ChangeRequest in #2443),
+#: the migration's content does not.
+_DOCUMENTED_IN_PAIRS_0014 = [
+    ("Requirement", "Document"),
+    ("StakeholderNeed", "Document"),
+    ("ArchitectureElement", "Document"),
+    ("Adr", "Document"),
+    ("Risk", "Document"),
+    ("Issue", "Document"),
+    ("Goal", "Document"),
+]
+
 _EVIDENCE_KINDS = ("conclusion", "review", "auditreport")
 _EVIDENCE_TARGETS = ("Requirement", "ArchitectureElement", "StakeholderNeed")
 
@@ -96,6 +109,8 @@ def test_documented_in_allows_every_documented_artifact_to_a_document():
         ("Risk", "Document"),
         ("Issue", "Document"),
         ("Goal", "Document"),
+        # #2443: a CCB record documents itself in a Document like the rest.
+        ("ChangeRequest", "Document"),
     ]
     assert definition["suspect_rule"] == "target_change_flags_source"
     assert definition["coverage_relevant"] is False
@@ -379,9 +394,15 @@ def test_migration_seeds_document_link_types_on_existing_workspace() -> None:
         }
         for key, row in seeded.items():
             assert row.is_customized is False
-            assert _pairs(row.definition_json) == _pairs(
-                BUILTIN_LINK_TYPES[key]
+            # The migration seeds the pairs it pinned at its own commit, not
+            # today's catalog: ``documented-in`` gained ChangeRequest later
+            # (#2443), so the live builtin is no longer the expected value here.
+            expected_pairs = (
+                _DOCUMENTED_IN_PAIRS_0014
+                if key == "documented-in"
+                else _pairs(BUILTIN_LINK_TYPES[key])
             )
+            assert _pairs(row.definition_json) == expected_pairs
             assert row.definition_json["suspect_rule"] == "target_change_flags_source"
             assert row.definition_json["coverage_relevant"] is False
             assert row.source_global_id is not None
@@ -389,9 +410,7 @@ def test_migration_seeds_document_link_types_on_existing_workspace() -> None:
             global_row = SeededGlobalDefinition.objects.get(
                 tenant_id=tenant.id, key=key
             )
-            assert _pairs(global_row.definition_json) == _pairs(
-                BUILTIN_LINK_TYPES[key]
-            )
+            assert _pairs(global_row.definition_json) == expected_pairs
 
         assert (
             seeded["documented-in"].definition_json["label"]["de"]["downstream"]
