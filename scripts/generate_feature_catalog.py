@@ -1769,7 +1769,7 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             FunctionRow(
                 "OP-05",
                 "PDF-Report & Allocation-View",
-                "Serverseitig gerenderter PDF-Report für einen Workspace (`?layout=...`, reportlab) und die flache Allocation-View, aus der die Verbindungs-Ansicht ihre Karten baut.",
+                "Serverseitig gerenderter PDF-Report für einen Workspace (`?layout=requirement_document|traceability_matrix`, reportlab) und die flache Allocation-View, aus der die Verbindungs-Ansicht ihre Karten baut. Der PDF-Export wird von der Web-UI nicht aufgerufen — die UI-Spalte nennt deshalb nur die Verbindungs-Ansicht.",
                 ("/api/v1/workspaces/{pk}/reports/pdf/",
                  "/api/v1/workspaces/{pk}/allocation-view/"),
                 (),
