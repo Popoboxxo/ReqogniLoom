@@ -44,7 +44,29 @@ jobs:
     environment: release
     permissions:
       contents: write # commit the regenerated marketplace/plugin files
+      actions: read # GET /repos/{owner}/{repo}/environments/{name} in the preflight
     steps:
+      # Fail closed when the `release` environment is unprotected: protection
+      # lives in Repository Settings, not in git, so `environment:` alone would
+      # let a fresh fork/clone auto-approve the push. Same mechanism as
+      # docker-publish.yml's staging preflight (no new one).
+      # Required repo setting: Settings > Environments > release > Required
+      # reviewers (at least one user or team).
+      - name: Preflight - release requires reviewers
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          protected="$(gh api "/repos/${GITHUB_REPOSITORY}/environments/release" \
+            --jq '.protection_rules // [] | any(.type == "required_reviewers")')"
+          if [[ "$protected" != "true" ]]; then
+            echo "ERROR: 'release' environment has no required_reviewers protection rule." >&2
+            echo "Configure: Repository Settings > Environments > release > Required reviewers." >&2
+            echo "Failing closed: committing to the repository without a configured approval gate is not allowed." >&2
+            exit 1
+          fi
+          echo "[release-preflight] required_reviewers present - approval gate configured."
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
