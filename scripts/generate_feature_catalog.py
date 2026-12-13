@@ -846,96 +846,96 @@ class FunctionArea:
 
 
 ENTITY_ROWS: tuple[EntityRow, ...] = (
-    EntityRow("Artifact", "/api/v1/artifacts/", "artifact", "generic artifact row behind every specialized table"),
-    EntityRow("Requirement", "/api/v1/requirements/", "requirement", "V-model cascade level is derived, not stored"),
-    EntityRow("StakeholderNeed", "/api/v1/needs/", "needs", "also mounted under a workspace"),
-    EntityRow("ArchitectureElement", "/api/v1/architecture/", "architecture", "single-root tree, ordered"),
-    EntityRow("TestCase", "/api/v1/test-cases/", "test", "shares the `test` group with TestRun"),
-    EntityRow("TestRun", "/api/v1/test-runs/", "test", "four-phase lifecycle, aggregate status"),
-    EntityRow("TestPlan", "/api/v1/test-plans/", "test_plan", "ISTQB CTAL-TM test strategy"),
+    EntityRow("Artifact", "/api/v1/artifacts/", "artifact", "generische Artefakt-Zeile hinter jeder spezialisierten Tabelle"),
+    EntityRow("Requirement", "/api/v1/requirements/", "requirement", "V-Modell-Stufe ist abgeleitet, nicht gespeichert"),
+    EntityRow("StakeholderNeed", "/api/v1/needs/", "needs", "zusätzlich unter einem Workspace gemountet"),
+    EntityRow("ArchitectureElement", "/api/v1/architecture/", "architecture", "Single-Root-Baum, geordnet"),
+    EntityRow("TestCase", "/api/v1/test-cases/", "test", "teilt sich die Gruppe `test` mit TestRun"),
+    EntityRow("TestRun", "/api/v1/test-runs/", "test", "Vier-Phasen-Lebenszyklus, aggregierter Status"),
+    EntityRow("TestPlan", "/api/v1/test-plans/", "test_plan", "Teststrategie nach ISTQB CTAL-TM"),
     EntityRow("Adr", "/api/v1/adrs/", "adr", ""),
     EntityRow("Risk", "/api/v1/risks/", "risk", ""),
     EntityRow("Issue", "/api/v1/issues/", "issue", ""),
-    EntityRow("Goal", "/api/v1/goals/", "goal", "lineage-versioned, immutable versions"),
-    EntityRow("MainGoal", "/api/v1/main-goals/", "main_goal", "aggregates approved goals"),
-    EntityRow("Document", "/api/v1/documents/", "document", "freeze on release state"),
-    EntityRow("WorkItem", "/api/v1/work-items/", "work_item", "state-bearing node inside a document"),
-    EntityRow("Diagram", "/api/v1/diagrams/", "diagram", "immutable version per update"),
-    EntityRow("Icd", "/api/v1/icds/", "icd", "contract revisions + parameters"),
-    EntityRow("GlossaryTerm", "/api/v1/glossary/", "glossary", "referenced by version-pinned tokens"),
-    EntityRow("ChangeRequest", "/api/v1/change-requests/", "change_request", "CCB approval workflow"),
-    EntityRow("Interview", "/api/v1/interviews/", "interview", "structured elicitation sessions"),
-    EntityRow("Milestone", "/api/v1/milestones/", "milestone", "planned review; hard delete"),
-    EntityRow("TraceLink", "/api/v1/trace-links/", "traceability", "20 built-in types, tenant-extensible"),
-    EntityRow("Baseline", "/api/v1/baselines/", "baseline", "document / project / global scope"),
-    EntityRow("Comment", "/api/v1/comments/", "comment", "artifact comments"),
-    EntityRow("Notification", "/api/v1/notifications/", "", "no MCP counterpart by design"),
-    EntityRow("Suggestion", "/api/v1/suggestions/", "suggestion", "durable proposal inbox"),
-    EntityRow("SavedView", "/api/v1/saved-views/", "saved_view", "stored table view + apply"),
-    EntityRow("Group", "/api/v1/groups/", "group", "ordered visual requirement group"),
-    EntityRow("Workspace", "/api/v1/workspaces/", "workspace", "tenancy/config boundary"),
+    EntityRow("Goal", "/api/v1/goals/", "goal", "lineage-versioniert, unveränderliche Versionen"),
+    EntityRow("MainGoal", "/api/v1/main-goals/", "main_goal", "aggregiert freigegebene Ziele"),
+    EntityRow("Document", "/api/v1/documents/", "document", "Freeze beim Release-Zustand"),
+    EntityRow("WorkItem", "/api/v1/work-items/", "work_item", "zustandstragender Knoten in einem Dokument"),
+    EntityRow("Diagram", "/api/v1/diagrams/", "diagram", "unveränderliche Version pro Update"),
+    EntityRow("Icd", "/api/v1/icds/", "icd", "Vertragsrevisionen + Parameter"),
+    EntityRow("GlossaryTerm", "/api/v1/glossary/", "glossary", "referenziert über versionsgebundene Tokens"),
+    EntityRow("ChangeRequest", "/api/v1/change-requests/", "change_request", "CCB-Freigabe-Workflow"),
+    EntityRow("Interview", "/api/v1/interviews/", "interview", "strukturierte Elicitation-Sitzungen"),
+    EntityRow("Milestone", "/api/v1/milestones/", "milestone", "geplantes Review; Hard-Delete"),
+    EntityRow("TraceLink", "/api/v1/trace-links/", "traceability", "20 eingebaute Typen, mandantenerweiterbar"),
+    EntityRow("Baseline", "/api/v1/baselines/", "baseline", "Scopes document / project / global"),
+    EntityRow("Comment", "/api/v1/comments/", "comment", "Artefakt-Kommentare"),
+    EntityRow("Notification", "/api/v1/notifications/", "", "bewusst ohne MCP-Gegenstück"),
+    EntityRow("Suggestion", "/api/v1/suggestions/", "suggestion", "durable Vorschlags-Inbox"),
+    EntityRow("SavedView", "/api/v1/saved-views/", "saved_view", "gespeicherte Tabellensicht + Apply"),
+    EntityRow("Group", "/api/v1/groups/", "group", "geordnete visuelle Requirement-Gruppe"),
+    EntityRow("Workspace", "/api/v1/workspaces/", "workspace", "Mandanten-/Konfigurationsgrenze"),
     EntityRow(
         "WorkflowDefinition",
         "/api/v1/workflows/",
         "",
-        "per-workspace state machine; the MCP group `workflow_default` edits the "
-        "tenant-wide defaults, not this row (§4 WF-02)",
+        "State-Machine pro Workspace; die MCP-Gruppe `workflow_default` bearbeitet "
+        "die mandantenweiten Defaults, nicht diese Zeile (§4 WF-02)",
     ),
-    EntityRow("ApiKey", "/api/v1/api-keys/", "", "credential for REST and MCP"),
-    EntityRow("User", "/api/v1/users/", "user", "tenant member; roles per workspace"),
+    EntityRow("ApiKey", "/api/v1/api-keys/", "", "Credential für REST und MCP"),
+    EntityRow("User", "/api/v1/users/", "user", "Mandanten-Mitglied; Rollen pro Workspace"),
     EntityRow(
         "MemoryEntry",
         "/api/v1/memory/me/",
         "memory",
-        "workspace/user/artifact tier on pgvector; no workflow, no backing artifact",
+        "Tier workspace/user/artifact auf pgvector; kein Workflow, kein Backing-Artefakt",
     ),
     EntityRow(
         "QualityAssessment",
         "/api/v1/workspaces/{workspace_id}/quality/assess/",
         "quality",
-        "advisory LLM verdict; written by the assess action",
+        "beratendes LLM-Urteil; wird von der Assess-Action geschrieben",
     ),
     EntityRow(
         "PromptTemplate",
         "/api/v1/prompt-templates/",
         "prompt_template",
-        "versioned slot per tenant and workspace",
+        "versionierter Slot pro Mandant und Workspace",
     ),
     EntityRow(
         "PromptVariable",
         "/api/v1/prompt-variables/",
         "prompt_variable",
-        "config/data variable of the prompt layer",
+        "Config-/Daten-Variable der Prompt-Schicht",
     ),
     EntityRow(
         "PreferenceValue",
         "/api/v1/preference-values/registry/",
         "preference",
-        "user < workspace < global resolution",
+        "Auflösung user < workspace < global",
     ),
     EntityRow(
         "AttributeDefinition",
         "/api/v1/attribute-defaults/",
         "attribute_definition",
-        "global default + workspace override per item type",
+        "globaler Default + Workspace-Override pro Item-Typ",
     ),
     EntityRow(
         "AttributeCatalogEntry",
         "/api/v1/attribute-catalog/",
         "attribute_catalog",
-        "reusable attribute block",
+        "wiederverwendbarer Attribut-Block",
     ),
 )
 
 FUNCTION_AREAS: tuple[FunctionArea, ...] = (
     FunctionArea(
         "A1",
-        "Requirements & Needs",
+        "Anforderungen & Needs",
         (
             FunctionRow(
                 "RQ-01",
-                "Requirement lifecycle & versioning",
-                "CRUD, workflow state, optimistic locking, field diff, revision history and the release transition for requirements.",
+                "Requirement-Lebenszyklus & Versionierung",
+                "CRUD, Workflow-Zustand, optimistisches Sperren, Feld-Diff, Revisionshistorie und der Release-Übergang für Requirements.",
                 ("/api/v1/requirements/", "/api/v1/requirements/{pk}/history/",
                  "/api/v1/requirements/{pk}/diff/", "/api/v1/requirements/{pk}/versions/",
                  "/api/v1/requirements/{pk}/transitions/",
@@ -949,8 +949,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "RQ-02",
-                "Requirement hierarchy & AI decomposition",
-                "Parent/child cascade with derived V-model level, plus next-level decomposition drafts, their accept step and the workspace-wide consistency check.",
+                "Requirement-Hierarchie & KI-Zerlegung",
+                "Eltern-/Kind-Kaskade mit abgeleiteter V-Modell-Stufe, dazu Zerlegungs-Entwürfe für die nächste Ebene, ihr Accept-Schritt, die Ableitung auf ein Kind und der workspaceweite Konsistenz-Check.",
                 ("/api/v1/requirements/",
                  "/api/v1/requirements/{pk}/decompose-next-level/",
                  "/api/v1/requirements/{pk}/decompose-next-level/accept/",
@@ -964,8 +964,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "RQ-03",
-                "Stakeholder needs & derivation",
-                "Need CRUD and the derivation of system requirements from a need, including the accept step and the validation-coverage report.",
+                "Stakeholder-Needs & Ableitung",
+                "Need-CRUD und die Ableitung von System-Requirements aus einem Need, inklusive Accept-Schritt und Validierungs-Coverage-Report.",
                 ("/api/v1/needs/", "/api/v1/workspaces/{workspace_pk}/needs/",
                  "/api/v1/needs/{pk}/derive-requirements/",
                  "/api/v1/needs/{pk}/derive-requirements/accept/",
@@ -978,8 +978,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "RQ-04",
-                "Requirement bundle export",
-                "Every requirement allocated to an architecture subtree, optionally LLM-compressed. Query parameters: `depth`, `filter_mode`, `fields`, `output_format` (the MCP twin calls it `format`), `mode=compressed`, `async`; a compressed run answers a task id for the polling route.",
+                "Requirement-Bundle-Export",
+                "Alle Requirements, die einem Architektur-Teilbaum zugeordnet sind, optional LLM-komprimiert. Query-Parameter: `depth`, `filter_mode`, `fields`, `output_format` (das MCP-Pendant nennt ihn `format`), `mode=compressed`, `async`; ein komprimierter Lauf antwortet mit einer Task-ID für die Polling-Route.",
                 ("/api/v1/architecture/{element_id}/requirement-bundle/",
                  "/api/v1/attribute-schema/",
                  "/api/v1/bundle-compression-status/{task_id}/"),
@@ -991,8 +991,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "RQ-05",
-                "Requirement grouping & allocation",
-                "Ordered visual groups and the flat requirement/allocation read used by the allocation views.",
+                "Requirement-Gruppierung & Allocation",
+                "Geordnete visuelle Gruppen und der flache Requirement-/Allocation-Read, den die Allocation-Ansichten nutzen, inklusive Akzeptanzkriterien.",
                 ("/api/v1/groups/", "/api/v1/allocations/",
                  "/api/v1/requirements/{pk}/allocation/",
                  "/api/v1/requirements/{pk}/acceptance-criteria/",
@@ -1007,12 +1007,12 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
     ),
     FunctionArea(
         "A2",
-        "Architecture & MBSE",
+        "Architektur & MBSE",
         (
             FunctionRow(
                 "AR-01",
-                "Architecture element tree",
-                "Single-root ordered element tree with re-parenting, field diff, version list, allocation coverage and the ADR-028 release cascade.",
+                "Architektur-Element-Baum",
+                "Single-Root-Baum mit Umhängen, Feld-Diff, Versionsliste, Allocation-Coverage und der Release-Kaskade nach ADR-028.",
                 ("/api/v1/architecture/", "/api/v1/architecture/{pk}/diff/",
                  "/api/v1/architecture/{pk}/versions/",
                  "/api/v1/architecture/{pk}/allocation-coverage/",
@@ -1027,8 +1027,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "AR-02",
-                "Architecture decomposition copilot",
-                "Staged AI decomposition drafts (children + derived requirements) and the all-or-nothing commit.",
+                "Architektur-Zerlegungs-Copilot",
+                "Gestufte KI-Zerlegungs-Entwürfe (Kinder + abgeleitete Requirements) und der Alles-oder-nichts-Commit.",
                 ("/api/v1/workspaces/{workspace_id}/architecture/decompose/",
                  "/api/v1/workspaces/{workspace_id}/architecture/decompose/commit/"),
                 ("architecture",),
@@ -1039,8 +1039,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "AR-03",
-                "Interface control documents",
-                "ICD contract revisions with direction, pre/postconditions, invariants and structured parameters; similar-ICD lookup and the workflow transitions.",
+                "Interface Control Documents",
+                "ICD-Vertragsrevisionen mit Richtung, Vor-/Nachbedingungen, Invarianten und strukturierten Parametern; Ähnlichkeitssuche und Workflow-Übergänge.",
                 ("/api/v1/icds/", "/api/v1/icds/{pk}/parameters/",
                  "/api/v1/icds/{pk}/parameters/(?P<parameter_id>[0-9a-fA-F-]{36})/",
                  "/api/v1/icds/{pk}/similar/", "/api/v1/icds/{pk}/diff/",
@@ -1053,8 +1053,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "AR-04",
-                "Diagrams",
-                "Immutable diagram versions for block/flow/context/canvas/mermaid/node-graph payloads, incl. canvas strokes, mermaid source/preview and the version diff.",
+                "Diagramme",
+                "Unveränderliche Diagramm-Versionen für block/flow/context/canvas/mermaid/node-graph, inklusive Canvas-Striche, Mermaid-Quelle/-Vorschau und Versions-Diff.",
                 ("/api/v1/diagrams/", "/api/v1/diagrams/{pk}/canvas-strokes/",
                  "/api/v1/diagrams/{pk}/mermaid-source/", "/api/v1/diagrams/{pk}/mermaid-preview/",
                  "/api/v1/diagrams/{pk}/diff/", "/api/v1/diagrams/{pk}/versions/"),
@@ -1073,8 +1073,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
         (
             FunctionRow(
                 "TR-01",
-                "Trace links & link-type catalog",
-                "Create/delete links over a 20-type built-in catalog with per-workspace overrides and allowed-pair validation.",
+                "Trace-Links & Link-Typ-Katalog",
+                "Links anlegen/löschen über einen Katalog mit 20 eingebauten Typen, Workspace-Overrides und Prüfung erlaubter Paare.",
                 ("/api/v1/trace-links/", "/api/v1/link-type-defaults/",
                  "/api/v1/workspaces/{workspace_id}/link-type-definitions/"),
                 ("traceability", "link_type"),
@@ -1085,12 +1085,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "TR-02",
-                "Traceability graph, coverage & VCRM",
-                "Graph queries over TraceLinks: `impact`, `path`, `cycles` and `resolve`. "
-                "Requirement coverage, validation coverage and the VCRM export are "
-                "**MCP-only by design** (`traceability.coverage`, `traceability.vcrm`); "
-                "the REST namespace has actions but no list/retrieve, so there is no "
-                "REST endpoint for them.",
+                "Traceability-Graph, Coverage & VCRM",
+                "Graph-Abfragen über TraceLinks: `impact`, `path`, `cycles` und `resolve`. Requirement-Coverage, Validierungs-Coverage und der VCRM-Export sind **bewusst MCP-only** (`traceability.coverage`, `traceability.vcrm`); der REST-Namensraum hat Actions, aber kein list/retrieve, also gibt es dafür keinen REST-Endpunkt.",
                 ("/api/v1/traceability/impact/", "/api/v1/traceability/path/",
                  "/api/v1/traceability/cycles/", "/api/v1/traceability/resolve/"),
                 ("traceability", "context"),
@@ -1101,8 +1097,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "TR-03",
-                "Ranked link suggestions",
-                "Turn SE-Auditor missing-link findings into ranked, persisted suggestions a human accepts or rejects.",
+                "Gerankte Link-Vorschläge",
+                "Macht aus SE-Auditor-Findings zu fehlenden Links gerankte, persistierte Vorschläge, die ein Mensch annimmt oder ablehnt.",
                 ("/api/v1/workspaces/{workspace_id}/traceability/suggest-links/",
                  "/api/v1/traceability/suggest-links-status/{task_id}/"),
                 ("traceability", "suggestion"),
@@ -1112,8 +1108,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "TR-04",
-                "Artifact tree, search & bulk write",
-                "Generic artifact access: tree, move, baseline membership, server-side table query, filtered bulk edit and bulk transition.",
+                "Artefakt-Baum, Suche & Bulk-Schreiben",
+                "Generischer Artefakt-Zugriff: Baum, Move, Baseline-Mitgliedschaft, serverseitige Tabellenabfrage, gefiltertes Bulk-Edit und Bulk-Transition.",
                 ("/api/v1/artifacts/", "/api/v1/artifacts/bulk-update/",
                  "/api/v1/artifacts/bulk-transition/", "/api/v1/artifacts/table/",
                  "/api/v1/artifacts/{pk}/move/", "/api/v1/artifacts/{pk}/baseline-membership/",
@@ -1129,12 +1125,12 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
     ),
     FunctionArea(
         "A4",
-        "Testing",
+        "Testen",
         (
             FunctionRow(
                 "TE-01",
-                "Test case management",
-                "TestCase CRUD with Given/When/Then steps, scenario kind, AI-origin review flag, requirement linking, version diff and the review toggle.",
+                "Testfall-Verwaltung",
+                "TestCase-CRUD mit Given/When/Then-Schritten, Szenario-Art, KI-Origin-Review-Flag, Requirement-Verknüpfung, Versions-Diff und Review-Schalter.",
                 ("/api/v1/test-cases/", "/api/v1/test-cases/{pk}/review/",
                  "/api/v1/test-cases/{pk}/diff/", "/api/v1/test-cases/{pk}/versions/"),
                 ("test",),
@@ -1145,8 +1141,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "TE-02",
-                "Test run execution",
-                "Test runs with per-test-case result rows, bulk result reporting, the derived aggregate status and the close/complete transitions.",
+                "Testlauf-Ausführung",
+                "Testläufe mit Ergebniszeilen pro Testfall, Bulk-Ergebnisreporting, abgeleitetem Aggregat-Status und den close-/complete-Übergängen.",
                 ("/api/v1/test-runs/", "/api/v1/test-runs/{pk}/results/",
                  "/api/v1/test-runs/{pk}/results/bulk/",
                  "/api/v1/test-runs/{pk}/complete/", "/api/v1/test-runs/{pk}/close/"),
@@ -1158,8 +1154,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "TE-03",
-                "Test plans",
-                "Test-strategy artifact (ISTQB CTAL-TM) with its own workflow preset and REST/MCP surface.",
+                "Testpläne",
+                "Teststrategie-Artefakt (ISTQB CTAL-TM) mit eigenem Workflow-Preset und REST-/MCP-Oberfläche.",
                 ("/api/v1/test-plans/",),
                 ("test_plan",),
                 (),
@@ -1171,12 +1167,12 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
     ),
     FunctionArea(
         "A5",
-        "Baselines & change control",
+        "Baselines & Änderungskontrolle",
         (
             FunctionRow(
                 "BL-01",
-                "Baselines, tags & diff",
-                "Immutable snapshots in three scopes, structural comparison (`baselines/diff/`), the operator-scope preview from the included URLconf, an additive rollback preview and tag maintenance.",
+                "Baselines, Tags & Diff",
+                "Unveränderliche Snapshots in drei Scopes, struktureller Vergleich (`baselines/diff/`), die Operator-Scope-Vorschau aus der eingebundenen URLconf, eine additive Rollback-Vorschau und Tag-Pflege.",
                 ("/api/v1/baselines/", "/api/v1/baselines/diff/",
                  "/api/v1/baselines/scope-preview/",
                  "/api/v1/baselines/{pk}/rollback-preview/",
@@ -1190,8 +1186,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "BL-02",
-                "Baseline gates & per-finding waivers",
-                "Blocking SE-Auditor findings stop a baseline unless individually waived with a written reason; the purge path deletes a baseline, the rollback request routes a restore through the CCB.",
+                "Baseline-Gates & Einzel-Finding-Waiver",
+                "Blockierende SE-Auditor-Findings verhindern eine Baseline, sofern sie nicht einzeln mit schriftlicher Begründung gewaivt werden; der Purge-Pfad löscht eine Baseline, der Rollback-Request leitet eine Wiederherstellung durch das CCB.",
                 ("/api/v1/baselines/", "/api/v1/baselines/{pk}/purge/",
                  "/api/v1/baselines/{pk}/rollback-request/",
                  "/api/v1/baselines/{pk}/rollback/", "/api/v1/audit/rules/"),
@@ -1202,8 +1198,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "CC-01",
-                "Change requests & impact analysis",
-                "CCB-style change control with a change set, the graph-walk impact analysis (`analyze-impact/`), the approver impact context and the per-finding dispositions.",
+                "Change Requests & Impact-Analyse",
+                "CCB-artige Änderungskontrolle mit Change-Set, Graph-Walk-Impact-Analyse (`analyze-impact/`), Approver-Impact-Context und den Dispositions pro Finding.",
                 ("/api/v1/change-requests/", "/api/v1/change-requests/{pk}/analyze-impact/",
                  "/api/v1/change-requests/{pk}/impact-context/",
                  "/api/v1/change-requests/{pk}/impact-findings/",
@@ -1218,8 +1214,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "CC-02",
-                "Review milestones",
-                "Planned formal reviews (SRR/PDR/CDR/TRR/ORR) with an optional baseline binding (`bind-baseline/`), a frozen audit snapshot (`record-audit/`) and a hard delete.",
+                "Review-Meilensteine",
+                "Geplante formale Reviews (SRR/PDR/CDR/TRR/ORR) mit optionaler Baseline-Bindung (`bind-baseline/`), eingefrorenem Audit-Snapshot (`record-audit/`) und Hard-Delete.",
                 ("/api/v1/milestones/", "/api/v1/milestones/{pk}/bind-baseline/",
                  "/api/v1/milestones/{pk}/record-audit/"),
                 ("milestone",),
@@ -1231,12 +1227,12 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
     ),
     FunctionArea(
         "A6",
-        "Governance & review",
+        "Governance & Review",
         (
             FunctionRow(
                 "GV-01",
-                "Pending review queue",
-                "Items one hop away from a human approval gate, plus the approve/reject/request-changes decisions.",
+                "Pending-Review-Queue",
+                "Einträge, die einen Sprung vor einem menschlichen Freigabe-Gate stehen, plus die Entscheidungen approve/reject/request-changes.",
                 ("/api/v1/reviews/", "/api/v1/reviews/pending/",
                  "/api/v1/workspaces/{workspace_id}/reviews/pending/"),
                 ("review",),
@@ -1246,8 +1242,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "GV-02",
-                "Suggestion inbox",
-                "Durable open proposals from capture or AI runs; a human accepts or rejects each one. Rendered inside the reviews page.",
+                "Vorschlags-Inbox",
+                "Durable offene Vorschläge aus Capture- oder KI-Läufen; ein Mensch nimmt jeden an oder lehnt ihn ab. Wird innerhalb der Reviews-Seite gerendert.",
                 ("/api/v1/suggestions/", "/api/v1/suggestions/capture/",
                  "/api/v1/suggestions/{suggestion_id}/accept/",
                  "/api/v1/suggestions/{suggestion_id}/reject/"),
@@ -1258,8 +1254,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "GV-03",
-                "Advisory quality assessment",
-                "LLM quality verdict for a Requirement/Adr/TestCase/Risk plus its assessment history.",
+                "Beratende Qualitätsbewertung",
+                "LLM-Qualitätsurteil für Requirement/Adr/TestCase/Risk plus die Bewertungshistorie.",
                 ("/api/v1/workspaces/{workspace_id}/quality/assess/",
                  "/api/v1/workspaces/{workspace_id}/quality/{entity_type}/{entity_id}/"),
                 ("quality",),
@@ -1270,8 +1266,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "GV-04",
-                "SE-Auditor rules, run & waivers",
-                "Rule catalogue, per-workspace audit run, automatic remediation, AI refactoring packages and waivers.",
+                "SE-Auditor: Regeln, Lauf & Waiver",
+                "Regelkatalog, Audit-Lauf pro Workspace, automatische Remediation, KI-Refactoring-Pakete und Waiver.",
                 ("/api/v1/audit/rules/", "/api/v1/workspaces/{workspace_id}/audit/",
                  "/api/v1/workspaces/{workspace_id}/audit/remediate/",
                  "/api/v1/workspaces/{workspace_id}/audit/ai-review/",
@@ -1284,8 +1280,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "GV-05",
-                "Audit log & event dead-letter queue",
-                "Operation-level audit trail query and replay of failed domain events (MCP-only surface).",
+                "Audit-Log & Event-Dead-Letter-Queue",
+                "Abfrage des Audit-Trails auf Operationsebene und Replay fehlgeschlagener Domain-Events (MCP-only-Oberfläche).",
                 (),
                 ("audit", "events"),
                 (),
@@ -1295,8 +1291,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "GV-06",
-                "RBAC, item permissions & enforcement",
-                "Four workspace roles, item-level read/write/none rules, tenant-wide defaults and the mismatch log.",
+                "RBAC, Item-Permissions & Durchsetzung",
+                "Vier Workspace-Rollen, Item-Regeln read/write/none, mandantenweite Defaults und das Mismatch-Log.",
                 ("/api/v1/workspaces/{workspace_id}/permissions/",
                  "/api/v1/permission-defaults/", "/api/v1/permission-defaults/enforcement/",
                  "/api/v1/permission-defaults/enforcement/flip/",
@@ -1313,12 +1309,12 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
     ),
     FunctionArea(
         "A7",
-        "Workflow & configuration",
+        "Workflow & Konfiguration",
         (
             FunctionRow(
                 "WF-01",
-                "Workflow definitions & transitions",
-                "Per-workspace state machines (states and transitions), allowed-transition listing, gated transitions and the outdate/reactivate escape hatch on every workflow-backed entity.",
+                "Workflow-Definitionen & Übergänge",
+                "State-Machines pro Workspace (Zustände und Übergänge), Liste erlaubter Übergänge, gegatete Übergänge und der Outdate-/Reactivate-Ausweg für jede workflow-geführte Entity.",
                 ("/api/v1/workflows/", "/api/v1/workflows/definition/",
                  "/api/v1/workflows/definition/states/",
                  "/api/v1/workflows/definition/states/(?P<state_id>[^/]+)/",
@@ -1336,8 +1332,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "WF-02",
-                "Global workflow defaults",
-                "Tenant-wide default graphs (states, transitions, gates) that non-customized workspaces inherit.",
+                "Globale Workflow-Defaults",
+                "Mandantenweite Default-Graphen (Zustände, Übergänge, Gates), die nicht angepasste Workspaces erben.",
                 ("/api/v1/workflow-defaults/",),
                 ("workflow_default",),
                 ("/workflows",),
@@ -1347,8 +1343,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "WF-03",
-                "Attribute definitions & catalog",
-                "Per-type attribute schema (global defaults, workspace overrides), the reusable catalog and schema discovery.",
+                "Attribut-Definitionen & Katalog",
+                "Attribut-Schema pro Typ (globale Defaults, Workspace-Overrides), der wiederverwendbare Katalog und die Schema-Erkundung.",
                 ("/api/v1/attribute-catalog/", "/api/v1/attribute-defaults/",
                  "/api/v1/workspaces/{workspace_id}/attribute-definitions/{item_type}/",
                  "/api/v1/attribute-schema/"),
@@ -1360,8 +1356,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "WF-04",
-                "Attribute value migration (AWMS)",
-                "Declarative migration plans: dry run, apply with before-images and a rollback to a previous run.",
+                "Attributwert-Migration (AWMS)",
+                "Deklarative Migrationspläne: Dry-Run, Apply mit Vorher-Bildern und Rollback auf einen früheren Lauf.",
                 ("/api/v1/attribute-migration/plan/", "/api/v1/attribute-migration/apply/",
                  "/api/v1/attribute-migration/runs/",
                  "/api/v1/attribute-migration/runs/{run_id}/rollback/"),
@@ -1373,8 +1369,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "WF-05",
-                "Create-form & tree-display configuration",
-                "Per-type dialog and navigation-tree field selection on three levels (user / workspace / global).",
+                "Create-Form- & Tree-Display-Konfiguration",
+                "Feldauswahl für Anlege-Dialog und Navigationsbaum pro Typ auf drei Ebenen (user / workspace / global).",
                 ("/api/v1/users/me/create-form-config/", "/api/v1/system/create-form-config/",
                  "/api/v1/workspaces/{workspace_id}/create-form-config/",
                  "/api/v1/users/me/tree-display-config/", "/api/v1/system/tree-display-config/",
@@ -1387,8 +1383,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "WF-06",
-                "Saved views & table state",
-                "Named, re-runnable table views (private or workspace-shared) plus the caller's own per-table layout.",
+                "Gespeicherte Sichten & Tabellenzustand",
+                "Benannte, wieder ausführbare Tabellensichten (privat oder workspaceweit) plus das eigene Tabellen-Layout des Aufrufers.",
                 ("/api/v1/saved-views/", "/api/v1/saved-views/{pk}/",
                  "/api/v1/saved-views/{pk}/apply/", "/api/v1/users/me/table-view-state/",
                  "/api/v1/artifacts/table/"),
@@ -1400,8 +1396,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "WF-07",
-                "Preference values",
-                "Registry of known preference keys with user < workspace < global resolution on three levels.",
+                "Präferenzwerte",
+                "Registry bekannter Präferenz-Schlüssel mit Auflösung user < workspace < global auf drei Ebenen.",
                 ("/api/v1/preference-values/registry/", "/api/v1/users/me/preference-values/",
                  "/api/v1/users/me/preference-values/effective/",
                  "/api/v1/workspaces/{workspace_id}/preference-values/",
@@ -1416,12 +1412,12 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
     ),
     FunctionArea(
         "A8",
-        "AI, memory & prompts",
+        "KI, Memory & Prompts",
         (
             FunctionRow(
                 "AI-01",
-                "AI derivation",
-                "LLM drafts as REST endpoints: needs→requirements (with accept), requirement decomposition (with accept), architecture suggestion, test-case derivation, risks from an architecture element, ADRs from free text and glossary terms from the workspace.",
+                "KI-Ableitung",
+                "LLM-Entwürfe als REST-Endpunkte: Needs→Requirements (mit Accept), Requirement-Zerlegung (mit Accept), Architektur-Vorschlag, Testfall-Ableitung, Risiken aus einem Architektur-Element, ADRs aus Freitext und Glossarbegriffe aus dem Workspace.",
                 ("/api/v1/needs/{pk}/derive-requirements/",
                  "/api/v1/needs/{pk}/derive-requirements/accept/",
                  "/api/v1/requirements/{pk}/decompose-next-level/",
@@ -1439,8 +1435,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "AI-02",
-                "AI summaries",
-                "On-demand artifact summary, per-type workspace rosters, manual refresh and degradation reporting.",
+                "KI-Zusammenfassungen",
+                "Zusammenfassung eines Artefakts auf Abruf, Roster pro Typ und Workspace, manueller Refresh und Degradations-Report.",
                 ("/api/v1/artifacts/{artifact_id}/summary/",
                  "/api/v1/workspaces/{workspace_id}/summaries/",
                  "/api/v1/workspaces/{workspace_id}/summaries/{artifact_type}/",
@@ -1453,8 +1449,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "AI-03",
-                "Long-term memory",
-                "Workspace/user/artifact memory tiers on pgvector, semantic query, digest, ask and GDPR export/delete.",
+                "Langzeit-Memory",
+                "Memory-Tiers für Workspace/User/Artefakt auf pgvector, semantische Suche, Digest, Ask und DSGVO-Export/Löschung.",
                 ("/api/v1/memory/me/", "/api/v1/workspaces/{workspace_id}/memory/entries/",
                  "/api/v1/workspaces/{workspace_id}/memory/search/",
                  "/api/v1/workspaces/{workspace_id}/memory/digest/",
@@ -1470,8 +1466,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "AI-04",
-                "Prompt templates & variables",
-                "Versioned prompt slots with workspace overrides, a variable catalog and the three offline validation stages.",
+                "Prompt-Templates & Variablen",
+                "Versionierte Prompt-Slots mit Workspace-Overrides, ein Variablen-Katalog und die drei Offline-Validierungsstufen.",
                 ("/api/v1/prompt-templates/", "/api/v1/prompt-templates/slots/",
                  "/api/v1/prompt-templates/slots/{name}/validate/",
                  "/api/v1/prompt-templates/slots/{name}/render-preview/",
@@ -1485,8 +1481,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "AI-05",
-                "LLM, review-policy & context-graph settings",
-                "Tenant LLM settings, per-workspace AI review policy, the derived Context Graph and admin embedding maintenance.",
+                "LLM-, Review-Policy- & Context-Graph-Einstellungen",
+                "Mandantenweite LLM-Einstellungen, KI-Review-Policy pro Workspace, der abgeleitete Context Graph und die Admin-Embedding-Pflege.",
                 ("/api/v1/llm-settings/", "/api/v1/workspaces/{workspace_id}/review-policy/",
                  "/api/v1/workspaces/{workspace_id}/context-graph-settings/",
                  "/api/v1/workspaces/{workspace_id}/context-graph-settings/rebuild/",
@@ -1501,12 +1497,12 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
     ),
     FunctionArea(
         "A9",
-        "Documents & collaboration",
+        "Dokumente & Zusammenarbeit",
         (
             FunctionRow(
                 "DC-01",
-                "Documents & reading view",
-                "Markdown document artifact with numbered chapters, per-field edit locks, a freeze on release, the reading view, version diff and the projection sighting (adopt / confirm-projection).",
+                "Dokumente & Leseansicht",
+                "Markdown-Dokument-Artefakt mit nummerierten Kapiteln, Edit-Locks pro Feld, Freeze beim Release, Leseansicht, Versions-Diff und die Projection-Sichtung (adopt / confirm-projection).",
                 ("/api/v1/documents/", "/api/v1/documents/{pk}/view/",
                  "/api/v1/documents/{pk}/diff/", "/api/v1/documents/{pk}/versions/",
                  "/api/v1/documents/{pk}/projection/", "/api/v1/documents/{pk}/adopt/",
@@ -1520,8 +1516,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "DC-02",
-                "Work items",
-                "Progress-bearing nodes inside a document, with resume hints, blocked reason, a tier-driven workflow and the diff/version read. Rendered inside the reading view of a document.",
+                "Work Items",
+                "Fortschrittstragende Knoten in einem Dokument mit Resume-Hinweisen, Blocked-Grund, tier-getriebenem Workflow und Diff-/Versions-Read. Werden innerhalb der Leseansicht eines Dokuments gerendert.",
                 ("/api/v1/work-items/", "/api/v1/work-items/resume/",
                  "/api/v1/work-items/{pk}/transition/", "/api/v1/work-items/{pk}/diff/",
                  "/api/v1/work-items/{pk}/versions/"),
@@ -1533,9 +1529,10 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "DC-03",
-                "Comments & notifications",
-                "Artifact comment threads plus the caller's own notification feed and delivery preferences.",
+                "Kommentare & Notifications",
+                "Kommentar-Threads an Artefakten plus der eigene Notification-Feed und die Zustellpräferenzen.",
                 ("/api/v1/comments/", "/api/v1/artifacts/{artifact_id}/comments/",
+                 "/api/v1/comments/{pk}/resolve/",
                  "/api/v1/notifications/", "/api/v1/users/me/notification-preferences/"),
                 ("comment",),
                 (),
@@ -1547,12 +1544,12 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
     ),
     FunctionArea(
         "A10",
-        "Search & discovery",
+        "Suche & Discovery",
         (
             FunctionRow(
                 "SR-01",
-                "Hybrid artifact search",
-                "Lexical, full-text and embedding search across artifact types, RRF-fused, with an absolute relevance score. The surface is the shell's search overlay, not a page of its own.",
+                "Hybride Artefakt-Suche",
+                "Lexikalische, Volltext- und Embedding-Suche über alle Artefakttypen, RRF-fusioniert, mit absolutem Relevanz-Score. Die Oberfläche ist das Such-Overlay der Shell, keine eigene Seite.",
                 ("/api/v1/search/",),
                 ("artifact",),
                 ("frontend/src/components/NavigationShell/SidebarNavigation.tsx#GlobalSearch",),
@@ -1564,12 +1561,12 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
     ),
     FunctionArea(
         "A11",
-        "Glossary & terminology",
+        "Glossar & Terminologie",
         (
             FunctionRow(
                 "GL-01",
-                "Glossary terms & references",
-                "Term catalog with version-pinned reference tokens (resolve / insert / upgrade-to-head) and the LLM derivation of terms from a workspace.",
+                "Glossarbegriffe & Referenzen",
+                "Begriffskatalog mit versionsgebundenen Referenz-Tokens (resolve / insert / upgrade-to-head) und der LLM-Ableitung von Begriffen aus einem Workspace.",
                 ("/api/v1/glossary/", "/api/v1/glossary/references/resolve/",
                  "/api/v1/glossary/references/insert/",
                  "/api/v1/glossary/references/upgrade-to-head/",
@@ -1584,12 +1581,12 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
     ),
     FunctionArea(
         "A12",
-        "Goals & strategy",
+        "Ziele & Strategie",
         (
             FunctionRow(
                 "GO-01",
                 "Goals & MainGoal",
-                "Lineage-versioned goals and the approved-goal aggregate (MainGoal) that summarizes a workspace, incl. the current/main-goal read, generation and the approve gate.",
+                "Lineage-versionierte Ziele und das Aggregat der freigegebenen Ziele (MainGoal), inklusive current-/generate-Read und dem Approve-Gate.",
                 ("/api/v1/goals/", "/api/v1/goals/{pk}/outdate/",
                  "/api/v1/goals/{pk}/reactivate/", "/api/v1/main-goals/",
                  "/api/v1/main-goals/current/", "/api/v1/main-goals/generate/",
@@ -1604,12 +1601,12 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
     ),
     FunctionArea(
         "A13",
-        "Decision & issue records",
+        "Entscheidungs- & Issue-Records",
         (
             FunctionRow(
                 "RC-01",
                 "ADRs",
-                "Architecture decision records with the supersede link, derive-from-decision, the workflow states and the diff/version read.",
+                "Architecture Decision Records mit Supersede-Verknüpfung, derive-from-decision, den Workflow-Zuständen und dem Diff-/Versions-Read.",
                 ("/api/v1/adrs/", "/api/v1/adrs/{pk}/supersede/",
                  "/api/v1/adrs/{pk}/diff/", "/api/v1/adrs/{pk}/versions/",
                  "/api/v1/adrs/derive-from-decision/"),
@@ -1621,8 +1618,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "RC-02",
-                "Risks",
-                "Risk register with probability/impact, mitigation strategy and trace links to what it threatens.",
+                "Risiken",
+                "Risikoregister mit Eintrittswahrscheinlichkeit/Auswirkung, Mitigationsstrategie und Trace-Links auf das Bedrohte.",
                 ("/api/v1/risks/",),
                 ("risk",),
                 ("/risks",),
@@ -1633,7 +1630,7 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             FunctionRow(
                 "RC-03",
                 "Issues",
-                "Tracked defects/improvements with severity, tags, assignees and a lowercase workflow vocabulary.",
+                "Verfolgte Defekte/Verbesserungen mit Schweregrad, Tags, Assignees und einer kleingeschriebenen Workflow-Vokabel.",
                 ("/api/v1/issues/",),
                 ("issue",),
                 ("/issues",),
@@ -1645,12 +1642,12 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
     ),
     FunctionArea(
         "A14",
-        "Interview-driven elicitation",
+        "Interview-gestützte Elicitation",
         (
             FunctionRow(
                 "IV-01",
                 "Interviews",
-                "Guided elicitation sessions (single- or multi-artifact) driven turn by turn: answer, chat, state, grounding, propose, set_target, formalize and abandon.",
+                "Geführte Elicitation-Sitzungen (einzel- oder mehrartefaktig), Zug um Zug gesteuert: answer, chat, state, grounding, propose, set_target, formalize und abandon.",
                 ("/api/v1/interviews/", "/api/v1/interviews/{pk}/answer/",
                  "/api/v1/interviews/{pk}/chat/", "/api/v1/interviews/{pk}/state/",
                  "/api/v1/interviews/{pk}/grounding/", "/api/v1/interviews/{pk}/propose/",
@@ -1667,12 +1664,12 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
     ),
     FunctionArea(
         "A15",
-        "Import & export",
+        "Import & Export",
         (
             FunctionRow(
                 "IX-01",
-                "CSV bulk import & export",
-                "Workspace-scoped CSV import/export for the transferable artifact types, with strict value semantics.",
+                "CSV-Bulk-Import & -Export",
+                "Workspace-bezogener CSV-Import/Export für die übertragbaren Artefakttypen mit strikter Wertesemantik.",
                 ("/api/v1/workspaces/{pk}/import/csv/", "/api/v1/workspaces/{pk}/export/csv/"),
                 (),
                 ("/import",),
@@ -1682,8 +1679,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "IX-02",
-                "ReqIF 1.2 import & export",
-                "Requirements-interchange round trip including requirements, test cases and ICDs.",
+                "ReqIF-1.2-Import & -Export",
+                "Requirements-Austausch-Roundtrip inklusive Requirements, Testfällen und ICDs.",
                 ("/api/v1/workspaces/{pk}/export/reqif/",
                  "/api/v1/workspaces/{pk}/import/reqif/"),
                 (),
@@ -1694,8 +1691,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "IX-03",
-                "Snapshots & generic export",
-                "Full workspace snapshot export/import, on-demand ZIP export with polling, and per-entity export.",
+                "Snapshots & generischer Export",
+                "Vollständiger Workspace-Snapshot-Export/-Import, ZIP-Export auf Abruf mit Polling und Export pro Entity.",
                 ("/api/v1/workspaces/{pk}/export/snapshot/",
                  "/api/v1/workspaces/{pk}/import/snapshot/",
                  "/api/v1/workspaces/{pk}/export/entity/",
@@ -1712,12 +1709,12 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
     ),
     FunctionArea(
         "A16",
-        "Administration & operations",
+        "Administration & Betrieb",
         (
             FunctionRow(
                 "OP-01",
-                "Backups & restore",
-                "Admin-only artifact-level backup/restore with a captcha confirmation and an audit record.",
+                "Backups & Restore",
+                "Admin-only Backup/Restore auf Artefaktebene mit Captcha-Bestätigung und Audit-Eintrag.",
                 ("/api/v1/admin/backups/", "/api/v1/admin/restore/"),
                 ("admin",),
                 ("/system-settings",),
@@ -1727,8 +1724,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "OP-02",
-                "System health, banners, themes & rate limits",
-                "Infra snapshot, global/workspace banners, theme palettes and runtime-configurable throttles.",
+                "System-Health, Banner, Themes & Rate-Limits",
+                "Infra-Snapshot, globale/Workspace-Banner, Theme-Paletten und zur Laufzeit konfigurierbare Throttles.",
                 ("/api/v1/admin/health/", "/api/v1/admin/rate-limits/",
                  "/api/v1/admin/rate-limits/global/", "/api/v1/admin/banners/global/",
                  "/api/v1/workspaces/{workspace_id}/banner/", "/api/v1/admin/theme-palettes/",
@@ -1741,8 +1738,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "OP-03",
-                "Users, workspaces & members",
-                "Tenant user lifecycle, tenant-admin grants, workspace lifecycle and member role suspend/reactivate, plus the workspace governance reads and the lifecycle actions (`overview/`, `tree/`, `tiers/`, `locks/`, `preset/`, `clone/`, `close/`, `reactivate/`).",
+                "Nutzer, Workspaces & Mitglieder",
+                "Mandantenweiter Nutzer-Lebenszyklus, Tenant-Admin-Grants, Workspace-Lebenszyklus und Rollen-Suspend/Reactivate, dazu die Workspace-Governance-Reads und die Lifecycle-Actions (`overview/`, `tree/`, `tiers/`, `locks/`, `preset/`, `clone/`, `close/`, `reactivate/`).",
                 ("/api/v1/users/", "/api/v1/users/{pk}/activate/", "/api/v1/users/{pk}/deactivate/",
                  "/api/v1/users/{pk}/tenant-admin/", "/api/v1/workspaces/",
                  "/api/v1/workspaces/overview/", "/api/v1/workspaces/{pk}/tree/",
@@ -1760,8 +1757,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "OP-04",
-                "SE metrics",
-                "Registered metric catalog and the cached per-workspace computation with a volatility timeframe.",
+                "SE-Metriken",
+                "Registrierter Metrik-Katalog und die gecachte Berechnung pro Workspace mit Volatilitäts-Zeitfenster.",
                 ("/api/v1/metrics/", "/api/v1/metrics/catalog/"),
                 ("metrics",),
                 ("/metrics",),
@@ -1771,8 +1768,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "OP-05",
-                "PDF report & allocation view",
-                "Server-rendered PDF report for a workspace (`?layout=...`, reportlab) and the flat allocation view the connection view renders its cards from.",
+                "PDF-Report & Allocation-View",
+                "Serverseitig gerenderter PDF-Report für einen Workspace (`?layout=...`, reportlab) und die flache Allocation-View, aus der die Verbindungs-Ansicht ihre Karten baut.",
                 ("/api/v1/workspaces/{pk}/reports/pdf/",
                  "/api/v1/workspaces/{pk}/allocation-view/"),
                 (),
@@ -1785,12 +1782,12 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
     ),
     FunctionArea(
         "A17",
-        "Authentication & tenancy",
+        "Authentifizierung & Mandanten",
         (
             FunctionRow(
                 "AU-01",
-                "Login, MFA & session",
-                "Cookie JWT login (two-step with TOTP), silent refresh, logout, password change and MFA enrolment.",
+                "Login, MFA & Session",
+                "Cookie-JWT-Login (zweistufig mit TOTP), Silent-Refresh, Logout, Passwortwechsel und MFA-Einrichtung.",
                 ("/api/v1/auth/login/", "/api/v1/auth/login/mfa/", "/api/v1/auth/logout/",
                  "/api/v1/auth/refresh/", "/api/v1/auth/me/",
                  "/api/v1/auth/password/change/", "/api/v1/auth/mfa/status/",
@@ -1805,8 +1802,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "AU-02",
-                "API keys",
-                "Per-agent API keys with workspace fence, granular scopes and tool-group curation.",
+                "API-Keys",
+                "API-Keys pro Agent mit Workspace-Fence, granularen Scopes und Tool-Gruppen-Kuration.",
                 ("/api/v1/api-keys/",),
                 (),
                 ("/user-management",),
@@ -1816,8 +1813,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "AU-03",
-                "Tenancy & row-level security",
-                "Thread-local tenant context with RLS on every tenant-scoped table and the accessible-workspace resolution.",
+                "Mandantentrennung & Row-Level-Security",
+                "Thread-lokaler Tenant-Context mit RLS auf jeder mandantengebundenen Tabelle und die Auflösung der zugänglichen Workspaces.",
                 ("/api/v1/workspaces/",),
                 (),
                 (),
@@ -1829,12 +1826,12 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
     ),
     FunctionArea(
         "A18",
-        "Clients & integrations",
+        "Clients & Integrationen",
         (
             FunctionRow(
                 "CI-01",
-                "MCP transports & tool catalogue",
-                "Streamable HTTP and SSE transports, stdio bridge, protocol negotiation and the tool-group catalogue.",
+                "MCP-Transporte & Tool-Katalog",
+                "Streamable-HTTP- und SSE-Transport, stdio-Bridge, Protokoll-Aushandlung und der Tool-Gruppen-Katalog.",
                 (),
                 ("tool",),
                 (),
@@ -1844,8 +1841,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "CI-02",
-                "Client installers",
-                "One page per supported MCP client, rendered from one registry so the config artefacts cannot drift.",
+                "Client-Installer",
+                "Eine Seite pro unterstütztem MCP-Client, gerendert aus einer Registry, damit die Konfigurationsartefakte nicht auseinanderlaufen.",
                 (),
                 (),
                 (),
@@ -1855,8 +1852,8 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             ),
             FunctionRow(
                 "CL-01",
-                "Android client",
-                "Native Kotlin/Jetpack Compose second client on the same `/api/v1/` surface: quick capture into the suggestion inbox, multi-kind interviews with an offline turn queue, search, and an Android Automotive surface.",
+                "Android-Client",
+                "Nativer Kotlin/Jetpack-Compose-Zweitclient auf derselben `/api/v1/`-Oberfläche: Quick Capture in die Vorschlags-Inbox, Mehrartefakt-Interviews mit Offline-Turn-Queue, Suche und eine Android-Automotive-Oberfläche.",
                 (),
                 (),
                 (),
@@ -1867,7 +1864,6 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
         ),
     ),
 )
-
 
 # ---------------------------------------------------------------------------
 # Derived model
@@ -2210,8 +2206,8 @@ def _cell(values: Iterable[str]) -> str:
 def _preset_cell(catalog: Catalog, entity: str) -> str:
     if entity in catalog.tier_driven:
         if entity == "WorkItem":
-            return "`work_item_<tier>` (tier-driven)"
-        return "`minimal` / `standard` / `extended` (tier-driven)"
+            return "`work_item_<tier>` (tier-getrieben)"
+        return "`minimal` / `standard` / `extended` (tier-getrieben)"
     for item, preset in catalog.workflow_presets:
         if item == entity:
             return "`" + preset + "`"
@@ -2233,6 +2229,26 @@ def _ui_cell(entry: str) -> str:
     return "`" + symbol + "` (`" + path_part + "`)"
 
 
+#: German labels for the route-bucket reasons the parser records. The parser
+#: keeps the short English codes (it is code); the page is German.
+_EXCLUSION_LABELS: dict[str, str] = {
+    "Catch-all": "Catch-all — fängt jeden unbekannten Pfad",
+    "Redirect": "Weiterleitung (Legacy-/Redirect-Eintrag, keine eigene Seite)",
+    "public (Login)": "öffentlich (Login, ohne Authentifizierung)",
+}
+
+
+def _exclusion_reason(reason: str) -> str:
+    """Return the German label of one route-bucket reason."""
+    try:
+        return _EXCLUSION_LABELS[reason]
+    except KeyError as exc:  # a new bucket reason must be classified, not guessed
+        raise CatalogError(
+            f"unknown route-bucket reason {reason!r} — add a German label to "
+            "_EXCLUSION_LABELS"
+        ) from exc
+
+
 def _check_cell(check: str) -> str:
     """Render one verification pointer, marking the non-test ones.
 
@@ -2241,7 +2257,7 @@ def _check_cell(check: str) -> str:
     not apply to them.
     """
     rendered = "`" + check + "`"
-    return rendered if check.endswith(".py") else rendered + " (no test)"
+    return rendered if check.endswith(".py") else rendered + " (kein Test)"
 
 
 def _has_method(catalog: Catalog, view: str, method: str) -> bool:
@@ -2263,147 +2279,152 @@ def _crud_cell(catalog: Catalog, view: str) -> str:
     available = [
         method for method in ("list", "retrieve") if _has_method(catalog, view, method)
     ]
-    return "`" + "`, `".join(available) + "`" if available else "*actions only*"
+    return "`" + "`, `".join(available) + "`" if available else "*nur Actions*"
 
 
 
 def render(catalog: Catalog) -> str:
-    """Render the complete catalog page. Deterministic; no timestamps."""
+    """Render die vollständige Katalogseite. Deterministisch, ohne Zeitstempel."""
     out: list[str] = []
     add = out.append
     routes = catalog.frontend_routes
 
-    add("# Feature Catalog — verifiable function & artifact inventory")
+    add("# Funktionskatalog — überprüfbares Inventar aus Funktionen und Artefakten")
     add("")
-    add("> **Generated file — do not edit.** `docs/FEATURE_CATALOG.md` is rendered by")
-    add("> `scripts/generate_feature_catalog.py` from the repository's own registries;")
-    add("> `scripts/tests/test_feature_catalog_drift.py` fails CI when the page and")
-    add("> those registries disagree. Regenerate with")
+    add("> **Generierte Datei — nicht bearbeiten.** `docs/FEATURE_CATALOG.md` wird von")
+    add("> `scripts/generate_feature_catalog.py` aus den Registries dieses Repositories")
+    add("> erzeugt; `scripts/tests/test_feature_catalog_drift.py` lässt CI fehlschlagen,")
+    add("> sobald Seite und Registries auseinanderlaufen. Neu erzeugen mit")
     add("> `python3 scripts/generate_feature_catalog.py --write`.")
     add(">")
-    add("> Purpose: let a human or an agent confirm, for **any** function, artifact type,")
-    add("> endpoint or tool of this system, that it exists and where it is verified —")
-    add("> without trusting prose. Nothing here is estimated.")
+    add("> Zweck: Mensch oder Agent soll für **jede** Funktion, jeden Artefakttyp,")
+    add("> jeden Endpunkt und jedes Tool dieses Systems bestätigen können, dass er bzw.")
+    add("> es existiert und wo er bzw. es verifiziert wird — ohne Prosa glauben zu")
+    add("> müssen. Nichts hier ist geschätzt.")
     add("")
 
-    # -- §1 how to verify -------------------------------------------------
-    add("## 1. How to verify a row")
+    # -- §1 Prüfanleitung -------------------------------------------------
+    add("## 1. Wie eine Zeile geprüft wird")
     add("")
-    add("Every claim in this file is checkable with one lookup. Pick a row, then walk")
-    add("the column that corresponds to what you doubt:")
+    add("Jede Aussage dieser Datei ist mit einem Nachschlagen prüfbar. Zeile wählen,")
+    add("dann der Spalte folgen, an der gezweifelt wird:")
     add("")
-    add("| Doubt about | Check it against |")
-    add("|-------------|------------------|")
-    add("| An entity or preset (§3) | `backend/workflow/item_types.py` (preset key), "
-        "`backend/persistence/artifact_backing.py` (backing), "
-        "`backend/rest_api/urls.py` (collection) |")
-    add("| A REST path (§3, §4, §5) | §5.1 router collections, §5.2 explicit `path()` "
-        "routes, §5.3 routes of an included URLconf, §5.4 `@action` routes. A path "
-        "that is in none of them is declared by neither the URLconf nor a ViewSet; "
-        "the runtime authority next to it is the OpenAPI document (`/api/v1/schema/`) |")
-    add("| An MCP tool (§3, §6) | §6 lists every tool in "
-        "`docs/agent-templates/tool-manifest.json`; confirm a single tool with "
+    add("| Zweifel an | Prüfen gegen |")
+    add("|------------|--------------|")
+    add("| Entity oder Preset (§3) | `backend/workflow/item_types.py` (Preset-Schlüssel), "
+        "`backend/persistence/artifact_backing.py` (Backing), "
+        "`backend/rest_api/urls.py` (Collection) |")
+    add("| REST-Pfad (§3, §4, §5) | §5.1 Router-Collections, §5.2 explizite `path()`-"
+        "Routen, §5.3 Routen einer eingebundenen URLconf, §5.4 `@action`-Routen. Ein "
+        "Pfad, der in keiner davon steht, ist weder in der URLconf noch an einem "
+        "ViewSet deklariert; die Laufzeit-Autorität daneben ist das OpenAPI-Dokument "
+        "(`/api/v1/schema/`) |")
+    add("| MCP-Tool (§3, §6) | §6 listet jedes Tool aus "
+        "`docs/agent-templates/tool-manifest.json`; ein einzelnes Tool bestätigt "
         "`grep '\"name\": \"<prefix>.<tool>\"' docs/agent-templates/tool-manifest.json` |")
-    add("| A UI route (§2, §4) | "
-        "`frontend/src/components/NavigationShell/NavigationShell.tsx`; §2 splits the "
-        "table into page routes, deep-link templates and excluded entries, and a §4 "
-        "reference is the **raw** `<Route path=...>` template |")
-    add("| That a function works | run the `*.py` pointer from the \"Verified by\" "
-        "column: `python3 -m pytest <file>.py -q` |")
+    add("| UI-Route (§2, §4) | "
+        "`frontend/src/components/NavigationShell/NavigationShell.tsx`; §2 teilt die "
+        "Tabelle in Seitenrouten, Deep-Link-Templates und ausgeschlossene Einträge, "
+        "und ein Verweis in §4 ist das **rohe** `<Route path=...>`-Template |")
+    add("| Ob eine Funktion funktioniert | den `*.py`-Pointer aus der Spalte "
+        "\"Verifiziert durch\" ausführen: `python3 -m pytest <datei>.py -q` |")
     add("")
-    add("Checklist for a new function or artifact type:")
+    add("Checkliste für eine neue Funktion oder einen neuen Artefakttyp:")
     add("")
-    add("1. Locate it in §3 (entity) or §4 (function). **A missing row is a bug in this")
-    add("   page, not proof the feature does not exist** — regenerate and see §8.")
-    add("2. Confirm its REST path appears verbatim in §5 — as a collection, a `path()`")
-    add("   route, an included-URLconf route or a `@action` route.")
-    add("3. Confirm its MCP tools appear in §6, or that the cell says `—`. `—` means")
-    add("   \"this row has no MCP capability\"; it never means \"not enumerated\" — a")
-    add("   surface that exists but is missing from the page is a bug in the page.")
-    add("4. Run the referenced `*.py` pointer; a green run plus steps 2–3 is the")
-    add("   evidence. Pointers that are not `*.py` are documentation or configuration")
-    add("   and cannot run — they carry \"(no test)\".")
-    add("5. If the page *should* have changed and did not, the registries and this file")
-    add("   have drifted: run `python3 scripts/generate_feature_catalog.py --check`.")
+    add("1. In §3 (Entity) oder §4 (Funktion) verorten. **Eine fehlende Zeile ist ein")
+    add("   Fehler dieser Seite, kein Beweis, dass die Funktion fehlt** — neu erzeugen")
+    add("   und §8 lesen.")
+    add("2. Den REST-Pfad in §5 wiederfinden — als Collection, `path()`-Route, Route")
+    add("   einer eingebundenen URLconf oder `@action`-Route.")
+    add("3. Die MCP-Tools in §6 wiederfinden oder feststellen, dass die Zelle `—` sagt.")
+    add("   `—` heißt \"diese Zeile hat keine MCP-Fähigkeit\"; es heißt **nie** \"nicht")
+    add("   aufgezählt\" — eine vorhandene, aber fehlende Oberfläche ist ein Fehler")
+    add("   dieser Seite.")
+    add("4. Den genannten `*.py`-Pointer ausführen; ein grüner Lauf plus Schritte 2–3")
+    add("   ist der Beleg. Pointer, die nicht `*.py` sind, sind Doku oder Konfiguration")
+    add("   und laufen nicht — sie tragen \"(kein Test)\".")
+    add("5. Hat sich die Seite ändern *sollen* und tat es nicht, sind Registries und")
+    add("   Datei auseinandergelaufen: `python3 scripts/generate_feature_catalog.py")
+    add("   --check`.")
     add("")
 
-    # -- §2 totals --------------------------------------------------------
-    add("## 2. Inventory totals")
+    # -- §2 Kennzahlen ----------------------------------------------------
+    add("## 2. Inventar-Kennzahlen")
     add("")
-    add("| Fact | Value | Derived from |")
-    add("|------|------:|--------------|")
-    add("| Workflow item types with a dedicated preset | "
+    add("| Kennzahl | Wert | Abgeleitet aus |")
+    add("|----------|-----:|----------------|")
+    add("| Workflow-Typen mit eigenem Preset | "
         + str(len(catalog.workflow_presets)) + " | `WORKFLOW_ITEM_TYPES` |")
-    add("| Tier-driven workflow item types | " + str(len(catalog.tier_driven))
+    add("| Tier-getriebene Workflow-Typen | " + str(len(catalog.tier_driven))
         + " | `TIER_DRIVEN_ITEM_TYPES` |")
-    add("| Artifact-backed entity types | " + str(len(catalog.artifact_backed))
+    add("| Artefakt-gestützte Entity-Typen | " + str(len(catalog.artifact_backed))
         + " | `ARTIFACT_TYPE_MODELS` |")
-    add("| REST router collections (canonical) | "
+    add("| REST-Router-Collections (kanonisch) | "
         + str(len(catalog.canonical_collections)) + " | `rest_api/urls.py` |")
-    add("| REST router registrations (incl. legacy aliases) | "
+    add("| REST-Router-Registrierungen (inkl. Alt-Aliase) | "
         + str(len(catalog.router_collections)) + " | `rest_api/urls.py` |")
-    add("| REST `path()` routes (§5.2) | "
+    add("| REST-`path()`-Routen (§5.2) | "
         + str(len([entry for entry in catalog.rest_entries if entry.kind == "path"]))
         + " | `rest_api/urls.py` |")
-    add("| REST routes from included URLconfs (§5.3) | "
+    add("| REST-Routen aus eingebundenen URLconfs (§5.3) | "
         + str(len([entry for entry in catalog.rest_entries if entry.kind == "included"]))
-        + " | `rest_api/urls.py` + the included URLconf |")
-    add("| ViewSet `@action` decorator sites | "
+        + " | `rest_api/urls.py` + eingebundene URLconf |")
+    add("| ViewSet-`@action`-Decorator-Stellen | "
         + str(catalog.action_decorator_sites)
         + " | `@action(...)` in `backend/rest_api/**` |")
-    add("| Materialised `@action` routes (§5.4) | "
-        + str(len(catalog.action_routes)) + " | decorators × router prefix |")
-    add("| ... of those declared in a base class | "
-        + str(len(catalog.inherited_action_routes)) + " | inheritance closure |")
-    add("| ViewSets with action routes | " + str(len(catalog.action_viewsets))
-        + " | decorators × router prefix |")
-    add("| MCP tool groups (prefixes) | " + str(len(catalog.mcp_groups))
+    add("| Materialisierte `@action`-Routen (§5.4) | "
+        + str(len(catalog.action_routes)) + " | Decorators × Router-Präfix |")
+    add("| ... davon in einer Basisklasse deklariert | "
+        + str(len(catalog.inherited_action_routes)) + " | Vererbungs-Abschluss |")
+    add("| ViewSets mit Action-Routen | " + str(len(catalog.action_viewsets))
+        + " | Decorators × Router-Präfix |")
+    add("| MCP-Tool-Gruppen (Präfixe) | " + str(len(catalog.mcp_groups))
         + " | `tool-manifest.json` |")
-    add("| MCP tools | " + str(catalog.tool_count) + " | `tool-manifest.json` |")
-    add("| UI page routes | " + str(len(routes.pages)) + " | `NavigationShell.tsx` |")
-    add("| UI deep-link templates (with `:param`) | " + str(len(routes.templates))
+    add("| MCP-Tools | " + str(catalog.tool_count) + " | `tool-manifest.json` |")
+    add("| UI-Seitenrouten | " + str(len(routes.pages)) + " | `NavigationShell.tsx` |")
+    add("| UI-Deep-Link-Templates (mit `:param`) | " + str(len(routes.templates))
         + " | `NavigationShell.tsx` |")
-    add("| UI entries excluded from the page count | " + str(len(routes.excluded))
-        + " | `NavigationShell.tsx` |")
+    add("| Aus der Seitenzählung ausgeschlossene UI-Einträge | "
+        + str(len(routes.excluded)) + " | `NavigationShell.tsx` |")
     add("")
-    add("A `@action` site is one decorator; one site can become several routes, because")
-    add("every ViewSet that inherits it serves its own copy. Both figures are reported")
-    add("for exactly that reason — " + str(catalog.action_decorator_sites)
-        + " sites do not mean " + str(catalog.action_decorator_sites) + " routes.")
+    add("Eine `@action`-Stelle ist ein Decorator; eine Stelle kann mehrere Routen")
+    add("ergeben, weil jedes ViewSet, das sie erbt, eine eigene Kopie bedient. Genau")
+    add("deshalb stehen beide Zahlen hier — " + str(catalog.action_decorator_sites)
+        + " Stellen bedeuten nicht " + str(catalog.action_decorator_sites) + " Routen.")
     add("")
 
-    # -- §2.1 the three UI buckets ----------------------------------------
-    add("### 2.1 The shell's route buckets")
+    # -- §2.1 Die drei UI-Körbe -------------------------------------------
+    add("### 2.1 Die drei Routen-Körbe der Shell")
     add("")
-    add("The shell file holds more `<Route>` entries than it has pages, so the buckets")
-    add("are listed separately. Only the first two are addressable pages; a §4")
-    add("reference always names the raw template of this table.")
+    add("Die Shell-Datei enthält mehr `<Route>`-Einträge als Seiten, deshalb sind die")
+    add("Körbe einzeln aufgeführt. Nur die ersten beiden sind aufrufbare Seiten; ein")
+    add("Verweis in §4 nennt immer das rohe Template aus dieser Tabelle.")
     add("")
-    add("**Pages** (" + str(len(routes.pages)) + "): "
+    add("**Seiten** (" + str(len(routes.pages)) + "): "
         + (", ".join("`" + route + "`" for route in routes.pages) or "—"))
     add("")
-    add("**Deep-link templates** (" + str(len(routes.templates)) + "): "
+    add("**Deep-Link-Templates** (" + str(len(routes.templates)) + "): "
         + (", ".join("`" + route + "`" for route in routes.templates) or "—"))
     add("")
-    add("**Excluded entries** (" + str(len(routes.excluded)) + "):")
+    add("**Ausgeschlossene Einträge** (" + str(len(routes.excluded)) + "):")
     add("")
-    add("| Entry | Why it is not a page |")
-    add("|-------|----------------------|")
+    add("| Eintrag | Warum keine Seite |")
+    add("|---------|-------------------|")
     for route, reason in routes.excluded:
-        add("| `" + route + "` | " + reason + " |")
+        add("| `" + route + "` | " + _exclusion_reason(reason) + " |")
     add("")
 
-    # -- §2.2 conditional navigation --------------------------------------
-    add("### 2.2 Navigation entries that are not always visible")
+    # -- §2.2 Bedingte Navigation -----------------------------------------
+    add("### 2.2 Navigationseinträge, die nicht immer sichtbar sind")
     add("")
-    add("Derived from `NAV_ITEMS` × `PRESET_VISIBILITY`")
-    add("(`frontend/src/types/workspace.ts`). An entry that is absent here is visible")
-    add("in every preset and carries no role gate.")
+    add("Abgeleitet aus `NAV_ITEMS` × `PRESET_VISIBILITY`")
+    add("(`frontend/src/types/workspace.ts`). Ein hier fehlender Eintrag ist in jedem")
+    add("Preset sichtbar und hat kein Rollen-Gate.")
     add("")
-    add("| Route | Visible in the presets | Role gate | Workspace flag |")
-    add("|-------|------------------------|-----------|----------------|")
+    add("| Route | Sichtbar in den Presets | Rollen-Gate | Workspace-Schalter |")
+    add("|-------|-------------------------|-------------|--------------------|")
     for gate in catalog.nav_gates:
-        visible = ", ".join("`" + preset + "`" for preset in gate.presets) or "*none*"
+        visible = ", ".join("`" + preset + "`" for preset in gate.presets) or "*keinem*"
         add(
             "| `" + gate.route + "` | " + visible + " | "
             + ("`" + gate.requires + "`" if gate.requires else "—") + " | "
@@ -2411,51 +2432,52 @@ def render(catalog: Catalog) -> str:
         )
     add("")
 
-    # -- §3 artifact/entity table -----------------------------------------
-    add("## 3. Artifact & entity types")
+    # -- §3 Entity-Tabelle ------------------------------------------------
+    add("## 3. Artefakt- und Entity-Typen")
     add("")
-    add("One row per workflow-tracked or artifact-backed entity, plus the")
-    add("cross-cutting stores that own neither a workflow preset nor a backing row")
-    add("(memory entries, quality verdicts, prompt slots, preference values, attribute")
-    add("definitions). `Soft-delete` is derived: a type can be outdated only if it")
-    add("owns a backing `Artifact` row, because the outdate escape hatch sets a flag")
-    add("on that row (`workflow.services.outdate`).")
+    add("Eine Zeile pro workflow-geführtem oder artefakt-gestütztem Typ, plus die")
+    add("übergreifenden Speicher, die weder ein Workflow-Preset noch eine")
+    add("Backing-Zeile besitzen (Memory-Einträge, Qualitätsurteile, Prompt-Slots,")
+    add("Präferenzwerte, Attribut-Definitionen). `Soft-Delete` ist abgeleitet: ein Typ")
+    add("kann nur outdated werden, wenn er eine `Artifact`-Zeile besitzt, weil der")
+    add("Outdate-Ausweg ein Flag auf dieser Zeile setzt (`workflow.services.outdate`).")
     add("")
-    add("| Entity | Workflow preset | Artifact-backed | Soft-delete | REST collection | MCP group | Note |")
-    add("|--------|-----------------|:---------------:|:-----------:|-----------------|-----------|------|")
+    add("| Entity | Workflow-Preset | Artefakt-gestützt | Soft-Delete | REST-Collection | MCP-Gruppe | Hinweis |")
+    add("|--------|-----------------|:-----------------:|:-----------:|-----------------|------------|---------|")
     for row in catalog.entities:
         backed = row.entity in catalog.artifact_backed
         add(
             "| **" + row.entity + "** | "
             + _preset_cell(catalog, row.entity) + " | "
-            + ("yes" if backed else "no") + " | "
-            + ("yes" if backed else "n/a") + " | "
+            + ("ja" if backed else "nein") + " | "
+            + ("ja" if backed else "n/a") + " | "
             + "`" + row.rest + "` | "
             + _group_cell(catalog, row.mcp_prefix) + " | "
             + (row.note or "—") + " |"
         )
     add("")
-    add("`GlossaryTerm` footnote: its `artifact` column is nullable and")
-    add("`workflow.services._set_lifecycle_status` is a silent no-op when it is NULL.")
-    add("A glossary term without a backing artifact therefore keeps a state that no")
-    add("soft-delete can move; \"Soft-delete = yes\" holds for the terms that were")
-    add("created with one.")
+    add("Fußnote zu `GlossaryTerm`: Die Spalte `artifact` ist nullable, und")
+    add("`workflow.services._set_lifecycle_status` ist bei NULL ein stiller No-Op.")
+    add("Ein Glossarbegriff ohne Backing-Artefakt behält deshalb einen Zustand, den")
+    add("kein Soft-Delete verschieben kann; \"Soft-Delete = ja\" gilt für die Begriffe,")
+    add("die mit einem Backing angelegt wurden.")
     add("")
 
-    # -- §4 function areas ------------------------------------------------
-    add("## 4. Function areas")
+    # -- §4 Funktionsbereiche ---------------------------------------------
+    add("## 4. Funktionsbereiche")
     add("")
-    add("Grouped by domain. `REST` lists only paths this module can resolve in §5 —")
-    add("URLconf entries and `@action` routes alike. `—` means the row has **no REST")
-    add("capability** (MCP-only, UI-only or service-internal); it does not mean \"not")
-    add("enumerated\". `Verified by` names the files that back the row and marks the")
-    add("non-`*.py` ones with \"(no test)\".")
+    add("Nach Domäne gruppiert. `REST` nennt nur Pfade, die dieses Modul in §5")
+    add("auflösen kann — URLconf-Einträge und `@action`-Routen gleichermaßen. `—`")
+    add("heißt, die Zeile hat **keine REST-Fähigkeit** (MCP-only, UI-only oder")
+    add("service-intern); es heißt nicht \"nicht aufgezählt\". \"Verifiziert durch\"")
+    add("nennt die Dateien, die die Zeile belegen, und markiert die Nicht-`*.py`-")
+    add("Dateien mit \"(kein Test)\".")
     add("")
     for area in catalog.areas:
         add("### " + area.key + " · " + area.title)
         add("")
-        add("| ID | Function | What it does | REST | MCP group | UI route | Verified by |")
-        add("|----|----------|--------------|------|-----------|----------|-------------|")
+        add("| ID | Funktion | Was sie tut | REST | MCP-Gruppe | UI-Route | Verifiziert durch |")
+        add("|----|----------|-------------|------|------------|----------|-------------------|")
         for row in area.rows:
             add(
                 "| `" + row.fid + "` | **" + row.name + "** | " + row.does + " | "
@@ -2466,32 +2488,32 @@ def render(catalog: Catalog) -> str:
             )
         add("")
 
-    # -- §5 REST route inventory ------------------------------------------
-    add("## 5. Complete REST route inventory")
+    # -- §5 REST-Routen-Inventar ------------------------------------------
+    add("## 5. Vollständiges REST-Routen-Inventar")
     add("")
-    add("Four derived sources: the router registrations (§5.1), the explicit `path()`")
-    add("routes (§5.2), the patterns of URLconfs included into the REST namespace")
-    add("(§5.3) and the `@action` decorators of the ViewSets (§5.4). Every route below")
-    add("is mounted under `" + catalog.api_prefix + "/`.")
+    add("Vier abgeleitete Quellen: die Router-Registrierungen (§5.1), die expliziten")
+    add("`path()`-Routen (§5.2), die Muster der in den REST-Namensraum eingebundenen")
+    add("URLconfs (§5.3) und die `@action`-Decorators der ViewSets (§5.4). Jede Route")
+    add("unten hängt unter `" + catalog.api_prefix + "/`.")
     add("")
-    add("### 5.1 Router collections")
+    add("### 5.1 Router-Collections")
     add("")
-    add("The `list`/`retrieve` column is read off the view classes: a registered")
-    add("collection does not automatically offer a listing endpoint.")
+    add("Die Spalte `list`/`retrieve` ist aus den View-Klassen gelesen: eine")
+    add("registrierte Collection bietet nicht automatisch einen Listen-Endpunkt.")
     add("")
-    add("| Collection | ViewSet | Kind | `list` / `retrieve` |")
-    add("|------------|---------|------|---------------------|")
+    add("| Collection | ViewSet | Art | `list` / `retrieve` |")
+    add("|------------|---------|-----|---------------------|")
     router_rows = [
         entry for entry in catalog.rest_entries if entry.kind in {"router", "alias"}
     ]
     for entry in sorted(router_rows, key=lambda item: (item.kind != "router", item.path)):
         add(
             "| `" + entry.display + "` | `" + entry.view + "` | "
-            + ("collection" if entry.kind == "router" else "legacy alias")
+            + ("Collection" if entry.kind == "router" else "Alt-Alias")
             + " | " + _crud_cell(catalog, entry.view) + " |"
         )
     add("")
-    add("### 5.2 Explicitly declared routes")
+    add("### 5.2 Explizit deklarierte Routen")
     add("")
     add("| Route | Handler |")
     add("|-------|---------|")
@@ -2499,45 +2521,45 @@ def render(catalog: Catalog) -> str:
     for entry in sorted(path_rows, key=lambda item: item.path):
         add("| `" + entry.display + "` | `" + entry.view + "` |")
     add("")
-    add("### 5.3 Included URLconfs")
+    add("### 5.3 Eingebundene URLconfs")
     add("")
-    add("`include()` mounts a second URLconf below the same prefix; its patterns are")
-    add("routes of their own and would otherwise be invisible. The router mount")
-    add("`path(\"\", include(router.urls))` is not listed here — its routes are §5.1.")
+    add("`include()` hängt eine zweite URLconf unter dasselbe Präfix; ihre Muster sind")
+    add("eigene Routen und wären sonst unsichtbar. Der Router-Mount")
+    add("`path(\"\", include(router.urls))` steht nicht hier — dessen Routen sind §5.1.")
     add("")
     if not catalog.included_confs:
-        add("_No `include()` of a separate URLconf._")
+        add("_Kein `include()` einer eigenen URLconf._")
         add("")
     for conf in catalog.included_confs:
         add("- `" + conf.mount + "` → `" + conf.source + "`:")
         for route in conf.routes:
             add("  - `" + route + "`")
         add("")
-    add("### 5.4 ViewSet `@action` routes")
+    add("### 5.4 ViewSet-`@action`-Routen")
     add("")
-    add("Derived from the decorators: `detail=True` inserts `{pk}/`, the `url_path`")
-    add("becomes the final segment, and a ViewSet that inherits an action serves its")
-    add("own copy. `Declared in` names the class that carries the decorator, so an")
-    add("inherited route is recognisable. A route marked *(regex)* keeps a regular")
-    add("expression in its path.")
+    add("Aus den Decorators abgeleitet: `detail=True` schiebt `{pk}/` ein, das")
+    add("`url_path` wird zum letzten Segment, und ein ViewSet, das eine Action erbt,")
+    add("bedient eine eigene Kopie. \"Deklariert in\" nennt die Klasse, die den")
+    add("Decorator trägt — eine geerbte Route ist daran erkennbar. Eine mit *(Regex)*")
+    add("markierte Route behält einen regulären Ausdruck im Pfad.")
     add("")
-    add("| Route | ViewSet | HTTP | Declared in |")
-    add("|-------|---------|------|-------------|")
+    add("| Route | ViewSet | HTTP | Deklariert in |")
+    add("|-------|---------|------|---------------|")
     for route in catalog.action_routes:
         add(
-            "| `" + route.path + "`" + (" *(regex)*" if route.regex else "") + " | `"
+            "| `" + route.path + "`" + (" *(Regex)*" if route.regex else "") + " | `"
             + route.view + "` | `" + route.methods + "` | `" + route.owner + "` |"
         )
     add("")
 
-    # -- §6 MCP inventory --------------------------------------------------
-    add("## 6. Complete MCP tool inventory")
+    # -- §6 MCP-Inventar --------------------------------------------------
+    add("## 6. Vollständiges MCP-Tool-Inventar")
     add("")
-    add("Every tool in `docs/agent-templates/tool-manifest.json`, grouped by the prefix")
-    add("before the first dot. Tools are called as `<prefix>.<tool>`.")
+    add("Jedes Tool aus `docs/agent-templates/tool-manifest.json`, gruppiert nach dem")
+    add("Präfix vor dem ersten Punkt. Aufgerufen wird `<prefix>.<tool>`.")
     add("")
-    add("| Group | Tools | Names |")
-    add("|-------|------:|-------|")
+    add("| Gruppe | Tools | Namen |")
+    add("|--------|------:|-------|")
     for prefix in sorted(catalog.mcp_groups):
         names = catalog.mcp_groups[prefix]
         add(
@@ -2546,60 +2568,61 @@ def render(catalog: Catalog) -> str:
         )
     add("")
 
-    # -- §7 service endpoints ---------------------------------------------
-    add("## 7. Service & transport endpoints")
+    # -- §7 Service-Endpunkte ---------------------------------------------
+    add("## 7. Service- und Transport-Endpunkte")
     add("")
-    add("Top-level URLconf (`backend/reqogniloom/urls.py`) — everything that is not")
-    add("part of the `/api/v1/` REST surface. A `re_path` row is a regular-expression")
-    add("route: `re_path ^api/v1/` is the JSON 404 for unclaimed API paths, which is")
-    add("why it has to stay last in the URLconf.")
+    add("Oberste URLconf (`backend/reqogniloom/urls.py`) — alles, was nicht zur")
+    add("`/api/v1/`-REST-Oberfläche gehört. Eine `re_path`-Zeile ist eine")
+    add("Regex-Route: `re_path ^api/v1/` ist der JSON-404 für nicht belegte API-Pfade,")
+    add("weshalb er in der URLconf zuletzt stehen muss.")
     add("")
-    add("| Endpoint | Handler |")
+    add("| Endpunkt | Handler |")
     add("|----------|---------|")
     for path, view in sorted(catalog.service_endpoints):
         add("| `" + path + "` | `" + view + "` |")
     add("")
 
-    # -- §8 known gaps ----------------------------------------------------
-    add("## 8. Known gaps")
+    # -- §8 Bekannte Lücken ------------------------------------------------
+    add("## 8. Bekannte Lücken")
     add("")
-    add("Stated so that a missing row is never mistaken for a missing feature.")
+    add("Festgehalten, damit eine fehlende Zeile nie für eine fehlende Funktion")
+    add("gehalten wird.")
     add("")
-    add("1. **`@action` routes are enumerated statically, with limits.** §5.4")
-    add("   materialises " + str(len(catalog.action_routes)) + " routes from "
-        + str(catalog.action_decorator_sites) + " decorator sites, "
-        + str(len(catalog.inherited_action_routes))
-        + " of them declared in a base class. Inheritance is resolved over the")
-    add("   classes of `backend/rest_api` only; an action inherited from a class")
-    add("   outside that package would be missed. A `url_path` that itself contains a")
-    add("   regex keeps its raw pattern. The authoritative runtime list stays the")
-    add("   generated OpenAPI document: `GET /api/v1/schema/` (or `/openapi.json`),")
-    add("   also available offline via `manage.py spectacular`.")
-    add("2. **The `test` group covers two entities.** `TestCase` tools are named")
-    add("   `test.*`; `TestRun` tools use a `run_` infix (`test.run_create`,")
-    add("   `test.run_report_results`, ...). Both rows point at the same prefix.")
-    add("3. **Search lives in the `artifact` group.** There is no `search.*` prefix;")
-    add("   the tool is `artifact.search`.")
-    add("4. **REST-only surfaces.** Import/export, authentication, notifications and")
-    add("   most admin operations have no MCP counterpart by design; their rows show")
-    add("   `—` in the MCP column rather than a guess.")
-    add("5. **`/api/v1/mcp/` is a deprecated alias.** The canonical MCP path is `/mcp/`;")
-    add("   the alias answers with `Deprecation`/`Sunset` headers.")
-    add("6. **The route buckets are not the whole UI.** `/login` is a public route in")
-    add("   the same shell file (excluded from the page count), `/*` is the")
-    add("   authenticated wrapper around the route table, and a component the shell")
-    add("   renders without a URL of its own (the global search overlay) is named in")
-    add("   §4 as `Symbol` (`file`) instead of as a route.")
-    add("7. **A test pointer is not a test result.** §4 names the file that covers a")
-    add("   row; it does not claim the suite is green right now. A pointer that is not")
-    add("   `*.py` cannot run at all and is marked \"(no test)\".")
+    add("1. **`@action`-Routen werden statisch aufgezählt, mit Grenzen.** §5.4")
+    add("   materialisiert " + str(len(catalog.action_routes)) + " Routen aus "
+        + str(catalog.action_decorator_sites) + " Decorator-Stellen, davon "
+        + str(len(catalog.inherited_action_routes)) + " in einer Basisklasse")
+    add("   deklariert. Die Vererbung wird nur über die Klassen von")
+    add("   `backend/rest_api` aufgelöst; eine aus einem anderen Paket geerbte Action")
+    add("   fehlte. Ein `url_path`, der selbst einen regulären Ausdruck enthält, behält")
+    add("   sein rohes Muster. Laufzeit-Autorität bleibt das generierte OpenAPI-")
+    add("   Dokument: `GET /api/v1/schema/` (oder `/openapi.json`), offline auch über")
+    add("   `manage.py spectacular`.")
+    add("2. **Die Gruppe `test` deckt zwei Entities ab.** `TestCase`-Tools heißen")
+    add("   `test.*`; `TestRun`-Tools nutzen ein `run_`-Infix (`test.run_create`,")
+    add("   `test.run_report_results`, ...). Beide Zeilen verweisen auf dasselbe Präfix.")
+    add("3. **Suche liegt in der Gruppe `artifact`.** Es gibt kein Präfix `search.*`;")
+    add("   das Tool heißt `artifact.search`.")
+    add("4. **REST-only-Oberflächen.** Import/Export, Authentifizierung, Notifications")
+    add("   und die meisten Admin-Operationen haben bewusst kein MCP-Gegenstück; ihre")
+    add("   Zeilen zeigen `—` in der MCP-Spalte statt einer Vermutung.")
+    add("5. **`/api/v1/mcp/` ist ein veralteter Alias.** Der kanonische MCP-Pfad ist")
+    add("   `/mcp/`; der Alias antwortet mit `Deprecation`-/`Sunset`-Headern.")
+    add("6. **Die Routen-Körbe sind nicht die ganze UI.** `/login` ist eine öffentliche")
+    add("   Route derselben Shell-Datei (aus der Seitenzählung ausgeschlossen), `/*` ist")
+    add("   der authentifizierte Rahmen um die Routentabelle, und eine Komponente, die")
+    add("   die Shell ohne eigene URL rendert (das globale Such-Overlay), steht in §4")
+    add("   als `Symbol` (`Datei`) statt als Route.")
+    add("7. **Ein Test-Pointer ist kein Testergebnis.** §4 nennt die Datei, die eine")
+    add("   Zeile abdeckt; sie behauptet nicht, dass die Suite gerade grün ist. Ein")
+    add("   Pointer, der nicht `*.py` ist, kann gar nicht laufen und trägt")
+    add("   \"(kein Test)\".")
     add("")
 
-    # Trailing blank separator lines are dropped and exactly one final newline is
-    # emitted: a file ending in "\n\n" trips `git diff --check` ("new blank line
-    # at EOF"), which this repository runs before review.
+    # Abschließende Leerzeilen werden entfernt und genau ein finaler Zeilenumbruch
+    # ausgegeben: eine Datei, die auf "\n\n" endet, verletzt `git diff --check`
+    # ("new blank line at EOF"), das dieses Repository vor dem Review ausführt.
     return "\n".join(out).rstrip("\n") + "\n"
-
 
 # ---------------------------------------------------------------------------
 # CLI

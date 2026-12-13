@@ -1,101 +1,105 @@
-# Feature Catalog — verifiable function & artifact inventory
+# Funktionskatalog — überprüfbares Inventar aus Funktionen und Artefakten
 
-> **Generated file — do not edit.** `docs/FEATURE_CATALOG.md` is rendered by
-> `scripts/generate_feature_catalog.py` from the repository's own registries;
-> `scripts/tests/test_feature_catalog_drift.py` fails CI when the page and
-> those registries disagree. Regenerate with
+> **Generierte Datei — nicht bearbeiten.** `docs/FEATURE_CATALOG.md` wird von
+> `scripts/generate_feature_catalog.py` aus den Registries dieses Repositories
+> erzeugt; `scripts/tests/test_feature_catalog_drift.py` lässt CI fehlschlagen,
+> sobald Seite und Registries auseinanderlaufen. Neu erzeugen mit
 > `python3 scripts/generate_feature_catalog.py --write`.
 >
-> Purpose: let a human or an agent confirm, for **any** function, artifact type,
-> endpoint or tool of this system, that it exists and where it is verified —
-> without trusting prose. Nothing here is estimated.
+> Zweck: Mensch oder Agent soll für **jede** Funktion, jeden Artefakttyp,
+> jeden Endpunkt und jedes Tool dieses Systems bestätigen können, dass er bzw.
+> es existiert und wo er bzw. es verifiziert wird — ohne Prosa glauben zu
+> müssen. Nichts hier ist geschätzt.
 
-## 1. How to verify a row
+## 1. Wie eine Zeile geprüft wird
 
-Every claim in this file is checkable with one lookup. Pick a row, then walk
-the column that corresponds to what you doubt:
+Jede Aussage dieser Datei ist mit einem Nachschlagen prüfbar. Zeile wählen,
+dann der Spalte folgen, an der gezweifelt wird:
 
-| Doubt about | Check it against |
-|-------------|------------------|
-| An entity or preset (§3) | `backend/workflow/item_types.py` (preset key), `backend/persistence/artifact_backing.py` (backing), `backend/rest_api/urls.py` (collection) |
-| A REST path (§3, §4, §5) | §5.1 router collections, §5.2 explicit `path()` routes, §5.3 routes of an included URLconf, §5.4 `@action` routes. A path that is in none of them is declared by neither the URLconf nor a ViewSet; the runtime authority next to it is the OpenAPI document (`/api/v1/schema/`) |
-| An MCP tool (§3, §6) | §6 lists every tool in `docs/agent-templates/tool-manifest.json`; confirm a single tool with `grep '"name": "<prefix>.<tool>"' docs/agent-templates/tool-manifest.json` |
-| A UI route (§2, §4) | `frontend/src/components/NavigationShell/NavigationShell.tsx`; §2 splits the table into page routes, deep-link templates and excluded entries, and a §4 reference is the **raw** `<Route path=...>` template |
-| That a function works | run the `*.py` pointer from the "Verified by" column: `python3 -m pytest <file>.py -q` |
+| Zweifel an | Prüfen gegen |
+|------------|--------------|
+| Entity oder Preset (§3) | `backend/workflow/item_types.py` (Preset-Schlüssel), `backend/persistence/artifact_backing.py` (Backing), `backend/rest_api/urls.py` (Collection) |
+| REST-Pfad (§3, §4, §5) | §5.1 Router-Collections, §5.2 explizite `path()`-Routen, §5.3 Routen einer eingebundenen URLconf, §5.4 `@action`-Routen. Ein Pfad, der in keiner davon steht, ist weder in der URLconf noch an einem ViewSet deklariert; die Laufzeit-Autorität daneben ist das OpenAPI-Dokument (`/api/v1/schema/`) |
+| MCP-Tool (§3, §6) | §6 listet jedes Tool aus `docs/agent-templates/tool-manifest.json`; ein einzelnes Tool bestätigt `grep '"name": "<prefix>.<tool>"' docs/agent-templates/tool-manifest.json` |
+| UI-Route (§2, §4) | `frontend/src/components/NavigationShell/NavigationShell.tsx`; §2 teilt die Tabelle in Seitenrouten, Deep-Link-Templates und ausgeschlossene Einträge, und ein Verweis in §4 ist das **rohe** `<Route path=...>`-Template |
+| Ob eine Funktion funktioniert | den `*.py`-Pointer aus der Spalte "Verifiziert durch" ausführen: `python3 -m pytest <datei>.py -q` |
 
-Checklist for a new function or artifact type:
+Checkliste für eine neue Funktion oder einen neuen Artefakttyp:
 
-1. Locate it in §3 (entity) or §4 (function). **A missing row is a bug in this
-   page, not proof the feature does not exist** — regenerate and see §8.
-2. Confirm its REST path appears verbatim in §5 — as a collection, a `path()`
-   route, an included-URLconf route or a `@action` route.
-3. Confirm its MCP tools appear in §6, or that the cell says `—`. `—` means
-   "this row has no MCP capability"; it never means "not enumerated" — a
-   surface that exists but is missing from the page is a bug in the page.
-4. Run the referenced `*.py` pointer; a green run plus steps 2–3 is the
-   evidence. Pointers that are not `*.py` are documentation or configuration
-   and cannot run — they carry "(no test)".
-5. If the page *should* have changed and did not, the registries and this file
-   have drifted: run `python3 scripts/generate_feature_catalog.py --check`.
+1. In §3 (Entity) oder §4 (Funktion) verorten. **Eine fehlende Zeile ist ein
+   Fehler dieser Seite, kein Beweis, dass die Funktion fehlt** — neu erzeugen
+   und §8 lesen.
+2. Den REST-Pfad in §5 wiederfinden — als Collection, `path()`-Route, Route
+   einer eingebundenen URLconf oder `@action`-Route.
+3. Die MCP-Tools in §6 wiederfinden oder feststellen, dass die Zelle `—` sagt.
+   `—` heißt "diese Zeile hat keine MCP-Fähigkeit"; es heißt **nie** "nicht
+   aufgezählt" — eine vorhandene, aber fehlende Oberfläche ist ein Fehler
+   dieser Seite.
+4. Den genannten `*.py`-Pointer ausführen; ein grüner Lauf plus Schritte 2–3
+   ist der Beleg. Pointer, die nicht `*.py` sind, sind Doku oder Konfiguration
+   und laufen nicht — sie tragen "(kein Test)".
+5. Hat sich die Seite ändern *sollen* und tat es nicht, sind Registries und
+   Datei auseinandergelaufen: `python3 scripts/generate_feature_catalog.py
+   --check`.
 
-## 2. Inventory totals
+## 2. Inventar-Kennzahlen
 
-| Fact | Value | Derived from |
-|------|------:|--------------|
-| Workflow item types with a dedicated preset | 15 | `WORKFLOW_ITEM_TYPES` |
-| Tier-driven workflow item types | 2 | `TIER_DRIVEN_ITEM_TYPES` |
-| Artifact-backed entity types | 16 | `ARTIFACT_TYPE_MODELS` |
-| REST router collections (canonical) | 31 | `rest_api/urls.py` |
-| REST router registrations (incl. legacy aliases) | 36 | `rest_api/urls.py` |
-| REST `path()` routes (§5.2) | 187 | `rest_api/urls.py` |
-| REST routes from included URLconfs (§5.3) | 1 | `rest_api/urls.py` + the included URLconf |
-| ViewSet `@action` decorator sites | 144 | `@action(...)` in `backend/rest_api/**` |
-| Materialised `@action` routes (§5.4) | 182 | decorators × router prefix |
-| ... of those declared in a base class | 41 | inheritance closure |
-| ViewSets with action routes | 29 | decorators × router prefix |
-| MCP tool groups (prefixes) | 51 | `tool-manifest.json` |
-| MCP tools | 375 | `tool-manifest.json` |
-| UI page routes | 33 | `NavigationShell.tsx` |
-| UI deep-link templates (with `:param`) | 17 | `NavigationShell.tsx` |
-| UI entries excluded from the page count | 10 | `NavigationShell.tsx` |
+| Kennzahl | Wert | Abgeleitet aus |
+|----------|-----:|----------------|
+| Workflow-Typen mit eigenem Preset | 15 | `WORKFLOW_ITEM_TYPES` |
+| Tier-getriebene Workflow-Typen | 2 | `TIER_DRIVEN_ITEM_TYPES` |
+| Artefakt-gestützte Entity-Typen | 16 | `ARTIFACT_TYPE_MODELS` |
+| REST-Router-Collections (kanonisch) | 31 | `rest_api/urls.py` |
+| REST-Router-Registrierungen (inkl. Alt-Aliase) | 36 | `rest_api/urls.py` |
+| REST-`path()`-Routen (§5.2) | 187 | `rest_api/urls.py` |
+| REST-Routen aus eingebundenen URLconfs (§5.3) | 1 | `rest_api/urls.py` + eingebundene URLconf |
+| ViewSet-`@action`-Decorator-Stellen | 144 | `@action(...)` in `backend/rest_api/**` |
+| Materialisierte `@action`-Routen (§5.4) | 182 | Decorators × Router-Präfix |
+| ... davon in einer Basisklasse deklariert | 41 | Vererbungs-Abschluss |
+| ViewSets mit Action-Routen | 29 | Decorators × Router-Präfix |
+| MCP-Tool-Gruppen (Präfixe) | 51 | `tool-manifest.json` |
+| MCP-Tools | 375 | `tool-manifest.json` |
+| UI-Seitenrouten | 33 | `NavigationShell.tsx` |
+| UI-Deep-Link-Templates (mit `:param`) | 17 | `NavigationShell.tsx` |
+| Aus der Seitenzählung ausgeschlossene UI-Einträge | 10 | `NavigationShell.tsx` |
 
-A `@action` site is one decorator; one site can become several routes, because
-every ViewSet that inherits it serves its own copy. Both figures are reported
-for exactly that reason — 144 sites do not mean 144 routes.
+Eine `@action`-Stelle ist ein Decorator; eine Stelle kann mehrere Routen
+ergeben, weil jedes ViewSet, das sie erbt, eine eigene Kopie bedient. Genau
+deshalb stehen beide Zahlen hier — 144 Stellen bedeuten nicht 144 Routen.
 
-### 2.1 The shell's route buckets
+### 2.1 Die drei Routen-Körbe der Shell
 
-The shell file holds more `<Route>` entries than it has pages, so the buckets
-are listed separately. Only the first two are addressable pages; a §4
-reference always names the raw template of this table.
+Die Shell-Datei enthält mehr `<Route>`-Einträge als Seiten, deshalb sind die
+Körbe einzeln aufgeführt. Nur die ersten beiden sind aufrufbare Seiten; ein
+Verweis in §4 nennt immer das rohe Template aus dieser Tabelle.
 
-**Pages** (33): `/`, `/adrs`, `/architecture`, `/attributes`, `/audit`, `/baselines`, `/connections`, `/data-transfer`, `/diagrams`, `/documents`, `/glossary`, `/goals`, `/icds`, `/impact`, `/import`, `/interviews`, `/issues`, `/memory`, `/metrics`, `/needs`, `/profile`, `/requirements`, `/reviews`, `/risks`, `/settings`, `/settings/link-types`, `/system-settings`, `/system-settings/link-types`, `/test-runs`, `/testcases`, `/traceability`, `/user-management`, `/workflows`
+**Seiten** (33): `/`, `/adrs`, `/architecture`, `/attributes`, `/audit`, `/baselines`, `/connections`, `/data-transfer`, `/diagrams`, `/documents`, `/glossary`, `/goals`, `/icds`, `/impact`, `/import`, `/interviews`, `/issues`, `/memory`, `/metrics`, `/needs`, `/profile`, `/requirements`, `/reviews`, `/risks`, `/settings`, `/settings/link-types`, `/system-settings`, `/system-settings/link-types`, `/test-runs`, `/testcases`, `/traceability`, `/user-management`, `/workflows`
 
-**Deep-link templates** (17): `/adrs/:id`, `/architecture/:id`, `/attributes/:entityType`, `/change-requests/:id`, `/diagrams/:id`, `/diagrams/:id/canvas`, `/diagrams/:id/graph`, `/diagrams/:id/mermaid`, `/documents/:id`, `/icds/:id`, `/interviews/:id`, `/issues/:id`, `/needs/:id`, `/requirements/:id`, `/risks/:id`, `/testcases/:id`, `/workflows/:entityType`
+**Deep-Link-Templates** (17): `/adrs/:id`, `/architecture/:id`, `/attributes/:entityType`, `/change-requests/:id`, `/diagrams/:id`, `/diagrams/:id/canvas`, `/diagrams/:id/graph`, `/diagrams/:id/mermaid`, `/documents/:id`, `/icds/:id`, `/interviews/:id`, `/issues/:id`, `/needs/:id`, `/requirements/:id`, `/risks/:id`, `/testcases/:id`, `/workflows/:entityType`
 
-**Excluded entries** (10):
+**Ausgeschlossene Einträge** (10):
 
-| Entry | Why it is not a page |
-|-------|----------------------|
-| `*` | Catch-all |
-| `/*` | Catch-all |
-| `/dashboard` | Redirect |
-| `/impact-analysis` | Redirect |
-| `/login` | public (Login) |
-| `/prompts` | Redirect |
-| `/se-auditor` | Redirect |
-| `/test-cases` | Redirect |
-| `/trace-links` | Redirect |
-| `/workspace-settings` | Redirect |
+| Eintrag | Warum keine Seite |
+|---------|-------------------|
+| `*` | Catch-all — fängt jeden unbekannten Pfad |
+| `/*` | Catch-all — fängt jeden unbekannten Pfad |
+| `/dashboard` | Weiterleitung (Legacy-/Redirect-Eintrag, keine eigene Seite) |
+| `/impact-analysis` | Weiterleitung (Legacy-/Redirect-Eintrag, keine eigene Seite) |
+| `/login` | öffentlich (Login, ohne Authentifizierung) |
+| `/prompts` | Weiterleitung (Legacy-/Redirect-Eintrag, keine eigene Seite) |
+| `/se-auditor` | Weiterleitung (Legacy-/Redirect-Eintrag, keine eigene Seite) |
+| `/test-cases` | Weiterleitung (Legacy-/Redirect-Eintrag, keine eigene Seite) |
+| `/trace-links` | Weiterleitung (Legacy-/Redirect-Eintrag, keine eigene Seite) |
+| `/workspace-settings` | Weiterleitung (Legacy-/Redirect-Eintrag, keine eigene Seite) |
 
-### 2.2 Navigation entries that are not always visible
+### 2.2 Navigationseinträge, die nicht immer sichtbar sind
 
-Derived from `NAV_ITEMS` × `PRESET_VISIBILITY`
-(`frontend/src/types/workspace.ts`). An entry that is absent here is visible
-in every preset and carries no role gate.
+Abgeleitet aus `NAV_ITEMS` × `PRESET_VISIBILITY`
+(`frontend/src/types/workspace.ts`). Ein hier fehlender Eintrag ist in jedem
+Preset sichtbar und hat kein Rollen-Gate.
 
-| Route | Visible in the presets | Role gate | Workspace flag |
-|-------|------------------------|-----------|----------------|
+| Route | Sichtbar in den Presets | Rollen-Gate | Workspace-Schalter |
+|-------|-------------------------|-------------|--------------------|
 | `/adrs` | `extended`, `standard` | — | — |
 | `/attributes` | `extended`, `minimal`, `standard` | `admin` | — |
 | `/baselines` | `extended`, `standard` | — | — |
@@ -112,274 +116,275 @@ in every preset and carries no role gate.
 | `/system-settings` | `extended`, `minimal`, `standard` | `admin` | — |
 | `/testcases` | `extended`, `standard` | — | — |
 
-## 3. Artifact & entity types
+## 3. Artefakt- und Entity-Typen
 
-One row per workflow-tracked or artifact-backed entity, plus the
-cross-cutting stores that own neither a workflow preset nor a backing row
-(memory entries, quality verdicts, prompt slots, preference values, attribute
-definitions). `Soft-delete` is derived: a type can be outdated only if it
-owns a backing `Artifact` row, because the outdate escape hatch sets a flag
-on that row (`workflow.services.outdate`).
+Eine Zeile pro workflow-geführtem oder artefakt-gestütztem Typ, plus die
+übergreifenden Speicher, die weder ein Workflow-Preset noch eine
+Backing-Zeile besitzen (Memory-Einträge, Qualitätsurteile, Prompt-Slots,
+Präferenzwerte, Attribut-Definitionen). `Soft-Delete` ist abgeleitet: ein Typ
+kann nur outdated werden, wenn er eine `Artifact`-Zeile besitzt, weil der
+Outdate-Ausweg ein Flag auf dieser Zeile setzt (`workflow.services.outdate`).
 
-| Entity | Workflow preset | Artifact-backed | Soft-delete | REST collection | MCP group | Note |
-|--------|-----------------|:---------------:|:-----------:|-----------------|-----------|------|
-| **Artifact** | — | no | n/a | `/api/v1/artifacts/` | `artifact` (14) | generic artifact row behind every specialized table |
-| **Requirement** | `minimal` / `standard` / `extended` (tier-driven) | yes | yes | `/api/v1/requirements/` | `requirement` (18) | V-model cascade level is derived, not stored |
-| **StakeholderNeed** | `need_default` | yes | yes | `/api/v1/needs/` | `needs` (10) | also mounted under a workspace |
-| **ArchitectureElement** | `architecture_default` | yes | yes | `/api/v1/architecture/` | `architecture` (11) | single-root tree, ordered |
-| **TestCase** | `testcase_default` | yes | yes | `/api/v1/test-cases/` | `test` (16) | shares the `test` group with TestRun |
-| **TestRun** | — | no | n/a | `/api/v1/test-runs/` | `test` (16) | four-phase lifecycle, aggregate status |
-| **TestPlan** | `test_plan_default` | yes | yes | `/api/v1/test-plans/` | `test_plan` (6) | ISTQB CTAL-TM test strategy |
-| **Adr** | `adr_default` | yes | yes | `/api/v1/adrs/` | `adr` (7) | — |
-| **Risk** | `risk_default` | yes | yes | `/api/v1/risks/` | `risk` (6) | — |
-| **Issue** | `issue_default` | yes | yes | `/api/v1/issues/` | `issue` (6) | — |
-| **Goal** | `goal_default` | yes | yes | `/api/v1/goals/` | `goal` (9) | lineage-versioned, immutable versions |
-| **MainGoal** | `main_goal_default` | yes | yes | `/api/v1/main-goals/` | `main_goal` (6) | aggregates approved goals |
-| **Document** | `document_default` | yes | yes | `/api/v1/documents/` | `document` (14) | freeze on release state |
-| **WorkItem** | `work_item_<tier>` (tier-driven) | yes | yes | `/api/v1/work-items/` | `work_item` (11) | state-bearing node inside a document |
-| **Diagram** | `diagram_default` | yes | yes | `/api/v1/diagrams/` | `diagram` (8) | immutable version per update |
-| **Icd** | `icd_default` | yes | yes | `/api/v1/icds/` | `icd` (10) | contract revisions + parameters |
-| **GlossaryTerm** | `glossary_term_default` | yes | yes | `/api/v1/glossary/` | `glossary` (9) | referenced by version-pinned tokens |
-| **ChangeRequest** | `ccb_approval` | yes | yes | `/api/v1/change-requests/` | `change_request` (12) | CCB approval workflow |
-| **Interview** | `interview_default` | no | n/a | `/api/v1/interviews/` | `interview` (11) | structured elicitation sessions |
-| **Milestone** | — | no | n/a | `/api/v1/milestones/` | `milestone` (7) | planned review; hard delete |
-| **TraceLink** | — | no | n/a | `/api/v1/trace-links/` | `traceability` (9) | 20 built-in types, tenant-extensible |
-| **Baseline** | — | no | n/a | `/api/v1/baselines/` | `baseline` (8) | document / project / global scope |
-| **Comment** | — | no | n/a | `/api/v1/comments/` | `comment` (4) | artifact comments |
-| **Notification** | — | no | n/a | `/api/v1/notifications/` | — | no MCP counterpart by design |
-| **Suggestion** | — | no | n/a | `/api/v1/suggestions/` | `suggestion` (4) | durable proposal inbox |
-| **SavedView** | — | no | n/a | `/api/v1/saved-views/` | `saved_view` (5) | stored table view + apply |
-| **Group** | — | no | n/a | `/api/v1/groups/` | `group` (6) | ordered visual requirement group |
-| **Workspace** | — | no | n/a | `/api/v1/workspaces/` | `workspace` (16) | tenancy/config boundary |
-| **WorkflowDefinition** | — | no | n/a | `/api/v1/workflows/` | — | per-workspace state machine; the MCP group `workflow_default` edits the tenant-wide defaults, not this row (§4 WF-02) |
-| **ApiKey** | — | no | n/a | `/api/v1/api-keys/` | — | credential for REST and MCP |
-| **User** | — | no | n/a | `/api/v1/users/` | `user` (9) | tenant member; roles per workspace |
-| **MemoryEntry** | — | no | n/a | `/api/v1/memory/me/` | `memory` (16) | workspace/user/artifact tier on pgvector; no workflow, no backing artifact |
-| **QualityAssessment** | — | no | n/a | `/api/v1/workspaces/{workspace_id}/quality/assess/` | `quality` (2) | advisory LLM verdict; written by the assess action |
-| **PromptTemplate** | — | no | n/a | `/api/v1/prompt-templates/` | `prompt_template` (10) | versioned slot per tenant and workspace |
-| **PromptVariable** | — | no | n/a | `/api/v1/prompt-variables/` | `prompt_variable` (4) | config/data variable of the prompt layer |
-| **PreferenceValue** | — | no | n/a | `/api/v1/preference-values/registry/` | `preference` (4) | user < workspace < global resolution |
-| **AttributeDefinition** | — | no | n/a | `/api/v1/attribute-defaults/` | `attribute_definition` (13) | global default + workspace override per item type |
-| **AttributeCatalogEntry** | — | no | n/a | `/api/v1/attribute-catalog/` | `attribute_catalog` (9) | reusable attribute block |
+| Entity | Workflow-Preset | Artefakt-gestützt | Soft-Delete | REST-Collection | MCP-Gruppe | Hinweis |
+|--------|-----------------|:-----------------:|:-----------:|-----------------|------------|---------|
+| **Artifact** | — | nein | n/a | `/api/v1/artifacts/` | `artifact` (14) | generische Artefakt-Zeile hinter jeder spezialisierten Tabelle |
+| **Requirement** | `minimal` / `standard` / `extended` (tier-getrieben) | ja | ja | `/api/v1/requirements/` | `requirement` (18) | V-Modell-Stufe ist abgeleitet, nicht gespeichert |
+| **StakeholderNeed** | `need_default` | ja | ja | `/api/v1/needs/` | `needs` (10) | zusätzlich unter einem Workspace gemountet |
+| **ArchitectureElement** | `architecture_default` | ja | ja | `/api/v1/architecture/` | `architecture` (11) | Single-Root-Baum, geordnet |
+| **TestCase** | `testcase_default` | ja | ja | `/api/v1/test-cases/` | `test` (16) | teilt sich die Gruppe `test` mit TestRun |
+| **TestRun** | — | nein | n/a | `/api/v1/test-runs/` | `test` (16) | Vier-Phasen-Lebenszyklus, aggregierter Status |
+| **TestPlan** | `test_plan_default` | ja | ja | `/api/v1/test-plans/` | `test_plan` (6) | Teststrategie nach ISTQB CTAL-TM |
+| **Adr** | `adr_default` | ja | ja | `/api/v1/adrs/` | `adr` (7) | — |
+| **Risk** | `risk_default` | ja | ja | `/api/v1/risks/` | `risk` (6) | — |
+| **Issue** | `issue_default` | ja | ja | `/api/v1/issues/` | `issue` (6) | — |
+| **Goal** | `goal_default` | ja | ja | `/api/v1/goals/` | `goal` (9) | lineage-versioniert, unveränderliche Versionen |
+| **MainGoal** | `main_goal_default` | ja | ja | `/api/v1/main-goals/` | `main_goal` (6) | aggregiert freigegebene Ziele |
+| **Document** | `document_default` | ja | ja | `/api/v1/documents/` | `document` (14) | Freeze beim Release-Zustand |
+| **WorkItem** | `work_item_<tier>` (tier-getrieben) | ja | ja | `/api/v1/work-items/` | `work_item` (11) | zustandstragender Knoten in einem Dokument |
+| **Diagram** | `diagram_default` | ja | ja | `/api/v1/diagrams/` | `diagram` (8) | unveränderliche Version pro Update |
+| **Icd** | `icd_default` | ja | ja | `/api/v1/icds/` | `icd` (10) | Vertragsrevisionen + Parameter |
+| **GlossaryTerm** | `glossary_term_default` | ja | ja | `/api/v1/glossary/` | `glossary` (9) | referenziert über versionsgebundene Tokens |
+| **ChangeRequest** | `ccb_approval` | ja | ja | `/api/v1/change-requests/` | `change_request` (12) | CCB-Freigabe-Workflow |
+| **Interview** | `interview_default` | nein | n/a | `/api/v1/interviews/` | `interview` (11) | strukturierte Elicitation-Sitzungen |
+| **Milestone** | — | nein | n/a | `/api/v1/milestones/` | `milestone` (7) | geplantes Review; Hard-Delete |
+| **TraceLink** | — | nein | n/a | `/api/v1/trace-links/` | `traceability` (9) | 20 eingebaute Typen, mandantenerweiterbar |
+| **Baseline** | — | nein | n/a | `/api/v1/baselines/` | `baseline` (8) | Scopes document / project / global |
+| **Comment** | — | nein | n/a | `/api/v1/comments/` | `comment` (4) | Artefakt-Kommentare |
+| **Notification** | — | nein | n/a | `/api/v1/notifications/` | — | bewusst ohne MCP-Gegenstück |
+| **Suggestion** | — | nein | n/a | `/api/v1/suggestions/` | `suggestion` (4) | durable Vorschlags-Inbox |
+| **SavedView** | — | nein | n/a | `/api/v1/saved-views/` | `saved_view` (5) | gespeicherte Tabellensicht + Apply |
+| **Group** | — | nein | n/a | `/api/v1/groups/` | `group` (6) | geordnete visuelle Requirement-Gruppe |
+| **Workspace** | — | nein | n/a | `/api/v1/workspaces/` | `workspace` (16) | Mandanten-/Konfigurationsgrenze |
+| **WorkflowDefinition** | — | nein | n/a | `/api/v1/workflows/` | — | State-Machine pro Workspace; die MCP-Gruppe `workflow_default` bearbeitet die mandantenweiten Defaults, nicht diese Zeile (§4 WF-02) |
+| **ApiKey** | — | nein | n/a | `/api/v1/api-keys/` | — | Credential für REST und MCP |
+| **User** | — | nein | n/a | `/api/v1/users/` | `user` (9) | Mandanten-Mitglied; Rollen pro Workspace |
+| **MemoryEntry** | — | nein | n/a | `/api/v1/memory/me/` | `memory` (16) | Tier workspace/user/artifact auf pgvector; kein Workflow, kein Backing-Artefakt |
+| **QualityAssessment** | — | nein | n/a | `/api/v1/workspaces/{workspace_id}/quality/assess/` | `quality` (2) | beratendes LLM-Urteil; wird von der Assess-Action geschrieben |
+| **PromptTemplate** | — | nein | n/a | `/api/v1/prompt-templates/` | `prompt_template` (10) | versionierter Slot pro Mandant und Workspace |
+| **PromptVariable** | — | nein | n/a | `/api/v1/prompt-variables/` | `prompt_variable` (4) | Config-/Daten-Variable der Prompt-Schicht |
+| **PreferenceValue** | — | nein | n/a | `/api/v1/preference-values/registry/` | `preference` (4) | Auflösung user < workspace < global |
+| **AttributeDefinition** | — | nein | n/a | `/api/v1/attribute-defaults/` | `attribute_definition` (13) | globaler Default + Workspace-Override pro Item-Typ |
+| **AttributeCatalogEntry** | — | nein | n/a | `/api/v1/attribute-catalog/` | `attribute_catalog` (9) | wiederverwendbarer Attribut-Block |
 
-`GlossaryTerm` footnote: its `artifact` column is nullable and
-`workflow.services._set_lifecycle_status` is a silent no-op when it is NULL.
-A glossary term without a backing artifact therefore keeps a state that no
-soft-delete can move; "Soft-delete = yes" holds for the terms that were
-created with one.
+Fußnote zu `GlossaryTerm`: Die Spalte `artifact` ist nullable, und
+`workflow.services._set_lifecycle_status` ist bei NULL ein stiller No-Op.
+Ein Glossarbegriff ohne Backing-Artefakt behält deshalb einen Zustand, den
+kein Soft-Delete verschieben kann; "Soft-Delete = ja" gilt für die Begriffe,
+die mit einem Backing angelegt wurden.
 
-## 4. Function areas
+## 4. Funktionsbereiche
 
-Grouped by domain. `REST` lists only paths this module can resolve in §5 —
-URLconf entries and `@action` routes alike. `—` means the row has **no REST
-capability** (MCP-only, UI-only or service-internal); it does not mean "not
-enumerated". `Verified by` names the files that back the row and marks the
-non-`*.py` ones with "(no test)".
+Nach Domäne gruppiert. `REST` nennt nur Pfade, die dieses Modul in §5
+auflösen kann — URLconf-Einträge und `@action`-Routen gleichermaßen. `—`
+heißt, die Zeile hat **keine REST-Fähigkeit** (MCP-only, UI-only oder
+service-intern); es heißt nicht "nicht aufgezählt". "Verifiziert durch"
+nennt die Dateien, die die Zeile belegen, und markiert die Nicht-`*.py`-
+Dateien mit "(kein Test)".
 
-### A1 · Requirements & Needs
+### A1 · Anforderungen & Needs
 
-| ID | Function | What it does | REST | MCP group | UI route | Verified by |
-|----|----------|--------------|------|-----------|----------|-------------|
-| `RQ-01` | **Requirement lifecycle & versioning** | CRUD, workflow state, optimistic locking, field diff, revision history and the release transition for requirements. | `/api/v1/requirements/`, `/api/v1/requirements/{pk}/history/`, `/api/v1/requirements/{pk}/diff/`, `/api/v1/requirements/{pk}/versions/`, `/api/v1/requirements/{pk}/transitions/`, `/api/v1/requirements/{pk}/workflow-history/`, `/api/v1/requirements/{requirement_id}/release/` | `requirement` (18) | `/requirements` | `backend/rest_api/tests/test_requirement_viewset_rest.py`, `backend/application/tests/test_requirement_service.py`, `backend/mcp_server/tests/test_requirements_tool_group_dispatch.py` |
-| `RQ-02` | **Requirement hierarchy & AI decomposition** | Parent/child cascade with derived V-model level, plus next-level decomposition drafts, their accept step and the workspace-wide consistency check. | `/api/v1/requirements/`, `/api/v1/requirements/{pk}/decompose-next-level/`, `/api/v1/requirements/{pk}/decompose-next-level/accept/`, `/api/v1/requirements/{pk}/derive/`, `/api/v1/consistency-status/{task_id}/` | `requirement` (18), `ai_derivation` (6) | `/requirements` | `backend/rest_api/tests/test_requirement_decompose_accept_1368.py`, `backend/rest_api/tests/test_requirement_level_readonly_1086.py`, `backend/application/tests/test_decompose_parent_coupling.py` |
-| `RQ-03` | **Stakeholder needs & derivation** | Need CRUD and the derivation of system requirements from a need, including the accept step and the validation-coverage report. | `/api/v1/needs/`, `/api/v1/workspaces/{workspace_pk}/needs/`, `/api/v1/needs/{pk}/derive-requirements/`, `/api/v1/needs/{pk}/derive-requirements/accept/`, `/api/v1/needs/validation-coverage/` | `needs` (10) | `/needs` | `backend/rest_api/tests/test_stakeholder_need_viewset_rest.py`, `backend/rest_api/tests/test_need_derive_requirements_accept_1095.py`, `backend/mcp_server/tests/test_needs_tool_group_dispatch.py` |
-| `RQ-04` | **Requirement bundle export** | Every requirement allocated to an architecture subtree, optionally LLM-compressed. Query parameters: `depth`, `filter_mode`, `fields`, `output_format` (the MCP twin calls it `format`), `mode=compressed`, `async`; a compressed run answers a task id for the polling route. | `/api/v1/architecture/{element_id}/requirement-bundle/`, `/api/v1/attribute-schema/`, `/api/v1/bundle-compression-status/{task_id}/` | `requirement_bundle` (3) | — | `backend/rest_api/tests/test_requirement_bundle_export.py`, `backend/application/tests/test_requirement_bundle_service.py`, `backend/mcp_server/tests/test_requirement_bundle_tool_group.py` |
-| `RQ-05` | **Requirement grouping & allocation** | Ordered visual groups and the flat requirement/allocation read used by the allocation views. | `/api/v1/groups/`, `/api/v1/allocations/`, `/api/v1/requirements/{pk}/allocation/`, `/api/v1/requirements/{pk}/acceptance-criteria/`, `/api/v1/requirements/{pk}/acceptance-criteria/(?P<index>\d+)/` | `group` (6), `allocation` (1) | `/requirements` | `backend/rest_api/tests/test_groups_api.py`, `backend/rest_api/tests/test_allocation_bulk.py`, `backend/mcp_server/tests/test_group_allocation_tools.py` |
+| ID | Funktion | Was sie tut | REST | MCP-Gruppe | UI-Route | Verifiziert durch |
+|----|----------|-------------|------|------------|----------|-------------------|
+| `RQ-01` | **Requirement-Lebenszyklus & Versionierung** | CRUD, Workflow-Zustand, optimistisches Sperren, Feld-Diff, Revisionshistorie und der Release-Übergang für Requirements. | `/api/v1/requirements/`, `/api/v1/requirements/{pk}/history/`, `/api/v1/requirements/{pk}/diff/`, `/api/v1/requirements/{pk}/versions/`, `/api/v1/requirements/{pk}/transitions/`, `/api/v1/requirements/{pk}/workflow-history/`, `/api/v1/requirements/{requirement_id}/release/` | `requirement` (18) | `/requirements` | `backend/rest_api/tests/test_requirement_viewset_rest.py`, `backend/application/tests/test_requirement_service.py`, `backend/mcp_server/tests/test_requirements_tool_group_dispatch.py` |
+| `RQ-02` | **Requirement-Hierarchie & KI-Zerlegung** | Eltern-/Kind-Kaskade mit abgeleiteter V-Modell-Stufe, dazu Zerlegungs-Entwürfe für die nächste Ebene, ihr Accept-Schritt, die Ableitung auf ein Kind und der workspaceweite Konsistenz-Check. | `/api/v1/requirements/`, `/api/v1/requirements/{pk}/decompose-next-level/`, `/api/v1/requirements/{pk}/decompose-next-level/accept/`, `/api/v1/requirements/{pk}/derive/`, `/api/v1/consistency-status/{task_id}/` | `requirement` (18), `ai_derivation` (6) | `/requirements` | `backend/rest_api/tests/test_requirement_decompose_accept_1368.py`, `backend/rest_api/tests/test_requirement_level_readonly_1086.py`, `backend/application/tests/test_decompose_parent_coupling.py` |
+| `RQ-03` | **Stakeholder-Needs & Ableitung** | Need-CRUD und die Ableitung von System-Requirements aus einem Need, inklusive Accept-Schritt und Validierungs-Coverage-Report. | `/api/v1/needs/`, `/api/v1/workspaces/{workspace_pk}/needs/`, `/api/v1/needs/{pk}/derive-requirements/`, `/api/v1/needs/{pk}/derive-requirements/accept/`, `/api/v1/needs/validation-coverage/` | `needs` (10) | `/needs` | `backend/rest_api/tests/test_stakeholder_need_viewset_rest.py`, `backend/rest_api/tests/test_need_derive_requirements_accept_1095.py`, `backend/mcp_server/tests/test_needs_tool_group_dispatch.py` |
+| `RQ-04` | **Requirement-Bundle-Export** | Alle Requirements, die einem Architektur-Teilbaum zugeordnet sind, optional LLM-komprimiert. Query-Parameter: `depth`, `filter_mode`, `fields`, `output_format` (das MCP-Pendant nennt ihn `format`), `mode=compressed`, `async`; ein komprimierter Lauf antwortet mit einer Task-ID für die Polling-Route. | `/api/v1/architecture/{element_id}/requirement-bundle/`, `/api/v1/attribute-schema/`, `/api/v1/bundle-compression-status/{task_id}/` | `requirement_bundle` (3) | — | `backend/rest_api/tests/test_requirement_bundle_export.py`, `backend/application/tests/test_requirement_bundle_service.py`, `backend/mcp_server/tests/test_requirement_bundle_tool_group.py` |
+| `RQ-05` | **Requirement-Gruppierung & Allocation** | Geordnete visuelle Gruppen und der flache Requirement-/Allocation-Read, den die Allocation-Ansichten nutzen, inklusive Akzeptanzkriterien. | `/api/v1/groups/`, `/api/v1/allocations/`, `/api/v1/requirements/{pk}/allocation/`, `/api/v1/requirements/{pk}/acceptance-criteria/`, `/api/v1/requirements/{pk}/acceptance-criteria/(?P<index>\d+)/` | `group` (6), `allocation` (1) | `/requirements` | `backend/rest_api/tests/test_groups_api.py`, `backend/rest_api/tests/test_allocation_bulk.py`, `backend/mcp_server/tests/test_group_allocation_tools.py` |
 
-### A2 · Architecture & MBSE
+### A2 · Architektur & MBSE
 
-| ID | Function | What it does | REST | MCP group | UI route | Verified by |
-|----|----------|--------------|------|-----------|----------|-------------|
-| `AR-01` | **Architecture element tree** | Single-root ordered element tree with re-parenting, field diff, version list, allocation coverage and the ADR-028 release cascade. | `/api/v1/architecture/`, `/api/v1/architecture/{pk}/diff/`, `/api/v1/architecture/{pk}/versions/`, `/api/v1/architecture/{pk}/allocation-coverage/`, `/api/v1/architecture/{element_id}/release/`, `/api/v1/architecture/{element_id}/release-impact/`, `/api/v1/architecture/{element_id}/release-status/{task_id}/` | `architecture` (11) | `/architecture` | `backend/rest_api/tests/test_architecture_element_viewset_rest.py`, `backend/persistence/tests/test_architecture_element_hierarchy.py`, `backend/mcp_server/tests/test_architecture_tool_group_dispatch.py` |
-| `AR-02` | **Architecture decomposition copilot** | Staged AI decomposition drafts (children + derived requirements) and the all-or-nothing commit. | `/api/v1/workspaces/{workspace_id}/architecture/decompose/`, `/api/v1/workspaces/{workspace_id}/architecture/decompose/commit/` | `architecture` (11) | `/architecture` | `backend/rest_api/tests/test_architecture_decompose_caps.py`, `backend/application/tests/test_architecture_decompose.py`, `backend/mcp_server/tests/test_architecture_decompose_tool.py` |
-| `AR-03` | **Interface control documents** | ICD contract revisions with direction, pre/postconditions, invariants and structured parameters; similar-ICD lookup and the workflow transitions. | `/api/v1/icds/`, `/api/v1/icds/{pk}/parameters/`, `/api/v1/icds/{pk}/parameters/(?P<parameter_id>[0-9a-fA-F-]{36})/`, `/api/v1/icds/{pk}/similar/`, `/api/v1/icds/{pk}/diff/`, `/api/v1/icds/{pk}/versions/` | `icd` (10) | `/icds` | `backend/rest_api/tests/test_icd_views.py`, `backend/icd/tests/test_icd_parameter_service.py`, `backend/mcp_server/tests/test_icd_tools.py` |
-| `AR-04` | **Diagrams** | Immutable diagram versions for block/flow/context/canvas/mermaid/node-graph payloads, incl. canvas strokes, mermaid source/preview and the version diff. | `/api/v1/diagrams/`, `/api/v1/diagrams/{pk}/canvas-strokes/`, `/api/v1/diagrams/{pk}/mermaid-source/`, `/api/v1/diagrams/{pk}/mermaid-preview/`, `/api/v1/diagrams/{pk}/diff/`, `/api/v1/diagrams/{pk}/versions/` | `diagram` (8) | `/diagrams`, `/diagrams/:id/canvas`, `/diagrams/:id/mermaid`, `/diagrams/:id/graph` | `backend/rest_api/tests/test_diagram_crud_views.py`, `backend/diagram/tests/test_node_graph_renderer.py`, `backend/mcp_server/tests/test_diagram_tool_group.py` |
+| ID | Funktion | Was sie tut | REST | MCP-Gruppe | UI-Route | Verifiziert durch |
+|----|----------|-------------|------|------------|----------|-------------------|
+| `AR-01` | **Architektur-Element-Baum** | Single-Root-Baum mit Umhängen, Feld-Diff, Versionsliste, Allocation-Coverage und der Release-Kaskade nach ADR-028. | `/api/v1/architecture/`, `/api/v1/architecture/{pk}/diff/`, `/api/v1/architecture/{pk}/versions/`, `/api/v1/architecture/{pk}/allocation-coverage/`, `/api/v1/architecture/{element_id}/release/`, `/api/v1/architecture/{element_id}/release-impact/`, `/api/v1/architecture/{element_id}/release-status/{task_id}/` | `architecture` (11) | `/architecture` | `backend/rest_api/tests/test_architecture_element_viewset_rest.py`, `backend/persistence/tests/test_architecture_element_hierarchy.py`, `backend/mcp_server/tests/test_architecture_tool_group_dispatch.py` |
+| `AR-02` | **Architektur-Zerlegungs-Copilot** | Gestufte KI-Zerlegungs-Entwürfe (Kinder + abgeleitete Requirements) und der Alles-oder-nichts-Commit. | `/api/v1/workspaces/{workspace_id}/architecture/decompose/`, `/api/v1/workspaces/{workspace_id}/architecture/decompose/commit/` | `architecture` (11) | `/architecture` | `backend/rest_api/tests/test_architecture_decompose_caps.py`, `backend/application/tests/test_architecture_decompose.py`, `backend/mcp_server/tests/test_architecture_decompose_tool.py` |
+| `AR-03` | **Interface Control Documents** | ICD-Vertragsrevisionen mit Richtung, Vor-/Nachbedingungen, Invarianten und strukturierten Parametern; Ähnlichkeitssuche und Workflow-Übergänge. | `/api/v1/icds/`, `/api/v1/icds/{pk}/parameters/`, `/api/v1/icds/{pk}/parameters/(?P<parameter_id>[0-9a-fA-F-]{36})/`, `/api/v1/icds/{pk}/similar/`, `/api/v1/icds/{pk}/diff/`, `/api/v1/icds/{pk}/versions/` | `icd` (10) | `/icds` | `backend/rest_api/tests/test_icd_views.py`, `backend/icd/tests/test_icd_parameter_service.py`, `backend/mcp_server/tests/test_icd_tools.py` |
+| `AR-04` | **Diagramme** | Unveränderliche Diagramm-Versionen für block/flow/context/canvas/mermaid/node-graph, inklusive Canvas-Striche, Mermaid-Quelle/-Vorschau und Versions-Diff. | `/api/v1/diagrams/`, `/api/v1/diagrams/{pk}/canvas-strokes/`, `/api/v1/diagrams/{pk}/mermaid-source/`, `/api/v1/diagrams/{pk}/mermaid-preview/`, `/api/v1/diagrams/{pk}/diff/`, `/api/v1/diagrams/{pk}/versions/` | `diagram` (8) | `/diagrams`, `/diagrams/:id/canvas`, `/diagrams/:id/mermaid`, `/diagrams/:id/graph` | `backend/rest_api/tests/test_diagram_crud_views.py`, `backend/diagram/tests/test_node_graph_renderer.py`, `backend/mcp_server/tests/test_diagram_tool_group.py` |
 
 ### A3 · Traceability
 
-| ID | Function | What it does | REST | MCP group | UI route | Verified by |
-|----|----------|--------------|------|-----------|----------|-------------|
-| `TR-01` | **Trace links & link-type catalog** | Create/delete links over a 20-type built-in catalog with per-workspace overrides and allowed-pair validation. | `/api/v1/trace-links/`, `/api/v1/link-type-defaults/`, `/api/v1/workspaces/{workspace_id}/link-type-definitions/` | `traceability` (9), `link_type` (6) | `/traceability` | `backend/rest_api/tests/test_tracelink_crud_rest.py`, `backend/link_types/tests/test_catalog.py`, `backend/mcp_server/tests/test_link_type_tool_group.py` |
-| `TR-02` | **Traceability graph, coverage & VCRM** | Graph queries over TraceLinks: `impact`, `path`, `cycles` and `resolve`. Requirement coverage, validation coverage and the VCRM export are **MCP-only by design** (`traceability.coverage`, `traceability.vcrm`); the REST namespace has actions but no list/retrieve, so there is no REST endpoint for them. | `/api/v1/traceability/impact/`, `/api/v1/traceability/path/`, `/api/v1/traceability/cycles/`, `/api/v1/traceability/resolve/` | `traceability` (9), `context` (4) | `/traceability`, `/connections`, `/impact` | `backend/traceability/tests/test_coverage_calculator.py`, `backend/traceability/tests/test_vcrm_report_generator.py`, `backend/mcp_server/tests/test_traceability_query_links_1098.py` |
-| `TR-03` | **Ranked link suggestions** | Turn SE-Auditor missing-link findings into ranked, persisted suggestions a human accepts or rejects. | `/api/v1/workspaces/{workspace_id}/traceability/suggest-links/`, `/api/v1/traceability/suggest-links-status/{task_id}/` | `traceability` (9), `suggestion` (4) | — | `backend/application/tests/test_traceability_suggest_service.py`, `backend/mcp_server/tests/test_suggest_links_async_1197.py` |
-| `TR-04` | **Artifact tree, search & bulk write** | Generic artifact access: tree, move, baseline membership, server-side table query, filtered bulk edit and bulk transition. | `/api/v1/artifacts/`, `/api/v1/artifacts/bulk-update/`, `/api/v1/artifacts/bulk-transition/`, `/api/v1/artifacts/table/`, `/api/v1/artifacts/{pk}/move/`, `/api/v1/artifacts/{pk}/baseline-membership/`, `/api/v1/filters/dialects/`, `/api/v1/filters/capabilities/`, `/api/v1/filters/validate/` | `artifact` (14) | — | `backend/rest_api/tests/test_artifact_viewset_rest.py`, `backend/rest_api/tests/test_bulk_transition_view.py`, `backend/mcp_server/tests/test_artifact_lifecycle_tools.py` |
+| ID | Funktion | Was sie tut | REST | MCP-Gruppe | UI-Route | Verifiziert durch |
+|----|----------|-------------|------|------------|----------|-------------------|
+| `TR-01` | **Trace-Links & Link-Typ-Katalog** | Links anlegen/löschen über einen Katalog mit 20 eingebauten Typen, Workspace-Overrides und Prüfung erlaubter Paare. | `/api/v1/trace-links/`, `/api/v1/link-type-defaults/`, `/api/v1/workspaces/{workspace_id}/link-type-definitions/` | `traceability` (9), `link_type` (6) | `/traceability` | `backend/rest_api/tests/test_tracelink_crud_rest.py`, `backend/link_types/tests/test_catalog.py`, `backend/mcp_server/tests/test_link_type_tool_group.py` |
+| `TR-02` | **Traceability-Graph, Coverage & VCRM** | Graph-Abfragen über TraceLinks: `impact`, `path`, `cycles` und `resolve`. Requirement-Coverage, Validierungs-Coverage und der VCRM-Export sind **bewusst MCP-only** (`traceability.coverage`, `traceability.vcrm`); der REST-Namensraum hat Actions, aber kein list/retrieve, also gibt es dafür keinen REST-Endpunkt. | `/api/v1/traceability/impact/`, `/api/v1/traceability/path/`, `/api/v1/traceability/cycles/`, `/api/v1/traceability/resolve/` | `traceability` (9), `context` (4) | `/traceability`, `/connections`, `/impact` | `backend/traceability/tests/test_coverage_calculator.py`, `backend/traceability/tests/test_vcrm_report_generator.py`, `backend/mcp_server/tests/test_traceability_query_links_1098.py` |
+| `TR-03` | **Gerankte Link-Vorschläge** | Macht aus SE-Auditor-Findings zu fehlenden Links gerankte, persistierte Vorschläge, die ein Mensch annimmt oder ablehnt. | `/api/v1/workspaces/{workspace_id}/traceability/suggest-links/`, `/api/v1/traceability/suggest-links-status/{task_id}/` | `traceability` (9), `suggestion` (4) | — | `backend/application/tests/test_traceability_suggest_service.py`, `backend/mcp_server/tests/test_suggest_links_async_1197.py` |
+| `TR-04` | **Artefakt-Baum, Suche & Bulk-Schreiben** | Generischer Artefakt-Zugriff: Baum, Move, Baseline-Mitgliedschaft, serverseitige Tabellenabfrage, gefiltertes Bulk-Edit und Bulk-Transition. | `/api/v1/artifacts/`, `/api/v1/artifacts/bulk-update/`, `/api/v1/artifacts/bulk-transition/`, `/api/v1/artifacts/table/`, `/api/v1/artifacts/{pk}/move/`, `/api/v1/artifacts/{pk}/baseline-membership/`, `/api/v1/filters/dialects/`, `/api/v1/filters/capabilities/`, `/api/v1/filters/validate/` | `artifact` (14) | — | `backend/rest_api/tests/test_artifact_viewset_rest.py`, `backend/rest_api/tests/test_bulk_transition_view.py`, `backend/mcp_server/tests/test_artifact_lifecycle_tools.py` |
 
-### A4 · Testing
+### A4 · Testen
 
-| ID | Function | What it does | REST | MCP group | UI route | Verified by |
-|----|----------|--------------|------|-----------|----------|-------------|
-| `TE-01` | **Test case management** | TestCase CRUD with Given/When/Then steps, scenario kind, AI-origin review flag, requirement linking, version diff and the review toggle. | `/api/v1/test-cases/`, `/api/v1/test-cases/{pk}/review/`, `/api/v1/test-cases/{pk}/diff/`, `/api/v1/test-cases/{pk}/versions/` | `test` (16) | `/testcases` | `backend/application/tests/test_test_service.py`, `backend/rest_api/tests/test_testcase_status_lowercase_453.py`, `backend/mcp_server/tests/test_test_case_tool_group_dispatch.py` |
-| `TE-02` | **Test run execution** | Test runs with per-test-case result rows, bulk result reporting, the derived aggregate status and the close/complete transitions. | `/api/v1/test-runs/`, `/api/v1/test-runs/{pk}/results/`, `/api/v1/test-runs/{pk}/results/bulk/`, `/api/v1/test-runs/{pk}/complete/`, `/api/v1/test-runs/{pk}/close/` | `test` (16) | `/test-runs` | `backend/test_runs/tests/test_results_endpoint.py`, `backend/rest_api/tests/test_test_run_lifecycle_403.py`, `backend/application/tests/test_test_run_service.py` |
-| `TE-03` | **Test plans** | Test-strategy artifact (ISTQB CTAL-TM) with its own workflow preset and REST/MCP surface. | `/api/v1/test-plans/` | `test_plan` (6) | — | `backend/rest_api/tests/test_test_plan_views.py`, `backend/application/tests/test_test_plan_service.py`, `backend/mcp_server/tests/test_test_plan_tool_group.py` |
+| ID | Funktion | Was sie tut | REST | MCP-Gruppe | UI-Route | Verifiziert durch |
+|----|----------|-------------|------|------------|----------|-------------------|
+| `TE-01` | **Testfall-Verwaltung** | TestCase-CRUD mit Given/When/Then-Schritten, Szenario-Art, KI-Origin-Review-Flag, Requirement-Verknüpfung, Versions-Diff und Review-Schalter. | `/api/v1/test-cases/`, `/api/v1/test-cases/{pk}/review/`, `/api/v1/test-cases/{pk}/diff/`, `/api/v1/test-cases/{pk}/versions/` | `test` (16) | `/testcases` | `backend/application/tests/test_test_service.py`, `backend/rest_api/tests/test_testcase_status_lowercase_453.py`, `backend/mcp_server/tests/test_test_case_tool_group_dispatch.py` |
+| `TE-02` | **Testlauf-Ausführung** | Testläufe mit Ergebniszeilen pro Testfall, Bulk-Ergebnisreporting, abgeleitetem Aggregat-Status und den close-/complete-Übergängen. | `/api/v1/test-runs/`, `/api/v1/test-runs/{pk}/results/`, `/api/v1/test-runs/{pk}/results/bulk/`, `/api/v1/test-runs/{pk}/complete/`, `/api/v1/test-runs/{pk}/close/` | `test` (16) | `/test-runs` | `backend/test_runs/tests/test_results_endpoint.py`, `backend/rest_api/tests/test_test_run_lifecycle_403.py`, `backend/application/tests/test_test_run_service.py` |
+| `TE-03` | **Testpläne** | Teststrategie-Artefakt (ISTQB CTAL-TM) mit eigenem Workflow-Preset und REST-/MCP-Oberfläche. | `/api/v1/test-plans/` | `test_plan` (6) | — | `backend/rest_api/tests/test_test_plan_views.py`, `backend/application/tests/test_test_plan_service.py`, `backend/mcp_server/tests/test_test_plan_tool_group.py` |
 
-### A5 · Baselines & change control
+### A5 · Baselines & Änderungskontrolle
 
-| ID | Function | What it does | REST | MCP group | UI route | Verified by |
-|----|----------|--------------|------|-----------|----------|-------------|
-| `BL-01` | **Baselines, tags & diff** | Immutable snapshots in three scopes, structural comparison (`baselines/diff/`), the operator-scope preview from the included URLconf, an additive rollback preview and tag maintenance. | `/api/v1/baselines/`, `/api/v1/baselines/diff/`, `/api/v1/baselines/scope-preview/`, `/api/v1/baselines/{pk}/rollback-preview/`, `/api/v1/baselines/{pk}/tags/`, `/api/v1/workspaces/{workspace_pk}/baselines/` | `baseline` (8) | `/baselines` | `backend/rest_api/tests/test_baseline_views.py`, `backend/baseline/tests/test_diff_value_based_398.py`, `backend/mcp_server/tests/test_baseline_tool_group.py` |
-| `BL-02` | **Baseline gates & per-finding waivers** | Blocking SE-Auditor findings stop a baseline unless individually waived with a written reason; the purge path deletes a baseline, the rollback request routes a restore through the CCB. | `/api/v1/baselines/`, `/api/v1/baselines/{pk}/purge/`, `/api/v1/baselines/{pk}/rollback-request/`, `/api/v1/baselines/{pk}/rollback/`, `/api/v1/audit/rules/` | `baseline` (8), `audit` (6) | `/baselines` | `backend/application/tests/test_baseline_gate_waivers_821.py`, `backend/rest_api/tests/test_baseline_audit_gate_override_513.py` |
-| `CC-01` | **Change requests & impact analysis** | CCB-style change control with a change set, the graph-walk impact analysis (`analyze-impact/`), the approver impact context and the per-finding dispositions. | `/api/v1/change-requests/`, `/api/v1/change-requests/{pk}/analyze-impact/`, `/api/v1/change-requests/{pk}/impact-context/`, `/api/v1/change-requests/{pk}/impact-findings/`, `/api/v1/change-requests/{pk}/impact-runs/(?P<run_id>[^/.]+)/`, `/api/v1/change-requests/{pk}/transition/`, `/api/v1/change-requests/{pk}/transitions/` | `change_request` (12) | `/change-requests/:id` | `backend/rest_api/tests/test_change_request_api.py`, `backend/application/tests/test_change_impact_service.py`, `backend/mcp_server/tests/test_change_request_analyze_impact_tool.py` |
-| `CC-02` | **Review milestones** | Planned formal reviews (SRR/PDR/CDR/TRR/ORR) with an optional baseline binding (`bind-baseline/`), a frozen audit snapshot (`record-audit/`) and a hard delete. | `/api/v1/milestones/`, `/api/v1/milestones/{pk}/bind-baseline/`, `/api/v1/milestones/{pk}/record-audit/` | `milestone` (7) | `/baselines` | `backend/rest_api/tests/test_milestone_views_879.py`, `backend/mcp_server/tests/test_milestone_tool_group_879.py` |
+| ID | Funktion | Was sie tut | REST | MCP-Gruppe | UI-Route | Verifiziert durch |
+|----|----------|-------------|------|------------|----------|-------------------|
+| `BL-01` | **Baselines, Tags & Diff** | Unveränderliche Snapshots in drei Scopes, struktureller Vergleich (`baselines/diff/`), die Operator-Scope-Vorschau aus der eingebundenen URLconf, eine additive Rollback-Vorschau und Tag-Pflege. | `/api/v1/baselines/`, `/api/v1/baselines/diff/`, `/api/v1/baselines/scope-preview/`, `/api/v1/baselines/{pk}/rollback-preview/`, `/api/v1/baselines/{pk}/tags/`, `/api/v1/workspaces/{workspace_pk}/baselines/` | `baseline` (8) | `/baselines` | `backend/rest_api/tests/test_baseline_views.py`, `backend/baseline/tests/test_diff_value_based_398.py`, `backend/mcp_server/tests/test_baseline_tool_group.py` |
+| `BL-02` | **Baseline-Gates & Einzel-Finding-Waiver** | Blockierende SE-Auditor-Findings verhindern eine Baseline, sofern sie nicht einzeln mit schriftlicher Begründung gewaivt werden; der Purge-Pfad löscht eine Baseline, der Rollback-Request leitet eine Wiederherstellung durch das CCB. | `/api/v1/baselines/`, `/api/v1/baselines/{pk}/purge/`, `/api/v1/baselines/{pk}/rollback-request/`, `/api/v1/baselines/{pk}/rollback/`, `/api/v1/audit/rules/` | `baseline` (8), `audit` (6) | `/baselines` | `backend/application/tests/test_baseline_gate_waivers_821.py`, `backend/rest_api/tests/test_baseline_audit_gate_override_513.py` |
+| `CC-01` | **Change Requests & Impact-Analyse** | CCB-artige Änderungskontrolle mit Change-Set, Graph-Walk-Impact-Analyse (`analyze-impact/`), Approver-Impact-Context und den Dispositions pro Finding. | `/api/v1/change-requests/`, `/api/v1/change-requests/{pk}/analyze-impact/`, `/api/v1/change-requests/{pk}/impact-context/`, `/api/v1/change-requests/{pk}/impact-findings/`, `/api/v1/change-requests/{pk}/impact-runs/(?P<run_id>[^/.]+)/`, `/api/v1/change-requests/{pk}/transition/`, `/api/v1/change-requests/{pk}/transitions/` | `change_request` (12) | `/change-requests/:id` | `backend/rest_api/tests/test_change_request_api.py`, `backend/application/tests/test_change_impact_service.py`, `backend/mcp_server/tests/test_change_request_analyze_impact_tool.py` |
+| `CC-02` | **Review-Meilensteine** | Geplante formale Reviews (SRR/PDR/CDR/TRR/ORR) mit optionaler Baseline-Bindung (`bind-baseline/`), eingefrorenem Audit-Snapshot (`record-audit/`) und Hard-Delete. | `/api/v1/milestones/`, `/api/v1/milestones/{pk}/bind-baseline/`, `/api/v1/milestones/{pk}/record-audit/` | `milestone` (7) | `/baselines` | `backend/rest_api/tests/test_milestone_views_879.py`, `backend/mcp_server/tests/test_milestone_tool_group_879.py` |
 
-### A6 · Governance & review
+### A6 · Governance & Review
 
-| ID | Function | What it does | REST | MCP group | UI route | Verified by |
-|----|----------|--------------|------|-----------|----------|-------------|
-| `GV-01` | **Pending review queue** | Items one hop away from a human approval gate, plus the approve/reject/request-changes decisions. | `/api/v1/reviews/`, `/api/v1/reviews/pending/`, `/api/v1/workspaces/{workspace_id}/reviews/pending/` | `review` (4) | `/reviews` | `backend/rest_api/tests/test_review_pending_1089.py`, `backend/mcp_server/tests/test_review_tool_group.py` |
-| `GV-02` | **Suggestion inbox** | Durable open proposals from capture or AI runs; a human accepts or rejects each one. Rendered inside the reviews page. | `/api/v1/suggestions/`, `/api/v1/suggestions/capture/`, `/api/v1/suggestions/{suggestion_id}/accept/`, `/api/v1/suggestions/{suggestion_id}/reject/` | `suggestion` (4) | `/reviews` | `backend/rest_api/tests/test_suggestion_views.py`, `backend/mcp_server/tests/test_suggestion_tool_group.py` |
-| `GV-03` | **Advisory quality assessment** | LLM quality verdict for a Requirement/Adr/TestCase/Risk plus its assessment history. | `/api/v1/workspaces/{workspace_id}/quality/assess/`, `/api/v1/workspaces/{workspace_id}/quality/{entity_type}/{entity_id}/` | `quality` (2) | — | `backend/rest_api/tests/test_quality_views_378.py`, `backend/application/tests/test_quality_service_378.py`, `backend/mcp_server/tests/test_quality_tool_group_378.py` |
-| `GV-04` | **SE-Auditor rules, run & waivers** | Rule catalogue, per-workspace audit run, automatic remediation, AI refactoring packages and waivers. | `/api/v1/audit/rules/`, `/api/v1/workspaces/{workspace_id}/audit/`, `/api/v1/workspaces/{workspace_id}/audit/remediate/`, `/api/v1/workspaces/{workspace_id}/audit/ai-review/`, `/api/v1/workspaces/{workspace_id}/audit/waivers/` | `audit` (6) | `/audit` | `backend/rest_api/tests/test_audit_rules_and_filters_1262.py`, `backend/rest_api/tests/test_audit_waivers_569_rest.py`, `backend/mcp_server/tests/test_audit_tool_group.py` |
-| `GV-05` | **Audit log & event dead-letter queue** | Operation-level audit trail query and replay of failed domain events (MCP-only surface). | — | `audit` (6), `events` (2) | — | `backend/audit/tests/test_writer.py`, `backend/application/tests/test_audit_service.py`, `backend/mcp_server/tests/test_audit_tool_group.py` |
-| `GV-06` | **RBAC, item permissions & enforcement** | Four workspace roles, item-level read/write/none rules, tenant-wide defaults and the mismatch log. | `/api/v1/workspaces/{workspace_id}/permissions/`, `/api/v1/permission-defaults/`, `/api/v1/permission-defaults/enforcement/`, `/api/v1/permission-defaults/enforcement/flip/`, `/api/v1/workspaces/{workspace_id}/permission-definition/`, `/api/v1/workspaces/{workspace_id}/permission-definition/reset/`, `/api/v1/permission-mismatches/` | `permissions` (4) | — | `backend/auth_tenancy/tests/test_item_permission_rest.py`, `backend/rest_api/tests/test_rbac_role_auth_matrix.py`, `backend/mcp_server/tests/test_permissions_tool_group.py` |
+| ID | Funktion | Was sie tut | REST | MCP-Gruppe | UI-Route | Verifiziert durch |
+|----|----------|-------------|------|------------|----------|-------------------|
+| `GV-01` | **Pending-Review-Queue** | Einträge, die einen Sprung vor einem menschlichen Freigabe-Gate stehen, plus die Entscheidungen approve/reject/request-changes. | `/api/v1/reviews/`, `/api/v1/reviews/pending/`, `/api/v1/workspaces/{workspace_id}/reviews/pending/` | `review` (4) | `/reviews` | `backend/rest_api/tests/test_review_pending_1089.py`, `backend/mcp_server/tests/test_review_tool_group.py` |
+| `GV-02` | **Vorschlags-Inbox** | Durable offene Vorschläge aus Capture- oder KI-Läufen; ein Mensch nimmt jeden an oder lehnt ihn ab. Wird innerhalb der Reviews-Seite gerendert. | `/api/v1/suggestions/`, `/api/v1/suggestions/capture/`, `/api/v1/suggestions/{suggestion_id}/accept/`, `/api/v1/suggestions/{suggestion_id}/reject/` | `suggestion` (4) | `/reviews` | `backend/rest_api/tests/test_suggestion_views.py`, `backend/mcp_server/tests/test_suggestion_tool_group.py` |
+| `GV-03` | **Beratende Qualitätsbewertung** | LLM-Qualitätsurteil für Requirement/Adr/TestCase/Risk plus die Bewertungshistorie. | `/api/v1/workspaces/{workspace_id}/quality/assess/`, `/api/v1/workspaces/{workspace_id}/quality/{entity_type}/{entity_id}/` | `quality` (2) | — | `backend/rest_api/tests/test_quality_views_378.py`, `backend/application/tests/test_quality_service_378.py`, `backend/mcp_server/tests/test_quality_tool_group_378.py` |
+| `GV-04` | **SE-Auditor: Regeln, Lauf & Waiver** | Regelkatalog, Audit-Lauf pro Workspace, automatische Remediation, KI-Refactoring-Pakete und Waiver. | `/api/v1/audit/rules/`, `/api/v1/workspaces/{workspace_id}/audit/`, `/api/v1/workspaces/{workspace_id}/audit/remediate/`, `/api/v1/workspaces/{workspace_id}/audit/ai-review/`, `/api/v1/workspaces/{workspace_id}/audit/waivers/` | `audit` (6) | `/audit` | `backend/rest_api/tests/test_audit_rules_and_filters_1262.py`, `backend/rest_api/tests/test_audit_waivers_569_rest.py`, `backend/mcp_server/tests/test_audit_tool_group.py` |
+| `GV-05` | **Audit-Log & Event-Dead-Letter-Queue** | Abfrage des Audit-Trails auf Operationsebene und Replay fehlgeschlagener Domain-Events (MCP-only-Oberfläche). | — | `audit` (6), `events` (2) | — | `backend/audit/tests/test_writer.py`, `backend/application/tests/test_audit_service.py`, `backend/mcp_server/tests/test_audit_tool_group.py` |
+| `GV-06` | **RBAC, Item-Permissions & Durchsetzung** | Vier Workspace-Rollen, Item-Regeln read/write/none, mandantenweite Defaults und das Mismatch-Log. | `/api/v1/workspaces/{workspace_id}/permissions/`, `/api/v1/permission-defaults/`, `/api/v1/permission-defaults/enforcement/`, `/api/v1/permission-defaults/enforcement/flip/`, `/api/v1/workspaces/{workspace_id}/permission-definition/`, `/api/v1/workspaces/{workspace_id}/permission-definition/reset/`, `/api/v1/permission-mismatches/` | `permissions` (4) | — | `backend/auth_tenancy/tests/test_item_permission_rest.py`, `backend/rest_api/tests/test_rbac_role_auth_matrix.py`, `backend/mcp_server/tests/test_permissions_tool_group.py` |
 
-### A7 · Workflow & configuration
+### A7 · Workflow & Konfiguration
 
-| ID | Function | What it does | REST | MCP group | UI route | Verified by |
-|----|----------|--------------|------|-----------|----------|-------------|
-| `WF-01` | **Workflow definitions & transitions** | Per-workspace state machines (states and transitions), allowed-transition listing, gated transitions and the outdate/reactivate escape hatch on every workflow-backed entity. | `/api/v1/workflows/`, `/api/v1/workflows/definition/`, `/api/v1/workflows/definition/states/`, `/api/v1/workflows/definition/states/(?P<state_id>[^/]+)/`, `/api/v1/workflows/definition/transitions/`, `/api/v1/workflows/definition/transitions/(?P<transition_id>[^/]+)/`, `/api/v1/workflows/definition/initialize/`, `/api/v1/workflows/definition/reset/`, `/api/v1/requirements/{pk}/transitions/`, `/api/v1/requirements/{pk}/reactivate/` | `artifact` (14) | `/workflows` | `backend/rest_api/tests/test_workflow_definition_views_rest.py`, `backend/workflow/tests/test_available_transitions.py`, `backend/workflow/tests/test_outdate_reactivate.py` |
-| `WF-02` | **Global workflow defaults** | Tenant-wide default graphs (states, transitions, gates) that non-customized workspaces inherit. | `/api/v1/workflow-defaults/` | `workflow_default` (9) | `/workflows` | `backend/rest_api/tests/test_global_default_smoke.py`, `backend/workflow/tests/test_global_definition_store_atomicity.py`, `backend/mcp_server/tests/test_workflow_default_tool_group.py` |
-| `WF-03` | **Attribute definitions & catalog** | Per-type attribute schema (global defaults, workspace overrides), the reusable catalog and schema discovery. | `/api/v1/attribute-catalog/`, `/api/v1/attribute-defaults/`, `/api/v1/workspaces/{workspace_id}/attribute-definitions/{item_type}/`, `/api/v1/attribute-schema/` | `attribute_catalog` (9), `attribute_definition` (13) | `/attributes` | `backend/rest_api/tests/test_attribute_catalog_views.py`, `backend/rest_api/tests/test_attribute_definition_views.py`, `backend/mcp_server/tests/test_attribute_definition_tools.py` |
-| `WF-04` | **Attribute value migration (AWMS)** | Declarative migration plans: dry run, apply with before-images and a rollback to a previous run. | `/api/v1/attribute-migration/plan/`, `/api/v1/attribute-migration/apply/`, `/api/v1/attribute-migration/runs/`, `/api/v1/attribute-migration/runs/{run_id}/rollback/` | `attribute_migration` (6) | — | `backend/rest_api/tests/test_attribute_migration_views.py`, `backend/attribute_definitions/tests/test_migration_plans.py`, `backend/mcp_server/tests/test_attribute_migration_tools.py` |
-| `WF-05` | **Create-form & tree-display configuration** | Per-type dialog and navigation-tree field selection on three levels (user / workspace / global). | `/api/v1/users/me/create-form-config/`, `/api/v1/system/create-form-config/`, `/api/v1/workspaces/{workspace_id}/create-form-config/`, `/api/v1/users/me/tree-display-config/`, `/api/v1/system/tree-display-config/`, `/api/v1/workspaces/{workspace_id}/tree-display-config/` | `create_form_definition` (4), `tree_display_config` (2) | — | `backend/rest_api/tests/test_create_form_config_views.py`, `backend/rest_api/tests/test_tree_display_config_views.py`, `backend/mcp_server/tests/test_create_form_config_tool_group.py` |
-| `WF-06` | **Saved views & table state** | Named, re-runnable table views (private or workspace-shared) plus the caller's own per-table layout. | `/api/v1/saved-views/`, `/api/v1/saved-views/{pk}/`, `/api/v1/saved-views/{pk}/apply/`, `/api/v1/users/me/table-view-state/`, `/api/v1/artifacts/table/` | `saved_view` (5) | — | `backend/rest_api/tests/test_saved_view_views.py`, `backend/application/tests/test_table_query_service.py`, `backend/mcp_server/tests/test_saved_view_tools.py` |
-| `WF-07` | **Preference values** | Registry of known preference keys with user < workspace < global resolution on three levels. | `/api/v1/preference-values/registry/`, `/api/v1/users/me/preference-values/`, `/api/v1/users/me/preference-values/effective/`, `/api/v1/workspaces/{workspace_id}/preference-values/`, `/api/v1/workspaces/{workspace_id}/preference-values/effective/`, `/api/v1/system/preference-values/`, `/api/v1/users/me/preferences/` | `preference` (4) | `/profile` | `backend/rest_api/tests/test_preference_value_views.py`, `backend/mcp_server/tests/test_preference_tool_group.py` |
+| ID | Funktion | Was sie tut | REST | MCP-Gruppe | UI-Route | Verifiziert durch |
+|----|----------|-------------|------|------------|----------|-------------------|
+| `WF-01` | **Workflow-Definitionen & Übergänge** | State-Machines pro Workspace (Zustände und Übergänge), Liste erlaubter Übergänge, gegatete Übergänge und der Outdate-/Reactivate-Ausweg für jede workflow-geführte Entity. | `/api/v1/workflows/`, `/api/v1/workflows/definition/`, `/api/v1/workflows/definition/states/`, `/api/v1/workflows/definition/states/(?P<state_id>[^/]+)/`, `/api/v1/workflows/definition/transitions/`, `/api/v1/workflows/definition/transitions/(?P<transition_id>[^/]+)/`, `/api/v1/workflows/definition/initialize/`, `/api/v1/workflows/definition/reset/`, `/api/v1/requirements/{pk}/transitions/`, `/api/v1/requirements/{pk}/reactivate/` | `artifact` (14) | `/workflows` | `backend/rest_api/tests/test_workflow_definition_views_rest.py`, `backend/workflow/tests/test_available_transitions.py`, `backend/workflow/tests/test_outdate_reactivate.py` |
+| `WF-02` | **Globale Workflow-Defaults** | Mandantenweite Default-Graphen (Zustände, Übergänge, Gates), die nicht angepasste Workspaces erben. | `/api/v1/workflow-defaults/` | `workflow_default` (9) | `/workflows` | `backend/rest_api/tests/test_global_default_smoke.py`, `backend/workflow/tests/test_global_definition_store_atomicity.py`, `backend/mcp_server/tests/test_workflow_default_tool_group.py` |
+| `WF-03` | **Attribut-Definitionen & Katalog** | Attribut-Schema pro Typ (globale Defaults, Workspace-Overrides), der wiederverwendbare Katalog und die Schema-Erkundung. | `/api/v1/attribute-catalog/`, `/api/v1/attribute-defaults/`, `/api/v1/workspaces/{workspace_id}/attribute-definitions/{item_type}/`, `/api/v1/attribute-schema/` | `attribute_catalog` (9), `attribute_definition` (13) | `/attributes` | `backend/rest_api/tests/test_attribute_catalog_views.py`, `backend/rest_api/tests/test_attribute_definition_views.py`, `backend/mcp_server/tests/test_attribute_definition_tools.py` |
+| `WF-04` | **Attributwert-Migration (AWMS)** | Deklarative Migrationspläne: Dry-Run, Apply mit Vorher-Bildern und Rollback auf einen früheren Lauf. | `/api/v1/attribute-migration/plan/`, `/api/v1/attribute-migration/apply/`, `/api/v1/attribute-migration/runs/`, `/api/v1/attribute-migration/runs/{run_id}/rollback/` | `attribute_migration` (6) | — | `backend/rest_api/tests/test_attribute_migration_views.py`, `backend/attribute_definitions/tests/test_migration_plans.py`, `backend/mcp_server/tests/test_attribute_migration_tools.py` |
+| `WF-05` | **Create-Form- & Tree-Display-Konfiguration** | Feldauswahl für Anlege-Dialog und Navigationsbaum pro Typ auf drei Ebenen (user / workspace / global). | `/api/v1/users/me/create-form-config/`, `/api/v1/system/create-form-config/`, `/api/v1/workspaces/{workspace_id}/create-form-config/`, `/api/v1/users/me/tree-display-config/`, `/api/v1/system/tree-display-config/`, `/api/v1/workspaces/{workspace_id}/tree-display-config/` | `create_form_definition` (4), `tree_display_config` (2) | — | `backend/rest_api/tests/test_create_form_config_views.py`, `backend/rest_api/tests/test_tree_display_config_views.py`, `backend/mcp_server/tests/test_create_form_config_tool_group.py` |
+| `WF-06` | **Gespeicherte Sichten & Tabellenzustand** | Benannte, wieder ausführbare Tabellensichten (privat oder workspaceweit) plus das eigene Tabellen-Layout des Aufrufers. | `/api/v1/saved-views/`, `/api/v1/saved-views/{pk}/`, `/api/v1/saved-views/{pk}/apply/`, `/api/v1/users/me/table-view-state/`, `/api/v1/artifacts/table/` | `saved_view` (5) | — | `backend/rest_api/tests/test_saved_view_views.py`, `backend/application/tests/test_table_query_service.py`, `backend/mcp_server/tests/test_saved_view_tools.py` |
+| `WF-07` | **Präferenzwerte** | Registry bekannter Präferenz-Schlüssel mit Auflösung user < workspace < global auf drei Ebenen. | `/api/v1/preference-values/registry/`, `/api/v1/users/me/preference-values/`, `/api/v1/users/me/preference-values/effective/`, `/api/v1/workspaces/{workspace_id}/preference-values/`, `/api/v1/workspaces/{workspace_id}/preference-values/effective/`, `/api/v1/system/preference-values/`, `/api/v1/users/me/preferences/` | `preference` (4) | `/profile` | `backend/rest_api/tests/test_preference_value_views.py`, `backend/mcp_server/tests/test_preference_tool_group.py` |
 
-### A8 · AI, memory & prompts
+### A8 · KI, Memory & Prompts
 
-| ID | Function | What it does | REST | MCP group | UI route | Verified by |
-|----|----------|--------------|------|-----------|----------|-------------|
-| `AI-01` | **AI derivation** | LLM drafts as REST endpoints: needs→requirements (with accept), requirement decomposition (with accept), architecture suggestion, test-case derivation, risks from an architecture element, ADRs from free text and glossary terms from the workspace. | `/api/v1/needs/{pk}/derive-requirements/`, `/api/v1/needs/{pk}/derive-requirements/accept/`, `/api/v1/requirements/{pk}/decompose-next-level/`, `/api/v1/requirements/{pk}/decompose-next-level/accept/`, `/api/v1/requirements/{pk}/suggest-architecture/`, `/api/v1/requirements/{pk}/derive-testcase/`, `/api/v1/architecture/{pk}/derive-risks/`, `/api/v1/adrs/derive-from-decision/`, `/api/v1/glossary/derive/` | `ai_derivation` (6) | `/requirements`, `/needs`, `/architecture` | `backend/rest_api/tests/test_ai_derivation_rest_parity_1358.py`, `backend/application/tests/test_ai_derivation_service.py`, `backend/mcp_server/tests/test_ai_derivation_tool_group.py` |
-| `AI-02` | **AI summaries** | On-demand artifact summary, per-type workspace rosters, manual refresh and degradation reporting. | `/api/v1/artifacts/{artifact_id}/summary/`, `/api/v1/workspaces/{workspace_id}/summaries/`, `/api/v1/workspaces/{workspace_id}/summaries/{artifact_type}/`, `/api/v1/workspaces/{workspace_id}/summaries/{artifact_type}/refresh/` | `summary` (2) | — | `backend/rest_api/tests/test_artifact_summary_1792.py`, `backend/application/tests/test_artifact_summary_service.py`, `backend/mcp_server/tests/test_summary_tools.py` |
-| `AI-03` | **Long-term memory** | Workspace/user/artifact memory tiers on pgvector, semantic query, digest, ask and GDPR export/delete. | `/api/v1/memory/me/`, `/api/v1/workspaces/{workspace_id}/memory/entries/`, `/api/v1/workspaces/{workspace_id}/memory/search/`, `/api/v1/workspaces/{workspace_id}/memory/digest/`, `/api/v1/workspaces/{workspace_id}/memory/ask/`, `/api/v1/artifacts/{artifact_id}/memory/`, `/api/v1/system/memory/entries/`, `/api/v1/system/memory/projection/`, `/api/v1/system/memory/workspaces/` | `memory` (16) | `/memory` | `backend/memory/tests/test_memory_rest.py`, `backend/application/tests/test_memory_settings_service.py`, `backend/mcp_server/tests/test_memory_tool_group.py` |
-| `AI-04` | **Prompt templates & variables** | Versioned prompt slots with workspace overrides, a variable catalog and the three offline validation stages. | `/api/v1/prompt-templates/`, `/api/v1/prompt-templates/slots/`, `/api/v1/prompt-templates/slots/{name}/validate/`, `/api/v1/prompt-templates/slots/{name}/render-preview/`, `/api/v1/prompt-templates/slots/{name}/review/`, `/api/v1/prompt-variables/`, `/api/v1/prompt-variables/{name}/` | `prompt_template` (10), `prompt_variable` (4) | `/settings` | `backend/rest_api/tests/test_prompt_template_slots.py`, `backend/rest_api/tests/test_prompt_validation_2264.py`, `backend/mcp_server/tests/test_prompt_template_tool_group.py` |
-| `AI-05` | **LLM, review-policy & context-graph settings** | Tenant LLM settings, per-workspace AI review policy, the derived Context Graph and admin embedding maintenance. | `/api/v1/llm-settings/`, `/api/v1/workspaces/{workspace_id}/review-policy/`, `/api/v1/workspaces/{workspace_id}/context-graph-settings/`, `/api/v1/workspaces/{workspace_id}/context-graph-settings/rebuild/`, `/api/v1/system/artifact-vector-settings/` | — | `/settings` | `backend/rest_api/tests/test_review_policy_views.py`, `backend/rest_api/tests/test_context_graph_settings_views.py`, `backend/llm_adapter/tests/test_provider_contracts.py` |
+| ID | Funktion | Was sie tut | REST | MCP-Gruppe | UI-Route | Verifiziert durch |
+|----|----------|-------------|------|------------|----------|-------------------|
+| `AI-01` | **KI-Ableitung** | LLM-Entwürfe als REST-Endpunkte: Needs→Requirements (mit Accept), Requirement-Zerlegung (mit Accept), Architektur-Vorschlag, Testfall-Ableitung, Risiken aus einem Architektur-Element, ADRs aus Freitext und Glossarbegriffe aus dem Workspace. | `/api/v1/needs/{pk}/derive-requirements/`, `/api/v1/needs/{pk}/derive-requirements/accept/`, `/api/v1/requirements/{pk}/decompose-next-level/`, `/api/v1/requirements/{pk}/decompose-next-level/accept/`, `/api/v1/requirements/{pk}/suggest-architecture/`, `/api/v1/requirements/{pk}/derive-testcase/`, `/api/v1/architecture/{pk}/derive-risks/`, `/api/v1/adrs/derive-from-decision/`, `/api/v1/glossary/derive/` | `ai_derivation` (6) | `/requirements`, `/needs`, `/architecture` | `backend/rest_api/tests/test_ai_derivation_rest_parity_1358.py`, `backend/application/tests/test_ai_derivation_service.py`, `backend/mcp_server/tests/test_ai_derivation_tool_group.py` |
+| `AI-02` | **KI-Zusammenfassungen** | Zusammenfassung eines Artefakts auf Abruf, Roster pro Typ und Workspace, manueller Refresh und Degradations-Report. | `/api/v1/artifacts/{artifact_id}/summary/`, `/api/v1/workspaces/{workspace_id}/summaries/`, `/api/v1/workspaces/{workspace_id}/summaries/{artifact_type}/`, `/api/v1/workspaces/{workspace_id}/summaries/{artifact_type}/refresh/` | `summary` (2) | — | `backend/rest_api/tests/test_artifact_summary_1792.py`, `backend/application/tests/test_artifact_summary_service.py`, `backend/mcp_server/tests/test_summary_tools.py` |
+| `AI-03` | **Langzeit-Memory** | Memory-Tiers für Workspace/User/Artefakt auf pgvector, semantische Suche, Digest, Ask und DSGVO-Export/Löschung. | `/api/v1/memory/me/`, `/api/v1/workspaces/{workspace_id}/memory/entries/`, `/api/v1/workspaces/{workspace_id}/memory/search/`, `/api/v1/workspaces/{workspace_id}/memory/digest/`, `/api/v1/workspaces/{workspace_id}/memory/ask/`, `/api/v1/artifacts/{artifact_id}/memory/`, `/api/v1/system/memory/entries/`, `/api/v1/system/memory/projection/`, `/api/v1/system/memory/workspaces/` | `memory` (16) | `/memory` | `backend/memory/tests/test_memory_rest.py`, `backend/application/tests/test_memory_settings_service.py`, `backend/mcp_server/tests/test_memory_tool_group.py` |
+| `AI-04` | **Prompt-Templates & Variablen** | Versionierte Prompt-Slots mit Workspace-Overrides, ein Variablen-Katalog und die drei Offline-Validierungsstufen. | `/api/v1/prompt-templates/`, `/api/v1/prompt-templates/slots/`, `/api/v1/prompt-templates/slots/{name}/validate/`, `/api/v1/prompt-templates/slots/{name}/render-preview/`, `/api/v1/prompt-templates/slots/{name}/review/`, `/api/v1/prompt-variables/`, `/api/v1/prompt-variables/{name}/` | `prompt_template` (10), `prompt_variable` (4) | `/settings` | `backend/rest_api/tests/test_prompt_template_slots.py`, `backend/rest_api/tests/test_prompt_validation_2264.py`, `backend/mcp_server/tests/test_prompt_template_tool_group.py` |
+| `AI-05` | **LLM-, Review-Policy- & Context-Graph-Einstellungen** | Mandantenweite LLM-Einstellungen, KI-Review-Policy pro Workspace, der abgeleitete Context Graph und die Admin-Embedding-Pflege. | `/api/v1/llm-settings/`, `/api/v1/workspaces/{workspace_id}/review-policy/`, `/api/v1/workspaces/{workspace_id}/context-graph-settings/`, `/api/v1/workspaces/{workspace_id}/context-graph-settings/rebuild/`, `/api/v1/system/artifact-vector-settings/` | — | `/settings` | `backend/rest_api/tests/test_review_policy_views.py`, `backend/rest_api/tests/test_context_graph_settings_views.py`, `backend/llm_adapter/tests/test_provider_contracts.py` |
 
-### A9 · Documents & collaboration
+### A9 · Dokumente & Zusammenarbeit
 
-| ID | Function | What it does | REST | MCP group | UI route | Verified by |
-|----|----------|--------------|------|-----------|----------|-------------|
-| `DC-01` | **Documents & reading view** | Markdown document artifact with numbered chapters, per-field edit locks, a freeze on release, the reading view, version diff and the projection sighting (adopt / confirm-projection). | `/api/v1/documents/`, `/api/v1/documents/{pk}/view/`, `/api/v1/documents/{pk}/diff/`, `/api/v1/documents/{pk}/versions/`, `/api/v1/documents/{pk}/projection/`, `/api/v1/documents/{pk}/adopt/`, `/api/v1/documents/{pk}/confirm-projection/`, `/api/v1/documents/projection-status/` | `document` (14) | `/documents` | `backend/rest_api/tests/test_document_views.py`, `backend/application/tests/test_document_service.py`, `backend/mcp_server/tests/test_document_tool_group.py` |
-| `DC-02` | **Work items** | Progress-bearing nodes inside a document, with resume hints, blocked reason, a tier-driven workflow and the diff/version read. Rendered inside the reading view of a document. | `/api/v1/work-items/`, `/api/v1/work-items/resume/`, `/api/v1/work-items/{pk}/transition/`, `/api/v1/work-items/{pk}/diff/`, `/api/v1/work-items/{pk}/versions/` | `work_item` (11) | `/documents/:id` | `backend/rest_api/tests/test_work_item_views.py`, `backend/application/tests/test_work_item_service.py`, `backend/mcp_server/tests/test_work_item_tool_group.py` |
-| `DC-03` | **Comments & notifications** | Artifact comment threads plus the caller's own notification feed and delivery preferences. | `/api/v1/comments/`, `/api/v1/artifacts/{artifact_id}/comments/`, `/api/v1/notifications/`, `/api/v1/users/me/notification-preferences/` | `comment` (4) | — | `backend/rest_api/tests/test_comment_endpoints.py`, `backend/rest_api/tests/test_notification_endpoints.py`, `backend/mcp_server/tests/test_comment_tool_group.py` |
+| ID | Funktion | Was sie tut | REST | MCP-Gruppe | UI-Route | Verifiziert durch |
+|----|----------|-------------|------|------------|----------|-------------------|
+| `DC-01` | **Dokumente & Leseansicht** | Markdown-Dokument-Artefakt mit nummerierten Kapiteln, Edit-Locks pro Feld, Freeze beim Release, Leseansicht, Versions-Diff und die Projection-Sichtung (adopt / confirm-projection). | `/api/v1/documents/`, `/api/v1/documents/{pk}/view/`, `/api/v1/documents/{pk}/diff/`, `/api/v1/documents/{pk}/versions/`, `/api/v1/documents/{pk}/projection/`, `/api/v1/documents/{pk}/adopt/`, `/api/v1/documents/{pk}/confirm-projection/`, `/api/v1/documents/projection-status/` | `document` (14) | `/documents` | `backend/rest_api/tests/test_document_views.py`, `backend/application/tests/test_document_service.py`, `backend/mcp_server/tests/test_document_tool_group.py` |
+| `DC-02` | **Work Items** | Fortschrittstragende Knoten in einem Dokument mit Resume-Hinweisen, Blocked-Grund, tier-getriebenem Workflow und Diff-/Versions-Read. Werden innerhalb der Leseansicht eines Dokuments gerendert. | `/api/v1/work-items/`, `/api/v1/work-items/resume/`, `/api/v1/work-items/{pk}/transition/`, `/api/v1/work-items/{pk}/diff/`, `/api/v1/work-items/{pk}/versions/` | `work_item` (11) | `/documents/:id` | `backend/rest_api/tests/test_work_item_views.py`, `backend/application/tests/test_work_item_service.py`, `backend/mcp_server/tests/test_work_item_tool_group.py` |
+| `DC-03` | **Kommentare & Notifications** | Kommentar-Threads an Artefakten plus der eigene Notification-Feed und die Zustellpräferenzen. | `/api/v1/comments/`, `/api/v1/artifacts/{artifact_id}/comments/`, `/api/v1/comments/{pk}/resolve/`, `/api/v1/notifications/`, `/api/v1/users/me/notification-preferences/` | `comment` (4) | — | `backend/rest_api/tests/test_comment_endpoints.py`, `backend/rest_api/tests/test_notification_endpoints.py`, `backend/mcp_server/tests/test_comment_tool_group.py` |
 
-### A10 · Search & discovery
+### A10 · Suche & Discovery
 
-| ID | Function | What it does | REST | MCP group | UI route | Verified by |
-|----|----------|--------------|------|-----------|----------|-------------|
-| `SR-01` | **Hybrid artifact search** | Lexical, full-text and embedding search across artifact types, RRF-fused, with an absolute relevance score. The surface is the shell's search overlay, not a page of its own. | `/api/v1/search/` | `artifact` (14) | `GlobalSearch` (`frontend/src/components/NavigationShell/SidebarNavigation.tsx`) | `backend/rest_api/tests/test_search_views.py`, `backend/application/tests/test_search_service.py`, `backend/application/tests/test_search_semantic_fusion.py` |
+| ID | Funktion | Was sie tut | REST | MCP-Gruppe | UI-Route | Verifiziert durch |
+|----|----------|-------------|------|------------|----------|-------------------|
+| `SR-01` | **Hybride Artefakt-Suche** | Lexikalische, Volltext- und Embedding-Suche über alle Artefakttypen, RRF-fusioniert, mit absolutem Relevanz-Score. Die Oberfläche ist das Such-Overlay der Shell, keine eigene Seite. | `/api/v1/search/` | `artifact` (14) | `GlobalSearch` (`frontend/src/components/NavigationShell/SidebarNavigation.tsx`) | `backend/rest_api/tests/test_search_views.py`, `backend/application/tests/test_search_service.py`, `backend/application/tests/test_search_semantic_fusion.py` |
 
-### A11 · Glossary & terminology
+### A11 · Glossar & Terminologie
 
-| ID | Function | What it does | REST | MCP group | UI route | Verified by |
-|----|----------|--------------|------|-----------|----------|-------------|
-| `GL-01` | **Glossary terms & references** | Term catalog with version-pinned reference tokens (resolve / insert / upgrade-to-head) and the LLM derivation of terms from a workspace. | `/api/v1/glossary/`, `/api/v1/glossary/references/resolve/`, `/api/v1/glossary/references/insert/`, `/api/v1/glossary/references/upgrade-to-head/`, `/api/v1/glossary/{pk}/diff/`, `/api/v1/glossary/derive/` | `glossary` (9) | `/glossary` | `backend/rest_api/tests/test_glossary_references_1266.py`, `backend/application/tests/test_glossary_service.py`, `backend/mcp_server/tests/test_glossary_reference_tools.py` |
+| ID | Funktion | Was sie tut | REST | MCP-Gruppe | UI-Route | Verifiziert durch |
+|----|----------|-------------|------|------------|----------|-------------------|
+| `GL-01` | **Glossarbegriffe & Referenzen** | Begriffskatalog mit versionsgebundenen Referenz-Tokens (resolve / insert / upgrade-to-head) und der LLM-Ableitung von Begriffen aus einem Workspace. | `/api/v1/glossary/`, `/api/v1/glossary/references/resolve/`, `/api/v1/glossary/references/insert/`, `/api/v1/glossary/references/upgrade-to-head/`, `/api/v1/glossary/{pk}/diff/`, `/api/v1/glossary/derive/` | `glossary` (9) | `/glossary` | `backend/rest_api/tests/test_glossary_references_1266.py`, `backend/application/tests/test_glossary_service.py`, `backend/mcp_server/tests/test_glossary_reference_tools.py` |
 
-### A12 · Goals & strategy
+### A12 · Ziele & Strategie
 
-| ID | Function | What it does | REST | MCP group | UI route | Verified by |
-|----|----------|--------------|------|-----------|----------|-------------|
-| `GO-01` | **Goals & MainGoal** | Lineage-versioned goals and the approved-goal aggregate (MainGoal) that summarizes a workspace, incl. the current/main-goal read, generation and the approve gate. | `/api/v1/goals/`, `/api/v1/goals/{pk}/outdate/`, `/api/v1/goals/{pk}/reactivate/`, `/api/v1/main-goals/`, `/api/v1/main-goals/current/`, `/api/v1/main-goals/generate/`, `/api/v1/main-goals/{pk}/approve/` | `goal` (9), `main_goal` (6) | `/goals` | `backend/rest_api/tests/test_goal_views_rest.py`, `backend/rest_api/tests/test_main_goal_views.py`, `backend/mcp_server/tests/test_goal_tools.py` |
+| ID | Funktion | Was sie tut | REST | MCP-Gruppe | UI-Route | Verifiziert durch |
+|----|----------|-------------|------|------------|----------|-------------------|
+| `GO-01` | **Goals & MainGoal** | Lineage-versionierte Ziele und das Aggregat der freigegebenen Ziele (MainGoal), inklusive current-/generate-Read und dem Approve-Gate. | `/api/v1/goals/`, `/api/v1/goals/{pk}/outdate/`, `/api/v1/goals/{pk}/reactivate/`, `/api/v1/main-goals/`, `/api/v1/main-goals/current/`, `/api/v1/main-goals/generate/`, `/api/v1/main-goals/{pk}/approve/` | `goal` (9), `main_goal` (6) | `/goals` | `backend/rest_api/tests/test_goal_views_rest.py`, `backend/rest_api/tests/test_main_goal_views.py`, `backend/mcp_server/tests/test_goal_tools.py` |
 
-### A13 · Decision & issue records
+### A13 · Entscheidungs- & Issue-Records
 
-| ID | Function | What it does | REST | MCP group | UI route | Verified by |
-|----|----------|--------------|------|-----------|----------|-------------|
-| `RC-01` | **ADRs** | Architecture decision records with the supersede link, derive-from-decision, the workflow states and the diff/version read. | `/api/v1/adrs/`, `/api/v1/adrs/{pk}/supersede/`, `/api/v1/adrs/{pk}/diff/`, `/api/v1/adrs/{pk}/versions/`, `/api/v1/adrs/derive-from-decision/` | `adr` (7) | `/adrs` | `backend/rest_api/tests/test_adr_viewset_rest.py`, `backend/application/tests/test_adr_service.py`, `backend/mcp_server/tests/test_entity_surface_parity.py` |
-| `RC-02` | **Risks** | Risk register with probability/impact, mitigation strategy and trace links to what it threatens. | `/api/v1/risks/` | `risk` (6) | `/risks` | `backend/rest_api/tests/test_risk_issue_change_request_views_rest.py`, `backend/application/tests/test_risk_service.py`, `backend/mcp_server/tests/test_entity_surface_parity.py` |
-| `RC-03` | **Issues** | Tracked defects/improvements with severity, tags, assignees and a lowercase workflow vocabulary. | `/api/v1/issues/` | `issue` (6) | `/issues` | `backend/rest_api/tests/test_issue_tags.py`, `backend/application/tests/test_issue_service.py`, `backend/mcp_server/tests/test_entity_surface_parity.py` |
+| ID | Funktion | Was sie tut | REST | MCP-Gruppe | UI-Route | Verifiziert durch |
+|----|----------|-------------|------|------------|----------|-------------------|
+| `RC-01` | **ADRs** | Architecture Decision Records mit Supersede-Verknüpfung, derive-from-decision, den Workflow-Zuständen und dem Diff-/Versions-Read. | `/api/v1/adrs/`, `/api/v1/adrs/{pk}/supersede/`, `/api/v1/adrs/{pk}/diff/`, `/api/v1/adrs/{pk}/versions/`, `/api/v1/adrs/derive-from-decision/` | `adr` (7) | `/adrs` | `backend/rest_api/tests/test_adr_viewset_rest.py`, `backend/application/tests/test_adr_service.py`, `backend/mcp_server/tests/test_entity_surface_parity.py` |
+| `RC-02` | **Risiken** | Risikoregister mit Eintrittswahrscheinlichkeit/Auswirkung, Mitigationsstrategie und Trace-Links auf das Bedrohte. | `/api/v1/risks/` | `risk` (6) | `/risks` | `backend/rest_api/tests/test_risk_issue_change_request_views_rest.py`, `backend/application/tests/test_risk_service.py`, `backend/mcp_server/tests/test_entity_surface_parity.py` |
+| `RC-03` | **Issues** | Verfolgte Defekte/Verbesserungen mit Schweregrad, Tags, Assignees und einer kleingeschriebenen Workflow-Vokabel. | `/api/v1/issues/` | `issue` (6) | `/issues` | `backend/rest_api/tests/test_issue_tags.py`, `backend/application/tests/test_issue_service.py`, `backend/mcp_server/tests/test_entity_surface_parity.py` |
 
-### A14 · Interview-driven elicitation
+### A14 · Interview-gestützte Elicitation
 
-| ID | Function | What it does | REST | MCP group | UI route | Verified by |
-|----|----------|--------------|------|-----------|----------|-------------|
-| `IV-01` | **Interviews** | Guided elicitation sessions (single- or multi-artifact) driven turn by turn: answer, chat, state, grounding, propose, set_target, formalize and abandon. | `/api/v1/interviews/`, `/api/v1/interviews/{pk}/answer/`, `/api/v1/interviews/{pk}/chat/`, `/api/v1/interviews/{pk}/state/`, `/api/v1/interviews/{pk}/grounding/`, `/api/v1/interviews/{pk}/propose/`, `/api/v1/interviews/{pk}/set_target/`, `/api/v1/interviews/{pk}/formalize/`, `/api/v1/interviews/{pk}/abandon/`, `/api/v1/interviews/by-artifact/(?P<artifact_id>[^/.]+)/` | `interview` (11) | `/interviews`, `/interviews/:id` | `backend/rest_api/tests/test_interview_views.py`, `backend/application/tests/test_interview_service.py`, `backend/mcp_server/tests/test_interview_tool_group.py` |
+| ID | Funktion | Was sie tut | REST | MCP-Gruppe | UI-Route | Verifiziert durch |
+|----|----------|-------------|------|------------|----------|-------------------|
+| `IV-01` | **Interviews** | Geführte Elicitation-Sitzungen (einzel- oder mehrartefaktig), Zug um Zug gesteuert: answer, chat, state, grounding, propose, set_target, formalize und abandon. | `/api/v1/interviews/`, `/api/v1/interviews/{pk}/answer/`, `/api/v1/interviews/{pk}/chat/`, `/api/v1/interviews/{pk}/state/`, `/api/v1/interviews/{pk}/grounding/`, `/api/v1/interviews/{pk}/propose/`, `/api/v1/interviews/{pk}/set_target/`, `/api/v1/interviews/{pk}/formalize/`, `/api/v1/interviews/{pk}/abandon/`, `/api/v1/interviews/by-artifact/(?P<artifact_id>[^/.]+)/` | `interview` (11) | `/interviews`, `/interviews/:id` | `backend/rest_api/tests/test_interview_views.py`, `backend/application/tests/test_interview_service.py`, `backend/mcp_server/tests/test_interview_tool_group.py` |
 
-### A15 · Import & export
+### A15 · Import & Export
 
-| ID | Function | What it does | REST | MCP group | UI route | Verified by |
-|----|----------|--------------|------|-----------|----------|-------------|
-| `IX-01` | **CSV bulk import & export** | Workspace-scoped CSV import/export for the transferable artifact types, with strict value semantics. | `/api/v1/workspaces/{pk}/import/csv/`, `/api/v1/workspaces/{pk}/export/csv/` | — | `/import` | `backend/rest_api/tests/test_csv_import.py`, `backend/rest_api/tests/test_csv_export.py`, `backend/application/tests/test_import_service.py` |
-| `IX-02` | **ReqIF 1.2 import & export** | Requirements-interchange round trip including requirements, test cases and ICDs. | `/api/v1/workspaces/{pk}/export/reqif/`, `/api/v1/workspaces/{pk}/import/reqif/` | — | `/data-transfer` | `backend/rest_api/tests/test_reqif_import.py`, `backend/rest_api/tests/test_reqif_export.py`, `backend/application/tests/test_reqif_export_service.py` |
-| `IX-03` | **Snapshots & generic export** | Full workspace snapshot export/import, on-demand ZIP export with polling, and per-entity export. | `/api/v1/workspaces/{pk}/export/snapshot/`, `/api/v1/workspaces/{pk}/import/snapshot/`, `/api/v1/workspaces/{pk}/export/entity/`, `/api/v1/workspaces/{pk}/export/snapshot/zip/`, `/api/v1/workspaces/{pk}/export/snapshot/zip/{export_id}/status/`, `/api/v1/workspaces/{pk}/export/snapshot/zip/{export_id}/download/` | — | `/data-transfer` | `backend/rest_api/tests/test_snapshot_endpoints.py`, `backend/rest_api/tests/test_generic_export.py`, `backend/application/tests/test_workspace_snapshot_service.py` |
+| ID | Funktion | Was sie tut | REST | MCP-Gruppe | UI-Route | Verifiziert durch |
+|----|----------|-------------|------|------------|----------|-------------------|
+| `IX-01` | **CSV-Bulk-Import & -Export** | Workspace-bezogener CSV-Import/Export für die übertragbaren Artefakttypen mit strikter Wertesemantik. | `/api/v1/workspaces/{pk}/import/csv/`, `/api/v1/workspaces/{pk}/export/csv/` | — | `/import` | `backend/rest_api/tests/test_csv_import.py`, `backend/rest_api/tests/test_csv_export.py`, `backend/application/tests/test_import_service.py` |
+| `IX-02` | **ReqIF-1.2-Import & -Export** | Requirements-Austausch-Roundtrip inklusive Requirements, Testfällen und ICDs. | `/api/v1/workspaces/{pk}/export/reqif/`, `/api/v1/workspaces/{pk}/import/reqif/` | — | `/data-transfer` | `backend/rest_api/tests/test_reqif_import.py`, `backend/rest_api/tests/test_reqif_export.py`, `backend/application/tests/test_reqif_export_service.py` |
+| `IX-03` | **Snapshots & generischer Export** | Vollständiger Workspace-Snapshot-Export/-Import, ZIP-Export auf Abruf mit Polling und Export pro Entity. | `/api/v1/workspaces/{pk}/export/snapshot/`, `/api/v1/workspaces/{pk}/import/snapshot/`, `/api/v1/workspaces/{pk}/export/entity/`, `/api/v1/workspaces/{pk}/export/snapshot/zip/`, `/api/v1/workspaces/{pk}/export/snapshot/zip/{export_id}/status/`, `/api/v1/workspaces/{pk}/export/snapshot/zip/{export_id}/download/` | — | `/data-transfer` | `backend/rest_api/tests/test_snapshot_endpoints.py`, `backend/rest_api/tests/test_generic_export.py`, `backend/application/tests/test_workspace_snapshot_service.py` |
 
-### A16 · Administration & operations
+### A16 · Administration & Betrieb
 
-| ID | Function | What it does | REST | MCP group | UI route | Verified by |
-|----|----------|--------------|------|-----------|----------|-------------|
-| `OP-01` | **Backups & restore** | Admin-only artifact-level backup/restore with a captcha confirmation and an audit record. | `/api/v1/admin/backups/`, `/api/v1/admin/restore/` | `admin` (3) | `/system-settings` | `backend/admin_ops/tests/test_rest.py`, `backend/admin_ops/tests/test_checked_restore_p7.py`, `backend/mcp_server/tests/test_admin_tool_group.py` |
-| `OP-02` | **System health, banners, themes & rate limits** | Infra snapshot, global/workspace banners, theme palettes and runtime-configurable throttles. | `/api/v1/admin/health/`, `/api/v1/admin/rate-limits/`, `/api/v1/admin/rate-limits/global/`, `/api/v1/admin/banners/global/`, `/api/v1/workspaces/{workspace_id}/banner/`, `/api/v1/admin/theme-palettes/`, `/api/v1/users/me/theme-preference/`, `/api/v1/system/theme-default/` | — | `/system-settings` | `backend/admin_ops/tests/test_health_rest.py`, `backend/admin_ops/tests/test_banner_rest.py`, `backend/admin_ops/tests/test_theme_palette_rest.py` |
-| `OP-03` | **Users, workspaces & members** | Tenant user lifecycle, tenant-admin grants, workspace lifecycle and member role suspend/reactivate, plus the workspace governance reads and the lifecycle actions (`overview/`, `tree/`, `tiers/`, `locks/`, `preset/`, `clone/`, `close/`, `reactivate/`). | `/api/v1/users/`, `/api/v1/users/{pk}/activate/`, `/api/v1/users/{pk}/deactivate/`, `/api/v1/users/{pk}/tenant-admin/`, `/api/v1/workspaces/`, `/api/v1/workspaces/overview/`, `/api/v1/workspaces/{pk}/tree/`, `/api/v1/workspaces/{pk}/tiers/`, `/api/v1/workspaces/{pk}/locks/`, `/api/v1/workspaces/{pk}/preset/`, `/api/v1/workspaces/{pk}/clone/`, `/api/v1/workspaces/{pk}/close/`, `/api/v1/workspaces/{pk}/reactivate/`, `/api/v1/workspaces/{workspace_id}/members/`, `/api/v1/workspaces/{workspace_id}/members/{user_id}/suspend/`, `/api/v1/workspaces/{workspace_id}/members/{user_id}/reactivate/` | `user` (9), `workspace` (16) | `/user-management`, `/settings` | `backend/rest_api/tests/test_user_management_views.py`, `backend/auth_tenancy/tests/test_workspace_members_mutations.py`, `backend/mcp_server/tests/test_users_tool_group.py` |
-| `OP-04` | **SE metrics** | Registered metric catalog and the cached per-workspace computation with a volatility timeframe. | `/api/v1/metrics/`, `/api/v1/metrics/catalog/` | `metrics` (2) | `/metrics` | `backend/rest_api/tests/test_metrics_views.py`, `backend/se_metrics/tests/test_registry_1265.py`, `backend/mcp_server/tests/test_metrics_tool_group.py` |
-| `OP-05` | **PDF report & allocation view** | Server-rendered PDF report for a workspace (`?layout=...`, reportlab) and the flat allocation view the connection view renders its cards from. | `/api/v1/workspaces/{pk}/reports/pdf/`, `/api/v1/workspaces/{pk}/allocation-view/` | — | `/connections` | `backend/rest_api/tests/test_pdf_report_endpoint.py`, `backend/application/tests/test_allocation_view.py`, `backend/rest_api/tests/test_page_size_semantics_2361.py` |
+| ID | Funktion | Was sie tut | REST | MCP-Gruppe | UI-Route | Verifiziert durch |
+|----|----------|-------------|------|------------|----------|-------------------|
+| `OP-01` | **Backups & Restore** | Admin-only Backup/Restore auf Artefaktebene mit Captcha-Bestätigung und Audit-Eintrag. | `/api/v1/admin/backups/`, `/api/v1/admin/restore/` | `admin` (3) | `/system-settings` | `backend/admin_ops/tests/test_rest.py`, `backend/admin_ops/tests/test_checked_restore_p7.py`, `backend/mcp_server/tests/test_admin_tool_group.py` |
+| `OP-02` | **System-Health, Banner, Themes & Rate-Limits** | Infra-Snapshot, globale/Workspace-Banner, Theme-Paletten und zur Laufzeit konfigurierbare Throttles. | `/api/v1/admin/health/`, `/api/v1/admin/rate-limits/`, `/api/v1/admin/rate-limits/global/`, `/api/v1/admin/banners/global/`, `/api/v1/workspaces/{workspace_id}/banner/`, `/api/v1/admin/theme-palettes/`, `/api/v1/users/me/theme-preference/`, `/api/v1/system/theme-default/` | — | `/system-settings` | `backend/admin_ops/tests/test_health_rest.py`, `backend/admin_ops/tests/test_banner_rest.py`, `backend/admin_ops/tests/test_theme_palette_rest.py` |
+| `OP-03` | **Nutzer, Workspaces & Mitglieder** | Mandantenweiter Nutzer-Lebenszyklus, Tenant-Admin-Grants, Workspace-Lebenszyklus und Rollen-Suspend/Reactivate, dazu die Workspace-Governance-Reads und die Lifecycle-Actions (`overview/`, `tree/`, `tiers/`, `locks/`, `preset/`, `clone/`, `close/`, `reactivate/`). | `/api/v1/users/`, `/api/v1/users/{pk}/activate/`, `/api/v1/users/{pk}/deactivate/`, `/api/v1/users/{pk}/tenant-admin/`, `/api/v1/workspaces/`, `/api/v1/workspaces/overview/`, `/api/v1/workspaces/{pk}/tree/`, `/api/v1/workspaces/{pk}/tiers/`, `/api/v1/workspaces/{pk}/locks/`, `/api/v1/workspaces/{pk}/preset/`, `/api/v1/workspaces/{pk}/clone/`, `/api/v1/workspaces/{pk}/close/`, `/api/v1/workspaces/{pk}/reactivate/`, `/api/v1/workspaces/{workspace_id}/members/`, `/api/v1/workspaces/{workspace_id}/members/{user_id}/suspend/`, `/api/v1/workspaces/{workspace_id}/members/{user_id}/reactivate/` | `user` (9), `workspace` (16) | `/user-management`, `/settings` | `backend/rest_api/tests/test_user_management_views.py`, `backend/auth_tenancy/tests/test_workspace_members_mutations.py`, `backend/mcp_server/tests/test_users_tool_group.py` |
+| `OP-04` | **SE-Metriken** | Registrierter Metrik-Katalog und die gecachte Berechnung pro Workspace mit Volatilitäts-Zeitfenster. | `/api/v1/metrics/`, `/api/v1/metrics/catalog/` | `metrics` (2) | `/metrics` | `backend/rest_api/tests/test_metrics_views.py`, `backend/se_metrics/tests/test_registry_1265.py`, `backend/mcp_server/tests/test_metrics_tool_group.py` |
+| `OP-05` | **PDF-Report & Allocation-View** | Serverseitig gerenderter PDF-Report für einen Workspace (`?layout=...`, reportlab) und die flache Allocation-View, aus der die Verbindungs-Ansicht ihre Karten baut. | `/api/v1/workspaces/{pk}/reports/pdf/`, `/api/v1/workspaces/{pk}/allocation-view/` | — | `/connections` | `backend/rest_api/tests/test_pdf_report_endpoint.py`, `backend/application/tests/test_allocation_view.py`, `backend/rest_api/tests/test_page_size_semantics_2361.py` |
 
-### A17 · Authentication & tenancy
+### A17 · Authentifizierung & Mandanten
 
-| ID | Function | What it does | REST | MCP group | UI route | Verified by |
-|----|----------|--------------|------|-----------|----------|-------------|
-| `AU-01` | **Login, MFA & session** | Cookie JWT login (two-step with TOTP), silent refresh, logout, password change and MFA enrolment. | `/api/v1/auth/login/`, `/api/v1/auth/login/mfa/`, `/api/v1/auth/logout/`, `/api/v1/auth/refresh/`, `/api/v1/auth/me/`, `/api/v1/auth/password/change/`, `/api/v1/auth/mfa/status/`, `/api/v1/auth/mfa/totp/enroll/`, `/api/v1/auth/mfa/totp/confirm/`, `/api/v1/auth/mfa/disable/`, `/api/v1/auth/mfa/recovery-codes/regenerate/` | — | `/profile` | `backend/rest_api/tests/test_auth_login.py`, `backend/rest_api/tests/test_mfa_views_1308.py`, `backend/rest_api/tests/test_auth_refresh.py` |
-| `AU-02` | **API keys** | Per-agent API keys with workspace fence, granular scopes and tool-group curation. | `/api/v1/api-keys/` | — | `/user-management` | `backend/auth_tenancy/tests/test_api_key_rest.py`, `backend/rest_api/tests/test_api_key_tool_groups_rest.py`, `backend/auth_tenancy/tests/test_api_key_granular_scopes_865.py` |
-| `AU-03` | **Tenancy & row-level security** | Thread-local tenant context with RLS on every tenant-scoped table and the accessible-workspace resolution. | `/api/v1/workspaces/` | — | — | `backend/persistence/tests/test_rls_coverage.py`, `backend/auth_tenancy/tests/test_tenant_context.py`, `backend/persistence/tests/test_tenant_isolation.py` |
+| ID | Funktion | Was sie tut | REST | MCP-Gruppe | UI-Route | Verifiziert durch |
+|----|----------|-------------|------|------------|----------|-------------------|
+| `AU-01` | **Login, MFA & Session** | Cookie-JWT-Login (zweistufig mit TOTP), Silent-Refresh, Logout, Passwortwechsel und MFA-Einrichtung. | `/api/v1/auth/login/`, `/api/v1/auth/login/mfa/`, `/api/v1/auth/logout/`, `/api/v1/auth/refresh/`, `/api/v1/auth/me/`, `/api/v1/auth/password/change/`, `/api/v1/auth/mfa/status/`, `/api/v1/auth/mfa/totp/enroll/`, `/api/v1/auth/mfa/totp/confirm/`, `/api/v1/auth/mfa/disable/`, `/api/v1/auth/mfa/recovery-codes/regenerate/` | — | `/profile` | `backend/rest_api/tests/test_auth_login.py`, `backend/rest_api/tests/test_mfa_views_1308.py`, `backend/rest_api/tests/test_auth_refresh.py` |
+| `AU-02` | **API-Keys** | API-Keys pro Agent mit Workspace-Fence, granularen Scopes und Tool-Gruppen-Kuration. | `/api/v1/api-keys/` | — | `/user-management` | `backend/auth_tenancy/tests/test_api_key_rest.py`, `backend/rest_api/tests/test_api_key_tool_groups_rest.py`, `backend/auth_tenancy/tests/test_api_key_granular_scopes_865.py` |
+| `AU-03` | **Mandantentrennung & Row-Level-Security** | Thread-lokaler Tenant-Context mit RLS auf jeder mandantengebundenen Tabelle und die Auflösung der zugänglichen Workspaces. | `/api/v1/workspaces/` | — | — | `backend/persistence/tests/test_rls_coverage.py`, `backend/auth_tenancy/tests/test_tenant_context.py`, `backend/persistence/tests/test_tenant_isolation.py` |
 
-### A18 · Clients & integrations
+### A18 · Clients & Integrationen
 
-| ID | Function | What it does | REST | MCP group | UI route | Verified by |
-|----|----------|--------------|------|-----------|----------|-------------|
-| `CI-01` | **MCP transports & tool catalogue** | Streamable HTTP and SSE transports, stdio bridge, protocol negotiation and the tool-group catalogue. | — | `tool` (1) | — | `backend/mcp_server/tests/test_mcp_canonical_route_1292.py`, `backend/mcp_server/tests/test_streamable_http_session.py`, `backend/mcp_server/tests/test_introspection_tool_group.py` |
-| `CI-02` | **Client installers** | One page per supported MCP client, rendered from one registry so the config artefacts cannot drift. | — | — | — | `clients/registry.yaml` (no test), `scripts/clients/render.py`, `scripts/tests/test_client_plugin_parity.py` |
-| `CL-01` | **Android client** | Native Kotlin/Jetpack Compose second client on the same `/api/v1/` surface: quick capture into the suggestion inbox, multi-kind interviews with an offline turn queue, search, and an Android Automotive surface. | — | — | — | `android/README.md` (no test), `.github/workflows/android.yml` (no test), `android/settings.gradle.kts` (no test) |
+| ID | Funktion | Was sie tut | REST | MCP-Gruppe | UI-Route | Verifiziert durch |
+|----|----------|-------------|------|------------|----------|-------------------|
+| `CI-01` | **MCP-Transporte & Tool-Katalog** | Streamable-HTTP- und SSE-Transport, stdio-Bridge, Protokoll-Aushandlung und der Tool-Gruppen-Katalog. | — | `tool` (1) | — | `backend/mcp_server/tests/test_mcp_canonical_route_1292.py`, `backend/mcp_server/tests/test_streamable_http_session.py`, `backend/mcp_server/tests/test_introspection_tool_group.py` |
+| `CI-02` | **Client-Installer** | Eine Seite pro unterstütztem MCP-Client, gerendert aus einer Registry, damit die Konfigurationsartefakte nicht auseinanderlaufen. | — | — | — | `clients/registry.yaml` (kein Test), `scripts/clients/render.py`, `scripts/tests/test_client_plugin_parity.py` |
+| `CL-01` | **Android-Client** | Nativer Kotlin/Jetpack-Compose-Zweitclient auf derselben `/api/v1/`-Oberfläche: Quick Capture in die Vorschlags-Inbox, Mehrartefakt-Interviews mit Offline-Turn-Queue, Suche und eine Android-Automotive-Oberfläche. | — | — | — | `android/README.md` (kein Test), `.github/workflows/android.yml` (kein Test), `android/settings.gradle.kts` (kein Test) |
 
-## 5. Complete REST route inventory
+## 5. Vollständiges REST-Routen-Inventar
 
-Four derived sources: the router registrations (§5.1), the explicit `path()`
-routes (§5.2), the patterns of URLconfs included into the REST namespace
-(§5.3) and the `@action` decorators of the ViewSets (§5.4). Every route below
-is mounted under `/api/v1/`.
+Vier abgeleitete Quellen: die Router-Registrierungen (§5.1), die expliziten
+`path()`-Routen (§5.2), die Muster der in den REST-Namensraum eingebundenen
+URLconfs (§5.3) und die `@action`-Decorators der ViewSets (§5.4). Jede Route
+unten hängt unter `/api/v1/`.
 
-### 5.1 Router collections
+### 5.1 Router-Collections
 
-The `list`/`retrieve` column is read off the view classes: a registered
-collection does not automatically offer a listing endpoint.
+Die Spalte `list`/`retrieve` ist aus den View-Klassen gelesen: eine
+registrierte Collection bietet nicht automatisch einen Listen-Endpunkt.
 
-| Collection | ViewSet | Kind | `list` / `retrieve` |
-|------------|---------|------|---------------------|
-| `/api/v1/adrs/` | `AdrViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/api-keys/` | `ApiKeyViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/architecture/` | `ArchitectureElementViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/artifacts/` | `ArtifactViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/baselines/` | `BaselineViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/change-requests/` | `ChangeRequestViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/comments/` | `CommentViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/diagrams/` | `DiagramViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/documents/` | `DocumentViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/glossary/` | `GlossaryTermViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/goals/` | `GoalViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/groups/` | `GroupViewSet` | collection | `list` |
-| `/api/v1/icds/` | `IcdViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/interviews/` | `InterviewViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/issues/` | `IssueViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/main-goals/` | `MainGoalViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/metrics/` | `MetricsViewSet` | collection | `list` |
-| `/api/v1/milestones/` | `MilestoneViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/needs/` | `StakeholderNeedViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/notifications/` | `NotificationViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/requirements/` | `RequirementViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/risks/` | `RiskViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/search/` | `SearchViewSet` | collection | `list` |
-| `/api/v1/test-cases/` | `TestCaseViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/test-plans/` | `TestPlanViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/test-runs/` | `TestRunViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/trace-links/` | `TraceLinkViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/traceability/` | `TraceabilityViewSet` | collection | *actions only* |
-| `/api/v1/work-items/` | `WorkItemViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/workflows/` | `WorkflowDefinitionViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/workspaces/` | `WorkspaceViewSet` | collection | `list`, `retrieve` |
-| `/api/v1/changerequests/` | `ChangeRequestViewSet` | legacy alias | `list`, `retrieve` |
-| `/api/v1/maingoals/` | `MainGoalViewSet` | legacy alias | `list`, `retrieve` |
-| `/api/v1/testcases/` | `TestCaseViewSet` | legacy alias | `list`, `retrieve` |
-| `/api/v1/testruns/` | `TestRunViewSet` | legacy alias | `list`, `retrieve` |
-| `/api/v1/tracelinks/` | `TraceLinkViewSet` | legacy alias | `list`, `retrieve` |
+| Collection | ViewSet | Art | `list` / `retrieve` |
+|------------|---------|-----|---------------------|
+| `/api/v1/adrs/` | `AdrViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/api-keys/` | `ApiKeyViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/architecture/` | `ArchitectureElementViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/artifacts/` | `ArtifactViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/baselines/` | `BaselineViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/change-requests/` | `ChangeRequestViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/comments/` | `CommentViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/diagrams/` | `DiagramViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/documents/` | `DocumentViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/glossary/` | `GlossaryTermViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/goals/` | `GoalViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/groups/` | `GroupViewSet` | Collection | `list` |
+| `/api/v1/icds/` | `IcdViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/interviews/` | `InterviewViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/issues/` | `IssueViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/main-goals/` | `MainGoalViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/metrics/` | `MetricsViewSet` | Collection | `list` |
+| `/api/v1/milestones/` | `MilestoneViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/needs/` | `StakeholderNeedViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/notifications/` | `NotificationViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/requirements/` | `RequirementViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/risks/` | `RiskViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/search/` | `SearchViewSet` | Collection | `list` |
+| `/api/v1/test-cases/` | `TestCaseViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/test-plans/` | `TestPlanViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/test-runs/` | `TestRunViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/trace-links/` | `TraceLinkViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/traceability/` | `TraceabilityViewSet` | Collection | *nur Actions* |
+| `/api/v1/work-items/` | `WorkItemViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/workflows/` | `WorkflowDefinitionViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/workspaces/` | `WorkspaceViewSet` | Collection | `list`, `retrieve` |
+| `/api/v1/changerequests/` | `ChangeRequestViewSet` | Alt-Alias | `list`, `retrieve` |
+| `/api/v1/maingoals/` | `MainGoalViewSet` | Alt-Alias | `list`, `retrieve` |
+| `/api/v1/testcases/` | `TestCaseViewSet` | Alt-Alias | `list`, `retrieve` |
+| `/api/v1/testruns/` | `TestRunViewSet` | Alt-Alias | `list`, `retrieve` |
+| `/api/v1/tracelinks/` | `TraceLinkViewSet` | Alt-Alias | `list`, `retrieve` |
 
-### 5.2 Explicitly declared routes
+### 5.2 Explizit deklarierte Routen
 
 | Route | Handler |
 |-------|---------|
@@ -571,25 +576,25 @@ collection does not automatically offer a listing endpoint.
 | `/api/v1/workspaces/{workspace_pk}/baselines/` | `BaselineViewSet` |
 | `/api/v1/workspaces/{workspace_pk}/needs/` | `StakeholderNeedViewSet` |
 
-### 5.3 Included URLconfs
+### 5.3 Eingebundene URLconfs
 
-`include()` mounts a second URLconf below the same prefix; its patterns are
-routes of their own and would otherwise be invisible. The router mount
-`path("", include(router.urls))` is not listed here — its routes are §5.1.
+`include()` hängt eine zweite URLconf unter dasselbe Präfix; ihre Muster sind
+eigene Routen und wären sonst unsichtbar. Der Router-Mount
+`path("", include(router.urls))` steht nicht hier — dessen Routen sind §5.1.
 
 - `/api/v1/baselines/` → `baseline.urls`:
   - `/api/v1/baselines/scope-preview/`
 
-### 5.4 ViewSet `@action` routes
+### 5.4 ViewSet-`@action`-Routen
 
-Derived from the decorators: `detail=True` inserts `{pk}/`, the `url_path`
-becomes the final segment, and a ViewSet that inherits an action serves its
-own copy. `Declared in` names the class that carries the decorator, so an
-inherited route is recognisable. A route marked *(regex)* keeps a regular
-expression in its path.
+Aus den Decorators abgeleitet: `detail=True` schiebt `{pk}/` ein, das
+`url_path` wird zum letzten Segment, und ein ViewSet, das eine Action erbt,
+bedient eine eigene Kopie. "Deklariert in" nennt die Klasse, die den
+Decorator trägt — eine geerbte Route ist daran erkennbar. Eine mit *(Regex)*
+markierte Route behält einen regulären Ausdruck im Pfad.
 
-| Route | ViewSet | HTTP | Declared in |
-|-------|---------|------|-------------|
+| Route | ViewSet | HTTP | Deklariert in |
+|-------|---------|------|---------------|
 | `/api/v1/adrs/derive-from-decision/` | `AdrViewSet` | `post` | `AdrViewSet` |
 | `/api/v1/adrs/{pk}/diff/` | `AdrViewSet` | `get` | `AdrViewSet` |
 | `/api/v1/adrs/{pk}/reactivate/` | `AdrViewSet` | `post` | `WorkflowTransitionsMixin` |
@@ -614,12 +619,12 @@ expression in its path.
 | `/api/v1/baselines/{pk}/rollback/` | `BaselineViewSet` | `post` | `BaselineViewSet` |
 | `/api/v1/baselines/{pk}/tags/` | `BaselineViewSet` | `put` | `BaselineViewSet` |
 | `/api/v1/change-requests/{pk}/analyze-impact/` | `ChangeRequestViewSet` | `post` | `ChangeRequestViewSet` |
-| `/api/v1/change-requests/{pk}/impact-chains/(?P<chain_id>[^/.]+)/` *(regex)* | `ChangeRequestViewSet` | `patch` | `ChangeRequestViewSet` |
+| `/api/v1/change-requests/{pk}/impact-chains/(?P<chain_id>[^/.]+)/` *(Regex)* | `ChangeRequestViewSet` | `patch` | `ChangeRequestViewSet` |
 | `/api/v1/change-requests/{pk}/impact-context/` | `ChangeRequestViewSet` | `get` | `ChangeRequestViewSet` |
 | `/api/v1/change-requests/{pk}/impact-findings/` | `ChangeRequestViewSet` | `get` | `ChangeRequestViewSet` |
-| `/api/v1/change-requests/{pk}/impact-findings/(?P<finding_id>[^/.]+)/` *(regex)* | `ChangeRequestViewSet` | `patch` | `ChangeRequestViewSet` |
-| `/api/v1/change-requests/{pk}/impact-findings/(?P<finding_id>[^/.]+)/adopt/` *(regex)* | `ChangeRequestViewSet` | `post` | `ChangeRequestViewSet` |
-| `/api/v1/change-requests/{pk}/impact-runs/(?P<run_id>[^/.]+)/` *(regex)* | `ChangeRequestViewSet` | `get` | `ChangeRequestViewSet` |
+| `/api/v1/change-requests/{pk}/impact-findings/(?P<finding_id>[^/.]+)/` *(Regex)* | `ChangeRequestViewSet` | `patch` | `ChangeRequestViewSet` |
+| `/api/v1/change-requests/{pk}/impact-findings/(?P<finding_id>[^/.]+)/adopt/` *(Regex)* | `ChangeRequestViewSet` | `post` | `ChangeRequestViewSet` |
+| `/api/v1/change-requests/{pk}/impact-runs/(?P<run_id>[^/.]+)/` *(Regex)* | `ChangeRequestViewSet` | `get` | `ChangeRequestViewSet` |
 | `/api/v1/change-requests/{pk}/reactivate/` | `ChangeRequestViewSet` | `post` | `WorkflowTransitionsMixin` |
 | `/api/v1/change-requests/{pk}/transition/` | `ChangeRequestViewSet` | `post` | `ChangeRequestViewSet` |
 | `/api/v1/change-requests/{pk}/transitions/` | `ChangeRequestViewSet` | `get,post` | `WorkflowTransitionsMixin` |
@@ -661,13 +666,13 @@ expression in its path.
 | `/api/v1/groups/{pk}/members/remove/` | `GroupViewSet` | `post` | `GroupViewSet` |
 | `/api/v1/icds/{pk}/diff/` | `IcdViewSet` | `get` | `IcdViewSet` |
 | `/api/v1/icds/{pk}/parameters/` | `IcdViewSet` | `get,post` | `IcdViewSet` |
-| `/api/v1/icds/{pk}/parameters/(?P<parameter_id>[0-9a-fA-F-]{36})/` *(regex)* | `IcdViewSet` | `patch,delete` | `IcdViewSet` |
+| `/api/v1/icds/{pk}/parameters/(?P<parameter_id>[0-9a-fA-F-]{36})/` *(Regex)* | `IcdViewSet` | `patch,delete` | `IcdViewSet` |
 | `/api/v1/icds/{pk}/reactivate/` | `IcdViewSet` | `post` | `IcdViewSet` |
 | `/api/v1/icds/{pk}/similar/` | `IcdViewSet` | `get` | `IcdViewSet` |
 | `/api/v1/icds/{pk}/transitions/` | `IcdViewSet` | `get,post` | `WorkflowTransitionsMixin` |
 | `/api/v1/icds/{pk}/versions/` | `IcdViewSet` | `get` | `IcdViewSet` |
 | `/api/v1/icds/{pk}/workflow-history/` | `IcdViewSet` | `get` | `WorkflowTransitionsMixin` |
-| `/api/v1/interviews/by-artifact/(?P<artifact_id>[^/.]+)/` *(regex)* | `InterviewViewSet` | `get` | `InterviewViewSet` |
+| `/api/v1/interviews/by-artifact/(?P<artifact_id>[^/.]+)/` *(Regex)* | `InterviewViewSet` | `get` | `InterviewViewSet` |
 | `/api/v1/interviews/{pk}/abandon/` | `InterviewViewSet` | `post` | `InterviewViewSet` |
 | `/api/v1/interviews/{pk}/answer/` | `InterviewViewSet` | `post` | `InterviewViewSet` |
 | `/api/v1/interviews/{pk}/chat/` | `InterviewViewSet` | `post` | `InterviewViewSet` |
@@ -706,7 +711,7 @@ expression in its path.
 | `/api/v1/requirements/coverage-report/` | `RequirementViewSet` | `get` | `RequirementViewSet` |
 | `/api/v1/requirements/similar/` | `RequirementViewSet` | `get` | `RequirementViewSet` |
 | `/api/v1/requirements/{pk}/acceptance-criteria/` | `RequirementViewSet` | `get` | `RequirementViewSet` |
-| `/api/v1/requirements/{pk}/acceptance-criteria/(?P<index>\d+)/` *(regex)* | `RequirementViewSet` | `get,patch` | `RequirementViewSet` |
+| `/api/v1/requirements/{pk}/acceptance-criteria/(?P<index>\d+)/` *(Regex)* | `RequirementViewSet` | `get,patch` | `RequirementViewSet` |
 | `/api/v1/requirements/{pk}/allocation/` | `RequirementViewSet` | `get` | `RequirementViewSet` |
 | `/api/v1/requirements/{pk}/decompose-next-level/` | `RequirementViewSet` | `post` | `RequirementViewSet` |
 | `/api/v1/requirements/{pk}/decompose-next-level/accept/` | `RequirementViewSet` | `post` | `RequirementViewSet` |
@@ -758,9 +763,9 @@ expression in its path.
 | `/api/v1/workflows/definition/initialize/` | `WorkflowDefinitionViewSet` | `post` | `WorkflowDefinitionViewSet` |
 | `/api/v1/workflows/definition/reset/` | `WorkflowDefinitionViewSet` | `post` | `WorkflowDefinitionViewSet` |
 | `/api/v1/workflows/definition/states/` | `WorkflowDefinitionViewSet` | `post` | `WorkflowDefinitionViewSet` |
-| `/api/v1/workflows/definition/states/(?P<state_id>[^/]+)/` *(regex)* | `WorkflowDefinitionViewSet` | `patch,delete` | `WorkflowDefinitionViewSet` |
+| `/api/v1/workflows/definition/states/(?P<state_id>[^/]+)/` *(Regex)* | `WorkflowDefinitionViewSet` | `patch,delete` | `WorkflowDefinitionViewSet` |
 | `/api/v1/workflows/definition/transitions/` | `WorkflowDefinitionViewSet` | `post` | `WorkflowDefinitionViewSet` |
-| `/api/v1/workflows/definition/transitions/(?P<transition_id>[^/]+)/` *(regex)* | `WorkflowDefinitionViewSet` | `patch,delete` | `WorkflowDefinitionViewSet` |
+| `/api/v1/workflows/definition/transitions/(?P<transition_id>[^/]+)/` *(Regex)* | `WorkflowDefinitionViewSet` | `patch,delete` | `WorkflowDefinitionViewSet` |
 | `/api/v1/workspaces/overview/` | `WorkspaceViewSet` | `get` | `WorkspaceViewSet` |
 | `/api/v1/workspaces/{pk}/allocation-view/` | `WorkspaceViewSet` | `get` | `WorkspaceViewSet` |
 | `/api/v1/workspaces/{pk}/clone/` | `WorkspaceViewSet` | `post` | `WorkspaceViewSet` |
@@ -773,13 +778,13 @@ expression in its path.
 | `/api/v1/workspaces/{pk}/tiers/` | `WorkspaceViewSet` | `get,put` | `WorkspaceViewSet` |
 | `/api/v1/workspaces/{pk}/tree/` | `WorkspaceViewSet` | `get` | `WorkspaceViewSet` |
 
-## 6. Complete MCP tool inventory
+## 6. Vollständiges MCP-Tool-Inventar
 
-Every tool in `docs/agent-templates/tool-manifest.json`, grouped by the prefix
-before the first dot. Tools are called as `<prefix>.<tool>`.
+Jedes Tool aus `docs/agent-templates/tool-manifest.json`, gruppiert nach dem
+Präfix vor dem ersten Punkt. Aufgerufen wird `<prefix>.<tool>`.
 
-| Group | Tools | Names |
-|-------|------:|-------|
+| Gruppe | Tools | Namen |
+|--------|------:|-------|
 | `admin` | 3 | `admin.backup_create`, `admin.backup_list`, `admin.restore` |
 | `adr` | 7 | `adr.create`, `adr.outdate`, `adr.query`, `adr.reactivate`, `adr.read`, `adr.supersede`, `adr.update` |
 | `ai_derivation` | 6 | `ai_derivation.decompose_requirement_next_level`, `ai_derivation.derive_adr_from_decision`, `ai_derivation.derive_glossary_from_workspace`, `ai_derivation.derive_requirements_from_need`, `ai_derivation.derive_risks_from_architecture`, `ai_derivation.suggest_architecture_for_requirement` |
@@ -832,14 +837,14 @@ before the first dot. Tools are called as `<prefix>.<tool>`.
 | `workflow_default` | 9 | `workflow_default.add_state`, `workflow_default.add_transition`, `workflow_default.delete_state`, `workflow_default.delete_transition`, `workflow_default.get`, `workflow_default.initialize`, `workflow_default.list`, `workflow_default.update_state`, `workflow_default.update_transition` |
 | `workspace` | 16 | `workspace.clone`, `workspace.close`, `workspace.context_graph_settings`, `workspace.create`, `workspace.delete`, `workspace.get_context`, `workspace.get_preferences`, `workspace.list`, `workspace.llm_system_prompt`, `workspace.reactivate`, `workspace.rebuild_context_graph`, `workspace.resolve_references`, `workspace.set_preset`, `workspace.set_review_policy`, `workspace.set_tiers`, `workspace.update` |
 
-## 7. Service & transport endpoints
+## 7. Service- und Transport-Endpunkte
 
-Top-level URLconf (`backend/reqogniloom/urls.py`) — everything that is not
-part of the `/api/v1/` REST surface. A `re_path` row is a regular-expression
-route: `re_path ^api/v1/` is the JSON 404 for unclaimed API paths, which is
-why it has to stay last in the URLconf.
+Oberste URLconf (`backend/reqogniloom/urls.py`) — alles, was nicht zur
+`/api/v1/`-REST-Oberfläche gehört. Eine `re_path`-Zeile ist eine
+Regex-Route: `re_path ^api/v1/` ist der JSON-404 für nicht belegte API-Pfade,
+weshalb er in der URLconf zuletzt stehen muss.
 
-| Endpoint | Handler |
+| Endpunkt | Handler |
 |----------|---------|
 | `/admin/` | `admin.site.urls` |
 | `/api/openapi.json` | `CachedOpenApiJsonView` |
@@ -860,32 +865,35 @@ why it has to stay last in the URLconf.
 | `/openapi.json` | `CachedOpenApiJsonView` |
 | `re_path ^api/v1/` | `api_not_found` |
 
-## 8. Known gaps
+## 8. Bekannte Lücken
 
-Stated so that a missing row is never mistaken for a missing feature.
+Festgehalten, damit eine fehlende Zeile nie für eine fehlende Funktion
+gehalten wird.
 
-1. **`@action` routes are enumerated statically, with limits.** §5.4
-   materialises 182 routes from 144 decorator sites, 41 of them declared in a base class. Inheritance is resolved over the
-   classes of `backend/rest_api` only; an action inherited from a class
-   outside that package would be missed. A `url_path` that itself contains a
-   regex keeps its raw pattern. The authoritative runtime list stays the
-   generated OpenAPI document: `GET /api/v1/schema/` (or `/openapi.json`),
-   also available offline via `manage.py spectacular`.
-2. **The `test` group covers two entities.** `TestCase` tools are named
-   `test.*`; `TestRun` tools use a `run_` infix (`test.run_create`,
-   `test.run_report_results`, ...). Both rows point at the same prefix.
-3. **Search lives in the `artifact` group.** There is no `search.*` prefix;
-   the tool is `artifact.search`.
-4. **REST-only surfaces.** Import/export, authentication, notifications and
-   most admin operations have no MCP counterpart by design; their rows show
-   `—` in the MCP column rather than a guess.
-5. **`/api/v1/mcp/` is a deprecated alias.** The canonical MCP path is `/mcp/`;
-   the alias answers with `Deprecation`/`Sunset` headers.
-6. **The route buckets are not the whole UI.** `/login` is a public route in
-   the same shell file (excluded from the page count), `/*` is the
-   authenticated wrapper around the route table, and a component the shell
-   renders without a URL of its own (the global search overlay) is named in
-   §4 as `Symbol` (`file`) instead of as a route.
-7. **A test pointer is not a test result.** §4 names the file that covers a
-   row; it does not claim the suite is green right now. A pointer that is not
-   `*.py` cannot run at all and is marked "(no test)".
+1. **`@action`-Routen werden statisch aufgezählt, mit Grenzen.** §5.4
+   materialisiert 182 Routen aus 144 Decorator-Stellen, davon 41 in einer Basisklasse
+   deklariert. Die Vererbung wird nur über die Klassen von
+   `backend/rest_api` aufgelöst; eine aus einem anderen Paket geerbte Action
+   fehlte. Ein `url_path`, der selbst einen regulären Ausdruck enthält, behält
+   sein rohes Muster. Laufzeit-Autorität bleibt das generierte OpenAPI-
+   Dokument: `GET /api/v1/schema/` (oder `/openapi.json`), offline auch über
+   `manage.py spectacular`.
+2. **Die Gruppe `test` deckt zwei Entities ab.** `TestCase`-Tools heißen
+   `test.*`; `TestRun`-Tools nutzen ein `run_`-Infix (`test.run_create`,
+   `test.run_report_results`, ...). Beide Zeilen verweisen auf dasselbe Präfix.
+3. **Suche liegt in der Gruppe `artifact`.** Es gibt kein Präfix `search.*`;
+   das Tool heißt `artifact.search`.
+4. **REST-only-Oberflächen.** Import/Export, Authentifizierung, Notifications
+   und die meisten Admin-Operationen haben bewusst kein MCP-Gegenstück; ihre
+   Zeilen zeigen `—` in der MCP-Spalte statt einer Vermutung.
+5. **`/api/v1/mcp/` ist ein veralteter Alias.** Der kanonische MCP-Pfad ist
+   `/mcp/`; der Alias antwortet mit `Deprecation`-/`Sunset`-Headern.
+6. **Die Routen-Körbe sind nicht die ganze UI.** `/login` ist eine öffentliche
+   Route derselben Shell-Datei (aus der Seitenzählung ausgeschlossen), `/*` ist
+   der authentifizierte Rahmen um die Routentabelle, und eine Komponente, die
+   die Shell ohne eigene URL rendert (das globale Such-Overlay), steht in §4
+   als `Symbol` (`Datei`) statt als Route.
+7. **Ein Test-Pointer ist kein Testergebnis.** §4 nennt die Datei, die eine
+   Zeile abdeckt; sie behauptet nicht, dass die Suite gerade grün ist. Ein
+   Pointer, der nicht `*.py` ist, kann gar nicht laufen und trägt
+   "(kein Test)".
