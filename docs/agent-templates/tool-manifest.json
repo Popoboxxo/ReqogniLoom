@@ -5379,6 +5379,10 @@
             "type": "string",
             "description": "UUID of the ICD."
           },
+          "name": {
+            "type": "string",
+            "description": "New ICD name."
+          },
           "direction": {
             "type": "string"
           },
