@@ -593,6 +593,14 @@ bedient eine eigene Kopie. "Deklariert in" nennt die Klasse, die den
 Decorator trägt — eine geerbte Route ist daran erkennbar. Eine mit *(Regex)*
 markierte Route behält einen regulären Ausdruck im Pfad.
 
+Fähigkeiten, die ein Agent hier nicht übersehen darf (mit ihrer Zeile in §4):
+Requirement-Bundle-Export (`RQ-04`), Zerlegung und Ableitung (`RQ-02`,
+`AI-01`), Change-Impact-Analyse (`CC-01`), Workflow-Übergänge (`WF-01`),
+Testlauf-Ergebnisse (`TE-02`), Interview-Steuerung (`IV-01`),
+ADR-Supersede (`RC-01`), Glossar-Referenz-Tokens (`GL-01`), Diff und
+Versionen (`RQ-01`, `AR-01`, `TE-01`, `DC-01`) sowie PDF-Report und
+Allocation-View (`OP-05`).
+
 | Route | ViewSet | HTTP | Deklariert in |
 |-------|---------|------|---------------|
 | `/api/v1/adrs/derive-from-decision/` | `AdrViewSet` | `post` | `AdrViewSet` |
