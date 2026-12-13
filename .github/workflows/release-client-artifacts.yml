@@ -144,6 +144,44 @@ jobs:
             exit 1
           fi
 
+      # Integrity for the published tarballs, dependency-free: `sha256sum` from
+      # coreutils, no new action. Signing/metadata (cosign, SLSA provenance) is
+      # a separate decision -- the container images from this repo have it, these
+      # release assets get a checksum list now.
+      # The four tarballs are the only `*.tar.gz` in release-assets, so listing
+      # the directory is listing the payload; the count is asserted so a stray
+      # archive cannot slip in unlisted.
+      - name: Generate SHA256SUMS for the client tarballs
+        run: |
+          set -euo pipefail
+          cd release-assets
+          shopt -s nullglob
+          tarballs=(*.tar.gz)
+          if [[ ${#tarballs[@]} -ne 4 ]]; then
+            echo "ERROR: expected the 4 client tarballs, found ${#tarballs[@]}: ${tarballs[*]}" >&2
+            exit 1
+          fi
+          sha256sum "${tarballs[@]}" | LC_ALL=C sort -k 2 > SHA256SUMS
+          cat SHA256SUMS
+
+      # Fail closed if a published tarball has no line in SHA256SUMS or the
+      # digest does not match: an asset the checksum does not cover is exactly
+      # the silent tamper the checksum exists to catch.
+      - name: Verify SHA256SUMS covers every published tarball
+        run: |
+          set -euo pipefail
+          cd release-assets
+          test -f SHA256SUMS
+          listed="$(awk '{print $2}' SHA256SUMS)"
+          shopt -s nullglob
+          for tarball in *.tar.gz; do
+            if ! grep -qxF -- "$tarball" <<<"$listed"; then
+              echo "ERROR: ${tarball} has no line in SHA256SUMS" >&2
+              exit 1
+            fi
+          done
+          sha256sum -c SHA256SUMS
+
       # DRAFT: the write step is inert unless a human sets enable_publish=true.
       # Under the active workflow_dispatch-only trigger GitHub never sets it, so
       # a plain dispatch validates and builds but publishes nothing.
