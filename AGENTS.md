@@ -86,6 +86,20 @@ scripts/build.sh                   — Release-Build mit APP_VERSION/GIT_COMMIT_
   `frontend-test`, `Secret Scan (gitleaks 8.30.1)`, `Prompt Regression (promptfoo,
   echo)`, `Dependency Audit (npm + pip-audit)`) und werden nicht umbenannt.
   Drift-Gate: scripts/tests/test_workflow_naming.py (CI-Job agent-templates-test).
+- Release-Namenskonvention (GitHub-Releases): Release-Titel == Tag exakt (`{tag}`,
+  z. B. `v1.9.0-beta.12`); Tag-Format `v<semver>`, das `v` existiert nur im Tag
+  (`VERSION` trägt keins). Suffixe `alpha`/`beta`/`rc` müssen als Pre-Release
+  veröffentlicht werden, stabile Releases nicht. Deklarative Quelle:
+  `conventions.release.github_release` in `.meta-config/project.yaml` (Suffix-Liste
+  dort; hier nicht dupliziert). Bekannte, bewusst NICHT rückwirkend korrigierte
+  Abweichungen (bleiben als Record): `v1.9.0-beta.8` mit Titel `1.9.0-beta.8`
+  (fehlendes `v`) und `v1.9.0-beta.11` ohne Pre-Release-Flag, obwohl `beta` gelistet
+  ist. Bekannte Enforcement-Lücke: `.github/workflows/android-release.yml` und
+  `.github/workflows/release-client-artifacts.yml` wenden die Konvention nur im
+  `gh release create`-Zweig an (wenn noch kein Release existiert) und hartkodieren
+  dort einen dekorierten Titel (`ReqogniLoom ${TAG}`) bzw. setzen kein
+  `--prerelease` — die Konvention ist damit dokumentiert, aber NICHT durchgesetzt;
+  ein künftiger Fix gehört in diese Workflows plus einen Guard.
 - Konfigurierbare State-Machines pro Workspace (ADR-06)
 - Resilience-Decorators (Retry, Circuit-Breaker, Timeout) auf Service-Ebene
 - Context-Graph als abgeleiteter Soft-Edge-Layer (Issue #377)
