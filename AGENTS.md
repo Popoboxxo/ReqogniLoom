@@ -5,7 +5,7 @@
 **Name:** ReqogniLoom
 **Präfix:** ReqLo
 **Plattform:** Django 6.1+ (Backend) + React 19 + TypeScript 5.5+ (Frontend) + PostgreSQL 16 via pgvector/pgvector:pg16 (Django ORM + pgvector) + Redis 8 (Cache/Celery-Broker) + Celery 5.6+ (Async) + Docker Compose (9 Default-Services: postgres, postgres-backup, redis, backend, llm-preflight, migrate, celery, celery-beat, frontend; optionale Profile: honcho (+5 Services), qdrant (+1 Service))
-**Beschreibung:** AI-natives Requirements- und Test-Management-Tool mit MBSE-kompatibler Artefakt-Zerlegung, REST API + nativem MCP Server (51 Tool-Gruppen-Präfixe, 375 Tools), LLM-Adapter (Anthropic/OpenAI/Ollama/Azure/opencode_go/mock), Multi-Tenancy mit Row-Level-Isolation, 20 built-in Trace-Link-Typen (tenant-extensibler Katalog), Baselines (3 Scopes) mit Feld-Diff, AI-Long-Term-Memory (pgvector; optional Honcho/Qdrant), 3 Rigor-Presets (minimal/standard/extended) und i18n (DE/EN).
+**Beschreibung:** AI-natives Requirements- und Test-Management-Tool mit MBSE-kompatibler Artefakt-Zerlegung, REST API + nativem MCP Server (51 Tool-Gruppen-Präfixe, 375 Tools), LLM-Adapter (Anthropic/OpenAI/Ollama/Azure/opencode_go/mock), Multi-Tenancy mit Row-Level-Isolation, 20 built-in Trace-Link-Typen (tenant-extensibler Katalog), Baselines (3 Scopes) mit Feld-Diff, AI-Long-Term-Memory (pgvector; optional Honcho/Qdrant), 3 Rigor-Presets (minimal/standard/extended) und i18n (DE/EN). Generiertes Funktionsinventar in docs/FEATURE_CATALOG.md (aus den Registries erzeugt, CI-drift-gated, dient Agenten als Beleg für jede Funktion; neu erzeugen mit `python3 scripts/generate_feature_catalog.py --write`).
 
 > Struktur: siehe Verzeichnisstruktur im Repo (`ls`/`find`); deklarativ: `.meta-config/project.yaml` → `variables.PROJECT_STRUCTURE`.
 
@@ -22,7 +22,7 @@ frontend/            # React 19 + TS 5.5+ SPA (Vite 8, Vitest 5, ESLint 10)
                      #   src/api/  src/components/  src/config/  src/constants/  src/context/
                      #   src/hooks/  src/i18n/  src/queries/  src/styles/  src/types/  src/utils/
 e2e/                 # Playwright/Chromium E2E-Tests (103 Spec-Dateien, 4 CI-Shards)
-docs/                # Anforderungen, Architektur, SE-Kaskade (docs/se/), Pläne (docs/plans/, docs/superpowers/), Konzepte, Release-Reports
+docs/                # Anforderungen, Architektur, SE-Kaskade (docs/se/), Pläne (docs/plans/, docs/superpowers/), Konzepte, Release-Reports, Funktionskatalog (FEATURE_CATALOG.md, generiert)
 deploy/              # Deployment: docker-compose.yml (Basis), .override.yml (Dev), .minimal.yml, .env, README.md
 testing/             # docker-compose.test.yml (Standalone-Test-Stack, kein Overlay, kein Deployment-File)
 scripts/             # build.sh, bump_version.py, setup.sh, check-version-drift.sh, check_plugin_packages.py, enable_pgvector.sh, extract_theme_tokens.py, generate_traceability_matrix.py, clients/ (Client-Installer) + pytest-Dateien
@@ -49,6 +49,10 @@ scripts/build.sh                   — Release-Build mit APP_VERSION/GIT_COMMIT_
 - MCP-Server (JSON-RPC 2.0) mit 51 Tool-Gruppen-Präfixen und 375 Tools (kanonisches Manifest:
   docs/agent-templates/tool-manifest.json, Drift-Gate: backend/mcp_server/tests/test_tool_manifest_drift.py);
   kanonischer Pfad /mcp/, /api/v1/mcp/ nur noch deprecated Alias
+- Funktionskatalog docs/FEATURE_CATALOG.md: generiertes Inventar (UI-Routen, Entities, REST-Pfade,
+  MCP-Tools), die Nachschlage-Quelle, um jede Funktion ohne Prosa zu verifizieren; neu erzeugen mit
+  scripts/generate_feature_catalog.py --write, Drift-Gate: scripts/tests/test_feature_catalog_drift.py
+  (--check ist Byte-Gleichheit) im CI-Job agent-templates-test
 - drf-spectacular für OpenAPI 3.0 (Schema, Swagger-UI, ReDoc)
 - Single-Entry-Point Pattern (ADR-01): Layer 2 application/ ist die einzige Domain-Fassade (107 *_service.py)
 - TenantContext als Thread-Local Singleton + Row-Level-Security (ADR-03)
