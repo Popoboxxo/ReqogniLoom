@@ -61,6 +61,9 @@ logger = logging.getLogger(__name__)
 #: columns ``AuditableModel.save`` maintains. Named once so the two write
 #: paths cannot drift apart in what they persist.
 _CONTRACT_UPDATE_FIELDS = [
+    # #2435: ``name`` is part of the contract the revision snapshot records,
+    # so a rename must be persisted by the same ``save(update_fields=...)``.
+    "name",
     "direction",
     "interface_type",
     "semantic_description",
@@ -258,12 +261,17 @@ class IcdCreateDTO:
 
 @dataclass
 class IcdUpdateDTO:
-    """Input payload for updating an ICD (records a new contract revision).
+    """Input payload for updating an ICD (records a new revision on change).
+
+    A payload that changes nothing records no revision and does not advance the
+    version counter (#2435); ``name`` participates in that comparison like every
+    other contract field.
 
     leaf_id: COMP-ICD-001
     req_id:  REQ-L2-ICD-001, REQ-L2-ICD-002, REQ-L2-ICD-003
     """
 
+    name: str | None = None
     direction: str | None = None
     interface_type: str | None = None
     semantic_description: str | None = None
@@ -548,6 +556,10 @@ class IcdManager:
           6. Append the new revision to the shared ArtifactVersion store.
           7. If breaking changes detected: call AuditLogger (IF-ICD-INT-003).
 
+        Only steps 5-6 run when the merged contract actually differs from the
+        stored one: an unchanged payload (including a same-value rename) keeps
+        the current revision and leaves the version counter untouched (#2435).
+
         Args:
             icd_id:  UUID of the Icd to update.
             payload: IcdUpdateDTO with fields to change (None = keep current value).
@@ -576,12 +588,40 @@ class IcdManager:
             old_invariants = list(icd.invariants or [])
 
             # Merge payload onto current state (None fields keep old value)
+            new_name = icd.name
+            if payload.name is not None:
+                new_name = str(payload.name).strip()
+                if not new_name:
+                    raise ValueError("name must not be blank")
+                max_name_length = Icd._meta.get_field("name").max_length
+                if max_name_length is not None and len(new_name) > max_name_length:
+                    raise ValueError(
+                        f"name exceeds maximum length of {max_name_length} "
+                        f"characters (got {len(new_name)})"
+                    )
             new_direction = payload.direction if payload.direction is not None else icd.direction
             new_interface_type = payload.interface_type if payload.interface_type is not None else icd.interface_type
             new_semantic_description = payload.semantic_description if payload.semantic_description is not None else icd.semantic_description
             new_preconditions = list(payload.preconditions) if payload.preconditions is not None else old_preconditions
             new_postconditions = list(payload.postconditions) if payload.postconditions is not None else old_postconditions
             new_invariants = list(payload.invariants) if payload.invariants is not None else old_invariants
+
+            # #2435: a PATCH that changes nothing must not append a revision or
+            # advance the version counter. The revision trail is the recorded
+            # history of the contract; an unchanged contract has no new state to
+            # record (previously a name-only PATCH bumped the version while the
+            # service dropped the name).
+            contract_changed = any(
+                (
+                    new_name != icd.name,
+                    new_direction != icd.direction,
+                    new_interface_type != icd.interface_type,
+                    new_semantic_description != icd.semantic_description,
+                    new_preconditions != old_preconditions,
+                    new_postconditions != old_postconditions,
+                    new_invariants != old_invariants,
+                )
+            )
 
             # Syntax check on merged data
             syntax_check = self._validator.validate_syntax(
@@ -611,19 +651,21 @@ class IcdManager:
 
             # Overwrite the contract in place — the header IS the current
             # contract since Task 28c-2; history is the ArtifactVersion trail.
+            icd.name = new_name
             icd.direction = new_direction
             icd.interface_type = new_interface_type
             icd.semantic_description = new_semantic_description
             icd.preconditions = new_preconditions
             icd.postconditions = new_postconditions
             icd.invariants = new_invariants
-            # REQ-L2-VS-004: regenerate for the new contract text.
-            _apply_embedding(icd)
+            if contract_changed:
+                # REQ-L2-VS-004: regenerate for the new contract text.
+                _apply_embedding(icd)
 
-            # Datenmodell-Konsolidierung Phase 5 (spec §6.1): record vN in the
-            # shared revision store and advance the header's counter.
-            _record_artifact_revision(icd)
-            icd.save(update_fields=_CONTRACT_UPDATE_FIELDS)
+                # Datenmodell-Konsolidierung Phase 5 (spec §6.1): record vN in
+                # the shared revision store and advance the header's counter.
+                _record_artifact_revision(icd)
+                icd.save(update_fields=_CONTRACT_UPDATE_FIELDS)
             new_version = IcdRevision.from_icd(icd)
 
             # REQ-L2-AS-037 / Epic #934 WS1: ``None`` keeps the stored map; a
@@ -636,7 +678,10 @@ class IcdManager:
                 details = "; ".join(validation_result.breaking_changes)
                 self._audit_logger.log_breaking_change(icd_id=icd.id, details=details)
 
-            # Plan A, T-A2-4: index hook (the contract text changed).
+            # Plan A, T-A2-4: index hook. Stays unconditional: even a PATCH that
+            # did not change the contract may have changed Artifact-level
+            # attributes (custom fields here, owner/reporter/priority in the
+            # view), and the projector re-indexes idempotently.
             publish_entity_event(
                 DomainEventOutbox.EventType.ICD_UPDATED,
                 entity_id=icd.id,

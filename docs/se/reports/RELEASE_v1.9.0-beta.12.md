@@ -19,7 +19,7 @@ author_agent: release
 `v1.9.0-beta.12` bündelt 62 gemergte PRs (davon 11 Dependabot) auf `main`:
 
 - **neues Artefakt:** `TestPlan` (ISTQB CTAL-TM) — Modell + RLS, Service,
-  REST `/api/v1/test-plans/`, MCP-Gruppe `test_plan.*` (7 Tools),
+  REST `/api/v1/test-plans/`, MCP-Gruppe `test_plan.*` (6 Tools),
   Workflow-Preset `test_plan_default`, `references`-Linkpaare, Baseline- und
   Indexer-Anbindung (#2329). Der MCP-Katalog steht damit bei **375 Tools in
   51 Gruppen-Präfixen**.
@@ -68,7 +68,7 @@ gegliedert in `Added` / `Changed` / `Fixed`. Schwerpunkte nach Bereich:
 
 | Bereich | Inhalt | Referenzen |
 |---|---|---|
-| Test-Strategie | `TestPlan`-Artefakt, 7 MCP-Tools, Workflow-Preset, Baseline/Indexer, `references`-Paare | #2329, #2417 |
+| Test-Strategie | `TestPlan`-Artefakt, 6 MCP-Tools, Workflow-Preset, Baseline/Indexer, `references`-Paare | #2329, #2417 |
 | Attribute | Planungsattribute + Datenmigration; flache Extended-Writes werden in `custom_fields` gefaltet, `actor`-Felder validiert | #2330, #2332 |
 | Traceability | Coverage-Ziel/Ampel; Vorwärts-V-Modell-Linkpaare + Backfill-Migration; `references`-Katalog | #2331, #2349 |
 | API-Verträge | `page`/`page_size` vereinheitlicht, TestCase-`linked_requirement_id` transaktional, AI-Endpoint-Schemas, Overload-503, DB-Timeout-503 | #2351, #2359, #2335, #2343, #2361, #2423 |

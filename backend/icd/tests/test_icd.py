@@ -683,6 +683,124 @@ class TestIcdRevisionAppendOnly:
 
 
 @pytest.mark.django_db
+class TestIcdRename:
+    """#2435: a PATCHed ``name`` persists; only a real change records a revision.
+
+    The REST view accepted ``name`` in its payload but the manager never merged
+    it, so the call answered 200 with a bumped version and the old name.
+    """
+
+    def test_update_persists_the_new_name(
+        self, tenant_a, workspace_id, src_id, tgt_id
+    ):
+        from icd.services import IcdUpdateDTO, create_icd, get_icd, get_icd_history, update_icd
+
+        with active_tenant(tenant_a):
+            dto = _make_create_dto(
+                tenant_a, workspace_id, src_id, tgt_id, name="before"
+            )
+            with patch("icd.traceability_connector.TraceabilityConnector.link_to_architecture"):
+                r1 = create_icd(dto)
+            r2 = update_icd(
+                icd_id=r1.icd.id,
+                payload=IcdUpdateDTO(name="after"),
+                tenant_id=tenant_a.id,
+            )
+            reloaded = get_icd(r1.icd.id, tenant_a.id)
+            history = get_icd_history(r1.icd.id, tenant_a.id)
+
+        assert r2.icd.name == "after"
+        assert reloaded.name == "after"
+        assert r2.current_version.name == "after"
+        assert r2.current_version.version_number == 2
+        assert r2.icd.current_revision == 2
+        # The rename is recorded in the revision trail, not just the header.
+        assert [h.name for h in history] == ["before", "after"]
+
+    def test_unchanged_name_does_not_record_a_revision(
+        self, tenant_a, workspace_id, src_id, tgt_id
+    ):
+        from icd.services import IcdUpdateDTO, create_icd, get_icd_history, update_icd
+
+        with active_tenant(tenant_a):
+            dto = _make_create_dto(
+                tenant_a, workspace_id, src_id, tgt_id, name="same"
+            )
+            with patch("icd.traceability_connector.TraceabilityConnector.link_to_architecture"):
+                r1 = create_icd(dto)
+            r2 = update_icd(
+                icd_id=r1.icd.id,
+                payload=IcdUpdateDTO(name="same"),
+                tenant_id=tenant_a.id,
+            )
+            history = get_icd_history(r1.icd.id, tenant_a.id)
+
+        assert r2.current_version.version_number == 1
+        assert r2.icd.current_revision == 1
+        assert [h.version_number for h in history] == [1]
+
+    def test_empty_update_does_not_record_a_revision(
+        self, tenant_a, workspace_id, src_id, tgt_id
+    ):
+        from icd.services import IcdUpdateDTO, create_icd, update_icd
+
+        with active_tenant(tenant_a):
+            dto = _make_create_dto(tenant_a, workspace_id, src_id, tgt_id)
+            with patch("icd.traceability_connector.TraceabilityConnector.link_to_architecture"):
+                r1 = create_icd(dto)
+            r2 = update_icd(
+                icd_id=r1.icd.id,
+                payload=IcdUpdateDTO(),
+                tenant_id=tenant_a.id,
+            )
+
+        assert r2.current_version.version_number == 1
+        assert r2.icd.current_revision == 1
+
+    def test_blank_name_is_rejected(self, tenant_a, workspace_id, src_id, tgt_id):
+        from icd.services import IcdUpdateDTO, create_icd, update_icd
+
+        with active_tenant(tenant_a):
+            dto = _make_create_dto(tenant_a, workspace_id, src_id, tgt_id)
+            with patch("icd.traceability_connector.TraceabilityConnector.link_to_architecture"):
+                r1 = create_icd(dto)
+            with pytest.raises(ValueError, match="name"):
+                update_icd(
+                    icd_id=r1.icd.id,
+                    payload=IcdUpdateDTO(name="   "),
+                    tenant_id=tenant_a.id,
+                )
+
+    def test_duplicate_name_is_allowed(self, tenant_a, workspace_id, src_id, tgt_id):
+        """``Icd.name`` carries no unique constraint, so a rename may collide."""
+        from icd.services import IcdUpdateDTO, create_icd, update_icd
+
+        with active_tenant(tenant_a):
+            with patch("icd.traceability_connector.TraceabilityConnector.link_to_architecture"):
+                first = create_icd(
+                    _make_create_dto(
+                        tenant_a, workspace_id, src_id, tgt_id, name="first"
+                    )
+                )
+                create_icd(
+                    _make_create_dto(
+                        tenant_a,
+                        workspace_id,
+                        uuid.uuid4(),
+                        uuid.uuid4(),
+                        name="second",
+                    )
+                )
+            renamed = update_icd(
+                icd_id=first.icd.id,
+                payload=IcdUpdateDTO(name="second"),
+                tenant_id=tenant_a.id,
+            )
+
+        assert renamed.icd.name == "second"
+
+
+@pytest.mark.django_db
 class TestBreakingChangeDetection:
     """REQ-L2-ICD-003: breaking changes are detected and returned in the response."""
 
