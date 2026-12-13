@@ -18,19 +18,23 @@ the column that corresponds to what you doubt:
 | Doubt about | Check it against |
 |-------------|------------------|
 | An entity or preset (§3) | `backend/workflow/item_types.py` (preset key), `backend/persistence/artifact_backing.py` (backing), `backend/rest_api/urls.py` (collection) |
-| A REST path (§3, §4, §5) | §5 lists every route declared in `backend/rest_api/urls.py`; a route not in §5 is not declared there |
+| A REST path (§3, §4, §5) | §5.1 router collections, §5.2 explicit `path()` routes, §5.3 routes of an included URLconf, §5.4 `@action` routes. A path that is in none of them is declared by neither the URLconf nor a ViewSet; the runtime authority next to it is the OpenAPI document (`/api/v1/schema/`) |
 | An MCP tool (§3, §6) | §6 lists every tool in `docs/agent-templates/tool-manifest.json`; confirm a single tool with `grep '"name": "<prefix>.<tool>"' docs/agent-templates/tool-manifest.json` |
-| A UI route (§3) | `frontend/src/components/NavigationShell/NavigationShell.tsx` (the `<Route path=...>` table lists exactly the routes in §3) |
-| That a function works | run the test file(s) in the "Verified by" column: `python3 -m pytest <path> -q` |
+| A UI route (§2, §4) | `frontend/src/components/NavigationShell/NavigationShell.tsx`; §2 splits the table into page routes, deep-link templates and excluded entries, and a §4 reference is the **raw** `<Route path=...>` template |
+| That a function works | run the `*.py` pointer from the "Verified by" column: `python3 -m pytest <file>.py -q` |
 
 Checklist for a new function or artifact type:
 
 1. Locate it in §3 (entity) or §4 (function). **A missing row is a bug in this
    page, not proof the feature does not exist** — regenerate and see §8.
-2. Confirm its REST path appears verbatim in §5.
-3. Confirm its MCP tools appear in §6 (or that the row says `—`, meaning it is
-   intentionally REST/UI-only).
-4. Run the referenced test file. A green run plus steps 2–3 is the evidence.
+2. Confirm its REST path appears verbatim in §5 — as a collection, a `path()`
+   route, an included-URLconf route or a `@action` route.
+3. Confirm its MCP tools appear in §6, or that the cell says `—`. `—` means
+   "this row has no MCP capability"; it never means "not enumerated" — a
+   surface that exists but is missing from the page is a bug in the page.
+4. Run the referenced `*.py` pointer; a green run plus steps 2–3 is the
+   evidence. Pointers that are not `*.py` are documentation or configuration
+   and cannot run — they carry "(no test)".
 5. If the page *should* have changed and did not, the registries and this file
    have drifted: run `python3 scripts/generate_feature_catalog.py --check`.
 
@@ -43,18 +47,79 @@ Checklist for a new function or artifact type:
 | Artifact-backed entity types | 16 | `ARTIFACT_TYPE_MODELS` |
 | REST router collections (canonical) | 31 | `rest_api/urls.py` |
 | REST router registrations (incl. legacy aliases) | 36 | `rest_api/urls.py` |
-| REST URLconf entries rendered in §5 (router + explicit) | 224 | `rest_api/urls.py` |
+| REST `path()` routes (§5.2) | 187 | `rest_api/urls.py` |
+| REST routes from included URLconfs (§5.3) | 1 | `rest_api/urls.py` + the included URLconf |
+| ViewSet `@action` decorator sites | 144 | `@action(...)` in `backend/rest_api/**` |
+| Materialised `@action` routes (§5.4) | 182 | decorators × router prefix |
+| ... of those declared in a base class | 41 | inheritance closure |
+| ViewSets with action routes | 29 | decorators × router prefix |
 | MCP tool groups (prefixes) | 51 | `tool-manifest.json` |
 | MCP tools | 375 | `tool-manifest.json` |
-| UI routes in the authenticated shell | 47 | `NavigationShell.tsx` |
+| UI page routes | 33 | `NavigationShell.tsx` |
+| UI deep-link templates (with `:param`) | 17 | `NavigationShell.tsx` |
+| UI entries excluded from the page count | 10 | `NavigationShell.tsx` |
 
-ViewSet-level `@action` routes are **not** counted here; see §8.
+A `@action` site is one decorator; one site can become several routes, because
+every ViewSet that inherits it serves its own copy. Both figures are reported
+for exactly that reason — 144 sites do not mean 144 routes.
+
+### 2.1 The shell's route buckets
+
+The shell file holds more `<Route>` entries than it has pages, so the buckets
+are listed separately. Only the first two are addressable pages; a §4
+reference always names the raw template of this table.
+
+**Pages** (33): `/`, `/adrs`, `/architecture`, `/attributes`, `/audit`, `/baselines`, `/connections`, `/data-transfer`, `/diagrams`, `/documents`, `/glossary`, `/goals`, `/icds`, `/impact`, `/import`, `/interviews`, `/issues`, `/memory`, `/metrics`, `/needs`, `/profile`, `/requirements`, `/reviews`, `/risks`, `/settings`, `/settings/link-types`, `/system-settings`, `/system-settings/link-types`, `/test-runs`, `/testcases`, `/traceability`, `/user-management`, `/workflows`
+
+**Deep-link templates** (17): `/adrs/:id`, `/architecture/:id`, `/attributes/:entityType`, `/change-requests/:id`, `/diagrams/:id`, `/diagrams/:id/canvas`, `/diagrams/:id/graph`, `/diagrams/:id/mermaid`, `/documents/:id`, `/icds/:id`, `/interviews/:id`, `/issues/:id`, `/needs/:id`, `/requirements/:id`, `/risks/:id`, `/testcases/:id`, `/workflows/:entityType`
+
+**Excluded entries** (10):
+
+| Entry | Why it is not a page |
+|-------|----------------------|
+| `*` | Catch-all |
+| `/*` | Catch-all |
+| `/dashboard` | Redirect |
+| `/impact-analysis` | Redirect |
+| `/login` | public (Login) |
+| `/prompts` | Redirect |
+| `/se-auditor` | Redirect |
+| `/test-cases` | Redirect |
+| `/trace-links` | Redirect |
+| `/workspace-settings` | Redirect |
+
+### 2.2 Navigation entries that are not always visible
+
+Derived from `NAV_ITEMS` × `PRESET_VISIBILITY`
+(`frontend/src/types/workspace.ts`). An entry that is absent here is visible
+in every preset and carries no role gate.
+
+| Route | Visible in the presets | Role gate | Workspace flag |
+|-------|------------------------|-----------|----------------|
+| `/adrs` | `extended`, `standard` | — | — |
+| `/attributes` | `extended`, `minimal`, `standard` | `admin` | — |
+| `/baselines` | `extended`, `standard` | — | — |
+| `/diagrams` | `extended`, `standard` | — | — |
+| `/goals` | `extended`, `minimal`, `standard` | — | `goals_enabled` |
+| `/icds` | `extended`, `standard` | — | — |
+| `/import` | `extended`, `standard` | — | — |
+| `/issues` | `extended`, `standard` | — | — |
+| `/metrics` | `extended`, `standard` | — | — |
+| `/reviews` | `extended` | — | — |
+| `/risks` | `extended`, `standard` | — | — |
+| `/settings` | `extended`, `minimal`, `standard` | `admin` | — |
+| `/settings/link-types` | `extended`, `minimal`, `standard` | `admin` | — |
+| `/system-settings` | `extended`, `minimal`, `standard` | `admin` | — |
+| `/testcases` | `extended`, `standard` | — | — |
 
 ## 3. Artifact & entity types
 
-One row per entity the system stores and exposes. `Soft-delete` is derived:
-a type can be outdated only if it owns a backing `Artifact` row, because the
-outdate escape hatch sets a flag on that row (`workflow.services.outdate`).
+One row per workflow-tracked or artifact-backed entity, plus the
+cross-cutting stores that own neither a workflow preset nor a backing row
+(memory entries, quality verdicts, prompt slots, preference values, attribute
+definitions). `Soft-delete` is derived: a type can be outdated only if it
+owns a backing `Artifact` row, because the outdate escape hatch sets a flag
+on that row (`workflow.services.outdate`).
 
 | Entity | Workflow preset | Artifact-backed | Soft-delete | REST collection | MCP group | Note |
 |--------|-----------------|:---------------:|:-----------:|-----------------|-----------|------|
@@ -89,11 +154,19 @@ outdate escape hatch sets a flag on that row (`workflow.services.outdate`).
 | **WorkflowDefinition** | — | no | n/a | `/api/v1/workflows/` | `workflow_default` (9) | per-workspace state machine |
 | **ApiKey** | — | no | n/a | `/api/v1/api-keys/` | — | credential for REST and MCP |
 
+`GlossaryTerm` footnote: its `artifact` column is nullable and
+`workflow.services._set_lifecycle_status` is a silent no-op when it is NULL.
+A glossary term without a backing artifact therefore keeps a state that no
+soft-delete can move; "Soft-delete = yes" holds for the terms that were
+created with one.
+
 ## 4. Function areas
 
-Grouped by domain. `REST` lists only routes this module can verify in §5; a
-blank cell means the function has no REST surface (MCP-only, UI-only or
-service-internal). `Verified by` names the test files that exercise the row.
+Grouped by domain. `REST` lists only paths this module can resolve in §5 —
+URLconf entries and `@action` routes alike. `—` means the row has **no REST
+capability** (MCP-only, UI-only or service-internal); it does not mean "not
+enumerated". `Verified by` names the files that back the row and marks the
+non-`*.py` ones with "(no test)".
 
 ### A1 · Requirements & Needs
 
@@ -243,55 +316,59 @@ service-internal). `Verified by` names the test files that exercise the row.
 | ID | Function | What it does | REST | MCP group | UI route | Verified by |
 |----|----------|--------------|------|-----------|----------|-------------|
 | `CI-01` | **MCP transports & tool catalogue** | Streamable HTTP and SSE transports, stdio bridge, protocol negotiation and the tool-group catalogue. | — | `tool` (1) | — | `backend/mcp_server/tests/test_mcp_canonical_route_1292.py`, `backend/mcp_server/tests/test_streamable_http_session.py`, `backend/mcp_server/tests/test_introspection_tool_group.py` |
-| `CI-02` | **Client installers** | One page per supported MCP client, rendered from one registry so the config artefacts cannot drift. | — | — | — | `clients/registry.yaml`, `scripts/clients/render.py`, `scripts/tests/test_client_plugin_parity.py` |
-| `CL-01` | **Android client** | Native Kotlin/Jetpack Compose second client on the same `/api/v1/` surface: quick capture into the suggestion inbox, multi-kind interviews with an offline turn queue, search, and an Android Automotive surface. | — | — | — | `android/README.md`, `.github/workflows/android.yml`, `android/settings.gradle.kts` |
+| `CI-02` | **Client installers** | One page per supported MCP client, rendered from one registry so the config artefacts cannot drift. | — | — | — | `clients/registry.yaml` (no test), `scripts/clients/render.py`, `scripts/tests/test_client_plugin_parity.py` |
+| `CL-01` | **Android client** | Native Kotlin/Jetpack Compose second client on the same `/api/v1/` surface: quick capture into the suggestion inbox, multi-kind interviews with an offline turn queue, search, and an Android Automotive surface. | — | — | — | `android/README.md` (no test), `.github/workflows/android.yml` (no test), `android/settings.gradle.kts` (no test) |
 
 ## 5. Complete REST route inventory
 
-Every route declared in `backend/rest_api/urls.py`, mounted under `/api/v1/`.
-This is the full declared URLconf — if a path is not listed here it is not
-declared as a route (a ViewSet `@action` excepted, see §8).
+Four derived sources: the router registrations (§5.1), the explicit `path()`
+routes (§5.2), the patterns of URLconfs included into the REST namespace
+(§5.3) and the `@action` decorators of the ViewSets (§5.4). Every route below
+is mounted under `/api/v1/`.
 
 ### 5.1 Router collections
 
-| Collection | ViewSet | Kind |
-|------------|---------|------|
-| `/api/v1/adrs/` | `AdrViewSet` | collection |
-| `/api/v1/api-keys/` | `ApiKeyViewSet` | collection |
-| `/api/v1/architecture/` | `ArchitectureElementViewSet` | collection |
-| `/api/v1/artifacts/` | `ArtifactViewSet` | collection |
-| `/api/v1/baselines/` | `BaselineViewSet` | collection |
-| `/api/v1/change-requests/` | `ChangeRequestViewSet` | collection |
-| `/api/v1/comments/` | `CommentViewSet` | collection |
-| `/api/v1/diagrams/` | `DiagramViewSet` | collection |
-| `/api/v1/documents/` | `DocumentViewSet` | collection |
-| `/api/v1/glossary/` | `GlossaryTermViewSet` | collection |
-| `/api/v1/goals/` | `GoalViewSet` | collection |
-| `/api/v1/groups/` | `GroupViewSet` | collection |
-| `/api/v1/icds/` | `IcdViewSet` | collection |
-| `/api/v1/interviews/` | `InterviewViewSet` | collection |
-| `/api/v1/issues/` | `IssueViewSet` | collection |
-| `/api/v1/main-goals/` | `MainGoalViewSet` | collection |
-| `/api/v1/metrics/` | `MetricsViewSet` | collection |
-| `/api/v1/milestones/` | `MilestoneViewSet` | collection |
-| `/api/v1/needs/` | `StakeholderNeedViewSet` | collection |
-| `/api/v1/notifications/` | `NotificationViewSet` | collection |
-| `/api/v1/requirements/` | `RequirementViewSet` | collection |
-| `/api/v1/risks/` | `RiskViewSet` | collection |
-| `/api/v1/search/` | `SearchViewSet` | collection |
-| `/api/v1/test-cases/` | `TestCaseViewSet` | collection |
-| `/api/v1/test-plans/` | `TestPlanViewSet` | collection |
-| `/api/v1/test-runs/` | `TestRunViewSet` | collection |
-| `/api/v1/trace-links/` | `TraceLinkViewSet` | collection |
-| `/api/v1/traceability/` | `TraceabilityViewSet` | collection |
-| `/api/v1/work-items/` | `WorkItemViewSet` | collection |
-| `/api/v1/workflows/` | `WorkflowDefinitionViewSet` | collection |
-| `/api/v1/workspaces/` | `WorkspaceViewSet` | collection |
-| `/api/v1/changerequests/` | `ChangeRequestViewSet` | legacy alias |
-| `/api/v1/maingoals/` | `MainGoalViewSet` | legacy alias |
-| `/api/v1/testcases/` | `TestCaseViewSet` | legacy alias |
-| `/api/v1/testruns/` | `TestRunViewSet` | legacy alias |
-| `/api/v1/tracelinks/` | `TraceLinkViewSet` | legacy alias |
+The `list`/`retrieve` column is read off the view classes: a registered
+collection does not automatically offer a listing endpoint.
+
+| Collection | ViewSet | Kind | `list` / `retrieve` |
+|------------|---------|------|---------------------|
+| `/api/v1/adrs/` | `AdrViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/api-keys/` | `ApiKeyViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/architecture/` | `ArchitectureElementViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/artifacts/` | `ArtifactViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/baselines/` | `BaselineViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/change-requests/` | `ChangeRequestViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/comments/` | `CommentViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/diagrams/` | `DiagramViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/documents/` | `DocumentViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/glossary/` | `GlossaryTermViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/goals/` | `GoalViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/groups/` | `GroupViewSet` | collection | `list` |
+| `/api/v1/icds/` | `IcdViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/interviews/` | `InterviewViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/issues/` | `IssueViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/main-goals/` | `MainGoalViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/metrics/` | `MetricsViewSet` | collection | `list` |
+| `/api/v1/milestones/` | `MilestoneViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/needs/` | `StakeholderNeedViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/notifications/` | `NotificationViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/requirements/` | `RequirementViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/risks/` | `RiskViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/search/` | `SearchViewSet` | collection | `list` |
+| `/api/v1/test-cases/` | `TestCaseViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/test-plans/` | `TestPlanViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/test-runs/` | `TestRunViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/trace-links/` | `TraceLinkViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/traceability/` | `TraceabilityViewSet` | collection | *actions only* |
+| `/api/v1/work-items/` | `WorkItemViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/workflows/` | `WorkflowDefinitionViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/workspaces/` | `WorkspaceViewSet` | collection | `list`, `retrieve` |
+| `/api/v1/changerequests/` | `ChangeRequestViewSet` | legacy alias | `list`, `retrieve` |
+| `/api/v1/maingoals/` | `MainGoalViewSet` | legacy alias | `list`, `retrieve` |
+| `/api/v1/testcases/` | `TestCaseViewSet` | legacy alias | `list`, `retrieve` |
+| `/api/v1/testruns/` | `TestRunViewSet` | legacy alias | `list`, `retrieve` |
+| `/api/v1/tracelinks/` | `TraceLinkViewSet` | legacy alias | `list`, `retrieve` |
 
 ### 5.2 Explicitly declared routes
 
@@ -351,7 +428,6 @@ declared as a route (a ViewSet `@action` excepted, see §8).
 | `/api/v1/auth/mfa/totp/enroll/` | `MfaEnrollView` |
 | `/api/v1/auth/password/change/` | `PasswordChangeView` |
 | `/api/v1/auth/refresh/` | `RefreshView` |
-| `/api/v1/baselines/` | `include` |
 | `/api/v1/bundle-compression-status/{task_id}/` | `BundleCompressionStatusView` |
 | `/api/v1/consistency-status/{task_id}/` | `ConsistencyStatusView` |
 | `/api/v1/diagrams/{pk}/canvas-strokes/` | `CanvasStrokeView` |
@@ -486,6 +562,208 @@ declared as a route (a ViewSet `@action` excepted, see §8).
 | `/api/v1/workspaces/{workspace_pk}/baselines/` | `BaselineViewSet` |
 | `/api/v1/workspaces/{workspace_pk}/needs/` | `StakeholderNeedViewSet` |
 
+### 5.3 Included URLconfs
+
+`include()` mounts a second URLconf below the same prefix; its patterns are
+routes of their own and would otherwise be invisible. The router mount
+`path("", include(router.urls))` is not listed here — its routes are §5.1.
+
+- `/api/v1/baselines/` → `baseline.urls`:
+  - `/api/v1/baselines/scope-preview/`
+
+### 5.4 ViewSet `@action` routes
+
+Derived from the decorators: `detail=True` inserts `{pk}/`, the `url_path`
+becomes the final segment, and a ViewSet that inherits an action serves its
+own copy. `Declared in` names the class that carries the decorator, so an
+inherited route is recognisable. A route marked *(regex)* keeps a regular
+expression in its path.
+
+| Route | ViewSet | HTTP | Declared in |
+|-------|---------|------|-------------|
+| `/api/v1/adrs/derive-from-decision/` | `AdrViewSet` | `post` | `AdrViewSet` |
+| `/api/v1/adrs/{pk}/diff/` | `AdrViewSet` | `get` | `AdrViewSet` |
+| `/api/v1/adrs/{pk}/reactivate/` | `AdrViewSet` | `post` | `WorkflowTransitionsMixin` |
+| `/api/v1/adrs/{pk}/supersede/` | `AdrViewSet` | `post` | `AdrViewSet` |
+| `/api/v1/adrs/{pk}/transitions/` | `AdrViewSet` | `get,post` | `WorkflowTransitionsMixin` |
+| `/api/v1/adrs/{pk}/versions/` | `AdrViewSet` | `get` | `AdrViewSet` |
+| `/api/v1/adrs/{pk}/workflow-history/` | `AdrViewSet` | `get` | `WorkflowTransitionsMixin` |
+| `/api/v1/architecture/{pk}/allocation-coverage/` | `ArchitectureElementViewSet` | `get` | `ArchitectureElementViewSet` |
+| `/api/v1/architecture/{pk}/derive-risks/` | `ArchitectureElementViewSet` | `post` | `ArchitectureElementViewSet` |
+| `/api/v1/architecture/{pk}/diff/` | `ArchitectureElementViewSet` | `get` | `ArchitectureElementViewSet` |
+| `/api/v1/architecture/{pk}/reactivate/` | `ArchitectureElementViewSet` | `post` | `WorkflowTransitionsMixin` |
+| `/api/v1/architecture/{pk}/requirement-bundle/` | `ArchitectureElementViewSet` | `get` | `ArchitectureElementViewSet` |
+| `/api/v1/architecture/{pk}/transitions/` | `ArchitectureElementViewSet` | `get,post` | `WorkflowTransitionsMixin` |
+| `/api/v1/architecture/{pk}/versions/` | `ArchitectureElementViewSet` | `get` | `ArchitectureElementViewSet` |
+| `/api/v1/architecture/{pk}/workflow-history/` | `ArchitectureElementViewSet` | `get` | `WorkflowTransitionsMixin` |
+| `/api/v1/artifacts/{pk}/baseline-membership/` | `ArtifactViewSet` | `get` | `ArtifactViewSet` |
+| `/api/v1/artifacts/{pk}/move/` | `ArtifactViewSet` | `post` | `ArtifactViewSet` |
+| `/api/v1/baselines/diff/` | `BaselineViewSet` | `get` | `BaselineViewSet` |
+| `/api/v1/baselines/{pk}/purge/` | `BaselineViewSet` | `delete` | `BaselineViewSet` |
+| `/api/v1/baselines/{pk}/rollback-preview/` | `BaselineViewSet` | `get` | `BaselineViewSet` |
+| `/api/v1/baselines/{pk}/rollback-request/` | `BaselineViewSet` | `post` | `BaselineViewSet` |
+| `/api/v1/baselines/{pk}/rollback/` | `BaselineViewSet` | `post` | `BaselineViewSet` |
+| `/api/v1/baselines/{pk}/tags/` | `BaselineViewSet` | `put` | `BaselineViewSet` |
+| `/api/v1/change-requests/{pk}/analyze-impact/` | `ChangeRequestViewSet` | `post` | `ChangeRequestViewSet` |
+| `/api/v1/change-requests/{pk}/impact-chains/(?P<chain_id>[^/.]+)/` *(regex)* | `ChangeRequestViewSet` | `patch` | `ChangeRequestViewSet` |
+| `/api/v1/change-requests/{pk}/impact-context/` | `ChangeRequestViewSet` | `get` | `ChangeRequestViewSet` |
+| `/api/v1/change-requests/{pk}/impact-findings/` | `ChangeRequestViewSet` | `get` | `ChangeRequestViewSet` |
+| `/api/v1/change-requests/{pk}/impact-findings/(?P<finding_id>[^/.]+)/` *(regex)* | `ChangeRequestViewSet` | `patch` | `ChangeRequestViewSet` |
+| `/api/v1/change-requests/{pk}/impact-findings/(?P<finding_id>[^/.]+)/adopt/` *(regex)* | `ChangeRequestViewSet` | `post` | `ChangeRequestViewSet` |
+| `/api/v1/change-requests/{pk}/impact-runs/(?P<run_id>[^/.]+)/` *(regex)* | `ChangeRequestViewSet` | `get` | `ChangeRequestViewSet` |
+| `/api/v1/change-requests/{pk}/reactivate/` | `ChangeRequestViewSet` | `post` | `WorkflowTransitionsMixin` |
+| `/api/v1/change-requests/{pk}/transition/` | `ChangeRequestViewSet` | `post` | `ChangeRequestViewSet` |
+| `/api/v1/change-requests/{pk}/transitions/` | `ChangeRequestViewSet` | `get,post` | `WorkflowTransitionsMixin` |
+| `/api/v1/change-requests/{pk}/waive-truncated-impact/` | `ChangeRequestViewSet` | `post` | `ChangeRequestViewSet` |
+| `/api/v1/change-requests/{pk}/workflow-history/` | `ChangeRequestViewSet` | `get` | `WorkflowTransitionsMixin` |
+| `/api/v1/comments/{pk}/resolve/` | `CommentViewSet` | `post` | `CommentViewSet` |
+| `/api/v1/diagrams/{pk}/diff/` | `DiagramViewSet` | `get` | `DiagramViewSet` |
+| `/api/v1/diagrams/{pk}/reactivate/` | `DiagramViewSet` | `post` | `WorkflowTransitionsMixin` |
+| `/api/v1/diagrams/{pk}/transitions/` | `DiagramViewSet` | `get,post` | `WorkflowTransitionsMixin` |
+| `/api/v1/diagrams/{pk}/versions/` | `DiagramViewSet` | `get` | `DiagramViewSet` |
+| `/api/v1/diagrams/{pk}/workflow-history/` | `DiagramViewSet` | `get` | `WorkflowTransitionsMixin` |
+| `/api/v1/documents/projection-status/` | `DocumentViewSet` | `post` | `DocumentViewSet` |
+| `/api/v1/documents/{pk}/adopt/` | `DocumentViewSet` | `post` | `DocumentViewSet` |
+| `/api/v1/documents/{pk}/confirm-projection/` | `DocumentViewSet` | `post` | `DocumentViewSet` |
+| `/api/v1/documents/{pk}/diff/` | `DocumentViewSet` | `get` | `DocumentViewSet` |
+| `/api/v1/documents/{pk}/projection/` | `DocumentViewSet` | `get` | `DocumentViewSet` |
+| `/api/v1/documents/{pk}/reactivate/` | `DocumentViewSet` | `post` | `DocumentViewSet` |
+| `/api/v1/documents/{pk}/transitions/` | `DocumentViewSet` | `get,post` | `DocumentViewSet` |
+| `/api/v1/documents/{pk}/versions/` | `DocumentViewSet` | `get` | `DocumentViewSet` |
+| `/api/v1/documents/{pk}/view/` | `DocumentViewSet` | `get` | `DocumentViewSet` |
+| `/api/v1/documents/{pk}/workflow-history/` | `DocumentViewSet` | `get` | `WorkflowTransitionsMixin` |
+| `/api/v1/glossary/derive/` | `GlossaryTermViewSet` | `post` | `GlossaryTermViewSet` |
+| `/api/v1/glossary/references/insert/` | `GlossaryTermViewSet` | `post` | `GlossaryTermViewSet` |
+| `/api/v1/glossary/references/resolve/` | `GlossaryTermViewSet` | `post` | `GlossaryTermViewSet` |
+| `/api/v1/glossary/references/upgrade-to-head/` | `GlossaryTermViewSet` | `post` | `GlossaryTermViewSet` |
+| `/api/v1/glossary/{pk}/diff/` | `GlossaryTermViewSet` | `get` | `GlossaryTermViewSet` |
+| `/api/v1/glossary/{pk}/reactivate/` | `GlossaryTermViewSet` | `post` | `WorkflowTransitionsMixin` |
+| `/api/v1/glossary/{pk}/transitions/` | `GlossaryTermViewSet` | `get,post` | `WorkflowTransitionsMixin` |
+| `/api/v1/glossary/{pk}/versions/` | `GlossaryTermViewSet` | `get` | `GlossaryTermViewSet` |
+| `/api/v1/glossary/{pk}/workflow-history/` | `GlossaryTermViewSet` | `get` | `WorkflowTransitionsMixin` |
+| `/api/v1/goals/{pk}/diff/` | `GoalViewSet` | `get` | `GoalViewSet` |
+| `/api/v1/goals/{pk}/outdate/` | `GoalViewSet` | `post` | `GoalViewSet` |
+| `/api/v1/goals/{pk}/reactivate/` | `GoalViewSet` | `post` | `GoalViewSet` |
+| `/api/v1/goals/{pk}/transitions/` | `GoalViewSet` | `get,post` | `WorkflowTransitionsMixin` |
+| `/api/v1/goals/{pk}/versions/` | `GoalViewSet` | `get` | `GoalViewSet` |
+| `/api/v1/goals/{pk}/workflow-history/` | `GoalViewSet` | `get` | `WorkflowTransitionsMixin` |
+| `/api/v1/groups/{pk}/members/` | `GroupViewSet` | `get,post` | `GroupViewSet` |
+| `/api/v1/groups/{pk}/members/move/` | `GroupViewSet` | `post` | `GroupViewSet` |
+| `/api/v1/groups/{pk}/members/remove/` | `GroupViewSet` | `post` | `GroupViewSet` |
+| `/api/v1/icds/{pk}/diff/` | `IcdViewSet` | `get` | `IcdViewSet` |
+| `/api/v1/icds/{pk}/parameters/` | `IcdViewSet` | `get,post` | `IcdViewSet` |
+| `/api/v1/icds/{pk}/parameters/(?P<parameter_id>[0-9a-fA-F-]{36})/` *(regex)* | `IcdViewSet` | `patch,delete` | `IcdViewSet` |
+| `/api/v1/icds/{pk}/reactivate/` | `IcdViewSet` | `post` | `IcdViewSet` |
+| `/api/v1/icds/{pk}/similar/` | `IcdViewSet` | `get` | `IcdViewSet` |
+| `/api/v1/icds/{pk}/transitions/` | `IcdViewSet` | `get,post` | `WorkflowTransitionsMixin` |
+| `/api/v1/icds/{pk}/versions/` | `IcdViewSet` | `get` | `IcdViewSet` |
+| `/api/v1/icds/{pk}/workflow-history/` | `IcdViewSet` | `get` | `WorkflowTransitionsMixin` |
+| `/api/v1/interviews/by-artifact/(?P<artifact_id>[^/.]+)/` *(regex)* | `InterviewViewSet` | `get` | `InterviewViewSet` |
+| `/api/v1/interviews/{pk}/abandon/` | `InterviewViewSet` | `post` | `InterviewViewSet` |
+| `/api/v1/interviews/{pk}/answer/` | `InterviewViewSet` | `post` | `InterviewViewSet` |
+| `/api/v1/interviews/{pk}/chat/` | `InterviewViewSet` | `post` | `InterviewViewSet` |
+| `/api/v1/interviews/{pk}/formalize/` | `InterviewViewSet` | `post` | `InterviewViewSet` |
+| `/api/v1/interviews/{pk}/grounding/` | `InterviewViewSet` | `get` | `InterviewViewSet` |
+| `/api/v1/interviews/{pk}/propose/` | `InterviewViewSet` | `get` | `InterviewViewSet` |
+| `/api/v1/interviews/{pk}/set_target/` | `InterviewViewSet` | `post` | `InterviewViewSet` |
+| `/api/v1/interviews/{pk}/state/` | `InterviewViewSet` | `get` | `InterviewViewSet` |
+| `/api/v1/issues/{pk}/diff/` | `IssueViewSet` | `get` | `IssueViewSet` |
+| `/api/v1/issues/{pk}/reactivate/` | `IssueViewSet` | `post` | `WorkflowTransitionsMixin` |
+| `/api/v1/issues/{pk}/transitions/` | `IssueViewSet` | `get,post` | `WorkflowTransitionsMixin` |
+| `/api/v1/issues/{pk}/versions/` | `IssueViewSet` | `get` | `IssueViewSet` |
+| `/api/v1/issues/{pk}/workflow-history/` | `IssueViewSet` | `get` | `WorkflowTransitionsMixin` |
+| `/api/v1/main-goals/current/` | `MainGoalViewSet` | `get` | `MainGoalViewSet` |
+| `/api/v1/main-goals/generate/` | `MainGoalViewSet` | `post` | `MainGoalViewSet` |
+| `/api/v1/main-goals/{pk}/approve/` | `MainGoalViewSet` | `post` | `MainGoalViewSet` |
+| `/api/v1/main-goals/{pk}/diff/` | `MainGoalViewSet` | `get` | `MainGoalViewSet` |
+| `/api/v1/main-goals/{pk}/reactivate/` | `MainGoalViewSet` | `post` | `MainGoalViewSet` |
+| `/api/v1/main-goals/{pk}/transitions/` | `MainGoalViewSet` | `get,post` | `WorkflowTransitionsMixin` |
+| `/api/v1/main-goals/{pk}/versions/` | `MainGoalViewSet` | `get` | `MainGoalViewSet` |
+| `/api/v1/main-goals/{pk}/workflow-history/` | `MainGoalViewSet` | `get` | `WorkflowTransitionsMixin` |
+| `/api/v1/metrics/catalog/` | `MetricsViewSet` | `get` | `MetricsViewSet` |
+| `/api/v1/milestones/{pk}/bind-baseline/` | `MilestoneViewSet` | `post` | `MilestoneViewSet` |
+| `/api/v1/milestones/{pk}/record-audit/` | `MilestoneViewSet` | `post` | `MilestoneViewSet` |
+| `/api/v1/needs/validation-coverage/` | `StakeholderNeedViewSet` | `get` | `StakeholderNeedViewSet` |
+| `/api/v1/needs/{pk}/derive-requirements/` | `StakeholderNeedViewSet` | `post` | `StakeholderNeedViewSet` |
+| `/api/v1/needs/{pk}/derive-requirements/accept/` | `StakeholderNeedViewSet` | `post` | `StakeholderNeedViewSet` |
+| `/api/v1/needs/{pk}/derive/` | `StakeholderNeedViewSet` | `post` | `StakeholderNeedViewSet` |
+| `/api/v1/needs/{pk}/diff/` | `StakeholderNeedViewSet` | `get` | `StakeholderNeedViewSet` |
+| `/api/v1/needs/{pk}/reactivate/` | `StakeholderNeedViewSet` | `post` | `WorkflowTransitionsMixin` |
+| `/api/v1/needs/{pk}/transitions/` | `StakeholderNeedViewSet` | `get,post` | `WorkflowTransitionsMixin` |
+| `/api/v1/needs/{pk}/versions/` | `StakeholderNeedViewSet` | `get` | `StakeholderNeedViewSet` |
+| `/api/v1/needs/{pk}/workflow-history/` | `StakeholderNeedViewSet` | `get` | `WorkflowTransitionsMixin` |
+| `/api/v1/notifications/mark-all-read/` | `NotificationViewSet` | `post` | `NotificationViewSet` |
+| `/api/v1/notifications/{pk}/read/` | `NotificationViewSet` | `post` | `NotificationViewSet` |
+| `/api/v1/requirements/coverage-report/` | `RequirementViewSet` | `get` | `RequirementViewSet` |
+| `/api/v1/requirements/similar/` | `RequirementViewSet` | `get` | `RequirementViewSet` |
+| `/api/v1/requirements/{pk}/acceptance-criteria/` | `RequirementViewSet` | `get` | `RequirementViewSet` |
+| `/api/v1/requirements/{pk}/acceptance-criteria/(?P<index>\d+)/` *(regex)* | `RequirementViewSet` | `get,patch` | `RequirementViewSet` |
+| `/api/v1/requirements/{pk}/allocation/` | `RequirementViewSet` | `get` | `RequirementViewSet` |
+| `/api/v1/requirements/{pk}/decompose-next-level/` | `RequirementViewSet` | `post` | `RequirementViewSet` |
+| `/api/v1/requirements/{pk}/decompose-next-level/accept/` | `RequirementViewSet` | `post` | `RequirementViewSet` |
+| `/api/v1/requirements/{pk}/derive-testcase/` | `RequirementViewSet` | `post` | `RequirementViewSet` |
+| `/api/v1/requirements/{pk}/derive/` | `RequirementViewSet` | `post` | `RequirementViewSet` |
+| `/api/v1/requirements/{pk}/diff/` | `RequirementViewSet` | `get` | `RequirementViewSet` |
+| `/api/v1/requirements/{pk}/reactivate/` | `RequirementViewSet` | `post` | `WorkflowTransitionsMixin` |
+| `/api/v1/requirements/{pk}/suggest-architecture/` | `RequirementViewSet` | `post` | `RequirementViewSet` |
+| `/api/v1/requirements/{pk}/transitions/` | `RequirementViewSet` | `get,post` | `WorkflowTransitionsMixin` |
+| `/api/v1/requirements/{pk}/versions/` | `RequirementViewSet` | `get` | `RequirementViewSet` |
+| `/api/v1/requirements/{pk}/workflow-history/` | `RequirementViewSet` | `get` | `WorkflowTransitionsMixin` |
+| `/api/v1/risks/{pk}/diff/` | `RiskViewSet` | `get` | `RiskViewSet` |
+| `/api/v1/risks/{pk}/reactivate/` | `RiskViewSet` | `post` | `WorkflowTransitionsMixin` |
+| `/api/v1/risks/{pk}/transitions/` | `RiskViewSet` | `get,post` | `WorkflowTransitionsMixin` |
+| `/api/v1/risks/{pk}/versions/` | `RiskViewSet` | `get` | `RiskViewSet` |
+| `/api/v1/risks/{pk}/workflow-history/` | `RiskViewSet` | `get` | `WorkflowTransitionsMixin` |
+| `/api/v1/test-cases/{pk}/diff/` | `TestCaseViewSet` | `get` | `TestCaseViewSet` |
+| `/api/v1/test-cases/{pk}/reactivate/` | `TestCaseViewSet` | `post` | `WorkflowTransitionsMixin` |
+| `/api/v1/test-cases/{pk}/review/` | `TestCaseViewSet` | `post` | `TestCaseViewSet` |
+| `/api/v1/test-cases/{pk}/transitions/` | `TestCaseViewSet` | `get,post` | `WorkflowTransitionsMixin` |
+| `/api/v1/test-cases/{pk}/versions/` | `TestCaseViewSet` | `get` | `TestCaseViewSet` |
+| `/api/v1/test-cases/{pk}/workflow-history/` | `TestCaseViewSet` | `get` | `WorkflowTransitionsMixin` |
+| `/api/v1/test-plans/{pk}/reactivate/` | `TestPlanViewSet` | `post` | `WorkflowTransitionsMixin` |
+| `/api/v1/test-plans/{pk}/transitions/` | `TestPlanViewSet` | `get,post` | `WorkflowTransitionsMixin` |
+| `/api/v1/test-plans/{pk}/workflow-history/` | `TestPlanViewSet` | `get` | `WorkflowTransitionsMixin` |
+| `/api/v1/test-runs/{pk}/close/` | `TestRunViewSet` | `post` | `TestRunViewSet` |
+| `/api/v1/test-runs/{pk}/complete/` | `TestRunViewSet` | `post` | `TestRunViewSet` |
+| `/api/v1/test-runs/{pk}/results/` | `TestRunViewSet` | `get,post` | `TestRunViewSet` |
+| `/api/v1/test-runs/{pk}/results/bulk/` | `TestRunViewSet` | `post` | `TestRunViewSet` |
+| `/api/v1/trace-links/bulk/` | `TraceLinkViewSet` | `post` | `TraceLinkViewSet` |
+| `/api/v1/trace-links/cycles/` | `TraceLinkViewSet` | `get` | `TraceLinkViewSet` |
+| `/api/v1/trace-links/impact/` | `TraceLinkViewSet` | `get` | `TraceLinkViewSet` |
+| `/api/v1/trace-links/path/` | `TraceLinkViewSet` | `get` | `TraceLinkViewSet` |
+| `/api/v1/trace-links/similar/` | `TraceLinkViewSet` | `get` | `TraceLinkViewSet` |
+| `/api/v1/trace-links/{pk}/confirm/` | `TraceLinkViewSet` | `post` | `TraceLinkViewSet` |
+| `/api/v1/trace-links/{pk}/discard/` | `TraceLinkViewSet` | `post` | `TraceLinkViewSet` |
+| `/api/v1/traceability/cycles/` | `TraceabilityViewSet` | `get` | `TraceabilityViewSet` |
+| `/api/v1/traceability/impact/` | `TraceabilityViewSet` | `get` | `TraceabilityViewSet` |
+| `/api/v1/traceability/path/` | `TraceabilityViewSet` | `get` | `TraceabilityViewSet` |
+| `/api/v1/traceability/resolve/` | `TraceabilityViewSet` | `get` | `TraceabilityViewSet` |
+| `/api/v1/work-items/resume/` | `WorkItemViewSet` | `get` | `WorkItemViewSet` |
+| `/api/v1/work-items/{pk}/diff/` | `WorkItemViewSet` | `get` | `WorkItemViewSet` |
+| `/api/v1/work-items/{pk}/reactivate/` | `WorkItemViewSet` | `post` | `WorkItemViewSet` |
+| `/api/v1/work-items/{pk}/transition/` | `WorkItemViewSet` | `post` | `WorkItemViewSet` |
+| `/api/v1/work-items/{pk}/transitions/` | `WorkItemViewSet` | `get,post` | `WorkItemViewSet` |
+| `/api/v1/work-items/{pk}/versions/` | `WorkItemViewSet` | `get` | `WorkItemViewSet` |
+| `/api/v1/work-items/{pk}/workflow-history/` | `WorkItemViewSet` | `get` | `WorkflowTransitionsMixin` |
+| `/api/v1/workflows/definition/` | `WorkflowDefinitionViewSet` | `get` | `WorkflowDefinitionViewSet` |
+| `/api/v1/workflows/definition/initialize/` | `WorkflowDefinitionViewSet` | `post` | `WorkflowDefinitionViewSet` |
+| `/api/v1/workflows/definition/reset/` | `WorkflowDefinitionViewSet` | `post` | `WorkflowDefinitionViewSet` |
+| `/api/v1/workflows/definition/states/` | `WorkflowDefinitionViewSet` | `post` | `WorkflowDefinitionViewSet` |
+| `/api/v1/workflows/definition/states/(?P<state_id>[^/]+)/` *(regex)* | `WorkflowDefinitionViewSet` | `patch,delete` | `WorkflowDefinitionViewSet` |
+| `/api/v1/workflows/definition/transitions/` | `WorkflowDefinitionViewSet` | `post` | `WorkflowDefinitionViewSet` |
+| `/api/v1/workflows/definition/transitions/(?P<transition_id>[^/]+)/` *(regex)* | `WorkflowDefinitionViewSet` | `patch,delete` | `WorkflowDefinitionViewSet` |
+| `/api/v1/workspaces/overview/` | `WorkspaceViewSet` | `get` | `WorkspaceViewSet` |
+| `/api/v1/workspaces/{pk}/allocation-view/` | `WorkspaceViewSet` | `get` | `WorkspaceViewSet` |
+| `/api/v1/workspaces/{pk}/clone/` | `WorkspaceViewSet` | `post` | `WorkspaceViewSet` |
+| `/api/v1/workspaces/{pk}/close/` | `WorkspaceViewSet` | `post` | `WorkspaceViewSet` |
+| `/api/v1/workspaces/{pk}/delete/` | `WorkspaceViewSet` | `post` | `WorkspaceViewSet` |
+| `/api/v1/workspaces/{pk}/locks/` | `WorkspaceViewSet` | `get` | `WorkspaceViewSet` |
+| `/api/v1/workspaces/{pk}/preset/` | `WorkspaceViewSet` | `patch` | `WorkspaceViewSet` |
+| `/api/v1/workspaces/{pk}/reactivate/` | `WorkspaceViewSet` | `post` | `WorkspaceViewSet` |
+| `/api/v1/workspaces/{pk}/reports/pdf/` | `WorkspaceViewSet` | `get` | `WorkspaceViewSet` |
+| `/api/v1/workspaces/{pk}/tiers/` | `WorkspaceViewSet` | `get,put` | `WorkspaceViewSet` |
+| `/api/v1/workspaces/{pk}/tree/` | `WorkspaceViewSet` | `get` | `WorkspaceViewSet` |
+
 ## 6. Complete MCP tool inventory
 
 Every tool in `docs/agent-templates/tool-manifest.json`, grouped by the prefix
@@ -548,7 +826,9 @@ before the first dot. Tools are called as `<prefix>.<tool>`.
 ## 7. Service & transport endpoints
 
 Top-level URLconf (`backend/reqogniloom/urls.py`) — everything that is not
-part of the `/api/v1/` REST surface.
+part of the `/api/v1/` REST surface. A `re_path` row is a regular-expression
+route: `re_path ^api/v1/` is the JSON 404 for unclaimed API paths, which is
+why it has to stay last in the URLconf.
 
 | Endpoint | Handler |
 |----------|---------|
@@ -558,8 +838,8 @@ part of the `/api/v1/` REST surface.
 | `/api/schema/` | `SpectacularAPIView` |
 | `/api/schema/redoc/` | `SpectacularRedocView` |
 | `/api/schema/swagger-ui/` | `SpectacularSwaggerView` |
-| `/api/v1/` | `include` |
-| `/api/v1/mcp/` | `include` |
+| `/api/v1/` | `include(rest_api.urls)` |
+| `/api/v1/mcp/` | `include(mcp_server.urls)` |
 | `/api/v1/version/` | `VersionView` |
 | `/health` | `HealthAliasView` |
 | `/health/` | `HealthAliasView` |
@@ -567,16 +847,19 @@ part of the `/api/v1/` REST surface.
 | `/health/live/` | `HealthLivenessView` |
 | `/health/ready` | `HealthReadinessView` |
 | `/health/ready/` | `HealthReadinessView` |
-| `/mcp/` | `include` |
+| `/mcp/` | `include(mcp_server.urls)` |
 | `/openapi.json` | `CachedOpenApiJsonView` |
+| `re_path ^api/v1/` | `api_not_found` |
 
 ## 8. Known gaps
 
 Stated so that a missing row is never mistaken for a missing feature.
 
-1. **ViewSet `@action` routes are not enumerated.** Routes such as
-   `GET /requirements/{id}/diff/` are declared on the view class, not in the
-   URLconf, so §5 cannot list them. The authoritative runtime list is the
+1. **`@action` routes are enumerated statically, with limits.** §5.4
+   materialises 182 routes from 144 decorator sites, 41 of them declared in a base class. Inheritance is resolved over the
+   classes of `backend/rest_api` only; an action inherited from a class
+   outside that package would be missed. A `url_path` that itself contains a
+   regex keeps its raw pattern. The authoritative runtime list stays the
    generated OpenAPI document: `GET /api/v1/schema/` (or `/openapi.json`),
    also available offline via `manage.py spectacular`.
 2. **The `test` group covers two entities.** `TestCase` tools are named
@@ -589,7 +872,11 @@ Stated so that a missing row is never mistaken for a missing feature.
    `—` in the MCP column rather than a guess.
 5. **`/api/v1/mcp/` is a deprecated alias.** The canonical MCP path is `/mcp/`;
    the alias answers with `Deprecation`/`Sunset` headers.
-6. **The UI table is the authenticated shell only.** `/login` and the
-   unauthenticated handlers live above the route table in `AuthGate`.
+6. **The route buckets are not the whole UI.** `/login` is a public route in
+   the same shell file (excluded from the page count), `/*` is the
+   authenticated wrapper around the route table, and a component the shell
+   renders without a URL of its own (the global search overlay) is named in
+   §4 as `Symbol` (`file`) instead of as a route.
 7. **A test pointer is not a test result.** §4 names the file that covers a
-   row; it does not claim the suite is green right now.
+   row; it does not claim the suite is green right now. A pointer that is not
+   `*.py` cannot run at all and is marked "(no test)".
