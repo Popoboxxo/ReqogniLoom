@@ -91,6 +91,7 @@
     "tests": "Tests",
     "baselines": "Baselines",
     "reviews": "Reviews",
+    "testPlans": "Test plans",
     "traceability": "Traceability",
     "connectionView": "Connections",
     "impact": "Impact Analysis",
@@ -1868,6 +1869,10 @@
     "Analysis": "Analysis",
     "Inspection": "Inspection",
     "Demonstration": "Demonstration"
+  },
+  "testPlans": {
+    "title": "Test plans",
+    "summary": "ISTQB test-strategy artifacts – the status cell offers the approval transition."
   },
   "testRuns": {
     "create": "New Test Run",
@@ -4282,6 +4287,10 @@
     "installTitle": "Install ReqogniLoom"
   },
   "changeRequests": {
+    "list": {
+      "title": "Change requests",
+      "summary": "Every change request of this workspace — a row opens the detail view."
+    },
     "title": "Change request",
     "loading": "Loading change request …",
     "notFoundTitle": "Change request not found",

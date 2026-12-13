@@ -42,6 +42,10 @@ const WORKFLOW_TYPE: Record<string, WorkflowArtifactType> = {
   Issue: "issue",
   ArchitectureElement: "architecture",
   GlossaryTerm: "glossary",
+  // #2449 / #2448: both were missing from the map, so their status column had
+  // no transition dialog even though the ViewSets expose one.
+  ChangeRequest: "change-request",
+  TestPlan: "test-plan",
 };
 
 export interface ArtifactTableViewProps {

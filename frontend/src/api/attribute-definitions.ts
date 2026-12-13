@@ -32,7 +32,9 @@ export type AttributeItemType =
   | "Goal"
   | "Icd"
   | "GlossaryTerm"
-  | "ChangeRequest";
+  | "ChangeRequest"
+  // #2448: the TestPlan strategy artifact (server-side definition exists).
+  | "TestPlan";
 
 export type AttributeKind = "core" | "extended";
 

@@ -68,6 +68,8 @@ export const REVIEW_ITEM_TYPE: Record<WorkflowArtifactType, string> = {
   "main-goal": "MainGoal",
   // Plan S6.14: `ChangeRequestViewSet.workflow_item_type` (views_governance.py).
   "change-request": "ChangeRequest",
+  // #2448: `TestPlanViewSet.workflow_item_type` (views_governance.py).
+  "test-plan": "TestPlan",
 };
 
 export const reviewsApi = {

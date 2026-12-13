@@ -7,13 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
+### Added
+- feat(ui): `/test-plans` gives the TestPlan artifact its first surface (#2448) — the generic artifact table (definition-driven columns, filters, saved views, inline edit) plus the workflow-transition dialog on the status column, so a plan an agent created is readable and approvable by a human.
+- feat(ui): `/change-requests` lists Change Requests and opens the existing detail view (#2449); `/suggestions` and `/inbox` now resolve to the suggestion inbox instead of a 404 (#2450) — the inbox stays mounted inside the review surface (ADR-019 O6), aliased with `initialMode="suggestions"`.
 - feat(capture): a captured message may now create `Risk`, `TestCase`, `Issue` and `Goal` proposals too (#2440) — the create-type list matches the types already offered as update context, so 8 of the 13 artifact types can be born from chat instead of Requirements only; types without a production create adapter stay out.
 - fix(traceability): `manage.py check_artifact_backing --fix` repairs legacy rows without a backing `Artifact` (e.g. a `GlossaryTerm` with `artifact_id: null`, which could not be a TraceLink endpoint) instead of only reporting them; workspace-less rows stay skipped (#2454).
 - fix(api-keys): `capture_enabled` is part of the key metadata (`GET /api/v1/api-keys/`, `.../<pk>/`) and togglable via `PATCH /api/v1/api-keys/<pk>/` (#2456) — owner-scoped like revoke, effective immediately (no cached claims), so the ADR-032 capture right no longer needs a database admin.
 - fix(traceability): a `ChangeRequest` is wireable again (#2443) — `references` accepts it as a source (`ChangeRequest -> *`) and `documented-in` accepts `ChangeRequest -> Document`; both the built-in catalog and the stored tenant/workspace definitions (data migration `0018`) are updated, so existing installations get the pairs without a re-provision.
-
-### Fixed
 - fix(docs): the `test_plan.*` MCP group delivers 6 tools (create/read/update/outdate/reactivate/query), not 7 (#2433) — the `1.9.0-beta.12` section and its release report now state the real number, matching `docs/agent-templates/tool-manifest.json`
 - fix(mcp): a missing, typo'd or malformed target id on a `*.delete`/`*.update` answers JSON-RPC `-32602 INVALID_PARAMS` (HTTP 400) instead of a `200` result flagged `isError`; a foreign but resolvable id keeps the `-32001`/`403` fence (#2434)
 - fix(icd): `PATCH /api/v1/icds/{id}/` persists `name` (the manager merged every contract field except it, so the call answered `200` with a bumped version and the old name), and a payload that changes nothing no longer records a revision or advances the version counter (#2435)
