@@ -78,21 +78,24 @@ def test_overview_viewset_component_list() -> None:
     ) == (COUNTS["viewset_classes"], COUNTS["viewset_registrations"])
 
 
-def test_project_yaml_test_and_tool_counts() -> None:
-    line = _line(PROJECT_YAML, "Backend-Testdateien")
+def test_project_yaml_version_summary_counts() -> None:
+    # Anchored on the summary sentence itself, not on a figure: the volatile
+    # test-file counts were deliberately removed from this line, so the old
+    # "Backend-Testdateien" anchor no longer exists. Anchoring on a claim was
+    # the #2130 failure mode anyway -- deleting the claim broke the anchor.
+    line = _line(PROJECT_YAML, "Stand VERSION ", "E2E-Spec-Dateien")
     assert _ints(line, r"(\d+) E2E-Spec-Dateien") == (COUNTS["e2e_specs"],)
     assert _ints(line, r"MCP-Katalog (\d+) Tools") == (COUNTS["mcp_tools"],)
 
 
 # --- Every count claim in project.yaml, not just the `variables` block ------
 #
-# #2130: the test above reads exactly one line -- `_line(PROJECT_YAML,
-# "Backend-Testdateien")`, which lives in the `variables` block at the bottom of
-# the file -- while the same figures are written five more times in
-# `PROJECT_STRUCTURE` with different values. Those five were unguarded, so they
-# drifted to "97 *_service.py" and "75 Spec-Dateien"; commit 1431c1cd then bumped
-# the guarded line (86 -> 94 specs) and left the structure block stale, with a
-# green guard.
+# #2130: the test above reads exactly one line -- the `variables` "Stand VERSION"
+# summary at the bottom of the file -- while the same figures are written five
+# more times in `PROJECT_STRUCTURE` with different values. Those five were
+# unguarded, so they drifted to "97 *_service.py" and "75 Spec-Dateien"; commit
+# 1431c1cd then bumped the guarded line (86 -> 94 specs) and left the structure
+# block stale, with a green guard.
 #
 # The two tests below close that by construction instead of by adding five more
 # `_line` calls: they scan the whole file for every figure the SSOT measures, so
@@ -143,10 +146,14 @@ _COUNT_CLAIM_PATTERNS: tuple[tuple[str, str], ...] = (
 # keeps its precise `_line`-anchored tests above instead.
 _CLAIM_INVENTORIES: dict[Path, dict[str, int]] = {
     PROJECT_YAML: {
-        "backend_test_files": 1,  # variables/ VERSION_DIST_BEHAVIOUR, line 419
+        # No test-file claim left: both figures are volatile (see
+        # VOLATILE_COUNT_METRICS) and were removed from the "Stand VERSION"
+        # summary on purpose -- the SSOT command is quoted instead of a number,
+        # so a zero here is the intended state, not a gap.
+        "backend_test_files": 0,
         "django_apps": 0,  # only CODEBASE_OVERVIEW / AGENTS.md carry this one
         "e2e_specs": 3,  # PROJECT_STRUCTURE x2, variables x1
-        "frontend_test_files": 1,  # variables/ VERSION_DIST_BEHAVIOUR, line 419
+        "frontend_test_files": 0,
         "mcp_tools": 4,  # description, PROJECT_STRUCTURE x2, patterns x1
         "service_files": 3,  # PROJECT_STRUCTURE x2, patterns/ ADR-01 x1
         "viewset_classes": 2,  # description, patterns

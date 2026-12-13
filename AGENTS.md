@@ -62,6 +62,12 @@ scripts/build.sh                   — Release-Build mit APP_VERSION/GIT_COMMIT_
 - 20 built-in Trace-Link-Typen mit Richtungs-/allowed_pairs-Konvention und Suspect-Propagation;
   tenant-extensibler Katalog (backend/link_types/builtin.py, Workspace-Link-Typ-Definitionen)
 - Baselines mit 3 Scopes (Document, Project, Global) in einer Entität (ADR-07), Feld-Diff + Rollback
+- Client-Publikation (npm, Claude-Marketplace, MCP-Registry, Client-Release-Artefakte): vier
+  `workflow_dispatch`-Workflows hinter demselben fail-closed `required_reviewers`-Preflight auf
+  `environment: release`; `release-client-artifacts.yml` liefert `SHA256SUMS` über die vier
+  Client-Tarballs mit. Bewusst manuell (`enable_publish=false`), siehe BUILD_SYSTEM_NOTES.
+  Drift-Gates: scripts/tests/test_publish_environment_gates.py,
+  scripts/tests/test_client_release_integrity.py
 - Konfigurierbare State-Machines pro Workspace (ADR-06)
 - Resilience-Decorators (Retry, Circuit-Breaker, Timeout) auf Service-Ebene
 - Context-Graph als abgeleiteter Soft-Edge-Layer (Issue #377)
