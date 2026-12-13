@@ -348,10 +348,7 @@ function AppShell(): JSX.Element {
                       path="/suggestions"
                       element={<ReviewsView initialMode="suggestions" />}
                     />
-                    <Route
-                      path="/inbox"
-                      element={<ReviewsView initialMode="suggestions" />}
-                    />
+                    <Route path="/inbox" element={<ReviewsView initialMode="suggestions" />} />
                     <Route path="/adrs" element={<AdrEditors />} />
                     <Route path="/adrs/:id" element={<AdrEditors />} />
                     <Route path="/risks" element={<RiskEditors />} />

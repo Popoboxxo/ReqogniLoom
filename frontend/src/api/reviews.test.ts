@@ -63,6 +63,8 @@ describe("reviewsApi.listPendingCount (#1193)", () => {
       "main-goal": "MainGoal",
       // Plan S6.14: `ChangeRequestViewSet.workflow_item_type`.
       "change-request": "ChangeRequest",
+      // #2448: `TestPlanViewSet.workflow_item_type`.
+      "test-plan": "TestPlan",
     });
   });
 });
