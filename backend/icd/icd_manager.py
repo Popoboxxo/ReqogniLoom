@@ -61,6 +61,7 @@ logger = logging.getLogger(__name__)
 #: columns ``AuditableModel.save`` maintains. Named once so the two write
 #: paths cannot drift apart in what they persist.
 _CONTRACT_UPDATE_FIELDS = [
+    "name",
     "direction",
     "interface_type",
     "semantic_description",
@@ -270,6 +271,8 @@ class IcdUpdateDTO:
     preconditions: list[str] | None = None
     postconditions: list[str] | None = None
     invariants: list[str] | None = None
+    #: #2435: the ICD header name. ``None`` = keep the current name.
+    name: str | None = None
     modified_by_id: uuid.UUID | None = None
     #: REQ-L2-AS-037: extended user-defined attributes. ``None`` = keep the
     #: artifact's stored map; a provided map replaces it.
@@ -576,12 +579,39 @@ class IcdManager:
             old_invariants = list(icd.invariants or [])
 
             # Merge payload onto current state (None fields keep old value)
+            new_name = payload.name if payload.name is not None else icd.name
+            if payload.name is not None:
+                # #2435: the PATCH path reads request.data directly (no DRF
+                # serializer validation), so the manager is the only boundary
+                # that can enforce the column's own limits.
+                new_name = payload.name.strip()
+                if not new_name:
+                    raise ValueError("name must not be blank")
+                if len(new_name) > Icd._meta.get_field("name").max_length:
+                    raise ValueError(
+                        "name exceeds the "
+                        f"{Icd._meta.get_field('name').max_length}-character limit"
+                    )
             new_direction = payload.direction if payload.direction is not None else icd.direction
             new_interface_type = payload.interface_type if payload.interface_type is not None else icd.interface_type
             new_semantic_description = payload.semantic_description if payload.semantic_description is not None else icd.semantic_description
             new_preconditions = list(payload.preconditions) if payload.preconditions is not None else old_preconditions
             new_postconditions = list(payload.postconditions) if payload.postconditions is not None else old_postconditions
             new_invariants = list(payload.invariants) if payload.invariants is not None else old_invariants
+
+            # #2435: a PATCH that changes nothing must not answer 200 with a
+            # new version - that made the silent no-op invisible and kept the
+            # optimistic-lock chain moving. Only a real contract change is a
+            # revision; custom_fields are persisted independently below.
+            contract_changed = (
+                new_name != icd.name
+                or new_direction != icd.direction
+                or new_interface_type != icd.interface_type
+                or new_semantic_description != icd.semantic_description
+                or new_preconditions != old_preconditions
+                or new_postconditions != old_postconditions
+                or new_invariants != old_invariants
+            )
 
             # Syntax check on merged data
             syntax_check = self._validator.validate_syntax(
@@ -611,19 +641,21 @@ class IcdManager:
 
             # Overwrite the contract in place — the header IS the current
             # contract since Task 28c-2; history is the ArtifactVersion trail.
-            icd.direction = new_direction
-            icd.interface_type = new_interface_type
-            icd.semantic_description = new_semantic_description
-            icd.preconditions = new_preconditions
-            icd.postconditions = new_postconditions
-            icd.invariants = new_invariants
-            # REQ-L2-VS-004: regenerate for the new contract text.
-            _apply_embedding(icd)
+            if contract_changed:
+                icd.name = new_name
+                icd.direction = new_direction
+                icd.interface_type = new_interface_type
+                icd.semantic_description = new_semantic_description
+                icd.preconditions = new_preconditions
+                icd.postconditions = new_postconditions
+                icd.invariants = new_invariants
+                # REQ-L2-VS-004: regenerate for the new contract text.
+                _apply_embedding(icd)
 
-            # Datenmodell-Konsolidierung Phase 5 (spec §6.1): record vN in the
-            # shared revision store and advance the header's counter.
-            _record_artifact_revision(icd)
-            icd.save(update_fields=_CONTRACT_UPDATE_FIELDS)
+                # Datenmodell-Konsolidierung Phase 5 (spec §6.1): record vN in the
+                # shared revision store and advance the header's counter.
+                _record_artifact_revision(icd)
+                icd.save(update_fields=_CONTRACT_UPDATE_FIELDS)
             new_version = IcdRevision.from_icd(icd)
 
             # REQ-L2-AS-037 / Epic #934 WS1: ``None`` keeps the stored map; a
@@ -631,22 +663,23 @@ class IcdManager:
             # the other services).
             _apply_custom_fields(icd, payload.custom_fields)
 
-            # IF-ICD-INT-003: audit breaking changes
-            if validation_result.is_breaking:
-                details = "; ".join(validation_result.breaking_changes)
-                self._audit_logger.log_breaking_change(icd_id=icd.id, details=details)
+            if contract_changed:
+                # IF-ICD-INT-003: audit breaking changes
+                if validation_result.is_breaking:
+                    details = "; ".join(validation_result.breaking_changes)
+                    self._audit_logger.log_breaking_change(icd_id=icd.id, details=details)
 
-            # Plan A, T-A2-4: index hook (the contract text changed).
-            publish_entity_event(
-                DomainEventOutbox.EventType.ICD_UPDATED,
-                entity_id=icd.id,
-                workspace_id=icd.workspace_id,
-                payload={
-                    "name": icd.name,
-                    "version": new_version.version_number,
-                    "is_breaking": validation_result.is_breaking,
-                },
-            )
+                # Plan A, T-A2-4: index hook (the contract text changed).
+                publish_entity_event(
+                    DomainEventOutbox.EventType.ICD_UPDATED,
+                    entity_id=icd.id,
+                    workspace_id=icd.workspace_id,
+                    payload={
+                        "name": icd.name,
+                        "version": new_version.version_number,
+                        "is_breaking": validation_result.is_breaking,
+                    },
+                )
 
         return IcdResult(
             icd=icd,
