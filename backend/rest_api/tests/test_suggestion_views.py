@@ -44,7 +44,7 @@ from auth_tenancy.services.authentication import (
 )
 from link_types.workspace_store import provision_workspace_link_types
 from persistence.middleware import clear_request_tenant, set_request_tenant
-from persistence.models import Artifact, Suggestion, Tenant, TraceLink, User, Workspace
+from persistence.models import Artifact, Requirement, Suggestion, Tenant, TraceLink, User, Workspace
 from persistence.tenancy import TenantContext
 
 _SECRET = "test-secret-not-a-real-key-wp4"
@@ -365,6 +365,49 @@ def test_accept_unknown_suggestion_is_404(sug_env):
     resp = human.post(f"/api/v1/suggestions/{uuid.uuid4()}/accept/")
     assert resp.status_code == 404, resp.content
     assert resp.json()["error"]["code"] == "NOT_FOUND"
+
+
+@override_settings(**_JWT_OVERRIDES)
+@pytest.mark.django_db
+def test_accept_invalid_requirement_type_is_400_with_the_field(sug_env):
+    """#2441: a legacy invalid payload is a client error, not a 500."""
+    agent_ctx = AuthContext(
+        user_id=sug_env["admin"].id,
+        tenant_id=sug_env["tenant"].id,
+        active_roles=("admin",),
+        auth_method=AuthMethod.API_KEY,
+        api_key_id=sug_env["key"].id,
+        actor_type="agent",
+        agent_label=_AGENT_LABEL,
+    )
+    TenantContext.set_tenant(sug_env["tenant"].id)
+    try:
+        suggestion = SuggestionService().create(
+            kind="artifact_create",
+            ctx=agent_ctx,
+            workspace_id=sug_env["workspace"].id,
+            payload={
+                "artifact_type": "Requirement",
+                "fields": {"title": "Legacy", "type": "functional"},
+            },
+            producer="suggestion.capture",
+            target_item_type="Requirement",
+        )
+    finally:
+        TenantContext.clear_tenant()
+
+    human = _human_admin_client(sug_env)
+    resp = human.post(f"/api/v1/suggestions/{suggestion.id}/accept/")
+
+    assert resp.status_code == 400, resp.content
+    body = resp.json()["error"]
+    assert body["code"] == "VALIDATION_ERROR"
+    assert body["details"][0]["field"] == "type"
+    # Nothing was created and the receipt stays open for a corrected retry.
+    assert not Requirement.unscoped.filter(
+        workspace_id=sug_env["workspace"].id, title="Legacy"
+    ).exists()
+    assert Suggestion.unscoped.get(id=suggestion.id).status == "open"
 
 
 # ---------------------------------------------------------------------------
