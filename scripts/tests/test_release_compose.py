@@ -12,11 +12,21 @@ The tests cover the two halves of ``scripts/release_compose.py``:
   first-party tag and preserves the digest (and the env-var override form);
 * the **guard**: the checked-in state names ``VERSION``, and a stale literal is
   reported instead of passing.
+
+The guard has two modes and both are pinned here: ``check`` (workflow dispatch,
+``VERSION`` or the published release of a cut window) and ``check --version``
+(a pushed tag). The tag mode accepts the *declared* cut window — the state the
+release cut (``scripts/bump_version.py``, #2135) deliberately creates, in which
+the pins still name the last published release because the new images do not
+exist on GHCR yet (`test_tag_mode_accepts_the_declared_cut_window`, and the CLI
+test that a tag for ``VERSION`` passes). Outside that window it stays exactly as
+strict as #2208 requires, which the no-record/no-window tests pin.
 """
 
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -40,6 +50,23 @@ services:
   frontend:
     image: ghcr.io/popoboxxo/reqogniloom-frontend:${{REQOGNILOOM_VERSION:-1.9.0-beta.8}}@{FRONTEND_DIGEST}
 """
+
+
+def _pinned(tag: str) -> str:
+    """Return the fixture manifest with both first-party tags set to *tag*."""
+    return COMPOSE.replace("1.9.0-beta.8", tag)
+
+
+def _record(
+    tmp_path: Path, *, version: str, unpublished: str | None
+) -> Path:
+    """Write a ``first-party-release.json`` record and return its path."""
+    path = tmp_path / "first-party-release.json"
+    path.write_text(
+        json.dumps({"version": version, "unpublished_version": unpublished}),
+        encoding="utf-8",
+    )
+    return path
 
 
 def test_render_derives_every_first_party_tag_from_the_release_version() -> None:
@@ -147,9 +174,175 @@ def test_expected_version_uses_the_published_release_in_a_cut_window(
     )
 
 
+def test_dispatch_mode_resolves_exactly_as_before(tmp_path: Path) -> None:
+    """``check`` without ``--version`` is untouched by the tag-mode change."""
+    version_file = tmp_path / "VERSION"
+    version_file.write_text("1.9.0-beta.12\n", encoding="utf-8")
+
+    window = _record(
+        tmp_path, version="1.9.0-beta.11", unpublished="1.9.0-beta.12"
+    )
+    assert release_compose.expected_version(version_file, window) == "1.9.0-beta.11"
+
+    closed = _record(tmp_path, version="1.9.0-beta.12", unpublished=None)
+    assert release_compose.expected_version(version_file, closed) == "1.9.0-beta.12"
+
+    # A window declared for a *different* version does not apply either.
+    other = _record(tmp_path, version="1.9.0-beta.11", unpublished="1.9.0-beta.13")
+    assert release_compose.expected_version(version_file, other) == "1.9.0-beta.12"
+
+    # An inconsistent record is reported by scripts/image_pin_registry.py; the
+    # dispatch path keeps resolving it as before instead of failing here.
+    inconsistent = _record(
+        tmp_path, version="1.9.0-beta.12", unpublished="1.9.0-beta.12"
+    )
+    assert (
+        release_compose.expected_version(version_file, inconsistent)
+        == "1.9.0-beta.12"
+    )
+
+
+def test_tag_mode_accepts_the_declared_cut_window(tmp_path: Path) -> None:
+    """The beta.11 failure: pins on the published release must pass their tag."""
+    record = _record(tmp_path, version="1.9.0-beta.11", unpublished="1.9.0-beta.12")
+
+    assert (
+        release_compose.verify_tag(_pinned("1.9.0-beta.11"), "1.9.0-beta.12", record)
+        == []
+    )
+    # The tag arrives as github.ref_name, i.e. v-prefixed.
+    assert (
+        release_compose.verify_tag(_pinned("1.9.0-beta.11"), "v1.9.0-beta.12", record)
+        == []
+    )
+    assert release_compose.tag_expectation("1.9.0-beta.12", record).version == (
+        "1.9.0-beta.11"
+    )
+
+
+def test_tag_mode_rejects_a_pin_that_names_a_third_release(tmp_path: Path) -> None:
+    """The window licenses exactly one version, not "anything but the tag"."""
+    record = _record(tmp_path, version="1.9.0-beta.11", unpublished="1.9.0-beta.12")
+
+    problems = release_compose.verify_tag(
+        _pinned("1.9.0-beta.10"), "1.9.0-beta.12", record
+    )
+
+    assert len(problems) == 2
+    assert all(
+        "is tagged '1.9.0-beta.10', expected the published release "
+        "'1.9.0-beta.11'" in problem
+        for problem in problems
+    )
+    # The message must name the window, not just the expected literal.
+    assert all(
+        "declares 1.9.0-beta.12 as the unpublished cut" in problem
+        for problem in problems
+    )
+
+
+def test_tag_mode_without_a_record_keeps_the_strict_2208_rule(
+    tmp_path: Path,
+) -> None:
+    """No record means no window: the tag version is mandatory (#2208)."""
+    absent = tmp_path / "first-party-release.json"
+
+    assert (
+        release_compose.verify_tag(_pinned("1.9.0-beta.12"), "1.9.0-beta.12", absent)
+        == []
+    )
+
+    problems = release_compose.verify_tag(
+        _pinned("1.9.0-beta.11"), "1.9.0-beta.12", absent
+    )
+    assert len(problems) == 2
+    assert all(
+        "is tagged '1.9.0-beta.11', expected '1.9.0-beta.12'" in problem
+        for problem in problems
+    )
+    assert not any("published release" in problem for problem in problems)
+
+
+def test_tag_mode_without_a_declared_window_keeps_the_strict_2208_rule(
+    tmp_path: Path,
+) -> None:
+    """A closed (`null`) window is the ordinary published state (#2208)."""
+    record = _record(tmp_path, version="1.9.0-beta.12", unpublished=None)
+
+    assert (
+        release_compose.verify_tag(_pinned("1.9.0-beta.12"), "1.9.0-beta.12", record)
+        == []
+    )
+
+    problems = release_compose.verify_tag(
+        _pinned("1.9.0-beta.11"), "1.9.0-beta.12", record
+    )
+    assert len(problems) == 2
+    assert all("expected '1.9.0-beta.12'" in problem for problem in problems)
+
+    # A window for a different version does not widen this tag either.
+    other = _record(tmp_path, version="1.9.0-beta.11", unpublished="1.9.0-beta.13")
+    problems = release_compose.verify_tag(
+        _pinned("1.9.0-beta.11"), "1.9.0-beta.12", other
+    )
+    assert len(problems) == 2
+    assert all("expected '1.9.0-beta.12'" in problem for problem in problems)
+
+
+def test_tag_mode_refuses_a_record_that_is_its_own_predecessor(
+    tmp_path: Path,
+) -> None:
+    """A version recorded as both published and unpublished is no licence."""
+    record = _record(
+        tmp_path, version="1.9.0-beta.12", unpublished="1.9.0-beta.12"
+    )
+
+    # Even with pins that would pass, the invalid record fails the run ...
+    problems = release_compose.verify_tag(
+        _pinned("1.9.0-beta.12"), "1.9.0-beta.12", record
+    )
+    assert len(problems) == 1
+    assert "both the published pin and the unpublished release" in problems[0]
+
+    # ... and it is not reported as a usable window.
+    expectation = release_compose.tag_expectation("1.9.0-beta.12", record)
+    assert expectation.version == "1.9.0-beta.12"
+    assert expectation.note == ""
+    assert expectation.problems
+
+
+
 def test_cli_check_passes_on_this_checkout(capsys: pytest.CaptureFixture[str]) -> None:
     assert release_compose.main(["check"]) == 0
     assert "OK" in capsys.readouterr().out
+
+
+def test_cli_tag_mode_accepts_the_tag_of_the_current_version(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The CI step ``check --version "$EXPECTED"`` must pass for a real tag.
+
+    Red before this fix: during a declared cut the pins name the published
+    release while the tag names the cut, so a release tag failed its own gate
+    (beta.11 needed three failed runs plus a manual dispatch).
+    """
+    version = (REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip()
+
+    assert release_compose.main(["check", "--version", version]) == 0
+    assert "OK" in capsys.readouterr().out
+
+
+def test_cli_tag_mode_still_rejects_an_unrelated_tag(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """#2208 stays strict: only the release the record sanctions may pass."""
+    unrelated = "99.9.9-fake"
+
+    assert release_compose.main(["check", "--version", unrelated]) == 1
+    captured = capsys.readouterr()
+    assert unrelated in captured.err
+    assert "#2208" in captured.err
+
 
 
 def test_cli_render_emits_the_fake_tag(capsys: pytest.CaptureFixture[str]) -> None:
