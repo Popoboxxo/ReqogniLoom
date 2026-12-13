@@ -535,12 +535,16 @@ class IcdToolGroup(BaseToolGroup):
 
         # Ledger gap #1 / issue #881: the same central gate the REST
         # ``IcdViewSet.create`` runs whenever the payload carries extended
-        # attributes. Running it unconditionally is safe here: the base body
-        # already carries every required Icd core attribute (name, source,
-        # target), so a plain create passes and an out-of-rule extended value
-        # is rejected before it reaches the manager.
+        # attributes. It stays fed with the whole payload (so the definition's
+        # required-attribute check keeps working), minus ``interface_type``:
+        # #2352 made that field free text (max 128) and the ICD contract
+        # validator owns it on BOTH transports. The definition still derives an
+        # enum for it from the model's legacy ``IcdType`` choices, so letting it
+        # through made MCP reject values REST accepts (#2438).
+        definition_fields = dict(params)
+        definition_fields.pop("interface_type", None)
         definition_error = validate_artifact_write(
-            auth_context, _ITEM_TYPE, workspace_id, dict(params), None
+            auth_context, _ITEM_TYPE, workspace_id, definition_fields, None
         )
         if definition_error is not None:
             return definition_error
@@ -599,11 +603,17 @@ class IcdToolGroup(BaseToolGroup):
         changed_fields = {
             field: params[field] for field in _UPDATE_FIELDS if field in params
         }
+        # #2438: same rule as the create path -- the whole changed payload goes
+        # to the definition gate except ``interface_type``, which the ICD
+        # contract validator owns as free text (128) on both transports while
+        # the definition still carries the legacy ``IcdType`` enum.
+        definition_fields = {**changed_fields, **system_values}
+        definition_fields.pop("interface_type", None)
         definition_error = validate_artifact_write(
             auth_context,
             _ITEM_TYPE,
             existing.workspace_id,
-            {**changed_fields, **system_values},
+            definition_fields,
             {"__exists__": True},
         )
         if definition_error is not None:
