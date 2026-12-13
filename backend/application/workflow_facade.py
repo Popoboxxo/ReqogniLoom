@@ -331,6 +331,11 @@ class WorkflowFacade(ServiceBase):
         a ``WorkflowTransitioned`` domain event, so a restore is as traceable as
         the delete that preceded it.
 
+        The **item-level** rule set is enforced one layer down, inside
+        :func:`workflow.services.reactivate`, because that is the function every
+        transport and every MCP tool group calls directly — a facade-only guard
+        would cover REST and leave the MCP surface open.
+
         Args:
             item_id:      UUID of the outdated item.
             ctx:          Fully resolved AuthContext.
@@ -342,7 +347,10 @@ class WorkflowFacade(ServiceBase):
             item held immediately before it was outdated.
 
         Raises:
-            PermissionDeniedError: caller lacks the write role.
+            PermissionDeniedError: caller lacks the write role, or an item-level
+                rule grants it only ``read`` on the artifact.
+            NotFoundError: an explicit item-level ``none`` rule applies (the
+                rule must not double as an existence oracle).
             ValidationError: the item is not currently "outdated".
         """
         self._set_tenant_context(ctx)

@@ -730,8 +730,9 @@ def reactivate(
         item_id:      UUID of the item to reactivate.
         item_type:    Entity type (e.g. "Requirement").
         workspace_id: Workspace UUID.
-        ctx:          AuthContext. Unused since Phase 4 (no history entry is
-            written), kept for signature compatibility.
+        ctx:          AuthContext. Not used for the transition itself since
+            Phase 4 (no history entry is written), but it *is* the identity
+            the item-level write gate resolves — see below.
 
     Returns:
         TransitionResult describing the **lifecycle** transition:
@@ -744,6 +745,10 @@ def reactivate(
     Raises:
         ValueError: The item has no backing Artifact, or is not currently
             flagged as outdated.
+        PermissionDeniedError: An explicit item-level rule grants the caller
+            only ``read`` on the artifact.
+        NotFoundError: An explicit item-level ``none`` rule applies (the rule
+            must not double as an existence oracle).
     """
     item_id_uuid = UUID(str(item_id))
     workspace_uuid = UUID(str(workspace_id))
@@ -751,6 +756,32 @@ def reactivate(
     artifact_id = _artifact_id_for(item_id_uuid, item_type)
     if artifact_id is None:
         raise ValueError("item has no backing artifact")
+
+    # Soft-delete and restore are two halves of the same write, so they must
+    # answer to the same gate. ``delete_*`` in every CRUD service enforces the
+    # item-level rule set (#1716), but a restore used to check only the coarse
+    # workspace RBAC of the transport above it — a caller holding an explicit
+    # ``read`` (or ``none``) rule on one artifact could therefore re-publish
+    # the very artifact it may only read.
+    #
+    # The gate lives HERE, in the one function every transport funnels through,
+    # and not in ``WorkflowFacade.reactivate``: the REST action goes through
+    # the facade, but six MCP tool groups (generic, requirements, needs,
+    # architecture, tests, diagram) call this function directly, so a
+    # facade-only guard would leave the whole MCP surface open — and the same
+    # guard copied into each of those handlers would drift.
+    #
+    # ``ServiceBase._assert_item_write_permission`` is reused verbatim so the
+    # verdict cannot diverge from the delete path: ``read`` → 403
+    # ``PermissionDeniedError``, explicit ``none`` → 404 ``NotFoundError``, no
+    # rule → RBAC alone decides. Imported lazily: ``application.base`` pulls in
+    # the event bus and the ORM, and the layer below must stay importable
+    # without it (same pattern as the notification import in ``transition``).
+    from application.base import ServiceBase
+
+    ServiceBase._assert_item_write_permission(
+        ctx, artifact_id, workspace_id=workspace_uuid
+    )
 
     current_flag = (
         Artifact.objects.filter(pk=artifact_id)

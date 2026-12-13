@@ -10,7 +10,7 @@ from typing import Any
 
 from application.artifact_attribute_gateway import artifact_system_fields
 from application.artifact_fields_update import assert_artifact_not_outdated
-from application.base import NotFoundError, ValidationError
+from application.base import NotFoundError, PermissionDeniedError, ValidationError
 from auth_tenancy.context import AuthContext
 from django.db.models import QuerySet
 from mcp_server.tools.base import (
@@ -907,6 +907,13 @@ class GenericCrudToolGroup(BaseToolGroup):
             )
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
+        except PermissionDeniedError as exc:
+            # Item-level rule set (#1716): ``reactivate`` is a write, so a
+            # caller with only a ``read`` grant on the artifact is refused here
+            # exactly like ``{prefix}.update``/``{prefix}.outdate`` refuse it.
+            # Without this branch the shared guard's 403 fell into the
+            # catch-all below and was masked as INTERNAL_ERROR.
+            return ToolResult.error("PERMISSION_DENIED", str(exc))
         except ValueError as exc:
             return ToolResult.error("INVALID_STATE", str(exc))
         except Exception:
