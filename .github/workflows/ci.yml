@@ -467,6 +467,7 @@ jobs:
           scripts/tests/test_honcho_patch.py
           scripts/tests/test_e2e_credentials_single_source.py
           scripts/tests/test_android_release_gate.py
+          scripts/tests/test_publish_environment_gates.py
 
       - name: Traceability matrix is fresh
         # DOCS-SE-01: the generator now emits/preserves the SE frontmatter, so
