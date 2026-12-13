@@ -19,9 +19,8 @@ Pins five properties:
    prefix plus the title said "release" twice).
 3. A ``Release``-workflow really is tag-driven: it declares a ``tags:`` filter
    under ``on:``. A ``Release - ...`` name on a workflow no tag can ever start
-   is a lie about the delivery model. The one dispatch-only file is listed in
-   ``RELEASE_TAG_EXCEPTIONS`` with a written reason, and that entry is
-   re-validated so it cannot rot into a permanent free pass.
+   is a lie about the delivery model -- ``release-client-artifacts.yml`` is
+   dispatch-only and is therefore a ``Publish`` workflow, not an exception.
 4. A ``Publish``-workflow is ``workflow_dispatch``-only -- an automatic
    ``push`` / ``tags`` / ``schedule`` trigger on a name that promises "manual"
    would ship to an external store without anyone asking for it.
@@ -77,23 +76,8 @@ INVENTORY = {
     "publish-marketplace.yml": "Publish - Claude Marketplace (DRAFT)",
     "publish-mcp-registry.yml": "Publish - MCP Registry (DRAFT)",
     "publish-npm.yml": "Publish - npm (DRAFT)",
-    "release-client-artifacts.yml": "Release - Client Artifacts (DRAFT)",
+    "release-client-artifacts.yml": "Publish - Client Artifacts (DRAFT)",
     "version-drift-check.yml": "Ops - Version Drift Monitor",
-}
-
-#: ``Release - ...`` workflows that carry no ``tags:`` trigger, each with the
-#: reason. Kept separate from ``INVENTORY`` on purpose: the exception is about
-#: the *trigger*, not about skipping the name check. The entry is re-validated
-#: below (the file must still be ``Release``-prefixed and trigger-free) so it
-#: cannot become a permanent exemption for a workflow that became tag-driven.
-RELEASE_TAG_EXCEPTIONS = {
-    "release-client-artifacts.yml": (
-        "DRAFT, dispatch-only by design: the release tag is a workflow_dispatch "
-        "input, the write step is additionally behind the explicit "
-        "`enable_publish` input and the `release` environment's "
-        "required_reviewers rule. Nothing here may publish on a tag push "
-        "before the W-wave activation (docs/clients/STAGE2.md)."
-    ),
 }
 
 #: The branch-protection checks. The first two are job ids (GitHub uses the id
@@ -286,31 +270,11 @@ def test_release_workflows_are_tag_driven() -> None:
         on_block = _block(text, "on")
         assert on_block is not None, f"{filename} has no top-level `on:`"
         tag_driven = re.search(r"(?m)^\s+tags:", on_block) is not None
-        if not tag_driven and filename not in RELEASE_TAG_EXCEPTIONS:
+        if not tag_driven:
             problems.append(
                 f"{filename} ({name!r}) is Release-prefixed but has no `tags:` "
                 "trigger under `on:` -- either make it tag-driven or move it to "
                 "Check/Publish"
-            )
-    assert not problems, "\n".join(problems)
-
-
-def test_release_tag_exceptions_still_apply() -> None:
-    """Each documented exception must still describe a Release, dispatch-only file."""
-    problems: list[str] = []
-    for filename, reason in RELEASE_TAG_EXCEPTIONS.items():
-        assert reason.strip(), f"{filename}: exception needs a written reason"
-        if filename not in INVENTORY:
-            problems.append(f"{filename}: exception for a file outside INVENTORY")
-            continue
-        if not INVENTORY[filename].startswith("Release - "):
-            problems.append(f"{filename}: exception is now a non-Release workflow")
-        on_block = _block(_text(filename), "on")
-        assert on_block is not None, f"{filename} has no top-level `on:`"
-        if re.search(r"(?m)^\s+tags:", on_block):
-            problems.append(
-                f"{filename}: exception is stale -- the workflow is tag-driven now, "
-                "drop it from RELEASE_TAG_EXCEPTIONS"
             )
     assert not problems, "\n".join(problems)
 

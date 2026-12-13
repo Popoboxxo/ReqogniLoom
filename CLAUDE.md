@@ -108,13 +108,15 @@ scripts/build.sh                   — Release-Build mit APP_VERSION/GIT_COMMIT_
   doppeltes Wort im Namen — `Release - Android Release APK` ist der Fehlerfall, den die
   Regel verhindert). Fünf Kategorien und ihre Bedeutung: `Check` = validiert und
   blockiert, liefert nichts aus (CI, E2E, Drift-Gates); `Release` = tag-getrieben,
-  liefert bei einem Tag-Push automatisch Artefakte aus (Docker-Images, Android-APK,
-  Client-Artefakte); `Publish` = ausschließlich manuell per `workflow_dispatch`,
-  liefert an externe Stores (npm, Claude-Marketplace, MCP-Registry); `Ops` =
+  liefert bei einem Tag-Push automatisch Artefakte aus (Docker-Images, Android-APK);
+  `Publish` = ausschließlich manuell per `workflow_dispatch`, liefert an externe
+  Stores (npm, Claude-Marketplace, MCP-Registry, Client-Artefakte); `Ops` =
   Deploy/Promotion/Monitoring einer laufenden Umgebung; `Docs` = Doku-Publikation.
   `Release` heißt tag-getrieben und ist deshalb die Kategorie der Workflows mit einer
   Deployment-Freigabe (`staging`/`release`-Environment); ein `Release`-Workflow ohne
-  `tags:`-Filter ist ein Namensfehler. Der Präfix betrifft NUR das Top-Level-`name:` —
+  `tags:`-Filter ist ein Namensfehler — genau deshalb ist
+  `release-client-artifacts.yml` (nur `workflow_dispatch`) ein `Publish`-Workflow.
+  Der Präfix betrifft NUR das Top-Level-`name:` —
   Job-`name:`s sind die Required Status Checks der Branch Protection (`lint`,
   `frontend-test`, `Secret Scan (gitleaks 8.30.1)`, `Prompt Regression (promptfoo,
   echo)`, `Dependency Audit (npm + pip-audit)`) und werden nicht umbenannt.
