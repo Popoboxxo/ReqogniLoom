@@ -22,6 +22,14 @@ Two deliberate deviations from the JSON-based packages:
    single-request/response JSON-RPC endpoint) rather than /mcp/sse/, matching
    Codex's Streamable HTTP model instead of a long-lived event stream.
 
+3. Version marker in a comment, not a manifest field. The payload is
+``skills/`` plus this one snippet -- there is no manifest slot the way the npm
+package has ``package.json``. Codex's ``config.toml`` is a third-party schema,
+so an unknown top-level key risks a hard config load failure that would take
+the whole client down; a comment is inert, is the first line a human sees when
+diffing two tarballs, and is derived from the repo ``VERSION`` exactly like the
+OpenCode, Claude Code and Antigravity builders.
+
 The URL is a literal placeholder, not an ${ENV} template: Codex does not expand
 env vars inside `url`, only the token indirection above is supported. The
 snippet is meant to be pasted and edited.
@@ -40,6 +48,10 @@ from pathlib import Path
 BUILD_DIR = Path(__file__).resolve().parent
 REPO_ROOT = BUILD_DIR.parent.parent
 SKILLS_SRC = REPO_ROOT / "dist" / "agent-skills"
+#: The repo ``VERSION`` file is the single source of truth for every generated
+#: client package (ADR-017); the same file the OpenCode, Claude Code and
+#: Antigravity builders read.
+VERSION_FILE = REPO_ROOT / "VERSION"
 SERVER_NAME = "reqogniloom"
 MCP_URL = "https://your-reqogniloom-host/mcp/"
 API_KEY_ENV_VAR = "REQOGNILOOM_API_KEY"
@@ -62,8 +74,12 @@ def discover_skill_names(skills_src: Path) -> list[str]:
 
 def build(out_dir: Path, skills_src: Path = SKILLS_SRC) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
+    # ADR-017: the repo VERSION file is the only version source; read at build
+    # time so a bumped VERSION changes this package instead of only its filename.
+    version = VERSION_FILE.read_text(encoding="utf-8").strip()
 
     (out_dir / "config.toml.snippet").write_text(
+        f"# ReqogniLoom client package {version} (from the repo VERSION file).\n"
         "# Paste into ~/.codex/config.toml (global) or .codex/config.toml\n"
         "# (project-scoped, trusted projects only).\n"
         "# Replace the url host with your ReqogniLoom deployment and export\n"
