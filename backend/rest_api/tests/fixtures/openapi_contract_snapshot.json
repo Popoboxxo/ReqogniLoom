@@ -660,6 +660,26 @@
       ]
     },
     {
+      "method": "patch",
+      "path": "/api/v1/api-keys/{id}/",
+      "operationId": "api_keys_partial_update",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
       "method": "get",
       "path": "/api/v1/architecture/",
       "operationId": "architecture_list",
@@ -12134,6 +12154,7 @@
     "PaginatedWorkspaceList",
     "PasswordChangeRequestRequest",
     "PatchedAdrRequest",
+    "PatchedApiKeyUpdateRequest",
     "PatchedArchitectureElementRequest",
     "PatchedArtifactRequest",
     "PatchedAttributeCatalogUpdateRequestRequest",

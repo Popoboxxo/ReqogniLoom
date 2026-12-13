@@ -1070,7 +1070,10 @@ class AuthenticationService:
         Effective immediately: every MCP call re-reads the key row during
         authentication, so there is no cached copy to invalidate.
         """
-        api_key = ApiKey.unscoped.filter(id=api_key_id).first()
+        # Tenant-scoped manager on purpose (not ``unscoped``): the REST view is
+        # authenticated, so the tenant context is armed, and the #1184 R-3 guard
+        # stays satisfied without a new reviewed unscoped reader.
+        api_key = ApiKey.objects.filter(id=api_key_id).first()
         if api_key is None:
             raise AuthenticationFailed("invalid_api_key")
         if user_id is not None and api_key.user_id != user_id:

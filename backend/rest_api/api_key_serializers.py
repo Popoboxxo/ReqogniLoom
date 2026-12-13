@@ -67,6 +67,7 @@ from auth_tenancy.services.authentication import (
     is_future_timezone_aware,
 )
 from rest_api.serializers import build_error_response
+from rest_api.serializers_common import UnknownFieldRejectionMixin
 
 # ---------------------------------------------------------------------------
 # Per-field messages — the pre-#1439 wording, kept verbatim for the
@@ -541,7 +542,7 @@ class ApiKeyMetadataSerializer(serializers.Serializer):
     expired = serializers.BooleanField()
 
 
-class ApiKeyUpdateSerializer(serializers.Serializer):
+class ApiKeyUpdateSerializer(UnknownFieldRejectionMixin, serializers.Serializer):
     """Request body of ``PATCH /api/v1/api-keys/<pk>/`` (#2456).
 
     Deliberately one field: the capture right is the only key property that is

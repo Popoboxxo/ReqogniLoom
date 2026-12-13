@@ -150,6 +150,10 @@
       "get"
     ],
     [
+      "/api/v1/api-keys/{id}/",
+      "patch"
+    ],
+    [
       "/api/v1/architecture/",
       "get"
     ],
