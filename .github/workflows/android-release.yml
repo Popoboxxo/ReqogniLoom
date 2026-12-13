@@ -11,6 +11,16 @@ name: Android release APKs
 # PR builds stay in `android.yml` (non-required). This workflow never runs for a
 # pull request.
 #
+# Approval gate: the same `v*` tag push publishes the container images behind a
+# reviewer gate (`docker-publish.yml`, `staging-gate`), so the APK delivery is
+# gated the same way — job-level `environment: release`, the environment every
+# release-publish workflow here uses (`release-client-artifacts.yml`,
+# `publish-npm.yml`, `publish-marketplace.yml`, `publish-mcp-registry.yml`).
+# The preflight below FAILS CLOSED when `release` carries no
+# `required_reviewers` rule: environment protection lives in repo settings (not
+# versioned), so a fresh fork/clone would otherwise auto-approve.
+# Required repo setting: Settings > Environments > release > Required reviewers.
+#
 # Signing secrets (names only, values never in the repo):
 #   ANDROID_KEYSTORE_BASE64    base64 of the PKCS12/JKS keystore
 #   ANDROID_KEYSTORE_PASSWORD
@@ -42,10 +52,35 @@ jobs:
     name: Build and attach signed APKs
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # SEC-08 parity with docker-publish.yml: a signed APK attached to a release
+    # is published material, so it passes the same reviewer gate as the images
+    # built from the same tag. `environment:` alone is NOT a gate (see the
+    # header); the preflight step below turns it into one.
+    environment: release
     permissions:
       contents: write # attach assets to the tag's release
+      actions: read # GET /repos/{owner}/{repo}/environments/{name} in the preflight
 
     steps:
+      # Fail closed when the `release` environment is unprotected, mirroring
+      # docker-publish.yml's staging preflight and deploy-staging.yml's
+      # production preflight (same mechanism, no new one). Without this the gate
+      # would silently vanish on any clone whose settings were not configured.
+      - name: Preflight - release requires reviewers
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          protected="$(gh api "/repos/${GITHUB_REPOSITORY}/environments/release" \
+            --jq '.protection_rules // [] | any(.type == "required_reviewers")')"
+          if [[ "$protected" != "true" ]]; then
+            echo "ERROR: 'release' environment has no required_reviewers protection rule." >&2
+            echo "Configure: Repository Settings > Environments > release > Required reviewers." >&2
+            echo "Failing closed: publishing an APK without a configured approval gate is not allowed." >&2
+            exit 1
+          fi
+          echo "[release-preflight] required_reviewers present - approval gate configured."
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up JDK 17
