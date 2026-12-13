@@ -127,12 +127,23 @@ CAPTURE_EXPIRES_DAYS = 30
 #: suppressed for this window when the same message hash arrives again.
 CAPTURE_REJECTED_DEDUP_DAYS = 7
 
-#: Artifact types a *create* proposal may target in v1 (decision D8).
+#: Artifact types a *create* proposal may target (#2440, superseding the
+#: narrow v1 decision D8). Deliberately the same set as
+#: :data:`_CAPTURE_CONTEXT_TYPES`: every type that is offered as update context
+#: can also be born from a message, and each of them has a production create
+#: adapter (``interview_artifact_adapters.ARTIFACT_CREATION_ADAPTERS``).
+#: Types without such an adapter (Icd, TestPlan, Document, ChangeRequest,
+#: GlossaryTerm) stay out until one exists -- a proposal the accept path cannot
+#: materialise would only block the inbox.
 CAPTURE_CREATE_TYPES = (
     "Requirement",
     "ArchitectureElement",
     "Adr",
     "StakeholderNeed",
+    "Risk",
+    "TestCase",
+    "Issue",
+    "Goal",
 )
 
 #: Types whose live titles/versions are offered to the model as context and used

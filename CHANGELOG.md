@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- feat(capture): a captured message may now create `Risk`, `TestCase`, `Issue` and `Goal` proposals too (#2440) — the create-type list matches the types already offered as update context, so 8 of the 13 artifact types can be born from chat instead of Requirements only; types without a production create adapter stay out.
 - fix(traceability): `manage.py check_artifact_backing --fix` repairs legacy rows without a backing `Artifact` (e.g. a `GlossaryTerm` with `artifact_id: null`, which could not be a TraceLink endpoint) instead of only reporting them; workspace-less rows stay skipped (#2454).
 - fix(api-keys): `capture_enabled` is part of the key metadata (`GET /api/v1/api-keys/`, `.../<pk>/`) and togglable via `PATCH /api/v1/api-keys/<pk>/` (#2456) — owner-scoped like revoke, effective immediately (no cached claims), so the ADR-032 capture right no longer needs a database admin.
 - fix(traceability): a `ChangeRequest` is wireable again (#2443) — `references` accepts it as a source (`ChangeRequest -> *`) and `documented-in` accepts `ChangeRequest -> Document`; both the built-in catalog and the stored tenant/workspace definitions (data migration `0018`) are updated, so existing installations get the pairs without a re-provision.

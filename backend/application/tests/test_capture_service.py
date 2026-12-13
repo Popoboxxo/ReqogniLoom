@@ -640,3 +640,27 @@ def test_unknown_requirement_type_is_dropped_not_persisted(env, monkeypatch):
     assert len(result["created"]) == 1, result
     stored = Suggestion.objects.get(id=result["created"][0])
     assert "type" not in stored.payload["fields"]
+
+
+@pytest.mark.django_db
+def test_a_risk_statement_is_captured_as_a_risk_proposal(env, monkeypatch):
+    """#2440: a create proposal is not limited to Requirements.
+
+    The extraction prompt advertises every type with a production create
+    adapter, and the reconciliation accepts what it advertises.
+    """
+    provider = _use_provider(
+        monkeypatch,
+        '[{"operation": "create", "type": "Risk", '
+        '"fields": {"title": "Buslast", "probability": "medium", '
+        '"impact": "high"}, "rationale": "risk stated"}]',
+    )
+
+    result = _capture(env)
+
+    assert len(result["created"]) == 1, result
+    stored = Suggestion.objects.get(id=result["created"][0])
+    assert stored.target_item_type == "Risk"
+    assert stored.payload["fields"]["probability"] == "medium"
+    # The prompt is the contract the model reads: Risk must be advertised.
+    assert "Risk" in provider.prompts[0]
