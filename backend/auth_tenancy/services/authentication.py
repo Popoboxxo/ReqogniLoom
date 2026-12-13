@@ -1003,37 +1003,31 @@ class AuthenticationService:
                     )
 
             now = datetime.now(UTC)
-            active_count = (
-                ApiKey.unscoped.filter(
-                    user_id=user_id, revoked_at__isnull=True
-                )
+            # One read serves both the cap check and the error detail (#2463):
+            # the active keys are at most ``max_active`` rows, so listing them
+            # is cheaper than a second query when the limit is hit.
+            active_keys = list(
+                ApiKey.unscoped.filter(user_id=user_id, revoked_at__isnull=True)
                 .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
-                .count()
+                .order_by("created_at")
+                .values("id", "name", "created_at", "last_used_at")
             )
-            if active_count >= max_active:
-                # #2463: name the keys that occupy the limit, so the caller can
-                # revoke the oldest one instead of being stuck at a bare 400.
-                active_keys = [
-                    {
-                        "id": str(row["id"]),
-                        "name": row["name"],
-                        "created_at": row["created_at"].isoformat()
-                        if row["created_at"]
-                        else None,
-                        "last_used_at": row["last_used_at"].isoformat()
-                        if row["last_used_at"]
-                        else None,
-                    }
-                    for row in ApiKey.unscoped.filter(
-                        user_id=user_id, revoked_at__isnull=True
-                    )
-                    .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
-                    .order_by("created_at")
-                    .values("id", "name", "created_at", "last_used_at")
-                ]
+            if len(active_keys) >= max_active:
                 raise ApiKeyLimitError(
                     f"User already has the maximum of {max_active} active API keys.",
-                    active_keys=active_keys,
+                    active_keys=[
+                        {
+                            "id": str(row["id"]),
+                            "name": row["name"],
+                            "created_at": row["created_at"].isoformat()
+                            if row["created_at"]
+                            else None,
+                            "last_used_at": row["last_used_at"].isoformat()
+                            if row["last_used_at"]
+                            else None,
+                        }
+                        for row in active_keys
+                    ],
                 )
 
             plaintext = generate_api_key_plaintext()
