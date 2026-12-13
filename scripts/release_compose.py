@@ -40,12 +40,18 @@ Usage::
     python3 scripts/release_compose.py check --file deploy/docker-compose.yml
     python3 scripts/release_compose.py check --version "$(cat VERSION)"
 
+``check --version`` is the *tag* gate: it applies the cut window of
+``deploy/first-party-release.json`` (:func:`tag_expectation`), so a release tag
+can pass while the pins still name the published release. Without a declared
+window it demands the tag version exactly (#2208).
+
 Exit codes: 0 = consistent, 1 = stale tag / no reference / unreadable input,
 2 = bad arguments.
 """
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import re
 import sys
@@ -156,24 +162,53 @@ def render_release_compose(
     return _REF.sub(_replace, text)
 
 
-def verify(text: str, version: str) -> list[str]:
+def verify(text: str, version: str, *, note: str = "") -> list[str]:
     """Return the tag problems of *text*; an empty list means consistent.
 
     A file with no first-party reference is a problem, not a vacuous pass: the
     guard must fail when the shape it reads disappears.
+
+    Args:
+        text: Compose file content.
+        version: Release version or ``v``-prefixed git tag the pins must name.
+        note: Why *version* is the expectation, when it is not simply the tag
+            (the declared cut window). A failure message carries it, so a
+            release engineer reads the rule instead of just a diff.
     """
     release = normalize_version(version)
     matches = iter_references(text)
     if not matches:
         return ["no first-party image reference found"]
+    expected = (
+        f"the published release {release!r} ({note})" if note else repr(release)
+    )
     problems: list[str] = []
     for match in matches:
         tag = match.group("default") or match.group("literal")
         if tag != release:
             problems.append(
-                f"{match.group('repo')} is tagged {tag!r}, expected {release!r}"
+                f"{match.group('repo')} is tagged {tag!r}, expected {expected}"
             )
     return problems
+
+
+def load_record(record_file: Path = RECORD) -> dict | None:
+    """Return the parsed ``deploy/first-party-release.json``, or ``None``.
+
+    The single reader of the record in this module — both
+    :func:`expected_version` and :func:`tag_expectation` go through it, so the
+    two paths cannot disagree about what the record says. An absent, unreadable
+    or non-object record answers ``None``: a broken record falls back to the
+    strict rule instead of inventing an exemption, which keeps #2208 failing
+    closed.
+    """
+    if not record_file.is_file():
+        return None
+    try:
+        record = json.loads(record_file.read_text(encoding="utf-8") or "{}")
+    except (OSError, ValueError):
+        return None
+    return record if isinstance(record, dict) else None
 
 
 def expected_version(
@@ -184,22 +219,104 @@ def expected_version(
     Outside a release cut that is ``VERSION``. During the sanctioned cut window
     (``deploy/first-party-release.json`` sets ``unpublished_version`` to the new
     ``VERSION``) the images do not exist yet, so the pins legitimately still
-    name the last published release. A *tag* is always checked against the tag
-    version directly (``--version``), which is what makes a stale release tag
-    fail (#2208).
+    name the last published release.
+
+    This is the *workflow-dispatch* path (``check`` without ``--version``). A
+    pushed tag is resolved by :func:`tag_expectation`, which applies the same
+    declared window to the tag version instead of accepting a stale tag (#2208).
     """
     version = normalize_version(version_file.read_text(encoding="utf-8"))
-    if not record_file.is_file():
-        return version
-    try:
-        record = json.loads(record_file.read_text(encoding="utf-8") or "{}")
-    except ValueError:
-        return version
-    if isinstance(record, dict) and record.get("unpublished_version") == version:
+    record = load_record(record_file)
+    if record is not None and record.get("unpublished_version") == version:
         published = record.get("version")
         if isinstance(published, str) and published:
             return normalize_version(published)
     return version
+
+
+@dataclasses.dataclass(frozen=True)
+class TagExpectation:
+    """What the first-party pins must name for one pushed tag.
+
+    Attributes:
+        version: The release the pins must name (bare, no ``v``).
+        note: Set when ``version`` is the *published* release of a declared cut
+            window; failure messages then state the window explicitly.
+        problems: Problems with the record itself, which fail the run
+            independently of the pins.
+    """
+
+    version: str
+    note: str = ""
+    problems: tuple[str, ...] = ()
+
+
+def tag_expectation(
+    tag_version: str, record_file: Path = RECORD
+) -> TagExpectation:
+    """Return the release a pushed *tag* must pin (``check --version``).
+
+    Outside a declared cut window this is the tag version itself: the #2208
+    rule, a tag must not ship a manifest naming an older release than the tag.
+
+    Inside the window it is the published release the record names. The cut
+    (``scripts/bump_version.py``, #2135) deliberately leaves the pins on the
+    last published release because the new images are not on GHCR yet — the run
+    being gated is the one that builds them, so demanding the tag version there
+    made a release tag unable to pass its own gate.
+
+    Args:
+        tag_version: The pushed tag or its bare version (``v1.2.3``/``1.2.3``).
+        record_file: The cut declaration (``deploy/first-party-release.json``).
+
+    Returns:
+        The expectation. ``problems`` is non-empty only for an invalid record:
+        one that calls the tag version both published and unpublished is never
+        a licence to pass, it is a broken record.
+    """
+    tag = normalize_version(tag_version)
+    record = load_record(record_file)
+    if record is None:
+        return TagExpectation(tag)
+    unpublished = record.get("unpublished_version")
+    published = record.get("version")
+    if not isinstance(unpublished, str) or not unpublished:
+        return TagExpectation(tag)
+    if not isinstance(published, str) or not published:
+        return TagExpectation(tag)
+    try:
+        declared = normalize_version(unpublished)
+        pinned = normalize_version(published)
+    except ValueError:
+        return TagExpectation(tag)
+    if declared != tag:
+        return TagExpectation(tag)
+    if pinned == tag:
+        return TagExpectation(
+            tag,
+            problems=(
+                f"{_display(record_file)}: {tag!r} is recorded as both the "
+                "published pin and the unpublished release — reconcile the "
+                "record instead of relying on the cut window",
+            ),
+        )
+    return TagExpectation(
+        pinned, note=f"{_display(record_file)} declares {tag} as the unpublished cut"
+    )
+
+
+def verify_tag(
+    text: str, tag_version: str, record_file: Path = RECORD
+) -> list[str]:
+    """Return the tag problems of one Compose *text* for the pushed tag.
+
+    The tag-mode counterpart of :func:`verify`: the same message logic, plus the
+    cut window of :func:`tag_expectation` and the invalid-record problems.
+    """
+    expectation = tag_expectation(tag_version, record_file)
+    return list(expectation.problems) + verify(
+        text, expectation.version, note=expectation.note
+    )
 
 
 def compose_files(root: Path = DEPLOY_DIR) -> list[Path]:
@@ -218,13 +335,14 @@ def _display(path: Path) -> str:
         return str(path)
 
 
-def check_files(paths: list[Path], version: str) -> list[str]:
+def check_files(paths: list[Path], version: str, *, note: str = "") -> list[str]:
     """Return every problem of *paths* against *version* (``path: …`` prefixed)."""
     problems: list[str] = []
     for path in paths:
         text = path.read_text(encoding="utf-8")
         problems += [
-            f"{_display(path)}: {problem}" for problem in verify(text, version)
+            f"{_display(path)}: {problem}"
+            for problem in verify(text, version, note=note)
         ]
     return problems
 
@@ -236,8 +354,9 @@ def main(argv: list[str] | None = None) -> int:
         "--version",
         default=None,
         help=(
-            "release version or git tag to check against (default: VERSION, or "
-            "the published release during a declared cut window)"
+            "release version or git tag to check against (a declared cut window "
+            "in deploy/first-party-release.json is honoured; default: VERSION, or "
+            "the published release during that window)"
         ),
     )
     parser.add_argument(
@@ -249,11 +368,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        version = (
-            normalize_version(args.version)
-            if args.version is not None
-            else expected_version()
+        tag_version = (
+            normalize_version(args.version) if args.version is not None else None
         )
+        expectation = tag_expectation(tag_version) if tag_version else None
+        version = expectation.version if expectation else expected_version()
     except (OSError, ValueError) as exc:
         print(f"ERROR {exc}", file=sys.stderr)
         return 2
@@ -263,14 +382,24 @@ def main(argv: list[str] | None = None) -> int:
         print("ERROR no first-party image pins found", file=sys.stderr)
         return 1
 
+    # The generator always writes the literal version: rendering the published
+    # release during a cut would re-pin the manifest backwards.
     if args.action == "render":
+        rendered_version = tag_version or version
         for path in targets:
             if args.file is None and len(targets) > 1:
                 print(f"# {_display(path)}")
-            print(render_release_compose(path.read_text(encoding="utf-8"), version))
+            print(
+                render_release_compose(
+                    path.read_text(encoding="utf-8"), rendered_version
+                )
+            )
         return 0
 
-    problems = check_files(targets, version)
+    problems = list(expectation.problems if expectation else ())
+    problems += check_files(
+        targets, version, note=expectation.note if expectation else ""
+    )
     for problem in problems:
         print(f"ERROR {problem}")
     if problems:
