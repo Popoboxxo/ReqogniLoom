@@ -15,7 +15,9 @@ human-readable summary of the same data, plus the facts the JSON cannot state
 (which tools are deliberately absent, and which capabilities exist only here).
 
 **Related:** [REST cross-cutting conventions](REST-CONVENTIONS.md) ·
-generated OpenAPI at `GET /api/schema/` and `/api/schema/swagger-ui/`
+generated OpenAPI at `GET /api/schema/` and `/api/schema/swagger-ui/` ·
+[Feature Catalog](../FEATURE_CATALOG.md) (artifact types, function areas, every REST
+route and every tool on this surface, each with the test file that verifies it)
 
 ---
 

@@ -94,7 +94,7 @@ Facts, not narrative:
 ### Developer Experience
 - **REST API** — Full-featured /api/v1/ with JWT authentication, 20+ ViewSets/APIViews, OpenAPI 3.0 schema (drf-spectacular)
 - **Type-Safe Frontend** — React 19 + TypeScript (strict) + Vite; unified page-header/list-toolbar/artifact-row/empty-state pattern across artifact types, shared `Dialog` primitive (focus-trap, keyboard nav), Trace-Spine derivation-chain navigator, ARIA-compliant virtualized tree — see [`docs/UI_KONZEPT.md`](docs/UI_KONZEPT.md) for the design system rationale
-- **Comprehensive Tests** — pytest backend suite (1018 test files) + Vitest frontend unit tests (387 test files) + Playwright E2E suite (70 spec files, 4 CI shards)
+- **Comprehensive Tests** — pytest backend suite (1260 test files) + Vitest frontend unit tests (504 test files) + Playwright E2E suite (103 spec files, 4 CI shards)
 - **Docker Compose** — self-hosted stack (ADR-08) with dedicated migrate/backup services
 
 ## System Architecture
@@ -156,6 +156,8 @@ graph TD
 ```
 
 **V-Model Traceability:** ReqogniLoom follows a V-Model decomposition (L0 stakeholder needs → L1 system requirements → L2 subsystems → L3 components → L4 presentation), with full REQ traceability from stakeholder needs down to test cases.
+
+**Feature catalog:** [`docs/FEATURE_CATALOG.md`](docs/FEATURE_CATALOG.md) — every artifact type, function area, REST route, MCP tool and UI route on one generated page, so a human or an agent can verify a single function with one lookup. It is rendered from the code by `scripts/generate_feature_catalog.py` and drift-gated in CI (`--check`), so it cannot go stale silently.
 
 ### Integration Data Flow
 
@@ -1460,6 +1462,35 @@ curl -H "Authorization: Bearer <token>" \
 | SE Metrics | `GET /api/v1/metrics/...` |
 
 Full OpenAPI 3.0 specification (drf-spectacular) available at http://localhost:8000/api/v1/docs/ (Swagger UI) — the authoritative endpoint reference.
+
+## Android App
+
+A native Android client lives in [`android/`](android/README.md) — Kotlin + Jetpack Compose,
+JDK 17 (or 21), Android SDK 35, Gradle 8.11.1 pinned in the wrapper configuration. It is a
+**second client on the existing feature set**, not a second backend: it talks to the same
+`/api/v1/` REST surface as the web client.
+
+What it does today: quick capture into the suggestion inbox (`POST /suggestions/capture/`
+with a dedicated `reqlo_*` capture key), multi-kind interviews with resume and an offline
+turn queue, and search. Modules: `app/`, `core/{network,auth,queue,speech}`,
+`feature/{capture,interview,search,car}`.
+
+```bash
+cd android
+gradle :app:assembleDebug     # the wrapper jar is not committed — see android/README.md
+```
+
+- **CI:** [`.github/workflows/android.yml`](.github/workflows/android.yml) builds and uploads
+  both APKs for a pull request (non-required check);
+  [`.github/workflows/android-release.yml`](.github/workflows/android-release.yml) builds the
+  signed pair on a `v*` tag and attaches
+  `reqogniloom-android-<VERSION>-{release,debug}.apk` to that GitHub release.
+- **Car surface:** `feature/car` targets Android Automotive OS (AAOS); projection/head-unit
+  remains unverified.
+- **Status:** P1–P4 are green locally (2026-12-04); P5 — device matrix, web-UI acceptance and a
+  real microphone — is open. Build details, signing, emulator setup, the two-credential model
+  and the deliberate gaps: [`android/README.md`](android/README.md) and
+  [`docs/android-testumgebung.md`](docs/android-testumgebung.md).
 
 ## Technology Stack
 
