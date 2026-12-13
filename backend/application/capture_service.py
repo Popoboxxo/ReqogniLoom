@@ -194,6 +194,31 @@ def _normalize_title(title: str) -> str:
     return re.sub(r"[^\w\s]", "", folded)
 
 
+def _normalized_requirement_fields(fields: dict[str, Any]) -> dict[str, Any]:
+    """Return *fields* with a ``type`` the Requirement enum accepts (#2441).
+
+    The extraction model labels a requirement semantically (``functional``,
+    ``use case``, ...), but the wire enum is ``SyReq``/``UseCase``/``FeatureReq``.
+    A known semantic label is mapped onto its wire type; an unknown one is
+    dropped so the create falls back to the service default instead of failing
+    on accept. The proposal's title/description are kept either way - the
+    classification is the least valuable part of a captured item.
+    """
+    from application.requirement_types import normalize_requirement_type
+
+    raw = fields.get("type")
+    if raw is None:
+        return fields
+    canonical = normalize_requirement_type(raw)
+    if canonical is None:
+        logger.info(
+            "capture: dropped unknown Requirement.type %r from a proposal", raw
+        )
+        return {key: value for key, value in fields.items() if key != "type"}
+    return {**fields, "type": canonical}
+
+
+
 class CaptureService(ServiceBase):
     """Layer-2 facade of the capture path (ADR-01: transports stay thin)."""
 
@@ -805,6 +830,8 @@ class CaptureService(ServiceBase):
 
             artifact_type = item["type"]
             fields = item["fields"]
+            if artifact_type == "Requirement":
+                fields = _normalized_requirement_fields(fields)
 
             if mode == "update":
                 target = existing.get(requested_target)

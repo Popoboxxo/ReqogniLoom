@@ -192,8 +192,22 @@ def _suggestion_error(exc: Exception, lang: str) -> Response:
             status=status.HTTP_404_NOT_FOUND,
         )
     if isinstance(exc, ValidationError):
+        # #2441: a validation failure may name the offending field (e.g. the
+        # Requirement.type enum). Keep the canonical detail shape
+        # (``details[0].field``) so a client can highlight the input instead of
+        # parsing the message.
+        field = getattr(exc, "field", None)
+        details = getattr(exc, "details", None)
+        if field is not None:
+            allowed = details.get("allowed") if isinstance(details, dict) else None
+            entry: dict[str, Any] = {"field": field, "errors": [str(exc)]}
+            if allowed is not None:
+                entry["allowed"] = allowed
+            details = [entry]
         return Response(
-            build_error_response("VALIDATION_ERROR", lang, message=str(exc)),
+            build_error_response(
+                "VALIDATION_ERROR", lang, message=str(exc), details=details
+            ),
             status=status.HTTP_400_BAD_REQUEST,
         )
     # #697 (CWE-209): an unmapped failure's str() can carry SQL fragments.

@@ -475,6 +475,28 @@ class ArtifactCreateSuggestionAdapter(SuggestionAdapter):
             raise ValidationError(
                 "This suggestion carries no fields to create an artifact from."
             )
+        if artifact_type == "Requirement" and "type" in fields:
+            # #2441: a legacy capture could persist a semantic label
+            # ("functional") that the Requirement enum does not accept. Name
+            # the field here, before the production create runs, so the REST
+            # envelope carries details[0].field instead of an unmapped 500.
+            from application.interview_proposal_errors import (
+                ProposalValidationError,
+            )
+            from application.requirement_types import (
+                REQUIREMENT_TYPES,
+                is_requirement_type,
+            )
+
+            if not is_requirement_type(fields["type"]):
+                raise ProposalValidationError(
+                    "invalid Requirement.type "
+                    f"{fields['type']!r}: must be one of "
+                    f"{', '.join(REQUIREMENT_TYPES)}",
+                    code="INVALID_FIELD_VALUE",
+                    field="type",
+                    details={"allowed": list(REQUIREMENT_TYPES)},
+                )
 
         try:
             ref = adapter(dict(fields), ctx, suggestion.workspace_id)

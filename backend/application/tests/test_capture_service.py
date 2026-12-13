@@ -601,3 +601,42 @@ def test_bare_title_repeat_is_counted_as_a_duplicate(env, monkeypatch):
     assert result["created"] == []
     assert result["skipped"]["duplicate"] == 1
     assert result["skipped"]["invalid"] == 0
+
+
+# ---------------------------------------------------------------------------
+# #2441 - Requirement.type is normalised to the wire enum
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_semantic_requirement_type_is_mapped_to_the_wire_enum(env, monkeypatch):
+    """An LLM label like ``functional`` must become a valid enum value."""
+    _use_provider(
+        monkeypatch,
+        '[{"operation": "create", "type": "Requirement", '
+        '"fields": {"title": "Buslast", "description": "Unter 60 Prozent.", '
+        '"type": "functional"}}]',
+    )
+
+    result = _capture(env)
+
+    assert len(result["created"]) == 1, result
+    stored = Suggestion.objects.get(id=result["created"][0])
+    assert stored.payload["fields"]["type"] == "SyReq"
+
+
+@pytest.mark.django_db
+def test_unknown_requirement_type_is_dropped_not_persisted(env, monkeypatch):
+    """An unmappable label loses only the classification, not the proposal."""
+    _use_provider(
+        monkeypatch,
+        '[{"operation": "create", "type": "Requirement", '
+        '"fields": {"title": "Buslast", "description": "Unter 60 Prozent.", '
+        '"type": "made-up-class"}}]',
+    )
+
+    result = _capture(env)
+
+    assert len(result["created"]) == 1, result
+    stored = Suggestion.objects.get(id=result["created"][0])
+    assert "type" not in stored.payload["fields"]
