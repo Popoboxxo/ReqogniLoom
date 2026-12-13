@@ -18,8 +18,10 @@ touched because it carries its own SemVer + ``minServerVersion`` (ADR-017
 decision 2).
 
 After writing the carriers the script re-renders ``docs/clients/**``,
-``.claude-plugin/marketplace.json`` and ``server.json`` (``render.py``), then
-runs both release gates against the new version:
+``.claude-plugin/marketplace.json`` and ``server.json`` (``render.py``), re-runs
+every documented client-package builder whose version marker is not
+machine-addressable (``PACKAGE_BUILDERS``: the Codex TOML snippet), then runs
+both release gates against the new version:
 
 * ``scripts/check_plugin_packages.py --expect-version <new>``
 * ``scripts/clients/render.py --check``
@@ -65,6 +67,22 @@ TEXT_CARRIERS = (
     "docs/api/MCP-SURFACE.md",
     "systemagents/reqogniloom-operator.md",
 )
+
+#: Generated client-package payloads whose version marker lives outside any
+#: machine-addressable manifest, mapped to the builder that owns them.
+#:
+#: ``dist/codex/config.toml.snippet`` is hand-formatted TOML (the stdlib has no
+#: TOML writer) and carries the version in its first *comment* line: there is no
+#: ``version`` key to point at, and Codex's own schema must not grow one. So the
+#: builder -- ``dist/codex/build_codex_package.py``, which reads ``VERSION`` --
+#: is the only thing allowed to write that line. Bumping only the JSON pointers
+#: left the snippet on the previous release until someone re-ran the builder;
+#: ``dist/test_full_regeneration.py`` caught that, but only at the next test run,
+#: i.e. after the release commit. The three other client packages do not need an
+#: entry here: their version carriers are JSON manifests in ``VERSION_COUPLED``.
+PACKAGE_BUILDERS = {
+    "dist/codex/build_codex_package.py": "dist/codex/config.toml.snippet",
+}
 
 _JSON_INDENT = 2
 
@@ -324,6 +342,32 @@ def render_client_artifacts(repo_root: Path = REPO_ROOT) -> None:
     )
 
 
+def rebuild_package_artifacts(
+    repo_root: Path = REPO_ROOT, *, new_version: str = ""
+) -> list[str]:
+    """Re-run every documented client-package builder and verify its payload.
+
+    Same contract as :func:`render_client_artifacts`: the generator that owns the
+    output is re-run, its output is never hand-edited. ``new_version`` turns the
+    step into a gate as well -- a builder that stopped deriving its marker from
+    ``VERSION`` would otherwise "succeed" while shipping a stale payload.
+    """
+    rebuilt: list[str] = []
+    for builder, payload in PACKAGE_BUILDERS.items():
+        subprocess.run(
+            [sys.executable, str(repo_root / builder)], cwd=repo_root, check=True
+        )
+        if new_version:
+            marker = (repo_root / payload).read_text(encoding="utf-8").splitlines()[:1]
+            if not marker or new_version not in marker[0]:
+                raise BumpError(
+                    f"{payload}: {builder} did not stamp {new_version} into the "
+                    f"version marker (first line: {marker[0] if marker else '<empty>'!r})"
+                )
+        rebuilt.append(payload)
+    return rebuilt
+
+
 def run_release_gates(repo_root: Path = REPO_ROOT, new_version: str = "") -> None:
     new_version = validate_version(new_version)
     subprocess.run(
@@ -371,11 +415,17 @@ def main(argv: list[str] | None = None) -> int:
     if not changes:
         print("  no carrier changes (already at the requested version)", flush=True)
     if args.dry_run:
-        print("release-bump: dry-run, nothing written", flush=True)
+        print(
+            "release-bump: dry-run, nothing written (a real run would also "
+            f"re-render the client docs and re-run {len(PACKAGE_BUILDERS)} "
+            "client-package builder(s))",
+            flush=True,
+        )
         return 0
 
     try:
         render_client_artifacts()
+        rebuilt = rebuild_package_artifacts(REPO_ROOT, new_version=new_version)
         run_release_gates(REPO_ROOT, new_version)
     except subprocess.CalledProcessError as exc:
         print(
@@ -384,10 +434,16 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 1
+    except BumpError as exc:
+        print(f"release-bump: {exc}", file=sys.stderr)
+        return 1
 
+    for rel_path in rebuilt:
+        print(f"  rebuilt {rel_path} (from VERSION)", flush=True)
     print(
         "release-bump: OK - carriers bumped, client artifacts re-rendered, "
-        "ratchet + render --check green. Add the CHANGELOG.md entry next."
+        "package payloads rebuilt, ratchet + render --check green. "
+        "Add the CHANGELOG.md entry next."
     )
     return 0
 

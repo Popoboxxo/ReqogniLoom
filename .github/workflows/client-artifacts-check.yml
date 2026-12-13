@@ -1,4 +1,4 @@
-name: Client artifacts check
+name: Check - Client Artifacts
 
 # Drift gate for the generated client documentation (#1171, Bundle B0, AP-1.5).
 #

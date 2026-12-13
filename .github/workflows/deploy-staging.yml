@@ -1,4 +1,4 @@
-name: Deploy Staging & Promote Production
+name: Ops - Deploy & Promote
 
 # OPS-010 + OPS-007 (production half) — staging rehearsal + same-digest promotion.
 #
@@ -29,7 +29,9 @@ on:
   # Primary trigger: a successful publish run. workflow_run executes from the
   # default branch, so this file must be merged to main before it can fire.
   workflow_run:
-    workflows: ["Docker Publish (GHCR)"]
+    # The workflow NAME of docker-publish.yml, not its filename: a rename there
+    # must be mirrored here or this trigger silently stops firing.
+    workflows: ["Release - Docker Images (GHCR)"]
     types: [completed]
   # Secondary trigger: explicit promotion with signed digest(s) supplied by the
   # publisher or used for a rollback to a previously signed digest.

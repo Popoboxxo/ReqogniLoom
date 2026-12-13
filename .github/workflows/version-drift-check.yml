@@ -1,4 +1,4 @@
-name: Version Drift Monitor (scheduled)
+name: Ops - Version Drift Monitor
 
 # Lightweight monitoring check: detects when a deployed environment's reported
 # commit has fallen behind main, addressing issue #368.

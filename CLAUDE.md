@@ -103,6 +103,24 @@ scripts/build.sh                   — Release-Build mit APP_VERSION/GIT_COMMIT_
   Client-Tarballs mit. Bewusst manuell (`enable_publish=false`), siehe BUILD_SYSTEM_NOTES.
   Drift-Gates: scripts/tests/test_publish_environment_gates.py,
   scripts/tests/test_client_release_integrity.py
+- CI-Workflow-Namenskonvention: jeder Workflow trägt im Top-Level-`name:` einen
+  Kategorie-Präfix `Kategorie - Was` (ASCII-Bindestrich, genau ein Leerzeichen, kein
+  doppeltes Wort im Namen — `Release - Android Release APK` ist der Fehlerfall, den die
+  Regel verhindert). Fünf Kategorien und ihre Bedeutung: `Check` = validiert und
+  blockiert, liefert nichts aus (CI, E2E, Drift-Gates); `Release` = tag-getrieben,
+  liefert bei einem Tag-Push automatisch Artefakte aus (Docker-Images, Android-APK);
+  `Publish` = ausschließlich manuell per `workflow_dispatch`, liefert an externe
+  Stores (npm, Claude-Marketplace, MCP-Registry, Client-Artefakte); `Ops` =
+  Deploy/Promotion/Monitoring einer laufenden Umgebung; `Docs` = Doku-Publikation.
+  `Release` heißt tag-getrieben und ist deshalb die Kategorie der Workflows mit einer
+  Deployment-Freigabe (`staging`/`release`-Environment); ein `Release`-Workflow ohne
+  `tags:`-Filter ist ein Namensfehler — genau deshalb ist
+  `release-client-artifacts.yml` (nur `workflow_dispatch`) ein `Publish`-Workflow.
+  Der Präfix betrifft NUR das Top-Level-`name:` —
+  Job-`name:`s sind die Required Status Checks der Branch Protection (`lint`,
+  `frontend-test`, `Secret Scan (gitleaks 8.30.1)`, `Prompt Regression (promptfoo,
+  echo)`, `Dependency Audit (npm + pip-audit)`) und werden nicht umbenannt.
+  Drift-Gate: scripts/tests/test_workflow_naming.py (CI-Job agent-templates-test).
 - Konfigurierbare State-Machines pro Workspace (ADR-06)
 - Resilience-Decorators (Retry, Circuit-Breaker, Timeout) auf Service-Ebene
 - Context-Graph als abgeleiteter Soft-Edge-Layer (Issue #377)

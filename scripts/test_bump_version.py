@@ -246,3 +246,33 @@ def test_every_compose_file_with_a_version_tag_is_a_bump_carrier() -> None:
         "compose files interpolate REQOGNILOOM_VERSION but are missing from "
         f"TEXT_CARRIERS: {offenders}"
     )
+
+
+def test_codex_snippet_is_registered_as_a_builder_payload() -> None:
+    """The hand-formatted Codex snippet must be rebuilt by the bump, not hand-edited.
+
+    Its version lives in a TOML comment line, so no JSON pointer can carry it:
+    the builder is the only writer, and ``PACKAGE_BUILDERS`` is what makes the
+    bump re-run that builder. Dropping the entry silently reintroduces the stale
+    snippet that ``dist/test_full_regeneration.py`` only reports one test run
+    later.
+    """
+    builder = "dist/codex/build_codex_package.py"
+    assert builder in bump.PACKAGE_BUILDERS, (
+        f"{builder} is not registered in PACKAGE_BUILDERS: a version bump would "
+        "leave dist/codex/config.toml.snippet on the previous release"
+    )
+    payload = REPO_ROOT / bump.PACKAGE_BUILDERS[builder]
+    version = (REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    first_line = payload.read_text(encoding="utf-8").splitlines()[0]
+    assert version in first_line, (
+        f"{payload} does not carry {version} in its version marker: {first_line!r}"
+    )
+
+
+def test_registered_builders_exist_and_declare_a_payload() -> None:
+    """Every registered builder is a real script with a real payload file."""
+    for builder, payload in bump.PACKAGE_BUILDERS.items():
+        assert (REPO_ROOT / builder).is_file(), f"missing builder: {builder}"
+        assert (REPO_ROOT / payload).is_file(), f"missing payload: {payload}"
+

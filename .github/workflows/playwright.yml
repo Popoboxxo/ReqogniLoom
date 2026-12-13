@@ -1,4 +1,4 @@
-name: Playwright E2E Tests
+name: Check - Playwright E2E
 
 on:
   # E2E runs exactly once per PR/main push: ci.yml calls this file as a

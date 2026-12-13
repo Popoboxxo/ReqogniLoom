@@ -1,4 +1,4 @@
-name: Docker Publish (GHCR)
+name: Release - Docker Images (GHCR)
 
 # Builds and pushes the 2 ReqogniLoom images (backend, frontend) to GitHub
 # Container Registry on version tags. Celery/celery-beat reuse the backend
@@ -13,8 +13,9 @@ name: Docker Publish (GHCR)
 # track `latest`.
 #
 # Supply-chain hardening (SEC-08 / AUD-2026-09-137, -149, -225):
-#   * CI gate        — `needs: ci` on the full CI Pipeline (reusable `ci.yml`),
-#                      so a release cannot publish unless tests pass.
+#   * CI gate        — `needs: ci` on the full `Check - CI Pipeline`
+#                      (reusable `ci.yml`), so a release cannot publish unless
+#                      tests pass.
 #   * staging gate   — `staging` environment with required reviewers between CI
 #                      and the publish job (`staging-gate`).
 #   * scan == push   — one local build is scanned by Trivy, then the *same*
@@ -204,7 +205,11 @@ jobs:
     name: "Staging approval gate"
     needs: [ci, release-gates]
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # 60 min, not 5: the timeout bounds job execution only (runner queue, the
+    # one `gh api` preflight call, the approval echo), so a slow runner must not
+    # be the constraint. It does not bound the wait for the human reviewer —
+    # that happens before the job starts and is unbounded by design.
+    timeout-minutes: 60
     # OPS-009: read-only scopes only. `actions: read` is required by
     # GET /repos/{owner}/{repo}/environments/{environment_name} (fine-grained
     # "Actions: read"); GITHUB_TOKEN with only `contents: read` gets 403 on a
