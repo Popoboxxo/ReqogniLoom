@@ -39,6 +39,7 @@ from auth_tenancy.errors import AuthenticationFailed
 from auth_tenancy.resource_scope import api_key_scope_creation_denial
 from auth_tenancy.services import Operation, UserProfileService
 from auth_tenancy.services.authentication import (
+    ApiKeyLimitError,
     ApiKeyPolicyError,
     AuthenticationService,
 )
@@ -405,6 +406,23 @@ class ApiKeyViewSet(ViewSet):
             return Response(
                 build_error_response(
                     code="VALIDATION_ERROR", message=str(exc), details=details
+                ),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except ApiKeyLimitError as exc:
+            # #2463: the limit is not a dead end -- name the keys that occupy it
+            # so the caller can revoke the oldest one and retry.
+            return Response(
+                build_error_response(
+                    code="VALIDATION_ERROR",
+                    message=str(exc),
+                    details=[
+                        {
+                            "field": "keys",
+                            "errors": [str(exc)],
+                            "active_keys": exc.active_keys,
+                        }
+                    ],
                 ),
                 status=status.HTTP_400_BAD_REQUEST,
             )

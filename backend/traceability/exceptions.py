@@ -88,7 +88,11 @@ class CycleDetectedError(TraceLinkError):
     def __init__(self, link_type: str, cycle_path: str | None = None) -> None:
         msg = f"Cycle detected in {link_type} chain"
         if cycle_path:
-            msg = f"Cycle: {cycle_path}"
+            # Keep the historical prefix (tests and clients match on it) and
+            # append the path -- #2460 showed that a bare message sends users
+            # looking for an edge that the graph does contain, just under the
+            # Artifact ids rather than the entity ids.
+            msg = f"{msg}: {cycle_path}"
         super().__init__(msg)
         self.link_type = link_type
         self.cycle_path = cycle_path

@@ -229,8 +229,14 @@ class TestCycleDetection:
             manager.create(art_a.id, art_b.id, "derives-from")
             manager.create(art_b.id, art_c.id, "derives-from")
 
-            with pytest.raises(CycleDetectedError):
+            with pytest.raises(CycleDetectedError) as excinfo:
                 manager.create(art_c.id, art_a.id, "derives-from")
+            # #2460: the rejection names the chain that closes the cycle
+            # (Artifact ids, the ones the link columns carry).
+            assert excinfo.value.cycle_path is not None
+            assert str(art_c.id) in excinfo.value.cycle_path
+            assert str(art_a.id) in excinfo.value.cycle_path
+            assert "Cycle detected in derives-from chain" in str(excinfo.value)
 
     def test_fan_out_no_cycle(self, manager, tenant_a, workspace_a):
         """A -> B, A -> C is not a cycle and must succeed.

@@ -167,14 +167,13 @@ class TestToolsListReportsTheFence:
     def test_tools_list_is_fence_aware(self, env) -> None:
         page = ToolRegistry().list_tools_page(env["key"])
 
-        # The key is fenced: the catalogue must say so instead of reporting a
-        # tenant-wide surface. ``workspace_id`` stays None because tools/list
-        # is workspace-less by contract; the fence shows up in the metadata
-        # (the key gets no roles outside its fence, so write tools are hidden).
+        # tools/list is workspace-less by contract. Since #2467 the catalogue
+        # resolves the key's roles *inside* its fence (the same helper REST
+        # uses) instead of hiding every write tool, so the owner's editor role
+        # in ws_a is reflected; the fence itself is enforced per call.
         assert page["workspace_id"] is None
-        assert page["filtered"] is True
-        assert page["hidden_by_scope"] > 0
-        assert page["count"] < page["catalogue_total"]
+        names = {tool["name"] for tool in page["tools"]}
+        assert "requirement.create" in names
 
     def test_workspace_list_only_returns_the_fenced_workspace(self, env) -> None:
         result = _dispatch("workspace.list", {}, env["key"])

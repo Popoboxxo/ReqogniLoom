@@ -250,8 +250,25 @@ class WorkspaceMembersView(AuthContextMixin, APIView):
         except ValidationError as exc:
             return _err(request, "VALIDATION_ERROR", str(exc), status.HTTP_400_BAD_REQUEST)
 
-        target_user_id = (request.data or {}).get("user_id")
-        role = (request.data or {}).get("role")
+        payload = request.data or {}
+        target_user_id = payload.get("user_id")
+        role = payload.get("role")
+        if role is None:
+            # #2464: GET answers ``roles`` (a member may hold several), so a
+            # client that echoes the read shape back must not be told that
+            # ``role`` is missing. One role is unambiguous; several are not, so
+            # the canonical single-role write stays the only accepted form.
+            echoed = payload.get("roles")
+            if isinstance(echoed, list) and len(echoed) == 1:
+                role = echoed[0]
+            elif echoed:
+                return _err(
+                    request,
+                    "VALIDATION_ERROR",
+                    "Assign one role at a time: send 'role' (string), not a "
+                    "multi-element 'roles' list.",
+                    status.HTTP_400_BAD_REQUEST,
+                )
         if not target_user_id or not role:
             return _err(request, "VALIDATION_ERROR", "user_id and role are required.", status.HTTP_400_BAD_REQUEST)
 

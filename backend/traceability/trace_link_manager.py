@@ -148,6 +148,33 @@ def _dfs_has_cycle_to(
     return False
 
 
+def _dfs_find_path(
+    start: uuid.UUID,
+    goal: uuid.UUID,
+    adj: dict[uuid.UUID, list[uuid.UUID]],
+) -> list[uuid.UUID] | None:
+    """Return one node path ``start -> ... -> goal`` (inclusive), or None.
+
+    Same O(V+E) traversal as :func:`_dfs_has_cycle_to`, but keeps a parent map
+    so the cycle can be *reported* instead of only rejected (#2460: the bare
+    "Cycle detected" sent users hunting for an edge they could not see).
+    """
+    parent: dict[uuid.UUID, uuid.UUID | None] = {start: None}
+    stack = [start]
+    while stack:
+        node = stack.pop()
+        if node == goal:
+            path = [node]
+            while parent[path[-1]] is not None:
+                path.append(parent[path[-1]])  # type: ignore[arg-type]
+            return list(reversed(path))
+        for neighbour in adj.get(node, []):
+            if neighbour not in parent:
+                parent[neighbour] = node
+                stack.append(neighbour)
+    return None
+
+
 def _tarjan_find_cycle(
     adj: dict[uuid.UUID, list[uuid.UUID]],
 ) -> list[uuid.UUID] | None:
@@ -422,8 +449,16 @@ class TraceLinkManager:
             "source_id", "target_id"
         )
         adj = _build_adjacency_from_edges(edges)
-        if _dfs_has_cycle_to(target_id, source_id, adj):
-            raise CycleDetectedError(link_type)
+        cycle_path = _dfs_find_path(target_id, source_id, adj)
+        if cycle_path is not None:
+            # #2460: name the existing chain that closes the cycle. The ids are
+            # Artifact ids (the link columns), not the entity ids a REST read
+            # returns -- that is why a manual TraceLink search for the entity
+            # ids finds nothing even when the cycle is real.
+            raise CycleDetectedError(
+                link_type,
+                _format_cycle_path([source_id, *cycle_path[:-1]]),
+            )
 
         # Issue #1021: the check above is deliberately scoped to ONE link type,
         # and that scoping is exactly what let the contradictory combination

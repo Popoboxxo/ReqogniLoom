@@ -15,6 +15,7 @@ from __future__ import annotations
 import logging
 from abc import ABC
 from collections.abc import Iterable, Mapping
+from difflib import get_close_matches
 from typing import Any
 from uuid import UUID
 
@@ -862,8 +863,19 @@ class BaseToolGroup(ABC):
         """
         method_name = self._TOOL_MAP.get(tool_name)
         if not method_name:
+            # #2465: name the nearest valid tools -- an agent that guessed
+            # ``needs.list`` used to get only "not found" and burned a turn.
+            known = sorted(self._TOOL_MAP)
+            suggestions = get_close_matches(tool_name, known, n=3, cutoff=0.6)
+            if suggestions:
+                hint = f" Did you mean: {', '.join(suggestions)}?"
+            else:
+                preview = ", ".join(known[:10])
+                more = " …" if len(known) > 10 else ""
+                hint = f" Available tools in this group: {preview}{more}"
             return ToolResult.error(
-                "UNKNOWN_TOOL", f"Tool '{tool_name}' not found in {type(self).__name__}."
+                "UNKNOWN_TOOL",
+                f"Tool '{tool_name}' not found in {type(self).__name__}.{hint}",
             )
         handler = getattr(self, method_name, None)
         if handler is None:

@@ -63,8 +63,13 @@ class ApiKeyPolicy:
         return scope_denial_reason(self.scope, Operation.WRITE) is not None
 
     def allows_group(self, prefix: str) -> bool:
-        """Return whether *prefix* may appear in this key's ``tools/list``."""
-        if not self.tool_groups:
+        """Return whether *prefix* may appear in this key's ``tools/list``.
+
+        ``"*"`` is the documented wildcard for "every group" (#2467): a client
+        that writes it expects the full catalogue, not the one tool that
+        survives an exact-prefix comparison.
+        """
+        if not self.tool_groups or "*" in self.tool_groups:
             return True
         return prefix in self.tool_groups
 

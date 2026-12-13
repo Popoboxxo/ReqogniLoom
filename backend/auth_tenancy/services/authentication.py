@@ -146,6 +146,19 @@ class ApiKeyPolicyError(ValueError):
         super().__init__(message)
 
 
+class ApiKeyLimitError(ValueError):
+    """The per-user active-key limit is reached (#2463).
+
+    Carries the active keys that occupy the limit so the REST 400 can list
+    them (id/name/timestamps) and the caller knows which one to revoke --
+    a bare message left automation with no way out.
+    """
+
+    def __init__(self, message: str, *, active_keys: list[dict[str, object]]) -> None:
+        self.active_keys = active_keys
+        super().__init__(message)
+
+
 def canonical_workspace_ids(workspace_ids: object) -> list[str] | None:
     """Return the canonical UUID strings of an agent workspace fence.
 
@@ -998,8 +1011,29 @@ class AuthenticationService:
                 .count()
             )
             if active_count >= max_active:
-                raise ValueError(
-                    f"User already has the maximum of {max_active} active API keys."
+                # #2463: name the keys that occupy the limit, so the caller can
+                # revoke the oldest one instead of being stuck at a bare 400.
+                active_keys = [
+                    {
+                        "id": str(row["id"]),
+                        "name": row["name"],
+                        "created_at": row["created_at"].isoformat()
+                        if row["created_at"]
+                        else None,
+                        "last_used_at": row["last_used_at"].isoformat()
+                        if row["last_used_at"]
+                        else None,
+                    }
+                    for row in ApiKey.unscoped.filter(
+                        user_id=user_id, revoked_at__isnull=True
+                    )
+                    .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
+                    .order_by("created_at")
+                    .values("id", "name", "created_at", "last_used_at")
+                ]
+                raise ApiKeyLimitError(
+                    f"User already has the maximum of {max_active} active API keys.",
+                    active_keys=active_keys,
                 )
 
             plaintext = generate_api_key_plaintext()
@@ -1105,6 +1139,7 @@ class AuthenticationService:
 
 __all__ = [
     "ApiKeyCreationResult",
+    "ApiKeyLimitError",
     "ApiKeyPolicyError",
     "AuthenticationService",
     "api_key_hash_candidates",

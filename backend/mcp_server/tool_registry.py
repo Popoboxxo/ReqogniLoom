@@ -2463,20 +2463,17 @@ class ToolRegistry:
     ) -> tuple[str, ...]:
         """Resolve the caller's active roles for the ``tools/list`` RBAC gate.
 
-        With a workspace context we reuse the workspace-scoped resolution.
-        Without one (the common ``tools/list`` case) we aggregate every
-        non-suspended role the caller holds across all workspaces, so a caller
-        that may write anywhere still sees the write tools while a pure Viewer
-        does not (REQ-108).
+        With a workspace context we reuse the workspace-scoped resolution (a
+        fenced key naming a workspace outside its fence resolves to no roles).
+        Without one (the common ``tools/list`` case) we aggregate roles across
+        workspaces: for a workspace-fenced key that aggregate is narrowed to its
+        fence (:func:`_resolve_global_roles`, the same helper REST's list path
+        uses), so the catalogue advertises exactly the tools the key can execute
+        inside its fence instead of hiding every write tool up front (#2467).
         """
-        # Security review B3: a workspace-fenced key gets no roles outside its
-        # fence, so ``tools/list`` advertises it the read-only tool set rather
-        # than write tools it would be denied at dispatch. Same rule and same
-        # fail-closed workspace-less branch as ``_check_workspace_fence``.
-        if self._check_workspace_fence(ctx, workspace_id):
-            return ()
-
         if workspace_id:
+            if self._check_workspace_fence(ctx, workspace_id):
+                return ()
             return self._resolve_roles(ctx, workspace_id).active_roles
 
         return self._resolve_global_roles(ctx)

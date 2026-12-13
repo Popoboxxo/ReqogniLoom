@@ -138,14 +138,26 @@ def test_fenced_key_denied_end_to_end(monkeypatch):
 
 
 @pytest.mark.django_db
-def test_fenced_key_sees_no_write_tools_in_list(monkeypatch):
+def test_fenced_key_list_roles_come_from_its_fence(monkeypatch):
+    """#2467: a fenced key is catalogued with its fence-scoped roles.
+
+    Before, a workspace-less ``tools/list`` returned no roles for any fenced
+    key, so the catalogue advertised the read-only set while dispatch happily
+    executes writes inside the fence. The fence still decides per call; it no
+    longer blanks the menu.
+    """
     registry = ToolRegistry()
-    assert registry._resolve_list_roles(_fenced_ctx(str(uuid4())), None) == ()
+    monkeypatch.setattr(registry, "_resolve_global_roles", lambda _ctx: ("editor",))
+    assert registry._resolve_list_roles(_fenced_ctx(str(uuid4())), None) == ("editor",)
+
     allowed = str(uuid4())
     monkeypatch.setattr(
         registry, "_resolve_roles", lambda c, _ws: _fenced_ctx(allowed)
     )
     assert registry._resolve_list_roles(_fenced_ctx(allowed), allowed) == ("admin",)
+
+    # A named workspace outside the fence is still denied before roles resolve.
+    assert registry._resolve_list_roles(_fenced_ctx(allowed), str(uuid4())) == ()
 
 
 # --- MCP-Modernisierung Phase D (Task 11): scope is a real boundary ----------
