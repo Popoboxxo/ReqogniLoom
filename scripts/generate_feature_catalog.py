@@ -1086,9 +1086,10 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
             FunctionRow(
                 "TR-02",
                 "Traceability-Graph, Coverage & VCRM",
-                "Graph-Abfragen über TraceLinks: `impact`, `path`, `cycles` und `resolve`. Requirement-Coverage, Validierungs-Coverage und der VCRM-Export sind **bewusst MCP-only** (`traceability.coverage`, `traceability.vcrm`); der REST-Namensraum hat Actions, aber kein list/retrieve, also gibt es dafür keinen REST-Endpunkt.",
+                "Graph-Abfragen über TraceLinks: `impact`, `path`, `cycles` und `resolve`; dazu der Requirement→Test-Coverage-Report über `requirements/coverage-report/`. Die Validierungs-Coverage liegt unter `needs/validation-coverage/` (§4 RQ-03). **Nur die VCRM-Matrix ist MCP-only** (`traceability.vcrm`, begründet in `backend/mcp_server/tests/entity_surface_matrix.MCP_ONLY_BY_DESIGN`); der REST-Namensraum `/traceability/` hat Actions, aber kein list/retrieve.",
                 ("/api/v1/traceability/impact/", "/api/v1/traceability/path/",
-                 "/api/v1/traceability/cycles/", "/api/v1/traceability/resolve/"),
+                 "/api/v1/traceability/cycles/", "/api/v1/traceability/resolve/",
+                 "/api/v1/requirements/coverage-report/"),
                 ("traceability", "context"),
                 ("/traceability", "/connections", "/impact"),
                 ("backend/traceability/tests/test_coverage_calculator.py",
