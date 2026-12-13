@@ -118,8 +118,11 @@ gradle :app:assembleDebug :app:assembleRelease \
 `-PappVersion` (default `0.1.0`) and `-PversionCode` (default `1`) stamp
 `versionName`/`versionCode`. CI: the **non-required** `.github/workflows/android.yml`
 builds and uploads both APKs for a PR; `.github/workflows/android-release.yml`
-builds the signed pair on a `v*` tag and attaches
-`reqogniloom-android-<VERSION>-{release,debug}.apk` to that release.
+builds the signed pair on a `v*` tag and attaches **only the release APK**
+(`reqogniloom-android-<VERSION>-release.apk`) to that release. The debug APK is
+uploaded as a CI artifact
+(`reqogniloom-android-<VERSION>-debug.apk`) and is deliberately never a release
+asset: it is debuggable and permits cleartext to every host (SEC-04/DEV-13).
 
 #### Debug vs release: cleartext HTTP
 

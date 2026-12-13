@@ -41,7 +41,7 @@ curl -s http://localhost:8001/health/ | jq .advisory.django_env           # != "
 Facts, not narrative:
 - No build step, no application source, no repo bind-mounts at all: every service pulls a
   prebuilt image — `ghcr.io/popoboxxo/reqogniloom-backend`/`-frontend` for our own two, stock
-  `pgvector/pgvector:pg16`/`redis:7-alpine` (and, if the `honcho` profile is enabled,
+  `pgvector/pgvector:pg16`/`redis:8-alpine` (and, if the `honcho` profile is enabled,
   `ghcr.io/plastic-labs/honcho`) for the rest. The pgvector extension the `postgres` service needs
   is created by the app's own `migrate` step (Django migration `0024_requirement_embedding.py`,
   run as the Postgres superuser), not by a mounted init script — nothing to fetch for it. A full
@@ -94,7 +94,7 @@ Facts, not narrative:
 ### Developer Experience
 - **REST API** — Full-featured /api/v1/ with JWT authentication, 20+ ViewSets/APIViews, OpenAPI 3.0 schema (drf-spectacular)
 - **Type-Safe Frontend** — React 19 + TypeScript (strict) + Vite; unified page-header/list-toolbar/artifact-row/empty-state pattern across artifact types, shared `Dialog` primitive (focus-trap, keyboard nav), Trace-Spine derivation-chain navigator, ARIA-compliant virtualized tree — see [`docs/UI_KONZEPT.md`](docs/UI_KONZEPT.md) for the design system rationale
-- **Comprehensive Tests** — pytest backend suite (1018 test files) + Vitest frontend unit tests (387 test files) + Playwright E2E suite (70 spec files, 4 CI shards)
+- **Comprehensive Tests** — pytest backend suite (1260 test files) + Vitest frontend unit tests (504 test files) + Playwright E2E suite (103 spec files, 4 CI shards)
 - **Docker Compose** — self-hosted stack (ADR-08) with dedicated migrate/backup services
 
 ## System Architecture
@@ -157,6 +157,8 @@ graph TD
 
 **V-Model Traceability:** ReqogniLoom follows a V-Model decomposition (L0 stakeholder needs → L1 system requirements → L2 subsystems → L3 components → L4 presentation), with full REQ traceability from stakeholder needs down to test cases.
 
+**Feature catalog:** [`docs/FEATURE_CATALOG.md`](docs/FEATURE_CATALOG.md) — every artifact type, function area, REST route, MCP tool and UI route on one generated page, so a human or an agent can verify a single function with one lookup. It is rendered from the code by `scripts/generate_feature_catalog.py` and drift-gated in CI (`--check`), so it cannot go stale silently.
+
 ### Integration Data Flow
 
 How an external AI assistant (via MCP) and a CI pipeline (via REST) reach the same application layer and database:
@@ -187,7 +189,7 @@ sequenceDiagram
     REST-->>CI: JSON response
 ```
 
-**Services (production `deploy/docker-compose.yml`):** `postgres` (PostgreSQL 16 + pgvector) · `postgres-backup` (scheduled `pg_dump`) · `redis` (Celery broker/cache) · `migrate` (one-shot migrations + self-init: admin user, base workspace, default workflows) · `backend` (Django :8000) · `celery` (async worker) · `celery-beat` (periodic tasks) · `frontend` (React + nginx, published on :80). `deploy/docker-compose.override.yml` swaps `frontend`/`backend` into hot-reload dev mode (via `make up`, see below). Only need Postgres + Django + Frontend (no async tasks, no backup)? Use `deploy/docker-compose.minimal.yml` instead. Want the optional Honcho memory backend too? Add `--profile honcho` to the full-stack command (starts nothing extra without the flag).
+**Services (production `deploy/docker-compose.yml`):** `postgres` (PostgreSQL 16 + pgvector) · `postgres-backup` (scheduled `pg_dump`) · `redis` (Celery broker/cache) · `migrate` (one-shot migrations + self-init: admin user, base workspace, default workflows) · `backend` (Django, container :8000, host :8001) · `celery` (async worker) · `celery-beat` (periodic tasks) · `frontend` (React + nginx, published on :80). `deploy/docker-compose.override.yml` swaps `frontend`/`backend` into hot-reload dev mode (via `make up`, see below). Only need Postgres + Django + Frontend (no async tasks, no backup)? Use `deploy/docker-compose.minimal.yml` instead. Want the optional Honcho memory backend too? Add `--profile honcho` to the full-stack command (starts nothing extra without the flag).
 
 All deployment-example compose files live under [`deploy/`](deploy/) — see **[`deploy/README.md`](deploy/README.md)** for the exact, copy-pasteable commands (also written to be followed unattended by an AI agent doing an automated deployment). The walkthrough below is the human-readable long form of the same thing.
 
@@ -321,22 +323,45 @@ Re-running `seed_demo` is safe (idempotent); it skips artifacts that already exi
 
 - **Frontend:** http://localhost:5173
   - **Default credentials:** username=`admin`, password: set via `SYSTEM_ADMIN_PASSWORD` environment variable (or as configured in `.env` via `SYSTEM_ADMIN_*`)
-- **API:** http://localhost:8000/api/v1/
-  - **Get JWT token:** `POST /api/v1/auth/login/` with credentials:
+- **API:** http://localhost:8001/api/v1/ (`BACKEND_PORT`, default `8001`)
+  - **Log in:** `POST /api/v1/auth/login/` sets the httpOnly cookies
+    `reqogniloom_access` and `reqogniloom_refresh` plus a `csrftoken` cookie. The
+    tokens are deliberately not readable from JavaScript, and the `token` field
+    the body still carries is **deprecated** (#696) — do not store it.
     ```bash
-    curl -X POST http://localhost:8000/api/v1/auth/login/ \
+    curl -s -c cookies.txt -X POST http://localhost:8001/api/v1/auth/login/ \
       -H "Content-Type: application/json" \
       -d '{"username":"admin","password":"your-password"}'
-    # → {"token": "eyJhbGc...", "user": {...}, "tenant_id": "...", "roles": ["admin"]}
+    # → {"user": {...}, "tenant_id": "...", "roles": ["admin"], ...}
+    #   + Set-Cookie: reqogniloom_access / reqogniloom_refresh / csrftoken
+    ```
+  - **Two-step login (MFA):** with `MFA_STAFF_ENFORCEMENT=required` (or
+    `optional` plus an enrolled device) the call above authenticates nothing and
+    sets no cookie — it answers
+    `{"mfa_required": true, "mfa_challenge": "<signed challenge>", "methods": ["totp", "recovery_code"]}`.
+    Finish it with the challenge and a TOTP code (or a `recovery_code`):
+    ```bash
+    curl -s -c cookies.txt -X POST http://localhost:8001/api/v1/auth/login/mfa/ \
+      -H "Content-Type: application/json" \
+      -d '{"mfa_challenge":"<from step 1>","code":"123456"}'
+    ```
+  - **Use the session:** send the cookies, and on unsafe methods the CSRF token
+    as `X-CSRFToken` (read from the `csrftoken` cookie):
+    ```bash
+    CSRF=$(awk '$6 == "csrftoken" {print $7}' cookies.txt)
+    curl -s -b cookies.txt -H "X-CSRFToken: $CSRF" \
+      http://localhost:8001/api/v1/workspaces/
     ```
     > **Note:** `tenant_id` identifies the tenant (RLS isolation boundary), it is
     > **not** the `workspace_id` most CRUD endpoints require as a query parameter.
     > Fetch available workspaces via `GET /api/v1/workspaces/` and use the
     > returned `id` as `workspace_id`.
-  - **Use token:** `Authorization: Bearer <token>` header on all subsequent requests
-  - **Validate token:** `GET /api/v1/auth/me/` returns the authenticated user
-  - **Full OpenAPI docs:** http://localhost:8000/api/v1/docs/
-- **Admin Panel:** http://localhost:8000/admin/
+  - **Validate session:** `GET /api/v1/auth/me/` returns the authenticated user
+  - **OpenAPI:** schema at http://localhost:8001/api/schema/ (YAML; JSON via the
+    `Accept` header or `GET /openapi.json`), Swagger UI at
+    http://localhost:8001/api/schema/swagger-ui/, ReDoc at
+    http://localhost:8001/api/schema/redoc/
+- **Admin Panel:** http://localhost:8001/admin/
   - Same credentials as frontend
 
 ### 8. (Optional) Configure LLM Provider
@@ -502,32 +527,35 @@ CVE-2025-6514):
 Verify the MCP server responds correctly to tool calls:
 
 ```bash
-# 1. Get a JWT token
-TOKEN=$(curl -s -X POST http://localhost:8000/api/v1/auth/login/ \
+# 1. Log in (cookie session — the body token is deprecated, see step 7 above)
+curl -s -c cookies.txt -X POST http://localhost:8001/api/v1/auth/login/ \
   -H "Content-Type: application/json" \
-  -d '{"username":"admin","password":"your-password"}' | jq -r .token)
+  -d '{"username":"admin","password":"your-password"}'
+# With MFA enforced this answers {"mfa_required": true, "mfa_challenge": ...};
+# complete it via POST /api/v1/auth/login/mfa/ before continuing.
 
 # 2. Create an API key for MCP
-API_KEY=$(curl -s -X POST http://localhost:8000/api/v1/api-keys/ \
-  -H "Authorization: Bearer $TOKEN" \
+CSRF=$(awk '$6 == "csrftoken" {print $7}' cookies.txt)
+API_KEY=$(curl -s -b cookies.txt -X POST http://localhost:8001/api/v1/api-keys/ \
+  -H "X-CSRFToken: $CSRF" \
   -H "Content-Type: application/json" \
   -d '{"name":"manual-test"}' | jq -r .key)
 
 # 3. List your workspaces (read tool, no Admin needed)
-WORKSPACE_ID=$(curl -s -X POST http://localhost:8000/mcp/ \
+WORKSPACE_ID=$(curl -s -X POST http://localhost:8001/mcp/ \
   -H "Content-Type: application/json" \
   -H "X-API-Key: $API_KEY" \
   -d '{"jsonrpc":"2.0","id":1,"method":"workspace.get_context","params":{}}' \
   | jq -r .result.workspaces[0].id)
 
 # 4. Query requirements
-curl -X POST http://localhost:8000/mcp/ \
+curl -X POST http://localhost:8001/mcp/ \
   -H "Content-Type: application/json" \
   -H "X-API-Key: $API_KEY" \
-  -d "{\\"jsonrpc\\":\\"2.0\\",\\"id\\":2,\\"method\\":\\"requirement.query\\",\\"params\\":{\\"workspace_id\\":\\"$WORKSPACE_ID\\",\\"limit\\":5}}"
+  -d "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"requirement.query\",\"params\":{\"workspace_id\":\"$WORKSPACE_ID\",\"limit\":5}}"
 
 # 5. Server health check (no auth)
-curl http://localhost:8000/mcp/
+curl http://localhost:8001/mcp/
 # → {"server":"ReqogniLoom MCP Server","protocol":"JSON-RPC 2.0","transports":["http","sse"],"version":"<VERSION>"}
 # (HTTP status / liveness: `curl -sf http://localhost:8001/health/` — trailing slash required)
 ```
@@ -970,13 +998,13 @@ ReqogniLoom is designed for self-hosted deployment on Linux/Unix servers using D
 graph LR
     subgraph Host["Docker Host"]
         FE["frontend<br/>React + nginx<br/>host :80 → container :8080"]
-        BE["backend<br/>Django REST + MCP<br/>host :8000"]
+        BE["backend<br/>Django REST + MCP<br/>host :8001 → container :8000"]
         MIG["migrate (one-shot)<br/>migrations + self-init"]
         CEL["celery<br/>worker: default, llm, events queues"]
         BEAT["celery-beat<br/>periodic tasks"]
         PG["postgres<br/>pgvector/pgvector:pg16<br/>host :5432 (internal use)"]
         PGB["postgres-backup<br/>scheduled pg_dump"]
-        RD["redis<br/>7-alpine, host :6379 (internal use)"]
+        RD["redis<br/>8-alpine, host :6379 (internal use)"]
     end
 
     FE -->|HTTPS/HTTP + JWT| BE
@@ -994,9 +1022,9 @@ graph LR
 **Services** (`deploy/docker-compose.yml`):
 - **postgres** — `pgvector/pgvector:pg16` (PostgreSQL 16 with the pgvector extension, created by the app's own `migrate` step on first start — see [PostgreSQL with pgvector](#postgresql-with-pgvector) below)
 - **postgres-backup** — `pgvector/pgvector:pg16` sidecar; dump/prune logic inlined into its `command:` (no bind-mounted script), runs every `BACKUP_INTERVAL` seconds (default 24h), retains `BACKUP_RETENTION` (default 7) gzip dumps
-- **redis** — `redis:7-alpine` (Celery broker + cache, `appendonly` persistence, 256mb `maxmemory`)
+- **redis** — `redis:8-alpine` (Celery broker + cache, `appendonly` persistence, 256mb `maxmemory`)
 - **migrate** — one-shot; runs the `cleanup_workflow_orphans` preamble (a documented no-op on a clean database), then `python3 manage.py migrate` and the `post_migrate` self-init signal; `backend`/`celery`/`celery-beat` wait for it via `service_completed_successfully`
-- **backend** — Django REST API + MCP server (`:8000`), connects as the least-privilege `DB_APP_USER` role (RLS-enforced)
+- **backend** — Django REST API + MCP server (container `:8000`, published on host `:8001`), connects as the least-privilege `DB_APP_USER` role (RLS-enforced)
 - **celery** — async worker consuming the `default`, `llm`, `events` queues
 - **celery-beat** — periodic task scheduler (`django_celery_beat.schedulers:DatabaseScheduler`)
 - **frontend** — React build served by nginx, container port `8080`, published on host `:80`
@@ -1013,7 +1041,7 @@ graph LR
 ```nginx
 # /etc/nginx/sites-available/reqogniloom
 upstream backend {
-    server localhost:8000;
+    server localhost:8001;  # backend host port (BACKEND_PORT, default 8001)
 }
 
 upstream frontend {
@@ -1332,14 +1360,18 @@ still alive; an expired one simply yields a new session.
 MCP tools authenticate via API keys prefixed with `reqlo_`. To create one:
 
 ```bash
-# 1. Obtain a JWT session token via the REST API
-TOKEN=$(curl -s -X POST http://localhost:8000/api/v1/auth/login/ \
+# 1. Log in — the credential lands in the httpOnly reqogniloom_access cookie
+TOKEN_JAR=cookies.txt
+curl -s -c "$TOKEN_JAR" -X POST http://localhost:8001/api/v1/auth/login/ \
   -H "Content-Type: application/json" \
-  -d '{"username":"alice","password":"•••"}' | jq -r .access)
+  -d '{"username":"alice","password":"•••"}'
+# With MFA enforced: {"mfa_required": true, "mfa_challenge": ...} and no cookie;
+# then POST /api/v1/auth/login/mfa/ with {"mfa_challenge": "...", "code": "..."}.
 
-# 2. Create a new API key
-curl -X POST http://localhost:8000/api/v1/api-keys/ \
-  -H "Authorization: Bearer $TOKEN" \
+# 2. Create a new API key (unsafe method → CSRF header from the csrftoken cookie)
+CSRF=$(awk '$6 == "csrftoken" {print $7}' "$TOKEN_JAR")
+curl -s -b "$TOKEN_JAR" -X POST http://localhost:8001/api/v1/api-keys/ \
+  -H "X-CSRFToken: $CSRF" \
   -H "Content-Type: application/json" \
   -d '{"name":"claude-desktop"}'
 # Response: {"id":7, "key":"reqlo_…", ...}
@@ -1350,7 +1382,7 @@ The plaintext key is returned **once** at creation. Store it securely.
 ### Quickstart — Call a Tool
 
 ```bash
-curl -X POST http://localhost:8000/mcp/ \
+curl -X POST http://localhost:8001/mcp/ \
   -H "Content-Type: application/json" \
   -H "X-API-Key: $REQOGNILOOM_API_KEY" \
   -d '{
@@ -1421,64 +1453,105 @@ ReqogniLoom provides a RESTful API for programmatic access to all features.
 ### Quick Start
 
 ```bash
-# Authenticate: exchange username/password for a JWT token
-curl -X POST http://localhost:8000/api/v1/auth/login/ \
+# Authenticate: the credential lands in the httpOnly reqogniloom_access cookie
+# (the `token` field in the body is deprecated — see "Access the Application")
+curl -s -c cookies.txt -X POST http://localhost:8001/api/v1/auth/login/ \
   -H "Content-Type: application/json" \
   -d '{"username": "admin", "password": "your-password"}'
-# → {"token": "eyJhbGc...", "user": {...}, "tenant_id": "...", "roles": ["admin"]}
+# → {"user": {...}, "tenant_id": "...", "roles": ["admin"], ...} + Set-Cookie
+# With MFA enforced the body is {"mfa_required": true, "mfa_challenge": ...} and
+# no cookie is set; complete it via POST /api/v1/auth/login/mfa/.
 
 # tenant_id != workspace_id: tenant_id is the RLS isolation boundary, while most
 # CRUD endpoints below expect a workspace_id query parameter (a preset/config
 # scope within the tenant). Look up workspace IDs via GET /api/v1/workspaces/.
 
-# Use the token in subsequent requests
-curl -H "Authorization: Bearer <token>" \
-  http://localhost:8000/api/v1/requirements/
+# Send the cookies (and the CSRF token on unsafe methods) with every request
+CSRF=$(awk '$6 == "csrftoken" {print $7}' cookies.txt)
+curl -s -b cookies.txt -H "X-CSRFToken: $CSRF" \
+  http://localhost:8001/api/v1/requirements/
 ```
 
 ### API Endpoints
 
-20+ ViewSets/APIViews back `/api/v1/`, covering every artifact type plus cross-cutting concerns. Selected resources:
+31 router collections plus the explicit routes back `/api/v1/`, covering every
+artifact type plus cross-cutting concerns. Selected resources (the complete,
+generated list is [`docs/FEATURE_CATALOG.md`](docs/FEATURE_CATALOG.md) §5):
 
 | Resource | Endpoint |
 |----------|----------|
 | Requirements | `GET/POST /api/v1/requirements/`, `GET/PATCH/DELETE /api/v1/requirements/{id}/` |
 | Stakeholder Needs | `GET/POST /api/v1/needs/` |
-| Architecture Elements | `GET/POST /api/v1/architecture_elements/` |
-| Test Cases | `GET/POST /api/v1/testcases/` |
-| Test Runs | `GET/POST /api/v1/test_runs/` |
-| Traceability Links | `GET/POST /api/v1/links/` |
+| Architecture Elements | `GET/POST /api/v1/architecture/` |
+| Test Cases | `GET/POST /api/v1/test-cases/` (legacy alias `/api/v1/testcases/`) |
+| Test Runs | `GET/POST /api/v1/test-runs/` (legacy alias `/api/v1/testruns/`) |
+| Traceability Links | `GET/POST /api/v1/trace-links/` (legacy alias `/api/v1/tracelinks/`) |
 | Baselines | `GET/POST /api/v1/baselines/` |
 | Workflow Definitions | `GET/POST /api/v1/workflows/` |
-| Goals / Main Goals | `GET/POST /api/v1/goals/`, `GET/POST /api/v1/main_goals/` |
-| ADRs / Risks / Issues / Change Requests | `GET/POST /api/v1/adrs/`, `/risks/`, `/issues/`, `/change_requests/` |
-| Glossary Terms | `GET/POST /api/v1/glossary_terms/` |
+| Goals / Main Goals | `GET/POST /api/v1/goals/`, `GET/POST /api/v1/main-goals/` |
+| ADRs / Risks / Issues / Change Requests | `GET/POST /api/v1/adrs/`, `/risks/`, `/issues/`, `/change-requests/` |
+| Glossary Terms | `GET/POST /api/v1/glossary/` |
+| ICDs (Interface Control Documents) | `GET/POST /api/v1/icds/` |
+| Documents / Work Items | `GET/POST /api/v1/documents/`, `/work-items/` |
+| Interviews / Milestones | `GET/POST /api/v1/interviews/`, `/milestones/` |
 | Workspaces | `GET/POST /api/v1/workspaces/` |
 | API Keys | `GET/POST /api/v1/api-keys/` |
-| ICD (Interface Control Documents) | `GET/POST /api/v1/icd/...` |
-| Diagrams | `GET/POST /api/v1/diagrams/...` |
-| SE Metrics | `GET /api/v1/metrics/...` |
+| Diagrams | `GET/POST /api/v1/diagrams/` |
+| SE Metrics | `GET /api/v1/metrics/`, `GET /api/v1/metrics/catalog/` |
 
-Full OpenAPI 3.0 specification (drf-spectacular) available at http://localhost:8000/api/v1/docs/ (Swagger UI) — the authoritative endpoint reference.
+OpenAPI 3.0 (drf-spectacular) is the authoritative endpoint reference: schema at
+http://localhost:8001/api/schema/ (JSON at `/openapi.json`), Swagger UI at
+http://localhost:8001/api/schema/swagger-ui/.
+
+## Android App
+
+A native Android client lives in [`android/`](android/README.md) — Kotlin + Jetpack Compose,
+JDK 17 (or 21), Android SDK 35, Gradle 8.11.1 pinned in the wrapper configuration. It is a
+**second client on the existing feature set**, not a second backend: it talks to the same
+`/api/v1/` REST surface as the web client.
+
+What it does today: quick capture into the suggestion inbox (`POST /suggestions/capture/`
+with a dedicated `reqlo_*` capture key), multi-kind interviews with resume and an offline
+turn queue, and search. Modules: `app/`, `core/{network,auth,queue,speech}`,
+`feature/{capture,interview,search,car}`.
+
+```bash
+cd android
+gradle :app:assembleDebug     # the wrapper jar is not committed — see android/README.md
+```
+
+- **CI:** [`.github/workflows/android.yml`](.github/workflows/android.yml) builds and uploads
+  both APKs for a pull request (non-required check);
+  [`.github/workflows/android-release.yml`](.github/workflows/android-release.yml) builds the
+  signed pair on a `v*` tag and attaches **only the release APK**
+  (`reqogniloom-android-<VERSION>-release.apk`) to that GitHub release. The debug APK is a CI
+  artifact only — it is debuggable and permits cleartext to every host, so it is never attached
+  to a release.
+- **Car surface:** `feature/car` targets Android Automotive OS (AAOS); projection/head-unit
+  remains unverified.
+- **Status:** P1–P4 are green locally (2026-12-04); P5 — device matrix, web-UI acceptance and a
+  real microphone — is open. Build details, signing, emulator setup, the two-credential model
+  and the deliberate gaps: [`android/README.md`](android/README.md) and
+  [`docs/android-testumgebung.md`](docs/android-testumgebung.md).
 
 ## Technology Stack
 
 | Layer | Technology | Version |
 |-------|-----------|---------|
-| **Backend** | Django | 4.2+ |
-| | Django REST Framework | 3.15+ |
-| | drf-spectacular (OpenAPI 3.0) | latest |
+| **Backend** | Django | 6.1.3+ (`>=6.1.3,<6.2`) |
+| | Django REST Framework | 3.18.3+ (`<4.0`) |
+| | drf-spectacular (OpenAPI 3.0) | 0.30+ |
 | | PostgreSQL (via pgvector image, Django ORM) | 16 |
-| | Celery | 5.3+ |
-| | Redis | 7.0+ (caching, Celery broker) |
-| **Frontend** | React | 18+ |
-| | TypeScript (strict mode) | 5.5+ |
-| | Vite | 5.4+ |
-| | TanStack Query | 5+ |
+| | Celery | 5.7+ (`<6.0`) |
+| | Redis | 8.2+ (`redis:8-alpine` in compose) |
+| **Frontend** | React | 19 (`^19.2.8`) |
+| | TypeScript (strict mode) | 5.5+ (`^5.5.0`) |
+| | Vite | 8 (`^8.3.8`) |
+| | TanStack Query | 5 (`^5.108.4`) |
 | | CSS Modules / Design Tokens | Native |
-| **Testing** | pytest | 7+ |
-| | Vitest | latest |
-| | Playwright | 1.40+ |
+| **Testing** | pytest | 9.2+ (`<10.0`) |
+| | Vitest | 5 (`^5.1.2`) |
+| | Playwright | 1.65+ (`^1.65.2`) |
 | **Infrastructure** | Docker | 24+ |
 | | Docker Compose | 2.24.4+ |
 | **AI / LLM Integration** | Native MCP server | JSON-RPC 2.0 (HTTP, SSE, stdio) |
@@ -1596,7 +1669,7 @@ docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.override.ym
 
 - Clear browser cache (Ctrl+Shift+Delete / Cmd+Shift+Delete)
 - Check frontend logs: `docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.override.yml --project-directory . logs frontend`
-- Verify API is accessible: `curl http://localhost:8000/health/`
+- Verify API is accessible: `curl http://localhost:8001/health/`
 
 ### E2E tests fail
 
