@@ -73,6 +73,32 @@ export function advanceAuthSessionGeneration(): void {
   resetUnauthorizedGuard();
 }
 
+// ---------------------------------------------------------------------------
+// Workspace-forbidden notification (#2472)
+// ---------------------------------------------------------------------------
+
+let _onWorkspaceForbidden: ((workspaceId: string) => void) | null = null;
+
+/**
+ * Register the handler that revalidates the workspace list after a
+ * workspace-scoped 403 (#2472).
+ *
+ * The active workspace is remembered across sessions while the list it is
+ * validated against can be a 30-minute session cache. When access to that
+ * workspace was revoked in between, every workspace-scoped bootstrap call
+ * answers 403 and the UI reads as a permissions bug. Notifying with the id
+ * lets WorkspaceContext force-refresh once and fall back to a readable
+ * workspace.
+ */
+export function setWorkspaceForbiddenHandler(
+  handler: ((workspaceId: string) => void) | null
+): void {
+  _onWorkspaceForbidden = handler;
+}
+
+/** `/workspaces/<uuid>/…` (path already relative to `/api/v1`). */
+const WORKSPACE_SCOPED_PATH = /^\/workspaces\/([0-9a-fA-F-]{36})\//;
+
 function notifyUnauthorized(generation: number): void {
   if (generation !== _authSessionGeneration || _unauthorizedNotified) return;
   _unauthorizedNotified = true;
@@ -564,6 +590,11 @@ async function apiFetch<T>(
   // failure reason) still wins over the generic permission text (REQ-138).
   if (response.status === 403) {
     const parsed = parseApiErrorBody(await readErrorBody(response));
+    // #2472: a workspace-scoped 403 can mean the remembered workspace is no
+    // longer readable (stale 30-minute list cache). The context decides
+    // whether to revalidate -- this layer only reports the id.
+    const workspaceMatch = WORKSPACE_SCOPED_PATH.exec(path);
+    if (workspaceMatch) _onWorkspaceForbidden?.(workspaceMatch[1]);
     throw new ForbiddenError(
       parsed.detail ?? parsed.message,
       parsed.code,

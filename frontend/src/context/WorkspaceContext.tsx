@@ -48,6 +48,7 @@ import {
 import type { Workspace, WorkspacePreset, TerminologyProfile } from "../types";
 import { TERMINOLOGY_LABELS } from "../types";
 import { workspacesApi } from "../api/workspaces";
+import { setWorkspaceForbiddenHandler } from "../api/client";
 import { type FeatureOverrides, type OptionalArtifactFeature } from "../api/preferences";
 import { useAuth } from "./AuthContext";
 import { safeLocalStorage, safeSessionStorage } from "../utils/safeStorage";
@@ -418,6 +419,27 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.El
     },
     [fetchWorkspaces, applyLoadedWorkspaces]
   );
+
+  // #2472: a workspace-scoped 403 means the active workspace may no longer be
+  // readable (the list it was validated against can be a 30-minute session
+  // cache). Revalidate once per workspace instead of leaving the UI in a
+  // permanent "no permission" state.
+  const forbiddenHandledFor = useRef<string | null>(null);
+  useEffect(() => {
+    const activeId = activeWorkspace?.id;
+    if (!activeId || activeId === PLACEHOLDER_WORKSPACE_ID) {
+      setWorkspaceForbiddenHandler(null);
+      return;
+    }
+    setWorkspaceForbiddenHandler((forbiddenId) => {
+      if (forbiddenId !== activeId || forbiddenHandledFor.current === activeId) {
+        return;
+      }
+      forbiddenHandledFor.current = activeId;
+      void reloadWorkspaces();
+    });
+    return () => setWorkspaceForbiddenHandler(null);
+  }, [activeWorkspace?.id, reloadWorkspaces]);
 
   // Bootstrap workspaces after authentication (REQ-L2-RF-012)
   useEffect(() => {

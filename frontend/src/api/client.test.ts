@@ -17,6 +17,7 @@ import {
   getAllPagesWithProgress,
   resetUnauthorizedGuard,
   setUnauthorizedHandler,
+  setWorkspaceForbiddenHandler,
   parseRetryAfterMs,
   RequestTimeoutError,
 } from "./client";
@@ -66,6 +67,31 @@ describe("apiClient — 401 vs 403 handling (REQ-051)", () => {
 
     await expect(apiClient.get("/requirements")).rejects.toBeInstanceOf(ForbiddenError);
     expect(unauthorizedHandler).not.toHaveBeenCalled();
+  });
+
+  it("on a workspace-scoped 403 reports the workspace id (#2472)", async () => {
+    const forbiddenHandler = vi.fn();
+    setWorkspaceForbiddenHandler(forbiddenHandler);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(mockResponse(403));
+    const workspaceId = "11111111-2222-3333-4444-555555555555";
+
+    await expect(apiClient.get(`/workspaces/${workspaceId}/banner/`)).rejects.toBeInstanceOf(
+      ForbiddenError
+    );
+
+    expect(forbiddenHandler).toHaveBeenCalledWith(workspaceId);
+    setWorkspaceForbiddenHandler(null);
+  });
+
+  it("a non-workspace 403 reports no workspace (#2472)", async () => {
+    const forbiddenHandler = vi.fn();
+    setWorkspaceForbiddenHandler(forbiddenHandler);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(mockResponse(403));
+
+    await expect(apiClient.get("/requirements")).rejects.toBeInstanceOf(ForbiddenError);
+
+    expect(forbiddenHandler).not.toHaveBeenCalled();
+    setWorkspaceForbiddenHandler(null);
   });
 
   it("on 403 passes through the server detail message (REQ-138)", async () => {
