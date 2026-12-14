@@ -318,9 +318,12 @@ export function GlobalSearch({
   // most likely to want before reading results.
   type PopupOption =
     { kind: "suggestion"; suggestion: SearchSuggestion } | { kind: "hit"; hit: SearchHit };
+  // Hits first: ArrowDown from "nothing active" must land on the first real
+  // result (the documented #2103 behaviour and what the E2E pin asserts);
+  // suggestions stay reachable below them and by click.
   const options: PopupOption[] = [
-    ...suggestions.map((suggestion): PopupOption => ({ kind: "suggestion", suggestion })),
     ...hits.map((hit): PopupOption => ({ kind: "hit", hit })),
+    ...suggestions.map((suggestion): PopupOption => ({ kind: "suggestion", suggestion })),
   ];
 
   const moveActive = (direction: 1 | -1, from: number | null): void => {
@@ -553,59 +556,39 @@ export function GlobalSearch({
         >
           {isOpen &&
             !isSearching &&
-            options.map((option, index) => (
-              <li
-                key={
-                  option.kind === "suggestion"
-                    ? `suggestion-${option.suggestion.id}`
-                    : option.hit.id
-                }
-                role="presentation"
-              >
-                <button
-                  type="button"
-                  role="option"
-                  id={optionId(index)}
-                  aria-selected={index === activeIndex}
-                  tabIndex={-1}
-                  data-testid={
-                    option.kind === "suggestion"
-                      ? "global-search-suggestion"
-                      : "global-search-result"
-                  }
-                  onClick={() =>
-                    option.kind === "suggestion"
-                      ? applySuggestion(option.suggestion)
-                      : commit(option.hit)
-                  }
+            options.map((option, index) =>
+              option.kind === "suggestion" ? (
+                <SearchOption
+                  key={`suggestion-${option.suggestion.id}`}
+                  testId="global-search-suggestion"
+                  optionId={optionId(index)}
+                  active={index === activeIndex}
+                  onClick={() => applySuggestion(option.suggestion)}
                   onMouseEnter={() => setActiveIndex(index)}
-                  // Keyboard focus stays in the input; a mousedown must not
-                  // move it into the popup.
-                  onMouseDown={(event) => event.preventDefault()}
-                  className={`btn-ghost ${styles.resultButton} ${
-                    index === activeIndex ? styles.resultButtonActive : ""
-                  }`}
                 >
-                  {option.kind === "suggestion" ? (
-                    <>
-                      <span className={styles.resultTitle}>
-                        {suggestionPhrase(option.suggestion, language)}
-                      </span>
-                      <span className={styles.resultType}>
-                        {t("nav.searchSuggestionBadge", "Filter")}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span className={styles.resultTitle} title={option.hit.title}>
-                        {option.hit.title}
-                      </span>
-                      <span className={styles.resultType}>{option.hit.artifact_type}</span>
-                    </>
-                  )}
-                </button>
-              </li>
-            ))}
+                  <span className={styles.resultTitle}>
+                    {suggestionPhrase(option.suggestion, language)}
+                  </span>
+                  <span className={styles.resultType}>
+                    {t("nav.searchSuggestionBadge", "Filter")}
+                  </span>
+                </SearchOption>
+              ) : (
+                <SearchOption
+                  key={option.hit.id}
+                  testId="global-search-result"
+                  optionId={optionId(index)}
+                  active={index === activeIndex}
+                  onClick={() => commit(option.hit)}
+                  onMouseEnter={() => setActiveIndex(index)}
+                >
+                  <span className={styles.resultTitle} title={option.hit.title}>
+                    {option.hit.title}
+                  </span>
+                  <span className={styles.resultType}>{option.hit.artifact_type}</span>
+                </SearchOption>
+              )
+            )}
         </ul>
         {isOpen && fallbackNote !== null && !isSearching && (
           <p data-testid="global-search-mode-note" className={styles.modeNote}>
@@ -624,5 +607,50 @@ export function GlobalSearch({
         )}
       </div>
     </div>
+  );
+}
+
+interface SearchOptionProps {
+  /** Literal testid: the E2E drift guard (#1113) reads it statically. */
+  testId: string;
+  optionId: string;
+  active: boolean;
+  onClick: () => void;
+  onMouseEnter: () => void;
+  children: React.ReactNode;
+}
+
+/**
+ * One listbox option. Keeping the button markup here lets both rows pass a
+ * literal `testId` (a ternary in `data-testid` would be invisible to the
+ * static E2E drift guard).
+ */
+function SearchOption({
+  testId,
+  optionId,
+  active,
+  onClick,
+  onMouseEnter,
+  children,
+}: SearchOptionProps): JSX.Element {
+  return (
+    <li role="presentation">
+      <button
+        type="button"
+        role="option"
+        id={optionId}
+        aria-selected={active}
+        tabIndex={-1}
+        data-testid={testId}
+        onClick={onClick}
+        onMouseEnter={onMouseEnter}
+        // Keyboard focus stays in the input; a mousedown must not move it
+        // into the popup.
+        onMouseDown={(event) => event.preventDefault()}
+        className={`btn-ghost ${styles.resultButton} ${active ? styles.resultButtonActive : ""}`}
+      >
+        {children}
+      </button>
+    </li>
   );
 }
