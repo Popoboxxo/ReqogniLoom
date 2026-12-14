@@ -47,13 +47,8 @@ export function CaptureSection({ workspaceId }: CaptureSectionProps): JSX.Elemen
       : (extractApiErrorMessage(error) ?? t("errors.generic"));
 
   return (
-    <SettingsCard title={t("settings.capture.title", "Zuhören (Ambient Capture)")}>
-      <p className={styles.hint}>
-        {t(
-          "settings.capture.hint",
-          "Erlaubt ReqogniLoom, Nutzer-Nachrichten aus Clients in diesem Workspace zu erfassen, um daraus Artefakt-Vorschläge zu bilden."
-        )}
-      </p>
+    <SettingsCard title={t("settings.capture.title")}>
+      <p className={styles.hint}>{t("settings.capture.hint")}</p>
 
       {errorMessage !== null && (
         <p role="alert" className={styles.errorBanner} data-testid="capture-error">
@@ -69,22 +64,17 @@ export function CaptureSection({ workspaceId }: CaptureSectionProps): JSX.Elemen
           onChange={(event) => patch.mutate({ [CAPTURE_ENABLED_KEY]: event.target.checked })}
           data-testid="capture-enabled-toggle"
         />
-        {t("settings.capture.enable", "Zuhören für diesen Workspace erlauben")}
+        {t("settings.capture.enable")}
       </label>
 
       <p className={styles.hint} data-testid="capture-source">
         {isSet
-          ? t("preferences.setHere", "Hier gesetzt")
+          ? t("preferences.setHere")
           : t("preferences.inherited", {
               source: t(`preferences.source.${effectiveEntry?.source ?? "default"}`, "Standard"),
             })}
       </p>
-      <p className={styles.hint}>
-        {t(
-          "settings.capture.localSwitch",
-          "Der lokale Schalter im Client muss zusätzlich an sein (reqogniloom-listen on <workspace_id>), und der API-Key braucht das capture-Recht."
-        )}
-      </p>
+      <p className={styles.hint}>{t("settings.capture.localSwitch")}</p>
     </SettingsCard>
   );
 }
