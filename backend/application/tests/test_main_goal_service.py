@@ -6,7 +6,7 @@ from django.test import TestCase
 from application.ai_derivation_service import MOCK_FALLBACK_MARKER
 from application.base import NotFoundError, PermissionDeniedError, ValidationError
 from application.goal_service import GoalService
-from application.main_goal_service import MainGoalService
+from application.main_goal_service import MainGoalService, main_goal_title
 from application.models import MainGoal
 from persistence.models import Artifact, Tenant, Workspace
 from persistence.tenancy import TenantContext
@@ -611,3 +611,19 @@ class MainGoalServiceReadTests(TestCase):
         self.assertEqual([v["sequence_number"] for v in versions], [1, 2])
         self.assertEqual(versions[0]["label"], "v1")
         self.assertEqual(versions[1]["label"], "v2")
+
+
+class MainGoalTitleTests(TestCase):
+    """#2492: the derived title is the first non-empty line, capped."""
+
+    def test_first_non_empty_line(self):
+        assert main_goal_title("\n  Zeitmaschine ohne Plutonium  \nzweite Zeile") == (
+            "Zeitmaschine ohne Plutonium"
+        )
+
+    def test_empty_content_has_no_title(self):
+        assert main_goal_title("") == ""
+        assert main_goal_title(None) == ""
+
+    def test_long_content_is_capped(self):
+        assert len(main_goal_title("x" * 500)) == 200

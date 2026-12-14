@@ -135,7 +135,7 @@ from application.import_idempotency import (
 from application.import_idempotency import (
     finalize_success as finalize_idempotency_success,
 )
-from application.main_goal_service import MainGoalService
+from application.main_goal_service import MainGoalService, main_goal_title
 # Plan B B6-T2 (#879): the Milestone write entry point (ADR-01).
 from application.milestone_service import MilestoneService
 # Plan F F3-T5: the WorkItem artifact's single write entry point (ADR-01).
@@ -1610,6 +1610,9 @@ def _main_goal_to_dict(main_goal: Any) -> dict[str, Any]:
             else None
         ),
         "sequence_number": main_goal.sequence_number,
+        # #2492: MainGoal has no title column; expose the derived one so a
+        # generic artifact list can address the row (the full text is content).
+        "title": main_goal_title(main_goal.content),
         "content": main_goal.content,
         "source": getattr(main_goal, "source", "manual"),
         "generated_from_goal_ids": list(getattr(main_goal, "generated_from_goal_ids", []) or []),

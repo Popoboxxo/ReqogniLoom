@@ -125,6 +125,8 @@ def test_main_goal_read_returns_approved_version():
     # The approve result must already carry the full object, not just
     # {id, sequence_number, status} — clients render it directly.
     assert approved.data["main_goal"]["content"] == "v1 content"
+    # #2492: derived title, so the row is addressable without a title column.
+    assert approved.data["main_goal"]["title"] == "v1 content"
     assert approved.data["main_goal"]["status"] == "Freigegeben"
 
     versions = group.execute_tool(

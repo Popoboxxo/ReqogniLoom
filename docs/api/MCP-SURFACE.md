@@ -194,6 +194,18 @@ table in §1 and §2 **in the same change**, with the new version and commit.
 | `workflow_default` | 9 | `workflow_default.add_state`, `workflow_default.add_transition`, `workflow_default.delete_state`, `workflow_default.delete_transition`, `workflow_default.get`, `workflow_default.initialize`, `workflow_default.list`, `workflow_default.update_state`, `workflow_default.update_transition` |
 | `workspace` | 16 | `workspace.clone`, `workspace.close`, `workspace.context_graph_settings`, `workspace.create`, `workspace.delete`, `workspace.get_context`, `workspace.get_preferences`, `workspace.list`, `workspace.llm_system_prompt`, `workspace.reactivate`, `workspace.rebuild_context_graph`, `workspace.resolve_references`, `workspace.set_preset`, `workspace.set_review_policy`, `workspace.set_tiers`, `workspace.update` |
 
+### The `requirement_bundle` group (REST parity lives on the architecture route)
+
+`requirement_bundle.export` is the MCP twin of
+`GET /api/v1/architecture/{element_id}/requirement-bundle/` — the bundle is scoped to an
+architecture element subtree, so there is deliberately no standalone
+`/api/v1/requirement-bundles/` resource (a probe against it answers 404, #2491).
+`requirement_bundle.compression_status` polls
+`GET /api/v1/bundle-compression-status/{task_id}/`, and
+`requirement_bundle.attribute_schema` mirrors `GET /api/v1/attribute-schema/`.
+Coverage matrices that only probe REST should read these three routes, not a
+`requirement-bundles` collection.
+
 ### The `workflow_default` group (tenant-wide workflow defaults, P1.8/M-11)
 
 The MCP twin of the REST `/api/v1/workflow-defaults/` surface. Nine tools over
