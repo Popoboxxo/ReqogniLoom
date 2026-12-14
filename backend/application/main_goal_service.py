@@ -89,6 +89,28 @@ def _is_sequence_number_collision(exc: IntegrityError) -> bool:
     return _SEQUENCE_CONSTRAINT_NAME in str(exc)
 
 
+#: Upper bound of the derived one-line title (same order as a list label).
+_MAIN_GOAL_TITLE_MAX = 200
+
+
+def main_goal_title(content: str | None) -> str:
+    """Return a one-line, list-friendly title derived from *content* (#2492).
+
+    ``MainGoal`` is the only artifact type with no title column: it stores a
+    free-text ``content``. A generic artifact list that reads ``title`` from
+    every entity therefore rendered ``null`` for it and the row could not be
+    addressed in review or audit. Rather than a schema migration, the read
+    surfaces expose this derived value: the first non-empty line, trimmed and
+    capped at :data:`_MAIN_GOAL_TITLE_MAX` characters. The full text stays in
+    ``content``.
+    """
+    for line in (content or "").splitlines():
+        stripped = line.strip()
+        if stripped:
+            return stripped[:_MAIN_GOAL_TITLE_MAX]
+    return ""
+
+
 class MainGoalService(ServiceBase):
     """MainGoal CRUD-ish service: manual create, AI aggregation, approval.
 

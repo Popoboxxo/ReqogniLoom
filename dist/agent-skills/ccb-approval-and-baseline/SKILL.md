@@ -1,6 +1,6 @@
 ---
 name: ccb-approval-and-baseline
-description: 'Use when recording architectural decisions (ADRs), tracking issues, running a Change Control Board approval, or creating a baseline in a ReqogniLoom workspace. Also triggers when someone decides between alternatives or changes/withdraws an existing decision ("wir nehmen X statt Y", "fliegt raus", "statt X jetzt Y") — a change becomes a ChangeRequest.'
+description: 'Use when recording architectural decisions (ADRs), tracking issues, running a Change Control Board approval, or creating a baseline in a ReqogniLoom workspace. Also triggers on everyday wording: a decision between alternatives or a change/withdrawal of one ("wir nehmen X statt Y", "fliegt raus", "statt X jetzt Y" -> ChangeRequest), and a request to freeze a state ("lege eine Baseline an", "friere den Stand ein", "Vergleichsstand", "snapshot for comparison") -> baseline.create with the current scope.'
 ---
 
 # CCB Approval and Baseline Management

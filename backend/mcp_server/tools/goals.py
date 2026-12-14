@@ -25,7 +25,7 @@ from application.base import (
     ValidationError,
 )
 from application.goal_service import GoalService
-from application.main_goal_service import MainGoalService
+from application.main_goal_service import MainGoalService, main_goal_title
 from auth_tenancy.context import AuthContext
 from mcp_server.protocol_handler import ToolResult
 from mcp_server.tools.base import (
@@ -122,6 +122,8 @@ def _main_goal_payload(
         "id": str(main_goal.id),
         "workspace_id": str(main_goal.workspace_id),
         "sequence_number": main_goal.sequence_number,
+        # #2492: derived one-line title (no title column exists).
+        "title": main_goal_title(main_goal.content),
         "content": main_goal.content,
         "source": main_goal.source,
         "status": resolve_engine_status(

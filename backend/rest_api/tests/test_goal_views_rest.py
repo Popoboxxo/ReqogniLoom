@@ -147,14 +147,19 @@ def test_main_goal_create_retrieve_list_roundtrip() -> None:
     created = _create_main_goal(client, workspace)
     main_goal_id = created["id"]
     assert created["source"] == "manual"
+    # #2492: MainGoal has no title column; the read surfaces expose a derived
+    # one-line title so a generic artifact list can address the row.
+    assert created["title"] == "the product shall delight its users"
 
     detail = client.get(f"/api/v1/main-goals/{main_goal_id}/")
     assert detail.status_code == 200, detail.content
     assert detail.json()["content"] == created["content"]
+    assert detail.json()["title"] == created["title"]
 
     listed = client.get(f"/api/v1/main-goals/?workspace_id={workspace.id}")
     assert listed.status_code == 200, listed.content
     assert [row["id"] for row in listed.json()["results"]] == [main_goal_id]
+    assert listed.json()["results"][0]["title"] == created["title"]
 
     missing = client.get(f"/api/v1/main-goals/{uuid.uuid4()}/")
     assert missing.status_code == 404, missing.content

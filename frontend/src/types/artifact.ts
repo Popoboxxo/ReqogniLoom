@@ -89,6 +89,11 @@ export interface MainGoal {
    */
   artifact_id?: UUID;
   sequence_number: number;
+  /**
+   * #2492: derived from `content` by the server (MainGoal has no title
+   * column) so a generic artifact list can label the row.
+   */
+  title?: string;
   content: string;
   source: "ai" | "manual";
   generated_from_goal_ids?: string[];

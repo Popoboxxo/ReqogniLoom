@@ -1267,6 +1267,9 @@ class MainGoalSerializer(
     # #1763: see AdrSerializer.artifact_id — Inspector comment panel parity.
     artifact_id = serializers.UUIDField(read_only=True, allow_null=True)
     sequence_number = serializers.IntegerField(read_only=True)
+    # #2492: derived from ``content`` (MainGoal has no title column); read-only,
+    # never accepted on write.
+    title = serializers.CharField(read_only=True)
     content = SanitizedCharField(max_length=20000)
     source = serializers.ChoiceField(choices=["ai", "manual"], read_only=True)
     generated_from_goal_ids = serializers.ListField(
