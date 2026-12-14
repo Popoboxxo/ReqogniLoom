@@ -24,6 +24,8 @@ vi.mock("../../api/client", () => ({
   extractErrorMessage: vi.fn().mockReturnValue("Error"),
   setAuthToken: vi.fn(),
   setUnauthorizedHandler: vi.fn(),
+  // #2472: WorkspaceContext registers this handler on mount.
+  setWorkspaceForbiddenHandler: vi.fn(),
   apiClient: {
     get: vi.fn((path?: string) =>
       Promise.resolve(
