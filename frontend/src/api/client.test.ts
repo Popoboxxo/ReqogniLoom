@@ -75,9 +75,9 @@ describe("apiClient — 401 vs 403 handling (REQ-051)", () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(mockResponse(403));
     const workspaceId = "11111111-2222-3333-4444-555555555555";
 
-    await expect(
-      apiClient.get(`/workspaces/${workspaceId}/banner/`)
-    ).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(apiClient.get(`/workspaces/${workspaceId}/banner/`)).rejects.toBeInstanceOf(
+      ForbiddenError
+    );
 
     expect(forbiddenHandler).toHaveBeenCalledWith(workspaceId);
     setWorkspaceForbiddenHandler(null);
