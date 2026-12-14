@@ -17,13 +17,14 @@ import {
   readFileSync,
   readdirSync,
   renameSync,
+  rmdirSync,
   rmSync,
   statSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
 
@@ -63,10 +64,53 @@ function secureFile(path) {
   }
 }
 
+/**
+ * Walk up from *start* until *marker* exists; return that directory or null.
+ */
+function findUp(start, marker) {
+  let dir = start;
+  for (;;) {
+    if (existsSync(join(dir, marker))) return dir;
+    const parent = dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+/**
+ * Directory holding the switch, queue and status.
+ *
+ * Resolution order:
+ *   1. `REQNILOOM_LISTEN_DIR` (explicit override, e.g. one profile per shell),
+ *   2. a repository-local `.reqogniloom/` at the nearest git root (capture
+ *      scoped per project; its queue never mixes with another repository's),
+ *   3. the machine-wide `~/.reqogniloom/listen` (the historical default).
+ *
+ * A repository opts in by creating `.reqogniloom/` (``listen on … --repo``
+ * does that); add it to that project's `.gitignore`.
+ */
 export function stateDir() {
   const configured = (process.env.REQNILOOM_LISTEN_DIR || "").trim();
   if (configured) return configured;
+  // Repo scope is anchored at the GIT ROOT, never at any ancestor: the global
+  // state itself lives under $HOME, which is an ancestor of every checkout
+  // below it. The switch file is the marker, so a half-cleaned directory does
+  // not shadow the global switch forever.
+  const repoRoot = findUp(process.cwd(), ".git");
+  if (repoRoot) {
+    const repoDir = join(repoRoot, ".reqogniloom", "listen");
+    if (existsSync(join(repoDir, LISTEN_FILE))) return repoDir;
+  }
   return join(homedir(), ".reqogniloom", "listen");
+}
+
+/** Human-readable description of which level stateDir() resolved. */
+export function stateScope() {
+  if ((process.env.REQNILOOM_LISTEN_DIR || "").trim()) return "override";
+  const repoRoot = findUp(process.cwd(), ".git");
+  const repoSwitch =
+    repoRoot && existsSync(join(repoRoot, ".reqogniloom", "listen", LISTEN_FILE));
+  return repoSwitch ? "repo" : "global";
 }
 
 function ensureDir() {
@@ -546,6 +590,7 @@ function formatStatus(server) {
   const status = readStatus();
   const lines = [
     `Local switch:  ${isEnabled(switchValue) ? "ON" : "OFF"}`,
+    `Scope:         ${stateScope()} (${stateDir()})`,
     `Workspace:     ${switchValue.workspace_id || "(not configured)"}`,
   ];
   if (server) lines.push(`Server switch: ${server}`);
@@ -585,20 +630,35 @@ async function serverSwitch() {
 
 function usage() {
   return [
-    "Usage: reqogniloom-listen on <workspace_id> | off | status",
+    "Usage: reqogniloom-listen on <workspace_id> [--repo] | off [--repo] | status",
     "",
     "  on       enable ambient capture (needs an explicit workspace_id)",
     "  off      disable it and delete anything still queued",
     "  status   show the local switch, the server switch, the queue and the last result",
+    "  --repo   scope to this repository (.reqogniloom/ in the git root) instead of",
+    "           the machine-wide ~/.reqogniloom/listen; off --repo removes the override",
   ].join("\n");
 }
 
 export async function main(argv) {
-  const action = (argv[0] || "status").toLowerCase();
+  // ``--repo`` retargets every read/write of this invocation to the repository
+  // state by setting the documented override for the rest of the process.
+  let args = [...argv];
+  const repoIndex = args.indexOf("--repo");
+  const repoRequested = repoIndex !== -1;
+  if (repoRequested) {
+    args = args.filter((_value, index) => index !== repoIndex);
+    const root = findUp(process.cwd(), ".git") || process.cwd();
+    const repoDir = join(root, ".reqogniloom", "listen");
+    mkdirSync(repoDir, { recursive: true, mode: 0o700 });
+    secureDir(repoDir);
+    process.env.REQNILOOM_LISTEN_DIR = repoDir;
+  }
+  const action = (args[0] || "status").toLowerCase();
   ensureDir();
   if (action === "on") {
     const current = readSwitch();
-    const workspaceId = argv[1] || current.workspace_id;
+    const workspaceId = args[1] || current.workspace_id;
     if (!workspaceId) {
       console.log("Usage: reqogniloom-listen on <workspace_id> (the workspace must be explicit)");
       return 2;
@@ -614,6 +674,22 @@ export async function main(argv) {
     return 0;
   }
   if (action === "off") {
+    if (repoRequested) {
+      // Remove the repository override (switch, queue and status) instead of
+      // storing "off" there: a stored off would shadow the global switch
+      // forever. The now-unused directory goes too, so the scope falls back.
+      const repoDir = stateDir();
+      const removed = clearPending();
+      try {
+        rmSync(repoDir, { recursive: true, force: true });
+        rmdirSync(dirname(repoDir));
+      } catch {
+        // A non-empty parent (another file in .reqogniloom/) stays.
+      }
+      console.log("Listen mode: repo override removed (the global switch applies again).");
+      console.log(`Deleted ${removed.queued + removed.incoming} pending message(s).`);
+      return 0;
+    }
     saveSwitch({ enabled: false, workspaceId: readSwitch().workspace_id });
     const removed = clearPending();
     console.log("Listen mode: OFF (local).");

@@ -62,10 +62,31 @@ SEEN_FILE = "capture-seen.json"
 # -- paths and file helpers -------------------------------------------------
 
 
+def _repo_listen_dir() -> Path | None:
+    """The repo-local switch, anchored at the nearest git root.
+
+    Deliberately not "any ancestor": the global state lives under ``$HOME``,
+    which is an ancestor of every checkout below it.
+    """
+    current = Path.cwd().resolve()
+    for directory in (current, *current.parents):
+        if (directory / ".git").exists():
+            candidate = directory / ".reqogniloom" / "listen"
+            if (candidate / "listen.json").exists():
+                return candidate
+            return None
+    return None
+
+
 def listen_dir() -> Path:
     configured = (os.environ.get("REQNILOOM_LISTEN_DIR") or "").strip()
     if configured:
         return Path(configured)
+    # Parität mit dem OpenCode-Relay: ein Repo-lokaler Schalter gilt vor dem
+    # maschinenweiten Pfad.
+    repo = _repo_listen_dir()
+    if repo is not None:
+        return repo
     return Path.home() / ".reqogniloom" / "listen"
 
 

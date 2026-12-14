@@ -147,6 +147,17 @@ def test_npm_package_is_generated_and_versioned(tmp_path):
     assert '"chat.message": v1ChatMessage' in module
     assert 'hook("prompt", v2SessionPrompt)' in module
     assert (package_dir / "listen.mjs").is_file()
+    # Repo-scoped listen state (#2498): a repo-local .reqogniloom/ wins over
+    # the machine-wide default, and the command documents the opt-in.
+    listen_relay = (package_dir / "listen.mjs").read_text(encoding="utf-8")
+    assert "function findUp(" in listen_relay
+    assert 'findUp(process.cwd(), ".git")' in listen_relay
+    assert 'join(repoRoot, ".reqogniloom", "listen")' in listen_relay
+    assert "REQNILOOM_LISTEN_DIR" in listen_relay
+    listen_command = (package_dir / "command" / "reqogniloom-listen.md").read_text(
+        encoding="utf-8"
+    )
+    assert "--repo" in listen_command and ".reqogniloom/" in listen_command
     assert (package_dir / "command" / "reqogniloom-listen.md").is_file()
     # No literal key anywhere in the package (module, manifest, skills, docs).
     for name, content in _package_files(package_dir).items():

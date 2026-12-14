@@ -1534,6 +1534,12 @@
     }
   },
   "settings": {
+    "capture": {
+      "title": "Listening (ambient capture)",
+      "hint": "Lets ReqogniLoom capture user messages from clients in this workspace and turn them into artifact proposals.",
+      "enable": "Allow listening for this workspace",
+      "localSwitch": "The client's local switch must be on as well (reqogniloom-listen on <workspace_id>), and the API key needs the capture right."
+    },
     "unsaved": {
       "title": "Unsaved changes",
       "message": "This tab has unsaved changes. Switching tabs discards them.",
