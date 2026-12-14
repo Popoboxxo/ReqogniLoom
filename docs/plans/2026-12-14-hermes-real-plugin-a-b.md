@@ -96,26 +96,35 @@ davon unabhängig umgesetzt.
 
 ## Paket B – Fachliches Dashboard in die neue Web/Desktop-UI
 
-### B0. Inventar (vor dem Port)
+### B0. Inventar (vor dem Port) — Ergebnis 2026-12-14
 
-| Alt (`integrations/hermes-plugin/reqogniloom/src`) | Neu (`dashboard/dist/index.js`) |
-|---|---|
-| `ConnectScreen` (Server-URL/Key) | vorhanden (Server-Verwaltung) |
-| `RequirementsList` / `RequirementDetail` / `RequirementForm` | teilweise (Artefakt-Liste, schema-getriebene Formulare) |
-| `InterviewListView` / `InterviewFormView` | Interview nur über Slash-Command |
-| `ReqogniLoomPanel` (Shell, Statusbar) | Tab-Shell |
+Der Tab ist bereits weiter als angenommen (`dashboard/dist/index.js`, 2492 Zeilen, buildless):
 
-Der Port ist abgeschlossen, wenn jede Alt-Ansicht im Tab erreichbar ist und das Alt-Panel nur noch
-als Dokumentation existiert.
+| Alt (`integrations/hermes-plugin/reqogniloom/src`) | Neu (`dashboard/dist/index.js`) | Rest |
+|---|---|---|
+| `ConnectScreen` (Server-URL/Key) | `ServersPanel` mit Multi-Server-Registry, Health, Write-Gate | keiner (Alt-Felder nur abgleichen) |
+| `RequirementsList` / `RequirementDetail` / `RequirementForm` | Artefaktliste + schema-getriebene `CreateFlow`/`LinkFlow`-Formulare, Tool-Konsole über den gesamten MCP-Katalog | Detail-Traceability-Panel prüfen |
+| `InterviewListView` / `InterviewFormView` | Interview-Tabelle + `InterviewPanel` (chat, formalize, abandon) | Listendetail-Parität |
+| `ReqogniLoomPanel` (Shell, Statusbar) | Tab-Shell (Read / Write / Tools / Servers / Admin) | Statusbar entfällt im Web-Tab |
+| Review/Write-Bestätigung | `ReviewQueue` + Bestätigungs-Token in `plugin_api.py` | keiner |
 
-### B1–B4. Schnitte
+Damit ist B **kein großer Port**, sondern ein Diff-Abgleich plus Ablösung des Alt-Panels.
+Die Slices reduzieren sich auf:
 
-1. **B1 Interview im Tab**: Liste + Formular (gleiche `interview.*`-Tools wie der Slash-Command).
-2. **B2 Requirement-Detail/Formular**: aus dem schema-getriebenen Formular des Tabs heraus öffnen,
-   inkl. Traceability-Panel.
-3. **B3 Server/Connect**: Alt-Panel-Felder gegen den Tab-Abgleich; kein doppelter Registry-Code.
-4. **B4 Review/Write-Gate**: Vorschlags-Inbox + Bestätigungsfluss aus `plugin_api.py` im Tab
-   sichtbar machen.
+### B1. Interview-Parität
+Felder der Alt-Formulare gegen den `InterviewPanel` abgleichen (fehlende Felder ergänzen),
+Tabelle und Chat auf denselben Datenstand bringen.
+
+### B2. Requirement-Detail
+Traceability-/Kommentar-Panel im Tab prüfen und ggf. ergänzen; die Formulare bleiben
+schema-getrieben (keine handgeschriebenen Felder).
+
+### B3. Server/Connect-Abgleich
+Alt-Panel-Felder gegen `ServersPanel` abgleichen, doppelten Registry-Code vermeiden.
+
+### B4. Alt-Panel ablösen
+`integrations/hermes-plugin` als deprecated markieren (README), sobald B1–B3 abgeglichen sind;
+der Tab ist die einzige Web/Desktop-Oberfläche.
 
 ### B5. Technische Entscheidung
 
