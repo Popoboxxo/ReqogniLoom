@@ -4833,6 +4833,10 @@ class DocumentViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
     """
 
     serializer_class = DocumentSerializer
+    # #2469: without this the WorkflowTransitionsMixin's attribute guard is a
+    # no-op (it reads ``self.attribute_item_type``), so REST accepted extended
+    # values that MCP already rejects.
+    attribute_item_type = "Document"
     preset_endpoint_key = ""
     workflow_item_type = "Document"
 
@@ -5045,10 +5049,22 @@ class DocumentViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         data = ser.validated_data
+        ctx = get_auth_context(request)
+        workspace_uuid = UUID(str(data["workspace_id"]))
+        # #2469: run the resolved-definition guard here too. Without it REST
+        # accepted an out-of-rule extended value that the identical MCP call
+        # rejects (the transport-contract matrix caught exactly that gap).
+        definition_error = self._validate_attribute_definition(
+            ctx,
+            workspace_uuid,
+            dict(request.data) if isinstance(request.data, dict) else {},
+            None,
+        )
+        if definition_error is not None:
+            return definition_error
         try:
-            ctx = get_auth_context(request)
             item = self._svc().create_document(
-                workspace_id=UUID(str(data["workspace_id"])),
+                workspace_id=workspace_uuid,
                 ctx=ctx,
                 title=data["title"],
                 kind=data["kind"],
@@ -5116,6 +5132,33 @@ class DocumentViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         data = ser.validated_data
+        ctx = get_auth_context(request)
+        # #2469: same guard as create, on the fields this PATCH actually sends.
+        # The workspace comes from the stored document -- the request only
+        # carries its id.
+        try:
+            existing = self._svc().get_document(UUID(pk), ctx)
+        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
+            return _service_error_response(exc, lang)
+        definition_error = self._validate_attribute_definition(
+            ctx,
+            existing.workspace_id,
+            {
+                key: data[key]
+                for key in (
+                    "title",
+                    "kind",
+                    "description",
+                    "body",
+                    "doc_date",
+                    "custom_fields",
+                )
+                if key in data
+            },
+            {"__exists__": True},
+        )
+        if definition_error is not None:
+            return definition_error
         # PATCH semantics: `doc_date` and `custom_fields` use a sentinel in the
         # service, so forwarding `None` for an omitted key would clear the
         # stored value. Only forward what the request actually carried.
@@ -5125,7 +5168,6 @@ class DocumentViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         if "custom_fields" in data:
             extra_kwargs["custom_fields"] = data["custom_fields"]
         try:
-            ctx = get_auth_context(request)
             item = self._svc().update_document(
                 document_id=UUID(pk),
                 ctx=ctx,
