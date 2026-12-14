@@ -11,6 +11,7 @@ import { render, screen, fireEvent, waitFor, within } from "@testing-library/rea
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { GlobalSearch } from "./GlobalSearch";
 import { searchApi, DEFAULT_SEARCH_MIN_SCORE } from "../../api/search";
+import { requirementsApi } from "../../api/requirements";
 import type { SearchResponse } from "../../api/search";
 import { PLACEHOLDER_WORKSPACE_ID } from "../../utils/workspaceId";
 
@@ -21,6 +22,10 @@ vi.mock("../../api/search", async (importOriginal) => {
     searchApi: { search: vi.fn() },
   };
 });
+
+vi.mock("../../api/requirements", () => ({
+  requirementsApi: { listAll: vi.fn(), coverageReport: vi.fn() },
+}));
 
 const workspaceState = vi.hoisted(() => ({ activeWorkspaceId: "ws-1" }));
 
@@ -41,6 +46,10 @@ const TRANSLATIONS: Record<string, string> = {
   "nav.searchModePartial": "Semantische Treffer unvollständig.",
   "nav.searchLimitHint": "Suchanfragen sind auf {{max}} Zeichen begrenzt.",
   "nav.searching": "Suche läuft...",
+  "nav.searchSuggestionBadge": "Filter",
+  "nav.searchFilters": "Erkannte Filter",
+  "nav.searchFilterRemove": "Filter entfernen",
+  "nav.searchFilteredCount": "{{shown}} von {{total}} Treffern angezeigt",
 };
 
 vi.mock("react-i18next", () => ({
@@ -378,5 +387,67 @@ describe("GlobalSearch (#2103)", () => {
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(searchApi.search).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("global-search-empty")).toBeInTheDocument();
+  });
+
+  it("offers a filter suggestion while typing and applies it", async () => {
+    vi.mocked(searchApi.search).mockResolvedValue(response());
+    renderSearch();
+
+    await typeQuery("offene Risi");
+
+    const suggestion = await screen.findByTestId("global-search-suggestion");
+    expect(suggestion).toHaveTextContent("Risiko");
+
+    fireEvent.click(suggestion);
+
+    const input = screen.getByTestId("global-search") as HTMLInputElement;
+    expect(input.value).toBe("offene Risiko");
+    await waitFor(() =>
+      expect(searchApi.search).toHaveBeenCalledWith("offene Risiko", "ws-1", expect.anything())
+    );
+  });
+
+  it("shows the recognised filters as removable chips", async () => {
+    vi.mocked(searchApi.search).mockResolvedValue(response());
+    renderSearch();
+
+    await typeQuery("Risiko offen");
+
+    const chips = await screen.findAllByTestId("global-search-filter-chip");
+    expect(chips.map((chip) => chip.textContent)).toEqual(["Risiko ×", "offen ×"]);
+
+    fireEvent.click(chips[0]);
+
+    const input = screen.getByTestId("global-search") as HTMLInputElement;
+    expect(input.value).toBe("offen");
+    await waitFor(() =>
+      expect(searchApi.search).toHaveBeenCalledWith("offen", "ws-1", expect.anything())
+    );
+  });
+
+  it("answers a requirement-only sentence from the requirement list, not similarity", async () => {
+    vi.mocked(requirementsApi.listAll).mockResolvedValue([
+      {
+        id: "11111111-1111-1111-1111-111111111111",
+        workspace_id: "ws-1",
+        title: "Begrüßung doppelt",
+        description: "",
+        status: "Entwurf",
+      },
+    ] as never);
+    vi.mocked(requirementsApi.coverageReport).mockResolvedValue({
+      summary: { uncovered_requirement_ids: ["11111111-1111-1111-1111-111111111111"] },
+      requirements: [],
+    } as never);
+    renderSearch();
+
+    await typeQuery("offene Anforderungen ohne Testfall");
+
+    await waitFor(() => expect(requirementsApi.listAll).toHaveBeenCalledWith("ws-1", {}));
+    expect(requirementsApi.coverageReport).toHaveBeenCalledWith("ws-1");
+    expect(searchApi.search).not.toHaveBeenCalled();
+    const results = await screen.findAllByTestId("global-search-result");
+    expect(results).toHaveLength(1);
+    expect(results[0]).toHaveTextContent("Begrüßung doppelt");
   });
 });
