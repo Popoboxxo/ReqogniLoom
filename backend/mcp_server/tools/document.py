@@ -60,6 +60,7 @@ from mcp_server.tools.base import (
     soft_delete_reason,
     soft_delete_reason_properties,
     transport_safe,
+    validate_artifact_write,
     workspace_query_required,
 )
 from persistence.errors import PermissionDeniedError
@@ -599,6 +600,17 @@ class DocumentToolGroup(BaseToolGroup):
         except ValueError as exc:
             return ToolResult.error("VALIDATION_ERROR", str(exc))
 
+        # #2469: the same attribute-definition gate every other artifact group
+        # runs on create (the REST ViewSet applies it too). Without it a
+        # required attribute could be omitted here while the identical REST
+        # call was rejected -- one of the ways an agent ended up with artifacts
+        # whose mandatory fields stayed empty.
+        definition_error = validate_artifact_write(
+            auth_context, _ITEM_TYPE, workspace_id, dict(params), None
+        )
+        if definition_error is not None:
+            return definition_error
+
         try:
             document = self._svc().create_document(
                 workspace_id=workspace_id,
@@ -793,6 +805,34 @@ class DocumentToolGroup(BaseToolGroup):
                 return ToolResult.error("VALIDATION_ERROR", str(exc))
         if "custom_fields" in params:
             sentinels["custom_fields"] = params["custom_fields"]
+
+        # #2469: gate the changed fields like create/REST do. The workspace is
+        # read from the stored document (the tool only carries its id).
+        try:
+            existing = self._svc().get_document(document_id, auth_context)
+        except (NotFoundError, PermissionDeniedError) as exc:
+            return _validation_error(exc)
+        changed_fields = {
+            key: params[key]
+            for key in (
+                "title",
+                "kind",
+                "description",
+                "body",
+                "doc_date",
+                "custom_fields",
+            )
+            if key in params
+        }
+        definition_error = validate_artifact_write(
+            auth_context,
+            _ITEM_TYPE,
+            existing.workspace_id,
+            changed_fields,
+            {"__exists__": True},
+        )
+        if definition_error is not None:
+            return definition_error
 
         try:
             document = self._svc().update_document(
