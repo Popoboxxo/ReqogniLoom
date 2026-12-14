@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - fix(icd): `PATCH /api/v1/icds/{id}/` persists `name` (the manager merged every contract field except it, so the call answered `200` with a bumped version and the old name), and a payload that changes nothing no longer records a revision or advances the version counter (#2435)
 
 ### Fixed
+- fix(mcp): `document.create`/`document.update` run the same attribute-definition gate as the other artifact groups and REST (#2469) — a required or out-of-rule attribute can no longer be written through MCP while the identical REST call is rejected.
 - fix(mcp): a workspace-fenced API key's `tools/list` resolves roles inside its fence instead of hiding every write tool (#2467); `tool_groups: ["*"]` now means every group instead of the one tool an exact-prefix match left.
 - fix(mcp): an unknown tool name suggests the nearest valid tools (or lists the group) instead of a bare "not found" (#2465).
 - fix(api): `POST /workspaces/{id}/members/` accepts the GET shape `roles: [x]` when it carries exactly one role and rejects a multi-role echo with a clear message (#2464).
