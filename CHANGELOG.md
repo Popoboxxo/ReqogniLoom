@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - fix(attribute): `document.*` writes run the attribute-definition gate on **both** transports (#2469) — the MCP group never called `validate_artifact_write` and the REST ViewSet had no `attribute_item_type`, so a required or out-of-rule extended value was accepted there while every other artifact type rejected it.
+- ci(client-smoke): the real-client smoke matrix provisions Claude Code (`@anthropic-ai/claude-code`) and Codex (`@openai/codex`) instead of only OpenCode; the Hermes leg is removed (no reproducible `hermes` installer in this repo) and Antigravity stays manual (#2424, E5 decided 2026-12-14: documented manual acceptance, no hosted runner has `pclmulqdq`).
+- docs(clients): the Stage-2 checklist no longer asks to replace a `<host>` placeholder in `server.json` — it already uses the `{host}` URL template that the install provides (ENT-D6 = A) (#1230).
+- fix(capture): the extraction prompt advertises every enum field with its catalogue options (e.g. `stakeholder [customer|end_user|operations|maintenance|regulator|supplier]`) and a `StakeholderNeed` proposal persists `stakeholder` on its backing Artifact through the shared gateway (#2457) — previously the field was rejected as unknown, so every captured need had `stakeholder=[]`.
 - fix(mcp): a workspace-fenced API key's `tools/list` resolves roles inside its fence instead of hiding every write tool (#2467); `tool_groups: ["*"]` now means every group instead of the one tool an exact-prefix match left.
 - fix(mcp): an unknown tool name suggests the nearest valid tools (or lists the group) instead of a bare "not found" (#2465).
 - fix(api): `POST /workspaces/{id}/members/` accepts the GET shape `roles: [x]` when it carries exactly one role and rejects a multi-role echo with a clear message (#2464).

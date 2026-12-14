@@ -19,6 +19,7 @@ adapter reject every proposal with a ValidationError.
 from __future__ import annotations
 
 import inspect
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -36,6 +37,8 @@ from application.stakeholder_need_service import StakeholderNeedService
 from application.test_service import TestService
 from auth_tenancy.context import AuthContext
 from persistence.models import GlossaryTerm
+
+logger = logging.getLogger(__name__)
 
 # #2044: reserved key the SINGLE-mode formalize path uses to carry the
 # human-answer provenance of a TestCase to this adapter. It is never a protocol
@@ -66,7 +69,43 @@ def _requirement(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifac
 
 
 def _stakeholder_need(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifactRef:
-    dto = StakeholderNeedService().create(ctx=ctx, workspace_id=workspace_id, **fields)
+    """Create a StakeholderNeed, persisting its Artifact carrier field.
+
+    ADR-006 / #2457: ``stakeholder`` is an ISO-42010 classification stored on
+    the backing ``Artifact`` (a LIST, which ``custom_fields`` cannot carry), not
+    a kwarg of ``StakeholderNeedService.create``. It is split off here and
+    written through the same gateway REST/MCP use, so the capture proposal can
+    actually set it instead of having it rejected as an unknown field.
+    """
+    adapter_fields = dict(fields)
+    stakeholder = adapter_fields.pop("stakeholder", None)
+    dto = StakeholderNeedService().create(
+        ctx=ctx, workspace_id=workspace_id, **adapter_fields
+    )
+    if stakeholder:
+        from application.artifact_attribute_gateway import (
+            ArtifactAttributeGateway,
+            AttributeValues,
+        )
+        from application.attribute_definition_service import (
+            AttributeDefinitionNotFound,
+        )
+
+        try:
+            ArtifactAttributeGateway().write(
+                ctx,
+                "StakeholderNeed",
+                dto,
+                AttributeValues(core={"stakeholder": list(stakeholder)}),
+            )
+        except AttributeDefinitionNotFound:
+            # A workspace without a bootstrapped definition cannot validate the
+            # option list; the create above stays successful (same no-op rule
+            # as mcp_server.tools.system_fields.apply_system_fields).
+            logger.debug(
+                "stakeholder not persisted for need %s: no attribute definition",
+                dto.id,
+            )
     return CreatedArtifactRef(
         artifact_id=dto.artifact_id, artifact_type="StakeholderNeed", entity_id=dto.id
     )
@@ -327,8 +366,20 @@ def _signature_field_names(method: Callable[..., Any]) -> frozenset[str]:
 # Computed once at import so validation stays stable even if a test patches a
 # create_X() with a Mock (a patched MagicMock's signature is `(*args, **kwargs)`
 # and would otherwise collapse the allowlist to nothing).
+#: Artifact-level carrier fields a create adapter persists itself (through the
+#: shared attribute gateway), beyond the create_X() kwargs. ADR-006: these are
+#: classifications on the backing ``Artifact`` because they are lists or
+#: multi-value relations the type service does not own. #2457 added
+#: ``StakeholderNeed.stakeholder``; Adr.deciders / Issue.assignee stay out until
+#: their adapters persist them too -- advertising them without a writer would
+#: only move the failure from the allowlist into the adapter.
+_CARRIER_EXTRA_FIELDS: dict[str, frozenset[str]] = {
+    "StakeholderNeed": frozenset({"stakeholder"}),
+}
+
 _ALLOWED_FIELDS_BY_TYPE: dict[str, frozenset[str]] = {
     artifact_type: _signature_field_names(method)
+    | _CARRIER_EXTRA_FIELDS.get(artifact_type, frozenset())
     for artifact_type, method in _CREATE_METHODS.items()
 }
 
