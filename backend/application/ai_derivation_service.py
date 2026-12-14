@@ -374,6 +374,14 @@ ChangeRequest
 Y because …"); a bare noun, a note or a topic is never a glossary entry.
 - Technical talk is still architecture/interface material even without \
 requirements jargon: name the element or contract it implies.
+- Pair base and structure types instead of replacing one with the other: an \
+observed bug is an Issue AND a Risk (plus a TestCase when a concrete check is \
+stated); a wish is a StakeholderNeed AND (when testable) a Requirement; a test \
+description is a TestCase AND a TestPlan when environments/gates/strategy are \
+named; technical structure talk is an ArchitectureElement AND an Icd when \
+fields/events are named. Emit one proposal for EACH type the same sentence \
+supports -- never drop the base type (Issue/StakeholderNeed/TestCase) because \
+a structure type also fits.
 - Copy the title verbatim from the message. Do not add prefixes, suffixes or \
 translations.
 - One proposal per distinct object: a message that names several separate \
