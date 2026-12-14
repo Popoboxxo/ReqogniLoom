@@ -791,3 +791,25 @@ def test_a_ci_statement_is_captured_as_a_test_plan(env, monkeypatch):
     assert "MOST SPECIFIC type" in prompt
     # #2488: structure types must not displace base types.
     assert "Issue AND a Risk" in prompt
+
+
+# ---------------------------------------------------------------------------
+# D1 - a defined term is a materialisable GlossaryTerm proposal
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_a_defined_term_is_captured_as_a_glossary_term(env, monkeypatch):
+    """#2484/D1: the glossary is a definition catalogue, not a junk drawer."""
+    _use_provider(
+        monkeypatch,
+        '[{"operation": "create", "type": "GlossaryTerm", '
+        '"fields": {"term": "CastMate", "definition": "Plugin for greeting and overlay."}, '
+        '"rationale": "explicitly defined"}]',
+    )
+
+    result = _capture(env)
+
+    assert len(result["created"]) == 1, result
+    stored = Suggestion.objects.get(id=result["created"][0])
+    assert stored.target_item_type == "GlossaryTerm"

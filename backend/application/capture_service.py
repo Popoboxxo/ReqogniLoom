@@ -132,9 +132,8 @@ CAPTURE_REJECTED_DEDUP_DAYS = 7
 #: :data:`_CAPTURE_CONTEXT_TYPES`: every type that is offered as update context
 #: can also be born from a message, and each of them has a production create
 #: adapter (``interview_artifact_adapters.ARTIFACT_CREATION_ADAPTERS``).
-#: Types without such an adapter (Icd, Document, GlossaryTerm) stay out until
-#: one exists -- a proposal the accept path cannot materialise would only block
-#: the inbox.
+#: Types without such an adapter (Icd, Document) stay out until one exists --
+#: a proposal the accept path cannot materialise would only block the inbox.
 CAPTURE_CREATE_TYPES = (
     "Requirement",
     "ArchitectureElement",
@@ -150,6 +149,9 @@ CAPTURE_CREATE_TYPES = (
     # #2483: CI/acceptance statements ("red means no release") are a test
     # strategy, not one test case.
     "TestPlan",
+    # #2484/D1: the adapter exists; the prompt only proposes it for a term the
+    # message explicitly defines, so it no longer acts as a junk drawer.
+    "GlossaryTerm",
 )
 
 #: Types whose live titles/versions are offered to the model as context and used
