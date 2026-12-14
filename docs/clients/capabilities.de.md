@@ -30,7 +30,7 @@ Datum und Versionen beziehen sich auf diesen Verifikationslauf, nicht auf das ak
 | Installation mit einem Befehl | ? | ? | ? | ? | ? | ? | ? |
 | **Plugin-Inhalt** | | | | | | | |
 | Tools erreichbar | ◐ | ? | ? | ? | ? | ? | ? |
-| Skills (8) | ◐ | ◐ | ◐ | ? | ? | ◐ | ? |
+| Skills | ◐ | ◐ | ◐ | ? | ? | ◐ | ? |
 | Rollen-Agenten | ✗ | ✗ | ✗ | ✗ | ? | ✗ | ? |
 | Hooks / Mithörmodus (automatische Erfassung) | ◐ | ✗ | ◐ | ◐ | ✗ | ◐ | ◐ |
 | **Workflows** | | | | | | | |
@@ -75,7 +75,7 @@ Datum und Versionen beziehen sich auf diesen Verifikationslauf, nicht auf das ak
 | MCP-Verbindung | ◐ `partial` | Der SSE-Server des Plugins war verbunden, die Tools waren aufrufbar. Ein Aufruf brach unter paralleler Last mittendrin ab; in einem anderen Setup wurde SSE als fehlerhaft gemeldet | `live` (2026-11-21 · Claude Code 2.1.330 · plugin 1.9.0-beta.4 · server 1.9.0-beta.5) | [#1960](https://github.com/Popoboxxo/ReqogniLoom/issues/1960), [#1985](https://github.com/Popoboxxo/ReqogniLoom/issues/1985) |
 | Installation mit einem Befehl | ? `unverified` | dokumentiert (`claude plugin marketplace add`, `install`, `configure`), in dieser Verifikation nicht erneut ausgeführt | — | — |
 | Tools erreichbar | ◐ `partial` | 301 Tools angeboten; 7 haben keinen Handler (`group.*`, `allocation.query`); Vorschläge produzieren (`suggest_level`, `suggest_links`) erfordert einen API-Key mit `actor_type="agent"` — einen Agent-Principal-Key mit schreibfähigem Scope oder einen User-Principal-Plugin-Key mit explizitem `author`-Scope; User-Principal-Keys mit Legacy-`write`/`admin`-Scope und menschliche Bearer-Keys werden abgelehnt (M2-Stempel-Invariante); Annehmen/Ablehnen braucht weiterhin einen User-Key; #1987-Gate nach diesem Lauf korrigiert | `live` (2026-11-21 · Claude Code 2.1.330 · plugin 1.9.0-beta.4 · server 1.9.0-beta.5) | [#1980](https://github.com/Popoboxxo/ReqogniLoom/issues/1980), [#1987](https://github.com/Popoboxxo/ReqogniLoom/issues/1987) |
-| Skills (8) | ◐ `partial` | 8 Skills werden gelistet und geladen; die Texte haben Mängel (Tool-Liste, `workspace_id`); nicht jeder Skill wurde Ende-zu-Ende ausgeführt | `live` (2026-11-21 · Claude Code 2.1.330 · plugin 1.9.0-beta.4 · server 1.9.0-beta.5) | [#1962](https://github.com/Popoboxxo/ReqogniLoom/issues/1962), [#1964](https://github.com/Popoboxxo/ReqogniLoom/issues/1964) |
+| Skills | ◐ `partial` | Die gebündelten Skills werden gelistet und geladen; die Texte haben Mängel (Tool-Liste, `workspace_id`); nicht jeder Skill wurde Ende-zu-Ende ausgeführt | `live` (2026-11-21 · Claude Code 2.1.330 · plugin 1.9.0-beta.4 · server 1.9.0-beta.5) | [#1962](https://github.com/Popoboxxo/ReqogniLoom/issues/1962), [#1964](https://github.com/Popoboxxo/ReqogniLoom/issues/1964) |
 | Rollen-Agenten | ✗ `unsupported` | 7 Agenten ausgeliefert, keiner kann starten (das `tools`-Frontmatter passt zu keinem Tool) | `live` (2026-11-21 · Claude Code 2.1.330 · plugin 1.9.0-beta.4 · server 1.9.0-beta.5) | [#1974](https://github.com/Popoboxxo/ReqogniLoom/issues/1974) |
 | Hooks / Mithörmodus (automatische Erfassung) | ◐ `partial` | Ende-zu-Ende live belegt: eine Nutzernachricht erzeugt ohne zweiten Prompt einen echten Vorschlag; der Hook macht keine Netzwerkarbeit, sondern queued und startet einen detached `--drain`-Worker (überlebt `claude -p`), der per HTTP ausliefert und `listen-status.json` schreibt; `/reqogniloom:listen on\|off\|status` und der Hook teilen `~/.reqogniloom/listen` (Command-Shell hat kein `CLAUDE_PLUGIN_DATA`), `off` stoppt die Erfassung sofort und löscht Ungesendetes (live: 4→4 bei off, 4→5 bei on), Standard aus; ein 60-s-Worker-Timeout deckt die echte Server-LLM-Latenz ab. Der ausgelieferte Server 1.9.0-beta.8 hat die Capture-Route noch nicht (404) — erst nach dem Rollout dieses Stands ist es dort nutzbar; Hermes/OpenCode/Antigravity sind implementiert und ihre Relay-Adapter sind live gegen denselben Server gelaufen; die Host-Hook-Verdrahtung ist dort nicht ausgeführt (Hermes/Antigravity-Runtime fehlt, OpenCode-Hook in der TUI offen), daher weiterhin `partial`. | `live` (2026-11-27 · Claude Code 2.1.332 · plugin main@5c44d839 · branch-built server with capture route · real LLM (opencode_go/beam-free)) | [#2001](https://github.com/Popoboxxo/ReqogniLoom/issues/2001), [#1156](https://github.com/Popoboxxo/ReqogniLoom/issues/1156), [#1201](https://github.com/Popoboxxo/ReqogniLoom/issues/1201) |
 | Interview (einzeln) | ◐ `partial` | alle 8 Artefakttypen lassen sich anlegen; der Update-Zweig (`set_target`) verliert Felder | `live` (2026-11-21 · Claude Code 2.1.330 · plugin 1.9.0-beta.4 · server 1.9.0-beta.5) | [#1982](https://github.com/Popoboxxo/ReqogniLoom/issues/1982), [#1991](https://github.com/Popoboxxo/ReqogniLoom/issues/1991) |
@@ -116,7 +116,7 @@ Datum und Versionen beziehen sich auf diesen Verifikationslauf, nicht auf das ak
 | MCP-Verbindung | ✓ `supported` | nicht erneut ausgeführt | `registry` (tested_version 0.151.0) | — |
 | Installation mit einem Befehl | ? `unverified` | — | — | — |
 | Tools erreichbar | ? `unverified` | — | — | — |
-| Skills (8) | ◐ `partial` | Der Installer kopiert dieselben 8 Skills (byte-identisch mit den Claude-Code-Skills) in das Skills-Verzeichnis des Providers; das Laden im Client wurde nicht ausgeführt. Der Listen-Command wird ebenfalls pro Client bereitgestellt (OpenCode: Installer, Claude: Plugin-Command, Hermes: Slash-Command, Antigravity: LISTEN.md) und ist durch `scripts/tests/test_client_plugin_parity.py` abgesichert. | `repo` (2026-11-21) | — |
+| Skills | ◐ `partial` | Der Installer kopiert die kanonischen Skills (byte-identisch mit den Claude-Code-Skills) in das Skills-Verzeichnis des Providers; das Laden im Client wurde nicht ausgeführt. Der Listen-Command wird ebenfalls pro Client bereitgestellt (OpenCode: Installer, Claude: Plugin-Command, Hermes: Slash-Command, Antigravity: LISTEN.md) und ist durch `scripts/tests/test_client_plugin_parity.py` abgesichert. | `repo` (2026-11-21) | — |
 | Rollen-Agenten | ✗ `unsupported` | keine ausgeliefert (Claude Code liefert 7) | `repo` (2026-11-21) | — |
 | Hooks / Mithörmodus (automatische Erfassung) | ✗ `unsupported` | keine Hook-Dateien ausgeliefert | `repo` (2026-11-21) | — |
 | Interview (einzeln) | ? `unverified` | — | — | — |
@@ -157,7 +157,7 @@ Datum und Versionen beziehen sich auf diesen Verifikationslauf, nicht auf das ak
 | MCP-Verbindung | ✓ `supported` | 2.3.x unverifiziert: lokal 2.3.2 installiert, neuer als die getesteten 1.18.x/2.2.x; nicht erneut ausgeführt | `registry` (tested_version 1.18.x / 2.2.x) | — |
 | Installation mit einem Befehl | ? `unverified` | Installer und Config-Snippets sind vorhanden; `opencode mcp list` zeigt auf dem Verifikationsrechner „No MCP servers configured“ | `repo` (2026-11-21) | — |
 | Tools erreichbar | ? `unverified` | — | — | — |
-| Skills (8) | ◐ `partial` | Der Installer kopiert dieselben 8 Skills (byte-identisch mit den Claude-Code-Skills) in das Skills-Verzeichnis des Providers; das Laden im Client wurde nicht ausgeführt. Der Listen-Command wird ebenfalls pro Client bereitgestellt (OpenCode: Installer, Claude: Plugin-Command, Hermes: Slash-Command, Antigravity: LISTEN.md) und ist durch `scripts/tests/test_client_plugin_parity.py` abgesichert. | `repo` (2026-11-21) | — |
+| Skills | ◐ `partial` | Der Installer kopiert die kanonischen Skills (byte-identisch mit den Claude-Code-Skills) in das Skills-Verzeichnis des Providers; das Laden im Client wurde nicht ausgeführt. Der Listen-Command wird ebenfalls pro Client bereitgestellt (OpenCode: Installer, Claude: Plugin-Command, Hermes: Slash-Command, Antigravity: LISTEN.md) und ist durch `scripts/tests/test_client_plugin_parity.py` abgesichert. | `repo` (2026-11-21) | — |
 | Rollen-Agenten | ✗ `unsupported` | keine ausgeliefert (Claude Code liefert 7) | `repo` (2026-11-21) | — |
 | Hooks / Mithörmodus (automatische Erfassung) | ◐ `partial` | V1 `chat.message` und V2 `session.hook("prompt")` rufen denselben Relay-Kern `listen.mjs`; gemeinsamer State `~/.reqogniloom/listen`, Schalter `node listen.mjs on <workspace_id>\|off\|status`, 60-s-Timeout, fail-open, Standard aus. **Relay live belegt**: echter Vorschlag erzeugt, Status `captured=1`, Queue leer. Der V1-Hook in der TUI wurde nicht ausgeführt (offene TUI-Frage der Spec), daher `partial`. | `live` (2026-11-27 · Relay-Adapter (listen.mjs enqueue + --drain) gegen branch-built Server mit Capture-Route · real LLM (opencode_go/beam-free); Host-Hook nicht ausgeführt) | [#2001](https://github.com/Popoboxxo/ReqogniLoom/issues/2001) |
 | Interview (einzeln) | ? `unverified` | — | — | — |
@@ -198,7 +198,7 @@ Datum und Versionen beziehen sich auf diesen Verifikationslauf, nicht auf das ak
 | MCP-Verbindung | ✓ `supported` | Beta, Zielstufe L2; nicht erneut ausgeführt | `registry` (tested_version 2.2.5) | — |
 | Installation mit einem Befehl | ? `unverified` | Installer und Config-Snippets sind vorhanden; `opencode mcp list` zeigt auf dem Verifikationsrechner „No MCP servers configured“ | `repo` (2026-11-21) | — |
 | Tools erreichbar | ? `unverified` | — | — | — |
-| Skills (8) | ? `unverified` | — | — | — |
+| Skills | ? `unverified` | — | — | — |
 | Rollen-Agenten | ✗ `unsupported` | keine ausgeliefert (Claude Code liefert 7) | `repo` (2026-11-21) | — |
 | Hooks / Mithörmodus (automatische Erfassung) | ◐ `partial` | Derselbe Relay-Kern wie V1; V2-Einstieg ist `session.hook("prompt")` im `setup(ctx)`. V1-Plugins laufen nicht auf V2 — deshalb zwei Einstiege in einem Paket. **Relay live belegt**; der V2-Beta-Hook selbst wurde nicht ausgeführt, daher `partial`. | `live` (2026-11-27 · Relay-Adapter (listen.mjs enqueue + --drain) gegen branch-built Server mit Capture-Route · real LLM (opencode_go/beam-free); V2-Hook nicht ausgeführt) | [#2001](https://github.com/Popoboxxo/ReqogniLoom/issues/2001) |
 | Interview (einzeln) | ? `unverified` | — | — | — |
@@ -239,7 +239,7 @@ Datum und Versionen beziehen sich auf diesen Verifikationslauf, nicht auf das ak
 | MCP-Verbindung | ✓ `supported` | nicht erneut ausgeführt | `registry` (tested_version 2.1.1) | — |
 | Installation mit einem Befehl | ? `unverified` | — | — | — |
 | Tools erreichbar | ? `unverified` | — | — | — |
-| Skills (8) | ? `unverified` | — | — | — |
+| Skills | ? `unverified` | — | — | — |
 | Rollen-Agenten | ? `unverified` | — | — | — |
 | Hooks / Mithörmodus (automatische Erfassung) | ✗ `unsupported` | keine Hook-Dateien ausgeliefert | `repo` (2026-11-21) | — |
 | Interview (einzeln) | ? `unverified` | — | — | — |
@@ -280,7 +280,7 @@ Datum und Versionen beziehen sich auf diesen Verifikationslauf, nicht auf das ak
 | MCP-Verbindung | ✓ `supported` | nicht erneut ausgeführt | `registry` (tested_version preview) | — |
 | Installation mit einem Befehl | ? `unverified` | — | — | — |
 | Tools erreichbar | ? `unverified` | — | — | — |
-| Skills (8) | ◐ `partial` | Der Installer kopiert dieselben 8 Skills (byte-identisch mit den Claude-Code-Skills) in das Skills-Verzeichnis des Providers; das Laden im Client wurde nicht ausgeführt. Der Listen-Command wird ebenfalls pro Client bereitgestellt (OpenCode: Installer, Claude: Plugin-Command, Hermes: Slash-Command, Antigravity: LISTEN.md) und ist durch `scripts/tests/test_client_plugin_parity.py` abgesichert. | `repo` (2026-11-21) | — |
+| Skills | ◐ `partial` | Der Installer kopiert die kanonischen Skills (byte-identisch mit den Claude-Code-Skills) in das Skills-Verzeichnis des Providers; das Laden im Client wurde nicht ausgeführt. Der Listen-Command wird ebenfalls pro Client bereitgestellt (OpenCode: Installer, Claude: Plugin-Command, Hermes: Slash-Command, Antigravity: LISTEN.md) und ist durch `scripts/tests/test_client_plugin_parity.py` abgesichert. | `repo` (2026-11-21) | — |
 | Rollen-Agenten | ✗ `unsupported` | keine ausgeliefert (Claude Code liefert 7) | `repo` (2026-11-21) | — |
 | Hooks / Mithörmodus (automatische Erfassung) | ◐ `partial` | Stufe B: `PreInvocation` (Feld `lastUserInput`) mit eigener Entdopplung `(session_id, sha256(text))`; derselbe State/Status wie die anderen Clients; Schalter `python3 listen.py on\|off\|status`. **Relay live belegt**: echter Vorschlag erzeugt, `captured=1`, Queue leer. Der `PreInvocation`-Hook der Vorschau wurde nicht ausgeführt (Runtime fehlt); deshalb `partial`. | `live` (2026-11-27 · Relay-Adapter (listen.py enqueue + --drain) gegen branch-built Server mit Capture-Route · real LLM (opencode_go/beam-free); PreInvocation-Hook nicht ausgeführt) | [#2001](https://github.com/Popoboxxo/ReqogniLoom/issues/2001) |
 | Interview (einzeln) | ? `unverified` | — | — | — |
@@ -321,7 +321,7 @@ Datum und Versionen beziehen sich auf diesen Verifikationslauf, nicht auf das ak
 | MCP-Verbindung | ✓ `supported` | nicht erneut ausgeführt | `registry` (tested_version current stack) | — |
 | Installation mit einem Befehl | ? `unverified` | — | — | — |
 | Tools erreichbar | ? `unverified` | — | — | — |
-| Skills (8) | ? `unverified` | — | — | — |
+| Skills | ? `unverified` | — | — | — |
 | Rollen-Agenten | ? `unverified` | — | — | — |
 | Hooks / Mithörmodus (automatische Erfassung) | ◐ `partial` | Vom `interview.*`-Pfad auf `POST /api/v1/suggestions/capture/` migriert: der Hook schreibt nur in die Write-ahead-Queue und startet einen abgekoppelten `--drain`-Worker; gemeinsamer State `~/.reqogniloom/listen`, Status-Keys wie bei Claude Code. H1–H8 adressiert. **Worker live belegt**: echter Vorschlag erzeugt, `captured=1`, Queue leer; der Worker nutzt jetzt `REQOGNILOOM_MCP_URL` (vorher Default-URL → 404). Der `pre_llm_call`-Host-Hook wurde nicht ausgeführt (Hermes-Runtime fehlt); deshalb `partial`. | `live` (2026-11-27 · Worker (_capture.py --enqueue + --drain) gegen branch-built Server mit Capture-Route · real LLM (opencode_go/beam-free); pre_llm_call-Hook nicht ausgeführt) | [#2001](https://github.com/Popoboxxo/ReqogniLoom/issues/2001), [#1156](https://github.com/Popoboxxo/ReqogniLoom/issues/1156), [#1201](https://github.com/Popoboxxo/ReqogniLoom/issues/1201) |
 | Interview (einzeln) | ? `unverified` | — | — | — |

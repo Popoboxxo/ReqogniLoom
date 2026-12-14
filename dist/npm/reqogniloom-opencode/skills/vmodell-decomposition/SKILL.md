@@ -1,6 +1,6 @@
 ---
 name: vmodell-decomposition
-description: Use when capturing a stakeholder need or deriving/decomposing a requirement across V-Modell levels (L0-L3) in a ReqogniLoom workspace, manually or LLM-assisted.
+description: 'Use when capturing a stakeholder need or deriving/decomposing a requirement across V-Modell levels (L0-L3) in a ReqogniLoom workspace, manually or LLM-assisted. Also triggers when someone expresses a wish or hard constraint in plain language ("ich will / wir brauchen …", "muss / darf nicht / höchstens …").'
 ---
 
 # V-Modell Decomposition

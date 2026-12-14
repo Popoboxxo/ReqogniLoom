@@ -80,6 +80,29 @@ _CONTRACT_UPDATE_FIELDS = [
 ]
 
 
+def _normalize_icd_name(name: Any) -> str:
+    """Return the trimmed ICD name or raise ``ValueError`` (#2487).
+
+    ``Icd.name`` is the only human-readable label a list/search/traceability
+    surface can show. An empty or whitespace-only name used to slip through the
+    manager on create (REST accepted ``"   "``; any other caller bypassing the
+    transport checks persisted it unchanged), leaving a nameless row that
+    renders as blank / ``None``. The manager is the single write boundary for
+    both create and update, so it enforces the column's own contract here.
+    """
+    if not isinstance(name, str):
+        raise ValueError("name must be a string")
+    cleaned = name.strip()
+    if not cleaned:
+        raise ValueError("name must not be blank")
+    max_length = Icd._meta.get_field("name").max_length
+    if len(cleaned) > max_length:
+        raise ValueError(
+            f"name exceeds the {max_length}-character limit"
+        )
+    return cleaned
+
+
 def _apply_custom_fields(icd: Icd, custom_fields: dict[str, Any] | None) -> None:
     """Persist validated extended attributes on *icd*'s backing Artifact.
 
@@ -396,6 +419,8 @@ class IcdManager:
         from persistence.models import ArchitectureElement, Tenant
         from persistence.tenancy import TenantContext
 
+        # #2487: same boundary the update path already enforces.
+        clean_name = _normalize_icd_name(payload.name)
         syntax_check = self._validator.validate_syntax(
             {
                 "direction": payload.direction,
@@ -444,7 +469,7 @@ class IcdManager:
                 id=uuid.uuid4(),
                 tenant=tenant,
                 workspace_id=payload.workspace_id,
-                name=payload.name,
+                name=clean_name,
                 source_element_id=payload.source_element_id,
                 target_element_id=payload.target_element_id,
                 direction=payload.direction,
@@ -581,17 +606,10 @@ class IcdManager:
             # Merge payload onto current state (None fields keep old value)
             new_name = payload.name if payload.name is not None else icd.name
             if payload.name is not None:
-                # #2435: the PATCH path reads request.data directly (no DRF
-                # serializer validation), so the manager is the only boundary
-                # that can enforce the column's own limits.
-                new_name = payload.name.strip()
-                if not new_name:
-                    raise ValueError("name must not be blank")
-                if len(new_name) > Icd._meta.get_field("name").max_length:
-                    raise ValueError(
-                        "name exceeds the "
-                        f"{Icd._meta.get_field('name').max_length}-character limit"
-                    )
+                # #2435/#2487: the PATCH path reads request.data directly (no
+                # DRF serializer validation), so the manager is the only
+                # boundary that can enforce the column's own limits.
+                new_name = _normalize_icd_name(payload.name)
             new_direction = payload.direction if payload.direction is not None else icd.direction
             new_interface_type = payload.interface_type if payload.interface_type is not None else icd.interface_type
             new_semantic_description = payload.semantic_description if payload.semantic_description is not None else icd.semantic_description

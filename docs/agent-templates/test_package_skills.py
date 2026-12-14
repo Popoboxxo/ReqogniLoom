@@ -8,7 +8,7 @@ TEMPLATES_DIR = Path(__file__).resolve().parent
 REPO_ROOT = TEMPLATES_DIR.parent.parent
 
 SKILL_NAMES = [
-    "vmodell-decomposition", "test-lifecycle", "risk-derivation",
+    "artefakt-ableitung", "vmodell-decomposition", "test-lifecycle", "risk-derivation",
     "ccb-approval-and-baseline", "traceability-audit",
     "interview-management", "document-projection", "reqogniloom-support",
 ]

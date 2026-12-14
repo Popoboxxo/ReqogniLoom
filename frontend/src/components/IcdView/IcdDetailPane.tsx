@@ -19,7 +19,7 @@ import { VersionBadge } from "../shared/VersionBadge";
 import { InspectorShell } from "../shared/ArtifactInspector";
 import type { VersionRef } from "../shared/ArtifactInspector";
 import { WorkflowStatusEditor } from "../WorkflowStatusEditor";
-import { findSimilarICDs } from "./icd-view-shared";
+import { findSimilarICDs, inputStyle, labelStyle } from "./icd-view-shared";
 import { IcdContractFields, type IcdContractValue } from "./IcdContractFields";
 import styles from "./IcdDetailPane.module.css";
 
@@ -34,6 +34,8 @@ export interface IcdDetailPaneProps {
   setFormError: (v: string | null) => void;
   isSaving: boolean;
   onNewVersion: () => void;
+  nvName: string;
+  setNvName: (v: string) => void;
   nvDirection: "unidirectional" | "bidirectional";
   setNvDirection: (v: "unidirectional" | "bidirectional") => void;
   nvInterfaceType: string;
@@ -60,6 +62,8 @@ export function IcdDetailPane({
   setFormError,
   isSaving,
   onNewVersion,
+  nvName,
+  setNvName,
   nvDirection,
   setNvDirection,
   nvInterfaceType,
@@ -129,7 +133,8 @@ export function IcdDetailPane({
         <div className={styles.header}>
           <div>
             <h2 data-testid="icd-detail-title" className={styles.title}>
-              {detail.name} <VersionBadge version={detail.version} />
+              {detail.name?.trim() || t("icds.unnamed", "Untitled")}{" "}
+              <VersionBadge version={detail.version} />
             </h2>
             <p className={styles.subtitle}>
               {t("icds.source")}: {artifactLabel(detail.source_element_id)} → {t("icds.target")}:{" "}
@@ -158,6 +163,18 @@ export function IcdDetailPane({
         {showNewVersion && (
           <div data-testid="icd-new-version-form" className={styles.newVersionForm}>
             <p className={styles.newVersionHint}>{t("icds.immutableHint")}</p>
+            <label htmlFor="icd-nv-name" style={labelStyle}>
+              {t("icds.nameLabel")}
+            </label>
+            <input
+              id="icd-nv-name"
+              data-testid="icd-nv-name-input"
+              type="text"
+              value={nvName}
+              onChange={(e) => setNvName(e.target.value)}
+              placeholder={t("icds.namePlaceholder")}
+              style={inputStyle}
+            />
             <IcdContractFields
               variant="inline"
               idPrefix="icd-nv"
@@ -354,7 +371,7 @@ function SimilarIcdRow({ icd, score, onSelect }: SimilarIcdRowProps): JSX.Elemen
   return (
     <li data-testid={`similar-icd-${icd.id}`} {...activation} className={styles.similarItem}>
       <div className={styles.similarItemRow}>
-        <span className={styles.similarItemName}>{icd.name}</span>
+        <span className={styles.similarItemName}>{icd.name?.trim() || "—"}</span>
         <span data-testid={`similarity-score-${icd.id}`} className={styles.similarItemScore}>
           {Math.round(score * 100)}%
         </span>

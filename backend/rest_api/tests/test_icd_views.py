@@ -81,6 +81,33 @@ class TestIcdViewSetCreateValidation:
         assert response.data["error"]["code"] == "VALIDATION_ERROR"
         assert "semantic_description" in response.data["error"]["message"]
 
+    def test_create_whitespace_only_name_returns_400(self) -> None:
+        """#2487: a whitespace-only name is rejected before the service call."""
+        factory = APIRequestFactory()
+        req = factory.post(
+            "/api/v1/icds/",
+            data={
+                "name": "   ",
+                "workspace_id": str(uuid.uuid4()),
+                "source_element_id": str(uuid.uuid4()),
+                "target_element_id": str(uuid.uuid4()),
+            },
+            format="json",
+        )
+        req.auth_context = _make_auth_context()
+        view = IcdViewSet.as_view({"post": "create"})
+
+        with patch(
+            "rest_api.icd_views.get_auth_context", return_value=req.auth_context
+        ):
+            with patch("rest_api.icd_views.get_tenant"), patch("rest_api.icd_views.get_user"):
+                with patch("rest_api.icd_views.create_icd") as create_mock:
+                    response = view(req)
+
+        assert response.status_code == 400
+        assert response.data["error"]["code"] == "VALIDATION_ERROR"
+        create_mock.assert_not_called()
+
     def test_create_duplicate_icd_returns_409(self) -> None:
         """#1661: a duplicate source/target pair is a 409, not a 500."""
         from icd.services import IcdConflictError

@@ -55,7 +55,7 @@ def test_hermes_installer_copies_the_canonical_skills() -> None:
     hermes = text.split("install_hermes()", 1)[1].split("\n}", 1)[0]
     assert "copy_skills" in hermes
     assert "dist/agent-skills" in hermes, (
-        "Hermes must install the same eight skills as the other clients, "
+        "Hermes must install the same canonical skills as the other clients, "
         "not only the single wrapper skill"
     )
     assert "hermes-skill/reqogniloom" in hermes

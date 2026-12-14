@@ -1,6 +1,6 @@
 ---
 name: risk-derivation
-description: Use when identifying risks and linking them to the requirements or architecture elements they threaten in a ReqogniLoom workspace, manually or LLM-assisted from architecture.
+description: 'Use when identifying risks and linking them to the requirements or architecture elements they threaten in a ReqogniLoom workspace, manually or LLM-assisted from architecture. Also triggers when someone describes everyday risk signals such as a failure, outage, data loss, overload or a cost/maintenance burden ("kann ausfallen", "kostet CPU", "geht verloren", "merkt niemand", "Altlast") that should be recorded as a Risk.'
 ---
 
 # Risk Derivation

@@ -1,6 +1,6 @@
 ---
 name: test-lifecycle
-description: Use when creating or linking test cases, deriving tests from requirements, or recording test-run results in a ReqogniLoom workspace.
+description: 'Use when creating or linking test cases, deriving tests from requirements, or recording test-run results in a ReqogniLoom workspace. Also triggers when someone describes testing in plain language ("wir testen das mit …", "Fall: …", "12 grün, 2 rot") — a test strategy/CI gate belongs to TestPlan, an individual check to TestCase.'
 ---
 
 # Test Lifecycle

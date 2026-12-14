@@ -1328,3 +1328,85 @@ class TestIcdInterfaceTypeChoices:
         assert r1.current_version.interface_type == "data"
         assert r2.current_version.interface_type == "event-in"
         assert r2.current_version.version_number == 2
+
+
+@pytest.mark.django_db
+class TestIcdNameValidation:
+    """#2487: an ICD must never be persisted without a usable title."""
+
+    def test_create_rejects_blank_name(
+        self, tenant_a, workspace_id, src_id, tgt_id
+    ):
+        from icd.services import create_icd
+
+        with active_tenant(tenant_a):
+            with pytest.raises(ValueError, match="name must not be blank"):
+                create_icd(
+                    _make_create_dto(
+                        tenant_a, workspace_id, src_id, tgt_id, name="   "
+                    )
+                )
+
+    def test_create_rejects_empty_name(
+        self, tenant_a, workspace_id, src_id, tgt_id
+    ):
+        from icd.services import create_icd
+
+        with active_tenant(tenant_a):
+            with pytest.raises(ValueError, match="name must not be blank"):
+                create_icd(
+                    _make_create_dto(
+                        tenant_a, workspace_id, src_id, tgt_id, name=""
+                    )
+                )
+
+    def test_create_rejects_overlong_name(
+        self, tenant_a, workspace_id, src_id, tgt_id
+    ):
+        from icd.services import create_icd
+
+        with active_tenant(tenant_a):
+            with pytest.raises(ValueError, match="500-character limit"):
+                create_icd(
+                    _make_create_dto(
+                        tenant_a, workspace_id, src_id, tgt_id, name="x" * 501
+                    )
+                )
+
+    def test_create_trims_name(
+        self, tenant_a, workspace_id, src_id, tgt_id
+    ):
+        from icd.services import create_icd
+
+        with active_tenant(tenant_a):
+            with patch("icd.traceability_connector.TraceabilityConnector.link_to_architecture"):
+                result = create_icd(
+                    _make_create_dto(
+                        tenant_a, workspace_id, src_id, tgt_id, name="  Named ICD  "
+                    )
+                )
+
+        assert result.icd.name == "Named ICD"
+
+    def test_resolve_artifact_titles_returns_the_icd_name(
+        self, tenant_a, workspace_id, src_id, tgt_id, icd_ctx
+    ):
+        from application.artifact_service import ArtifactService
+        from icd.services import create_icd, delete_icd
+
+        with active_tenant(tenant_a):
+            with patch("icd.traceability_connector.TraceabilityConnector.link_to_architecture"):
+                result = create_icd(
+                    _make_create_dto(
+                        tenant_a, workspace_id, src_id, tgt_id, name="OBS -> Host"
+                    )
+                )
+            artifact_id = str(result.icd.artifact_id)
+            resolved = ArtifactService().resolve_artifact_titles([artifact_id])
+            assert resolved[artifact_id]["title"] == "OBS -> Host"
+            assert resolved[artifact_id]["is_outdated"] is False
+
+            delete_icd(result.icd.id, tenant_a.id, ctx=icd_ctx)
+            resolved_after = ArtifactService().resolve_artifact_titles([artifact_id])
+            assert resolved_after[artifact_id]["title"] == "OBS -> Host"
+            assert resolved_after[artifact_id]["is_outdated"] is True

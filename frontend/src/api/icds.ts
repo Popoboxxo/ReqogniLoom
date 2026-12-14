@@ -126,6 +126,8 @@ export interface CreateIcdPayload {
 }
 
 export interface NewVersionPayload {
+  /** #2487: rename an existing (possibly titleless) ICD in the same PATCH. */
+  name?: string;
   direction?: "unidirectional" | "bidirectional";
   interface_type?: string;
   semantic_description?: string;

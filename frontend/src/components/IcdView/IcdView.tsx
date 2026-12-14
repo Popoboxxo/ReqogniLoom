@@ -88,6 +88,7 @@ export default function IcdView(): JSX.Element {
   const [formInv, setFormInv] = useState("");
 
   // New-version form fields (pre-filled with current values)
+  const [nvName, setNvName] = useState("");
   const [nvDirection, setNvDirection] = useState<"unidirectional" | "bidirectional">(
     "unidirectional"
   );
@@ -100,6 +101,7 @@ export default function IcdView(): JSX.Element {
   // Pre-fill the new-version form whenever the selected detail (re)loads.
   useEffect(() => {
     if (!selectedDetail) return;
+    setNvName(selectedDetail.name ?? "");
     setNvDirection(selectedDetail.direction ?? "unidirectional");
     setNvInterfaceType(selectedDetail.interface_type ?? "");
     setNvContract(selectedDetail.semantic_description ?? "");
@@ -233,9 +235,14 @@ export default function IcdView(): JSX.Element {
 
   const handleNewVersion = useCallback(async (): Promise<void> => {
     if (!routeId) return;
+    if (!nvName.trim()) {
+      setFormError(t("icds.nameRequired"));
+      return;
+    }
     setIsSaving(true);
     setFormError(null);
     const payload: NewVersionPayload = {
+      name: nvName.trim(),
       direction: nvDirection,
       interface_type: nvInterfaceType.trim(),
       semantic_description: nvContract,
@@ -251,7 +258,18 @@ export default function IcdView(): JSX.Element {
     } finally {
       setIsSaving(false);
     }
-  }, [routeId, nvDirection, nvInterfaceType, nvContract, nvPre, nvPost, nvInv, t, createVersion]);
+  }, [
+    routeId,
+    nvName,
+    nvDirection,
+    nvInterfaceType,
+    nvContract,
+    nvPre,
+    nvPost,
+    nvInv,
+    t,
+    createVersion,
+  ]);
 
   // ---- Derived data --------------------------------------------------------
 
@@ -492,6 +510,8 @@ export default function IcdView(): JSX.Element {
                 setFormError={setFormError}
                 isSaving={isSaving}
                 onNewVersion={() => void handleNewVersion()}
+                nvName={nvName}
+                setNvName={setNvName}
                 nvDirection={nvDirection}
                 setNvDirection={setNvDirection}
                 nvInterfaceType={nvInterfaceType}

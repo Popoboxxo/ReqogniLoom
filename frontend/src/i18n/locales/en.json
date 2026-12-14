@@ -2072,6 +2072,7 @@
     "needsElementsHint": "You need at least two architecture elements to create an ICD. Create them first in the Architecture section.",
     "create": "New ICD",
     "newVersion": "New Version",
+    "unnamed": "Untitled",
     "nameLabel": "ICD Name",
     "namePlaceholder": "e.g. OrderService -> PaymentService",
     "source": "Source Element",

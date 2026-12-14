@@ -945,6 +945,17 @@ class IcdViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                     ),
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+            # #2487: "   " is truthy before the strip and would otherwise become
+            # a nameless row; reject it before calling the service.
+            clean_name = str(name).strip()
+            if not clean_name:
+                return Response(
+                    build_error_response(
+                        "VALIDATION_ERROR", lang,
+                        message="name must not be blank",
+                    ),
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
             # REQ-L2-AS-037 / Epic #934 WS1: run the resolved definition guard
             # whenever the payload carries extended attributes, so an
@@ -966,7 +977,7 @@ class IcdViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             dto = IcdCreateDTO(
                 tenant_id=tenant.id,
                 workspace_id=UUID(str(workspace_id)),
-                name=str(name).strip(),
+                name=clean_name,
                 source_element_id=UUID(str(source_element_id)),
                 target_element_id=UUID(str(target_element_id)),
                 direction=request.data.get("direction", IcdDirection.UNIDIRECTIONAL),

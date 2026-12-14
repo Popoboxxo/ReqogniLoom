@@ -19,7 +19,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 TEMPLATES_DIR = REPO_ROOT / "docs" / "agent-templates"
 
 SKILL_NAMES = {
-    "vmodell-decomposition", "test-lifecycle", "risk-derivation",
+    "artefakt-ableitung", "vmodell-decomposition", "test-lifecycle", "risk-derivation",
     "ccb-approval-and-baseline", "traceability-audit", "interview-management",
     "document-projection", "reqogniloom-support",
 }
