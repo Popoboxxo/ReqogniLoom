@@ -9,10 +9,17 @@
 #
 # NOTE (draft): CI provisions the OpenCode clients itself — `opencode-ai@1.18.35`
 # (V1) and `@opencode/cli@2.2.5` (V2, bins `opencode` + `opencode2`) via Node 22.
-# The other client CLIs (claude/codex/hermes) are still not provisioned by this
-# skeleton; a dispatch for them fails cleanly at install.sh's `require_bin`
-# guard. Add their per-client provisioning step when the workflow is activated
-# (W1–W5).
+# Claude Code (`@anthropic-ai/claude-code`) and Codex (`@openai/codex`) are
+# provisioned through npm as well; Kimi Code needs no binary (its install is
+# config-only). The Hermes leg is REMOVED from the matrix: the `hermes` CLI has
+# no reproducible installer in this repo (issue #2424 acceptance allows removal
+# with a documented reason), so it would only fail at install.sh's
+# `require_bin hermes` guard.
+#
+# E5 (Antigravity in CI), decided 2026-12-14: MANUAL ACCEPTANCE. Its binary
+# needs a host CPU with `pclmulqdq` and no such GitHub-hosted runner exists;
+# there is no self-hosted runner in this project, so a green leg cannot be
+# produced honestly. The manual run is documented in docs/clients/README.md.
 #
 # V2 restart quirk: OpenCode 2 runs a background service. `opencode mcp list`
 # can report "No MCP servers configured" until that service has re-read the
@@ -58,12 +65,16 @@ jobs:
           # job so a red V2 leg does not block the release.
           - opencode-v2
           - kimi-code
-          - hermes
+          # HERMES IS DELIBERATELY EXCLUDED (#2424): the `hermes` CLI has no
+          # reproducible installer in this repo, so the leg could only fail at
+          # install.sh's `require_bin hermes` guard. Re-add it together with a
+          # pinned provisioning step.
           # ANTIGRAVITY IS DELIBERATELY EXCLUDED: its binary requires a host CPU
           # with `pclmulqdq` (exit 132 otherwise) and is therefore not
           # reproducible on GitHub-hosted runners — plan §5.3 / Anhang C.
-          # Decision E5: self-hosted runner with such a CPU, or documented
-          # manual acceptance. Re-add `antigravity` here only if E5 says so.
+          # E5 decided 2026-12-14: documented manual acceptance (no self-hosted
+          # runner in this project). Re-add `antigravity` here only if E5 is
+          # revisited.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -138,8 +149,8 @@ jobs:
           )
           PY
 
-      - name: Set up Node (OpenCode CLI runtime)
-        if: startsWith(matrix.client, 'opencode')
+      - name: Set up Node (OpenCode, Claude Code and Codex CLIs)
+        if: matrix.client != 'kimi-code'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '26'
@@ -158,6 +169,19 @@ jobs:
             opencode-v2) npm install --global "@opencode/cli@2.2.5" ;;
           esac
           opencode --version
+
+      - name: Provision Claude Code and Codex CLIs
+        if: matrix.client == 'claude-code' || matrix.client == 'codex'
+        env:
+          CLIENT: ${{ matrix.client }}
+        run: |
+          set -euo pipefail
+          # #2424: install.sh/verify.sh guard on `claude` / `codex`; the npm
+          # packages are the same distribution the clients document.
+          case "$CLIENT" in
+            claude-code) npm install --global "@anthropic-ai/claude-code" && claude --version ;;
+            codex) npm install --global "@openai/codex" && codex --version ;;
+          esac
 
       - name: Materialise compose env file
         # deploy/docker-compose.yml declares `env_file: .env`; CI has no .env

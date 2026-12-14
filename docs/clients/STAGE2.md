@@ -47,7 +47,8 @@ is the drift gate. Details: [plan §5](../plans/2026-10-04-one-click-client-inst
 
 ## 4. Pre-publish checklist
 
-- [ ] Replace the `https://<host>/mcp/` placeholder in `server.json` with the
-  real host before publishing.
+- [ ] `server.json` already uses the URL template `{host}` (ENT-D6 = A); the
+  host is supplied at install time. There is no repo-side placeholder to
+  replace (`scripts/clients/render.py` forbids the old `<host>` form).
 - [ ] Create/claim the npm org/scope `@popoboxxo` account (E2).
 - [ ] Create/claim the MCP registry namespace `io.github.popoboxxo` (E1).
