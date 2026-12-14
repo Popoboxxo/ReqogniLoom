@@ -205,6 +205,54 @@ def _normalize_title(title: str) -> str:
     return re.sub(r"[^\w\s]", "", folded)
 
 
+def _enum_option_hints(
+    ctx: AuthContext, workspace_id: UUID, artifact_type: str
+) -> dict[str, list[str]]:
+    """Return ``{field: [allowed values]}`` for one artifact type (#2457).
+
+    The extraction model can only fill an enum field correctly when it knows
+    the accepted values; the workspace definition (not the code) owns them,
+    e.g. ``StakeholderNeed.stakeholder`` is a catalogue multi-enum. A missing
+    definition (fresh workspace/test fixture) yields no hints -- the field list
+    is still advertised, exactly as before.
+    """
+    from application.attribute_definition_service import AttributeDefinitionService
+
+    try:
+        definition = AttributeDefinitionService().resolve(
+            ctx, artifact_type, workspace_id
+        )
+    except Exception:  # noqa: BLE001 -- a hint must never fail a capture
+        return {}
+    hints: dict[str, list[str]] = {}
+    for attribute in definition.get("attributes", []) if isinstance(definition, dict) else []:
+        if not isinstance(attribute, dict):
+            continue
+        options = attribute.get("options")
+        if attribute.get("type") not in ("enum", "multi-enum"):
+            continue
+        if isinstance(options, list) and options:
+            values = [
+                str(option["value"])
+                for option in options
+                if isinstance(option, dict) and option.get("value") is not None
+            ]
+            if values:
+                hints[str(attribute.get("name"))] = values
+    return hints
+
+
+def _render_field_names(
+    names: Any, hints: dict[str, list[str]]
+) -> str:
+    """Comma-joined field names, each enum field followed by its values."""
+    rendered = []
+    for name in sorted(names):
+        values = hints.get(name)
+        rendered.append(f"{name} [{'|'.join(values)}]" if values else name)
+    return ", ".join(rendered)
+
+
 def _normalized_requirement_fields(fields: dict[str, Any]) -> dict[str, Any]:
     """Return *fields* with a ``type`` the Requirement enum accepts (#2441).
 
@@ -729,14 +777,19 @@ class CaptureService(ServiceBase):
 
         contract_lines = []
         for artifact_type in CAPTURE_CREATE_TYPES:
+            # #2457: enum fields are only usable when the model knows the
+            # accepted values (``stakeholder`` is a catalogue multi-enum, not
+            # free text). Printed as a bracket suffix next to the field name.
+            hints = _enum_option_hints(ctx, workspace_id, artifact_type)
             contract_lines.append(
                 f"- {artifact_type} (create): "
-                f"{', '.join(sorted(allowed_fields_for(artifact_type)))}"
+                f"{_render_field_names(allowed_fields_for(artifact_type), hints)}"
             )
         for artifact_type in update_types:
+            hints = _enum_option_hints(ctx, workspace_id, artifact_type)
             contract_lines.append(
                 f"- {artifact_type} (update): "
-                f"{', '.join(sorted(update_allowlist(artifact_type)))}"
+                f"{_render_field_names(update_allowlist(artifact_type), hints)}"
             )
 
         # SEC-10: titles come from other users' artifacts and the message is
