@@ -34,6 +34,13 @@ name: Check - Client Smoke (DRAFT)
 
 on:
   workflow_dispatch:
+    inputs:
+      negative_control:
+        description: >-
+          Also run the negative control: the MCP probe must REJECT a
+          deliberately broken API key (#2424 acceptance criterion).
+        type: boolean
+        default: false
 
 concurrency:
   group: client-smoke-${{ github.ref }}
@@ -271,6 +278,24 @@ jobs:
             --url http://localhost:8001 \
             --key-env REQOGNILOOM_API_KEY \
             --json | tee probe.json
+
+      - name: Negative control (a broken API key must be rejected)
+        # #2424 acceptance: "a deliberately broken transport path or auth
+        # header makes the run red (negative control proven)". The probe is the
+        # client-independent server-side proof, so one broken key covers every
+        # leg; the step fails the run if a bogus key is ever accepted.
+        if: inputs.negative_control
+        env:
+          REQOGNILOOM_BROKEN_KEY: reqlo_negative_control_invalid_key
+        run: |
+          set -euo pipefail
+          if python3 scripts/clients/mcp_probe.py \
+            --url http://localhost:8001 \
+            --key-env REQOGNILOOM_BROKEN_KEY; then
+            echo "ERROR: the MCP probe accepted a broken API key" >&2
+            exit 1
+          fi
+          echo "OK: a broken API key is rejected (negative control)"
 
       - name: Install client against the local instance
         env:

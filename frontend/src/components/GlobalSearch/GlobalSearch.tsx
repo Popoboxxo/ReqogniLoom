@@ -29,6 +29,18 @@
  * muted line naming what ran, so "keyword results that look semantic" cannot
  * be mistaken for the real thing.
  *
+ * Natural-language filters (#2477)
+ * ---------------------------------
+ * The sentence is parsed by `search-intent.ts` before the request: named
+ * artifact types, workflow status words, "ohne Testfall" and "ohne
+ * Architektur" become explicit filters, and the leftover words stay the query.
+ * Every interpretation is rendered as a removable chip, so a wrong guess is
+ * visible and correctable rather than hidden behind a similarity list. A
+ * Requirement-only sentence is answered from `GET /requirements/` (a real
+ * filter endpoint) plus the coverage report instead of similarity search.
+ * While typing, `suggestFor` offers the same vocabulary as options in this
+ * listbox (they share the keyboard contract above).
+ *
  * Keyboard contract (#2103, APG "combobox with listbox popup" — same pattern as
  * `shared/CreateTraceLinkDialog/link-type-listbox.tsx`)
  * ---------------------------------------------------
@@ -54,11 +66,17 @@ import { isPlaceholderWorkspaceId } from "../../utils/workspaceId";
 import {
   DEFAULT_SEARCH_MIN_SCORE,
   MAX_SEARCH_QUERY_LENGTH,
-  searchApi,
-  searchFallback,
   type SearchFallback,
   type SearchHit,
 } from "../../api/search";
+import {
+  applySuggestionToQuery,
+  parseSearchIntent,
+  suggestFor,
+  suggestionPhrase,
+  type SearchSuggestion,
+} from "./search-intent";
+import { resolveIntentSearch } from "./intent-search";
 import styles from "./GlobalSearch.module.css";
 
 /** Page size of the suggestion popup (the dropdown shows this many rows). */
@@ -108,7 +126,7 @@ const LIMIT_HINT_ID = "global-search-limit-hint";
 export function GlobalSearch({
   defaultMinScore = DEFAULT_SEARCH_MIN_SCORE,
 }: GlobalSearchProps): JSX.Element {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { activeWorkspace } = useWorkspace();
 
@@ -129,6 +147,8 @@ export function GlobalSearch({
   /** "Show all results" — turns the relevance floor off for this query. */
   const [showAll, setShowAll] = React.useState<boolean>(false);
   const [fallback, setFallback] = React.useState<SearchFallback | null>(null);
+  /** Rows matching the intent before the display cap (filtered searches). */
+  const [total, setTotal] = React.useState<number>(0);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -142,6 +162,11 @@ export function GlobalSearch({
   // workspace the user cannot see (zero hits), so the search below waits for a
   // real id instead of firing against the placeholder.
   const hasValidatedWorkspace = workspaceId !== null && !isPlaceholderWorkspaceId(workspaceId);
+  // #2477: the UI language picks DE/EN suggestion phrases; the parser itself
+  // understands both.
+  const language = i18n?.language ?? "de";
+  const intent = React.useMemo(() => parseSearchIntent(query), [query]);
+  const suggestions = React.useMemo(() => suggestFor(query, language), [query, language]);
 
   const clearDebounce = useCallback((): void => {
     if (debounceRef.current) {
@@ -154,6 +179,7 @@ export function GlobalSearch({
     setHits([]);
     setFailed(false);
     setFallback(null);
+    setTotal(0);
     setActiveIndex(null);
     setIsOpen(false);
   }, []);
@@ -169,15 +195,16 @@ export function GlobalSearch({
       const seq = ++requestSeqRef.current;
       setIsSearching(true);
       setFailed(false);
-      searchApi
-        .search(trimmed, workspaceId, {
-          limit: SEARCH_RESULT_LIMIT,
-          minScore: options.showAll ? 0 : defaultMinScore,
-        })
-        .then((response) => {
+      resolveIntentSearch(parseSearchIntent(trimmed), trimmed, workspaceId, {
+        minScore: defaultMinScore,
+        showAll: options.showAll,
+        displayLimit: SEARCH_RESULT_LIMIT,
+      })
+        .then((result) => {
           if (seq !== requestSeqRef.current) return;
-          setHits(response.results);
-          setFallback(searchFallback(response));
+          setHits(result.hits);
+          setTotal(result.total);
+          setFallback(result.fallback);
           // No auto-selection: Enter must keep meaning "search now" until the
           // user explicitly moves into the list with ArrowDown.
           setActiveIndex(null);
@@ -186,6 +213,7 @@ export function GlobalSearch({
         .catch(() => {
           if (seq !== requestSeqRef.current) return;
           setHits([]);
+          setTotal(0);
           setFallback(null);
           setActiveIndex(null);
           setFailed(true);
@@ -252,6 +280,7 @@ export function GlobalSearch({
     setQuery("");
     setTruncated(false);
     setHits([]);
+    setTotal(0);
     setFallback(null);
     navigate(routeForHit(hit));
   };
@@ -270,6 +299,9 @@ export function GlobalSearch({
       reset();
       return;
     }
+    // #2477: suggestions are derived synchronously from the query, so the
+    // popup can open before the debounced search answers.
+    if (suggestFor(value, language).length > 0) setIsOpen(true);
     debounceRef.current = setTimeout(() => runSearch(value, { showAll }), SEARCH_DEBOUNCE_MS);
   };
 
@@ -280,17 +312,46 @@ export function GlobalSearch({
     runSearch(query, { showAll: next });
   };
 
+  // #2477: suggestions and hits share ONE listbox (APG combobox), so the
+  // keyboard contract (active descendant, Home/End, Enter) needs no second
+  // widget. Suggestion rows come first: they are the correction the user is
+  // most likely to want before reading results.
+  type PopupOption =
+    { kind: "suggestion"; suggestion: SearchSuggestion } | { kind: "hit"; hit: SearchHit };
+  const options: PopupOption[] = [
+    ...suggestions.map((suggestion): PopupOption => ({ kind: "suggestion", suggestion })),
+    ...hits.map((hit): PopupOption => ({ kind: "hit", hit })),
+  ];
+
   const moveActive = (direction: 1 | -1, from: number | null): void => {
-    if (hits.length === 0) {
+    if (options.length === 0) {
       setActiveIndex(null);
       return;
     }
     if (from === null) {
-      setActiveIndex(direction === 1 ? 0 : hits.length - 1);
+      setActiveIndex(direction === 1 ? 0 : options.length - 1);
       return;
     }
     const next = from + direction;
-    setActiveIndex(Math.min(Math.max(next, 0), hits.length - 1));
+    setActiveIndex(Math.min(Math.max(next, 0), options.length - 1));
+  };
+
+  /** Apply a suggestion: toggle its phrase and search the new query at once. */
+  const applySuggestion = (suggestion: SearchSuggestion): void => {
+    const next = applySuggestionToQuery(query, suggestionPhrase(suggestion, language));
+    setQuery(next);
+    setActiveIndex(null);
+    clearDebounce();
+    runSearch(next, { showAll });
+  };
+
+  /** Remove one recognised filter by cutting its exact span out of the query. */
+  const removeMatch = (start: number, end: number): void => {
+    const next = `${query.slice(0, start)} ${query.slice(end)}`.replace(/\s+/g, " ").trim();
+    setQuery(next);
+    setActiveIndex(null);
+    clearDebounce();
+    runSearch(next, { showAll });
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>): void => {
@@ -320,22 +381,23 @@ export function GlobalSearch({
         return;
       }
       case "Home": {
-        if (!isOpen || hits.length === 0) return;
+        if (!isOpen || options.length === 0) return;
         event.preventDefault();
         setActiveIndex(0);
         return;
       }
       case "End": {
-        if (!isOpen || hits.length === 0) return;
+        if (!isOpen || options.length === 0) return;
         event.preventDefault();
-        setActiveIndex(hits.length - 1);
+        setActiveIndex(options.length - 1);
         return;
       }
       case "Enter": {
-        const active = activeIndex !== null ? hits[activeIndex] : undefined;
+        const active = activeIndex !== null ? options[activeIndex] : undefined;
         if (isOpen && active) {
           event.preventDefault();
-          commit(active);
+          if (active.kind === "suggestion") applySuggestion(active.suggestion);
+          else commit(active.hit);
           return;
         }
         // No explicit selection: keep the pre-#2103 behaviour and search now.
@@ -436,9 +498,47 @@ export function GlobalSearch({
         )}
         {/* Issue #2103: zero hits is a state of its own — distinct from
             "no query yet" (nothing is rendered then) and from an error. */}
-        {isOpen && !isSearching && !failed && !hasHits && (
+        {isOpen && !isSearching && !failed && !hasHits && suggestions.length === 0 && (
           <div role="status" data-testid="global-search-empty" className={styles.statusRow}>
             {t("nav.searchNoResults", { query: trimmedQuery })}
+          </div>
+        )}
+        {/* #2477: what the sentence was interpreted as. Every chip is a
+            button that removes its own span from the query, so the
+            interpretation is visible and correctable instead of hidden
+            behind a similarity list. */}
+        {isOpen && intent.matches.length > 0 && (
+          <div
+            className={styles.statusRow}
+            data-testid="global-search-filters"
+            role="group"
+            aria-label={t("nav.searchFilters", "Erkannte Filter")}
+          >
+            {intent.matches.map((match) => (
+              <button
+                key={`${match.kind}-${match.value}-${match.start}`}
+                type="button"
+                data-testid="global-search-filter-chip"
+                className="btn-ghost"
+                onClick={() => removeMatch(match.start, match.end)}
+                title={t("nav.searchFilterRemove", "Filter entfernen")}
+              >
+                {match.phrase} ×
+              </button>
+            ))}
+          </div>
+        )}
+        {isOpen && !isSearching && total > hits.length && (
+          <div
+            className={styles.statusRow}
+            data-testid="global-search-filtered-count"
+            role="status"
+          >
+            {t("nav.searchFilteredCount", {
+              shown: hits.length,
+              total,
+              defaultValue: "{{shown}} von {{total}} Treffern angezeigt",
+            })}
           </div>
         )}
         {/* The listbox element always exists (so `aria-controls` is never a
@@ -453,16 +553,31 @@ export function GlobalSearch({
         >
           {isOpen &&
             !isSearching &&
-            hits.map((hit, index) => (
-              <li key={hit.id} role="presentation">
+            options.map((option, index) => (
+              <li
+                key={
+                  option.kind === "suggestion"
+                    ? `suggestion-${option.suggestion.id}`
+                    : option.hit.id
+                }
+                role="presentation"
+              >
                 <button
                   type="button"
                   role="option"
                   id={optionId(index)}
                   aria-selected={index === activeIndex}
                   tabIndex={-1}
-                  data-testid="global-search-result"
-                  onClick={() => commit(hit)}
+                  data-testid={
+                    option.kind === "suggestion"
+                      ? "global-search-suggestion"
+                      : "global-search-result"
+                  }
+                  onClick={() =>
+                    option.kind === "suggestion"
+                      ? applySuggestion(option.suggestion)
+                      : commit(option.hit)
+                  }
                   onMouseEnter={() => setActiveIndex(index)}
                   // Keyboard focus stays in the input; a mousedown must not
                   // move it into the popup.
@@ -471,10 +586,23 @@ export function GlobalSearch({
                     index === activeIndex ? styles.resultButtonActive : ""
                   }`}
                 >
-                  <span className={styles.resultTitle} title={hit.title}>
-                    {hit.title}
-                  </span>
-                  <span className={styles.resultType}>{hit.artifact_type}</span>
+                  {option.kind === "suggestion" ? (
+                    <>
+                      <span className={styles.resultTitle}>
+                        {suggestionPhrase(option.suggestion, language)}
+                      </span>
+                      <span className={styles.resultType}>
+                        {t("nav.searchSuggestionBadge", "Filter")}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className={styles.resultTitle} title={option.hit.title}>
+                        {option.hit.title}
+                      </span>
+                      <span className={styles.resultType}>{option.hit.artifact_type}</span>
+                    </>
+                  )}
                 </button>
               </li>
             ))}

@@ -348,6 +348,9 @@ function captureConfig() {
     baseUrl: base.replace(/\/+$/, ""),
     apiKey: (
       process.env.REQOGNILOOM_API_KEY ||
+      // #2442: older installs exported this name; the relay never read it, so
+      // the server switch stayed UNKNOWN. Kept as a deprecated fallback.
+      process.env.REQOGNILOOM_QS_PROVIDER_TOKEN ||
       process.env.REQNILOOM_API_KEY ||
       ""
     ).trim(),
