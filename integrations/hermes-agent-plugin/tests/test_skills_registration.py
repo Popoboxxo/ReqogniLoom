@@ -1,6 +1,7 @@
 """Tests for the dynamic skill registration (#hermes-real-plugin A2)."""
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -90,5 +91,9 @@ def test_candidate_roots_puts_the_explicit_override_first(skills, tmp_path, monk
 
     roots = skills.candidate_roots()
 
-    assert roots[0] == tmp_path
-    assert len(roots) == len(set(roots))
+    repo_root = Path(__file__).resolve().parents[3]
+    assert roots == [tmp_path, repo_root / "dist" / "agent-skills"]
+    # ~/.hermes/skills holds every Hermes skill (the host loads it itself);
+    # registering it from the plugin would duplicate them.
+    hermes_skills = Path.home() / ".hermes" / "skills"
+    assert not any(str(root).startswith(str(hermes_skills)) for root in roots)

@@ -45,10 +45,11 @@ host's own seams in `register(ctx)` (see `docs/plans/2026-12-14-hermes-real-plug
   `config.yaml`. Only role names and descriptions reach the model. A core
   without the delegation seam logs one warning and keeps everything else.
 - **Canonical process skills** (`reqogniloom_skills.py`): `ctx.register_skill`
-  points at the files the installer already maintains
-  (`~/.hermes/skills/reqogniloom`, override `REQOGNILOOM_SKILLS_DIR`) instead of
-  copying them into the profile again. A malformed skill is skipped with a
-  warning.
+  points at the canonical `dist/agent-skills/<name>/SKILL.md` files of a
+  checkout/symlink install (override `REQOGNILOOM_SKILLS_DIR`) instead of
+  copying them into the profile again. `~/.hermes/skills` is not a source --
+  the host already loads it, and re-registering it would duplicate every
+  installed skill. A malformed skill is skipped with a warning.
 
 ## Transport
 

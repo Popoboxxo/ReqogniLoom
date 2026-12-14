@@ -8,8 +8,14 @@ repository's ``dist/agent-skills`` for a checkout/symlink install.
 Source order:
 
 1. ``$REQOGNILOOM_SKILLS_DIR`` (explicit override, tests and custom layouts),
-2. ``~/.hermes/skills/reqogniloom`` (what ``scripts/clients/install.sh`` writes),
-3. ``<repo>/dist/agent-skills`` (a development checkout).
+2. ``<repo>/dist/agent-skills`` (a checkout or symlink install).
+
+``~/.hermes/skills`` is deliberately **not** a source: the installer copies the
+canonical skills flat next to every other Hermes skill, and the host already
+loads that directory itself -- registering it again would duplicate them (and
+would sweep in the user's unrelated skills). A standalone plugin install
+without the repository therefore has nothing to register; the host's own skill
+loading still applies.
 
 The first existing directory wins. One broken skill is skipped with a warning;
 it never takes the plugin (or the other skills) down.
@@ -39,7 +45,6 @@ def candidate_roots() -> list[Path]:
     configured = (os.environ.get(SKILLS_DIR_ENV) or "").strip()
     if configured:
         roots.append(Path(configured))
-    roots.append(Path.home() / ".hermes" / "skills" / "reqogniloom")
     roots.append(Path(__file__).resolve().parents[2] / "dist" / "agent-skills")
     seen: set[Path] = set()
     unique: list[Path] = []
