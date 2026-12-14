@@ -198,11 +198,22 @@ jobs:
         run: |
           set -euo pipefail
           cp .env.example .env
+          # The deploy compose file has no dev overlay here, so DJANGO_ENV
+          # resolves to production and settings.py REJECTS the .env.example
+          # placeholders (`CHANGE-ME…`) for SECRET_KEY/AUTH_JWT_SECRET. The
+          # first dispatch of this workflow failed exactly there (#2424).
           ADMIN_PW="$(openssl rand -hex 16)"
+          SECRET="$(python3 -c 'import secrets;print(secrets.token_urlsafe(64))')"
+          JWT="$(python3 -c 'import secrets;print(secrets.token_urlsafe(64))')"
+          PEPPER="$(python3 -c 'import secrets;print(secrets.token_hex(32))')"
           FERNET="$(python3 -c 'import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())')"
-          echo "::add-mask::$ADMIN_PW"
-          echo "::add-mask::$FERNET"
+          for value in "$ADMIN_PW" "$SECRET" "$JWT" "$PEPPER" "$FERNET"; do
+            echo "::add-mask::$value"
+          done
           sed -i "s|^SYSTEM_ADMIN_PASSWORD=.*|SYSTEM_ADMIN_PASSWORD=$ADMIN_PW|" .env
+          sed -i "s|^SECRET_KEY=.*|SECRET_KEY=$SECRET|" .env
+          sed -i "s|^AUTH_JWT_SECRET=.*|AUTH_JWT_SECRET=$JWT|" .env
+          sed -i "s|^API_KEY_PEPPER=.*|API_KEY_PEPPER=$PEPPER|" .env
           sed -i "s|^FIELD_ENCRYPTION_KEY=.*|FIELD_ENCRYPTION_KEY=$FERNET|" .env
           cp .env deploy/.env
           echo "SYSTEM_ADMIN_PASSWORD=$ADMIN_PW" >> "$GITHUB_ENV"
