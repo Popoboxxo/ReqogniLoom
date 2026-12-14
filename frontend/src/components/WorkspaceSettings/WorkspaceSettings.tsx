@@ -51,6 +51,7 @@ import { ContextGraphSettingsSection } from "./ContextGraphSettingsSection";
 import { GlossaryReferenceSection } from "./GlossaryReferenceSection";
 import { WorkspaceBannerSection } from "./WorkspaceBannerSection";
 import { MemorySettingsSection } from "./MemorySettingsSection";
+import { CaptureSection } from "./CaptureSection";
 import { TreeDisplaySection } from "./TreeDisplaySection";
 import { CardFieldsSection } from "./CardFieldsSection";
 import { CreateFormSection } from "./CreateFormSection";
@@ -654,7 +655,12 @@ export default function WorkspaceSettings(): JSX.Element {
             {/* Plan C / T-C2-5: the workspace default for the generic Q1
                 preference values. Personal (/profile) and tenant-wide
                 (/system-settings) are the other two levels. */}
-            <PreferenceLevelSection scope="workspace" workspaceId={activeWorkspace.id} />
+            {/* `capture.enabled` has its own, explained section in the LLM tab. */}
+            <PreferenceLevelSection
+              scope="workspace"
+              workspaceId={activeWorkspace.id}
+              excludeKeys={["capture.enabled"]}
+            />
           </>
         )}
 
@@ -716,6 +722,9 @@ export default function WorkspaceSettings(): JSX.Element {
                 tab only shows the effective inherited value; editing happens
                 in /system-settings (the tenant scope). */}
             <LlmSettingsSection readOnly />
+            {/* ADR-032: the workspace half of the listening switch. The
+                client-local half stays a CLI switch in the relay. */}
+            <CaptureSection workspaceId={activeWorkspace.id} />
             {/* AI Prompt Templates (REQ-L2-PT-001, issue #119) — workspace
                 overrides; the tenant-global defaults live in System Settings. */}
             <AiPromptsSection

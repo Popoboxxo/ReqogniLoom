@@ -30,7 +30,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 const REQUEST_TIMEOUT_MS = 10_000;
 const CAPTURE_PREFERENCE_KEY = "capture.enabled";
@@ -42,6 +42,20 @@ const CAPTURE_PREFERENCE_KEY = "capture.enabled";
 function stateDir() {
   const configured = (process.env.REQNILOOM_LISTEN_DIR || "").trim();
   if (configured) return configured;
+  // A repo-local switch (anchored at the GIT ROOT) wins over the machine-wide
+  // one, same rule as the OpenCode relay. Anchoring matters: $HOME contains
+  // the global state and is an ancestor of every checkout below it.
+  let dir = process.cwd();
+  for (;;) {
+    if (existsSync(join(dir, ".git"))) {
+      const repoDir = join(dir, ".reqogniloom", "listen");
+      if (existsSync(join(repoDir, "listen.json"))) return repoDir;
+      break;
+    }
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
   return join(homedir(), ".reqogniloom", "listen");
 }
 

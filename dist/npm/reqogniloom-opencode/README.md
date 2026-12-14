@@ -41,8 +41,9 @@ package. Copy `skills/*` into `~/.config/opencode/skills/` (and
 The plugin also wires OpenCode's capture events: V1 `chat.message` and V2
 `session.hook("prompt")` both hand the user message to `listen.mjs`, the same
 relay core, copied into the package. It is **off by default**; the switch lives
-in `~/.reqogniloom/listen/listen.json` and is shared with the Claude Code,
-Hermes and Antigravity plugins.
+in `~/.reqogniloom/listen/listen.json` (or a repo-local
+`.reqogniloom/listen/listen.json`, which takes precedence) and is shared with
+the Claude Code, Hermes and Antigravity plugins.
 
 ```bash
 node "$(npm root -g)/@popoboxxo/reqogniloom-opencode/listen.mjs" on <workspace_id>

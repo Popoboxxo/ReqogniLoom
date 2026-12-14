@@ -1534,6 +1534,12 @@
     }
   },
   "settings": {
+    "capture": {
+      "title": "Zuhören (Ambient Capture)",
+      "hint": "Erlaubt ReqogniLoom, Nutzer-Nachrichten aus Clients in diesem Workspace zu erfassen, um daraus Artefakt-Vorschläge zu bilden.",
+      "enable": "Zuhören für diesen Workspace erlauben",
+      "localSwitch": "Der lokale Schalter im Client muss zusätzlich an sein (reqogniloom-listen on <workspace_id>), und der API-Key braucht das capture-Recht."
+    },
     "unsaved": {
       "title": "Ungespeicherte Änderungen",
       "message": "Dieser Tab enthält ungespeicherte Änderungen. Beim Wechsel gehen sie verloren.",

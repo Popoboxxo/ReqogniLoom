@@ -70,6 +70,16 @@ def listen_dir() -> Path:
     configured = (os.environ.get("REQNILOOM_LISTEN_DIR") or "").strip()
     if configured:
         return Path(configured)
+    # Parity with the OpenCode relay: a repo-local switch anchored at the
+    # nearest git root wins. Never "any ancestor" — the global state lives
+    # under $HOME, an ancestor of every checkout below it.
+    current = Path.cwd().resolve()
+    for directory in (current, *current.parents):
+        if (directory / ".git").exists():
+            candidate = directory / ".reqogniloom" / "listen"
+            if (candidate / "listen.json").exists():
+                return candidate
+            break
     return Path.home() / ".reqogniloom" / "listen"
 
 

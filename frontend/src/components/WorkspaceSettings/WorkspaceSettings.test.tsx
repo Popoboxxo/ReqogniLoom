@@ -162,6 +162,10 @@ vi.mock("./WorkflowPermissionsSection", () => ({
 vi.mock("./PermissionsSection", () => ({
   PermissionsSection: () => <div data-testid="stub-permissions" />,
 }));
+vi.mock("./CaptureSection", () => ({
+  CaptureSection: () => <div data-testid="capture-section-stub" />,
+}));
+
 vi.mock("./LlmSettingsSection", () => ({
   LlmSettingsSection: ({ readOnly }: { readOnly?: boolean }) => (
     <div data-testid="stub-llm" data-readonly={String(Boolean(readOnly))} />

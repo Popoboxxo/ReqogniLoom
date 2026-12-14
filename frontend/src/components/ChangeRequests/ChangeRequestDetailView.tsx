@@ -96,6 +96,9 @@ import { ArtifactNotFound } from "../shared/ArtifactNotFound/ArtifactNotFound";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { EmptyState } from "../shared/EmptyState";
 import { PageHeader } from "../shared/PageHeader";
+import { ChangeRequestAddendumSection } from "./ChangeRequestAddendumSection";
+import { ChangeRequestAuditFindings } from "./ChangeRequestAuditFindings";
+import { ChangeRequestTransitionsSection } from "./ChangeRequestTransitionsSection";
 import { ChangeSetTable } from "./ChangeSetTable";
 import { ImpactFindingsTable } from "./ImpactFindingsTable";
 import { ImpactRunPanel } from "./ImpactRunPanel";
@@ -571,7 +574,6 @@ export function ChangeRequestDetailView(): JSX.Element {
   const impactWriteErrorCopy = impactWriteError ? resolveImpactErrorCopy(impactWriteError) : null;
 
   const actionErrorCopy = actionError ? resolveImpactErrorCopy(actionError) : null;
-  const transitionErrorCopy = transitionError ? resolveImpactErrorCopy(transitionError) : null;
   const transitionUnavailableReason = transitionsLoading
     ? null
     : canTransition
@@ -639,155 +641,30 @@ export function ChangeRequestDetailView(): JSX.Element {
         </p>
       ) : null}
 
-      {/* -- CCB workflow transitions (S6.11) ----------------------------- */}
-      <section
-        className={styles.section}
-        aria-labelledby="change-request-transitions-heading"
-        data-testid="change-request-transitions"
-      >
-        <div className={styles.sectionHeadRow}>
-          <h2
-            id="change-request-transitions-heading"
-            ref={transitionsHeadingRef}
-            tabIndex={-1}
-            className={styles.sectionHeading}
-          >
-            {t("changeRequests.transitions.heading")}
-          </h2>
-          {transitions?.current_state ? (
-            <Badge variant={resolveBadgeVariant(transitions.current_state)}>
-              {transitions.current_state}
-            </Badge>
-          ) : null}
-        </div>
-
-        {transitionsLoading ? (
-          <p className={styles.muted} data-testid="change-request-transitions-loading">
-            {t("changeRequests.transitions.loading")}
-          </p>
-        ) : null}
-
-        {!transitionsLoading && transitions === null ? (
-          <p className={styles.gateNote} data-testid="change-request-transitions-unavailable">
-            {t("changeRequests.transitions.unavailable")}
-          </p>
-        ) : null}
-
-        {!transitionsLoading &&
-        transitions !== null &&
-        transitions.allowed_transitions.length === 0 ? (
-          <p className={styles.gateNote} data-testid="change-request-transitions-none">
-            {transitionUnavailableReason ?? t("changeRequests.transitions.noActions")}
-          </p>
-        ) : null}
-
-        {transitions && transitions.allowed_transitions.length > 0 ? (
-          <div className={styles.actionRow} data-testid="change-request-transition-actions">
-            {transitions.allowed_transitions.map((transition) => (
-              <button
-                key={transition.target_state}
-                type="button"
-                className={transition.target_state === "approved" ? "btn-primary" : "btn-secondary"}
-                data-testid={`change-request-transition-${transition.target_state}`}
-                aria-busy={transitionBusy || undefined}
-                disabled={transitionBusy}
-                onClick={() => onSelectTransition(transition)}
-              >
-                {getWorkflowStatusLabel(transition.target_state, t)}
-              </button>
-            ))}
-          </div>
-        ) : null}
-
-        {transitionUnavailableReason &&
-        transitions &&
-        transitions.allowed_transitions.length > 0 ? (
-          <p className={styles.gateNote} data-testid="change-request-transitions-role-reason">
-            {transitionUnavailableReason}
-          </p>
-        ) : null}
-
-        {pendingTransition ? (
-          <div className={styles.addendumEditor} data-testid="change-request-transition-reason">
-            <label className={styles.formLabel} htmlFor="change-request-transition-reason-input">
-              {t("changeRequests.transitions.reasonLabel")}
-            </label>
-            <p className={styles.hint}>{t("changeRequests.transitions.reasonHint")}</p>
-            <textarea
-              id="change-request-transition-reason-input"
-              ref={transitionReasonRef}
-              className="field-textarea"
-              rows={2}
-              value={transitionReason}
-              aria-invalid={transitionReasonMissing}
-              data-testid="change-request-transition-reason-input"
-              onChange={(event) => {
-                setTransitionReason(event.target.value);
-                if (event.target.value.trim() !== "") setTransitionReasonMissing(false);
-              }}
-              required
-            />
-            {transitionReasonMissing ? (
-              <p
-                className={styles.stateError}
-                role="alert"
-                data-testid="change-request-transition-reason-error"
-              >
-                {t("changeRequests.transitions.reasonRequired")}
-              </p>
-            ) : null}
-            <div className={styles.actionRow}>
-              <button
-                type="button"
-                className="btn-primary"
-                data-testid="change-request-transition-confirm"
-                aria-busy={transitionBusy || undefined}
-                disabled={transitionBusy}
-                onClick={onConfirmTransition}
-              >
-                {t("changeRequests.transitions.confirm")}
-              </button>
-              <button
-                type="button"
-                className="btn-secondary"
-                data-testid="change-request-transition-cancel"
-                disabled={transitionBusy}
-                onClick={() => {
-                  setPendingTransition(null);
-                  setTransitionReason("");
-                  setTransitionReasonMissing(false);
-                }}
-              >
-                {t("changeRequests.transitions.cancel")}
-              </button>
-            </div>
-          </div>
-        ) : null}
-
-        {transitionErrorCopy ? (
-          <p
-            className={styles.stateError}
-            role="alert"
-            data-testid="change-request-transition-error"
-          >
-            {t(`changeRequests.errors.${transitionErrorCopy.key}`)}
-            {transitionErrorCopy.serverMessage ? (
-              <span className={styles.hint}> {transitionErrorCopy.serverMessage}</span>
-            ) : null}
-          </p>
-        ) : null}
-
-        {transitionMessage ? (
-          <p
-            className={styles.statusRegion}
-            role="status"
-            aria-live="polite"
-            data-testid="change-request-transition-status"
-          >
-            {transitionMessage}
-          </p>
-        ) : null}
-      </section>
+      <ChangeRequestTransitionsSection
+        transitions={transitions}
+        loading={transitionsLoading}
+        busy={transitionBusy}
+        pending={pendingTransition}
+        reason={transitionReason}
+        reasonMissing={transitionReasonMissing}
+        error={transitionError}
+        message={transitionMessage}
+        unavailableReason={transitionUnavailableReason}
+        headingRef={transitionsHeadingRef}
+        reasonRef={transitionReasonRef}
+        onSelect={onSelectTransition}
+        onConfirm={onConfirmTransition}
+        onCancel={() => {
+          setPendingTransition(null);
+          setTransitionReason("");
+          setTransitionReasonMissing(false);
+        }}
+        onReasonChange={(value) => {
+          setTransitionReason(value);
+          if (value.trim() !== "") setTransitionReasonMissing(false);
+        }}
+      />
 
       {/* -- summary + provenance ---------------------------------------- */}
       <section
@@ -824,124 +701,27 @@ export function ChangeRequestDetailView(): JSX.Element {
         )}
       </section>
 
-      {/* -- addendum (not gate-relevant) -------------------------------- */}
-      <section
-        className={styles.section}
-        aria-labelledby="change-request-addendum-heading"
-        data-testid="change-request-addendum"
-      >
-        <div className={styles.sectionHeadRow}>
-          <h2
-            id="change-request-addendum-heading"
-            ref={addendumHeadingRef}
-            tabIndex={-1}
-            className={styles.sectionHeading}
-          >
-            {t("changeRequests.summary.addendumHeading")}{" "}
-            <span className={styles.badgeNote}>
-              {t("changeRequests.summary.addendumNotGateRelevant")}
-            </span>
-          </h2>
-          {canEditAddendum ? (
-            <button
-              type="button"
-              className="btn-secondary"
-              data-testid="change-request-addendum-toggle"
-              aria-expanded={addendumOpen}
-              aria-controls="change-request-addendum-region"
-              onClick={() => {
-                setAddendumOpen((open) => !open);
-                setAssessmentDraft(detail.impact_assessment ?? "");
-                setReasonDraft(detail.impact_override_reason ?? "");
-                setAddendumError(null);
-              }}
-            >
-              {t("changeRequests.summary.edit")}
-            </button>
-          ) : (
-            <p className={styles.gateNote} data-testid="change-request-addendum-readonly">
-              {t("changeRequests.summary.readOnly")}
-            </p>
-          )}
-        </div>
-
-        {detail.impact_assessment ? (
-          <MarkdownText testId="change-request-addendum-text">
-            {detail.impact_assessment}
-          </MarkdownText>
-        ) : (
-          <p className={styles.muted}>{t("changeRequests.summary.addendumEmpty")}</p>
-        )}
-
-        {addendumOpen ? (
-          <div
-            id="change-request-addendum-region"
-            className={styles.addendumEditor}
-            data-testid="change-request-addendum-editor"
-          >
-            {detail.impact_override_reason ? (
-              <p className={styles.hint}>
-                {t("changeRequests.provenance.label")}: {detail.impact_override_reason}
-              </p>
-            ) : null}
-            <label className={styles.formLabel} htmlFor="change-request-addendum-input">
-              {t("changeRequests.summary.addendumHeading")}
-            </label>
-            <textarea
-              id="change-request-addendum-input"
-              className="field-textarea"
-              rows={5}
-              value={assessmentDraft}
-              data-testid="change-request-addendum-input"
-              onChange={(event) => setAssessmentDraft(event.target.value)}
-            />
-            <label className={styles.formLabel} htmlFor="change-request-addendum-reason">
-              {t("changeRequests.summary.reasonLabel")}
-            </label>
-            <p className={styles.hint}>{t("changeRequests.summary.reasonHint")}</p>
-            <textarea
-              id="change-request-addendum-reason"
-              ref={reasonInputRef}
-              className="field-textarea"
-              rows={2}
-              value={reasonDraft}
-              aria-invalid={addendumError !== null}
-              data-testid="change-request-addendum-reason"
-              onChange={(event) => setReasonDraft(event.target.value)}
-              required
-            />
-            {addendumError ? (
-              <p
-                className={styles.stateError}
-                role="alert"
-                data-testid="change-request-addendum-error"
-              >
-                {addendumError}
-              </p>
-            ) : null}
-            <div className={styles.actionRow}>
-              <button
-                type="button"
-                className="btn-primary"
-                data-testid="change-request-addendum-save"
-                aria-busy={addendumSaving}
-                disabled={addendumSaving}
-                onClick={onSaveAddendum}
-              >
-                {t("changeRequests.summary.save")}
-              </button>
-              <button
-                type="button"
-                className="btn-secondary"
-                data-testid="change-request-addendum-cancel"
-                onClick={() => setAddendumOpen(false)}
-              >
-                {t("changeRequests.summary.cancel")}
-              </button>
-            </div>
-          </div>
-        ) : null}
-      </section>
+      <ChangeRequestAddendumSection
+        detail={detail}
+        canEdit={canEditAddendum}
+        open={addendumOpen}
+        assessmentDraft={assessmentDraft}
+        reasonDraft={reasonDraft}
+        saving={addendumSaving}
+        error={addendumError}
+        headingRef={addendumHeadingRef}
+        reasonRef={reasonInputRef}
+        onToggle={() => {
+          setAddendumOpen((open) => !open);
+          setAssessmentDraft(detail.impact_assessment ?? "");
+          setReasonDraft(detail.impact_override_reason ?? "");
+          setAddendumError(null);
+        }}
+        onAssessmentChange={setAssessmentDraft}
+        onReasonChange={setReasonDraft}
+        onSave={onSaveAddendum}
+        onCancel={() => setAddendumOpen(false)}
+      />
 
       {/* -- key figures -------------------------------------------------- */}
       <section
@@ -1029,52 +809,7 @@ export function ChangeRequestDetailView(): JSX.Element {
         />
       ) : null}
 
-      {context.audit_findings.length > 0 ? (
-        <section
-          className={styles.section}
-          aria-labelledby="change-request-audit-heading"
-          data-testid="change-request-audit-findings"
-        >
-          <h2 id="change-request-audit-heading" className={styles.sectionHeading}>
-            {t("changeRequests.stats.auditHeading")}
-          </h2>
-          <div className={styles.tableScroll}>
-            <table className={styles.table}>
-              <caption className="visually-hidden">
-                {t("changeRequests.stats.auditHeading")}
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">{t("changeRequests.stats.auditRule")}</th>
-                  <th scope="col">{t("changeRequests.stats.auditSeverity")}</th>
-                  <th scope="col">{t("changeRequests.stats.auditMessage")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {context.audit_findings.map((finding, index) => (
-                  <tr key={`${finding.rule_id}-${index}`}>
-                    <td className={styles.mono}>{finding.rule_id}</td>
-                    <td>
-                      <Badge
-                        variant={
-                          finding.severity === "blocker"
-                            ? "danger"
-                            : finding.severity === "warning"
-                              ? "warning"
-                              : "neutral"
-                        }
-                      >
-                        {finding.severity}
-                      </Badge>
-                    </td>
-                    <td>{finding.message}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      ) : null}
+      <ChangeRequestAuditFindings findings={context.audit_findings} />
     </div>
   );
 }

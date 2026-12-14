@@ -203,8 +203,14 @@ description: Turn ReqogniLoom's listen mode on, off or report its status
 # /reqogniloom-listen
 
 Run the packaged relay CLI in the directory that holds your global npm install
-(`npm root -g`). It reads and writes the machine-wide state directory
-`~/.reqogniloom/listen`, shared with every other ReqogniLoom client.
+(`npm root -g`). By default it reads and writes the machine-wide state
+directory `~/.reqogniloom/listen`, shared with every other ReqogniLoom client.
+
+Repo scope: if a `.reqogniloom/listen/listen.json` exists anywhere above the
+current directory (e.g. in the project root), that one wins over the global
+state, so capture and its queue are scoped per repository. `--repo` creates or
+removes that override in the git root; add `.reqogniloom/` to the project's
+`.gitignore`.
 
 ```bash
 node "$(npm root -g)/@popoboxxo/reqogniloom-opencode/listen.mjs" status
@@ -215,6 +221,9 @@ For `on`, the workspace must be explicit — capture never guesses a target:
 ```bash
 node "$(npm root -g)/@popoboxxo/reqogniloom-opencode/listen.mjs" on <workspace_id>
 node "$(npm root -g)/@popoboxxo/reqogniloom-opencode/listen.mjs" off
+# scope to this repository instead of the machine-wide state:
+node "$(npm root -g)/@popoboxxo/reqogniloom-opencode/listen.mjs" on <workspace_id> --repo
+node "$(npm root -g)/@popoboxxo/reqogniloom-opencode/listen.mjs" off --repo
 ```
 
 `off` stops capture and deletes anything still queued. Both switches must be
@@ -271,8 +280,9 @@ package. Copy `skills/*` into `~/.config/opencode/skills/` (and
 The plugin also wires OpenCode's capture events: V1 `chat.message` and V2
 `session.hook("prompt")` both hand the user message to `listen.mjs`, the same
 relay core, copied into the package. It is **off by default**; the switch lives
-in `~/.reqogniloom/listen/listen.json` and is shared with the Claude Code,
-Hermes and Antigravity plugins.
+in `~/.reqogniloom/listen/listen.json` (or a repo-local
+`.reqogniloom/listen/listen.json`, which takes precedence) and is shared with
+the Claude Code, Hermes and Antigravity plugins.
 
 ```bash
 node "$(npm root -g)/@popoboxxo/reqogniloom-opencode/listen.mjs" on <workspace_id>

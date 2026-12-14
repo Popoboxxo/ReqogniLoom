@@ -46,7 +46,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
@@ -104,6 +104,18 @@ function secureFile(path) {
 function stateDir() {
   const configured = (process.env.REQNILOOM_LISTEN_DIR || "").trim();
   if (configured) return configured;
+  // Mirrors listen.mjs: a repo-local switch anchored at the git root wins.
+  let dir = process.cwd();
+  for (;;) {
+    if (existsSync(join(dir, ".git"))) {
+      const repoDir = join(dir, ".reqogniloom", "listen");
+      if (existsSync(join(repoDir, "listen.json"))) return repoDir;
+      break;
+    }
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
   return join(homedir(), ".reqogniloom", "listen");
 }
 
