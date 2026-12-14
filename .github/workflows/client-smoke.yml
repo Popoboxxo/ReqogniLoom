@@ -34,6 +34,13 @@ name: Check - Client Smoke (DRAFT)
 
 on:
   workflow_dispatch:
+    inputs:
+      negative_control:
+        description: >-
+          Also run the negative control: the MCP probe must REJECT a
+          deliberately broken API key (#2424 acceptance criterion).
+        type: boolean
+        default: false
 
 concurrency:
   group: client-smoke-${{ github.ref }}
@@ -191,11 +198,22 @@ jobs:
         run: |
           set -euo pipefail
           cp .env.example .env
+          # The deploy compose file has no dev overlay here, so DJANGO_ENV
+          # resolves to production and settings.py REJECTS the .env.example
+          # placeholders (`CHANGE-ME…`) for SECRET_KEY/AUTH_JWT_SECRET. The
+          # first dispatch of this workflow failed exactly there (#2424).
           ADMIN_PW="$(openssl rand -hex 16)"
+          SECRET="$(python3 -c 'import secrets;print(secrets.token_urlsafe(64))')"
+          JWT="$(python3 -c 'import secrets;print(secrets.token_urlsafe(64))')"
+          PEPPER="$(python3 -c 'import secrets;print(secrets.token_hex(32))')"
           FERNET="$(python3 -c 'import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())')"
-          echo "::add-mask::$ADMIN_PW"
-          echo "::add-mask::$FERNET"
+          for value in "$ADMIN_PW" "$SECRET" "$JWT" "$PEPPER" "$FERNET"; do
+            echo "::add-mask::$value"
+          done
           sed -i "s|^SYSTEM_ADMIN_PASSWORD=.*|SYSTEM_ADMIN_PASSWORD=$ADMIN_PW|" .env
+          sed -i "s|^SECRET_KEY=.*|SECRET_KEY=$SECRET|" .env
+          sed -i "s|^AUTH_JWT_SECRET=.*|AUTH_JWT_SECRET=$JWT|" .env
+          sed -i "s|^API_KEY_PEPPER=.*|API_KEY_PEPPER=$PEPPER|" .env
           sed -i "s|^FIELD_ENCRYPTION_KEY=.*|FIELD_ENCRYPTION_KEY=$FERNET|" .env
           cp .env deploy/.env
           echo "SYSTEM_ADMIN_PASSWORD=$ADMIN_PW" >> "$GITHUB_ENV"
@@ -220,12 +238,16 @@ jobs:
             run --rm migrate
 
       - name: Start the backend
+        # /health/ is the READINESS alias (ADR-010): it answers 503 when a
+        # mandatory dependency is down, and celery_worker/celery_beat are among
+        # them. Starting only `backend` left the health wait red forever on the
+        # second dispatch (#2424).
         run: |
           set -euo pipefail
           docker compose \
             -p reqlo-client-smoke-${{ github.run_id }} \
             -f deploy/docker-compose.yml \
-            up -d backend
+            up -d backend celery celery-beat
 
       - name: Wait for the backend health endpoint (host port 8001)
         run: |
@@ -271,6 +293,24 @@ jobs:
             --url http://localhost:8001 \
             --key-env REQOGNILOOM_API_KEY \
             --json | tee probe.json
+
+      - name: Negative control (a broken API key must be rejected)
+        # #2424 acceptance: "a deliberately broken transport path or auth
+        # header makes the run red (negative control proven)". The probe is the
+        # client-independent server-side proof, so one broken key covers every
+        # leg; the step fails the run if a bogus key is ever accepted.
+        if: inputs.negative_control
+        env:
+          REQOGNILOOM_BROKEN_KEY: reqlo_negative_control_invalid_key
+        run: |
+          set -euo pipefail
+          if python3 scripts/clients/mcp_probe.py \
+            --url http://localhost:8001 \
+            --key-env REQOGNILOOM_BROKEN_KEY; then
+            echo "ERROR: the MCP probe accepted a broken API key" >&2
+            exit 1
+          fi
+          echo "OK: a broken API key is rejected (negative control)"
 
       - name: Install client against the local instance
         env:
