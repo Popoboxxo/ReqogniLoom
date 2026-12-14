@@ -36,7 +36,7 @@ function sortItems(list: Icd[], sortKey: SortKey): Icd[] {
   const sorted = [...list];
   switch (sortKey) {
     case "title":
-      sorted.sort((a, b) => a.name.localeCompare(b.name));
+      sorted.sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
       break;
     case "created":
       sorted.sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""));
@@ -50,7 +50,7 @@ function sortItems(list: Icd[], sortKey: SortKey): Icd[] {
  * name only (there is no status field on the list payload, see file header).
  */
 function matchesIcd(icd: Icd, q: string): boolean {
-  return !q || icd.name.toLowerCase().includes(q);
+  return !q || (icd.name ?? "").toLowerCase().includes(q);
 }
 
 export function IcdList({ items, selectedId, onSelect, onCreateNew }: IcdListProps): JSX.Element {
@@ -135,7 +135,7 @@ export function IcdList({ items, selectedId, onSelect, onCreateNew }: IcdListPro
               <ArtifactRow
                 key={icd.id}
                 idFallback={shortId(icd.id)}
-                title={icd.name}
+                title={icd.name?.trim() || t("icds.unnamed", "Untitled")}
                 selected={isSelected}
                 onClick={() => onSelect(icd)}
                 testId={`icd-item-${icd.id}`}

@@ -789,3 +789,5 @@ def test_a_ci_statement_is_captured_as_a_test_plan(env, monkeypatch):
     assert "TestPlan" in prompt
     # The type-choice contract the agent reads.
     assert "MOST SPECIFIC type" in prompt
+    # #2488: structure types must not displace base types.
+    assert "Issue AND a Risk" in prompt

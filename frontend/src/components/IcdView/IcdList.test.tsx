@@ -63,4 +63,22 @@ describe("IcdList — empty-state guidance (#27)", () => {
     fireEvent.click(screen.getByTestId("icd-list-empty-create"));
     expect(onCreateNew).toHaveBeenCalledTimes(1);
   });
+
+  it("marks a titleless legacy ICD as unnamed instead of crashing", () => {
+    renderList({
+      items: [
+        {
+          id: "legacy-icd",
+          name: "",
+          workspace_id: "ws-1",
+          source_element_id: "src-1",
+          target_element_id: "tgt-1",
+          current_version: null,
+          created_at: "2026-03-01T00:00:00Z",
+        },
+      ],
+    });
+
+    expect(screen.getByTestId("icds-list")).toHaveTextContent("Unbenannt");
+  });
 });

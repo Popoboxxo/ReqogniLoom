@@ -918,7 +918,7 @@ capabilities:
       title_en: Plugin content
       rows:
         - {key: tools_reachable, label_de: Tools erreichbar, label_en: Tools reachable}
-        - {key: skills, label_de: Skills (8), label_en: Skills (8)}
+        - {key: skills, label_de: Skills, label_en: Skills}
         - {key: role_agents, label_de: Rollen-Agenten, label_en: Role agents}
         - {key: hooks_listen_mode, label_de: "Hooks / Mithörmodus (automatische Erfassung)", label_en: "Hooks / listen mode (ambient capture)"}
     - key: workflows
@@ -989,8 +989,8 @@ capabilities:
         status: partial
         evidence: *cc_live
         issues: [1962, 1964]
-        note_de: "8 Skills werden gelistet und geladen; die Texte haben Mängel (Tool-Liste, `workspace_id`); nicht jeder Skill wurde Ende-zu-Ende ausgeführt"
-        note_en: "8 skills are listed and load; texts have defects (tool list, `workspace_id`); not every skill was executed end to end"
+        note_de: "Die gebündelten Skills werden gelistet und geladen; die Texte haben Mängel (Tool-Liste, `workspace_id`); nicht jeder Skill wurde Ende-zu-Ende ausgeführt"
+        note_en: "The bundled skills are listed and load; texts have defects (tool list, `workspace_id`); not every skill was executed end to end"
       - row: role_agents
         status: unsupported
         evidence: *cc_live
@@ -1192,8 +1192,8 @@ capabilities:
         row: skills
         status: partial
         evidence: *repo
-        note_de: "Der Installer kopiert dieselben 8 Skills (byte-identisch mit den Claude-Code-Skills) in das Skills-Verzeichnis des Providers; das Laden im Client wurde nicht ausgeführt. Der Listen-Command wird ebenfalls pro Client bereitgestellt (OpenCode: Installer, Claude: Plugin-Command, Hermes: Slash-Command, Antigravity: LISTEN.md) und ist durch `scripts/tests/test_client_plugin_parity.py` abgesichert."
-        note_en: "The installer copies the same 8 skills (byte-identical to the Claude Code skills) into the provider's skills directory; loading in the client was not executed. The listen command is delivered per client too (OpenCode: installer, Claude: plugin command, Hermes: slash command, Antigravity: LISTEN.md) and guarded by `scripts/tests/test_client_plugin_parity.py`."
+        note_de: "Der Installer kopiert die kanonischen Skills (byte-identisch mit den Claude-Code-Skills) in das Skills-Verzeichnis des Providers; das Laden im Client wurde nicht ausgeführt. Der Listen-Command wird ebenfalls pro Client bereitgestellt (OpenCode: Installer, Claude: Plugin-Command, Hermes: Slash-Command, Antigravity: LISTEN.md) und ist durch `scripts/tests/test_client_plugin_parity.py` abgesichert."
+        note_en: "The installer copies the canonical skills (byte-identical to the Claude Code skills) into the provider's skills directory; loading in the client was not executed. The listen command is delivered per client too (OpenCode: installer, Claude: plugin command, Hermes: slash command, Antigravity: LISTEN.md) and guarded by `scripts/tests/test_client_plugin_parity.py`."
     opencode:
       - row: mcp_connection
         status: supported

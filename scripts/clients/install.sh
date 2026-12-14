@@ -542,7 +542,7 @@ install_hermes() {
   # answered statelessly). Codex stays the single Bearer exception. The value
   # stays an env reference - Hermes interpolates ${VAR} from ~/.hermes/.env.
   run hermes config set mcp_servers.reqogniloom.headers.X-API-Key "\${${KEY_ENV}}"
-  # Hermes reads SKILL.md skills like the other clients: install the same eight
+  # Hermes reads SKILL.md skills like the other clients: install the same canonical
   # canonical skills, then the ReqogniLoom wrapper skill.
   local skills_dir="${SKILLS_DIR:-$HOME/.hermes/skills}"
   copy_skills "${REPO_ROOT}/dist/agent-skills" "$skills_dir"

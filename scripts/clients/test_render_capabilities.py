@@ -104,6 +104,8 @@ def test_note_alone_justifies_unsupported() -> None:
 def test_unverified_needs_no_evidence() -> None:
     registry = _registry()
     cell = _cell(registry, "codex", "skills")
+    # The committed cell is ``partial`` today; exercise an unverified cell.
+    cell["status"] = "unverified"
     for field in ("evidence", "note_de", "note_en"):
         cell.pop(field)
     assert render.validate_capabilities(registry) == []

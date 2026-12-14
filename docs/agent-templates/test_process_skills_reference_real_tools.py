@@ -10,7 +10,7 @@ MANIFEST_PATH = TEMPLATES_DIR / "tool-manifest.json"
 REFS_PATH = TEMPLATES_DIR / "skills-tool-refs.json"
 
 SKILL_NAMES = {
-    "vmodell-decomposition", "test-lifecycle", "risk-derivation",
+    "artefakt-ableitung", "vmodell-decomposition", "test-lifecycle", "risk-derivation",
     "ccb-approval-and-baseline", "traceability-audit", "interview-management",
     "document-projection", "reqogniloom-support",
 }

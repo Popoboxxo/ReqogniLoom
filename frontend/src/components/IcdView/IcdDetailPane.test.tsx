@@ -55,6 +55,8 @@ function renderPane(overrides: Partial<IcdDetail> = {}) {
       setFormError={() => undefined}
       isSaving={false}
       onNewVersion={() => undefined}
+      nvName="test"
+      setNvName={() => undefined}
       nvDirection="unidirectional"
       setNvDirection={() => undefined}
       nvInterfaceType=""

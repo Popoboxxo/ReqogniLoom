@@ -1,4 +1,5 @@
 {
+  "artefakt-ableitung": [],
   "vmodell-decomposition": [
     "workspace.get_context", "goal.read", "goal.query", "main_goal.read",
     "needs.create", "needs.update",

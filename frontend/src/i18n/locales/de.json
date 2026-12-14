@@ -2072,6 +2072,7 @@
     "needsElementsHint": "Es werden mindestens zwei Architekturelemente benötigt, um ein ICD anzulegen. Legen Sie diese zuerst im Bereich Architektur an.",
     "create": "Neues ICD",
     "newVersion": "Neue Version",
+    "unnamed": "Unbenannt",
     "nameLabel": "ICD-Name",
     "namePlaceholder": "z.B. OrderService -> PaymentService",
     "source": "Quell-Element",

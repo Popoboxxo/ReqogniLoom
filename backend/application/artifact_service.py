@@ -961,6 +961,32 @@ class ArtifactService(ServiceBase):
         except (ImportError, TenantContextNotSetError):
             logger.debug("ADR title enrichment skipped", exc_info=True)
 
+        # #2487: Icd is an Ext-layer artifact type whose human label lives in
+        # ``Icd.name``. Without this block every TraceLink / traceability row
+        # touching an ICD rendered an empty title (the caller serialised that as
+        # ``null``), so the interface was indistinguishable from a bare UUID.
+        try:
+            from icd.models import Icd
+
+            icd_rows = list(
+                Icd.objects.filter(artifact_id__in=str_ids).values(
+                    "id", "artifact_id", "name"
+                )
+            )
+            if icd_rows:
+                outdated_icd_ids = set(
+                    outdated_item_ids("Icd").filter(
+                        id__in=[row["id"] for row in icd_rows]
+                    )
+                )
+                for row in icd_rows:
+                    key = str(row["artifact_id"])
+                    if key in result:
+                        result[key]["title"] = row["name"] or ""
+                        result[key]["is_outdated"] = row["id"] in outdated_icd_ids
+        except (ImportError, TenantContextNotSetError):
+            logger.debug("ICD title enrichment skipped", exc_info=True)
+
         return result
 
     def get_artifact_workspace_id(
