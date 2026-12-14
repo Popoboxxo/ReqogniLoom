@@ -13,213 +13,44 @@
  * already-filtered/sorted list with showSearch=false.
  *
  * Delete is triggered per-row via a small "x" button next to each
- * <ArtifactRow> (renderRow below), which opens the shared <ConfirmDialog>
- * (issue #670 — it used to be a hand-built inline confirm banner above the
- * tree). Previously this state (`confirmDeleteId`) had no caller at all,
- * making delete unreachable from the UI (Systemaudit 2026-08-27 UI-05).
+ * <ArtifactRow>, which opens the shared <ConfirmDialog> (issue #670). The row
+ * itself, the pure mapping/sorting helpers and the active-chip derivation live
+ * in sibling modules (repowise finding: this component had grown to CCN 60).
  */
 
 import React, { useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
-import { X, Layers, FolderPlus } from "lucide-react";
+import { X, Layers } from "lucide-react";
 import { usePersistedListState } from "../../hooks/usePersistedListState";
 import { useHasRole } from "../../hooks/useHasRole";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { isPlaceholderWorkspaceId } from "../../utils/workspaceId";
 import { useArtifactList, artifactId } from "../../hooks/useArtifactList";
 import { ListToolbar } from "../shared/ListToolbar";
-import { WorkspaceTree, artifactNodeId, getTypeBadgeAbbreviation } from "../shared/WorkspaceTree";
+import { WorkspaceTree, artifactNodeId } from "../shared/WorkspaceTree";
 import { useWorkspaceLocks } from "../shared/WorkspaceTree/useWorkspaceLocks";
-import type { WorkspaceTreeGroup, WorkspaceTreeNode } from "../shared/WorkspaceTree";
+import type { WorkspaceTreeGroup } from "../shared/WorkspaceTree";
 import type { RequirementAllocationFilter, RequirementLevelFilter } from "./useRequirementData";
 import { REQUIREMENT_LEVEL_FILTER_VALUES } from "./useRequirementData";
-import { ArtifactRow } from "../shared/ArtifactRow";
-import type { ArtifactRowAttribute } from "../shared/ArtifactRow";
 import { FilterExpressionField } from "../shared/FilterExpressionField/FilterExpressionField";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { EmptyState } from "../shared/EmptyState";
 import { FormField } from "../shared/FormField";
-import { Requirement, RequirementType, UUID } from "../../types";
+import { Requirement, UUID } from "../../types";
 import { REQ_CATEGORIES } from "../../types";
 import styles from "./RequirementList.module.css";
-import {
-  buildStatusFilterOptions,
-  compareWorkflowStatus,
-  getWorkflowStatusLabel,
-} from "../../utils/workflowStatus";
+import { buildStatusFilterOptions } from "../../utils/workflowStatus";
 import { enumLabel } from "../../utils/enumLabels";
-import { isOutdatedState } from "../../utils/outdatedStates";
 import { useRequirementDelete } from "./use-requirement-delete";
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function getTypeColor(type?: RequirementType): string {
-  switch (type) {
-    case "SyReq":
-      return "var(--color-reqtype-syreq)";
-    case "UseCase":
-      return "var(--color-reqtype-usecase)";
-    case "FeatureReq":
-      return "var(--color-reqtype-featurereq)";
-    default:
-      return "var(--color-reqtype-default)";
-  }
-}
-
-/**
- * Contrast-audit follow-up (#140/#161 blast-radius analysis): the badge below
- * used a single hardcoded `color: 'white'` for all 4 background variants
- * above. Recomputed WCAG contrast for the frozen (theme-independent) reqtype
- * palette found white only clears AA on `-default` (gray-600, 7.53:1) —
- * `-syreq`/`-usecase`/`-featurereq` measure 2.54:1/3.96:1/2.15:1 with white,
- * all under the 4.5:1 floor, but clear it with black (8.29:1/5.31:1/9.78:1).
- * Hence a companion text-color lookup instead of a static value.
- */
-function getTypeTextColor(type?: RequirementType): string {
-  switch (type) {
-    case "SyReq":
-      return "var(--color-reqtype-syreq-text)";
-    case "UseCase":
-      return "var(--color-reqtype-usecase-text)";
-    case "FeatureReq":
-      return "var(--color-reqtype-featurereq-text)";
-    default:
-      return "var(--color-reqtype-default-text)";
-  }
-}
-
-/**
- * P2.7 — the requirement's tier display name.
- *
- * `tier_name` is the resolved label of the workspace ladder and is preferred
- * whenever present; `L${level}` stays the permanent fallback alias for rows
- * whose ladder lookup was unavailable (`tier_name: null`).
- */
-function reqTierFull(req: Requirement, t: TFunction): string | undefined {
-  if (req.tier_name) return req.tier_name;
-  return req.level != null ? t(`reqLevel.L${req.level}`) : undefined;
-}
-
-/**
- * Short form used inside the type badge ("<tier> <type>"): the ladder name when
- * available, otherwise the compact `L{n}` alias. No `t()` call is needed for
- * the fallback — the alias is language-independent.
- */
-function reqTierPrefix(req: Requirement): string {
-  const short = req.tier_name ?? (req.level != null ? `L${req.level}` : "");
-  return short ? `${short} ` : "";
-}
-
-/**
- * Provenance label for the tier (P2.7 / V6). The backend's `level_source`
- * distinguishes manual overrides from the three derivation rules; a legacy
- * `derived` keeps the pre-P2 wording and an unknown/absent value falls back to
- * "derived" exactly as before.
- */
-function reqLevelSourceLabel(source: Requirement["level_source"], t: TFunction): string {
-  switch (source) {
-    case "manual":
-      return t("reqLevel.manual");
-    case "derived_allocation":
-      return t("reqLevel.derivedAllocation");
-    case "derived_hierarchy":
-      return t("reqLevel.derivedHierarchy");
-    case "derived_type":
-      return t("reqLevel.derivedType");
-    case "unresolved":
-      return t("reqLevel.unresolved");
-    case "derived":
-    default:
-      return t("reqLevel.derived");
-  }
-}
-
-/**
- * Map a Requirement to a WorkspaceTreeNode with optional parent hierarchy.
- *
- * @param req - Requirement to convert.
- * @param typeLabel - Spelled-out label for `req.type` (e.g. from
- *   `t('reqType.SyReq')`), used as the badge tooltip/aria-label
- *   (issue #169 — "SR" abbreviation without legend).
- * @param levelLabel - Display name of the requirement's tier (P2.7: the
- *   workspace ladder's `tier_name`, falling back to `t('reqLevel.L1')`),
- *   appended to the tooltip (issue #394).
- * @param typeShort - Concise, *evident* badge text for `req.type` (issue
- *   #807, e.g. "System" instead of the cryptic "SR"). Falls back to the
- *   legacy abbreviation when not supplied.
- */
-function reqToNode(
-  req: Requirement,
-  typeLabel?: string,
-  levelLabel?: string,
-  typeShort?: string
-): WorkspaceTreeNode {
-  const badge = req.type
-    ? {
-        text: reqTierPrefix(req) + (typeShort ?? getTypeBadgeAbbreviation(req.type)),
-        bg: getTypeColor(req.type),
-        color: getTypeTextColor(req.type),
-        title: levelLabel ? `${levelLabel} · ${typeLabel ?? ""}` : typeLabel,
-      }
-    : undefined;
-  return {
-    id: req.id,
-    // The suspect flag is not part of the tree-label contract: this tree is
-    // always rendered through `renderRow` (see below), so `name` is used only
-    // for search matching. The visible suspect marker lives on the row itself
-    // (<ArtifactRow suspect>, #1092), never as an emoji in this string.
-    name: req.title || "Untitled",
-    parentId: req.parent_id ?? null,
-    badge,
-  };
-}
-
-/** Local date (no time) for the row's "Last updated" attribute (issue #804). */
-function formatUpdatedAt(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString();
-}
-
-// ---------------------------------------------------------------------------
-// Sorting
-// ---------------------------------------------------------------------------
-
-type ReqSortKey = "default" | "title" | "status" | "updated";
-
-/**
- * Persistence guard for the session-stored sort key (`usePersistedListState`'s
- * `options.validate`): a stored JSON string passes the hook's derived `typeof`
- * shape check no matter its value, so a foreign string (e.g. left over from an
- * older build with a renamed sort option) would be adopted as the active sort
- * key — matching no option in the sort select. The union above is the domain
- * contract; anything outside it falls back to the "default" initial value.
- */
-function isReqSortKey(value: unknown): value is ReqSortKey {
-  return value === "default" || value === "title" || value === "status" || value === "updated";
-}
-
-function sortRequirements(list: Requirement[], sortKey: ReqSortKey): Requirement[] {
-  const sorted = [...list];
-  switch (sortKey) {
-    case "title":
-      sorted.sort((a, b) => a.title.localeCompare(b.title));
-      break;
-    case "status":
-      sorted.sort(
-        (a, b) => compareWorkflowStatus(a.status, b.status) || a.title.localeCompare(b.title)
-      );
-      break;
-    case "updated":
-      sorted.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-      break;
-    default:
-      break;
-  }
-  return sorted;
-}
+import {
+  isReqSortKey,
+  reqTierFull,
+  reqToNode,
+  sortRequirements,
+  type ReqSortKey,
+} from "./requirement-list-shared";
+import { buildActiveChips } from "./requirement-list-chips";
+import { RequirementTreeRow } from "./RequirementListRow";
 
 // ---------------------------------------------------------------------------
 // Component
@@ -327,7 +158,8 @@ interface RequirementListProps {
  * RequirementList — Left panel with filterable list of requirements.
  * (REQ-003) Uses WorkspaceTree for uniform compact-row navigation; rows are
  * rendered as <ArtifactRow> (Task 3.1, ch. 12.3) via WorkspaceTree's
- * `renderRow` slot, keeping the tree's own chevron/indent/select chrome.
+ * `renderRow` slot through the extracted <RequirementTreeRow>, keeping the
+ * tree's own chevron/indent/select chrome.
  */
 export const RequirementList: React.FC<RequirementListProps> = ({
   requirements,
@@ -529,56 +361,21 @@ export const RequirementList: React.FC<RequirementListProps> = ({
   // as chips regardless — hiding the count must never create an invisible
   // filter state. The preference is resolved by the container (a presentational
   // list must not require a QueryClient just to render).
-  interface ActiveChip {
-    id: string;
-    label: string;
-    onRemove: () => void;
-  }
-  const activeChips: ActiveChip[] = [];
-  if (listSearch) {
-    activeChips.push({
-      id: "search",
-      label: t("editor.chipSearch", { value: listSearch }),
-      onRemove: () => setListSearch(""),
-    });
-  }
-  if (categoryFilter) {
-    activeChips.push({
-      id: "category",
-      label: `${t("editor.chipCategory")}: ${enumLabel(t, "category", categoryFilter)}`,
-      onRemove: () => setCategoryFilter(""),
-    });
-  }
-  if (statusFilter) {
-    activeChips.push({
-      id: "status",
-      label: `${t("editor.chipStatus")}: ${getWorkflowStatusLabel(statusFilter, t)}`,
-      onRemove: () => setStatusFilter(""),
-    });
-  }
-  if (allocation !== "all") {
-    activeChips.push({
-      id: "allocation",
-      label: `${t("editor.chipAllocation")}: ${t(
-        allocation === "allocated" ? "editor.allocated" : "editor.unallocated"
-      )}`,
-      onRemove: () => onAllocationChange("all"),
-    });
-  }
-  if (level !== "all") {
-    activeChips.push({
-      id: "level",
-      label: `${t("editor.chipLevel")}: ${t(`reqLevel.L${level}`)}`,
-      onRemove: () => onLevelChange("all"),
-    });
-  }
-  if (filterExpression) {
-    activeChips.push({
-      id: "expression",
-      label: `${t("editor.chipFilter")}: ${filterExpression}`,
-      onRemove: () => onFilterExpressionChange(""),
-    });
-  }
+  const activeChips = buildActiveChips({
+    t,
+    listSearch,
+    categoryFilter,
+    statusFilter,
+    allocation,
+    level,
+    filterExpression,
+    onClearSearch: () => setListSearch(""),
+    onClearCategory: () => setCategoryFilter(""),
+    onClearStatus: () => setStatusFilter(""),
+    onClearAllocation: () => onAllocationChange("all"),
+    onClearLevel: () => onLevelChange("all"),
+    onClearFilterExpression: () => onFilterExpressionChange(""),
+  });
 
   // G1 (spec §4.1/§4.2): the group administration is no longer a permanently
   // mounted box above the tree — it moved into a dialog rendered by the page,
@@ -823,7 +620,7 @@ export const RequirementList: React.FC<RequirementListProps> = ({
       ) : visibleRequirements.length === 0 ? (
         <EmptyState variant="no-match" testId="req-list-no-match" onResetFilters={resetFilters} />
       ) : (
-        // Unified tree navigation — REQ-003. Rows are <ArtifactRow> via
+        // Unified tree navigation — REQ-003. Rows are <RequirementTreeRow> via
         // renderRow (Task 3.1); WorkspaceTree still owns expand/collapse,
         // depth indent and click-to-select.
         // REQ-091: enable virtualization for this hot-path list (threshold 100).
@@ -861,127 +658,14 @@ export const RequirementList: React.FC<RequirementListProps> = ({
             // synthetic row id; the artifact's own id is `sourceNodeId`.
             const req = reqById?.get(artifactNodeId(node));
             if (!req) return null;
-            // Issue #807: a concise, self-explaining type label ("System")
-            // instead of the cryptic abbreviation ("SR"); the spelled-out
-            // `reqType.*` text stays the tooltip/aria-label.
-            const typeShort = req.type ? t(`reqTypeShort.${req.type}`) : undefined;
-            // P2.7: ladder display name with the `L${level}` alias as fallback.
-            const tier = reqTierFull(req, t);
-            // Issue #804: the SE classification a reviewer compares at a
-            // glance. Built from fields the list payload already carries —
-            // trace-link counts are not part of it, so they are not shown
-            // rather than faked.
-            const attributes: ArtifactRowAttribute[] = [
-              {
-                label: t("editor.category"),
-                // #2116: `Requirement.category` is a free CharField and older
-                // rows carry "Functional" while the vocabulary emits
-                // "functional"; the shared registry is case-insensitive, so
-                // both resolve to the translated label instead of leaking the
-                // raw value (and its `categories.Functional` missing key).
-                value: req.category ? enumLabel(t, "category", req.category) : null,
-              },
-              {
-                label: t("editor.level"),
-                // P2.7: prefer the workspace ladder's display name
-                // (`tier_name`); the old `L${level}` alias stays the fallback.
-                // #1289: provenance is spelled out so a manual override is
-                // distinguishable from every derived rule.
-                value: tier ? `${tier} · ${reqLevelSourceLabel(req.level_source, t)}` : null,
-              },
-              {
-                label: t("editor.verificationMethod"),
-                // #2116: the shared registry (case-insensitive) instead of a
-                // dynamic `verificationMethod.${value}` key — a definition that
-                // emits the lowercase wire value ("analysis") would otherwise
-                // miss its key and print the raw token.
-                value: req.verification_method
-                  ? enumLabel(t, "verification_method", req.verification_method)
-                  : null,
-              },
-              {
-                label: t("editor.complexityFibonacci"),
-                value: req.complexity_fibonacci ?? null,
-              },
-              {
-                label: t("editor.sortUpdatedDesc"),
-                value: req.updated_at ? formatUpdatedAt(req.updated_at) : null,
-              },
-            ];
             return (
-              <div className={styles.rowWrap}>
-                <div className={styles.rowMain}>
-                  <ArtifactRow
-                    id={req.uid}
-                    idFallback={req.id.slice(0, 8)}
-                    levelLabel={
-                      req.type
-                        ? reqTierPrefix(req) + (typeShort ?? getTypeBadgeAbbreviation(req.type))
-                        : undefined
-                    }
-                    levelTitle={
-                      req.type
-                        ? tier
-                          ? `${tier} · ${t(`reqType.${req.type}`)}`
-                          : t(`reqType.${req.type}`)
-                        : undefined
-                    }
-                    title={req.title || t("editor.untitled")}
-                    suspect={req.suspect}
-                    status={req.status}
-                    statusLabel={getWorkflowStatusLabel(req.status, t)}
-                    version={req.version}
-                    outdated={isOutdatedState(req.status)}
-                    attributes={attributes}
-                    selected={isSelected}
-                    testId={`req-row-${req.id}`}
-                  />
-                </div>
-                {/* Issue-#-tracked gap (RequirementEditors.test.tsx): the
-                    confirm overlay above already exists, but nothing ever
-                    called the delete request with a real id — this button is
-                    that missing trigger. stopPropagation keeps the click from
-                    also selecting the row (the <li> above owns onSelect).
-                    R2/T1: rendered conditionally, not just disabled — a
-                    viewer must not find this trigger in the DOM at all. */}
-                {/* G2 (spec §4.5.3): assign this row to a group without
-                    leaving the list. Same role gate and same
-                    stopPropagation rule as the delete trigger next to it — a
-                    viewer must not find it in the DOM at all, and the click
-                    must not also select the row. The dialog opens on page
-                    level, so `aria-haspopup="dialog"` is literally true. */}
-                {hasRole("editor") && onAddToGroup && (
-                  <button
-                    type="button"
-                    data-testid={`req-row-group-${req.id}`}
-                    aria-label={t("groups.addAction")}
-                    title={t("groups.addAction")}
-                    aria-haspopup="dialog"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onAddToGroup(req.id);
-                    }}
-                    className={styles.groupButton}
-                  >
-                    <FolderPlus aria-hidden="true" size={14} />
-                  </button>
-                )}
-                {hasRole("editor") && (
-                  <button
-                    type="button"
-                    data-testid={`req-row-delete-${req.id}`}
-                    aria-label={t("actions.delete")}
-                    title={t("actions.delete")}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      requestDelete(req.id);
-                    }}
-                    className={styles.deleteButton}
-                  >
-                    <X aria-hidden="true" size={14} />
-                  </button>
-                )}
-              </div>
+              <RequirementTreeRow
+                req={req}
+                isSelected={isSelected}
+                canEdit={hasRole("editor")}
+                onAddToGroup={onAddToGroup}
+                onRequestDelete={requestDelete}
+              />
             );
           }}
         />

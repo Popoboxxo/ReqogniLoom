@@ -29,6 +29,12 @@
     }
   },
   "exemptions": {
+    "button-missing-design-system-class::components/RequirementEditors/RequirementListRow.tsx::button[data-testid=req-row-group-${req.id}]": {
+      "reason": "Icon-only row action with module-scoped compact styling, extracted verbatim from RequirementList.tsx (same markup, same classes); btn-* chrome would change the tree-row layout. Design-system follow-up (#954)."
+    },
+    "button-missing-design-system-class::components/RequirementEditors/RequirementListRow.tsx::button[data-testid=req-row-delete-${req.id}]": {
+      "reason": "Icon-only row action with module-scoped compact styling, extracted verbatim from RequirementList.tsx (same markup, same classes); btn-* chrome would change the tree-row layout. Design-system follow-up (#954)."
+    },
     "button-missing-design-system-class::components/CsvImport/CsvImport.tsx::div[data-testid=csv-drop-zone]": {
       "reason": "Drag-and-drop zone / native file input, not a button: button chrome does not apply to a file-picker container or an <input type=file> (#1099)."
     },
