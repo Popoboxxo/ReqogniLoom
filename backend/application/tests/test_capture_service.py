@@ -664,3 +664,68 @@ def test_a_risk_statement_is_captured_as_a_risk_proposal(env, monkeypatch):
     assert stored.payload["fields"]["probability"] == "medium"
     # The prompt is the contract the model reads: Risk must be advertised.
     assert "Risk" in provider.prompts[0]
+
+
+# ---------------------------------------------------------------------------
+# #2457 - StakeholderNeed carries its Artifact-level `stakeholder`
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_stakeholder_need_proposal_keeps_its_stakeholder(env, monkeypatch):
+    """The classification is advertised with its options and survives accept."""
+    from django.core.management import call_command
+
+    from persistence.models import StakeholderNeed
+    from presets.models import WorkspacePresetConfig
+
+    # ``stakeholder`` is visible from the standard tier on (stage 2); the env
+    # workspace uses the minimal default.
+    WorkspacePresetConfig.unscoped.update_or_create(
+        workspace=env["workspace"],
+        defaults={
+            "tenant": env["tenant"],
+            "active_tier": "extended",
+            "terminology_profile": "dev_mode",
+            "downgrade_policy": "allow",
+        },
+    )
+    call_command("bootstrap_attribute_definitions", tenant=str(env["tenant"].id))
+    provider = _use_provider(
+        monkeypatch,
+        '[{"operation": "create", "type": "StakeholderNeed", '
+        '"fields": {"title": "Barrierefreies Wohnen", '
+        '"description": "Erdgeschoss ohne Stufen.", '
+        '"stakeholder": ["customer"]}, "rationale": "stated need"}]',
+    )
+
+    result = _capture(env)
+    assert len(result["created"]) == 1, result
+    stored = Suggestion.objects.get(id=result["created"][0])
+    assert stored.payload["fields"]["stakeholder"] == ["customer"]
+    # The prompt lists the field with its catalogue options (#2457).
+    assert "stakeholder [customer|end_user|" in provider.prompts[0]
+
+    accepted = SuggestionService().accept(result["created"][0], env["human_ctx"])
+    assert accepted["status"] == "accepted"
+    need = StakeholderNeed.objects.get(
+        workspace_id=env["workspace"].id, title="Barrierefreies Wohnen"
+    )
+    assert list(need.artifact.stakeholder) == ["customer"]
+
+
+@pytest.mark.django_db
+def test_prompt_guards_multi_object_messages_and_conversation_notes(env, monkeypatch):
+    """#2458/#2459: the extraction rules are part of the rendered prompt.
+
+    The loss happened inside the model (a sentence with several objects became
+    one artifact; chat notes became Documents), so the fix is the prompt
+    contract -- pinned here so a template edit cannot silently drop it.
+    """
+    provider = _use_provider(monkeypatch, _requirement_answer("A", "B"))
+
+    _capture(env)
+
+    prompt = provider.prompts[0]
+    assert "One proposal per distinct object" in prompt
+    assert "Never create a Document for a conversation note" in prompt
