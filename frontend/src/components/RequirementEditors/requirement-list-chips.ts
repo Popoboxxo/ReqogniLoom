@@ -11,10 +11,7 @@ import type { TFunction } from "i18next";
 
 import { enumLabel } from "../../utils/enumLabels";
 import { getWorkflowStatusLabel } from "../../utils/workflowStatus";
-import type {
-  RequirementAllocationFilter,
-  RequirementLevelFilter,
-} from "./useRequirementData";
+import type { RequirementAllocationFilter, RequirementLevelFilter } from "./useRequirementData";
 
 export interface ActiveChip {
   id: string;

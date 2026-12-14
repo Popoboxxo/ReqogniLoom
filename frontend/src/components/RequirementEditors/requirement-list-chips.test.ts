@@ -41,7 +41,7 @@ describe("buildActiveChips", () => {
         categoryFilter: "functional",
         statusFilter: "draft",
         allocation: "allocated",
-        level: 2,
+        level: "2",
         filterExpression: "title=abc",
       })
     );
