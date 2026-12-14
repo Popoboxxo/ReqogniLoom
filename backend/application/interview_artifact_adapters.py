@@ -28,7 +28,6 @@ from uuid import UUID
 from application.adr_service import AdrService
 from application.architecture_service import ArchitectureService
 from application.base import ValidationError
-from application.change_request_service import ChangeRequestService
 from application.glossary_service import GlossaryService
 from application.goal_service import GoalService
 from application.issue_service import IssueService
@@ -77,6 +76,10 @@ def _change_request(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArti
     artifact. ``create_change_request`` is the production create path REST/MCP
     use, so workflow state, uid allocation and audit come for free.
     """
+    # Local import: a module-level one closes an import cycle
+    # (ChangeRequestService -> ... -> this adapter registry).
+    from application.change_request_service import ChangeRequestService
+
     obj = ChangeRequestService().create_change_request(
         workspace_id=workspace_id, ctx=ctx, **fields
     )
@@ -368,8 +371,6 @@ _CREATE_METHODS: dict[str, Callable[..., Any]] = {
     "Issue": IssueService.create_issue,
     "Goal": GoalService.create_version,
     "GlossaryTerm": GlossaryService.create,
-    # #2474: derives the capture allowlist from the production create path.
-    "ChangeRequest": ChangeRequestService.create_change_request,
 }
 
 # Infrastructure parameters, never artifact data a model/caller supplies.
@@ -413,5 +414,13 @@ def allowed_fields_for(artifact_type: str) -> frozenset[str]:
     create transport uses), not a hardcoded field list. Tenant-defined custom
     attributes are added on top by ``InterviewService`` from the resolved
     attribute definition. An unknown type has no allowlist here.
+
+    ``ChangeRequest`` is resolved lazily (#2474): importing its service at
+    module level closes an application import cycle, so it stays out of
+    ``_CREATE_METHODS`` and is derived on demand instead.
     """
+    if artifact_type == "ChangeRequest":
+        from application.change_request_service import ChangeRequestService
+
+        return _signature_field_names(ChangeRequestService.create_change_request)
     return _ALLOWED_FIELDS_BY_TYPE.get(artifact_type, frozenset())
