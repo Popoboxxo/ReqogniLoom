@@ -238,12 +238,16 @@ jobs:
             run --rm migrate
 
       - name: Start the backend
+        # /health/ is the READINESS alias (ADR-010): it answers 503 when a
+        # mandatory dependency is down, and celery_worker/celery_beat are among
+        # them. Starting only `backend` left the health wait red forever on the
+        # second dispatch (#2424).
         run: |
           set -euo pipefail
           docker compose \
             -p reqlo-client-smoke-${{ github.run_id }} \
             -f deploy/docker-compose.yml \
-            up -d backend
+            up -d backend celery celery-beat
 
       - name: Wait for the backend health endpoint (host port 8001)
         run: |
