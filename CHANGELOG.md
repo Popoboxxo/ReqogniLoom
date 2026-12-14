@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.0-beta.13] — 2026-12-14
+
 ### Added
 - feat(capture): listen state can be scoped per repository — the relays (OpenCode, Claude Code, Antigravity, Hermes) resolve a repo-local `.reqogniloom/listen/listen.json` at the git root before the machine-wide `~/.reqogniloom/listen`, so one project can capture while another stays off and their queues never mix; `reqogniloom-listen on <workspace_id> --repo` creates the override, `off --repo` removes it (`REQNILOOM_LISTEN_DIR` still wins).
 - feat(ui): the workspace capture switch has its own section in the LLM & Prompts tab instead of an unlabeled raw key in the appearance preference list — a checkbox for `capture.enabled` (ADR-032) with the inherited source and the reminder that the client-local listen switch and the key's capture right must be on too.
