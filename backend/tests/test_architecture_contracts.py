@@ -445,6 +445,17 @@ CYCLIC_SCC_ALLOWLIST: tuple[tuple[frozenset[str], str, str], ...] = (
                 "application.interview_artifact_adapters",
                 "application.issue_service",
                 "application.test_service",
+                # #2474 (2026-12-14): the ChangeRequest capture adapter needs
+                # change_request_service, which reaches the change-impact group
+                # and loops back through the shared capture/update seam.
+                "application.change_impact_async",
+                "application.change_impact_dispatch",
+                "application.change_impact_engine",
+                "application.change_impact_policy",
+                "application.change_impact_retention",
+                "application.change_impact_summary",
+                "application.change_impact_tasks",
+                "application.change_request_service",
             }
         ),
         "2026-11-21",

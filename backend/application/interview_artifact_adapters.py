@@ -68,6 +68,26 @@ def _requirement(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifac
     )
 
 
+def _change_request(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifactRef:
+    """Create a ChangeRequest from a proposal (#2474).
+
+    A change statement ("we changed our mind about …", a CAPA instruction)
+    belongs in a CCB record with a change reason, not in a silently rewritten
+    artifact. ``create_change_request`` is the production create path REST/MCP
+    use, so workflow state, uid allocation and audit come for free.
+    """
+    # Local import: a module-level one closes an import cycle
+    # (ChangeRequestService -> ... -> this adapter registry).
+    from application.change_request_service import ChangeRequestService
+
+    obj = ChangeRequestService().create_change_request(
+        workspace_id=workspace_id, ctx=ctx, **fields
+    )
+    return CreatedArtifactRef(
+        artifact_id=obj.artifact_id, artifact_type="ChangeRequest", entity_id=obj.id
+    )
+
+
 def _stakeholder_need(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifactRef:
     """Create a StakeholderNeed, persisting its Artifact carrier field.
 
@@ -331,6 +351,9 @@ ARTIFACT_CREATION_ADAPTERS: dict[str, Callable[[dict, AuthContext, Any], Created
     "Issue": _issue,
     "Goal": _goal,
     "GlossaryTerm": _glossary_term,
+    # #2474: a change statement becomes a CCB record instead of a silently
+    # rewritten (or duplicated) artifact.
+    "ChangeRequest": _change_request,
 }
 
 
@@ -391,5 +414,13 @@ def allowed_fields_for(artifact_type: str) -> frozenset[str]:
     create transport uses), not a hardcoded field list. Tenant-defined custom
     attributes are added on top by ``InterviewService`` from the resolved
     attribute definition. An unknown type has no allowlist here.
+
+    ``ChangeRequest`` is resolved lazily (#2474): importing its service at
+    module level closes an application import cycle, so it stays out of
+    ``_CREATE_METHODS`` and is derived on demand instead.
     """
+    if artifact_type == "ChangeRequest":
+        from application.change_request_service import ChangeRequestService
+
+        return _signature_field_names(ChangeRequestService.create_change_request)
     return _ALLOWED_FIELDS_BY_TYPE.get(artifact_type, frozenset())

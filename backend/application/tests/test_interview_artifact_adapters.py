@@ -28,10 +28,12 @@ def _assert_called_once_with_kwargs(mocked, expected: dict) -> None:
 
 
 class TestArtifactCreationAdapters:
-    def test_registry_has_all_nine_types(self):
+    def test_registry_has_every_supported_type(self):
         expected = {
             "Requirement", "StakeholderNeed", "ArchitectureElement", "Risk",
             "TestCase", "Adr", "Issue", "Goal", "GlossaryTerm",
+            # #2474: change statements become CCB records.
+            "ChangeRequest",
         }
         assert set(ARTIFACT_CREATION_ADAPTERS.keys()) == expected
 

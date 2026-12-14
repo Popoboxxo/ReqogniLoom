@@ -729,3 +729,37 @@ def test_prompt_guards_multi_object_messages_and_conversation_notes(env, monkeyp
     prompt = provider.prompts[0]
     assert "One proposal per distinct object" in prompt
     assert "Never create a Document for a conversation note" in prompt
+
+
+# ---------------------------------------------------------------------------
+# #2474 - a change statement becomes a ChangeRequest
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_a_change_statement_is_captured_as_a_change_request(env, monkeypatch):
+    """A reversal/withdrawal is a CCB record, not a silently rewritten artifact."""
+    from persistence.models import ChangeRequest
+
+    provider = _use_provider(
+        monkeypatch,
+        '[{"operation": "create", "type": "ChangeRequest", '
+        '"fields": {"title": "Fenster", '
+        '"change_reason": "Bauherr hat umentschieden"}, '
+        '"rationale": "change stated"}]',
+    )
+
+    result = _capture(env)
+
+    assert len(result["created"]) == 1, result
+    stored = Suggestion.objects.get(id=result["created"][0])
+    assert stored.target_item_type == "ChangeRequest"
+    # The prompt advertises the type, so the model can actually choose it.
+    assert "ChangeRequest" in provider.prompts[0]
+
+    accepted = SuggestionService().accept(result["created"][0], env["human_ctx"])
+
+    assert accepted["status"] == "accepted"
+    assert ChangeRequest.unscoped.filter(
+        workspace_id=env["workspace"].id, title="Fenster"
+    ).exists()
