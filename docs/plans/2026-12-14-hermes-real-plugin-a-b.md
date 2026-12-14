@@ -133,6 +133,71 @@ Vite-Build wie im Alt-Panel empfohlen (TypeScript + vorhandene `uiKit`-Muster), 
 `dashboard/dist/index.js` + `style.css`, Manifest unverändert. Fallback: weiterhin Plain-JS,
 falls der Hermes-Dashboard-Host keinen ES-Modul-Bundle erlaubt (im Plan zu prüfen).
 
+## Paket C – System weites Zuhören (Server, Dashboard und alle Clients)
+
+### C0. Ist-Zustand
+
+| Ebene | Zustand |
+|---|---|
+| Server | `POST /api/v1/suggestions/capture/` (`CaptureService`), Workspace-Schalter `capture.enabled`, `capture_enabled` am API-Key, Suggestion-Inbox |
+| Clients | vier Relays teilen `~/.reqogniloom/listen` (oder Repo-Scope); Hooks: Hermes `pre_llm_call`, OpenCode `chat.message`/`session.hook("prompt")`, Claude-Code-Hooks, Antigravity-Hook |
+| Dashboard-Tab | **keine** Zuhör-Oberfläche; der lokale Schalter ist nur per CLI erreichbar |
+
+### C1. Zuhör-Karte im Dashboard-Tab
+
+`dashboard/plugin_api.py` (läuft im Hermes-Dashboard, importiert bereits `reqogniloom_listen`):
+
+- `GET /listen` → `{local_switch, scope, state_dir, workspace_id, server_switch, queue, captured, failed, last_success, last_error, api_key_capture_right}`
+- `POST /listen` → `{action: "on" | "off", workspace_id?}`; schreibt über dieselben Funktionen wie die CLI (`save_switch`, `clear_pending`), unbekannte Action = 400.
+- UI im Tab (Read-Ansicht): Checkbox/Schalter, Scope-Pfad, Queue-Zähler, Server-Schalter (ON/OFF/UNKNOWN), letzter Fehler und der Hinweis „beide Schalter an + Key mit `capture`-Recht".
+- **Grenze, ehrlich beschrieben:** der lokale Schalter gilt für die Maschine, auf der der Dashboard-Host läuft. Ist der Client ein anderer Rechner, zeigt die Karte nur den Status (read-only) und den CLI-Hinweis.
+
+### C2. Server-Schalter sichtbar machen
+
+Die Karte zeigt `capture.enabled` des aktiven Workspace und verlinkt (wo vorhanden) auf die Haupt-UI-Sektion; kein neuer Server-Endpunkt nötig – die Preference-API existiert.
+
+### C3. Tests
+
+- `plugin_api`: `GET /listen` (isolierter `REQNILOOM_LISTEN_DIR`), `POST on/off` schreibt die Datei, unbekannte Action 400, kein Key im Response.
+- Dashboard-Stub-Test (`plugin_ui_smoke.mjs`) für die gerenderte Karte.
+
+## Paket D – Alle Artefakt-Typen im Capture
+
+### D0. Definition
+
+Maßstab ist die Registry, nicht ein Wunsch: `persistence.artifact_backing.ARTIFACT_TYPE_MODELS` (16 Artifact-gebundene Typen) plus die Workflow-Typen ohne eigene Tabelle. Jeder Typ ist entweder **Capture-Create-Typ** oder **dokumentiert ausgeschlossen**, und ein Test (`test_capture_type_coverage`) hält die Matrix gegen die Registry aktuell – ein neuer Artefakt-Typ kann dann nicht still fehlen.
+
+| Typ | heute | Ziel |
+|---|---|---|
+| Requirement, StakeholderNeed, ArchitectureElement, TestCase, Adr, Risk, Issue, ChangeRequest, Goal, TestPlan | ✅ Create-Adapter | bleibt |
+| GlossaryTerm | Adapter vorhanden, **nicht** in `CAPTURE_CREATE_TYPES` | D1: aufnehmen – der Prompt erzeugt es nur für **explizit definierte** Begriffe (#2484) |
+| MainGoal | ✗ | D2: `create_manual(workspace_id, content)`; kein Ziel-Kontext, workspace-weit |
+| Document | ✗ | D3: `kind` ist Pflicht – aus der Aussage ableiten (Spec/Plan/Concept/Guide/AuditReport/Review/Conclusion), sonst `Concept`; `body` aus der Aussage |
+| Icd | ✗ | D4: nur wenn **zwei Architektur-Elemente** aus der Aussage (oder per Titel-Match) auflösbar sind; sonst bleibt der Vorschlag mit Begründung in der Inbox, statt still zu verpuffen |
+| WorkItem | ✗ | D5: nur mit auflösbarem Dokument (`document_id`); sonst nicht anbieten |
+| Diagram | ✗ | ausgeschlossen: ein Gesprächsbeitrag trägt keine Zeichen-Payload (Canvas/Mermaid-Baum); Diagramme entstehen im UI |
+| Interview | ✗ | ausgeschlossen: eine Sitzung, kein Inhalt eines Beitrags |
+| TraceLink | ✗ | ausgeschlossen: eine Beziehung, kein Artefakt (entsteht über `traceability.create_link`) |
+| Baseline, TestRun, Milestone | ✗ | ausgeschlossen: keine Artifact-gebundenen Inhalts-Typen (Baseline = Snapshot, TestRun = Lauf, Milestone = Planungsobjekt) |
+
+### D1. GlossaryTerm aufnehmen
+`CAPTURE_CREATE_TYPES`/`_CAPTURE_CONTEXT_TYPES` ergänzen; Prompt-Regel „nur bei Definition" bleibt; Test: „X nennen wir Y, weil …" erzeugt genau einen Vorschlag, ein bloßes Substantiv keinen.
+
+### D2. MainGoal
+Adapter `_main_goal` über `MainGoalService.create_manual`; `allowed_fields_for` aus der Signatur; Kontext-Typ nur workspace-weit (kein `target_artifact_id`).
+
+### D3. Document
+Adapter `_document` über `DocumentService.create_document`; Pflichtfeld `kind` im Prompt; `body` = Aussage, `title` verbatim. Ohne `kind` wird ein Vorschlag nicht erzeugt (Validierungsfehler statt `null`-Zeile, Lehre aus #2487).
+
+### D4. Icd
+Eigener Adapter: erwartet `source_element_title`/`target_element_title` (oder IDs) und löst sie über die Architektur-Suche auf. Zwei nicht auflösbare Endpunkte ⇒ kein Create; der Vorschlag wird mit `reason` abgelehnt und bleibt in der Inbox sichtbar. Kein Platzhalter-Paar.
+
+### D5. WorkItem
+Nur wenn ein Dokument im Beitrag genannt und auflösbar ist; Adapter über `WorkItemService.create_work_item`.
+
+### D6. Drift-Guard
+`test_capture_type_coverage.py`: `CAPTURE_CREATE_TYPES | documented_exclusions == ARTIFACT_TYPE_MODELS.keys()`; jede Ausnahme hat eine Begründung im Test.
+
 ## Risiken / Abhängigkeiten
 
 - `agent.delegation_provider` existiert erst ab Hermes 0.22.5 → harte Degradation, kein
@@ -141,6 +206,10 @@ falls der Hermes-Dashboard-Host keinen ES-Modul-Bundle erlaubt (im Plan zu prüf
   oder Prompts injizieren. Die Beschreibung darf das nicht versprechen.
 - Dashboard-Port braucht einen realen Hermes-Host zum Abnehmen; der Tab ist heute nur per Unit-Test
   und Stub-Host geprüft.
+- Icd/WorkItem hängen an fremden Ziel-IDs: lieber ein sichtbarer Inbox-Eintrag mit Begründung als ein
+  falsch verknüpftes Artefakt.
+- Der lokale Listen-Schalter gehört zu einer Maschine; ein Web-Dashboard auf einem anderen Host darf
+  ihn nicht fernsteuern (read-only statt falschem Schalter).
 
 ## Definition of Done
 
