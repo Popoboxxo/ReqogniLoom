@@ -356,6 +356,24 @@ Rules:
 - Use operation "update" ONLY when the message clearly extends or corrects an \
 existing artifact from the list above; then set "target_artifact_id" to that \
 artifact's exact id. Otherwise use "create".
+- Choose the MOST SPECIFIC type; Requirement is the fallback, not the default:
+  * component, module, layer, service, boundary, "split this package" -> \
+ArchitectureElement
+  * hazard, resource conflict, failure mode, data loss, maintenance burden, \
+"nobody would notice", "then it breaks", double maintenance -> Risk (plus an \
+Issue only when the message reports an observed symptom)
+  * environment, test stage, CI gate, acceptance strategy, "red means no \
+release" -> TestPlan
+  * one concrete check with steps -> TestCase
+  * defect, task, observation -> Issue
+  * decision with alternatives -> Adr
+  * role/group that wants something -> StakeholderNeed
+  * a change, withdrawal or correction of an existing decision -> \
+ChangeRequest
+  * GlossaryTerm ONLY for a term the message explicitly DEFINES ("we call X \
+Y because …"); a bare noun, a note or a topic is never a glossary entry.
+- Technical talk is still architecture/interface material even without \
+requirements jargon: name the element or contract it implies.
 - Copy the title verbatim from the message. Do not add prefixes, suffixes or \
 translations.
 - One proposal per distinct object: a message that names several separate \

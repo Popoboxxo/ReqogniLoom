@@ -456,6 +456,9 @@ CYCLIC_SCC_ALLOWLIST: tuple[tuple[frozenset[str], str, str], ...] = (
                 "application.change_impact_summary",
                 "application.change_impact_tasks",
                 "application.change_request_service",
+                # #2483 (2026-12-14): the TestPlan capture adapter reaches
+                # test_plan_service, which loops back through the same seam.
+                "application.test_plan_service",
             }
         ),
         "2026-11-21",

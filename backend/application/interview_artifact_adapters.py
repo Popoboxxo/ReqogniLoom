@@ -88,6 +88,23 @@ def _change_request(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArti
     )
 
 
+def _test_plan(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifactRef:
+    """Create a TestPlan from a proposal (#2483).
+
+    CI/acceptance statements ("an E2E run gates the release") are a test
+    strategy, not a single test case. ``create_test_plan`` is the production
+    create path REST/MCP use.
+    """
+    from application.test_plan_service import TestPlanService
+
+    obj = TestPlanService().create_test_plan(
+        workspace_id=workspace_id, ctx=ctx, **fields
+    )
+    return CreatedArtifactRef(
+        artifact_id=obj.artifact_id, artifact_type="TestPlan", entity_id=obj.id
+    )
+
+
 def _stakeholder_need(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifactRef:
     """Create a StakeholderNeed, persisting its Artifact carrier field.
 
@@ -354,6 +371,8 @@ ARTIFACT_CREATION_ADAPTERS: dict[str, Callable[[dict, AuthContext, Any], Created
     # #2474: a change statement becomes a CCB record instead of a silently
     # rewritten (or duplicated) artifact.
     "ChangeRequest": _change_request,
+    # #2483: CI/acceptance statements are a test strategy, not one test case.
+    "TestPlan": _test_plan,
 }
 
 
@@ -423,4 +442,8 @@ def allowed_fields_for(artifact_type: str) -> frozenset[str]:
         from application.change_request_service import ChangeRequestService
 
         return _signature_field_names(ChangeRequestService.create_change_request)
+    if artifact_type == "TestPlan":
+        from application.test_plan_service import TestPlanService
+
+        return _signature_field_names(TestPlanService.create_test_plan)
     return _ALLOWED_FIELDS_BY_TYPE.get(artifact_type, frozenset())

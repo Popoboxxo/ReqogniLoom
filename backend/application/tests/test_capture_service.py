@@ -763,3 +763,29 @@ def test_a_change_statement_is_captured_as_a_change_request(env, monkeypatch):
     assert ChangeRequest.unscoped.filter(
         workspace_id=env["workspace"].id, title="Fenster"
     ).exists()
+
+
+# ---------------------------------------------------------------------------
+# #2483 - CI/acceptance statements are a test strategy
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_a_ci_statement_is_captured_as_a_test_plan(env, monkeypatch):
+    """A gate/environment statement is a TestPlan, not one TestCase."""
+    provider = _use_provider(
+        monkeypatch,
+        '[{"operation": "create", "type": "TestPlan", '
+        '"fields": {"title": "E2E-Gate", "test_levels": ["system"]}, '
+        '"rationale": "ci gate"}]',
+    )
+
+    result = _capture(env)
+
+    assert len(result["created"]) == 1, result
+    stored = Suggestion.objects.get(id=result["created"][0])
+    assert stored.target_item_type == "TestPlan"
+    prompt = provider.prompts[0]
+    assert "TestPlan" in prompt
+    # The type-choice contract the agent reads.
+    assert "MOST SPECIFIC type" in prompt
