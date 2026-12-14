@@ -31,6 +31,25 @@ What is new in 1.0, and what is deliberately still a gap, is listed under
 reachable, every call that mutates state passes a confirmation gate, and nothing
 is adopted without a human decision.
 
+## Registered through the host, not copied into a profile
+
+The plugin is a real Hermes plugin: everything below is registered through the
+host's own seams in `register(ctx)` (see `docs/plans/2026-12-14-hermes-real-plugin-a-b.md`).
+
+- **`/reqogniloom` command** and the **`pre_llm_call`** listen hook.
+- **`reqogniloom` delegation backend** (`reqogniloom_delegation.py`, Hermes
+  0.22.5+): `delegation.backend: reqogniloom` makes the per-task `option` of
+  `delegate_task` one of the ReqogniLoom agent roles (`requirements`,
+  `architect`, `tester`, `risk`, `ccb`, `support`); each role's route is
+  configured under `delegation.backends.reqogniloom.options` in the Hermes
+  `config.yaml`. Only role names and descriptions reach the model. A core
+  without the delegation seam logs one warning and keeps everything else.
+- **Canonical process skills** (`reqogniloom_skills.py`): `ctx.register_skill`
+  points at the files the installer already maintains
+  (`~/.hermes/skills/reqogniloom`, override `REQOGNILOOM_SKILLS_DIR`) instead of
+  copying them into the profile again. A malformed skill is skipped with a
+  warning.
+
 ## Transport
 
 The shared client (`reqogniloom_client.py`) speaks ReqogniLoom's **native MCP

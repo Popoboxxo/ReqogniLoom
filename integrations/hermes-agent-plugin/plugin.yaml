@@ -8,7 +8,7 @@ version: 1.0.0
 # list is read at runtime, so an older server works with however many tools it
 # publishes.
 minServerVersion: "1.8.0-beta.21"
-description: "ReqogniLoom in Hermes: interviews via /reqogniloom, listen mode, and a dashboard tab with multi-server management, the full MCP tool surface (read, compute and write, each behind a confirmation gate) and an explicit human-approval path."
+description: "ReqogniLoom in Hermes: interviews via /reqogniloom, listen mode, a dashboard tab with multi-server management, the full MCP tool surface (read, compute and write, each behind a confirmation gate) and an explicit human-approval path, plus the reqogniloom delegation backend and the canonical process skills registered through the host's plugin seams. Needs Hermes 0.22.5+ for delegation; older cores keep everything else."
 author: "ReqogniLoom"
 # Declarative only — registration happens in register(ctx), guarded so the slash
 # command still loads on a host whose context has no register_hook. pre_llm_call
