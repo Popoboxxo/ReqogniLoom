@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - fix(mcp): a missing, typo'd or malformed target id on a `*.delete`/`*.update` answers JSON-RPC `-32602 INVALID_PARAMS` (HTTP 400) instead of a `200` result flagged `isError`; a foreign but resolvable id keeps the `-32001`/`403` fence (#2434)
 - fix(icd): `PATCH /api/v1/icds/{id}/` persists `name` (the manager merged every contract field except it, so the call answered `200` with a bumped version and the old name), and a payload that changes nothing no longer records a revision or advances the version counter (#2435)
 
+### Fixed
+- fix(mcp): a workspace-fenced API key's `tools/list` resolves roles inside its fence instead of hiding every write tool (#2467); `tool_groups: ["*"]` now means every group instead of the one tool an exact-prefix match left.
+- fix(mcp): an unknown tool name suggests the nearest valid tools (or lists the group) instead of a bare "not found" (#2465).
+- fix(api): `POST /workspaces/{id}/members/` accepts the GET shape `roles: [x]` when it carries exactly one role and rejects a multi-role echo with a clear message (#2464).
+- fix(api-keys): reaching the active-key limit answers 400 with `details[0].active_keys` (id, name, created_at, last_used_at), so the caller can revoke the oldest key instead of being stuck (#2463).
+- fix(traceability): a `derives-from` cycle rejection names the exact chain (Artifact ids) instead of a bare "Cycle detected" (#2460) — the link columns carry Artifact ids, not the entity ids a REST read returns, which is why a manual search for the entity ids finds nothing.
+- fix(capture): the extraction prompt demands one proposal per distinct object (a "four bedrooms, two bathrooms and an office" sentence must not collapse into one artifact) and forbids Document artifacts for conversation notes (#2458, #2459).
+
 ## [1.9.0-beta.12] — 2026-12-13
 
 ### Added

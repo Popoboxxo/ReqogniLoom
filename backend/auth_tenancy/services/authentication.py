@@ -146,6 +146,19 @@ class ApiKeyPolicyError(ValueError):
         super().__init__(message)
 
 
+class ApiKeyLimitError(ValueError):
+    """The per-user active-key limit is reached (#2463).
+
+    Carries the active keys that occupy the limit so the REST 400 can list
+    them (id/name/timestamps) and the caller knows which one to revoke --
+    a bare message left automation with no way out.
+    """
+
+    def __init__(self, message: str, *, active_keys: list[dict[str, object]]) -> None:
+        self.active_keys = active_keys
+        super().__init__(message)
+
+
 def canonical_workspace_ids(workspace_ids: object) -> list[str] | None:
     """Return the canonical UUID strings of an agent workspace fence.
 
@@ -990,16 +1003,31 @@ class AuthenticationService:
                     )
 
             now = datetime.now(UTC)
-            active_count = (
-                ApiKey.unscoped.filter(
-                    user_id=user_id, revoked_at__isnull=True
-                )
+            # One read serves both the cap check and the error detail (#2463):
+            # the active keys are at most ``max_active`` rows, so listing them
+            # is cheaper than a second query when the limit is hit.
+            active_keys = list(
+                ApiKey.unscoped.filter(user_id=user_id, revoked_at__isnull=True)
                 .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
-                .count()
+                .order_by("created_at")
+                .values("id", "name", "created_at", "last_used_at")
             )
-            if active_count >= max_active:
-                raise ValueError(
-                    f"User already has the maximum of {max_active} active API keys."
+            if len(active_keys) >= max_active:
+                raise ApiKeyLimitError(
+                    f"User already has the maximum of {max_active} active API keys.",
+                    active_keys=[
+                        {
+                            "id": str(row["id"]),
+                            "name": row["name"],
+                            "created_at": row["created_at"].isoformat()
+                            if row["created_at"]
+                            else None,
+                            "last_used_at": row["last_used_at"].isoformat()
+                            if row["last_used_at"]
+                            else None,
+                        }
+                        for row in active_keys
+                    ],
                 )
 
             plaintext = generate_api_key_plaintext()
@@ -1105,6 +1133,7 @@ class AuthenticationService:
 
 __all__ = [
     "ApiKeyCreationResult",
+    "ApiKeyLimitError",
     "ApiKeyPolicyError",
     "AuthenticationService",
     "api_key_hash_candidates",

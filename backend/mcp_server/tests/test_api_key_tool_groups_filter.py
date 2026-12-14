@@ -106,6 +106,13 @@ def test_non_empty_tool_groups_narrow_the_catalog():
     assert policy.allows_group("baseline") is False
 
 
+def test_wildcard_tool_groups_allow_every_group():
+    """#2467: ``["*"]`` is the documented 'every group' spelling."""
+    policy = ApiKeyPolicy(tool_groups=("*",))
+    assert policy.allows_group("requirement") is True
+    assert policy.allows_group("memory") is True
+
+
 def test_none_api_key_id_yields_the_default_policy():
     assert get_api_key_policy(None) == ApiKeyPolicy()
 

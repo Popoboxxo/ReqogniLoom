@@ -77,6 +77,47 @@ def test_assign_role_via_rest(admin_client, tenant, workspace):
 
 
 @pytest.mark.django_db
+def test_assign_role_accepts_the_get_shape_for_one_role(admin_client, tenant, workspace):
+    """#2464: GET answers `roles`, so a client echoing it must not get a 400."""
+    set_request_tenant(tenant.id)
+    try:
+        target = User.objects.create(username="wsm-target-2464", email="wsm9464@t.test", tenant=tenant)
+    finally:
+        clear_request_tenant()
+
+    resp = admin_client.post(
+        f"/api/v1/workspaces/{workspace.id}/members/",
+        {"user_id": str(target.id), "roles": ["editor"], "preset": "extended"},
+        format="json",
+    )
+    assert resp.status_code == 201, resp.content
+
+    set_request_tenant(tenant.id)
+    try:
+        assert UserRole.objects.filter(user=target, workspace=workspace, role="editor").exists()
+    finally:
+        clear_request_tenant()
+
+
+@pytest.mark.django_db
+def test_assign_role_rejects_a_multi_role_echo(admin_client, tenant, workspace):
+    """#2464: several roles are ambiguous -- the canonical write names one."""
+    set_request_tenant(tenant.id)
+    try:
+        target = User.objects.create(username="wsm-target-2464b", email="wsm9464b@t.test", tenant=tenant)
+    finally:
+        clear_request_tenant()
+
+    resp = admin_client.post(
+        f"/api/v1/workspaces/{workspace.id}/members/",
+        {"user_id": str(target.id), "roles": ["editor", "admin"], "preset": "extended"},
+        format="json",
+    )
+    assert resp.status_code == 400, resp.content
+    assert "one role at a time" in resp.json()["error"]["message"]
+
+
+@pytest.mark.django_db
 def test_suspend_and_reactivate_role_via_rest(admin_client, tenant, workspace):
     set_request_tenant(tenant.id)
     try:

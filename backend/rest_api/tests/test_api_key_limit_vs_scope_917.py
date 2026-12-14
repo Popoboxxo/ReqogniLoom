@@ -94,7 +94,13 @@ def test_authorized_write_key_still_hits_the_cap(caller, settings):
     resp = client.post(_CREATE_URL, {"name": "one-too-many"}, format="json")
 
     assert resp.status_code == 400, resp.content
-    assert "maximum of 1 active API keys" in resp.json()["error"]["message"]
+    error = resp.json()["error"]
+    assert "maximum of 1 active API keys" in error["message"]
+    # #2463: the 400 names the key that occupies the limit, so the caller can
+    # revoke it instead of being stuck.
+    active = error["details"][0]["active_keys"]
+    assert [key["name"] for key in active] == ["917-write"]
+    assert active[0]["id"]
 
 
 @pytest.mark.django_db
