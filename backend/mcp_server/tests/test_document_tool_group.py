@@ -559,3 +559,85 @@ def test_read_and_write_tools_resolve_the_owning_workspace(
             )
     finally:
         clear_request_tenant()
+
+
+# ---------------------------------------------------------------------------
+# #2469: the attribute-definition gate runs on create and update
+# ---------------------------------------------------------------------------
+
+
+def _inject_document_probe(tenant_id: Any) -> None:
+    """Add a validated ``ws0_probe`` extended attribute to every Document preset.
+
+    Mirrors ``test_icd_tools._inject_icd_probe``: without a rule to violate the
+    gate has nothing to reject, so the parity test would pass vacuously.
+    """
+    from attribute_definitions.global_definition_store import (
+        GlobalAttributeDefinitionStore,
+    )
+    from attribute_definitions.schema import PRESETS, stored_attributes
+
+    store = GlobalAttributeDefinitionStore()
+    probe = {
+        "name": "ws0_probe",
+        "kind": "extended",
+        "type": "text",
+        "label": {"de": "WS1 Vertragsprobe", "en": "WS1 contract probe"},
+        "validation": {"length": 64},
+        "order": 9999,
+    }
+    for preset in PRESETS:
+        row = store.get(tenant_id, "Document", preset)
+        assert row is not None, f"bootstrap produced no Document/{preset} definition"
+        attributes = stored_attributes(row.definition_json)
+        if any(a["name"] == "ws0_probe" for a in attributes):
+            continue
+        attributes.append(dict(probe))
+        store.update(tenant_id, "Document", preset, attributes)
+
+
+def test_create_rejects_out_of_rule_extended_value(
+    e2e_tenant, e2e_workspace, e2e_userrole_member, e2e_api_key_member
+) -> None:
+    """MCP applies the same definition gate as REST (#2469).
+
+    Before, ``document.create`` was one of the few artifact groups that never
+    called ``validate_artifact_write``, so a required or out-of-rule attribute
+    could be written here while the identical REST call was rejected.
+    """
+    from django.core.management import call_command
+
+    call_command("bootstrap_attribute_definitions", tenant=str(e2e_tenant.id))
+    _inject_document_probe(e2e_tenant.id)
+
+    rejected = _create(
+        e2e_api_key_member,
+        str(e2e_workspace.id),
+        custom_fields={"ws0_probe": "x" * 200},
+    )
+
+    assert rejected.success is False
+    assert rejected.error_code == "VALIDATION_ERROR"
+
+
+def test_update_rejects_out_of_rule_extended_value(
+    e2e_tenant, e2e_workspace, e2e_userrole_member, e2e_api_key_member
+) -> None:
+    from django.core.management import call_command
+
+    call_command("bootstrap_attribute_definitions", tenant=str(e2e_tenant.id))
+    _inject_document_probe(e2e_tenant.id)
+    created = _create(e2e_api_key_member, str(e2e_workspace.id))
+    assert created.success is True, created.message
+
+    rejected = _dispatch(
+        "document.update",
+        {
+            "id": created.data["document"]["id"],
+            "custom_fields": {"ws0_probe": "x" * 200},
+        },
+        e2e_api_key_member,
+    )
+
+    assert rejected.success is False
+    assert rejected.error_code == "VALIDATION_ERROR"
