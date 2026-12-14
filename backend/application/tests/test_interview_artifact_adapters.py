@@ -34,6 +34,8 @@ class TestArtifactCreationAdapters:
             "TestCase", "Adr", "Issue", "Goal", "GlossaryTerm",
             # #2474: change statements become CCB records.
             "ChangeRequest",
+            # #2483: CI/acceptance statements are a test strategy.
+            "TestPlan",
         }
         assert set(ARTIFACT_CREATION_ADAPTERS.keys()) == expected
 
