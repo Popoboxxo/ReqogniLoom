@@ -28,6 +28,7 @@ from uuid import UUID
 from application.adr_service import AdrService
 from application.architecture_service import ArchitectureService
 from application.base import ValidationError
+from application.change_request_service import ChangeRequestService
 from application.glossary_service import GlossaryService
 from application.goal_service import GoalService
 from application.issue_service import IssueService
@@ -65,6 +66,22 @@ def _requirement(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifac
     obj = RequirementService().create_requirement(workspace_id=workspace_id, ctx=ctx, **fields)
     return CreatedArtifactRef(
         artifact_id=obj.artifact_id, artifact_type="Requirement", entity_id=obj.id
+    )
+
+
+def _change_request(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifactRef:
+    """Create a ChangeRequest from a proposal (#2474).
+
+    A change statement ("we changed our mind about …", a CAPA instruction)
+    belongs in a CCB record with a change reason, not in a silently rewritten
+    artifact. ``create_change_request`` is the production create path REST/MCP
+    use, so workflow state, uid allocation and audit come for free.
+    """
+    obj = ChangeRequestService().create_change_request(
+        workspace_id=workspace_id, ctx=ctx, **fields
+    )
+    return CreatedArtifactRef(
+        artifact_id=obj.artifact_id, artifact_type="ChangeRequest", entity_id=obj.id
     )
 
 
@@ -331,6 +348,9 @@ ARTIFACT_CREATION_ADAPTERS: dict[str, Callable[[dict, AuthContext, Any], Created
     "Issue": _issue,
     "Goal": _goal,
     "GlossaryTerm": _glossary_term,
+    # #2474: a change statement becomes a CCB record instead of a silently
+    # rewritten (or duplicated) artifact.
+    "ChangeRequest": _change_request,
 }
 
 
@@ -348,6 +368,8 @@ _CREATE_METHODS: dict[str, Callable[..., Any]] = {
     "Issue": IssueService.create_issue,
     "Goal": GoalService.create_version,
     "GlossaryTerm": GlossaryService.create,
+    # #2474: derives the capture allowlist from the production create path.
+    "ChangeRequest": ChangeRequestService.create_change_request,
 }
 
 # Infrastructure parameters, never artifact data a model/caller supplies.
