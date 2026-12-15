@@ -343,6 +343,17 @@ export function AiPromptsSection({
         const origin = originForScope(slot, scope);
         const value = drafts[slot.name] ?? contentForScope(slot, scope);
         const isBusy = busySlot === slot.name;
+        // #2506: when the workspace overrides a slot, name the value it is
+        // inherited from (tenant-global row if one exists, else factory) and
+        // hand it (with the body) to the source badge.
+        const inheritedKind = slot.global_content !== null ? "global" : "factory";
+        const inherited =
+          scope === "workspace" && origin === "workspace"
+            ? {
+                label: originLabel(inheritedKind),
+                content: slot.global_content ?? slot.factory_default,
+              }
+            : null;
         // Nothing to clear when the shown value is already inherited.
         const canReset = origin === scope;
         return (
@@ -363,13 +374,23 @@ export function AiPromptsSection({
               <span className={styles.badge} data-testid={`prompt-${slot.name}-origin`}>
                 {originLabel(origin)}
               </span>
+              {origin === "workspace" && (
+                <span
+                  className={styles.inheritedHint}
+                  data-testid={`prompt-${slot.name}-origin-inherited`}
+                >
+                  {t("settings.promptTemplates.origin.overrides", {
+                    inherited: originLabel(inheritedKind),
+                  })}
+                </span>
+              )}
             </label>
             {/* #2347: read-only provenance of the body actually in effect
                 (workspace/global row, configured git-pinned/local source, or
                 factory). The origin badge above only describes the scope this
                 editor writes; this line answers "where does the prompt come
                 from?". */}
-            <PromptSourceBadge slotName={slot.name} source={slot} />
+            <PromptSourceBadge slotName={slot.name} source={slot} inherited={inherited} />
             {/* #2263: CodeMirror-based prompt editor — `{` completion from the
                 slot's allowed variables, variable chips and live stage-1 lint.
                 Same value/onChange contract as the textarea it replaces. */}

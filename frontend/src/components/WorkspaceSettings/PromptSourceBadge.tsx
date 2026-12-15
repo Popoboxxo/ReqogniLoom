@@ -15,6 +15,11 @@
  *  - unknown kind (server added one) → neutral fallback naming the raw kind;
  *  - `git-pinned` without a resolved SHA → show the ref alone;
  *  - `local` without a path → show the plain "Local" label.
+ *
+ * Issue #2506: when the workspace overrides a prompt, the badge also names the
+ * value it is inherited from (`inherited`), optionally with the inherited body
+ * behind a disclosure. The provenance line keeps its own degradation rules: a
+ * missing `source_kind` hides only that line, never the inherited one.
  */
 
 import { useTranslation } from "react-i18next";
@@ -27,11 +32,25 @@ export type PromptSourceInfo = Pick<
   "source_kind" | "source_ref" | "source_sha" | "source_path" | "source_label"
 >;
 
+/** The value a workspace override is inherited from (#2506). */
+export interface PromptSourceInherited {
+  /** Human-readable origin, e.g. "Global default" or "Factory default". */
+  label: string;
+  /** The inherited body, shown behind a disclosure when non-empty. */
+  content?: string | null;
+}
+
 export interface PromptSourceBadgeProps {
   /** Slot name, used for the stable `data-testid`. */
   slotName: string;
   /** Provenance fields of the slot's effective body. */
   source: PromptSourceInfo;
+  /**
+   * Origin (and optionally body) the effective value is inherited from.
+   * Only meaningful when the workspace overrides the slot; `null`/omitted
+   * renders no inherited line.
+   */
+  inherited?: PromptSourceInherited | null;
 }
 
 /** Length of the abbreviated commit shown next to a git ref (git's default). */
@@ -59,12 +78,50 @@ function normalizeKind(kind: string): string {
 export function PromptSourceBadge({
   slotName,
   source,
+  inherited,
 }: PromptSourceBadgeProps): JSX.Element | null {
   const { t } = useTranslation();
   const rawKind = present(source.source_kind);
-  // Empty state: nothing to show is better than a wrong provenance.
-  if (!rawKind) return null;
 
+  const provenance = rawKind ? renderProvenance(t, slotName, rawKind, source) : null;
+
+  // #2506: the inherited line is independent of the provenance one, so a
+  // missing source_kind (older server) never hides it.
+  const inheritedLabel = present(inherited?.label);
+  const inheritedContent = present(inherited?.content);
+  const inheritedLine = inheritedLabel ? (
+    <p
+      className={styles.inherited}
+      data-testid={`prompt-${slotName}-inherited`}
+      data-inherited-label={inheritedLabel}
+    >
+      <span>{t("settings.promptTemplates.source.inherited", { label: inheritedLabel })}</span>
+      {inheritedContent ? (
+        <details className={styles.inheritedDetails}>
+          <summary>{t("settings.promptTemplates.source.showInherited")}</summary>
+          <pre className={styles.inheritedContent}>{inheritedContent}</pre>
+        </details>
+      ) : null}
+    </p>
+  ) : null;
+
+  // Empty state: nothing to show is better than a wrong provenance.
+  if (!provenance && !inheritedLine) return null;
+  return (
+    <>
+      {provenance}
+      {inheritedLine}
+    </>
+  );
+}
+
+/** The provenance line for a known (or unknown) source kind. */
+function renderProvenance(
+  t: ReturnType<typeof useTranslation>["t"],
+  slotName: string,
+  rawKind: string,
+  source: PromptSourceInfo
+): JSX.Element {
   const kind = normalizeKind(rawKind);
   const ref = present(source.source_ref);
   const sha = present(source.source_sha);

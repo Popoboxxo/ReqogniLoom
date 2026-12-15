@@ -7,10 +7,24 @@
  * Wraps /api/v1/api-keys/ endpoints (ApiKeyViewSet).
  * Keys are scoped to the authenticated user; the plaintext key is returned
  * exactly ONCE on create and can never be retrieved again.
+ *
+ * Issue #2501: the backend contract (rest_api/api_key_serializers.py) grew a
+ * principal/scope/workspace-fence/tool-group/capture surface. Metadata is
+ * optional-typed because an older server may omit the new fields; the create
+ * payload only sends what the caller actually set.
  */
 
 import { apiClient, asList } from "./client";
 import type { PaginatedResponse, UUID } from "../types";
+
+/** Who a key acts as: a human user or an agent principal. */
+export type ApiKeyPrincipalType = "user" | "agent";
+
+/**
+ * Capability tier of a key. `read`/`write` are the legacy aliases the backend
+ * still accepts (normalised to `read_only`/`author`).
+ */
+export type ApiKeyScope = "read_only" | "author" | "admin" | "read" | "write";
 
 export interface ApiKeyMetadata {
   id: UUID;
@@ -20,6 +34,19 @@ export interface ApiKeyMetadata {
   revoked: boolean;
   /** Optional expiry (Plan E / WP E3.8); `null` = no expiry. */
   expires_at?: string | null;
+  // -- #2501: optional so an older server's payload still type-checks --------
+  principal_type?: ApiKeyPrincipalType;
+  /** Display label of the agent principal (empty for user keys). */
+  agent_label?: string;
+  scope?: ApiKeyScope | null;
+  /** MCP tool-group prefixes advertised to this key (empty = all). */
+  tool_groups?: string[];
+  /** Workspace fence of an agent key (empty = global). */
+  workspace_ids?: UUID[];
+  /** ADR-032 capture right. */
+  capture_enabled?: boolean;
+  /** Server-computed: the key's expiry has passed. */
+  expired?: boolean;
 }
 
 export interface ApiKeyCreateResult {
@@ -28,6 +55,23 @@ export interface ApiKeyCreateResult {
   /** Shown exactly once — never persisted or retrievable again. */
   plaintext: string;
   warning: string;
+}
+
+/** Caller-supplied fields of a new key (#2501). */
+export interface ApiKeyCreateInput {
+  name: string;
+  /** ISO-8601; omitted/null = no expiry. */
+  expiresAt?: string | null;
+  principalType?: ApiKeyPrincipalType;
+  scope?: ApiKeyScope | null;
+  /** Agent keys require at least one workspace. */
+  workspaceIds?: UUID[];
+  /** MCP tool-group prefixes; empty = every group. */
+  toolGroups?: string[];
+  /** Display label of the agent principal. */
+  agentLabel?: string;
+  /** ADR-032: grant the 'capture' right. */
+  captureEnabled?: boolean;
 }
 
 export const apiKeysApi = {
@@ -47,11 +91,35 @@ export const apiKeysApi = {
       .then(asList<ApiKeyMetadata>);
   },
 
-  /** POST /api/v1/api-keys/ — create a key; plaintext returned once. */
-  create(name: string, expiresAt?: string | null): Promise<ApiKeyCreateResult> {
-    const body: { name: string; expires_at?: string } = { name };
-    if (expiresAt) body.expires_at = expiresAt;
+  /**
+   * POST /api/v1/api-keys/ — create a key; plaintext returned once.
+   *
+   * Sends snake_case keys and omits every empty/undefined value, so a plain
+   * name-only call is byte-identical to the pre-#2501 body.
+   */
+  create(input: ApiKeyCreateInput): Promise<ApiKeyCreateResult> {
+    const body: Record<string, unknown> = { name: input.name };
+    if (input.expiresAt) body.expires_at = input.expiresAt;
+    if (input.principalType) body.principal_type = input.principalType;
+    if (input.scope) body.scope = input.scope;
+    if (input.workspaceIds && input.workspaceIds.length > 0) {
+      body.workspace_ids = input.workspaceIds;
+    }
+    if (input.toolGroups && input.toolGroups.length > 0) body.tool_groups = input.toolGroups;
+    if (input.agentLabel) body.agent_label = input.agentLabel;
+    if (input.captureEnabled !== undefined) body.capture_enabled = input.captureEnabled;
     return apiClient.post<ApiKeyCreateResult>("/api-keys/", body);
+  },
+
+  /**
+   * PATCH /api/v1/api-keys/<id>/ — toggle the ADR-032 capture right.
+   *
+   * `capture_enabled` is the only mutable property after issuance (#2456);
+   * name/scope/workspace fence are issuance decisions and revocation has its
+   * own DELETE.
+   */
+  updateCapture(id: UUID, enabled: boolean): Promise<ApiKeyMetadata> {
+    return apiClient.patch<ApiKeyMetadata>(`/api-keys/${id}/`, { capture_enabled: enabled });
   },
 
   /** DELETE /api/v1/api-keys/<id>/ — revoke a key (effective immediately). */

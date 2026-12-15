@@ -19,8 +19,17 @@ vi.mock("react-i18next", () => {
     "settings.promptTemplates.source.gitPinned": "Git-pinned",
     "settings.promptTemplates.source.local": "Local",
     "settings.promptTemplates.source.unknown": "Unknown source",
+    "settings.promptTemplates.source.inherited": "Inherited from: {{label}}",
+    "settings.promptTemplates.source.showInherited": "Show inherited value",
   };
-  return { useTranslation: () => ({ t: (key: string) => messages[key] ?? key }) };
+  const t = (key: string, values?: Record<string, unknown>): string => {
+    const template = messages[key] ?? key;
+    if (!values) return template;
+    return template.replace(/\{\{(\w+)\}\}/g, (_, name: string) =>
+      String(values[name] ?? "")
+    );
+  };
+  return { useTranslation: () => ({ t }) };
 });
 
 import { PromptSourceBadge, shortCommit } from "./PromptSourceBadge";
@@ -150,6 +159,70 @@ describe("PromptSourceBadge (#2347)", () => {
     );
 
     expect(screen.getByTestId("prompt-slot-provenance")).toHaveTextContent("Workspace override");
+  });
+});
+
+describe("PromptSourceBadge inherited (#2506)", () => {
+  it("renders the inherited origin label", () => {
+    render(
+      <PromptSourceBadge
+        slotName="slot"
+        source={{ source_kind: "workspace" }}
+        inherited={{ label: "Global default" }}
+      />
+    );
+
+    const line = screen.getByTestId("prompt-slot-inherited");
+    expect(line).toHaveTextContent("Inherited from: Global default");
+    expect(line).toHaveAttribute("data-inherited-label", "Global default");
+  });
+
+  it("shows the inherited body behind a disclosure when content is non-empty", () => {
+    render(
+      <PromptSourceBadge
+        slotName="slot"
+        source={{ source_kind: "workspace" }}
+        inherited={{ label: "Global default", content: "global body" }}
+      />
+    );
+
+    const details = screen.getByTestId("prompt-slot-inherited").querySelector("details");
+    expect(details).not.toBeNull();
+    expect(details).toHaveTextContent("Show inherited value");
+    expect(details).toHaveTextContent("global body");
+  });
+
+  it("renders no disclosure for blank inherited content", () => {
+    render(
+      <PromptSourceBadge
+        slotName="slot"
+        source={{ source_kind: "workspace" }}
+        inherited={{ label: "Factory default", content: "   " }}
+      />
+    );
+
+    const line = screen.getByTestId("prompt-slot-inherited");
+    expect(line).toHaveTextContent("Inherited from: Factory default");
+    expect(line.querySelector("details")).toBeNull();
+  });
+
+  it("renders nothing when inherited is null", () => {
+    render(
+      <PromptSourceBadge slotName="slot" source={{ source_kind: "workspace" }} inherited={null} />
+    );
+
+    expect(screen.queryByTestId("prompt-slot-inherited")).toBeNull();
+  });
+
+  it("renders the inherited line even when provenance is absent", () => {
+    render(
+      <PromptSourceBadge slotName="slot" source={{}} inherited={{ label: "Global default" }} />
+    );
+
+    expect(screen.queryByTestId("prompt-slot-provenance")).toBeNull();
+    expect(screen.getByTestId("prompt-slot-inherited")).toHaveTextContent(
+      "Inherited from: Global default"
+    );
   });
 });
 

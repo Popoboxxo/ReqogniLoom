@@ -10,11 +10,25 @@
  *   - list (metadata only)
  *   - create (plaintext shown exactly ONCE with copy-me warning)
  *   - revoke (immediate)
+ *
+ * Issue #2501: the create form also exposes the backend's principal/scope/
+ * workspace-fence/tool-group/capture fields, the list shows that metadata, and
+ * the capture right is mutable per key (PATCH). The workspace list is loaded
+ * best-effort — a failure there must never block key management.
  */
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { apiKeysApi, type ApiKeyCreateResult, type ApiKeyMetadata } from "../../api/api-keys";
+import {
+  apiKeysApi,
+  type ApiKeyCreateInput,
+  type ApiKeyCreateResult,
+  type ApiKeyMetadata,
+  type ApiKeyPrincipalType,
+  type ApiKeyScope,
+} from "../../api/api-keys";
+import { workspacesApi } from "../../api/workspaces";
+import type { Workspace } from "../../types";
 import { getMfaStatus } from "../../api/mfa";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { useRequiredValidation } from "../shared/useRequiredValidation";
@@ -43,6 +57,16 @@ export function ApiKeysSection(): JSX.Element {
   const [revokingId, setRevokingId] = useState<string | null>(null);
   // UI-20: unified on the shared ConfirmDialog instead of window.confirm.
   const [pendingRevokeId, setPendingRevokeId] = useState<string | null>(null);
+  // -- #2501: issuance metadata -------------------------------------------
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [principalType, setPrincipalType] = useState<ApiKeyPrincipalType>("user");
+  const [scope, setScope] = useState<ApiKeyScope | "">("");
+  const [agentLabel, setAgentLabel] = useState("");
+  const [toolGroups, setToolGroups] = useState("");
+  const [workspaceIds, setWorkspaceIds] = useState<string[]>([]);
+  const [captureEnabled, setCaptureEnabled] = useState(false);
+  const [agentRequirementsError, setAgentRequirementsError] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
 
   const load = useCallback(async (): Promise<void> => {
     setIsLoading(true);
@@ -81,6 +105,24 @@ export function ApiKeysSection(): JSX.Element {
     };
   }, []);
 
+  // #2501: the workspace checkbox list and the workspace names in the key list
+  // are best-effort. A failed listAll() leaves the fence unselectable but every
+  // other key operation (create/list/revoke/capture) keeps working.
+  useEffect(() => {
+    let cancelled = false;
+    void workspacesApi.listAll().then(
+      (list) => {
+        if (!cancelled) setWorkspaces(list);
+      },
+      () => {
+        // Deliberately silent: the section has no workspace-dependent gate.
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // #1732: an empty label (or the expiry the policy requires) is explained on
   // click at the field instead of being hidden behind a disabled button.
   const {
@@ -92,39 +134,96 @@ export function ApiKeysSection(): JSX.Element {
     errorId,
   } = useRequiredValidation();
 
+  const toggleWorkspace = (id: string): void => {
+    setWorkspaceIds((prev) =>
+      prev.includes(id) ? prev.filter((workspaceId) => workspaceId !== id) : [...prev, id]
+    );
+  };
+
   const handleCreate = useCallback(async (): Promise<void> => {
+    // validate() rejects a blank value before it consults isValid, so an empty
+    // OPTIONAL expiry must not be listed as a field at all — otherwise it
+    // aborts creation with a misleading "requires an expiry date" alert and
+    // the agent-key check below never runs. The server still validates a
+    // provided value.
     const fields = [
       { name: "newKeyName", value: newKeyName, inputId: "api-key-name-input" },
-      {
-        name: "expiresAt",
-        value: expiresAt,
-        inputId: "api-key-expires-input",
-        isValid: !expiryRequired || Boolean(expiresAt),
-        message: t("apiKeys.expiresRequired", "This workspace requires an expiry date."),
-      },
+      ...(expiryRequired
+        ? [
+            {
+              name: "expiresAt",
+              value: expiresAt,
+              inputId: "api-key-expires-input",
+              message: t("apiKeys.expiresRequired", "This workspace requires an expiry date."),
+            },
+          ]
+        : []),
     ];
     const invalid = validate(fields);
     if (invalid.length > 0) {
       focusFirstInvalid(fields, invalid);
       return;
     }
+
+    // #2501: an agent key is fenced to at least one workspace and needs both a
+    // scope and a strictly future expiry. Explain the requirement at the form
+    // instead of firing a request the server would reject.
+    const isAgent = principalType === "agent";
+    const expiryTime = expiresAt ? new Date(expiresAt).getTime() : Number.NaN;
+    const hasFutureExpiry = Number.isFinite(expiryTime) && expiryTime > Date.now();
+    if (isAgent && (workspaceIds.length === 0 || !scope || !hasFutureExpiry)) {
+      setAgentRequirementsError(true);
+      return;
+    }
+    setAgentRequirementsError(false);
+
     setIsCreating(true);
     setError(null);
     try {
-      const result = await apiKeysApi.create(
-        newKeyName.trim(),
-        expiresAt ? new Date(expiresAt).toISOString() : null
-      );
+      const input: ApiKeyCreateInput = {
+        name: newKeyName.trim(),
+        expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null,
+        principalType: isAgent ? "agent" : undefined,
+        scope: scope || null,
+        workspaceIds,
+        toolGroups: toolGroups
+          .split(",")
+          .map((group) => group.trim())
+          .filter(Boolean),
+        agentLabel: agentLabel.trim() || undefined,
+        captureEnabled,
+      };
+      const result = await apiKeysApi.create(input);
       setCreatedKey(result);
       setNewKeyName("");
       setExpiresAt("");
+      setPrincipalType("user");
+      setScope("");
+      setAgentLabel("");
+      setToolGroups("");
+      setWorkspaceIds([]);
+      setCaptureEnabled(false);
       await load();
     } catch (err) {
       setError(toUserErrorMessage(err, t));
     } finally {
       setIsCreating(false);
     }
-  }, [newKeyName, expiresAt, expiryRequired, load, t, validate, focusFirstInvalid]);
+  }, [
+    newKeyName,
+    expiresAt,
+    expiryRequired,
+    principalType,
+    workspaceIds,
+    scope,
+    toolGroups,
+    agentLabel,
+    captureEnabled,
+    load,
+    t,
+    validate,
+    focusFirstInvalid,
+  ]);
 
   const handleRevoke = useCallback(
     async (id: string): Promise<void> => {
@@ -149,6 +248,27 @@ export function ApiKeysSection(): JSX.Element {
     setPendingRevokeId(null);
     void handleRevoke(id);
   }, [pendingRevokeId, handleRevoke]);
+
+  /** #2501: capture_enabled is the only post-issuance mutable property. */
+  const handleToggleCapture = useCallback(
+    async (key: ApiKeyMetadata): Promise<void> => {
+      setTogglingId(key.id);
+      setError(null);
+      try {
+        await apiKeysApi.updateCapture(key.id, !key.capture_enabled);
+        await load();
+      } catch (err) {
+        setError(toUserErrorMessage(err, t));
+      } finally {
+        setTogglingId(null);
+      }
+    },
+    [load, t]
+  );
+
+  /** Workspace name for a fence id; falls back to the id when the list failed. */
+  const workspaceName = (id: string): string =>
+    workspaces.find((workspace) => workspace.id === id)?.name ?? id;
 
   return (
     <section className={styles.section} data-testid="api-keys-section">
@@ -205,6 +325,107 @@ export function ApiKeysSection(): JSX.Element {
             {isCreating ? "…" : `+ ${t("actions.new")} ${t("apiKeys.newKeyLabel")}`}
           </button>
         </div>
+
+        {/* #2501: issuance metadata. Empty values are omitted from the payload. */}
+        <div className={styles.formGrid}>
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>{t("apiKeys.scopeLabel", "Scope")}</span>
+            <select
+              data-testid="api-key-scope-select"
+              value={scope}
+              onChange={(e) => setScope(e.target.value as ApiKeyScope | "")}
+              disabled={isCreating}
+              className={styles.selectInput}
+            >
+              <option value="">{t("apiKeys.scopeDefaultOption", "Standard")}</option>
+              <option value="read_only">read_only</option>
+              <option value="author">author</option>
+              <option value="admin">admin</option>
+            </select>
+          </label>
+
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>{t("apiKeys.principalLabel", "Principal")}</span>
+            <select
+              data-testid="api-key-principal-select"
+              value={principalType}
+              onChange={(e) => setPrincipalType(e.target.value as ApiKeyPrincipalType)}
+              disabled={isCreating}
+              className={styles.selectInput}
+            >
+              <option value="user">{t("apiKeys.principalUser", "Benutzer")}</option>
+              <option value="agent">{t("apiKeys.principalAgent", "Agent")}</option>
+            </select>
+          </label>
+
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>{t("apiKeys.agentLabelLabel", "Agent-Label")}</span>
+            <input
+              data-testid="api-key-agent-label-input"
+              type="text"
+              value={agentLabel}
+              onChange={(e) => setAgentLabel(e.target.value)}
+              disabled={isCreating}
+              className={styles.nameInput}
+            />
+          </label>
+
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>
+              {t("apiKeys.toolGroupsLabel", "Tool-Gruppen")}
+            </span>
+            <input
+              data-testid="api-key-tool-groups-input"
+              type="text"
+              value={toolGroups}
+              onChange={(e) => setToolGroups(e.target.value)}
+              placeholder={t("apiKeys.toolGroupsPlaceholder", "Komma-getrennt, leer = alle")}
+              disabled={isCreating}
+              className={styles.nameInput}
+            />
+          </label>
+        </div>
+
+        <div className={styles.workspaceBlock}>
+          <span className={styles.fieldLabel}>{t("apiKeys.workspacesLabel", "Workspaces")}</span>
+          <div data-testid="api-key-workspace-list" className={styles.workspaceList}>
+            {workspaces.map((workspace) => (
+              <label key={workspace.id} className={styles.workspaceOption}>
+                <input
+                  type="checkbox"
+                  data-testid={`api-key-workspace-${workspace.id}`}
+                  checked={workspaceIds.includes(workspace.id)}
+                  onChange={() => toggleWorkspace(workspace.id)}
+                  disabled={isCreating}
+                />
+                {workspace.name}
+              </label>
+            ))}
+            <span className={styles.workspaceHint}>
+              {t("apiKeys.workspaceHint", "Keine Auswahl = global")}
+            </span>
+          </div>
+        </div>
+
+        <label className={styles.checkboxRow}>
+          <input
+            type="checkbox"
+            data-testid="api-key-capture-checkbox"
+            checked={captureEnabled}
+            onChange={(e) => setCaptureEnabled(e.target.checked)}
+            disabled={isCreating}
+          />
+          {t("apiKeys.captureLabel", "Capture-Recht")}
+        </label>
+
+        {agentRequirementsError && (
+          <p role="alert" data-testid="api-key-agent-requirements" className={styles.errorText}>
+            {t(
+              "apiKeys.agentRequirements",
+              "Agent-Keys benötigen mindestens einen Workspace, einen Scope und ein zukünftiges Ablaufdatum."
+            )}
+          </p>
+        )}
         {requiredErrors.newKeyName ? (
           <p
             id={errorId("newKeyName")}
@@ -305,8 +526,47 @@ export function ApiKeysSection(): JSX.Element {
                   {key.revoked ? t("apiKeys.revoked", "revoked") : t("apiKeys.active", "active")}
                 </span>
               </div>
+              {/* #2501: issuance metadata, then the mutable capture right. */}
+              <div className={styles.keyMeta}>
+                <span data-testid={`api-key-scope-${key.id}`}>
+                  {t("apiKeys.scope", "Scope")}:{" "}
+                  {key.scope ?? t("apiKeys.scopeDefaultOption", "Standard")}
+                </span>
+                <span data-testid={`api-key-principal-${key.id}`}>
+                  {key.principal_type === "agent"
+                    ? `${t("apiKeys.principalAgent", "Agent")}${
+                        key.agent_label ? ` (${key.agent_label})` : ""
+                      }`
+                    : t("apiKeys.principalUser", "Benutzer")}
+                </span>
+                <span data-testid={`api-key-workspaces-${key.id}`}>
+                  {key.workspace_ids && key.workspace_ids.length > 0
+                    ? key.workspace_ids.map(workspaceName).join(", ")
+                    : t("apiKeys.workspaceGlobal", "Global")}
+                </span>
+                <span data-testid={`api-key-expires-${key.id}`}>
+                  {key.expires_at
+                    ? formatDate(key.expires_at)
+                    : t("apiKeys.expiresNever", "Kein Ablauf")}
+                </span>
+                {key.expired && (
+                  <span data-testid={`api-key-expired-${key.id}`} className={styles.expiredBadge}>
+                    {t("apiKeys.expired", "abgelaufen")}
+                  </span>
+                )}
+              </div>
               {!key.revoked && (
                 <div className={styles.revokeRow}>
+                  <label className={styles.captureToggle}>
+                    <input
+                      type="checkbox"
+                      data-testid={`api-key-capture-toggle-${key.id}`}
+                      checked={Boolean(key.capture_enabled)}
+                      onChange={() => void handleToggleCapture(key)}
+                      disabled={togglingId === key.id}
+                    />
+                    {t("apiKeys.captureLabel", "Capture-Recht")}
+                  </label>
                   <button
                     type="button"
                     data-testid={`api-key-revoke-${key.id}`}
