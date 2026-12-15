@@ -8,10 +8,10 @@
     "Update both together: scripts/release_digests.py resolve --version \"$(cat VERSION)\".",
     "Verified by scripts/image_pin_registry.py (offline half) and scripts/tests/test_image_pin_registry.py."
   ],
-  "version": "1.9.0-beta.12",
-  "unpublished_version": "1.9.0-beta.13",
+  "version": "1.9.0-beta.13",
+  "unpublished_version": null,
   "images": {
-    "reqogniloom-backend": "sha256:68291bab0d87d668e77d5ce5b568d376907b6c00e0780d609f91717f63e88405",
-    "reqogniloom-frontend": "sha256:00f09010e807e09dd069d97463830528cfe23f2a2822917c58aff9d70a7bec52"
+    "reqogniloom-backend": "sha256:270682ff64c606ae60bd843f0e86704051f704de50497eea3696954435c363dc",
+    "reqogniloom-frontend": "sha256:f81063ac606ec07a2e4044cb869474a4dd035ab23b3d11123a329cd11f96da24"
   }
 }
