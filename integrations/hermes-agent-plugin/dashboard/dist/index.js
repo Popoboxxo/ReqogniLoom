@@ -65,7 +65,9 @@
     baselineCreate: "baseline.create",
     interviewChat: "interview.chat",
     interviewFormalize: "interview.formalize",
-    interviewAbandon: "interview.abandon"
+    interviewAbandon: "interview.abandon",
+    interviewStart: "interview.start",
+    interviewAnswer: "interview.answer"
   };
 
   var CREATE_FLOWS = [
@@ -351,6 +353,162 @@
         ),
         h("div", { className: "reqlo-stat-label" }, props.label)
       )
+    );
+  }
+
+  // ------------------------------------------------------------------------
+  // artifact browser (B2): list + detail, the tab's missing read surface
+  // ------------------------------------------------------------------------
+
+  //: Type-specific read tool for the detail pane. The entity id parameter
+  //: differs (goal.read takes goal_id, main_goal.read the workspace), handled
+  //: below. Unknown types fall back to the generic tree.
+  var ARTIFACT_READ_TOOLS = {
+    Requirement: "requirement.get",
+    ArchitectureElement: "architecture.get",
+    TestCase: "test.get",
+    Adr: "adr.read",
+    Risk: "risk.read",
+    Issue: "issue.read",
+    StakeholderNeed: "needs.read",
+    Goal: "goal.read",
+    MainGoal: "main_goal.read",
+    GlossaryTerm: "glossary.read",
+    Icd: "icd.read",
+    Document: "document.read",
+    TestPlan: "test_plan.read",
+    WorkItem: "work_item.read",
+    ChangeRequest: "change_request.read",
+    Diagram: "diagram.get"
+  };
+
+  function ArtifactBrowser(props) {
+    var [query, setQuery] = hooks.useState("");
+    var [rows, setRows] = hooks.useState([]);
+    var [detail, setDetail] = hooks.useState(null);
+    var [error, setError] = hooks.useState(null);
+    var [loading, setLoading] = hooks.useState(false);
+
+    function bodyOf(payload) {
+      return payload && payload.result !== undefined ? payload.result : payload;
+    }
+
+    function search() {
+      setLoading(true);
+      setError(null);
+      setDetail(null);
+      props
+        .onRead("artifact.search", {
+          query: query,
+          workspace_id: props.workspaceId
+        })
+        .then(function (payload) {
+          var body = bodyOf(payload);
+          var list = Array.isArray(body)
+            ? body
+            : (body && (body.results || body.artifacts || body.items)) || [];
+          setRows(Array.isArray(list) ? list : []);
+        })
+        .catch(function (err) {
+          setError(String((err && err.message) || err));
+        })
+        .finally(function () {
+          setLoading(false);
+        });
+    }
+
+    function open(row) {
+      var tool = ARTIFACT_READ_TOOLS[row.artifact_type] || "artifact.get_tree";
+      var args = tool === "main_goal.read" ? { workspace_id: props.workspaceId } : { id: row.id };
+      if (tool === "goal.read") args = { goal_id: row.id };
+      setLoading(true);
+      setError(null);
+      props
+        .onRead(tool, args)
+        .then(function (payload) {
+          setDetail({ tool: tool, payload: bodyOf(payload) });
+        })
+        .catch(function (err) {
+          setError(String((err && err.message) || err));
+        })
+        .finally(function () {
+          setLoading(false);
+        });
+    }
+
+    return h(
+      "section",
+      { className: "reqlo-card", "data-testid": "reqlo-artifact-browser" },
+      h("h3", null, "Artifacts"),
+      h(
+        "div",
+        { className: "reqlo-form reqlo-form-inline" },
+        h("input", {
+          type: "search",
+          className: "reqlo-input",
+          "aria-label": "Search artifacts",
+          placeholder: "e.g. capture or a title",
+          value: query,
+          "data-testid": "reqlo-artifact-search-input",
+          onChange: function (event) {
+            setQuery(event.target.value);
+          },
+          onKeyDown: function (event) {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              if (query.trim()) search();
+            }
+          }
+        }),
+        h(
+          "button",
+          {
+            type: "button",
+            disabled: props.busy || loading || !query.trim() || !props.workspaceId,
+            "data-testid": "reqlo-artifact-search",
+            onClick: search
+          },
+          loading ? "…" : "Search"
+        )
+      ),
+      !props.workspaceId ? h("p", { className: "reqlo-hint" }, "Select a workspace first.") : null,
+      error ? h("p", { className: "reqlo-error", role: "alert" }, error) : null,
+      rows.length
+        ? h(
+            "ul",
+            { className: "reqlo-inline", "data-testid": "reqlo-artifact-rows" },
+            rows.map(function (row, index) {
+              var id = row.id || row.artifact_id || String(index);
+              return h(
+                "li",
+                { key: String(id) },
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "reqlo-mono",
+                    disabled: loading,
+                    "data-testid": "reqlo-artifact-row",
+                    onClick: function () {
+                      open(row);
+                    }
+                  },
+                  (row.title || row.name || shortId(String(id))) +
+                    " · " +
+                    (row.artifact_type || row.type || "?")
+                )
+              );
+            })
+          )
+        : null,
+      detail
+        ? h(
+            "div",
+            { "data-testid": "reqlo-artifact-detail" },
+            h("h4", null, detail.tool + " · " + ((detail.payload && (detail.payload.title || detail.payload.name)) || "")),
+            h("pre", { className: "reqlo-result reqlo-mono" }, JSON.stringify(detail.payload, null, 2))
+          )
+        : null
     );
   }
 
@@ -1425,8 +1583,15 @@
   function InterviewPanel(props) {
     var [session, setSession] = hooks.useState("");
     var [message, setMessage] = hooks.useState("");
+    // B1: parity with the old desktop panel -- start a typed interview and
+    // answer one protocol field, not only chat/formalize/abandon.
+    var [startType, setStartType] = hooks.useState("Requirement");
+    var [answerField, setAnswerField] = hooks.useState("");
+    var [answerValue, setAnswerValue] = hooks.useState("");
     var options = props.interviews || [];
     var chatEntry = findTool(props.catalogue, TOOL.interviewChat);
+    var startEntry = findTool(props.catalogue, TOOL.interviewStart);
+    var answerEntry = findTool(props.catalogue, TOOL.interviewAnswer);
 
     // Whether a tool takes ``session_id`` is asked per tool, not once: the three
     // interview calls declare different parameter sets.
@@ -1470,6 +1635,90 @@
             )
           )
         : h("p", { className: "reqlo-empty" }, "No open interview in this workspace."),
+      h(
+        "div",
+        { className: "reqlo-field" },
+        h("label", { className: "reqlo-field-label", htmlFor: "reqlo-interview-type" }, "Start a new interview"),
+        h(
+          "select",
+          {
+            id: "reqlo-interview-type",
+            className: "reqlo-input",
+            value: startType,
+            "data-testid": "reqlo-interview-type",
+            onChange: function (event) {
+              setStartType(event.target.value);
+            }
+          },
+          [
+            "Requirement", "ArchitectureElement", "StakeholderNeed", "Risk",
+            "TestCase", "Adr", "Issue", "Goal", "ChangeRequest", "TestPlan",
+            "Icd", "Document", "MainGoal", "WorkItem"
+          ].map(function (type) {
+            return h("option", { key: type, value: type }, type);
+          })
+        ),
+        h(
+          "button",
+          {
+            type: "button",
+            disabled: props.busy || !props.workspaceId || !startEntry,
+            "data-testid": "reqlo-interview-start",
+            onClick: function () {
+              props.onRun(
+                startEntry,
+                buildArguments(startEntry, {
+                  workspace_id: props.workspaceId,
+                  artifact_type: startType
+                })
+              );
+            }
+          },
+          "Start…"
+        )
+      ),
+      h(
+        "div",
+        { className: "reqlo-field" },
+        h("label", { className: "reqlo-field-label", htmlFor: "reqlo-interview-answer-field" }, "Answer a field"),
+        h("input", {
+          id: "reqlo-interview-answer-field",
+          type: "text",
+          className: "reqlo-input",
+          placeholder: "field name",
+          value: answerField,
+          "data-testid": "reqlo-interview-answer-field",
+          onChange: function (event) {
+            setAnswerField(event.target.value);
+          }
+        }),
+        h("input", {
+          id: "reqlo-interview-answer-value",
+          type: "text",
+          className: "reqlo-input",
+          placeholder: "value",
+          value: answerValue,
+          "data-testid": "reqlo-interview-answer-value",
+          onChange: function (event) {
+            setAnswerValue(event.target.value);
+          }
+        }),
+        h(
+          "button",
+          {
+            type: "button",
+            disabled: props.busy || !session || !answerField || !answerEntry,
+            "data-testid": "reqlo-interview-answer",
+            onClick: function () {
+              props.onRun(
+                answerEntry,
+                argsFor(answerEntry, { field: answerField, value: answerValue })
+              );
+            }
+          },
+          "Answer…"
+        )
+      ),
       h(
         "div",
         { className: "reqlo-field" },
@@ -2489,6 +2738,7 @@
         h(StatCard, { value: stats ? stats.open_interviews : null, label: "Open Interviews" }),
         h(StatCard, { value: catalogue ? catalogue.tool_count : null, label: "Tools on server" })
       ),
+      h(ArtifactBrowser, { workspaceId: workspaceId, busy: busy, onRead: runRead }),
       h(ListenCard, { workspaceId: workspaceId }),
       h("h3", { className: "reqlo-section" }, "Open interviews"),
       interviewRows
@@ -2513,7 +2763,13 @@
         }
       }),
       h(MemoryPanel, { catalogue: catalogue, busy: busy, onRun: runTool }),
-      h(InterviewPanel, { catalogue: catalogue, interviews: interviews, busy: busy, onRun: runTool }),
+      h(InterviewPanel, {
+        catalogue: catalogue,
+        interviews: interviews,
+        busy: busy,
+        onRun: runTool,
+        workspaceId: workspaceId
+      }),
       h(BaselinePanel, { catalogue: catalogue, busy: busy, onRun: runTool })
     );
 

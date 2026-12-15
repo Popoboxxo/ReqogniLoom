@@ -853,3 +853,46 @@ def test_a_versioned_document_is_captured_with_its_kind(env, monkeypatch):
     stored = Suggestion.objects.get(id=result["created"][0])
     assert stored.target_item_type == "Document"
     assert stored.payload["fields"]["kind"] == "Guide"
+
+
+# ---------------------------------------------------------------------------
+# D4/D5 - the types whose targets are resolved by their adapter
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_an_interface_statement_is_captured_as_an_icd(env, monkeypatch):
+    """D4: the two endpoint titles are part of the proposal."""
+    _use_provider(
+        monkeypatch,
+        '[{"operation": "create", "type": "Icd", '
+        '"fields": {"name": "Kern -> Anzeige", "source_element_title": "Kern", '
+        '"target_element_title": "Anzeige", "semantic_description": "JSON events"}, '
+        '"rationale": "interface"}]',
+    )
+
+    result = _capture(env)
+
+    assert len(result["created"]) == 1, result
+    stored = Suggestion.objects.get(id=result["created"][0])
+    assert stored.target_item_type == "Icd"
+    assert stored.payload["fields"]["source_element_title"] == "Kern"
+
+
+@pytest.mark.django_db
+def test_a_document_step_is_captured_as_a_work_item(env, monkeypatch):
+    """D5: the owning document is named, the kind is explicit."""
+    _use_provider(
+        monkeypatch,
+        '[{"operation": "create", "type": "WorkItem", '
+        '"fields": {"title": "Backup prüfen", "kind": "Step", '
+        '"document_title": "Betriebshandbuch", "body": "restore --check"}, '
+        '"rationale": "step in a document"}]',
+    )
+
+    result = _capture(env)
+
+    assert len(result["created"]) == 1, result
+    stored = Suggestion.objects.get(id=result["created"][0])
+    assert stored.target_item_type == "WorkItem"
+    assert stored.payload["fields"]["document_title"] == "Betriebshandbuch"

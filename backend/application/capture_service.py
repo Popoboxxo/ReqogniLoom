@@ -155,6 +155,10 @@ CAPTURE_CREATE_TYPES = (
     # D2/D3: workspace-level main goal and versioned documents.
     "MainGoal",
     "Document",
+    # D4/D5: the adapter resolves the two architecture endpoints / the owning
+    # document and refuses the create when they are not resolvable.
+    "Icd",
+    "WorkItem",
 )
 
 #: Artifact types that are deliberately NOT capture create types, with the
@@ -162,8 +166,6 @@ CAPTURE_CREATE_TYPES = (
 #: ``persistence.artifact_backing.ARTIFACT_TYPE_MODELS`` so a new artifact type
 #: cannot silently miss the matrix.
 CAPTURE_TYPE_GAPS: dict[str, str] = {
-    "Icd": "D4: needs two resolvable architecture elements for source/target.",
-    "WorkItem": "D5: needs a resolvable document_id, kind and title.",
     "Diagram": "A chat message carries no drawing payload; diagrams are authored in the UI.",
 }
 

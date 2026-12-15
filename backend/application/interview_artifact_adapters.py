@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import inspect
 import logging
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -135,6 +136,115 @@ def _document(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifactRe
     obj = DocumentService().create_document(workspace_id, ctx, **fields)
     return CreatedArtifactRef(
         artifact_id=obj.artifact_id, artifact_type="Document", entity_id=obj.id
+    )
+
+
+def _one(candidates: list, what: str, value: Any) -> Any:
+    """Return the single candidate or raise a caller-visible validation error."""
+    if len(candidates) == 1:
+        return candidates[0]
+    if not candidates:
+        raise ValidationError(f"{what} {value!r} was not found in this workspace")
+    names = ", ".join(sorted(str(getattr(c, "title", getattr(c, "name", ""))) for c in candidates))
+    raise ValidationError(
+        f"{what} {value!r} is ambiguous ({len(candidates)} matches: {names}); "
+        "use the id instead"
+    )
+
+
+def _icd(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifactRef:
+    """Create an Icd from a proposal (D4).
+
+    ``create_icd`` needs two architecture-element ids. A conversation names
+    elements by title, so the proposal may carry
+    ``source_element_title``/``target_element_title``; they are resolved here,
+    inside the workspace. Unresolvable or ambiguous endpoints refuse the
+    create with a clear message instead of linking a wrong pair.
+    """
+    from icd.icd_manager import IcdCreateDTO
+    from icd.services import create_icd
+
+    data = dict(fields)
+    source_title = data.pop("source_element_title", None)
+    target_title = data.pop("target_element_title", None)
+    source_raw = data.pop("source_element_id", None)
+    target_raw = data.pop("target_element_id", None)
+
+    elements = None
+    if source_title or target_title:
+        elements = ArchitectureService().list_architecture_elements(workspace_id, ctx)
+
+    def endpoint(raw: Any, title: Any, side: str) -> uuid.UUID:
+        if title:
+            matches = [
+                el for el in elements or []
+                if str(el.title).strip().casefold() == str(title).strip().casefold()
+            ]
+            return _one(matches, f"{side} architecture element", title).id
+        try:
+            return uuid.UUID(str(raw))
+        except (AttributeError, TypeError, ValueError):
+            raise ValidationError(
+                f"Icd needs a resolvable {side}: pass source_element_id/"
+                "target_element_id or source_element_title/target_element_title"
+            ) from None
+
+    source_id = endpoint(source_raw, source_title, "source")
+    target_id = endpoint(target_raw, target_title, "target")
+    if source_id == target_id:
+        raise ValidationError("Icd source and target must be different elements")
+
+    name = str(data.pop("name", "") or "").strip()
+    if not name:
+        name = f"{source_title or source_id} -> {target_title or target_id}"
+
+    result = create_icd(
+        IcdCreateDTO(
+            tenant_id=ctx.tenant_id,
+            workspace_id=workspace_id,
+            name=name,
+            source_element_id=source_id,
+            target_element_id=target_id,
+            created_by_id=str(ctx.user_id) if ctx.user_id else None,
+            **data,
+        )
+    )
+    return CreatedArtifactRef(
+        artifact_id=result.icd.artifact_id, artifact_type="Icd", entity_id=result.icd.id
+    )
+
+
+def _work_item(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifactRef:
+    """Create a WorkItem from a proposal (D5).
+
+    A work item always lives inside a document. ``document_id`` may be given
+    directly; a conversation more often names the document, so
+    ``document_title`` is resolved against the workspace's documents. Missing
+    or ambiguous documents refuse the create (no orphan item).
+    """
+    from application.document_service import DocumentService
+    from application.work_item_service import WorkItemService
+
+    data = dict(fields)
+    document_id = data.pop("document_id", None)
+    document_title = data.pop("document_title", None)
+    if not document_id and document_title:
+        documents = DocumentService().list_documents(workspace_id, ctx)
+        matches = [
+            doc for doc in documents
+            if str(doc.title).strip().casefold() == str(document_title).strip().casefold()
+        ]
+        document_id = _one(matches, "document", document_title).id
+    if not document_id:
+        raise ValidationError(
+            "WorkItem needs its owning document: pass document_id or document_title"
+        )
+
+    obj = WorkItemService().create_work_item(
+        workspace_id, document_id, ctx, **data
+    )
+    return CreatedArtifactRef(
+        artifact_id=obj.artifact_id, artifact_type="WorkItem", entity_id=obj.id
     )
 
 
@@ -409,6 +519,9 @@ ARTIFACT_CREATION_ADAPTERS: dict[str, Callable[[dict, AuthContext, Any], Created
     # D2/D3: the remaining content types with a production create path.
     "MainGoal": _main_goal,
     "Document": _document,
+    # D4/D5: endpoint/document resolution happens inside the adapter.
+    "Icd": _icd,
+    "WorkItem": _work_item,
 }
 
 
@@ -490,4 +603,21 @@ def allowed_fields_for(artifact_type: str) -> frozenset[str]:
         from application.document_service import DocumentService
 
         return _signature_field_names(DocumentService.create_document)
+    if artifact_type == "WorkItem":
+        from application.work_item_service import WorkItemService
+
+        return _signature_field_names(WorkItemService.create_work_item) | {
+            "document_title"
+        }
+    if artifact_type == "Icd":
+        # No DRF serializer on the ICD path; this is the create contract plus
+        # the two title fields the adapter resolves.
+        return frozenset(
+            {
+                "name", "direction", "interface_type", "semantic_description",
+                "preconditions", "postconditions", "invariants", "custom_fields",
+                "source_element_id", "target_element_id",
+                "source_element_title", "target_element_title",
+            }
+        )
     return _ALLOWED_FIELDS_BY_TYPE.get(artifact_type, frozenset())

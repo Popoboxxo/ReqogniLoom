@@ -26,9 +26,9 @@ Zuhören vom Dashboard aus bedienbar, **D** schließt die Artefakt-Typ-Lücke im
 | Paket | Stand |
 |---|---|
 | A | **umgesetzt** (A1, A2, A4) mit PR #2497; A3 zurückgestellt |
-| B | offen (B0-Bestandsaufnahme erledigt) |
+| B | **B1–B4 umgesetzt** (Interview-Start/-Antwort, Artefakt-Browser, Server-Abgleich dokumentiert, Alt-Panel als deprecated markiert); O1 (Build) offen |
 | C | **umgesetzt** (C1–C3: Listen-Karte im Tab, Server-Schalter, Tests) |
-| D | **D1–D3 und D6 umgesetzt** (GlossaryTerm, MainGoal, Document, Drift-Guard); D4 (Icd) und D5 (WorkItem) offen |
+| D | **vollständig umgesetzt** (D1–D6: GlossaryTerm, MainGoal, Document, Icd, WorkItem, Drift-Guard) |
 
 ---
 
@@ -132,24 +132,24 @@ Der Tab (`dashboard/dist/index.js`, 2492 Zeilen, **buildless** Plain-JS) hat die
 Der Tab ist also **kein vollständiger Ersatz**: Artefaktliste und -detail fehlen. „Kein großer
 Port" gilt damit nicht mehr für B2.
 
-### B1. Interview-Parität
-Felder der Alt-Formulare gegen den `InterviewPanel` abgleichen (fehlende Felder ergänzen),
-Tabelle und Chat auf denselben Datenstand bringen.
+### B1. Interview-Parität (umgesetzt)
+`InterviewPanel` bietet zusätzlich Interview-Start (Typauswahl, expliziter Workspace) und das
+Antworten auf ein Protokollfeld – vorher nur Chat/Formalize/Abandon.
 
-### B2. Artefaktliste und -detail (größter Slice)
-Liste mit Suche/Filter und Detailansicht (Traceability, Kommentare, Workflow-Status) im Tab –
-über dieselben MCP-Tools wie der Rest, keine zweite Client-Logik. Das Alt-Panel ist die
-funktionale Referenz, nicht die technische Vorlage.
+### B2. Artefaktliste und -detail (erste Scheibe umgesetzt)
+`ArtifactBrowser` in der Overview: Suche über `artifact.search`, Detail über den typ-spezifischen
+Read-Tool (16 Typen, Fallback `artifact.get_tree`). Noch offen: Traceability-/Kommentar-Panel
+und Paging; die Tool-Namen prüft `plugin_ui_smoke.mjs` gegen das Manifest.
 
-### B3. Server/Connect-Abgleich
-Alt-Panel-Felder gegen `ServersPanel` abgleichen; doppelten Registry-Code vermeiden.
+### B3. Server/Connect-Abgleich (umgesetzt, dokumentiert)
+`ServersPanel` ist eine Obermenge des Alt-`ConnectScreen` (Multi-Server, Health, Keys,
+Aktivierung, Write-Gate); kein doppelter Registry-Code – der Tab nutzt `reqogniloom_registry` gemeinsam
+mit dem Slash-Command.
 
-### B4. Alt-Panel ablösen
-Erst nach B1–B3. Das Alt-Panel wird weiter gebaut und ausgeliefert; ein vollständiger Ablöse-
-Slice muss alle Berührungspunkte nennen und behandeln: `scripts/clients/install.sh`
-(Hermes-Install), CI-Jobs, Dependabot-Eintrag, `scripts/check_plugin_packages.py`
-(Versions-Ratchet), `clients/registry.yaml` (Client-Doku) und das README des Panels.
-Entscheidung nötig: löschen oder dokumentiert behalten.
+### B4. Alt-Panel ablösen (Dokumentation umgesetzt, Entfernung offen)
+Das Panel-README ist als deprecated markiert (Verweis auf den Dashboard-Tab). Die Entfernung bleibt
+eine eigene Entscheidung, weil `scripts/clients/install.sh`, CI-Jobs, Dependabot,
+`scripts/check_plugin_packages.py` und `clients/registry.yaml` das Paket referenzieren.
 
 ### O1. Offene Entscheidung: Build-Schritt für den Tab?
 

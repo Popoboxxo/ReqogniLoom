@@ -1,3 +1,9 @@
+> **Deprecated (2026-12-15, B4):** this IDE panel is kept for compatibility only.
+> The maintained Web/Desktop surface is the ReqogniLoom dashboard tab in
+> `integrations/hermes-agent-plugin/dashboard/`; new features land there.
+> Removal is a separate decision (installer, CI, Dependabot and the version
+> ratchet all reference this package).
+
 # ReqogniLoom — Hermes desktop plugin
 
 Desktop panel + status-bar entry for the Hermes desktop app. The generated
