@@ -154,7 +154,7 @@ export function ApiKeysSection(): JSX.Element {
               name: "expiresAt",
               value: expiresAt,
               inputId: "api-key-expires-input",
-              message: t("apiKeys.expiresRequired", "This workspace requires an expiry date."),
+              message: t("apiKeys.expiresRequired"),
             },
           ]
         : []),
@@ -329,7 +329,7 @@ export function ApiKeysSection(): JSX.Element {
         {/* #2501: issuance metadata. Empty values are omitted from the payload. */}
         <div className={styles.formGrid}>
           <label className={styles.field}>
-            <span className={styles.fieldLabel}>{t("apiKeys.scopeLabel", "Scope")}</span>
+            <span className={styles.fieldLabel}>{t("apiKeys.scopeLabel")}</span>
             <select
               data-testid="api-key-scope-select"
               value={scope}
@@ -337,7 +337,7 @@ export function ApiKeysSection(): JSX.Element {
               disabled={isCreating}
               className={styles.selectInput}
             >
-              <option value="">{t("apiKeys.scopeDefaultOption", "Standard")}</option>
+              <option value="">{t("apiKeys.scopeDefaultOption")}</option>
               <option value="read_only">read_only</option>
               <option value="author">author</option>
               <option value="admin">admin</option>
@@ -345,7 +345,7 @@ export function ApiKeysSection(): JSX.Element {
           </label>
 
           <label className={styles.field}>
-            <span className={styles.fieldLabel}>{t("apiKeys.principalLabel", "Principal")}</span>
+            <span className={styles.fieldLabel}>{t("apiKeys.principalLabel")}</span>
             <select
               data-testid="api-key-principal-select"
               value={principalType}
@@ -353,13 +353,13 @@ export function ApiKeysSection(): JSX.Element {
               disabled={isCreating}
               className={styles.selectInput}
             >
-              <option value="user">{t("apiKeys.principalUser", "Benutzer")}</option>
-              <option value="agent">{t("apiKeys.principalAgent", "Agent")}</option>
+              <option value="user">{t("apiKeys.principalUser")}</option>
+              <option value="agent">{t("apiKeys.principalAgent")}</option>
             </select>
           </label>
 
           <label className={styles.field}>
-            <span className={styles.fieldLabel}>{t("apiKeys.agentLabelLabel", "Agent-Label")}</span>
+            <span className={styles.fieldLabel}>{t("apiKeys.agentLabelLabel")}</span>
             <input
               data-testid="api-key-agent-label-input"
               type="text"
@@ -371,15 +371,13 @@ export function ApiKeysSection(): JSX.Element {
           </label>
 
           <label className={styles.field}>
-            <span className={styles.fieldLabel}>
-              {t("apiKeys.toolGroupsLabel", "Tool-Gruppen")}
-            </span>
+            <span className={styles.fieldLabel}>{t("apiKeys.toolGroupsLabel")}</span>
             <input
               data-testid="api-key-tool-groups-input"
               type="text"
               value={toolGroups}
               onChange={(e) => setToolGroups(e.target.value)}
-              placeholder={t("apiKeys.toolGroupsPlaceholder", "Komma-getrennt, leer = alle")}
+              placeholder={t("apiKeys.toolGroupsPlaceholder")}
               disabled={isCreating}
               className={styles.nameInput}
             />
@@ -387,7 +385,7 @@ export function ApiKeysSection(): JSX.Element {
         </div>
 
         <div className={styles.workspaceBlock}>
-          <span className={styles.fieldLabel}>{t("apiKeys.workspacesLabel", "Workspaces")}</span>
+          <span className={styles.fieldLabel}>{t("apiKeys.workspacesLabel")}</span>
           <div data-testid="api-key-workspace-list" className={styles.workspaceList}>
             {workspaces.map((workspace) => (
               <label key={workspace.id} className={styles.workspaceOption}>
@@ -401,9 +399,7 @@ export function ApiKeysSection(): JSX.Element {
                 {workspace.name}
               </label>
             ))}
-            <span className={styles.workspaceHint}>
-              {t("apiKeys.workspaceHint", "Keine Auswahl = global")}
-            </span>
+            <span className={styles.workspaceHint}>{t("apiKeys.workspaceHint")}</span>
           </div>
         </div>
 
@@ -415,7 +411,7 @@ export function ApiKeysSection(): JSX.Element {
             onChange={(e) => setCaptureEnabled(e.target.checked)}
             disabled={isCreating}
           />
-          {t("apiKeys.captureLabel", "Capture-Recht")}
+          {t("apiKeys.captureLabel")}
         </label>
 
         {agentRequirementsError && (
@@ -529,29 +525,26 @@ export function ApiKeysSection(): JSX.Element {
               {/* #2501: issuance metadata, then the mutable capture right. */}
               <div className={styles.keyMeta}>
                 <span data-testid={`api-key-scope-${key.id}`}>
-                  {t("apiKeys.scope", "Scope")}:{" "}
-                  {key.scope ?? t("apiKeys.scopeDefaultOption", "Standard")}
+                  {t("apiKeys.scope")}: {key.scope ?? t("apiKeys.scopeDefaultOption")}
                 </span>
                 <span data-testid={`api-key-principal-${key.id}`}>
                   {key.principal_type === "agent"
-                    ? `${t("apiKeys.principalAgent", "Agent")}${
+                    ? `${t("apiKeys.principalAgent")}${
                         key.agent_label ? ` (${key.agent_label})` : ""
                       }`
-                    : t("apiKeys.principalUser", "Benutzer")}
+                    : t("apiKeys.principalUser")}
                 </span>
                 <span data-testid={`api-key-workspaces-${key.id}`}>
                   {key.workspace_ids && key.workspace_ids.length > 0
                     ? key.workspace_ids.map(workspaceName).join(", ")
-                    : t("apiKeys.workspaceGlobal", "Global")}
+                    : t("apiKeys.workspaceGlobal")}
                 </span>
                 <span data-testid={`api-key-expires-${key.id}`}>
-                  {key.expires_at
-                    ? formatDate(key.expires_at)
-                    : t("apiKeys.expiresNever", "Kein Ablauf")}
+                  {key.expires_at ? formatDate(key.expires_at) : t("apiKeys.expiresNever")}
                 </span>
                 {key.expired && (
                   <span data-testid={`api-key-expired-${key.id}`} className={styles.expiredBadge}>
-                    {t("apiKeys.expired", "abgelaufen")}
+                    {t("apiKeys.expired")}
                   </span>
                 )}
               </div>
@@ -565,7 +558,7 @@ export function ApiKeysSection(): JSX.Element {
                       onChange={() => void handleToggleCapture(key)}
                       disabled={togglingId === key.id}
                     />
-                    {t("apiKeys.captureLabel", "Capture-Recht")}
+                    {t("apiKeys.captureLabel")}
                   </label>
                   <button
                     type="button"
