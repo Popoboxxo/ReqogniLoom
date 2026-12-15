@@ -312,7 +312,6 @@ def test_api_key_principal_type_variants_are_rejected(strict_env, principal_type
         "missing_scope",
         "null_scope",
         "invalid_scope",
-        "empty_fence",
         "invalid_fence",
         "missing_expiry",
         "naive_expiry",
@@ -337,8 +336,6 @@ def test_api_key_agent_lifecycle_rejects_incomplete_security_fields(strict_env, 
         payload["scope"] = None
     elif invalid_kind == "invalid_scope":
         payload["scope"] = "godmode"
-    elif invalid_kind == "empty_fence":
-        payload["workspace_ids"] = []
     elif invalid_kind == "invalid_fence":
         payload["workspace_ids"] = ["not-a-uuid"]
     elif invalid_kind == "missing_expiry":

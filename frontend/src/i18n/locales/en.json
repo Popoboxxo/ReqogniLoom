@@ -4,7 +4,6 @@
     "featureDiagram": "Diagram",
     "featureCanvas": "Canvas"
   },
-
   "app": {
     "title": "ReqogniLoom",
     "placeholder": "AI-native Requirements Management — implementation in progress."
@@ -2336,12 +2335,24 @@
     "widgetConfigExpensive": "Computation-intensive metric",
     "widgetConfigEmpty": "No statistics selected. Enable at least one above.",
     "catalog": {
-      "traceability_coverage": { "title": "Traceability Coverage" },
-      "verification_coverage": { "title": "Verification Coverage" },
-      "volatility": { "title": "Requirements Volatility" },
-      "workflow_gaps": { "title": "Workflow Gaps" },
-      "open_risks": { "title": "Open Risks" },
-      "open_risks_critical": { "title": "Critical Open Risks" }
+      "traceability_coverage": {
+        "title": "Traceability Coverage"
+      },
+      "verification_coverage": {
+        "title": "Verification Coverage"
+      },
+      "volatility": {
+        "title": "Requirements Volatility"
+      },
+      "workflow_gaps": {
+        "title": "Workflow Gaps"
+      },
+      "open_risks": {
+        "title": "Open Risks"
+      },
+      "open_risks_critical": {
+        "title": "Critical Open Risks"
+      }
     },
     "traceDensity": "Trace Density",
     "refresh": "Refresh",
@@ -2407,7 +2418,12 @@
     "workspaceHint": "No selection = global",
     "workspaceGlobal": "Global",
     "captureLabel": "Capture right",
-    "agentRequirements": "Agent keys need at least one workspace, a scope and a future expiry."
+    "agentRequirements": "Agent keys need a scope and a future expiry date.",
+    "workspaceScopeGlobal": "Global (every workspace)",
+    "workspaceScopeSelected": "Selected workspaces",
+    "workspaceFilterPlaceholder": "Filter workspaces …",
+    "workspaceSelectedCount": "{{count}} workspace(s) selected",
+    "workspaceMoreHint": "{{count}} more — narrow the filter"
   },
   "memorySelfService": {
     "title": "My Memory",

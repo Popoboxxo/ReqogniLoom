@@ -64,6 +64,11 @@ export function ApiKeysSection(): JSX.Element {
   const [agentLabel, setAgentLabel] = useState("");
   const [toolGroups, setToolGroups] = useState("");
   const [workspaceIds, setWorkspaceIds] = useState<string[]>([]);
+  // #2502-follow-up: a scope choice instead of "tick workspaces or nothing".
+  // Global is the default and sends an empty fence; the checkbox list only
+  // appears for an explicit selection.
+  const [workspaceScope, setWorkspaceScope] = useState<"global" | "selected">("global");
+  const [workspaceFilter, setWorkspaceFilter] = useState("");
   const [captureEnabled, setCaptureEnabled] = useState(false);
   const [agentRequirementsError, setAgentRequirementsError] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
@@ -171,7 +176,7 @@ export function ApiKeysSection(): JSX.Element {
     const isAgent = principalType === "agent";
     const expiryTime = expiresAt ? new Date(expiresAt).getTime() : Number.NaN;
     const hasFutureExpiry = Number.isFinite(expiryTime) && expiryTime > Date.now();
-    if (isAgent && (workspaceIds.length === 0 || !scope || !hasFutureExpiry)) {
+    if (isAgent && (!scope || !hasFutureExpiry)) {
       setAgentRequirementsError(true);
       return;
     }
@@ -185,7 +190,7 @@ export function ApiKeysSection(): JSX.Element {
         expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null,
         principalType: isAgent ? "agent" : undefined,
         scope: scope || null,
-        workspaceIds,
+        workspaceIds: workspaceScope === "selected" ? workspaceIds : [],
         toolGroups: toolGroups
           .split(",")
           .map((group) => group.trim())
@@ -202,6 +207,8 @@ export function ApiKeysSection(): JSX.Element {
       setAgentLabel("");
       setToolGroups("");
       setWorkspaceIds([]);
+      setWorkspaceScope("global");
+      setWorkspaceFilter("");
       setCaptureEnabled(false);
       await load();
     } catch (err) {
@@ -215,6 +222,7 @@ export function ApiKeysSection(): JSX.Element {
     expiryRequired,
     principalType,
     workspaceIds,
+    workspaceScope,
     scope,
     toolGroups,
     agentLabel,
@@ -265,6 +273,14 @@ export function ApiKeysSection(): JSX.Element {
     },
     [load, t]
   );
+
+  // Bound the rendered list: a tenant can have hundreds of workspaces, and a
+  // checkbox wall is exactly what this change removes.
+  const WORKSPACE_OPTION_LIMIT = 50;
+  const filteredWorkspaces = workspaces.filter((workspace) =>
+    workspace.name.toLowerCase().includes(workspaceFilter.trim().toLowerCase())
+  );
+  const visibleWorkspaces = filteredWorkspaces.slice(0, WORKSPACE_OPTION_LIMIT);
 
   /** Workspace name for a fence id; falls back to the id when the list failed. */
   const workspaceName = (id: string): string =>
@@ -386,21 +402,66 @@ export function ApiKeysSection(): JSX.Element {
 
         <div className={styles.workspaceBlock}>
           <span className={styles.fieldLabel}>{t("apiKeys.workspacesLabel")}</span>
-          <div data-testid="api-key-workspace-list" className={styles.workspaceList}>
-            {workspaces.map((workspace) => (
-              <label key={workspace.id} className={styles.workspaceOption}>
-                <input
-                  type="checkbox"
-                  data-testid={`api-key-workspace-${workspace.id}`}
-                  checked={workspaceIds.includes(workspace.id)}
-                  onChange={() => toggleWorkspace(workspace.id)}
-                  disabled={isCreating}
-                />
-                {workspace.name}
-              </label>
-            ))}
+          <label className={styles.workspaceOption}>
+            <input
+              type="radio"
+              name="api-key-workspace-scope"
+              data-testid="api-key-scope-global"
+              checked={workspaceScope === "global"}
+              onChange={() => setWorkspaceScope("global")}
+              disabled={isCreating}
+            />
+            {t("apiKeys.workspaceScopeGlobal")}
+          </label>
+          <label className={styles.workspaceOption}>
+            <input
+              type="radio"
+              name="api-key-workspace-scope"
+              data-testid="api-key-scope-selected"
+              checked={workspaceScope === "selected"}
+              onChange={() => setWorkspaceScope("selected")}
+              disabled={isCreating}
+            />
+            {t("apiKeys.workspaceScopeSelected")}
+          </label>
+          {workspaceScope === "selected" ? (
+            <div data-testid="api-key-workspace-list" className={styles.workspaceList}>
+              <input
+                type="search"
+                className={styles.nameInput}
+                data-testid="api-key-workspace-filter"
+                placeholder={t("apiKeys.workspaceFilterPlaceholder")}
+                value={workspaceFilter}
+                onChange={(event) => setWorkspaceFilter(event.target.value)}
+                disabled={isCreating}
+                aria-label={t("apiKeys.workspaceFilterPlaceholder")}
+              />
+              {visibleWorkspaces.map((workspace) => (
+                <label key={workspace.id} className={styles.workspaceOption}>
+                  <input
+                    type="checkbox"
+                    data-testid={`api-key-workspace-${workspace.id}`}
+                    checked={workspaceIds.includes(workspace.id)}
+                    onChange={() => toggleWorkspace(workspace.id)}
+                    disabled={isCreating}
+                  />
+                  {workspace.name}
+                </label>
+              ))}
+              {filteredWorkspaces.length > visibleWorkspaces.length ? (
+                <span className={styles.workspaceHint}>
+                  {t("apiKeys.workspaceMoreHint", {
+                    count: filteredWorkspaces.length - visibleWorkspaces.length,
+                  })}
+                </span>
+              ) : null}
+              <span className={styles.workspaceHint}>
+                {t("apiKeys.workspaceSelectedCount", { count: workspaceIds.length })}
+              </span>
+            </div>
+          ) : (
             <span className={styles.workspaceHint}>{t("apiKeys.workspaceHint")}</span>
-          </div>
+          )}
         </div>
 
         <label className={styles.checkboxRow}>
@@ -418,7 +479,7 @@ export function ApiKeysSection(): JSX.Element {
           <p role="alert" data-testid="api-key-agent-requirements" className={styles.errorText}>
             {t(
               "apiKeys.agentRequirements",
-              "Agent-Keys benötigen mindestens einen Workspace, einen Scope und ein zukünftiges Ablaufdatum."
+              "Agent-Keys benötigen einen Scope und ein zukünftiges Ablaufdatum."
             )}
           </p>
         )}

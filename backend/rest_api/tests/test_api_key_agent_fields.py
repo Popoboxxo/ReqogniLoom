@@ -99,12 +99,31 @@ def test_agent_key_rejects_missing_or_invalid_scope(owner, scope):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("workspace_ids", [[], ["not-a-uuid"]])
-def test_agent_key_rejects_missing_or_invalid_workspace_fence(owner, workspace_ids):
+def test_agent_key_allows_a_global_empty_workspace_fence(owner):
+    """An empty fence is the global agent key, not a missing field."""
+    tenant, user = owner
+
+    result = AuthenticationService().create_api_key(
+        user_id=user.id,
+        tenant_id=tenant.id,
+        name="global-agent",
+        principal_type="agent",
+        scope="read",
+        workspace_ids=[],
+        expires_at=timezone.now() + timedelta(days=1),
+    )
+
+    stored = ApiKey.unscoped.get(id=result.api_key_id)
+    assert stored.workspace_ids == []
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("workspace_ids", [["not-a-uuid"], "not-a-list"])
+def test_agent_key_rejects_an_invalid_workspace_fence(owner, workspace_ids):
     tenant, user = owner
     before = ApiKey.unscoped.filter(user_id=user.id).count()
 
-    with pytest.raises(ValueError, match="canonical workspace UUID"):
+    with pytest.raises(ValueError, match="canonical workspace UUIDs"):
         AuthenticationService().create_api_key(
             user_id=user.id,
             tenant_id=tenant.id,
@@ -149,7 +168,6 @@ def test_agent_key_rejects_invalid_expiry(owner, expiry):
     [
         "missing_scope",
         "invalid_scope",
-        "empty_fence",
         "invalid_fence",
         "missing_expiry",
         "naive_expiry",
@@ -167,8 +185,6 @@ def test_agent_key_validation_precedes_lifecycle(case):
         fields["scope"] = None
     elif case == "invalid_scope":
         fields["scope"] = "godmode"
-    elif case == "empty_fence":
-        fields["workspace_ids"] = []
     elif case == "invalid_fence":
         fields["workspace_ids"] = ["not-a-uuid"]
     elif case == "missing_expiry":

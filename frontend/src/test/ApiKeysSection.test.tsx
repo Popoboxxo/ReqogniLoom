@@ -101,8 +101,11 @@ describe("ApiKeysSection", () => {
 
     render(<ApiKeysSection />);
 
-    // The rest of the section still renders; only the fence list stays empty.
+    // The rest of the section still renders; the scope choice stays usable and
+    // the (empty) fence list only appears once selected.
     expect(await screen.findByTestId("api-key-create-btn")).toBeInTheDocument();
+    expect(screen.getByTestId("api-key-scope-global")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("api-key-scope-selected"));
     expect(screen.getByTestId("api-key-workspace-list")).toBeInTheDocument();
     expect(screen.queryByTestId("api-keys-error")).not.toBeInTheDocument();
   });
@@ -116,7 +119,7 @@ describe("ApiKeysSection", () => {
     });
 
     render(<ApiKeysSection />);
-    await screen.findByTestId(`api-key-workspace-${WORKSPACE_ID}`);
+    fireEvent.click(await screen.findByTestId("api-key-scope-selected"));
 
     fireEvent.change(screen.getByTestId("api-key-name-input"), { target: { value: "ci" } });
     fireEvent.change(screen.getByTestId("api-key-scope-select"), { target: { value: "author" } });
@@ -149,9 +152,9 @@ describe("ApiKeysSection", () => {
     });
   });
 
-  it("blocks an agent key without workspace, scope and expiry (#2501)", async () => {
+  it("blocks an agent key without scope and expiry (#2501)", async () => {
     render(<ApiKeysSection />);
-    await screen.findByTestId(`api-key-workspace-${WORKSPACE_ID}`);
+    fireEvent.click(await screen.findByTestId("api-key-scope-selected"));
 
     fireEvent.change(screen.getByTestId("api-key-name-input"), {
       target: { value: "agent-key" },
@@ -198,5 +201,25 @@ describe("ApiKeysSection", () => {
     await waitFor(() => expect(apiKeysApi.updateCapture).toHaveBeenCalledWith("k1", true));
     // One load on mount, one after the PATCH.
     await waitFor(() => expect(apiKeysApi.list).toHaveBeenCalledTimes(2));
+  });
+
+  it("sends an empty fence for the global scope (#2502-follow-up)", async () => {
+    vi.mocked(apiKeysApi.create).mockResolvedValue({
+      id: "k-global",
+      name: "global",
+      plaintext: "reqlo_y",
+      warning: "save it",
+    });
+
+    render(<ApiKeysSection />);
+    fireEvent.click(await screen.findByTestId("api-key-scope-selected"));
+
+    fireEvent.change(screen.getByTestId("api-key-name-input"), {
+      target: { value: "global" },
+    });
+    fireEvent.click(screen.getByTestId("api-key-create-btn"));
+
+    await waitFor(() => expect(apiKeysApi.create).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(apiKeysApi.create).mock.calls[0][0].workspaceIds).toEqual([]);
   });
 });
