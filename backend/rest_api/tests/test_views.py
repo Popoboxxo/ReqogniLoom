@@ -18,8 +18,10 @@ Uses DRF APIClient with mock authentication to avoid database dependencies.
 """
 from __future__ import annotations
 
+import ast
 import uuid
 from datetime import UTC
+from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -1443,36 +1445,84 @@ class TestBaselineViewSetCreate:
 # ---------------------------------------------------------------------------
 
 
+_REST_API_DIR = Path(__file__).resolve().parent.parent
+_VIEW_MODULE_FILES = tuple(sorted(_REST_API_DIR.glob("views*.py")))
+_EXPECTED_VIEW_MODULE_NAMES = {
+    "views.py",
+    "views_catalog.py",
+    "views_common.py",
+    "views_entity_core.py",
+    "views_governance.py",
+    "views_io.py",
+    "views_trace_baseline.py",
+}
+#: Workflow states owned by ``workflow`` (ADR-06); a DRF view must delegate
+#: transitions instead of branching on these literal state names itself.
+_WORKFLOW_STATE_LITERALS = frozenset(
+    {"draft", "approved", "in_review", "under_review", "submitted", "rejected"}
+)
+
+
 class TestNoBusinessLogicInViews:
-    """Views must not contain business logic (REQ-L3-RA001-004)."""
+    """Views must not contain business logic (REQ-L3-RA001-004).
 
-    def test_views_module_has_no_workflow_state_machine(self) -> None:
-        """Controller must not contain workflow state machine logic."""
-        import inspect
+    Covers the compatibility facade and every split view module behind it.
+    The checks are AST-based so legitimate view helpers (e.g.
+    ``views_governance._result_summary`` mapping run-result labels, list-query
+    helpers in ``views_governance``, DTO translators in the split modules) are
+    not mistaken for business logic.
+    """
 
-        import rest_api.views as views_module
+    def test_view_modules_are_discovered(self) -> None:
+        """The structural checks must not run over an empty/partial file set."""
+        assert {path.name for path in _VIEW_MODULE_FILES} == _EXPECTED_VIEW_MODULE_NAMES
 
-        source = inspect.getsource(views_module)
-        # Workflow state machine patterns that should NOT appear in views
-        forbidden_patterns = [
-            "if status == 'approved'",
-            "if state == 'draft'",
-            "elif status ==",
-        ]
-        for pattern in forbidden_patterns:
-            assert pattern not in source, f"Business logic found in views: {pattern!r}"
+    def test_views_modules_have_no_workflow_state_machine(self) -> None:
+        """Controller modules must not branch on workflow state literals."""
+        violations: list[str] = []
+        for path in _VIEW_MODULE_FILES:
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Compare):
+                    continue
+                sides = [node.left, *node.comparators]
+                subjects: list[str] = []
+                literals: list[str] = []
+                for side in sides:
+                    if isinstance(side, ast.Name) and side.id in {"status", "state"}:
+                        subjects.append(side.id)
+                    elif (
+                        isinstance(side, ast.Attribute)
+                        and side.attr in {"status", "state"}
+                    ):
+                        subjects.append(ast.unparse(side))
+                    elif (
+                        isinstance(side, ast.Constant)
+                        and isinstance(side.value, str)
+                        and side.value in _WORKFLOW_STATE_LITERALS
+                    ):
+                        literals.append(side.value)
+                if subjects and literals:
+                    violations.append(
+                        f"{path.name}:{node.lineno}: {ast.unparse(node)}"
+                    )
+        assert not violations, (
+            "Workflow-state business logic found in views: " + "; ".join(violations)
+        )
 
-    def test_views_delegate_to_service_not_orm(self) -> None:
-        """Controller must call service methods, not ORM directly."""
-        import inspect
-
-        import rest_api.views as views_module
-
-        source = inspect.getsource(views_module)
-        # Views should not import from persistence.models directly for writing
-        # (reading _to_dict helpers is OK; they just translate dicts)
-        assert "Requirement.objects.create" not in source
-        assert "TestCase.objects.create" not in source
+    def test_views_modules_delegate_to_service_not_orm(self) -> None:
+        """View modules must call services, never touch model managers directly."""
+        violations: list[str] = []
+        for path in _VIEW_MODULE_FILES:
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Attribute) and node.attr == "objects":
+                    violations.append(
+                        f"{path.name}:{node.lineno}: {ast.unparse(node)}"
+                    )
+        assert not violations, (
+            "Direct ORM access found in views: " + "; ".join(violations)
+        )
 
 
 # ---------------------------------------------------------------------------

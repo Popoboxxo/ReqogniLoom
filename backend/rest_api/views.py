@@ -29,11 +29,12 @@ Design decisions:
 """
 from __future__ import annotations
 
+import importlib as _importlib
 import logging
 import uuid
 from collections.abc import Callable, Mapping
 from functools import wraps
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from django.conf import settings
@@ -294,140 +295,200 @@ from rest_api.serializers import (
     reject_unknown_fields,
 )
 
-from .views_common import (
-    BaseEntityViewSet,
-    MalformedUuidInPath,
-    UnknownDetailRoute,
-    _DERIVATION_MODES,
-    _DERIVATION_POLICIES,
-    _ETAG_RESPONSE_HEADER,
-    _EXC_TO_CODE,
-    _EXC_TO_HTTP,
-    _IF_MATCH_PARAMETER,
-    _MESSAGE_NOT_SURFACEABLE,
-    _PRECONDITION_FAILED_RESPONSE,
-    _SOFT_DELETE_CHANGE_REASON_PARAMETER,
-    _SYSTEM_FIELD_NAMES,
-    _artifact_custom_fields,
-    _parse_derivation_mode_policy,
-    _resolve_change_reason,
-    _service_error_response,
-    _special_route_if_match_error,
-    list_schema,
-    soft_delete_schema,
-)
-from .views_entity_core import (
-    ArchitectureElementViewSet,
-    ArtifactBulkTransitionView,
-    ArtifactBulkUpdateView,
-    ArtifactViewSet,
-    DocumentViewSet,
-    RequirementHistoryView,
-    RequirementViewSet,
-    StakeholderNeedViewSet,
-    TestCaseViewSet,
-    WorkItemViewSet,
-    _JsonOnlyContentNegotiation,
-    _VIEW_FORMAT_MARKDOWN,
-    _WORK_ITEM_RESUME_RESPONSE,
-    _WORK_ITEM_TRANSITION_REQUEST,
-    _WORK_ITEM_TRANSITION_RESPONSE,
-    _arch_to_dict,
-    _artifact_to_dict,
-    _baseline_drift_summary,
-    _document_to_dict,
-    _dto_from_orm,
-    _need_to_dict,
-    _query_flag,
-    _service_warnings,
-    _test_to_dict,
-    _work_item_to_dict,
-)
-from .views_trace_baseline import (
-    BaselineViewSet,
-    TraceLinkViewSet,
-    TraceabilityViewSet,
-    _BASELINE_DETAIL_404,
-    _BASELINE_TAG_PARAMETER,
-    _BASELINE_WORKSPACE_ID_PARAMETER,
-    _BaselineAutoSchema,
-    _baseline_to_dict,
-    _build_baseline_diff_items,
-    _caller_may_read_workspace,
-    _collect_artifact_names,
-    _enrich_tracelink_titles,
-    _resolve_artifact_titles,
-    _resolve_baseline_diff_ids,
-    _rollback_plan_to_dict,
-    _rollback_result_to_dict,
-    _tracelink_to_dict,
-    _workspace_of_artifact,
-)
-from .views_governance import (
-    AdrViewSet,
-    ChangeRequestViewSet,
-    GoalViewSet,
-    IssueViewSet,
-    MainGoalViewSet,
-    MilestoneViewSet,
-    RiskViewSet,
-    TestPlanViewSet,
-    TestRunViewSet,
-    WorkflowDefinitionViewSet,
-    WorkspaceViewSet,
-    _FALSE_TOKENS,
-    _TRUE_TOKENS,
-    _WORKSPACE_LOCKS_RESPONSE,
-    _adr_to_dict,
-    _apply_list_query_limit,
-    _apply_list_query_ordering,
-    _apply_list_query_params,
-    _apply_list_query_search,
-    _apply_list_query_source,
-    _apply_list_query_status,
-    _coerce_bool,
-    _cr_to_dict,
-    _goal_to_dict,
-    _issue_to_dict,
-    _main_goal_to_dict,
-    _milestone_to_dict,
-    _resolve_goal_statuses,
-    _result_summary,
-    _risk_to_dict,
-    _test_run_result_to_dict,
-    _test_run_to_dict,
-    _workspace_to_dict,
-)
-from .views_io import (
-    CsvExportView,
-    CsvImportView,
-    GenericEntityExportView,
-    SnapshotExportView,
-    SnapshotImportView,
-    ZipSnapshotExportDownloadView,
-    ZipSnapshotExportStartView,
-    ZipSnapshotExportStatusView,
-    ReqifExportView,
-    ReqifImportView,
-    SearchViewSet,
-    _SearchHitSerializer,
-    _SearchResponseSerializer,
-    _abort_import_idempotency,
-    _apply_import_deprecation_headers,
-    _begin_import_idempotency,
-    _finalize_import_idempotency,
-    _idempotency_conflict_response,
-    _with_request_id,
-)
-from .views_catalog import (
-    AllocationListView,
-    AttributeSchemaView,
-    BundleCompressionStatusView,
-    ConsistencyStatusView,
-    GlossaryTermViewSet,
-    GroupViewSet,
-)
+# Static-only declarations for type checkers and pyflakes' ``__all__`` check
+# (F822): the actual objects are resolved lazily by ``__getattr__`` below.
+if TYPE_CHECKING:
+    from .views_catalog import AllocationListView, GroupViewSet
+    from .views_entity_core import (
+        ArchitectureElementViewSet,
+        ArtifactViewSet,
+        DocumentViewSet,
+        RequirementViewSet,
+        StakeholderNeedViewSet,
+        TestCaseViewSet,
+    )
+    from .views_governance import (
+        AdrViewSet,
+        IssueViewSet,
+        RiskViewSet,
+        TestPlanViewSet,
+        WorkflowDefinitionViewSet,
+        WorkspaceViewSet,
+    )
+    from .views_io import CsvExportView, CsvImportView, ReqifExportView, SearchViewSet
+    from .views_trace_baseline import (
+        BaselineViewSet,
+        TraceLinkViewSet,
+        TraceabilityViewSet,
+    )
 
+# ---------------------------------------------------------------------------
+# PEP 562 lazy re-exports
+# ---------------------------------------------------------------------------
+# The facade no longer eagerly imports the six split view modules.  A name is
+# resolved on first access by ``__getattr__`` from the module that owns it and
+# cached in this module's namespace; ``__dir__`` keeps the full legacy surface
+# discoverable for introspection (``from rest_api.views import *`` continues to
+# work because ``__all__`` is unchanged).
+_LAZY_EXPORT_GROUPS: dict[str, tuple[str, ...]] = {
+    "views_common": (
+        "BaseEntityViewSet",
+        "MalformedUuidInPath",
+        "UnknownDetailRoute",
+        "_DERIVATION_MODES",
+        "_DERIVATION_POLICIES",
+        "_ETAG_RESPONSE_HEADER",
+        "_EXC_TO_CODE",
+        "_EXC_TO_HTTP",
+        "_IF_MATCH_PARAMETER",
+        "_MESSAGE_NOT_SURFACEABLE",
+        "_PRECONDITION_FAILED_RESPONSE",
+        "_SOFT_DELETE_CHANGE_REASON_PARAMETER",
+        "_SYSTEM_FIELD_NAMES",
+        "_artifact_custom_fields",
+        "_parse_derivation_mode_policy",
+        "_resolve_change_reason",
+        "_service_error_response",
+        "_special_route_if_match_error",
+        "list_schema",
+        "soft_delete_schema",
+    ),
+    "views_entity_core": (
+        "ArchitectureElementViewSet",
+        "ArtifactBulkTransitionView",
+        "ArtifactBulkUpdateView",
+        "ArtifactViewSet",
+        "DocumentViewSet",
+        "RequirementHistoryView",
+        "RequirementViewSet",
+        "StakeholderNeedViewSet",
+        "TestCaseViewSet",
+        "WorkItemViewSet",
+        "_JsonOnlyContentNegotiation",
+        "_VIEW_FORMAT_MARKDOWN",
+        "_WORK_ITEM_RESUME_RESPONSE",
+        "_WORK_ITEM_TRANSITION_REQUEST",
+        "_WORK_ITEM_TRANSITION_RESPONSE",
+        "_arch_to_dict",
+        "_artifact_to_dict",
+        "_baseline_drift_summary",
+        "_document_to_dict",
+        "_dto_from_orm",
+        "_need_to_dict",
+        "_query_flag",
+        "_service_warnings",
+        "_test_to_dict",
+        "_work_item_to_dict",
+    ),
+    "views_trace_baseline": (
+        "BaselineViewSet",
+        "TraceLinkViewSet",
+        "TraceabilityViewSet",
+        "_BASELINE_DETAIL_404",
+        "_BASELINE_TAG_PARAMETER",
+        "_BASELINE_WORKSPACE_ID_PARAMETER",
+        "_BaselineAutoSchema",
+        "_baseline_to_dict",
+        "_build_baseline_diff_items",
+        "_caller_may_read_workspace",
+        "_collect_artifact_names",
+        "_enrich_tracelink_titles",
+        "_resolve_artifact_titles",
+        "_resolve_baseline_diff_ids",
+        "_rollback_plan_to_dict",
+        "_rollback_result_to_dict",
+        "_tracelink_to_dict",
+        "_workspace_of_artifact",
+    ),
+    "views_governance": (
+        "AdrViewSet",
+        "ChangeRequestViewSet",
+        "GoalViewSet",
+        "IssueViewSet",
+        "MainGoalViewSet",
+        "MilestoneViewSet",
+        "RiskViewSet",
+        "TestPlanViewSet",
+        "TestRunViewSet",
+        "WorkflowDefinitionViewSet",
+        "WorkspaceViewSet",
+        "_FALSE_TOKENS",
+        "_TRUE_TOKENS",
+        "_WORKSPACE_LOCKS_RESPONSE",
+        "_adr_to_dict",
+        "_apply_list_query_limit",
+        "_apply_list_query_ordering",
+        "_apply_list_query_params",
+        "_apply_list_query_search",
+        "_apply_list_query_source",
+        "_apply_list_query_status",
+        "_coerce_bool",
+        "_cr_to_dict",
+        "_goal_to_dict",
+        "_issue_to_dict",
+        "_main_goal_to_dict",
+        "_milestone_to_dict",
+        "_resolve_goal_statuses",
+        "_result_summary",
+        "_risk_to_dict",
+        "_test_run_result_to_dict",
+        "_test_run_to_dict",
+        "_workspace_to_dict",
+    ),
+    "views_io": (
+        "CsvExportView",
+        "CsvImportView",
+        "GenericEntityExportView",
+        "SnapshotExportView",
+        "SnapshotImportView",
+        "ZipSnapshotExportDownloadView",
+        "ZipSnapshotExportStartView",
+        "ZipSnapshotExportStatusView",
+        "ReqifExportView",
+        "ReqifImportView",
+        "SearchViewSet",
+        "_SearchHitSerializer",
+        "_SearchResponseSerializer",
+        "_abort_import_idempotency",
+        "_apply_import_deprecation_headers",
+        "_begin_import_idempotency",
+        "_finalize_import_idempotency",
+        "_idempotency_conflict_response",
+        "_with_request_id",
+    ),
+    "views_catalog": (
+        "AllocationListView",
+        "AttributeSchemaView",
+        "BundleCompressionStatusView",
+        "ConsistencyStatusView",
+        "GlossaryTermViewSet",
+        "GroupViewSet",
+    ),
+}
+
+# name -> short split-module name; every legacy re-export maps to exactly one
+# owning module.  The comprehension is intentionally evaluated once at import.
+_LAZY_REEXPORTS: dict[str, str] = {
+    name: module
+    for module, names in _LAZY_EXPORT_GROUPS.items()
+    for name in names
+}
+
+
+def __getattr__(name: str) -> Any:
+    """Resolve a legacy split-module re-export on first access (PEP 562)."""
+    module_name = _LAZY_REEXPORTS.get(name)
+    if module_name is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module = _importlib.import_module(f".{module_name}", __package__)
+    value = getattr(module, name)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    """Include still-lazy legacy names in module introspection."""
+    return sorted(set(globals()) | set(_LAZY_REEXPORTS))
 
 
 __all__ = [
