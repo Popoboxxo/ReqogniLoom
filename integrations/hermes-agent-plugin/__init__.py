@@ -804,3 +804,12 @@ def register(ctx: Any) -> None:
     register_hook = getattr(ctx, "register_hook", None)
     if callable(register_hook):
         register_hook("pre_llm_call", _on_pre_llm_call)
+    # A real plugin, not a copied agent definition: the delegation backend and
+    # the canonical process skills are registered through the host's own seams.
+    # Both are optional capabilities -- an older Hermes keeps the command, the
+    # hook and the dashboard.
+    from .reqogniloom_delegation import register_provider as _register_delegation
+    from .reqogniloom_skills import register_skills as _register_skills
+
+    _register_delegation(ctx)
+    _register_skills(ctx)

@@ -459,6 +459,15 @@ CYCLIC_SCC_ALLOWLIST: tuple[tuple[frozenset[str], str, str], ...] = (
                 # #2483 (2026-12-14): the TestPlan capture adapter reaches
                 # test_plan_service, which loops back through the same seam.
                 "application.test_plan_service",
+                # D2/D3 (2026-12-15): the MainGoal and Document capture
+                # adapters reach their services, which loop back through the
+                # same seam.
+                "application.main_goal_service",
+                "application.document_service",
+                # Reached through document/glossary: the reference resolver
+                # and the inline-anchor writer loop back into the same SCC.
+                "application.glossary_reference_service",
+                "application.inline_anchor_service",
             }
         ),
         "2026-11-21",

@@ -65,6 +65,7 @@ _PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 if str(_PLUGIN_ROOT) not in sys.path:
     sys.path.insert(0, str(_PLUGIN_ROOT))
 
+import reqogniloom_listen as listen  # noqa: E402
 import reqogniloom_registry as registry  # noqa: E402
 import reqogniloom_tools as tools  # noqa: E402
 from reqogniloom_client import ReqogniLoomClient, ReqogniLoomError, resolve_workspace_id  # noqa: E402
@@ -147,6 +148,42 @@ def _error(exc: Exception) -> Dict[str, Any]:
 
 def _payload_dict(payload: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     return payload if isinstance(payload, dict) else {}
+
+
+def _listen_scope() -> str:
+    """Which level ``listen.listen_dir()`` resolved: override, repo or global."""
+    import os
+
+    if (os.environ.get("REQNILOOM_LISTEN_DIR") or "").strip():
+        return "override"
+    current = Path.cwd().resolve()
+    for directory in (current, *current.parents):
+        if (directory / ".git").exists():
+            marker = directory / ".reqogniloom" / "listen" / "listen.json"
+            return "repo" if marker.exists() else "global"
+    return "global"
+
+
+def _capture_enabled(workspace_id: str) -> str:
+    """The workspace's ``capture.enabled`` as ON/OFF, or UNKNOWN if unreadable.
+
+    Best effort over MCP: a missing workspace, an old server or a fenced key
+    must degrade to UNKNOWN, never fail the status card.
+    """
+    if not workspace_id:
+        return "UNKNOWN"
+    try:
+        client = _client_for()
+        answer = client.call_tool(
+            "preference.get",
+            {"workspace_id": workspace_id, "keys": ["capture.enabled"]},
+        )
+    except Exception:  # noqa: BLE001 - status is advisory
+        return "UNKNOWN"
+    values = answer.get("values") if isinstance(answer, dict) else None
+    entry = values.get("capture.enabled") if isinstance(values, dict) else None
+    value = entry.get("value") if isinstance(entry, dict) else None
+    return "ON" if value is True else "OFF" if value is False else "UNKNOWN"
 
 
 def _catalogue_of(client: ReqogniLoomClient, server_id: Optional[str], refresh: bool) -> Dict[str, Any]:
@@ -362,6 +399,54 @@ def workspace_selected(payload: Optional[Dict[str, Any]] = None) -> Dict[str, An
         return _error(exc)
     registry.remember_workspace(_server_key(client, server_id), workspace_id)
     return {"server": _server_key(client, server_id), "workspace_id": workspace_id}
+
+
+@router.get("/listen")
+def listen_status() -> Dict[str, Any]:
+    """Local listen switch, scope and queue status (shared with every client).
+
+    Read-only. The local switch belongs to the machine the dashboard host runs
+    on; a client on another machine is not controlled from here.
+    """
+    switch = listen.load_switch()
+    status = listen.read_status()
+    workspace_id = str(switch.get("workspace_id") or "")
+    return {
+        "local_switch": listen.is_enabled(switch),
+        "scope": _listen_scope(),
+        "state_dir": str(listen.listen_dir()),
+        "workspace_id": workspace_id,
+        "server_switch": _capture_enabled(workspace_id),
+        "queue": status.get("queued", 0),
+        "captured": status.get("captured", 0),
+        "failed": status.get("failed", 0),
+        "last_success": status.get("last_success_at"),
+        "last_error": status.get("last_error"),
+    }
+
+
+@router.post("/listen")
+def listen_switch(payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Turn the local listen switch on or off.
+
+    ``on`` requires an explicit ``workspace_id`` -- capture never guesses a
+    target (same rule as the CLI). ``off`` also deletes unsent messages.
+    """
+    data = _payload_dict(payload)
+    action = str(data.get("action") or "").lower()
+    if action == "on":
+        workspace_id = str(data.get("workspace_id") or "").strip()
+        if not workspace_id:
+            return {
+                "error": "missing 'workspace_id': capture never guesses a target",
+            }
+        listen.save_switch(enabled=True, workspace_id=workspace_id, client="hermes")
+    elif action == "off":
+        listen.save_switch(enabled=False)
+        listen.clear_pending()
+    else:
+        return {"error": f"unknown action {action!r}; expected 'on' or 'off'"}
+    return listen_status()
 
 
 @router.delete("/servers/{server_id}")
