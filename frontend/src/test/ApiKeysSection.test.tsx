@@ -188,12 +188,8 @@ describe("ApiKeysSection", () => {
   });
 
   it("patches the capture right from the list row and reloads (#2501)", async () => {
-    vi.mocked(apiKeysApi.list).mockResolvedValue([
-      key({ id: "k1", capture_enabled: false }),
-    ]);
-    vi.mocked(apiKeysApi.updateCapture).mockResolvedValue(
-      key({ id: "k1", capture_enabled: true })
-    );
+    vi.mocked(apiKeysApi.list).mockResolvedValue([key({ id: "k1", capture_enabled: false })]);
+    vi.mocked(apiKeysApi.updateCapture).mockResolvedValue(key({ id: "k1", capture_enabled: true }));
 
     render(<ApiKeysSection />);
 

@@ -25,9 +25,7 @@ vi.mock("react-i18next", () => {
   const t = (key: string, values?: Record<string, unknown>): string => {
     const template = messages[key] ?? key;
     if (!values) return template;
-    return template.replace(/\{\{(\w+)\}\}/g, (_, name: string) =>
-      String(values[name] ?? "")
-    );
+    return template.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values[name] ?? ""));
   };
   return { useTranslation: () => ({ t }) };
 });
