@@ -355,6 +355,122 @@
   }
 
   // ------------------------------------------------------------------------
+  // listen card (C1): the local switch + queue status, shared by every client
+  // ------------------------------------------------------------------------
+
+  function ListenCard(props) {
+    var listenState = hooks.useState(null);
+    var listen = listenState[0];
+    var setListen = listenState[1];
+    var busyState = hooks.useState(false);
+    var busy = busyState[0];
+    var setBusy = busyState[1];
+    var errorState = hooks.useState(null);
+    var error = errorState[0];
+    var setError = errorState[1];
+
+    var refresh = hooks.useCallback(function () {
+      return apiGet("/listen")
+        .then(function (data) {
+          setListen(data);
+        })
+        .catch(function (err) {
+          setError(String((err && err.message) || err));
+        });
+    }, []);
+
+    hooks.useEffect(
+      function () {
+        refresh();
+      },
+      [refresh]
+    );
+
+    function switchTo(next) {
+      setBusy(true);
+      setError(null);
+      // `on` always names the workspace the operator selected in the tab:
+      // capture never guesses a target (same rule as the CLI).
+      var body = next
+        ? { action: "on", workspace_id: props.workspaceId || "" }
+        : { action: "off" };
+      apiPost("/listen", body)
+        .then(function (result) {
+          if (result && result.error) {
+            setError(result.error);
+            return;
+          }
+          setListen(result);
+        })
+        .catch(function (err) {
+          setError(String((err && err.message) || err));
+        })
+        .finally(function () {
+          setBusy(false);
+        });
+    }
+
+    var localOn = !!(listen && listen.local_switch);
+    var rows = listen
+      ? [
+          ["Scope", listen.scope + " (" + listen.state_dir + ")"],
+          ["Workspace", displayValue(listen.workspace_id)],
+          ["Server switch", displayValue(listen.server_switch)],
+          ["Queue", displayValue(listen.queue)],
+          ["Captured", displayValue(listen.captured)],
+          ["Failed", displayValue(listen.failed)],
+          ["Last success", displayValue(listen.last_success)],
+          ["Last error", displayValue(listen.last_error)],
+        ]
+      : [];
+
+    return h(
+      C.Card,
+      { className: "reqlo-card", "data-testid": "reqlo-listen-card" },
+      h(
+        C.CardContent,
+        null,
+        h("h3", { className: "reqlo-section" }, "Listening (ambient capture)"),
+        h(
+          "p",
+          { className: "reqlo-note" },
+          "Both switches must be on (local + workspace capture.enabled) and the API key needs the capture right. The local switch belongs to the machine running this dashboard."
+        ),
+        error ? h("p", { className: "reqlo-error", role: "alert" }, error) : null,
+        h(
+          "button",
+          {
+            type: "button",
+            "data-testid": "reqlo-listen-toggle",
+            disabled: busy || !props.workspaceId,
+            onClick: function () {
+              switchTo(!localOn);
+            },
+          },
+          busy ? "…" : localOn ? "Turn listening off" : "Turn listening on"
+        ),
+        !props.workspaceId
+          ? h("p", { className: "reqlo-hint" }, "Select a workspace first.")
+          : null,
+        rows.length
+          ? h(
+              "ul",
+              { className: "reqlo-inline", "data-testid": "reqlo-listen-status" },
+              rows.map(function (row) {
+                return h(
+                  "li",
+                  { key: row[0] },
+                  h("strong", null, row[0] + ": "),
+                  h("span", { className: "reqlo-mono" }, String(row[1]))
+                );
+              })
+            )
+          : h("p", { className: "reqlo-empty" }, "No listen status yet.")
+      )
+    );
+  }
+
+  // ------------------------------------------------------------------------
   // schema-driven form
   // ------------------------------------------------------------------------
 
@@ -2373,6 +2489,7 @@
         h(StatCard, { value: stats ? stats.open_interviews : null, label: "Open Interviews" }),
         h(StatCard, { value: catalogue ? catalogue.tool_count : null, label: "Tools on server" })
       ),
+      h(ListenCard, { workspaceId: workspaceId }),
       h("h3", { className: "reqlo-section" }, "Open interviews"),
       interviewRows
     );

@@ -36,6 +36,8 @@ class TestArtifactCreationAdapters:
             "ChangeRequest",
             # #2483: CI/acceptance statements are a test strategy.
             "TestPlan",
+            # D2/D3: workspace-level main goal and versioned documents.
+            "MainGoal", "Document",
         }
         assert set(ARTIFACT_CREATION_ADAPTERS.keys()) == expected
 

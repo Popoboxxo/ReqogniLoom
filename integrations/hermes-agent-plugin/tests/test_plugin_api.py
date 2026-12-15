@@ -61,6 +61,83 @@ def _fake_client() -> MagicMock:
     return fake
 
 
+class ListenApiTests(unittest.TestCase):
+    """The listen card's two routes (C1): shared switch, no target guessing."""
+
+    def test_status_reports_the_shared_switch_and_queue(self) -> None:
+        with patch.object(
+            plugin_api.listen,
+            "load_switch",
+            return_value={"enabled": True, "workspace_id": "ws-1"},
+        ), patch.object(
+            plugin_api.listen,
+            "read_status",
+            return_value={
+                "queued": 2,
+                "captured": 5,
+                "failed": 1,
+                "last_success_at": "2026-12-15T00:00:00Z",
+                "last_error": None,
+            },
+        ), patch.object(plugin_api, "_capture_enabled", return_value="ON"):
+            result = plugin_api.listen_status()
+
+        self.assertTrue(result["local_switch"])
+        self.assertEqual(result["queue"], 2)
+        self.assertEqual(result["captured"], 5)
+        self.assertEqual(result["server_switch"], "ON")
+        self.assertNotIn("api_key", result)
+
+    def test_on_requires_an_explicit_workspace(self) -> None:
+        result = plugin_api.listen_switch({"action": "on"})
+
+        self.assertIn("error", result)
+        self.assertIn("workspace_id", result["error"])
+
+    def test_on_saves_the_switch(self) -> None:
+        with patch.object(plugin_api.listen, "save_switch") as save, patch.object(
+            plugin_api, "listen_status", return_value={}
+        ):
+            plugin_api.listen_switch({"action": "on", "workspace_id": "ws-1"})
+
+        save.assert_called_once_with(enabled=True, workspace_id="ws-1", client="hermes")
+
+    def test_off_clears_unsent_messages(self) -> None:
+        with patch.object(plugin_api.listen, "save_switch"), patch.object(
+            plugin_api.listen, "clear_pending"
+        ) as clear, patch.object(plugin_api, "listen_status", return_value={}):
+            plugin_api.listen_switch({"action": "off"})
+
+        clear.assert_called_once()
+
+    def test_unknown_action_is_a_400_style_error(self) -> None:
+        self.assertIn("error", plugin_api.listen_switch({"action": "maybe"}))
+
+    def test_scope_prefers_the_repo_switch_over_the_global_one(self) -> None:
+        import os
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            (root / ".reqogniloom" / "listen").mkdir(parents=True)
+            (root / ".reqogniloom" / "listen" / "listen.json").write_text("{}")
+            sub = root / "sub"
+            sub.mkdir()
+            previous = os.getcwd()
+            os.chdir(sub)
+            try:
+                with patch.dict(os.environ, {"REQNILOOM_LISTEN_DIR": ""}):
+                    self.assertEqual(plugin_api._listen_scope(), "repo")
+            finally:
+                os.chdir(previous)
+
+    def test_server_switch_degrades_to_unknown(self) -> None:
+        with patch.object(plugin_api, "_client_for", side_effect=RuntimeError("down")):
+            self.assertEqual(plugin_api._capture_enabled("ws-1"), "UNKNOWN")
+        self.assertEqual(plugin_api._capture_enabled(""), "UNKNOWN")
+
+
 class DashboardApiTests(unittest.TestCase):
     def test_handlers_are_sync_so_blocking_http_leaves_the_event_loop(self) -> None:
         # The client uses blocking urllib; FastAPI only runs sync path

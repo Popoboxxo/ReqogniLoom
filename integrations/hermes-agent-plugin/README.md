@@ -6,8 +6,9 @@ ReqogniLoom inside Hermes, on three surfaces over one client:
   decide server-side suggestions, and manage several ReqogniLoom servers;
 - a **dashboard tab** — artifacts and interviews per workspace, a **write** view
   for the artifact/flow operations, a **tool console** over the server's whole
-  MCP surface, **server management** (multi-server switching, health, write gate)
-  and an **admin** view for the destructive tools;
+  MCP surface, **server management** (multi-server switching, health, write gate),
+  a **listen card** (local switch, repo/global scope, queue, workspace capture
+  switch) and an **admin** view for the destructive tools;
 - an opt-in **listen mode** — while it is on, your messages are queued locally
   and delivered to the server's capture endpoint, which files a *suggestion* in
   the same inbox as every other client. Nothing is created until a human accepts
@@ -30,6 +31,26 @@ What is new in 1.0, and what is deliberately still a gap, is listed under
 *Known gaps* — the short version: every tool the MCP server publishes is
 reachable, every call that mutates state passes a confirmation gate, and nothing
 is adopted without a human decision.
+
+## Registered through the host, not copied into a profile
+
+The plugin is a real Hermes plugin: everything below is registered through the
+host's own seams in `register(ctx)` (see `docs/plans/2026-12-14-hermes-real-plugin-a-b.md`).
+
+- **`/reqogniloom` command** and the **`pre_llm_call`** listen hook.
+- **`reqogniloom` delegation backend** (`reqogniloom_delegation.py`, Hermes
+  0.22.5+): `delegation.backend: reqogniloom` makes the per-task `option` of
+  `delegate_task` one of the ReqogniLoom agent roles (`requirements`,
+  `architect`, `tester`, `risk`, `ccb`, `support`); each role's route is
+  configured under `delegation.backends.reqogniloom.options` in the Hermes
+  `config.yaml`. Only role names and descriptions reach the model. A core
+  without the delegation seam logs one warning and keeps everything else.
+- **Canonical process skills** (`reqogniloom_skills.py`): `ctx.register_skill`
+  points at the canonical `dist/agent-skills/<name>/SKILL.md` files of a
+  checkout/symlink install (override `REQOGNILOOM_SKILLS_DIR`) instead of
+  copying them into the profile again. `~/.hermes/skills` is not a source --
+  the host already loads it, and re-registering it would duplicate every
+  installed skill. A malformed skill is skipped with a warning.
 
 ## Transport
 
