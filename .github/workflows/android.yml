@@ -113,13 +113,13 @@ jobs:
           AAPT2="$(find "$SDK/build-tools" -name aapt2 -type f | sort -V | tail -1)"
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           MANIFEST="$("$AAPT2" dump xmltree --file AndroidManifest.xml "$APK")"
-          if ! printf '%s' "$MANIFEST" | grep -qE 'usesCleartextTraffic.*0xffffffff'; then
+          if ! printf '%s' "$MANIFEST" | grep -qE 'usesCleartextTraffic.*=true'; then
             echo "ERROR: debug APK does not set android:usesCleartextTraffic=true" >&2
             printf '%s\n' "$MANIFEST" | grep -i cleartext >&2 || true
             exit 1
           fi
           NSC="$("$AAPT2" dump xmltree --file res/xml/network_security_config.xml "$APK")"
-          if ! printf '%s' "$NSC" | grep -qE 'cleartextTrafficPermitted.*0xffffffff'; then
+          if ! printf '%s' "$NSC" | grep -qE 'cleartextTrafficPermitted.*=true'; then
             echo "ERROR: debug APK's network security config forbids cleartext" >&2
             printf '%s\n' "$NSC" | grep -i cleartext >&2 || true
             exit 1
