@@ -100,6 +100,12 @@ android {
         versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // SEC-04 / DEV-13: the debug APK is the LAN-dev artifact and must allow
+        // plain HTTP; release stays HTTPS-only. A `src/debug/AndroidManifest.xml`
+        // overlay with tools:replace did NOT survive the merge (the built debug
+        // APK still carried false, caught by the CI guard), so the value is a
+        // variant manifest placeholder instead.
+        manifestPlaceholders["usesCleartextTraffic"] = "false"
     }
 
     signingConfigs {
@@ -115,6 +121,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            manifestPlaceholders["usesCleartextTraffic"] = "true"
+        }
         release {
             isMinifyEnabled = false
             // Null when no keystore is configured: assembleRelease then produces

@@ -128,7 +128,7 @@ asset: it is debuggable and permits cleartext to every host (SEC-04/DEV-13).
 
 | | debug | release |
 |---|---|---|
-| `android:usesCleartextTraffic` | `true` (`app/src/debug/AndroidManifest.xml`) | `false` (main manifest) |
+| `android:usesCleartextTraffic` | `true` (manifest placeholder, `build.gradle.kts` debug) | `false` (placeholder default) |
 | Network Security Config | base `cleartextTrafficPermitted="true"` (debug res overlay) | cleartext only for `10.0.2.2`, `localhost`, `127.0.0.1` |
 | `ServerUrl.parse` | accepts `http://` for any host (`BuildConfig.DEBUG`) | accepts `http://` only for the emulator/loopback hosts |
 
@@ -136,7 +136,10 @@ The debug APK therefore reaches a LAN dev stack such as
 `http://172.20.5.64:8001`; the release APK is HTTPS-only outside the emulator
 exception. Both switches are needed: on API 24+ the Network Security Config takes
 precedence over `usesCleartextTraffic`, which is why the debug source set also
-overrides the config file.
+overrides the config file. A `src/debug/AndroidManifest.xml` overlay with
+`tools:replace` did **not** survive the manifest merge (the built debug APK
+still carried `false`, caught by the CI guard in `android.yml`), so the
+attribute is a variant manifest placeholder instead.
 
 #### Release signing
 
