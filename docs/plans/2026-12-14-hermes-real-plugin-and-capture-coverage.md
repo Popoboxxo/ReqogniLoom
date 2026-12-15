@@ -122,8 +122,8 @@ Der Tab (`dashboard/dist/index.js`, 2492 Zeilen, **buildless** Plain-JS) hat die
 | Alt (`integrations/hermes-plugin/reqogniloom/src`) | Neu (`dashboard/dist/index.js`) | Rest |
 |---|---|---|
 | `ConnectScreen` (Server-URL/Key) | `ServersPanel` (Multi-Server, Health, Write-Gate) | Alt-Felder abgleichen |
-| `RequirementsList` | **fehlt** | B2 |
-| `RequirementDetail` | **fehlt** | B2 |
+| `RequirementsList` | `ArtifactBrowser`-Suche (B2, erste Scheibe) | Paging/Traceability |
+| `RequirementDetail` | typ-spezifisches Detail im `ArtifactBrowser` | Kommentar-/Traceability-Panel |
 | `RequirementForm` | `CreateFlow`/`LinkFlow` + `SchemaForm` | Feldabgleich |
 | `InterviewListView` / `InterviewFormView` | Interview-Tabelle + `InterviewPanel` (chat, formalize, abandon) | B1 |
 | `ReqogniLoomPanel` (Shell, Statusbar) | Tab-Shell | Statusbar entfällt im Web-Tab |
@@ -228,11 +228,11 @@ stehen als Prosa darunter – sie werden nicht in die Gleichung gezwungen.
 |---|---|---|
 | Requirement, StakeholderNeed, ArchitectureElement, TestCase, Adr, Risk, Issue, ChangeRequest, Goal, TestPlan | ✅ Create-Adapter | bleibt |
 | GlossaryTerm | ✅ seit D1 (PR #2497) | bleiben; Prompt nur für **explizit definierte** Begriffe (#2484) |
-| MainGoal | Gap | D2: `create_manual(workspace_id, content, ctx)`; create-only |
-| Document | Gap | D3: `kind` ist Pflicht – aus der Aussage ableiten, sonst den Vorschlag nicht erzeugen |
-| Icd | Gap | D4: nur wenn **zwei Architektur-Elemente** auflösbar sind; sonst nicht anbieten |
-| WorkItem | Gap | D5: nur mit auflösbarem Dokument, `kind` und `title`; sonst nicht anbieten |
-| Diagram | Gap (dokumentiert) | ausgeschlossen: ein Gesprächsbeitrag trägt keine Zeichen-Payload; Diagramme entstehen im UI |
+| MainGoal | ✅ seit D2 | `create_manual(workspace_id, content, ctx)`; create-only (kein Kontext: der Loader liest title/version) |
+| Document | ✅ seit D3 | `kind` ist Pflicht – der Prompt leitet es ab, sonst kein Vorschlag |
+| Icd | ✅ seit D4 | Endpunkte per ID/Titel; nicht auflösbar oder mehrdeutig ⇒ Validierungsfehler beim Accept |
+| WorkItem | ✅ seit D5 | Dokument per ID/Titel, `kind` und `title` Pflicht |
+| Diagram | Gap (dokumentiert, einziger Eintrag in `CAPTURE_TYPE_GAPS`) | ausgeschlossen: ein Gesprächsbeitrag trägt keine Zeichen-Payload; Diagramme entstehen im UI |
 
 Keine Artifact-gebundenen Inhalte: **Interview** (Sitzung), **TraceLink** (Beziehung),
 **Baseline** (Snapshot), **TestRun** (Lauf), **Milestone** (Planungsobjekt) – sie entstehen über

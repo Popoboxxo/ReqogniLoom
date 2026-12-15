@@ -170,14 +170,18 @@ def _icd(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifactRef:
     source_raw = data.pop("source_element_id", None)
     target_raw = data.pop("target_element_id", None)
 
-    elements = None
-    if source_title or target_title:
-        elements = ArchitectureService().list_architecture_elements(workspace_id, ctx)
+    architecture = ArchitectureService()
 
     def endpoint(raw: Any, title: Any, side: str) -> uuid.UUID:
         if title:
+            # Server-side pre-filter (`search` is icontains over title/description/
+            # uid), then an exact, case-insensitive match -- never the whole
+            # workspace materialised just to resolve one name.
+            candidates = architecture.list_architecture_elements(
+                workspace_id, ctx, search=str(title)
+            )
             matches = [
-                el for el in elements or []
+                el for el in candidates
                 if str(el.title).strip().casefold() == str(title).strip().casefold()
             ]
             return _one(matches, f"{side} architecture element", title).id
