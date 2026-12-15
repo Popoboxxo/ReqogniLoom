@@ -100,6 +100,30 @@ jobs:
           -PappVersion=${{ steps.version.outputs.value }}
           --stacktrace
 
+      # SEC-04 / DEV-13: the debug APK is the LAN-dev artifact and must permit
+      # cleartext HTTP. The two debug overlays (app/src/debug/AndroidManifest.xml
+      # and app/src/debug/res/xml/network_security_config.xml) are easy to lose in
+      # a refactor, and a silent regression would only surface as a mysterious
+      # "connection refused" on a real device. Assert the merged APK, not the
+      # source files.
+      - name: Verify the debug APK allows cleartext HTTP
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          AAPT2="$(find "$SDK/build-tools" -name aapt2 -type f | sort -V | tail -1)"
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          MANIFEST="$("$AAPT2" dump xmltree --file AndroidManifest.xml "$APK")"
+          if ! printf '%s' "$MANIFEST" | grep -qE 'usesCleartextTraffic.*0xffffffff'; then
+            echo "ERROR: debug APK does not set android:usesCleartextTraffic=true" >&2
+            exit 1
+          fi
+          NSC="$("$AAPT2" dump xmltree --file res/xml/network_security_config.xml "$APK")"
+          if ! printf '%s' "$NSC" | grep -qE 'cleartextTrafficPermitted.*0xffffffff'; then
+            echo "ERROR: debug APK's network security config forbids cleartext" >&2
+            exit 1
+          fi
+          echo "OK: debug APK permits cleartext HTTP (manifest + network security config)"
+
       # Self-evidencing without gating: a PR build may be unsigned (no keystore
       # secrets are passed here), so this prints the certificates and never fails
       # on that. The tag workflow asserts the provisioned certificate instead.
