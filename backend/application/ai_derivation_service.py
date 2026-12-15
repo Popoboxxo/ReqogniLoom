@@ -374,6 +374,13 @@ ChangeRequest
 Y because …"); a bare noun, a note or a topic is never a glossary entry.
   * the one overarching ambition of the whole project ("the main goal is ...") \
 -> MainGoal (content); a single measurable goal stays Goal.
+  * an interface between two named parts (fields, events, error case) -> Icd \
+AND ArchitectureElement; for Icd set source_element_title/target_element_title \
+to the two element names (the server resolves them) and name the format in \
+semantic_description.
+  * a task/step inside an existing document ("add a step to the runbook") -> \
+WorkItem; set document_title (or document_id), kind (Phase|Step|Milestone|\
+OpenPoint|Checkpoint) and title.
 - Technical talk is still architecture/interface material even without \
 requirements jargon: name the element or contract it implies.
 - Pair base and structure types instead of replacing one with the other: an \

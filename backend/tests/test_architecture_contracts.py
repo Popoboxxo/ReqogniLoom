@@ -468,6 +468,9 @@ CYCLIC_SCC_ALLOWLIST: tuple[tuple[frozenset[str], str, str], ...] = (
                 # and the inline-anchor writer loop back into the same SCC.
                 "application.glossary_reference_service",
                 "application.inline_anchor_service",
+                # D5 (2026-12-15): the WorkItem capture adapter reaches
+                # work_item_service, which loops back through the same seam.
+                "application.work_item_service",
             }
         ),
         "2026-11-21",

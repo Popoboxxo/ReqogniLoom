@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from application.base import ValidationError
 from application.interview_artifact_adapters import (
     ARTIFACT_CREATION_ADAPTERS,
     TEST_ORIGIN_FIELD,
@@ -27,6 +28,94 @@ def _assert_called_once_with_kwargs(mocked, expected: dict) -> None:
     assert mocked.call_args[1] == expected
 
 
+class TestResolvedTargetAdapters:
+    """D4/D5: the adapter resolves foreign ids from titles, never guesses."""
+
+    def test_icd_adapter_resolves_the_two_endpoint_titles(self):
+        source, target = uuid.uuid4(), uuid.uuid4()
+        elements = [
+            MagicMock(id=source, title="Kern"),
+            MagicMock(id=target, title="Anzeige"),
+        ]
+        fake_ctx = MagicMock(tenant_id=uuid.uuid4(), user_id=uuid.uuid4())
+        created = MagicMock()
+        created.icd.artifact_id = uuid.uuid4()
+        created.icd.id = uuid.uuid4()
+        with patch(
+            "application.interview_artifact_adapters.ArchitectureService.list_architecture_elements",
+            return_value=elements,
+        ), patch("icd.services.create_icd", return_value=created) as create:
+            ref = ARTIFACT_CREATION_ADAPTERS["Icd"](
+                {
+                    "source_element_title": "kern",
+                    "target_element_title": "Anzeige",
+                    "semantic_description": "JSON events",
+                },
+                fake_ctx,
+                "ws-1",
+            )
+
+        dto = create.call_args[0][0]
+        assert dto.source_element_id == source
+        assert dto.target_element_id == target
+        assert dto.name == "kern -> Anzeige"
+        assert ref.artifact_type == "Icd"
+
+    def test_icd_adapter_refuses_an_unresolvable_endpoint(self):
+        fake_ctx = MagicMock(tenant_id=uuid.uuid4(), user_id=uuid.uuid4())
+        with patch(
+            "application.interview_artifact_adapters.ArchitectureService.list_architecture_elements",
+            return_value=[MagicMock(id=uuid.uuid4(), title="Kern")],
+        ), patch("icd.services.create_icd") as create:
+            with pytest.raises(ValidationError, match="target architecture element"):
+                ARTIFACT_CREATION_ADAPTERS["Icd"](
+                    {"source_element_title": "Kern", "target_element_title": "Fehlt"},
+                    fake_ctx,
+                    "ws-1",
+                )
+
+        create.assert_not_called()
+
+    def test_work_item_adapter_resolves_the_document_title(self):
+        document_id = uuid.uuid4()
+        fake_ctx = MagicMock(tenant_id=uuid.uuid4(), user_id=uuid.uuid4())
+        created = MagicMock()
+        created.artifact_id = uuid.uuid4()
+        created.id = uuid.uuid4()
+        with patch(
+            "application.document_service.DocumentService.list_documents",
+            return_value=[MagicMock(id=document_id, title="Betriebshandbuch")],
+        ), patch(
+            "application.work_item_service.WorkItemService.create_work_item",
+            return_value=created,
+        ) as create:
+            ARTIFACT_CREATION_ADAPTERS["WorkItem"](
+                {"title": "Backup prüfen", "kind": "Step", "document_title": "betriebshandbuch"},
+                fake_ctx,
+                "ws-1",
+            )
+
+        assert create.call_args[0][1] == document_id
+
+    def test_work_item_adapter_refuses_an_ambiguous_document(self):
+        fake_ctx = MagicMock(tenant_id=uuid.uuid4(), user_id=uuid.uuid4())
+        with patch(
+            "application.document_service.DocumentService.list_documents",
+            return_value=[
+                MagicMock(id=uuid.uuid4(), title="Runbook"),
+                MagicMock(id=uuid.uuid4(), title="Runbook"),
+            ],
+        ), patch("application.work_item_service.WorkItemService.create_work_item") as create:
+            with pytest.raises(ValidationError, match="ambiguous"):
+                ARTIFACT_CREATION_ADAPTERS["WorkItem"](
+                    {"title": "t", "kind": "Step", "document_title": "Runbook"},
+                    fake_ctx,
+                    "ws-1",
+                )
+
+        create.assert_not_called()
+
+
 class TestArtifactCreationAdapters:
     def test_registry_has_every_supported_type(self):
         expected = {
@@ -38,6 +127,8 @@ class TestArtifactCreationAdapters:
             "TestPlan",
             # D2/D3: workspace-level main goal and versioned documents.
             "MainGoal", "Document",
+            # D4/D5: resolved endpoints / owning document.
+            "Icd", "WorkItem",
         }
         assert set(ARTIFACT_CREATION_ADAPTERS.keys()) == expected
 

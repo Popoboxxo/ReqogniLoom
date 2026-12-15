@@ -26,9 +26,9 @@ Zuhören vom Dashboard aus bedienbar, **D** schließt die Artefakt-Typ-Lücke im
 | Paket | Stand |
 |---|---|
 | A | **umgesetzt** (A1, A2, A4) mit PR #2497; A3 zurückgestellt |
-| B | offen (B0-Bestandsaufnahme erledigt) |
+| B | **B1–B4 umgesetzt** (Interview-Start/-Antwort, Artefakt-Browser mit Paging/Kommentaren/Traces, Server-Abgleich dokumentiert, Alt-Panel deprecated); O1 entschieden: kein Build |
 | C | **umgesetzt** (C1–C3: Listen-Karte im Tab, Server-Schalter, Tests) |
-| D | **D1–D3 und D6 umgesetzt** (GlossaryTerm, MainGoal, Document, Drift-Guard); D4 (Icd) und D5 (WorkItem) offen |
+| D | **vollständig umgesetzt** (D1–D6: GlossaryTerm, MainGoal, Document, Icd, WorkItem, Drift-Guard) |
 
 ---
 
@@ -122,8 +122,8 @@ Der Tab (`dashboard/dist/index.js`, 2492 Zeilen, **buildless** Plain-JS) hat die
 | Alt (`integrations/hermes-plugin/reqogniloom/src`) | Neu (`dashboard/dist/index.js`) | Rest |
 |---|---|---|
 | `ConnectScreen` (Server-URL/Key) | `ServersPanel` (Multi-Server, Health, Write-Gate) | Alt-Felder abgleichen |
-| `RequirementsList` | **fehlt** | B2 |
-| `RequirementDetail` | **fehlt** | B2 |
+| `RequirementsList` | `ArtifactBrowser`-Suche (B2, erste Scheibe) | Paging/Traceability |
+| `RequirementDetail` | typ-spezifisches Detail im `ArtifactBrowser` | Kommentar-/Traceability-Panel |
 | `RequirementForm` | `CreateFlow`/`LinkFlow` + `SchemaForm` | Feldabgleich |
 | `InterviewListView` / `InterviewFormView` | Interview-Tabelle + `InterviewPanel` (chat, formalize, abandon) | B1 |
 | `ReqogniLoomPanel` (Shell, Statusbar) | Tab-Shell | Statusbar entfällt im Web-Tab |
@@ -132,36 +132,41 @@ Der Tab (`dashboard/dist/index.js`, 2492 Zeilen, **buildless** Plain-JS) hat die
 Der Tab ist also **kein vollständiger Ersatz**: Artefaktliste und -detail fehlen. „Kein großer
 Port" gilt damit nicht mehr für B2.
 
-### B1. Interview-Parität
-Felder der Alt-Formulare gegen den `InterviewPanel` abgleichen (fehlende Felder ergänzen),
-Tabelle und Chat auf denselben Datenstand bringen.
+### B1. Interview-Parität (umgesetzt)
+`InterviewPanel` bietet zusätzlich Interview-Start (Typauswahl, expliziter Workspace) und das
+Antworten auf ein Protokollfeld – vorher nur Chat/Formalize/Abandon.
 
-### B2. Artefaktliste und -detail (größter Slice)
-Liste mit Suche/Filter und Detailansicht (Traceability, Kommentare, Workflow-Status) im Tab –
-über dieselben MCP-Tools wie der Rest, keine zweite Client-Logik. Das Alt-Panel ist die
-funktionale Referenz, nicht die technische Vorlage.
+### B2. Artefaktliste und -detail (umgesetzt)
+`ArtifactBrowser` in der Overview: Suche über `artifact.search` mit **Paging** („Load more",
+Dedupe über die Seiten), Detail über den typ-spezifischen Read-Tool (16 Typen, Fallback
+`artifact.get_tree`) plus **Kommentar- und Trace-Panel** (`comment.list` / `traceability.query`
+auf der im Detail veröffentlichten Artifact-ID). Die Tool-Namen prüft `plugin_ui_smoke.mjs`
+gegen das Manifest (46 Namen).
 
-### B3. Server/Connect-Abgleich
-Alt-Panel-Felder gegen `ServersPanel` abgleichen; doppelten Registry-Code vermeiden.
+### B3. Server/Connect-Abgleich (umgesetzt, dokumentiert)
+`ServersPanel` ist eine Obermenge des Alt-`ConnectScreen` (Multi-Server, Health, Keys,
+Aktivierung, Write-Gate); kein doppelter Registry-Code – der Tab nutzt `reqogniloom_registry` gemeinsam
+mit dem Slash-Command.
 
-### B4. Alt-Panel ablösen
-Erst nach B1–B3. Das Alt-Panel wird weiter gebaut und ausgeliefert; ein vollständiger Ablöse-
-Slice muss alle Berührungspunkte nennen und behandeln: `scripts/clients/install.sh`
-(Hermes-Install), CI-Jobs, Dependabot-Eintrag, `scripts/check_plugin_packages.py`
-(Versions-Ratchet), `clients/registry.yaml` (Client-Doku) und das README des Panels.
-Entscheidung nötig: löschen oder dokumentiert behalten.
+### B4. Alt-Panel ablösen (Dokumentation umgesetzt, Entfernung offen)
+Das Panel-README ist als deprecated markiert (Verweis auf den Dashboard-Tab). Die Entfernung bleibt
+eine eigene Entscheidung, weil `scripts/clients/install.sh`, CI-Jobs, Dependabot,
+`scripts/check_plugin_packages.py` und `clients/registry.yaml` das Paket referenzieren.
 
-### O1. Offene Entscheidung: Build-Schritt für den Tab?
+### O1. Entscheidung: kein Build-Schritt für den Tab (2026-12-15)
 
-Der Tab ist heute Plain-JS ohne Build (`node --check` in der CI, Registry sagt ausdrücklich
-„no build step"). Optionen:
+Entschieden: **Option 1 – Plain-JS bleibt.** Begründung:
 
-1. **Plain-JS bleiben** (Status quo): B1–B4 editieren `dashboard/dist/index.js` direkt.
-2. **Vite/TS einführen** (wie das Alt-Panel): dann ist `dist/index.js` ein **Build-Artefakt**,
-   B1–B4 arbeiten auf der TS-Quelle, und Regeneration/Drift-Check, CI und Registry-Doku müssen
-   mitziehen – das ist ein eigenes Arbeitspaket vor den Slices, kein Detail.
+- `dashboard/dist/index.js` ist heute Quelle (keine Build-Konfiguration), von `node --check`, dem
+  UI-Smoke-Test und dem Manifest geprüft; ein Vite/TS-Umzug wäre eine Neufassung von ~2700 Zeilen,
+  kein Refactoring.
+- Ein Build macht `dist/index.js` zum generierten Artefakt: Regeneration, Drift-Check, CI-Job,
+  `.gitignore`-Regeln und die Registry-Doku („no build step") müssten mitziehen – ein eigenes
+  Arbeitspaket ohne funktionalen Gewinn für den Host.
+- Der Host lädt einen fertigen Bundle; Plain-JS erfüllt das.
 
-Keine Entscheidung in diesem Plan; ohne sie bleiben B1–B4 auf Plain-JS.
+Wiederaufnahme nur, wenn der Tab TypeScript braucht (z. B. wegen geteilter Typen mit `plugin_api.py`).
+Bis dahin editieren B-Slices die Datei direkt.
 
 ---
 
@@ -228,11 +233,11 @@ stehen als Prosa darunter – sie werden nicht in die Gleichung gezwungen.
 |---|---|---|
 | Requirement, StakeholderNeed, ArchitectureElement, TestCase, Adr, Risk, Issue, ChangeRequest, Goal, TestPlan | ✅ Create-Adapter | bleibt |
 | GlossaryTerm | ✅ seit D1 (PR #2497) | bleiben; Prompt nur für **explizit definierte** Begriffe (#2484) |
-| MainGoal | Gap | D2: `create_manual(workspace_id, content, ctx)`; create-only |
-| Document | Gap | D3: `kind` ist Pflicht – aus der Aussage ableiten, sonst den Vorschlag nicht erzeugen |
-| Icd | Gap | D4: nur wenn **zwei Architektur-Elemente** auflösbar sind; sonst nicht anbieten |
-| WorkItem | Gap | D5: nur mit auflösbarem Dokument, `kind` und `title`; sonst nicht anbieten |
-| Diagram | Gap (dokumentiert) | ausgeschlossen: ein Gesprächsbeitrag trägt keine Zeichen-Payload; Diagramme entstehen im UI |
+| MainGoal | ✅ seit D2 | `create_manual(workspace_id, content, ctx)`; create-only (kein Kontext: der Loader liest title/version) |
+| Document | ✅ seit D3 | `kind` ist Pflicht – der Prompt leitet es ab, sonst kein Vorschlag |
+| Icd | ✅ seit D4 | Endpunkte per ID/Titel; nicht auflösbar oder mehrdeutig ⇒ Validierungsfehler beim Accept |
+| WorkItem | ✅ seit D5 | Dokument per ID/Titel, `kind` und `title` Pflicht |
+| Diagram | Gap (dokumentiert, einziger Eintrag in `CAPTURE_TYPE_GAPS`) | ausgeschlossen: ein Gesprächsbeitrag trägt keine Zeichen-Payload; Diagramme entstehen im UI |
 
 Keine Artifact-gebundenen Inhalte: **Interview** (Sitzung), **TraceLink** (Beziehung),
 **Baseline** (Snapshot), **TestRun** (Lauf), **Milestone** (Planungsobjekt) – sie entstehen über
@@ -256,17 +261,17 @@ Adapter `_document` über `DocumentService.create_document`; Pflichtfeld `kind`
 `title` verbatim. Ohne `kind` wird kein Vorschlag erzeugt (Validierungsfehler statt `null`-Zeile,
 Lehre aus #2487).
 
-### D4. Icd
-Eigener Adapter: erwartet `source_element_title`/`target_element_title` (oder IDs) und löst sie
-über die Architektur-Suche auf. Sind beide nicht auflösbar, wird der Vorschlag **nicht angeboten**
-(gleiche Regel wie D3/D5) – kein Platzhalter-Paar und kein Inbox-Mechanismus für abgelehnte
-Einzel-Items (den gibt es nicht: ungültige Proposal-Items werden verworfen, Suggestion-Status ist
-`open|accepted|rejected|superseded` ohne Item-Grund).
+### D4. Icd (umgesetzt)
+Eigener Adapter: erwartet `source_element_id`/`target_element_id` oder
+`source_element_title`/`target_element_title` und löst sie über die Architektur-Suche auf (IDs
+werden gegen den Workspace geprüft). Die Auflösung läuft **auch beim Capture**
+(`resolve_icd_fields`): nicht auflösbar oder mehrdeutig ⇒ das Proposal wird als `invalid`
+verworfen, statt die Inbox zu blockieren. Kein Platzhalter-Paar, gleicher Endpunkt beidseitig
+abgelehnt.
 
-### D5. WorkItem
-Nur wenn ein Dokument im Beitrag genannt und auflösbar ist; `create_work_item` verlangt
-`document_id`, `kind` und `title` – `kind` wird aus der Aussage abgeleitet, `title` verbatim;
-fehlt eines, wird nicht angeboten.
+### D5. WorkItem (umgesetzt)
+Dokument per `document_id` oder `document_title` (auch beim Capture aufgelöst, sonst `invalid`);
+`kind` und `title` bleiben Pflichtfelder der Signatur – fehlt eines, entsteht kein Vorschlag.
 
 ### D6. Drift-Guard
 `test_capture_type_coverage.py`: `CAPTURE_CREATE_TYPES | set(CAPTURE_TYPE_GAPS) ==

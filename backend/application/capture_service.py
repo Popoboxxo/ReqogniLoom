@@ -155,6 +155,10 @@ CAPTURE_CREATE_TYPES = (
     # D2/D3: workspace-level main goal and versioned documents.
     "MainGoal",
     "Document",
+    # D4/D5: the adapter resolves the two architecture endpoints / the owning
+    # document and refuses the create when they are not resolvable.
+    "Icd",
+    "WorkItem",
 )
 
 #: Artifact types that are deliberately NOT capture create types, with the
@@ -162,8 +166,6 @@ CAPTURE_CREATE_TYPES = (
 #: ``persistence.artifact_backing.ARTIFACT_TYPE_MODELS`` so a new artifact type
 #: cannot silently miss the matrix.
 CAPTURE_TYPE_GAPS: dict[str, str] = {
-    "Icd": "D4: needs two resolvable architecture elements for source/target.",
-    "WorkItem": "D5: needs a resolvable document_id, kind and title.",
     "Diagram": "A chat message carries no drawing payload; diagrams are authored in the UI.",
 }
 
@@ -302,6 +304,25 @@ def _normalized_requirement_fields(fields: dict[str, Any]) -> dict[str, Any]:
         return {key: value for key, value in fields.items() if key != "type"}
     return {**fields, "type": canonical}
 
+
+
+#: Create types whose foreign targets are resolved before the proposal is
+#: stored (Icd endpoints, WorkItem document).
+_RESOLVED_TARGET_TYPES = frozenset({"Icd", "WorkItem"})
+
+
+def _resolve_capture_targets(
+    artifact_type: str, fields: dict[str, Any], ctx: AuthContext, workspace_id: UUID
+) -> dict[str, Any]:
+    """Resolve a proposal's foreign target ids (D4/D5); raises ValidationError."""
+    from application.interview_artifact_adapters import (
+        resolve_icd_fields,
+        resolve_work_item_fields,
+    )
+
+    if artifact_type == "Icd":
+        return resolve_icd_fields(fields, ctx, workspace_id)
+    return resolve_work_item_fields(fields, ctx, workspace_id)
 
 
 class CaptureService(ServiceBase):
@@ -948,6 +969,20 @@ class CaptureService(ServiceBase):
             if artifact_type not in CAPTURE_CREATE_TYPES:
                 invalid += 1
                 continue
+
+            # D4/D5: a type whose target lives outside the message (two
+            # architecture endpoints, an owning document) is resolved HERE too,
+            # so a proposal that could never be accepted is counted as invalid
+            # instead of parking an unmaterialisable row in the inbox.
+            if artifact_type in _RESOLVED_TARGET_TYPES:
+                try:
+                    fields = _resolve_capture_targets(artifact_type, fields, ctx, workspace_id)
+                except ValidationError as exc:
+                    logger.info(
+                        "capture: dropped proposal with an unresolvable target: %s", exc
+                    )
+                    invalid += 1
+                    continue
 
             match = self._match_existing(artifact_type, fields, existing)
             if match is None:
