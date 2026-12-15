@@ -385,29 +385,62 @@
   function ArtifactBrowser(props) {
     var [query, setQuery] = hooks.useState("");
     var [rows, setRows] = hooks.useState([]);
+    var [page, setPage] = hooks.useState(1);
+    var [hasMore, setHasMore] = hooks.useState(false);
     var [detail, setDetail] = hooks.useState(null);
+    var [panel, setPanel] = hooks.useState(null);
     var [error, setError] = hooks.useState(null);
     var [loading, setLoading] = hooks.useState(false);
+    var PAGE_SIZE = 20;
 
     function bodyOf(payload) {
       return payload && payload.result !== undefined ? payload.result : payload;
     }
 
-    function search() {
+    function rowsOf(payload) {
+      var body = bodyOf(payload);
+      var list = Array.isArray(body)
+        ? body
+        : (body && (body.results || body.artifacts || body.items)) || [];
+      return Array.isArray(list) ? list : [];
+    }
+
+    function search(nextPage) {
+      var requested = nextPage || 1;
       setLoading(true);
       setError(null);
-      setDetail(null);
+      if (requested === 1) {
+        setDetail(null);
+        setPanel(null);
+      }
       props
         .onRead("artifact.search", {
           query: query,
-          workspace_id: props.workspaceId
+          workspace_id: props.workspaceId,
+          page: requested,
+          limit: PAGE_SIZE
         })
         .then(function (payload) {
           var body = bodyOf(payload);
-          var list = Array.isArray(body)
-            ? body
-            : (body && (body.results || body.artifacts || body.items)) || [];
-          setRows(Array.isArray(list) ? list : []);
+          var fresh = rowsOf(payload);
+          setRows(function (previous) {
+            var merged = requested === 1 ? fresh : previous.concat(fresh);
+            // A repeated row across pages is a clock-skew artifact, not a
+            // second artifact.
+            var seen = {};
+            return merged.filter(function (row) {
+              var key = String(row.id || row.artifact_id || JSON.stringify(row));
+              if (seen[key]) return false;
+              seen[key] = true;
+              return true;
+            });
+          });
+          setPage(requested);
+          setHasMore(
+            fresh.length === PAGE_SIZE ||
+              (typeof (body && body.total_count) === "number" &&
+                requested * PAGE_SIZE < body.total_count)
+          );
         })
         .catch(function (err) {
           setError(String((err && err.message) || err));
@@ -417,12 +450,30 @@
         });
     }
 
+    // The backing Artifact id is what comments and TraceLinks are addressed by;
+    // it is not the entity id a search hit carries, so it is read out of the
+    // detail payload (the read tools publish it at varying depths).
+    function artifactIdOf(payload) {
+      var body = bodyOf(payload);
+      if (!body || typeof body !== "object") return null;
+      if (typeof body.artifact_id === "string") return body.artifact_id;
+      var keys = Object.keys(body);
+      for (var i = 0; i < keys.length; i += 1) {
+        var child = body[keys[i]];
+        if (child && typeof child === "object" && typeof child.artifact_id === "string") {
+          return child.artifact_id;
+        }
+      }
+      return null;
+    }
+
     function open(row) {
       var tool = ARTIFACT_READ_TOOLS[row.artifact_type] || "artifact.get_tree";
       var args = tool === "main_goal.read" ? { workspace_id: props.workspaceId } : { id: row.id };
       if (tool === "goal.read") args = { goal_id: row.id };
       setLoading(true);
       setError(null);
+      setPanel(null);
       props
         .onRead(tool, args)
         .then(function (payload) {
@@ -435,6 +486,32 @@
           setLoading(false);
         });
     }
+
+    function loadPanel(kind) {
+      var artifactId = artifactIdOf(detail && detail.payload);
+      if (!artifactId) {
+        setPanel({ kind: kind, error: "This artifact has no backing id." });
+        return;
+      }
+      setLoading(true);
+      var tool = kind === "comments" ? "comment.list" : "traceability.query";
+      var args = kind === "comments"
+        ? { artifact_id: artifactId }
+        : { artifact_id: artifactId, direction: "both" };
+      props
+        .onRead(tool, args)
+        .then(function (payload) {
+          setPanel({ kind: kind, payload: bodyOf(payload) });
+        })
+        .catch(function (err) {
+          setPanel({ kind: kind, error: String((err && err.message) || err) });
+        })
+        .finally(function () {
+          setLoading(false);
+        });
+    }
+
+    var backingId = detail ? artifactIdOf(detail.payload) : null;
 
     return h(
       "section",
@@ -456,7 +533,7 @@
           onKeyDown: function (event) {
             if (event.key === "Enter") {
               event.preventDefault();
-              if (query.trim()) search();
+              if (query.trim()) search(1);
             }
           }
         }),
@@ -466,7 +543,9 @@
             type: "button",
             disabled: props.busy || loading || !query.trim() || !props.workspaceId,
             "data-testid": "reqlo-artifact-search",
-            onClick: search
+            onClick: function () {
+              search(1);
+            }
           },
           loading ? "…" : "Search"
         )
@@ -501,11 +580,73 @@
             })
           )
         : null,
+      hasMore
+        ? h(
+            "button",
+            {
+              type: "button",
+              disabled: loading,
+              "data-testid": "reqlo-artifact-more",
+              onClick: function () {
+                search(page + 1);
+              }
+            },
+            "Load more"
+          )
+        : null,
       detail
         ? h(
             "div",
             { "data-testid": "reqlo-artifact-detail" },
-            h("h4", null, detail.tool + " · " + ((detail.payload && (detail.payload.title || detail.payload.name)) || "")),
+            h(
+              "h4",
+              null,
+              detail.tool +
+                " · " +
+                ((detail.payload && (detail.payload.title || detail.payload.name)) || "")
+            ),
+            h(
+              "div",
+              { className: "reqlo-dialog-actions" },
+              h(
+                "button",
+                {
+                  type: "button",
+                  disabled: loading || !backingId,
+                  "data-testid": "reqlo-artifact-comments",
+                  onClick: function () {
+                    loadPanel("comments");
+                  }
+                },
+                "Comments"
+              ),
+              h(
+                "button",
+                {
+                  type: "button",
+                  disabled: loading || !backingId,
+                  "data-testid": "reqlo-artifact-traces",
+                  onClick: function () {
+                    loadPanel("traces");
+                  }
+                },
+                "Trace links"
+              )
+            ),
+            panel
+              ? h(
+                  "div",
+                  { "data-testid": "reqlo-artifact-panel" },
+                  h("h5", null, panel.kind),
+                  panel.error
+                    ? h("p", { className: "reqlo-error" }, panel.error)
+                    : h(
+                        "pre",
+                        { className: "reqlo-result reqlo-mono" },
+                        JSON.stringify(panel.payload, null, 2)
+                      )
+                )
+              : null,
             h("pre", { className: "reqlo-result reqlo-mono" }, JSON.stringify(detail.payload, null, 2))
           )
         : null

@@ -26,7 +26,7 @@ Zuhören vom Dashboard aus bedienbar, **D** schließt die Artefakt-Typ-Lücke im
 | Paket | Stand |
 |---|---|
 | A | **umgesetzt** (A1, A2, A4) mit PR #2497; A3 zurückgestellt |
-| B | **B1–B4 umgesetzt** (Interview-Start/-Antwort, Artefakt-Browser, Server-Abgleich dokumentiert, Alt-Panel als deprecated markiert); O1 (Build) offen |
+| B | **B1–B4 umgesetzt** (Interview-Start/-Antwort, Artefakt-Browser mit Paging/Kommentaren/Traces, Server-Abgleich dokumentiert, Alt-Panel deprecated); O1 entschieden: kein Build |
 | C | **umgesetzt** (C1–C3: Listen-Karte im Tab, Server-Schalter, Tests) |
 | D | **vollständig umgesetzt** (D1–D6: GlossaryTerm, MainGoal, Document, Icd, WorkItem, Drift-Guard) |
 
@@ -136,10 +136,12 @@ Port" gilt damit nicht mehr für B2.
 `InterviewPanel` bietet zusätzlich Interview-Start (Typauswahl, expliziter Workspace) und das
 Antworten auf ein Protokollfeld – vorher nur Chat/Formalize/Abandon.
 
-### B2. Artefaktliste und -detail (erste Scheibe umgesetzt)
-`ArtifactBrowser` in der Overview: Suche über `artifact.search`, Detail über den typ-spezifischen
-Read-Tool (16 Typen, Fallback `artifact.get_tree`). Noch offen: Traceability-/Kommentar-Panel
-und Paging; die Tool-Namen prüft `plugin_ui_smoke.mjs` gegen das Manifest.
+### B2. Artefaktliste und -detail (umgesetzt)
+`ArtifactBrowser` in der Overview: Suche über `artifact.search` mit **Paging** („Load more",
+Dedupe über die Seiten), Detail über den typ-spezifischen Read-Tool (16 Typen, Fallback
+`artifact.get_tree`) plus **Kommentar- und Trace-Panel** (`comment.list` / `traceability.query`
+auf der im Detail veröffentlichten Artifact-ID). Die Tool-Namen prüft `plugin_ui_smoke.mjs`
+gegen das Manifest (46 Namen).
 
 ### B3. Server/Connect-Abgleich (umgesetzt, dokumentiert)
 `ServersPanel` ist eine Obermenge des Alt-`ConnectScreen` (Multi-Server, Health, Keys,
@@ -151,17 +153,20 @@ Das Panel-README ist als deprecated markiert (Verweis auf den Dashboard-Tab). Di
 eine eigene Entscheidung, weil `scripts/clients/install.sh`, CI-Jobs, Dependabot,
 `scripts/check_plugin_packages.py` und `clients/registry.yaml` das Paket referenzieren.
 
-### O1. Offene Entscheidung: Build-Schritt für den Tab?
+### O1. Entscheidung: kein Build-Schritt für den Tab (2026-12-15)
 
-Der Tab ist heute Plain-JS ohne Build (`node --check` in der CI, Registry sagt ausdrücklich
-„no build step"). Optionen:
+Entschieden: **Option 1 – Plain-JS bleibt.** Begründung:
 
-1. **Plain-JS bleiben** (Status quo): B1–B4 editieren `dashboard/dist/index.js` direkt.
-2. **Vite/TS einführen** (wie das Alt-Panel): dann ist `dist/index.js` ein **Build-Artefakt**,
-   B1–B4 arbeiten auf der TS-Quelle, und Regeneration/Drift-Check, CI und Registry-Doku müssen
-   mitziehen – das ist ein eigenes Arbeitspaket vor den Slices, kein Detail.
+- `dashboard/dist/index.js` ist heute Quelle (keine Build-Konfiguration), von `node --check`, dem
+  UI-Smoke-Test und dem Manifest geprüft; ein Vite/TS-Umzug wäre eine Neufassung von ~2700 Zeilen,
+  kein Refactoring.
+- Ein Build macht `dist/index.js` zum generierten Artefakt: Regeneration, Drift-Check, CI-Job,
+  `.gitignore`-Regeln und die Registry-Doku („no build step") müssten mitziehen – ein eigenes
+  Arbeitspaket ohne funktionalen Gewinn für den Host.
+- Der Host lädt einen fertigen Bundle; Plain-JS erfüllt das.
 
-Keine Entscheidung in diesem Plan; ohne sie bleiben B1–B4 auf Plain-JS.
+Wiederaufnahme nur, wenn der Tab TypeScript braucht (z. B. wegen geteilter Typen mit `plugin_api.py`).
+Bis dahin editieren B-Slices die Datei direkt.
 
 ---
 
@@ -256,17 +261,17 @@ Adapter `_document` über `DocumentService.create_document`; Pflichtfeld `kind`
 `title` verbatim. Ohne `kind` wird kein Vorschlag erzeugt (Validierungsfehler statt `null`-Zeile,
 Lehre aus #2487).
 
-### D4. Icd
-Eigener Adapter: erwartet `source_element_title`/`target_element_title` (oder IDs) und löst sie
-über die Architektur-Suche auf. Sind beide nicht auflösbar, wird der Vorschlag **nicht angeboten**
-(gleiche Regel wie D3/D5) – kein Platzhalter-Paar und kein Inbox-Mechanismus für abgelehnte
-Einzel-Items (den gibt es nicht: ungültige Proposal-Items werden verworfen, Suggestion-Status ist
-`open|accepted|rejected|superseded` ohne Item-Grund).
+### D4. Icd (umgesetzt)
+Eigener Adapter: erwartet `source_element_id`/`target_element_id` oder
+`source_element_title`/`target_element_title` und löst sie über die Architektur-Suche auf (IDs
+werden gegen den Workspace geprüft). Die Auflösung läuft **auch beim Capture**
+(`resolve_icd_fields`): nicht auflösbar oder mehrdeutig ⇒ das Proposal wird als `invalid`
+verworfen, statt die Inbox zu blockieren. Kein Platzhalter-Paar, gleicher Endpunkt beidseitig
+abgelehnt.
 
-### D5. WorkItem
-Nur wenn ein Dokument im Beitrag genannt und auflösbar ist; `create_work_item` verlangt
-`document_id`, `kind` und `title` – `kind` wird aus der Aussage abgeleitet, `title` verbatim;
-fehlt eines, wird nicht angeboten.
+### D5. WorkItem (umgesetzt)
+Dokument per `document_id` oder `document_title` (auch beim Capture aufgelöst, sonst `invalid`);
+`kind` und `title` bleiben Pflichtfelder der Signatur – fehlt eines, entsteht kein Vorschlag.
 
 ### D6. Drift-Guard
 `test_capture_type_coverage.py`: `CAPTURE_CREATE_TYPES | set(CAPTURE_TYPE_GAPS) ==

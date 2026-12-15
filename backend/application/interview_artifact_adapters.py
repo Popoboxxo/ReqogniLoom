@@ -152,31 +152,28 @@ def _one(candidates: list, what: str, value: Any) -> Any:
     )
 
 
-def _icd(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifactRef:
-    """Create an Icd from a proposal (D4).
+def resolve_icd_fields(fields: dict, ctx: AuthContext, workspace_id) -> dict:
+    """Resolve an Icd proposal's endpoints to ids (D4).
 
-    ``create_icd`` needs two architecture-element ids. A conversation names
-    elements by title, so the proposal may carry
-    ``source_element_title``/``target_element_title``; they are resolved here,
-    inside the workspace. Unresolvable or ambiguous endpoints refuse the
-    create with a clear message instead of linking a wrong pair.
+    Accepts ``source_element_id``/``target_element_id`` or the human
+    ``source_element_title``/``target_element_title``. Runs both at capture time
+    (an unresolvable proposal is dropped before it reaches the inbox) and at
+    accept time (idempotent: already-resolved ids are re-verified, not
+    re-guessed). Returns a JSON-safe dict: ids as strings, title keys removed,
+    ``name`` defaulted from the endpoints.
     """
-    from icd.icd_manager import IcdCreateDTO
-    from icd.services import create_icd
-
+    architecture = ArchitectureService()
     data = dict(fields)
     source_title = data.pop("source_element_title", None)
     target_title = data.pop("target_element_title", None)
     source_raw = data.pop("source_element_id", None)
     target_raw = data.pop("target_element_id", None)
 
-    architecture = ArchitectureService()
-
     def endpoint(raw: Any, title: Any, side: str) -> uuid.UUID:
         if title:
-            # Server-side pre-filter (`search` is icontains over title/description/
-            # uid), then an exact, case-insensitive match -- never the whole
-            # workspace materialised just to resolve one name.
+            # Server-side pre-filter (`search` is icontains over title/
+            # description/uid), then an exact, case-insensitive match -- never
+            # the whole workspace materialised just to resolve one name.
             candidates = architecture.list_architecture_elements(
                 workspace_id, ctx, search=str(title)
             )
@@ -186,29 +183,45 @@ def _icd(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifactRef:
             ]
             return _one(matches, f"{side} architecture element", title).id
         try:
-            return uuid.UUID(str(raw))
+            element_id = uuid.UUID(str(raw))
         except (AttributeError, TypeError, ValueError):
             raise ValidationError(
                 f"Icd needs a resolvable {side}: pass source_element_id/"
                 "target_element_id or source_element_title/target_element_title"
             ) from None
+        # A model-supplied id is untrusted too: it must exist in this workspace.
+        architecture.get_architecture_element(element_id, ctx)
+        return element_id
 
     source_id = endpoint(source_raw, source_title, "source")
     target_id = endpoint(target_raw, target_title, "target")
     if source_id == target_id:
         raise ValidationError("Icd source and target must be different elements")
 
-    name = str(data.pop("name", "") or "").strip()
-    if not name:
-        name = f"{source_title or source_id} -> {target_title or target_id}"
+    data["source_element_id"] = str(source_id)
+    data["target_element_id"] = str(target_id)
+    if not str(data.get("name") or "").strip():
+        data["name"] = f"{source_title or source_id} -> {target_title or target_id}"
+    return data
 
+
+def _icd(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifactRef:
+    """Create an Icd from a proposal (D4).
+
+    Endpoint resolution lives in :func:`resolve_icd_fields` (shared with the
+    capture-time validation); a proposal that cannot name two real elements is
+    refused with a clear message instead of linking a wrong pair.
+    """
+    from icd.icd_manager import IcdCreateDTO
+    from icd.services import create_icd
+
+    data = resolve_icd_fields(fields, ctx, workspace_id)
     result = create_icd(
         IcdCreateDTO(
             tenant_id=ctx.tenant_id,
             workspace_id=workspace_id,
-            name=name,
-            source_element_id=source_id,
-            target_element_id=target_id,
+            source_element_id=uuid.UUID(data.pop("source_element_id")),
+            target_element_id=uuid.UUID(data.pop("target_element_id")),
             created_by_id=str(ctx.user_id) if ctx.user_id else None,
             **data,
         )
@@ -218,32 +231,45 @@ def _icd(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifactRef:
     )
 
 
-def _work_item(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifactRef:
-    """Create a WorkItem from a proposal (D5).
+def resolve_work_item_fields(fields: dict, ctx: AuthContext, workspace_id) -> dict:
+    """Resolve a WorkItem proposal's owning document to its id (D5).
 
-    A work item always lives inside a document. ``document_id`` may be given
-    directly; a conversation more often names the document, so
-    ``document_title`` is resolved against the workspace's documents. Missing
-    or ambiguous documents refuse the create (no orphan item).
+    ``document_id`` may be given directly, or ``document_title`` is matched
+    against the workspace's documents. Shared by capture-time validation and the
+    accept adapter; returns a JSON-safe dict with the title key removed.
     """
     from application.document_service import DocumentService
-    from application.work_item_service import WorkItemService
 
     data = dict(fields)
     document_id = data.pop("document_id", None)
     document_title = data.pop("document_title", None)
-    if not document_id and document_title:
-        documents = DocumentService().list_documents(workspace_id, ctx)
-        matches = [
-            doc for doc in documents
-            if str(doc.title).strip().casefold() == str(document_title).strip().casefold()
-        ]
-        document_id = _one(matches, "document", document_title).id
-    if not document_id:
+    if document_id:
+        DocumentService().get_document(uuid.UUID(str(document_id)), ctx)
+        data["document_id"] = str(document_id)
+        return data
+    if not document_title:
         raise ValidationError(
             "WorkItem needs its owning document: pass document_id or document_title"
         )
+    documents = DocumentService().list_documents(workspace_id, ctx)
+    matches = [
+        doc for doc in documents
+        if str(doc.title).strip().casefold() == str(document_title).strip().casefold()
+    ]
+    data["document_id"] = str(_one(matches, "document", document_title).id)
+    return data
 
+
+def _work_item(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifactRef:
+    """Create a WorkItem from a proposal (D5).
+
+    A work item always lives inside a document; :func:`resolve_work_item_fields`
+    finds it (or refuses), so no orphan item is created.
+    """
+    from application.work_item_service import WorkItemService
+
+    data = resolve_work_item_fields(fields, ctx, workspace_id)
+    document_id = uuid.UUID(data.pop("document_id"))
     obj = WorkItemService().create_work_item(
         workspace_id, document_id, ctx, **data
     )

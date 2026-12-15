@@ -862,11 +862,21 @@ def test_a_versioned_document_is_captured_with_its_kind(env, monkeypatch):
 
 @pytest.mark.django_db
 def test_an_interface_statement_is_captured_as_an_icd(env, monkeypatch):
-    """D4: the two endpoint titles are part of the proposal."""
+    """D4: the two endpoint titles are resolved to ids before storing."""
+    import uuid as _uuid
+
+    source, target = _uuid.uuid4(), _uuid.uuid4()
+    monkeypatch.setattr(
+        "application.interview_artifact_adapters.ArchitectureService.list_architecture_elements",
+        lambda self, workspace_id, ctx, search=None: [
+            type("El", (), {"id": source, "title": "Kern"})(),
+            type("El", (), {"id": target, "title": "Anzeige"})(),
+        ],
+    )
     _use_provider(
         monkeypatch,
         '[{"operation": "create", "type": "Icd", '
-        '"fields": {"name": "Kern -> Anzeige", "source_element_title": "Kern", '
+        '"fields": {"source_element_title": "Kern", '
         '"target_element_title": "Anzeige", "semantic_description": "JSON events"}, '
         '"rationale": "interface"}]',
     )
@@ -876,12 +886,43 @@ def test_an_interface_statement_is_captured_as_an_icd(env, monkeypatch):
     assert len(result["created"]) == 1, result
     stored = Suggestion.objects.get(id=result["created"][0])
     assert stored.target_item_type == "Icd"
-    assert stored.payload["fields"]["source_element_title"] == "Kern"
+    assert stored.payload["fields"]["source_element_id"] == str(source)
+    assert stored.payload["fields"]["target_element_id"] == str(target)
+    assert "source_element_title" not in stored.payload["fields"]
+
+
+@pytest.mark.django_db
+def test_an_unresolvable_icd_is_dropped_before_the_inbox(env, monkeypatch):
+    """D4: never park a proposal the accept path could not materialise."""
+    monkeypatch.setattr(
+        "application.interview_artifact_adapters.ArchitectureService.list_architecture_elements",
+        lambda self, workspace_id, ctx, search=None: [],
+    )
+    _use_provider(
+        monkeypatch,
+        '[{"operation": "create", "type": "Icd", '
+        '"fields": {"source_element_title": "Fehlt", '
+        '"target_element_title": "Auch weg"}, "rationale": "interface"}]',
+    )
+
+    result = _capture(env)
+
+    assert result["created"] == [], result
+    assert result["skipped"]["invalid"] == 1
 
 
 @pytest.mark.django_db
 def test_a_document_step_is_captured_as_a_work_item(env, monkeypatch):
-    """D5: the owning document is named, the kind is explicit."""
+    """D5: the owning document is resolved, the kind is explicit."""
+    import uuid as _uuid
+
+    document_id = _uuid.uuid4()
+    monkeypatch.setattr(
+        "application.document_service.DocumentService.list_documents",
+        lambda self, workspace_id, ctx, **kwargs: [
+            type("Doc", (), {"id": document_id, "title": "Betriebshandbuch"})()
+        ],
+    )
     _use_provider(
         monkeypatch,
         '[{"operation": "create", "type": "WorkItem", '
@@ -895,4 +936,4 @@ def test_a_document_step_is_captured_as_a_work_item(env, monkeypatch):
     assert len(result["created"]) == 1, result
     stored = Suggestion.objects.get(id=result["created"][0])
     assert stored.target_item_type == "WorkItem"
-    assert stored.payload["fields"]["document_title"] == "Betriebshandbuch"
+    assert stored.payload["fields"]["document_id"] == str(document_id)
