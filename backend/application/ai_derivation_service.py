@@ -372,6 +372,8 @@ release" -> TestPlan
 ChangeRequest
   * GlossaryTerm ONLY for a term the message explicitly DEFINES ("we call X \
 Y because …"); a bare noun, a note or a topic is never a glossary entry.
+  * the one overarching ambition of the whole project ("the main goal is ...") \
+-> MainGoal (content); a single measurable goal stays Goal.
 - Technical talk is still architecture/interface material even without \
 requirements jargon: name the element or contract it implies.
 - Pair base and structure types instead of replacing one with the other: an \
@@ -394,7 +396,10 @@ genuinely one thing.
 - Document is for real, versioned documents (specification, risk file, audit \
 report). Never create a Document for a conversation note, a chat transcript \
 or a "Gespraechsbeitrag"; such notes belong into the description of the \
-artifact they concern (or an Issue), not into the document list.
+artifact they concern (or an Issue), not into the document list. A Document \
+REQUIRES "kind": one of Spec, Plan, AuditReport, Review, Conclusion, \
+Concept, Guide (infer it from the message; Concept when nothing fits) -- \
+without it the proposal cannot be created, so do not emit one.
 - For StakeholderNeed set "stakeholder" to the ISO 42010 role(s) that stated \
 the need (e.g. a buyer/resident is customer, an authority is regulator), \
 using ONLY the values listed in brackets next to the field. Omit it when the \

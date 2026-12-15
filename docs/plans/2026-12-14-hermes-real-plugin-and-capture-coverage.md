@@ -27,8 +27,8 @@ Zuhören vom Dashboard aus bedienbar, **D** schließt die Artefakt-Typ-Lücke im
 |---|---|
 | A | **umgesetzt** (A1, A2, A4) mit PR #2497; A3 zurückgestellt |
 | B | offen (B0-Bestandsaufnahme erledigt) |
-| C | offen |
-| D | **D1 umgesetzt** (PR #2497); D2–D6 offen |
+| C | **umgesetzt** (C1–C3: Listen-Karte im Tab, Server-Schalter, Tests) |
+| D | **D1–D3 und D6 umgesetzt** (GlossaryTerm, MainGoal, Document, Drift-Guard); D4 (Icd) und D5 (WorkItem) offen |
 
 ---
 

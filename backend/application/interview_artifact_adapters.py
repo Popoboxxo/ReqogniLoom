@@ -105,6 +105,39 @@ def _test_plan(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifactR
     )
 
 
+def _main_goal(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifactRef:
+    """Create a MainGoal from a proposal (D2).
+
+    ``create_manual`` returns a plain dict without the backing Artifact id, so
+    the row is re-read once -- the artifact id is what the accept path links
+    against.
+    """
+    from application.main_goal_service import MainGoalService
+    from application.models import MainGoal
+
+    created = MainGoalService().create_manual(
+        workspace_id=workspace_id, ctx=ctx, **fields
+    )
+    row = MainGoal.objects.get(id=created["id"])
+    return CreatedArtifactRef(
+        artifact_id=row.artifact_id, artifact_type="MainGoal", entity_id=row.id
+    )
+
+
+def _document(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifactRef:
+    """Create a Document from a proposal (D3).
+
+    ``kind`` is a required field of ``create_document`` -- the extraction prompt
+    has to supply one (the service rejects an unknown or missing kind).
+    """
+    from application.document_service import DocumentService
+
+    obj = DocumentService().create_document(workspace_id, ctx, **fields)
+    return CreatedArtifactRef(
+        artifact_id=obj.artifact_id, artifact_type="Document", entity_id=obj.id
+    )
+
+
 def _stakeholder_need(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifactRef:
     """Create a StakeholderNeed, persisting its Artifact carrier field.
 
@@ -373,6 +406,9 @@ ARTIFACT_CREATION_ADAPTERS: dict[str, Callable[[dict, AuthContext, Any], Created
     "ChangeRequest": _change_request,
     # #2483: CI/acceptance statements are a test strategy, not one test case.
     "TestPlan": _test_plan,
+    # D2/D3: the remaining content types with a production create path.
+    "MainGoal": _main_goal,
+    "Document": _document,
 }
 
 
@@ -446,4 +482,12 @@ def allowed_fields_for(artifact_type: str) -> frozenset[str]:
         from application.test_plan_service import TestPlanService
 
         return _signature_field_names(TestPlanService.create_test_plan)
+    if artifact_type == "MainGoal":
+        from application.main_goal_service import MainGoalService
+
+        return _signature_field_names(MainGoalService.create_manual)
+    if artifact_type == "Document":
+        from application.document_service import DocumentService
+
+        return _signature_field_names(DocumentService.create_document)
     return _ALLOWED_FIELDS_BY_TYPE.get(artifact_type, frozenset())

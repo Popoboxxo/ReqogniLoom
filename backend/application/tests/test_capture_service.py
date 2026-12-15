@@ -813,3 +813,43 @@ def test_a_defined_term_is_captured_as_a_glossary_term(env, monkeypatch):
     assert len(result["created"]) == 1, result
     stored = Suggestion.objects.get(id=result["created"][0])
     assert stored.target_item_type == "GlossaryTerm"
+
+
+# ---------------------------------------------------------------------------
+# D2/D3 - MainGoal and Document are materialisable capture types
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_a_main_goal_statement_is_captured_as_a_main_goal(env, monkeypatch):
+    """D2: the one overarching ambition is a MainGoal, not a plain Goal."""
+    _use_provider(
+        monkeypatch,
+        '[{"operation": "create", "type": "MainGoal", '
+        '"fields": {"content": "Zeitmaschine, die ohne Plutonium reist"}, '
+        '"rationale": "overarching goal"}]',
+    )
+
+    result = _capture(env)
+
+    assert len(result["created"]) == 1, result
+    stored = Suggestion.objects.get(id=result["created"][0])
+    assert stored.target_item_type == "MainGoal"
+
+
+@pytest.mark.django_db
+def test_a_versioned_document_is_captured_with_its_kind(env, monkeypatch):
+    """D3: kind is required by create_document, so the proposal carries it."""
+    _use_provider(
+        monkeypatch,
+        '[{"operation": "create", "type": "Document", '
+        '"fields": {"title": "Betriebshandbuch", "kind": "Guide", '
+        '"body": "Start: make up"}, "rationale": "real document"}]',
+    )
+
+    result = _capture(env)
+
+    assert len(result["created"]) == 1, result
+    stored = Suggestion.objects.get(id=result["created"][0])
+    assert stored.target_item_type == "Document"
+    assert stored.payload["fields"]["kind"] == "Guide"

@@ -6,8 +6,9 @@ ReqogniLoom inside Hermes, on three surfaces over one client:
   decide server-side suggestions, and manage several ReqogniLoom servers;
 - a **dashboard tab** — artifacts and interviews per workspace, a **write** view
   for the artifact/flow operations, a **tool console** over the server's whole
-  MCP surface, **server management** (multi-server switching, health, write gate)
-  and an **admin** view for the destructive tools;
+  MCP surface, **server management** (multi-server switching, health, write gate),
+  a **listen card** (local switch, repo/global scope, queue, workspace capture
+  switch) and an **admin** view for the destructive tools;
 - an opt-in **listen mode** — while it is on, your messages are queued locally
   and delivered to the server's capture endpoint, which files a *suggestion* in
   the same inbox as every other client. Nothing is created until a human accepts

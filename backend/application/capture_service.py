@@ -152,7 +152,20 @@ CAPTURE_CREATE_TYPES = (
     # #2484/D1: the adapter exists; the prompt only proposes it for a term the
     # message explicitly defines, so it no longer acts as a junk drawer.
     "GlossaryTerm",
+    # D2/D3: workspace-level main goal and versioned documents.
+    "MainGoal",
+    "Document",
 )
+
+#: Artifact types that are deliberately NOT capture create types, with the
+#: reason. ``test_capture_type_coverage`` keeps this union equal to
+#: ``persistence.artifact_backing.ARTIFACT_TYPE_MODELS`` so a new artifact type
+#: cannot silently miss the matrix.
+CAPTURE_TYPE_GAPS: dict[str, str] = {
+    "Icd": "D4: needs two resolvable architecture elements for source/target.",
+    "WorkItem": "D5: needs a resolvable document_id, kind and title.",
+    "Diagram": "A chat message carries no drawing payload; diagrams are authored in the UI.",
+}
 
 #: Types whose live titles/versions are offered to the model as context and used
 #: by the duplicate check. Goal is update-only here (append-only lineage; the
