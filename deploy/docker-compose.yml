@@ -687,7 +687,7 @@ services:
   # Django Backend — All backend ARCH-L1 systems
   # ─────────────────────────────────────────────────────────
   backend:
-    image: ghcr.io/popoboxxo/reqogniloom-backend:${REQOGNILOOM_VERSION:-1.9.0-beta.13}@sha256:270682ff64c606ae60bd843f0e86704051f704de50497eea3696954435c363dc
+    image: ghcr.io/popoboxxo/reqogniloom-backend:${REQOGNILOOM_VERSION:-1.9.0-beta.14}@sha256:9d008a24fcdf38756347f8a8cebd9830cdb91088bf315c630e670463ca3cd6f7
     deploy:
       resources:
         limits:
@@ -883,7 +883,7 @@ services:
   # openai/ollama/azure needs no session id and must not be blocked by this
   # gate. Only the opencode_go combination is fatal.
   llm-preflight:
-    image: ghcr.io/popoboxxo/reqogniloom-backend:${REQOGNILOOM_VERSION:-1.9.0-beta.13}@sha256:270682ff64c606ae60bd843f0e86704051f704de50497eea3696954435c363dc
+    image: ghcr.io/popoboxxo/reqogniloom-backend:${REQOGNILOOM_VERSION:-1.9.0-beta.14}@sha256:9d008a24fcdf38756347f8a8cebd9830cdb91088bf315c630e670463ca3cd6f7
     # Same image tag as backend/celery, but it never pulls anything extra and
     # runs no Django code — only /bin/sh. Tiny limit because it is a shell.
     deploy:
@@ -956,7 +956,7 @@ services:
   # SYSTEM_ADMIN_PASSWORD is required only when the admin does not exist yet
   # (mirrors createsuperuser --noinput). See backend/application/self_init.py.
   migrate:
-    image: ghcr.io/popoboxxo/reqogniloom-backend:${REQOGNILOOM_VERSION:-1.9.0-beta.13}@sha256:270682ff64c606ae60bd843f0e86704051f704de50497eea3696954435c363dc
+    image: ghcr.io/popoboxxo/reqogniloom-backend:${REQOGNILOOM_VERSION:-1.9.0-beta.14}@sha256:9d008a24fcdf38756347f8a8cebd9830cdb91088bf315c630e670463ca3cd6f7
     deploy:
       resources:
         limits:
@@ -1044,7 +1044,7 @@ services:
   # Handles async tasks: LLM calls, Webhooks, GitHub integration
   # ─────────────────────────────────────────────────────────
   celery:
-    image: ghcr.io/popoboxxo/reqogniloom-backend:${REQOGNILOOM_VERSION:-1.9.0-beta.13}@sha256:270682ff64c606ae60bd843f0e86704051f704de50497eea3696954435c363dc
+    image: ghcr.io/popoboxxo/reqogniloom-backend:${REQOGNILOOM_VERSION:-1.9.0-beta.14}@sha256:9d008a24fcdf38756347f8a8cebd9830cdb91088bf315c630e670463ca3cd6f7
     deploy:
       resources:
         limits:
@@ -1154,7 +1154,7 @@ services:
   # Celery Beat Scheduler — Periodic Tasks (REQ-030)
   # ─────────────────────────────────────────────────────────
   celery-beat:
-    image: ghcr.io/popoboxxo/reqogniloom-backend:${REQOGNILOOM_VERSION:-1.9.0-beta.13}@sha256:270682ff64c606ae60bd843f0e86704051f704de50497eea3696954435c363dc
+    image: ghcr.io/popoboxxo/reqogniloom-backend:${REQOGNILOOM_VERSION:-1.9.0-beta.14}@sha256:9d008a24fcdf38756347f8a8cebd9830cdb91088bf315c630e670463ca3cd6f7
     deploy:
       resources:
         limits:
@@ -1269,7 +1269,7 @@ services:
     # enough (same trap as INFRA-02 in docker-compose.override.yml). `ports:`
     # additionally needs `!override`; see the note below and deploy/README.md
     # "Overlays that replace the frontend image (#1436)".
-    image: ghcr.io/popoboxxo/reqogniloom-frontend:${REQOGNILOOM_VERSION:-1.9.0-beta.13}@sha256:f81063ac606ec07a2e4044cb869474a4dd035ab23b3d11123a329cd11f96da24
+    image: ghcr.io/popoboxxo/reqogniloom-frontend:${REQOGNILOOM_VERSION:-1.9.0-beta.14}@sha256:81e6595cda74fbc7f9375f72c71c96e2c8f382ac055ce376ed2b285faf74c6b7
     environment:
       <<: *tz-env
     deploy:
