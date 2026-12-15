@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - fix(ui): a workspace prompt override now names the value it inherits from next to its origin badge, and the source badge can disclose the inherited body (#2506)
 - feat(ui): the API-key settings manage the full issuance surface (#2501) — scope, principal/agent label, tool-group curation, workspace fence, capture right, workspace/expiry metadata in the list and a capture toggle that PATCHes the key
+- fix(capture): the extraction contract marks required fields with a trailing `*` and the prompt forbids read-only fields (ids, `status`, `level`, `parent_id`, `version`, timestamps, owner/reporter) in a proposal (#2502) – a field the workspace requires is now filled in the same call instead of failing on accept, and the writable contract is the complete list.
+- fix(capture): a first-person wish is captured as a `StakeholderNeed` first and never replaced by its derived `Requirement` (#2503), and a reversal is a `ChangeRequest` even when the earlier artifact is not in context, still emitting the artifact that carries the new state (#2505).
+- docs(clients): the `artefakt-ableitung` skill maps `WorkItem`/`MainGoal` cues, lists what is not captured at all (`Milestone`, `Baseline`, `Diagram`, `RequirementBundle`, `TestRun`) and advises one complete typed create over create-then-update (#2504).
 
 ## [1.9.0-beta.13] — 2026-12-14
 

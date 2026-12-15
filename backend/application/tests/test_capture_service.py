@@ -937,3 +937,51 @@ def test_a_document_step_is_captured_as_a_work_item(env, monkeypatch):
     stored = Suggestion.objects.get(id=result["created"][0])
     assert stored.target_item_type == "WorkItem"
     assert stored.payload["fields"]["document_id"] == str(document_id)
+
+
+# ---------------------------------------------------------------------------
+# #2502-#2505 - required-field marker, classification and field rules
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_prompt_marks_required_fields_with_a_star(env, monkeypatch):
+    """#2502: the contract marks required fields with a trailing ``*``."""
+    from application.capture_service import _field_hints, _render_field_names
+    from application.interview_artifact_adapters import allowed_fields_for
+
+    provider = _use_provider(monkeypatch, _requirement_answer("A", "B"))
+
+    _capture(env)
+
+    prompt = provider.prompts[0]
+    # The legend sentence is always part of the rendered template.
+    assert "trailing `*`" in prompt
+    _hints, required = _field_hints(
+        env["capture_ctx"], env["workspace"].id, "Requirement"
+    )
+    writable_required = required & set(allowed_fields_for("Requirement"))
+    if writable_required:
+        name = sorted(writable_required)[0]
+        assert f"{name}*" in prompt
+    else:
+        # This fixture workspace requires nothing writable, so no star can
+        # occur: pin the marker rendering itself with a stub definition.
+        assert _render_field_names(["title"], {}, {"title"}) == "title*"
+
+
+@pytest.mark.django_db
+def test_prompt_pins_classification_and_field_rules(env, monkeypatch):
+    """#2502/#2503/#2505: base types and the writable contract stay honest."""
+    provider = _use_provider(monkeypatch, _requirement_answer("A", "B"))
+
+    _capture(env)
+
+    prompt = provider.prompts[0]
+    # A first-person wish stays a StakeholderNeed; the Requirement is added.
+    assert "a Requirement never replaces the need" in prompt
+    # A reversal is a ChangeRequest *and* the artifact carrying the new state.
+    assert "ChangeRequest is additional, never a replacement" in prompt
+    # Read-only fields never go into "fields" -- the contract is the list.
+    assert "Never put ids, status, level, parent_id, version" in prompt
+    assert "the writable contract above is the complete list" in prompt

@@ -23,10 +23,11 @@ prüfen und lieber zwei Vorschläge machen als einen guten zu ersetzen:
 | Aussage | Basis-Typ (immer, wenn beobachtet/gewünscht) | Dazu (nicht statt) |
 |---|---|---|
 | Bug/Symptom („gestern wurde jemand doppelt begrüßt") | `Issue` mit Reproduktion | `Risk` mit Folge; `TestCase`, wenn ein konkreter Check genannt ist |
-| Wunsch/Zweck („neue Zuschauer sollen begrüßt werden") | `StakeholderNeed` mit Rolle | `Requirement`, sobald prüfbar („nicht doppelt nach Reconnect") |
+| Wunsch/Zweck („neue Zuschauer sollen begrüßt werden") | `StakeholderNeed` mit Rolle (immer zuerst) | `Requirement`, sobald prüfbar („nicht doppelt nach Reconnect") — nie **statt** dem Bedarf |
 | Testbeschreibung („wir testen das mit …") | `TestCase` | `TestPlan`, wenn Umgebungen/Gate/Abnahme genannt sind |
 | Technik/Struktur („wir schneiden das in Kern/Sprecher/Anzeige") | `ArchitectureElement` | `Icd`, wenn Felder/Events/Fehlerfall genannt sind |
 | Änderung („Clip-Erkennung fliegt raus") | `ChangeRequest` mit Grund | `Requirement`/`ArchitectureElement` nur für den neuen Zustand, nie still überschreiben |
+| Umkehrung („wir haben uns umentschieden / es reichen drei statt vier") | `ChangeRequest` (Grund in `change_reason`) | der neue Zustand (z. B. aktualisiertes `Requirement`) trotzdem |
 | Gefahr („kann ausfallen / kostet CPU / geht verloren") | `Risk` mit Folge | `Issue` nur, wenn ein beobachtetes Symptom berichtet wird |
 
 ## Signal → Typ
@@ -46,7 +47,32 @@ prüfen und lieber zwei Vorschläge machen als einen guten zu ersetzen:
 | „der Lauf von gestern: 12 grün, 2 rot" | `TestRun` (mit Ergebnissen) | Ergebnisse je Umgebung |
 | „Installation / README / Anleitung / Release Notes / FAQ" | `Document` (mit `kind`) | „Installation in 10 Minuten" |
 | „X nennen wir Y, weil …" (Begriff wird vereinbart) | `GlossaryTerm` (mit Definition) | „CastMate = Plugin für Begrüßung/Overlay" |
+| „ein Schritt/Aufgabe in einem bestehenden Dokument" (Runbook, Plan) | `WorkItem` (mit besitzendem Dokument und `kind`) | „Schritt 3 im Betriebs-Runbook ergänzen" |
+| „die eine übergeordnete Ambition des Projekts" | `MainGoal` (Inhalt) | „wir wollen der Standard für RE-Tools werden" |
 | „bis Ende Q1 / wir wollen N erreichen" | `Goal` (mit Termin oder Messgröße) | „50 regelmäßige Zuschauer bis Q1" |
+
+## Nicht per Capture anlegen
+
+Nicht jeder Typ aus der Tabelle ist ein Capture-Kandidat. Diese Objekte entstehen
+über ihre eigene Aktion (oder gar nicht aus einem Gespräch) und sind **keine**
+Artefakte, die man „festhält":
+
+| Typ | Weg |
+|---|---|
+| `Milestone`, `Baseline` | eigene Aktionen (`milestone.create`, `baseline.create`) |
+| `Diagram` | in der UI gezeichnet (dokumentierte Capture-Lücke) |
+| `RequirementBundle` | nur ein Lese-Export (`architecture.requirement_bundle`) |
+| `TestRun` | Lauf-Protokoll (`test.run_create`) |
+
+## Attribute in EINEM Aufruf
+
+Ein Artefakt wird mit dem **vollständigen Attributsatz** über das typisierte
+Create-Tool angelegt (z. B. `requirement.create` mit allen Feldern) — nicht als
+Create und danach einzeln nachgepatchte Updates.
+
+* Muss doch aktualisiert werden: das Artefakt **zuerst neu lesen** und die
+  aktuelle Version mitsenden. Eine veraltete Version verwirft das ganze Update.
+* Niemals Nur-Lese-Felder senden (`status`, `level`, `parent_id`, Ids, Zeitstempel).
 
 ## Was **nicht** passieren darf
 
