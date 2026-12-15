@@ -1711,13 +1711,16 @@
       "origin": {
         "workspace": "Workspace override",
         "global": "Global default",
-        "factory": "Factory default"
+        "factory": "Factory default",
+        "overrides": "overrides: {{inherited}}"
       },
       "source": {
         "label": "Effective source",
         "gitPinned": "Git-pinned",
         "local": "Local",
-        "unknown": "Unknown source"
+        "unknown": "Unknown source",
+        "inherited": "Inherited from: {{label}}",
+        "showInherited": "Show inherited value"
       },
       "slot": {
         "need_to_sysreq": "Stakeholder Need → System Requirements",
@@ -2388,7 +2391,23 @@
     "empty": "No tokens yet.",
     "newKeyLabel": "API Key",
     "expiresLabel": "Expiry date",
-    "expiresRequired": "This workspace requires an expiry date."
+    "expiresRequired": "This workspace requires an expiry date.",
+    "expiresNever": "No expiry",
+    "expired": "expired",
+    "scope": "Scope",
+    "scopeLabel": "Scope",
+    "scopeDefaultOption": "Default",
+    "principalLabel": "Principal",
+    "principalUser": "User",
+    "principalAgent": "Agent",
+    "agentLabelLabel": "Agent label",
+    "toolGroupsLabel": "Tool groups",
+    "toolGroupsPlaceholder": "Comma-separated, empty = all",
+    "workspacesLabel": "Workspaces",
+    "workspaceHint": "No selection = global",
+    "workspaceGlobal": "Global",
+    "captureLabel": "Capture right",
+    "agentRequirements": "Agent keys need at least one workspace, a scope and a future expiry."
   },
   "memorySelfService": {
     "title": "My Memory",

@@ -1711,13 +1711,16 @@
       "origin": {
         "workspace": "Workspace-Override",
         "global": "Globaler Standard",
-        "factory": "Werkseinstellung"
+        "factory": "Werkseinstellung",
+        "overrides": "überschreibt: {{inherited}}"
       },
       "source": {
         "label": "Effektive Quelle",
         "gitPinned": "Git-gepinnt",
         "local": "Lokal",
-        "unknown": "Unbekannte Quelle"
+        "unknown": "Unbekannte Quelle",
+        "inherited": "Geerbt von: {{label}}",
+        "showInherited": "Geerbten Wert anzeigen"
       },
       "slot": {
         "need_to_sysreq": "Stakeholder Need → Systemanforderungen",
@@ -2388,7 +2391,23 @@
     "empty": "Noch keine Token vorhanden.",
     "newKeyLabel": "API-Key",
     "expiresLabel": "Ablaufdatum",
-    "expiresRequired": "Für diesen Workspace ist ein Ablaufdatum erforderlich."
+    "expiresRequired": "Für diesen Workspace ist ein Ablaufdatum erforderlich.",
+    "expiresNever": "Kein Ablauf",
+    "expired": "abgelaufen",
+    "scope": "Scope",
+    "scopeLabel": "Scope",
+    "scopeDefaultOption": "Standard",
+    "principalLabel": "Principal",
+    "principalUser": "Benutzer",
+    "principalAgent": "Agent",
+    "agentLabelLabel": "Agent-Label",
+    "toolGroupsLabel": "Tool-Gruppen",
+    "toolGroupsPlaceholder": "Komma-getrennt, leer = alle",
+    "workspacesLabel": "Workspaces",
+    "workspaceHint": "Keine Auswahl = global",
+    "workspaceGlobal": "Global",
+    "captureLabel": "Capture-Recht",
+    "agentRequirements": "Agent-Keys benötigen mindestens einen Workspace, einen Scope und ein zukünftiges Ablaufdatum."
   },
   "memorySelfService": {
     "title": "Mein Memory",

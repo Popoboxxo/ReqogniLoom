@@ -64,9 +64,21 @@ vi.mock("react-i18next", () => {
     "settings.promptTemplates.source.gitPinned": "Git-pinned",
     "settings.promptTemplates.source.local": "Local",
     "settings.promptTemplates.source.unknown": "Unknown source",
+    // #2506: the inherited-origin line and the "overrides:" hint next to the
+    // origin badge. Interpolated so the assertions read like the UI copy.
+    "settings.promptTemplates.source.inherited": "Geerbt von: {{label}}",
+    "settings.promptTemplates.origin.overrides": "überschreibt: {{inherited}}",
   };
-  const t = (_key: string, second?: unknown): string =>
-    typeof second === "string" ? second : (messages[_key] ?? _key);
+  const t = (_key: string, second?: unknown): string => {
+    if (typeof second === "string") return second;
+    const template = messages[_key];
+    if (typeof second === "object" && second !== null && template) {
+      return template.replace(/\{\{(\w+)\}\}/g, (_match, name: string) =>
+        String((second as Record<string, unknown>)[name] ?? "")
+      );
+    }
+    return template ?? _key;
+  };
   return { useTranslation: () => ({ t }) };
 });
 
@@ -284,6 +296,39 @@ describe("AiPromptsSection (issue #119)", () => {
     expect(screen.getByTestId("prompt-template-readonly")).toBeInTheDocument();
     expect(screen.getByTestId("prompt-need_to_sysreq-save")).toBeDisabled();
     expect(api.saveSlot).not.toHaveBeenCalled();
+  });
+});
+
+describe("AiPromptsSection — inherited origin (#2506)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(api.listSlots).mockResolvedValue({
+      slots: SLOTS,
+      count: SLOTS.length,
+      workspace_id: WORKSPACE_ID,
+    });
+  });
+
+  it("shows the inherited line and origin-inherited text for a workspace override", async () => {
+    render(<AiPromptsSection workspaceId={WORKSPACE_ID} />);
+    await screen.findByTestId("prompt-need_to_sysreq-input");
+
+    // global_content is present -> the override is inherited from the
+    // tenant-global row, named next to the origin badge and on the badge.
+    expect(screen.getByTestId("prompt-need_to_sysreq-origin-inherited")).toHaveTextContent(
+      "überschreibt: Globaler Standard"
+    );
+    expect(screen.getByTestId("prompt-need_to_sysreq-inherited")).toHaveTextContent(
+      "Geerbt von: Globaler Standard"
+    );
+  });
+
+  it("shows neither for a slot without a workspace override", async () => {
+    render(<AiPromptsSection workspaceId={WORKSPACE_ID} />);
+    await screen.findByTestId("prompt-testcase_derive-input");
+
+    expect(screen.queryByTestId("prompt-testcase_derive-origin-inherited")).toBeNull();
+    expect(screen.queryByTestId("prompt-testcase_derive-inherited")).toBeNull();
   });
 });
 
