@@ -876,7 +876,6 @@ that generic clients actually read (`details[i].errors[0]`):
     "details": [
       {"field": "name", "code": "required", "message": "Field 'name' is required.", "errors": ["Field 'name' is required."]},
       {"field": "scope", "code": "required", "message": "Agent API keys require an explicit valid scope.", "errors": ["Agent API keys require an explicit valid scope."]},
-      {"field": "workspace_ids", "code": "required", "message": "Agent API keys require at least one canonical workspace UUID.", "errors": ["Agent API keys require at least one canonical workspace UUID."]},
       {"field": "expires_at", "code": "required", "message": "Agent API keys require a strictly future timezone-aware expires_at.", "errors": ["Agent API keys require a strictly future timezone-aware expires_at."]}
     ]
   }

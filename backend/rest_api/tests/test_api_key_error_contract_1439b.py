@@ -105,7 +105,6 @@ def test_multi_error_entries_carry_field_errors_message_and_code(env):
         "agent_identity",  # unknown keys first, alphabetically
         "name",
         "scope",
-        "workspace_ids",
         "expires_at",
     ]
     for detail in error["details"]:

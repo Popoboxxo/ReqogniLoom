@@ -4,7 +4,6 @@
     "featureDiagram": "Diagramm",
     "featureCanvas": "Canvas"
   },
-
   "app": {
     "title": "ReqogniLoom",
     "placeholder": "KI-natives Anforderungsmanagement — Implementierung in Bearbeitung."
@@ -2336,12 +2335,24 @@
     "widgetConfigExpensive": "Rechenintensive Kennzahl",
     "widgetConfigEmpty": "Keine Kennzahl ausgewählt. Aktiviere oben mindestens eine.",
     "catalog": {
-      "traceability_coverage": { "title": "Traceability-Coverage" },
-      "verification_coverage": { "title": "Verifikations-Coverage" },
-      "volatility": { "title": "Anforderungs-Volatilität" },
-      "workflow_gaps": { "title": "Workflow-Lücken" },
-      "open_risks": { "title": "Offene Risiken" },
-      "open_risks_critical": { "title": "Kritische Risiken" }
+      "traceability_coverage": {
+        "title": "Traceability-Coverage"
+      },
+      "verification_coverage": {
+        "title": "Verifikations-Coverage"
+      },
+      "volatility": {
+        "title": "Anforderungs-Volatilität"
+      },
+      "workflow_gaps": {
+        "title": "Workflow-Lücken"
+      },
+      "open_risks": {
+        "title": "Offene Risiken"
+      },
+      "open_risks_critical": {
+        "title": "Kritische Risiken"
+      }
     },
     "traceDensity": "Trace-Dichte",
     "refresh": "Aktualisieren",
@@ -2407,7 +2418,12 @@
     "workspaceHint": "Keine Auswahl = global",
     "workspaceGlobal": "Global",
     "captureLabel": "Capture-Recht",
-    "agentRequirements": "Agent-Keys benötigen mindestens einen Workspace, einen Scope und ein zukünftiges Ablaufdatum."
+    "agentRequirements": "Agent-Keys benötigen einen Scope und ein zukünftiges Ablaufdatum.",
+    "workspaceScopeGlobal": "Global (alle Workspaces)",
+    "workspaceScopeSelected": "Ausgewählte Workspaces",
+    "workspaceFilterPlaceholder": "Workspaces filtern …",
+    "workspaceSelectedCount": "{{count}} Workspace(s) ausgewählt",
+    "workspaceMoreHint": "{{count}} weitere – Filter eingrenzen"
   },
   "memorySelfService": {
     "title": "Mein Memory",

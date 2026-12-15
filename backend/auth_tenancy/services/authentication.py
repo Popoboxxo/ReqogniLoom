@@ -112,8 +112,11 @@ class ApiKeyLookupRow(NamedTuple):
 #: text the service raises — one rule, one wording, whichever layer answers
 #: first (#1439).
 AGENT_SCOPE_REQUIRED_MESSAGE = "Agent API keys require an explicit valid scope."
-AGENT_WORKSPACE_FENCE_REQUIRED_MESSAGE = (
-    "Agent API keys require at least one canonical workspace UUID."
+#: A non-empty fence must be canonical. An EMPTY fence is valid and means
+#: "global" (every workspace of the tenant), so this is an invalid-value
+#: message, not a required-field one.
+AGENT_WORKSPACE_FENCE_INVALID_MESSAGE = (
+    "Agent API keys require canonical workspace UUIDs when workspace_ids is set."
 )
 AGENT_EXPIRY_REQUIRED_MESSAGE = (
     "Agent API keys require a strictly future timezone-aware expires_at."
@@ -954,10 +957,13 @@ class AuthenticationService:
 
             # ``canonical_workspace_ids`` is shared with the REST request
             # serializer (#1439), so the fence rule exists exactly once.
-            canonical_ids = canonical_workspace_ids(workspace_ids)
-            if canonical_ids is None:
-                raise ValueError(AGENT_WORKSPACE_FENCE_REQUIRED_MESSAGE)
-            effective_workspace_ids = canonical_ids
+            # An empty fence is deliberately valid: it makes the agent key
+            # global (tenant-wide) instead of pinning it to workspaces.
+            if workspace_ids:
+                canonical_ids = canonical_workspace_ids(workspace_ids)
+                if canonical_ids is None:
+                    raise ValueError(AGENT_WORKSPACE_FENCE_INVALID_MESSAGE)
+                effective_workspace_ids = canonical_ids
 
             if not is_future_timezone_aware(expires_at):
                 raise ValueError(AGENT_EXPIRY_REQUIRED_MESSAGE)

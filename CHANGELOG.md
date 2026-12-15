@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.9.0-beta.13] — 2026-12-14
 
 ### Added
+- feat(api-keys): an agent API key may be **global** (empty `workspace_ids` = the whole tenant) instead of being rejected as a missing fence; a non-empty fence must still be canonical UUIDs. The issuance UI replaces the checkbox wall with a scope choice ("Global" default, "Selected workspaces" with a searchable, bounded list) and no longer blocks agent keys on a workspace, so the server's own capture right and expiry rules stay the only requirements.
 - feat(capture): `Icd` and `WorkItem` are capture types too (D4/D5) – an interface proposal resolves its two architecture elements from ids or titles (ambiguous/unresolvable endpoints refuse the create), a work item resolves its owning document, kind and title; the type-coverage guard now needs only `Diagram` as a documented gap.
 - feat(hermes): the dashboard tab grows the missing read and interview surfaces (B1/B2) – an artifact browser (search + type-specific detail for 16 types) and interview start/answer next to chat/formalize/abandon; the old IDE panel is marked deprecated in favour of the tab.
 - feat(hermes): the dashboard tab gets a listen card (C1/C2) — local switch on/off (with the explicit selected workspace, never guessed), active scope and state path, queue/captured/failed counters and the workspace `capture.enabled` switch read over MCP; the card states that it controls the machine running the dashboard, so a client elsewhere stays read-only.

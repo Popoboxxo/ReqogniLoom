@@ -14,10 +14,11 @@ round-trip once per missing field:
 
 This module is the single validation seam for ``POST /api/v1/api-keys/``. It
 collects every per-field error DRF can find, adds the agent-key cross-field
-rules (:func:`~auth_tenancy.services.authentication.canonical_workspace_ids`
-and friends — imported, never re-implemented), and — crucially — keeps running
-the cross-field rules even when a per-field error already exists, so one
-response names every problem.
+rules (scope and expiry helpers from
+:mod:`auth_tenancy.services.authentication` — imported, never re-implemented),
+and — crucially — keeps running the cross-field rules even when a per-field
+error already exists, so one response names every problem. ``workspace_ids`` is
+optional: an empty list makes an agent key global.
 
 Backward compatibility (the contract pinned by the #865/#916/#917 tests):
 
@@ -62,8 +63,6 @@ from auth_tenancy.models import (
 from auth_tenancy.services.authentication import (
     AGENT_EXPIRY_REQUIRED_MESSAGE,
     AGENT_SCOPE_REQUIRED_MESSAGE,
-    AGENT_WORKSPACE_FENCE_REQUIRED_MESSAGE,
-    canonical_workspace_ids,
     is_future_timezone_aware,
 )
 from rest_api.serializers import build_error_response
@@ -394,14 +393,6 @@ class ApiKeyCreateSerializer(serializers.Serializer):
         if "scope" not in blocked and normalize_api_key_scope(raw.get("scope")) is None:
             errors["scope"] = _validation_detail(
                 "scope", "required", AGENT_SCOPE_REQUIRED_MESSAGE
-            )
-
-        if (
-            "workspace_ids" not in blocked
-            and canonical_workspace_ids(raw.get("workspace_ids")) is None
-        ):
-            errors["workspace_ids"] = _validation_detail(
-                "workspace_ids", "required", AGENT_WORKSPACE_FENCE_REQUIRED_MESSAGE
             )
 
         if "expires_at" not in blocked:

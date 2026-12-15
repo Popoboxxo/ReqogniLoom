@@ -105,20 +105,23 @@ def _fields(error: dict[str, Any]) -> list[str]:
 
 @override_settings(**_JWT_OVERRIDES)
 @pytest.mark.django_db
-def test_agent_with_only_principal_type_reports_all_four_missing_fields(env):
-    """The headline case: no round trip per field — all four at once."""
+def test_agent_with_only_principal_type_reports_every_missing_field(env):
+    """The headline case: no round trip per field, one response.
+
+    ``workspace_ids`` is deliberately absent from the list: an empty fence is
+    valid and makes the agent key global.
+    """
     error = _error(_post(_client(), {"principal_type": "agent"}))
 
     assert error["code"] == "VALIDATION_ERROR"
     assert error["message"] == MULTI_FIELD_MESSAGE
-    assert _fields(error) == ["name", "scope", "workspace_ids", "expires_at"]
+    assert _fields(error) == ["name", "scope", "expires_at"]
     assert {detail["code"] for detail in error["details"]} == {"required"}
     assert all(detail["errors"] == [detail["message"]] for detail in error["details"])
 
     assert {detail["message"] for detail in error["details"]} == {
         NAME_REQUIRED_MESSAGE,
         "Agent API keys require an explicit valid scope.",
-        "Agent API keys require at least one canonical workspace UUID.",
         AGENT_EXPIRY_REQUIRED_MESSAGE,
     }
 
