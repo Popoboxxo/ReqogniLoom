@@ -233,16 +233,18 @@ def _normalize_title(title: str) -> str:
     return re.sub(r"[^\w\s]", "", folded)
 
 
-def _enum_option_hints(
+def _field_hints(
     ctx: AuthContext, workspace_id: UUID, artifact_type: str
-) -> dict[str, list[str]]:
-    """Return ``{field: [allowed values]}`` for one artifact type (#2457).
+) -> tuple[dict[str, list[str]], set[str]]:
+    """Return ``({field: [allowed values]}, {required fields})`` (#2457, #2502).
 
     The extraction model can only fill an enum field correctly when it knows
     the accepted values; the workspace definition (not the code) owns them,
-    e.g. ``StakeholderNeed.stakeholder`` is a catalogue multi-enum. A missing
-    definition (fresh workspace/test fixture) yields no hints -- the field list
-    is still advertised, exactly as before.
+    e.g. ``StakeholderNeed.stakeholder`` is a catalogue multi-enum. Fields the
+    definition marks ``required`` are returned separately so the prompt renders
+    them with a trailing ``*`` -- a proposal missing one is rejected on accept.
+    A missing definition (fresh workspace/test fixture) yields no hints -- the
+    field list is still advertised, exactly as before.
     """
     from application.attribute_definition_service import AttributeDefinitionService
 
@@ -251,11 +253,15 @@ def _enum_option_hints(
             ctx, artifact_type, workspace_id
         )
     except Exception:  # noqa: BLE001 -- a hint must never fail a capture
-        return {}
+        return {}, set()
     hints: dict[str, list[str]] = {}
+    required: set[str] = set()
     for attribute in definition.get("attributes", []) if isinstance(definition, dict) else []:
         if not isinstance(attribute, dict):
             continue
+        name = str(attribute.get("name"))
+        if attribute.get("required"):
+            required.add(name)
         options = attribute.get("options")
         if attribute.get("type") not in ("enum", "multi-enum"):
             continue
@@ -266,18 +272,27 @@ def _enum_option_hints(
                 if isinstance(option, dict) and option.get("value") is not None
             ]
             if values:
-                hints[str(attribute.get("name"))] = values
-    return hints
+                hints[name] = values
+    return hints, required
 
 
 def _render_field_names(
-    names: Any, hints: dict[str, list[str]]
+    names: Any,
+    hints: dict[str, list[str]],
+    required: set[str] | frozenset[str] = frozenset(),
 ) -> str:
-    """Comma-joined field names, each enum field followed by its values."""
+    """Comma-joined field names; enum values in brackets, required ones ``*``.
+
+    A trailing ``*`` marks a field the workspace attribute definition declares
+    required (#2502), so the model knows it must fill it in the same proposal.
+    """
     rendered = []
     for name in sorted(names):
         values = hints.get(name)
-        rendered.append(f"{name} [{'|'.join(values)}]" if values else name)
+        marker = "*" if name in required else ""
+        rendered.append(
+            f"{name}{marker} [{'|'.join(values)}]" if values else f"{name}{marker}"
+        )
     return ", ".join(rendered)
 
 
@@ -824,19 +839,20 @@ class CaptureService(ServiceBase):
 
         contract_lines = []
         for artifact_type in CAPTURE_CREATE_TYPES:
-            # #2457: enum fields are only usable when the model knows the
+            # #2457/#2502: enum fields are only usable when the model knows the
             # accepted values (``stakeholder`` is a catalogue multi-enum, not
-            # free text). Printed as a bracket suffix next to the field name.
-            hints = _enum_option_hints(ctx, workspace_id, artifact_type)
+            # free text) -- printed as a bracket suffix next to the field name;
+            # a trailing ``*`` marks a field this workspace requires.
+            hints, required = _field_hints(ctx, workspace_id, artifact_type)
             contract_lines.append(
                 f"- {artifact_type} (create): "
-                f"{_render_field_names(allowed_fields_for(artifact_type), hints)}"
+                f"{_render_field_names(allowed_fields_for(artifact_type), hints, required)}"
             )
         for artifact_type in update_types:
-            hints = _enum_option_hints(ctx, workspace_id, artifact_type)
+            hints, required = _field_hints(ctx, workspace_id, artifact_type)
             contract_lines.append(
                 f"- {artifact_type} (update): "
-                f"{_render_field_names(update_allowlist(artifact_type), hints)}"
+                f"{_render_field_names(update_allowlist(artifact_type), hints, required)}"
             )
 
         # SEC-10: titles come from other users' artifacts and the message is
