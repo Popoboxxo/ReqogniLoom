@@ -464,6 +464,10 @@ CYCLIC_SCC_ALLOWLIST: tuple[tuple[frozenset[str], str, str], ...] = (
                 # same seam.
                 "application.main_goal_service",
                 "application.document_service",
+                # Reached through document/glossary: the reference resolver
+                # and the inline-anchor writer loop back into the same SCC.
+                "application.glossary_reference_service",
+                "application.inline_anchor_service",
             }
         ),
         "2026-11-21",
