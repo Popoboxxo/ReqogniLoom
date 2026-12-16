@@ -1185,16 +1185,18 @@ class ImportService(ServiceBase):
         if conflict_policy == CONFLICT_ERROR and conflict_items:
             # D2 optional variant: a single divergent version rejects the
             # whole batch. No write has happened yet, so imported_count is 0.
-            return ImportResult(
+            return self._result(
                 success=False,
                 imported_count=0,
-                skipped_count=duplicate_count + len(skipped_conflict_items),
                 errors=validation_errors,
                 status="validation_error",
                 warnings=warnings,
                 failed_count=failed_count,
                 duplicate_count=duplicate_count,
-                items=failed_items + conflict_items + skipped_conflict_items + duplicate_items,
+                failed_items=failed_items,
+                extra_items=conflict_items,
+                skipped_conflict_items=skipped_conflict_items,
+                duplicate_items=duplicate_items,
                 total_count=total_count,
                 dry_run=dry_run,
                 conflicts=conflict_items,
@@ -1204,16 +1206,17 @@ class ImportService(ServiceBase):
             # Nothing was (or can be) persisted: every validation-clean row is
             # itself a duplicate. ``failed > 0`` => 422 (ADR-014 §2); the
             # duplicates stay ``skipped`` and neutral.
-            return ImportResult(
+            return self._result(
                 success=False,
                 imported_count=0,
-                skipped_count=duplicate_count + len(skipped_conflict_items),
                 errors=validation_errors,
                 status="validation_error",
                 warnings=warnings,
                 failed_count=failed_count,
                 duplicate_count=duplicate_count,
-                items=failed_items + skipped_conflict_items + duplicate_items,
+                failed_items=failed_items,
+                skipped_conflict_items=skipped_conflict_items,
+                duplicate_items=duplicate_items,
                 total_count=total_count,
                 dry_run=dry_run,
                 conflicts=conflict_items,
@@ -1223,15 +1226,15 @@ class ImportService(ServiceBase):
             # No failures and no insertable rows: either the file had no data
             # rows or every row was a duplicate. No write effect, no failure
             # (ADR-014 §1/§2).
-            return ImportResult(
+            return self._result(
                 success=True,
                 imported_count=0,
-                skipped_count=duplicate_count + len(skipped_conflict_items),
                 errors=[],
                 status="ok",
                 warnings=warnings,
                 duplicate_count=duplicate_count,
-                items=skipped_conflict_items + duplicate_items,
+                skipped_conflict_items=skipped_conflict_items,
+                duplicate_items=duplicate_items,
                 total_count=total_count,
                 dry_run=dry_run,
                 conflicts=conflict_items,
@@ -1327,10 +1330,9 @@ class ImportService(ServiceBase):
                 or failed_count
                 or len(kept_rows)
             )
-            return ImportResult(
+            return self._result(
                 success=False,
                 imported_count=0,
-                skipped_count=duplicate_count + len(skipped_conflict_items),
                 errors=[
                     ImportRowError(
                         row_number=0, field="persistence", message=message
@@ -1340,22 +1342,26 @@ class ImportService(ServiceBase):
                 warnings=warnings,
                 failed_count=rollback_failed,
                 duplicate_count=duplicate_count,
-                items=[persistence_item] + failed_items + skipped_conflict_items + duplicate_items,
+                leading_items=[persistence_item],
+                failed_items=failed_items,
+                skipped_conflict_items=skipped_conflict_items,
+                duplicate_items=duplicate_items,
                 total_count=total_count,
                 dry_run=dry_run,
                 conflicts=conflict_items,
             )
 
-        return ImportResult(
+        return self._result(
             success=(failed_count == 0),
             imported_count=imported,
-            skipped_count=duplicate_count + len(skipped_conflict_items),
             errors=validation_errors,
             status="ok" if failed_count == 0 else "validation_error",
             warnings=warnings,
             failed_count=failed_count,
             duplicate_count=duplicate_count,
-            items=failed_items + skipped_conflict_items + duplicate_items,
+            failed_items=failed_items,
+            skipped_conflict_items=skipped_conflict_items,
+            duplicate_items=duplicate_items,
             total_count=total_count,
             dry_run=dry_run,
             conflicts=conflict_items,
@@ -1706,6 +1712,75 @@ class ImportService(ServiceBase):
             )
         return items
 
+    @staticmethod
+    def _result(
+        *,
+        success: bool,
+        imported_count: int,
+        errors: list[ImportRowError],
+        status: str,
+        warnings: list[str],
+        total_count: int,
+        duplicate_count: int = 0,
+        failed_count: int = 0,
+        skipped_conflict_items: Sequence[dict[str, Any]] = (),
+        failed_items: Sequence[dict[str, Any]] = (),
+        duplicate_items: Sequence[dict[str, Any]] = (),
+        extra_items: Sequence[dict[str, Any]] = (),
+        leading_items: Sequence[dict[str, Any]] = (),
+        dry_run: bool = False,
+        conflicts: list[dict[str, Any]] | None = None,
+        updated_count: int = 0,
+        reconciled_count: int = 0,
+        skipped_count: int | None = None,
+    ) -> ImportResult:
+        """Single construction point for every ``ImportResult`` envelope.
+
+        ``_import_parsed`` and ``_failure_result`` used to repeat the same two
+        expressions at every exit; they live here once:
+
+        * ``skipped_count`` — the neutral duplicate total plus the conflict rows
+          a ``skip`` policy set aside. ``_failure_result`` overrides it with the
+          legacy pre-ADR ``len(rows)`` value.
+        * ``items`` — the per-row outcome groups concatenated in a fixed order:
+          ``leading_items`` (the synthetic persistence row of a rollback), then
+          ``failed_items``, ``extra_items`` (conflict rows the ``error`` policy
+          lists a second time), ``skipped_conflict_items`` and
+          ``duplicate_items``.
+
+        ``errors``/``warnings``/``status``/``total_count`` stay mandatory so a
+        caller can never inherit a default that contradicts its own contract;
+        every other field keeps the dataclass default. Lists are passed through
+        as given (no copy); only ``items`` is always freshly built and
+        ``conflicts`` gets a fresh empty list when the caller passes none.
+        """
+        return ImportResult(
+            success=success,
+            imported_count=imported_count,
+            skipped_count=(
+                duplicate_count + len(skipped_conflict_items)
+                if skipped_count is None
+                else skipped_count
+            ),
+            errors=errors,
+            status=status,
+            warnings=warnings,
+            failed_count=failed_count,
+            duplicate_count=duplicate_count,
+            items=[
+                *leading_items,
+                *failed_items,
+                *extra_items,
+                *skipped_conflict_items,
+                *duplicate_items,
+            ],
+            total_count=total_count,
+            dry_run=dry_run,
+            conflicts=conflicts if conflicts is not None else [],
+            updated_count=updated_count,
+            reconciled_count=reconciled_count,
+        )
+
     def _failure_result(
         self,
         *,
@@ -1733,15 +1808,16 @@ class ImportService(ServiceBase):
             cause_code=cause_code,
         )
         failed_rows = len(grouped) or (len(rows) or 1)
-        return ImportResult(
+        return self._result(
             success=False,
             imported_count=0,
-            skipped_count=len(rows),
             errors=errors,
             status=status,
             warnings=warnings,
             failed_count=failed_rows,
-            items=items,
+            failed_items=items,
+            # Legacy pre-ADR value: a batch rejection skips the whole file.
+            skipped_count=len(rows),
             total_count=max(len(rows), failed_rows),
         )
 
