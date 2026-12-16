@@ -30,6 +30,7 @@ from application.search_service import (
     SearchService,
     _cosine_similarity,
     _default_min_score,
+    _finalize_hits,
     _normalize_cosine_similarity,
     _normalize_fulltext_score,
     _normalize_lexical_score,
@@ -1382,3 +1383,140 @@ class TestGlobalRankingDeterminism:
             "the ranking of a score+title tie is not reproducible across "
             "identical calls"
         )
+
+
+# ---------- _finalize_hits characterisation ----------
+
+
+class TestFinalizeHits:
+    """Direct characterisation of the post-merge finalisation helper.
+
+    Ordering, relevance floor, ``total_count`` and pagination are checked
+    without a query execution; the lifecycle filter and status annotation are
+    patched so this tests the helper's own sequencing.
+    """
+
+    def _hit(
+        self,
+        hit_id,
+        title,
+        *,
+        relevance_score=0.5,
+        fusion_score=None,
+        pinned=False,
+    ):
+        return SearchHit(
+            id=hit_id,
+            artifact_type="TestCase",
+            title=title,
+            description="",
+            relevance_score=relevance_score,
+            workspace_id="ws",
+            fusion_score=fusion_score,
+            pinned=pinned,
+        )
+
+    def _finalize(self, hits, **kwargs):
+        defaults = {
+            "page": 1,
+            "limit": 20,
+            "min_score": 0.0,
+            "explicit_floor": False,
+            "include_outdated": False,
+            "tenant_id": uuid.uuid4(),
+        }
+        defaults.update(kwargs)
+        with (
+            patch(
+                "application.search_service._filter_outdated_hits",
+                side_effect=lambda hits, **_: hits,
+            ),
+            patch(
+                "application.search_service._annotate_hit_status",
+                side_effect=lambda page_hits, **_: page_hits,
+            ),
+        ):
+            return _finalize_hits(hits, **defaults)
+
+    def test_ordering_uses_fusion_score_when_present(self):
+        """A fused hit is ordered by internal fusion_score, not by its
+        public relevance_score; ties fall back to pinned, title, id."""
+        hits = [
+            self._hit("id-b", "B", relevance_score=0.99, fusion_score=0.4),
+            self._hit("id-a", "A", relevance_score=0.10, fusion_score=0.8),
+            self._hit("id-c", "C", relevance_score=0.50, fusion_score=0.4),
+        ]
+        page_hits, total_count = self._finalize(hits)
+        assert [h.id for h in page_hits] == ["id-a", "id-b", "id-c"]
+        assert total_count == 3
+
+    def test_pinned_wins_tie_before_title_and_id(self):
+        hits = [
+            self._hit("id-z", "A", relevance_score=0.8),
+            self._hit("id-a", "Z", relevance_score=0.8, pinned=True),
+        ]
+        page_hits, _ = self._finalize(hits)
+        assert [h.id for h in page_hits] == ["id-a", "id-z"]
+
+    def test_floor_applies_before_total_count_and_pagination(self):
+        hits = [
+            self._hit("id-1", "1", relevance_score=0.9),
+            self._hit("id-2", "2", relevance_score=0.8),
+            self._hit("id-3", "3", relevance_score=0.7),
+            self._hit("id-4", "4", relevance_score=0.2),
+            self._hit("id-5", "5", relevance_score=0.1),
+        ]
+        page_hits, total_count = self._finalize(
+            hits, min_score=0.5, explicit_floor=True, page=2, limit=2
+        )
+        assert total_count == 3
+        assert [h.id for h in page_hits] == ["id-3"]
+
+    def test_default_floor_skips_unscored_lexical_hits(self):
+        low_lexical = SearchHit(
+            id="id-lex",
+            artifact_type="TestCase",
+            title="Lexical",
+            description="",
+            relevance_score=0.1,
+            workspace_id="ws",
+            similarity_raw=None,
+        )
+        scored = self._hit("id-sem", "Semantic", relevance_score=0.2)
+        scored.similarity_raw = 0.2
+        page_hits, total_count = self._finalize(
+            [low_lexical, scored], min_score=0.35, explicit_floor=False
+        )
+        assert [h.id for h in page_hits] == ["id-lex"]
+        assert total_count == 1
+
+    def test_status_annotation_runs_on_page_slice_only(self):
+        hits = [
+            self._hit("id-1", "1", relevance_score=0.9),
+            self._hit("id-2", "2", relevance_score=0.8),
+            self._hit("id-3", "3", relevance_score=0.7),
+        ]
+        with (
+            patch(
+                "application.search_service._filter_outdated_hits",
+                side_effect=lambda hits, **_: hits,
+            ),
+            patch(
+                "application.search_service._annotate_hit_status",
+                side_effect=lambda page_hits, **_: page_hits,
+            ) as annotate,
+        ):
+            page_hits, total_count = _finalize_hits(
+                hits,
+                page=1,
+                limit=2,
+                min_score=0.0,
+                explicit_floor=False,
+                include_outdated=False,
+                tenant_id=uuid.uuid4(),
+            )
+        assert total_count == 3
+        assert len(page_hits) == 2
+        annotate.assert_called_once()
+        annotated_ids = [h.id for h in annotate.call_args.args[0]]
+        assert annotated_ids == ["id-1", "id-2"]
