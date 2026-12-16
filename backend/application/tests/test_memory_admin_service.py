@@ -4,6 +4,7 @@ import pytest
 
 from application.base import NotFoundError, PermissionDeniedError, ValidationError
 from application.memory_admin_service import (
+    EXPORT_MAX_ROWS,
     MemoryAdminService,
     _deterministic_sample,
 )
@@ -514,6 +515,16 @@ def _patch_embeddings(monkeypatch, mapping):
         lambda text: mapping.get(text),
         raising=True,
     )
+
+
+@pytest.mark.django_db
+def test_export_max_rows_is_5000_and_rest_reexports_the_same_value():
+    """Export cap lives in the admin service; REST re-exports it unchanged."""
+    from memory import memory_rest
+
+    assert EXPORT_MAX_ROWS == 5000
+    assert memory_rest.EXPORT_MAX_ROWS == EXPORT_MAX_ROWS
+    assert "EXPORT_MAX_ROWS" in memory_rest.__all__
 
 
 @pytest.mark.django_db
