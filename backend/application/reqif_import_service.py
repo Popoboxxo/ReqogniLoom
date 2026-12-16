@@ -166,8 +166,9 @@ from django.utils import timezone
 
 from application.base import NotFoundError, ServiceBase, ValidationError
 from application.embedding_dispatch import enqueue_rows_after_commit
-from application.reqif_export_service import (
+from application.reqif_contract import (
     _ATTR_CATEGORY,
+    _ATTR_COMPLEXITY_FIBONACCI,
     _ATTR_CUSTOM_FIELDS,
     _ATTR_DESCRIPTION,
     _ATTR_ICD_CURRENT_REVISION,
@@ -180,35 +181,34 @@ from application.reqif_export_service import (
     _ATTR_ICD_SEMANTIC_DESCRIPTION,
     _ATTR_ICD_SOURCE_ELEMENT,
     _ATTR_ICD_TARGET_ELEMENT,
+    _ATTR_LEVEL,
     _ATTR_MOSCOW_PRIORITY,
     _ATTR_ORIGIN,
     _ATTR_REVIEWED,
     _ATTR_SCENARIO_KIND,
     _ATTR_STATUS,
     _ATTR_STEPS_JSON,
+    _ATTR_SUSPECT,
     _ATTR_TEST_SUSPECT,
     _ATTR_TEST_TYPE,
     _ATTR_TIER_KEY,
     _ATTR_TITLE,
     _ATTR_UID,
     _ATTR_VERIFICATION_METHOD,
+    _ICD_KNOWN_ATTRS,
+    _NEED_KNOWN_ATTRS,
+    _REQUIREMENT_KNOWN_ATTRS,
     _SPEC_OBJECT_TYPE_ICD,
     _SPEC_OBJECT_TYPE_NEED,
     _SPEC_OBJECT_TYPE_REQUIREMENT,
     _SPEC_OBJECT_TYPE_TESTCASE,
-    _bool_text,
+    _TESTCASE_KNOWN_ATTRS,
 )
 from auth_tenancy.context import AuthContext
 from persistence.custom_fields import validate_custom_fields
 from traceability.types import VALID_LINK_TYPES
 
 logger = logging.getLogger(__name__)
-
-# P3: additional Requirement attributes published by the standard-conformant
-# ReqIF mapping (tier_key is imported from the exporter above).
-_ATTR_LEVEL = "ATTR-LEVEL"
-_ATTR_COMPLEXITY_FIBONACCI = "ATTR-COMPLEXITY-FIBONACCI"
-_ATTR_SUSPECT = "ATTR-SUSPECT"
 
 # ---------------------------------------------------------------------------
 # Size guards (REQ-147, mirrors application.import_service._MAX_ROWS intent)
@@ -222,69 +222,8 @@ _MAX_SPEC_OBJECTS = 5000
 # export, small enough to bound worst-case parse memory/time.
 _MAX_DOCUMENT_CHARS = 20 * 1024 * 1024
 
-# Known ATTR-* identifiers per SPEC-OBJECT-TYPE (mirrors reqif_export_service
-# SpecAttributeDefinition lists). Anything else -> custom_fields.
-_NEED_KNOWN_ATTRS = frozenset(
-    {
-        _ATTR_UID,
-        _ATTR_TITLE,
-        _ATTR_DESCRIPTION,
-        _ATTR_STATUS,
-        _ATTR_CATEGORY,
-        _ATTR_CUSTOM_FIELDS,
-        _ATTR_MOSCOW_PRIORITY,
-    }
-)
-_REQUIREMENT_KNOWN_ATTRS = frozenset(
-    {
-        _ATTR_UID,
-        _ATTR_TITLE,
-        _ATTR_DESCRIPTION,
-        _ATTR_STATUS,
-        _ATTR_CATEGORY,
-        _ATTR_CUSTOM_FIELDS,
-        _ATTR_VERIFICATION_METHOD,
-        _ATTR_TIER_KEY,
-        _ATTR_LEVEL,
-        _ATTR_COMPLEXITY_FIBONACCI,
-        _ATTR_SUSPECT,
-    }
-)
-# D14d: TestCase / Icd attribute sets mirrored from reqif_export_service.
-_TESTCASE_KNOWN_ATTRS = frozenset(
-    {
-        _ATTR_UID,
-        _ATTR_TITLE,
-        _ATTR_DESCRIPTION,
-        _ATTR_STATUS,
-        _ATTR_CUSTOM_FIELDS,
-        _ATTR_TEST_TYPE,
-        _ATTR_SCENARIO_KIND,
-        _ATTR_STEPS_JSON,
-        _ATTR_ORIGIN,
-        _ATTR_REVIEWED,
-        _ATTR_TEST_SUSPECT,
-    }
-)
-_ICD_KNOWN_ATTRS = frozenset(
-    {
-        _ATTR_UID,
-        _ATTR_TITLE,
-        _ATTR_DESCRIPTION,
-        _ATTR_STATUS,
-        _ATTR_CUSTOM_FIELDS,
-        _ATTR_ICD_NAME,
-        _ATTR_ICD_SOURCE_ELEMENT,
-        _ATTR_ICD_TARGET_ELEMENT,
-        _ATTR_ICD_DIRECTION,
-        _ATTR_ICD_INTERFACE_TYPE,
-        _ATTR_ICD_SEMANTIC_DESCRIPTION,
-        _ATTR_ICD_PRECONDITIONS,
-        _ATTR_ICD_POSTCONDITIONS,
-        _ATTR_ICD_INVARIANTS,
-        _ATTR_ICD_CURRENT_REVISION,
-    }
-)
+# The ATTR-* identifiers and the per-kind known-attribute sets live in
+# ``application.reqif_contract`` (imported above).
 
 # Status normalisation — copy of
 # workflow/migrations/0003_reconcile_status_mirror.py's constants so the
