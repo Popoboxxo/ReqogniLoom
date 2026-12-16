@@ -136,6 +136,38 @@ from django.utils.text import slugify
 
 from application.base import NotFoundError, ServiceBase
 from application.export_service import ExportResult
+from application.reqif_contract import (
+    _ATTR_CATEGORY,
+    _ATTR_CUSTOM_FIELDS,
+    _ATTR_DESCRIPTION,
+    _ATTR_ICD_CURRENT_REVISION,
+    _ATTR_ICD_DIRECTION,
+    _ATTR_ICD_INVARIANTS,
+    _ATTR_ICD_INTERFACE_TYPE,
+    _ATTR_ICD_NAME,
+    _ATTR_ICD_POSTCONDITIONS,
+    _ATTR_ICD_PRECONDITIONS,
+    _ATTR_ICD_SEMANTIC_DESCRIPTION,
+    _ATTR_ICD_SOURCE_ELEMENT,
+    _ATTR_ICD_TARGET_ELEMENT,
+    _ATTR_MOSCOW_PRIORITY,
+    _ATTR_ORIGIN,
+    _ATTR_REVIEWED,
+    _ATTR_SCENARIO_KIND,
+    _ATTR_STATUS,
+    _ATTR_STEPS_JSON,
+    _ATTR_TEST_SUSPECT,
+    _ATTR_TEST_TYPE,
+    _ATTR_TIER_KEY,
+    _ATTR_TIER_NAME,
+    _ATTR_TITLE,
+    _ATTR_UID,
+    _ATTR_VERIFICATION_METHOD,
+    _SPEC_OBJECT_TYPE_ICD,
+    _SPEC_OBJECT_TYPE_NEED,
+    _SPEC_OBJECT_TYPE_REQUIREMENT,
+    _SPEC_OBJECT_TYPE_TESTCASE,
+)
 from auth_tenancy.context import AuthContext
 
 if TYPE_CHECKING:  # pragma: no cover - resolved by type checkers only
@@ -249,47 +281,11 @@ def _load_reqif() -> None:
 # ---------------------------------------------------------------------------
 # Stable, deterministic ReqIF identifiers
 # ---------------------------------------------------------------------------
+# The SPEC-OBJECT-TYPE and ATTR-* identifiers are shared with the import
+# service through ``application.reqif_contract`` and re-exported here.
 
 _DATATYPE_STRING = "DT-String"
-_SPEC_OBJECT_TYPE_NEED = "ST-StakeholderNeed"
-_SPEC_OBJECT_TYPE_REQUIREMENT = "ST-Requirement"
-# D14d: TestCase and Icd as standard-conformant SPEC-OBJECTs.
-_SPEC_OBJECT_TYPE_TESTCASE = "ST-TestCase"
-_SPEC_OBJECT_TYPE_ICD = "ST-Icd"
 _SPECIFICATION_TYPE = "ST-Specification-Default"
-
-_ATTR_UID = "ATTR-UID"
-_ATTR_TITLE = "ATTR-TITLE"
-_ATTR_DESCRIPTION = "ATTR-DESCRIPTION"
-_ATTR_STATUS = "ATTR-STATUS"
-_ATTR_CATEGORY = "ATTR-CATEGORY"
-_ATTR_CUSTOM_FIELDS = "ATTR-CUSTOM-FIELDS"
-_ATTR_VERIFICATION_METHOD = "ATTR-VERIFICATION-METHOD"
-_ATTR_MOSCOW_PRIORITY = "ATTR-MOSCOW-PRIORITY"
-#: P2/V4/V5 — the Requirement's tier: stable ladder key plus the ladder's
-#: display label. Requirement-only (a StakeholderNeed carries no tier).
-_ATTR_TIER_KEY = "ATTR-TIER-KEY"
-_ATTR_TIER_NAME = "ATTR-TIER-NAME"
-
-# D14d: TestCase-only attributes (all STRING, JSON-encoded where structured).
-_ATTR_TEST_TYPE = "ATTR-TEST-TYPE"
-_ATTR_SCENARIO_KIND = "ATTR-SCENARIO-KIND"
-_ATTR_STEPS_JSON = "ATTR-STEPS-JSON"
-_ATTR_ORIGIN = "ATTR-ORIGIN"
-_ATTR_REVIEWED = "ATTR-REVIEWED"
-_ATTR_TEST_SUSPECT = "ATTR-TEST-SUSPECT"
-
-# D14d: Icd-only attributes (all STRING, JSON-encoded where structured).
-_ATTR_ICD_NAME = "ATTR-ICD-NAME"
-_ATTR_ICD_SOURCE_ELEMENT = "ATTR-ICD-SOURCE-ELEMENT"
-_ATTR_ICD_TARGET_ELEMENT = "ATTR-ICD-TARGET-ELEMENT"
-_ATTR_ICD_DIRECTION = "ATTR-ICD-DIRECTION"
-_ATTR_ICD_INTERFACE_TYPE = "ATTR-ICD-INTERFACE-TYPE"
-_ATTR_ICD_SEMANTIC_DESCRIPTION = "ATTR-ICD-SEMANTIC-DESCRIPTION"
-_ATTR_ICD_PRECONDITIONS = "ATTR-ICD-PRECONDITIONS"
-_ATTR_ICD_POSTCONDITIONS = "ATTR-ICD-POSTCONDITIONS"
-_ATTR_ICD_INVARIANTS = "ATTR-ICD-INVARIANTS"
-_ATTR_ICD_CURRENT_REVISION = "ATTR-ICD-CURRENT-REVISION"
 
 # INT-06 finding 076: the ReqIF XSD declares LAST-CHANGE (xsd:dateTime) and,
 # for DATATYPE-DEFINITION-STRING, MAX-LENGTH as *required* on the elements this

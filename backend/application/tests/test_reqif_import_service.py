@@ -18,6 +18,7 @@ persistence.middleware.set_request_tenant/clear_request_tenant.
 from __future__ import annotations
 
 import uuid
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -1239,3 +1240,144 @@ class TestReqifFieldFidelityP3:
             assert "ATTR-TIER-KEY" not in (target.artifact.custom_fields or {})
         finally:
             clear_request_tenant()
+
+
+class TestReqifImportGuardAndErrorPins:
+    """Gap pins for the size/count guards, broken XML and unknown link types."""
+
+    def test_document_size_guard_boundary(
+        self, source_workspace, target_workspace, monkeypatch
+    ):
+        from application.reqif_import_service import (
+            ReqifImportService as Service,
+            ReqifParseError,
+            _MAX_DOCUMENT_CHARS,
+        )
+
+        tenant = source_workspace["tenant"]
+
+        def _unexpected_parse(_reqif_text):
+            raise AssertionError("_parse called despite oversized document")
+
+        monkeypatch.setattr(Service, "_parse", staticmethod(_unexpected_parse))
+        oversized = "x" * (_MAX_DOCUMENT_CHARS + 1)
+        with pytest.raises(ValidationError, match="maximum size"):
+            _import(oversized, target_workspace.id, tenant.id)
+
+        def _sentinel_parse(_reqif_text):
+            raise ReqifParseError("at-limit passed the size guard")
+
+        monkeypatch.setattr(Service, "_parse", staticmethod(_sentinel_parse))
+        at_limit = "x" * _MAX_DOCUMENT_CHARS
+        with pytest.raises(ReqifParseError, match="at-limit passed the size guard"):
+            _import(at_limit, target_workspace.id, tenant.id)
+
+    def test_spec_object_count_guard_boundary(
+        self, source_workspace, target_workspace, monkeypatch
+    ):
+        from application.reqif_import_service import (
+            ReqifImportService as Service,
+            _MAX_SPEC_OBJECTS,
+        )
+
+        tenant = source_workspace["tenant"]
+
+        class _Content:
+            def __init__(self, count):
+                self.spec_objects = [
+                    SimpleNamespace(
+                        identifier=f"OBJ-{i}",
+                        spec_object_type="ST-Unknown",
+                    )
+                    for i in range(count)
+                ]
+                self.specifications = []
+                self.spec_relations = []
+                self.spec_types = []
+
+        def _fake_parse_for(count):
+            bundle = SimpleNamespace(
+                core_content=SimpleNamespace(req_if_content=_Content(count))
+            )
+            return lambda _text: bundle
+
+        monkeypatch.setattr(
+            Service,
+            "_parse",
+            staticmethod(_fake_parse_for(_MAX_SPEC_OBJECTS + 1)),
+        )
+        with pytest.raises(ValidationError, match=f"maximum of {_MAX_SPEC_OBJECTS}"):
+            _import("<reqif/>", target_workspace.id, tenant.id)
+
+        monkeypatch.setattr(
+            Service,
+            "_parse",
+            staticmethod(_fake_parse_for(_MAX_SPEC_OBJECTS)),
+        )
+        result = _import("<reqif/>", target_workspace.id, tenant.id, dry_run=True)
+        assert result.success is True
+        assert result.needs.skipped == _MAX_SPEC_OBJECTS
+
+    def test_broken_xml_syntax_raises_reqif_parse_error(
+        self, source_workspace, target_workspace
+    ):
+        from application.reqif_import_service import ReqifParseError
+
+        tenant = source_workspace["tenant"]
+        broken = "<REQ-IF><CORE-CONTENT><REQ-IF-CONTENT>"
+        with pytest.raises(ReqifParseError) as exc_info:
+            _import(broken, target_workspace.id, tenant.id)
+
+        message = str(exc_info.value)
+        assert message == (
+            "Malformed ReqIF document: the file is not a valid ReqIF 1.2 XML document."
+        )
+        assert broken not in message
+        assert (
+            StakeholderNeed.objects.filter(artifact__workspace=target_workspace).count()
+            == 0
+        )
+        assert (
+            Requirement.objects.filter(artifact__workspace=target_workspace).count()
+            == 0
+        )
+
+    def test_unknown_relation_link_type_is_soft_error_skipped(
+        self, source_workspace, target_workspace
+    ):
+        from application.reqif_import_service import CAUSE_UNKNOWN_TYPE
+
+        tenant = source_workspace["tenant"]
+        reqif_text = _export(source_workspace["workspace"].id, tenant.id)
+        mutated = reqif_text.replace(
+            'LONG-NAME="derives-from"', 'LONG-NAME="no-such-link-type-xyz"', 1
+        )
+        assert mutated != reqif_text
+
+        result = _import(mutated, target_workspace.id, tenant.id)
+
+        assert result.relations.skipped >= 1
+        assert result.relations.failed == 0
+        assert any(
+            item["status"] == "skipped"
+            and item["cause"]["code"] == CAUSE_UNKNOWN_TYPE
+            and "unknown link type" in item["cause"]["message"]
+            for item in result.relations.items
+        )
+        assert result.relations.created == 1
+        assert not TraceLink.objects.filter(
+            source__workspace=target_workspace,
+            link_type="no-such-link-type-xyz",
+        ).exists()
+
+    def test_resolve_link_type_unknown_raises_soft_error(self):
+        from application.reqif_import_service import (
+            CAUSE_UNKNOWN_TYPE,
+            ReqifImportService as Service,
+            _SoftError,
+        )
+
+        relation = SimpleNamespace(identifier="rel-1", relation_type_ref="SRT-bogus")
+        with pytest.raises(_SoftError) as exc_info:
+            Service._resolve_link_type(relation, {})
+        assert exc_info.value.code == CAUSE_UNKNOWN_TYPE
