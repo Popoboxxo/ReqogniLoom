@@ -229,11 +229,12 @@ class InterviewService(
         entity_id: str,
         prompt: str,
     ) -> str:
-        """Run the single-mode chat-turn LLM call and return the raw response.
+        """Run the chat-turn LLM call (single- and multi-mode) and return the raw response.
 
         Deliberately NOT fail-open (spec §5): a failed provider call surfaces
         as ValidationError after the failure audit row is written, exactly as
-        when this code still sat inline in ``generate_chat_turn``. On success
+        when this code still sat inline in the chat-turn paths
+        (``generate_chat_turn`` and ``_generate_multi_chat_turn``). On success
         the success audit row and the client-side token estimate (SA-26) are
         written here too, preserving the pre-parse ordering.
         """
@@ -475,12 +476,7 @@ class InterviewService(
         )
         from application.interview_proposal_errors import ProposalValidationError
         from llm_adapter.audit_logger import LlmAuditLogger
-        from llm_adapter.timeouts import resolve_timeout_seconds
-        from llm_adapter.token_tracking import (
-            approximate_token_count,
-            is_over_daily_limit,
-            record_token_usage,
-        )
+        from llm_adapter.token_tracking import is_over_daily_limit
 
         provider, provider_name, resolve_error = self._resolve_provider()
         if provider is None:
@@ -510,37 +506,14 @@ class InterviewService(
             )
 
         prompt = get_multi_protocol_prompt(ctx, session.workspace_id, user_message, session.transcript)
-        timeout = resolve_timeout_seconds("interview.chat_turn")
-        try:
-            reply = provider.complete(prompt, purpose="interview.chat_turn", timeout=timeout)
-        except Exception as error:  # noqa: BLE001 -- mirror single-mode error surfacing
-            audit_logger.log_llm_call(
-                provider=provider_name,
-                capability="interview.chat_turn",
-                artifact_id=entity_id,
-                token_usage=None,
-                success=False,
-                error=str(error),
-            )
-            raise ValidationError(f"Interview chat LLM call failed: {error}") from error
-
-        audit_logger.log_llm_call(
-            provider=provider_name,
-            capability="interview.chat_turn",
-            artifact_id=entity_id,
-            token_usage=None,
-            success=True,
-            error=None,
-        )
-        # SA-26: this used to hardcode input_tokens=0, leaving the daily
-        # budget (is_over_daily_limit above) blind to this call's real
-        # spend. Estimate both sides client-side, matching every other
-        # free-form path (see ``approximate_token_count``).
-        record_token_usage(
-            provider=provider_name,
-            capability="interview.chat_turn",
-            input_tokens=approximate_token_count(prompt),
-            output_tokens=approximate_token_count(reply),
+        # Shared single-mode plumbing: purpose timeout, the provider call,
+        # the failure/success audit rows and the SA-26 client-side token
+        # estimate all live in ``_complete_chat_turn`` -- this path used to
+        # duplicate them verbatim, which is exactly the drift the helper
+        # exists to prevent. Error surfacing is unchanged: a provider failure
+        # still raises ``ValidationError`` after its audit row is written.
+        reply = self._complete_chat_turn(
+            provider, provider_name, audit_logger, entity_id, prompt
         )
 
         # Multi-mode turns use role/content keys -- the shape
