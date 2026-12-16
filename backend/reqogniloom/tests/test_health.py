@@ -489,3 +489,41 @@ class TestHealthLlmProviderEnv:
         assert response.status_code == 200
         assert "provider-environment check failed" in body["warnings"]
         assert "exploded" not in str(body)
+
+
+class TestProbeStatusFailClosed:
+    """``_probe_status`` is the fail-closed backstop around the reused probes.
+
+    It deliberately does not interpret the value: ``unknown``/``degraded`` pass
+    through unchanged, and only an impossible return (a raising probe, or a row
+    without ``status``) becomes ``down``. The public ``ok``/``degraded``/
+    ``error`` vocabulary is applied later by ``_required_check_state``, so
+    re-mapping here would erase the distinction the readiness payload reports.
+    """
+
+    @pytest.mark.parametrize("status", ["ok", "degraded", "unknown", "down"])
+    def test_status_passes_through_unmapped(self, status: str) -> None:
+        from reqogniloom.health import _probe_status
+
+        assert _probe_status(lambda: {"name": "cache", "status": status}) == status
+
+    def test_missing_status_key_is_fail_closed(self) -> None:
+        from reqogniloom.health import _probe_status
+
+        assert _probe_status(lambda: {"name": "cache"}) == "down"
+
+    def test_probe_exception_is_down_and_never_crashes(self) -> None:
+        from reqogniloom.health import _probe_status
+
+        def _boom():
+            raise RuntimeError("redis://svc:supersecret@cache.internal:6379/0")
+
+        result = _probe_status(_boom)
+
+        # Never raises (readiness must not crash on its own dependency probe)
+        # and never returns the probe's message — the cause belongs to the log
+        # (CWE-209), same contract as the required checks.
+        assert result == "down"
+        # The static marker is the whole answer: no fragment of the exception
+        # may reach the (unauthenticated) readiness payload.
+        assert "supersecret" not in result
