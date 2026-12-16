@@ -1453,6 +1453,7 @@ _EXPECTED_VIEW_MODULE_NAMES = {
     "views_common.py",
     "views_entity_core.py",
     "views_governance.py",
+    "views_governance_dto.py",
     "views_io.py",
     "views_trace_baseline.py",
 }
