@@ -667,6 +667,156 @@ class TestUpdateRequirement:
         # Version must reflect the incremented value.
         assert result.version == 2
 
+    # ------------------------------------------------------------------
+    # S1: the extracted `_apply_*` update stages keep the exact behaviour of
+    # the inline blocks they replaced (values, error texts, trigger counts).
+    # ------------------------------------------------------------------
+
+    def test_update_rejects_unknown_allocation_intent(self):
+        """`_apply_allocation_intent` keeps the inline block's exact error text."""
+        from persistence.tests.factories import (
+            active_tenant,
+            editor_ctx,
+            make_requirement,
+            make_workspace,
+        )
+
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant)
+            ctx = editor_ctx(tenant, ws)
+            created = make_requirement(ws, title="Allocation intent")
+
+            svc = RequirementService()
+            svc._preset_policy = MagicMock(
+                is_change_reason_required=MagicMock(return_value=False)
+            )
+
+            with patch.object(svc, "_emit_event"):
+                with pytest.raises(ValidationError) as exc_info:
+                    svc.update_requirement(
+                        requirement_id=created.id,
+                        ctx=ctx,
+                        allocation_intent="bogus_intent",
+                    )
+
+        assert str(exc_info.value) == "Unknown allocation_intent: 'bogus_intent'"
+
+    def test_update_rejects_not_allocatable_while_allocated(self):
+        """`not_allocatable` is refused while an `allocated-to` edge exists.
+
+        Same guard, same message as the inline block the stage replaced.
+        """
+        from persistence.models import TraceLink
+        from persistence.tests.factories import (
+            active_tenant,
+            editor_ctx,
+            make_requirement,
+            make_workspace,
+        )
+
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant)
+            ctx = editor_ctx(tenant, ws)
+            created = make_requirement(ws, title="Still allocated")
+            element = make_requirement(ws, title="Allocated target")
+            TraceLink.unscoped.create(
+                tenant=tenant,
+                source_id=created.artifact_id,
+                target_id=element.artifact_id,
+                link_type="allocated-to",
+            )
+
+            svc = RequirementService()
+            svc._preset_policy = MagicMock(
+                is_change_reason_required=MagicMock(return_value=False)
+            )
+
+            with patch.object(svc, "_emit_event"):
+                with pytest.raises(ValidationError) as exc_info:
+                    svc.update_requirement(
+                        requirement_id=created.id,
+                        ctx=ctx,
+                        allocation_intent="not_allocatable",
+                    )
+
+            # The refused PATCH must not have written the intent.
+            from persistence.models import Requirement
+
+            row = Requirement.unscoped.get(id=created.id)
+            assert row.allocation_intent != "not_allocatable"
+
+        assert str(exc_info.value) == (
+            "Deallocate the requirement before marking it not_allocatable."
+        )
+
+    def test_update_sets_suspect_false_without_propagation(self):
+        """An explicit `suspect=False` clears the flag and does not propagate.
+
+        The SN-30 propagation trigger is title/description only, so a
+        suspect-only change must leave `propagate_suspect_status` untouched.
+        """
+        from persistence.models import Requirement
+        from persistence.tests.factories import (
+            active_tenant,
+            editor_ctx,
+            make_requirement,
+            make_workspace,
+        )
+
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant)
+            ctx = editor_ctx(tenant, ws)
+            created = make_requirement(ws, title="Suspect row", suspect=True)
+
+            svc = RequirementService()
+            svc._preset_policy = MagicMock(
+                is_change_reason_required=MagicMock(return_value=False)
+            )
+
+            with (
+                patch.object(svc, "_emit_event"),
+                patch.object(
+                    svc._trace_link_service, "propagate_suspect_status"
+                ) as mock_propagate,
+            ):
+                svc.update_requirement(
+                    requirement_id=created.id, ctx=ctx, suspect=False
+                )
+
+            mock_propagate.assert_not_called()
+            assert Requirement.unscoped.get(id=created.id).suspect is False
+
+    def test_update_title_propagates_suspect_status_once(self):
+        """A title-only PATCH fires `propagate_suspect_status` exactly once."""
+        from persistence.tests.factories import (
+            active_tenant,
+            editor_ctx,
+            make_requirement,
+            make_workspace,
+        )
+
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant)
+            ctx = editor_ctx(tenant, ws)
+            created = make_requirement(ws, title="Before")
+
+            svc = RequirementService()
+            svc._preset_policy = MagicMock(
+                is_change_reason_required=MagicMock(return_value=False)
+            )
+
+            with (
+                patch.object(svc, "_emit_event"),
+                patch.object(
+                    svc._trace_link_service, "propagate_suspect_status"
+                ) as mock_propagate,
+            ):
+                svc.update_requirement(
+                    requirement_id=created.id, ctx=ctx, title="After"
+                )
+
+            mock_propagate.assert_called_once_with(created.artifact_id, ctx)
+
 
 # ---------------------------------------------------------------------------
 # delete_requirement
