@@ -52,7 +52,12 @@ import { useTreeExpansion } from "./use-tree-expansion";
 import { useTreeKeyboard } from "./use-tree-keyboard";
 import { useTreeReorder } from "./use-tree-reorder";
 import { useTreeSearch } from "./use-tree-search";
-import { buildInternalTree, describeMoveTarget, flattenVisible } from "./workspace-tree.logic";
+import {
+  buildInternalTree,
+  describeMoveTarget,
+  flattenVisible,
+  type FlatRow,
+} from "./workspace-tree.logic";
 import styles from "./workspace-tree.module.css";
 
 // ---------------------------------------------------------------------------
@@ -727,6 +732,42 @@ export function WorkspaceTree({
     [renderedNodes, moveNodeId]
   );
 
+  // Option E1: the virtualized and non-virtualized branches render the same
+  // row. Only the virtualizer's per-row positioning style is additive, so the
+  // shared prop block lives here and cannot drift between the two paths.
+  const renderTreeRow = (row: FlatRow, rowStyle?: CSSProperties): JSX.Element => {
+    const { internal, hasChildren, isExpanded, level, setSize, posInSet } = row;
+    return (
+      <TreeRow
+        key={internal.node.id}
+        node={internal.node}
+        depth={internal.depth}
+        level={level}
+        setSize={setSize}
+        posInSet={posInSet}
+        isSelected={artifactNodeId(internal.node) === selectedId}
+        isFocused={internal.node.id === effectiveFocusedId}
+        hasChildren={hasChildren}
+        isExpanded={isExpanded}
+        containsSelection={!isExpanded && selectedAncestorIds.has(internal.node.id)}
+        showLevelBadge={showLevelBadge}
+        showsField={showsField}
+        onAddChild={onAddChild}
+        renderRow={renderRow}
+        testIdPrefix={testId}
+        onSelect={onSelect}
+        onToggle={toggleExpand}
+        onRowRef={registerRowRef}
+        onFocusRow={setFocusedId}
+        dragProps={rowDragProps}
+        labels={rowLabels}
+        onRequestMove={dndEnabled && !groupViewActive ? setMoveNodeId : undefined}
+        canReorder={Boolean(onReorder) && !internal.node.isGroupFolder}
+        rowStyle={rowStyle}
+      />
+    );
+  };
+
   return (
     <TreeDisplayFieldsProvider fields={displayFields}>
       <div data-testid={testId} className={styles.treeRoot}>
@@ -796,39 +837,11 @@ export function WorkspaceTree({
               className={styles.treeListVirtual}
               style={virtualListStyle}
             >
-              {rowVirtualizer.getVirtualItems().map((virtualRow) => {
-                const { internal, hasChildren, isExpanded, level, setSize, posInSet } =
-                  visibleRows[virtualRow.index];
-                return (
-                  <TreeRow
-                    key={internal.node.id}
-                    node={internal.node}
-                    depth={internal.depth}
-                    level={level}
-                    setSize={setSize}
-                    posInSet={posInSet}
-                    isSelected={artifactNodeId(internal.node) === selectedId}
-                    isFocused={internal.node.id === effectiveFocusedId}
-                    hasChildren={hasChildren}
-                    isExpanded={isExpanded}
-                    containsSelection={!isExpanded && selectedAncestorIds.has(internal.node.id)}
-                    showLevelBadge={showLevelBadge}
-                    showsField={showsField}
-                    onAddChild={onAddChild}
-                    renderRow={renderRow}
-                    testIdPrefix={testId}
-                    onSelect={onSelect}
-                    onToggle={toggleExpand}
-                    onRowRef={registerRowRef}
-                    onFocusRow={setFocusedId}
-                    dragProps={rowDragProps}
-                    labels={rowLabels}
-                    onRequestMove={dndEnabled && !groupViewActive ? setMoveNodeId : undefined}
-                    canReorder={Boolean(onReorder) && !internal.node.isGroupFolder}
-                    rowStyle={rowPositionStyle(virtualRow.start)}
-                  />
-                );
-              })}
+              {rowVirtualizer
+                .getVirtualItems()
+                .map((virtualRow) =>
+                  renderTreeRow(visibleRows[virtualRow.index], rowPositionStyle(virtualRow.start))
+                )}
             </ul>
           </div>
         ) : (
@@ -839,34 +852,7 @@ export function WorkspaceTree({
             onKeyDown={handleTreeKeyDown}
             className={styles.treeList}
           >
-            {visibleRows.map(({ internal, hasChildren, isExpanded, level, setSize, posInSet }) => (
-              <TreeRow
-                key={internal.node.id}
-                node={internal.node}
-                depth={internal.depth}
-                level={level}
-                setSize={setSize}
-                posInSet={posInSet}
-                isSelected={artifactNodeId(internal.node) === selectedId}
-                isFocused={internal.node.id === effectiveFocusedId}
-                hasChildren={hasChildren}
-                isExpanded={isExpanded}
-                containsSelection={!isExpanded && selectedAncestorIds.has(internal.node.id)}
-                showLevelBadge={showLevelBadge}
-                showsField={showsField}
-                onAddChild={onAddChild}
-                renderRow={renderRow}
-                testIdPrefix={testId}
-                onSelect={onSelect}
-                onToggle={toggleExpand}
-                onRowRef={registerRowRef}
-                onFocusRow={setFocusedId}
-                dragProps={rowDragProps}
-                labels={rowLabels}
-                onRequestMove={dndEnabled && !groupViewActive ? setMoveNodeId : undefined}
-                canReorder={Boolean(onReorder) && !internal.node.isGroupFolder}
-              />
-            ))}
+            {visibleRows.map((row) => renderTreeRow(row))}
           </ul>
         )}
 

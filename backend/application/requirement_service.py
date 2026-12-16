@@ -28,7 +28,7 @@ import functools
 import logging
 import re
 from dataclasses import asdict, dataclass, field, is_dataclass
-from typing import Any
+from typing import Any, NamedTuple
 from uuid import UUID
 
 from django.core.cache import cache
@@ -195,6 +195,39 @@ def _dto_value(value: object) -> Any:
     nullable-field "clear to NULL" path keeps its distinct meaning.
     """
     return None if value is _UNSET else value
+
+
+class _UpdateLocals(NamedTuple):
+    """The resolved service-locals of :meth:`RequirementService.update_requirement`.
+
+    R2C-003: the DTO-driven update body needs exactly the locals the legacy
+    keyword body declared inline. Resolving them once, here, keeps that body a
+    pure transcription — every downstream ``is not None`` / ``is not _UNSET``
+    check keeps its original meaning.
+
+    The first group went through :func:`_dto_value`, so ``UNSET`` and an
+    explicit ``None`` both read as ``None`` ("unchanged"). The trailing group
+    keeps the ``UNSET`` sentinel: its ``is not _UNSET`` branches are the
+    load-bearing partial-PATCH distinction between "omitted" and "clear to
+    NULL", so it must stay distinguishable from an explicit ``None``.
+    """
+
+    title: Any
+    description: Any
+    acceptance_criteria: Any
+    rationale: Any
+    source: Any
+    category: Any
+    change_reason: Any
+    type: Any
+    suspect: Any
+    allocation_intent: Any
+    expected_version: Any
+    complexity_fibonacci: object
+    verification_method: object
+    parent_id: object
+    uid: object
+    custom_fields: object
 
 
 #: #2294: the ``pl_artifact.parent_id`` foreign key. Its constraint name carries
@@ -1045,6 +1078,95 @@ class RequirementService(ServiceBase):
                 change_reason=change_reason or "",
             )
 
+    def _resolve_update_locals(self, command: RequirementUpdate) -> _UpdateLocals:
+        """Resolve *command* into the locals the update body works with.
+
+        Pure transcription of the pre-DTO locals (R2C-003): the split between
+        :func:`_dto_value` and the raw ``UNSET``-carrying fields is the whole
+        point, so it is documented on :class:`_UpdateLocals` and reproduced
+        here one-to-one.
+        """
+        return _UpdateLocals(
+            title=_dto_value(command.title),
+            description=_dto_value(command.description),
+            acceptance_criteria=_dto_value(command.acceptance_criteria),
+            rationale=_dto_value(command.rationale),
+            source=_dto_value(command.source),
+            category=_dto_value(command.category),
+            change_reason=_dto_value(command.change_reason),
+            type=_dto_value(command.type),
+            suspect=_dto_value(command.suspect),
+            allocation_intent=_dto_value(command.allocation_intent),
+            expected_version=_dto_value(command.expected_version),
+            complexity_fibonacci=command.complexity_fibonacci,
+            verification_method=command.verification_method,
+            parent_id=command.parent_id,
+            uid=command.uid,
+            custom_fields=command.custom_fields,
+        )
+
+    def _apply_suspect_flag(
+        self, requirement: Requirement, suspect: bool | None
+    ) -> bool:
+        """Assign the ``suspect`` flag in memory (SN-30) and report whether the
+        attribute was set.
+
+        ``suspect=None`` — the :func:`_dto_value` resolution of an omitted or
+        explicitly ``None`` command field — means "unchanged", so a PATCH that
+        does not mention ``suspect`` never clears a marker another writer set.
+        The ``hasattr`` guard keeps the update path working for a Requirement
+        instance that carries no such column.
+
+        The *changed_critical* trigger that decides whether
+        ``propagate_suspect_status`` runs (derived from title/description being
+        supplied) and the persistence of the attribute (in
+        :meth:`_persist_requirement_update`) are separate concerns and stay
+        with the caller.
+        """
+        if suspect is None:
+            return False
+        if not hasattr(requirement, "suspect"):
+            return False
+        requirement.suspect = suspect
+        return True
+
+    def _apply_allocation_intent(
+        self, requirement: Requirement, allocation_intent: str | None
+    ) -> None:
+        """Apply the P2 ``allocation_intent`` of :meth:`update_requirement`.
+
+        ``None`` means "unchanged" here too (the historical gate was
+        ``if allocation_intent is not None``), so that gate lives inside this
+        stage instead of at the call site.
+
+        Raises:
+            ValidationError: *allocation_intent* is not an
+                :class:`~persistence.models.AllocationIntent` value, or it is
+                ``not_allocatable`` while the Requirement still has a live
+                ``allocated-to`` edge — the flag is a deliberate exclusion, so
+                it must not contradict an existing allocation.
+        """
+        if allocation_intent is None:
+            return
+        from persistence.models import AllocationIntent, TraceLink
+
+        if allocation_intent not in AllocationIntent.values:
+            raise ValidationError(
+                f"Unknown allocation_intent: {allocation_intent!r}"
+            )
+        if (
+            allocation_intent == AllocationIntent.NOT_ALLOCATABLE
+            and TraceLink.objects.filter(
+                source_id=requirement.artifact_id,
+                link_type="allocated-to",
+            ).exists()
+        ):
+            raise ValidationError(
+                "Deallocate the requirement before marking it "
+                "not_allocatable."
+            )
+        requirement.allocation_intent = allocation_intent
+
     @atomic_transaction
     def update_requirement(
         self,
@@ -1140,30 +1262,27 @@ class RequirementService(ServiceBase):
     ) -> Requirement:
         """DTO-driven implementation of :meth:`update_requirement`.
 
-        Resolves the command into the same locals the legacy body used, so the
-        write logic below is unchanged. Fields that historically used ``None``
-        as "unchanged" go through :func:`_dto_value` (``UNSET`` and ``None``
-        both become ``None``); the nullable SE/hierarchy fields keep their
-        ``UNSET`` sentinel so an explicit ``None`` still clears them.
+        Resolves the command into the same locals the legacy body used (see
+        :meth:`_resolve_update_locals`), so the write logic below is unchanged.
         """
-        title = _dto_value(command.title)
-        description = _dto_value(command.description)
-        acceptance_criteria = _dto_value(command.acceptance_criteria)
-        rationale = _dto_value(command.rationale)
-        source = _dto_value(command.source)
-        category = _dto_value(command.category)
-        change_reason = _dto_value(command.change_reason)
-        type = _dto_value(command.type)
-        suspect = _dto_value(command.suspect)
-        allocation_intent = _dto_value(command.allocation_intent)
-        expected_version = _dto_value(command.expected_version)
-        # These keep UNSET: their ``is not _UNSET`` branches are the load-bearing
-        # partial-PATCH distinction between "omitted" and "clear to NULL".
-        complexity_fibonacci = command.complexity_fibonacci
-        verification_method = command.verification_method
-        parent_id = command.parent_id
-        uid = command.uid
-        custom_fields = command.custom_fields
+        (
+            title,
+            description,
+            acceptance_criteria,
+            rationale,
+            source,
+            category,
+            change_reason,
+            type,
+            suspect,
+            allocation_intent,
+            expected_version,
+            complexity_fibonacci,
+            verification_method,
+            parent_id,
+            uid,
+            custom_fields,
+        ) = self._resolve_update_locals(command)
 
         requirement = self._load_requirement_for_update(
             requirement_id, ctx, expected_version
@@ -1213,29 +1332,8 @@ class RequirementService(ServiceBase):
         # settable field on this method at all, see the docstring above).
         changed_critical = any(x is not None for x in [title, description])
 
-        if hasattr(requirement, "suspect"):
-            if suspect is not None:
-                requirement.suspect = suspect
-
-        if allocation_intent is not None:
-            from persistence.models import AllocationIntent, TraceLink
-
-            if allocation_intent not in AllocationIntent.values:
-                raise ValidationError(
-                    f"Unknown allocation_intent: {allocation_intent!r}"
-                )
-            if (
-                allocation_intent == AllocationIntent.NOT_ALLOCATABLE
-                and TraceLink.objects.filter(
-                    source_id=requirement.artifact_id,
-                    link_type="allocated-to",
-                ).exists()
-            ):
-                raise ValidationError(
-                    "Deallocate the requirement before marking it "
-                    "not_allocatable."
-                )
-            requirement.allocation_intent = allocation_intent
+        self._apply_suspect_flag(requirement, suspect)
+        self._apply_allocation_intent(requirement, allocation_intent)
 
         self._persist_requirement_update(
             requirement,

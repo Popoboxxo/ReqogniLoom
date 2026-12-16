@@ -25,6 +25,9 @@
  * `minWidths[0] … effMax` with
  * `effMax = min(70% × contentWidth, contentWidth − minWidths[1] − dividerWidth)`
  * measured at runtime from the content box (no new width media query). The
+ * derivation itself is the pure `resolveSplitGeometry` in `./geometry`, so the
+ * numbers are testable without a rendered component; this file owns the
+ * measurement, the controlled/uncontrolled state and the rendering. The
  * optional `moduleType` selects a per-module default. Persistence is supplied
  * by Task 9 through the controlled `treeWidth` / `onTreeWidthChange` seam;
  * until then the component keeps a local fallback so the divider is fully
@@ -45,8 +48,9 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 
+import { DEFAULT_MIN_WIDTHS, DEFAULT_RATIO, resolveSplitGeometry } from "./geometry";
 import { useSplitViewMobileState } from "./useSplitViewMobileState";
-import { computeTreeWidthEffMax } from "../../hooks/useTreeWidth";
+import { clampTreeWidth } from "../../hooks/useTreeWidth";
 
 /** Props for the generic SplitView component. */
 export interface SplitViewProps {
@@ -120,24 +124,10 @@ export interface SplitViewProps {
   detailOwnScroll?: boolean;
 }
 
-const DEFAULT_RATIO: [number, number] = [40, 60];
-const DEFAULT_MIN_WIDTHS: [number, number] = [380, 520];
-
 /** ADR-030 divider geometry and keyboard steps. */
 const DIVIDER_TARGET_PX = 24;
 const TREE_WIDTH_STEP_PX = 16;
 const TREE_WIDTH_SHIFT_STEP_PX = 64;
-
-/**
- * Task 8 fallback defaults; Task 9 replaces these with the persisted
- * `useTreeWidth` defaults per module. Out-of-range values are clamped.
- */
-const DEFAULT_TREE_WIDTH_BY_MODULE: Readonly<Record<string, number>> = {
-  adr: 350,
-  adrs: 350,
-  requirement: 424,
-  requirements: 424,
-};
 
 /** Scroll model shared by every scroll surface in SplitView: ch. 7.1
  * (`overscroll-behavior: contain`) and ch. 7.3 (`scrollbar-gutter: stable`).
@@ -193,12 +183,6 @@ const DIVIDER_STYLE: React.CSSProperties = {
 // pinned by tests reading the rendered inline style (`getComputedStyle` /
 // `toHaveStyle`; vitest's `css: false` means CSS Modules never load).
 // ---------------------------------------------------------------------------
-
-/** Clamp helper — clamp always wins over a ratio initial value or a stored width. */
-function clampWidth(width: number, lower: number, upper: number): number {
-  if (!Number.isFinite(width)) return lower;
-  return Math.round(Math.min(Math.max(width, lower), Math.max(lower, upper)));
-}
 
 /**
  * Generic SplitView Component — implements REQ-L1-084 / ADR-030
@@ -266,29 +250,21 @@ export const SplitView = React.forwardRef<HTMLDivElement, SplitViewProps>(
       };
     }, [listContainerRef]);
 
-    const detailMin = minWidths[1];
-    // Issue #2105: the list's lower clamp must yield when the row cannot hold
-    // `lower + divider + detailMin`. Without this the detail pane's own
-    // `min-width` overflows the row (720px available at 768×1024 vs
-    // 320 + 24 + 448 = 792) and the overflow is clipped, taking the inspector
-    // rail's hit-test area with it. On wide rows the expression is a no-op,
-    // so desktop geometry is unchanged. An unmeasured row (`contentWidth` 0,
-    // e.g. a pane inside a hidden tab) keeps the token floor instead of
-    // collapsing to 0 — the ResizeObserver corrects it once it is visible.
-    const lower =
-      contentWidth > 0
-        ? Math.min(minWidths[0], Math.max(0, contentWidth - detailMin - DIVIDER_TARGET_PX))
-        : minWidths[0];
-    const effMax = computeTreeWidthEffMax(contentWidth, lower, detailMin);
-    const ratioInitial = clampWidth((ratio[0] / 100) * contentWidth, lower, effMax);
-
-    const moduleDefault = moduleType ? DEFAULT_TREE_WIDTH_BY_MODULE[moduleType] : undefined;
-    const defaultRaw = defaultTreeWidth ?? moduleDefault ?? (ratio[0] / 100) * contentWidth;
-    const defaultWidth = clampWidth(defaultRaw, lower, effMax);
+    // ADR-030 / issue #2105 geometry — extracted to the pure
+    // `resolveSplitGeometry` in `./geometry` so the bounds and the two derived
+    // widths are testable without a rendered component. This component supplies
+    // the measurement (`contentWidth`) and the configuration, nothing else.
+    const { detailMin, lower, effMax, ratioInitial, defaultWidth } = resolveSplitGeometry({
+      contentWidth,
+      minWidths,
+      ratio,
+      moduleType,
+      defaultTreeWidth,
+    });
 
     const isControlled = treeWidth !== undefined;
     const [localWidth, setLocalWidth] = React.useState<number | null>(null);
-    const currentWidth = clampWidth(
+    const currentWidth = clampTreeWidth(
       isControlled ? (treeWidth as number) : (localWidth ?? ratioInitial),
       lower,
       effMax
@@ -296,7 +272,7 @@ export const SplitView = React.forwardRef<HTMLDivElement, SplitViewProps>(
 
     const commitWidth = React.useCallback(
       (raw: number): void => {
-        const next = clampWidth(raw, lower, effMax);
+        const next = clampTreeWidth(raw, lower, effMax);
         if (!isControlled) setLocalWidth(next);
         onTreeWidthChange?.(next);
       },

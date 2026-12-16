@@ -701,6 +701,47 @@ describe("WorkspaceTree — virtualization (REQ-091)", () => {
     renderTree({ nodes: LARGE_NODES, virtualize: true });
     expect(screen.queryAllByRole("treeitem").length).toBeLessThan(LARGE_NODES.length);
   });
+
+  it("renders virtualized and non-virtualized rows with identical ARIA/data attributes and classes", () => {
+    const rowAttributesWithoutStyle = (row: Element): Record<string, string> =>
+      Object.fromEntries(
+        [...row.attributes]
+          .filter((attribute) => attribute.name !== "style")
+          .map((attribute) => [attribute.name, attribute.value])
+      );
+
+    const offsetHeightSpy = vi
+      .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+      .mockReturnValue(340);
+    const offsetWidthSpy = vi
+      .spyOn(HTMLElement.prototype, "offsetWidth", "get")
+      .mockReturnValue(800);
+    const clientHeightSpy = vi
+      .spyOn(HTMLElement.prototype, "clientHeight", "get")
+      .mockReturnValue(340);
+    const clientWidthSpy = vi
+      .spyOn(HTMLElement.prototype, "clientWidth", "get")
+      .mockReturnValue(800);
+
+    try {
+      const plainRender = renderTree({ nodes: LARGE_NODES });
+      const plainRow = screen.getByTestId("workspace-tree-node-v0");
+      expect(plainRow).toHaveTextContent("Node 0");
+      const plainAttributes = rowAttributesWithoutStyle(plainRow);
+      const plainInnerHtml = plainRow.innerHTML;
+      plainRender.unmount();
+
+      renderTree({ nodes: LARGE_NODES, virtualize: true });
+      const virtualRow = screen.getByTestId("workspace-tree-node-v0");
+      expect(rowAttributesWithoutStyle(virtualRow)).toEqual(plainAttributes);
+      expect(virtualRow.innerHTML).toBe(plainInnerHtml);
+    } finally {
+      offsetHeightSpy.mockRestore();
+      offsetWidthSpy.mockRestore();
+      clientHeightSpy.mockRestore();
+      clientWidthSpy.mockRestore();
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------

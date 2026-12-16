@@ -821,7 +821,7 @@ class MemoryToolGroup(BaseToolGroup):
         the cap bit.
         """
         def _call() -> dict[str, Any]:
-            from memory.memory_rest import EXPORT_MAX_ROWS
+            from application.memory_admin_service import EXPORT_MAX_ROWS
 
             result = MemoryAdminService().list_entries(
                 auth_context, scope="global", page=1, page_size=EXPORT_MAX_ROWS
@@ -845,14 +845,16 @@ class MemoryToolGroup(BaseToolGroup):
         admin tools, ``MemorySettingsService`` has no ctx-based check by design
         (the REST view gates it), so the same ``MemoryPolicy`` System-Admin gate
         the REST twin applies is enforced here. The env-var overlay is reused
-        from the REST view so both transports report the identical effective
-        configuration instead of drifting.
+        from ``application.memory_settings_service`` so both transports report
+        the identical effective configuration instead of drifting.
         """
         def _call() -> dict[str, Any]:
             MemoryPolicy.assert_can_purge(auth_context)
-            from memory.memory_rest import _with_env_fallback
+            from application.memory_settings_service import (
+                effective_settings_with_env_fallback,
+            )
 
-            return _with_env_fallback(
+            return effective_settings_with_env_fallback(
                 MemorySettingsService().get_effective_settings()
             )
 

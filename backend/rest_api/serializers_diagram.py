@@ -27,7 +27,7 @@ from diagram.node_graph import (
     SCHEMA_VERSION,
     STYLE_ACCENTS,
 )
-from rest_api.serializers import UnknownFieldRejectionMixin
+from rest_api.serializers_common import UnknownFieldRejectionMixin
 
 # ---------------------------------------------------------------------------
 # Canvas Stroke Serializers (IF-L1-058, IF-L1-060)

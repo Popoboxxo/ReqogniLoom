@@ -13,8 +13,11 @@ import type { Requirement } from "../../types";
 import {
   buildAiActions,
   buildArtifactIdMap,
+  buildCreatePayload,
   buildCurrentVersion,
+  buildDefinitionCreatePayload,
   resolveArtifactId,
+  resolveRequirement,
 } from "./requirement-editors.logic";
 
 const t = ((key: string, fallback?: string) => fallback ?? key) as unknown as TFunction;
@@ -81,5 +84,77 @@ describe("buildAiActions", () => {
     actions[1].onClick();
     expect(derive).toHaveBeenCalledOnce();
     expect(testcase).toHaveBeenCalledOnce();
+  });
+});
+
+describe("resolveRequirement", () => {
+  it("returns undefined for a missing id or a null/blank selection", () => {
+    const rows = [requirement({ id: "req-1" })];
+    expect(resolveRequirement(rows, null)).toBeUndefined();
+    expect(resolveRequirement(rows, "")).toBeUndefined();
+    expect(resolveRequirement(rows, "unknown")).toBeUndefined();
+    expect(resolveRequirement([], "req-1")).toBeUndefined();
+  });
+
+  it("looks the row up from the current list so a refresh resolves to the new row", () => {
+    const oldRow = requirement({ id: "req-1", title: "old" });
+    const refreshedRow = requirement({ id: "req-1", title: "refreshed" });
+    expect(resolveRequirement([oldRow], "req-1")).toBe(oldRow);
+    expect(resolveRequirement([refreshedRow], "req-1")).toBe(refreshedRow);
+    expect(resolveRequirement([refreshedRow], "req-1")?.title).toBe("refreshed");
+  });
+});
+
+describe("buildCreatePayload", () => {
+  it("returns null for empty or whitespace-only titles", () => {
+    expect(buildCreatePayload("ws-1", "", "desc", "functional")).toBeNull();
+    expect(buildCreatePayload("ws-1", "   ", "desc", "functional")).toBeNull();
+  });
+
+  it("trims the title and only sends optional fields when non-empty", () => {
+    expect(buildCreatePayload("ws-1", "  Title  ", "  Description  ", "functional")).toEqual({
+      workspace_id: "ws-1",
+      title: "Title",
+      description: "Description",
+      category: "functional",
+    });
+    expect(buildCreatePayload("ws-1", "Title", "   ", "")).toEqual({
+      workspace_id: "ws-1",
+      title: "Title",
+    });
+  });
+});
+
+describe("buildDefinitionCreatePayload", () => {
+  it("throws the caller-supplied label for empty or whitespace titles", () => {
+    expect(() =>
+      buildDefinitionCreatePayload({ title: "" }, "ws-1", "Anlegen fehlgeschlagen")
+    ).toThrow("Anlegen fehlgeschlagen");
+    expect(() =>
+      buildDefinitionCreatePayload({ title: "   " }, "ws-1", "Anlegen fehlgeschlagen")
+    ).toThrow("Anlegen fehlgeschlagen");
+    expect(() => buildDefinitionCreatePayload({ title: undefined }, "ws-1", "boom")).toThrow(
+      "boom"
+    );
+    expect(() => buildDefinitionCreatePayload({ title: 42 }, "ws-1", "boom")).toThrow("boom");
+  });
+
+  it("merges form values with the trimmed title and workspace id", () => {
+    expect(
+      buildDefinitionCreatePayload(
+        {
+          title: "  New requirement  ",
+          description: "Some text",
+          custom_fields: { foo: "bar" },
+        },
+        "ws-1",
+        "create failed"
+      )
+    ).toEqual({
+      title: "New requirement",
+      description: "Some text",
+      custom_fields: { foo: "bar" },
+      workspace_id: "ws-1",
+    });
   });
 });

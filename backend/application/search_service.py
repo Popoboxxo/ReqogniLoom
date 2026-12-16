@@ -1700,6 +1700,101 @@ def _annotate_hit_status(
     return annotated
 
 
+def _finalize_hits(
+    hits: list[SearchHit],
+    *,
+    page: int,
+    limit: int,
+    min_score: float,
+    explicit_floor: bool,
+    include_outdated: bool,
+    tenant_id: Any,
+) -> tuple[list[SearchHit], int]:
+    """Filter, rank, floor, paginate and annotate merged search hits.
+
+    The post-merge pipeline of :meth:`SearchService.search`, kept in the exact
+    order the public contract promises:
+
+    1. ONE lifecycle filter (:func:`_filter_outdated_hits`) after all legs are
+       merged and before ranking/counting/pagination (P6 / D13, F1).
+    2. Global ordering by the ordering key DESC, pinned first, title ASC,
+       entity id ASC.
+    3. Relevance floor (:func:`_passes_relevance_floor`) after ranking and
+       before ``total_count``/pagination; ``min_score`` is already resolved
+       (default or explicit), ``explicit_floor`` distinguishes the two.
+    4. ``total_count`` over the surviving filtered set, then the page slice.
+    5. Display-only workflow ``status`` annotation for the final page window
+       only (:func:`_annotate_hit_status`).
+    """
+    # P6 / D13: ONE lifecycle filter for every type, applied after all legs
+    # are merged and before ranking/total_count/pagination. Outdated hits are
+    # excluded by default; ``include_outdated=True`` keeps them and marks
+    # them ``outdated=True``. F1: fail-closed — see the helper.
+    hits = _filter_outdated_hits(
+        hits, include_outdated=include_outdated, tenant_id=tenant_id
+    )
+
+    # Sort by the ordering key DESC. Every score is normalized to [0, 1] at
+    # the point of creation (issue #827): lexical hits occupy [0.5, 1.0] and
+    # therefore land above full-text hits in practice.
+    #
+    # Issue #2260: for a *fused* hit the ordering key is the internal RRF
+    # ``fusion_score`` (a rank quantity, comparable across the passes' native
+    # scales); for an unfused hit it is the absolute ``relevance_score``.
+    # This keeps the ordering exactly as before the fix while the value a
+    # caller reads is a real similarity, never the rank position.
+    #
+    # The key is deliberately a *total* order, in this precedence:
+    #   1. ordering key DESC
+    #   2. pinned first (T-A3-2 / review finding F1) — a pin cannot rely on
+    #      its score alone: _rrf_fuse normalizes by its theoretical maximum,
+    #      so an unpinned hit ranked 0 in all three lists also scores 1.0
+    #      and would otherwise be separated only by the title.
+    #   3. title ASC — stable tiebreaker across entity types (the per-type
+    #      SQL already orders by created_at).
+    #   4. entity id ASC — final, unique tiebreaker (review finding F2,
+    #      DoD "Tiebreaker eindeutig"): two hits with the same score *and*
+    #      title would otherwise be ordered by dict/INSERT order, making the
+    #      emitted ranking non-reproducible across identical calls.
+    def _ordering_key(hit: SearchHit) -> float:
+        if hit.fusion_score is not None:
+            return hit.fusion_score
+        return hit.relevance_score
+
+    hits.sort(key=lambda h: (-_ordering_key(h), not h.pinned, h.title, h.id))
+
+    # Relevance floor (issues #1170, #2260): applied AFTER the global
+    # ranking and BEFORE total_count/pagination, so total_count mirrors the
+    # hits a caller actually gets and the page window is a slice of the
+    # filtered set. ``resolved_min_score == 0`` is the "no filtering" case.
+    #
+    # The DEFAULT floor is a *semantic* floor: a hit that only the literal
+    # lexical/full-text legs produced has no cosine similarity to compare
+    # against (``similarity_raw is None``) and must not be hidden behind a
+    # threshold it was never scored against — otherwise ``mode=keyword``
+    # would lose every description-only full-text match. An EXPLICIT
+    # ``min_score`` is the caller's own contract and filters every hit.
+    if min_score > 0.0:
+        hits = [
+            hit
+            for hit in hits
+            if _passes_relevance_floor(hit, min_score, explicit=explicit_floor)
+        ]
+
+    total_count = len(hits)
+
+    # Apply pagination (REQ-L3-SEARCH-006)
+    offset = (page - 1) * limit
+    page_hits = hits[offset : offset + limit]
+
+    # P6 / D13 / F2: the workflow ``status`` is display-only and resolved
+    # for the final page window only (≤ limit ≤ 100 hits, one batched
+    # projection per type actually present), never per corpus hit.
+    page_hits = _annotate_hit_status(page_hits, tenant_id=tenant_id)
+
+    return page_hits, total_count
+
+
 def _run_fulltext_query(
     entity_type: str,
     spec: _TableSpec,
@@ -2263,73 +2358,15 @@ class SearchService(ServiceBase):
                     )
                     # REQ-L3-SEARCH-009: degrade gracefully (empty results for failed type)
 
-        # P6 / D13: ONE lifecycle filter for every type, applied after all legs
-        # are merged and before ranking/total_count/pagination. Outdated hits are
-        # excluded by default; ``include_outdated=True`` keeps them and marks
-        # them ``outdated=True``. F1: fail-closed — see the helper.
-        hits = _filter_outdated_hits(
-            hits, include_outdated=include_outdated, tenant_id=tenant_id
+        page_hits, total_count = _finalize_hits(
+            hits,
+            page=page,
+            limit=limit,
+            min_score=resolved_min_score,
+            explicit_floor=explicit_floor,
+            include_outdated=include_outdated,
+            tenant_id=tenant_id,
         )
-
-        # Sort by the ordering key DESC. Every score is normalized to [0, 1] at
-        # the point of creation (issue #827): lexical hits occupy [0.5, 1.0] and
-        # therefore land above full-text hits in practice.
-        #
-        # Issue #2260: for a *fused* hit the ordering key is the internal RRF
-        # ``fusion_score`` (a rank quantity, comparable across the passes' native
-        # scales); for an unfused hit it is the absolute ``relevance_score``.
-        # This keeps the ordering exactly as before the fix while the value a
-        # caller reads is a real similarity, never the rank position.
-        #
-        # The key is deliberately a *total* order, in this precedence:
-        #   1. ordering key DESC
-        #   2. pinned first (T-A3-2 / review finding F1) — a pin cannot rely on
-        #      its score alone: _rrf_fuse normalizes by its theoretical maximum,
-        #      so an unpinned hit ranked 0 in all three lists also scores 1.0
-        #      and would otherwise be separated only by the title.
-        #   3. title ASC — stable tiebreaker across entity types (the per-type
-        #      SQL already orders by created_at).
-        #   4. entity id ASC — final, unique tiebreaker (review finding F2,
-        #      DoD "Tiebreaker eindeutig"): two hits with the same score *and*
-        #      title would otherwise be ordered by dict/INSERT order, making the
-        #      emitted ranking non-reproducible across identical calls.
-        def _ordering_key(hit: SearchHit) -> float:
-            if hit.fusion_score is not None:
-                return hit.fusion_score
-            return hit.relevance_score
-
-        hits.sort(key=lambda h: (-_ordering_key(h), not h.pinned, h.title, h.id))
-
-        # Relevance floor (issues #1170, #2260): applied AFTER the global
-        # ranking and BEFORE total_count/pagination, so total_count mirrors the
-        # hits a caller actually gets and the page window is a slice of the
-        # filtered set. ``resolved_min_score == 0`` is the "no filtering" case.
-        #
-        # The DEFAULT floor is a *semantic* floor: a hit that only the literal
-        # lexical/full-text legs produced has no cosine similarity to compare
-        # against (``similarity_raw is None``) and must not be hidden behind a
-        # threshold it was never scored against — otherwise ``mode=keyword``
-        # would lose every description-only full-text match. An EXPLICIT
-        # ``min_score`` is the caller's own contract and filters every hit.
-        if resolved_min_score > 0.0:
-            hits = [
-                hit
-                for hit in hits
-                if _passes_relevance_floor(
-                    hit, resolved_min_score, explicit=explicit_floor
-                )
-            ]
-
-        total_count = len(hits)
-
-        # Apply pagination (REQ-L3-SEARCH-006)
-        offset = (page - 1) * limit
-        page_hits = hits[offset : offset + limit]
-
-        # P6 / D13 / F2: the workflow ``status`` is display-only and resolved
-        # for the final page window only (≤ limit ≤ 100 hits, one batched
-        # projection per type actually present), never per corpus hit.
-        page_hits = _annotate_hit_status(page_hits, tenant_id=tenant_id)
 
         # #1965 timing instrumentation: one structured line per request so a
         # regression to the 23-30s path is diagnosable without a profiler.

@@ -82,10 +82,11 @@ vi.mock("react-i18next", async () => {
 
 import * as requirementsModule from "../../api/requirements";
 import * as workspaceContext from "../../context/WorkspaceContext";
-import { workflowTransitionsApi } from "../../api/workflow-transitions";
+import { workflowTransitionsApi, type WorkflowArtifactType } from "../../api/workflow-transitions";
 import { ForbiddenError } from "../../api/errors";
 
 import ReviewsView from "./ReviewsView";
+import { DIFF_KIND } from "./ReviewDetailPane";
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -538,5 +539,60 @@ describe("ReviewsView (REQ-144 smoke tests)", () => {
       expect(screen.queryByTestId("review-detail-empty")).not.toBeInTheDocument();
       expect(document.querySelector('[data-testid="splitview-detail"]')).toBeNull();
     });
+  });
+});
+
+// Independent reference list of every `WorkflowArtifactType`. Typing the map
+// as `Record<WorkflowArtifactType, true>` makes TypeScript fail the test
+// typecheck when a member is added to the union without updating this list.
+const WORKFLOW_ARTIFACT_TYPES: Record<WorkflowArtifactType, true> = {
+  requirement: true,
+  need: true,
+  adr: true,
+  "test-case": true,
+  risk: true,
+  issue: true,
+  architecture: true,
+  icd: true,
+  glossary: true,
+  diagram: true,
+  goal: true,
+  "main-goal": true,
+  "change-request": true,
+  "test-plan": true,
+};
+
+describe("ReviewDetailPane DIFF_KIND exhaustiveness", () => {
+  const allTypes = Object.keys(WORKFLOW_ARTIFACT_TYPES) as WorkflowArtifactType[];
+
+  it("maps every workflow artifact type (no missing or extra keys)", () => {
+    expect(Object.keys(DIFF_KIND).sort()).toEqual([...allTypes].sort());
+  });
+
+  it("has an explicit entry for every type (null, never undefined)", () => {
+    for (const type of allTypes) {
+      expect(Object.prototype.hasOwnProperty.call(DIFF_KIND, type)).toBe(true);
+      expect(DIFF_KIND[type]).not.toBeUndefined();
+    }
+  });
+
+  it("marks change-request and test-plan explicitly as null (no diff contract)", () => {
+    expect(DIFF_KIND["change-request"]).toBeNull();
+    expect(DIFF_KIND["test-plan"]).toBeNull();
+  });
+
+  it("keeps the existing non-diff type mappings unchanged", () => {
+    expect(DIFF_KIND.requirement).toBe("requirement");
+    expect(DIFF_KIND.need).toBe("stakeholderNeed");
+    expect(DIFF_KIND.adr).toBe("adr");
+    expect(DIFF_KIND["test-case"]).toBe("testCase");
+    expect(DIFF_KIND.risk).toBe("risk");
+    expect(DIFF_KIND.issue).toBe("issue");
+    expect(DIFF_KIND.architecture).toBe("architecture");
+    expect(DIFF_KIND.icd).toBe("icd");
+    expect(DIFF_KIND.glossary).toBe("glossary");
+    expect(DIFF_KIND.diagram).toBe("diagram");
+    expect(DIFF_KIND.goal).toBe("goal");
+    expect(DIFF_KIND["main-goal"]).toBe("mainGoal");
   });
 });

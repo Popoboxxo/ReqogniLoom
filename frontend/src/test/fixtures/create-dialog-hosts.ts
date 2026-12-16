@@ -168,7 +168,14 @@ export const CREATE_DIALOG_CONTRACTS: readonly CreateDialogContract[] = [
     label: "Architecture element create dialog",
     field: "title",
     itemType: "ArchitectureElement",
-    contractFiles: ["ArchitectureEditors/ArchitectureEditors.tsx"],
+    // The route owns the `useFieldContract("ArchitectureElement")` call and the
+    // contract's fetch timing (`enabled: showCreateForm`); the dialog component
+    // it renders owns the `<FormField>` + `controlProps` wiring. Both halves are
+    // inspected, the same way RequirementEditors lists its fallback form.
+    contractFiles: [
+      "ArchitectureEditors/ArchitectureEditors.tsx",
+      "ArchitectureEditors/ArchitectureCreateDialog.tsx",
+    ],
     style: "hook",
   },
   {

@@ -15,6 +15,7 @@ import type { TFunction } from "i18next";
 
 import type { Requirement } from "../../types";
 import type { VersionRef } from "../shared/ArtifactInspector";
+import type { ArtifactFormValues } from "../shared/ArtifactForm";
 import type { AiActionDescriptor } from "../shared/AiActions";
 
 /** Requirement id → backing Artifact id (with an identity fallback). */
@@ -77,4 +78,70 @@ export function buildAiActions(
       testId: "req-derive-testcase-btn",
     },
   ];
+}
+
+/** Shape returned by the create-payload builders (passed to `mutateAsync`). */
+export type CreatePayload = Record<string, unknown> & {
+  workspace_id: string;
+  title: string;
+};
+
+/**
+ * Resolve the requirement a row action targets from the current list. Only the
+ * id is kept in state (a refresh that removes the row must close the dialog
+ * instead of leaving it pointed at a ghost), so this is a pure lookup.
+ */
+export function resolveRequirement(
+  requirements: Requirement[],
+  id: string | null
+): Requirement | undefined {
+  if (!id) {
+    return undefined;
+  }
+  return requirements.find((req) => req.id === id);
+}
+
+/**
+ * Build the payload for the lightweight (non-definition) create form. Returns
+ * null for a blank title so the caller can refuse the submit before any write;
+ * optional fields are only sent when the user actually typed something, so an
+ * empty string cannot clobber a server-side default.
+ */
+export function buildCreatePayload(
+  workspaceId: string,
+  title: string,
+  description: string,
+  category: string
+): CreatePayload | null {
+  const trimmedTitle = title.trim();
+  if (!trimmedTitle) {
+    return null;
+  }
+  return {
+    workspace_id: workspaceId,
+    title: trimmedTitle,
+    ...(description.trim() ? { description: description.trim() } : {}),
+    ...(category ? { category } : {}),
+  };
+}
+
+/**
+ * Build the payload for the definition-driven ArtifactForm. Definition
+ * validation (the required title) stays here so the caller reads as a
+ * straight-line submit.
+ */
+export function buildDefinitionCreatePayload(
+  values: ArtifactFormValues,
+  workspaceId: string,
+  createFailedLabel: string
+): CreatePayload {
+  const title = typeof values.title === "string" ? values.title.trim() : "";
+  if (!title) {
+    throw new Error(createFailedLabel);
+  }
+  return {
+    ...values,
+    workspace_id: workspaceId,
+    title,
+  };
 }

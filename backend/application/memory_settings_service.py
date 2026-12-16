@@ -22,6 +22,13 @@ from uuid import UUID
 from django.db import transaction
 
 from memory.models import SYSTEM_MEMORY_SETTINGS_ID, SystemMemorySettings
+from persistence.qdrant_config import (
+    DEFAULT_QDRANT_COLLECTION_PREFIX,
+    DEFAULT_QDRANT_DISTANCE,
+    DEFAULT_QDRANT_HNSW_EF_CONSTRUCT,
+    DEFAULT_QDRANT_HNSW_M,
+    DEFAULT_QDRANT_TIMEOUT,
+)
 from persistence.transactions import atomic_transaction
 
 logger = logging.getLogger(__name__)
@@ -105,6 +112,54 @@ def _settings_key(key: str) -> str:
     if cls is None:
         return key
     return cls.settings_key or key
+
+
+def effective_settings_with_env_fallback(effective: dict) -> dict:
+    """Fill in the env-var value for every field the DB override left None,
+    so the response's top-level fields are always the ACTUAL effective
+    configuration (override-or-env), not just the raw override row.
+    """
+    import os
+
+    env_defaults = {
+        "embedding_provider": os.environ.get("EMBEDDING_PROVIDER", "sentence-transformers"),
+        "embedding_model_name": os.environ.get("EMBEDDING_MODEL_NAME"),
+        "ollama_base_url": os.environ.get("OLLAMA_BASE_URL"),
+        "embedding_timeout": int(os.environ.get("EMBEDDING_TIMEOUT", "10")),
+        "memory_backend": os.environ.get("MEMORY_BACKEND", "pgvector"),
+        "honcho_base_url": os.environ.get("HONCHO_BASE_URL"),
+        # #1286: honcho dialectic/peer/scope overrides (override-or-env).
+        "honcho_dialectic_level": os.environ.get("HONCHO_DIALECTIC_LEVEL"),
+        "honcho_peer_name": os.environ.get("HONCHO_PEER_NAME"),
+        "honcho_workspace_id": os.environ.get("HONCHO_WORKSPACE_ID"),
+        "honcho_app_id": os.environ.get("HONCHO_APP_ID"),
+        "honcho_session_ttl": (
+            int(os.environ["HONCHO_SESSION_TTL"]) if os.environ.get("HONCHO_SESSION_TTL") else None
+        ),
+        # Read-only: the targeted Honcho service version (best-effort from env;
+        # the UI shows a placeholder when unknown).
+        "honcho_version": os.environ.get("HONCHO_VERSION"),
+        "qdrant_base_url": os.environ.get("QDRANT_BASE_URL"),
+        "qdrant_collection_prefix": os.environ.get(
+            "QDRANT_COLLECTION_PREFIX", DEFAULT_QDRANT_COLLECTION_PREFIX
+        ),
+        "qdrant_distance": os.environ.get("QDRANT_DISTANCE", DEFAULT_QDRANT_DISTANCE),
+        "qdrant_timeout": float(os.environ.get("QDRANT_TIMEOUT", DEFAULT_QDRANT_TIMEOUT)),
+        "qdrant_hnsw_m": int(os.environ.get("QDRANT_HNSW_M", DEFAULT_QDRANT_HNSW_M)),
+        "qdrant_hnsw_ef_construct": int(
+            os.environ.get("QDRANT_HNSW_EF_CONSTRUCT", DEFAULT_QDRANT_HNSW_EF_CONSTRUCT)
+        ),
+        "qdrant_prefer_grpc": os.environ.get("QDRANT_PREFER_GRPC", "").strip().lower()
+        in ("1", "true", "yes", "on"),
+        "memory_write_rate_limit_per_hour": int(
+            os.environ.get("MEMORY_WRITE_RATE_LIMIT_PER_HOUR", "60")
+        ),
+    }
+    out = dict(effective)
+    for field, env_value in env_defaults.items():
+        if out.get(field) is None:
+            out[field] = env_value
+    return out
 
 
 class MemorySettingsService:
@@ -531,4 +586,4 @@ class MemorySettingsService:
         return result
 
 
-__all__ = ["MemorySettingsService"]
+__all__ = ["MemorySettingsService", "effective_settings_with_env_fallback"]

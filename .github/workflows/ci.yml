@@ -546,12 +546,14 @@ jobs:
   # real-provider/live-deployment territory.
   #
   # The dashboard bundle (dashboard/dist/index.js) is plain ES with no build
-  # step, and two node-only checks guard it: plugin_ui_smoke.mjs (render with a
-  # stub host SDK, test ids, curated tool names against the manifest) and
+  # step, and three node-only checks guard it: plugin_ui_smoke.mjs (render with a
+  # stub host SDK, test ids, curated tool names against the manifest),
   # plugin_ui_flow.mjs (runs the components for real and asserts the request
-  # bodies). They were documented in the plugin README but called by no job, so
-  # a change that broke the tab would have passed CI; the second check is what
-  # caught a defect that made 11 of the 12 create flows unusable.
+  # bodies) and plugin_ui_contract.mjs (endpoint/version/tool-list contract plus
+  # the seeding/refresh characterization of the write panels). They were
+  # documented in the plugin README but called by no job, so a change that broke
+  # the tab would have passed CI; the second check is what caught a defect that
+  # made 11 of the 12 create flows unusable.
   hermes-plugin-test:
     name: "Hermes Agent Plugin (integrations/hermes-agent-plugin)"
     runs-on: ubuntu-latest
@@ -604,6 +606,12 @@ jobs:
         # handlers) and checks the arguments the tab builds: only declared
         # parameters, and untouched optional fields absent rather than empty.
         run: node integrations/hermes-agent-plugin/tests/plugin_ui_flow.mjs
+
+      - name: Verify the dashboard contract and seeding characterization
+        # Guards the API route set against plugin_api.py, PLUGIN_VERSION against
+        # manifest.json, MCP tool names against the tool manifest, and the
+        # current seeding/refresh behaviour of the five write panels.
+        run: node integrations/hermes-agent-plugin/tests/plugin_ui_contract.mjs
 
   # #2286: integrations/hermes-plugin/reqogniloom commits a package.json and a
   # package-lock.json, and until now NO job installed, tested or built it. The

@@ -33,10 +33,10 @@ import { getArtifactRoute } from "../../utils/artifactRoutes";
 import { useTraceFooterVisible } from "../../hooks/useTraceFooterVisible";
 import { useTreeWidth } from "../../hooks/useTreeWidth";
 import { ArchitectureArtifactForm } from "./ArchitectureArtifactForm";
+import { ArchitectureCreateDialog } from "./ArchitectureCreateDialog";
 import { ArchitectureLegend } from "./ArchitectureLegend";
 import { Dialog } from "../shared/Dialog";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
-import { SAVE_SHORTCUT_ARIA } from "../../hooks/useSaveShortcut";
 import { useRequiredValidation } from "../shared/useRequiredValidation";
 import { TraceLinkPanel } from "../shared/TraceLinkPanel";
 import { DeriveRequirementForm } from "../shared/DeriveRequirementForm";
@@ -53,23 +53,17 @@ import { useArchitectureDerive } from "./use-architecture-derive";
 import { useArchitectureDecompose } from "./use-architecture-decompose";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { isPlaceholderWorkspaceId } from "../../utils/workspaceId";
-import type { ElementType } from "../../types";
 import {
   buildAiActions,
   buildArchSummary,
-  buildParentOptionLabel,
   buildParentOptions,
   buildTreeNodes,
-  ELEMENT_TYPE_OPTIONS,
   filterElements,
 } from "./architecture-editors.logic";
 import { useArchitectureInspector } from "./use-architecture-inspector";
 import { useArchitectureListActions } from "./use-architecture-list-actions";
 import { useArchitectureSelection } from "./use-architecture-selection";
 import styles from "./ArchitectureEditors.module.css";
-// F-04 (code review, 2026-08-19): shared create-form field styles.
-import fieldHints from "../shared/FieldHints.module.css";
-import { FormField } from "../shared/FormField";
 import { useFieldContract } from "../../hooks/useFieldContract";
 
 // (Style helpers and dialog moved to ArchitectureForm component)
@@ -379,175 +373,40 @@ export default function ArchitectureEditors(): JSX.Element {
       )}
 
       {/* Inline create form — F-08: wrapped in the shared Dialog primitive
-          (GESAMTTEST_BERICHT 2026-08-21 §5 finding 8); form markup unchanged. */}
+          (GESAMTTEST_BERICHT 2026-08-21 §5 finding 8). The render decision and
+          every piece of state stay here; the markup lives in
+          <ArchitectureCreateDialog>, which is mounted only while the dialog is
+          open — the same mount/unmount timing as the inline block it replaced
+          (the primitive portals into `document.body`, so its position in this
+          JSX never defined the DOM position).
+          `field` is passed down, not re-resolved: the single
+          `useFieldContract("ArchitectureElement")` call above stays the one
+          place the contract is fetched (#1392/#1393). */}
       {showCreateForm && (
-        <Dialog
-          title={t("arch.newElementTitle")}
-          onClose={handleCancelCreate}
+        <ArchitectureCreateDialog
+          t={t}
+          onCancel={handleCancelCreate}
+          onSubmit={() => void handleInlineCreate()}
+          formRef={createFormRef}
           initialFocusRef={newTitleInputRef}
           triggerRef={createTriggerRef}
-          testId="arch-new-dialog"
-        >
-          <form
-            ref={createFormRef}
-            // Native `required` on the controls (via `field(...).controlProps`)
-            // carries the `:required` semantics; `noValidate` keeps the browser
-            // bubble from pre-empting the app's own `details[].field` error flow.
-            noValidate
-            onSubmit={(e) => {
-              e.preventDefault();
-              void handleInlineCreate();
-            }}
-            className={styles.createForm}
-          >
-            {/* #955: the input carried no id/name/aria-label and this label had
-              no `htmlFor`, so the field had no accessible name — only a
-              placeholder. Mirrors the description field's `htmlFor`/`id` pair
-              right below. */}
-            {/* #1393: required marker + #1392: `maxLength` from the server
-              contract (`ArchitectureElement.title` is 500 characters). */}
-            <FormField
-              htmlFor="arch-new-title"
-              label={t("editor.title", "Title")}
-              required={field("title").required}
-              // #1732: the empty-title refusal is a click-time message at the
-              // field (role="alert" via FormField), not a disabled button with
-              // a standing hint.
-              error={requiredErrors.title ?? createFieldErrors.title?.join(", ")}
-              labelClassName={styles.createTitleLabel}
-            >
-              <input
-                id="arch-new-title"
-                data-testid="arch-new-title-input"
-                ref={newTitleInputRef}
-                type="text"
-                value={newTitle}
-                onChange={(e) => {
-                  setNewTitle(e.target.value);
-                  clearError("title");
-                }}
-                placeholder={t("arch.newElementTitle")}
-                className={styles.createTitleInput}
-                {...field("title").controlProps}
-              />
-            </FormField>
-            {/* BUG-11: description — an ordinary architectureApi.create() field
-              the backend already accepts, previously missing here. */}
-            <FormField
-              htmlFor="arch-new-description"
-              label={t("editor.description")}
-              required={field("description").required}
-              error={createFieldErrors.description?.join(", ")}
-              labelClassName={fieldHints.createLabelInline}
-            >
-              <textarea
-                id="arch-new-description"
-                data-testid="arch-new-description-input"
-                value={newDescription}
-                onChange={(e) => setNewDescription(e.target.value)}
-                rows={3}
-                className={fieldHints.createInput}
-                {...field("description").controlProps}
-              />
-            </FormField>
-
-            {/* GitHub #2353: the dialog used to hardcode `element_type:
-              "component"` and had no parent picker, so `function` elements
-              (the only type that accepts a Requirement trace link, #2349)
-              were unreachable from the UI. Both fields are optional; the
-              defaults reproduce the old payload exactly. */}
-            <FormField
-              htmlFor="arch-new-type"
-              label={t("arch.elementType")}
-              required={false}
-              labelClassName={fieldHints.createLabelInline}
-            >
-              <select
-                id="arch-new-type"
-                data-testid="arch-new-type-select"
-                value={newElementType}
-                onChange={(e) => setNewElementType(e.target.value as ElementType)}
-                className={fieldHints.createInput}
-              >
-                {ELEMENT_TYPE_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {t(option.labelKey)}
-                  </option>
-                ))}
-              </select>
-            </FormField>
-            {/* Filter first: the workspace may hold many elements, and a native
-              select alone is only usable for short lists. */}
-            <FormField
-              htmlFor="arch-new-parent-filter"
-              label={t("arch.parentFilter")}
-              required={false}
-              labelClassName={fieldHints.createLabelInline}
-            >
-              <input
-                id="arch-new-parent-filter"
-                data-testid="arch-new-parent-filter"
-                type="text"
-                value={parentFilter}
-                onChange={(e) => setParentFilter(e.target.value)}
-                // A filter is not a submit control: Enter here must not create
-                // the element from a half-typed dialog.
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") e.preventDefault();
-                }}
-                placeholder={t("arch.parentFilterPlaceholder")}
-                className={fieldHints.createInput}
-              />
-            </FormField>
-            <FormField
-              htmlFor="arch-new-parent"
-              label={t("arch.parentElement")}
-              required={false}
-              labelClassName={fieldHints.createLabelInline}
-            >
-              <select
-                id="arch-new-parent"
-                data-testid="arch-new-parent-select"
-                value={selectedParentId ?? ""}
-                onChange={(e) => setSelectedParentId(e.target.value || null)}
-                className={fieldHints.createInput}
-              >
-                <option value="">{t("arch.noParent")}</option>
-                {parentOptions.map((el) => (
-                  <option key={el.id} value={el.id}>
-                    {buildParentOptionLabel(el)}
-                  </option>
-                ))}
-              </select>
-            </FormField>
-
-            <div className={styles.createActions}>
-              {/* issue #719: shared btn-secondary/btn-primary pair, same as the
-                Adr/Risk/Issue/TestCase/Requirement create dialogs. The inline
-                styles this replaces had no disabled treatment at all, so the
-                submit button looked enabled while `!newTitle.trim()` blocked
-                it. */}
-              <button
-                data-testid="arch-new-cancel-btn"
-                type="button"
-                className="btn-secondary"
-                onClick={handleCancelCreate}
-              >
-                {t("actions.cancel", "Cancel")}
-              </button>
-              <button
-                data-testid="arch-new-save-btn"
-                type="submit"
-                className="btn-primary"
-                disabled={isCreating}
-                aria-keyshortcuts={SAVE_SHORTCUT_ARIA}
-                title={t("artifactForm.saveShortcutHint", "Speichern (Strg/Cmd+S)")}
-              >
-                {isCreating ? t("actions.saving", "Saving...") : t("actions.create", "Erstellen")}
-              </button>
-            </div>
-          </form>
-        </Dialog>
+          field={field}
+          requiredErrors={requiredErrors}
+          clearError={clearError}
+          createFieldErrors={createFieldErrors}
+          newTitle={newTitle}
+          onNewTitleChange={setNewTitle}
+          newDescription={newDescription}
+          onNewDescriptionChange={setNewDescription}
+          newElementType={newElementType}
+          onNewElementTypeChange={setNewElementType}
+          parentFilter={parentFilter}
+          onParentFilterChange={setParentFilter}
+          selectedParentId={selectedParentId}
+          onSelectedParentIdChange={setSelectedParentId}
+          parentOptions={parentOptions}
+          isCreating={isCreating}
+        />
       )}
 
       {/* WorkspaceTree — unified navigation panel (REQ-003).

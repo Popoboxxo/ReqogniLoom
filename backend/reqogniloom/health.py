@@ -797,38 +797,21 @@ def _qdrant_artifact_index_stats() -> dict[str, str]:
         return dict(payload)
 
 
-def _collect_advisory(
-    advisory: dict[str, str],
-    warnings: list[str],
-    *,
-    db_ok: bool,
-    verbose: bool = False,
-) -> None:
-    """Run the advisory (non-status) probes into ``advisory``/``warnings``.
-
-    Per ADR-010 §2/§4 these never become a ``checks`` entry and can never cause
-    ``degraded``/503 — a non-empty warning list only escalates ``ok`` to
-    ``warning`` (HTTP 200).
-
-    ``verbose`` (``GET /health/?verbose=1``) enables the advisory probes that
-    cost a real aggregate query over every embedding table
-    (``embedding_model_drift``, T-A0-6), and the advisory *keys* that publish
-    the deployment's security posture (``qdrant_api_key`` /
-    ``qdrant_api_key_missing``), so the cheap default probe stays cheap and an
-    anonymous caller does not get the store's posture handed to it.
-
-    The ``qdrant_api_key_missing`` **warning text** is deliberately NOT gated:
-    it is the operator signal, and a monitor polling plain ``/health/`` would
-    otherwise never learn that a production store is keyless. It therefore does
-    reveal that the artifact backend is Qdrant — an accepted, documented
-    trade-off (``/health*`` is not meant to be internet-reachable, see
-    ``deploy/README.md``), not a bug this docstring should claim away.
-    """
+def _advisory_django_env(advisory: dict[str, str]) -> None:
+    """Publish the deployment identity (``DJANGO_ENV``) — never a warning."""
     # Deployment identity (Plan D / D3.4, #792 item 18): a non-production
     # DJANGO_ENV marks the dev overlay. Advisory only — never a warning, so
     # ``status`` and monitoring/E2E stay unchanged.
     advisory["django_env"] = django_settings.DJANGO_ENV
 
+
+def _advisory_embedding_dimensions(
+    advisory: dict[str, str],
+    warnings: list[str],
+    *,
+    db_ok: bool,
+) -> None:
+    """Advisory: physical embedding-column width vs. the configured provider."""
     # Embedding-column dimension check (#1018/#1019): the physical pgvector
     # column width is fixed by the last migration that ran, while the
     # configured embedding provider's width is fixed at container start.
@@ -872,6 +855,14 @@ def _collect_advisory(
                     "would remain."
                 )
 
+
+def _advisory_embedding_model_consistency(
+    advisory: dict[str, str],
+    warnings: list[str],
+    *,
+    db_ok: bool,
+) -> None:
+    """Advisory: app vs. Honcho embedding configuration (``memory.W001/W002``)."""
     # App <-> Honcho embedding coupling (T-A0-4, #1317 finding 2): the app and
     # the Honcho memory backend embed through two independently configurable
     # sets of variables (``EMBEDDING_*`` vs ``HONCHO_EMBEDDING_*``). Both write
@@ -921,6 +912,15 @@ def _collect_advisory(
             else:
                 advisory["embedding_model_consistency"] = "ok"
 
+
+def _advisory_embedding_model_drift(
+    advisory: dict[str, str],
+    warnings: list[str],
+    *,
+    db_ok: bool,
+    verbose: bool,
+) -> None:
+    """Advisory: stored vectors written by a model other than the active one."""
     # Embedding-model drift (T-A0-6, ADR-024 O3, #1317 point 3): how many
     # stored vectors per table were written by a model other than the one the
     # active configuration produces today. A model change that keeps the same
@@ -992,6 +992,12 @@ def _collect_advisory(
                     "embedding_model stay visible either way)."
                 )
 
+
+def _advisory_llm_provider_env(
+    advisory: dict[str, str],
+    warnings: list[str],
+) -> None:
+    """Advisory: provider-required environment of the active LLM provider."""
     # Provider-required environment check (#1050): `opencode_go` is selected
     # but `LLM_OPENCODE_SESSION` is not set, so every LLM call fails with a
     # permanent 400 that nothing retries and nothing surfaces. Advisory
@@ -1021,6 +1027,12 @@ def _collect_advisory(
                 "`manage.py check` as llm_adapter.W003."
             )
 
+
+def _advisory_outbox_unbound_publishes(
+    advisory: dict[str, str],
+    warnings: list[str],
+) -> None:
+    """Advisory: domain events published outside a transaction (windowed)."""
     # Outbox transaction-binding counter (#1438): a domain event published
     # outside a transaction is autocommitted on its own, i.e. it is not bound
     # to the mutation that produced it (SA-02). The bus counts every such
@@ -1080,6 +1092,12 @@ def _collect_advisory(
                 "`@atomic_transaction` wrapper."
             )
 
+
+def _advisory_outbox_queue_depths(
+    advisory: dict[str, str],
+    warnings: list[str],
+) -> None:
+    """Advisory: cache-backed outbox backlog/DLQ gauges (``?`` → ``unknown``)."""
     # Outbox queue depths (#1389): the poller reports backlog/DLQ in the log
     # only when the observation CHANGES, so a constant or stuck backlog would
     # be invisible after the first cycle. The poller therefore writes both
@@ -1108,6 +1126,17 @@ def _collect_advisory(
             "unknown" if outbox_dlq is None else str(outbox_dlq)
         )
 
+
+def _advisory_vector_backend(
+    advisory: dict[str, str],
+    warnings: list[str],
+) -> str | None:
+    """Advisory: requested vs. active artifact vector backend.
+
+    Returns:
+        The active backend, or ``None`` when the diagnostic itself
+        failed — downstream blocks must then assume no backend.
+    """
     # Artifact vector backend (#1437, T-A2-1): ``ARTIFACT_VECTOR_BACKEND=qdrant``
     # is an explicit opt-in, but Qdrant only serves when ALL gate conditions
     # hold (importable package, configured base URL).
@@ -1158,7 +1187,16 @@ def _collect_advisory(
                 "package, and a configured QDRANT_BASE_URL. See "
                 "application/vector_port.py."
             )
+    return artifact_backend_active
 
+
+def _advisory_qdrant_api_key(
+    advisory: dict[str, str],
+    warnings: list[str],
+    *,
+    verbose: bool,
+) -> None:
+    """Advisory: Qdrant artifact store configured without an API key."""
     # Qdrant API key (QR-S23, T-A2-1): once the artifact store is *configured*
     # for Qdrant it is a productive store of tenant content (the port may still
     # run pgvector while a gate is open — the selector is what makes a missing
@@ -1210,6 +1248,14 @@ def _collect_advisory(
                 "backend/celery. Reported by `manage.py check` as memory.W003."
             )
 
+
+def _advisory_qdrant_artifact_index(
+    advisory: dict[str, str],
+    warnings: list[str],
+    *,
+    artifact_backend_active: str | None,
+) -> None:
+    """Advisory: artifact-index point/sparse summary (Qdrant backend only)."""
     # Artifact index size (T-A2-9, ADR-020 V2): once the artifact port runs on
     # Qdrant, the ``..._artifacts_v2`` collections ARE the semantic-search
     # corpus. An empty one answers "no results" instead of erroring, which looks
@@ -1251,6 +1297,12 @@ def _collect_advisory(
                     "no points — semantic search will answer 'no results'"
                 )
 
+
+def _advisory_csrf_cookie(
+    advisory: dict[str, str],
+    warnings: list[str],
+) -> None:
+    """Advisory: ``CSRF_COOKIE_SECURE`` vs. ``AUTH_COOKIE_SECURE``."""
     # CSRF-cookie security check: AUTH_COOKIE_SECURE must match
     # CSRF_COOKIE_SECURE to avoid CSRF failures in deployments without a
     # TLS-terminating reverse proxy.
@@ -1269,6 +1321,13 @@ def _collect_advisory(
             "TLS-terminating reverse proxy"
         )
 
+
+def _advisory_workflow_definitions(
+    warnings: list[str],
+    *,
+    db_ok: bool,
+) -> None:
+    """Advisory: workflow definitions that were never initialised (no states)."""
     # Workflow-definition sanity check (#40): a GlobalWorkflowDefinition or
     # WorkflowEngineDefinition row with no `states` (empty list or missing
     # key) means the workflow was never actually initialized — items of
@@ -1303,6 +1362,57 @@ def _collect_advisory(
         except Exception as exc:  # noqa: BLE001 - health check must never crash
             logger.warning("Health check: workflow-definition check failed - %s", exc)
             warnings.append("workflow-definition check failed")
+
+
+def _collect_advisory(
+    advisory: dict[str, str],
+    warnings: list[str],
+    *,
+    db_ok: bool,
+    verbose: bool = False,
+) -> None:
+    """Run the advisory (non-status) probes into ``advisory``/``warnings``.
+
+    Per ADR-010 §2/§4 these never become a ``checks`` entry and can never cause
+    ``degraded``/503 — a non-empty warning list only escalates ``ok`` to
+    ``warning`` (HTTP 200).
+
+    ``verbose`` (``GET /health/?verbose=1``) enables the advisory probes that
+    cost a real aggregate query over every embedding table
+    (``embedding_model_drift``, T-A0-6), and the advisory *keys* that publish
+    the deployment's security posture (``qdrant_api_key`` /
+    ``qdrant_api_key_missing``), so the cheap default probe stays cheap and an
+    anonymous caller does not get the store's posture handed to it.
+
+    The ``qdrant_api_key_missing`` **warning text** is deliberately NOT gated:
+    it is the operator signal, and a monitor polling plain ``/health/`` would
+    otherwise never learn that a production store is keyless. It therefore does
+    reveal that the artifact backend is Qdrant — an accepted, documented
+    trade-off (``/health*`` is not meant to be internet-reachable, see
+    ``deploy/README.md``), not a bug this docstring should claim away.
+    """
+    # Call order IS the published contract: the blocks run in exactly the
+    # sequence the former monolithic body ran them in, so the ``advisory``
+    # key order and the ``warnings`` order stay byte-identical. Each block
+    # owns its own gate (``db_ok``/``verbose``/active backend); no block can
+    # turn into a ``checks`` entry or a 503 — see the docstring above.
+    # ``artifact_backend_active`` is the only value passed between blocks:
+    # produced by the backend diagnostic, consumed by the Qdrant artifact-
+    # index keys, which must publish nothing on a pgvector deployment.
+    _advisory_django_env(advisory)
+    _advisory_embedding_dimensions(advisory, warnings, db_ok=db_ok)
+    _advisory_embedding_model_consistency(advisory, warnings, db_ok=db_ok)
+    _advisory_embedding_model_drift(advisory, warnings, db_ok=db_ok, verbose=verbose)
+    _advisory_llm_provider_env(advisory, warnings)
+    _advisory_outbox_unbound_publishes(advisory, warnings)
+    _advisory_outbox_queue_depths(advisory, warnings)
+    artifact_backend_active = _advisory_vector_backend(advisory, warnings)
+    _advisory_qdrant_api_key(advisory, warnings, verbose=verbose)
+    _advisory_qdrant_artifact_index(
+        advisory, warnings, artifact_backend_active=artifact_backend_active
+    )
+    _advisory_csrf_cookie(advisory, warnings)
+    _advisory_workflow_definitions(warnings, db_ok=db_ok)
 
 
 def _strict_readiness() -> bool:

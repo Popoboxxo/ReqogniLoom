@@ -21,8 +21,9 @@ service implements them — at which point the marker must be removed.
 """
 from __future__ import annotations
 
+import json
 import uuid
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -364,3 +365,158 @@ def test_result_envelope_exposes_p4_fields(env):
     assert body["updated_count"] == 0
     assert body["reconciled_count"] == 0
     assert set(("succeeded", "skipped", "failed", "total")) <= set(body["counts"])
+
+
+# ---------- envelope characterization across the exit paths ----------
+#
+# ``ImportService._result`` is the single construction point for every
+# ``ImportResult`` envelope (Option R1). These cases pin what the factory must
+# keep identical: the exact ``to_dict()`` keyset, the ``counts`` sub-keyset
+# and the per-path numbers the six former inline constructions produced --
+# including the quirks that must NOT be "fixed" by a refactor:
+#
+# * ``_failure_result`` (a CSV parse error) keeps the legacy
+#   ``skipped_count = len(rows)`` instead of the duplicate-based value;
+# * the ``error`` conflict policy lists its conflict rows twice in ``items``
+#   (once through ``failed_items``, once through the extra group);
+# * a rollback reports ``failed_count`` for every voided row but carries only
+#   the synthetic ``PERSISTENCE_ERROR`` entry in ``items``.
+
+_ENVELOPE_KEYS = frozenset(
+    {
+        "success",
+        "contract",
+        "dry_run",
+        "counts",
+        "items",
+        "warnings",
+        "conflicts",
+        "updated_count",
+        "reconciled_count",
+        "idempotent_replay",
+        "request_id",
+        "imported_count",
+        "skipped_count",
+        "status",
+        "errors",
+    }
+)
+_COUNT_KEYS = frozenset({"succeeded", "skipped", "failed", "total"})
+
+
+def _envelope_ok(env):
+    """Status ``ok``: one clean row is persisted."""
+    return _run(
+        env,
+        _csv({"uid": "REQ-P4-ENV-OK", "title": "Fresh", "description": "body"}),
+    )
+
+
+def _envelope_validation_error(env):
+    """Status ``validation_error``: the only row fails validation."""
+    return _run(
+        env,
+        _csv({"uid": "REQ-P4-ENV-BAD", "title": "", "description": "body"}),
+    )
+
+
+def _envelope_parse_error(env):
+    """Status ``validation_error`` through ``_failure_result`` (RFC 4180 error).
+
+    One row parses before the broken quote, so this path really carries the
+    legacy ``skipped_count = len(rows)`` value (a ``0`` ``len(rows)`` would not
+    distinguish the override from the duplicate-based default).
+    """
+    return _run(env, 'title,description\nGood Row,fine\n"unclosed quote,desc\n')
+
+
+def _envelope_rollback(env):
+    """Status ``rollback``: the atomic insert fails and voids the batch."""
+    with patch(
+        "application.import_service.ImportService._insert_rows",
+        side_effect=RuntimeError("insert exploded"),
+    ):
+        return _run(
+            env,
+            _csv(
+                {"uid": "REQ-P4-ENV-RB1", "title": "A", "description": "body"},
+                {"uid": "REQ-P4-ENV-RB2", "title": "B", "description": "body"},
+            ),
+        )
+
+
+def _envelope_conflict_error(env):
+    """Status ``validation_error`` through the ``error`` policy's batch reject."""
+    _seed(env["workspace"], title="Seeded", uid="REQ-P4-ENV-CONF", version=7)
+    return _run(
+        env,
+        _csv(
+            {
+                "uid": "REQ-P4-ENV-CONF",
+                "title": "Changed",
+                "description": "body",
+                "version": "3",
+            },
+            {"uid": "REQ-P4-ENV-FRESH", "title": "Fresh", "description": "body"},
+        ),
+        conflict_policy=CONFLICT_ERROR,
+    )
+
+
+@pytest.mark.parametrize(
+    (
+        "build",
+        "expected_status",
+        "expected_success",
+        "expected_imported",
+        "expected_failed",
+        "expected_skipped",
+        "expected_total",
+        "expected_items",
+        "expected_conflicts",
+    ),
+    [
+        (_envelope_ok, "ok", True, 1, 0, 0, 1, 0, 0),
+        (_envelope_validation_error, "validation_error", False, 0, 1, 0, 1, 1, 0),
+        (_envelope_parse_error, "validation_error", False, 0, 1, 1, 1, 1, 0),
+        (_envelope_rollback, "rollback", False, 0, 2, 0, 2, 1, 0),
+        (_envelope_conflict_error, "validation_error", False, 0, 1, 0, 2, 2, 1),
+    ],
+)
+def test_result_envelope_is_stable_across_exit_paths(
+    env,
+    build,
+    expected_status,
+    expected_success,
+    expected_imported,
+    expected_failed,
+    expected_skipped,
+    expected_total,
+    expected_items,
+    expected_conflicts,
+):
+    result = build(env)
+
+    body = result.to_dict()
+
+    # Keyset and counts sub-keyset are the client-facing contract.
+    assert set(body) == _ENVELOPE_KEYS
+    assert set(body["counts"]) == _COUNT_KEYS
+
+    assert result.status == expected_status == body["status"]
+    assert result.success is expected_success
+    assert body["success"] is expected_success
+    assert result.imported_count == expected_imported == body["imported_count"]
+    assert result.failed_count == expected_failed
+    assert result.skipped_count == expected_skipped == body["skipped_count"]
+    assert len(result.items) == expected_items == len(body["items"])
+    assert len(result.conflicts) == expected_conflicts == len(body["conflicts"])
+
+    counts = body["counts"]
+    assert counts["failed"] == expected_failed
+    assert counts["total"] == expected_total
+    assert counts["succeeded"] == result.imported_count + result.updated_count
+    assert counts["skipped"] == result.duplicate_count
+
+    # The envelope is JSON-serialisable end to end (no leaked dataclass/ORM value).
+    json.dumps(body)

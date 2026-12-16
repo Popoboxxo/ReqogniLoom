@@ -63,6 +63,11 @@ MAX_PROJECTION_POINTS = 5000
 # memory writes never bust this cache explicitly.
 _CACHE_TTL_SECONDS = 300
 
+#: Upper bound on rows returned by the DSGVO export (Auskunftsanspruch). Large
+#: enough for a realistic tenant, bounded so the endpoint cannot stream an
+#: unbounded table into memory.
+EXPORT_MAX_ROWS = 5000
+
 #: C3/#1378: the projection must answer inside the UI's 30 s budget even when
 #: the embedding provider is slow. Sampling happens before embedding, so this
 #: bound applies to at most ``MAX_PROJECTION_POINTS`` provider calls; when it
@@ -698,6 +703,7 @@ class MemoryAdminService(ServiceBase):
 
 __all__ = [
     "CLUSTER_SIMILARITY_THRESHOLD",
+    "EXPORT_MAX_ROWS",
     "MAX_PROJECTION_POINTS",
     "MemoryAdminService",
 ]
