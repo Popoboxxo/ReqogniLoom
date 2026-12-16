@@ -2056,15 +2056,20 @@ OUTBOX_UNBOUND_COUNTER_TTL = 86400
 # Soft limit (SigTerm) gives graceful shutdown; hard limit (SigKill) is the
 # final backstop 20 s later.
 # See dispatcher.py lines 26-27 for the env var documentation.
-_LLM_LONG_RUNNING_TIMEOUT_ENV: int = config("LLM_LONG_RUNNING_TIMEOUT", default=180, cast=int)
+#
+# The synchronous budget itself is read exactly once, earlier in this module
+# (``LLM_LONG_RUNNING_TIMEOUT_SECONDS``, same ``LLM_LONG_RUNNING_TIMEOUT`` env
+# var, same ``180`` default, same ``int`` cast). A second ``config()`` call
+# here would be a duplicate derivation that can only ever drift out of sync,
+# so the Celery envelope is built on the existing value instead.
 
 # Global per-task timeout (applies to all tasks not explicitly routed).
 # Both limits sit ABOVE the longest synchronous LLM budget: a workspace-wide
 # call may run up to LLM_LONG_RUNNING_TIMEOUT (180 s), so a soft limit at or
 # below it would SIGTERM a task that is still legitimately waiting on the
 # provider. Individual tasks can override via task.apply_async(time_limit=...).
-CELERY_TASK_SOFT_TIME_LIMIT: int = _LLM_LONG_RUNNING_TIMEOUT_ENV + 20  # Soft: 200s
-CELERY_TASK_TIME_LIMIT: int = _LLM_LONG_RUNNING_TIMEOUT_ENV + 40  # Hard: 220s
+CELERY_TASK_SOFT_TIME_LIMIT: int = LLM_LONG_RUNNING_TIMEOUT_SECONDS + 20  # Soft: 200s
+CELERY_TASK_TIME_LIMIT: int = LLM_LONG_RUNNING_TIMEOUT_SECONDS + 40  # Hard: 220s
 
 # ---------------------------------------------------------------------------
 # Cache — Redis-backed shared cache (REQ-033, DEEP_SYSTEM_ANALYSIS.md BE-2)
