@@ -79,7 +79,7 @@
 import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkspace } from "../../context/WorkspaceContext";
-import type { AuditCounts, AuditFinding, AuditRuleInfo, AuditScopeKind } from "../../api/audit";
+import type { AuditCounts, AuditFinding, AuditRuleInfo } from "../../api/audit";
 import { Badge } from "../shared/Badge";
 import { PageHeader } from "../shared/PageHeader";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
@@ -92,9 +92,6 @@ import { useAuditFilters } from "./use-audit-filters";
 import { useAuditRules, useAuditWaivers, useScopeArtifacts } from "./use-audit-context";
 import type { FindingTarget, FindingTargetMap } from "./use-finding-targets";
 import {
-  ARTIFACT_TYPE_OPTIONS,
-  SCOPES,
-  artifactLabel,
   buildRuleOptions,
   computeCounts,
   filterFindings,
@@ -103,6 +100,7 @@ import {
   segmentMessage,
   shortId,
 } from "./audit-dashboard.logic";
+import { AuditDashboardToolbar } from "./audit-dashboard-toolbar";
 import { useAuditActions } from "./use-audit-actions";
 import { useAuditScope } from "./use-audit-scope";
 import styles from "./audit-dashboard.module.css";
@@ -279,127 +277,41 @@ export function AuditDashboard(): JSX.Element {
         )}
       />
 
-      <div className={styles.toolbar}>
-        <label className={styles.toolbarLabel}>
-          {t("audit.scope.label", "Scope")}
-          <select
-            data-testid="audit-scope-select"
-            value={scope}
-            onChange={(e) => {
-              setScope(e.target.value as AuditScopeKind);
-              setScopeArtifactId("");
-            }}
-            className={styles.select}
-          >
-            {SCOPES.map((s) => (
-              <option key={s} value={s}>
-                {t(`audit.scope.${s}`, s)}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        {scope === "document" && (
-          <label className={styles.toolbarLabel}>
-            {t("audit.scopeArtifact.label", "Document")}
-            <select
-              data-testid="audit-scope-artifact-select"
-              value={scopeArtifactId}
-              onChange={(e) => setScopeArtifactId(e.target.value)}
-              disabled={artifacts.length === 0}
-              className={styles.select}
-            >
-              {artifacts.length === 0 ? (
-                <option value="">
-                  {t("audit.scopeArtifact.empty", "No artifacts available.")}
-                </option>
-              ) : (
-                artifacts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {artifactLabel(a)}
-                  </option>
-                ))
-              )}
-            </select>
-          </label>
-        )}
-
-        <label className={styles.toolbarLabel}>
-          {t("audit.severityFilter.label", "Severity")}
-          <select
-            data-testid="audit-severity-filter"
-            value={severityFilter}
-            onChange={(e) => setSeverityFilter(e.target.value as "all" | "blocker" | "warning")}
-            className={styles.select}
-          >
-            <option value="all">{t("audit.severityFilter.all", "All")}</option>
-            <option value="blocker">{t("audit.severityFilter.blocker", "Blockers")}</option>
-            <option value="warning">{t("audit.severityFilter.warning", "Warnings")}</option>
-          </select>
-        </label>
-
-        {/* #1262: rule filter with per-rule counters (client-side). The
-            counters count the mounted rows only, not the full run, so the
-            control says so (#1382 follow-up) instead of implying a run total. */}
-        <label className={styles.toolbarLabel}>
-          {t("audit.ruleFilter.label")}
-          <select
-            data-testid="audit-rule-filter"
-            title={t("audit.loadedOnlyCountsHint")}
-            value={ruleFilter}
-            onChange={(e) => setRuleFilter(e.target.value)}
-            className={styles.select}
-          >
-            <option value="all">{t("audit.ruleFilter.all")}</option>
-            {ruleOptions.map(([id, count]) => (
-              <option key={id} value={id}>
-                {id} ({count})
-              </option>
-            ))}
-          </select>
-        </label>
-
-        {/* #1262: artifact-type filter — server-side (a finding's artifact
-            types cannot be derived client-side from its ids alone). */}
-        <label className={styles.toolbarLabel}>
-          {t("audit.artifactTypeFilter.label")}
-          <select
-            data-testid="audit-artifact-type-filter"
-            value={artifactTypeFilter}
-            onChange={(e) => setArtifactTypeFilter(e.target.value)}
-            className={styles.select}
-          >
-            <option value="all">{t("audit.artifactTypeFilter.all")}</option>
-            {ARTIFACT_TYPE_OPTIONS.map((type) => (
-              <option key={type} value={type}>
-                {t(`audit.artifactTypeFilter.${type}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        {/* #569: default ON — nothing is hidden by default (O3). Unchecking
-            filters suppressed findings out client-side. */}
-        <label className={styles.toolbarLabel}>
-          <input
-            type="checkbox"
-            data-testid="audit-show-suppressed"
-            checked={showSuppressed}
-            onChange={(e) => setShowSuppressed(e.target.checked)}
-          />
-          {t("audit.showSuppressed", "Show suppressed")}
-        </label>
-
-        <button
-          type="button"
-          data-testid="audit-refresh-btn"
-          onClick={() => void load()}
-          disabled={isLoading}
-          className="btn-primary"
-        >
-          {isLoading ? t("audit.refreshing", "Refreshing...") : t("audit.refresh", "Refresh")}
-        </button>
-      </div>
+      <AuditDashboardToolbar
+        scope={{
+          value: scope,
+          onChange: (nextScope) => {
+            setScope(nextScope);
+            setScopeArtifactId("");
+          },
+        }}
+        documentScope={{
+          artifacts,
+          value: scopeArtifactId,
+          onChange: (nextArtifactId) => setScopeArtifactId(nextArtifactId),
+        }}
+        severity={{
+          value: severityFilter,
+          onChange: (nextSeverity) => setSeverityFilter(nextSeverity),
+        }}
+        rule={{
+          value: ruleFilter,
+          options: ruleOptions,
+          onChange: (nextRule) => setRuleFilter(nextRule),
+        }}
+        artifactType={{
+          value: artifactTypeFilter,
+          onChange: (nextType) => setArtifactTypeFilter(nextType),
+        }}
+        suppressed={{
+          checked: showSuppressed,
+          onChange: (nextShowSuppressed) => setShowSuppressed(nextShowSuppressed),
+        }}
+        refresh={{
+          isLoading,
+          onClick: () => void load(),
+        }}
+      />
 
       {/* Counts + tier. Issue #675: rendered through the shared <Badge> with
           its canonical variant semantics (blockers = danger, warnings =
