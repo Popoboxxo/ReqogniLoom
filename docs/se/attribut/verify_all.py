@@ -63,7 +63,12 @@ check("`uid` vorhanden, aber editable=%s" %
       "kind/locked laut Bootstrap READ_ONLY_MODEL_FIELDS")
 
 # 3) uid: help_text verspricht Autogenerierung
-model_src = open(os.path.join(ROOT, "backend/persistence/models.py"), encoding="utf-8").read()
+models_dir = os.path.join(ROOT, "backend/persistence/models")
+model_src = "".join(
+    open(os.path.join(models_dir, name), encoding="utf-8").read()
+    for name in sorted(os.listdir(models_dir))
+    if name.endswith(".py")
+)
 n_uid_help = len(re.findall(r'help_text="Unique identifier \(read-only, auto-generated\)"', model_src))
 check("8 Modelle behaupten uid '(read-only, auto-generated)'", n_uid_help == 8, "%d Fundstellen" % n_uid_help)
 
