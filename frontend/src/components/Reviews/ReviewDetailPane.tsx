@@ -51,12 +51,21 @@ export type ReviewTab = "details" | "history";
 // REQ-167: map the workflow artifact type to the ArtifactDiff entity kind so
 // the shared diff renderer labels/routes correctly for every entity type.
 //
-// Plan S6.14: `change-request` is deliberately absent. `ChangeRequestViewSet`
+// Total map keyed by every `WorkflowArtifactType`: a type without a diff
+// contract has an explicit `null` entry, so adding a new workflow artifact
+// type to the union is a compile error here instead of a silent omission.
+// Both render sites below check truthiness, so a `null` entry simply hides
+// the "View Diff" button and the diff panel (same behaviour as the previous
+// `Partial<…>` map).
+//
+// Plan S6.14: `change-request` is deliberately `null`. `ChangeRequestViewSet`
 // exposes `transitions/` and `workflow-history/` but no `diff/` or `versions/`
 // endpoint (it is not an `ArtifactVersion`-backed entity), so offering the
-// diff toggle for a CR would only produce a broken request. The map is
-// partial and the button is not rendered for a kind without a diff contract.
-const DIFF_KIND: Partial<Record<WorkflowArtifactType, DiffEntityType>> = {
+// diff toggle for a CR would only produce a broken request.
+// #2448: `test-plan` is deliberately `null` as well. `TestPlanViewSet`
+// exposes `transitions/` and `workflow-history/` but no `diff/` or `versions/`
+// endpoint, for the same reason.
+export const DIFF_KIND: Record<WorkflowArtifactType, DiffEntityType | null> = {
   requirement: "requirement",
   need: "stakeholderNeed",
   adr: "adr",
@@ -75,6 +84,8 @@ const DIFF_KIND: Partial<Record<WorkflowArtifactType, DiffEntityType>> = {
   // "View Diff" fetches a real field-level diff for these two types too.
   goal: "goal",
   "main-goal": "mainGoal",
+  "change-request": null,
+  "test-plan": null,
 };
 
 /** Why an Approve/Reject button is disabled, or undefined when it is not. */
