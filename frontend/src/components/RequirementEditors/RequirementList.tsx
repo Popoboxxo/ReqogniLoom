@@ -33,9 +33,7 @@ import type { WorkspaceTreeGroup } from "../shared/WorkspaceTree";
 import type { RequirementAllocationFilter, RequirementLevelFilter } from "./useRequirementData";
 import { REQUIREMENT_LEVEL_FILTER_VALUES } from "./useRequirementData";
 import { FilterExpressionField } from "../shared/FilterExpressionField/FilterExpressionField";
-import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { EmptyState } from "../shared/EmptyState";
-import { FormField } from "../shared/FormField";
 import { Requirement, UUID } from "../../types";
 import { REQ_CATEGORIES } from "../../types";
 import styles from "./RequirementList.module.css";
@@ -51,6 +49,7 @@ import {
 } from "./requirement-list-shared";
 import { buildActiveChips } from "./requirement-list-chips";
 import { RequirementTreeRow } from "./RequirementListRow";
+import { RequirementDeleteDialog } from "./RequirementDeleteDialog";
 
 // ---------------------------------------------------------------------------
 // Component
@@ -528,66 +527,16 @@ export const RequirementList: React.FC<RequirementListProps> = ({
           the hardcoded English fallback "Delete this requirement?". The
           dialog uses a real, translated key. */}
       {confirmDeleteId && (
-        <ConfirmDialog
-          title={t("req.deleteTitle")}
-          message={t("actions.deleteConfirmPromptNamed", {
-            name: requirements.find((req) => req.id === confirmDeleteId)?.title ?? "",
-          })}
-          confirmLabel={isDeleting ? t("actions.deleting") : t("actions.delete")}
+        <RequirementDeleteDialog
+          requirementTitle={requirements.find((req) => req.id === confirmDeleteId)?.title ?? ""}
+          changeReason={deleteChangeReason}
+          isDeleting={isDeleting}
+          deleteAttempted={deleteAttempted}
+          isChangeReasonRequired={isChangeReasonRequired}
           onConfirm={() => void handleConfirmDelete()}
           onCancel={closeDeleteDialog}
-          isSubmitting={isDeleting}
-          testId="req-delete-dialog"
-          confirmTestId="req-confirm-delete-btn"
-          cancelTestId="req-cancel-delete-btn"
-        >
-          {/* Issue #811: the extended preset rejects a delete without a
-              change_reason server-side, but the dialog never offered a field
-              for it — making delete unreachable from the UI for that preset. */}
-          {isChangeReasonRequired && (
-            <div className={styles.deleteReasonField}>
-              {/* #1393: the marker is the shared `<RequiredMark>` DOM node (not
-                  a hand-written `*` span) and the control carries `required` +
-                  `aria-required`, consistent with `ArtifactFormActions`. The
-                  refusal still comes from `handleConfirmDelete` (the confirm
-                  dialog renders no `<form>`, so nothing is browser-validated);
-                  the shared `FieldErrorText` renders the message under the
-                  control with the same `…-error` id the textarea describes. */}
-              <FormField
-                htmlFor="req-delete-change-reason"
-                label={t("req.changeReason")}
-                required
-                error={
-                  deleteAttempted && !deleteChangeReason.trim()
-                    ? t("req.changeReasonRequired")
-                    : null
-                }
-                labelClassName={styles.deleteReasonLabel}
-              >
-                <textarea
-                  id="req-delete-change-reason"
-                  data-testid="req-delete-change-reason"
-                  value={deleteChangeReason}
-                  onChange={(e) => {
-                    onReasonChange(e.target.value);
-                  }}
-                  placeholder={t("req.changeReasonPlaceholder")}
-                  disabled={isDeleting}
-                  required
-                  aria-required="true"
-                  aria-invalid={deleteAttempted && !deleteChangeReason.trim()}
-                  aria-describedby={
-                    deleteAttempted && !deleteChangeReason.trim()
-                      ? "req-delete-change-reason-error"
-                      : undefined
-                  }
-                  rows={2}
-                  className={styles.deleteReasonInput}
-                />
-              </FormField>
-            </div>
-          )}
-        </ConfirmDialog>
+          onReasonChange={onReasonChange}
+        />
       )}
 
       {/* Task 3.1 / ch. 13.3: distinguish "nothing exists" from "nothing
