@@ -123,7 +123,7 @@ cryptography>=51.0.1,<52.0
 
 # TOTP second factor for staff accounts (Plan E E3.0, issue #1308).
 # Exact pin by security sign-off (user gate U-2): MIT licence, no runtime deps.
-pyotp==2.12.4
+pyotp==2.12.5
 
 # Static files serving — production deployment (SA-40)
 # WhiteNoise serves /static/ directly without requiring nginx/separate server.
@@ -141,7 +141,7 @@ reqif>=0.1.1,<0.2
 # LLM_PROVIDER=anthropic|openai call crashed with a raw RuntimeError; only
 # `mock` was actually usable. Pinned consistent with the other deps above.
 anthropic>=2.17.0,<3.0
-openai>=3.61.0,<4.0
+openai>=3.68.0,<4.0
 # Embedding provider (REQ-L2-VS-004) — sentence-transformers is the new default
 # embedding provider (384 dims, in-process, no external service). Optional
 # providers: ollama (768 dims) and openai (1536 dims, already listed above).
