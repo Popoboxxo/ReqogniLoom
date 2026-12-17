@@ -116,7 +116,11 @@ export const stakeholderNeedApi = {
   },
 
   delete: async (id: string, change_reason?: string): Promise<void> => {
-    return apiClient.delete(`/needs/${id}/`, { data: { change_reason } });
+    // #2518/H-130: apiClient.delete's second argument IS the request body, not
+    // an axios-style config object. The old `{ data: { change_reason } }`
+    // wrapper sent the reason nested under "data", so the backend never saw it
+    // and the preset policy rejected the delete.
+    return apiClient.delete(`/needs/${id}/`, { change_reason: change_reason ?? "" });
   },
 
   /** Async fire-and-forget Celery dispatch. Result not persisted/read by UI. */

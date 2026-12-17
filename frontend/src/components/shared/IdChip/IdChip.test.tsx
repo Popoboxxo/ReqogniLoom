@@ -148,6 +148,24 @@ describe("IdChip copy", () => {
     );
   });
 
+  it("reports a MISSING clipboard API as a failure (#2518/H-22)", async () => {
+    // Optional chaining used to turn an absent API into a fulfilled
+    // Promise.resolve(undefined) and the chip claimed the copy succeeded.
+    Object.defineProperty(navigator, "clipboard", {
+      value: undefined,
+      configurable: true,
+    });
+    const onCopyResult = vi.fn();
+    render(<IdChip uid={UID} systemId={UUID} onCopyResult={onCopyResult} testId="chip" />);
+
+    fireEvent.click(screen.getByTestId("chip-copy"));
+
+    await waitFor(() =>
+      expect(onCopyResult).toHaveBeenCalledWith({ status: "failed", value: null })
+    );
+    expect(screen.getByTestId("chip-status")).toHaveTextContent("Kopieren fehlgeschlagen");
+  });
+
   it("reports the outcome and the exact string to onCopyResult", async () => {
     const onCopyResult = vi.fn();
     render(<IdChip uid={UID} systemId={UUID} onCopyResult={onCopyResult} testId="chip" />);
