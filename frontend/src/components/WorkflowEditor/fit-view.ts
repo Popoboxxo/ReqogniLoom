@@ -19,11 +19,19 @@
  */
 
 import { getViewportForBounds, type Rect, type Viewport } from "@xyflow/react";
+import { FIT_VIEW_PADDING } from "../../constants/xyflow";
 import { MIN_CANVAS_ZOOM, NODE_HEIGHT, NODE_WIDTH } from "./layout";
 
-/** Padding React Flow reserves on each side of the graph (fraction of the
- *  viewport), matching the historical `fitView({ padding: 0.2 })` call. */
-export const FIT_PADDING = 0.2;
+/**
+ * A padding value React Flow accepts: pixels as a number, or a string with a
+ * unit (`%` is resolved against the viewport, `px` is absolute).
+ */
+export type FitPadding = number | `${number}%` | `${number}px`;
+
+/** Padding React Flow reserves on each side of the graph, viewport-relative
+ *  (see {@link FIT_VIEW_PADDING}): the v13 equivalent of the historical
+ *  `fitView({ padding: 0.2 })` fraction. */
+export const FIT_PADDING: FitPadding = FIT_VIEW_PADDING;
 
 /**
  * Absolute zoom floor for an *explicit* overview fit.
@@ -84,7 +92,7 @@ export function shouldShowZoomFloorNotice(zoom: number, programmatic: boolean): 
 
 /** The subset of React Flow's `FitViewOptions` this canvas uses. */
 export interface CanvasFitViewOptions {
-  padding: number;
+  padding: FitPadding;
   duration: number;
   minZoom: number;
   maxZoom: number;
@@ -122,7 +130,7 @@ export function requiredZoom(
   bounds: Rect,
   width: number,
   height: number,
-  padding: number = FIT_PADDING
+  padding: FitPadding = FIT_PADDING
 ): number {
   if (bounds.width <= 0 || bounds.height <= 0 || width <= 0 || height <= 0) {
     return 0;
@@ -166,7 +174,7 @@ export function boundsOfNodes(
 }
 
 export interface FitPlanOptions {
-  padding?: number;
+  padding?: FitPadding;
   minZoom?: number;
   maxZoom?: number;
 }
