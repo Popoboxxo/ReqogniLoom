@@ -61,9 +61,14 @@ export function useCanvasAutosave<C extends CanvasAutosaveHost>({
   // FE-05 (audit 2026-12-04): a save that takes longer than the 5s autosave
   // interval must not start a second POST with the same (or an older) snapshot.
   const savingRef = useRef(false);
+  // H-123: monotonic edit counter. A save only clears the dirty flag when no
+  // edit happened while its request was in flight (the saved snapshot is then
+  // still the newest state).
+  const editGenerationRef = useRef(0);
 
   // Stable: captured by the once-bound Fabric handlers at canvas init.
   const markDirty = useCallback((): void => {
+    editGenerationRef.current += 1;
     setIsDirty(true);
   }, []);
 
@@ -89,6 +94,9 @@ export function useCanvasAutosave<C extends CanvasAutosaveHost>({
       // legacy `strokes` array is still sent for backward compatibility.
       const canvasJson = canvas.toJSON(["data"]) as FabricCanvasJson;
 
+      // H-123: remember which edit this request persists.
+      const generationAtStart = editGenerationRef.current;
+
       await diagramsApi.saveCanvasStrokes(diagramId, {
         strokes: strokeData.strokes,
         width: strokeData.width,
@@ -96,8 +104,24 @@ export function useCanvasAutosave<C extends CanvasAutosaveHost>({
         canvas_json: canvasJson,
       } as CanvasStrokeData);
 
-      setIsDirty(false);
-      setSaveStatus("saved");
+      // H-123: an edit made while the request was in flight is NOT part of the
+      // saved snapshot. Clearing dirty here would silently mark it as saved;
+      // only clear when the canvas did not change since the request started.
+      if (editGenerationRef.current === generationAtStart) {
+        setIsDirty(false);
+        setSaveStatus("saved");
+
+        // FE-04: track the reset timer and never stack a second one.
+        if (saveStatusTimerRef.current) clearTimeout(saveStatusTimerRef.current);
+        saveStatusTimerRef.current = setTimeout(() => {
+          saveStatusTimerRef.current = null;
+          setSaveStatus("idle");
+        }, SAVED_STATUS_RESET_MS);
+      } else {
+        // Still dirty: fall back to idle so the status bar shows the pending
+        // changes and the next interval/manual save picks them up.
+        setSaveStatus("idle");
+      }
       onAutoSave?.(strokeData.strokes);
 
       // REQ-L1-029 / B-DIAG-001: this save goes straight through
@@ -109,13 +133,6 @@ export function useCanvasAutosave<C extends CanvasAutosaveHost>({
       void queryClient.invalidateQueries({
         queryKey: diagramKeys.detail(diagramId),
       });
-
-      // FE-04: track the reset timer and never stack a second one.
-      if (saveStatusTimerRef.current) clearTimeout(saveStatusTimerRef.current);
-      saveStatusTimerRef.current = setTimeout(() => {
-        saveStatusTimerRef.current = null;
-        setSaveStatus("idle");
-      }, SAVED_STATUS_RESET_MS);
     } catch (err) {
       console.error("Canvas auto-save failed", err);
       setSaveStatus("error");

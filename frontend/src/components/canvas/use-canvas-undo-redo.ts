@@ -9,7 +9,7 @@
  * dependency list it had before the extraction and therefore keeps a stable
  * function identity for the lifetime of the editor.
  *
- * That stability is a hard requirement, not an optimisation: the eleven Fabric
+ * That stability is a hard requirement, not an optimisation: the thirteen Fabric
  * event handlers in `initCanvas` are bound once (effect deps `[diagramId]`) and
  * capture `push` at bind time, and the keyboard effect depends on
  * `deleteActiveObjects` -> `push`. All callbacks returned here must stay
@@ -17,13 +17,19 @@
  */
 
 import { useCallback, useRef, useState, type RefObject } from "react";
+import { CANVAS_SNAPSHOT_PROPERTIES } from "./canvas-geometry";
 
 /** Cap of the undo history; oldest snapshots are dropped first. */
 export const MAX_UNDO_HISTORY = 50;
 
 /** Minimal canvas surface undo/redo need. */
 export interface UndoRedoCanvas {
-  toJSON: () => unknown;
+  /**
+   * Serialize the canvas. The custom `data` metadata (element ids, connector
+   * anchors) only survives when it is passed as `propertiesToInclude`
+   * (H-122/H-171) — see CANVAS_SNAPSHOT_PROPERTIES.
+   */
+  toJSON: (propertiesToInclude?: string[]) => unknown;
   loadFromJSON: (json: object) => Promise<unknown>;
   backgroundColor?: unknown;
   renderAll: () => unknown;
@@ -37,8 +43,13 @@ export interface UseCanvasUndoRedoOptions<C extends UndoRedoCanvas> {
 }
 
 export interface CanvasUndoRedo {
-  /** Snapshot the canvas onto the undo stack and clear the redo stack. */
-  push: (canvas: UndoRedoCanvas) => void;
+  /**
+   * Snapshot the canvas onto the undo stack and clear the redo stack.
+   * A pre-captured `snapshot` (taken before an interaction started, e.g. on
+   * `before:transform`) is stored as-is instead of serializing the current,
+   * already-mutated canvas.
+   */
+  push: (canvas: UndoRedoCanvas, snapshot?: string) => void;
   undo: () => void;
   redo: () => void;
   canUndo: boolean;
@@ -56,8 +67,10 @@ export function useCanvasUndoRedo<C extends UndoRedoCanvas>({
 
   // Empty deps: only refs, the module constant and stable state setters are
   // closed over. Do not add render-scoped values (see the module docstring).
-  const push = useCallback((canvas: UndoRedoCanvas): void => {
-    const json = JSON.stringify(canvas.toJSON());
+  const push = useCallback((canvas: UndoRedoCanvas, snapshot?: string): void => {
+    // H-122/H-171: include the custom `data` metadata (element ids, connector
+    // anchors) or a restored snapshot silently loses them.
+    const json = snapshot ?? JSON.stringify(canvas.toJSON(CANVAS_SNAPSHOT_PROPERTIES));
     undoStackRef.current.push(json);
     if (undoStackRef.current.length > MAX_UNDO_HISTORY) {
       undoStackRef.current.shift();
@@ -71,7 +84,7 @@ export function useCanvasUndoRedo<C extends UndoRedoCanvas>({
     const canvas = canvasRef.current;
     if (!canvas || undoStackRef.current.length === 0) return;
 
-    redoStackRef.current.push(JSON.stringify(canvas.toJSON()));
+    redoStackRef.current.push(JSON.stringify(canvas.toJSON(CANVAS_SNAPSHOT_PROPERTIES)));
 
     const prevState = undoStackRef.current.pop();
     if (prevState) {
@@ -89,7 +102,7 @@ export function useCanvasUndoRedo<C extends UndoRedoCanvas>({
     const canvas = canvasRef.current;
     if (!canvas || redoStackRef.current.length === 0) return;
 
-    undoStackRef.current.push(JSON.stringify(canvas.toJSON()));
+    undoStackRef.current.push(JSON.stringify(canvas.toJSON(CANVAS_SNAPSHOT_PROPERTIES)));
 
     const nextState = redoStackRef.current.pop();
     if (nextState) {

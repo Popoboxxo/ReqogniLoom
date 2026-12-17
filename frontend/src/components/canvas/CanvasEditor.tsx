@@ -221,7 +221,7 @@ export function CanvasEditor({
   // Undo / Redo
   // -----------------------------------------------------------------------
 
-  // `push` keeps the empty-dependency identity the eleven once-bound Fabric
+  // `push` keeps the empty-dependency identity the thirteen once-bound Fabric
   // handlers captured at init; `undo`/`redo` are ref/setter-only callbacks.
   const {
     push: pushUndoState,
@@ -316,7 +316,7 @@ export function CanvasEditor({
           ? new fabric.Shadow({ color: "rgba(15, 23, 42, 0.12)", blur: 8, offsetX: 0, offsetY: 2 })
           : undefined;
 
-      // All eleven Fabric event handlers (REQ-L2-CV-001..005). Registered once
+      // All thirteen Fabric event handlers (REQ-L2-CV-001..005). Registered once
       // per canvas; the live-value refs above keep them valid without re-binding.
       unbindHandlers = registerCanvasHandlers({
         canvas,
@@ -339,7 +339,9 @@ export function CanvasEditor({
           controlStyle: CONTROL_STYLE,
           nodeShadow,
         },
-        pushUndo: () => pushUndoState(canvas),
+        // H-170: the handlers pass a pre-captured snapshot (taken before the
+        // mutation) when they have one; otherwise the current canvas is stored.
+        pushUndo: (snapshot?: string) => pushUndoState(canvas, snapshot),
         markDirty,
         setZoom,
         setActiveTool,
