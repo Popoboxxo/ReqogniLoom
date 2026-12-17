@@ -45,6 +45,7 @@ import {
 import "@xyflow/react/dist/style.css";
 
 import type { AllocationRow as ApiAllocationRow } from "../../api/allocation-view";
+import { FIT_VIEW_PADDING } from "../../constants/xyflow";
 import { Dialog } from "../shared/Dialog";
 import { AllocationCard } from "./AllocationCard";
 import { buildGraph, type AllocationRow as ModelAllocationRow } from "./buildGraph";
@@ -293,7 +294,7 @@ function GraphCanvas({
             nodesDraggable={false}
             elementsSelectable
             fitView
-            fitViewOptions={{ padding: 0.2 }}
+            fitViewOptions={{ padding: FIT_VIEW_PADDING }}
             minZoom={0.2}
             maxZoom={2}
             deleteKeyCode={null}

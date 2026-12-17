@@ -12,6 +12,7 @@ import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useReactFlow } from "@xyflow/react";
 import { Grid3x3, LayoutGrid, Maximize2, Plus, ZoomIn, ZoomOut } from "lucide-react";
+import { FIT_VIEW_PADDING } from "../../constants/xyflow";
 import styles from "./DiagramGraphEditor.module.css";
 
 interface GraphToolbarProps {
@@ -35,7 +36,7 @@ export function GraphToolbar({
   const { zoomIn, zoomOut, fitView } = useReactFlow();
 
   const handleFit = useCallback(() => {
-    void fitView({ padding: 0.2, duration: 300 });
+    void fitView({ padding: FIT_VIEW_PADDING, duration: 300 });
   }, [fitView]);
 
   return (

@@ -55,6 +55,7 @@ import {
   shouldShowZoomFloorNotice,
 } from "../components/WorkflowEditor/fit-view";
 import { WorkflowCanvas } from "../components/WorkflowEditor/WorkflowCanvas";
+import { FIT_VIEW_PADDING_PERCENT } from "../constants/xyflow";
 import { resetXyflowStub, stubFlowProps, stubViewports } from "./xyflow-stub";
 
 // The canvas under test drives React Flow only through the props it hands
@@ -332,15 +333,15 @@ function nodesBounds(nodes: readonly StateFlowNode[]): { width: number; height: 
   return { width: maxX - minX, height: maxY - minY };
 }
 
-/** Mirror of React Flow's `getViewportForBounds` zoom (padding 0.2, no clamp). */
+/** Mirror of React Flow's v13 `getViewportForBounds` zoom (`%` padding, no clamp). */
 function fitZoom(
   bounds: { width: number; height: number },
   width: number,
   height: number,
-  padding = 0.2
+  paddingPercent = FIT_VIEW_PADDING_PERCENT
 ): number {
-  const padX = Math.floor((width - width / (1 + padding)) * 0.5) * 2;
-  const padY = Math.floor((height - height / (1 + padding)) * 0.5) * 2;
+  const padX = Math.floor((width * paddingPercent) / 100) * 2;
+  const padY = Math.floor((height * paddingPercent) / 100) * 2;
   return Math.min((width - padX) / bounds.width, (height - padY) / bounds.height);
 }
 
