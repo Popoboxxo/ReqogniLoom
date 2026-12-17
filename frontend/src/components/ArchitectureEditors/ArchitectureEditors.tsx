@@ -293,7 +293,10 @@ export default function ArchitectureEditors(): JSX.Element {
     [elements, parentFilter, selectedParentId]
   );
 
-  if (isLoading) {
+  // #2515: only gate the full view on the *initial* load (no data yet). A
+  // background refetch with content on screen must not swap the page for a
+  // second loading indicator.
+  if (isLoading && elements.length === 0) {
     return (
       <p role="status" className={styles.loadingText}>
         {t("loading")}

@@ -408,7 +408,10 @@ export default function RequirementEditors(): JSX.Element {
     ) : null;
 
   // Loading state
-  if (isLoading) {
+  // #2515: only gate on the *initial* load. Once the list is painted a
+  // background refetch must not replace the whole page (the list included)
+  // with a second loading hint.
+  if (isLoading && requirements.length === 0) {
     return <p role="status">{t("loading")}</p>;
   }
 
