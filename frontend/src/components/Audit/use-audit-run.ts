@@ -224,6 +224,12 @@ export function useAuditRun({
    */
   const loadMore = useCallback(async (): Promise<void> => {
     if (!workspaceId || isLoadingMore || !hasMore || nextOffset === null) return;
+    // H-70: same stale-response guard as `load()`. A scope/filter switch starts
+    // a new generation; this window was requested against the old run and must
+    // not be appended to the new one's findings. No bump here: a "Load more"
+    // belongs to the current run, and bumping would discard an in-flight
+    // `load()` (whose `isLoading` would then never be cleared).
+    const mine = generation.current;
     setIsLoadingMore(true);
     setLoadError(null);
     try {
@@ -234,6 +240,7 @@ export function useAuditRun({
         limit: FINDINGS_PAGE_SIZE,
         offset: nextOffset,
       });
+      if (mine !== generation.current) return;
       setFindings((prev) => {
         const seen = new Set(prev.map(findingIdentity));
         const appended = [...prev];
@@ -260,12 +267,16 @@ export function useAuditRun({
       setWaivedSinceRun([]);
       if (cursor.stalled) setLoadError(t("audit.pagingStalled"));
     } catch (err) {
+      if (mine !== generation.current) return;
       // The already-loaded findings stay readable — a failed "Load more" must
       // not discard the page the user is working through.
       setLoadError(
         resolveErrorMessage(err, t("audit.loadError", "Could not load audit findings."))
       );
     } finally {
+      // Unconditional: a superseded window must not leave the button disabled
+      // forever. No newer loadMore can be in flight while this one runs, so
+      // clearing here can never clobber it.
       setIsLoadingMore(false);
     }
   }, [

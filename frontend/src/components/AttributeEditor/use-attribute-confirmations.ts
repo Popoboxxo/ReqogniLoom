@@ -133,11 +133,19 @@ export function useAttributeConfirmations({
 
   const confirmRemoveOption = useCallback((): void => {
     if (!removeOptionTarget || !selectedAttribute) return;
-    setAttributes((current) =>
-      patchAttribute(current, selectedAttribute.name, {
-        options: selectedAttribute.options.filter((option) => option.value !== removeOptionTarget),
-      })
-    );
+    const attributeName = selectedAttribute.name;
+    const optionValue = removeOptionTarget;
+    setAttributes((current) => {
+      // H-136: filter the attribute as it is NOW, not the closure copy from
+      // when the dialog opened. Options are a local, unsaved patch, so another
+      // edit (added option, concurrent reload) may have moved the list on in
+      // the meantime; writing the stale copy would discard it.
+      const live = current.find((attribute) => attribute.name === attributeName);
+      if (!live) return current;
+      return patchAttribute(current, attributeName, {
+        options: live.options.filter((option) => option.value !== optionValue),
+      });
+    });
     setRemoveOptionTarget(null);
   }, [removeOptionTarget, selectedAttribute, setAttributes]);
 

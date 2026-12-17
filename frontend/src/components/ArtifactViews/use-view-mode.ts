@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import type { AttributeItemType } from "../../api/attribute-definitions";
+import { preferenceValuesApi } from "../../api/preference-values";
 import { PREFERENCE_KEYS } from "../../constants/preferenceKeys";
 import { usePatchPreferenceLevel, usePreferenceValue } from "../../queries/preferences";
 import { DEFAULT_VIEW_MODE_ID, getAvailableViewModes, resolveViewMode } from "./registry";
@@ -137,24 +138,30 @@ export function useViewMode({
         { replace: true }
       );
       // Merge into the stored assignments so other pages' modes survive.
-      patchPreferences({
-        [PREFERENCE_KEYS.viewModeByItemType]: withViewModeAssignment(
-          storedAssignments,
-          itemType,
-          workspaceId,
-          nextId
-        ),
-      });
+      // The PATCH replaces the whole assignment list, so the merge base must
+      // be the freshest server state read at write time: the snapshot this
+      // render closed over can be empty (the preference read has not
+      // answered yet) or stale (another page or tab wrote in between), and
+      // merging into either one deletes the other item types' modes (H-37).
+      void preferenceValuesApi
+        .getLevel("user")
+        .then((level) =>
+          patchPreferences({
+            [PREFERENCE_KEYS.viewModeByItemType]: withViewModeAssignment(
+              level.values[PREFERENCE_KEYS.viewModeByItemType],
+              itemType,
+              workspaceId,
+              nextId
+            ),
+          })
+        )
+        .catch(() => {
+          // Without the read there is no safe merge base: leaving the stored
+          // list untouched beats overwriting it with a possibly partial one.
+          // The URL and the local cache still carry this choice on this device.
+        });
     },
-    [
-      availableModes,
-      defaultModeId,
-      itemType,
-      workspaceId,
-      setSearchParams,
-      patchPreferences,
-      storedAssignments,
-    ]
+    [availableModes, defaultModeId, itemType, workspaceId, setSearchParams, patchPreferences]
   );
 
   const activeMode = resolveViewMode(modeId, availableModes, defaultModeId);
