@@ -3682,6 +3682,9 @@
       "resultHeading": "Created artifacts",
       "createdBadge": "Created via interview",
       "earlierConversation": "Earlier conversation (summarised)"
+    },
+    "artifact": {
+      "formalizeError": "Could not formalize the interview."
     }
   },
   "workspaceSettings": {

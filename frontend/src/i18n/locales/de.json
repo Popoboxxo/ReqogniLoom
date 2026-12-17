@@ -3682,6 +3682,9 @@
       "resultHeading": "Angelegte Artefakte",
       "createdBadge": "Angelegt via Interview",
       "earlierConversation": "Früherer Verlauf (zusammengefasst)"
+    },
+    "artifact": {
+      "formalizeError": "Interview konnte nicht abgeschlossen werden."
     }
   },
   "workspaceSettings": {
