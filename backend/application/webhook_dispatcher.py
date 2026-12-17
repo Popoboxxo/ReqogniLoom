@@ -60,6 +60,38 @@ def _validate_webhook_url(url: str) -> None:
         purpose="webhook dispatcher",
     )
 
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuse HTTP redirects instead of following them (REQ-L3-WHOOK-006, H-141).
+
+    ``urllib.request.urlopen`` follows 3xx responses transparently. That both
+    violates the requirement (a redirect is an error, never followed) and
+    bypasses the SSRF guard: ``_validate_webhook_url`` only sees the initial
+    URL, while the redirect target could point at the private network.
+    Raising from the handler keeps urllib's error path, so the caller observes
+    the 3xx as a failed delivery.
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        logger.warning(
+            "WebhookDispatcher: refusing redirect (%d) from %s to %s",
+            code,
+            req.full_url,
+            newurl,
+        )
+        raise urllib.error.HTTPError(
+            req.full_url,
+            code,
+            f"redirect not followed: {newurl}",
+            headers,
+            fp,
+        )
+
+
+# Every webhook POST goes through this opener; plain ``urlopen`` would follow
+# redirects and leave the SSRF guard behind (H-141).
+_URL_OPENER = urllib.request.build_opener(_NoRedirectHandler)
+
 # Event types this dispatcher subscribes to (REQ-L3-WHOOK-001)
 SUBSCRIBED_EVENT_TYPES: list[str] = [
     "RequirementCreated",
@@ -254,7 +286,12 @@ class WebhookDispatcher:
 
             # Log attempt
             is_final = attempt == _MAX_RETRIES
-            is_dead = not success and is_final
+            # REQ-L3-WHOOK-006: a 4xx is a permanent failure. It is
+            # dead-lettered on the spot instead of only after retry
+            # exhaustion (H-142) — the loop returns below, so no later
+            # attempt would ever carry the flag.
+            is_permanent = status_code is not None and 400 <= status_code < 500
+            is_dead = not success and (is_final or is_permanent)
 
             # #1183 / A4: stamp the delivery log with the owning subscription's
             # tenant anchor. The poller runs ``_dispatch_with_retry`` inside the
@@ -314,7 +351,7 @@ class WebhookDispatcher:
             )
 
             # REQ-L3-WHOOK-006: 4xx → permanent failure, no retry
-            if status_code is not None and 400 <= status_code < 500:
+            if is_permanent:
                 logger.error(
                     "WebhookDispatcher: permanent client error %d for url=%s "
                     "event=%s — no retry",
@@ -372,7 +409,7 @@ class WebhookDispatcher:
         )
 
         try:
-            with urllib.request.urlopen(req, timeout=_HTTP_TIMEOUT) as resp:
+            with _URL_OPENER.open(req, timeout=_HTTP_TIMEOUT) as resp:
                 status_code = resp.status
                 success = 200 <= status_code < 300
                 return status_code, success, ""

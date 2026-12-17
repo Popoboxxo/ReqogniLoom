@@ -18,6 +18,7 @@ import pytest
 from application.event_bus import DomainEvent
 from application.webhook_dispatcher import (
     _MAX_RETRIES,
+    _NoRedirectHandler,
     SUBSCRIBED_EVENT_TYPES,
     WebhookDispatcher,
     get_webhook_dispatcher,
@@ -179,7 +180,7 @@ class TestSendHttpPost:
         mock_resp.__enter__ = lambda s: mock_resp
         mock_resp.__exit__ = MagicMock(return_value=False)
 
-        with patch("application.webhook_dispatcher.urllib.request.urlopen", return_value=mock_resp):
+        with patch("application.webhook_dispatcher._URL_OPENER.open", return_value=mock_resp):
             status, success, err = dispatcher._send_http_post(
                 "https://example.com/hook", b"payload", ""
             )
@@ -202,7 +203,7 @@ class TestSendHttpPost:
         )
 
         with patch(
-            "application.webhook_dispatcher.urllib.request.urlopen",
+            "application.webhook_dispatcher._URL_OPENER.open",
             side_effect=http_err,
         ):
             status, success, err = dispatcher._send_http_post(
@@ -217,7 +218,7 @@ class TestSendHttpPost:
 
         dispatcher = WebhookDispatcher()
         with patch(
-            "application.webhook_dispatcher.urllib.request.urlopen",
+            "application.webhook_dispatcher._URL_OPENER.open",
             side_effect=urllib.error.URLError("connection refused"),
         ):
             status, success, err = dispatcher._send_http_post(
@@ -250,7 +251,7 @@ class TestSendHttpPost:
                 side_effect=_capture_request,
             ),
             patch(
-                "application.webhook_dispatcher.urllib.request.urlopen",
+                "application.webhook_dispatcher._URL_OPENER.open",
                 return_value=mock_resp,
             ),
         ):
@@ -258,6 +259,84 @@ class TestSendHttpPost:
 
         assert "X-Webhook-Signature" in captured_headers
         assert captured_headers["X-Webhook-Signature"].startswith("sha256=")
+
+
+# ---------- redirect guard (H-141) ----------
+
+
+class TestRedirectGuard:
+    """H-141 / REQ-L3-WHOOK-006: a 3xx is an error and is never followed."""
+
+    def test_redirect_request_is_refused(self):
+        import urllib.error
+        import urllib.request
+
+        handler = _NoRedirectHandler()
+        req = urllib.request.Request(
+            "https://example.com/hook", data=b"payload", method="POST"
+        )
+
+        with pytest.raises(urllib.error.HTTPError) as excinfo:
+            handler.redirect_request(
+                req, None, 302, "Found", {}, "http://169.254.169.254/latest/meta-data/"
+            )
+
+        assert excinfo.value.code == 302
+        assert "redirect not followed" in str(excinfo.value)
+        assert "169.254.169.254" in str(excinfo.value)
+
+    def test_send_http_post_uses_guarded_opener_not_urlopen(self):
+        """H-141: delivery must go through the redirect-refusing opener."""
+        dispatcher = WebhookDispatcher()
+        mock_resp = MagicMock()
+        mock_resp.status = 200
+        mock_resp.__enter__ = lambda s: mock_resp
+        mock_resp.__exit__ = MagicMock(return_value=False)
+
+        with (
+            patch("application.webhook_dispatcher._validate_webhook_url"),
+            patch(
+                "application.webhook_dispatcher._URL_OPENER.open",
+                return_value=mock_resp,
+            ) as mock_open,
+            patch(
+                "application.webhook_dispatcher.urllib.request.urlopen"
+            ) as mock_urlopen,
+        ):
+            status, success, err = dispatcher._send_http_post(
+                "https://example.com/hook", b"payload", ""
+            )
+
+        assert (status, success, err) == (200, True, "")
+        mock_open.assert_called_once()
+        mock_urlopen.assert_not_called()
+
+    def test_send_http_post_reports_redirect_as_failure(self):
+        import urllib.error
+
+        dispatcher = WebhookDispatcher()
+        redirect_err = urllib.error.HTTPError(
+            url="https://example.com/hook",
+            code=302,
+            msg="redirect not followed: http://169.254.169.254/",
+            hdrs=None,
+            fp=None,
+        )
+
+        with (
+            patch("application.webhook_dispatcher._validate_webhook_url"),
+            patch(
+                "application.webhook_dispatcher._URL_OPENER.open",
+                side_effect=redirect_err,
+            ),
+        ):
+            status, success, err = dispatcher._send_http_post(
+                "https://example.com/hook", b"payload", ""
+            )
+
+        assert status == 302
+        assert success is False
+        assert "redirect not followed" in err
 
 
 # ---------- _dispatch_with_retry — 4xx no-retry ----------
@@ -346,6 +425,47 @@ class TestDispatchWithRetry:
         # Idempotent: no HTTP send, no new delivery-log row.
         assert mock_send.call_count == 0
         assert mock_create.call_count == 0
+
+    def test_4xx_is_dead_lettered_immediately(self):
+        """H-142: a permanent 4xx failure is dead-lettered on the first attempt."""
+        dispatcher = WebhookDispatcher()
+        sub = _make_subscription()
+        event = _make_event()
+
+        with (
+            patch.object(
+                dispatcher,
+                "_send_http_post",
+                return_value=(404, False, "Not Found"),
+            ),
+            patch.object(dispatcher, "_already_delivered", return_value=False),
+            patch("application.models.WebhookDeliveryLog.objects.create") as mock_create,
+        ):
+            dispatcher._dispatch_with_retry(sub, event, b"payload")
+
+        assert mock_create.call_count == 1
+        assert mock_create.call_args.kwargs["is_dead_letter"] is True
+
+    def test_5xx_is_dead_lettered_only_after_exhaustion(self):
+        """H-142 counterpart: retryable 5xx attempts stay out of the DLQ until the last one."""
+        dispatcher = WebhookDispatcher()
+        sub = _make_subscription()
+        event = _make_event()
+
+        with (
+            patch.object(
+                dispatcher,
+                "_send_http_post",
+                return_value=(503, False, "Service Unavailable"),
+            ),
+            patch.object(dispatcher, "_already_delivered", return_value=False),
+            patch("application.models.WebhookDeliveryLog.objects.create") as mock_create,
+            patch("application.webhook_dispatcher.time.sleep"),
+        ):
+            dispatcher._dispatch_with_retry(sub, event, b"payload")
+
+        flags = [c.kwargs["is_dead_letter"] for c in mock_create.call_args_list]
+        assert flags == [False, False, False, False, True]
 
 
 # ---------- Singleton ----------
