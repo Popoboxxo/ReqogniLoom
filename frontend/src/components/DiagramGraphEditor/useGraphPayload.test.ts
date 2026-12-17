@@ -8,7 +8,10 @@
  * losslessly through the React Flow node/edge representation.
  */
 
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderHook, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createElement, type ReactNode } from "react";
 import {
   EMPTY_NODE_GRAPH_PAYLOAD,
   flowToPayload,
@@ -16,8 +19,12 @@ import {
   parseNodeGraphContentStrict,
   payloadToFlowEdges,
   payloadToFlowNodes,
+  useGraphPayload,
 } from "./useGraphPayload";
-import type { NodeGraphPayload } from "../../types";
+import { diagramsApi } from "../../api/diagrams";
+import type { DiagramDetail, NodeGraphPayload } from "../../types";
+
+vi.mock("../../api/diagrams");
 
 const FULL_PAYLOAD: NodeGraphPayload = {
   schema_version: 1,
@@ -186,5 +193,88 @@ describe("parseNodeGraphContentStrict (GH-353 final review I4)", () => {
     expect(() => parseNodeGraphContentStrict(JSON.stringify({ schema_version: 1 }))).toThrow(
       /NodeGraphPayload/
     );
+  });
+});
+
+/**
+ * H-145: the hook used the tolerant parser, so corrupt stored content became
+ * the EMPTY envelope, the editor seeded an empty draft from it and the next
+ * autosave/manual save wrote that empty graph over the original content.
+ */
+describe("useGraphPayload (H-145)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  function newQueryClient(): QueryClient {
+    return new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+  }
+
+  function wrapper(queryClient: QueryClient) {
+    return ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client: queryClient }, children);
+  }
+
+  function detail(over: Partial<DiagramDetail> = {}): DiagramDetail {
+    return {
+      id: "d1",
+      name: "Diagram",
+      diagram_type: "flow",
+      description: "",
+      current_version: null,
+      created_at: "2026-02-01T10:00:00Z",
+      version_count: 1,
+      payload_format: "node_graph",
+      content: null,
+      version_number: 1,
+      ...over,
+    } as DiagramDetail;
+  }
+
+  it("surfaces unparseable stored content instead of seeding an empty graph", async () => {
+    vi.mocked(diagramsApi.get).mockResolvedValue(
+      detail({ content: JSON.stringify({ schema_version: 1 }) })
+    );
+
+    const { result } = renderHook(() => useGraphPayload("d1"), {
+      wrapper: wrapper(newQueryClient()),
+    });
+
+    await waitFor(() => expect(result.current.contentError).toMatch(/NodeGraphPayload/));
+    // The dangerous part: never the empty envelope, or the editor would save it back.
+    expect(result.current.payload).toBeNull();
+  });
+
+  it("reports malformed JSON as a content error too", async () => {
+    vi.mocked(diagramsApi.get).mockResolvedValue(detail({ content: "{not json" }));
+
+    const { result } = renderHook(() => useGraphPayload("d1"), {
+      wrapper: wrapper(newQueryClient()),
+    });
+
+    await waitFor(() => expect(result.current.contentError).toBeTruthy());
+    expect(result.current.payload).toBeNull();
+  });
+
+  it("still parses valid content and treats missing content as an empty diagram", async () => {
+    const stored: NodeGraphPayload = {
+      schema_version: 1,
+      nodes: [{ id: "n1", type: "box", label: "Start", position: { x: 1, y: 2 } }],
+      edges: [],
+    };
+    vi.mocked(diagramsApi.get).mockResolvedValue(detail({ content: JSON.stringify(stored) }));
+
+    const first = renderHook(() => useGraphPayload("d1"), {
+      wrapper: wrapper(newQueryClient()),
+    });
+    await waitFor(() => expect(first.result.current.payload).toEqual(stored));
+    expect(first.result.current.contentError).toBeNull();
+
+    vi.mocked(diagramsApi.get).mockResolvedValue(detail({ content: null }));
+    const second = renderHook(() => useGraphPayload("d1"), {
+      wrapper: wrapper(newQueryClient()),
+    });
+    await waitFor(() => expect(second.result.current.payload).toEqual(EMPTY_NODE_GRAPH_PAYLOAD));
+    expect(second.result.current.contentError).toBeNull();
   });
 });

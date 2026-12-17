@@ -33,6 +33,7 @@ vi.mock("react-i18next", () => {
 vi.mock("./GraphCanvas", () => ({
   GraphCanvas: (props: {
     nodes: { id: string; width?: number; height?: number }[];
+    error: Error | null;
     onConnectNodes: (
       source: string,
       target: string,
@@ -66,6 +67,9 @@ vi.mock("./GraphCanvas", () => ({
           props.nodes.map((n) => ({ id: n.id, width: n.width, height: n.height }))
         )}
       />
+      {/* The error the page hands the canvas (H-145: a corrupt payload must
+          reach the canvas as an error, not as an empty graph). */}
+      <div data-testid="stub-canvas-error" data-error={props.error?.message ?? ""} />
     </div>
   ),
 }));
@@ -109,6 +113,7 @@ function renderPage(overrides: { save?: Mock<SaveFn> } = {}): RenderedPage {
     diagramName: "Test Diagram",
     isLoading: false,
     error: null,
+    contentError: null,
     save,
     flush,
     isSaving: false,
@@ -384,20 +389,30 @@ describe("DiagramGraphEditorPage — autosave + unsaved-changes guards", () => {
     // while `save` already targets the NEW id. An autosave armed before the
     // switch must not fire in that window — it would write the old graph over
     // the newly routed diagram.
-    const save = vi.fn<SaveFn>().mockResolvedValue(undefined);
-    const flush = vi.fn<FlushFn>();
-    const hookResult = {
-      payload: PAYLOAD,
+    const saveD1 = vi.fn<SaveFn>().mockResolvedValue(undefined);
+    const saveD2 = vi.fn<SaveFn>().mockResolvedValue(undefined);
+    const flushD1 = vi.fn<FlushFn>();
+    const flushD2 = vi.fn<FlushFn>();
+    let d2Payload: NodeGraphPayload | null = null;
+    const resultFor = (
+      save: Mock<SaveFn>,
+      flush: Mock<FlushFn>,
+      payload: NodeGraphPayload | null
+    ): ReturnType<typeof useGraphPayloadModule.useGraphPayload> => ({
+      payload,
       diagramName: "Test Diagram",
       isLoading: false,
       error: null,
+      contentError: null,
       save,
       flush,
       isSaving: false,
       saveError: null,
       resetSaveError: vi.fn(),
-    };
-    vi.mocked(useGraphPayloadModule.useGraphPayload).mockReturnValue(hookResult);
+    });
+    vi.mocked(useGraphPayloadModule.useGraphPayload).mockImplementation((id) =>
+      id === "d2" ? resultFor(saveD2, flushD2, d2Payload) : resultFor(saveD1, flushD1, PAYLOAD)
+    );
 
     render(
       <MemoryRouter initialEntries={["/diagrams/d1/graph"]}>
@@ -413,11 +428,9 @@ describe("DiagramGraphEditorPage — autosave + unsaved-changes guards", () => {
 
     // Route to a different diagram whose content has not arrived yet. Both
     // URLs match the same <Route>, so React keeps the SAME component instance
-    // alive — no unmount, and therefore no flush either.
-    vi.mocked(useGraphPayloadModule.useGraphPayload).mockReturnValue({
-      ...hookResult,
-      payload: null,
-    });
+    // alive — no unmount. The pending draft of the diagram being left is
+    // persisted through its OWN flush (H-113, see the dedicated test below),
+    // never through the newly routed one, and no autosave fires for it.
     act(() => {
       fireEvent.click(screen.getByTestId("stub-switch-diagram"));
     });
@@ -427,13 +440,15 @@ describe("DiagramGraphEditorPage — autosave + unsaved-changes guards", () => {
       vi.advanceTimersByTime(GRAPH_AUTOSAVE_DELAY_MS * 2);
     });
 
-    expect(save).not.toHaveBeenCalled();
-    expect(flush).not.toHaveBeenCalled();
+    expect(saveD1).not.toHaveBeenCalled();
+    expect(saveD2).not.toHaveBeenCalled();
+    expect(flushD1).toHaveBeenCalledTimes(1);
+    expect(flushD2).not.toHaveBeenCalled();
 
     // ...and once the new diagram's content lands, that freshly seeded draft
     // is a *load*, not an edit: opening a second diagram must no more
     // re-version it than opening the first one did.
-    vi.mocked(useGraphPayloadModule.useGraphPayload).mockReturnValue(hookResult);
+    d2Payload = PAYLOAD;
     // Any re-render now lets the page seed the draft from the new content
     // (the edit toggle is the cheapest one that touches no graph state).
     act(() => {
@@ -443,8 +458,100 @@ describe("DiagramGraphEditorPage — autosave + unsaved-changes guards", () => {
       vi.advanceTimersByTime(GRAPH_AUTOSAVE_DELAY_MS * 2);
     });
 
-    expect(save).not.toHaveBeenCalled();
+    expect(saveD2).not.toHaveBeenCalled();
     expect(screen.getByTestId("graph-editor-save-status")).toHaveAttribute("data-status", "idle");
+  });
+
+  it("flushes the previous diagram's pending draft through its own flush on an in-place switch (H-113)", async () => {
+    // The switch used to drop the old diagram's pending draft together with
+    // the rest of the autosave bookkeeping, losing those edits silently.
+    // `save`/`flush` are already re-bound to the NEW diagram id when the
+    // switch is observed, so the pending draft must be persisted through the
+    // closure captured for the OLD id instead.
+    const saveD1 = vi.fn<SaveFn>().mockResolvedValue(undefined);
+    const saveD2 = vi.fn<SaveFn>().mockResolvedValue(undefined);
+    const flushD1 = vi.fn<FlushFn>();
+    const flushD2 = vi.fn<FlushFn>();
+    const resultFor = (
+      save: Mock<SaveFn>,
+      flush: Mock<FlushFn>
+    ): ReturnType<typeof useGraphPayloadModule.useGraphPayload> => ({
+      payload: PAYLOAD,
+      diagramName: "Test Diagram",
+      isLoading: false,
+      error: null,
+      contentError: null,
+      save,
+      flush,
+      isSaving: false,
+      saveError: null,
+      resetSaveError: vi.fn(),
+    });
+    vi.mocked(useGraphPayloadModule.useGraphPayload).mockImplementation((id) =>
+      id === "d2" ? resultFor(saveD2, flushD2) : resultFor(saveD1, flushD1)
+    );
+
+    render(
+      <MemoryRouter initialEntries={["/diagrams/d1/graph"]}>
+        <DiagramSwitcher to="/diagrams/d2/graph" />
+        <Routes>
+          <Route path="/diagrams/:id/graph" element={<DiagramGraphEditorPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByTestId("stub-add-node"));
+    expect(flushD1).not.toHaveBeenCalled();
+
+    act(() => {
+      fireEvent.click(screen.getByTestId("stub-switch-diagram"));
+    });
+
+    expect(flushD1).toHaveBeenCalledTimes(1);
+    // The flushed payload is the OLD diagram's edited draft, not the newly
+    // seeded one (which would silently overwrite d2 with d1's graph).
+    expect(flushD1.mock.calls[0][0].nodes).toHaveLength(PAYLOAD.nodes.length + 1);
+    expect(flushD2).not.toHaveBeenCalled();
+    expect(saveD2).not.toHaveBeenCalled();
+  });
+
+  it("surfaces unparseable stored content and blocks saving (H-145)", () => {
+    const save = vi.fn<SaveFn>().mockResolvedValue(undefined);
+    vi.mocked(useGraphPayloadModule.useGraphPayload).mockReturnValue({
+      // useGraphPayload never falls back to the empty envelope for corrupt
+      // content: no payload means no draft is seeded and nothing can be saved.
+      payload: null,
+      diagramName: "Broken Diagram",
+      isLoading: false,
+      error: null,
+      contentError:
+        "node_graph content is not a valid NodeGraphPayload (missing 'nodes'/'edges' arrays).",
+      save,
+      flush: vi.fn(),
+      isSaving: false,
+      saveError: null,
+      resetSaveError: vi.fn(),
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/diagrams/d1/graph"]}>
+        <Routes>
+          <Route path="/diagrams/:id/graph" element={<DiagramGraphEditorPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByTestId("graph-editor-save")).toBeDisabled();
+    // The canvas gets the error instead of an empty, editable graph.
+    expect(screen.getByTestId("stub-canvas-error").getAttribute("data-error")).toMatch(
+      /NodeGraphPayload/
+    );
+
+    fireEvent.click(screen.getByTestId("graph-viewmode-code-btn"));
+    expect(screen.getByTestId("graph-code-view-content-error")).toHaveTextContent(
+      "NodeGraphPayload"
+    );
+    expect(screen.queryByTestId("graph-code-view-content")).not.toBeInTheDocument();
   });
 
   it("stays dirty and reports the failure when an autosave is rejected", async () => {

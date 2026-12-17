@@ -142,12 +142,39 @@ export function flowToPayload(
   return payload;
 }
 
+/**
+ * Strictly parse the stored `content` for the editor (H-145).
+ *
+ * Uses the strict parser instead of the tolerant one: unparseable content is
+ * reported as an error with `payload: null`, never as the empty envelope.
+ * Seeding an empty graph and saving it back would destroy the original.
+ * Missing/empty content stays a legitimately empty diagram (the strict parser
+ * already maps it to the empty envelope) — there is nothing to lose there.
+ */
+function parseDetailContent(content: string | null | undefined): {
+  payload: NodeGraphPayload | null;
+  contentError: string | null;
+} {
+  try {
+    return { payload: parseNodeGraphContentStrict(content), contentError: null };
+  } catch (err) {
+    return { payload: null, contentError: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 export interface UseGraphPayloadResult {
   /** `null` while the underlying diagram detail is still loading. */
   payload: NodeGraphPayload | null;
   diagramName: string;
   isLoading: boolean;
   error: Error | null;
+  /**
+   * H-145: set when the stored `content` exists but cannot be parsed into a
+   * `NodeGraphPayload`. `payload` is then `null` — never the empty envelope —
+   * so the editor cannot seed an empty draft from corrupt content and write
+   * it back over the original.
+   */
+  contentError: string | null;
   save: (payload: NodeGraphPayload) => Promise<void>;
   /**
    * UI-02: best-effort, fire-and-forget persistence for the editor's unmount
@@ -207,7 +234,12 @@ export function useGraphPayload(diagramId: string | undefined): UseGraphPayloadR
   );
 
   return {
-    payload: detailQuery.data ? parseNodeGraphContent(detailQuery.data.content) : null,
+    // H-145: the strict parser, not the tolerant one. Falling back to the
+    // empty envelope on corrupt content seeded an empty graph that the next
+    // autosave/manual save then wrote over the original content. A parse
+    // failure now yields `payload: null` (nothing to seed, nothing to save)
+    // plus `contentError` for the caller to surface.
+    ...parseDetailContent(detailQuery.data?.content),
     diagramName: detailQuery.data?.name ?? "",
     isLoading: !!diagramId && detailQuery.isLoading,
     error: detailQuery.error ? asError(detailQuery.error) : null,

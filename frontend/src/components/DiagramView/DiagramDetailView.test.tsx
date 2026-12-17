@@ -115,22 +115,23 @@ function LocationProbe(): JSX.Element {
   return <div data-testid="location">{location.pathname}</div>;
 }
 
-const renderDetail = () =>
-  render(
-    <MemoryRouter initialEntries={[`/diagrams/${DIAGRAM_ID}`]}>
-      <LocationProbe />
-      <Routes>
-        <Route
-          path="/diagrams/:id"
-          element={
-            <DiagramDetailView diagramId={DIAGRAM_ID} onBack={vi.fn()} onChanged={vi.fn()} />
-          }
-        />
-        <Route path="/diagrams/:id/canvas" element={<div>canvas route</div>} />
-        <Route path="/diagrams/:id/mermaid" element={<div>mermaid route</div>} />
-      </Routes>
-    </MemoryRouter>
-  );
+const detailTree = (): JSX.Element => (
+  <MemoryRouter initialEntries={[`/diagrams/${DIAGRAM_ID}`]}>
+    <LocationProbe />
+    <Routes>
+      <Route
+        path="/diagrams/:id"
+        element={
+          <DiagramDetailView diagramId={DIAGRAM_ID} onBack={vi.fn()} onChanged={vi.fn()} />
+        }
+      />
+      <Route path="/diagrams/:id/canvas" element={<div>canvas route</div>} />
+      <Route path="/diagrams/:id/mermaid" element={<div>mermaid route</div>} />
+    </Routes>
+  </MemoryRouter>
+);
+
+const renderDetail = () => render(detailTree());
 
 describe("DiagramDetailView preview (E2-D4)", () => {
   beforeEach(() => {
@@ -313,6 +314,58 @@ describe("DiagramDetailView preview (E2-D4)", () => {
 
     expect(screen.getByTestId("diagram-node-graph-error")).toBeInTheDocument();
     expect(screen.queryByTestId("graph-canvas-readonly")).not.toBeInTheDocument();
+  });
+});
+
+describe("DiagramDetailView — source draft vs. background refetch (H-146)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("keeps unsaved source edits when the detail row refetches in the background", () => {
+    useDiagramDetailMock.mockReturnValue(
+      hookResult({
+        detail: detailRow({ payload_format: "plantuml", content: "@startuml\nA -> B\n@enduml" }),
+      })
+    );
+    const view = renderDetail();
+
+    fireEvent.click(screen.getByTestId("diagram-edit-btn"));
+    const unsaved = "@startuml\nA -> C 'unsaved edit\n@enduml";
+    fireEvent.change(screen.getByTestId("diagram-source-textarea"), {
+      target: { value: unsaved },
+    });
+
+    // A background refetch hands the presenter a NEW detail object for the
+    // same diagram (new version, same server content). It used to overwrite
+    // the draft on every such refetch.
+    useDiagramDetailMock.mockReturnValue(
+      hookResult({
+        detail: detailRow({
+          payload_format: "plantuml",
+          content: "@startuml\nA -> B\n@enduml",
+          version_number: 4,
+        }),
+      })
+    );
+    view.rerender(detailTree());
+
+    expect(screen.getByTestId("diagram-source-textarea")).toHaveValue(unsaved);
+  });
+
+  it("still reseeds from a refetched row while the user is not editing", () => {
+    useDiagramDetailMock.mockReturnValue(
+      hookResult({ detail: detailRow({ payload_format: "plantuml", content: "old source" }) })
+    );
+    const view = renderDetail();
+
+    useDiagramDetailMock.mockReturnValue(
+      hookResult({ detail: detailRow({ payload_format: "plantuml", content: "fresh source" }) })
+    );
+    view.rerender(detailTree());
+
+    fireEvent.click(screen.getByTestId("diagram-edit-btn"));
+    expect(screen.getByTestId("diagram-source-textarea")).toHaveValue("fresh source");
   });
 });
 

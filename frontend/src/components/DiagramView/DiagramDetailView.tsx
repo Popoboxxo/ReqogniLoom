@@ -149,9 +149,24 @@ export function DiagramDetailView({
     setViewMode("visual");
   }, [diagramId]);
 
+  // H-146: `detail` gets a new identity on every background refetch, and
+  // seeding unconditionally overwrote whatever the user had typed into the
+  // source editor in the meantime. Seed only when the draft cannot hold
+  // unsaved edits: the diagram changed, the draft is still clean, or the user
+  // is not editing at all.
+  const seededRef = useRef<{ diagramId: string | null; content: string }>({
+    diagramId: null,
+    content: "",
+  });
   useEffect(() => {
-    if (detail) setEditContent(detail.content ?? "");
-  }, [detail]);
+    if (!detail) return;
+    const nextContent = detail.content ?? "";
+    const diagramChanged = seededRef.current.diagramId !== diagramId;
+    const draftIsClean = editContent === seededRef.current.content;
+    if (!diagramChanged && !draftIsClean && isEditing) return;
+    seededRef.current = { diagramId, content: nextContent };
+    setEditContent(nextContent);
+  }, [detail, diagramId, isEditing, editContent]);
 
   // Parse node_graph payload for read-only preview (GH-353 Task 9).
   // I4 (final review): uses the canonical, shape-validating

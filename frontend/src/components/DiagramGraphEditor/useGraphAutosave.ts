@@ -132,10 +132,30 @@ export function useGraphAutosave({
   const isDirtyRef = useRef(false);
   const runSaveRef = useRef<(manual: boolean) => Promise<boolean>>(() => Promise.resolve(false));
 
+  /**
+   * H-113: the last `buildPayload`/`flush` pair seen for each `resetKey`.
+   * Both are re-created bound to the routed diagram id, so by the time the
+   * switch effect below runs they already target the NEW diagram. Keeping
+   * the pair per key lets that effect persist the draft being left through
+   * the closure that still belongs to it instead of dropping it.
+   */
+  const contextByKeyRef = useRef(
+    new Map<
+      string,
+      {
+        buildPayload: () => NodeGraphPayload | null;
+        flush: (payload: NodeGraphPayload) => void;
+      }
+    >()
+  );
+
   useEffect(() => {
     buildPayloadRef.current = buildPayload;
     saveRef.current = save;
     flushRef.current = flush;
+    if (resetKey !== undefined) {
+      contextByKeyRef.current.set(resetKey, { buildPayload, flush });
+    }
   });
 
   /** JSON of the payload last known to be on the server. */
@@ -267,7 +287,32 @@ export function useGraphAutosave({
   const resetKeyRef = useRef(resetKey);
   useEffect(() => {
     if (resetKeyRef.current === resetKey) return;
+    const previousKey = resetKeyRef.current;
     resetKeyRef.current = resetKey;
+
+    // H-113: the switch used to drop the previous diagram's pending draft
+    // together with the rest of its bookkeeping, losing those edits
+    // silently. Persist it first, through the previous diagram's OWN
+    // build/flush pair (see `contextByKeyRef`) — `flushRef.current` already
+    // targets the newly routed diagram, so writing through it would put the
+    // old graph onto the new diagram. Same best-effort contract, and the same
+    // limits, as the unmount flush below: a failed request cannot be retried
+    // from here.
+    if (previousKey !== undefined) {
+      const previous = contextByKeyRef.current.get(previousKey);
+      contextByKeyRef.current.delete(previousKey);
+      if (previous && isDirtyRef.current) {
+        try {
+          const payload = previous.buildPayload();
+          if (payload && JSON.stringify(payload) !== baselineRef.current) {
+            previous.flush(payload);
+          }
+        } catch {
+          // Mirrors `safeBuild`: a structurally broken draft must never throw
+          // out of an effect.
+        }
+      }
+    }
 
     clearTimer();
     baselineRef.current = null;
