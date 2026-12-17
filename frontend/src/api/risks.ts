@@ -7,7 +7,7 @@
  * Wraps /api/v1/risks/ endpoints.
  */
 
-import { apiClient, getAllPages, getList } from "./client";
+import { apiClient, getAllPagesWithProgress, getList } from "./client";
 import type { Risk, ArtifactDiffResult, ArtifactVersion, PaginatedResponse, UUID } from "../types";
 
 export const risksApi = {
@@ -21,12 +21,24 @@ export const risksApi = {
    * Fetch all Risks for a workspace, following pagination links until
    * exhaustion (issue C — list() only returned the first page, capped at
    * PAGE_SIZE=25).
+   *
+   * #2514: `onPage` reports every arriving page so the list route can paint
+   * page 1 immediately instead of waiting for the whole walk.
    */
-  async listAll(workspaceId: UUID, includeDeleted = false): Promise<Risk[]> {
-    return getAllPages<Risk>("/risks/", {
-      workspace_id: workspaceId,
-      ...(includeDeleted ? { include_deleted: "true" } : {}),
-    });
+  async listAll(
+    workspaceId: UUID,
+    includeDeleted = false,
+    onPage?: (rows: readonly Risk[]) => void
+  ): Promise<Risk[]> {
+    const { results } = await getAllPagesWithProgress<Risk>(
+      "/risks/",
+      {
+        workspace_id: workspaceId,
+        ...(includeDeleted ? { include_deleted: "true" } : {}),
+      },
+      onPage
+    );
+    return results;
   },
 
   get(id: UUID): Promise<Risk> {

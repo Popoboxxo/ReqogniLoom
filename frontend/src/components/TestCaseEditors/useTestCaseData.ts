@@ -22,7 +22,12 @@ export function useTestCaseData(selectedId?: string, includeDeleted = false) {
     try {
       // Issue C: list() only returned page 1 (PAGE_SIZE=25) — listAll()
       // follows pagination until exhaustion.
-      const results = await testcasesApi.listAll(activeWorkspace.id, includeDeleted);
+      const results = await testcasesApi.listAll(activeWorkspace.id, includeDeleted, (rows) => {
+        // #2514: paint page 1 immediately and drop the loading hint while the
+        // remaining pages are still streaming in.
+        setItems([...rows]);
+        setIsLoading(false);
+      });
       setItems(results);
     } catch (err) {
       setError(asError(err));

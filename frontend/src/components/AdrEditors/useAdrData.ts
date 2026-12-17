@@ -49,11 +49,18 @@ export function useAdrData(selectedId?: string, includeDeleted = false): AdrData
   const workspaceId = activeWorkspace?.id;
   const queryClient = useQueryClient();
 
+  const listKey = [...adrKeys.list(workspaceId ?? ""), includeDeleted];
+
   const listQuery = useQuery({
-    queryKey: [...adrKeys.list(workspaceId ?? ""), includeDeleted],
+    queryKey: listKey,
     // Issue C: list() only returned page 1 (PAGE_SIZE=25) — listAll()
     // follows pagination until exhaustion.
-    queryFn: async () => adrsApi.listAll(workspaceId as string, includeDeleted),
+    // #2514: paint every arriving page into the cache so the list route shows
+    // content after page 1 instead of blocking on the whole walk.
+    queryFn: async () =>
+      adrsApi.listAll(workspaceId as string, includeDeleted, (rows) =>
+        queryClient.setQueryData(listKey, [...rows])
+      ),
     // Issue B: activeWorkspace starts as the DEFAULT_WORKSPACE placeholder
     // (truthy fake UUID), so !!workspaceId alone fires this query before the
     // real workspace has loaded, hitting the backend with a bogus id (401).
