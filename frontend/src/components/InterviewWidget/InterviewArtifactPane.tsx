@@ -10,7 +10,7 @@
  */
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { interviewsApi, type InterviewState } from "../../api/interviews";
+import { interviewsApi, interviewSessionId, type InterviewState } from "../../api/interviews";
 import styles from "./InterviewArtifactPane.module.css";
 
 export function InterviewArtifactPane({
@@ -30,15 +30,22 @@ export function InterviewArtifactPane({
   // second POST -- and a double click would otherwise fire two formalizes
   // that each create artifacts. Both guards live here so the button state and
   // the handler agree on the same predicate.
+  //
+  // H-120: the session id may arrive as `id` or `session_id`, so it is
+  // resolved through the accessor; an unresolvable id disables the action
+  // instead of posting to `/interviews/undefined/formalize/`.
+  const sessionId = interviewSessionId(interview);
   const canFormalize =
-    interview.status === "in_progress" && (interview.missing_fields?.length ?? 0) === 0;
+    Boolean(sessionId) &&
+    interview.status === "in_progress" &&
+    (interview.missing_fields?.length ?? 0) === 0;
 
   const formalize = async (): Promise<void> => {
-    if (!canFormalize || isSubmitting) return;
+    if (!canFormalize || isSubmitting || !sessionId) return;
     setIsSubmitting(true);
     setError(null);
     try {
-      const r = await interviewsApi.formalize(interview.id);
+      const r = await interviewsApi.formalize(sessionId);
       setResult(r);
       onFormalized({ resulting_artifact_ids: r.resulting_artifact_ids });
     } catch (err) {

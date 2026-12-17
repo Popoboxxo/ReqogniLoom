@@ -12,7 +12,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { InterviewField, InterviewState } from "../../api/interviews";
-import { interviewsApi } from "../../api/interviews";
+import { interviewsApi, interviewSessionId } from "../../api/interviews";
 import { StatusBadge } from "../shared/StatusBadge";
 import { Spinner } from "../shared/Spinner/Spinner";
 import { getWorkflowStatusLabel } from "../../utils/workflowStatus";
@@ -56,13 +56,16 @@ export function InterviewDetail({
   }
 
   const current = session ?? interview;
+  // H-120: `id` and `session_id` are both wire keys of a state payload.
+  const sessionId = interviewSessionId(current);
   const canAbandon = current.status === "in_progress";
 
   const handleAbandon = async (): Promise<void> => {
+    if (!sessionId) return;
     setIsAbandoning(true);
     setAbandonError(null);
     try {
-      await interviewsApi.abandon(current.id);
+      await interviewsApi.abandon(sessionId);
       setConfirmAbandon(false);
       onChanged();
     } catch (err) {
@@ -179,7 +182,8 @@ export function InterviewDetail({
           <InterviewArtifactPane
             interview={current}
             onFormalized={() => {
-              void interviewsApi.getState(current.id).then((s) => {
+              if (!sessionId) return;
+              void interviewsApi.getState(sessionId).then((s) => {
                 setSession(s);
                 onChanged();
               });

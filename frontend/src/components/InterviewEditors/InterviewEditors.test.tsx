@@ -59,6 +59,10 @@ vi.mock("../../api/interviews", () => ({
     chat: vi.fn(),
     formalize: vi.fn(),
   },
+  // Pure accessor, mirrored from the real module (covered by
+  // src/api/interviews.test.ts) so the detail pane can resolve id/session_id.
+  interviewSessionId: (state: { id?: string; session_id?: string }): string | undefined =>
+    state.id ?? state.session_id,
 }));
 
 vi.mock("../../context/WorkspaceContext", () => ({

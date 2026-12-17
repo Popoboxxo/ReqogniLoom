@@ -61,16 +61,19 @@ export interface InterviewTranscriptEntry {
 
 /**
  * Full interview session state, as returned by the `state`/`answer`/`chat`
- * actions. NOTE: `InterviewService.get_state()` (backend/application/
- * interview_service.py) keys this dict as `session_id`, not `id` -- the REST
- * facade's `state`/`answer`/`chat` actions return that dict as-is. Only the
- * `start` action (`create()`, which merges `_session_to_dict()`'s `id` into
- * the `get_state()` result) is guaranteed to carry `id`. See this file's
- * developer report for the concrete risk this poses if the REST facade
- * (backend Task 1/2/3, built concurrently) doesn't reconcile the two keys.
+ * actions. The backend does NOT use one key for the session id everywhere:
+ * `start` (`create()`, which merges `_session_to_dict()`) carries `id`, while
+ * `state`/`answer`/`chat` are `InterviewService.get_state()` payloads whose own
+ * key is `session_id` (`backend/application/interview_service.py`). The REST
+ * facade normalises `session_id` into `id` today, but a payload must never be
+ * trusted to have been normalised: read the id through
+ * {@link interviewSessionId}, never as `state.id` directly.
  */
 export interface InterviewState {
-  id: string;
+  /** Session id (`start`'s wire key). Resolved by the API wrapper. */
+  id?: string;
+  /** Service-level alias of {@link id} (`get_state()`'s own wire key). */
+  session_id?: string;
   status: "in_progress" | "completed" | "abandoned";
   /**
    * Which mode the session runs in. Multi-kind ("discovery") sessions are
@@ -108,6 +111,37 @@ export interface InterviewState {
    * omit the key entirely (compression is a single-mode path).
    */
   transcript_summary?: string;
+}
+
+/**
+ * Resolve a state payload's session id regardless of which wire key carries
+ * it: `id` (`start`) or `session_id` (`state`/`answer`/`chat` on the service
+ * level). The single reader every consumer should use.
+ */
+export function interviewSessionId(
+  state: Pick<InterviewState, "id" | "session_id">
+): string | undefined {
+  return state.id ?? state.session_id;
+}
+
+/**
+ * A state payload whose session id is guaranteed: every {@link interviewsApi}
+ * method normalises its response through {@link normalizeInterviewState}
+ * before returning it.
+ */
+export type ResolvedInterviewState = InterviewState & { id: string };
+
+/**
+ * Collapse the two wire keys into the single `id` consumers use. Throws on a
+ * payload carrying neither: an id-less state forwarded to
+ * `/interviews/undefined/chat/` fails in a far less obvious place.
+ */
+function normalizeInterviewState(state: InterviewState): ResolvedInterviewState {
+  const id = interviewSessionId(state);
+  if (!id) {
+    throw new Error("Interview state payload carries neither 'id' nor 'session_id'");
+  }
+  return { ...state, id };
 }
 
 /** Summary shape returned by list()/get() (`_session_to_dict()`). */
@@ -201,12 +235,14 @@ export const interviewsApi = {
     workspaceId: UUID,
     artifactType: string | null,
     sessionKind: "single" | "multi" = "single"
-  ): Promise<InterviewState> {
-    return apiClient.post<InterviewState>("/interviews/", {
-      workspace_id: workspaceId,
-      artifact_type: artifactType,
-      session_kind: sessionKind,
-    });
+  ): Promise<ResolvedInterviewState> {
+    return apiClient
+      .post<InterviewState>("/interviews/", {
+        workspace_id: workspaceId,
+        artifact_type: artifactType,
+        session_kind: sessionKind,
+      })
+      .then(normalizeInterviewState);
   },
 
   /** List interview sessions in `workspaceId`, optionally filtered by `status`. */
@@ -232,8 +268,10 @@ export const interviewsApi = {
   },
 
   /** Fetch a session's full state (phase, collected/missing fields, grounding). */
-  getState(id: UUID): Promise<InterviewState> {
-    return apiClient.get<InterviewState>(`/interviews/${id}/state/`);
+  getState(id: UUID): Promise<ResolvedInterviewState> {
+    return apiClient
+      .get<InterviewState>(`/interviews/${id}/state/`)
+      .then(normalizeInterviewState);
   },
 
   /**
@@ -275,20 +313,23 @@ export const interviewsApi = {
   },
 
   /** Send a free-form chat message and get back the assistant's reply + updated state. */
-  chat(
+  async chat(
     id: UUID,
     message: string
   ): Promise<{
     reply: string;
-    state: InterviewState;
+    state: ResolvedInterviewState;
     /** P0.6: multi-mode only -- required fields the pending proposal lacks. */
     missing_fields?: ProposalMissingFieldGroup[];
   }> {
-    return apiClient.post<{
+    const result = await apiClient.post<{
       reply: string;
       state: InterviewState;
       missing_fields?: ProposalMissingFieldGroup[];
     }>(`/interviews/${id}/chat/`, { message });
+    // The reply's state is `get_state()`-shaped: normalise its id key here so
+    // the pane never forwards `undefined` as a session id.
+    return { ...result, state: normalizeInterviewState(result.state) };
   },
 
   /** User-initiated cancel of an in-progress session (workflow: -> abandoned). */

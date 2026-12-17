@@ -14,6 +14,7 @@ import type {
   InterviewState,
   MultiFormalizeResult,
   ProposalItem,
+  ResolvedInterviewState,
   SingleFormalizeResult,
 } from "../../api/interviews";
 import { getArtifactRoute } from "../../utils/artifactRoutes";
@@ -21,6 +22,10 @@ import { resolveLocaleKey } from "../../test/i18n-test-helpers";
 
 vi.mock("../../api/interviews", () => ({
   interviewsApi: { chat: vi.fn(), propose: vi.fn(), formalize: vi.fn() },
+  // Pure accessor, mirrored from the real module (covered by
+  // src/api/interviews.test.ts) so the pane can resolve id/session_id here.
+  interviewSessionId: (state: { id?: string; session_id?: string }): string | undefined =>
+    state.id ?? state.session_id,
 }));
 import { interviewsApi } from "../../api/interviews";
 
@@ -39,7 +44,10 @@ const CHAT_PLACEHOLDER = resolveLocaleKey("interview.multi.chatPlaceholder") ?? 
 const SEND_LABEL = resolveLocaleKey("interview.multi.send") ?? "";
 const CREATED_BADGE_TITLE = resolveLocaleKey("interview.multi.createdBadge") ?? "";
 
-function makeInterview(overrides: Partial<InterviewState> = {}): InterviewState {
+// H-120: `chat()` now hands back a ResolvedInterviewState (the id is
+// normalised from `id`/`session_id`), so the fixture is typed as one; every
+// fixture below carries `id`.
+function makeInterview(overrides: Partial<InterviewState> = {}): ResolvedInterviewState {
   return {
     id: "s-1",
     status: "in_progress",
@@ -49,7 +57,7 @@ function makeInterview(overrides: Partial<InterviewState> = {}): InterviewState 
     grounding_snapshot: { candidates: [] },
     transcript: [],
     ...overrides,
-  } as InterviewState;
+  } as ResolvedInterviewState;
 }
 
 // The result summary renders a react-router <Link>, which requires a Router
