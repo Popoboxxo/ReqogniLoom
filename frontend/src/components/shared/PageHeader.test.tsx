@@ -38,7 +38,9 @@ describe("PageHeader (#718)", () => {
     const headings = screen.getAllByRole("heading", { level: 1 });
     expect(headings).toHaveLength(1);
     expect(headings[0]).toHaveTextContent("Requirements");
-    expect(headings[0]).toHaveStyle({ fontSize: "var(--font-size-3xl)" });
+    // getComputedStyle does not resolve a var() (empty since jsdom 31), so the
+    // exact token is asserted on the inline style instead.
+    expect(headings[0].style.getPropertyValue("font-size")).toBe("var(--font-size-3xl)");
     // Issue #2216: the shell hides this root in focus mode by region marker.
     expect(screen.getByTestId("page-header")).toHaveAttribute("data-region", "page-header");
   });

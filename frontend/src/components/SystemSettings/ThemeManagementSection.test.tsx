@@ -81,16 +81,54 @@ describe("ThemeManagementSection", () => {
   });
 
   it("export button downloads the palette", async () => {
-    (themePalettesApi.exportPalette as ReturnType<typeof vi.fn>).mockResolvedValue({
+    const exported = {
       key: "default",
       label: "Default",
       is_system: true,
       dark_tokens: {},
       light_tokens: {},
-    });
-    render(<ThemeManagementSection />);
-    fireEvent.click(await screen.findByTestId("theme-export-default"));
-    await waitFor(() => expect(themePalettesApi.exportPalette).toHaveBeenCalledWith("default"));
+    };
+    (themePalettesApi.exportPalette as ReturnType<typeof vi.fn>).mockResolvedValue(exported);
+
+    // jsdom and Vitest cannot exchange Blob bytes: Vitest's own
+    // URL.createObjectURL throws "cannot read the bytes of a jsdom Blob".
+    // Stubbing only the object-URL bridge keeps the real intent assertable -
+    // the exported JSON is still wrapped in a Blob and handed to the anchor
+    // through that URL, and the URL is released afterwards.
+    const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:palette");
+    const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const clickedAnchors: HTMLAnchorElement[] = [];
+    const anchorClick = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        clickedAnchors.push(this);
+      });
+
+    try {
+      render(<ThemeManagementSection />);
+      fireEvent.click(await screen.findByTestId("theme-export-default"));
+      await waitFor(() => expect(themePalettesApi.exportPalette).toHaveBeenCalledWith("default"));
+      // The revoke is the last step of the download, so waiting for it also
+      // guarantees the anchor was clicked by then.
+      await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith("blob:palette"));
+
+      // A Blob carrying the exported JSON went through the object URL...
+      expect(createObjectURL).toHaveBeenCalledTimes(1);
+      const blob = createObjectURL.mock.calls[0][0] as Blob;
+      expect(blob).toBeInstanceOf(Blob);
+      expect(blob.type).toBe("application/json");
+      expect(JSON.parse(await blob.text())).toEqual(exported);
+
+      // ...into exactly one anchor, clicked with that URL and a file name
+      // derived from the palette key.
+      expect(clickedAnchors).toHaveLength(1);
+      expect(clickedAnchors[0].href).toBe("blob:palette");
+      expect(clickedAnchors[0].download).toBe("default.theme.json");
+    } finally {
+      anchorClick.mockRestore();
+      revokeObjectURL.mockRestore();
+      createObjectURL.mockRestore();
+    }
   });
 
   it("delete button removes a custom palette", async () => {

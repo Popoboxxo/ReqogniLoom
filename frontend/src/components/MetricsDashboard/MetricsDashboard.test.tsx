@@ -122,17 +122,18 @@ describe("MetricsDashboard", () => {
       const helpBtn = await screen.findByTestId("metrics-help-toggle-btn");
 
       // Initial state: transparent background. Both states assert the inline
-      // declaration: jsdom 30.1.3 no longer round-trips the background
-      // shorthand (with or without a var()) through getComputedStyle.
-      expect(helpBtn.getAttribute("style")).toContain("background: transparent");
+      // declaration: jsdom does not round-trip the background shorthand through
+      // getComputedStyle, and since jsdom 31 the shorthand serialises
+      // `transparent` as `none`. Assert the longhand semantic value instead.
+      expect(helpBtn.style.backgroundColor).toBe("transparent");
 
       // Click to enable help mode
       fireEvent.click(helpBtn);
 
-      // After click: primary background color. Assert the inline declaration
-      // directly: jsdom 30.1.3 no longer round-trips a var() through the
-      // background shorthand in getComputedStyle.
-      expect(helpBtn.getAttribute("style")).toContain("background: var(--color-primary)");
+      // After click: primary background color. A var() cannot be decomposed
+      // into the longhand, so jsdom keeps the exact shorthand value; assert
+      // that value exactly (not a substring).
+      expect(helpBtn.style.getPropertyValue("background")).toBe("var(--color-primary)");
     });
   });
 

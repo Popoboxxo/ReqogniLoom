@@ -143,11 +143,22 @@ export function SummaryPanel({ artifactId, artifactType }: SummaryPanelProps): J
       >
         <div className={styles.header}>
           <h3 className={styles.heading}>{t("summary.title", "Summary")}</h3>
+          {/*
+            Never natively disable the focused control while a request runs: a
+            disabled element cannot keep focus (every real browser blurs it, and
+            jsdom 31 implements the same spec), which would drop a keyboard user
+            back into the tablist. `aria-disabled` still announces the busy
+            state and the click guard keeps the one-request-per-click rule.
+          */}
           <button
             type="button"
             className={`btn-secondary ${styles.action}`}
-            disabled={loading || !artifactId}
-            onClick={(): void => void load(hasSummary)}
+            disabled={!artifactId}
+            aria-disabled={loading || !artifactId}
+            onClick={(): void => {
+              if (loading) return;
+              void load(hasSummary);
+            }}
             data-testid="summary-trigger"
           >
             {actionLabel}
