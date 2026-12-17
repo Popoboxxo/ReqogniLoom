@@ -454,6 +454,10 @@ function useTraceabilityData(
         // walk — see `startEnrichment` for why it must not compete with the
         // first-paint request.
         enrichment = startEnrichment();
+        // H-169: the batch is awaited only after the link walk below. Without
+        // a handler attached now, a rejection in the meantime would surface as
+        // an unhandled rejection; the later `await` still observes the error.
+        void enrichment.catch(() => undefined);
 
         links = await tracelinksApi.listAllProgressively(workspaceId, (rows, progress) => {
           if (cancelled) return;
@@ -474,84 +478,100 @@ function useTraceabilityData(
         return;
       }
 
-      const [reqResp, artifactsResp, cyclesResp] = await (enrichment ?? startEnrichment());
-      if (cancelled) return;
+      // H-169: the enrichment tail used to run after the try/catch above, so
+      // a rejection was an unhandled promise rejection and `isEnriching`
+      // stayed true forever. It is guarded on its own: the link walk already
+      // succeeded, so a failed enrichment settles the flags and keeps the
+      // painted rows instead of replacing a usable view with an error page.
+      try {
+        const [reqResp, artifactsResp, cyclesResp] = await (enrichment ?? startEnrichment());
+        if (cancelled) return;
 
-      // #2342: one batched resolve for every endpoint that actually appears
-      // in the links (+ the picker's artifacts + cycle nodes) instead of
-      // walking the full list of seven entity types. `resolveArtifactRefs`
-      // chunks by the backend's RESOLVE_BATCH_LIMIT and degrades a failed
-      // batch to "not resolvable" instead of rejecting the load.
-      const endpointIds = new Set<UUID>();
-      for (const link of links) {
-        endpointIds.add(link.source_id);
-        endpointIds.add(link.target_id);
-      }
-      for (const artifact of artifactsResp.results) endpointIds.add(artifact.id);
-      for (const cycle of cyclesResp.cycles) {
-        for (const id of cycle) endpointIds.add(id);
-      }
-      const refs = await resolveArtifactRefs([...endpointIds]);
-      if (cancelled) return;
+        // #2342: one batched resolve for every endpoint that actually appears
+        // in the links (+ the picker's artifacts + cycle nodes) instead of
+        // walking the full list of seven entity types. `resolveArtifactRefs`
+        // chunks by the backend's RESOLVE_BATCH_LIMIT and degrades a failed
+        // batch to "not resolvable" instead of rejecting the load.
+        const endpointIds = new Set<UUID>();
+        for (const link of links) {
+          endpointIds.add(link.source_id);
+          endpointIds.add(link.target_id);
+        }
+        for (const artifact of artifactsResp.results) endpointIds.add(artifact.id);
+        for (const cycle of cyclesResp.cycles) {
+          for (const id of cycle) endpointIds.add(id);
+        }
+        const refs = await resolveArtifactRefs([...endpointIds]);
+        if (cancelled) return;
 
-      const titles: Record<UUID, string> = {};
-      const types: Record<UUID, string> = {};
-      const routes: Record<UUID, string> = {};
-      const requirements = reqResp as Requirement[];
-      const indexEntity = (
-        entityId: UUID,
-        artifactId: UUID | undefined,
-        title: string | undefined,
-        artifactType: string,
-        route: string
-      ): void => {
-        titles[artifactId ?? entityId] = title || t("editor.untitled");
-        types[artifactId ?? entityId] = artifactType;
-        routes[artifactId ?? entityId] = route;
-      };
+        const titles: Record<UUID, string> = {};
+        const types: Record<UUID, string> = {};
+        const routes: Record<UUID, string> = {};
+        const requirements = reqResp as Requirement[];
+        const indexEntity = (
+          entityId: UUID,
+          artifactId: UUID | undefined,
+          title: string | undefined,
+          artifactType: string,
+          route: string
+        ): void => {
+          titles[artifactId ?? entityId] = title || t("editor.untitled");
+          types[artifactId ?? entityId] = artifactType;
+          routes[artifactId ?? entityId] = route;
+        };
 
-      for (const r of requirements) {
-        indexEntity(
-          r.id,
-          r.artifact_id,
-          r.title,
-          REQUIREMENT_ARTIFACT_TYPE,
-          getArtifactRoute(REQUIREMENT_ARTIFACT_TYPE, r.id)
-        );
-      }
-      for (const [artifactId, ref] of Object.entries(refs)) {
-        // Only a resolved entry carries a real label/route; the fallback is a
-        // short id with an empty route, and rendering both would duplicate it.
-        if (!ref.route) continue;
-        titles[artifactId] = ref.title;
-        routes[artifactId] = ref.route;
-      }
-      for (const a of artifactsResp.results) {
-        types[a.id] = a.artifact_type;
-      }
-      // REQ-002 endpoint metadata wins: it is already Artifact-id keyed and
-      // resolved by the backend across every artifact type.
-      Object.assign(titles, buildArtifactTitleIndex(links));
-      for (const link of links) {
-        if (link.source_type) types[link.source_id] = link.source_type;
-        if (link.target_type) types[link.target_id] = link.target_type;
-      }
+        for (const r of requirements) {
+          indexEntity(
+            r.id,
+            r.artifact_id,
+            r.title,
+            REQUIREMENT_ARTIFACT_TYPE,
+            getArtifactRoute(REQUIREMENT_ARTIFACT_TYPE, r.id)
+          );
+        }
+        for (const [artifactId, ref] of Object.entries(refs)) {
+          // Only a resolved entry carries a real label/route; the fallback is a
+          // short id with an empty route, and rendering both would duplicate it.
+          if (!ref.route) continue;
+          titles[artifactId] = ref.title;
+          routes[artifactId] = ref.route;
+        }
+        for (const a of artifactsResp.results) {
+          types[a.id] = a.artifact_type;
+        }
+        // REQ-002 endpoint metadata wins: it is already Artifact-id keyed and
+        // resolved by the backend across every artifact type.
+        Object.assign(titles, buildArtifactTitleIndex(links));
+        for (const link of links) {
+          if (link.source_type) types[link.source_id] = link.source_type;
+          if (link.target_type) types[link.target_id] = link.target_type;
+        }
 
-      setState((prev) => ({
-        ...prev,
-        links: [...links],
-        totalLinks: Math.max(prev.totalLinks, links.length),
-        progress: null,
-        isEnriching: false,
-        titles,
-        types,
-        routes,
-        artifacts: artifactsResp.results,
-        requirements,
-        cycles: cyclesResp.cycles,
-        isLoading: false,
-        error: null,
-      }));
+        setState((prev) => ({
+          ...prev,
+          links: [...links],
+          totalLinks: Math.max(prev.totalLinks, links.length),
+          progress: null,
+          isEnriching: false,
+          titles,
+          types,
+          routes,
+          artifacts: artifactsResp.results,
+          requirements,
+          cycles: cyclesResp.cycles,
+          isLoading: false,
+          error: null,
+        }));
+      } catch (err: unknown) {
+        if (cancelled) return;
+        console.error("TraceabilityView: enrichment failed", err);
+        setState((prev) => ({
+          ...prev,
+          progress: null,
+          isEnriching: false,
+          isLoading: false,
+        }));
+      }
     }
 
     void load();

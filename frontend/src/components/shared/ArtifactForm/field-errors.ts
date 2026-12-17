@@ -17,23 +17,33 @@
  * that only has the flattened string. A message that does not match falls
  * through as `{}` on purpose: the caller then shows it in the form-level
  * banner, so a changed envelope degrades to "shown once at the top" instead of
- * "silently swallowed".
+ * "silently swallowed". H-55: that degradation is all-or-nothing per message —
+ * if ANY chunk cannot be attributed to a field, the whole parse yields `{}`
+ * rather than returning the parsable fields and dropping the rest. Losing the
+ * per-field mapping is recoverable (the full message still reaches the
+ * banner); losing part of the message is not.
  */
 
 export function parseFieldErrors(message: string): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   for (const chunk of message.split("; ")) {
+    // A trailing separator produces an empty chunk — that carries no data and
+    // must not degrade an otherwise clean message.
+    if (!chunk.trim()) continue;
     const separator = chunk.indexOf(": ");
-    if (separator <= 0) continue;
+    // H-55: an unattributable chunk returns {} for the WHOLE message, so the
+    // caller's banner shows it in full instead of it being dropped here.
+    if (separator <= 0) return {};
     const name = chunk.slice(0, separator).trim();
     // A name is an attribute identifier, never a sentence.
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) continue;
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return {};
     const messages = chunk
       .slice(separator + 2)
       .split(", ")
       .map((m) => m.trim())
       .filter(Boolean);
-    if (messages.length) out[name] = messages;
+    if (!messages.length) return {};
+    out[name] = messages;
   }
   return out;
 }
