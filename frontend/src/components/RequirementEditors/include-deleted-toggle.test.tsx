@@ -191,7 +191,9 @@ describe("RequirementEditors — lifecycle axis (GH-443 → #2223)", () => {
 
     expect(requirementsApi.listAll).toHaveBeenCalledWith(
       expect.any(String),
-      expect.objectContaining({ lifecycleStatus: "active" })
+      expect.objectContaining({ lifecycleStatus: "active" }),
+      // #2514: the list walk reports every arriving page through this callback.
+      expect.any(Function)
     );
     await waitFor(() => {
       expect(screen.getByText("Live requirement")).toBeInTheDocument();
@@ -212,7 +214,9 @@ describe("RequirementEditors — lifecycle axis (GH-443 → #2223)", () => {
     await waitFor(() => {
       expect(requirementsApi.listAll).toHaveBeenCalledWith(
         expect.any(String),
-        expect.objectContaining({ lifecycleStatus: "outdated" })
+        expect.objectContaining({ lifecycleStatus: "outdated" }),
+        // #2514: the list walk reports every arriving page through this callback.
+        expect.any(Function)
       );
     });
     await waitFor(() => {
