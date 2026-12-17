@@ -98,11 +98,11 @@ describe("ThemeManagementSection", () => {
     const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:palette");
     const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
     const clickedAnchors: HTMLAnchorElement[] = [];
-    const anchorClick = vi
-      .spyOn(HTMLAnchorElement.prototype, "click")
-      .mockImplementation(function (this: HTMLAnchorElement) {
-        clickedAnchors.push(this);
-      });
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement
+    ) {
+      clickedAnchors.push(this);
+    });
 
     try {
       render(<ThemeManagementSection />);
