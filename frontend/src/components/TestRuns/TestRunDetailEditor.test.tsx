@@ -174,6 +174,41 @@ describe("TestRunDetailEditor result entry (UI-04)", () => {
     });
   });
 
+  it("keeps the result grid mounted (unsaved edits intact) when the post-write results reload fails", async () => {
+    const user = userEvent.setup();
+    const secondResult: TestRunResult = {
+      ...RESULT,
+      id: "res-2",
+      test_case_id: "tc-2",
+      test_case_title: "Second case",
+    };
+    vi.mocked(testRunsModule.testRunsApi.get).mockResolvedValue(makeRun("passed"));
+    // Initial load succeeds, the reload triggered by the save rejects.
+    vi.mocked(testRunsModule.testRunsApi.listResults)
+      .mockResolvedValueOnce([RESULT, secondResult])
+      .mockRejectedValueOnce(new Error("reload boom"));
+
+    render(
+      <TestRunDetailEditor
+        testRun={makeRun("in_progress")}
+        onClose={vi.fn()}
+        onRefresh={vi.fn()}
+        onUpdated={vi.fn()}
+      />
+    );
+
+    // An edit on a row that is *not* the one being saved.
+    await user.type(await screen.findByTestId("testrun-result-notes-res-2"), "keep me");
+
+    await user.selectOptions(screen.getByTestId("testrun-result-status-select-res-1"), "passed");
+    await user.click(screen.getByTestId("testrun-result-save-res-1"));
+
+    // The failed reload is surfaced...
+    expect(await screen.findByTestId("testrun-results-reload-error")).toBeInTheDocument();
+    // ...but the grid stays mounted, so the unsaved edit is not silently lost.
+    expect(screen.getByTestId("testrun-result-notes-res-2")).toHaveValue("keep me");
+  });
+
   it("reports a failed post-write refresh instead of leaving a stale badge", async () => {
     const user = userEvent.setup();
     vi.mocked(testRunsModule.testRunsApi.get).mockRejectedValue(new Error("boom"));

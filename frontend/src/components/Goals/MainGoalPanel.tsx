@@ -86,8 +86,16 @@ export function MainGoalPanel({
     // fetch resolves — an approve button bound to another workspace's draft
     // id, and a stale error banner. Clear both up front, before the first
     // `await`, so switching to a workspace with neither shows neither.
+    //
+    // #2518 H-105: `current` and the archive state belong to the previous
+    // workspace just the same. Until this fetch resolves the old approved
+    // MainGoal stayed on screen (and an open archive dialog stayed open,
+    // bound to that old row), so they are cleared here as well.
     setDraft(null);
     setError(null);
+    setCurrent(null);
+    setArchiveTransition(null);
+    setArchivePending(null);
     void (async () => {
       let approved: MainGoal | null;
       try {

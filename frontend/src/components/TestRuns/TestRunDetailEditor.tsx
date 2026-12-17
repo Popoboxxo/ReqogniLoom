@@ -259,7 +259,7 @@ export function TestRunDetailEditor({
         <h3 className={styles.sectionTitle}>{t("testRuns.testCases", "Testfälle")}</h3>
         {resultsLoading && !hasLoadedResultsOnce ? (
           <p className={styles.mutedSmall}>{t("testRuns.resultsLoading", "Lade Testfälle...")}</p>
-        ) : resultsError ? (
+        ) : resultsError && !hasLoadedResultsOnce ? (
           <p role="alert" className={styles.errorSmall}>
             {resultsError}
           </p>
@@ -274,6 +274,15 @@ export function TestRunDetailEditor({
             editable={acceptsResultEntry(testRun)}
             onSaved={handleResultsSaved}
           />
+        )}
+        {/* A failed *reload* must not replace the grid: the grid holds the
+            user's unsaved result edits in local state, so swapping it for an
+            error paragraph would silently discard them. The last loaded
+            results stay on screen and the error is surfaced next to them. */}
+        {resultsError && hasLoadedResultsOnce && (
+          <p role="alert" data-testid="testrun-results-reload-error" className={styles.errorSmall}>
+            {resultsError}
+          </p>
         )}
         {syncError && (
           <p role="alert" data-testid="testrun-results-sync-error" className={styles.syncError}>
