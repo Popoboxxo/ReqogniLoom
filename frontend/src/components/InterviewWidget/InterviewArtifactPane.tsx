@@ -9,6 +9,7 @@
  * scope beyond what the spec asks for (plan Task 7 interfaces note).
  */
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { interviewsApi, type InterviewState } from "../../api/interviews";
 import styles from "./InterviewArtifactPane.module.css";
 
@@ -19,12 +20,36 @@ export function InterviewArtifactPane({
   interview: InterviewState;
   onFormalized: (r: { resulting_artifact_ids: string[] }) => void;
 }): JSX.Element {
+  const { t } = useTranslation();
   const [result, setResult] = useState<{ resulting_artifact_ids: string[] } | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const formalize = async () => {
-    const r = await interviewsApi.formalize(interview.id);
-    setResult(r);
-    onFormalized({ resulting_artifact_ids: r.resulting_artifact_ids });
+  // H-40: the backend re-validates `in_progress` under a row lock
+  // (`interview_formalize_service._lock_in_progress_session`) and rejects a
+  // second POST -- and a double click would otherwise fire two formalizes
+  // that each create artifacts. Both guards live here so the button state and
+  // the handler agree on the same predicate.
+  const canFormalize =
+    interview.status === "in_progress" && (interview.missing_fields?.length ?? 0) === 0;
+
+  const formalize = async (): Promise<void> => {
+    if (!canFormalize || isSubmitting) return;
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      const r = await interviewsApi.formalize(interview.id);
+      setResult(r);
+      onFormalized({ resulting_artifact_ids: r.resulting_artifact_ids });
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : t("interview.artifact.formalizeError", "Could not formalize the interview.")
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -44,11 +69,17 @@ export function InterviewArtifactPane({
         // `missing_fields` is a single-mode concept and absent from multi-mode
         // state payloads (see InterviewState) -- optional-safe so this pane
         // can never repeat B1's `undefined.length` crash either.
-        disabled={(interview.missing_fields?.length ?? 0) > 0}
+        disabled={!canFormalize || isSubmitting}
+        aria-busy={isSubmitting}
         onClick={() => void formalize()}
       >
         Formalize
       </button>
+      {error && (
+        <p role="alert" data-testid="interview-artifact-error" className={styles.error}>
+          {error}
+        </p>
+      )}
       {result && (
         <p className={styles.result}>Created/updated: {result.resulting_artifact_ids.join(", ")}</p>
       )}

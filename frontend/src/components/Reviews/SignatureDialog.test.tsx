@@ -156,6 +156,107 @@ describe("SignatureDialog (REQ-144)", () => {
     });
   });
 
+  // H-81: the dialog stays mounted across close/reopen, so a reopened dialog
+  // used to show the previous attempt's credential, reason and error.
+  it("resets credential, reason and error when reopened", async () => {
+    const onSubmit = vi.fn().mockRejectedValue({ error: { message: "Signature invalid" } });
+    const user = userEvent.setup();
+
+    const { rerender } = render(
+      <SignatureDialog
+        isOpen
+        targetState="approved"
+        requiresChangeReason={false}
+        initialChangeReason="seeded"
+        onClose={vi.fn()}
+        onSubmit={onSubmit}
+      />
+    );
+
+    await user.type(screen.getByTestId("signature-dialog-credential-input"), "wrong");
+    await user.click(screen.getByTestId("signature-dialog-submit"));
+    await waitFor(() => {
+      expect(screen.getByTestId("signature-dialog-error")).toHaveTextContent("Signature invalid");
+    });
+
+    rerender(
+      <SignatureDialog
+        isOpen={false}
+        targetState="approved"
+        requiresChangeReason={false}
+        initialChangeReason="seeded"
+        onClose={vi.fn()}
+        onSubmit={onSubmit}
+      />
+    );
+    rerender(
+      <SignatureDialog
+        isOpen
+        targetState="approved"
+        requiresChangeReason={false}
+        initialChangeReason="fresh reason"
+        onClose={vi.fn()}
+        onSubmit={onSubmit}
+      />
+    );
+
+    expect(screen.getByTestId("signature-dialog-credential-input")).toHaveValue("");
+    expect(screen.getByTestId("signature-dialog-reason-input")).toHaveValue("fresh reason");
+    expect(screen.queryByTestId("signature-dialog-error")).not.toBeInTheDocument();
+  });
+
+  // H-81 guard: the reset must not wipe the fields of a submit still in
+  // flight -- that request still owns them and is about to surface its error.
+  it("keeps the entered credential while a submit is still in flight across a reopen", async () => {
+    let resolveSubmit!: () => void;
+    const onSubmit = vi.fn().mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveSubmit = resolve;
+        })
+    );
+    const user = userEvent.setup();
+
+    const { rerender } = render(
+      <SignatureDialog
+        isOpen
+        targetState="approved"
+        requiresChangeReason={false}
+        onClose={vi.fn()}
+        onSubmit={onSubmit}
+      />
+    );
+
+    await user.type(screen.getByTestId("signature-dialog-credential-input"), "s3cr3t");
+    await user.click(screen.getByTestId("signature-dialog-submit"));
+
+    rerender(
+      <SignatureDialog
+        isOpen={false}
+        targetState="approved"
+        requiresChangeReason={false}
+        onClose={vi.fn()}
+        onSubmit={onSubmit}
+      />
+    );
+    rerender(
+      <SignatureDialog
+        isOpen
+        targetState="approved"
+        requiresChangeReason={false}
+        onClose={vi.fn()}
+        onSubmit={onSubmit}
+      />
+    );
+
+    expect(screen.getByTestId("signature-dialog-credential-input")).toHaveValue("s3cr3t");
+
+    resolveSubmit();
+    await waitFor(() => {
+      expect(screen.getByTestId("signature-dialog-submit")).not.toBeDisabled();
+    });
+  });
+
   it("Cancel calls onClose without calling onSubmit", async () => {
     const onClose = vi.fn();
     const onSubmit = vi.fn();

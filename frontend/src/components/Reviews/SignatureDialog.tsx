@@ -19,7 +19,7 @@
  * render them inline instead of closing.
  */
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ForbiddenError } from "../../api/errors";
 import { Dialog } from "../shared/Dialog";
@@ -52,6 +52,22 @@ export function SignatureDialog({
   const [changeReason, setChangeReason] = useState(initialChangeReason ?? "");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  // H-81: the dialog stays mounted while `isOpen` toggles, so without a reset
+  // the credential, the reason and the previous attempt's error survive a
+  // close/reopen. Reset only on the closed -> open edge (not on every
+  // `initialChangeReason` change while open) and never while a submit is in
+  // flight -- that submit still owns the fields and is about to surface its
+  // own error.
+  const wasOpenRef = useRef(isOpen);
+  useEffect(() => {
+    const justOpened = isOpen && !wasOpenRef.current;
+    wasOpenRef.current = isOpen;
+    if (!justOpened || isSubmitting) return;
+    setCredential("");
+    setChangeReason(initialChangeReason ?? "");
+    setSubmitError(null);
+  }, [isOpen, isSubmitting, initialChangeReason]);
 
   const handleSubmit = useCallback(
     async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {

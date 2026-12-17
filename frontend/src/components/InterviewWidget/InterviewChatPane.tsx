@@ -55,6 +55,20 @@ export function InterviewChatPane({
   const [pendingProposal, setPendingProposal] = useState<ProposalItem[] | null>(null);
   const [createdArtifacts, setCreatedArtifacts] = useState<CreatedArtifactRef[] | null>(null);
 
+  // H-41: every piece of result state above belongs to ONE session, but the
+  // pane survives an `interview.id` switch (the widget re-renders it with the
+  // newly selected session). Without this reset an old pending proposal could
+  // be confirmed into a different session. Reset *during render* when the id
+  // changes (React's "adjust state when a prop changes" pattern, same as
+  // BaselinesView): an effect would leave one stale render in between.
+  const [sessionId, setSessionId] = useState(interview.id);
+  if (sessionId !== interview.id) {
+    setSessionId(interview.id);
+    setPendingProposal(null);
+    setCreatedArtifacts(null);
+    setError(null);
+  }
+
   // Issue #1967: a fresh single-kind session knows its open fields but shows
   // an empty chat view -- the user had to invent a first sentence before the
   // backend asked anything. Drive one empty first turn on mount so the

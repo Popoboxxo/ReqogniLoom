@@ -142,6 +142,27 @@ describe("InterviewChatPane", () => {
     await screen.findByText("no provider");
     expect(input.value).toBe("hello");
   });
+
+  // H-41: an error belongs to the session that produced it -- it must not
+  // linger after the widget switched to another interview.
+  it("clears an error from the previous session when the session id changes", async () => {
+    vi.mocked(interviewsApi.chat).mockRejectedValue(new Error("no provider"));
+    const { rerender } = renderPane(
+      <InterviewChatPane interview={makeInterview({ id: "s-1" })} onStateChange={vi.fn()} />
+    );
+
+    fireEvent.change(screen.getByTestId("interview-chat-input"), { target: { value: "hello" } });
+    fireEvent.click(screen.getByTestId("interview-chat-send"));
+    await screen.findByText("no provider");
+
+    rerender(
+      <MemoryRouter>
+        <InterviewChatPane interview={makeInterview({ id: "s-2" })} onStateChange={vi.fn()} />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -401,5 +422,62 @@ describe("InterviewChatPane multi-mode", () => {
     expect(screen.getByPlaceholderText(CHAT_PLACEHOLDER)).toBeInTheDocument();
     expect(screen.getByTestId("interview-chat-send")).toHaveTextContent(SEND_LABEL);
     expect(screen.queryByText("Send")).not.toBeInTheDocument();
+  });
+
+  // H-41: result state is per-session. The pane survives an `interview.id`
+  // switch, so without the reset an old proposal stayed visible and could be
+  // confirmed into the newly selected session.
+  it("clears the pending proposal when the session id changes", async () => {
+    vi.mocked(interviewsApi.propose).mockResolvedValue({ proposal, missing_fields: [] });
+    const { rerender } = renderPane(
+      <InterviewChatPane
+        interview={makeMultiInterview({ id: "s1", session_kind: "multi" })}
+        onStateChange={vi.fn()}
+      />
+    );
+
+    expect(await screen.findByTestId("interview-multi-confirm")).toBeInTheDocument();
+
+    // A single-kind session never re-fetches the proposal, so only the
+    // session-change reset can remove the stale card.
+    rerender(
+      <MemoryRouter>
+        <InterviewChatPane
+          interview={makeMultiInterview({ id: "s2", session_kind: "single" })}
+          onStateChange={vi.fn()}
+        />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByTestId("interview-multi-confirm")).not.toBeInTheDocument();
+  });
+
+  it("clears the created-artifacts summary when the session id changes", async () => {
+    vi.mocked(interviewsApi.propose).mockResolvedValue({ proposal, missing_fields: [] });
+    vi.mocked(interviewsApi.formalize).mockResolvedValue({
+      created: [{ artifact_id: "a1", artifact_type: "StakeholderNeed" }],
+      status: "completed",
+    } as unknown as SingleFormalizeResult);
+    const { rerender } = renderPane(
+      <InterviewChatPane
+        interview={makeMultiInterview({ id: "s1", session_kind: "multi" })}
+        onStateChange={vi.fn()}
+        onFormalized={vi.fn()}
+      />
+    );
+
+    fireEvent.click(await screen.findByTestId("interview-multi-confirm"));
+    await screen.findByTestId("interview-multi-result");
+
+    rerender(
+      <MemoryRouter>
+        <InterviewChatPane
+          interview={makeMultiInterview({ id: "s2", session_kind: "single" })}
+          onStateChange={vi.fn()}
+        />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByTestId("interview-multi-result")).not.toBeInTheDocument();
   });
 });
