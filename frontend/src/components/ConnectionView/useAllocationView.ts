@@ -301,6 +301,13 @@ export interface UseAllocationViewResult {
   setFilters: (patch: Partial<ConnectionFilters>) => void;
   resetFilters: () => void;
   setPage: (page: number) => void;
+  /**
+   * Apply a complete URL snapshot (e.g. a saved view's params) through the
+   * write authority. Replaces the whole search string, but via `commitParams`,
+   * so `latestSearchRef` stays in sync and a write in the same commit window
+   * cannot be computed from the pre-apply URL (H-197).
+   */
+  applyParams: (params: URLSearchParams | Record<string, string>) => void;
 }
 
 export function useAllocationView(): UseAllocationViewResult {
@@ -519,6 +526,20 @@ export function useAllocationView(): UseAllocationViewResult {
     [setFilters]
   );
 
+  /**
+   * H-197: a saved view is a full URL snapshot, so it replaces the search
+   * string. It still goes through `commitParams` (like every other write):
+   * a raw `setSearchParams` would leave `latestSearchRef` on the pre-apply
+   * URL, and a renderer switch in the same commit window would then rebuild
+   * from that stale intent and drop the view the user just applied.
+   */
+  const applyParams = useCallback(
+    (params: URLSearchParams | Record<string, string>) => {
+      commitParams(() => new URLSearchParams(params));
+    },
+    [commitParams]
+  );
+
   const meta = rowsQuery.data?.meta ?? {
     total: 0,
     unallocated: 0,
@@ -555,5 +576,6 @@ export function useAllocationView(): UseAllocationViewResult {
     setFilters,
     resetFilters,
     setPage,
+    applyParams,
   };
 }

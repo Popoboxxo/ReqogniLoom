@@ -127,6 +127,32 @@ describe("TwoColumnRenderer", () => {
     expect(screen.getByTestId("twocol-element-e2")).toHaveAttribute("data-highlighted", "false");
   });
 
+  it("highlights the element when allocated_to is its Artifact id (H-80)", () => {
+    // The read object sends the element's *Artifact* id in `allocated_to`
+    // (see AllocationRow), while `element.id` is the entity id. Matching only
+    // the entity id never highlights anything with real payloads.
+    render(
+      <TwoColumnRenderer
+        requirements={[
+          requirement({
+            id: "r9",
+            title: "Bremsen",
+            allocated_to: "art-e1",
+            element_id: null,
+            allocation_trace_link_id: "link-9",
+          }),
+        ]}
+        elements={[element("e1", "Bremse")]}
+        allocate={vi.fn()}
+        deallocate={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId("twocol-req-select-r9"));
+
+    expect(screen.getByTestId("twocol-element-e1")).toHaveAttribute("data-highlighted", "true");
+  });
+
   it("highlights every allocated requirement when an element is selected", () => {
     renderTwoColumn();
     fireEvent.click(screen.getByTestId("twocol-element-select-e2"));

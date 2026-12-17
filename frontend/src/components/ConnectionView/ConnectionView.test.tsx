@@ -541,6 +541,30 @@ describe("ConnectionView — saved views", () => {
     const alert = await screen.findByTestId("connection-view-saved-views-error");
     expect(alert).toHaveTextContent("preference store unavailable");
   });
+
+  it("keeps an applied saved view when the renderer switches in the same commit window (H-197)", async () => {
+    vi.mocked(connectionViewsApi.load).mockResolvedValue([
+      { id: "v1", name: "Meine Sicht", params: { q: "bremse" } },
+    ]);
+    renderView();
+    await openMoreFilters();
+
+    // One commit window: apply the saved view, then switch the renderer. The
+    // switch must build on the applied URL, not on the pre-apply one.
+    act(() => {
+      screen.getByTestId("saved-view-apply-v1").click();
+      screen.getByTestId("view-switch-matrix").click();
+    });
+
+    expect(await screen.findByTestId("matrix-renderer")).toBeInTheDocument();
+    expect(screen.getByTestId("filter-q")).toHaveValue("bremse");
+    await waitFor(() =>
+      expect(allocationViewApi.view).toHaveBeenLastCalledWith(
+        "ws-1",
+        expect.objectContaining({ q: "bremse" })
+      )
+    );
+  });
 });
 
 describe("ConnectionView — action bar and filter row (V.4)", () => {

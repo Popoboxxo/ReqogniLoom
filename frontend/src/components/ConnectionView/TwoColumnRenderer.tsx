@@ -200,7 +200,13 @@ export function TwoColumnRenderer({
         ) : (
           <ul className={styles.columnList}>
             {sortedElements.map((element) => {
-              const highlighted = highlightedElementId === element.id;
+              // H-80: `highlightedElementId` comes from a requirement row's
+              // `allocated_to`, which is the element's **Artifact** id, while
+              // `element.id` is the entity id. Match both id spaces or the
+              // selected requirement never highlights its element.
+              const highlighted =
+                highlightedElementId === element.id ||
+                highlightedElementId === element.artifact_id;
               const isDropTarget = dropTarget === element.id;
               return (
                 <li
