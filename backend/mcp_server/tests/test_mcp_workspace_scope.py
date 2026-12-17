@@ -90,6 +90,17 @@ def _make_requirement(workspace: Workspace, title: str) -> Requirement:
         clear_request_tenant()
 
 
+def _make_group(workspace: Workspace) -> Artifact:
+    """Create a ``Group`` artifact (P6 visual groups) in *workspace*."""
+    set_request_tenant(workspace.tenant_id)
+    try:
+        return Artifact.objects.create(
+            tenant=workspace.tenant, workspace=workspace, artifact_type="Group"
+        )
+    finally:
+        clear_request_tenant()
+
+
 def _make_comment(requirement: Requirement, author: User, text: str) -> Comment:
     return Comment.unscoped.create(
         tenant=requirement.tenant,
@@ -466,6 +477,40 @@ class TestUnscopedWritesAreDenied:
         assert result.success is False
         assert result.error_code == "PERMISSION_DENIED"
         assert self._MESSAGE in (result.message or "")
+
+    def test_multi_target_write_spanning_workspaces_is_denied_before_handler(
+        self,
+        e2e_userrole_member: UserRole,
+        e2e_api_key_member: str,
+        e2e_workspace: Workspace,
+        foreign_requirement: Requirement,
+    ) -> None:
+        """#2518 H-09/H-193: two targets in two workspaces are not admitted.
+
+        The caller is Editor in the group's workspace A; the requirement lives
+        in B, where they hold nothing. Resolving only the first target used to
+        pass the gate on A (the service happened to refuse the pair
+        afterwards); now the gate itself denies, because a call spanning
+        workspaces has no single workspace to authorize it.
+        """
+        group = _make_group(e2e_workspace)
+        with patch(
+            "mcp_server.tools.cross_cutting.CrossCuttingToolGroup"
+            "._handle_group_add_member"
+        ) as handler:
+            result = _dispatch(
+                "group.add_member",
+                {
+                    "group_id": str(group.id),
+                    "requirement_id": str(foreign_requirement.id),
+                },
+                e2e_api_key_member,
+            )
+
+        assert result.success is False
+        assert result.error_code == "PERMISSION_DENIED"
+        assert self._MESSAGE in (result.message or "")
+        handler.assert_not_called()
 
 
 @pytest.mark.django_db
@@ -981,6 +1026,44 @@ class TestResolveTargetWorkspaceId:
             )
             is None
         )
+
+    def test_agreeing_target_params_resolve_to_their_shared_workspace(
+        self, e2e_workspace: Workspace, home_requirement: Requirement
+    ) -> None:
+        """A multi-target call is gated once every target names one workspace."""
+        group = _make_group(e2e_workspace)
+        set_request_tenant(e2e_workspace.tenant_id)
+        try:
+            resolved = resolve_target_workspace_id(
+                "group.add_member",
+                {"group_id": str(group.id), "requirement_id": str(home_requirement.id)},
+            )
+        finally:
+            clear_request_tenant()
+        assert resolved == str(e2e_workspace.id)
+
+    def test_target_params_in_different_workspaces_resolve_to_none(
+        self, e2e_workspace: Workspace, foreign_requirement: Requirement
+    ) -> None:
+        """#2518 H-09/H-193: never authorize a call through just one target.
+
+        The gate takes a single workspace, so admitting a call whose two
+        targets live in different workspaces would check only whichever was
+        probed first and let the other through. Agreement or nothing.
+        """
+        group = _make_group(e2e_workspace)
+        set_request_tenant(e2e_workspace.tenant_id)
+        try:
+            resolved = resolve_target_workspace_id(
+                "group.add_member",
+                {
+                    "group_id": str(group.id),
+                    "requirement_id": str(foreign_requirement.id),
+                },
+            )
+        finally:
+            clear_request_tenant()
+        assert resolved is None
 
     def test_nested_target_path_resolves(
         self, foreign_workspace: Workspace

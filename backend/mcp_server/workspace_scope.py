@@ -50,22 +50,31 @@ Design notes
   no row — or a row in a workspace the caller holds no role in — is
   ``PERMISSION_DENIED`` with the scope text. Reads are unchanged.
 * **The registry is declarative on purpose.** Every entry is a
-  ``(param name, entity key)`` pair, checked in order, first hit wins. A param
-  name may be a dotted path into a nested payload (``draft.root_element_id``)
-  or name a list of ids (``ids``); both are probed with the same rule — the
-  first value that resolves decides, and nothing resolving means "unresolved",
-  which a write then denies. Several
-  tools list more than one candidate entity for the same parameter (e.g.
-  ``context.change_impact``'s ``entity_id``, which may name any of four
+  ``(param name, entity key)`` pair. A param name may be a dotted path into a
+  nested payload (``draft.root_element_id``) or name a list of ids (``ids``).
+  Several tools list more than one candidate entity for the same parameter
+  (e.g. ``context.change_impact``'s ``entity_id``, which may name any of four
   artifact types); UUID primary keys make a cross-table collision effectively
   impossible, so probing in order is safe and avoids duplicating the tool's own
   ``entity_type`` dispatch logic here.
-* **Cost.** One indexed primary-key lookup per dispatch in the common case
-  (the first candidate hits), and only for tools that name an object by id.
-  Tools whose ``workspace_id`` is *required* never reach this module. The worst
-  case — every candidate missing on a multi-entity parameter — costs one lookup
-  per candidate, but that only happens for ids the tool itself is about to
-  reject as NOT_FOUND anyway.
+* **Every named target parameter must agree (issue #2518, H-09/H-193).** The
+  gate is evaluated against exactly one workspace, so a call whose parameters
+  name objects in several of them has no single owning workspace: each supplied
+  parameter is resolved and a disagreement between them resolves nothing
+  rather than admitting the call on whichever was probed first. For a write
+  that is fail-closed (the unscoped-write denial below), for a read fail-soft
+  as described above. One parameter stays one logical target: a batch list
+  (``ids``) or one id probed as several entity types resolves from its first
+  reachable object, and a batch mixing workspaces is refused by the service as
+  a request defect before any row moves. Authorizing a call against several
+  workspaces at once would need a dispatcher contract that carries more than
+  one workspace.
+* **Cost.** One indexed primary-key lookup per supplied target in the common
+  case (its first entity key hits), and only for tools that name an object by
+  id. Tools whose ``workspace_id`` is *required* never reach this module. The
+  worst case — every candidate missing on a multi-entity parameter — costs one
+  lookup per candidate, but that only happens for ids the tool itself is about
+  to reject as NOT_FOUND anyway.
 
 Read-tool classification
 ------------------------
@@ -303,10 +312,10 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     "comment.resolve": (("id", "comment"),),
     # Finding #4 (P1.2): both tools act on ``Artifact`` rows but still name no
     # workspace. ``artifact.move`` names one artifact; ``artifact.bulk_transition``
-    # names a list of them, and the *first* resolvable id decides the workspace
-    # the gate is evaluated against. A batch that mixes workspaces is refused by
-    # the service as a request defect before any row moves, so one workspace is
-    # the correct gate target for the whole call.
+    # names a list of them, and every resolvable id has to agree on one
+    # workspace (issue #2518, H-09/H-193) before the gate is evaluated against
+    # it. The service also refuses a batch that mixes workspaces, but the gate
+    # must not depend on that: a mixed batch resolves nothing and is denied.
     "artifact.move": (("artifact_id", "artifact"),),
     "artifact.bulk_transition": (("ids", "artifact"),),
     # P6 visual groups: a group is an ``Artifact`` of type "Group", and its
@@ -852,12 +861,27 @@ def _param_value(params: Mapping[str, Any], path: str) -> Any:
     return current
 
 
+def _first_owning_workspace(entity_keys: list[str], value: UUID) -> str | None:
+    """Return the workspace of *value* under its first matching entity key.
+
+    ``entity_keys`` are alternative interpretations of one id (a parameter that
+    may name any of several artifact types). UUID primary keys make a
+    cross-table collision effectively impossible, so the first hit is the
+    object's type and the remaining keys need not be probed.
+    """
+    for entity_key in entity_keys:
+        workspace_id = resolve_owning_workspace_id(entity_key, value)
+        if workspace_id is not None:
+            return str(workspace_id)
+    return None
+
+
 def _candidate_ids(raw: Any) -> tuple[Any, ...]:
     """Normalise a target parameter into the ids to probe, in order.
 
     A batch parameter (``artifact.bulk_transition``'s ``ids``) carries a list;
     every element is a candidate, so the first one that resolves decides the
-    workspace. Every scalar is its own single candidate.
+    workspace for that parameter. Every scalar is its own single candidate.
     """
     if isinstance(raw, (list, tuple)):
         return tuple(raw)
@@ -867,22 +891,46 @@ def _candidate_ids(raw: Any) -> tuple[Any, ...]:
 def resolve_target_workspace_id(
     tool_name: str, params: Mapping[str, Any]
 ) -> str | None:
-    """Return the workspace owning the object ``tool_name`` targets.
+    """Return the one workspace every object ``tool_name`` targets belongs to.
+
+    A call may name more than one object (``test.link`` names a test case and
+    a requirement, ``architecture.decompose_commit`` a draft root). Every
+    supplied target *parameter* is resolved, and the answer is a workspace only
+    when all of them agree on it: the dispatcher's gate takes exactly one
+    workspace, so a call spanning several has no single owning workspace and
+    resolves ``None`` instead of authorizing the other targets through the first
+    one (issue #2518, H-09/H-193). A write tool is then denied by
+    ``ToolRegistry._unscoped_write_denial``; a read keeps its previous
+    behaviour, exactly as when nothing resolves.
+
+    One parameter is one logical target: a batch list or an id probed as
+    several entity types resolves from its first reachable object. A batch that
+    mixes workspaces is refused by the service as a request defect before any
+    row moves, so the parameter's first workspace is the correct gate target for
+    it.
 
     Args:
         tool_name: MCP tool identifier, e.g. ``"requirement.update"``.
         params: Caller-supplied parameters (``api_key`` already stripped).
 
     Returns:
-        The owning workspace id as a string, or ``None`` when the tool names
-        no resolvable object — a read tool then keeps its previous behaviour,
-        a write tool is denied by ``ToolRegistry._unscoped_write_denial``.
+        The workspace every resolved target parameter belongs to, as a string;
+        ``None`` when the tool names no resolvable object or its target
+        parameters resolve to different workspaces.
     """
     targets = _TOOL_TARGETS.get(tool_name)
     if not targets:
         return None
 
+    # One parameter can list several candidate entity keys (the same id read as
+    # different artifact types). Group them so each parameter is probed once,
+    # in registration order.
+    entity_keys_by_param: dict[str, list[str]] = {}
     for param_name, entity_key in targets:
+        entity_keys_by_param.setdefault(param_name, []).append(entity_key)
+
+    resolved: list[str] = []
+    for param_name, entity_keys in entity_keys_by_param.items():
         for raw in _candidate_ids(_param_value(params, param_name)):
             if raw in (None, ""):
                 continue
@@ -892,9 +940,21 @@ def resolve_target_workspace_id(
                 # A malformed id is the tool's own validation problem; it must
                 # not short-circuit the remaining candidates.
                 continue
-            workspace_id = resolve_owning_workspace_id(entity_key, value)
+            workspace_id = _first_owning_workspace(entity_keys, value)
             if workspace_id is not None:
-                return str(workspace_id)
+                resolved.append(workspace_id)
+                # This parameter is resolved; its remaining candidates describe
+                # the same logical target (a batch the service refuses when it
+                # mixes workspaces, or alternative entity types for one id).
+                break
+
+    distinct = set(resolved)
+    if len(distinct) == 1:
+        return distinct.pop()
+    # None resolved (fail-soft read / fail-closed write, as before), or the
+    # call's target parameters name objects in several workspaces: no single
+    # workspace may authorize it, and picking any of them would let the others
+    # through.
     return None
 
 
