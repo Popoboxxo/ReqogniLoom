@@ -10,6 +10,7 @@ tenant isolation.
 """
 from __future__ import annotations
 
+import logging
 import uuid
 from unittest.mock import MagicMock, patch
 
@@ -297,6 +298,52 @@ class TestCreateIssue:
             )
 
         assert result is created_issue
+
+    def test_workflow_init_failure_is_logged_at_error_level(self, caplog):
+        """#2518 H-127: the deliberately swallowed workflow-init failure is
+        logged at ERROR with the traceback, never silently at DEBUG."""
+        svc = IssueService()
+        ctx = _make_ctx(tenant_id=TENANT_ID)
+        created_issue = _make_issue()
+
+        with (
+            patch("application.issue_service.Issue.objects") as mock_mgr,
+            patch("application.issue_service.IssueService._set_tenant_context"),
+            patch("application.issue_service.IssueService._assert_write_permission"),
+            patch("application.issue_service.IssueService._audit"),
+            patch("application.issue_service.IssueService._emit_event"),
+            patch("application.issue_service.IssueService._make_event", return_value=MagicMock()),
+            patch("persistence.models.Tenant.objects") as mock_tenant,
+            patch("persistence.models.Workspace.objects") as mock_ws,
+            patch("persistence.models.Artifact.objects") as mock_artifact,
+            patch(
+                "workflow.services.initialize_workflow_states",
+                side_effect=RuntimeError("no workflow"),
+            ),
+            caplog.at_level(logging.ERROR, logger="application.issue_service"),
+        ):
+            mock_tenant.filter.return_value.first.return_value = MagicMock()
+            mock_ws.filter.return_value.first.return_value = MagicMock()
+            mock_artifact.create.return_value = MagicMock()
+            mock_mgr.create.return_value = created_issue
+            result = svc.create_issue(
+                workspace_id=WS_ID,
+                title="Issue",
+                severity="medium",
+                ctx=ctx,
+            )
+
+        # The swallow itself stays (pinned by test_workflow_failure_is_swallowed);
+        # what must not stay silent is the failure.
+        assert result is created_issue
+        error_records = [
+            record
+            for record in caplog.records
+            if record.levelno == logging.ERROR
+            and "workflow init failed" in record.getMessage()
+        ]
+        assert error_records, "workflow init failure must be logged at ERROR"
+        assert error_records[0].exc_info is not None
 
 
 # ---------------------------------------------------------------------------
@@ -665,6 +712,58 @@ class TestListIssuesMultiFilter:
 
 
 # ---------------------------------------------------------------------------
+# SEC-01 item-level read filter on the list methods (#2518 H-129)
+# ---------------------------------------------------------------------------
+
+
+class TestListItemPermissionFilter:
+    """H-129: every list method applies the SEC-01 item-level read filter, not
+    just ``list_issues``."""
+
+    @pytest.mark.parametrize(
+        "list_call",
+        [
+            lambda svc, ws, ctx: svc.list_issues_by_status(ws, "open", ctx),
+            lambda svc, ws, ctx: svc.list_issues_by_severity(ws, "medium", ctx),
+            lambda svc, ws, ctx: svc.list_issues_by_assignee(ws, None, ctx),
+            lambda svc, ws, ctx: svc.list_issues_multi_filter(ws, ctx),
+        ],
+        ids=["by_status", "by_severity", "by_assignee", "multi_filter"],
+    )
+    def test_list_method_hides_item_read_denied(
+        self, list_call, issue, auth_ctx, issue_tenant, issue_user, issue_workspace
+    ):
+        """A ``none`` item rule hides the Issue (SEC-01) while an unrestricted
+        Issue stays visible."""
+        from auth_tenancy.models import ITEM_PERMISSION_NONE, ItemPermission
+
+        svc = IssueService()
+        visible = svc.create_issue(
+            workspace_id=issue_workspace.id,
+            title="Visible Issue",
+            severity="medium",
+            ctx=auth_ctx,
+        )
+        denied = svc.create_issue(
+            workspace_id=issue_workspace.id,
+            title="Denied Issue",
+            severity="medium",
+            ctx=auth_ctx,
+        )
+        ItemPermission.unscoped.create(
+            tenant=issue_tenant,
+            user=issue_user,
+            workspace=issue_workspace,
+            artifact_id=denied.artifact_id,
+            permission_level=ITEM_PERMISSION_NONE,
+        )
+
+        ids = {i.id for i in list_call(svc, issue_workspace.id, auth_ctx)}
+        assert denied.id not in ids
+        assert visible.id in ids
+
+
+# ---------------------------------------------------------------------------
 # assign_issue (REQ-L3-ISSUE-008, ADR-L3-ISSUE-02)
 # ---------------------------------------------------------------------------
 
@@ -718,6 +817,26 @@ class TestAssignIssue:
             result = svc.assign_issue(issue_id=ISSUE_ID, assignee_id=None, ctx=ctx)
 
         assert result.assignee_id is None
+
+    def test_assign_honours_item_write_permission(
+        self, issue, auth_ctx, issue_tenant, issue_user, issue_workspace
+    ):
+        """#2518 H-128: a ``read`` item rule blocks assign_issue with 403 (the
+        same gate update_issue/delete_issue already apply)."""
+        from auth_tenancy.models import ITEM_PERMISSION_READ, ItemPermission
+
+        ItemPermission.unscoped.create(
+            tenant=issue_tenant,
+            user=issue_user,
+            workspace=issue_workspace,
+            artifact_id=issue.artifact_id,
+            permission_level=ITEM_PERMISSION_READ,
+        )
+
+        with pytest.raises(PermissionDeniedError):
+            IssueService().assign_issue(
+                issue_id=issue.id, assignee_id=uuid.uuid4(), ctx=auth_ctx
+            )
 
 
 # ---------------------------------------------------------------------------
