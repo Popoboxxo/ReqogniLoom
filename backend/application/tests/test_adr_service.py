@@ -9,6 +9,7 @@ audit entry, event emission, tenant isolation, validation errors.
 """
 from __future__ import annotations
 
+import logging
 import uuid
 from unittest.mock import MagicMock, call, patch
 
@@ -262,6 +263,87 @@ class TestCreateAdr:
         call_kwargs = mock_mgr.create.call_args.kwargs
         assert call_kwargs["decision"] == "Adopt CQRS with event sourcing"
         assert call_kwargs["description"] == "Command Query Responsibility Segregation"
+
+    def test_workspace_lookup_is_scoped_to_caller_tenant(self):
+        """#2518 H-71: the workspace is resolved with an explicit tenant
+        filter instead of relying only on the thread-local RLS context."""
+        svc = AdrService()
+        ctx = _make_ctx(tenant_id=TENANT_ID)
+        created_adr = _make_adr()
+
+        with (
+            patch("application.adr_service.Adr.objects") as mock_mgr,
+            patch("persistence.models.Tenant.objects") as mock_tenant,
+            patch("persistence.models.Workspace.objects") as mock_ws,
+            patch("persistence.models.Artifact.objects") as mock_artifact,
+            patch("application.adr_service.AdrService._set_tenant_context"),
+            patch("application.adr_service.AdrService._assert_write_permission"),
+            patch("application.adr_service.AdrService._audit"),
+            patch("application.adr_service.AdrService._emit_event"),
+            patch("application.adr_service.AdrService._make_event", return_value=MagicMock()),
+            patch("workflow.services.initialize_workflow_states"),
+        ):
+            mock_tenant.filter.return_value.first.return_value = MagicMock()
+            mock_ws.filter.return_value.first.return_value = MagicMock()
+            mock_artifact.create.return_value = MagicMock()
+            mock_mgr.create.return_value = created_adr
+
+            svc.create_adr(
+                workspace_id=WS_ID,
+                title="Use CQRS Pattern",
+                description="Command Query Responsibility Segregation",
+                ctx=ctx,
+            )
+
+        # The lookup must carry the caller's tenant, not just the workspace id.
+        mock_ws.filter.assert_called_once_with(id=WS_ID, tenant_id=TENANT_ID)
+
+    def test_workflow_init_failure_is_logged_at_error_level(self, caplog):
+        """#2518 H-75: the deliberately swallowed workflow-init failure is
+        logged at ERROR with the traceback, never silently at DEBUG."""
+        svc = AdrService()
+        ctx = _make_ctx(tenant_id=TENANT_ID)
+        created_adr = _make_adr()
+
+        with (
+            patch("application.adr_service.Adr.objects") as mock_mgr,
+            patch("persistence.models.Tenant.objects") as mock_tenant,
+            patch("persistence.models.Workspace.objects") as mock_ws,
+            patch("persistence.models.Artifact.objects") as mock_artifact,
+            patch("application.adr_service.AdrService._set_tenant_context"),
+            patch("application.adr_service.AdrService._assert_write_permission"),
+            patch("application.adr_service.AdrService._audit"),
+            patch("application.adr_service.AdrService._emit_event"),
+            patch("application.adr_service.AdrService._make_event", return_value=MagicMock()),
+            patch(
+                "workflow.services.initialize_workflow_states",
+                side_effect=RuntimeError("no definition"),
+            ),
+            caplog.at_level(logging.ERROR, logger="application.adr_service"),
+        ):
+            mock_tenant.filter.return_value.first.return_value = MagicMock()
+            mock_ws.filter.return_value.first.return_value = MagicMock()
+            mock_artifact.create.return_value = MagicMock()
+            mock_mgr.create.return_value = created_adr
+
+            result = svc.create_adr(
+                workspace_id=WS_ID,
+                title="Valid Title",
+                description="Description here",
+                ctx=ctx,
+            )
+
+        # The swallow itself stays (pinned by test_workflow_init_failure_is_swallowed);
+        # what must not stay silent is the failure.
+        assert result is created_adr
+        error_records = [
+            record
+            for record in caplog.records
+            if record.levelno == logging.ERROR
+            and "workflow init failed" in record.getMessage()
+        ]
+        assert error_records, "workflow init failure must be logged at ERROR"
+        assert error_records[0].exc_info is not None
 
 
 # ---------------------------------------------------------------------------
@@ -968,3 +1050,95 @@ class TestAdrArtifactBackingAndTraceLinks:
         results_incl = svc.list_adrs(te020_workspace.id, te020_ctx, include_deleted=True)
         ids_incl = {a.id for a in results_incl}
         assert deleted.id in ids_incl
+
+
+# ---------------------------------------------------------------------------
+# Issue #2518: item-level permission gates on the remaining ADR paths
+# ---------------------------------------------------------------------------
+
+
+def _ensure_adr_workflow(workspace) -> None:
+    """Create the default ``adr_default`` workflow for *workspace*."""
+    from persistence.tenancy import TenantContext
+    from workflow.services import create_default_workflow
+
+    TenantContext.set_tenant(workspace.tenant_id)
+    try:
+        create_default_workflow(
+            workspace_id=workspace.id,
+            preset="adr_default",
+            item_type="Adr",
+            tenant_id=workspace.tenant_id,
+        )
+    finally:
+        TenantContext.clear_tenant()
+
+
+@pytest.mark.django_db
+class TestItemPermissionGates:
+    """#2518 H-72/H-73: transition and status-list must respect ItemPermission."""
+
+    def test_transition_status_honours_item_write_permission(
+        self, te020_ctx, te020_workspace, te020_tenant, te020_user
+    ):
+        """H-72: a ``read`` item rule blocks a workflow transition with 403
+        (the same gate update_adr/delete_adr already apply)."""
+        from auth_tenancy.models import ITEM_PERMISSION_READ, ItemPermission
+
+        _ensure_adr_workflow(te020_workspace)
+        adr = AdrService().create_adr(
+            workspace_id=te020_workspace.id,
+            title="Gated transition",
+            description="d",
+            ctx=te020_ctx,
+        )
+        ItemPermission.unscoped.create(
+            tenant=te020_tenant,
+            user=te020_user,
+            workspace=te020_workspace,
+            artifact_id=adr.artifact_id,
+            permission_level=ITEM_PERMISSION_READ,
+        )
+
+        with pytest.raises(PermissionDeniedError):
+            AdrService().transition_status(
+                adr_id=adr.id,
+                target_status="In Review",
+                ctx=te020_ctx,
+            )
+
+    def test_list_adrs_by_status_hides_item_read_denied(
+        self, te020_ctx, te020_workspace, te020_tenant, te020_user
+    ):
+        """H-73: a ``none`` item rule hides the ADR from the status list (SEC-01)
+        while an unrestricted ADR stays visible."""
+        from auth_tenancy.models import ITEM_PERMISSION_NONE, ItemPermission
+
+        _ensure_adr_workflow(te020_workspace)
+        svc = AdrService()
+        denied = svc.create_adr(
+            workspace_id=te020_workspace.id,
+            title="Denied ADR",
+            description="d",
+            ctx=te020_ctx,
+        )
+        visible = svc.create_adr(
+            workspace_id=te020_workspace.id,
+            title="Visible ADR",
+            description="d",
+            ctx=te020_ctx,
+        )
+        ItemPermission.unscoped.create(
+            tenant=te020_tenant,
+            user=te020_user,
+            workspace=te020_workspace,
+            artifact_id=denied.artifact_id,
+            permission_level=ITEM_PERMISSION_NONE,
+        )
+
+        ids = {
+            adr.id
+            for adr in svc.list_adrs_by_status(te020_workspace.id, "Draft", te020_ctx)
+        }
+        assert denied.id not in ids
+        assert visible.id in ids

@@ -196,7 +196,12 @@ class AdrService(ServiceBase):
         if tenant is None:
             raise NotFoundError(f"Tenant {ctx.tenant_id} not found")
 
-        workspace = Workspace.objects.filter(id=workspace_id).first()
+        # H-71: scope the lookup to the caller's tenant explicitly (same
+        # pattern as MilestoneService._workspace) instead of relying on the
+        # thread-local RLS filter alone.
+        workspace = Workspace.objects.filter(
+            id=workspace_id, tenant_id=ctx.tenant_id
+        ).first()
         if workspace is None:
             raise NotFoundError(f"Workspace {workspace_id} not found")
 
@@ -242,8 +247,14 @@ class AdrService(ServiceBase):
                 workspace_id=workspace_id,
                 ctx=ctx,
             )
-        except Exception:  # noqa: BLE001 — best-effort workflow init; logged at debug
-            logger.debug("AdrService: workflow init skipped for adr=%s", adr.id)
+        except Exception:  # noqa: BLE001
+            # H-75: deliberately swallowed, but never silently. The ADR content
+            # and its backing Artifact are already persisted; a missing or
+            # misconfigured workflow definition must not abort creation (the
+            # same best-effort contract as the sibling Issue/Risk services,
+            # pinned by test_workflow_init_failure_is_swallowed). Logged at
+            # ERROR with the traceback so the failure stays visible.
+            logger.exception("AdrService: workflow init failed for adr=%s", adr.id)
 
         self._audit(ctx=ctx, operation="create", entity_type="Adr", entity_id=adr.id)
         self._emit_event(
@@ -530,18 +541,20 @@ class AdrService(ServiceBase):
             Filtered list of Adr ORM instances.
         """
         self._set_tenant_context(ctx)
+        qs = Adr.objects.filter(workspace_id=workspace_id, tenant_id=ctx.tenant_id)
+        # H-73 / SEC-01: hide artifacts an explicit item-level ``none`` rule
+        # denies -- same filter and same position (right after the base
+        # filter, before the status narrowing) as list_adrs.
+        qs = self._apply_item_read_filter(qs, ctx, workspace_id)
         # Phase 4 (D-3): *status* is caller-supplied and may be "outdated",
         # which now lives on Artifact.lifecycle_status rather than being a
         # workflow state -- item_ids_with_status routes it accordingly.
         from workflow.services import item_ids_with_status
 
-        return list(
-            Adr.objects.filter(
-                workspace_id=workspace_id,
-                tenant_id=ctx.tenant_id,
-                id__in=item_ids_with_status("Adr", status, tenant_id=ctx.tenant_id),
-            ).order_by("created_at")
+        qs = qs.filter(
+            id__in=item_ids_with_status("Adr", status, tenant_id=ctx.tenant_id)
         )
+        return list(qs.order_by("created_at"))
 
     # ---------- Status Transition (REQ-L3-ADR-004, IF-AS-INT-003) ----------
 
@@ -586,6 +599,13 @@ class AdrService(ServiceBase):
         adr = Adr.objects.filter(id=adr_id, tenant_id=ctx.tenant_id).first()
         if adr is None:
             raise NotFoundError(f"ADR {adr_id} not found")
+
+        # #1716 / H-72: item-level rule check (read -> 403, none -> 404). A
+        # transition is a write path, so it must not bypass the same gate
+        # update_adr/delete_adr already apply.
+        self._assert_item_write_permission(
+            ctx, adr.artifact_id, workspace_id=adr.workspace_id
+        )
 
         # REQ-006: "Deleted" is a soft-delete marker set by delete_adr(); a
         # transition must not be able to move an ADR into it manually. This
