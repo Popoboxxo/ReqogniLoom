@@ -321,6 +321,12 @@ class StakeholderNeedService(ServiceBase):
         accepts a `status` parameter at all; state changes must go through a
         workflow transition (see docs/architecture/ADR-status-single-source.md).
         """
+        # REQ-022 (S-03) / #2518 H-184: the same entrance gate create() runs.
+        # update()/delete() used to trust the REST layer alone, so a direct
+        # service caller (MCP, script, task) bypassed the RBAC matrix.
+        self._set_tenant_context(ctx)
+        self._assert_write_permission(ctx)
+
         try:
             need = lock_for_version_check(
                 StakeholderNeed.objects.select_related("artifact__workspace"),
@@ -414,6 +420,10 @@ class StakeholderNeedService(ServiceBase):
         Physical deletion intentionally avoided — Hard-delete available only via
         Django admin.
         """
+        # REQ-022 (S-03) / #2518 H-184: same entrance gate as create()/update().
+        self._set_tenant_context(ctx)
+        self._assert_write_permission(ctx)
+
         try:
             need = StakeholderNeed.objects.select_related("artifact__workspace").get(
                 id=need_id, tenant_id=ctx.tenant_id
@@ -465,6 +475,14 @@ class StakeholderNeedService(ServiceBase):
         Returns:
             Dict containing the task_id.
         """
+        # #2518 H-185: dispatching an LLM derivation can create Requirement
+        # rows, so it is a write-capable entry point -- it needs the same RBAC
+        # gate and tenant context as every other write path. Without the
+        # tenant context the tenant-scoped read below ran on an unarmed
+        # thread-local (RLS) and the dispatched task inherited no tenant.
+        self._set_tenant_context(ctx)
+        self._assert_write_permission(ctx)
+
         try:
             StakeholderNeed.objects.get(id=need_id, tenant_id=ctx.tenant_id)
         except StakeholderNeed.DoesNotExist:
