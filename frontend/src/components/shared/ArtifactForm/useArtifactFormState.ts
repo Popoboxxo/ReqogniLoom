@@ -722,9 +722,25 @@ export function useArtifactFormState({
       : editableValues;
     try {
       const response = await onSave(payload);
-      const reconciled = response ?? values;
-      setValues(reconciled);
-      markClean(reconciled);
+      // H-69: reconcile against the CURRENT values (functional update), not
+      // the `values` closure this request was built from. A field the user
+      // edited while the request was in flight was never part of the payload:
+      // the server echo must not overwrite it, and it must stay dirty.
+      const confirmed: ArtifactFormValues = response ? { ...values, ...response } : values;
+      setValues((current) => {
+        if (!response) return current;
+        const next = { ...current };
+        for (const key of Object.keys(response)) {
+          // Adopt the server's value only for fields unchanged since the
+          // payload was read; an in-flight edit wins over the echo.
+          if (JSON.stringify(current[key]) !== JSON.stringify(values[key])) continue;
+          next[key] = response[key];
+        }
+        return next;
+      });
+      // The baseline is exactly what the server confirmed, so anything edited
+      // in flight stays reported as unsaved.
+      markClean(confirmed);
       setChangeReason("");
     } catch (exc: unknown) {
       const message = toUserErrorMessage(exc, t);

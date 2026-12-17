@@ -159,7 +159,12 @@ export function MemorySystemSettingsSection({
       .get()
       .then((s) => {
         setSettings(s);
-        setForm({});
+        // H-209: a reload refreshes the LOADED settings only. It also runs on a
+        // language switch (`t` is a dependency below) and on the error retry, so
+        // clearing the staged form here silently discarded unsaved input. The
+        // display helpers prefer staged values over loaded ones, so edits stay
+        // visible on top of the fresh server state; only an explicit save/reset
+        // clears `form`.
         setLoadError(null);
       })
       .catch((err: unknown) => {
