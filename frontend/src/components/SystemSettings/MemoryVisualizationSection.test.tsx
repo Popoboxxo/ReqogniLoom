@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { MemoryVisualizationSection } from "./MemoryVisualizationSection";
-import { memoryApi } from "../../api/memory";
+import { memoryApi, type MemoryProjection } from "../../api/memory";
 import * as workspaceContext from "../../context/WorkspaceContext";
 // Real i18n singleton (as in MemoryManagementSection.test.tsx) — several
 // assertions below rely on interpolated copy (page info, sampled/excluded
@@ -35,6 +35,27 @@ const ENTRY_ROW = {
   owner_type: "workspace" as const,
   owner_id: WORKSPACE.id,
   owner_label: "Acme Project",
+};
+
+// Distinct point id/owner label so a stale answer is visible in the DOM.
+const GLOBAL_PROJECTION_FIXTURE: MemoryProjection = {
+  points: [
+    {
+      id: "global-entry-9",
+      x: 0.5,
+      y: -0.5,
+      cluster_id: 0,
+      owner_type: "user" as const,
+      owner_id: "user-9",
+      owner_label: "Global Owner",
+    },
+  ],
+  sampled: false,
+  sample_size: 1,
+  total_size: 1,
+  excluded_no_embedding: 0,
+  backend: "pgvector",
+  degraded: false,
 };
 
 const PROJECTION_FIXTURE = {
@@ -298,5 +319,45 @@ describe("MemoryVisualizationSection", () => {
     render(<MemoryVisualizationSection />);
 
     expect(await screen.findByTestId("memory-viz-list-empty")).toBeInTheDocument();
+  });
+
+  it("does not let a slow projection of the previous scope overwrite a cache hit (H-21)", async () => {
+    // #2518/H-21: the cache-hit path returned before bumping the request id, so
+    // the still in-flight answer for the scope we just left passed the staleness
+    // check and repainted the cached view with foreign data.
+    const user = userEvent.setup();
+    let resolveGlobal!: (value: MemoryProjection) => void;
+    vi.mocked(memoryApi.getSystemProjection)
+      .mockResolvedValueOnce({ ...PROJECTION_FIXTURE, backend: "pgvector", degraded: false })
+      .mockImplementationOnce(
+        () =>
+          new Promise<MemoryProjection>((resolve) => {
+            resolveGlobal = resolve;
+          })
+      );
+
+    render(<MemoryVisualizationSection />);
+    await screen.findByTestId("memory-viz-row-entry-1");
+
+    // First fetch caches the workspace projection.
+    await user.click(screen.getByTestId("memory-viz-view-cluster"));
+    const clusterList = await screen.findByTestId("memory-viz-cluster-list");
+    expect(within(clusterList).getByText("Acme Project")).toBeInTheDocument();
+
+    // Global scope: its projection request stays in flight.
+    await user.click(screen.getByTestId("memory-viz-scope-global"));
+    // Back to the workspace scope: served from the client-side cache.
+    await user.click(screen.getByTestId("memory-viz-scope-workspace"));
+    expect(screen.getByText("Acme Project")).toBeInTheDocument();
+
+    // The slow global answer arrives last and must be dropped.
+    await act(async () => {
+      resolveGlobal(GLOBAL_PROJECTION_FIXTURE);
+    });
+
+    expect(screen.queryByText("Global Owner")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("memory-viz-cluster-list")).getByText("Acme Project")
+    ).toBeInTheDocument();
   });
 });

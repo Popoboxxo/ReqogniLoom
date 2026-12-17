@@ -189,8 +189,16 @@ export function MemoryVisualizationSection(): JSX.Element {
       const key = scopeKey(scope, scope === "workspace" ? workspaceId : undefined);
       const cached = projectionCacheRef.current.get(key);
       if (cached && !force) {
+        // H-21 (#2518): a cache hit must invalidate any in-flight request too.
+        // Otherwise an older response (for the scope we just left) still
+        // carries the current request id and overwrites the cached projection
+        // we are displaying now.
+        ++projectionRequestIdRef.current;
         setProjection(cached);
         setProjectionError(null);
+        // The stale request's `finally` no longer clears the flag (its id is
+        // outdated), so the cache-hit path owns it.
+        setProjectionLoading(false);
         return;
       }
       const requestId = ++projectionRequestIdRef.current;
