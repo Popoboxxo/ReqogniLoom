@@ -27,6 +27,7 @@ import {
   type OnConnect,
 } from "@xyflow/react";
 import { Waypoints } from "lucide-react";
+import { FIT_VIEW_PADDING } from "../../constants/xyflow";
 import { GraphNode } from "./GraphNode";
 import { GraphEdge } from "./GraphEdge";
 import { GraphToolbar } from "./GraphToolbar";
@@ -148,7 +149,7 @@ function CanvasInner({
         onDeleteSelection();
       } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === "F" || e.key === "f")) {
         e.preventDefault();
-        void fitView({ padding: 0.2, duration: 300 });
+        void fitView({ padding: FIT_VIEW_PADDING, duration: 300 });
       }
     }
     window.addEventListener("keydown", onKey);
@@ -172,7 +173,7 @@ function CanvasInner({
         onConnect={handleConnect}
         onNodeDragStop={handleNodeDragStop}
         fitView
-        fitViewOptions={{ padding: 0.2 }}
+        fitViewOptions={{ padding: FIT_VIEW_PADDING }}
         minZoom={0.2}
         maxZoom={2}
         nodesDraggable={editMode}
