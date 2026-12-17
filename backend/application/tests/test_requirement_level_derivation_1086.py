@@ -547,14 +547,14 @@ class TestExportContractIsUnchanged:
 
 
 class TestDiscardedProposalIsAHierarchyWrite:
-    """``TraceLinkService.discard_proposed_link`` deletes the row itself.
+    """``TraceLinkService.discard_proposed_link`` is a hierarchy write path.
 
-    It already holds the instance and performs its own permission checks, so it
-    does not route through ``TraceLinkManager.delete()`` -- which is where the
-    recompute lives (ADR-005). That made it a *fourth* hierarchy write path that
-    silently skipped the derivation, i.e. a way to reintroduce exactly the defect
-    ADR-005 removes: after discarding a proposed ``decomposes`` / ``derives-from``
-    link, the surviving sub-tree stayed one level too deep.
+    It used to delete the row itself, skipping ``TraceLinkManager.delete()`` --
+    which is where the recompute lives (ADR-005) -- so after discarding a
+    proposed ``decomposes`` / ``derives-from`` link the surviving sub-tree stayed
+    one level too deep. H-248 routed the discard through the manager (the same
+    path every other delete uses, including the graph advisory lock); these
+    cases pin the resulting level derivation.
 
     The proposal stamping itself (``proposed_at``) is agent-safety behaviour owned
     by the create path and pinned there; these cases exercise the *discard* side
