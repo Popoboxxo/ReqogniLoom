@@ -306,6 +306,22 @@ def test_apply_private_view_of_another_user_is_not_found(env):
         SavedViewService().apply(env["other_ctx"], view.id)
 
 
+def test_apply_workspace_fence_mismatch_is_not_found(env):
+    """H-243: the workspace fence raises the same one-message NotFoundError as
+    every other call site, so ``str()`` stays readable instead of a two-arg
+    tuple repr."""
+    view = _create(env)
+    other_workspace = Workspace.objects.create(
+        tenant=env["tenant"], name="ws-savedview-other"
+    )
+
+    with pytest.raises(NotFoundError) as excinfo:
+        SavedViewService().apply(env["ctx"], view.id, workspace_id=other_workspace.id)
+
+    assert len(excinfo.value.args) == 1
+    assert str(excinfo.value) == f"Saved view {view.id} not found"
+
+
 def test_apply_workspace_view_of_another_user_is_readable(env):
     _requirement(env["tenant"], env["workspace"], "Alpha")
     view = _create(env, visibility="workspace")
