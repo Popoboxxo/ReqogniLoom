@@ -256,21 +256,42 @@ export function PromptVariablesSection({
     onDirtyChange
   );
 
-  const load = useCallback(async (): Promise<void> => {
-    setError(null);
-    try {
-      const data = await promptVariablesApi.list(workspaceId);
-      setVariables(data.variables);
-      setDrafts({});
-    } catch (err) {
-      if (classifyUserError(err) === "unauthorized") setAccessDenied(true);
-      setError(toUserErrorMessage(err, t));
-    } finally {
-      setIsLoading(false);
-    }
-  }, [workspaceId]);
+  /**
+   * Refetch the catalog.
+   *
+   * `dropDraft` names the one variable whose local draft is discarded with the
+   * reload (the variable that was just written). Every other unsaved draft
+   * survives: a global-scope save has to refetch for the accurate combined
+   * state, and clearing the whole draft map would silently throw away the
+   * admin's edits to every other variable (H-118).
+   */
+  const load = useCallback(
+    async (dropDraft?: string): Promise<void> => {
+      setError(null);
+      try {
+        const data = await promptVariablesApi.list(workspaceId);
+        setVariables(data.variables);
+        setDrafts((prev) => {
+          if (dropDraft === undefined) return prev;
+          const next = { ...prev };
+          delete next[dropDraft];
+          return next;
+        });
+      } catch (err) {
+        if (classifyUserError(err) === "unauthorized") setAccessDenied(true);
+        setError(toUserErrorMessage(err, t));
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [workspaceId]
+  );
 
   useEffect(() => {
+    // A different workspace resolves different values, so drafts of the
+    // previous one no longer apply. Drafts are kept across the reload after a
+    // save (see load's `dropDraft`).
+    setDrafts({});
     void load();
   }, [load]);
 
@@ -308,11 +329,13 @@ export function PromptVariablesSection({
    * when a workspace override still exists. Trusting that partial response
    * would silently blank out the override in the UI, so a global-scope
    * write instead triggers a full refetch (`load`, which always includes
-   * `workspaceId`) to recover the accurate combined state.
+   * `workspaceId`) to recover the accurate combined state. Only the written
+   * variable's draft is dropped by that reload; drafts for other variables
+   * are unsaved edits and stay.
    */
   const applyMutationResult = async (updated: PromptVariableState): Promise<void> => {
     if (scope === "global") {
-      await load();
+      await load(updated.name);
       return;
     }
     applyUpdated(updated);

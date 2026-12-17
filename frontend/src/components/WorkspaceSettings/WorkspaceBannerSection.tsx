@@ -37,10 +37,19 @@ export function WorkspaceBannerSection({ workspaceId, onDirtyChange }: Props): J
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A failed load is its own state: it must not be conflated with a failed
+  // save, and it blocks writing until a load succeeds again (H-53).
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
   const [savedOk, setSavedOk] = useState(false);
   // See BannerSection: the initial load must never overwrite input the admin
   // already typed (StrictMode runs the effect twice; issue #947).
   const dirtyRef = useRef(false);
+  // The workspace whose server state the form reflects. A save is only
+  // allowed while this matches the selected workspace: right after a switch
+  // the inputs still carry the previous workspace's values for one frame
+  // (H-53).
+  const loadedWorkspaceRef = useRef<UUID | null>(null);
 
   // Issue #2234: compare the draft against the last server state so the host
   // can warn before this section's Save-only edits are discarded.
@@ -56,11 +65,25 @@ export function WorkspaceBannerSection({ workspaceId, onDirtyChange }: Props): J
     let cancelled = false;
     // A different workspace is a fresh load, so prior edits no longer apply.
     dirtyRef.current = false;
+    loadedWorkspaceRef.current = null;
+    // Reset the form before loading: after a failed load the inputs would
+    // otherwise keep the previous workspace's banner and Save could write it
+    // into the newly selected workspace (H-53).
+    setBanner(null);
+    setLevel("neutral");
+    setMessage("");
+    setEnabled(false);
+    setDismissible(true);
+    setError(null);
+    setLoadError(null);
+    setSavedOk(false);
     setIsLoading(true);
     bannersApi
       .getWorkspace(workspaceId)
       .then((existing) => {
-        if (cancelled || !existing || dirtyRef.current) return;
+        if (cancelled) return;
+        loadedWorkspaceRef.current = workspaceId;
+        if (!existing || dirtyRef.current) return;
         setBanner(existing);
         setLevel(existing.level);
         setMessage(existing.message);
@@ -68,7 +91,7 @@ export function WorkspaceBannerSection({ workspaceId, onDirtyChange }: Props): J
         setDismissible(existing.dismissible);
       })
       .catch((err) => {
-        if (!cancelled) setError(toUserErrorMessage(err, t));
+        if (!cancelled) setLoadError(toUserErrorMessage(err, t));
       })
       .finally(() => {
         if (!cancelled) setIsLoading(false);
@@ -76,7 +99,7 @@ export function WorkspaceBannerSection({ workspaceId, onDirtyChange }: Props): J
     return () => {
       cancelled = true;
     };
-  }, [workspaceId]);
+  }, [workspaceId, reloadToken]);
 
   const handleLevelChange = (next: BannerLevel): void => {
     dirtyRef.current = true;
@@ -86,6 +109,9 @@ export function WorkspaceBannerSection({ workspaceId, onDirtyChange }: Props): J
   };
 
   const handleSave = async (): Promise<void> => {
+    // Never write values that do not belong to this workspace: a failed load
+    // leaves no trustworthy server state behind the form (H-53).
+    if (loadError !== null || loadedWorkspaceRef.current !== workspaceId) return;
     setIsSaving(true);
     setError(null);
     setSavedOk(false);
@@ -118,6 +144,19 @@ export function WorkspaceBannerSection({ workspaceId, onDirtyChange }: Props): J
     <section className={styles.section} data-testid="workspace-banner-section">
       <h3 className={styles.heading}>{t("banners.workspaceTitle", "Workspace Banner")}</h3>
 
+      {loadError && (
+        <div role="alert" className={styles.error} data-testid="workspace-banner-load-error">
+          <p>{loadError}</p>
+          <button
+            type="button"
+            className="btn-secondary"
+            data-testid="workspace-banner-retry"
+            onClick={() => setReloadToken((token) => token + 1)}
+          >
+            {t("actions.retry", "Retry")}
+          </button>
+        </div>
+      )}
       {error && (
         <p role="alert" className={styles.error}>
           {error}
@@ -194,7 +233,7 @@ export function WorkspaceBannerSection({ workspaceId, onDirtyChange }: Props): J
           type="button"
           data-testid="workspace-banner-save-button"
           className={`btn-primary ${styles.saveButton}`}
-          disabled={isSaving}
+          disabled={isSaving || loadError !== null}
           onClick={() => void handleSave()}
         >
           {isSaving ? "…" : t("actions.save")}

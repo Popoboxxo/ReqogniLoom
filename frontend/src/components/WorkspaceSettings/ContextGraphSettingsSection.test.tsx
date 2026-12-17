@@ -101,4 +101,23 @@ describe("ContextGraphSettingsSection (Issue #377, Task 9)", () => {
     );
     expect(await screen.findByTestId("context-graph-rebuild-queued")).toBeInTheDocument();
   });
+
+  it("shows the load error with a retry instead of an endless spinner (H-20)", async () => {
+    vi.mocked(contextGraphSettingsModule.contextGraphSettingsApi.get).mockRejectedValueOnce({
+      status: 500,
+      message: "boom",
+    });
+
+    render(<ContextGraphSettingsSection workspaceId={WORKSPACE_ID} />);
+
+    expect(await screen.findByTestId("context-graph-settings-error")).toBeInTheDocument();
+    expect(screen.queryByText("Loading...")).toBeNull();
+    expect(screen.queryByTestId("context-graph-enabled-toggle")).toBeNull();
+
+    await userEvent.click(screen.getByTestId("context-graph-settings-retry"));
+
+    expect(await screen.findByTestId("context-graph-enabled-toggle")).toBeInTheDocument();
+    expect(contextGraphSettingsModule.contextGraphSettingsApi.get).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId("context-graph-settings-error")).toBeNull();
+  });
 });
