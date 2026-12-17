@@ -8,12 +8,20 @@ test exercising the drop path against a migrated database.
 
 These tests pin the repaired path: the maintenance function removes the rows,
 the trigger survives enabled, and a second export finds nothing to re-export.
+
+They also pin the #2518 hardening of ``audit/archive.py``: the export streams
+instead of buffering the whole archive in RAM (H-01/H-106), archived lines keep
+the entry id and structured details after the source rows are purged (H-02),
+and the file Cold Storage backend only publishes a complete archive (H-03).
 """
 from __future__ import annotations
 
+import gzip
 import inspect
+import json
 import uuid
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 from django.db import connection, transaction
@@ -36,7 +44,13 @@ def _cutoff() -> datetime:
     return timezone.now() - timedelta(days=365 * _RETENTION_YEARS)
 
 
-def _insert_entry(tenant, *, timestamp, source: str = "rest") -> uuid.UUID:
+def _insert_entry(
+    tenant,
+    *,
+    timestamp,
+    source: str = "rest",
+    details: dict | None = None,
+) -> uuid.UUID:
     """Insert an AuditEntry with an explicit, possibly backdated timestamp.
 
     ``timestamp`` is ``auto_now_add`` and the append-only guard blocks ORM
@@ -53,7 +67,7 @@ def _insert_entry(tenant, *, timestamp, source: str = "rest") -> uuid.UUID:
                 id, tenant_id, created_at, modified_at, version,
                 actor, actor_type, op, entity_type, entity_id,
                 timestamp, source, details
-            ) VALUES (%s, %s, %s, %s, 1, %s, %s, %s, %s, %s, %s, %s, NULL)
+            ) VALUES (%s, %s, %s, %s, 1, %s, %s, %s, %s, %s, %s, %s, %s::jsonb)
             """,
             [
                 entry_id,
@@ -67,9 +81,29 @@ def _insert_entry(tenant, *, timestamp, source: str = "rest") -> uuid.UUID:
                 uuid.uuid4(),
                 timestamp,
                 source,
+                json.dumps(details) if details is not None else None,
             ],
         )
     return entry_id
+
+
+def _read_archive(path: Path) -> list[dict]:
+    """Return the JSON-Lines records of a written archive file."""
+    with gzip.open(path, "rt", encoding="utf-8") as fh:
+        return [json.loads(line) for line in fh if line.strip()]
+
+
+class _FailingStream:
+    """Readable binary stream that yields one chunk, then fails."""
+
+    def __init__(self, first_chunk: bytes) -> None:
+        self._chunk = first_chunk
+
+    def read(self, size: int = -1) -> bytes:
+        if self._chunk:
+            chunk, self._chunk = self._chunk, b""
+            return chunk
+        raise OSError("simulated crash mid-upload")
 
 
 def _append_only_trigger_state() -> str | None:
@@ -162,3 +196,78 @@ def test_raw_delete_is_still_rejected(tenant_a) -> None:
                     "DELETE FROM public.audit_entry WHERE id = %s", [entry.pk]
                 )
     assert _append_only_trigger_state() == "O"
+
+
+# ---------------------------------------------------------------------------
+# #2518 hardening of audit/archive.py
+# ---------------------------------------------------------------------------
+
+
+@_pg_only
+@pytest.mark.django_db(transaction=True)
+def test_export_preserves_entry_identity_and_details(tenant_a, tmp_path) -> None:
+    """H-02: an archived line stays a complete record after the rows are purged."""
+    cutoff = _cutoff()
+    details = {"baseline_drift": [{"baseline_id": "b-1", "fields": ["title"]}]}
+    entry_id = _insert_entry(
+        tenant_a, timestamp=cutoff - timedelta(days=1), details=details
+    )
+
+    orchestrator = ExportOrchestrator(ColdStorageAdapter(f"file://{tmp_path}"))
+    job_log = orchestrator.export(
+        cutoff_timestamp=cutoff,
+        year=cutoff.year,
+        month=cutoff.month,
+    )
+    assert job_log.outcome == "success"
+
+    records = _read_archive(tmp_path / job_log.partition)
+    assert len(records) == 1
+    assert records[0]["id"] == str(entry_id), "the entry identity must survive the purge"
+    assert records[0]["details"] == details, "the structured payload must survive the purge"
+
+
+@_pg_only
+@pytest.mark.django_db(transaction=True)
+def test_archive_build_spools_to_disk_instead_of_buffering_in_ram(
+    tenant_a, monkeypatch, tmp_path
+) -> None:
+    """H-01/H-106: the compressed archive must not be held in RAM as one blob."""
+    cutoff = _cutoff()
+    _insert_entry(tenant_a, timestamp=cutoff - timedelta(days=1))
+    # Force the rollover threshold below a single archive record.
+    monkeypatch.setattr(ExportOrchestrator, "_SPOOL_MAX_MEMORY", 1)
+
+    orchestrator = ExportOrchestrator(ColdStorageAdapter(f"file://{tmp_path}"))
+    stream, count = orchestrator._build_archive(cutoff)
+    try:
+        assert count == 1
+        # ``_rolled`` is SpooledTemporaryFile's own flag: True once the payload
+        # has spilled to disk instead of staying in the in-memory buffer.
+        assert stream._rolled, "the archive must spill to disk past the memory cap"
+        payload = stream.read()
+    finally:
+        stream.close()
+
+    records = [json.loads(line) for line in gzip.decompress(payload).decode().splitlines()]
+    assert len(records) == 1, "the spilled archive must still be complete"
+
+
+def test_file_upload_is_atomic_on_failure(tmp_path) -> None:
+    """H-03: a crashed upload must not leave a truncated archive that counts as confirmed."""
+    adapter = ColdStorageAdapter(f"file://{tmp_path}")
+
+    with pytest.raises(ColdStorageAdapter.ColdStorageWriteError):
+        adapter.upload("audit_2024_01.json.gz", _FailingStream(b"partial-bytes"))
+
+    assert not (tmp_path / "audit_2024_01.json.gz").exists(), (
+        "a failed upload must never publish a partial archive at the target path"
+    )
+    assert list(tmp_path.iterdir()) == [], "the temporary file must be cleaned up"
+
+    # A failed re-upload must not clobber an already confirmed archive either.
+    target = tmp_path / "audit_2024_01.json.gz"
+    target.write_bytes(b"previous complete archive")
+    with pytest.raises(ColdStorageAdapter.ColdStorageWriteError):
+        adapter.upload("audit_2024_01.json.gz", _FailingStream(b"partial-bytes"))
+    assert target.read_bytes() == b"previous complete archive"
