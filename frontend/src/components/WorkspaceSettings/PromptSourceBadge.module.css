@@ -62,6 +62,16 @@
   color: var(--color-text-muted);
 }
 
+/* #2517: marker for an override that actually differs from the inherited
+ * body, so "override exists" and "override changed something" stay distinct. */
+.differs {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
 /* Long prompt bodies stay readable without pushing the editor off screen. */
 .inheritedContent {
   max-height: calc(var(--space-8) * 8);
