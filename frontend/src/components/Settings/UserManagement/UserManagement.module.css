@@ -131,6 +131,13 @@
   font-size: var(--font-size-sm);
 }
 
+/* #2516: explanation of a disabled action (which required field is missing). */
+.formHint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
 .dialogFooter {
   display: flex;
   justify-content: flex-end;
