@@ -42,6 +42,7 @@ from application.bulk_update_service import (
 from application.document_service import DocumentService
 from application.requirement_service import RequirementService
 from auth_tenancy.context import AuthContext
+from auth_tenancy.models import UserRole
 from persistence.models import Artifact, Document, Requirement, Tenant, User, Workspace
 from persistence.tenancy import TenantContext
 from workflow.services import create_default_workflow
@@ -123,13 +124,26 @@ def _context(user: User, *roles: str) -> AuthContext:
 
 
 @pytest.fixture
-def editor_ctx(tenant):
-    return _context(_user(tenant, "bulk-editor"), "editor")
+def editor_ctx(tenant, workspace):
+    user = _user(tenant, "bulk-editor")
+    with _tenant_scope(tenant.id):
+        UserRole.objects.create(
+            tenant=tenant, user=user, workspace=workspace, role="editor"
+        )
+    return _context(user, "editor")
 
 
 @pytest.fixture
-def approver_ctx(tenant):
-    return _context(_user(tenant, "bulk-approver"), "approver", "editor")
+def approver_ctx(tenant, workspace):
+    user = _user(tenant, "bulk-approver")
+    with _tenant_scope(tenant.id):
+        UserRole.objects.create(
+            tenant=tenant, user=user, workspace=workspace, role="editor"
+        )
+        UserRole.objects.create(
+            tenant=tenant, user=user, workspace=workspace, role="approver"
+        )
+    return _context(user, "approver", "editor")
 
 
 @pytest.fixture
@@ -437,6 +451,28 @@ def test_caller_without_write_role_is_denied(service, workspace, tenant) -> None
 
     with pytest.raises(PermissionDeniedError):
         service.apply(workspace.id, [_entry(document, title="x")], viewer_ctx)
+
+
+def test_write_role_in_a_sibling_workspace_is_not_enough(
+    service, workspace, sibling_workspace, editor_ctx, tenant
+) -> None:
+    """H-112: ``ctx.active_roles`` is the tenant-wide union, the target decides.
+
+    An editor of *another* workspace must not write here just because the
+    request context aggregates their roles across the tenant.
+    """
+    document = _document(workspace, editor_ctx)
+    outsider = _user(tenant, "bulk-sibling-editor")
+    with _tenant_scope(tenant.id):
+        UserRole.objects.create(
+            tenant=tenant, user=outsider, workspace=sibling_workspace, role="editor"
+        )
+    outsider_ctx = _context(outsider, "editor")
+
+    with pytest.raises(PermissionDeniedError):
+        service.apply(workspace.id, [_entry(document, title="x")], outsider_ctx)
+
+    assert _reload_document(document).title == "System Spec"
 
 
 # ---------------------------------------------------------------------------

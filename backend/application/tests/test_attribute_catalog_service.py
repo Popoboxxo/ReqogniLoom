@@ -9,7 +9,10 @@ from application.attribute_catalog_service import (
     AttributeCatalogNotFound,
     AttributeCatalogService,
 )
-from application.attribute_definition_service import AttributeSchemaError
+from application.attribute_definition_service import (
+    AttributeDefinitionVersionConflict,
+    AttributeSchemaError,
+)
 from application.base import PermissionDeniedError
 from attribute_definitions.global_definition_store import GlobalAttributeDefinitionStore
 from auth_tenancy.context import AuthContext, AuthMethod
@@ -411,6 +414,34 @@ class TestAddToDefinition:
         )
         assert second["definition"]["version"] == first["definition"]["version"]
         assert second["definition"]["attributes"] == first["definition"]["attributes"]
+
+    def test_stale_expected_version_is_refused(
+        self, service, admin_ctx, seeded
+    ) -> None:
+        """H-216: the merge+write is guarded by an optimistic-lock precondition."""
+        entry = _create(service, admin_ctx)
+        current = service.add_to_definition(
+            admin_ctx, entry["id"], "Risk", preset="standard"
+        )
+        version = current["definition"]["version"]
+
+        with pytest.raises(AttributeDefinitionVersionConflict):
+            service.add_to_definition(
+                admin_ctx,
+                entry["id"],
+                "Risk",
+                preset="standard",
+                expected_version=version - 1,
+            )
+
+        # The refused call wrote nothing: the definition is still at the
+        # version the caller read.
+        assert (
+            service.add_to_definition(
+                admin_ctx, entry["id"], "Risk", preset="standard"
+            )["definition"]["version"]
+            == version
+        )
 
 
 class TestExportImport:

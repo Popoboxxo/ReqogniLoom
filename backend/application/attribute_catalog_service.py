@@ -32,6 +32,7 @@ from django.utils import timezone
 from application.attribute_definition_service import (
     AttributeDefinitionNotFound,
     AttributeDefinitionService,
+    AttributeDefinitionVersionConflict,
 )
 from application.base import ServiceBase
 from attribute_definitions.schema import (
@@ -461,6 +462,7 @@ class AttributeCatalogService(ServiceBase):
         preset: str | None = None,
         workspace_id: UUID | None = None,
         on_collision: str = "skip",
+        expected_version: int | None = None,
     ) -> dict[str, Any]:
         """Copy an entry's attribute block into a definition (explicit one-shot).
 
@@ -471,6 +473,14 @@ class AttributeCatalogService(ServiceBase):
         (``skip``/``overwrite``/``rename``); everything is validated by the
         normal update path.
 
+        *expected_version* is the optimistic-lock precondition: the caller's
+        last-read definition ``version``. A mismatch raises
+        :class:`AttributeDefinitionVersionConflict` (409) carrying the current
+        server payload in ``.current``, so a concurrent editor's change is
+        never silently overwritten by the merge-then-write (audit finding
+        H-216; same contract as ``reorder_attribute``). The merge and the write
+        run in one transaction.
+
         Returns:
             ``{"definition": <updated payload>, "catalog_entry_id": ...,
             "on_collision": ...}``.
@@ -479,6 +489,7 @@ class AttributeCatalogService(ServiceBase):
             PermissionDeniedError: caller is not an admin.
             AttributeCatalogNotFound: no such catalog entry.
             AttributeDefinitionNotFound: no definition exists yet to copy into.
+            AttributeDefinitionVersionConflict: *expected_version* is stale.
             AttributeSchemaError: malformed parameters, an unknown item type, or
                 a definition the merge rejects (e.g. a reserved name).
         """
@@ -508,31 +519,45 @@ class AttributeCatalogService(ServiceBase):
                 ["add_to_definition requires either preset or workspace_id"]
             )
 
-        merged = AttributeDefinitionService._merge_import(
-            current["attributes"],
-            [entry.definition],
-            on_collision,
-            reserved_field_names=AttributeDefinitionService._model_field_names(item_type),
-        )
-        if on_collision == "skip" and merged == current["attributes"]:
-            # Nothing to copy: the entry's name already exists and "skip"
-            # leaves it untouched. Writing anyway would bump the definition's
-            # version and emit an audit entry for a genuine no-op (#942).
-            return {
-                "definition": current,
-                "catalog_entry_id": str(entry.id),
-                "on_collision": on_collision,
-            }
-        if workspace_id is not None:
-            updated = self._definitions.update_workspace(
-                ctx, item_type, workspace_id, merged
+        if expected_version is not None and int(current.get("version", 0)) != int(
+            expected_version
+        ):
+            raise AttributeDefinitionVersionConflict(
+                f"Attribute definition '{item_type}' was changed by someone else "
+                f"(expected version {expected_version}, current version "
+                f"{current.get('version')})",
+                current=current,
             )
-        elif preset is not None:
-            updated = self._definitions.update_global(ctx, item_type, preset, merged)
-        else:  # pragma: no cover - unreachable, guarded above
-            raise AttributeSchemaError(
-                ["add_to_definition requires either preset or workspace_id"]
+
+        # Merge and write form one read-modify-write unit: the version
+        # precondition above plus this transaction keep a concurrent edit from
+        # being silently overwritten between the read and the write (H-216).
+        with transaction.atomic():
+            merged = AttributeDefinitionService._merge_import(
+                current["attributes"],
+                [entry.definition],
+                on_collision,
+                reserved_field_names=AttributeDefinitionService._model_field_names(item_type),
             )
+            if on_collision == "skip" and merged == current["attributes"]:
+                # Nothing to copy: the entry's name already exists and "skip"
+                # leaves it untouched. Writing anyway would bump the definition's
+                # version and emit an audit entry for a genuine no-op (#942).
+                return {
+                    "definition": current,
+                    "catalog_entry_id": str(entry.id),
+                    "on_collision": on_collision,
+                }
+            if workspace_id is not None:
+                updated = self._definitions.update_workspace(
+                    ctx, item_type, workspace_id, merged
+                )
+            elif preset is not None:
+                updated = self._definitions.update_global(ctx, item_type, preset, merged)
+            else:  # pragma: no cover - unreachable, guarded above
+                raise AttributeSchemaError(
+                    ["add_to_definition requires either preset or workspace_id"]
+                )
         return {
             "definition": updated,
             "catalog_entry_id": str(entry.id),

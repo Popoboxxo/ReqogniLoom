@@ -114,8 +114,14 @@ class TestRobustness:
         with pytest.raises(ValidationError):
             artifact_field_contract(object(), "ws-1", "NoSuchArtifact")
 
-    def test_definition_resolution_failure_degrades_to_signature(self):
-        with patch(_RESOLVE, side_effect=RuntimeError("definition store unavailable")):
+    def test_missing_definition_degrades_to_signature(self):
+        with patch(_RESOLVE, side_effect=AttributeDefinitionNotFound()):
             contract = _by_name(artifact_field_contract(object(), "ws-1", "Risk"))
         assert contract["probability"]["required"] is True
         assert contract["probability"]["source"] == SOURCE_CREATE_SIGNATURE
+
+    def test_unexpected_resolution_failure_propagates(self):
+        """H-215: a broken definition read must not silently disable required fields."""
+        with patch(_RESOLVE, side_effect=RuntimeError("definition store unavailable")):
+            with pytest.raises(RuntimeError, match="definition store unavailable"):
+                artifact_field_contract(object(), "ws-1", "Risk")

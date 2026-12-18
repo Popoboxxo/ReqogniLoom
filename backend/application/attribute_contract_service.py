@@ -172,17 +172,26 @@ def _signature_contract() -> dict[str, dict[str, dict[str, Any]]]:
 
 
 def _definition_attributes(ctx, workspace_id, artifact_type: str) -> dict[str, dict[str, Any]]:
-    """Resolved attribute-definition rows keyed by name, or ``{}`` on failure.
+    """Resolved attribute-definition rows keyed by name, or ``{}`` if absent.
 
     A workspace that has not run ``bootstrap_attribute_definitions`` has no
     definition; that is a normal state (fresh/test workspace), so the contract
     degrades to the create signature instead of failing the prompt/gate.
+
+    Only that expected absence degrades. Any other resolution failure
+    (database error, permission problem, malformed stored definition) is
+    propagated instead of being swallowed: silently returning ``{}`` disables
+    the required-field enforcement of the proposal gate, i.e. it fails open
+    (audit finding H-215).
     """
-    from application.attribute_definition_service import AttributeDefinitionService
+    from application.attribute_definition_service import (
+        AttributeDefinitionNotFound,
+        AttributeDefinitionService,
+    )
 
     try:
         definition = AttributeDefinitionService().resolve(ctx, artifact_type, workspace_id)
-    except Exception:  # noqa: BLE001 -- a config read must not break a prompt/gate
+    except AttributeDefinitionNotFound:
         logger.debug(
             "attribute_contract_service: no resolved definition for %s in workspace %s; "
             "using create-signature contract only",
