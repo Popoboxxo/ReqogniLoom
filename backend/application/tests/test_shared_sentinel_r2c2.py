@@ -4,7 +4,7 @@ R2C-002: every artifact-backed CRUD service binds the single
 ``application.sentinels.UNSET`` object as its local ``_UNSET``.  No shared base
 class was introduced — each service keeps its own validation and ``is``
 checks — so these tests pin both the identity contract and the fact that the
-four representative create paths still run their own (equivalent)
+four representative create paths still run their own contract-equivalent
 tenant/workspace preamble.
 
 R2C-007b: ``get_architecture_element(include_deleted=...)`` keeps the keyword
@@ -147,8 +147,11 @@ def _run_create_case(case: _CreateCase) -> dict[str, bool]:
     """Execute one create path under mocks; return its preamble signature.
 
     The signature records the tenant/workspace setup shared by all four
-    services: context setup, write-permission check, tenant/workspace lookups
-    and the backing ``Artifact`` row.  Revision, workflow init, audit and event
+    services: context setup, write-permission check, the requested-id lookups
+    and the backing ``Artifact`` row.  Tenant scoping of the workspace lookup
+    is recorded as a correctness invariant (never another tenant) rather than
+    an equivalence claim, because the services add it independently as
+    defence-in-depth (H-71/H-101).  Revision, workflow init, audit and event
     emission are stubbed so only the preamble is characterized.
     """
     module: ModuleType = __import__(case.module_path, fromlist=[case.service_name])
@@ -215,9 +218,16 @@ def _run_create_case(case: _CreateCase) -> dict[str, bool]:
             mock_tenant.filter.call_count == 1
             and mock_tenant.filter.call_args.kwargs == {"id": tenant_id}
         ),
+        # The shared contract is *which* workspace is requested; tenant
+        # scoping is defence-in-depth some services add on top (H-71/H-101),
+        # so it may be present or absent but must never name another tenant.
         "workspace_lookup_by_requested_id": (
             mock_ws.filter.call_count == 1
-            and mock_ws.filter.call_args.kwargs == {"id": workspace_id}
+            and mock_ws.filter.call_args.kwargs.get("id") == workspace_id
+        ),
+        "workspace_lookup_never_crosses_tenant": (
+            mock_ws.filter.call_count == 1
+            and mock_ws.filter.call_args.kwargs.get("tenant_id") in (None, tenant_id)
         ),
         "artifact_bound_to_resolved_tenant": artifact_kwargs["tenant"] is tenant,
         "artifact_bound_to_resolved_workspace": artifact_kwargs["workspace"] is workspace,
