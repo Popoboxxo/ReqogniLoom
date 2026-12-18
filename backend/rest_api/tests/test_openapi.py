@@ -694,6 +694,71 @@ def test_412_declared_only_on_conditional_operations(openapi_schema: dict) -> No
 
 
 # ---------------------------------------------------------------------------
+# H-134 / #2518 — the served-document cache is bounded
+# ---------------------------------------------------------------------------
+
+
+class TestServedDocumentCacheIsBounded:
+    """H-134: ``?version=`` is client-controlled, so the cache must not grow.
+
+    ``CachedOpenApiJsonView`` keys its process-wide cache on the requested
+    ``?version=`` value; without a bound any caller could make the process
+    retain one rendered document per invented version.
+    """
+
+    def test_many_versions_keep_the_cache_at_its_limit(self, monkeypatch) -> None:
+        from rest_framework.test import APIRequestFactory
+
+        from rest_api import openapi
+
+        saved = dict(openapi._CACHE)
+        openapi._CACHE.clear()
+        try:
+
+            def fake_render(self, request) -> "openapi._CachedDocument":
+                return openapi._CachedDocument(
+                    content=b"{}",
+                    content_type="application/json",
+                    content_disposition="",
+                    etag='"etag"',
+                )
+
+            monkeypatch.setattr(
+                openapi.CachedOpenApiJsonView, "_render_document", fake_render
+            )
+            view = openapi.CachedOpenApiJsonView()
+            factory = APIRequestFactory()
+            limit = openapi.OPENAPI_CACHE_MAX_ENTRIES
+
+            for index in range(limit * 3):
+                response = view._get_schema_response(
+                    factory.get("/openapi.json", {"version": f"v{index}"})
+                )
+                assert response.status_code == 200
+
+            assert len(openapi._CACHE) == limit
+
+            # LRU: the newest version is a hit, the oldest was evicted.
+            calls: list[str] = []
+
+            def counting_render(self, request) -> "openapi._CachedDocument":
+                calls.append(request.GET["version"])
+                return fake_render(self, request)
+
+            monkeypatch.setattr(
+                openapi.CachedOpenApiJsonView, "_render_document", counting_render
+            )
+            newest = f"v{limit * 3 - 1}"
+            view._get_schema_response(factory.get("/openapi.json", {"version": newest}))
+            assert calls == []
+            view._get_schema_response(factory.get("/openapi.json", {"version": "v0"}))
+            assert calls == ["v0"]
+        finally:
+            openapi._CACHE.clear()
+            openapi._CACHE.update(saved)
+
+
+# ---------------------------------------------------------------------------
 # R2A-002 — the published schema version is the live application version
 # ---------------------------------------------------------------------------
 

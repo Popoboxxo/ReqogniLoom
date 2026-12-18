@@ -26,6 +26,9 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
+from rest_framework import status
+from rest_framework.exceptions import APIException
+
 from presets.exceptions import CrossTenantWorkspaceError
 from presets.services import get_preset, is_feature_enabled
 
@@ -75,6 +78,19 @@ class PresetError(Exception):
     clauses; a bare ``except PresetError`` here does NOT catch the domain
     exceptions raised by ``presets.gate`` / ``presets.services``.
     """
+
+
+class PresetUnavailable(APIException):
+    """HTTP 503 when the PresetConfigEngine cannot answer (H-60 / #2518).
+
+    An engine outage is a server-side failure, not a missing route: answering
+    ``404`` told the caller the endpoint does not exist and hid the outage from
+    every client and monitor.
+    """
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    default_detail = "Preset configuration is unavailable."
+    default_code = "SERVICE_UNAVAILABLE"
 
 
 # ---------------------------------------------------------------------------
@@ -209,13 +225,19 @@ class PresetGateMixin:
     preset_endpoint_key: str = ""  # Override in subclass
 
     def _guard_preset(self, workspace_id_override: str | None = None) -> None:
-        """Check preset endpoint gate; raises Http404 or PermissionDenied.
+        """Check the preset endpoint gate; raises Http404 or PresetUnavailable.
+
+        The workspace is resolved server-side (override from the object, else
+        the request's URL/body/query through the shared auth helper). When no
+        workspace can be determined the request is denied (404) rather than
+        let through, and an engine outage answers 503 instead of pretending
+        the route does not exist.
 
         Args:
             workspace_id_override: Workspace id resolved by the caller (e.g.
-                a nested-route ``workspace_pk`` URL kwarg, issue #49). Takes
-                precedence over the request body/query-params/tenant-id
-                fallbacks below.
+                from the object being touched, or a nested-route
+                ``workspace_pk`` URL kwarg, issue #49). Takes precedence over
+                request resolution.
         """
         from django.http import Http404
 
@@ -223,32 +245,26 @@ class PresetGateMixin:
             return  # No key configured — endpoint always visible
 
         guard = PresetGuard()
-        auth_ctx = getattr(self.request, "auth_context", None)
-        # For write endpoints the workspace_id lives in the request body;
-        # for list/retrieve endpoints it is in query_params.
-        body_workspace_id = None
-        if self.request.method in ("POST", "PUT", "PATCH"):
-            body_workspace_id = self.request.data.get("workspace_id") if hasattr(self.request, "data") else None
-        workspace_id = (
-            workspace_id_override
-            or body_workspace_id
-            or self.request.query_params.get("workspace_id")
-            or (
-                str(auth_ctx.tenant_id)
-                if auth_ctx is not None
-                else None
-            )
-        )
+        workspace_id = workspace_id_override
         if workspace_id is None:
-            return  # Cannot determine workspace — allow and let service validate
+            # H-61: resolve the workspace exactly like the auth layer did
+            # (URL -> body on unsafe methods -> query), via the one shared
+            # helper. The caller's tenant id is NOT a workspace id and must
+            # never be substituted for one.
+            from auth_tenancy.workspace_scope import resolve_request_workspace_id
+
+            workspace_id = resolve_request_workspace_id(self.request)
+        if workspace_id is None:
+            # H-61: fail closed. A gate that cannot name its workspace has
+            # nothing to check, and allowing the request would skip the gate
+            # entirely.
+            raise Http404()
 
         try:
             decision = guard.check_endpoint(self.preset_endpoint_key, workspace_id)
-        except PresetError:
-            from rest_framework import status
-            from rest_framework.response import Response
-            # Service unavailable
-            raise Http404()
+        except PresetError as exc:
+            # H-60: the engine being unavailable is a 503, never a 404.
+            raise PresetUnavailable() from exc
 
         if not decision.visible:
             raise Http404()

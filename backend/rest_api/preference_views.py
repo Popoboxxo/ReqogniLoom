@@ -13,6 +13,10 @@ Endpoints:
 
 Authentication: Bearer token (global default).
 Permissions:    Any authenticated user (RBAC READ/WRITE via RbacPermission).
+
+``workspace_id`` is resolved through ``WorkspaceService`` before anything is
+read or written: an unknown workspace, or one of another tenant, answers
+``404 NOT_FOUND`` instead of silently storing a preference row for it (H-62).
 """
 from __future__ import annotations
 
@@ -24,7 +28,9 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from application.workspace_service import WorkspaceService
 from auth_tenancy.services import PreferenceService
+from persistence.errors import NotFoundError
 from rest_api.auth_enforcer import get_auth_context
 from rest_api.query_params import parse_workspace_id
 from rest_api.serializers import (
@@ -78,6 +84,18 @@ class PreferenceUpdateSerializer(
 # ---------------------------------------------------------------------------
 
 
+def _workspace_not_found(workspace_id: Any, lang: str) -> Response:
+    """404 envelope for a workspace the caller's tenant cannot resolve."""
+    return Response(
+        build_error_response(
+            "NOT_FOUND",
+            lang,
+            message=f"Workspace {workspace_id} not found",
+        ),
+        status=status.HTTP_404_NOT_FOUND,
+    )
+
+
 class UserPreferenceView(APIView):
     """GET/PATCH /api/v1/users/me/preferences/ (REQ-L1-027).
 
@@ -107,6 +125,7 @@ class UserPreferenceView(APIView):
             400: OpenApiResponse(
                 description="`workspace_id` missing or not a valid UUID."
             ),
+            404: OpenApiResponse(description="Workspace not found."),
         },
     )
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
@@ -118,9 +137,16 @@ class UserPreferenceView(APIView):
         if error is not None:
             return error
 
+        # H-62: a syntactically valid UUID is not a workspace. Resolve it in the
+        # caller's tenant first so a foreign/unknown id cannot create a row.
+        ctx = get_auth_context(request)
+        try:
+            WorkspaceService().get_workspace(workspace_id, ctx)
+        except NotFoundError:
+            return _workspace_not_found(workspace_id, lang)
+
         # REQ-137: use get_or_create so first access returns 200 with empty defaults
         # instead of 404, consistent with PATCH which already uses get_or_create.
-        ctx = get_auth_context(request)
         pref = self._svc.get_or_create_preference(
             user_id=ctx.user_id, workspace_id=workspace_id, ctx=ctx
         )
@@ -134,6 +160,7 @@ class UserPreferenceView(APIView):
         responses={
             200: UserWorkspacePreferenceSerializer,
             400: OpenApiResponse(description="Invalid body or unknown field."),
+            404: OpenApiResponse(description="Workspace not found."),
         },
     )
     def patch(self, request: Request, *args: Any, **kwargs: Any) -> Response:
@@ -151,6 +178,12 @@ class UserPreferenceView(APIView):
 
         data = ser.validated_data
         ctx = get_auth_context(request)
+        # H-62: same resolution as GET, before the row is created or merged.
+        try:
+            WorkspaceService().get_workspace(data["workspace_id"], ctx)
+        except NotFoundError:
+            return _workspace_not_found(data["workspace_id"], lang)
+
         pref = self._svc.update_visibility(
             user_id=ctx.user_id,
             workspace_id=data["workspace_id"],
