@@ -108,7 +108,8 @@ class TestProviderStrictStripGolden:
             ('```\n{"score": 0.8}\n```', {"score": 0.8}),
             ("Sure: {\"score\": 0.5} thanks", VALIDATION_FALLBACK),
             ('{"score": 1} extra', VALIDATION_FALLBACK),
-            ("[1, 2]", [1, 2]),  # non-dict passthrough is pre-existing behaviour
+            # #2518 H-266: non-object JSON degrades like malformed JSON.
+            ("[1, 2]", VALIDATION_FALLBACK),
             ("", VALIDATION_FALLBACK),
             ("   ", VALIDATION_FALLBACK),
             ('{"a": 1, "b": }', VALIDATION_FALLBACK),
@@ -131,7 +132,8 @@ class TestProviderStrictStripGolden:
             ('```\n{"score": 0.8}\n```', {"score": 0.8}),
             ("Sure: {\"score\": 0.5} thanks", {"score": 0.5}),  # brace retry
             ('{"score": 1} extra', {"score": 1}),  # brace retry
-            ("[1, 2]", [1, 2]),
+            # #2518 H-266: non-object JSON degrades like malformed JSON.
+            ("[1, 2]", CONSISTENCY_FALLBACK),
             ("", CONSISTENCY_FALLBACK),
             ("   ", CONSISTENCY_FALLBACK),
             ('{"a": 1, "b": }', CONSISTENCY_FALLBACK),
@@ -144,6 +146,16 @@ class TestProviderStrictStripGolden:
     def test_consistency_response_none_still_raises_attribute_error(self):
         with pytest.raises(AttributeError):
             _parse_consistency_response(None)
+
+    @pytest.mark.parametrize("raw", ["[1, 2]", "42", '"just a string"', "null"])
+    def test_validation_response_non_object_json_falls_back(self, raw):
+        """#2518 H-266: a non-object payload must degrade, never be returned as-is."""
+        assert _parse_validation_response(raw) == VALIDATION_FALLBACK
+
+    @pytest.mark.parametrize("raw", ["[1, 2]", "42", '"just a string"', "null"])
+    def test_consistency_response_non_object_json_falls_back(self, raw):
+        """#2518 H-266: same guard on the brace-retry parser."""
+        assert _parse_consistency_response(raw) == CONSISTENCY_FALLBACK
 
 
 class TestInlineDeriveGolden:

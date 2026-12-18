@@ -861,8 +861,8 @@ class TestTokenExtraction:
 class TestAsyncTaskDispatcher:
     """REQ-L2-LA-008, REQ-L3-LA005-001/002/003."""
 
-    def test_dispatch_async_returns_error_when_no_broker(self, monkeypatch):
-        monkeypatch.delenv("CELERY_BROKER_URL", raising=False)
+    def test_dispatch_async_returns_error_when_no_broker(self, settings):
+        settings.CELERY_BROKER_URL = ""
         from llm_adapter.dispatcher import BROKER_NOT_CONFIGURED, AsyncTaskDispatcher
 
         dispatcher = AsyncTaskDispatcher()
@@ -870,13 +870,28 @@ class TestAsyncTaskDispatcher:
         assert isinstance(result, dict)
         assert result["error"]["code"] == BROKER_NOT_CONFIGURED
 
-    def test_get_task_status_returns_not_found_when_no_broker(self, monkeypatch):
-        monkeypatch.delenv("CELERY_BROKER_URL", raising=False)
+    def test_get_task_status_returns_not_found_when_no_broker(self, settings):
+        settings.CELERY_BROKER_URL = ""
         from llm_adapter.dispatcher import AsyncTaskDispatcher
 
         dispatcher = AsyncTaskDispatcher()
         result = dispatcher.get_task_status("some-task-id")
         assert result.status == "not_found"
+
+    def test_broker_configured_reads_django_settings_not_os_environ(
+        self, settings, monkeypatch
+    ):
+        """#2518 H-115: the broker URL comes from Django settings, not raw env."""
+        from llm_adapter.dispatcher import _broker_configured
+
+        monkeypatch.delenv("CELERY_BROKER_URL", raising=False)
+        settings.CELERY_BROKER_URL = "redis://settings-only:6379/0"
+        assert _broker_configured() is True
+
+        # An env var alone must not configure the broker any more.
+        monkeypatch.setenv("CELERY_BROKER_URL", "redis://env-only:6379/0")
+        settings.CELERY_BROKER_URL = ""
+        assert _broker_configured() is False
 
     def test_task_status_result_dataclass_fields(self):
         from llm_adapter.dispatcher import TaskStatusResult
@@ -886,9 +901,9 @@ class TestAsyncTaskDispatcher:
         assert r.status == "done"
         assert r.result == {"score": 0.9}
 
-    def test_dispatch_async_enqueues_shared_task(self, monkeypatch):
+    def test_dispatch_async_enqueues_shared_task(self, settings):
         """Dispatch returns the task id produced by run_capability.apply_async."""
-        monkeypatch.setenv("CELERY_BROKER_URL", "redis://localhost:6379/0")
+        settings.CELERY_BROKER_URL = "redis://localhost:6379/0"
 
         fake_task_id = str(uuid.uuid4())
         mock_async_result = MagicMock()
@@ -915,9 +930,9 @@ class TestAsyncTaskDispatcher:
             None,
         ]
 
-    def test_dispatch_async_propagates_tenant_id(self, monkeypatch):
+    def test_dispatch_async_propagates_tenant_id(self, settings):
         """The active tenant context is forwarded to the task as a string."""
-        monkeypatch.setenv("CELERY_BROKER_URL", "redis://localhost:6379/0")
+        settings.CELERY_BROKER_URL = "redis://localhost:6379/0"
 
         tenant_uuid = uuid.uuid4()
         from llm_adapter import tasks
