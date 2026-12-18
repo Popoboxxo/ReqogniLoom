@@ -521,7 +521,7 @@ describe("RiskEditors — include_deleted reveals outdated risks (D6)", () => {
     await user.click(screen.getByTestId("risk-list-include-deleted"));
 
     await waitFor(() => {
-      expect(risksApi.listAll).toHaveBeenCalledWith("ws-001", true);
+      expect(risksApi.listAll).toHaveBeenCalledWith("ws-001", true, expect.any(Function));
     });
     await waitFor(() => {
       expect(screen.getByTestId("risk-row-risk-outdated-1")).toBeInTheDocument();
