@@ -51,6 +51,21 @@ vi.mock("../api/client", () => ({
     });
     return { count: page.count, results: page.results };
   },
+  // #2514: the list hook paints every arriving page, so requirements.ts also
+  // imports the progress walker. Same backing as the count walker above: the
+  // callback is invoked per page and the assertions on mockGetList stay exact.
+  getAllPagesWithProgress: async (
+    path: string,
+    params: Record<string, string>,
+    onPage?: (rows: unknown[]) => void
+  ) => {
+    const page = await mockGetList(path, {
+      ...params,
+      page_size: params.page_size ?? "100",
+    });
+    onPage?.(page.results ?? []);
+    return { count: page.count, results: page.results };
+  },
   extractErrorMessage: (err: unknown) => String(err),
 }));
 

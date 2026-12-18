@@ -201,7 +201,10 @@ export function useSplitViewMobileState(
       const selected = listContainerRef.current?.querySelector(
         '[aria-selected="true"], [aria-pressed="true"]'
       );
-      selected?.scrollIntoView({ block: "nearest" });
+      // Optional call, like every other scrollIntoView site in this codebase:
+      // jsdom (and any environment without layout scrolling) has no such
+      // method on the element, and the positioning is a progressive nicety.
+      selected?.scrollIntoView?.({ block: "nearest" });
     }
     wasDetailOpenRef.current = hasDetail;
   }, [hasDetail]);

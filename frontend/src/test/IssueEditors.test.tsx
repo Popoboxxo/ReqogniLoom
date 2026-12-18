@@ -506,7 +506,7 @@ describe("IssueEditors — include_deleted reveals outdated issues (D6)", () => 
     await user.click(screen.getByTestId("issue-list-include-deleted"));
 
     await waitFor(() => {
-      expect(issuesApi.listAll).toHaveBeenCalledWith("ws-001", true);
+      expect(issuesApi.listAll).toHaveBeenCalledWith("ws-001", true, expect.any(Function));
     });
     await waitFor(() => {
       expect(screen.getByTestId("issue-row-issue-outdated-1")).toBeInTheDocument();
